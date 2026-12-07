@@ -7,6 +7,8 @@
 
 import React from 'react';
 import { EuiText } from '@elastic/eui';
+
+import { api_detection_engine_prebuilt_rules_DataSourceType as DataSourceType } from '@kbn/security-solution-detection-common';
 import { indexPatternValidatorFactory } from '../../../../../../../rule_creation_ui/validators/index_pattern_validator_factory';
 import { dataViewIdValidatorFactory } from '../../../../../../../rule_creation_ui/validators/data_view_id_validator_factory';
 import {
@@ -16,7 +18,6 @@ import {
   type ERROR_CODE,
   FIELD_TYPES,
 } from '../../../../../../../../shared_imports';
-import { DataSourceType } from '../../../../../../../../../common/api/detection_engine/prebuilt_rules';
 import { RuleFieldEditFormWrapper } from '../../../field_final_side';
 import { DataSourceEdit } from './data_source_edit';
 import { INDEX_HELPER_TEXT } from '../../../../../../../rule_creation_ui/components/step_define_rule/translations';

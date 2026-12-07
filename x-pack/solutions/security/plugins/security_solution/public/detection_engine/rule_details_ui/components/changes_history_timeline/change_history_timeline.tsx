@@ -17,8 +17,9 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+
+import type { RuleHistoryItem } from '@kbn/security-solution-detection-common';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
-import type { RuleHistoryItem } from '../../../../../common/api/detection_engine/rule_management';
 import { ChangeHistoryItem } from './change_history_item';
 import { TrackingStartedFooter } from './change_history_footer';
 import { DIFFABLE_CHANGE_ACTIONS } from './constants';

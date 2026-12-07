@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { DEFAULT_MAX_TABLE_QUERY_SIZE } from '../../../../../../common/constants';
 
 import * as buildQuery from './query.all_hosts.dsl';
@@ -18,7 +19,6 @@ import {
 } from './__mocks__';
 import { get } from 'lodash/fp';
 import type { HostsRequestOptions } from '../../../../../../common/api/search_strategy';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
 
 class IndexNotFoundException extends Error {
   meta: { body: { error: { type: string } } };

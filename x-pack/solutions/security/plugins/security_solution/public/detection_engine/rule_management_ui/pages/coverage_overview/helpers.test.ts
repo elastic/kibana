@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import type { CoverageOverviewRuleActivity } from '../../../../../common/api/detection_engine';
-import { getCoverageOverviewFilterMock } from '../../../../../common/api/detection_engine/rule_management/coverage_overview/coverage_overview_route.mock';
+import {
+  type CoverageOverviewRuleActivity,
+  getCoverageOverviewFilterMock,
+} from '@kbn/security-solution-detection-common';
 import { ruleActivityFilterDefaultOptions } from './constants';
 import {
   extractSelected,

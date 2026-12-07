@@ -5,10 +5,7 @@
  * 2.0.
  */
 
-import type {
-  DiffableAllFields,
-  RuleSignatureId,
-} from '../../../../../common/api/detection_engine';
+import type { DiffableAllFields, RuleSignatureId } from '@kbn/security-solution-detection-common';
 
 export type SetRuleFieldResolvedValueFn<
   FieldName extends keyof DiffableAllFields = keyof DiffableAllFields,

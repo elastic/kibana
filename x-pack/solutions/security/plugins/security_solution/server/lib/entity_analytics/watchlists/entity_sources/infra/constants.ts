@@ -7,7 +7,7 @@
 
 // TODO: Migrate to a watchlist-specific base index name once naming is decided.
 // Using PRIVMON_BASE_INDEX_NAME for now as integration source indices are shared.
-import { PRIVMON_BASE_INDEX_NAME } from '../../../../../../common/constants';
+import { PRIVMON_BASE_INDEX_NAME } from '@kbn/security-solution-entity-analytics-common';
 
 export const integrationsSourceIndex = (namespace: string, integrationName: string) =>
   `${PRIVMON_BASE_INDEX_NAME}.sources.${integrationName}-${namespace}`;

@@ -7,12 +7,15 @@
 
 import { camelCase, isPlainObject, startCase } from 'lodash';
 import type { Filter } from '@kbn/es-query';
-import type {
-  DiffableAllFields,
-  ThreeWayRuleFieldsDiff,
-  ThreeWayDiff,
-} from '../../../../../common/api/detection_engine';
-import { DataSourceType, ThreeWayDiffOutcome } from '../../../../../common/api/detection_engine';
+
+import {
+  type DiffableAllFields,
+  type ThreeWayRuleFieldsDiff,
+  type ThreeWayDiff,
+  DataSourceType,
+  ThreeWayDiffOutcome,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import type { FieldsGroupDiff } from '../../model/rule_details/rule_field_diff';
 import {
   ABOUT_UPGRADE_FIELD_ORDER,
@@ -21,7 +24,6 @@ import {
   SETUP_UPGRADE_FIELD_ORDER,
 } from './constants';
 import * as i18n from './translations';
-import { assertUnreachable } from '../../../../../common/utility_types';
 import { fieldToDisplayNameMap } from './diff_components/translations';
 
 export const getSectionedFieldDiffs = (fields: FieldsGroupDiff[]) => {

@@ -10,6 +10,7 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { merge } from 'lodash';
 
+import type { EndpointPrivileges } from '@kbn/security-solution-endpoint-common';
 import { TestProviders } from '../../common/mock';
 import type { UseMessagesStorage } from '../../common/containers/local_storage/use_messages_storage';
 import { useMessagesStorage } from '../../common/containers/local_storage/use_messages_storage';
@@ -21,7 +22,7 @@ import { mockCtiLinksResponse, mockTiDataSources } from '../components/overview_
 import { useCtiDashboardLinks } from '../containers/overview_cti_links';
 import { useIsExperimentalFeatureEnabled } from '../../common/hooks/use_experimental_features';
 import { initialUserPrivilegesState } from '../../common/components/user_privileges/user_privileges_context';
-import type { EndpointPrivileges } from '../../../common/endpoint/types';
+
 import { mockCasesContract } from '@kbn/cases-plugin/public/mocks';
 import { useRiskScore } from '../../entity_analytics/api/hooks/use_risk_score';
 import { useAlertsPrivileges } from '../../detections/containers/detection_engine/alerts/use_alerts_privileges';

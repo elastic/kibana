@@ -9,7 +9,7 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { ToolResultType } from '@kbn/agent-builder-common/tools';
 
-import { WorkflowInsightType } from '../../../../../../common/endpoint/types/workflow_insights';
+import { WorkflowInsightType } from '@kbn/security-solution-endpoint-common';
 import { securityWorkflowInsightsService } from '../../../../../endpoint/services';
 import { getPolicyResponseFailureEvents } from './refetch_policy_response_failures';
 import { createGenerateInsightGraph } from './graph';

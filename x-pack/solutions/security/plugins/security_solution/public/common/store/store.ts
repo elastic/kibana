@@ -21,6 +21,8 @@ import type { EnhancerOptions } from 'redux-devtools-extension';
 import type { Storage } from '@kbn/kibana-utils-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
 import reduceReducers from 'reduce-reducers';
+
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 import { timelineReducer as embeddedTimelineReducer } from '../../timelines/store/embedded/reducer';
 import { TimelineTypeEnum } from '../../../common/api/timeline';
 import { TimelineId } from '../../../common/types';
@@ -32,7 +34,6 @@ import type { TimelineModel } from '../../timelines/store/model';
 import type { SubPluginsInitReducer } from './reducer';
 import { createInitialState, createReducer } from './reducer';
 import type { AppAction } from './actions';
-import type { Immutable } from '../../../common/endpoint/types';
 import type { State } from './types';
 import type { TimelineState } from '../../timelines/store/types';
 import type { StartedSubPlugins, StartPlugins } from '../../types';

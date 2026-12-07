@@ -18,9 +18,10 @@ import {
 
 import type { List } from '@kbn/securitysolution-io-ts-list-types';
 import type { HttpSetup } from '@kbn/core/public';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import * as i18n from '../../utils/translations';
 import { useDisassociateExceptionList } from '../../../rule_management/logic/use_disassociate_exception_list';
-import type { RuleResponse } from '../../../../../common/api/detection_engine';
 
 export interface ErrorInfo {
   reason: string | null;

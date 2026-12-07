@@ -6,7 +6,7 @@
  */
 import { useCallback } from 'react';
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
-import { isSuppressibleAlertRule } from '../../../../common/detection_engine/utils';
+import { isSuppressibleAlertRule } from '@kbn/security-solution-detection-common';
 
 export interface UseAlertSuppressionReturn {
   isSuppressionEnabled: boolean;

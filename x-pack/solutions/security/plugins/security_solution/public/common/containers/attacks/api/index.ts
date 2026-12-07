@@ -11,19 +11,20 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
-import {
-  DETECTION_ENGINE_ATTACKS_SEARCH_URL,
-  DETECTION_ENGINE_ATTACKS_STATUS_URL,
-  DETECTION_ENGINE_ATTACKS_TAGS_URL,
-  DETECTION_ENGINE_ATTACKS_ASSIGNEES_URL,
-} from '../../../../../common/constants';
+
 import type {
   SearchAttacksRequestBody,
   SearchAttacksResponse,
   SetAttacksStatusRequestBody,
   SetAttacksTagsRequestBody,
   SetAttacksAssigneesRequestBody,
-} from '../../../../../common/api/detection_engine/attacks';
+} from '@kbn/security-solution-detection-common';
+import {
+  DETECTION_ENGINE_ATTACKS_SEARCH_URL,
+  DETECTION_ENGINE_ATTACKS_STATUS_URL,
+  DETECTION_ENGINE_ATTACKS_TAGS_URL,
+  DETECTION_ENGINE_ATTACKS_ASSIGNEES_URL,
+} from '../../../../../common/constants';
 import { KibanaServices } from '../../../lib/kibana';
 
 const ATTACKS_API_VERSION = '2023-10-31';

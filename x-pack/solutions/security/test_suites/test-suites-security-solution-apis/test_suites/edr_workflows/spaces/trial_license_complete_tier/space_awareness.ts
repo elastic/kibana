@@ -9,12 +9,13 @@ import type TestAgent from 'supertest/lib/agent';
 import { ensureSpaceIdExists } from '@kbn/security-solution-plugin/scripts/endpoint/common/spaces';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import expect from '@kbn/expect';
+
 import {
   AGENT_STATUS_ROUTE,
   BASE_POLICY_RESPONSE_ROUTE,
   HOST_METADATA_GET_ROUTE,
   HOST_METADATA_LIST_ROUTE,
-} from '@kbn/security-solution-plugin/common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
 import { createSupertestErrorLogger } from '../../utils';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 

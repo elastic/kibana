@@ -13,15 +13,16 @@ import type {
   ThreatSubtechnique,
   ThreatTechnique,
 } from '@kbn/securitysolution-io-ts-alerting-types';
+
 import type {
-  EqlRuleCreateProps,
-  MachineLearningRuleCreateProps,
-  NewTermsRuleCreateProps,
-  QueryRuleCreateProps,
-  RuleCreateProps,
-  ThreatMatchRuleCreateProps,
-  ThresholdRuleCreateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/model';
+  external_detection_engine_model_EqlRuleCreateProps as EqlRuleCreateProps,
+  external_detection_engine_model_MachineLearningRuleCreateProps as MachineLearningRuleCreateProps,
+  external_detection_engine_model_NewTermsRuleCreateProps as NewTermsRuleCreateProps,
+  external_detection_engine_model_QueryRuleCreateProps as QueryRuleCreateProps,
+  external_detection_engine_model_RuleCreateProps as RuleCreateProps,
+  external_detection_engine_model_ThreatMatchRuleCreateProps as ThreatMatchRuleCreateProps,
+  external_detection_engine_model_ThresholdRuleCreateProps as ThresholdRuleCreateProps,
+} from '@kbn/security-solution-detection-common';
 import type { Actions, AlertsFilter } from '../objects/types';
 // For some reason importing these functions from ../../public/detection_engine/common/helpers
 // causes a "Webpack Compilation Error" in this file specifically, even though it imports fine in the test files

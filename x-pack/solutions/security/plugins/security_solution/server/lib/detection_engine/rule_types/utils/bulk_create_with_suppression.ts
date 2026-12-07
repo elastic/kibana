@@ -13,12 +13,12 @@ import type {
   SuppressionFieldsLatest,
 } from '@kbn/rule-registry-plugin/common/schemas';
 
-import { isQueryRule } from '../../../../../common/detection_engine/utils';
+import {
+  isQueryRule,
+  type DetectionAlertLatest,
+  type WrappedAlert,
+} from '@kbn/security-solution-detection-common';
 import { makeFloatString } from './utils';
-import type {
-  DetectionAlertLatest,
-  WrappedAlert,
-} from '../../../../../common/api/detection_engine/model/alerts';
 import type { SecurityRuleServices, SecuritySharedParams } from '../types';
 import { getNumberOfSuppressedAlerts } from './get_number_of_suppressed_alerts';
 import type { EnrichEventsWrapper } from './enrichments/types';

@@ -8,12 +8,13 @@
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import { ruleTypeMappings } from '@kbn/securitysolution-rules';
-import type { SecurityRuleChangeTracking } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import { SERVER_APP_ID } from '../../../../../../../common';
+
 import type {
-  RuleCreateProps,
-  RuleResponse,
-} from '../../../../../../../common/api/detection_engine/model/rule_schema';
+  SecurityRuleChangeTracking,
+  api_detection_engine_model_rule_schema_RuleCreateProps as RuleCreateProps,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
+import { SERVER_APP_ID } from '../../../../../../../common';
 import type { MlAuthz } from '../../../../../machine_learning/authz';
 import type { RuleParams } from '../../../../rule_schema';
 import { convertAlertingRuleToRuleResponse } from '../converters/convert_alerting_rule_to_rule_response';

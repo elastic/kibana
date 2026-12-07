@@ -5,11 +5,11 @@
  * 2.0.
  */
 
+import type { WatchlistObject } from '@kbn/security-solution-entity-analytics-common';
 import {
   MAX_PER_PAGE,
   WatchlistConfigClient,
 } from '../../../watchlists/management/watchlist_config';
-import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 
 export const fetchWatchlistConfigs = async (
   params: ConstructorParameters<typeof WatchlistConfigClient>[0]

@@ -9,7 +9,7 @@
  * Upper bound on how many recent leads are fetched and surfaced anywhere in
  * the UI (main panel count, "See recent leads" label, and the flyout list).
  */
-export { MAX_RECENT_LEADS } from '../../../../../common/entity_analytics/lead_generation/constants';
+export { MAX_RECENT_LEADS } from '@kbn/security-solution-entity-analytics-common';
 
 /**
  * Scope/context id used when opening an entity flyout from a hunting lead

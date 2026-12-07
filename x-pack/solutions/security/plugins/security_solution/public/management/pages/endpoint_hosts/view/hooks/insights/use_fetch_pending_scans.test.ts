@@ -6,9 +6,11 @@
  */
 
 import { renderHook, act } from '@testing-library/react';
+import {
+  WORKFLOW_INSIGHTS_PENDING_ROUTE,
+  type WorkflowInsightType,
+} from '@kbn/security-solution-endpoint-common';
 import { useFetchPendingScans } from './use_fetch_pending_scans';
-import { WORKFLOW_INSIGHTS_PENDING_ROUTE } from '../../../../../../../common/endpoint/constants';
-import type { WorkflowInsightType } from '../../../../../../../common/endpoint/types/workflow_insights';
 
 const TEST_INSIGHT_TYPES: WorkflowInsightType[] = [
   'incompatible_antivirus',

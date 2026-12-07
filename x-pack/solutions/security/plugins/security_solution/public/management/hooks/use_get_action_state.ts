@@ -8,7 +8,8 @@
 import type { UseQueryResult } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
-import { ACTION_STATE_ROUTE } from '../../../common/endpoint/constants';
+
+import { ACTION_STATE_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { useHttp } from '../../common/lib/kibana';
 
 interface GetActionStateResponse {

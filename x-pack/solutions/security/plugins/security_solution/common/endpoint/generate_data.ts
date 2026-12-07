@@ -19,26 +19,25 @@ import type {
 } from '@kbn/fleet-plugin/common';
 import { agentPolicyStatuses } from '@kbn/fleet-plugin/common';
 import { clone } from 'lodash';
-import { EndpointMetadataGenerator } from './data_generators/endpoint_metadata_generator';
-import type {
-  AlertEvent,
-  DataStream,
-  HostMetadata,
-  HostMetadataInterface,
-  HostPolicyResponse,
-  PolicyData,
-  SafeEndpointEvent,
-} from './types';
-import { HostPolicyResponseActionStatus } from './types';
+
 import {
+  type AlertEvent,
+  type DataStream,
+  type HostMetadata,
+  type HostMetadataInterface,
+  type HostPolicyResponse,
+  type PolicyData,
+  type SafeEndpointEvent,
+  HostPolicyResponseActionStatus,
   ancestryArray,
   entityIDSafeVersion,
   parentEntityIDSafeVersion,
   processNameSafeVersion,
   timestampSafeVersion,
-} from './models/event';
-import { firstNonNullValue } from './models/ecs_safety_helpers';
-import type { EventOptions } from './types/generator';
+  firstNonNullValue,
+  type EventOptions,
+} from '@kbn/security-solution-endpoint-common';
+import { EndpointMetadataGenerator } from './data_generators/endpoint_metadata_generator';
 import { BaseDataGenerator } from './data_generators/base_data_generator';
 import type { PartialEndpointPolicyData } from './data_generators/fleet_package_policy_generator';
 import { FleetPackagePolicyGenerator } from './data_generators/fleet_package_policy_generator';

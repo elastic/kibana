@@ -9,8 +9,9 @@ import { ToolResultType } from '@kbn/agent-builder-common';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
+import { PolicyOperatingSystem, ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
-import { PolicyOperatingSystem, ProtectionModes } from '../../../../../common/endpoint/types';
+
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import { createToolHandlerContext } from '../../../__mocks__/test_helpers';
 import type { AssessPolicyChangeParams } from '../../../../../common/workflows/step_types/endpoint/policies/policy_change_operation';

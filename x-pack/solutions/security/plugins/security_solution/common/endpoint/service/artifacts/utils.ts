@@ -10,8 +10,9 @@ import type {
   CreateExceptionListItemSchema,
 } from '@kbn/securitysolution-io-ts-list-types';
 import { v4 as uuidv4 } from 'uuid';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import type { EffectedPolicySelection } from '../../../../public/management/components/effected_policy_select';
-import type { PolicyData } from '../../types';
 import {
   BY_POLICY_ARTIFACT_TAG_PREFIX,
   FILTER_PROCESS_DESCENDANTS_TAG,

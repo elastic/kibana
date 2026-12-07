@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { QueryRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { QueryRuleCreateProps } from '@kbn/security-solution-detection-common';
 
 /**
  * @deprecated use `getCustomQueryRuleParams()` instead

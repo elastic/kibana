@@ -7,9 +7,9 @@
 
 import { renderHook } from '@testing-library/react';
 import { cloneDeep } from 'lodash';
+import { type PolicyConfig, ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
+
 import { createMemoryProtectionPolicyAccessor } from './policy_accessor';
 import type { ProtectionModeChangeSideEffectOptions } from './use_protection_mode_change_handler';
 import { useProtectionModeChangeHandler } from './use_protection_mode_change_handler';

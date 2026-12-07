@@ -13,6 +13,8 @@ import { useParams } from 'react-router-dom';
 import type { Filter } from '@kbn/es-query';
 import { getEsQueryConfig } from '@kbn/data-plugin/common';
 import { LastEventIndexKey } from '@kbn/securitysolution-timeline-search-strategy';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { isTab } from '../../../common/utils/accessibility';
 import { PageScope } from '../../../data_view_manager/constants';
 import { SecurityPageName } from '../../../app/types';
@@ -27,7 +29,6 @@ import {
   useHasFullScreenContent,
 } from '../../../common/containers/use_full_screen';
 import { useGlobalTime } from '../../../common/containers/use_global_time';
-import { EntityType } from '../../../../common/entity_analytics/types';
 import { useKibana } from '../../../common/lib/kibana';
 import { convertToBuildEsQuery } from '../../../common/lib/kuery';
 import type { State } from '../../../common/store';

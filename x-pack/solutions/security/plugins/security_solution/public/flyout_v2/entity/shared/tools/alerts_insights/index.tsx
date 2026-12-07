@@ -8,10 +8,12 @@
 import React, { memo, useCallback } from 'react';
 import { EuiFlyoutHeader } from '@elastic/eui';
 import { noop } from 'lodash/fp';
+
 import {
   EntityIdentifierFields,
-  EntityType,
-} from '../../../../../../common/entity_analytics/types';
+  entity_analytics_types_EntityType as EntityType,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+} from '@kbn/security-solution-entity-analytics-common';
 import { ToolsFlyoutHeader } from '../../../../shared/components/tools_flyout_header';
 import { EntityIconByType } from '../../../../../entity_analytics/components/entity_store/entity_icon_by_type';
 import { AlertsDetailsTable } from '../../../../../cloud_security_posture/components/csp_details/alerts_findings_details_table';
@@ -22,7 +24,6 @@ import { ALERTS_INSIGHTS_TITLE } from '../../../../shared/constants/flyout_title
 import { getAlertHistoryTitle } from '../../../../document/main/utils/get_header_title';
 import { ALERTS_INSIGHTS_TOOL_TEST_ID } from './test_ids';
 import { FLYOUT_ORIGIN } from '../../../../../common/lib/telemetry';
-import type { EntityViewMode } from '../../../../../../common/entity_analytics/entity_store/resolution_group';
 
 const TITLE = ALERTS_INSIGHTS_TITLE;
 

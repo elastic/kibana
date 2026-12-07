@@ -15,8 +15,8 @@ import {
   buildAliasesFilter,
   RESOLUTION_GROUP_RISK_SORT_FIELD,
   RESOLVED_MODE_MAX_RECORDS,
-  type EntityViewMode,
-} from '../../../../common/entity_analytics/entity_store/resolution_group';
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+} from '@kbn/security-solution-entity-analytics-common';
 
 interface CheckEntityExistsParams {
   crudClient: EntityStoreCRUDClient;

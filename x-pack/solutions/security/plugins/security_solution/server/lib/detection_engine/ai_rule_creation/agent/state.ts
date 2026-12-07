@@ -6,8 +6,7 @@
  */
 
 import { Annotation } from '@langchain/langgraph';
-import type { EsqlRuleCreateProps } from '../../../../../common/api/detection_engine/model/rule_schema';
-import type { RuleSchedule } from '../../../../../common/api/detection_engine/model/rule_schema/rule_schedule';
+import type { EsqlRuleCreateProps, RuleSchedule } from '@kbn/security-solution-detection-common';
 
 // INCOHERENT and NOT_SECURITY_RELEVANT are reserved for a future pre-flight classifier node.
 // They are defined here so the type is stable, but no node emits them yet.

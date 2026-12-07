@@ -14,8 +14,8 @@ import {
   ALERT_WORKFLOW_USER,
 } from '@kbn/rule-data-utils';
 
+import type { SetAlertsStatusByIds } from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
-import type { SetAlertsStatusByIds } from '../../../../../../common/api/detection_engine/signals';
 import {
   auditAlertUpdateFailure,
   auditAlertUpdateIntent,

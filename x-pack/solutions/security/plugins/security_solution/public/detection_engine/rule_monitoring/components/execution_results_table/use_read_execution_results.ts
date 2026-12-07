@@ -7,9 +7,12 @@
 
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@kbn/react-query';
+
+import {
+  type ReadRuleExecutionResultsResponse,
+  READ_RULE_EXECUTION_RESULTS_URL,
+} from '@kbn/security-solution-detection-common';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
-import type { ReadRuleExecutionResultsResponse } from '../../../../../common/api/detection_engine/rule_monitoring';
-import { READ_RULE_EXECUTION_RESULTS_URL } from '../../../../../common/api/detection_engine/rule_monitoring';
 import type { ReadRuleExecutionResultsRequestArgs } from '../../api';
 import { api } from '../../api';
 import { DEFAULT_QUERY_OPTIONS } from '../../api/hooks/constants';

@@ -6,7 +6,8 @@
  */
 
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
-import type { IdentifierType } from '../../../../common/api/entity_analytics/common/common.gen';
+
+import type { IdentifierType } from '@kbn/security-solution-entity-analytics-common';
 import type { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 
 /**

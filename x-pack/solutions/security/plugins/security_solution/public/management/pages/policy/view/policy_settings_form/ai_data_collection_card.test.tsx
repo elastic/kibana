@@ -8,11 +8,11 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { cloneDeep } from 'lodash';
+import { type PolicyConfig, PolicyOperatingSystem } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import { PolicyOperatingSystem } from '../../../../../../common/endpoint/types';
+
 import { expectIsViewOnly, getPolicySettingsFormTestSubjects } from './mocks';
 import type { AiDataCollectionCardProps } from './ai_data_collection_card';
 import { AI_DATA_COLLECTION_CARD_TITLE, AiDataCollectionCard } from './ai_data_collection_card';

@@ -8,7 +8,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { ENTITY_STORE_ROUTES } from '@kbn/entity-store/public';
 
-import { API_VERSIONS } from '../../../common/constants';
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import { useEntityAnalyticsRoutes } from './api';
 import { useKibana } from '../../common/lib/kibana/kibana_react';
 import { useIsExperimentalFeatureEnabled } from '../../common/hooks/use_experimental_features';

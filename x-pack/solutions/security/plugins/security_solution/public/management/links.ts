@@ -9,7 +9,8 @@ import type { CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 
 import { SECURITY_UI_SHOW_PRIVILEGE } from '@kbn/security-solution-features/constants';
-import type { EndpointAuthz } from '../../common/endpoint/types/authz';
+
+import type { EndpointAuthz } from '@kbn/security-solution-endpoint-common';
 import { checkArtifactHasData } from './services/exceptions_list/check_artifact_has_data';
 import {
   calculateEndpointAuthz,

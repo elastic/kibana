@@ -6,9 +6,13 @@
  */
 
 import type { DeepReadonly } from 'utility-types';
+
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMANDS_NAMES as RESPONSE_ACTION_API_COMMANDS_NAMES,
+} from '@kbn/security-solution-endpoint-common';
 import { isActionSupportedByAgentType } from './is_response_action_supported';
-import type { ResponseActionAgentType, ResponseActionsApiCommandNames } from './constants';
-import { RESPONSE_ACTION_API_COMMANDS_NAMES } from './constants';
 
 type CancelSupportMap = Record<
   ResponseActionsApiCommandNames,

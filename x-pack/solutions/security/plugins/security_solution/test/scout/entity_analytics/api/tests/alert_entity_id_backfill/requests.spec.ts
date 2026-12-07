@@ -11,14 +11,15 @@ import { apiTest } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import { getEuidPainlessSourceUpdateScript } from '@kbn/entity-store/common/domain/euid/painless';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
+import { field_maps_field_names_ALERT_ENTITY_ID as ALERT_ENTITY_ID } from '@kbn/security-solution-detection-common';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import {
   buildBackfillQuery,
   countPendingAlerts,
   resolveTargetIndices,
   startBackfill,
 } from '../../../../../../server/lib/entity_analytics/migrations/backfill_alert_entity_id/backfill_client';
-import { ALERT_ENTITY_ID } from '../../../../../../common/field_maps/field_names';
 
 import {
   ALERTS_INDEX,

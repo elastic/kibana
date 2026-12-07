@@ -14,6 +14,7 @@ import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-t
 import type { Filter } from '@kbn/es-query';
 import { FilterStateStore } from '@kbn/es-query';
 
+import { field_maps_field_names_ALERT_GROUP_ID as ALERT_GROUP_ID } from '@kbn/security-solution-detection-common';
 import {
   determineToAndFrom,
   getNewTermsData,
@@ -35,7 +36,7 @@ import {
 import type { CreateTimeline } from './types';
 import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
 import type { DataProvider } from '../../../../common/types/timeline';
-import { ALERT_GROUP_ID } from '../../../../common/field_maps/field_names';
+
 import { TimelineId, TimelineTabs } from '../../../../common/types/timeline';
 import { TimelineStatusEnum, TimelineTypeEnum } from '../../../../common/api/timeline';
 import type { ISearchStart } from '@kbn/data-plugin/public';

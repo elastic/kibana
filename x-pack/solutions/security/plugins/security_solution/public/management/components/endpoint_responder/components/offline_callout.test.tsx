@@ -5,10 +5,12 @@
  * 2.0.
  */
 
-import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTION_AGENT_TYPE } from '../../../../../common/endpoint/service/response_actions/constants';
 import React from 'react';
-import { HostStatus } from '../../../../../common/endpoint/types';
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  HostStatus,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../common/mock/endpoint';
 import { OfflineCallout } from './offline_callout';

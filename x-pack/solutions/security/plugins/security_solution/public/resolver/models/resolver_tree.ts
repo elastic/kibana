@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import type {
-  NewResolverTree,
-  ResolverNode,
-  EventStats,
-  ResolverSchema,
-} from '../../../common/endpoint/types';
-import * as nodeModel from '../../../common/endpoint/models/node';
+import {
+  type NewResolverTree,
+  type ResolverNode,
+  type EventStats,
+  type ResolverSchema,
+  endpoint_models_node_module as nodeModel,
+} from '@kbn/security-solution-endpoint-common';
 
 /**
  * These values are only exported for testing. They should not be used directly. Instead use the functions below.

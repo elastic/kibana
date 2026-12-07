@@ -7,7 +7,8 @@
 
 import React, { memo } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText } from '@elastic/eui';
-import { EntityType } from '../../../../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { EntityIconByType } from '../../../../entity_store/entity_icon_by_type';
 import { getRiskEntityTranslation } from '../../../../risk_score/translations';
 

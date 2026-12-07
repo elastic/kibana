@@ -16,8 +16,10 @@ import {
   ENTITY_SCHEMA_VERSION_V2,
   getEntityIndexPattern,
 } from '@kbn/entity-store/common';
-import { API_VERSIONS } from '../../../../../../common/constants';
-import { ENTITY_DETAILS_AI_SUMMARY_INTERNAL_URL } from '../../../../../../common/entity_analytics/entity_analytics/constants';
+import {
+  API_VERSIONS,
+  ENTITY_DETAILS_AI_SUMMARY_INTERNAL_URL,
+} from '@kbn/security-solution-entity-analytics-common';
 
 const BASE_HEADERS = {
   'kbn-xsrf': 'some-xsrf-token',

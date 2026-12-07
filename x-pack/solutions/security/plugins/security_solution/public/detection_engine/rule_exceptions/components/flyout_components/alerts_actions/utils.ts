@@ -15,8 +15,10 @@ import type {
   ExceptionsBuilderReturnExceptionItem,
 } from '@kbn/securitysolution-list-utils';
 import { getOperatorType } from '@kbn/securitysolution-list-utils';
-import type { RuntimeFieldType } from '../../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
-import { RuntimeFieldTypeEnum } from '../../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+import {
+  type RuntimeFieldType,
+  RuntimeFieldTypeEnum,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Determines if item entries has 'is in list'/'is not in list' entry

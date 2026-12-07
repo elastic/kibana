@@ -7,11 +7,12 @@
 
 import React from 'react';
 import { EuiCallOut, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
-import { FormattedDate } from '../../../../../common/components/formatted_date';
+
 import type {
   PartialThreeWayRuleDiff,
   RuleResponse,
-} from '../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import { FormattedDate } from '../../../../../common/components/formatted_date';
 import * as i18n from './translations';
 import { convertFieldToDisplayName } from '../helpers';
 

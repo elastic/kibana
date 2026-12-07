@@ -7,8 +7,8 @@
 
 import type { SearchHit } from '@elastic/elasticsearch/lib/api/types';
 import { ALERT_RULE_PARAMETERS } from '@kbn/rule-data-utils';
-import { ALERT_ORIGINAL_TIME } from '../../../../../common/field_maps/field_names';
 
+import { field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME } from '@kbn/security-solution-detection-common';
 import type { SimpleHit } from '../types';
 import type { ThresholdSignalHistory } from './types';
 import { getThresholdTermsHash } from './utils';

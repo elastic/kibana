@@ -7,10 +7,11 @@
 
 import moment from 'moment';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
+
 import {
   MonitoringEngineComponentResourceEnum,
   type MonitoringEngineDescriptor,
-} from '../../../../../common/api/entity_analytics';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { PrivilegeMonitoringDataClient } from './data_client';
 import { PrivilegeMonitoringEngineActions } from '../auditing/actions';
 import { PRIVILEGE_MONITORING_ENGINE_STATUS } from '../constants';

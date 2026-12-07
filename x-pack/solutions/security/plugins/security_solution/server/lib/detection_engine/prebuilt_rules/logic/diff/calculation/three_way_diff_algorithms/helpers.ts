@@ -6,8 +6,7 @@
  */
 
 import { difference, union, uniq } from 'lodash';
-import type { RuleDataSource } from '../../../../../../../../common/api/detection_engine';
-import { DataSourceType } from '../../../../../../../../common/api/detection_engine';
+import { type RuleDataSource, DataSourceType } from '@kbn/security-solution-detection-common';
 
 export const mergeDedupedArrays = <T>(
   dedupedBaseVersion: T[],

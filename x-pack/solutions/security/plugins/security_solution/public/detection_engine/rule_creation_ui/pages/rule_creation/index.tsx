@@ -20,16 +20,18 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import styled from 'styled-components';
 
 import { ruleTypeMappings } from '@kbn/securitysolution-rules';
-import { useGetEndpointExceptionsPerPolicyOptIn } from '../../../../management/hooks/artifacts/use_endpoint_per_policy_opt_in';
-import { EndpointExceptionsMovedCallout } from '../../../../exceptions/components/endpoint_exceptions_moved_callout';
-import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
+
 import {
   isEsqlRule,
   isMlRule,
   isThreatMatchRule,
-} from '../../../../../common/detection_engine/utils';
+  type api_detection_engine_model_rule_schema_RuleCreateProps as RuleCreateProps,
+} from '@kbn/security-solution-detection-common';
+import { useGetEndpointExceptionsPerPolicyOptIn } from '../../../../management/hooks/artifacts/use_endpoint_per_policy_opt_in';
+import { EndpointExceptionsMovedCallout } from '../../../../exceptions/components/endpoint_exceptions_moved_callout';
+import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { useCreateRule } from '../../../rule_management/logic';
-import type { RuleCreateProps } from '../../../../../common/api/detection_engine/model/rule_schema';
+
 import { useListsConfig } from '../../../../detections/containers/detection_engine/lists/use_lists_config';
 
 import {

@@ -11,6 +11,7 @@ import React, { useCallback, useState } from 'react';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
 import { OperatingSystem } from '@kbn/securitysolution-utils';
 import { stubIndexPattern } from '@kbn/data-plugin/common/stubs';
+import type { GetEndpointExceptionsPerPolicyOptInResponse } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import type { EndpointExceptionsFormProps } from './endpoint_exceptions_form';
@@ -24,7 +25,6 @@ import type { PackagePolicy } from '@kbn/fleet-plugin/common';
 import { buildPerPolicyTag } from '../../../../../../common/endpoint/service/artifacts/utils';
 import { useGetEndpointExceptionsPerPolicyOptIn } from '../../../../hooks/artifacts/use_endpoint_per_policy_opt_in';
 import type { UseQueryResult } from '@kbn/react-query';
-import type { GetEndpointExceptionsPerPolicyOptInResponse } from '../../../../../../common/api/endpoint/endpoint_exceptions_per_policy_opt_in/endpoint_exceptions_per_policy_opt_in.gen';
 
 jest.setTimeout(15_000);
 

@@ -12,8 +12,9 @@ import type {
   RuleMigrationRuleData,
 } from '@kbn/security-solution-plugin/common/siem_migrations/model/rule_migration.gen';
 import { MigrationTranslationResult } from '@kbn/security-solution-plugin/common/siem_migrations/constants';
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import {
   createMigrationRules,
   defaultElasticRule,

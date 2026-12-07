@@ -6,11 +6,15 @@
  */
 
 import type { IHttpFetchError } from '@kbn/core-http-browser';
+
 import {
   DefaultPolicyNotificationMessage,
   DefaultPolicyRuleNotificationMessage,
   DefaultPolicyDeviceNotificationMessage,
-} from '../../../../../../../common/endpoint/models/policy_config';
+  PolicyOperatingSystem,
+  type NewPolicyData,
+  type PolicyData,
+} from '@kbn/security-solution-endpoint-common';
 import type { MiddlewareRunner, UpdatePolicyResponse } from '../../../types';
 import {
   policyIdFromParams,
@@ -24,8 +28,7 @@ import {
   sendGetFleetAgentStatusForPolicy,
   sendPutPackagePolicy,
 } from '../../../../../services/policies/ingest';
-import type { NewPolicyData, PolicyData } from '../../../../../../../common/endpoint/types';
-import { PolicyOperatingSystem } from '../../../../../../../common/endpoint/types';
+
 import { getPolicyDataForUpdate } from '../../../../../../../common/endpoint/service/policy';
 
 export const policySettingsMiddlewareRunner: MiddlewareRunner = async (

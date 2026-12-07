@@ -9,12 +9,13 @@ import type { Client } from '@elastic/elasticsearch';
 import { packagePolicyRouteService } from '@kbn/fleet-plugin/common';
 import type { KbnClient } from '@kbn/test';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { metadataCurrentIndexPattern } from '@kbn/security-solution-plugin/common/endpoint/constants';
+
 import {
   deleteIndexedFleetEndpointPolicies,
   indexFleetEndpointPolicy,
 } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_fleet_endpoint_policy';
 import type { IndexedFleetEndpointPolicyResponse } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_fleet_endpoint_policy';
+import { metadataCurrentIndexPattern } from '@kbn/security-solution-endpoint-common';
 import { POLICY_MANAGEMENT_AGENT_ID_PREFIX } from './cleanup';
 import {
   EVAL_PM_ROLLOUT_STATUS_AGENT_ID,

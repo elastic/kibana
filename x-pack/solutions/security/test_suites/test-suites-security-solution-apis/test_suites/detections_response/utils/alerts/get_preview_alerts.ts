@@ -7,8 +7,9 @@
 
 import type { Client } from '@elastic/elasticsearch';
 import { ALERT_RULE_UUID } from '@kbn/rule-data-utils';
-import type { DetectionAlert } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import type { RiskEnrichmentFields } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/utils/enrichments/types';
+import type { external_api_detection_engine_DetectionAlert as DetectionAlert } from '@kbn/security-solution-detection-common';
 import { refreshIndex } from '../refresh_index';
 
 /**

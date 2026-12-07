@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { HostPolicyResponseActionStatus, HostStatus } from '../../../../../common/endpoint/types';
+import { HostPolicyResponseActionStatus, HostStatus } from '@kbn/security-solution-endpoint-common';
 import {
   classifyEndpointHealth,
   type ClassifyEndpointHealthInput,

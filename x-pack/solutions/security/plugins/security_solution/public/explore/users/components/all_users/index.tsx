@@ -11,8 +11,9 @@ import { useDispatch } from 'react-redux-v7';
 
 import { EuiLink, EuiText } from '@elastic/eui';
 import { SECURITY_CELL_ACTIONS_DEFAULT } from '@kbn/ui-actions-plugin/common/trigger_ids';
+
+import type { CriticalityLevelWithUnassigned } from '@kbn/security-solution-entity-analytics-common';
 import { AssetCriticalityBadge } from '../../../../entity_analytics/components/asset_criticality';
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { SecurityCellActions, CellActionsMode } from '../../../../common/components/cell_actions';
 import { UserDetailsLink } from '../../../../common/components/links';

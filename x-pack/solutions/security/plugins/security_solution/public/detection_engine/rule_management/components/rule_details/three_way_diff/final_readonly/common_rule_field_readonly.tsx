@@ -6,10 +6,12 @@
  */
 
 import React from 'react';
-import type {
-  DiffableCommonFields,
-  DiffableRule,
-} from '../../../../../../../common/api/detection_engine';
+
+import {
+  type DiffableCommonFields,
+  type DiffableRule,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import { RelatedIntegrationsReadOnly } from './fields/related_integrations/related_integrations';
 import { RequiredFieldsReadOnly } from './fields/required_fields/required_fields';
 import { SeverityMappingReadOnly } from './fields/severity_mapping/severity_mapping';
@@ -18,7 +20,6 @@ import { ThreatReadOnly } from './fields/threat/threat';
 import { NameReadOnly } from './fields/name/name';
 import { TagsReadOnly } from './fields/tags/tags';
 import { DescriptionReadOnly } from './fields/description/description';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
 import { BuildingBlockReadOnly } from './fields/building_block/building_block';
 import { InvestigationFieldsReadOnly } from './fields/investigation_fields/investigation_fields';
 import { FalsePositivesReadOnly } from './fields/false_positives/false_positives';

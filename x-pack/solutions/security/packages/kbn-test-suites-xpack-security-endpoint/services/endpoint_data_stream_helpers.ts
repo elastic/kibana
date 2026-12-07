@@ -16,7 +16,7 @@ import {
   metadataIndexPattern,
   policyIndexPattern,
   telemetryIndexPattern,
-} from '@kbn/security-solution-plugin/common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
 
 export function SecuritySolutionEndpointDataStreamHelpers() {
   function deleteDataStream(getService: (serviceName: 'es') => Client, index: string) {

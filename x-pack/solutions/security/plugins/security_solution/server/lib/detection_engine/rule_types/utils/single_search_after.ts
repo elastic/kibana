@@ -13,11 +13,12 @@ import type {
   AlertInstanceState,
   RuleExecutorServices,
 } from '@kbn/alerting-plugin/server';
+
+import type { api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest } from '@kbn/security-solution-detection-common';
 import type { SignalSource, LoggedRequestsConfig } from '../types';
 import { createErrorsFromShard, createWarningsFromClusters, makeFloatString } from './utils';
 import { withSecuritySpan } from '../../../../utils/with_security_span';
 import type { IRuleExecutionLogForExecutors } from '../../rule_monitoring';
-import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
 import { logSearchRequest } from './logged_requests';
 
 export interface SingleSearchAfterParams<TSearchRequest> {

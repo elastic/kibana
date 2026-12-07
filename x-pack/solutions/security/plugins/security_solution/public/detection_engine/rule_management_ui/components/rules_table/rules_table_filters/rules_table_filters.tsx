@@ -10,6 +10,8 @@ import { isEqual } from 'lodash/fp';
 import React, { useCallback } from 'react';
 import type { GapFillStatus } from '@kbn/alerting-plugin/common';
 import styled from 'styled-components';
+
+import type { RuleExecutionStatus } from '@kbn/security-solution-detection-common';
 import { useRuleManagementFilters } from '../../../../rule_management/logic/use_rule_management_filters';
 import { RULES_TABLE_ACTIONS } from '../../../../../common/lib/apm/user_actions';
 import { useStartTransaction } from '../../../../../common/lib/apm/use_start_transaction';
@@ -19,7 +21,6 @@ import { AllRulesTabs } from '../constants';
 import { TagsFilterPopover } from './tags_filter_popover';
 import { RuleExecutionStatusSelector } from './rule_execution_status_selector';
 import { RuleSearchField } from './rule_search_field';
-import type { RuleExecutionStatus } from '../../../../../../common/api/detection_engine';
 import { GapFillStatusSelector } from './gap_fill_status_selector';
 
 const FilterWrapper = styled(EuiFlexGroup)`

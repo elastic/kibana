@@ -7,10 +7,11 @@
 
 import { loggingSystemMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { Readable } from 'stream';
+import type { AssetCriticalityUpsert } from '@kbn/security-solution-entity-analytics-common';
 import { AssetCriticalityDataClient } from './asset_criticality_data_client';
 import { createOrUpdateIndex } from '../utils/create_or_update_index';
 import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';
-import type { AssetCriticalityUpsert } from '../../../../common/entity_analytics/asset_criticality/types';
+
 import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 
 type MockInternalEsClient = ReturnType<

@@ -8,7 +8,10 @@
 import {
   GetMetadataListRequestSchema,
   GetMetadataRequestSchema,
-} from '../../../../common/api/endpoint';
+  HOST_METADATA_GET_ROUTE,
+  HOST_METADATA_LIST_ROUTE,
+  METADATA_TRANSFORMS_STATUS_INTERNAL_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointAppContext } from '../../types';
 import {
   getLogger,
@@ -17,11 +20,6 @@ import {
   getMetadataTransformStatsHandler,
 } from './handlers';
 import type { SecuritySolutionPluginRouter } from '../../../types';
-import {
-  HOST_METADATA_GET_ROUTE,
-  HOST_METADATA_LIST_ROUTE,
-  METADATA_TRANSFORMS_STATUS_INTERNAL_ROUTE,
-} from '../../../../common/endpoint/constants';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 
 export function registerEndpointRoutes(

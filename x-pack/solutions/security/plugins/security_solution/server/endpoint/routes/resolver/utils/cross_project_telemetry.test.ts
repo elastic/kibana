@@ -6,7 +6,8 @@
  */
 
 import type { AnalyticsServiceSetup } from '@kbn/core/server';
-import type { ResolverNode } from '../../../../../common/endpoint/types';
+
+import type { ResolverNode } from '@kbn/security-solution-endpoint-common';
 import { ANALYZER_CROSS_PROJECT_RENDER_EVENT } from '../../../../lib/telemetry/event_based/events';
 import {
   countProjectsInResolverNodes,

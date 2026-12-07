@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { CoverageOverviewRuleActivity } from '../../../../../common/api/detection_engine';
+import { CoverageOverviewRuleActivity } from '@kbn/security-solution-detection-common';
 import type { CoverageOverviewMitreTactic } from './mitre_tactic';
 import type { CoverageOverviewMitreTechnique } from './mitre_technique';
 import { getNumOfCoveredTechniques, getTotalRuleCount } from './mitre_technique';

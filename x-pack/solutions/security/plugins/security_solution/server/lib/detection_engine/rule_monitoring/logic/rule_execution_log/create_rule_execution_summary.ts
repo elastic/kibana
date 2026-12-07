@@ -7,13 +7,12 @@
 
 import type { ResolvedSanitizedRule, SanitizedRule } from '@kbn/alerting-plugin/common';
 
-import type { RuleExecutionSummary } from '../../../../../../common/api/detection_engine/rule_monitoring';
 import {
-  RuleExecutionStatusEnum,
+  type RuleExecutionSummary,
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
   ruleExecutionStatusToNumber,
   ruleLastRunOutcomeToExecutionStatus,
-} from '../../../../../../common/api/detection_engine/rule_monitoring';
-
+} from '@kbn/security-solution-detection-common';
 import type { RuleParams } from '../../../rule_schema';
 
 export const createRuleExecutionSummary = (

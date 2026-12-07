@@ -12,16 +12,17 @@ import { EuiAccordion, EuiBasicTable, EuiSpacer, EuiText, useGeneratedHtmlId } f
 import styled from '@emotion/styled';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { css } from '@emotion/css';
+
+import type {
+  ActionDetails,
+  GetProcessesActionOutputContent,
+  MaybeImmutable,
+} from '@kbn/security-solution-endpoint-common';
 import { EndpointActionFailureMessage } from '../../endpoint_action_failure_message';
 import { useUserPrivileges } from '../../../../../../../common/components/user_privileges';
 import { useTestIdGenerator } from '../../../../../../hooks/use_test_id_generator';
 import { ResponseActionFileDownloadLink } from '../../response_action_file_download_link';
 import { getAgentActionState } from '../../../utils';
-import type {
-  ActionDetails,
-  GetProcessesActionOutputContent,
-  MaybeImmutable,
-} from '../../../../../../../../common/endpoint/types';
 
 export interface RunningProcessesActionResultsProps {
   action: MaybeImmutable<ActionDetails<GetProcessesActionOutputContent>>;

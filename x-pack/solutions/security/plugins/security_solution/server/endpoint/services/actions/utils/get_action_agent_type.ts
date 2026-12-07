@@ -6,11 +6,14 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import type { LogsEndpointAction } from '../../../../../common/endpoint/types';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../../../common/endpoint/constants';
+
+import {
+  type LogsEndpointAction,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  ENDPOINT_ACTIONS_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import { catchAndWrapError } from '../../../utils';
 import { NotFoundError } from '../../../errors';
-import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
 
 /**
  * Returns the `agentType` for a given response action

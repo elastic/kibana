@@ -10,14 +10,13 @@ import Papa from 'papaparse';
 import type { Logger } from '@kbn/logging';
 import type { EntityStoreCRUDClient, ResolutionClient } from '@kbn/entity-store/server';
 import { ENGINE_METADATA_TYPE_FIELD, getFieldValue } from '@kbn/entity-store/server';
-import type {
-  ResolutionCsvUploadRowResponse,
-  ResolutionCsvUploadResponse,
-} from '../../../../common/entity_analytics/entity_store/resolution_csv_upload';
+
 import {
+  type ResolutionCsvUploadRowResponse,
+  type ResolutionCsvUploadResponse,
   RESOLUTION_CSV_VALID_ENTITY_TYPES,
   RESOLUTION_CSV_REQUIRED_COLUMNS,
-} from '../../../../common/entity_analytics/entity_store/resolution_csv_upload';
+} from '@kbn/security-solution-entity-analytics-common';
 import { ResolutionCsvTooManyMatchesError } from './resolution_csv_too_many_matches_error';
 
 export type { ResolutionCsvUploadRowResponse, ResolutionCsvUploadResponse };

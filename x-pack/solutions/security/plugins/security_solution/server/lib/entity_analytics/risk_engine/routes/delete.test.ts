@@ -6,7 +6,8 @@
  */
 
 import { ENTITY_LATEST, getEntitiesAlias } from '@kbn/entity-store/common';
-import { RISK_ENGINE_CLEANUP_URL } from '../../../../../common/constants';
+
+import { RISK_ENGINE_CLEANUP_URL } from '@kbn/security-solution-entity-analytics-common';
 import {
   serverMock,
   requestContextMock,

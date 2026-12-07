@@ -22,11 +22,14 @@ import {
 } from '@elastic/eui';
 import type { BoolQuery } from '@kbn/es-query';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { EntityType } from '../../../../common/entity_analytics/types';
-import { EntityTypeToIdentifierField } from '../../../../common/entity_analytics/types';
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
-import { RISK_SCORE_INDEX_PATTERN } from '../../../../common/entity_analytics/risk_engine';
-import { getAlertsIndex } from '../../../../common/entity_analytics/utils';
+
+import {
+  type entity_analytics_types_EntityType as EntityType,
+  type EntityRiskScoreRecord,
+  EntityTypeToIdentifierField,
+  RISK_SCORE_INDEX_PATTERN,
+  getAlertsIndex,
+} from '@kbn/security-solution-entity-analytics-common';
 import { RiskScorePreviewTable } from './risk_score_preview_table';
 import * as i18n from '../../translations';
 import { useRiskScorePreview } from '../../api/hooks/use_preview_risk_scores';

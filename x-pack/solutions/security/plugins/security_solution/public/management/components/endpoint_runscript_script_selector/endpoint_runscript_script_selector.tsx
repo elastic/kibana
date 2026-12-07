@@ -16,12 +16,15 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+
+import type {
+  EndpointScript,
+  CustomScriptsRequestQueryParams,
+} from '@kbn/security-solution-endpoint-common';
 import { getEmptyValue } from '../../../common/components/empty_value';
-import type { EndpointScript } from '../../../../common/endpoint/types';
 import { useGetCustomScripts } from '../../hooks/custom_scripts/use_get_custom_scripts';
 import { useTestIdGenerator } from '../../hooks/use_test_id_generator';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
-import type { CustomScriptsRequestQueryParams } from '../../../../common/api/endpoint/custom_scripts/get_custom_scripts_route';
 
 const CLEAR_SELECTION_LABEL = i18n.translate(
   'xpack.securitySolution.endpointRunscriptScriptSelector.clearSelection',

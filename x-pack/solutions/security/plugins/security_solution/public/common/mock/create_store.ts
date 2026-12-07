@@ -6,12 +6,13 @@
  */
 
 import type { Dispatch, Middleware } from 'redux-v4';
+
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 import { SUB_PLUGINS_REDUCER } from './utils';
 import type { State } from '../store';
 import { createStore } from '../store';
 import { mockGlobalState } from './global_state';
 import type { AppAction } from '../store/actions';
-import type { Immutable } from '../../../common/endpoint/types';
 import { createSecuritySolutionStorageMock } from './mock_local_storage';
 import { createStartServicesMock } from '../lib/kibana/kibana_react.mock';
 

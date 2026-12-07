@@ -6,6 +6,11 @@
  */
 
 import { createSelector, defaultMemoize } from 'reselect-v4';
+
+import {
+  type EventStats,
+  endpoint_models_node_module as nodeModel,
+} from '@kbn/security-solution-endpoint-common';
 import type { State } from '../../common/store/types';
 import * as cameraSelectors from './camera/selectors';
 import * as dataSelectors from './data/selectors';
@@ -18,8 +23,6 @@ import type {
   VisibleEntites,
   NodeData,
 } from '../types';
-import type { EventStats } from '../../../common/endpoint/types';
-import * as nodeModel from '../../../common/endpoint/models/node';
 
 export const selectAnalyzer = (state: State): AnalyzerById => state.analyzer;
 

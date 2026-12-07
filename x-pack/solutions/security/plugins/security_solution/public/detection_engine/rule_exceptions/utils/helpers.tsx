@@ -49,13 +49,14 @@ import type {
   DllEcs,
   ProcessEcs,
 } from '@kbn/securitysolution-ecs';
+
+import { field_maps_field_names_ALERT_ORIGINAL_EVENT as ALERT_ORIGINAL_EVENT } from '@kbn/security-solution-detection-common';
 import type { EventSummaryField } from '../../../common/components/event_details/types';
 import { getHighlightedFieldsToDisplay } from '../../../common/components/event_details/get_alert_summary_rows';
 import * as i18n from './translations';
 import type { AlertData, Flattened, FlattenedCodeSignature } from './types';
 
 import { WithCopyToClipboard } from '../../../common/lib/clipboard/with_copy_to_clipboard';
-import { ALERT_ORIGINAL_EVENT } from '../../../../common/field_maps/field_names';
 import {
   EVENT_CODE,
   EVENT_CATEGORY,

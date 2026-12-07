@@ -6,7 +6,8 @@
  */
 
 import type { ExceptionListItemSchema, OsTypeArray } from '@kbn/securitysolution-io-ts-list-types';
-import type { EffectScope, TrustedApp } from '../../../../common/endpoint/types';
+
+import type { EffectScope, TrustedApp } from '@kbn/security-solution-endpoint-common';
 import type { ContextMenuItemNavByRouterProps } from '../context_menu_with_router_support/context_menu_item_nav_by_router';
 
 export type AnyArtifact = ExceptionListItemSchema | TrustedApp;

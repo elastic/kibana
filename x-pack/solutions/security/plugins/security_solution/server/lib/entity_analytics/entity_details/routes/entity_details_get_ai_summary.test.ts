@@ -7,7 +7,8 @@
 
 import { loggerMock } from '@kbn/logging-mocks';
 import type { AiSummaryMetadataDoc } from '@kbn/entity-store/common';
-import { ENTITY_DETAILS_AI_SUMMARY_INTERNAL_URL } from '../../../../../common/entity_analytics/entity_analytics/constants';
+
+import { ENTITY_DETAILS_AI_SUMMARY_INTERNAL_URL } from '@kbn/security-solution-entity-analytics-common';
 import {
   serverMock,
   requestContextMock,

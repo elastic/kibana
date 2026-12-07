@@ -6,12 +6,13 @@
  */
 
 import { i18n } from '@kbn/i18n';
+
+import type { api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping } from '@kbn/security-solution-detection-common';
 import {
   containsInvalidItems,
   singleEntryThreat,
 } from '../../../common/components/threat_match/helpers';
 import type { FormData, ValidationFunc } from '../../../shared_imports';
-import type { ThreatMapping } from '../../../../common/api/detection_engine/model/rule_schema';
 
 export function threatMatchMappingValidatorFactory(): ValidationFunc<
   FormData,

@@ -13,7 +13,8 @@ import {
 import {
   ENTITY_ANALYTICS_INTERNAL_RUN_MIGRATIONS_ROUTE,
   API_VERSIONS,
-} from '@kbn/security-solution-plugin/common/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+
 import type { ToolingLog } from '@kbn/tooling-log';
 import { routeWithNamespace } from '@kbn/detections-response-ftr-services';
 

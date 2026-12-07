@@ -14,6 +14,7 @@ import {
 import { executeEsql } from '@kbn/agent-builder-genai-utils';
 import type { ToolHandlerStandardReturn } from '@kbn/agent-builder-server/tools';
 import type { coreMock } from '@kbn/core/server/mocks';
+import type { EntityRiskScoreRecord } from '@kbn/security-solution-entity-analytics-common';
 import { EnrichEntityService } from '../../../lib/entity_analytics/enriched_entity';
 import { getAgentBuilderResourceAvailability } from '../../utils/get_agent_builder_resource_availability';
 import {
@@ -23,7 +24,7 @@ import {
   setupMockCoreStartServices,
 } from '../../__mocks__/test_helpers';
 import type { ExperimentalFeatures } from '../../../../common';
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
+
 import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import { ENTITY_ANALYTICS_AI_TOOL_USAGE_EVENT } from '../../../lib/telemetry/event_based/events';
 import { buildRenderAttachmentTag } from './attachment_utils';

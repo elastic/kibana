@@ -9,6 +9,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { useLoadConnectors } from '@kbn/inference-connectors';
+import { LEADS_INDEX_PATTERN } from '@kbn/security-solution-entity-analytics-common';
 import { EntityAnalyticsHomePage } from './entity_analytics_home_page';
 import { TestProviders, kibanaMock } from '../../common/mock';
 import { useIsExperimentalFeatureEnabled } from '../../common/hooks/use_experimental_features';
@@ -22,7 +23,6 @@ import { HUNT_WITH_AI_PROMPT } from '../prompts';
 import { EntityEventTypes } from '../../common/lib/telemetry';
 import type { StartServices } from '../../types';
 import { useStoredAssistantConnectorId } from '../../onboarding/components/hooks/use_stored_state';
-import { LEADS_INDEX_PATTERN } from '../../../common/entity_analytics/lead_generation/constants';
 
 jest.mock('../../common/components/links/link_props', () => {
   // eslint-disable-next-line @kbn/compat/typescript-no-var-requires

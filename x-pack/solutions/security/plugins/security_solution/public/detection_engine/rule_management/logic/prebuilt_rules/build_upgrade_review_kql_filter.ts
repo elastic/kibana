@@ -5,10 +5,12 @@
  * 2.0.
  */
 
-import type { RuleCustomizationStatus } from '../../../../../common/api/detection_engine';
-import type { GranularRulesFilter } from '../../../../../common/api/detection_engine/rule_management/granular_rules/granular_rules_contract.gen';
-import { convertRulesFilterToKQL } from '../../../../../common/detection_engine/rule_management/rule_filtering';
-import { prepareKQLStringParam } from '../../../../../common/utils/kql';
+import {
+  type RuleCustomizationStatus,
+  type api_detection_engine_rule_management_granular_rules_granular_rules_contract_gen_GranularRulesFilter as GranularRulesFilter,
+  convertRulesFilterToKQL,
+  utils_kql_prepareKQLStringParam as prepareKQLStringParam,
+} from '@kbn/security-solution-detection-common';
 
 const INSTALLED_RULE_ID_FIELD = 'alert.attributes.params.ruleId';
 

@@ -7,11 +7,14 @@
 
 import { APP_LOAD_TIMEOUT_MS, type ScoutPage } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
+
+import {
+  HOST_METADATA_LIST_ROUTE,
+  EndpointSortableField,
+} from '@kbn/security-solution-endpoint-common';
 import { spaceTest, tags } from '../fixtures';
 import { seedEndpointHosts, type SeededEndpointHosts } from '../../common/seed_endpoint_hosts';
 import { PARALLEL_HOST_SEED_TIMEOUT_MS } from '../../common/get_file_spec_helpers';
-import { HOST_METADATA_LIST_ROUTE } from '../../../../../common/endpoint/constants';
-import { EndpointSortableField } from '../../../../../common/endpoint/types';
 
 // enrolled_at is only the default sort; it has no column.
 const SORTABLE_COLUMNS = Object.values(EndpointSortableField).filter(

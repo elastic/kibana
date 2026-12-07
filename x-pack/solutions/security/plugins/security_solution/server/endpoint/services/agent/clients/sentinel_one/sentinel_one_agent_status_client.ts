@@ -6,13 +6,18 @@
  */
 
 import type { SearchRequest } from '@elastic/elasticsearch/lib/api/types';
+
+import {
+  type AgentStatusRecords,
+  HostStatus,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+} from '@kbn/security-solution-endpoint-common';
 import { stringify } from '../../../../utils/stringify';
 import { DEFAULT_MAX_TABLE_QUERY_SIZE } from '../../../../../../common/constants';
 import { catchAndWrapError } from '../../../../utils';
 import { getPendingActionsSummary } from '../../..';
 import type { RawSentinelOneInfo } from './types';
-import { type AgentStatusRecords, HostStatus } from '../../../../../../common/endpoint/types';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import { AgentStatusClient } from '../lib/base_agent_status_client';
 
 const SENTINEL_ONE_AGENT_INDEX_PATTERN = `logs-sentinel_one.agent-*`;

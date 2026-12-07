@@ -6,10 +6,14 @@
  */
 
 import type { QueryDslQueryContainer, SearchRequest } from '@elastic/elasticsearch/lib/api/types';
+
+import {
+  ENDPOINT_ACTIONS_INDEX,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+} from '@kbn/security-solution-endpoint-common';
 import { catchAndWrapError } from '../../../utils';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../../../common/endpoint/constants';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
-import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
+
 import { stringify } from '../../../utils/stringify';
 
 /**

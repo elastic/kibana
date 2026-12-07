@@ -6,7 +6,7 @@
  */
 
 import { ConditionEntryField } from '@kbn/securitysolution-utils';
-import type { TrustedAppConditionEntry } from '../../types';
+import type { TrustedAppConditionEntry } from '@kbn/security-solution-endpoint-common';
 
 const HASH_LENGTHS: readonly number[] = [
   32, // MD5

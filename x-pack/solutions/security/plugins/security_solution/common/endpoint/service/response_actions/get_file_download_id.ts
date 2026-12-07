@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ActionDetails } from '../../types';
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 
 /**
  * Constructs a file ID for a given agent.

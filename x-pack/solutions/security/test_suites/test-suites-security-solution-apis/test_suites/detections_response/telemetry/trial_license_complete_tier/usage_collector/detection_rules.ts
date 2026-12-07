@@ -7,10 +7,6 @@
 
 import expect from '@kbn/expect';
 
-import type {
-  ThreatMatchRuleCreateProps,
-  ThresholdRuleCreateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
 import { getInitialDetectionMetrics } from '@kbn/security-solution-plugin/server/usage/detections/get_initial_usage';
 import { ELASTIC_SECURITY_RULE_ID } from '@kbn/security-solution-plugin/common';
 import type { RulesTypeUsage } from '@kbn/security-solution-plugin/server/usage/detections/rules/types';
@@ -25,6 +21,10 @@ import {
   waitForAlertsToBePresent,
   getRuleForAlertTesting,
 } from '@kbn/detections-response-ftr-services';
+import type {
+  ThreatMatchRuleCreateProps,
+  external_api_detection_engine_ThresholdRuleCreateProps as ThresholdRuleCreateProps,
+} from '@kbn/security-solution-detection-common';
 import {
   createLegacyRuleAction,
   createWebHookRuleAction,

@@ -11,8 +11,10 @@
  * 2.0.
  */
 
-import { EndpointActionListRequestSchema } from '../../../../common/api/endpoint';
-import { BASE_ENDPOINT_ACTION_ROUTE } from '../../../../common/endpoint/constants';
+import {
+  EndpointActionListRequestSchema,
+  BASE_ENDPOINT_ACTION_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { actionListHandler } from './list_handler';
 
 import type { SecuritySolutionPluginRouter } from '../../../types';

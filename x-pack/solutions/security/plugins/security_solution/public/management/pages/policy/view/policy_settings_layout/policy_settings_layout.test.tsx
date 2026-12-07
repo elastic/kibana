@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
+import { type PolicyData, ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyData } from '../../../../../../common/endpoint/types';
+
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { PolicySettingsLayout } from './policy_settings_layout';
@@ -19,7 +20,7 @@ import userEvent from '@testing-library/user-event';
 import { expectIsViewOnly, getPolicySettingsFormTestSubjects } from '../policy_settings_form/mocks';
 import { cloneDeep } from 'lodash';
 import { set } from '@kbn/safer-lodash-set';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
+
 import { waitFor, cleanup } from '@testing-library/react';
 import type { GetAgentStatusResponse } from '@kbn/fleet-plugin/common';
 import { packagePolicyRouteService, API_VERSIONS } from '@kbn/fleet-plugin/common';

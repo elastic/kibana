@@ -18,6 +18,7 @@
   ],
   "kbn_references": [
     "@kbn/expect",
+    "@kbn/security-solution-endpoint-common",
     "@kbn/security-solution-plugin",
     "@kbn/repo-info",
     "@kbn/securitysolution-list-constants",

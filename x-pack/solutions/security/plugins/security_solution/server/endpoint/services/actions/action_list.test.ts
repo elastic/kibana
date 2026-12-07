@@ -7,11 +7,13 @@
 
 import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import type { estypes } from '@elastic/elasticsearch';
+
 import type {
   EndpointActionResponse,
   LogsEndpointAction,
   LogsEndpointActionResponse,
-} from '../../../../common/endpoint/types';
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+} from '@kbn/security-solution-endpoint-common';
 import { EndpointActionGenerator } from '../../../../common/endpoint/data_generators/endpoint_action_generator';
 import { getActionList, getActionListByStatus } from './action_list';
 import { getAgentHostNamesWithIds } from './utils';
@@ -26,7 +28,6 @@ import type {
   ScopedEndpointServices,
 } from '../../endpoint_app_context_services';
 import { createMockEndpointAppContextService } from '../../mocks';
-import type { ResponseActionAgentType } from '../../../../common/endpoint/service/response_actions/constants';
 import { FleetAgentGenerator } from '../../../../common/endpoint/data_generators/fleet_agent_generator';
 
 describe('action list services', () => {

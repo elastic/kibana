@@ -7,7 +7,8 @@
 
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
 import React, { memo } from 'react';
-import type { ValidateCustomYaraSignatureDiagnostic } from '../../../../../../common/api/endpoint/custom_yara_signatures';
+
+import type { ValidateCustomYaraSignatureDiagnostic } from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import { getValidationDiagnosticMessage, VALIDATION_REQUEST_ERROR } from './translations';
 

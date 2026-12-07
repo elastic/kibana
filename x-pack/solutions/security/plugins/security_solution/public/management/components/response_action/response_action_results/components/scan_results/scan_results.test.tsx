@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import type { ActionDetails, MaybeImmutable } from '../../../../../../../common/endpoint/types';
+
+import type { ActionDetails, MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../../common/mock/endpoint';
 import { EndpointActionGenerator } from '../../../../../../../common/endpoint/data_generators/endpoint_action_generator';

@@ -17,14 +17,16 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 
-import { RuleExecutionStatusEnum } from '../../../../../common/api/detection_engine/rule_monitoring';
+import {
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+  isMlRule,
+} from '@kbn/security-solution-detection-common';
 import type { SecurityJob } from '../../../../common/components/ml_popover/types';
 import * as i18n from './translations';
 
 import { useBoolState } from '../../../../common/hooks/use_bool_state';
 import { SecurityPageName } from '../../../../../common/constants';
 import { SecuritySolutionLinkButton } from '../../../../common/components/links';
-import { isMlRule } from '../../../../../common/detection_engine/utils';
 import { getCapitalizedStatusText } from '../../../common/components/rule_execution_status/utils';
 import type { Rule } from '../../../rule_management/logic';
 import { isJobStarted } from '../../../../../common/machine_learning/helpers';

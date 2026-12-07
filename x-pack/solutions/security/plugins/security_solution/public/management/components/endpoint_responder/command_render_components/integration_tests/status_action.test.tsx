@@ -4,6 +4,10 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import {
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  endpoint_service_response_actions_constants_ENDPOINT_CAPABILITIES as ENDPOINT_CAPABILITIES,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import {
@@ -15,8 +19,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { getEndpointConsoleCommands } from '../../lib/console_commands_definition';
 import { enterConsoleCommand } from '../../../console/mocks';
 import { getEndpointAuthzInitialState } from '../../../../../../common/endpoint/service/authz';
-import type { EndpointCapabilities } from '../../../../../../common/endpoint/service/response_actions/constants';
-import { ENDPOINT_CAPABILITIES } from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import { useGetEndpointPendingActionsSummary } from '../../../../hooks/response_actions/use_get_endpoint_pending_actions_summary';
 import { useGetEndpointDetails } from '../../../../hooks';
 import { EndpointActionGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_action_generator';

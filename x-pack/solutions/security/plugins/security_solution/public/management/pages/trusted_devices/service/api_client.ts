@@ -7,8 +7,11 @@
 
 import type { HttpStart } from '@kbn/core/public';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
-import type { EndpointSuggestionsBody } from '../../../../../common/api/endpoint';
-import { SUGGESTIONS_INTERNAL_ROUTE } from '../../../../../common/endpoint/constants';
+
+import {
+  type EndpointSuggestionsBody,
+  SUGGESTIONS_INTERNAL_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { resolvePathVariables } from '../../../../common/utils/resolve_path_variables';
 import { ExceptionsListApiClient } from '../../../services/exceptions_list/exceptions_list_api_client';
 import { TRUSTED_DEVICES_EXCEPTION_LIST_DEFINITION } from '../constants';

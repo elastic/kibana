@@ -6,11 +6,12 @@
  */
 
 import React from 'react';
+import type { EndpointScript } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../common/mock/endpoint';
 import { EndpointScriptsGenerator } from '../../../../../common/endpoint/data_generators/endpoint_scripts_generator';
 import { SelectedScriptDetails } from './selected_script_details';
-import type { EndpointScript } from '../../../../../common/endpoint/types';
+
 import { getEmptyValue } from '../../../../common/components/empty_value';
 
 describe('SelectedScriptDetails', () => {

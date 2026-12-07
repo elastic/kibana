@@ -6,12 +6,13 @@
  */
 import type { UseMutationOptions } from '@kbn/react-query';
 import { useMutation } from '@kbn/react-query';
-import type { HTTPError } from '../../../../../../common/detection_engine/types';
-import type {
-  RevertPrebuiltRulesResponseBody,
-  RevertPrebuiltRulesRequest,
-} from '../../../../../../common/api/detection_engine';
-import { REVERT_PREBUILT_RULES_URL } from '../../../../../../common/api/detection_engine/prebuilt_rules/urls';
+
+import {
+  type HTTPError,
+  type RevertPrebuiltRulesResponseBody,
+  type RevertPrebuiltRulesRequest,
+  api_detection_engine_prebuilt_rules_urls_REVERT_PREBUILT_RULES_URL as REVERT_PREBUILT_RULES_URL,
+} from '@kbn/security-solution-detection-common';
 import { revertPrebuiltRule } from '../../api';
 import { useInvalidateFetchCoverageOverviewQuery } from '../use_fetch_coverage_overview_query';
 import { useInvalidateFetchRuleManagementFiltersQuery } from '../use_fetch_rule_management_filters_query';

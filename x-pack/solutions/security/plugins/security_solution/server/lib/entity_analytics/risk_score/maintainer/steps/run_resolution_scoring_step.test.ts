@@ -5,13 +5,16 @@
  * 2.0.
  */
 
+import {
+  entity_analytics_types_EntityType as EntityType,
+  EntityRiskLevelsEnum,
+  type EntityRiskScoreRecord,
+} from '@kbn/security-solution-entity-analytics-common';
 import { createPageStepTimings } from '../instrumentation/page_step_timings';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
-import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
-import { EntityRiskLevelsEnum } from '../../../../../../common/api/entity_analytics/common';
+
 import { RiskEngineDataWriter } from '../../risk_engine_data_writer';
 import { runResolutionScoringStep } from './run_resolution_scoring_step';
 import {

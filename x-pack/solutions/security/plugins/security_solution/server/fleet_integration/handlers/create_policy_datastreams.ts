@@ -6,15 +6,16 @@
  */
 
 import pMap from 'p-map';
+
+import {
+  DEFAULT_DIAGNOSTIC_INDEX_PATTERN,
+  ENDPOINT_ACTION_RESPONSES_DS,
+} from '@kbn/security-solution-endpoint-common';
 import { buildIndexNameWithNamespace } from '../../../common/endpoint/utils/index_name_utilities';
 import type { EndpointAppContextService } from '../../endpoint/endpoint_app_context_services';
 import { catchAndWrapError } from '../../endpoint/utils';
 import type { SimpleMemCacheInterface } from '../../endpoint/lib/simple_mem_cache';
 import { SimpleMemCache } from '../../endpoint/lib/simple_mem_cache';
-import {
-  DEFAULT_DIAGNOSTIC_INDEX_PATTERN,
-  ENDPOINT_ACTION_RESPONSES_DS,
-} from '../../../common/endpoint/constants';
 import { stringify } from '../../endpoint/utils/stringify';
 
 const cache = new SimpleMemCache({

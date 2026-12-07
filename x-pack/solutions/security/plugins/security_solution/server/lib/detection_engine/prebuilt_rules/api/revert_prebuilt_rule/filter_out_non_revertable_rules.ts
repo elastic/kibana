@@ -6,14 +6,12 @@
  */
 
 import {
-  isCustomizedPrebuiltRule,
+  api_detection_engine_model_rule_schema_utils_isCustomizedPrebuiltRule as isCustomizedPrebuiltRule,
   isNonCustomizedPrebuiltRule,
-} from '../../../../../../common/api/detection_engine/model/rule_schema/utils';
-import {
   BulkRevertSkipReasonEnum,
   type BulkActionReversionSkipResult,
   type RuleResponse,
-} from '../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 
 export const filterOutNonRevertableRules = (rules: RuleResponse[]) => {
   const skipped: BulkActionReversionSkipResult[] = [];

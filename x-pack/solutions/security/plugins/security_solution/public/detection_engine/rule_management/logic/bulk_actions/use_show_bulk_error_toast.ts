@@ -6,9 +6,9 @@
  */
 
 import { useCallback } from 'react';
-import type { HTTPError } from '../../../../../common/detection_engine/types';
+
+import type { HTTPError, BulkActionType } from '@kbn/security-solution-detection-common';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
-import type { BulkActionType } from '../../../../../common/api/detection_engine/rule_management';
 import { explainBulkError, summarizeBulkError } from './translations';
 
 interface ShowBulkErrorToastProps {

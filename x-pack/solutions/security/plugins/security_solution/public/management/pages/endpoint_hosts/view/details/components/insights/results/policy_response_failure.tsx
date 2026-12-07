@@ -17,7 +17,7 @@ import {
   EuiLink,
 } from '@elastic/eui';
 
-import type { SecurityWorkflowInsight } from '../../../../../../../../../common/endpoint/types/workflow_insights';
+import type { SecurityWorkflowInsight } from '@kbn/security-solution-endpoint-common';
 import { toExternalDocLink } from '../../../../../../../../../common/endpoint/utils/external_doc_link';
 import { WORKFLOW_INSIGHTS } from '../../../../translations';
 

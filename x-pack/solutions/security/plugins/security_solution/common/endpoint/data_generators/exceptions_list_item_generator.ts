@@ -19,7 +19,13 @@ import {
 import type { ENDPOINT_ARTIFACT_LIST_IDS } from '@kbn/securitysolution-list-constants';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { ConditionEntryField } from '@kbn/securitysolution-utils';
-import { MetaOsValue, MetaArchValue, MetaScanTypeValue, YaraMetaKeyOfInterest } from '../types';
+
+import {
+  MetaOsValue,
+  MetaArchValue,
+  MetaScanTypeValue,
+  YaraMetaKeyOfInterest,
+} from '@kbn/security-solution-endpoint-common';
 import { LIST_ITEM_ENTRY_OPERATOR_TYPES } from './common/artifact_list_item_entry_values';
 import { BaseDataGenerator } from './base_data_generator';
 import {

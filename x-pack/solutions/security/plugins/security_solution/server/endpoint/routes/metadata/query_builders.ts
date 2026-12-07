@@ -9,17 +9,19 @@ import type { estypes } from '@elastic/elasticsearch';
 import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 import { buildAgentStatusRuntimeField } from '@kbn/fleet-plugin/server';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
-import { EndpointSortableField } from '../../../../common/endpoint/types';
+
 import {
+  EndpointSortableField,
   ENDPOINT_DEFAULT_PAGE,
   ENDPOINT_DEFAULT_PAGE_SIZE,
   ENDPOINT_DEFAULT_SORT_DIRECTION,
   ENDPOINT_DEFAULT_SORT_FIELD,
   metadataCurrentIndexPattern,
   METADATA_UNITED_INDEX,
-} from '../../../../common/endpoint/constants';
+  type GetMetadataListRequestQuery,
+} from '@kbn/security-solution-endpoint-common';
 import { buildStatusesKuery } from './support/agent_status';
-import type { GetMetadataListRequestQuery } from '../../../../common/api/endpoint';
+
 import { buildBaseEndpointMetadataFilter } from '../../../../common/endpoint/utils/endpoint_metadata_filter';
 import { prefixIndexPatternsWithCcs } from '../../utils/ccs_utils';
 

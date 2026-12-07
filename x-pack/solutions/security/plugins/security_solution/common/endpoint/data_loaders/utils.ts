@@ -12,8 +12,9 @@ import type { Flags } from '@kbn/dev-cli-runner';
 import moment from 'moment/moment';
 import type { Space } from '@kbn/spaces-plugin/common';
 import type { KbnClient } from '@kbn/test';
+
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 import { catchHttpErrorFormatAndThrow } from '../format_http_error';
-import { EndpointError } from '../errors';
 
 export const RETRYABLE_TRANSIENT_ERRORS: Readonly<Array<string | RegExp>> = [
   'no_shard_available_action_exception',

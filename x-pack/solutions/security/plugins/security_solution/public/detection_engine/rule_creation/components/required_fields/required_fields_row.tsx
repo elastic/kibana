@@ -17,6 +17,11 @@ import {
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
+
+import type {
+  api_detection_engine_model_rule_schema_common_attributes_gen_RequiredField as RequiredField,
+  api_detection_engine_model_rule_schema_common_attributes_gen_RequiredFieldInput as RequiredFieldInput,
+} from '@kbn/security-solution-detection-common';
 import { UseField } from '../../../../shared_imports';
 import { NameComboBox } from './name_combobox';
 import { TypeComboBox } from './type_combobox';
@@ -24,10 +29,6 @@ import { makeValidateRequiredField } from './make_validate_required_field';
 import * as i18n from './translations';
 
 import type { ArrayItem, FieldConfig, FieldHook } from '../../../../shared_imports';
-import type {
-  RequiredField,
-  RequiredFieldInput,
-} from '../../../../../common/api/detection_engine/model/rule_schema/common_attributes.gen';
 
 export interface RequiredFieldWarnings {
   nameWarning: string;

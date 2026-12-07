@@ -8,7 +8,8 @@
 import React from 'react';
 import { EuiBadge, EuiFlexGroup, EuiIcon, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { EntityType } from '../../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { getOpenEntityFlyoutLabel, VIEW_ENTITY_DETAILS } from './translations';

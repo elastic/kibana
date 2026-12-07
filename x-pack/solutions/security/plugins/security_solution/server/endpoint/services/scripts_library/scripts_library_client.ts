@@ -22,15 +22,20 @@ import * as esKuery from '@kbn/es-query';
 import type { File } from '@kbn/files-plugin/common';
 import type { RulesClient } from '@kbn/alerting-plugin/server/rules_client';
 import { once } from 'lodash';
-import { findRules } from '../../../lib/detection_engine/rule_management/logic/search/find_rules';
-import { KUERY_FIELD_TO_SO_FIELD_MAP } from '../../../../common/endpoint/service/script_library';
-import type { ListScriptsRequestQuery } from '../../../../common/api/endpoint/scripts_library/list_scripts';
-import type { SupportedHostOsType } from '../../../../common/endpoint/constants';
+
 import {
+  type api_endpoint_scripts_library_list_scripts_ListScriptsRequestQuery as ListScriptsRequestQuery,
+  type SupportedHostOsType,
   ENDPOINT_DEFAULT_PAGE_SIZE,
   SCRIPTS_LIBRARY_ITEM_DOWNLOAD_ROUTE,
   SUPPORTED_HOST_OS_TYPE,
-} from '../../../../common/endpoint/constants';
+  type api_endpoint_scripts_library_CreateScriptRequestBody as CreateScriptRequestBody,
+  type EndpointScript,
+  type EndpointScriptListApiResponse,
+} from '@kbn/security-solution-endpoint-common';
+import { findRules } from '../../../lib/detection_engine/rule_management/logic/search/find_rules';
+import { KUERY_FIELD_TO_SO_FIELD_MAP } from '../../../../common/endpoint/service/script_library';
+
 import type { HapiReadableStream } from '../../../types';
 import {
   SCRIPTS_LIBRARY_FILE_DATA_INDEX_NAME,
@@ -39,11 +44,7 @@ import {
 } from '../../lib/scripts_library';
 import { ScriptLibraryError } from './common';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
-import type { CreateScriptRequestBody } from '../../../../common/api/endpoint/scripts_library';
-import type {
-  EndpointScript,
-  EndpointScriptListApiResponse,
-} from '../../../../common/endpoint/types';
+
 import type {
   ScriptDownloadResponse,
   ScriptsLibraryClientInterface,

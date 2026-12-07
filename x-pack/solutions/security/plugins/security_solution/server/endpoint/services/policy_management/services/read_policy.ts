@@ -8,7 +8,8 @@
 import { escapeQuotes } from '@kbn/es-query';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
 import { FLEET_ENDPOINT_PACKAGE, PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
-import type { PolicyConfig } from '../../../../../common/endpoint/types';
+
+import type { PolicyConfig, EndpointPolicyPreset } from '@kbn/security-solution-endpoint-common';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
 import {
   createEndpointPolicySnapshot,
@@ -20,7 +21,6 @@ import {
   type NormalizedEndpointPolicy,
 } from '../domain/normalized_endpoint_policy';
 import type { PolicyRef } from '../domain/input_schemas';
-import type { EndpointPolicyPreset } from '../../../../../common/endpoint/constants';
 import type { NormalizedPolicyConfig } from '../domain/normalized_policy_config';
 import type { PolicyAccessContext } from './access_context';
 import { readPolicyBaseline } from './read_policy_baseline';

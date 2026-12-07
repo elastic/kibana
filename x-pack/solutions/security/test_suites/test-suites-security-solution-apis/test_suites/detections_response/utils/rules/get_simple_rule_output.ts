@@ -7,8 +7,8 @@
 
 import type {
   RuleResponse,
-  SharedResponseProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+  external_api_detection_engine_SharedResponseProps as SharedResponseProps,
+} from '@kbn/security-solution-detection-common';
 import { removeServerGeneratedProperties } from './remove_server_generated_properties';
 
 export const getMockSharedResponseSchema = (

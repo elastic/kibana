@@ -14,7 +14,7 @@ import {
   ALERTS_API_UPDATE_DEPRECATED_PRIVILEGE,
 } from '@kbn/security-solution-features/constants';
 
-import { SetAttacksAssigneesRequestBody } from '../../../../../common/api/detection_engine/attacks';
+import { SetAttacksAssigneesRequestBody } from '@kbn/security-solution-detection-common';
 import { DETECTION_ENGINE_ATTACKS_ASSIGNEES_URL } from '../../../../../common/constants';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import type { ITelemetryEventsSender } from '../../../telemetry/sender';

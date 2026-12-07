@@ -6,7 +6,8 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
+
+import { api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum } from '@kbn/security-solution-detection-common';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { METRIC_TYPE, TELEMETRY_EVENT, track } from '../../../../common/lib/telemetry';
 import { useBulkActionMutation } from '../../api/hooks/use_bulk_action_mutation';

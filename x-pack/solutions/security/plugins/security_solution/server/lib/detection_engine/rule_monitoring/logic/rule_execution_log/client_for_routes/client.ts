@@ -8,12 +8,11 @@
 import type { Logger } from '@kbn/core/server';
 import type { IEventLogClient } from '@kbn/event-log-plugin/server';
 
-import type {
-  ReadRuleExecutionResultsResponse,
-  UnifiedExecutionResultSortField,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
-
+import {
+  type ReadRuleExecutionResultsResponse,
+  type UnifiedExecutionResultSortField,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import { withSecuritySpan } from '../../../../../../utils/with_security_span';
 import type { ExtMeta } from '../../utils/console_logging';
 import type {

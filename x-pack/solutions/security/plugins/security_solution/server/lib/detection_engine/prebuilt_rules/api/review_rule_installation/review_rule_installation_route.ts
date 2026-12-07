@@ -9,10 +9,11 @@ import { RULES_API_READ } from '@kbn/security-solution-features/constants';
 import { z } from '@kbn/zod/v4';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import type { Logger } from '@kbn/core/server';
+
 import {
   REVIEW_RULE_INSTALLATION_URL,
   ReviewRuleInstallationRequestBody as ReviewRuleInstallationRequestBodySchema,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
+} from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
 import { routeLimitedConcurrencyTag } from '../../../../../utils/route_limited_concurrency_tag';
 import {

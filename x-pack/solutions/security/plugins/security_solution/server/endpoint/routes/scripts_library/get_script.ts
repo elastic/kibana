@@ -6,9 +6,13 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
-import type { EndpointScriptApiResponse } from '../../../../common/endpoint/types';
-import type { GetOneScriptRequestParams } from '../../../../common/api/endpoint/scripts_library';
-import { GetOneScriptRequestSchema } from '../../../../common/api/endpoint/scripts_library';
+
+import {
+  type EndpointScriptApiResponse,
+  type api_endpoint_scripts_library_GetOneScriptRequestParams as GetOneScriptRequestParams,
+  GetOneScriptRequestSchema,
+  SCRIPTS_LIBRARY_ROUTE_ITEM,
+} from '@kbn/security-solution-endpoint-common';
 import { errorHandler } from '../error_handler';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
@@ -17,7 +21,6 @@ import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,
 } from '../../../types';
-import { SCRIPTS_LIBRARY_ROUTE_ITEM } from '../../../../common/endpoint/constants';
 
 export const getOneScriptRequestHandler = (
   endpointAppServices: EndpointAppContextService

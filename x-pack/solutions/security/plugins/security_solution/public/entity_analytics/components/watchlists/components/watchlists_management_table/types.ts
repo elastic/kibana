@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
+import type { WatchlistObject } from '@kbn/security-solution-entity-analytics-common';
 
 export type WatchlistTableItemType = WatchlistObject & {
   /** Derived display string for the entity source (e.g. "Entity Store" or "Index: my-index") */

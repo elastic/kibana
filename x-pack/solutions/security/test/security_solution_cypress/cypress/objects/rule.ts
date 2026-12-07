@@ -6,17 +6,18 @@
  */
 
 import type { SeverityMappingItem, Threat } from '@kbn/securitysolution-io-ts-alerting-types';
-import { getMockThreatData } from '@kbn/security-solution-plugin/common/detection_engine/mitre/mitre_threat_data.mock';
-import type {
-  EqlRuleCreateProps,
-  EsqlRuleCreateProps,
-  MachineLearningRuleCreateProps,
-  NewTermsRuleCreateProps,
-  QueryRuleCreateProps,
-  SavedQueryRuleCreateProps,
-  ThreatMatchRuleCreateProps,
-  ThresholdRuleCreateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+
+import {
+  external_mitre_mitre_threat_data_mock_getMockThreatData as getMockThreatData,
+  type external_api_detection_engine_EqlRuleCreateProps as EqlRuleCreateProps,
+  type external_api_detection_engine_EsqlRuleCreateProps as EsqlRuleCreateProps,
+  type external_api_detection_engine_MachineLearningRuleCreateProps as MachineLearningRuleCreateProps,
+  type NewTermsRuleCreateProps,
+  type QueryRuleCreateProps,
+  type external_api_detection_engine_SavedQueryRuleCreateProps as SavedQueryRuleCreateProps,
+  type ThreatMatchRuleCreateProps,
+  type external_api_detection_engine_ThresholdRuleCreateProps as ThresholdRuleCreateProps,
+} from '@kbn/security-solution-detection-common';
 import type { CreateRulePropsRewrites } from './types';
 
 export const getIndexPatterns = (): string[] => [

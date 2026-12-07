@@ -9,8 +9,12 @@ import React, { memo, useCallback } from 'react';
 import type { EuiSwitchProps } from '@elastic/eui';
 import { EuiSwitch } from '@elastic/eui';
 import { cloneDeep } from 'lodash';
-import type { ImmutableArray, PolicyConfig } from '../../../../../../common/endpoint/types';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
+
+import {
+  type ImmutableArray,
+  type PolicyConfig,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import { useLicense } from '../../../../../common/hooks/use_license';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import type {

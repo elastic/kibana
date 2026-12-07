@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ORPHAN_ACTIONS_SPACE_ROUTE } from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
 import type { UpdateOrphanActionsSpaceBody } from './orphan_actions_space_handler';
@@ -12,7 +13,7 @@ import {
   registerOrphanActionsSpaceRoute,
   UpdateOrphanActionsSpaceSchema,
 } from './orphan_actions_space_handler';
-import { ORPHAN_ACTIONS_SPACE_ROUTE } from '../../../../common/endpoint/constants';
+
 import type { RequestHandler, SavedObjectsClientContract } from '@kbn/core/server';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
 import type { ReferenceDataClientInterface } from '../../lib/reference_data';

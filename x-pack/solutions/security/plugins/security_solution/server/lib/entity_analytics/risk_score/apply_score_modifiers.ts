@@ -7,14 +7,14 @@
 import type { Logger } from '@kbn/core/server';
 import _ from 'lodash';
 
+import {
+  type entity_analytics_types_EntityType as EntityType,
+  type EntityRiskScoreRecord,
+  type RiskScoreWeights,
+  getRiskLevel,
+  RiskCategories,
+} from '@kbn/security-solution-entity-analytics-common';
 import { isDefined } from '../../../../common/utils/nullable';
-import type { EntityType } from '../../../../common/entity_analytics/types';
-
-import type {
-  EntityRiskScoreRecord,
-  RiskScoreWeights,
-} from '../../../../common/api/entity_analytics/common';
-import { getRiskLevel, RiskCategories } from '../../../../common/entity_analytics/risk_engine';
 import type { AssetCriticalityService } from '../asset_criticality';
 
 import type { PrivmonUserCrudService } from '../privilege_monitoring/users/privileged_users_crud';

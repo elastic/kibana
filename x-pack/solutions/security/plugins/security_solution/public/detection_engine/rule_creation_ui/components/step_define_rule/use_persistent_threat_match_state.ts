@@ -7,9 +7,12 @@
 
 import { useEffect, useRef } from 'react';
 import usePrevious from 'react-use/lib/usePrevious';
+
+import {
+  isThreatMatchRule,
+  type api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+} from '@kbn/security-solution-detection-common';
 import type { DefineStepRule } from '../../../common/types';
-import { isThreatMatchRule } from '../../../../../common/detection_engine/utils';
-import type { ThreatMapping } from '../../../../../common/api/detection_engine/model/rule_schema';
 import type { FormHook } from '../../../../shared_imports';
 import { useFormData } from '../../../../shared_imports';
 import type { FieldValueQueryBar } from '../query_bar_field';

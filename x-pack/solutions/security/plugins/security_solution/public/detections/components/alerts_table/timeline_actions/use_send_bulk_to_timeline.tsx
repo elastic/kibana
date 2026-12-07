@@ -17,6 +17,8 @@ import {
   tableDefaults,
 } from '@kbn/securitysolution-data-table';
 import set from '@kbn/safer-lodash-set/set';
+
+import { field_maps_field_names_ALERT_GROUP_ID as ALERT_GROUP_ID } from '@kbn/security-solution-detection-common';
 import type { State } from '../../../../common/store/types';
 import { useUpdateTimeline } from '../../../../timelines/components/open_timeline/use_update_timeline';
 import { useCreateTimeline } from '../../../../timelines/hooks/use_create_timeline';
@@ -24,7 +26,6 @@ import { TimelineId } from '../../../../../common/types/timeline';
 import { TimelineTypeEnum } from '../../../../../common/api/timeline';
 import { sendBulkEventsToTimelineAction } from '../actions';
 import type { CreateTimelineProps } from '../types';
-import { ALERT_GROUP_ID } from '../../../../../common/field_maps/field_names';
 
 const getNonEcsFieldValue = (data: TimelineNonEcsData[], field: string): string[] | undefined =>
   data.find((d) => d.field === field)?.value ?? undefined;

@@ -8,9 +8,12 @@
 import type { PropsWithChildren } from 'react';
 import React, { useCallback } from 'react';
 import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiTitle } from '@elastic/eui';
-import type { DiffableAllFields } from '../../../../../../../../common/api/detection_engine';
+
+import {
+  type DiffableAllFields,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import { FieldUpgradeSideHeader } from '../../field_upgrade_side_header';
-import { assertUnreachable } from '../../../../../../../../common/utility_types';
 import {
   FieldFinalSideMode,
   useFieldUpgradeContext,

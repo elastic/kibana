@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import { BulkActionsDryRunErrCodeEnum } from '../../../../../../common/api/detection_engine/rule_management';
-import type { BulkActionEditPayload } from '../../../../../../common/api/detection_engine/rule_management';
+import {
+  api_detection_engine_rule_management_BulkActionsDryRunErrCodeEnum as BulkActionsDryRunErrCodeEnum,
+  type BulkActionEditPayload,
+} from '@kbn/security-solution-detection-common';
 import { getRuleMock } from '../../../routes/__mocks__/request_responses';
 import { getQueryRuleParams, getMlRuleParams } from '../../../rule_schema/mocks';
 import { getMockRulesAuthz } from '../../__mocks__/authz';

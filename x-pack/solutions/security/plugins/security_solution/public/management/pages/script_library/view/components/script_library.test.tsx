@@ -10,6 +10,7 @@ import { act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 
+import type { EndpointScript } from '@kbn/security-solution-endpoint-common';
 import {
   type AppContextTestRender,
   createAppRootMockRenderer,
@@ -21,7 +22,6 @@ import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpo
 import { useToasts } from '../../../../../common/lib/kibana';
 import { ScriptLibrary } from './script_library';
 import { useWithScriptLibraryData } from '../../../../hooks/script_library';
-import type { EndpointScript } from '../../../../../../common/endpoint/types';
 
 jest.mock('../../../../../common/lib/kibana', () => ({
   ...jest.requireActual('../../../../../common/lib/kibana'),

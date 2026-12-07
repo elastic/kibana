@@ -8,14 +8,15 @@
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { AGENT_ACTIONS_RESULTS_INDEX } from '@kbn/fleet-plugin/common';
 import type { estypes } from '@elastic/elasticsearch';
-import type {
-  EndpointActionResponse,
-  LogsEndpointActionResponse,
-  EndpointActionResponseDataOutput,
-} from '../../../../../common/endpoint/types';
+
+import {
+  type EndpointActionResponse,
+  type LogsEndpointActionResponse,
+  type EndpointActionResponseDataOutput,
+  ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
+} from '@kbn/security-solution-endpoint-common';
 import { ACTIONS_SEARCH_PAGE_SIZE } from '../constants';
 import { catchAndWrapError } from '../../../utils';
-import { ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN } from '../../../../../common/endpoint/constants';
 import { prefixIndexPatternsWithCcs } from '../../../utils/ccs_utils';
 import type {
   EndpointAppContextService,

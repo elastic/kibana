@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import { alertsFieldMap840 } from '../8.4.0';
 import {
-  ALERT_HOST_CRITICALITY,
-  ALERT_USER_CRITICALITY,
-  LEGACY_ALERT_HOST_CRITICALITY,
-  LEGACY_ALERT_USER_CRITICALITY,
-} from '../field_names';
+  field_maps_field_names_ALERT_HOST_CRITICALITY as ALERT_HOST_CRITICALITY,
+  field_maps_field_names_ALERT_USER_CRITICALITY as ALERT_USER_CRITICALITY,
+  field_maps_field_names_LEGACY_ALERT_HOST_CRITICALITY as LEGACY_ALERT_HOST_CRITICALITY,
+  field_maps_field_names_LEGACY_ALERT_USER_CRITICALITY as LEGACY_ALERT_USER_CRITICALITY,
+} from '@kbn/security-solution-detection-common';
+import { alertsFieldMap840 } from '../8.4.0';
 
 export const alertsFieldMap8130 = {
   ...alertsFieldMap840,

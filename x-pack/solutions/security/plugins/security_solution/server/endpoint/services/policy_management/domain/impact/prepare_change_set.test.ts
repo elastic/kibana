@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import { policyFactory } from '../../../../../../common/endpoint/models/policy_config';
-import { AntivirusRegistrationModes } from '../../../../../../common/endpoint/types';
+import { policyFactory, AntivirusRegistrationModes } from '@kbn/security-solution-endpoint-common';
 import type { RansomwareLinuxContext } from './expand_change_set';
 import { prepareChangeSet } from './prepare_change_set';
 import type {

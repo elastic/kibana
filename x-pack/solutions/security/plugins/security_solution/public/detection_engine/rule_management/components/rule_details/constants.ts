@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { DiffableAllFields } from '../../../../../common/api/detection_engine';
+import type { DiffableAllFields } from '@kbn/security-solution-detection-common';
 
 /**
  * We subtract 4px from each column width to account for the 8px gap between the columns

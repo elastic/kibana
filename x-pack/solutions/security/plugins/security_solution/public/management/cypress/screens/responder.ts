@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ConsoleResponseActionCommands } from '../../../../common/endpoint/service/response_actions/constants';
+import type { endpoint_service_response_actions_constants_ConsoleResponseActionCommands as ConsoleResponseActionCommands } from '@kbn/security-solution-endpoint-common';
 
 const RESPONDER_PAGE = 'consolePageOverlay';
 

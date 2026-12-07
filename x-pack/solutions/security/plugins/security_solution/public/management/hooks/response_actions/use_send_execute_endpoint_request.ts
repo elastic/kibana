@@ -8,10 +8,13 @@
 import type { UseMutationOptions, UseMutationResult } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { useMutation } from '@kbn/react-query';
+
+import {
+  EXECUTE_ROUTE,
+  type ResponseActionApiResponse,
+  type ExecuteActionRequestBody,
+} from '@kbn/security-solution-endpoint-common';
 import { KibanaServices } from '../../../common/lib/kibana';
-import { EXECUTE_ROUTE } from '../../../../common/endpoint/constants';
-import type { ResponseActionApiResponse } from '../../../../common/endpoint/types';
-import type { ExecuteActionRequestBody } from '../../../../common/api/endpoint';
 
 export const useSendExecuteEndpoint = (
   options?: UseMutationOptions<ResponseActionApiResponse, IHttpFetchError, ExecuteActionRequestBody>

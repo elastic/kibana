@@ -8,9 +8,9 @@
 import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import type { api_entity_analytics_watchlists_management_create_gen_CreateWatchlistRequestBodyInput as CreateWatchlistRequestBodyInput } from '@kbn/security-solution-entity-analytics-common';
 import { useUpdateWatchlist } from './use_update_watchlist';
 import type { UseUpdateWatchlistOptions } from './use_update_watchlist';
-import type { CreateWatchlistRequestBodyInput } from '../../../../../../common/api/entity_analytics/watchlists/management/create.gen';
 
 const mockUpdateWatchlist = jest.fn().mockResolvedValue({ id: 'wl-1', name: 'Updated' });
 

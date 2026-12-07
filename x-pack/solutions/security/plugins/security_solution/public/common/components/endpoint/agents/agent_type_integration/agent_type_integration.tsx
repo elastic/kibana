@@ -10,6 +10,8 @@ import type { EuiTextProps } from '@elastic/eui';
 import { EuiBetaBadge, EuiFlexGroup, EuiFlexItem, EuiIconTip, EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
+
+import type { endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType } from '@kbn/security-solution-endpoint-common';
 import { isAgentTypeInTechPreview } from '../../../../../../common/endpoint/service/response_actions/is_agent_type_in_tech_preview';
 import { useTestIdGenerator } from '../../../../../management/hooks/use_test_id_generator';
 import { AgentTypeVendorLogo } from '../agent_type_vendor_logo';
@@ -18,7 +20,6 @@ import {
   TECHNICAL_PREVIEW,
   TECHNICAL_PREVIEW_TOOLTIP,
 } from '../../../../translations';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
 
 export const INTEGRATION_SECTION_LABEL = i18n.translate(
   'xpack.securitySolution.agentTypeIntegration.integrationSectionLabel',

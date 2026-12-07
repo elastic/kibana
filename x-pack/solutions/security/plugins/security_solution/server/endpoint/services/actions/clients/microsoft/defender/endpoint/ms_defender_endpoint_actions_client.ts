@@ -28,17 +28,13 @@ import { Writable, type Readable } from 'stream';
 import type { SearchRequest } from '@elastic/elasticsearch/lib/api/types';
 import pRetry from 'p-retry';
 import { v4 as uuidv4 } from 'uuid';
-import { isResponseActionCancelable } from '../../../../../../../../common/endpoint/service/response_actions/is_response_action_cancelable';
-import { buildIndexNameWithNamespace } from '../../../../../../../../common/endpoint/utils/index_name_utilities';
-import { MICROSOFT_DEFENDER_INDEX_PATTERNS_BY_INTEGRATION } from '../../../../../../../../common/endpoint/service/response_actions/microsoft_defender';
+
 import type {
   IsolationRouteRequestBody,
   RunScriptActionRequestBody,
   UnisolationRouteRequestBody,
   MSDefenderRunScriptActionRequestParams,
   CancelActionRequestBody,
-} from '../../../../../../../../common/api/endpoint';
-import type {
   ActionDetails,
   ResponseActionScriptsApiResponse,
   EndpointActionDataParameterTypes,
@@ -54,11 +50,13 @@ import type {
   ResponseActionRunScriptParameters,
   UploadedFileInfo,
   ActionResponseOutput,
-} from '../../../../../../../../common/endpoint/types';
-import type {
-  ResponseActionAgentType,
-  ResponseActionsApiCommandNames,
-} from '../../../../../../../../common/endpoint/service/response_actions/constants';
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+} from '@kbn/security-solution-endpoint-common';
+import { isResponseActionCancelable } from '../../../../../../../../common/endpoint/service/response_actions/is_response_action_cancelable';
+import { buildIndexNameWithNamespace } from '../../../../../../../../common/endpoint/utils/index_name_utilities';
+import { MICROSOFT_DEFENDER_INDEX_PATTERNS_BY_INTEGRATION } from '../../../../../../../../common/endpoint/service/response_actions/microsoft_defender';
+
 import type { NormalizedExternalConnectorClient } from '../../../lib/normalized_external_connector_client';
 import {
   type ResponseActionsClientPendingAction,

@@ -8,11 +8,17 @@
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
-import { API_VERSIONS, APP_ID } from '../../../../../../common/constants';
-import { WATCHLISTS_URL } from '../../../../../../common/entity_analytics/watchlists/constants';
+
+import {
+  API_VERSIONS,
+  entity_analytics_watchlists_constants_WATCHLISTS_URL as WATCHLISTS_URL,
+  type ListWatchlistsResponse,
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../../common/constants';
+
 import type { EntityAnalyticsRoutesDeps } from '../../../types';
 import { withMinimumLicense } from '../../../utils/with_minimum_license';
-import type { ListWatchlistsResponse } from '../../../../../../common/api/entity_analytics/watchlists/management/list.gen';
+
 import { WatchlistConfigClient } from '../watchlist_config';
 import { getWatchlistSavedObjectClient } from '../../shared/utils';
 import { ensurePrebuiltWatchlists } from '../../migrations/install_prebuilt_watchlists';

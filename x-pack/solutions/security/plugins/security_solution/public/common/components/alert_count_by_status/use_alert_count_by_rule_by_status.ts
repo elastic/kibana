@@ -10,10 +10,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+
+import type { Status } from '@kbn/security-solution-detection-common';
+import { firstNonNullValue } from '@kbn/security-solution-endpoint-common';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { buildEntityIdentifierTermFilters } from '../../../overview/components/detection_response/alerts_by_status/use_alerts_by_status';
-import { firstNonNullValue } from '../../../../common/endpoint/models/ecs_safety_helpers';
-import { EntityType } from '../../../../common/entity_analytics/types';
-import type { Status } from '../../../../common/api/detection_engine';
 import type { GenericBuckets } from '../../../../common/search_strategy';
 import type { ESBoolQuery, ESQuery } from '../../../../common/typed_json';
 import { ALERTS_QUERY_NAMES } from '../../../detections/containers/detection_engine/alerts/constants';

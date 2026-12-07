@@ -7,7 +7,7 @@
 
 import { useMutation } from '@kbn/react-query';
 
-import type { SetAttacksTagsRequestBody } from '../../../../../common/api/detection_engine/attacks';
+import type { SetAttacksTagsRequestBody } from '@kbn/security-solution-detection-common';
 import { useAppToasts } from '../../../hooks/use_app_toasts';
 import { setAttacksTags } from '../api';
 

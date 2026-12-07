@@ -7,8 +7,7 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
-
+import type { EntityRiskScoreRecord } from '@kbn/security-solution-entity-analytics-common';
 import {
   buildEntityNameFilter,
   getRiskIndex,

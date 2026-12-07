@@ -121,7 +121,7 @@ preinstalls the `endpoint` Fleet package for this (same flag the endpoint eval s
   against it. Compare a holdout run with an iteration run through `evaluation.gap-report`.
 
 Report ids bind to the Demo C+ aws-iam scenarios from the Security Solution data generator
-(`security_solution/scripts/data/generate_cli.js`). `src/seed_contract.test.ts` reads the
+(`kbn-security-solution-data-generator/generate_cli.js`). `src/seed_contract.test.ts` reads the
 generator source so an id, slug, or Investigation-id drift fails in Jest before it fails live.
 
 ## Seeding and reset

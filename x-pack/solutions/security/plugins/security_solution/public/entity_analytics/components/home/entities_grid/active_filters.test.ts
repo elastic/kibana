@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EntityType } from '../../../../../common/entity_analytics/types';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { RiskSeverity } from '../../../../../common/search_strategy';
 import type { ESBoolQuery } from '../../../../../common/typed_json';
 import { toDsl, toEsql } from './active_filters';

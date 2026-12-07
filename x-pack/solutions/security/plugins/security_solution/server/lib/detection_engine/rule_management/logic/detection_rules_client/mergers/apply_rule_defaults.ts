@@ -6,25 +6,25 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+
 import {
-  convertObjectKeysToCamelCase,
-  convertObjectKeysToSnakeCase,
-} from '../../../../../../utils/object_case_converters';
-import { addEcsToRequiredFields } from '../../../../../../../common/detection_engine/rule_management/utils';
-import type {
-  RuleCreateProps,
-  RuleSource,
-  TypeSpecificCreateProps,
-} from '../../../../../../../common/api/detection_engine/model/rule_schema';
+  addEcsToRequiredFields,
+  type api_detection_engine_model_rule_schema_RuleCreateProps as RuleCreateProps,
+  type api_detection_engine_model_rule_schema_RuleSource as RuleSource,
+  type TypeSpecificCreateProps,
+  normalizeMachineLearningJobIds,
+  normalizeThresholdObject,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import {
   DEFAULT_INDICATOR_SOURCE_PATH,
   DEFAULT_MAX_SIGNALS,
 } from '../../../../../../../common/constants';
+
 import {
-  normalizeMachineLearningJobIds,
-  normalizeThresholdObject,
-} from '../../../../../../../common/detection_engine/utils';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+  convertObjectKeysToCamelCase,
+  convertObjectKeysToSnakeCase,
+} from '../../../../../../utils/object_case_converters';
 import { normalizeRuleSource } from '../converters/normalize_rule_source';
 
 export const RULE_DEFAULTS = {

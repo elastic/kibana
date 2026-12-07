@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import { processNameSafeVersion } from '@kbn/security-solution-endpoint-common';
 import { EndpointDocGenerator } from '../../../common/endpoint/generate_data';
-import { processNameSafeVersion } from '../../../common/endpoint/models/event';
+
 import type { NodeData } from '../types';
 import {
   eventAtOrBefore,

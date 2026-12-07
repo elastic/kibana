@@ -8,13 +8,14 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import type { RawBucket } from '@kbn/grouping';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import {
   createGroupPanelRenderer,
   createGroupStatsRenderer,
   createGroupToggleAriaLabelGetter,
 } from './entity_group_renderer';
 import type { EntitiesGroupingAggregation, TargetMetadataMap } from './use_fetch_grouped_data';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
 import { ENTITY_GROUPING_OPTIONS, TEST_SUBJ_RESOLUTION_GROUP_OPEN_FLYOUT } from '../constants';
 import { TestProviders } from '../../../../../common/mock';
 

@@ -7,12 +7,13 @@
 
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import type { Severity } from '@kbn/securitysolution-io-ts-alerting-types';
+
+import { firstNonNullValue } from '@kbn/security-solution-endpoint-common';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
 import { useQueryAlerts } from '../../../../detections/containers/detection_engine/alerts/use_query';
 import { ALERTS_QUERY_NAMES } from '../../../../detections/containers/detection_engine/alerts/constants';
 import { useQueryInspector } from '../../../../common/components/page/manage_query';
 import type { ESBoolQuery } from '../../../../../common/typed_json';
-import { firstNonNullValue } from '../../../../../common/endpoint/models/ecs_safety_helpers';
 
 // Formatted item result
 export interface RuleAlertsItem {

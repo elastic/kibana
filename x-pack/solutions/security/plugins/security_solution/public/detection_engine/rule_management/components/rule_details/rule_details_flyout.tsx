@@ -26,7 +26,7 @@ import {
 import type { EuiTabbedContentTab, EuiTabbedContentProps, EuiFlyoutProps } from '@elastic/eui';
 import { KibanaSectionErrorBoundary } from '@kbn/shared-ux-error-boundary';
 
-import type { RuleResponse } from '../../../../../common/api/detection_engine/model/rule_schema';
+import type { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import { RuleOverviewTab, useOverviewTabSections } from './rule_overview_tab';
 import { RuleInvestigationGuideTab } from './rule_investigation_guide_tab';
 import {

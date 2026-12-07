@@ -11,11 +11,11 @@ import { ToolResultType, ToolType, platformCoreTools } from '@kbn/agent-builder-
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 
-import type { EndpointAppContextService } from '../../../../../endpoint/endpoint_app_context_services';
 import {
   METADATA_TRANSFORMS_PATTERN,
   metadataIndexPattern,
-} from '../../../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+import type { EndpointAppContextService } from '../../../../../endpoint/endpoint_app_context_services';
 import { GET_PACKAGE_CONFIGURATIONS_TOOL_ID } from '../..';
 
 const defendPackageConfigurations = lazySchema(() => z.object({}));

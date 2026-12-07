@@ -8,7 +8,7 @@
 import { set } from '@kbn/safer-lodash-set';
 import { unset } from 'lodash';
 
-import type { SearchTypes } from '../../../../../../../common/detection_engine/types';
+import type { SearchTypes } from '@kbn/security-solution-detection-common';
 import { isObjectTypeGuard } from './is_objectlike_or_array_of_objectlikes';
 
 /**

@@ -7,7 +7,8 @@
 
 import type { Logger } from '@kbn/logging';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import type { RuleResponseOsqueryAction } from '../../../../common/api/detection_engine/model/rule_response_actions';
+
+import type { api_detection_engine_model_rule_response_actions_RuleResponseOsqueryAction as RuleResponseOsqueryAction } from '@kbn/security-solution-detection-common';
 import type { AlertWithAgent } from './types';
 import { osqueryResponseAction } from './osquery_response_action';
 import { createMockEndpointAppContextService } from '../../../endpoint/mocks';

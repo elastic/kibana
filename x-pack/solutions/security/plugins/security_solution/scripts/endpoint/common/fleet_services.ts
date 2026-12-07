@@ -70,6 +70,8 @@ import type {
 import semver from 'semver';
 import { userInfo } from 'os';
 import pRetry from 'p-retry';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import { getPolicyDataForUpdate } from '../../../common/endpoint/service/policy';
 import { fetchActiveSpace } from './spaces';
 import { fetchKibanaStatus } from '../../../common/endpoint/utils/kibana_status';
@@ -85,7 +87,6 @@ import {
 } from '../../../common/endpoint/data_loaders/utils';
 import { catchHttpErrorFormatAndThrow } from '../../../common/endpoint/format_http_error';
 import { FleetAgentGenerator } from '../../../common/endpoint/data_generators/fleet_agent_generator';
-import type { PolicyData } from '../../../common/endpoint/types';
 
 const fleetGenerator = new FleetAgentGenerator();
 const CURRENT_USERNAME = userInfo().username.toLowerCase();

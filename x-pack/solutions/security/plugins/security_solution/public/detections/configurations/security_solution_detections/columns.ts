@@ -6,14 +6,15 @@
  */
 
 import type { EuiDataGridColumn } from '@elastic/eui';
+
 import {
-  ALERT_HOST_CRITICALITY,
-  ALERT_USER_CRITICALITY,
-  ALERT_HOST_RISK_SCORE_CALCULATED_LEVEL,
-  ALERT_USER_RISK_SCORE_CALCULATED_LEVEL,
-  ALERT_SERVICE_RISK_SCORE_CALCULATED_LEVEL,
-  ALERT_SERVICE_CRITICALITY,
-} from '../../../../common/field_maps/field_names';
+  field_maps_field_names_ALERT_HOST_CRITICALITY as ALERT_HOST_CRITICALITY,
+  field_maps_field_names_ALERT_USER_CRITICALITY as ALERT_USER_CRITICALITY,
+  field_maps_field_names_ALERT_HOST_RISK_SCORE_CALCULATED_LEVEL as ALERT_HOST_RISK_SCORE_CALCULATED_LEVEL,
+  field_maps_field_names_ALERT_USER_RISK_SCORE_CALCULATED_LEVEL as ALERT_USER_RISK_SCORE_CALCULATED_LEVEL,
+  field_maps_field_names_ALERT_SERVICE_RISK_SCORE_CALCULATED_LEVEL as ALERT_SERVICE_RISK_SCORE_CALCULATED_LEVEL,
+  field_maps_field_names_ALERT_SERVICE_CRITICALITY as ALERT_SERVICE_CRITICALITY,
+} from '@kbn/security-solution-detection-common';
 import type { LicenseService } from '../../../../common/license';
 import type { ColumnHeaderOptions } from '../../../../common/types';
 

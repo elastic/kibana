@@ -7,7 +7,8 @@
 
 import { useEffect, useMemo } from 'react';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
-import type { PolicyData } from '../../../../../common/endpoint/types';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import { getPolicyIdsFromArtifact } from '../../../../../common/endpoint/service/artifacts';
 import { useBulkFetchFleetIntegrationPolicies } from '../../../hooks/policy/use_bulk_fetch_fleet_integration_policies';
 import type { MenuItemPropsByPolicyId } from '../../artifact_entry_card';

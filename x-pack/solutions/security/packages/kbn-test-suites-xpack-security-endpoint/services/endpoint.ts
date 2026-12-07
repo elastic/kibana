@@ -10,11 +10,7 @@
 import type { Client } from '@elastic/elasticsearch';
 import { errors } from '@elastic/elasticsearch';
 import { AGENTS_INDEX } from '@kbn/fleet-plugin/common';
-import {
-  HOST_METADATA_GET_ROUTE,
-  METADATA_DATASTREAM,
-  METADATA_UNITED_INDEX,
-} from '@kbn/security-solution-plugin/common/endpoint/constants';
+
 import type {
   DeleteIndexedHostsAndAlertsResponse,
   IndexedHostsAndAlertsResponse,
@@ -26,9 +22,8 @@ import {
 import { getEndpointPackageInfo } from '@kbn/security-solution-plugin/common/endpoint/utils/package';
 import { isEndpointPackageV2 } from '@kbn/security-solution-plugin/common/endpoint/utils/package_v2';
 import { installOrUpgradeEndpointFleetPackage } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/setup_fleet_for_endpoint';
-import { EndpointError } from '@kbn/security-solution-plugin/common/endpoint/errors';
 import type { DeepPartial } from 'utility-types';
-import type { HostInfo, HostMetadata } from '@kbn/security-solution-plugin/common/endpoint/types';
+
 import { EndpointDocGenerator } from '@kbn/security-solution-plugin/common/endpoint/generate_data';
 import { EndpointMetadataGenerator } from '@kbn/security-solution-plugin/common/endpoint/data_generators/endpoint_metadata_generator';
 import { merge } from 'lodash';
@@ -46,6 +41,14 @@ import {
   stopMetadataTransforms,
   waitForMetadataTransformsReady,
 } from '@kbn/security-solution-plugin/common/endpoint/utils/transforms';
+import {
+  HOST_METADATA_GET_ROUTE,
+  METADATA_DATASTREAM,
+  METADATA_UNITED_INDEX,
+  EndpointError,
+  type HostInfo,
+  type HostMetadata,
+} from '@kbn/security-solution-endpoint-common';
 import type { FtrProviderContext } from '../configs/ftr_provider_context';
 
 export type IndexedHostsAndAlertsResponseExtended = IndexedHostsAndAlertsResponse & {

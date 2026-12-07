@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
+
+import type { Severity } from '@kbn/security-solution-detection-common';
 import { type FieldHook, UseField } from '../../../../../../../shared_imports';
-import type { Severity } from '../../../../../../../../common/api/detection_engine';
 import { DefaultSeverity } from '../../../../../../rule_creation_ui/components/severity_mapping/default_severity';
 
 export function SeverityEdit(): JSX.Element {

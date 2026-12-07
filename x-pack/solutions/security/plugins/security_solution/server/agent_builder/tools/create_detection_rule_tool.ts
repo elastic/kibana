@@ -16,13 +16,14 @@ import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachmen
 import type { CoreSetup, Logger } from '@kbn/core/server';
 import { ENABLE_ESQL } from '@kbn/esql-utils';
 import { RULES_UI_EDIT } from '@kbn/security-solution-features/constants';
+
+import { EsqlRuleCreateProps } from '@kbn/security-solution-detection-common';
 import type {
   SecuritySolutionPluginStart,
   SecuritySolutionPluginStartDependencies,
 } from '../../plugin_contract';
 import { securityTool } from './constants';
 import type { ExperimentalFeatures } from '../../../common';
-import { EsqlRuleCreateProps } from '../../../common/api/detection_engine/model/rule_schema';
 import {
   RULES_FEATURE_ID,
   SecurityAgentBuilderAttachments,

@@ -8,12 +8,12 @@
 import { Readable } from 'stream';
 import { BadRequestError } from '@kbn/securitysolution-es-utils';
 
-import type { RuleToImport } from '../../../../../../common/api/detection_engine/rule_management';
 import {
+  type api_detection_engine_rule_management_RuleToImport as RuleToImport,
+  type InvestigationFields,
   getOutputDetailsSample,
   getSampleDetailsAsNdjson,
-} from '../../../../../../common/api/detection_engine/rule_management/mocks';
-import type { InvestigationFields } from '../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { createPromiseFromRuleImportStream } from './create_promise_from_rule_import_stream';
 
 export const getOutputSample = (): Partial<RuleToImport> => ({

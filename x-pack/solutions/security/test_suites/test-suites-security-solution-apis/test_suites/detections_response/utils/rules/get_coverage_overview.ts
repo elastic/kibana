@@ -6,11 +6,11 @@
  */
 import type SuperTest from 'supertest';
 
-import type {
-  CoverageOverviewFilter,
-  CoverageOverviewResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { RULE_MANAGEMENT_COVERAGE_OVERVIEW_URL } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import {
+  type CoverageOverviewFilter,
+  type CoverageOverviewResponse,
+  RULE_MANAGEMENT_COVERAGE_OVERVIEW_URL,
+} from '@kbn/security-solution-detection-common';
 
 export const getCoverageOverview = async (
   supertest: SuperTest.Agent,

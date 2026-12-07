@@ -8,8 +8,12 @@
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { IKibanaResponse } from '@kbn/core-http-server';
-import type { RiskEngineGetPrivilegesResponse } from '../../../../../common/api/entity_analytics';
-import { RISK_ENGINE_PRIVILEGES_URL, APP_ID } from '../../../../../common/constants';
+
+import {
+  type RiskEngineGetPrivilegesResponse,
+  RISK_ENGINE_PRIVILEGES_URL,
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../common/constants';
 import { AUDIT_CATEGORY, AUDIT_OUTCOME, AUDIT_TYPE } from '../../audit';
 import { RiskScoreAuditActions } from '../audit';
 import type { EntityAnalyticsRoutesDeps } from '../../types';

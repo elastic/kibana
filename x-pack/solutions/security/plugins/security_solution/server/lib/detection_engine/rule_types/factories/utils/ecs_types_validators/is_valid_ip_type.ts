@@ -6,7 +6,7 @@
  */
 
 import { isValid } from 'ipaddr.js';
-import type { SearchTypes } from '../../../../../../../common/detection_engine/types';
+import type { SearchTypes } from '@kbn/security-solution-detection-common';
 
 /**
  * validates ES ip type

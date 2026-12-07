@@ -7,11 +7,12 @@
 
 import type { UseQueryOptions } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
-import type {
-  GetSpaceHealthRequestBody,
-  GetSpaceHealthResponse,
-} from '../../../../../common/api/detection_engine';
-import { GET_SPACE_HEALTH_URL } from '../../../../../common/api/detection_engine';
+
+import {
+  type GetSpaceHealthRequestBody,
+  type GetSpaceHealthResponse,
+  GET_SPACE_HEALTH_URL,
+} from '@kbn/security-solution-detection-common';
 import { api } from '../api_client';
 import { DEFAULT_QUERY_OPTIONS } from './constants';
 

@@ -5,6 +5,12 @@
  * 2.0.
  */
 
+import {
+  type HostMetadataInterface,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_CONSOLE_RESPONSE_ACTION_COMMANDS as CONSOLE_RESPONSE_ACTION_COMMANDS,
+  endpoint_service_response_actions_constants_ENDPOINT_CAPABILITIES as ENDPOINT_CAPABILITIES,
+} from '@kbn/security-solution-endpoint-common';
 import type { ConsoleTestSetup, HelpSidePanelSelectorsAndActions } from '../../../console/mocks';
 import {
   getConsoleTestSetup,
@@ -17,12 +23,7 @@ import { sortBy } from 'lodash';
 import { HELP_GROUPS } from '../console_commands_definition';
 import { ExperimentalFeaturesService } from '../../../../../common/experimental_features_service';
 import type { CommandDefinition } from '../../../console';
-import type { HostMetadataInterface } from '../../../../../../common/endpoint/types';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
-import {
-  CONSOLE_RESPONSE_ACTION_COMMANDS,
-  ENDPOINT_CAPABILITIES,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import { ExportProviderSelector } from '../../../console_argument_selectors';
 
 jest.mock('../../../../../common/experimental_features_service');

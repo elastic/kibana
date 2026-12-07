@@ -5,11 +5,13 @@
  * 2.0.
  */
 
-import { createMockEndpointAppContextService } from '../../../mocks';
+import type { ResponseAction, RuleResponseAction } from '@kbn/security-solution-detection-common';
 import type {
-  ResponseAction,
-  RuleResponseAction,
-} from '../../../../../common/api/detection_engine';
+  EndpointAuthz,
+  endpoint_service_response_actions_constants_EnabledAutomatedResponseActionsCommands as EnabledAutomatedResponseActionsCommands,
+} from '@kbn/security-solution-endpoint-common';
+import { createMockEndpointAppContextService } from '../../../mocks';
+
 import type { DeepPartial } from 'utility-types';
 import { merge } from 'lodash';
 import type { ValidateRuleResponseActionsOptions } from './rule_response_actions_validators';
@@ -18,11 +20,10 @@ import {
   validateRuleResponseActions,
 } from './rule_response_actions_validators';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
+
 import { getRuleMock } from '../../../../lib/detection_engine/routes/__mocks__/request_responses';
 import type { RuleAlertType } from '../../../../lib/detection_engine/rule_schema';
 import { getQueryRuleParams } from '../../../../lib/detection_engine/rule_schema/model/rule_schemas.mock';
-import type { EnabledAutomatedResponseActionsCommands } from '../../../../../common/endpoint/service/response_actions/constants';
 import type { ScriptsLibraryClientInterface } from '../../scripts_library';
 
 describe('Rules Endpoint response actions validators', () => {

@@ -7,7 +7,8 @@
 
 import { TanstackQueryClient } from '@kbn/react-query';
 import { waitFor } from '@testing-library/react';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import {
   renderMutation,
   renderQuery,

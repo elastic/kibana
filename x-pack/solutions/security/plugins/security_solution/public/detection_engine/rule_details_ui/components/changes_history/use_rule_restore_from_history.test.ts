@@ -6,11 +6,12 @@
  */
 
 import { act, renderHook } from '@testing-library/react';
+
 import type {
   RuleHistoryItem,
   RestoreRuleFromHistoryResponse,
-} from '../../../../../common/api/detection_engine/rule_management';
-import type { RuleResponse } from '../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import { useRuleRestoreFromHistory } from './use_rule_restore_from_history';
 import { useRestoreRuleFromHistoryMutation } from '../../../rule_management/api/hooks/use_restore_rule_revision_mutation';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';

@@ -7,9 +7,10 @@
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { EuiBadge, EuiToolTip } from '@elastic/eui';
+
+import { entity_analytics_risk_engine_risk_levels_getRiskLevel as getRiskLevel } from '@kbn/security-solution-entity-analytics-common';
 import { RiskSeverity } from '../../../common/search_strategy';
 import { RISK_SEVERITY_COLOUR } from '../../entity_analytics/common/utils';
-import { getRiskLevel } from '../../../common/entity_analytics/risk_engine/risk_levels';
 
 export interface RiskBadgeProps {
   risk: number;

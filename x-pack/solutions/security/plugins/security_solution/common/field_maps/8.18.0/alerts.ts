@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { alertsFieldMap8160 } from '../8.16.0';
 import {
-  ALERT_SERVICE_CRITICALITY,
-  ALERT_SERVICE_RISK_SCORE_CALCULATED_LEVEL,
-  ALERT_SERVICE_RISK_SCORE_CALCULATED_SCORE_NORM,
-} from '../field_names';
+  field_maps_field_names_ALERT_SERVICE_CRITICALITY as ALERT_SERVICE_CRITICALITY,
+  field_maps_field_names_ALERT_SERVICE_RISK_SCORE_CALCULATED_LEVEL as ALERT_SERVICE_RISK_SCORE_CALCULATED_LEVEL,
+  field_maps_field_names_ALERT_SERVICE_RISK_SCORE_CALCULATED_SCORE_NORM as ALERT_SERVICE_RISK_SCORE_CALCULATED_SCORE_NORM,
+} from '@kbn/security-solution-detection-common';
+import { alertsFieldMap8160 } from '../8.16.0';
 
 export const alertsFieldMap8180 = {
   ...alertsFieldMap8160,

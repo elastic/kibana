@@ -7,10 +7,11 @@
 
 import type { Client } from '@elastic/elasticsearch';
 import type { SavedObjectReference } from '@kbn/core/server';
-import type { InvestigationFields } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import type { Rule } from '@kbn/alerting-plugin/common';
 import type { BaseRuleParams } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_schema';
 import { isEqual } from 'lodash/fp';
+import type { InvestigationFields } from '@kbn/security-solution-detection-common';
 import { getRuleSOById } from './get_rule_so_by_id';
 
 interface RuleSO {

@@ -12,16 +12,17 @@ import {
   ALL_PRODUCT_FEATURE_KEYS,
   ProductFeatureSecurityKey,
 } from '@kbn/security-solution-features/keys';
+import {
+  ProtectionModes,
+  policyFactory,
+  policyFactoryWithoutPaidEnterpriseFeatures,
+  endpoint_models_policy_config_helpers_module as PolicyConfigHelpers,
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
 import { LicenseService } from '../../../common/license';
 import { isEndpointPolicyValidForLicense } from '../../../common/license/policy_config';
 import { createDefaultPolicy } from './create_default_policy';
-import { ProtectionModes } from '../../../common/endpoint/types';
-import type { PolicyConfig } from '../../../common/endpoint/types';
-import {
-  policyFactory,
-  policyFactoryWithoutPaidEnterpriseFeatures,
-} from '../../../common/endpoint/models/policy_config';
-import * as PolicyConfigHelpers from '../../../common/endpoint/models/policy_config_helpers';
+
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type {
   AnyPolicyCreateConfig,

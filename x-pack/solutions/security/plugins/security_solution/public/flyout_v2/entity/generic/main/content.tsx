@@ -16,8 +16,9 @@ import { EuiTitle, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { getFlattenedObject } from '@kbn/std';
 import { METRIC_TYPE } from '@kbn/analytics';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { GenericEntityRecord } from '../../../../asset_inventory/types/generic_entity_record';
-import { EntityType } from '../../../../../common/entity_analytics/types';
 import {
   EntityDetailsLeftPanelTab,
   type EntityDetailsPath,

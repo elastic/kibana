@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { HostInfo } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../../common/mock/endpoint';
 import { useKibana } from '../../../../../../common/lib/kibana';
@@ -16,7 +17,7 @@ import { licenseService } from '../../../../../../common/hooks/use_license';
 import { useUserPrivileges } from '../../../../../../common/components/user_privileges';
 import { initialUserPrivilegesState } from '../../../../../../common/components/user_privileges/user_privileges_context';
 import { getUserPrivilegesMockDefaultValue } from '../../../../../../common/components/user_privileges/__mocks__';
-import type { HostInfo } from '../../../../../../../common/endpoint/types';
+
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 
 jest.mock('../../../../../../common/lib/kibana/kibana_react', () => {

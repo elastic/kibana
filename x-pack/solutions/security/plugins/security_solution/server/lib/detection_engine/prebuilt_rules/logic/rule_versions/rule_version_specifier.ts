@@ -6,9 +6,9 @@
  */
 
 import type {
-  RuleSignatureId,
-  RuleVersion,
-} from '../../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_RuleSignatureId as RuleSignatureId,
+  api_detection_engine_model_rule_schema_RuleVersion as RuleVersion,
+} from '@kbn/security-solution-detection-common';
 
 export interface RuleVersionSpecifier {
   rule_id: RuleSignatureId;

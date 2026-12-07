@@ -8,11 +8,12 @@
 import { omit } from 'lodash';
 import type { Filter } from '@kbn/es-query';
 import type { PrebuiltRuleAsset } from '@kbn/security-solution-plugin/server/lib/detection_engine/prebuilt_rules';
+
 import type {
-  Threshold,
-  AlertSuppression,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/model/rule_schema';
-import { type ThreatMapping } from '@kbn/security-solution-plugin/common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_Threshold as Threshold,
+  api_detection_engine_model_rule_schema_AlertSuppression as AlertSuppression,
+  api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+} from '@kbn/security-solution-detection-common';
 import { expectRulesInTable } from '../../../../../tasks/alerts_detection_rules';
 import { createRuleAssetSavedObject } from '../../../../../helpers/rules';
 import {

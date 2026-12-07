@@ -16,7 +16,8 @@ import {
   EuiAccordion,
   EuiCodeBlock,
 } from '@elastic/eui';
-import type { HealthIntervalParameters } from '../../../../../common/api/detection_engine';
+
+import type { HealthIntervalParameters } from '@kbn/security-solution-detection-common';
 import { SecuritySolutionPageWrapper } from '../../../../common/components/page_wrapper';
 import { SpyRoute } from '../../../../common/utils/route/spy_routes';
 import { SecurityPageName } from '../../../../app/types';

@@ -7,12 +7,13 @@
 import { useCallback } from 'react';
 import type { UseQueryOptions } from '@kbn/react-query';
 import { useQuery, useQueryClient } from '@kbn/react-query';
+
+import {
+  api_detection_engine_prebuilt_rules_urls_REVIEW_RULE_UPGRADE_URL as REVIEW_RULE_UPGRADE_URL,
+  type ReviewRuleUpgradeRequestBody,
+  type api_detection_engine_prebuilt_rules_ReviewRuleUpgradeResponseBody as ReviewRuleUpgradeResponseBody,
+} from '@kbn/security-solution-detection-common';
 import { reviewRuleUpgrade } from '../../api';
-import { REVIEW_RULE_UPGRADE_URL } from '../../../../../../common/api/detection_engine/prebuilt_rules/urls';
-import type {
-  ReviewRuleUpgradeRequestBody,
-  ReviewRuleUpgradeResponseBody,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
 import { DEFAULT_QUERY_OPTIONS } from '../constants';
 import { retryOnRateLimitedError } from './retry_on_rate_limited_error';
 import { cappedExponentialBackoff } from './capped_exponential_backoff';

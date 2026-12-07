@@ -6,7 +6,7 @@
  */
 
 import type { AgentStatus } from '@kbn/fleet-plugin/common';
-import { HostStatus } from '../../../common/endpoint/types';
+import { HostStatus } from '@kbn/security-solution-endpoint-common';
 
 // For an understanding of how fleet agent status is calculated:
 // @see `x-pack/platform/plugins/shared/fleet/common/services/agent_status.ts`

@@ -9,7 +9,8 @@ import { EuiCode, EuiLink } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
-import type { MissingPrivileges } from '../../../../common/entity_analytics/risk_engine';
+
+import type { MissingPrivileges } from '@kbn/security-solution-entity-analytics-common';
 import { useKibana } from '../../../common/lib/kibana';
 import { CommaSeparatedValues } from '../../../common/components/missing_privileges';
 

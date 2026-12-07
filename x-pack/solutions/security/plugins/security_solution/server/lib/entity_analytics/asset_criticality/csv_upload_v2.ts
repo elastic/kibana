@@ -18,7 +18,8 @@ import type {
 } from '@kbn/entity-store/server';
 import { ENGINE_METADATA_TYPE_FIELD } from '@kbn/entity-store/server';
 import { hashEuid } from '@kbn/entity-store/common/domain/euid';
-import { AssetCriticalityLevel } from '../../../../common/api/entity_analytics/asset_criticality/common.gen';
+
+import { api_entity_analytics_asset_criticality_common_gen_AssetCriticalityLevel as AssetCriticalityLevel } from '@kbn/security-solution-entity-analytics-common';
 import type { HapiReadableStream } from '../../../types';
 
 export const ALL_ASSET_CRITICALITY_LEVELS = Object.values(AssetCriticalityLevel.enum);

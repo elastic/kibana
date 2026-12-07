@@ -10,16 +10,17 @@ import type { KbnClient } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { Evaluator, Example } from '@kbn/evals';
-import { leadSchema } from '@kbn/security-solution-plugin/common/entity_analytics/lead_generation/types';
-import type {
-  Lead,
-  Observation,
-  LeadEntity,
-  RelatedEntity,
-  LeadOrigin,
-  LeadGenerationStatus,
-  LeadChangesResponse,
-} from '@kbn/security-solution-plugin/common/entity_analytics/lead_generation/types';
+
+import {
+  external_lead_generation_types_leadSchema as leadSchema,
+  type Lead,
+  type external_lead_generation_types_Observation as Observation,
+  type external_lead_generation_types_LeadEntity as LeadEntity,
+  type external_lead_generation_types_RelatedEntity as RelatedEntity,
+  type LeadOrigin,
+  type LeadGenerationStatus,
+  type external_lead_generation_types_LeadChangesResponse as LeadChangesResponse,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { LeadGenerationClient } from './clients/lead_generation_client';
 
 // ---------------------------------------------------------------------------

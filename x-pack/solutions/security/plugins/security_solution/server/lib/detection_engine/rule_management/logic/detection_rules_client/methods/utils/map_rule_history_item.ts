@@ -8,7 +8,8 @@
 import { mapKeys, snakeCase } from 'lodash';
 import type { RuleChangeHistoryDocument } from '@kbn/alerting-plugin/server';
 import type { SanitizedRule } from '@kbn/alerting-types';
-import type { RuleHistoryItem } from '../../../../../../../../common/api/detection_engine/rule_management';
+
+import type { RuleHistoryItem } from '@kbn/security-solution-detection-common';
 import { convertAlertingRuleToRuleResponse } from '../../converters/convert_alerting_rule_to_rule_response';
 import { computeOldValues } from './compute_old_values';
 import type { RuleParams } from '../../../../../rule_schema';

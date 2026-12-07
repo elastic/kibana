@@ -15,9 +15,11 @@ import {
   EuiText,
   EuiHorizontalRule,
 } from '@elastic/eui';
-import { WorkflowInsightType } from '../../../../../../../../common/endpoint/types/workflow_insights';
 
-import type { SecurityWorkflowInsight } from '../../../../../../../../common/endpoint/types/workflow_insights';
+import {
+  WorkflowInsightType,
+  type SecurityWorkflowInsight,
+} from '@kbn/security-solution-endpoint-common';
 import { WORKFLOW_INSIGHTS } from '../../../translations';
 import { WorkflowInsightsIncompatibleAntivirusResult } from './results/incompatible_antivirus';
 import { WorkflowInsightsPolicyResponseFailureResult } from './results/policy_response_failure';

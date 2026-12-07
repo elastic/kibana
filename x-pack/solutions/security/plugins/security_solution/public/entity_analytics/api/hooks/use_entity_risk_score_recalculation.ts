@@ -7,7 +7,8 @@
 
 import { useCallback } from 'react';
 import { useQueryClient } from '@kbn/react-query';
-import type { EntityType } from '../../../../common/entity_analytics/types';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { Refetch } from '../../../common/types';
 import { useEntityRiskScores, type EntityRiskScoresState } from './use_entity_risk_scores';
 import { useCalculateEntityRiskScore } from './use_calculate_entity_risk_score';

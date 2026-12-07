@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import type { Threat } from '../../../../../../common/api/detection_engine';
-import { MITRE_ATTACK_FRAMEWORK } from '../../../../../../common/detection_engine/mitre/iterate_mitre_threat_entities';
+import { type Threat, MITRE_ATTACK_FRAMEWORK } from '@kbn/security-solution-detection-common';
 import type { OriginalRule } from '../../../../../../common/siem_migrations/model/rule_migration.gen';
 import type { SentinelRule } from '../../../../../../common/siem_migrations/parsers/sentinel/types';
 import type { MigrationTranslationFields } from '../../../../../../common/siem_migrations/rules/utils';

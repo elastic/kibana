@@ -26,6 +26,8 @@ import {
   SECURITY_SOLUTION_DEFAULT_VALUE_REPORT_TITLE,
 } from '@kbn/management-settings-ids';
 import { snakeCase } from 'lodash';
+
+import { LogLevelSetting } from '@kbn/security-solution-detection-common';
 import {
   TAG_PREFIX_MAX_LENGTH,
   TAG_PREFIX_PATTERN,
@@ -76,7 +78,6 @@ import {
   SUPPRESSION_BEHAVIOR_ON_ALERT_CLOSURE_SETTING_ENUM,
 } from '../common/constants';
 import type { ExperimentalFeatures } from '../common/experimental_features';
-import { LogLevelSetting } from '../common/api/detection_engine/rule_monitoring';
 
 type SettingsConfig = Record<string, UiSettingsParams<unknown>>;
 

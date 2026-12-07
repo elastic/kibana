@@ -6,14 +6,15 @@
  */
 
 import { MitreDataUnavailableError } from '@kbn/security-mitre-attack-common';
-import { formatMitreMapping, addMitreMappingsNode } from './add_mitre_mappings';
-import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import {
   buildMockMitreTacticSummary,
   buildMockMitreTechniqueSummary,
   buildMockMitreSubtechniqueSummary,
   buildMockMitreEntitySummaryBuckets,
-} from '../../../../../../common/detection_engine/mitre/mitre_entity_builders.mock';
+} from '@kbn/security-solution-detection-common';
+import { formatMitreMapping, addMitreMappingsNode } from './add_mitre_mappings';
+import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
+
 import { resetResolveMitreBucketsCache } from '../../../mitre/resolve_mitre_buckets';
 
 // Mock the prompt so the LangChain chain doesn't need real models or prompt templates.

@@ -7,21 +7,20 @@
 
 // eslint-disable-next-line import/no-nodejs-modules
 import { Readable } from 'stream';
-import type { CreateScriptRequestBody } from '../../api/endpoint/scripts_library';
+
 import {
+  type api_endpoint_scripts_library_CreateScriptRequestBody as CreateScriptRequestBody,
+  type SortableScriptLibraryFields,
   GetOneScriptRequestSchema,
   DownloadScriptRequestSchema,
   PatchUpdateScriptRequestSchema,
   CreateScriptRequestSchema,
   DeleteScriptRequestSchema,
-} from '../../api/endpoint/scripts_library';
-import {
   ScriptNameSchema,
   ScriptPathToExecutableSchema,
-} from '../../api/endpoint/scripts_library/common';
+  ListScriptsRequestSchema,
+} from '@kbn/security-solution-endpoint-common';
 import type { HapiReadableStream } from '../../../server/types';
-import { ListScriptsRequestSchema } from '../../api/endpoint/scripts_library/list_scripts';
-import type { SortableScriptLibraryFields } from '../types';
 
 describe('Scripts library schemas', () => {
   const createFileStream = (): HapiReadableStream => {

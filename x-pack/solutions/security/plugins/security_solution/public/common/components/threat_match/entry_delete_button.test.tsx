@@ -7,8 +7,8 @@
 
 import { mount } from 'enzyme';
 import React from 'react';
-import type { ThreatMappingEntry } from '../../../../common/api/detection_engine/model/rule_schema';
 
+import type { api_detection_engine_model_rule_schema_ThreatMappingEntry as ThreatMappingEntry } from '@kbn/security-solution-detection-common';
 import { EntryDeleteButtonComponent } from './entry_delete_button';
 
 const entries: ThreatMappingEntry[] = [

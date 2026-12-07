@@ -9,7 +9,8 @@ import { useMutation } from '@kbn/react-query';
 import type { DefendInsightsResponse } from '@kbn/elastic-assistant-common';
 import { API_VERSIONS, DEFEND_INSIGHTS } from '@kbn/elastic-assistant-common';
 import { useFetchAnonymizationFields } from '@kbn/elastic-assistant/impl/assistant/api/anonymization_fields/use_fetch_anonymization_fields';
-import type { WorkflowInsightType } from '../../../../../../../common/endpoint/types/workflow_insights';
+
+import type { WorkflowInsightType } from '@kbn/security-solution-endpoint-common';
 import { useKibana, useToasts } from '../../../../../../common/lib/kibana';
 import { WORKFLOW_INSIGHTS } from '../../translations';
 

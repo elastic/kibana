@@ -7,7 +7,7 @@
 import type {
   PerformRuleUpgradeRequestBody,
   PickVersionValues,
-} from '../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 
 interface AssertRuleTypeMatchProps {
   requestBody: PerformRuleUpgradeRequestBody;

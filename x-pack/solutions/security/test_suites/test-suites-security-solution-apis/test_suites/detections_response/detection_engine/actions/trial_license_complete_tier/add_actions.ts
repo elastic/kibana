@@ -8,7 +8,7 @@
 import expect from 'expect';
 import { ELASTIC_HTTP_VERSION_HEADER } from '@kbn/core-http-common';
 import { DETECTION_ENGINE_RULES_URL } from '@kbn/security-solution-plugin/common/constants';
-import type { QueryRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { getCases } from '@kbn/test-suites-xpack-platform/cases_api_integration/common/lib/api';
 import {
   deleteAllRules,
@@ -18,6 +18,7 @@ import {
   createRule,
   createAlertsIndex,
 } from '@kbn/detections-response-ftr-services';
+import type { QueryRuleCreateProps } from '@kbn/security-solution-detection-common';
 import { waitForCases } from '../../../utils/cases';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 import {

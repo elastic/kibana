@@ -8,6 +8,13 @@ import { performance } from 'perf_hooks';
 import { isEmpty } from 'lodash';
 
 import type { ShardFailure } from '@elastic/elasticsearch/lib/api/types';
+
+import {
+  type DetectionAlertLatest,
+  type WrappedAlert,
+  type api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest,
+  isEqlSequenceQuery,
+} from '@kbn/security-solution-detection-common';
 import { buildEqlSearchRequest } from './build_eql_search_request';
 
 import type { ExperimentalFeatures } from '../../../../../common';
@@ -29,21 +36,17 @@ import {
 import { buildReasonMessageForEqlAlert } from '../utils/reason_formatters';
 import type { EqlRuleParams } from '../../rule_schema';
 import { withSecuritySpan } from '../../../../utils/with_security_span';
-import type {
-  DetectionAlertLatest,
-  WrappedAlert,
-} from '../../../../../common/api/detection_engine/model/alerts';
 import {
   bulkCreateSuppressedAlertsInMemory,
   bulkCreateSuppressedSequencesInMemory,
 } from '../utils/bulk_create_suppressed_alerts_in_memory';
 import { getDataTierFilter } from '../utils/get_data_tier_filter';
 import { getDataStreamNamespaceFilter } from '../utils/get_data_stream_namespace_filter';
-import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
+
 import { logEqlRequest } from '../utils/logged_requests';
 import * as i18n from '../translations';
 import { alertSuppressionTypeGuard } from '../utils/get_is_alert_suppression_active';
-import { isEqlSequenceQuery } from '../../../../../common/detection_engine/utils';
+
 import { logShardFailures } from '../utils/log_shard_failure';
 import { checkErrorDetails } from '../utils/check_error_details';
 import { wrapSequences } from './wrap_sequences';

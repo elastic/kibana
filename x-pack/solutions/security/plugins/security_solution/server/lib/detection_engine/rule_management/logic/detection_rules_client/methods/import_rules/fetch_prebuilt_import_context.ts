@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RuleToImport } from '../../../../../../../../common/api/detection_engine';
+import type { RuleToImport } from '@kbn/security-solution-detection-common';
 import type { PrebuiltRuleAsset } from '../../../../../prebuilt_rules';
 import type { IPrebuiltRuleAssetsClient } from '../../../../../prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client';
 import { withSecuritySpan } from '../../../../../../../utils/with_security_span';

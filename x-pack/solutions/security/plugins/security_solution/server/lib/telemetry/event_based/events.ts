@@ -7,13 +7,14 @@
 import type { EventTypeOpts, RootSchema } from '@kbn/core/server';
 import type { RiskScoreDistribution } from '@kbn/entity-store/common';
 import type { ConfirmationStatus } from '@kbn/agent-builder-common/agents/prompts';
-import type { BulkUpsertAssetCriticalityRecordsResponse } from '../../../../common/api/entity_analytics';
-import type { CsvErrorCategory } from '../../entity_analytics/entity_resolution/csv_upload';
+
 import type {
-  ResponseActionAgentType,
-  ResponseActionStatus,
-  ResponseActionsApiCommandNames,
-} from '../../../../common/endpoint/service/response_actions/constants';
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_ResponseActionStatus as ResponseActionStatus,
+  endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+} from '@kbn/security-solution-endpoint-common';
+import type { BulkUpsertAssetCriticalityRecordsResponse } from '@kbn/security-solution-entity-analytics-common';
+import type { CsvErrorCategory } from '../../entity_analytics/entity_resolution/csv_upload';
 import type {
   DataStreams,
   IlmPolicies,

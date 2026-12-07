@@ -5,10 +5,12 @@
  * 2.0.
  */
 
-import { GetPolicyResponseSchema } from '../../../../common/api/endpoint';
+import {
+  GetPolicyResponseSchema,
+  BASE_POLICY_RESPONSE_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointAppContext } from '../../types';
 import { getHostPolicyResponseHandler } from './handlers';
-import { BASE_POLICY_RESPONSE_ROUTE } from '../../../../common/endpoint/constants';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import type { SecuritySolutionPluginRouter } from '../../../types';
 

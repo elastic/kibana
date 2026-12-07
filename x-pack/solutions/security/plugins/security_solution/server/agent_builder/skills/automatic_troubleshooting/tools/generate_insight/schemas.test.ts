@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { WorkflowInsightType } from '../../../../../../common/endpoint/types/workflow_insights';
+import { WorkflowInsightType } from '@kbn/security-solution-endpoint-common';
 import { getDefendInsightsOutputSchema } from './schemas';
 
 describe('getDefendInsightsOutputSchema', () => {

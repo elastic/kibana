@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { BulkActionEditTypeEnum } from '../../../../../../common/api/detection_engine/rule_management';
-import type {
-  BulkActionEditPayload,
-  BulkActionEditForRuleAttributes,
-  BulkActionEditForRuleParams,
-} from '../../../../../../common/api/detection_engine/rule_management';
+import {
+  BulkActionEditTypeEnum,
+  type BulkActionEditPayload,
+  type BulkActionEditForRuleAttributes,
+  type BulkActionEditForRuleParams,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Split bulk edit actions in 2 chunks: actions applied to params and

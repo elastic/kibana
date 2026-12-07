@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
+import type { HostInfo } from '@kbn/security-solution-endpoint-common';
 import { EndpointActionGenerator } from '../../../../../../../common/endpoint/data_generators/endpoint_action_generator';
-import type { HostInfo } from '../../../../../../../common/endpoint/types';
+
 import type { AppContextTestRender } from '../../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../../common/mock/endpoint';
 import { useGetEndpointDetails as _useGetEndpointDetails } from '../../../../../hooks/endpoint/use_get_endpoint_details';

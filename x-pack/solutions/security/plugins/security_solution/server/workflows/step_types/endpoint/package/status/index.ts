@@ -22,15 +22,16 @@ import type {
   TransformGetTransformStatsResponse,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { z } from '@kbn/zod/v4';
-import { boundId, boundText } from '../../common/bound_string';
-import { WARNING_TRANSFORM_STATES } from '../../../../../../common/constants';
+
 import {
   metadataIndexPattern,
   metadataCurrentIndexPattern,
   METADATA_UNITED_INDEX,
   METADATA_TRANSFORMS_PATTERN,
   METADATA_TRANSFORMS_STATUS_INTERNAL_ROUTE,
-} from '../../../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+import { boundId, boundText } from '../../common/bound_string';
+import { WARNING_TRANSFORM_STATES } from '../../../../../../common/constants';
 import { isEndpointPackageStale } from '../../../../../../common/endpoint/utils/is_endpoint_package_stale';
 import { MAX_INPUT_STRING_CHARS } from '../../../../../../common/workflows/step_types/common/budget';
 import {

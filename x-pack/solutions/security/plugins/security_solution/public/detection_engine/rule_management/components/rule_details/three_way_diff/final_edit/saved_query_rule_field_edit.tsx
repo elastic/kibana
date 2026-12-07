@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import type { UpgradeableSavedQueryFields } from '../../../../model/prebuilt_rule_upgrade/fields';
 import { KqlQueryEditForm } from './fields/kql_query';
 import { DataSourceEditForm } from './fields/data_source';

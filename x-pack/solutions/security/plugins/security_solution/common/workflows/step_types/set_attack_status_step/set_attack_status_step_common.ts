@@ -9,7 +9,8 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import type { BaseStepDefinition } from '@kbn/workflows';
 import { i18n } from '@kbn/i18n';
-import { Reason } from '../../../api/model/alert.gen';
+
+import { api_model_alert_gen_Reason as Reason } from '@kbn/security-solution-detection-common';
 import { MAX_ATTACK_ID_LENGTH, MAX_WORKFLOW_MESSAGE_LENGTH } from '../common/constants';
 
 export const SetAttackStatusStepId = 'security.setAttackStatus' as const;

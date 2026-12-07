@@ -9,11 +9,12 @@ import React, { memo } from 'react';
 import { EuiAvatar, EuiFacetButton, EuiText, EuiToolTip } from '@elastic/eui';
 import { SecurityPageName } from '@kbn/deeplinks-security';
 import styled from '@emotion/styled';
+
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../../hooks/use_test_id_generator';
 import { UX_MESSAGES } from '../translations';
 import { SecuritySolutionLinkAnchor } from '../../../../common/components/links';
 import { getRuleDetailsUrl } from '../../../../common/components/link_to';
-import type { ActionDetails } from '../../../../../common/endpoint/types';
 
 // Truncated usernames
 const StyledFacetButtonBase = styled(EuiFacetButton)`

@@ -6,11 +6,12 @@
  */
 
 import { memo, useMemo } from 'react';
+
 import type {
   ResponseActionUploadOutputContent,
   ResponseActionUploadParameters,
-} from '../../../../../common/endpoint/types';
-import type { UploadActionUIRequestBody } from '../../../../../common/api/endpoint';
+  UploadActionUIRequestBody,
+} from '@kbn/security-solution-endpoint-common';
 import { useConsoleActionSubmitter } from '../hooks/use_console_action_submitter';
 import { useSendUploadEndpointRequest } from '../../../hooks/response_actions/use_send_upload_endpoint_request';
 import type { ActionRequestComponentProps } from '../types';

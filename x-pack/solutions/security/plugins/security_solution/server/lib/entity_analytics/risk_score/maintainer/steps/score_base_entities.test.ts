@@ -9,8 +9,11 @@ import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { FieldValue } from '@elastic/elasticsearch/lib/api/types';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
-import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
+
+import {
+  entity_analytics_types_EntityType as EntityType,
+  type WatchlistObject,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   calculateBaseEntityScores,
   persistZeroBaseScore,

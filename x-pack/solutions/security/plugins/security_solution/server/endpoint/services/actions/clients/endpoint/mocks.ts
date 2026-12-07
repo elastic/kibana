@@ -8,14 +8,15 @@
 import type { TransportResult } from '@elastic/transport/lib/types';
 import { kibanaPackageJson } from '@kbn/repo-info';
 import { merge } from 'lodash';
-import type {
-  EndpointRunScriptActionRequestParams,
-  RunScriptActionRequestBody,
-} from '../../../../../../common/api/endpoint';
+
+import {
+  type EndpointRunScriptActionRequestParams,
+  type RunScriptActionRequestBody,
+  metadataCurrentIndexPattern,
+} from '@kbn/security-solution-endpoint-common';
 import type { ResponseActionsClientOptions } from '../lib/base_response_actions_client';
 import { EndpointMetadataGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_metadata_generator';
 import { responseActionsClientMock } from '../mocks';
-import { metadataCurrentIndexPattern } from '../../../../../../common/endpoint/constants';
 import { BaseDataGenerator } from '../../../../../../common/endpoint/data_generators/base_data_generator';
 
 const createConstructorOptionsMock = (): ResponseActionsClientOptions => {

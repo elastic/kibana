@@ -7,10 +7,11 @@
 
 import { render, screen } from '@testing-library/react';
 import React from 'react';
+
 import {
-  BulkActionTypeEnum,
-  BulkActionsDryRunErrCodeEnum,
-} from '../../../../../../common/api/detection_engine/rule_management';
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  api_detection_engine_rule_management_BulkActionsDryRunErrCodeEnum as BulkActionsDryRunErrCodeEnum,
+} from '@kbn/security-solution-detection-common';
 import { TestProviders } from '../../../../../common/mock';
 import { BulkActionRuleErrorsList } from './bulk_action_rule_errors_list';
 import type { DryRunResult } from './types';

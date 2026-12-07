@@ -123,7 +123,7 @@ components:
       properties:
         id:
           description: The migration id
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         items:
           type: object
           description: The items migration translation stats.
@@ -191,10 +191,10 @@ components:
       properties:
         id:
           description: The migration id
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         name:
           description: The migration name
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         status:
           description: Indicates if the migration task status.
           $ref: '#/components/schemas/MigrationTaskStatus'
@@ -258,7 +258,7 @@ components:
           $ref: '#/components/schemas/SiemMigrationResourceType'
         name:
           description: The name of the resource
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
 
     SiemMigrationResourceContent:
       type: object
@@ -292,10 +292,10 @@ components:
           properties:
             id:
               description: The rule resource migration id
-              $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+              $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
             migration_id:
               description: The migration id
-              $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+              $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
             updated_at:
               type: string
               description: The moment of the last update

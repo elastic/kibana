@@ -5,9 +5,10 @@
  * 2.0.
  */
 
+import { getRulesSchemaMock } from '@kbn/security-solution-detection-common';
 import { MigrationTranslationResultEnum } from '../../../../../../common/siem_migrations/model/common.gen';
 import type { OriginalRule } from '../../../../../../common/siem_migrations/model/rule_migration.gen';
-import { getRulesSchemaMock } from '../../../../../../common/api/detection_engine/model/rule_schema/mocks';
+
 import { ELASTIC_SEVERITY_TO_RISK_SCORE_MAP } from '../../constants';
 import { transformToInternalUpdateRuleMigrationData } from './update_rules';
 

@@ -8,12 +8,13 @@
 import React, { createContext, useCallback, useContext, useMemo, useReducer } from 'react';
 import { DEFAULT_MITRE_FRAMEWORK } from '@kbn/security-mitre-attack-common';
 import type { MitreFramework } from '@kbn/security-mitre-attack-common';
-import { invariant } from '../../../../../common/utils/invariant';
+
 import {
   BulkActionTypeEnum,
   CoverageOverviewRuleActivity,
   CoverageOverviewRuleSource,
-} from '../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import { invariant } from '../../../../../common/utils/invariant';
 import type { CoverageOverviewDashboardState } from './coverage_overview_dashboard_reducer';
 import {
   SET_SHOW_EXPANDED_CELLS,

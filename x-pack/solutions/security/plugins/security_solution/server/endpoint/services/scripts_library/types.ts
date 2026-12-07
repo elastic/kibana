@@ -7,14 +7,12 @@
 
 import type { Readable } from 'stream';
 import type {
-  CreateScriptRequestBody,
-  PatchUpdateRequestBody,
-  ListScriptsRequestQuery,
-} from '../../../../common/api/endpoint/scripts_library';
-import type {
+  api_endpoint_scripts_library_CreateScriptRequestBody as CreateScriptRequestBody,
+  api_endpoint_scripts_library_PatchUpdateRequestBody as PatchUpdateRequestBody,
+  api_endpoint_scripts_library_ListScriptsRequestQuery as ListScriptsRequestQuery,
   EndpointScript,
   EndpointScriptListApiResponse,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 
 export type { ScriptsLibrarySavedObjectAttributes } from '../../lib/scripts_library';
 

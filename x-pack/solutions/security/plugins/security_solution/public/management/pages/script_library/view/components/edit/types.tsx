@@ -5,10 +5,7 @@
  * 2.0.
  */
 
-import type {
-  EditableScriptFields,
-  EndpointScript,
-} from '../../../../../../../common/endpoint/types';
+import type { EditableScriptFields, EndpointScript } from '@kbn/security-solution-endpoint-common';
 
 export type ScriptFlyoutScriptItem = EndpointScript & { file?: File };
 export type EditableScriptFieldsWithFile = EditableScriptFields & {

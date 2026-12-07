@@ -6,7 +6,8 @@
  */
 
 import { useCallback, useState } from 'react';
-import type { RuleHistoryItem } from '../../../../../common/api/detection_engine/rule_management';
+
+import type { RuleHistoryItem } from '@kbn/security-solution-detection-common';
 import { useInvalidateChangeHistory } from '../../../rule_management/api/hooks/use_infinite_change_history';
 
 interface ConflictState {

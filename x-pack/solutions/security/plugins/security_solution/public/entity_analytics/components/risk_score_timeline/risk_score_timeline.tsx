@@ -41,9 +41,12 @@ import { i18n } from '@kbn/i18n';
 import { isEmpty, take } from 'lodash/fp';
 import dateMath from '@kbn/datemath';
 import { parseInterval } from '@kbn/data-plugin/common';
-import type { EntityType } from '../../../../common/entity_analytics/types';
-import type { RiskScoreHistoryEntry } from '../../../../common/api/entity_analytics';
-import { RISK_LEVEL_RANGES } from '../../../../common/entity_analytics/risk_engine';
+
+import {
+  type entity_analytics_types_EntityType as EntityType,
+  type RiskScoreHistoryEntry,
+  RISK_LEVEL_RANGES,
+} from '@kbn/security-solution-entity-analytics-common';
 import { DEFAULT_DATE_FORMAT, DEFAULT_TIMEPICKER_QUICK_RANGES } from '../../../../common/constants';
 import { useUiSetting$ } from '../../../common/lib/kibana';
 import { useRiskScoreHistory } from '../../api/hooks/use_risk_score_history';

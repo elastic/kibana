@@ -6,11 +6,24 @@
  */
 
 import { i18n } from '@kbn/i18n';
+
+import {
+  type SupportedHostOsType,
+  type endpoint_service_response_actions_constants_ConsoleResponseActionCommands as ConsoleResponseActionCommands,
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_GET_FILE_MAX_PATHS as GET_FILE_MAX_PATHS,
+  endpoint_service_response_actions_constants_RESPONSE_CONSOLE_ACTION_COMMANDS_TO_ENDPOINT_CAPABILITY as RESPONSE_CONSOLE_ACTION_COMMANDS_TO_ENDPOINT_CAPABILITY,
+  endpoint_service_response_actions_constants_RESPONSE_CONSOLE_COMMAND_TO_API_COMMAND_MAP as RESPONSE_CONSOLE_COMMAND_TO_API_COMMAND_MAP,
+  type EndpointPrivileges,
+  type EndpointScript,
+  type ImmutableArray,
+  type SentinelOneScript,
+} from '@kbn/security-solution-endpoint-common';
 import { MemoryDumpActionResult } from '../command_render_components/memory_dump_action';
 import { CancelActionResult } from '../command_render_components/cancel_action';
 import { isActionSupportedByAgentType } from '../../../../../common/endpoint/service/response_actions/is_response_action_supported';
 import { isCancelFeatureAvailable } from '../../../../../common/endpoint/service/authz/cancel_authz_utils';
-import type { SupportedHostOsType } from '../../../../../common/endpoint/constants';
 import type { EndpointCommandDefinitionMeta } from '../types';
 import type { CustomScriptSelectorState } from '../../console_argument_selectors/custom_scripts_selector/custom_script_selector';
 import { CustomScriptSelector } from '../../console_argument_selectors/custom_scripts_selector/custom_script_selector';
@@ -33,16 +46,7 @@ import {
 } from '../../console_argument_selectors';
 import type { ParsedArgData } from '../../console/service/types';
 import { ExperimentalFeaturesService } from '../../../../common/experimental_features_service';
-import type {
-  ConsoleResponseActionCommands,
-  EndpointCapabilities,
-  ResponseActionAgentType,
-} from '../../../../../common/endpoint/service/response_actions/constants';
-import {
-  GET_FILE_MAX_PATHS,
-  RESPONSE_CONSOLE_ACTION_COMMANDS_TO_ENDPOINT_CAPABILITY,
-  RESPONSE_CONSOLE_COMMAND_TO_API_COMMAND_MAP,
-} from '../../../../../common/endpoint/service/response_actions/constants';
+
 import { GetFileActionResult } from '../command_render_components/get_file_action';
 import type { Command, CommandDefinition } from '../../console';
 import { IsolateActionResult } from '../command_render_components/isolate_action';
@@ -55,12 +59,7 @@ import {
   ExecuteActionResult,
   getExecuteCommandArgAboutInfo,
 } from '../command_render_components/execute_action';
-import type {
-  EndpointPrivileges,
-  EndpointScript,
-  ImmutableArray,
-  SentinelOneScript,
-} from '../../../../../common/endpoint/types';
+
 import {
   INSUFFICIENT_PRIVILEGES_FOR_COMMAND,
   UPGRADE_AGENT_FOR_RESPONDER,

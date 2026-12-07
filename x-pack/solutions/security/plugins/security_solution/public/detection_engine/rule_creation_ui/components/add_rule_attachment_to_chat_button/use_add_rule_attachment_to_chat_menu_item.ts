@@ -8,7 +8,8 @@
 import { useMemo } from 'react';
 import type { AppMenuPrimaryActionItem } from '@kbn/app-menu';
 import type { ActionTypeRegistryContract } from '@kbn/triggers-actions-ui-plugin/public';
-import type { RuleCreateProps } from '../../../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_RuleCreateProps as RuleCreateProps } from '@kbn/security-solution-detection-common';
 import {
   SecurityAgentBuilderAttachments,
   SECURITY_RULE_ATTACHMENT_ID,

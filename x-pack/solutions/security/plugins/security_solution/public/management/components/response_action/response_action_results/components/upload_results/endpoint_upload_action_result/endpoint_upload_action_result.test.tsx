@@ -5,14 +5,15 @@
  * 2.0.
  */
 
-import type { AppContextTestRender } from '../../../../../../../common/mock/endpoint';
-import { createAppRootMockRenderer } from '../../../../../../../common/mock/endpoint';
-import { EndpointUploadActionResult } from './endpoint_upload_action_result';
 import type {
   ActionDetails,
   ResponseActionUploadOutputContent,
   ResponseActionUploadParameters,
-} from '../../../../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import type { AppContextTestRender } from '../../../../../../../common/mock/endpoint';
+import { createAppRootMockRenderer } from '../../../../../../../common/mock/endpoint';
+import { EndpointUploadActionResult } from './endpoint_upload_action_result';
+
 import React from 'react';
 import { EndpointActionGenerator } from '../../../../../../../../common/endpoint/data_generators/endpoint_action_generator';
 

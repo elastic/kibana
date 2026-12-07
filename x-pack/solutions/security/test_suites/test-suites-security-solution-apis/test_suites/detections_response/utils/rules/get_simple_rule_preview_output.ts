@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RulePreviewLogs } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { RulePreviewLogs } from '@kbn/security-solution-detection-common';
 
 /**
  * This is the typical output of a simple rule preview, with errors and warnings coming up from the rule

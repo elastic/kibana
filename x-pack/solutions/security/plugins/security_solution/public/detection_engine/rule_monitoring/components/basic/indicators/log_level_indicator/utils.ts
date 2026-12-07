@@ -7,9 +7,11 @@
 
 import { upperCase } from 'lodash';
 import type { IconColor } from '@elastic/eui';
-import type { LogLevel } from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import { LogLevelEnum } from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+import {
+  type LogLevel,
+  LogLevelEnum,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 
 export const getBadgeColor = (logLevel: LogLevel): IconColor => {
   switch (logLevel) {

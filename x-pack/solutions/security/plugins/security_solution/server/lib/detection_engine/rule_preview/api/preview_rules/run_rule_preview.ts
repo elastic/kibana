@@ -26,14 +26,16 @@ import type {
 import { parseDuration, DISABLE_FLAPPING_SETTINGS } from '@kbn/alerting-plugin/common';
 import { QUERY_RULE_TYPE_ID, SAVED_QUERY_RULE_TYPE_ID } from '@kbn/securitysolution-rules';
 import { wrapAsyncSearchClient } from '@kbn/alerting-plugin/server/lib';
+
+import {
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+  type RulePreviewResponse,
+  type RulePreviewLogs,
+  type RulePreviewRequestBody,
+  type api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import { DEFAULT_PREVIEW_INDEX, SERVER_APP_ID } from '../../../../../../common/constants';
-import { RuleExecutionStatusEnum } from '../../../../../../common/api/detection_engine/rule_monitoring';
-import type {
-  RulePreviewResponse,
-  RulePreviewLogs,
-  RulePreviewRequestBody,
-} from '../../../../../../common/api/detection_engine';
-import type { RulePreviewLoggedRequest } from '../../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
 
 import type { StartPlugins, SetupPlugins } from '../../../../../plugin';
 import type { RuleParams } from '../../../rule_schema';
@@ -57,7 +59,7 @@ import {
   createNewTermsAlertType,
 } from '../../../rule_types';
 import { createSecurityRuleTypeWrapper } from '../../../rule_types/create_security_rule_type_wrapper';
-import { assertUnreachable } from '../../../../../../common/utility_types';
+
 import { wrapScopedClusterClient } from './wrap_scoped_cluster_client';
 import { wrapSearchSourceClient } from './wrap_search_source_client';
 import { applyRuleDefaults } from '../../../rule_management/logic/detection_rules_client/mergers/apply_rule_defaults';

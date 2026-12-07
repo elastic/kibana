@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import {
+  endpoint_models_node_module as nodeModel,
+  type ResolverNode,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   IndexedProcessTree,
   Vector2,
@@ -16,8 +20,6 @@ import type {
   Matrix3,
   IsometricTaxiLayout,
 } from '../../types';
-import * as nodeModel from '../../../../common/endpoint/models/node';
-import type { ResolverNode } from '../../../../common/endpoint/types';
 import * as vector2 from '../vector2';
 import * as indexedProcessTreeModel from '.';
 import { getFriendlyElapsedTime as elapsedTime } from '../../lib/date';

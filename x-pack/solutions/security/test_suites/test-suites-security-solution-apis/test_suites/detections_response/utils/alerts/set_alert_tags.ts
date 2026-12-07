@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import type { AlertTagIds } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import type { SetAlertTagsRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type {
+  external_api_detection_engine_AlertTagIds as AlertTagIds,
+  external_api_detection_engine_SetAlertTagsRequestBodyInput as SetAlertTagsRequestBodyInput,
+} from '@kbn/security-solution-detection-common';
 
 export const setAlertTags = ({
   tagsToAdd,

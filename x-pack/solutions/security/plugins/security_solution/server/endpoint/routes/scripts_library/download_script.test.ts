@@ -5,12 +5,16 @@
  * 2.0.
  */
 
+import {
+  type DownloadScriptRequestParams,
+  SCRIPTS_LIBRARY_ITEM_DOWNLOAD_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
-import type { DownloadScriptRequestParams } from '../../../../common/api/endpoint';
+
 import { ScriptsLibraryMock } from '../../services/scripts_library/mocks';
 import { registerDownloadScriptRoute } from './download_script';
-import { SCRIPTS_LIBRARY_ITEM_DOWNLOAD_ROUTE } from '../../../../common/endpoint/constants';
+
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
 import { EndpointAuthorizationError } from '../../errors';
 import { Readable } from 'stream';

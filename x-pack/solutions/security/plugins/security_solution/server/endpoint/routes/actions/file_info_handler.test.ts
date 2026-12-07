@@ -5,14 +5,16 @@
  * 2.0.
  */
 
-import type { HttpApiTestSetupMock } from '../../mocks';
-import { createHttpApiTestSetupMock } from '../../mocks';
-import type { EndpointActionFileDownloadParams } from '../../../../common/api/endpoint';
-import { getActionFileInfoRouteHandler, registerActionFileInfoRoute } from './file_info_handler';
 import {
+  type EndpointActionFileDownloadParams,
   ACTION_AGENT_FILE_INFO_ROUTE,
   ENDPOINT_ACTIONS_INDEX,
-} from '../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+import type { HttpApiTestSetupMock } from '../../mocks';
+import { createHttpApiTestSetupMock } from '../../mocks';
+
+import { getActionFileInfoRouteHandler, registerActionFileInfoRoute } from './file_info_handler';
+
 import { EndpointAuthorizationError } from '../../errors';
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
 import { createActionRequestsEsSearchResultsMock } from '../../services/actions/mocks';

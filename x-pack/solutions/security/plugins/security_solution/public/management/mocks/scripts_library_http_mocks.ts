@@ -6,15 +6,14 @@
  */
 
 import type { HttpFetchOptionsWithPath } from '@kbn/core/public';
-import { EndpointScriptsGenerator } from '../../../common/endpoint/data_generators/endpoint_scripts_generator';
+
 import {
   SCRIPTS_LIBRARY_ROUTE,
   SCRIPTS_LIBRARY_ROUTE_ITEM,
-} from '../../../common/endpoint/constants';
-import type {
-  EndpointScriptListApiResponse,
-  EndpointScriptApiResponse,
-} from '../../../common/endpoint/types';
+  type EndpointScriptListApiResponse,
+  type EndpointScriptApiResponse,
+} from '@kbn/security-solution-endpoint-common';
+import { EndpointScriptsGenerator } from '../../../common/endpoint/data_generators/endpoint_scripts_generator';
 import {
   httpHandlerMockFactory,
   type ResponseProvidersInterface,

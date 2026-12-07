@@ -8,14 +8,15 @@
 import { orderBy } from 'lodash/fp';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiPopoverTitle, EuiSelectable } from '@elastic/eui';
+
+import {
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP as RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+} from '@kbn/security-solution-endpoint-common';
 import {
   isActionType,
   isAgentType,
 } from '../../../../../common/endpoint/service/response_actions/type_guards';
-import {
-  RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
-  type ResponseActionsApiCommandNames,
-} from '../../../../../common/endpoint/service/response_actions/constants';
 import { ActionsLogFilterPopover } from './actions_log_filter_popover';
 import {
   type ActionsLogPopupFilters,

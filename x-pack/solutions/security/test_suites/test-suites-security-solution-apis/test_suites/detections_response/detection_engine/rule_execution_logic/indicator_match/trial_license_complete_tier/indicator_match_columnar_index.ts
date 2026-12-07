@@ -8,13 +8,14 @@
 import expect from 'expect';
 import { get, omit } from 'lodash';
 import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
-import type { ThreatMatchRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { ENRICHMENT_TYPES } from '@kbn/security-solution-plugin/common/cti/constants';
 import {
   deleteAllRules,
   deleteAllAlerts,
   getRuleForAlertTesting,
 } from '@kbn/detections-response-ftr-services';
+import type { ThreatMatchRuleCreateProps } from '@kbn/security-solution-detection-common';
 import { getPreviewAlerts, previewRule, dataGeneratorFactory } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 

@@ -8,11 +8,13 @@
 import type SuperTest from 'supertest';
 import type { Client } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
-import type { RuleExecutionStatus } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_monitoring';
-import { RuleExecutionStatusEnum } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_monitoring';
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
 
 import { getAlertsByIds, waitForRuleStatus } from '@kbn/detections-response-ftr-services';
+import {
+  type api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus,
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+  type RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import { refreshIndex } from '..';
 
 export type GetAlerts = (

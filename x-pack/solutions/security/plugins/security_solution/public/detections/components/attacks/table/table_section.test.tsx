@@ -10,6 +10,7 @@ import { act, render, waitFor } from '@testing-library/react';
 import { createStubDataView } from '@kbn/data-views-plugin/common/data_views/data_view.stub';
 import type { GroupingBucket, ParsedGroupingAggregation } from '@kbn/grouping/src';
 
+import { field_maps_field_names_ALERT_ATTACK_IDS as ALERT_ATTACK_IDS } from '@kbn/security-solution-detection-common';
 import { TestProviders } from '../../../../common/mock';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import {
@@ -23,7 +24,7 @@ import { useGetDefaultGroupTitleRenderers } from '../../../hooks/attacks/use_get
 import { useAttackGroupHandler } from '../../../hooks/attacks/use_attack_group_handler';
 import { GroupedAlertsTable } from '../../alerts_table/alerts_grouping';
 import type { AlertsGroupingAggregation } from '../../alerts_table/grouping_settings/types';
-import { ALERT_ATTACK_IDS } from '../../../../../common/field_maps/field_names';
+
 import { groupingOptions, groupingSettings } from './grouping_settings/grouping_configs';
 import { EmptyResultsPrompt } from './empty_results_prompt';
 import { useGroupStats } from './grouping_settings/use_group_stats';

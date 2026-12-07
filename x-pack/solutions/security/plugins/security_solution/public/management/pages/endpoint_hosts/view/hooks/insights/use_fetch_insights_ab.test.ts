@@ -6,8 +6,8 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import { WORKFLOW_INSIGHTS_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { useFetchInsightsAB } from './use_fetch_insights_ab';
-import { WORKFLOW_INSIGHTS_ROUTE } from '../../../../../../../common/endpoint/constants';
 
 const mockHttpGet = jest.fn();
 const mockAddDanger = jest.fn();

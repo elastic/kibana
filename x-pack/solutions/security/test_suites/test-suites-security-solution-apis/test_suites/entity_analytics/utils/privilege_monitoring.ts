@@ -23,7 +23,8 @@ import {
   PRIVMON_HEALTH_URL,
   PRIVMON_INDICES_URL,
   PRIVMON_PRIVILEGE_CHECK_API,
-} from '@kbn/security-solution-plugin/common/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+
 import { routeWithNamespace } from '@kbn/detections-response-ftr-services';
 
 const assertStatusCode = (statusCode: number, response: SuperTest.Response) => {

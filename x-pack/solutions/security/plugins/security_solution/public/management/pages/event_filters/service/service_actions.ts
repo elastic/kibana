@@ -12,13 +12,14 @@ import type {
   UpdateExceptionListItemSchema,
 } from '@kbn/securitysolution-io-ts-list-types';
 import type { HttpStart } from '@kbn/core/public';
+
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 import {
   EXCEPTION_LIST_ITEM_URL,
   EXCEPTION_LIST_URL,
   EVENT_FILTER_LIST_DEFINITION,
   ENDPOINT_EVENT_FILTERS_LIST_ID,
 } from '../constants';
-import type { Immutable } from '../../../../../common/endpoint/types';
 
 async function createEventFilterList(http: HttpStart): Promise<void> {
   try {

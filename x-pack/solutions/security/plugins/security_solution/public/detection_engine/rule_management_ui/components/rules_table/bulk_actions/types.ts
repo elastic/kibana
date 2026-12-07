@@ -6,9 +6,9 @@
  */
 
 import type {
-  BulkActionTypeEnum,
-  BulkActionsDryRunErrCode,
-} from '../../../../../../common/api/detection_engine/rule_management';
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  api_detection_engine_rule_management_BulkActionsDryRunErrCode as BulkActionsDryRunErrCode,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Only 4 bulk actions are supported for for confirmation dry run modal:

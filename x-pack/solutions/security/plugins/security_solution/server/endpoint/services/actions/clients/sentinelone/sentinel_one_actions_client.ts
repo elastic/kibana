@@ -36,7 +36,50 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { Readable } from 'stream';
 import type { Mutable } from 'utility-types';
-import type { CustomScriptsRequestQueryParams } from '../../../../../../common/api/endpoint/custom_scripts/get_custom_scripts_route';
+
+import {
+  type CustomScriptsRequestQueryParams,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  type ActionDetails,
+  type ResponseActionScriptsApiResponse,
+  type EndpointActionDataParameterTypes,
+  type EndpointActionResponseDataOutput,
+  type GetProcessesActionOutputContent,
+  type KillProcessActionOutputContent,
+  type LogsEndpointAction,
+  type LogsEndpointActionResponse,
+  type ResponseActionGetFileOutputContent,
+  type ResponseActionGetFileParameters,
+  type ResponseActionParametersWithProcessData,
+  type ResponseActionParametersWithProcessName,
+  type ResponseActionRunScriptOutputContent,
+  type ResponseActionRunScriptParameters,
+  type SentinelOneActionRequestCommonMeta,
+  type SentinelOneActivityDataForType80,
+  type SentinelOneActivityEsDoc,
+  type SentinelOneAgentEsDoc,
+  type SentinelOneGetFileRequestMeta,
+  type SentinelOneGetFileResponseMeta,
+  type SentinelOneIsolationRequestMeta,
+  type SentinelOneIsolationResponseMeta,
+  type SentinelOneKillProcessRequestMeta,
+  type SentinelOneKillProcessResponseMeta,
+  type SentinelOneProcessesRequestMeta,
+  type SentinelOneProcessesResponseMeta,
+  type SentinelRunScriptRequestMeta,
+  type UploadedFileInfo,
+  type SentinelOneScript,
+  type SentinelOneRunScriptResponseMeta,
+  type GetProcessesRequestBody,
+  type IsolationRouteRequestBody,
+  type ResponseActionGetFileRequestBody,
+  type KillProcessRequestBody,
+  type UnisolationRouteRequestBody,
+  type RunScriptActionRequestBody,
+  type SentinelOneRunScriptActionRequestParams,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ZIP_PASSCODE as RESPONSE_ACTIONS_ZIP_PASSCODE,
+} from '@kbn/security-solution-endpoint-common';
 import { buildIndexNameWithNamespace } from '../../../../../../common/endpoint/utils/index_name_utilities';
 import { SENTINEL_ONE_AGENT_INDEX_PATTERN } from '../../../../../../common/endpoint/service/response_actions/sentinel_one';
 import type {
@@ -54,54 +97,9 @@ import type {
   OmitUnsupportedAttributes,
   ProcessPendingActionsMethodOptions,
 } from '../lib/types';
-import type {
-  ResponseActionAgentType,
-  ResponseActionsApiCommandNames,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTIONS_ZIP_PASSCODE } from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import { stringify } from '../../../../utils/stringify';
 import { ResponseActionAgentResponseEsDocNotFound, ResponseActionsClientError } from '../errors';
-import type {
-  ActionDetails,
-  ResponseActionScriptsApiResponse,
-  EndpointActionDataParameterTypes,
-  EndpointActionResponseDataOutput,
-  GetProcessesActionOutputContent,
-  KillProcessActionOutputContent,
-  LogsEndpointAction,
-  LogsEndpointActionResponse,
-  ResponseActionGetFileOutputContent,
-  ResponseActionGetFileParameters,
-  ResponseActionParametersWithProcessData,
-  ResponseActionParametersWithProcessName,
-  ResponseActionRunScriptOutputContent,
-  ResponseActionRunScriptParameters,
-  SentinelOneActionRequestCommonMeta,
-  SentinelOneActivityDataForType80,
-  SentinelOneActivityEsDoc,
-  SentinelOneAgentEsDoc,
-  SentinelOneGetFileRequestMeta,
-  SentinelOneGetFileResponseMeta,
-  SentinelOneIsolationRequestMeta,
-  SentinelOneIsolationResponseMeta,
-  SentinelOneKillProcessRequestMeta,
-  SentinelOneKillProcessResponseMeta,
-  SentinelOneProcessesRequestMeta,
-  SentinelOneProcessesResponseMeta,
-  SentinelRunScriptRequestMeta,
-  UploadedFileInfo,
-  SentinelOneScript,
-  SentinelOneRunScriptResponseMeta,
-} from '../../../../../../common/endpoint/types';
-import type {
-  GetProcessesRequestBody,
-  IsolationRouteRequestBody,
-  ResponseActionGetFileRequestBody,
-  KillProcessRequestBody,
-  UnisolationRouteRequestBody,
-  RunScriptActionRequestBody,
-  SentinelOneRunScriptActionRequestParams,
-} from '../../../../../../common/api/endpoint';
 import type {
   ResponseActionsClientOptions,
   ResponseActionsClientPendingAction,

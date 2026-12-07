@@ -5,11 +5,12 @@
  * 2.0.
  */
 
+import { HostStatus } from '@kbn/security-solution-endpoint-common';
 import type { AgentStatusClientOptions } from '../lib/base_agent_status_client';
 import type { ApplyMetadataMocksResponse } from '../../../metadata/mocks';
 import { createEndpointMetadataServiceTestContextMock } from '../../../metadata/mocks';
 import { EndpointMetadataGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_metadata_generator';
-import { HostStatus } from '../../../../../../common/endpoint/types';
+
 import { EndpointAgentStatusClient } from '../../..';
 import { getPendingActionsSummary as _getPendingActionsSummary } from '../../../actions/pending_actions_summary';
 import { createMockEndpointAppContextService } from '../../../../mocks';

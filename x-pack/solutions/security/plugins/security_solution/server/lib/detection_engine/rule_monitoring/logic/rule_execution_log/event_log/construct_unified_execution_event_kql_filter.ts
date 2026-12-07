@@ -5,10 +5,10 @@
  * 2.0.
  */
 
+import { RuleRunTypeEnum } from '@kbn/security-solution-detection-common';
 import { ALERTING_PROVIDER } from '../../event_log/event_log_constants';
 import * as f from '../../event_log/event_log_fields';
 import { kqlAnd, kqlOr } from '../../utils/kql';
-import { RuleRunTypeEnum } from '../../../../../../../common/api/detection_engine/rule_monitoring';
 
 export const constructUnifiedExecutionEventKqlFilter = (filter: {
   outcome?: string[];

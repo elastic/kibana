@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="284" viewBox="0 0 1040 284" role="img" aria-labelledby="title desc">
+  <title id="title">Security Solution JS/TS project size before and after the four-package split</title>
+  <desc id="desc">The plugin has 14,994 root files before and 14,426 after, a reduction of 568 files or 3.8 percent. The extracted packages contain 576 root files in total.</desc>
+  <rect width="1040" height="284" fill="#fff"/>
+  <text x="24" y="34" fill="#1a1a1a" font-family="Arial,sans-serif" font-size="21" font-weight="700">JS/TS project root files</text>
+  <text x="24" y="57" fill="#555" font-family="Arial,sans-serif" font-size="13">Same checkout, before and after extraction; bar widths use one scale.</text>
+  <text x="24" y="99" fill="#1a1a1a" font-family="Arial,sans-serif" font-size="15">Before</text>
+  <rect x="112" y="78" width="878" height="31" rx="3" fill="#8b5cf6"/>
+  <text x="120" y="99" fill="#fff" font-family="Arial,sans-serif" font-size="14" font-weight="700">security_solution: 14,994</text>
+  <text x="24" y="147" fill="#1a1a1a" font-family="Arial,sans-serif" font-size="15">After</text>
+  <rect x="112" y="126" width="845" height="31" rx="3" fill="#8b5cf6"/>
+  <rect x="957" y="126" width="16" height="31" fill="#00bfb3"/>
+  <rect x="973" y="126" width="8" height="31" fill="#f59e0b"/>
+  <rect x="981" y="126" width="8" height="31" fill="#ef4444"/>
+  <rect x="989" y="126" width="3" height="31" rx="1" fill="#3b82f6"/>
+  <text x="120" y="147" fill="#fff" font-family="Arial,sans-serif" font-size="14" font-weight="700">security_solution: 14,426</text>
+  <text x="24" y="191" fill="#1a1a1a" font-family="Arial,sans-serif" font-size="15" font-weight="700">Plugin node: −568 files (−3.8%)</text>
+  <rect x="24" y="210" width="12" height="12" fill="#00bfb3"/><text x="42" y="221" fill="#333" font-family="Arial,sans-serif" font-size="13">Detection 274</text>
+  <rect x="182" y="210" width="12" height="12" fill="#f59e0b"/><text x="200" y="221" fill="#333" font-family="Arial,sans-serif" font-size="13">Entity analytics 131</text>
+  <rect x="391" y="210" width="12" height="12" fill="#ef4444"/><text x="409" y="221" fill="#333" font-family="Arial,sans-serif" font-size="13">Endpoint 129</text>
+  <rect x="543" y="210" width="12" height="12" fill="#3b82f6"/><text x="561" y="221" fill="#333" font-family="Arial,sans-serif" font-size="13">Data generator 42</text>
+  <text x="24" y="257" fill="#666" font-family="Arial,sans-serif" font-size="12">Project-size proxy, not CPU time. New package entry points and tests explain the 8-file difference in totals.</text>
+</svg>

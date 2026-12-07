@@ -7,11 +7,13 @@
 
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 
+import {
+  type api_entity_analytics_monitoring_users_create_gen_CreatePrivMonUserRequestBody as CreatePrivMonUserRequestBody,
+  getPrivilegedMonitorUsersIndex,
+} from '@kbn/security-solution-entity-analytics-common';
 import { createPrivilegedUsersCrudService } from './privileged_users_crud';
 
-import type { CreatePrivMonUserRequestBody } from '../../../../../common/api/entity_analytics/monitoring/users/create.gen';
 import type { PrivMonUserSource } from '../types';
-import { getPrivilegedMonitorUsersIndex } from '../../../../../common/entity_analytics/privileged_user_monitoring/utils';
 
 describe('createPrivilegedUsersCrudService', () => {
   let mockEsClient: ReturnType<typeof elasticsearchServiceMock.createScopedClusterClient>;

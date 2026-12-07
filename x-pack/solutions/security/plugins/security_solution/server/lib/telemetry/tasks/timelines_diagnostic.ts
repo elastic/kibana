@@ -6,7 +6,8 @@
  */
 
 import type { LogMeta, Logger } from '@kbn/core/server';
-import { DEFAULT_DIAGNOSTIC_INDEX_PATTERN } from '../../../../common/endpoint/constants';
+
+import { DEFAULT_DIAGNOSTIC_INDEX_PATTERN } from '@kbn/security-solution-endpoint-common';
 import type { ITelemetryEventsSender } from '../sender';
 import type { ITelemetryReceiver } from '../receiver';
 import type { TaskExecutionPeriod } from '../task';

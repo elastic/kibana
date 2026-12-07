@@ -7,15 +7,18 @@
 
 import React from 'react';
 import { waitFor } from '@testing-library/react';
-import type { ActionDetails, MaybeImmutable } from '../../../../../common/endpoint/types';
+
+import {
+  type ActionDetails,
+  type MaybeImmutable,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP as RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ZIP_PASSCODE as RESPONSE_ACTIONS_ZIP_PASSCODE,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../common/mock/endpoint';
 import { EndpointActionGenerator } from '../../../../../common/endpoint/data_generators/endpoint_action_generator';
-import type { ResponseActionsApiCommandNames } from '../../../../../common/endpoint/service/response_actions/constants';
-import {
-  RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
-  RESPONSE_ACTIONS_ZIP_PASSCODE,
-} from '../../../../../common/endpoint/service/response_actions/constants';
+
 import { useUserPrivileges as _useUserPrivileges } from '../../../../common/components/user_privileges';
 import { responseActionsHttpMocks } from '../../../mocks/response_actions_http_mocks';
 import { OUTPUT_MESSAGES } from '../../endpoint_response_actions_list/translations';

@@ -8,11 +8,11 @@
 import type { AggregationsAggregationContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 
-import { RULES_FACET_CATEGORY_TO_ATTRIBUTE } from '../../../../../../common/api/detection_engine/rule_management/granular_rules/granular_rules_facet_dimensions';
-import type {
-  FacetCounts,
-  GranularRulesFacetCategory,
-} from '../../../../../../common/api/detection_engine/rule_management/granular_rules/granular_rules_contract.gen';
+import {
+  RULES_FACET_CATEGORY_TO_ATTRIBUTE,
+  type FacetCounts,
+  type GranularRulesFacetCategory,
+} from '@kbn/security-solution-detection-common';
 import { findRules } from './find_rules';
 
 const DEFAULT_AGGREGATION_MAX_SIZE = 200;

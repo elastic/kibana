@@ -6,9 +6,9 @@
  */
 
 import {
-  BulkActionsDryRunErrCodeEnum,
+  api_detection_engine_rule_management_BulkActionsDryRunErrCodeEnum as BulkActionsDryRunErrCodeEnum,
   type ExportRulesDetails,
-} from '../../../../../../../common/api/detection_engine/rule_management';
+} from '@kbn/security-solution-detection-common';
 import type { BulkActionResponse } from '../../../../../rule_management/logic';
 
 import type { DryRunResult } from '../types';

@@ -13,14 +13,18 @@ import { executeEsql } from '@kbn/agent-builder-genai-utils';
 import { resolveHistorySnapshotIndexPatterns } from '@kbn/entity-store/server';
 import type { Logger } from '@kbn/logging';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
-import { ENTITY_ANOMALY_DEFAULT_LOOKBACK_DAYS } from '../../../../common/constants';
+
+import {
+  ENTITY_ANOMALY_DEFAULT_LOOKBACK_DAYS,
+  IdentifierType,
+  entity_analytics_types_EntityType as EntityType,
+  entity_analytics_risk_engine_indices_getRiskScoreTimeSeriesIndex as getRiskScoreTimeSeriesIndex,
+  type EntityRiskScoreRecord,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { AnomalyRecord } from '../../../lib/entity_analytics/enriched_entity/service/utils/get_anomaly_data';
 import { EnrichEntityService } from '../../../lib/entity_analytics/enriched_entity';
 import type { ExperimentalFeatures } from '../../../../common';
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
-import { IdentifierType } from '../../../../common/api/entity_analytics/common/common.gen';
-import { EntityType } from '../../../../common/entity_analytics/types';
-import { getRiskScoreTimeSeriesIndex } from '../../../../common/entity_analytics/risk_engine/indices';
+
 import type {
   SecuritySolutionPluginCoreSetupDependencies,
   SetupPlugins,

@@ -8,12 +8,13 @@
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { kibanaPackageJson } from '@kbn/repo-info';
-import type { RunEntityAnalyticsMigrationsResponse } from '../../../../../common/api/entity_analytics/migrations/run_migrations_route.gen';
+
 import {
+  type RunEntityAnalyticsMigrationsResponse,
   API_VERSIONS,
-  APP_ID,
   ENTITY_ANALYTICS_INTERNAL_RUN_MIGRATIONS_ROUTE,
-} from '../../../../../common/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { scheduleEntityAnalyticsMigration } from '..';
 

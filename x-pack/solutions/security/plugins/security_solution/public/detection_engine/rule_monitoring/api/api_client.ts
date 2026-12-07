@@ -7,20 +7,17 @@
 
 import dateMath from '@kbn/datemath';
 
-import { KibanaServices } from '../../../common/lib/kibana';
-
-import type {
-  GetRuleHealthRequestBody,
-  GetRuleHealthResponse,
-  GetSpaceHealthRequestBody,
-  GetSpaceHealthResponse,
-  ReadRuleExecutionResultsResponse,
-} from '../../../../common/api/detection_engine/rule_monitoring';
 import {
-  GET_RULE_HEALTH_URL,
-  GET_SPACE_HEALTH_URL,
+  type api_detection_engine_rule_monitoring_GetRuleHealthRequestBody as GetRuleHealthRequestBody,
+  type api_detection_engine_rule_monitoring_GetRuleHealthResponse as GetRuleHealthResponse,
+  type api_detection_engine_rule_monitoring_GetSpaceHealthRequestBody as GetSpaceHealthRequestBody,
+  type api_detection_engine_rule_monitoring_GetSpaceHealthResponse as GetSpaceHealthResponse,
+  type ReadRuleExecutionResultsResponse,
+  api_detection_engine_rule_monitoring_GET_RULE_HEALTH_URL as GET_RULE_HEALTH_URL,
+  api_detection_engine_rule_monitoring_GET_SPACE_HEALTH_URL as GET_SPACE_HEALTH_URL,
   readRuleExecutionResultsUrl,
-} from '../../../../common/api/detection_engine/rule_monitoring';
+} from '@kbn/security-solution-detection-common';
+import { KibanaServices } from '../../../common/lib/kibana';
 
 import type {
   IRuleMonitoringApiClient,

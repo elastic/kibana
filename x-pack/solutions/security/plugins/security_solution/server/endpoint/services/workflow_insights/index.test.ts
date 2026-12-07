@@ -18,23 +18,22 @@ import { CallbackIds } from '@kbn/elastic-assistant-plugin/server/types';
 import type { SearchHit, UpdateResponse } from '@elastic/elasticsearch/lib/api/types';
 
 import { DataStreamSpacesAdapter } from '@kbn/data-stream-adapter';
-import type {
-  DefendInsight,
-  SearchParams,
-  SecurityWorkflowInsight,
-} from '../../../../common/endpoint/types/workflow_insights';
-import {
-  WorkflowInsightType,
-  WorkflowInsightCategory,
-  WorkflowInsightSourceType,
-  WorkflowInsightTargetType,
-  WorkflowInsightActionType,
-} from '../../../../common/endpoint/types/workflow_insights';
+
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { kibanaPackageJson } from '@kbn/repo-info';
 import { loggerMock } from '@kbn/logging-mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
+import {
+  type DefendInsight,
+  type SearchParams,
+  type SecurityWorkflowInsight,
+  WorkflowInsightType,
+  WorkflowInsightCategory,
+  WorkflowInsightSourceType,
+  WorkflowInsightTargetType,
+  WorkflowInsightActionType,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 
 import { createMockEndpointAppContext } from '../../mocks';

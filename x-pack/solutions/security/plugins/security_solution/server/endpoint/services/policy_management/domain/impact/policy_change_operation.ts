@@ -5,18 +5,17 @@
  * 2.0.
  */
 
+import type {
+  PolicyConfig,
+  PolicyOperatingSystem,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import {
   assessPolicyChangeParamsSchema,
   type AssessPolicyChangeParams,
   type PolicyChangeOperation,
   type PolicyChangeProtection,
 } from '../../../../../../common/workflows/step_types/endpoint/policies/policy_change_operation';
-
-import type {
-  PolicyConfig,
-  PolicyOperatingSystem,
-  ProtectionModes,
-} from '../../../../../../common/endpoint/types';
 
 import type {
   PolicyChangeOriginKind,

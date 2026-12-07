@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import type { AlertIds } from '@kbn/security-solution-plugin/common/api/model';
-import type { SetAlertAssigneesRequestBody } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type {
+  external_api_model_AlertIds as AlertIds,
+  external_api_detection_engine_SetAlertAssigneesRequestBody as SetAlertAssigneesRequestBody,
+} from '@kbn/security-solution-detection-common';
 
 export const setAlertAssignees = ({
   assigneesToAdd,

@@ -15,11 +15,15 @@ import {
   httpServiceMock,
   savedObjectsClientMock,
 } from '@kbn/core/server/mocks';
+
 import {
   ACTION_STATUS_ROUTE,
   ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
   ENDPOINT_ACTIONS_INDEX,
-} from '../../../../common/endpoint/constants';
+  ActionStatusRequestSchema,
+  type LogsEndpointAction,
+  type LogsEndpointActionResponse,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 import {
   createMockEndpointAppContext,
@@ -29,12 +33,8 @@ import {
 import { registerActionStatusRoutes } from './status';
 import { v4 as uuidv4 } from 'uuid';
 import { ACTION_RESPONSE_INDICES } from '../../services/actions/constants';
-import type {
-  LogsEndpointAction,
-  LogsEndpointActionResponse,
-} from '../../../../common/endpoint/types';
+
 import { EndpointActionGenerator } from '../../../../common/endpoint/data_generators/endpoint_action_generator';
-import { ActionStatusRequestSchema } from '../../../../common/api/endpoint';
 import { AGENT_ACTIONS_RESULTS_INDEX } from '@kbn/fleet-plugin/common';
 import { AgentNotFoundError } from '@kbn/fleet-plugin/server';
 

@@ -12,7 +12,7 @@ import type {
   RuleHealthSnapshot,
   SpaceHealthParameters,
   SpaceHealthSnapshot,
-} from '../../../../../../common/api/detection_engine/rule_monitoring';
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Calculates health of the Detection Engine overall and detection rules individually.

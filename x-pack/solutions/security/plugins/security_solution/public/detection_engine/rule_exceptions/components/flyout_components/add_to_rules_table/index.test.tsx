@@ -8,10 +8,10 @@
 import React from 'react';
 import { fireEvent, render, within } from '@testing-library/react';
 
+import { getRulesSchemaMock } from '@kbn/security-solution-detection-common';
 import { ExceptionsAddToRulesTable } from '.';
 import { TestProviders } from '../../../../../common/mock';
 import { useFindRules } from '../../../../rule_management/logic/use_find_rules';
-import { getRulesSchemaMock } from '../../../../../../common/api/detection_engine/model/rule_schema/mocks';
 
 jest.mock('../../../../rule_management/logic/use_find_rules');
 

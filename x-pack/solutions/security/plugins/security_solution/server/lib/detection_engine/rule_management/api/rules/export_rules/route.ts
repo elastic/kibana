@@ -9,11 +9,12 @@ import { transformError } from '@kbn/securitysolution-es-utils';
 import type { Logger } from '@kbn/core/server';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
-import { DETECTION_ENGINE_RULES_URL } from '../../../../../../../common/constants';
+
 import {
   ExportRulesRequestBody,
   ExportRulesRequestQuery,
-} from '../../../../../../../common/api/detection_engine/rule_management';
+} from '@kbn/security-solution-detection-common';
+import { DETECTION_ENGINE_RULES_URL } from '../../../../../../../common/constants';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import type { ConfigType } from '../../../../../../config';
 import { getRulesCount } from '../../../logic/search/get_existing_prepackaged_rules';

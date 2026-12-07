@@ -8,10 +8,10 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { Logger } from '@kbn/core/server';
 
+import type { AssetCriticalityRecord } from '@kbn/security-solution-entity-analytics-common';
 import { assetCriticalityServiceMock } from '../../asset_criticality/asset_criticality_service.mock';
 import type { AssetCriticalityService } from '../../asset_criticality';
 import type { RiskScoreBucket } from '../../types';
-import type { AssetCriticalityRecord } from '../../../../../common/api/entity_analytics';
 
 import { applyCriticalityModifier } from './asset_criticality';
 import * as helpers from '../../asset_criticality/helpers';

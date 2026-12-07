@@ -7,12 +7,13 @@
 
 import type { UseMutationOptions } from '@kbn/react-query';
 import { useMutation } from '@kbn/react-query';
-import type { TaskManagerUnavailableResponse } from '../../../../common/api/entity_analytics/common';
-import { useEntityAnalyticsRoutes } from '../api';
+
 import type {
-  ConfigureRiskEngineSavedObjectRequestBody,
-  ConfigureRiskEngineSavedObjectResponse,
-} from '../../../../common/api/entity_analytics/risk_engine/engine_configure_saved_object_route.gen';
+  TaskManagerUnavailableResponse,
+  api_entity_analytics_risk_engine_engine_configure_saved_object_route_gen_ConfigureRiskEngineSavedObjectRequestBody as ConfigureRiskEngineSavedObjectRequestBody,
+  api_entity_analytics_risk_engine_engine_configure_saved_object_route_gen_ConfigureRiskEngineSavedObjectResponse as ConfigureRiskEngineSavedObjectResponse,
+} from '@kbn/security-solution-entity-analytics-common';
+import { useEntityAnalyticsRoutes } from '../api';
 
 interface ConfigureRiskEngineParams {
   includeClosedAlerts: boolean;

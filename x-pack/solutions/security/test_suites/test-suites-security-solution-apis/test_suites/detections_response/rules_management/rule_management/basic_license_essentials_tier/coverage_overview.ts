@@ -7,16 +7,6 @@
 
 import expect from '@kbn/expect';
 
-import type {
-  CoverageOverviewResponse,
-  ThreatArray,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import {
-  CoverageOverviewRuleActivity,
-  CoverageOverviewRuleSource,
-  RULE_MANAGEMENT_COVERAGE_OVERVIEW_URL,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-
 /**
  * Strips the `invalid_mitre_ids` field from the coverage overview response body
  * so that existing test assertions for `coverage`, `unmapped_rule_ids`, and `rules_data`
@@ -30,6 +20,13 @@ const omitInvalidMitreIds = (
   return rest;
 };
 import { createRule, deleteAllRules } from '@kbn/detections-response-ftr-services';
+import {
+  type CoverageOverviewResponse,
+  type ThreatArray,
+  CoverageOverviewRuleActivity,
+  CoverageOverviewRuleSource,
+  RULE_MANAGEMENT_COVERAGE_OVERVIEW_URL,
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 import {
   createPrebuiltRuleAssetSavedObjects,

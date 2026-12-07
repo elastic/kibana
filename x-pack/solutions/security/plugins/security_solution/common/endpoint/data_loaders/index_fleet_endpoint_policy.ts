@@ -24,11 +24,15 @@ import {
 } from '@kbn/fleet-plugin/common';
 import { memoize } from 'lodash';
 import type { ToolingLog } from '@kbn/tooling-log';
+
+import {
+  type PolicyData,
+  policyFactory as policyConfigFactory,
+} from '@kbn/security-solution-endpoint-common';
 import { catchHttpErrorFormatAndThrow } from '../format_http_error';
 import { usageTracker } from './usage_tracker';
 import { getEndpointPackageInfo } from '../utils/package';
-import type { PolicyData } from '../types';
-import { policyFactory as policyConfigFactory } from '../models/policy_config';
+
 import { RETRYABLE_TRANSIENT_ERRORS, retryOnError, wrapErrorAndRejectPromise } from './utils';
 
 export interface IndexedFleetEndpointPolicyResponse {

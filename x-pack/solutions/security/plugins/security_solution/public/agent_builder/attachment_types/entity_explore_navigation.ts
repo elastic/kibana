@@ -10,6 +10,8 @@ import type { CoreStart } from '@kbn/core/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { ISessionService } from '@kbn/data-plugin/public';
 import { FLYOUT_PARAM_KEY } from '@kbn/cloud-security-posture/src/utils/query_utils';
+
+import type { entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode } from '@kbn/security-solution-entity-analytics-common';
 import {
   encodeFlyoutV2UrlParam,
   toEntityDescriptorMode,
@@ -22,7 +24,6 @@ import {
   markPreserveAgentBuilderSessionDuringNextSecurityNavigation,
   readLastAgentBuilderAgentIdForSecuritySession,
 } from '../../../common/agent_builder_navigation_gate';
-import type { EntityViewMode } from '../../../common/entity_analytics/entity_store/resolution_group';
 import { FLYOUT_ORIGIN } from '../../common/lib/telemetry/events/flyout_v2/types';
 
 import { SecurityPageName, ENTITY_ANALYTICS_HOME_PAGE_PATH } from '../../../common/constants';

@@ -6,12 +6,13 @@
  */
 
 import expect from 'expect';
-import {
-  BulkActionTypeEnum,
-  BulkActionEditTypeEnum,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
-import { AlertSuppressionMissingFieldsStrategyEnum } from '@kbn/security-solution-plugin/common/api/detection_engine/model/rule_schema/common_attributes.gen';
+
 import { createRule, deleteAllRules } from '@kbn/detections-response-ftr-services';
+import {
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  BulkActionEditTypeEnum,
+  api_detection_engine_model_rule_schema_common_attributes_gen_AlertSuppressionMissingFieldsStrategyEnum as AlertSuppressionMissingFieldsStrategyEnum,
+} from '@kbn/security-solution-detection-common';
 import { getThresholdRuleForAlertTesting, getCustomQueryRuleParams } from '../../../utils';
 
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';

@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import {
+  ENDPOINT_ACTION_RESPONSES_INDEX,
+  ENDPOINT_ACTIONS_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import type { ResponseActionsClient } from '../lib/types';
 import { responseActionsClientMock } from '../mocks';
 import { CrowdstrikeActionsClient } from './crowdstrike_actions_client';
@@ -13,10 +17,6 @@ import { ResponseActionsNotSupportedError } from '../errors';
 import type { CrowdstrikeActionsClientOptionsMock } from './mocks';
 import { CrowdstrikeMock } from './mocks';
 
-import {
-  ENDPOINT_ACTION_RESPONSES_INDEX,
-  ENDPOINT_ACTIONS_INDEX,
-} from '../../../../../../common/endpoint/constants';
 import { SUB_ACTION } from '@kbn/connector-schemas/crowdstrike/constants';
 import type { NormalizedExternalConnectorClient } from '../../..';
 import { applyEsClientSearchMock } from '../../../../mocks/utils.mock';

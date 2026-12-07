@@ -6,11 +6,12 @@
  */
 
 import type * as z from '@kbn/zod/v4';
+
+import { api_detection_engine_model_rule_schema_TypeSpecificCreatePropsInternal as TypeSpecificCreatePropsInternal } from '@kbn/security-solution-detection-common';
 import {
   PrebuiltAssetBaseProps,
   PrebuiltRuleAssetIdentityFields,
 } from '../../../model/rule_assets/prebuilt_rule_asset';
-import { TypeSpecificCreatePropsInternal } from '../../../../../../../common/api/detection_engine/model/rule_schema';
 import { PREBUILT_RULE_ASSETS_SO_TYPE } from '../prebuilt_rule_assets_type';
 
 const requiredKeysOf = (shape: z.ZodRawShape): string[] =>

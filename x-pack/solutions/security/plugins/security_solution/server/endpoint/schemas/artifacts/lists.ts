@@ -8,7 +8,7 @@
 import * as t from 'io-ts';
 import { listOperator as operator } from '@kbn/securitysolution-io-ts-list-types';
 import { enumeration, NonEmptyArray } from '@kbn/securitysolution-io-ts-types';
-import { MetaArchValue, EndpointArtifactScanContext } from '../../../../common/endpoint/types';
+import { MetaArchValue, EndpointArtifactScanContext } from '@kbn/security-solution-endpoint-common';
 
 export const translatedEntryMatchAnyMatcher = t.keyof({
   exact_cased_any: null,

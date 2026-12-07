@@ -8,7 +8,8 @@
 import { v4 as uuidv4 } from 'uuid';
 import { PUBLIC_API_HEADERS } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import type { ResponseActionsApiCommandNames } from '../../../../../common/endpoint/service/response_actions/constants';
+
+import type { endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames } from '@kbn/security-solution-endpoint-common';
 import { apiTest, responseActionRequests, tags } from '../fixtures';
 
 /**

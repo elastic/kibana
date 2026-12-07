@@ -9,7 +9,7 @@ import React, { useCallback } from 'react';
 import { EuiButtonIcon, EuiFlexItem, EuiToolTip } from '@elastic/eui';
 import styled from 'styled-components';
 
-import type { ThreatMappingEntry } from '../../../../common/api/detection_engine/model/rule_schema';
+import type { api_detection_engine_model_rule_schema_ThreatMappingEntry as ThreatMappingEntry } from '@kbn/security-solution-detection-common';
 import * as i18n from './translations';
 
 const MyFirstRowContainer = styled(EuiFlexItem)`

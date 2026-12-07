@@ -10,7 +10,7 @@ import type {
   RuleCreateProps,
   RulePreviewRequestBody,
   RulePreviewLogs,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 
 import { DETECTION_ENGINE_RULES_PREVIEW } from '@kbn/security-solution-plugin/common/constants';
 

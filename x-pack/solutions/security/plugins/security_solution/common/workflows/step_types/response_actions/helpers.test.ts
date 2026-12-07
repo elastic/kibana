@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ActionDetails } from '../../../endpoint/types/actions';
+import type { endpoint_types_actions_ActionDetails as ActionDetails } from '@kbn/security-solution-endpoint-common';
 import { RESPONSE_ACTION_STEP_WAIT_TIMEOUT_LIMITS } from './constants';
 import {
   deriveStepStatus,

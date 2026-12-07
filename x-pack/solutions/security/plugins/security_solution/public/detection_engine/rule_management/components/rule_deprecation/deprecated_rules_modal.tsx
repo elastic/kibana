@@ -22,15 +22,19 @@ import {
   EuiFlexItem,
   EuiHorizontalRule,
 } from '@elastic/eui';
+
+import {
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  type DeprecatedRuleForReview,
+} from '@kbn/security-solution-detection-common';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { useBoolState } from '../../../../common/hooks/use_bool_state';
 import { useKibana } from '../../../../common/lib/kibana';
 import { RuleDeprecationEventTypes } from '../../../../common/lib/telemetry/events/rule_deprecation/types';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
 import { useExecuteBulkAction } from '../../logic/bulk_actions/use_execute_bulk_action';
 import { DeleteDeprecatedRulesConfirmModal } from './delete_deprecated_rules_confirm_modal';
 import { RuleLink } from '../../../rule_management_ui/components/rules_table/use_columns';
-import type { DeprecatedRuleForReview } from '../../../../../common/api/detection_engine/prebuilt_rules';
+
 import * as i18n from './translations';
 
 interface DeprecatedRulesModalProps {

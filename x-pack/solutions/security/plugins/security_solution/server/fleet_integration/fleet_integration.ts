@@ -30,6 +30,21 @@ import type {
   PostAgentPolicyUpdateCallback,
   PutPackagePolicyPostUpdateCallback,
 } from '@kbn/fleet-plugin/server/types';
+
+import {
+  isPolicySetToEventCollectionOnly,
+  ensureOnlyEventCollectionIsAllowed,
+  isBillablePolicy,
+  removeAiDataCollection,
+  removeCustomYaraSignatures,
+  removeDeviceControl,
+  removeLinuxRansomware,
+  removeRegistryCredentialHardening,
+  ProtectionModes,
+  type NewPolicyData,
+  type PolicyConfig,
+  type PolicyData,
+} from '@kbn/security-solution-endpoint-common';
 import type { ExperimentalFeatures } from '../../common';
 import { updateDeletedPolicyResponseActions } from './handlers/update_deleted_policy_response_actions';
 import type { TelemetryConfigProvider } from '../../common/telemetry_config/telemetry_config_provider';
@@ -43,22 +58,7 @@ import {
   removeExportProviderSettings,
   validateExportProviderSettings,
 } from './handlers/validate_export_providers';
-import {
-  isPolicySetToEventCollectionOnly,
-  ensureOnlyEventCollectionIsAllowed,
-  isBillablePolicy,
-  removeAiDataCollection,
-  removeCustomYaraSignatures,
-  removeDeviceControl,
-  removeLinuxRansomware,
-  removeRegistryCredentialHardening,
-} from '../../common/endpoint/models/policy_config_helpers';
-import {
-  ProtectionModes,
-  type NewPolicyData,
-  type PolicyConfig,
-  type PolicyData,
-} from '../../common/endpoint/types';
+
 import type { LicenseService } from '../../common/license';
 import type { ManifestManager } from '../endpoint/services';
 import type { IRequestContextFactory } from '../request_context_factory';

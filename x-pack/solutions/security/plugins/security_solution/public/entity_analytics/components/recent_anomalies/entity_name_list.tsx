@@ -8,8 +8,9 @@
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiLink, EuiText } from '@elastic/eui';
 import { css } from '@emotion/react';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { getAnomalyChartStyling } from './anomaly_chart_styling';
-import type { EntityType } from '../../../../common/entity_analytics/types';
 import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry';
 import { useFlyoutApi } from '../../../flyout_v2/use_flyout_api';
 import type { EntityMetadata } from './hooks/recent_anomalies_query_hooks';

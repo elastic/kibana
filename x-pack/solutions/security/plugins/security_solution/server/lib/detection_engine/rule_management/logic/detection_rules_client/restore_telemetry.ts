@@ -6,8 +6,11 @@
  */
 
 import type { AnalyticsServiceSetup, Logger } from '@kbn/core/server';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model/rule_schema';
-import { isCustomizedPrebuiltRule } from '../../../../../../common/api/detection_engine/model/rule_schema/utils';
+
+import {
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  api_detection_engine_model_rule_schema_utils_isCustomizedPrebuiltRule as isCustomizedPrebuiltRule,
+} from '@kbn/security-solution-detection-common';
 import {
   DETECTION_RULE_RESTORE_EVENT,
   DETECTION_RULE_RESTORE_ERROR_EVENT,

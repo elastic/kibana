@@ -10,10 +10,15 @@ import type { UseQueryOptions, UseQueryResult } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
-import type { ResponseActionAgentType } from '../../../../common/endpoint/service/response_actions/constants';
+
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type AgentStatusRecords,
+  type AgentStatusApiResponse,
+  AGENT_STATUS_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { DEFAULT_POLL_INTERVAL } from '../../common/constants';
-import { AGENT_STATUS_ROUTE } from '../../../../common/endpoint/constants';
-import type { AgentStatusRecords, AgentStatusApiResponse } from '../../../../common/endpoint/types';
+
 import { useHttp } from '../../../common/lib/kibana';
 
 interface ErrorType {

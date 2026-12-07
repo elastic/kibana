@@ -6,13 +6,15 @@
  */
 
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
+
 import {
   policyFactory,
   policyFactoryWithoutPaidFeatures,
-} from '../../../../../../common/endpoint/models/policy_config';
-import * as policyConfigHelpers from '../../../../../../common/endpoint/models/policy_config_helpers';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import { DeviceControlAccessLevel, ProtectionModes } from '../../../../../../common/endpoint/types';
+  endpoint_models_policy_config_helpers_module as policyConfigHelpers,
+  DeviceControlAccessLevel,
+  ProtectionModes,
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
 import type { RansomwareLinuxContext } from './expand_change_set';
 import { expandChangeSet } from './expand_change_set';
 import type { ExplicitPolicyChange } from './policy_change_operation';

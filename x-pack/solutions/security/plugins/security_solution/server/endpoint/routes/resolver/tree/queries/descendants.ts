@@ -8,7 +8,8 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { IScopedClusterClient } from '@kbn/core/server';
 import type { JsonObject, JsonValue } from '@kbn/utility-types';
-import type { FieldsObject } from '../../../../../../common/endpoint/types';
+
+import type { FieldsObject } from '@kbn/security-solution-endpoint-common';
 import type { NodeID } from '../utils';
 import { validIDs } from '../utils';
 import type { ResolverQueryParams } from './base';

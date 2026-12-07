@@ -8,16 +8,18 @@
 import React, { createContext, useContext, useEffect, useMemo } from 'react';
 import { isEqual } from 'lodash';
 import { useBoolean } from '@kbn/react-hooks';
-import { useRulePreviewContext } from '../../../../../rule_management_ui/components/rules_table/upgrade_prebuilt_rules_table/rule_preview_context';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+
 import {
+  utility_types_assertUnreachable as assertUnreachable,
   ThreeWayDiffOutcome,
   type DiffableRule,
   type ThreeWayFieldsDiff,
   type ThreeWayDiff,
-} from '../../../../../../../common/api/detection_engine';
+  convertRuleToDiffable,
+} from '@kbn/security-solution-detection-common';
 import { invariant } from '../../../../../../../common/utils/invariant';
-import { convertRuleToDiffable } from '../../../../../../../common/detection_engine/prebuilt_rules/diff/convert_rule_to_diffable';
+
+import { useRulePreviewContext } from '../../../../../rule_management_ui/components/rules_table/upgrade_prebuilt_rules_table/rule_preview_context';
 import type { SetRuleFieldResolvedValueFn } from '../../../../model/prebuilt_rule_upgrade/set_rule_field_resolved_value';
 import type { UpgradeableDiffableFields } from '../../../../model/prebuilt_rule_upgrade/fields';
 import type { RuleUpgradeState } from '../../../../model/prebuilt_rule_upgrade';

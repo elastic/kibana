@@ -9,15 +9,16 @@ import type { UseMutationResult, UseQueryResult } from '@kbn/react-query';
 import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import type { SecurityAppError } from '@kbn/securitysolution-t-grid';
-import type { EntityType } from '../../../../common/entity_analytics/types';
-import { EntityTypeToIdentifierField } from '../../../../common/entity_analytics/types';
-import type {
-  EntityAnalyticsPrivileges,
-  FindAssetCriticalityRecordsResponse,
-} from '../../../../common/api/entity_analytics';
-import type { CriticalityLevelWithUnassigned } from '../../../../common/entity_analytics/asset_criticality/types';
+
+import {
+  type entity_analytics_types_EntityType as EntityType,
+  type EntityAnalyticsPrivileges,
+  type FindAssetCriticalityRecordsResponse,
+  type CriticalityLevelWithUnassigned,
+  type api_entity_analytics_asset_criticality_AssetCriticalityRecord as AssetCriticalityRecord,
+  EntityTypeToIdentifierField,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useHasSecurityCapability } from '../../../helper_hooks';
-import type { AssetCriticalityRecord } from '../../../../common/api/entity_analytics/asset_criticality';
 import type { AssetCriticality, DeleteAssetCriticalityResponse } from '../../api/api';
 import { useEntityAnalyticsRoutes } from '../../api/api';
 import { ENTITY_GRID_QUERY_KEY } from '../home/entities_grid/common';

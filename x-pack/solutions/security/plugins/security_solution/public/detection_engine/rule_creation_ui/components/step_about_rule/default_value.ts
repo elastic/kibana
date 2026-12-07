@@ -5,10 +5,10 @@
  * 2.0.
  */
 
+import { MITRE_ATTACK_FRAMEWORK } from '@kbn/security-solution-detection-common';
 import { DEFAULT_MAX_SIGNALS } from '../../../../../common/constants';
 import type { AboutStepRule } from '../../../common/types';
 import { fillEmptySeverityMappings } from '../../../common/helpers';
-import { MITRE_ATTACK_FRAMEWORK } from '../../../../../common/detection_engine/mitre/iterate_mitre_threat_entities';
 
 export const threatDefault = [
   {

@@ -13,14 +13,20 @@ import type {
   GetAgentsResponse,
   GetPackagesResponse,
 } from '@kbn/fleet-plugin/common/types/rest_spec';
-import type {
-  GetHostPolicyResponse,
-  HostInfo,
-  HostPolicyResponse,
-  MetadataListResponse,
-  PendingActionsResponse,
-} from '../../../../../common/endpoint/types';
-import { HostStatus } from '../../../../../common/endpoint/types';
+
+import {
+  type GetHostPolicyResponse,
+  type HostInfo,
+  type HostPolicyResponse,
+  type MetadataListResponse,
+  type PendingActionsResponse,
+  HostStatus,
+  ACTION_STATUS_ROUTE,
+  ENDPOINT_DEFAULT_SORT_DIRECTION,
+  ENDPOINT_DEFAULT_SORT_FIELD,
+  HOST_METADATA_LIST_ROUTE,
+  METADATA_TRANSFORMS_STATUS_INTERNAL_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { EndpointDocGenerator } from '../../../../../common/endpoint/generate_data';
 import {
   INGEST_API_AGENT_POLICIES,
@@ -30,13 +36,6 @@ import {
 } from '../../../services/policies/ingest';
 import type { GetPolicyListResponse } from '../../policy/types';
 import { pendingActionsResponseMock } from '../../../../common/lib/endpoint/endpoint_pending_actions/mocks';
-import {
-  ACTION_STATUS_ROUTE,
-  ENDPOINT_DEFAULT_SORT_DIRECTION,
-  ENDPOINT_DEFAULT_SORT_FIELD,
-  HOST_METADATA_LIST_ROUTE,
-  METADATA_TRANSFORMS_STATUS_INTERNAL_ROUTE,
-} from '../../../../../common/endpoint/constants';
 import type { TransformStats, TransformStatsResponse } from '../types';
 
 const generator = new EndpointDocGenerator('seed');

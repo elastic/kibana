@@ -8,10 +8,13 @@
 import type { UseQueryOptions, UseQueryResult } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
+
+import {
+  type MetadataListResponse,
+  type GetMetadataListRequestQuery,
+  HOST_METADATA_LIST_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useHttp } from '../../../common/lib/kibana';
-import type { MetadataListResponse } from '../../../../common/endpoint/types';
-import type { GetMetadataListRequestQuery } from '../../../../common/api/endpoint';
-import { HOST_METADATA_LIST_ROUTE } from '../../../../common/endpoint/constants';
 
 /**
  * Fetch the list of endpoint host metadata from the Endpoint Metadata List API. The response is

@@ -18,7 +18,8 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { EntityIdentifierFields } from '../../../../../common/entity_analytics/types';
+
+import { EntityIdentifierFields } from '@kbn/security-solution-entity-analytics-common';
 import { useGenericEntityCriticality } from './hooks/use_generic_entity_criticality';
 import { ResponsiveDataCards } from './components/responsive_data_cards';
 

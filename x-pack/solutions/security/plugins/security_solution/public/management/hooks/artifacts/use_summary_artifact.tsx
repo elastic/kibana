@@ -8,10 +8,11 @@ import type { ExceptionListSummarySchema } from '@kbn/securitysolution-io-ts-lis
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import type { QueryObserverResult, UseQueryOptions } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
+
+import type { MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import { parsePoliciesAndFilterToKql, parseQueryFilterToKQL } from '../../common/utils';
 import type { ExceptionsListApiClient } from '../../services/exceptions_list/exceptions_list_api_client';
 import { DEFAULT_EXCEPTION_LIST_ITEM_SEARCHABLE_FIELDS } from '../../../../common/endpoint/service/artifacts/constants';
-import type { MaybeImmutable } from '../../../../common/endpoint/types';
 
 const DEFAULT_OPTIONS = Object.freeze({});
 

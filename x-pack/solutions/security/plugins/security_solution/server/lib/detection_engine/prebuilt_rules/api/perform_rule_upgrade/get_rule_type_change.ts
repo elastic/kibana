@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import type {
-  DiffableRuleTypes,
-  RuleTypeChange,
-  ThreeWayDiff,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import { ThreeWayDiffOutcome } from '../../../../../../common/api/detection_engine/prebuilt_rules';
+import {
+  type api_detection_engine_prebuilt_rules_DiffableRuleTypes as DiffableRuleTypes,
+  type RuleTypeChange,
+  type api_detection_engine_prebuilt_rules_ThreeWayDiff as ThreeWayDiff,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffOutcome as ThreeWayDiffOutcome,
+} from '@kbn/security-solution-detection-common';
 
 interface RuleTypeDiffOutcome {
   diff_outcome?: ThreeWayDiffOutcome;

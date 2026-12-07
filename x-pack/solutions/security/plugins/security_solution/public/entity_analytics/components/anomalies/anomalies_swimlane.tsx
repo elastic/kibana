@@ -23,7 +23,8 @@ import { useElasticChartsTheme } from '@kbn/charts-theme';
 import { Global, css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
-import { deriveBucketInterval } from '../../../../common/entity_analytics/anomalies/derive_bucket_interval';
+
+import { entity_analytics_anomalies_derive_bucket_interval_deriveBucketInterval as deriveBucketInterval } from '@kbn/security-solution-entity-analytics-common';
 import { getAnomalyChartStyling } from '../recent_anomalies/anomaly_chart_styling';
 import type { AnomalyBand } from '../recent_anomalies/anomaly_bands';
 import {

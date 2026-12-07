@@ -25,15 +25,16 @@ import {
 import React from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+import {
+  type entity_analytics_types_EntityType as EntityType,
+  CriticalityLevels,
+  CriticalityModifiers,
+} from '@kbn/security-solution-entity-analytics-common';
 import * as i18n from './translations';
 import { useOnOpenCloseHandler } from '../../../helper_hooks';
 import { RiskScoreLevel } from '../severity/common';
-import type { EntityType } from '../../../../common/entity_analytics/types';
 import { RiskSeverity } from '../../../../common/search_strategy';
-import {
-  CriticalityLevels,
-  CriticalityModifiers,
-} from '../../../../common/entity_analytics/asset_criticality';
+
 import { AssetCriticalityBadge } from '../asset_criticality';
 import { EntityAnalyticsLearnMoreLink } from '../entity_analytics_learn_more_link';
 import { SecuritySolutionLinkAnchor } from '../../../common/components/links';

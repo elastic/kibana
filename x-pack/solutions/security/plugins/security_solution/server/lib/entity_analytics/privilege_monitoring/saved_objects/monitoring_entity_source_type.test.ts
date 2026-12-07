@@ -9,7 +9,8 @@ import type {
   SavedObjectModelTransformationContext,
   SavedObjectsModelVersion,
 } from '@kbn/core-saved-objects-server';
-import type { Matcher } from '../../../../../common/api/entity_analytics';
+
+import type { Matcher } from '@kbn/security-solution-entity-analytics-common';
 import {
   MANAGED_SOURCES_VERSION,
   monitoringEntitySourceType,

@@ -8,9 +8,10 @@
 import { map, uniq } from 'lodash';
 import { requiredOptional } from '@kbn/zod-helpers/v4';
 import type { ParsedTechnicalFields } from '@kbn/rule-registry-plugin/common';
+
+import type { api_detection_engine_model_rule_response_actions_RuleResponseOsqueryAction as RuleResponseOsqueryAction } from '@kbn/security-solution-detection-common';
 import type { ResponseActionAlerts } from './types';
 import type { SetupPlugins } from '../../../plugin_contract';
-import type { RuleResponseOsqueryAction } from '../../../../common/api/detection_engine/model/rule_response_actions';
 import type { EndpointAppContextService } from '../../../endpoint/endpoint_app_context_services';
 
 export const osqueryResponseAction = async (

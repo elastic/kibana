@@ -6,10 +6,14 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { HostPolicyResponseActionStatus } from '../../../../../../common/endpoint/types';
-import type { HostInfo, HostMetadata } from '../../../../../../common/endpoint/types';
+
+import {
+  HostPolicyResponseActionStatus,
+  METADATA_UNITED_INDEX,
+  type HostInfo,
+  type HostMetadata,
+} from '@kbn/security-solution-endpoint-common';
 import { isPolicyOutOfDate } from '../../../../../../common/endpoint/service/policy/rollout_status';
-import { METADATA_UNITED_INDEX } from '../../../../../../common/endpoint/constants';
 import { prefixIndexPatternsWithCcs } from '../../../../utils/ccs_utils';
 import {
   buildUnitedRolloutStatusFilter,

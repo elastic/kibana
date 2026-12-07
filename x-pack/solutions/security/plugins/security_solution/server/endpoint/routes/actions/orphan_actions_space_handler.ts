@@ -8,10 +8,11 @@
 import type { RequestHandler } from '@kbn/core/server';
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
+
+import { ORPHAN_ACTIONS_SPACE_ROUTE } from '@kbn/security-solution-endpoint-common';
 import type { OrphanResponseActionsMetadata } from '../../lib/reference_data';
 import { REF_DATA_KEYS } from '../../lib/reference_data';
 import { errorHandler } from '../error_handler';
-import { ORPHAN_ACTIONS_SPACE_ROUTE } from '../../../../common/endpoint/constants';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 import type {

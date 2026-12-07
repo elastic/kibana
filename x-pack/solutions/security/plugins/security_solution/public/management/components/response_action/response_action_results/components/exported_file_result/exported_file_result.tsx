@@ -10,14 +10,15 @@ import type { EuiTextProps } from '@elastic/eui';
 import { EuiButtonIcon, EuiCopy, EuiSpacer, EuiText, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import {
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ZIP_PASSCODE as RESPONSE_ACTIONS_ZIP_PASSCODE,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type ResponseActionExportedOutput,
+} from '@kbn/security-solution-endpoint-common';
 import { KeyValueDisplay } from '../../../../key_value_display';
 import { useTestIdGenerator } from '../../../../../hooks/use_test_id_generator';
 import { FILE_PASSCODE_INFO_MESSAGE } from '../response_action_file_download_link/response_action_file_download_link';
-import {
-  RESPONSE_ACTIONS_ZIP_PASSCODE,
-  type ResponseActionAgentType,
-} from '../../../../../../../common/endpoint/service/response_actions/constants';
-import type { ResponseActionExportedOutput } from '../../../../../../../common/endpoint/types';
 
 const STORAGE_PROVIDER_LABEL = i18n.translate(
   'xpack.securitySolution.responseActionResults.exportedFileResult.storageProviderLabel',

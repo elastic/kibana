@@ -21,18 +21,18 @@ import {
   updateAgentPolicy,
 } from '@kbn/security-solution-plugin/scripts/endpoint/common/fleet_services';
 import type TestAgent from 'supertest/lib/agent';
-import type {
-  ActionDetails,
-  ActionListApiResponse,
-  PromiseResolvedValue,
-  ResponseActionApiResponse,
-} from '@kbn/security-solution-plugin/common/endpoint/types';
+
 import { addSpaceIdToPath, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+
 import {
+  type ActionDetails,
+  type ActionListApiResponse,
+  type PromiseResolvedValue,
+  type ResponseActionApiResponse,
   ACTION_DETAILS_ROUTE,
   BASE_ENDPOINT_ACTION_ROUTE,
   ISOLATE_HOST_ROUTE_V2,
-} from '@kbn/security-solution-plugin/common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
 import { createSupertestErrorLogger } from '../../utils';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 

@@ -6,9 +6,9 @@
  */
 
 import type { AssetCriticalityLevel } from '@kbn/entity-store/common';
+import type { WatchlistObject } from '@kbn/security-solution-entity-analytics-common';
 import type { RiskScoreModifierEntity } from '../maintainer/steps/pipeline_types';
 
-import type { WatchlistObject } from '../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 import type { ParsedRiskScore } from '../maintainer/steps/parse_esql_row';
 import {
   extractModifiersFromEntity,

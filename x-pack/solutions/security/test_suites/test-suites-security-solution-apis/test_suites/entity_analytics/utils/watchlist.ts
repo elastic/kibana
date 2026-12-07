@@ -10,19 +10,20 @@ import {
   ELASTIC_HTTP_VERSION_HEADER,
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common';
-import { API_VERSIONS } from '@kbn/security-solution-plugin/common/constants';
 import {
-  WATCHLISTS_URL,
-  WATCHLISTS_DATA_SOURCE_URL,
-  WATCHLISTS_DATA_SOURCE_LIST_URL,
+  API_VERSIONS,
+  entity_analytics_watchlists_constants_WATCHLISTS_URL as WATCHLISTS_URL,
+  external_watchlists_constants_WATCHLISTS_DATA_SOURCE_URL as WATCHLISTS_DATA_SOURCE_URL,
+  external_watchlists_constants_WATCHLISTS_DATA_SOURCE_LIST_URL as WATCHLISTS_DATA_SOURCE_LIST_URL,
   WATCHLISTS_SYNC_URL,
   WATCHLISTS_ENTITIES_ASSIGN_URL,
   WATCHLISTS_PREBUILT_INSTALL_URL,
-} from '@kbn/security-solution-plugin/common/entity_analytics/watchlists/constants';
-import type { CreateWatchlistRequestBody } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/management/create.gen';
-import type { UpdateWatchlistRequestBody } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/management/update.gen';
-import type { WatchlistObject } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/management/common.gen';
-import type { CreateWatchlistEntitySourceRequestBody } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/create.gen';
+  type external_management_create_gen_CreateWatchlistRequestBody as CreateWatchlistRequestBody,
+  type UpdateWatchlistRequestBody,
+  type WatchlistObject,
+  type external_data_source_create_gen_CreateWatchlistEntitySourceRequestBody as CreateWatchlistEntitySourceRequestBody,
+} from '@kbn/security-solution-entity-analytics-common';
+
 import type { SupertestWithoutAuthProviderType } from '@kbn/ftr-common-functional-services';
 import { routeWithNamespace } from '@kbn/detections-response-ftr-services';
 

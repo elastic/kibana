@@ -14,11 +14,12 @@ import type { Agent } from '@kbn/fleet-plugin/common';
 import { FleetUnauthorizedError } from '@kbn/fleet-plugin/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
+
+import { metadataCurrentIndexPattern } from '@kbn/security-solution-endpoint-common';
 import {
   type getEndpointInventoryCountsInputSchema,
   getEndpointInventoryCountsStepCommonDefinition,
 } from '../../../../../../common/workflows/step_types/endpoint/hosts';
-import { metadataCurrentIndexPattern } from '../../../../../../common/endpoint/constants';
 import type { EndpointAppContextService } from '../../../../../endpoint/endpoint_app_context_services';
 import { prefixIndexPatternsWithCcs } from '../../../../../endpoint/utils/ccs_utils';
 import { collectPages } from '../../../../../endpoint/services/endpoint_host_selection';

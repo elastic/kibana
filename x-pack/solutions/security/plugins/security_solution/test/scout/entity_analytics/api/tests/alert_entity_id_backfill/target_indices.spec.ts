@@ -7,11 +7,12 @@
 
 import { apiTest } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
+
+import { field_maps_field_names_ALERT_ENTITY_ID as ALERT_ENTITY_ID } from '@kbn/security-solution-detection-common';
 import {
   buildBackfillQuery,
   countPendingAlerts,
 } from '../../../../../../server/lib/entity_analytics/migrations/backfill_alert_entity_id/backfill_client';
-import { ALERT_ENTITY_ID } from '../../../../../../common/field_maps/field_names';
 
 import {
   ALIAS,

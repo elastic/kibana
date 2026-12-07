@@ -7,7 +7,8 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
+
+import type { TimeRange } from '@kbn/security-solution-entity-analytics-common';
 import type { SignalCardData } from './data';
 import { SignalCard } from './signal_card';
 

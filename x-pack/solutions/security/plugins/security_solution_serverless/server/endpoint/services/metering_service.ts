@@ -7,10 +7,11 @@
 
 import type { AggregationsAggregate, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { EndpointHeartbeat } from '@kbn/security-solution-plugin/common/endpoint/types';
 
-import { ENDPOINT_HEARTBEAT_INDEX_PATTERN } from '@kbn/security-solution-plugin/common/endpoint/constants';
-
+import {
+  type external_endpoint_types_EndpointHeartbeat as EndpointHeartbeat,
+  ENDPOINT_HEARTBEAT_INDEX_PATTERN,
+} from '@kbn/security-solution-endpoint-common';
 import { METERING_SERVICE_BATCH_SIZE } from '../../constants';
 import { ProductLine, ProductTier } from '../../../common/product';
 

@@ -6,7 +6,8 @@
  */
 
 import { useCallback, useState } from 'react';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
+
+import type { endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType } from '@kbn/security-solution-endpoint-common';
 import { useAppToasts } from '../../../../hooks/use_app_toasts';
 import { HOST_ISOLATION_FAILURE } from '../../../../../detections/containers/detection_engine/alerts/translations';
 import { createHostIsolation } from '../../../../../detections/containers/detection_engine/alerts/api';

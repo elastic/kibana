@@ -6,9 +6,9 @@
  */
 
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
+
+import { policyFactory, type PolicyData } from '@kbn/security-solution-endpoint-common';
 import { BaseDataGenerator } from './base_data_generator';
-import { policyFactory } from '../models/policy_config';
-import type { PolicyData } from '../types';
 
 type PartialPackagePolicy = Partial<Omit<PackagePolicy, 'inputs'>> & {
   inputs?: PackagePolicy['inputs'];

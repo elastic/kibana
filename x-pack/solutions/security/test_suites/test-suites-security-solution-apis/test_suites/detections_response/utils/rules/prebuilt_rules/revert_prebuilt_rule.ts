@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import type {
-  RevertPrebuiltRulesRequest,
-  RevertPrebuiltRulesResponseBody,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { REVERT_PREBUILT_RULES_URL } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules/urls';
+import {
+  type RevertPrebuiltRulesRequest,
+  type RevertPrebuiltRulesResponseBody,
+  api_detection_engine_prebuilt_rules_urls_REVERT_PREBUILT_RULES_URL as REVERT_PREBUILT_RULES_URL,
+} from '@kbn/security-solution-detection-common';
+
 import type SuperTest from 'supertest';
 
 /**

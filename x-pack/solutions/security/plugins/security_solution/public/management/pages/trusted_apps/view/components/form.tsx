@@ -51,19 +51,20 @@ import {
 import { getExceptionBuilderComponentLazy } from '@kbn/lists-plugin/public';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import {
+  ENDPOINT_FIELDS_SEARCH_STRATEGY,
+  eventsIndexPattern,
+  type TrustedAppConditionEntry,
+  type NewTrustedApp,
+  type ExceptionEntries,
+} from '@kbn/security-solution-endpoint-common';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { useCanAssignArtifactPerPolicy, useGetUpdatedTags } from '../../../../hooks/artifacts';
 import { useSuggestions } from '../../../../hooks/use_suggestions';
 import { useFetchIndex } from '../../../../../common/containers/source';
-import {
-  ENDPOINT_FIELDS_SEARCH_STRATEGY,
-  eventsIndexPattern,
-} from '../../../../../../common/endpoint/constants';
 import { FormattedError } from '../../../../components/formatted_error';
-import type {
-  TrustedAppConditionEntry,
-  NewTrustedApp,
-} from '../../../../../../common/endpoint/types';
+
 import {
   isValidHash,
   getDuplicateFields,
@@ -115,7 +116,6 @@ import { TrustedAppsApiClient } from '../../service';
 import { TRUSTED_APPS_LIST_TYPE } from '../../constants';
 import { Loader } from '../../../../../common/components/loader';
 import { computeHasDuplicateFields, getAddedFieldsCounts } from '../../../../common/utils';
-import type { ExceptionEntries } from '../../../../../../common/endpoint/types/exception_list_items';
 import { ProcessDescendantsIconTip } from '../../../../components/process_descendant_icontip';
 
 interface FieldValidationState {

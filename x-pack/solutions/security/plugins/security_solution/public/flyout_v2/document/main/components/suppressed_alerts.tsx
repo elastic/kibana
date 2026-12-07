@@ -10,12 +10,13 @@ import { EuiBetaBadge, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
 import { i18n } from '@kbn/i18n';
+
+import { isSuppressionRuleInGA } from '@kbn/security-solution-detection-common';
 import { InsightsSummaryRow } from './insights_summary_row';
 import {
   CORRELATIONS_SUPPRESSED_ALERTS_TECHNICAL_PREVIEW_TEST_ID,
   CORRELATIONS_SUPPRESSED_ALERTS_TEST_ID,
 } from './test_ids';
-import { isSuppressionRuleInGA } from '../../../../../common/detection_engine/utils';
 
 const SUPPRESSED_ALERTS_COUNT_TECHNICAL_PREVIEW = i18n.translate(
   'xpack.securitySolution.flyout.document.overview.insights.suppressedAlertsCountTechnicalPreview',

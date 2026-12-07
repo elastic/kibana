@@ -8,10 +8,10 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
+import type { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { RuleCreationEventTypes } from '../../../../../common/lib/telemetry/types';
 import type { RuleCreationSource } from '../../../../../common/lib/telemetry/types';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model/rule_schema';
 import { extractThreatTechniqueIds } from '../../../../common/telemetry_helpers';
 
 interface SessionInfo {

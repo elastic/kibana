@@ -6,11 +6,14 @@
  */
 
 import React from 'react';
-import type { DiffableEsqlFields } from '../../../../../../../common/api/detection_engine';
+
+import {
+  type DiffableEsqlFields,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import { EsqlQueryReadOnly } from './fields/esql_query/esql_query';
 import { TypeReadOnly } from './fields/type/type';
 import { AlertSuppressionReadOnly } from './fields/alert_suppression/alert_suppression';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
 
 interface EsqlRuleFieldReadOnlyProps {
   fieldName: keyof DiffableEsqlFields;

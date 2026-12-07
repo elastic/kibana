@@ -8,15 +8,16 @@
 import type { UseQueryOptions, UseQueryResult } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError, ResponseErrorBody } from '@kbn/core-http-browser';
-import type {
-  ScriptLibraryAllowedFileType,
-  ScriptTagKey,
-} from '../../../../common/endpoint/service/script_library/constants';
-import type { ListScriptsRequestQuery } from '../../../../common/api/endpoint';
+
+import {
+  type endpoint_service_script_library_constants_ScriptLibraryAllowedFileType as ScriptLibraryAllowedFileType,
+  type endpoint_service_script_library_constants_ScriptTagKey as ScriptTagKey,
+  type ListScriptsRequestQuery,
+  type SupportedHostOsType,
+  type EndpointScriptListApiResponse,
+  SCRIPTS_LIBRARY_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useHttp } from '../../../common/lib/kibana';
-import type { SupportedHostOsType } from '../../../../common/endpoint/constants';
-import { SCRIPTS_LIBRARY_ROUTE } from '../../../../common/endpoint/constants';
-import type { EndpointScriptListApiResponse } from '../../../../common/endpoint/types';
 
 export type AugmentedListScriptsRequestQuery = ListScriptsRequestQuery & {
   os?: SupportedHostOsType[];

@@ -7,10 +7,10 @@
 
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
+import type { api_detection_engine_rule_management_NormalizedRuleError as NormalizedRuleError } from '@kbn/security-solution-detection-common';
 import { disableRuleStepDefinition } from './disable_rule_step';
 import { DETECTION_ENGINE_RULES_BULK_ACTION } from '../../../../common/constants';
 import type { disableRuleInputSchema } from '../../../../common/workflows/step_types/disable_rule_step/disable_rule_step_common';
-import type { NormalizedRuleError } from '../../../../common/api/detection_engine/rule_management';
 
 type Context = StepHandlerContext<typeof disableRuleInputSchema>;
 

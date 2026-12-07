@@ -7,6 +7,8 @@
 
 import React, { memo, useCallback, useMemo } from 'react';
 import { type EntityStoreEuidApi, useEntityStoreEuidApi } from '@kbn/entity-store/public';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { hostToCriteria } from '../../../../common/components/ml/criteria/host_to_criteria';
 import { getCriteriaFromUsersType } from '../../../../common/components/ml/criteria/get_criteria_from_users_type';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
@@ -24,7 +26,6 @@ import { buildAnomaliesTableInfluencersFilterQuery } from '../../../../common/co
 import { useAnomaliesTableData } from '../../../../common/components/ml/anomaly/use_anomalies_table_data';
 import type { IdentityFields } from '../../../shared/utils/document_utils';
 import type { EntityStoreRecord } from '../../../shared/hooks/use_entity_from_store';
-import { EntityType } from '../../../../../common/entity_analytics/types';
 import { UsersType } from '../../../../explore/users/store/model';
 
 export type ObservedData<T> = Omit<ObservedEntityData<T>, 'anomalies'> & {

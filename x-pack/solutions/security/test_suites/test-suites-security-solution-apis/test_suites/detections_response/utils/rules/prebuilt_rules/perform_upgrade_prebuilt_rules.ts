@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import type {
-  PerformRuleUpgradeResponseBody,
-  PerformRuleUpgradeRequestBody,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules';
-import { PERFORM_RULE_UPGRADE_URL } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules';
 import type { Client } from '@elastic/elasticsearch';
 import type SuperTest from 'supertest';
+import {
+  type PerformRuleUpgradeResponseBody,
+  type api_detection_engine_prebuilt_rules_PerformRuleUpgradeRequestBody as PerformRuleUpgradeRequestBody,
+  api_detection_engine_prebuilt_rules_PERFORM_RULE_UPGRADE_URL as PERFORM_RULE_UPGRADE_URL,
+} from '@kbn/security-solution-detection-common';
 import { refreshSavedObjectIndices } from '../../refresh_index';
 
 /**

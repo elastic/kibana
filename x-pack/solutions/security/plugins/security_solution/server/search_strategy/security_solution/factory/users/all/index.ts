@@ -11,6 +11,11 @@ import type { IEsSearchResponse } from '@kbn/search-types';
 import type { IScopedClusterClient } from '@kbn/core-elasticsearch-server';
 import type { AggregationsAggregate, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import _ from 'lodash';
+
+import {
+  getAssetCriticalityIndex,
+  type AssetCriticalityRecord,
+} from '@kbn/security-solution-entity-analytics-common';
 import { DEFAULT_MAX_TABLE_QUERY_SIZE } from '../../../../../../common/constants';
 
 import { inspectStringifyObject } from '../../../../../utils/build_query';
@@ -30,8 +35,6 @@ import {
   getRiskIndex,
 } from '../../../../../../common/search_strategy';
 import { buildAssetCriticalityQuery } from '../../asset_criticality/query.asset_criticality.dsl';
-import { getAssetCriticalityIndex } from '../../../../../../common/entity_analytics/asset_criticality';
-import type { AssetCriticalityRecord } from '../../../../../../common/api/entity_analytics';
 
 export const allUsers: SecuritySolutionFactory<UsersQueries.users> = {
   buildDsl: (options) => {

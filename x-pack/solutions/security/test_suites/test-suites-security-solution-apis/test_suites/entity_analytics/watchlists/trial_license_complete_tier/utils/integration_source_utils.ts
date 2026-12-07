@@ -8,7 +8,7 @@
 import {
   WATCHLISTS_PREBUILT_INSTALL_URL,
   getPrivilegedUserWatchlistSavedObjectId,
-} from '@kbn/security-solution-plugin/common/entity_analytics/watchlists/constants';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 
 /** Saved-object id of the prebuilt "Privileged Users" watchlist in the default space. */

@@ -26,8 +26,9 @@ import {
 import styled from 'styled-components';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { v4 as generateUUI } from 'uuid';
+
+import type { MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../hooks/use_test_id_generator';
-import type { MaybeImmutable } from '../../../../common/endpoint/types';
 import { MANAGEMENT_DEFAULT_PAGE, MANAGEMENT_DEFAULT_PAGE_SIZE } from '../../common/constants';
 import type { ArtifactEntryCardDecoratorProps } from '../artifact_entry_card';
 

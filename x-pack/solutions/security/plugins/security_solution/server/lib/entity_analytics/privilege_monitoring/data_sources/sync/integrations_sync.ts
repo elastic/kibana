@@ -6,7 +6,8 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
-import type { MonitoringEntitySource } from '../../../../../../common/api/entity_analytics';
+
+import type { MonitoringEntitySource } from '@kbn/security-solution-entity-analytics-common';
 import type { PrivilegeMonitoringDataClient } from '../../engine/data_client';
 import { createDeletionDetectionService } from './deletion_detection/integrations/deletion_detection';
 import { createSourcesSyncService } from './sources_sync';

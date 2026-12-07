@@ -7,8 +7,9 @@
 import type { ReactNode } from 'react';
 import React from 'react';
 import { EuiText, EuiSpacer, EuiToolTip } from '@elastic/eui';
+
+import type { endpoint_service_response_actions_constants_EnabledAutomatedResponseActionsCommands as EnabledAutomatedResponseActionsCommands } from '@kbn/security-solution-endpoint-common';
 import { CONSOLE_COMMANDS } from '../../../management/common/translations';
-import type { EnabledAutomatedResponseActionsCommands } from '../../../../common/endpoint/service/response_actions/constants';
 
 interface EndpointActionTextProps {
   name: EnabledAutomatedResponseActionsCommands;

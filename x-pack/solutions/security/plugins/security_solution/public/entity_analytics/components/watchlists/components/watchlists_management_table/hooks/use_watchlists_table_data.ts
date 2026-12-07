@@ -7,8 +7,11 @@
 
 import { useQuery } from '@kbn/react-query';
 import { i18n } from '@kbn/i18n';
-import { WATCHLISTS_URL } from '../../../../../../../common/entity_analytics/watchlists/constants';
-import type { MonitoringEntitySource } from '../../../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+
+import {
+  entity_analytics_watchlists_constants_WATCHLISTS_URL as WATCHLISTS_URL,
+  type api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useEntityAnalyticsRoutes } from '../../../../../api/api';
 import {
   buildExecutionContext,

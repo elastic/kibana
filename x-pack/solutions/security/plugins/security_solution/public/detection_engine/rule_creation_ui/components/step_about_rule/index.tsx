@@ -13,11 +13,15 @@ import styled from 'styled-components';
 import type { DataViewBase } from '@kbn/es-query';
 import type { Severity, Type } from '@kbn/securitysolution-io-ts-alerting-types';
 
-import { useUserPrivileges } from '../../../../common/components/user_privileges';
+import {
+  defaultRiskScoreBySeverity,
+  type RuleSource,
+  isEsqlRule,
+  isThreatMatchRule,
+} from '@kbn/security-solution-detection-common';
 import { useGetEndpointExceptionsPerPolicyOptIn } from '../../../../management/hooks/artifacts/use_endpoint_per_policy_opt_in';
-import { defaultRiskScoreBySeverity } from '../../../../../common/detection_engine/constants';
-import type { RuleSource } from '../../../../../common/api/detection_engine';
-import { isEsqlRule, isThreatMatchRule } from '../../../../../common/detection_engine/utils';
+
+import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import type { AboutStepRule, RuleStepProps } from '../../../common/types';
 import { AddItem } from '../add_item_form';
 import { StepRuleDescription } from '../description_step';

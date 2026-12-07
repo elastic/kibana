@@ -7,7 +7,7 @@
 
 import { isObjectLike } from 'lodash/fp';
 import { isPlainObject } from 'lodash';
-import type { SearchTypes } from '../../../../../../../common/detection_engine/types';
+import type { SearchTypes } from '@kbn/security-solution-detection-common';
 
 /**
  * Returns true if at least one element is an object, otherwise false if they all are not objects

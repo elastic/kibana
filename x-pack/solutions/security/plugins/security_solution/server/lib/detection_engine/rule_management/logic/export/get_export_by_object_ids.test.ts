@@ -10,11 +10,12 @@ import { getExceptionListClientMock } from '@kbn/lists-plugin/server/services/ex
 import { savedObjectsExporterMock } from '@kbn/core-saved-objects-import-export-server-mocks';
 import { mockRouter } from '@kbn/core-http-router-server-mocks';
 import { rulesClientMock } from '@kbn/alerting-plugin/server/mocks';
+import { getThreatMock } from '@kbn/security-solution-detection-common';
 import {
   getFindResultWithMultiHits,
   getRuleMock,
 } from '../../../routes/__mocks__/request_responses';
-import { getThreatMock } from '../../../../../../common/detection_engine/schemas/types/threat.mock';
+
 import { internalRuleToAPIResponse } from '../detection_rules_client/converters/internal_rule_to_api_response';
 import { getEqlRuleParams, getQueryRuleParams } from '../../../rule_schema/mocks';
 import { getExportByObjectIds } from './get_export_by_object_ids';

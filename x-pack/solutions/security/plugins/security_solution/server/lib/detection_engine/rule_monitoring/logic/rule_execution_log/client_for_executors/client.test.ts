@@ -8,7 +8,8 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { ruleMonitoringServiceMock } from '@kbn/alerting-plugin/server/monitoring/rule_monitoring_service.mock';
 import { publicRuleResultServiceMock } from '@kbn/alerting-plugin/server/monitoring/rule_result_service.mock';
-import { LogLevelSetting } from '../../../../../../../common/api/detection_engine/rule_monitoring';
+
+import { LogLevelSetting } from '@kbn/security-solution-detection-common';
 import type { IEventLogWriter } from '../event_log/event_log_writer';
 import type { RuleExecutionContext } from './client_interface';
 import { createRuleExecutionLogClientForExecutors } from './client';

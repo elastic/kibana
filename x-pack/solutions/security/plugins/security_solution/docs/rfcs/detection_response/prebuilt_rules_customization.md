@@ -188,7 +188,7 @@ Notice, as well, that `immutable` and `rule_source` will continue to be part **o
 
 The OpenAPI schema will need to be modified so:
 
-_Source: [x-pack/solutions/security/plugins/security_solution/common/api/detection_engine/model/rule_schema/common_attributes.schema.yaml](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/plugins/security_solution/common/api/detection_engine/model/rule_schema/common_attributes.schema.yaml)_
+_Source: [x-pack/solutions/security/packages/kbn-security-solution-detection-common/common/api/detection_engine/model/rule_schema/common_attributes.schema.yaml](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/packages/kbn-security-solution-detection-common/common/api/detection_engine/model/rule_schema/common_attributes.schema.yaml)_
 
 ```yaml
 #  [... file continues above...]
@@ -242,7 +242,7 @@ RuleSource:
 #  [... file continues below ...]
 ```
 
-_Source: [x-pack/solutions/security/plugins/security_solution/common/api/detection_engine/model/rule_schema/rule_schemas.schema.yaml](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/plugins/security_solution/common/api/detection_engine/model/rule_schema/rule_schemas.schema.yaml)_
+_Source: [x-pack/solutions/security/packages/kbn-security-solution-detection-common/common/api/detection_engine/model/rule_schema/rule_schemas.schema.yaml](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/packages/kbn-security-solution-detection-common/common/api/detection_engine/model/rule_schema/rule_schemas.schema.yaml)_
 
 ```yaml
 #  [... file continues above...]
@@ -289,7 +289,7 @@ See the detailed explanation for this mechanism in the [Exporting and importing 
 
 The `immutable` and `rule_source` fields will be ignored if passed in the request payload.
 
-_Source: [x-pack/solutions/security/plugins/security_solution/common/api/detection_engine/rule_management/import_rules/rule_to_import.ts](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/plugins/security_solution/common/api/detection_engine/rule_management/import_rules/rule_to_import.ts)_
+_Source: [x-pack/solutions/security/packages/kbn-security-solution-detection-common/common/api/detection_engine/rule_management/import_rules/rule_to_import.ts](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/packages/kbn-security-solution-detection-common/common/api/detection_engine/rule_management/import_rules/rule_to_import.ts)_
 
 ```ts
 // [... file continues above...]

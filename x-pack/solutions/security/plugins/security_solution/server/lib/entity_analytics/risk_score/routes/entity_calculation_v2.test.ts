@@ -9,8 +9,11 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { euid } from '@kbn/entity-store/common/euid_helpers';
 import { checkEntityStoreIndexPrivileges } from '@kbn/entity-store/server';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
-import { RISK_SCORE_ENTITY_CALCULATION_V2_URL } from '../../../../../common/constants';
-import { RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES } from '../../../../../common/entity_analytics/risk_engine';
+
+import {
+  RISK_SCORE_ENTITY_CALCULATION_V2_URL,
+  RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   serverMock,
   requestContextMock,

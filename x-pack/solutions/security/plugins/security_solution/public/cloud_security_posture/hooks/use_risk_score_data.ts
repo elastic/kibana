@@ -6,6 +6,8 @@
  */
 
 import { useMemo } from 'react';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import {
   type HostRiskScore,
   type UserRiskScore,
@@ -14,7 +16,6 @@ import {
 } from '../../../common/search_strategy';
 import { useRiskScore } from '../../entity_analytics/api/hooks/use_risk_score';
 import { FIRST_RECORD_PAGINATION } from '../../entity_analytics/common';
-import { EntityType } from '../../../common/entity_analytics/types';
 import type { CloudPostureEntityIdentifier } from '../components/entity_insight';
 
 export const useHasRiskScore = ({

@@ -18,9 +18,11 @@ import {
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
 import type { PackagePolicyClient } from '@kbn/fleet-plugin/server';
 import { createPackagePolicyServiceMock } from '@kbn/fleet-plugin/server/mocks';
-import { policyFactory } from '@kbn/security-solution-plugin/common/endpoint/models/policy_config';
-import { ensureOnlyEventCollectionIsAllowed } from '@kbn/security-solution-plugin/common/endpoint/models/policy_config_helpers';
 
+import {
+  policyFactory,
+  ensureOnlyEventCollectionIsAllowed,
+} from '@kbn/security-solution-endpoint-common';
 import { setEndpointPackagePolicyServerlessBillingFlags } from './set_package_policy_flag';
 
 describe.skip('setEndpointPackagePolicyServerlessBillingFlags', () => {

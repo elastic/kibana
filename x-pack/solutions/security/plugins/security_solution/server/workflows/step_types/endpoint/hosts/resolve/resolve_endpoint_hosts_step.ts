@@ -10,7 +10,8 @@ import type { Agent, AgentStatus } from '@kbn/fleet-plugin/common';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import type { z } from '@kbn/zod/v4';
-import { METADATA_UNITED_INDEX } from '../../../../../../common/endpoint/constants';
+
+import { METADATA_UNITED_INDEX } from '@kbn/security-solution-endpoint-common';
 import { isInElasticDefendAgentPolicy } from '../../common/elastic_defend_agent_policy';
 import {
   MAX_AGENT_ID_LENGTH,

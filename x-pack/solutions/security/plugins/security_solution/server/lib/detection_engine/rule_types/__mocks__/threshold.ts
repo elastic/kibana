@@ -26,16 +26,17 @@ import {
 import { flattenWithPrefix } from '@kbn/securitysolution-rules';
 
 import type { TypeOfFieldMap } from '@kbn/rule-registry-plugin/common/field_map';
-import { SERVER_APP_ID } from '../../../../../common/constants';
-import { ANCHOR_DATE } from '../../../../../common/api/detection_engine/model/rule_schema/mocks';
-import { getListArrayMock } from '../../../../../common/detection_engine/schemas/types/lists.mock';
-import type { RulesFieldMap } from '../../../../../common/field_maps';
 import {
-  ALERT_ANCESTORS,
-  ALERT_ORIGINAL_TIME,
-  ALERT_ORIGINAL_EVENT,
-  ALERT_THRESHOLD_RESULT,
-} from '../../../../../common/field_maps/field_names';
+  ANCHOR_DATE,
+  getListArrayMock,
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+  field_maps_field_names_ALERT_ORIGINAL_EVENT as ALERT_ORIGINAL_EVENT,
+  field_maps_field_names_ALERT_THRESHOLD_RESULT as ALERT_THRESHOLD_RESULT,
+} from '@kbn/security-solution-detection-common';
+import { SERVER_APP_ID } from '../../../../../common/constants';
+
+import type { RulesFieldMap } from '../../../../../common/field_maps';
 import type { ThresholdSignalHistory } from '../threshold/types';
 import { getThresholdTermsHash } from '../threshold/utils';
 

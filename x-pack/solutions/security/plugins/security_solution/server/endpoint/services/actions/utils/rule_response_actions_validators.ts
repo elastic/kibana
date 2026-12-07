@@ -8,11 +8,7 @@
 import { isEqual, keyBy, pickBy } from 'lodash';
 import pMap from 'p-map';
 import type { Logger } from '@kbn/core/server';
-import type { SupportedHostOsType } from '../../../../../common/endpoint/constants';
-import type { ScriptsLibraryClientInterface } from '../../scripts_library';
-import type { BulkError } from '../../../../lib/detection_engine/routes/utils';
-import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
-import type { RuleAlertType } from '../../../../lib/detection_engine/rule_schema';
+
 import type {
   RuleResponse,
   EndpointResponseAction,
@@ -25,14 +21,21 @@ import type {
   RuleResponseOsqueryAction,
   RuleToImport,
   RunscriptParams,
-} from '../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import {
+  type SupportedHostOsType,
+  type EndpointAuthz,
+  type endpoint_service_response_actions_constants_EnabledAutomatedResponseActionsCommands as EnabledAutomatedResponseActionsCommands,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP as RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
+  endpoint_service_response_actions_constants_RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ as RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
+} from '@kbn/security-solution-endpoint-common';
+import type { ScriptsLibraryClientInterface } from '../../scripts_library';
+import type { BulkError } from '../../../../lib/detection_engine/routes/utils';
+import type { RuleAlertType } from '../../../../lib/detection_engine/rule_schema';
+
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
 import { stringify } from '../../../utils/stringify';
-import type { EnabledAutomatedResponseActionsCommands } from '../../../../../common/endpoint/service/response_actions/constants';
-import {
-  RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
-  RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
-} from '../../../../../common/endpoint/service/response_actions/constants';
+
 import { CustomHttpRequestError } from '../../../../utils/custom_http_request_error';
 import { withSecuritySpan } from '../../../../utils/with_security_span';
 

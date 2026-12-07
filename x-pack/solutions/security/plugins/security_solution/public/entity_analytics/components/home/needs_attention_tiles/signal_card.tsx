@@ -22,7 +22,7 @@ import { css } from '@emotion/react';
 import { useElasticChartsTheme } from '@kbn/charts-theme';
 import { i18n } from '@kbn/i18n';
 
-import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
+import type { TimeRange } from '@kbn/security-solution-entity-analytics-common';
 import type { SignalCardData, TileDeltaFailure } from './data';
 
 export interface SignalCardProps {

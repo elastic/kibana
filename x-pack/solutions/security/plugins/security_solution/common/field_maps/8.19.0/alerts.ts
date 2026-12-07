@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { alertsFieldMap8180 } from '../8.18.0';
 import {
-  ALERT_ORIGINAL_DATA_STREAM_DATASET,
-  ALERT_ORIGINAL_DATA_STREAM_NAMESPACE,
-  ALERT_ORIGINAL_DATA_STREAM_TYPE,
-} from '../field_names';
+  field_maps_field_names_ALERT_ORIGINAL_DATA_STREAM_DATASET as ALERT_ORIGINAL_DATA_STREAM_DATASET,
+  field_maps_field_names_ALERT_ORIGINAL_DATA_STREAM_NAMESPACE as ALERT_ORIGINAL_DATA_STREAM_NAMESPACE,
+  field_maps_field_names_ALERT_ORIGINAL_DATA_STREAM_TYPE as ALERT_ORIGINAL_DATA_STREAM_TYPE,
+} from '@kbn/security-solution-detection-common';
+import { alertsFieldMap8180 } from '../8.18.0';
 
 export const alertsFieldMap8190 = {
   ...alertsFieldMap8180,

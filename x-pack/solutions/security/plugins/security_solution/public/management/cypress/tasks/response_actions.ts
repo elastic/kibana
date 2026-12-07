@@ -5,9 +5,6 @@
  * 2.0.
  */
 
-import type { UserAuthzAccessLevel } from '../screens';
-import { request } from './common';
-import { resolvePathVariables } from '../../../common/utils/resolve_path_variables';
 import {
   ACTION_DETAILS_ROUTE,
   EXECUTE_ROUTE,
@@ -22,9 +19,13 @@ import {
   UPLOAD_ROUTE,
   CANCEL_ROUTE,
   MEMORY_DUMP_ROUTE,
-} from '../../../../common/endpoint/constants';
-import type { ActionDetails, ActionDetailsApiResponse } from '../../../../common/endpoint/types';
-import type { ResponseActionsApiCommandNames } from '../../../../common/endpoint/service/response_actions/constants';
+  type ActionDetails,
+  type ActionDetailsApiResponse,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+} from '@kbn/security-solution-endpoint-common';
+import type { UserAuthzAccessLevel } from '../screens';
+import { request } from './common';
+import { resolvePathVariables } from '../../../common/utils/resolve_path_variables';
 
 /**
  * Continuously checks an Response Action until it completes (or timeout is reached)

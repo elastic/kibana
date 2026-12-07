@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { RISK_ENGINE_SETTINGS_URL } from '../../../../../common/constants';
+import { RISK_ENGINE_SETTINGS_URL } from '@kbn/security-solution-entity-analytics-common';
 import {
   serverMock,
   requestContextMock,

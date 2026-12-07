@@ -5,17 +5,17 @@
  * 2.0.
  */
 
-import type {
-  EventStats,
-  FieldsObject,
-  NewResolverTree,
-  ResolverNode,
-  SafeResolverEvent,
-} from '../../../common/endpoint/types';
-import type { EventOptions } from '../../../common/endpoint/types/generator';
+import {
+  type EventStats,
+  type FieldsObject,
+  type NewResolverTree,
+  type ResolverNode,
+  type SafeResolverEvent,
+  type EventOptions,
+  endpoint_models_event_module as eventModel,
+} from '@kbn/security-solution-endpoint-common';
 import type { Tree, TreeNode, TreeOptions, Event } from '../../../common/endpoint/generate_data';
 import { EndpointDocGenerator } from '../../../common/endpoint/generate_data';
-import * as eventModel from '../../../common/endpoint/models/event';
 
 /**
  * A structure for holding the generated tree.

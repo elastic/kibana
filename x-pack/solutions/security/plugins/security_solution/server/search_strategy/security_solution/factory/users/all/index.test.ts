@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { DEFAULT_MAX_TABLE_QUERY_SIZE } from '../../../../../../common/constants';
 
 import * as buildQuery from './query.all_users.dsl';
@@ -12,7 +13,7 @@ import { allUsers } from '.';
 import { mockDeps, mockOptions, mockSearchStrategyResponse } from './__mocks__';
 import * as buildRiskQuery from '../../risk_score/all/query.risk_score.dsl';
 import { get } from 'lodash/fp';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
 import type { UsersRequestOptions } from '../../../../../../common/api/search_strategy';
 
 class IndexNotFoundException extends Error {

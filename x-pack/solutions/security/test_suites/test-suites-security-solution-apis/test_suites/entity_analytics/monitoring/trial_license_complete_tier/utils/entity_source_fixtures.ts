@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import type { CreateEntitySourceRequestBody } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/monitoring_entity_source/monitoring_entity_source.gen';
+import type { external_monitoring_entity_source_monitoring_entity_source_gen_CreateEntitySourceRequestBody as CreateEntitySourceRequestBody } from '@kbn/security-solution-entity-analytics-common';
 
 export function createIndexEntitySource(
   indexPattern: string,

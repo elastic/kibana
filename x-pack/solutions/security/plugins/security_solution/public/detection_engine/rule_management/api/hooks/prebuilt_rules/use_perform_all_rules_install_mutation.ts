@@ -6,8 +6,11 @@
  */
 import type { UseMutationOptions } from '@kbn/react-query';
 import { useMutation } from '@kbn/react-query';
-import type { PerformRuleInstallationResponseBody } from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import { PERFORM_RULE_INSTALLATION_URL } from '../../../../../../common/api/detection_engine/prebuilt_rules/urls';
+
+import {
+  type api_detection_engine_prebuilt_rules_PerformRuleInstallationResponseBody as PerformRuleInstallationResponseBody,
+  api_detection_engine_prebuilt_rules_urls_PERFORM_RULE_INSTALLATION_URL as PERFORM_RULE_INSTALLATION_URL,
+} from '@kbn/security-solution-detection-common';
 import { performInstallAllRules } from '../../api';
 import { useInvalidateFetchCoverageOverviewQuery } from '../use_fetch_coverage_overview_query';
 import { useInvalidateFetchRuleManagementFiltersQuery } from '../use_fetch_rule_management_filters_query';

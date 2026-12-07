@@ -8,14 +8,15 @@
 import React from 'react';
 import type { Filter } from '@kbn/es-query';
 import type { EqlOptions } from '@kbn/securitysolution-timeline-search-strategy';
-import type { FieldValueQueryBar } from '../../../../../../../rule_creation_ui/components/query_bar_field';
-import type { FormData, FormSchema } from '../../../../../../../../shared_imports';
-import { RuleFieldEditFormWrapper } from '../../../field_final_side';
+
 import {
   type DiffableRule,
   RuleEqlQuery,
   QueryLanguageEnum,
-} from '../../../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import type { FieldValueQueryBar } from '../../../../../../../rule_creation_ui/components/query_bar_field';
+import type { FormData, FormSchema } from '../../../../../../../../shared_imports';
+import { RuleFieldEditFormWrapper } from '../../../field_final_side';
 import { EqlQueryEditAdapter } from './eql_query_edit_adapter';
 
 export function EqlQueryEditForm(): JSX.Element {

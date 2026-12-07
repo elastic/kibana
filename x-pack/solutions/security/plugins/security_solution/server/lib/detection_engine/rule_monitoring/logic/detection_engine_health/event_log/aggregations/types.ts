@@ -7,7 +7,7 @@
 
 import type { IsoDateString } from '@kbn/securitysolution-io-ts-types';
 import type { RuleLastRunOutcomes } from '@kbn/alerting-plugin/common';
-import type { LogLevel } from '../../../../../../../../common/api/detection_engine/rule_monitoring/model';
+import type { api_detection_engine_rule_monitoring_model_LogLevel as LogLevel } from '@kbn/security-solution-detection-common';
 
 /**
  * "Static" health state at the moment of the API call. Calculated for a set of rules.

@@ -15,7 +15,8 @@ import {
   ENTITY_SCHEMA_VERSION_V2,
   getEntityIndexPattern,
 } from '@kbn/entity-store/common';
-import { ENTITY_DETAILS_AI_SUMMARY_INTERNAL_URL } from '../../../../../common/entity_analytics/entity_analytics/constants';
+
+import { ENTITY_DETAILS_AI_SUMMARY_INTERNAL_URL } from '@kbn/security-solution-entity-analytics-common';
 import { ENTITY_AI_SUMMARY_PERSISTED_EVENT } from '../../../telemetry/event_based/events';
 import {
   serverMock,

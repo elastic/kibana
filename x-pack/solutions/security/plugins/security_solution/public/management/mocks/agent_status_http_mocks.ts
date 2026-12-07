@@ -7,12 +7,16 @@
 
 import type { HttpFetchOptionsWithPath } from '@kbn/core-http-browser';
 import type { Mutable } from 'utility-types';
+
+import {
+  type EndpointAgentStatusRequestQueryParams,
+  type AgentStatusApiResponse,
+  type AgentStatusRecords,
+  AGENT_STATUS_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { agentStatusMocks } from '../../../common/endpoint/service/response_actions/mocks/agent_status.mocks';
-import type { EndpointAgentStatusRequestQueryParams } from '../../../common/api/endpoint/agent/get_agent_status_route';
 import type { ResponseProvidersInterface } from '../../common/mock/endpoint';
 import { httpHandlerMockFactory } from '../../common/mock/endpoint/http_handler_mock_factory';
-import type { AgentStatusApiResponse, AgentStatusRecords } from '../../../common/endpoint/types';
-import { AGENT_STATUS_ROUTE } from '../../../common/endpoint/constants';
 
 export type AgentStatusHttpMocksInterface = ResponseProvidersInterface<{
   getAgentStatus: (options: HttpFetchOptionsWithPath) => AgentStatusApiResponse;

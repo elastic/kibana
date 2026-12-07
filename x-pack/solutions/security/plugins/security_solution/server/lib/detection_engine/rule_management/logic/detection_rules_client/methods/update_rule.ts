@@ -9,9 +9,13 @@ import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 
 import type { BulkEditResult } from '@kbn/alerting-plugin/server/rules_client/common/bulk_edit/types';
-import type { SecurityRuleChangeTracking } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import type { DetectionRulesAuthz } from '../../../../../../../common/detection_engine/rule_management/authz';
-import type { RuleResponse } from '../../../../../../../common/api/detection_engine/model/rule_schema';
+
+import type {
+  SecurityRuleChangeTracking,
+  DetectionRulesAuthz,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  RuleUpdateProps,
+} from '@kbn/security-solution-detection-common';
 import type { MlAuthz } from '../../../../../machine_learning/authz';
 import { applyRuleUpdate } from '../mergers/apply_rule_update';
 import { getIdError } from '../../../utils/utils';
@@ -27,7 +31,6 @@ import {
   validateMlAuth,
 } from '../utils';
 
-import type { RuleUpdateProps } from '../../../../../../../common/api/detection_engine';
 import type { IPrebuiltRuleAssetsClient } from '../../../../prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client';
 import { getRuleByIdOrRuleId } from './get_rule_by_id_or_rule_id';
 import { convertAlertingRuleToRuleResponse } from '../converters/convert_alerting_rule_to_rule_response';

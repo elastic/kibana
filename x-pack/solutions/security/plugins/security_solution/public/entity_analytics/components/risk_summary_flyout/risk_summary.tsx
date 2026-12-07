@@ -19,10 +19,14 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import dateMath from '@kbn/datemath';
 import { i18n } from '@kbn/i18n';
 import { capitalize, noop } from 'lodash/fp';
+
+import {
+  type entity_analytics_types_EntityType as EntityType,
+  EntityTypeToIdentifierField,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useIsExperimentalFeatureEnabled } from '../../../common/hooks/use_experimental_features';
 import { useNewEntityAnalyticsPage } from '../../hooks/use_new_entity_analytics_page';
-import type { EntityType } from '../../../../common/entity_analytics/types';
-import { EntityTypeToIdentifierField } from '../../../../common/entity_analytics/types';
+
 import { useKibana } from '../../../common/lib/kibana/kibana_react';
 import type { EntityDetailsPath } from '../../../flyout_v2/shared/components/left_panel_header';
 import {

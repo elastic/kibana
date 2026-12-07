@@ -6,11 +6,12 @@
  */
 
 import expect from 'expect';
-import type { BulkActionEditPayload } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
+
 import {
-  BulkActionTypeEnum,
+  type BulkActionEditPayload,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
   BulkActionEditTypeEnum,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
+} from '@kbn/security-solution-detection-common';
 import { installMockPrebuiltRules } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 

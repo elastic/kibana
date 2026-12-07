@@ -5,9 +5,9 @@
  * 2.0.
  */
 
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { RiskSeverity } from '../../../../common/search_strategy';
 import { EntityTypeToLevelField } from '../../../../common/search_strategy';
-import type { EntityType } from '../../../../common/entity_analytics/types';
 import { DEFAULT_TABLE_ACTIVE_PAGE } from '../../../common/store/constants';
 
 import type { HostsModel, Queries } from './model';

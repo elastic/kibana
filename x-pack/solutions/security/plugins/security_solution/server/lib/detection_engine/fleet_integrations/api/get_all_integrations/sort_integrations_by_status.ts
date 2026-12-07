@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Integration } from '../../../../../../common/api/detection_engine/fleet_integrations/model/integrations';
+import type { api_detection_engine_fleet_integrations_model_integrations_Integration as Integration } from '@kbn/security-solution-detection-common';
 
 /**
  * Sorts integrations in place

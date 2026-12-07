@@ -13,9 +13,10 @@ import { getAnonymizedValues } from '@kbn/elastic-assistant-common/impl/data_ano
 import { getAnonymizedValue } from '@kbn/elastic-assistant-common';
 import { useFetchAnonymizationFields } from '@kbn/elastic-assistant';
 import type { AnonymizedValues } from '@kbn/elastic-assistant-common/impl/data_anonymization/types';
+
+import { EntityTypeToIdentifierField } from '@kbn/security-solution-entity-analytics-common';
 import { ENTITY_PROMPT } from '../../../agent_builder/components/prompts';
 import { useAgentBuilderAvailability } from '../../../agent_builder/hooks/use_agent_builder_availability';
-import { EntityTypeToIdentifierField } from '../../../../common/entity_analytics/types';
 import type { EntityType } from '../../../../common/search_strategy';
 import { NewAgentBuilderAttachment } from '../../../agent_builder/components/new_agent_builder_attachment';
 import { useAgentBuilderAttachment } from '../../../agent_builder/hooks/use_agent_builder_attachment';

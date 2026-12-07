@@ -6,7 +6,8 @@
  */
 
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
-import type { PolicyData } from '../../types';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import {
   BY_POLICY_ARTIFACT_TAG_PREFIX,
   DISABLED_ARTIFACT_TAG,

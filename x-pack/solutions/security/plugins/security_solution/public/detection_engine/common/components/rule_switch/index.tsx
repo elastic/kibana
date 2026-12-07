@@ -9,7 +9,8 @@ import type { EuiSwitchEvent } from '@elastic/eui';
 import { EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, EuiSwitch } from '@elastic/eui';
 import React, { useCallback, useMemo, useState } from 'react';
 import styled from 'styled-components';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
+
+import { api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum } from '@kbn/security-solution-detection-common';
 import { SINGLE_RULE_ACTIONS } from '../../../../common/lib/apm/user_actions';
 import { useStartTransaction } from '../../../../common/lib/apm/use_start_transaction';
 import { useExecuteBulkAction } from '../../../rule_management/logic/bulk_actions/use_execute_bulk_action';

@@ -6,10 +6,12 @@
  */
 
 import type { IconType } from '@elastic/eui';
-import type { RuleExecutionEventType } from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import { RuleExecutionEventTypeEnum } from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
 
+import {
+  type RuleExecutionEventType,
+  RuleExecutionEventTypeEnum,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import * as i18n from './translations';
 
 export const getBadgeIcon = (type: RuleExecutionEventType): IconType => {

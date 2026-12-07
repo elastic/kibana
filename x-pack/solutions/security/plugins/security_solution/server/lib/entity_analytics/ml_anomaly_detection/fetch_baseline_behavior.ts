@@ -8,8 +8,9 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { MlDetector, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { Entity, EntityType } from '@kbn/entity-store/common';
+
+import { ENTITY_ANOMALY_DEFAULT_LOOKBACK } from '@kbn/security-solution-entity-analytics-common';
 import { buildEntitiesFilter } from './build_entities_filter';
-import { ENTITY_ANOMALY_DEFAULT_LOOKBACK } from '../../../../common/constants';
 import type { AnomalyHit, EnrichedAnomalyHit } from './types';
 import type { JobConfig } from './get_job_config';
 

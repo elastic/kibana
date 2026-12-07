@@ -5,17 +5,19 @@
  * 2.0.
  */
 
+import {
+  DefaultPolicyNotificationMessage,
+  policyFactory,
+  type PolicyConfig,
+  type PolicyData,
+} from '@kbn/security-solution-endpoint-common';
 import type { PolicyDetailsState } from '../../types';
 import type { Dispatch, Store } from 'redux-v4';
 import { applyMiddleware, createStore } from 'redux-v4';
 import type { PolicyDetailsAction } from '.';
 import { policyDetailsReducer, policyDetailsMiddlewareFactory } from '.';
 import { policyConfig, policyDetails } from './selectors';
-import {
-  DefaultPolicyNotificationMessage,
-  policyFactory,
-} from '../../../../../../common/endpoint/models/policy_config';
-import type { PolicyConfig, PolicyData } from '../../../../../../common/endpoint/types';
+
 import type { MiddlewareActionSpyHelper } from '../../../../../common/store/test_utils';
 import { createSpyMiddleware } from '../../../../../common/store/test_utils';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';

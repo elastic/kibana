@@ -9,11 +9,12 @@ import type { Logger } from '@kbn/core/server';
 import type { InferenceChatModel } from '@kbn/inference-langchain';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { ChatPromptTemplate } from '@langchain/core/prompts';
-import { MAX_PROMOTED_LEADS } from '../../../../common/entity_analytics/lead_generation/constants';
+
 import {
+  MAX_PROMOTED_LEADS,
   formatRelatedEntity,
   formatOmittedRelatedEntityCounts,
-} from '../../../../common/entity_analytics/lead_generation/format_related_entity';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { LeadCandidate } from './engine/lead_generation_engine';
 import {
   extractIsPrivileged,

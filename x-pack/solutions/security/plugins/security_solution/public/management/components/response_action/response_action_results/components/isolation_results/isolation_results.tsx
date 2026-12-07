@@ -6,7 +6,8 @@
  */
 
 import React, { memo, useMemo } from 'react';
-import type { ActionDetails, MaybeImmutable } from '../../../../../../../common/endpoint/types';
+
+import type { ActionDetails, MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../../../../hooks/use_test_id_generator';
 import { EndpointActionFailureMessage } from '../endpoint_action_failure_message';
 import { getAgentActionState } from '../../utils';

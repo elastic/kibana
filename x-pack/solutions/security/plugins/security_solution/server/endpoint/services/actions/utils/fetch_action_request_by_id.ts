@@ -5,15 +5,16 @@
  * 2.0.
  */
 
+import {
+  ENDPOINT_ACTIONS_INDEX,
+  type EndpointActionDataParameterTypes,
+  type EndpointActionResponseDataOutput,
+  type LogsEndpointAction,
+} from '@kbn/security-solution-endpoint-common';
 import { ALLOWED_ACTION_REQUEST_TAGS } from '../constants';
 import { stringify } from '../../../utils/stringify';
 import { NotFoundError } from '../../../errors';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../../../common/endpoint/constants';
-import type {
-  EndpointActionDataParameterTypes,
-  EndpointActionResponseDataOutput,
-  LogsEndpointAction,
-} from '../../../../../common/endpoint/types';
+
 import { catchAndWrapError } from '../../../utils';
 import type {
   EndpointAppContextService,

@@ -7,7 +7,8 @@
 
 import { useEffect } from 'react';
 import usePrevious from 'react-use/lib/usePrevious';
-import { isThresholdRule } from '../../../../../common/detection_engine/utils';
+
+import { isThresholdRule } from '@kbn/security-solution-detection-common';
 import type { FormHook } from '../../../../shared_imports';
 import { useFormData } from '../../../../shared_imports';
 import { THRESHOLD_ALERT_SUPPRESSION_ENABLED } from '../../../rule_creation/components/threshold_alert_suppression_edit';

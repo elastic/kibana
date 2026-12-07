@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { transformAlertToRuleResponseAction } from '../../../../../../../common/detection_engine/transform_actions';
+import { transformAlertToRuleResponseAction } from '@kbn/security-solution-detection-common';
 import { convertObjectKeysToSnakeCase } from '../../../../../../utils/object_case_converters';
 import type { BaseRuleParams } from '../../../../rule_schema';
 import { migrateLegacyInvestigationFields } from '../../../utils/utils';

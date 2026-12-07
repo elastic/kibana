@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { PolicyOperatingSystem } from '../../../../../common/endpoint/types';
+import type { PolicyOperatingSystem } from '@kbn/security-solution-endpoint-common';
 import type {
   FIELD_REFERENCE_MATCH_MODES,
   FIELD_REFERENCE_DOCUMENTATION_AVAILABILITY,

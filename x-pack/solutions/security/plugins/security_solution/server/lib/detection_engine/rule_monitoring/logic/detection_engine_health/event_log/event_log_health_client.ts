@@ -10,13 +10,13 @@ import type { Logger } from '@kbn/core/server';
 import { SavedObjectsUtils } from '@kbn/core/server';
 import type { KueryNode } from '@kbn/es-query';
 import type { IEventLogClient } from '@kbn/event-log-plugin/server';
+
 import type {
   ClusterHealthParameters,
   HealthInterval,
   RuleHealthParameters,
   SpaceHealthParameters,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
-
+} from '@kbn/security-solution-detection-common';
 import * as f from '../../event_log/event_log_fields';
 import {
   ALERTING_PROVIDER,

@@ -11,7 +11,8 @@ import type {
 } from '@kbn/task-manager-plugin/server';
 import type { Logger } from '@kbn/logging';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import { EndpointError } from '../../../../common/endpoint/errors';
+
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 import { CompleteExternalActionsTaskRunner } from './complete_external_actions_task_runner';
 import type { EndpointAppContext } from '../../types';
 

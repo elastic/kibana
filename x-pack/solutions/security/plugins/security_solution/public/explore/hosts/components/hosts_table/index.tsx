@@ -9,7 +9,8 @@ import React, { useMemo, useCallback } from 'react';
 import { useDispatch } from 'react-redux-v7';
 
 import type { HostEcs, OsEcs } from '@kbn/securitysolution-ecs';
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
+
+import type { CriticalityLevelWithUnassigned } from '@kbn/security-solution-entity-analytics-common';
 import { HostsFields } from '../../../../../common/api/search_strategy/hosts/model/sort';
 import type {
   Columns,

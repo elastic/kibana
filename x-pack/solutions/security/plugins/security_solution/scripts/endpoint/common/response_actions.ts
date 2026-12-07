@@ -12,6 +12,30 @@ import type { SearchHit } from '@elastic/elasticsearch/lib/api/types';
 import { basename } from 'path';
 import { encode } from '@kbn/cbor';
 import { AGENT_ACTIONS_INDEX, AGENT_ACTIONS_RESULTS_INDEX } from '@kbn/fleet-plugin/common';
+
+import {
+  type ActionDetails,
+  type EndpointAction,
+  type EndpointActionData,
+  type EndpointActionResponse,
+  type FileUploadMetadata,
+  type GetProcessesActionOutputContent,
+  type LogsEndpointActionResponse,
+  type ResponseActionExecuteOutputContent,
+  type ResponseActionGetFileOutputContent,
+  type ResponseActionGetFileParameters,
+  type EndpointActionResponseDataOutput,
+  type ResponseActionScanOutputContent,
+  type ResponseActionRunScriptOutputContent,
+  type LogsEndpointAction,
+  type ResponseActionMemoryDumpParameters,
+  type ResponseActionParametersWithPid,
+  type ResponseActionParametersWithProcessData,
+  ENDPOINT_ACTION_RESPONSES_INDEX,
+  ENDPOINT_ACTIONS_INDEX,
+  FILE_STORAGE_DATA_INDEX,
+  FILE_STORAGE_METADATA_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import { endpointActionResponseCodes } from '../../../public/management/components/endpoint_responder/lib/endpoint_action_response_codes';
 import {
   isCancelAction,
@@ -21,32 +45,8 @@ import {
 import { catchHttpErrorFormatAndThrow } from '../../../common/endpoint/format_http_error';
 import { FleetActionGenerator } from '../../../common/endpoint/data_generators/fleet_action_generator';
 import { EndpointActionGenerator } from '../../../common/endpoint/data_generators/endpoint_action_generator';
-import type {
-  ActionDetails,
-  EndpointAction,
-  EndpointActionData,
-  EndpointActionResponse,
-  FileUploadMetadata,
-  GetProcessesActionOutputContent,
-  LogsEndpointActionResponse,
-  ResponseActionExecuteOutputContent,
-  ResponseActionGetFileOutputContent,
-  ResponseActionGetFileParameters,
-  EndpointActionResponseDataOutput,
-  ResponseActionScanOutputContent,
-  ResponseActionRunScriptOutputContent,
-  LogsEndpointAction,
-  ResponseActionMemoryDumpParameters,
-  ResponseActionParametersWithPid,
-  ResponseActionParametersWithProcessData,
-} from '../../../common/endpoint/types';
 import { getFileDownloadId } from '../../../common/endpoint/service/response_actions/get_file_download_id';
-import {
-  ENDPOINT_ACTION_RESPONSES_INDEX,
-  ENDPOINT_ACTIONS_INDEX,
-  FILE_STORAGE_DATA_INDEX,
-  FILE_STORAGE_METADATA_INDEX,
-} from '../../../common/endpoint/constants';
+
 import { sendEndpointMetadataUpdate } from './endpoint_metadata_services';
 import { checkInFleetAgent } from './fleet_services';
 import { generateFileMetadataDocumentMock } from '../../../server/endpoint/services/actions/mocks';

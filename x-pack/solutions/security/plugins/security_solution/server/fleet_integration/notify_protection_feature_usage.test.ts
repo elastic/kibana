@@ -6,10 +6,14 @@
  */
 
 import type { NewPackagePolicy } from '@kbn/fleet-plugin/common';
+import {
+  policyFactory,
+  ProtectionModes,
+  type PolicyConfig,
+  type PolicyData,
+} from '@kbn/security-solution-endpoint-common';
 import { notifyProtectionFeatureUsage } from './notify_protection_feature_usage';
-import { policyFactory } from '../../common/endpoint/models/policy_config';
-import { ProtectionModes } from '../../common/endpoint/types';
-import type { PolicyConfig, PolicyData } from '../../common/endpoint/types';
+
 import { createFeatureUsageServiceMock } from '../endpoint/services/feature_usage/mocks';
 
 const buildPolicyData = (policy: PolicyConfig): PolicyData =>

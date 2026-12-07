@@ -8,11 +8,12 @@
 import type { Logger } from '@kbn/core/server';
 import type { ILicense } from '@kbn/licensing-types';
 import { capitalize } from 'lodash';
+
+import type { PolicyConfig } from '@kbn/security-solution-endpoint-common';
 import {
   isEndpointExportProvidersValidForLicense,
   isEndpointPolicyValidForLicense,
 } from '../../../common/license/policy_config';
-import type { PolicyConfig } from '../../../common/endpoint/types';
 import type { LicenseService } from '../../../common/license';
 
 const createLicenseError = (

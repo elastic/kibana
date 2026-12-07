@@ -34,11 +34,22 @@ import type { Filter } from '@kbn/es-query';
 import type { LicensingPluginSetup } from '@kbn/licensing-plugin/server';
 import type { DocLinksServiceSetup, KibanaRequest } from '@kbn/core/server';
 import type { EntityStoreStartContract, EntityStoreCRUDClient } from '@kbn/entity-store/server';
-import type { DetectionRulesAuthz } from '../../../../common/detection_engine/rule_management/authz';
+
+import type {
+  DetectionRulesAuthz,
+  api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest,
+  api_detection_engine_model_rule_response_actions_RuleResponseAction as RuleResponseAction,
+  Status,
+  BaseHit,
+  SearchTypes,
+  DetectionAlertLatest,
+  DetectionAlert800,
+  WrappedAlert,
+  api_detection_engine_model_rule_schema_RuleAction as RuleAction,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import type { EndpointAppContextService } from '../../../endpoint/endpoint_app_context_services';
 import type { CheckOsqueryResponseActionAuthz } from '../../../endpoint/services/actions/utils/rule_response_actions_validators';
-import type { RulePreviewLoggedRequest } from '../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
-import type { RuleResponseAction } from '../../../../common/api/detection_engine/model/rule_response_actions';
 import type { ConfigType } from '../../../config';
 import type { SetupPlugins } from '../../../plugin';
 import type { CompleteRule, RuleParams } from '../rule_schema';
@@ -47,18 +58,7 @@ import type { ITelemetryEventsSender } from '../../telemetry/sender';
 import type { IRuleExecutionLogForExecutors, IRuleMonitoringService } from '../rule_monitoring';
 import type { RefreshTypes } from '../types';
 
-import type { Status } from '../../../../common/api/detection_engine';
-import type { BaseHit, SearchTypes } from '../../../../common/detection_engine/types';
 import type { BuildReasonMessage } from './utils/reason_formatters';
-import type {
-  DetectionAlertLatest,
-  DetectionAlert800,
-  WrappedAlert,
-} from '../../../../common/api/detection_engine/model/alerts';
-import type {
-  RuleAction,
-  RuleResponse,
-} from '../../../../common/api/detection_engine/model/rule_schema';
 import type { ThresholdResult } from './threshold/types';
 import type { ScheduleNotificationResponseActionsService } from '../rule_response_actions/schedule_notification_response_actions';
 

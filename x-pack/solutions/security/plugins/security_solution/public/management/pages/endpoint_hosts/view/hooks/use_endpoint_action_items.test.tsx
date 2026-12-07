@@ -6,14 +6,17 @@
  */
 
 import type {
+  HostInfo,
+  endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+} from '@kbn/security-solution-endpoint-common';
+import type {
   AppContextTestRender,
   UserPrivilegesMockSetter,
 } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { useUserPrivileges as _useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { EndpointMetadataGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_metadata_generator';
-import type { HostInfo } from '../../../../../../common/endpoint/types';
-import type { EndpointCapabilities } from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import { ENDPOINT_VERSION_NOT_SUPPORTED, HOST_ISOLATION } from '../../../../common/translations';
 import type { ContextMenuItemNavByRouterProps } from '../../../../components/context_menu_with_router_support/context_menu_item_nav_by_router';
 import { useEndpointActionItems } from './use_endpoint_action_items';

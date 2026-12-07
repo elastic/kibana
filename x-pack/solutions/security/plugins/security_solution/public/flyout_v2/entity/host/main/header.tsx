@@ -16,6 +16,8 @@ import {
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useMemo } from 'react';
 import { SecurityPageName } from '@kbn/security-solution-navigation';
+
+import type { entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode } from '@kbn/security-solution-entity-analytics-common';
 import { getHostDetailsUrl } from '../../../../common/components/link_to';
 import { SecuritySolutionLinkAnchor } from '../../../../common/components/links';
 import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
@@ -30,7 +32,6 @@ import type { EntityStoreRecord } from '../../../shared/hooks/use_entity_from_st
 import { RiskLevelBadge } from '../../shared/components/risk_level_badge';
 import { EntityAnalyticsFlyoutCopyLink } from '../../shared/components/entity_analytics_flyout_copy_link';
 import { toEntityDescriptorMode } from '../../../shared/url_state/flyout_v2_url_param';
-import type { EntityViewMode } from '../../../../../common/entity_analytics/entity_store/resolution_group';
 export interface HeaderProps {
   /** Host name displayed as the flyout title. */
   hostName: string;

@@ -10,6 +10,7 @@ import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { BehaviorSubject, Subject } from 'rxjs';
 import { ChatEventType } from '@kbn/agent-builder-common';
 import { RULES_UI_EDIT_PRIVILEGE } from '@kbn/security-solution-features/constants';
+import { api_detection_engine_model_rule_schema_rule_response_schema_mock_getRulesEqlSchemaMock as getRulesEqlSchemaMock } from '@kbn/security-solution-detection-common';
 import { MigrationRulesTable } from '.';
 import { TestProviders } from '../../../../common/mock';
 import { useKibana } from '../../../../common/lib/kibana';
@@ -40,7 +41,7 @@ import type { RuleMigrationRule } from '../../../../../common/siem_migrations/mo
 import { SiemMigrationStatus } from '../../../../../common/siem_migrations/constants';
 import { MigrationSource } from '../../../common/types';
 import { SIEM_MIGRATION_RULE_UPDATED_TOOL_EVENT } from '../../../../../common/siem_migrations/rules/events';
-import { getRulesEqlSchemaMock } from '../../../../../common/api/detection_engine/model/rule_schema/rule_response_schema.mock';
+
 import {
   getMigrationRules,
   getRuleMigrationsPrebuiltRules,

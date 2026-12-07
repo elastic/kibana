@@ -24,17 +24,18 @@ import type { SavedQuery } from '@kbn/data-plugin/public';
 import { mapAndFlattenFilters } from '@kbn/data-plugin/public';
 import { FilterItems } from '@kbn/unified-search-plugin/public';
 import useToggle from 'react-use/lib/useToggle';
-import type {
-  AlertSuppressionMissingFieldsStrategy,
-  EqlOptionalFields,
-  RequiredFieldArray,
-  RuleResponse,
-  Threshold as ThresholdType,
-  ThreatMapping as ThreatMappingType,
-} from '../../../../../common/api/detection_engine/model/rule_schema';
-import { AlertSuppressionMissingFieldsStrategyEnum } from '../../../../../common/api/detection_engine/model/rule_schema';
-import { assertUnreachable } from '../../../../../common/utility_types';
-import { dedupeRequiredFields } from '../../../../../common/detection_engine/rule_management/utils';
+
+import {
+  type api_detection_engine_model_rule_schema_AlertSuppressionMissingFieldsStrategy as AlertSuppressionMissingFieldsStrategy,
+  type EqlOptionalFields,
+  type api_detection_engine_model_rule_schema_RequiredFieldArray as RequiredFieldArray,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  type api_detection_engine_model_rule_schema_Threshold as ThresholdType,
+  type api_detection_engine_model_rule_schema_ThreatMapping as ThreatMappingType,
+  api_detection_engine_model_rule_schema_AlertSuppressionMissingFieldsStrategyEnum as AlertSuppressionMissingFieldsStrategyEnum,
+  utility_types_assertUnreachable as assertUnreachable,
+  dedupeRequiredFields,
+} from '@kbn/security-solution-detection-common';
 import * as descriptionStepI18n from '../../../rule_creation_ui/components/description_step/translations';
 import { RelatedIntegrationsDescription } from '../../../common/components/related_integrations/integrations_description';
 import { AlertSuppressionLabel } from '../../../rule_creation_ui/components/description_step/alert_suppression_label';

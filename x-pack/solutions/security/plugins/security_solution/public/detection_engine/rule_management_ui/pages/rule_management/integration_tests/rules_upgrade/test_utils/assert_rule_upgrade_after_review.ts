@@ -7,11 +7,12 @@
 
 import { act, fireEvent, within, waitFor } from '@testing-library/react';
 import { isUndefined, omitBy } from 'lodash';
+
 import {
   PERFORM_RULE_UPGRADE_URL,
   ThreeWayDiffConflict,
   ThreeWayDiffOutcome,
-} from '../../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import {
   acceptSuggestedFieldValue,
   saveFieldValue,

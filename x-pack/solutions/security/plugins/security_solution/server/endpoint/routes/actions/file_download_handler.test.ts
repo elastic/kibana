@@ -6,18 +6,20 @@
  */
 
 import {
+  ACTION_AGENT_FILE_DOWNLOAD_ROUTE,
+  ENDPOINT_ACTIONS_INDEX,
+  type EndpointActionFileDownloadParams,
+} from '@kbn/security-solution-endpoint-common';
+import {
   getActionFileDownloadRouteHandler,
   registerActionFileDownloadRoutes,
 } from './file_download_handler';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
 import { EndpointAuthorizationError } from '../../errors';
-import {
-  ACTION_AGENT_FILE_DOWNLOAD_ROUTE,
-  ENDPOINT_ACTIONS_INDEX,
-} from '../../../../common/endpoint/constants';
+
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
-import type { EndpointActionFileDownloadParams } from '../../../../common/api/endpoint';
+
 import { Readable } from 'stream';
 import { createActionRequestsEsSearchResultsMock } from '../../services/actions/mocks';
 import { applyEsClientSearchMock } from '../../mocks/utils.mock';

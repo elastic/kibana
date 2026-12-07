@@ -9,12 +9,13 @@ import { isEqual } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import type { KibanaRequest, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
+
 import type {
   DateRange,
-  MonitoringEntitySource,
-  MonitoringEntitySourceAttributes,
-} from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
-import type { WatchlistObject } from '../../../../../common/api/entity_analytics/watchlists/management/common.gen';
+  api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource,
+  api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySourceAttributes as MonitoringEntitySourceAttributes,
+  WatchlistObject,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { RuleBasedSourceType, WatchlistEntitySourceClient } from '../entity_sources/infra';
 import { validateWatchlistUpdate } from './validation';
 import type { WatchlistConfigClient } from './watchlist_config';

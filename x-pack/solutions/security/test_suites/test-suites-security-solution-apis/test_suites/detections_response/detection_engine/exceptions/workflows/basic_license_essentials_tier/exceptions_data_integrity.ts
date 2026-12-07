@@ -12,12 +12,13 @@ import {
   EXCEPTION_LIST_URL,
   LIST_URL,
 } from '@kbn/securitysolution-list-constants';
+
+import { getCreateExceptionListDetectionSchemaMock } from '@kbn/lists-plugin/common/schemas/request/create_exception_list_schema.mock';
+import { deleteAllAlerts, deleteAllRules, createRule } from '@kbn/detections-response-ftr-services';
 import type {
   QueryRuleCreateProps,
   RuleCreateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { getCreateExceptionListDetectionSchemaMock } from '@kbn/lists-plugin/common/schemas/request/create_exception_list_schema.mock';
-import { deleteAllAlerts, deleteAllRules, createRule } from '@kbn/detections-response-ftr-services';
+} from '@kbn/security-solution-detection-common';
 import { createRuleWithExceptionEntries, getSimpleRule } from '../../../../utils';
 import {
   createListsIndex,

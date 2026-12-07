@@ -7,8 +7,11 @@
 
 import { useQuery } from '@kbn/react-query';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
-import type { AnomalyScoreRange } from '../../../../common/api/entity_analytics';
-import type { EntityViewMode } from '../../../../common/entity_analytics/entity_store/resolution_group';
+
+import type {
+  AnomalyScoreRange,
+  entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useEntityAnalyticsRoutes } from '../api';
 
 export const ANOMALY_OVERVIEW_QUERY_KEY = ['POST', 'FETCH_ANOMALY_OVERVIEW'] as const;

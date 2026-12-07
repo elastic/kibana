@@ -11,11 +11,15 @@ import moment from 'moment-timezone';
 import type { EuiSelectableOption } from '@elastic/eui/src/components/selectable/selectable_option';
 import type { IHttpFetchError, ResponseErrorBody } from '@kbn/core/public';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
-import type { ArgSelectorState } from '../../console/types';
+import {
+  type ActionListApiResponse,
+  type ActionDetails,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP as RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
+} from '@kbn/security-solution-endpoint-common';
 import type { BaseSelectorState } from './types';
-import type { ActionListApiResponse, ActionDetails } from '../../../../../common/endpoint/types';
-import type { ResponseActionsApiCommandNames } from '../../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP } from '../../../../../common/endpoint/service/response_actions/constants';
+
+import type { ArgSelectorState } from '../../console/types';
 import { useDateFormat, useTimeZone } from '../../../../common/lib/kibana';
 import { getGenericErrorMessage, getPendingActionDescription } from '../../../common/translations';
 

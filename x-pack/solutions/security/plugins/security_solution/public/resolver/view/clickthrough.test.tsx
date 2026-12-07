@@ -7,6 +7,7 @@
 
 import { fireEvent } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
+import type { SafeResolverEvent } from '@kbn/security-solution-endpoint-common';
 import { noAncestorsTwoChildenInIndexCalledAwesomeIndex } from '../data_access_layer/mocks/no_ancestors_two_children_in_index_called_awesome_index';
 import { noAncestorsTwoChildren } from '../data_access_layer/mocks/no_ancestors_two_children';
 import { Simulator } from '../test_utilities/simulator';
@@ -16,7 +17,6 @@ import { noAncestorsTwoChildrenWithRelatedEventsOnOrigin } from '../data_access_
 import { urlSearch } from '../test_utilities/url_search';
 import type { Vector2, AABB, TimeRange, DataAccessLayer } from '../types';
 import { generateTreeWithDAL } from '../data_access_layer/mocks/generator_tree';
-import type { SafeResolverEvent } from '../../../common/endpoint/types';
 
 let simulator: Simulator;
 let databaseDocumentID: string;

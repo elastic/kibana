@@ -8,9 +8,9 @@
 import expect from '@kbn/expect';
 
 import { DETECTION_ENGINE_RULES_URL } from '@kbn/security-solution-plugin/common/constants';
-import { RULE_MANAGEMENT_FILTERS_URL } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
 
 import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+import { RULE_MANAGEMENT_FILTERS_URL } from '@kbn/security-solution-detection-common';
 import {
   getSimpleRule,
   installMockPrebuiltRules,

@@ -41,6 +41,7 @@ import { generateFilters } from '@kbn/data-plugin/public';
 import { type DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
 
+import type { CriticalityLevelWithUnassigned } from '@kbn/security-solution-entity-analytics-common';
 import type { EntityStoreRecord } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
 import type { inputsModel } from '../../../../common/store';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
@@ -56,7 +57,6 @@ import {
   toEntitySourceArray,
 } from '../../../../flyout_v2/entity/shared/components/entity_source_value';
 
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
 import { AssetCriticalityBadge } from '../../asset_criticality';
 import { LastUpdated } from '../last_updated';
 import { EntityAlertsCell } from '../entity_alerts_cell';

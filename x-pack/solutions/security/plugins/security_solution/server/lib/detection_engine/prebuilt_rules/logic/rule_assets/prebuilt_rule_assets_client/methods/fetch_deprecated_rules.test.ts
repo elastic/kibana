@@ -6,7 +6,8 @@
  */
 
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
-import { MAX_DEPRECATED_RULES_TO_RETURN } from '../../../../../../../../common/api/detection_engine/prebuilt_rules';
+
+import { MAX_DEPRECATED_RULES_TO_RETURN } from '@kbn/security-solution-detection-common';
 import { getDeprecatedPrebuiltRuleMock } from '../../../../model/rule_assets/deprecated_prebuilt_rule_asset.mock';
 import { PREBUILT_RULE_ASSETS_SO_TYPE } from '../../prebuilt_rule_assets_type';
 import { fetchDeprecatedRules } from './fetch_deprecated_rules';

@@ -6,12 +6,14 @@
  */
 
 import type { GapFillStatus } from '@kbn/alerting-plugin/common';
-import { convertRulesFilterToKQL } from '../../../../../../../common/detection_engine/rule_management/rule_filtering';
+
+import {
+  convertRulesFilterToKQL,
+  BulkActionsDryRunErrCodeEnum,
+} from '@kbn/security-solution-detection-common';
 import type { QueryOrIds } from '../../../../../rule_management/logic';
 import type { DryRunResult } from '../types';
 import type { FilterOptions } from '../../../../../rule_management/logic/types';
-
-import { BulkActionsDryRunErrCodeEnum } from '../../../../../../../common/api/detection_engine';
 
 type PrepareSearchFilterProps =
   | { selectedRuleIds: string[]; dryRunResult?: DryRunResult }

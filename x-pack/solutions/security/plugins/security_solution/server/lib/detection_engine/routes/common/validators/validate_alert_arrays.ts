@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AlertTags, AlertAssignees } from '../../../../../../common/api/detection_engine';
+import type { AlertTags, AlertAssignees } from '@kbn/security-solution-detection-common';
 import * as i18n from '../../signals/translations';
 
 export const validateAlertTagsArrays = (tags: AlertTags, ids: string[]) => {

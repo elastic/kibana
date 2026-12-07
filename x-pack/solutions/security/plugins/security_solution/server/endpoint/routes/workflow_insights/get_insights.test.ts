@@ -6,9 +6,10 @@
  */
 
 import { httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
+import { WORKFLOW_INSIGHTS_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { createMockEndpointAppContext, getRegisteredVersionedRouteMock } from '../../mocks';
 import { registerGetInsightsRoute } from './get_insights';
-import { WORKFLOW_INSIGHTS_ROUTE } from '../../../../common/endpoint/constants';
+
 import { NotFoundError } from '../../errors';
 import type { EndpointAppContext } from '../../types';
 import type { SecuritySolutionPluginRouterMock } from '../../../mocks';

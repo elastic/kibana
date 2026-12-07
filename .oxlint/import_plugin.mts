@@ -168,6 +168,7 @@ export const importPluginOverrides: OxlintOverride[] = [
   {
     files: inDirs([
       'x-pack/solutions/security/packages/test-api-clients',
+      'x-pack/solutions/security/packages/kbn-security-solution-data-generator',
       'x-pack/solutions/security/packages/kbn-security-evals-matrix',
       'x-pack/solutions/security/packages/kbn-test-suites-xpack-security-endpoint',
     ]),

@@ -11,8 +11,7 @@ import { ToolResultType, ToolType } from '@kbn/agent-builder-common';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import { escapeQuotes } from '@kbn/es-query';
 
-import type { HostStatus } from '../../../../../../common/endpoint/types';
-
+import type { HostStatus } from '@kbn/security-solution-endpoint-common';
 import type { EndpointAppContextService } from '../../../../../endpoint/endpoint_app_context_services';
 import { GET_ENDPOINT_STATUS_TOOL_ID } from '../..';
 import {

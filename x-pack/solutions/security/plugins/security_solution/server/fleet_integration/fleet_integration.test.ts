@@ -19,13 +19,26 @@ import {
   deletePackagePolicyMock,
 } from '@kbn/fleet-plugin/common/mocks';
 import { cloudMock } from '@kbn/cloud-plugin/server/mocks';
+
 import {
   policyFactory,
   policyFactoryWithoutPaidFeatures,
   policyFactoryWithoutPaidEnterpriseFeatures,
   DefaultPolicyNotificationMessage,
   DefaultPolicyRuleNotificationMessage,
-} from '../../common/endpoint/models/policy_config';
+  AntivirusRegistrationModes,
+  DeviceControlAccessLevel,
+  ProtectionModes,
+  endpoint_models_policy_config_helpers_module as PolicyConfigHelpers,
+  disableProtections,
+  resetCustomNotifications,
+  setExportProviders,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES as RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES,
+  ENDPOINT_ACTIONS_INDEX,
+  type PolicyConfig,
+  type PolicyData,
+  type endpoint_schema_manifest_ManifestSchema as ManifestSchema,
+} from '@kbn/security-solution-endpoint-common';
 import { buildManifestManagerMock } from '../endpoint/services/artifacts/manifest_manager/manifest_manager.mock';
 import {
   getAgentPolicyCreateCallback,
@@ -52,12 +65,7 @@ import { LicenseService } from '../../common/license';
 import { Subject } from 'rxjs';
 import type { ILicense } from '@kbn/licensing-types';
 import { EndpointDocGenerator } from '../../common/endpoint/generate_data';
-import type { PolicyConfig, PolicyData } from '../../common/endpoint/types';
-import {
-  AntivirusRegistrationModes,
-  DeviceControlAccessLevel,
-  ProtectionModes,
-} from '../../common/endpoint/types';
+
 import { getExceptionListClientMock } from '@kbn/lists-plugin/server/services/exception_lists/exception_list_client.mock';
 import { getExceptionListSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_schema.mock';
 import type { ExceptionListClient } from '@kbn/lists-plugin/server';
@@ -70,7 +78,7 @@ import type {
   PackagePolicy,
   UpdatePackagePolicy,
 } from '@kbn/fleet-plugin/common/types/models';
-import type { ManifestSchema } from '../../common/endpoint/schema/manifest';
+
 import type {
   GetAgentPoliciesResponseItem,
   PackagePolicyConfigRecord,
@@ -83,12 +91,6 @@ import {
 import { createMockPolicyData } from '../endpoint/services/feature_usage/mocks';
 import { ALL_ENDPOINT_ARTIFACT_LIST_IDS } from '../../common/endpoint/service/artifacts/constants';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
-import * as PolicyConfigHelpers from '../../common/endpoint/models/policy_config_helpers';
-import {
-  disableProtections,
-  resetCustomNotifications,
-} from '../../common/endpoint/models/policy_config_helpers';
-import { setExportProviders } from '../../common/endpoint/models/export_providers';
 import type { ProductFeaturesService } from '../lib/product_features_service/product_features_service';
 import { createProductFeaturesServiceMock } from '../lib/product_features_service/mocks';
 import * as moment from 'moment';
@@ -102,9 +104,7 @@ import { createEndpointMetadataServiceTestContextMock } from '../endpoint/servic
 import { createPolicyDataStreamsIfNeeded as _createPolicyDataStreamsIfNeeded } from './handlers/create_policy_datastreams';
 import { createTelemetryConfigProviderMock } from '../../common/telemetry_config/mocks';
 import { FleetPackagePolicyGenerator } from '../../common/endpoint/data_generators/fleet_package_policy_generator';
-import { RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES } from '../../common/endpoint/service/response_actions/constants';
 import { merge, pick } from 'lodash';
-import { ENDPOINT_ACTIONS_INDEX } from '../../common/endpoint/constants';
 import type { ExperimentalFeatures } from '../../common';
 import type { IRequestContextFactory } from '../request_context_factory';
 import { installEndpointSecurityPrebuiltRule as _installEndpointSecurityPrebuiltRule } from '../lib/detection_engine/prebuilt_rules/logic/integrations/install_endpoint_security_prebuilt_rule';

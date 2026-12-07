@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { HostMetadata } from '../../../../common/endpoint/types';
+import type { HostMetadata } from '@kbn/security-solution-endpoint-common';
 
 /**
  * Given an endpoint host metadata record (`HostMetadata`), this utility will validate if

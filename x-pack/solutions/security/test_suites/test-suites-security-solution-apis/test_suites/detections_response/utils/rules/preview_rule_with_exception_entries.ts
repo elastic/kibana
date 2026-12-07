@@ -8,8 +8,8 @@
 import type { ToolingLog } from '@kbn/tooling-log';
 import type SuperTest from 'supertest';
 import type { NonEmptyEntriesArray, OsTypeArray } from '@kbn/securitysolution-io-ts-list-types';
-import type { RuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
 
+import type { RuleCreateProps } from '@kbn/security-solution-detection-common';
 import {
   createContainerWithEntries,
   createContainerWithEndpointEntries,

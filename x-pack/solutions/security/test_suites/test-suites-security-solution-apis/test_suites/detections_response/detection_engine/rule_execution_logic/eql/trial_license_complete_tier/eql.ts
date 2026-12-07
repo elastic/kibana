@@ -25,16 +25,8 @@ import { flattenWithPrefix } from '@kbn/securitysolution-rules';
 
 import { get } from 'lodash';
 
-import type { EqlRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
 import type { Ancestor } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/types';
-import {
-  ALERT_ANCESTORS,
-  ALERT_DEPTH,
-  ALERT_ORIGINAL_TIME,
-  ALERT_ORIGINAL_EVENT,
-  ALERT_ORIGINAL_EVENT_CATEGORY,
-  ALERT_GROUP_ID,
-} from '@kbn/security-solution-plugin/common/field_maps/field_names';
+
 import { getMaxSignalsWarning as getMaxAlertsWarning } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/utils/utils';
 import {
   DETECTION_ENGINE_RULES_URL,
@@ -47,6 +39,15 @@ import {
   waitForRuleFailure,
   routeWithNamespace,
 } from '@kbn/detections-response-ftr-services';
+import {
+  type external_api_detection_engine_EqlRuleCreateProps as EqlRuleCreateProps,
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+  field_maps_field_names_ALERT_DEPTH as ALERT_DEPTH,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+  field_maps_field_names_ALERT_ORIGINAL_EVENT as ALERT_ORIGINAL_EVENT,
+  external_field_maps_field_names_ALERT_ORIGINAL_EVENT_CATEGORY as ALERT_ORIGINAL_EVENT_CATEGORY,
+  field_maps_field_names_ALERT_GROUP_ID as ALERT_GROUP_ID,
+} from '@kbn/security-solution-detection-common';
 import {
   getEqlRuleForAlertTesting,
   getAlerts,

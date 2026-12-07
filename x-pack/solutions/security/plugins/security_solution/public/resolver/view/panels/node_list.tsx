@@ -12,6 +12,8 @@ import React, { memo, useCallback, useContext, useMemo } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { EuiBadge, EuiButtonEmpty, EuiInMemoryTable, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+
+import { endpoint_models_node_module as nodeModel } from '@kbn/security-solution-endpoint-common';
 import type { CellActionRenderer } from '../../../flyout_v2/shared/components/cell_actions';
 import { SideEffectContext } from '../side_effect_context';
 import {
@@ -20,7 +22,6 @@ import {
   StyledLabelContainer,
   StyledLabelTitle,
 } from './styles';
-import * as nodeModel from '../../../../common/endpoint/models/node';
 import * as selectors from '../../store/selectors';
 import { Breadcrumbs } from './breadcrumbs';
 import { CubeForProcess } from './cube_for_process';

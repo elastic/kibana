@@ -6,11 +6,12 @@
  */
 
 import type { RulesClient } from '@kbn/alerting-plugin/server';
-import type { RuleObjectId } from '../../../../../../../common/api/detection_engine/model/rule_schema';
+
 import type {
+  api_detection_engine_model_rule_schema_RuleObjectId as RuleObjectId,
   RuleChangesHistoryResponse,
   RuleHistoryItem,
-} from '../../../../../../../common/api/detection_engine/rule_management';
+} from '@kbn/security-solution-detection-common';
 import { mapRuleHistoryItem } from './utils/map_rule_history_item';
 
 const DEFAULT_PAGE = 1;

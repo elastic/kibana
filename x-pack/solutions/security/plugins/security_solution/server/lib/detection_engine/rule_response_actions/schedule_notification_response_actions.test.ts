@@ -5,9 +5,12 @@
  * 2.0.
  */
 
+import {
+  type RuleResponseAction,
+  ResponseActionTypesEnum,
+} from '@kbn/security-solution-detection-common';
 import { getScheduleNotificationResponseActionsService } from './schedule_notification_response_actions';
-import type { RuleResponseAction } from '../../../../common/api/detection_engine';
-import { ResponseActionTypesEnum } from '../../../../common/api/detection_engine';
+
 import { ALERT_RULE_NAME, ALERT_RULE_UUID, SPACE_IDS } from '@kbn/rule-data-utils';
 import { createMockEndpointAppContextService } from '../../../endpoint/mocks';
 import { responseActionsClientMock } from '../../../endpoint/services/actions/clients/mocks';

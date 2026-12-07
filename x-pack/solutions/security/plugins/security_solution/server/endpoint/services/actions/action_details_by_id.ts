@@ -5,6 +5,11 @@
  * 2.0.
  */
 
+import {
+  type ActionDetails,
+  EndpointError,
+  isEndpointError,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   EndpointAppContextService,
   ScopedEndpointServices,
@@ -17,8 +22,7 @@ import {
   getAgentHostNamesWithIds,
   createActionDetailsRecord,
 } from './utils';
-import type { ActionDetails } from '../../../../common/endpoint/types';
-import { EndpointError, isEndpointError } from '../../../../common/endpoint/errors';
+
 import { NotFoundError } from '../../errors';
 
 /**

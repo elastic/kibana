@@ -7,12 +7,12 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
-import { checkEntityExists, EntityStoreAccessError, getEntityRecords } from './check_entity_exists';
 import {
   RESOLUTION_GROUP_RISK_SORT_FIELD,
   RESOLVED_MODE_MAX_RECORDS,
   RESOLVED_TO_FIELD,
-} from '../../../../common/entity_analytics/entity_store/resolution_group';
+} from '@kbn/security-solution-entity-analytics-common';
+import { checkEntityExists, EntityStoreAccessError, getEntityRecords } from './check_entity_exists';
 
 describe('checkEntityExists', () => {
   const listEntities = jest.fn();

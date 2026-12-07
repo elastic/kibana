@@ -5,8 +5,11 @@
  * 2.0.
  */
 
-import type { PolicyConfig } from '../types';
-import { ProtectionModes, AntivirusRegistrationModes } from '../types';
+import {
+  type PolicyConfig,
+  ProtectionModes,
+  AntivirusRegistrationModes,
+} from '@kbn/security-solution-endpoint-common';
 
 export const ANTIVIRUS_REGISTRATION_ENABLED_PATH =
   'windows.antivirus_registration.enabled' as const;

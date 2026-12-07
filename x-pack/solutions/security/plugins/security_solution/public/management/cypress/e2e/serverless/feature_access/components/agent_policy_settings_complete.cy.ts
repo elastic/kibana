@@ -5,10 +5,10 @@
  * 2.0.
  */
 
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import { login } from '../../../../tasks/login';
 import { createAgentPolicyTask, getEndpointIntegrationVersion } from '../../../../tasks/fleet';
 import type { IndexedFleetEndpointPolicyResponse } from '../../../../../../../common/endpoint/data_loaders/index_fleet_endpoint_policy';
-import type { PolicyData } from '../../../../../../../common/endpoint/types';
 import {
   checkForAgentTamperProtectionAvailability,
   navigateToFleetAgentPolicySettings,

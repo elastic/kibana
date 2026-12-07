@@ -5,6 +5,11 @@
  * 2.0.
  */
 import { uniq } from 'lodash';
+import {
+  type HostMetadata,
+  EndpointError,
+  METADATA_UNITED_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointMetadataServiceTestContextMock } from './mocks';
 import { createEndpointMetadataServiceTestContextMock } from './mocks';
 import {
@@ -24,16 +29,15 @@ import {
   getESQueryHostMetadataByID,
   getESQueryHostMetadataByIDs,
 } from '../../routes/metadata/query_builders';
-import type { HostMetadata } from '../../../../common/endpoint/types';
+
 import type { Agent, PackagePolicy } from '@kbn/fleet-plugin/common';
 import { FleetAgentGenerator } from '../../../../common/endpoint/data_generators/fleet_agent_generator';
 import type { AgentPolicyServiceInterface } from '@kbn/fleet-plugin/server/services';
 import { createAppContextStartContractMock as fleetCreateAppContextStartContractMock } from '@kbn/fleet-plugin/server/mocks';
 import { appContextService as fleetAppContextService } from '@kbn/fleet-plugin/server/services';
-import { EndpointError } from '../../../../common/endpoint/errors';
+
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { removeVersionSuffixFromPolicyId } from '@kbn/fleet-plugin/common/services/version_specific_policies_utils';
-import { METADATA_UNITED_INDEX } from '../../../../common/endpoint/constants';
 import { applyEsClientSearchMock } from '../../mocks/utils.mock';
 
 describe('EndpointMetadataService', () => {

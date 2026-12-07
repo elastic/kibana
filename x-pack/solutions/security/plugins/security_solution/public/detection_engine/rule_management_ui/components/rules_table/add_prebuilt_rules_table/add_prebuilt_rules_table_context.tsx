@@ -9,8 +9,12 @@ import { EuiButton, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { useIsMutating } from '@kbn/react-query';
 import type { Dispatch, SetStateAction } from 'react';
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
-import type { RuleSignatureId } from '../../../../../../common/api/detection_engine';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model/rule_schema';
+
+import type {
+  RuleSignatureId,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  PrebuiltRuleAssetsSortItem,
+} from '@kbn/security-solution-detection-common';
 import { invariant } from '../../../../../../common/utils/invariant';
 import { useFetchPrebuiltRulesStatusQuery } from '../../../../rule_management/api/hooks/prebuilt_rules/use_fetch_prebuilt_rules_status_query';
 import { useInvalidatePrebuiltRulesStatusOnInit } from '../../../../rule_management/logic/prebuilt_rules/use_invalidate_prebuilt_rules_status_on_init';
@@ -27,7 +31,6 @@ import * as i18n from './translations';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { RULES_TABLE_INITIAL_PAGE_SIZE } from '../constants';
 import type { PaginationOptions } from '../../../../rule_management/logic';
-import type { PrebuiltRuleAssetsSortItem } from '../../../../../../common/api/detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
 
 export interface AddPrebuiltRulesTableState {
   /**

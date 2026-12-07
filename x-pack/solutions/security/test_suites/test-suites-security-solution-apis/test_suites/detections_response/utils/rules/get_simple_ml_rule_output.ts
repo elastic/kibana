@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { MachineLearningRule } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { external_api_detection_engine_MachineLearningRule as MachineLearningRule } from '@kbn/security-solution-detection-common';
 import { getMockSharedResponseSchema } from './get_simple_rule_output';
 import { removeServerGeneratedProperties } from './remove_server_generated_properties';
 

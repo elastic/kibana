@@ -8,10 +8,14 @@
 import type { AuthenticatedUser } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
+import {
+  type NewPolicyData,
+  type PolicyConfig,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
-import type { NewPolicyData, PolicyConfig } from '../../../../../common/endpoint/types';
-import { ProtectionModes } from '../../../../../common/endpoint/types';
+
 import { createMockEndpointAppContextService } from '../../../mocks';
 import { applyPolicyChange, previewApplyPolicyChange } from './apply_policy_change';
 import type { ApplyPolicyChangeDependencies } from './apply_policy_change';

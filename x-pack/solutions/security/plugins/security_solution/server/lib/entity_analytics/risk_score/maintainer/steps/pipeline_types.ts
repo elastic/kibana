@@ -8,8 +8,9 @@
 /** Shared types for the maintainer scoring runtime path. */
 
 import type { AssetCriticalityLevel } from '@kbn/entity-store/common';
+
+import type { EntityRiskScoreRecord } from '@kbn/security-solution-entity-analytics-common';
 import type { AlertSourceCounts } from './tally_alert_sources';
-import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
 
 /** Minimal entity fields required for modifier application. */
 export interface RiskScoreModifierEntity {

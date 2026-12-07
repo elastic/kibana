@@ -10,12 +10,13 @@ import {
   ATTACK_DISCOVERY_AD_HOC_RULE_TYPE_ID,
   ATTACK_DISCOVERY_SCHEDULES_ALERT_TYPE_ID,
 } from '@kbn/elastic-assistant-common';
+import { field_maps_field_names_ALERT_ATTACK_IDS as ALERT_ATTACK_IDS } from '@kbn/security-solution-detection-common';
 import {
   buildAttacksOnlyFilter,
   buildConnectorIdFilter,
   buildAttackTypeFilter,
 } from './filtering_configs';
-import { ALERT_ATTACK_IDS } from '../../../../../common/field_maps/field_names';
+
 import { TYPE_FILTER_SCHEDULED, TYPE_FILTER_MANUALLY_GENERATED } from '../filters/type_filter';
 
 describe('filtering configs', () => {

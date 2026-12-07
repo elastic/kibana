@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { ENDPOINT_POLICY_PRESET } from '../../common/endpoint/constants';
+import { ENDPOINT_POLICY_PRESET } from '@kbn/security-solution-endpoint-common';
 
 /**
  * Endpoint Security integration presets.

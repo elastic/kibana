@@ -8,9 +8,10 @@
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react';
 import { decode } from '@kbn/rison';
+import { EntityIdentifierFields } from '@kbn/security-solution-entity-analytics-common';
 import { AlertsDetailsTable } from './alerts_findings_details_table';
 import { TestProviders } from '../../../common/mock/test_providers';
-import { EntityIdentifierFields } from '../../../../common/entity_analytics/types';
+
 import { useNonClosedAlerts } from '../../hooks/use_non_closed_alerts';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { useUiSetting } from '../../../common/lib/kibana';

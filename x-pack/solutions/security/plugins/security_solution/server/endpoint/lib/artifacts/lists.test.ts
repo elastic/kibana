@@ -16,6 +16,11 @@ import type {
 } from '@kbn/securitysolution-io-ts-list-types';
 import type { Logger } from '@kbn/logging';
 import {
+  MetaArchValue,
+  MetaScanTypeValue,
+  EndpointArtifactScanContext,
+} from '@kbn/security-solution-endpoint-common';
+import {
   buildArtifact,
   getAllItemsFromEndpointExceptionList,
   getFilteredEndpointExceptionListRaw,
@@ -33,11 +38,7 @@ import {
 } from '../../../../common/endpoint/service/artifacts/constants';
 import type { ExperimentalFeatures } from '../../../../common';
 import { allowedExperimentalValues } from '../../../../common';
-import {
-  MetaArchValue,
-  MetaScanTypeValue,
-  EndpointArtifactScanContext,
-} from '../../../../common/endpoint/types';
+
 import type { YaraValidateResult } from '../libyara';
 import { validateYaraRule, YaraEngineUnavailableError } from '../libyara';
 

@@ -7,8 +7,10 @@
 
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import type { Query } from '@kbn/es-query';
-import type { CreateWatchlistRequestBodyInput } from '../../../../../../common/api/entity_analytics/watchlists/management/create.gen';
-import { WATCHLIST_IDENTIFIER_FIELDS } from '../../../../../../common/entity_analytics/watchlists/constants';
+import {
+  type api_entity_analytics_watchlists_management_create_gen_CreateWatchlistRequestBodyInput as CreateWatchlistRequestBodyInput,
+  WATCHLIST_IDENTIFIER_FIELDS,
+} from '@kbn/security-solution-entity-analytics-common';
 
 /** A single entity source entry from the entitySources array. */
 export type EntitySourceInput = NonNullable<

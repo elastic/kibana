@@ -6,10 +6,11 @@
  */
 
 import type { RuleChangeHistoryDocument, RulesClient } from '@kbn/alerting-plugin/server';
+
 import type {
-  RuleResponse,
-  RuleObjectId,
-} from '../../../../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  api_detection_engine_model_rule_schema_RuleObjectId as RuleObjectId,
+} from '@kbn/security-solution-detection-common';
 import { withSecuritySpan } from '../../../../../../../utils/with_security_span';
 import { ClientError } from '../../utils';
 import { getRuleById } from '../get_rule_by_id';

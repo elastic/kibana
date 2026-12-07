@@ -6,12 +6,13 @@
  */
 
 import React from 'react';
+
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import type { UpgradeableThresholdFields } from '../../../../model/prebuilt_rule_upgrade/fields';
 import { KqlQueryEditForm } from './fields/kql_query';
 import { DataSourceEditForm } from './fields/data_source';
 import { ThresholdAlertSuppressionEditForm } from './fields/threshold_alert_suppression';
 import { ThresholdEditForm } from './fields/threshold/threshold_edit_form';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
 
 interface ThresholdRuleFieldEditProps {
   fieldName: UpgradeableThresholdFields;

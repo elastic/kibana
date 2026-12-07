@@ -7,7 +7,8 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { CRUDClient } from '@kbn/entity-store/server/domain/crud/crud_client';
-import type { WatchlistDataSources } from '../../../../../../common/api/entity_analytics';
+
+import type { WatchlistDataSources } from '@kbn/security-solution-entity-analytics-common';
 import type { WatchlistEntitySourceClient } from '../infra';
 import { createSourcesSyncService } from './sources_sync';
 import type { SyncResult, SyncSourceEntry } from './sources_sync';

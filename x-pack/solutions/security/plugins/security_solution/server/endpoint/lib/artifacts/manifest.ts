@@ -8,6 +8,11 @@
 import { flatMap, isEqual } from 'lodash';
 import semver from 'semver';
 import { validate } from '@kbn/securitysolution-io-ts-utils';
+
+import {
+  type endpoint_schema_manifest_ManifestSchema as ManifestSchema,
+  endpoint_schema_manifest_manifestSchema as manifestSchema,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   InternalArtifactSchema,
   InternalManifestSchema,
@@ -19,8 +24,7 @@ import type {
   SemanticVersion,
 } from '../../../../common/endpoint/schema/common';
 import { semanticVersion } from '../../../../common/endpoint/schema/common';
-import type { ManifestSchema } from '../../../../common/endpoint/schema/manifest';
-import { manifestSchema } from '../../../../common/endpoint/schema/manifest';
+
 import { ManifestEntry } from './manifest_entry';
 import { getArtifactId } from './common';
 import type { ManifestVersion } from '../../schemas/artifacts/manifest';

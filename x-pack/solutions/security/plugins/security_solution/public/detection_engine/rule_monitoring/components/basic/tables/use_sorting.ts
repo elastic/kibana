@@ -7,7 +7,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import type { CriteriaWithPagination } from '@elastic/eui';
-import type { SortOrder } from '../../../../../../common/api/detection_engine';
+import type { SortOrder } from '@kbn/security-solution-detection-common';
 
 type TableItem = Record<string, unknown>;
 

@@ -28,6 +28,8 @@ import type { UseBaseQueryResult } from '@kbn/react-query';
 import ReactDOM from 'react-dom';
 import type { DeepReadonly } from 'utility-types';
 import { spacesPluginMock } from '@kbn/spaces-plugin/public/mocks';
+
+import type { EndpointPrivileges } from '@kbn/security-solution-endpoint-common';
 import type { UserPrivilegesState } from '../../components/user_privileges/user_privileges_context';
 import { getUserPrivilegesMockDefaultValue } from '../../components/user_privileges/__mocks__';
 import type { AppLinkItems } from '../../links/types';
@@ -49,7 +51,6 @@ import { KibanaServices } from '../../lib/kibana';
 import { appLinks } from '../../../app/links';
 import { fleetGetPackageHttpMock } from '../../../management/mocks';
 import { allowedExperimentalValues } from '../../../../common/experimental_features';
-import type { EndpointPrivileges } from '../../../../common/endpoint/types';
 
 const REAL_REACT_DOM_CREATE_PORTAL = ReactDOM.createPortal;
 

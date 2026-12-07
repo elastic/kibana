@@ -6,8 +6,12 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
-import type { DeleteScriptRequestParams } from '../../../../common/api/endpoint/scripts_library';
-import { DeleteScriptRequestSchema } from '../../../../common/api/endpoint/scripts_library';
+
+import {
+  type api_endpoint_scripts_library_DeleteScriptRequestParams as DeleteScriptRequestParams,
+  DeleteScriptRequestSchema,
+  SCRIPTS_LIBRARY_ROUTE_ITEM,
+} from '@kbn/security-solution-endpoint-common';
 import { errorHandler } from '../error_handler';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
@@ -16,7 +20,6 @@ import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,
 } from '../../../types';
-import { SCRIPTS_LIBRARY_ROUTE_ITEM } from '../../../../common/endpoint/constants';
 
 export const deleteScriptRequestHandler = (
   endpointAppServices: EndpointAppContextService

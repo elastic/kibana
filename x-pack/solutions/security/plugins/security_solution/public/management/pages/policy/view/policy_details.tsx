@@ -10,11 +10,12 @@ import { i18n } from '@kbn/i18n';
 import { useLocation } from 'react-router-dom';
 import { EuiCallOut, EuiLoadingSpinner, EuiPageTemplate } from '@elastic/eui';
 import type { AppHeaderBack, AppHeaderMetadataItems } from '@kbn/app-header';
+
 import type {
   MaybeImmutable,
   PolicyData,
   PolicyDetailsRouteState,
-} from '../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import { usePolicyDetailsSelector } from './policy_hooks';
 import { policyDetails, agentStatusSummary, apiError } from '../store/policy_details/selectors';
 import { usePolicyTabs } from './tabs';

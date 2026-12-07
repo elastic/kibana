@@ -12,8 +12,10 @@ import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import { API_VERSIONS } from '@kbn/elastic-assistant-common';
 import { APP_ID } from '@kbn/security-solution-features/constants';
 
-import { WATCHLISTS_SYNC_URL } from '../../../../../../common/entity_analytics/watchlists/constants';
-import { SyncWatchlistRequestParams } from '../../../../../../common/api/entity_analytics';
+import {
+  WATCHLISTS_SYNC_URL,
+  SyncWatchlistRequestParams,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { EntityAnalyticsRoutesDeps } from '../../../types';
 import { withMinimumLicense } from '../../../utils/with_minimum_license';
 import { createEntitySourcesService } from '../../entity_sources/entity_sources_service';

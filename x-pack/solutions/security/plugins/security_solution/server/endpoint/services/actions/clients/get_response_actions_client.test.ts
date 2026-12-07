@@ -5,10 +5,11 @@
  * 2.0.
  */
 
+import { endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE } from '@kbn/security-solution-endpoint-common';
 import type { GetResponseActionsClientConstructorOptions } from '../..';
 import { getResponseActionsClient } from '../..';
 import { responseActionsClientMock } from './mocks';
-import { RESPONSE_ACTION_AGENT_TYPE } from '../../../../../common/endpoint/service/response_actions/constants';
+
 import { ResponseActionsClientImpl } from './lib/base_response_actions_client';
 import { UnsupportedResponseActionsAgentTypeError } from './errors';
 

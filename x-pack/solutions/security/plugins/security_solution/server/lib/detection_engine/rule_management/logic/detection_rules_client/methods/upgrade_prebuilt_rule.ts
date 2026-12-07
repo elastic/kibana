@@ -7,9 +7,12 @@
 
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
-import type { SecurityRuleChangeTracking } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import type { RuleResponse } from '../../../../../../../common/api/detection_engine/model/rule_schema';
+
+import {
+  type SecurityRuleChangeTracking,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  SecurityRuleChangeTrackingAction,
+} from '@kbn/security-solution-detection-common';
 import type { MlAuthz } from '../../../../../machine_learning/authz';
 import type { PrebuiltRuleAsset } from '../../../../prebuilt_rules';
 import type { IPrebuiltRuleAssetsClient } from '../../../../prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client';

@@ -9,7 +9,8 @@ import styled from '@emotion/styled';
 import { EuiPanel } from '@elastic/eui';
 import type { EuiPanelProps } from '@elastic/eui/src/components/panel/panel';
 import React, { memo } from 'react';
-import type { MaybeImmutable } from '../../../../../common/endpoint/types';
+
+import type { MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import { CardArtifactProvider } from './card_artifact_context';
 import type { AnyArtifact } from '..';
 

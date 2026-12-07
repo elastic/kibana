@@ -14,7 +14,8 @@ import type {
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { z } from '@kbn/zod/v4';
-import { DeviceControlAccessLevel } from '../../../../../common/endpoint/types';
+
+import { DeviceControlAccessLevel } from '@kbn/security-solution-endpoint-common';
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import {
   EndpointAuthorizationError,

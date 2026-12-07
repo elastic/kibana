@@ -6,8 +6,8 @@
  */
 
 import { renderHook, act } from '@testing-library/react';
+import { WORKFLOW_INSIGHTS_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { useTriggerScanAB } from './use_trigger_scan_ab';
-import { WORKFLOW_INSIGHTS_ROUTE } from '../../../../../../../common/endpoint/constants';
 
 const mockHttpPost = jest.fn();
 const mockAddDanger = jest.fn();

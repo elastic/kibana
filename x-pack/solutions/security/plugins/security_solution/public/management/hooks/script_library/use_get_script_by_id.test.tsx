@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SCRIPTS_LIBRARY_ROUTE_ITEM } from '@kbn/security-solution-endpoint-common';
 import { useGetEndpointScript } from './use_get_script_by_id';
 import { useQuery as _useQuery } from '@kbn/react-query';
 import { scriptsLibraryHttpMocks } from '../../mocks/scripts_library_http_mocks';
@@ -13,7 +14,7 @@ import {
   createAppRootMockRenderer,
   type ReactQueryHookRenderer,
 } from '../../../common/mock/endpoint';
-import { SCRIPTS_LIBRARY_ROUTE_ITEM } from '../../../../common/endpoint/constants';
+
 import { resolvePathVariables } from '../../../common/utils/resolve_path_variables';
 
 const useQueryMock = _useQuery as jest.Mock;

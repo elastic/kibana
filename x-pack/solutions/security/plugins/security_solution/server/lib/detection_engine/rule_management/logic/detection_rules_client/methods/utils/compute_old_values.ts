@@ -6,7 +6,7 @@
  */
 
 import { isEqual, isPlainObject } from 'lodash';
-import type { RuleResponse } from '../../../../../../../../common/api/detection_engine/model/rule_schema';
+import type { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 
 /**
  * Compute `old_values` for a rule history item: the RFC 7396 merge patch

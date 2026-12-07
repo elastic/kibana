@@ -9,7 +9,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import type { Query } from '@kbn/es-query';
 import type { SavedQuery } from '@kbn/data-plugin/public';
-import type { CreateWatchlistRequestBodyInput } from '../../../../../../common/api/entity_analytics/watchlists/management/create.gen';
+
+import type { api_entity_analytics_watchlists_management_create_gen_CreateWatchlistRequestBodyInput as CreateWatchlistRequestBodyInput } from '@kbn/security-solution-entity-analytics-common';
 import type { PerTypeState, SourceType, ToggleId } from './rule_based_source_helpers';
 import {
   buildEntitySources,

@@ -5,33 +5,31 @@
  * 2.0.
  */
 
+import {
+  ENDPOINT_ACTIONS_INDEX,
+  metadataCurrentIndexPattern,
+  endpoint_service_response_actions_constants_DEFAULT_EXECUTE_ACTION_TIMEOUT as DEFAULT_EXECUTE_ACTION_TIMEOUT,
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  type ResponseActionGetFileRequestBody,
+  type ResponseActionsRequestBody,
+  type ActionDetails,
+} from '@kbn/security-solution-endpoint-common';
 import type { ResponseActionsClientOptions } from '../lib/base_response_actions_client';
 import type { ResponseActionsClient } from '../../..';
 import { getActionDetailsById as _getActionDetailsById } from '../../action_details_by_id';
 import { EndpointActionsClient } from '../../..';
 import { endpointActionClientMock } from './mocks';
 import { responseActionsClientMock } from '../mocks';
-import {
-  ENDPOINT_ACTIONS_INDEX,
-  metadataCurrentIndexPattern,
-} from '../../../../../../common/endpoint/constants';
 
-import { DEFAULT_EXECUTE_ACTION_TIMEOUT } from '../../../../../../common/endpoint/service/response_actions/constants';
-import type { EndpointCapabilities } from '../../../../../../common/endpoint/service/response_actions/constants';
 import { applyEsClientSearchMock } from '../../../../mocks/utils.mock';
 import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { BaseDataGenerator } from '../../../../../../common/endpoint/data_generators/base_data_generator';
 import { Readable } from 'stream';
 import { EndpointActionGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_action_generator';
-import type {
-  ResponseActionGetFileRequestBody,
-  ResponseActionsRequestBody,
-} from '../../../../../../common/api/endpoint';
 import { AgentNotFoundError } from '@kbn/fleet-plugin/server';
 import { ALLOWED_ACTION_REQUEST_TAGS } from '../../constants';
 import { EndpointMetadataGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_metadata_generator';
 import { ScriptsLibraryMock } from '../../../scripts_library/mocks';
-import type { ActionDetails } from '../../../../../../common/endpoint/types';
 
 jest.mock('../../action_details_by_id', () => {
   const originalMod = jest.requireActual('../../action_details_by_id');

@@ -8,13 +8,12 @@
 import type { estypes } from '@elastic/elasticsearch';
 import { mapValues } from 'lodash';
 
-import type { RuleExecutionStatus } from '../../../../../../../../common/api/detection_engine/rule_monitoring';
 import {
+  type api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus,
   LogLevelEnum,
   RuleExecutionEventTypeEnum,
-  RuleExecutionStatusEnum,
-} from '../../../../../../../../common/api/detection_engine/rule_monitoring';
-
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+} from '@kbn/security-solution-detection-common';
 import {
   ALERTING_PROVIDER,
   RULE_EXECUTION_LOG_PROVIDER,

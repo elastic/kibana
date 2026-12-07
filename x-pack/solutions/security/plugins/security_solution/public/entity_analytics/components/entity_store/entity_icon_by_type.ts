@@ -6,7 +6,7 @@
  */
 
 import type { IconType } from '@elastic/eui';
-import { EntityType } from '../../../../common/entity_analytics/types';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 
 /**
  * Maps an entity type to its EUI icon.

@@ -6,15 +6,16 @@
  */
 
 import type { Dispatch, MiddlewareAPI } from 'redux-v4';
-import type {
-  ResolverEntityIndex,
-  ResolverNode,
-  NewResolverTree,
-  ResolverSchema,
-} from '../../../../common/endpoint/types';
+
+import {
+  type ResolverEntityIndex,
+  type ResolverNode,
+  type NewResolverTree,
+  type ResolverSchema,
+  firstNonNullValue,
+} from '@kbn/security-solution-endpoint-common';
 import type { DataAccessLayer } from '../../types';
 import * as selectors from '../selectors';
-import { firstNonNullValue } from '../../../../common/endpoint/models/ecs_safety_helpers';
 import { ancestorsRequestAmount, descendantsRequestAmount } from '../../models/resolver_tree';
 
 import {

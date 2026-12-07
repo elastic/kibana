@@ -5,10 +5,11 @@
  * 2.0.
  */
 
+import { BASE_ENDPOINT_ACTION_ROUTE } from '@kbn/security-solution-endpoint-common';
 import type { ReactQueryHookRenderer, AppContextTestRender } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
 import { useGetEndpointActionList } from './use_get_endpoint_action_list';
-import { BASE_ENDPOINT_ACTION_ROUTE } from '../../../../common/endpoint/constants';
+
 import { useQuery as _useQuery } from '@kbn/react-query';
 import { responseActionsHttpMocks } from '../../mocks/response_actions_http_mocks';
 

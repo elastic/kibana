@@ -11,7 +11,8 @@ import type { ESQLSearchResponse } from '@kbn/es-types';
 import { i18n } from '@kbn/i18n';
 import { useMemo } from 'react';
 import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/common';
-import { ML_ANOMALIES_SHARED_INDEX } from '../../../../../common/constants';
+
+import { ML_ANOMALIES_SHARED_INDEX } from '@kbn/security-solution-entity-analytics-common';
 import type { ESBoolQuery } from '../../../../../common/typed_json';
 import { useGlobalFilterQuery } from '../../../../common/hooks/use_global_filter_query';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';

@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { EuiDescriptionList } from '@elastic/eui';
+
+import type { Severity } from '@kbn/security-solution-detection-common';
 import * as ruleDetailsI18n from '../../../../translations';
-import type { Severity } from '../../../../../../../../../common/api/detection_engine';
 import { SeverityBadge } from '../../../../../../../../common/components/severity_badge';
 
 interface SeverityReadOnlyProps {

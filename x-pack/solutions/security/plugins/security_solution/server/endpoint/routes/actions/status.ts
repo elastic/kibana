@@ -7,10 +7,14 @@
 
 import type { RequestHandler } from '@kbn/core/server';
 import type { TypeOf } from '@kbn/config-schema';
+
+import {
+  ActionStatusRequestSchema,
+  ACTION_STATUS_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { errorHandler } from '../error_handler';
 import { stringify } from '../../utils/stringify';
-import { ActionStatusRequestSchema } from '../../../../common/api/endpoint';
-import { ACTION_STATUS_ROUTE } from '../../../../common/endpoint/constants';
+
 import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,

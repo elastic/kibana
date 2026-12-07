@@ -7,10 +7,13 @@
 
 import { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
+
+import {
+  type TimeRange,
+  type EntityAnalyticsScope,
+  MAX_ENTITY_IDS_PER_TILE,
+} from '@kbn/security-solution-entity-analytics-common';
 import { SecurityAgentBuilderAttachments } from '../../../../../common/constants';
-import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
-import type { EntityAnalyticsScope } from '../../../../../common/entity_analytics/ai_brief/scope';
-import { MAX_ENTITY_IDS_PER_TILE } from '../../../../../common/entity_analytics/ai_brief/scope';
 import { useAgentBuilderAttachment } from '../../../../agent_builder/hooks/use_agent_builder_attachment';
 import { useAgentBuilderAvailability } from '../../../../agent_builder/hooks/use_agent_builder_availability';
 import type { SignalCardData, SignalCardId } from '../needs_attention_tiles/data';

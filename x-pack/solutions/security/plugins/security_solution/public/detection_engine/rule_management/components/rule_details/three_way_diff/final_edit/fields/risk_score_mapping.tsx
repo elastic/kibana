@@ -7,11 +7,9 @@
 
 import React, { useCallback } from 'react';
 import type { DataViewFieldBase } from '@kbn/es-query';
+
+import type { DiffableRule, RiskScoreMapping } from '@kbn/security-solution-detection-common';
 import { type FormData, type FieldHook, UseField } from '../../../../../../../shared_imports';
-import type {
-  DiffableRule,
-  RiskScoreMapping,
-} from '../../../../../../../../common/api/detection_engine';
 import { RiskScoreOverride } from '../../../../../../rule_creation_ui/components/risk_score_mapping/risk_score_override';
 import { useDefaultIndexPattern } from '../../../../../hooks/use_default_index_pattern';
 import { getUseRuleIndexPatternParameters } from '../utils';

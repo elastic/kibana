@@ -5,12 +5,13 @@
  * 2.0.
  */
 
+import type { EndpointPrivileges } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { useScriptActionItems, type UseScriptActionItemsProps } from './use_script_action_items';
 import { useUserPrivileges as _useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
-import type { EndpointPrivileges } from '../../../../../../common/endpoint/types';
+
 import { EndpointScriptsGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_scripts_generator';
 import { SCRIPT_LIBRARY_LABELS } from '../../translations';
 

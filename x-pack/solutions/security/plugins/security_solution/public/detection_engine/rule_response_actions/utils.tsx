@@ -10,8 +10,11 @@ import markdown from 'remark-parse-no-trim';
 import { filter, reduce } from 'lodash';
 
 import type { ECSMapping } from '@kbn/osquery-io-ts-types';
-import type { RuleResponseAction } from '../../../common/api/detection_engine/model/rule_response_actions';
-import { ResponseActionTypesEnum } from '../../../common/api/detection_engine/model/rule_response_actions';
+
+import {
+  type api_detection_engine_model_rule_response_actions_RuleResponseAction as RuleResponseAction,
+  api_detection_engine_model_rule_response_actions_ResponseActionTypesEnum as ResponseActionTypesEnum,
+} from '@kbn/security-solution-detection-common';
 import { OsqueryParser } from '../../common/components/markdown_editor/plugins/osquery/parser';
 
 interface OsqueryNoteQuery {

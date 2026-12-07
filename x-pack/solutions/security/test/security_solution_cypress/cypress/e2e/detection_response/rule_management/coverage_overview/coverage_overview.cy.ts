@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import {
-  getDuplicateTechniqueThreatData,
-  getMockThreatData,
-} from '@kbn/security-solution-plugin/common/detection_engine/mitre/mitre_threat_data.mock';
 import type { Threat } from '@kbn/securitysolution-io-ts-alerting-types';
+import {
+  external_mitre_mitre_threat_data_mock_getDuplicateTechniqueThreatData as getDuplicateTechniqueThreatData,
+  external_mitre_mitre_threat_data_mock_getMockThreatData as getMockThreatData,
+} from '@kbn/security-solution-detection-common';
 import {
   COVERAGE_OVERVIEW_ENABLE_ALL_DISABLED_BUTTON,
   COVERAGE_OVERVIEW_INVALID_MITRE_BADGE,

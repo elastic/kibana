@@ -14,22 +14,20 @@ import { camelCase, isEmpty, isEqual, omit } from 'lodash';
 import { validFields } from '@kbn/alerting-plugin/common/constants';
 import type { BulkEditResult } from '@kbn/alerting-plugin/server/rules_client/common/bulk_edit/types';
 
-import { normalizeRuleResponse } from '../../../../../../common/detection_engine/prebuilt_rules/diff/normalize_rule_response';
 import {
+  normalizeRuleResponse,
   READ_AUTH_PARAM_FIELDS,
   type DetectionRulesAuthz,
-} from '../../../../../../common/detection_engine/rule_management/authz';
-import { convertObjectKeysToCamelCase } from '../../../../../utils/object_case_converters';
-import type { MlAuthz } from '../../../../machine_learning/authz';
-
-import type { RuleSignatureId } from '../../../../../../common/api/detection_engine/model/rule_schema/common_attributes.gen';
-import { throwAuthzError } from '../../../../machine_learning/validation';
-import {
   READ_AUTH_EDIT_FIELDS,
   type ReadAuthRuleUpdateProps,
   type ReadAuthRuleUpdateWithRuleSource,
   type RuleResponse,
-} from '../../../../../../common/api/detection_engine';
+  type api_detection_engine_model_rule_schema_common_attributes_gen_RuleSignatureId as RuleSignatureId,
+} from '@kbn/security-solution-detection-common';
+import { convertObjectKeysToCamelCase } from '../../../../../utils/object_case_converters';
+import type { MlAuthz } from '../../../../machine_learning/authz';
+
+import { throwAuthzError } from '../../../../machine_learning/validation';
 import type { RuleParams } from '../../../rule_schema';
 
 export const toggleRuleEnabledOnUpdate = async (

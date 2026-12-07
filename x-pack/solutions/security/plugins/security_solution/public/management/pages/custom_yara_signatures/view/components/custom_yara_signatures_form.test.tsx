@@ -13,6 +13,7 @@ import type { IHttpFetchError } from '@kbn/core/public';
 import { OperatingSystem } from '@kbn/securitysolution-utils';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import '@kbn/code-editor-mock/jest_helper';
+import { CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { CustomYaraSignaturesForm } from './custom_yara_signatures_form';
 import type {
   ArtifactFormComponentOnChangeCallbackProps,
@@ -25,7 +26,7 @@ import {
   CUSTOM_YARA_SIGNATURE_FIELD_TYPE,
   MAX_YARA_RULE_CONTENT_BYTE_LENGTH,
 } from '../../../../../../common/endpoint/service/artifacts/constants';
-import { CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE } from '../../../../../../common/endpoint/constants';
+
 import { OS_TITLES } from '../../../../common/translations';
 import { VALIDATE_CUSTOM_YARA_SIGNATURE_DEBOUNCE_MS } from '../../hooks/use_validate_custom_yara_signature';
 import { MAX_COMMENT_LENGTH } from '../../../../../../common/constants';

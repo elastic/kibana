@@ -31,11 +31,14 @@ import {
   type DateRangePickerOnChangeProps,
   type FirstDayOfWeek,
 } from '@kbn/date-range-picker';
-import type { EntityViewMode } from '../../../../common/entity_analytics/entity_store/resolution_group';
-import type { AnomalyScoreRange } from '../../../../common/api/entity_analytics';
+
+import {
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+  type AnomalyScoreRange,
+  ENTITY_ANOMALY_DEFAULT_LOOKBACK_DAYS,
+} from '@kbn/security-solution-entity-analytics-common';
 import { parseDateWithDefault } from '../../../common/utils/default_date_settings';
 import { useKibana } from '../../../common/lib/kibana';
-import { ENTITY_ANOMALY_DEFAULT_LOOKBACK_DAYS } from '../../../../common/entity_analytics/anomalies/constants';
 
 import { useAnomalyOverview } from '../../api/hooks/use_anomaly_overview';
 import { getScopeFlyoutTimeRange } from '../../common/scope_time_ranges';

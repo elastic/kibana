@@ -12,9 +12,10 @@ import type { DataViewBase } from '@kbn/es-query';
 import { fields } from '@kbn/data-plugin/common/mocks';
 import { addIdToItem } from '@kbn/securitysolution-utils';
 
+import type { api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping } from '@kbn/security-solution-detection-common';
 import { useKibana } from '../../lib/kibana';
 import { TestProviders } from '../../mock';
-import type { ThreatMapping } from '../../../../common/api/detection_engine/model/rule_schema';
+
 import { ThreatMatchComponent } from '.';
 
 jest.mock('../../lib/kibana');

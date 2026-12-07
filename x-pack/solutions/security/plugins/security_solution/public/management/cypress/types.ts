@@ -8,7 +8,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type { Role } from '@kbn/security-plugin/common';
-import type { ActionDetails } from '../../../common/endpoint/types';
+
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 import type { CyLoadEndpointDataOptions } from './support/plugin_handlers/endpoint_data_loader';
 import type { SecurityTestUser } from './common/constants';
 

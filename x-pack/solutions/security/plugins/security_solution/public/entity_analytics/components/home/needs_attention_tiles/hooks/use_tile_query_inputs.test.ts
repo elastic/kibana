@@ -7,9 +7,10 @@
 
 import { renderHook } from '@testing-library/react';
 import { useQuery } from '@kbn/react-query';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { useResolvedLatestEntitiesIndexName } from '../../../../../common/hooks/use_resolved_latest_entities_index_name';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
 import type { EntityFilters } from '../../entities_grid/common';
 import { EMPTY_ENTITY_FILTERS } from '../../entities_grid/common';
 import { useTileQueryInputs } from './use_tile_query_inputs';

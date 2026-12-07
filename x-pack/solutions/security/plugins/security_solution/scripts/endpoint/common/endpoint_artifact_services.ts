@@ -18,6 +18,11 @@ import type {
 } from '@kbn/securitysolution-io-ts-list-types';
 import { memoize } from 'lodash';
 import type { SavedObjectsFindResult } from '@kbn/core/server';
+
+import {
+  type NewTrustedApp,
+  ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { ENDPOINT_EXCEPTIONS_LIST_DEFINITION } from '../../../public/management/pages/endpoint_exceptions/constants';
 import { catchHttpErrorFormatAndThrow } from '../../../common/endpoint/format_http_error';
 import { TRUSTED_APPS_EXCEPTION_LIST_DEFINITION } from '../../../public/management/pages/trusted_apps/constants';
@@ -25,9 +30,8 @@ import { EVENT_FILTER_LIST_DEFINITION } from '../../../public/management/pages/e
 import { BLOCKLISTS_LIST_DEFINITION } from '../../../public/management/pages/blocklist/constants';
 import { HOST_ISOLATION_EXCEPTIONS_LIST_DEFINITION } from '../../../public/management/pages/host_isolation_exceptions/constants';
 import { CUSTOM_YARA_SIGNATURES_LIST_DEFINITION } from '../../../public/management/pages/custom_yara_signatures/constants';
-import type { NewTrustedApp } from '../../../common/endpoint/types';
 import { newTrustedAppToCreateExceptionListItem } from '../../../public/management/pages/trusted_apps/service/mappers';
-import { ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE } from '../../../common/endpoint/constants';
+
 import type {
   OptInStatusMetadata,
   ReferenceDataSavedObject,

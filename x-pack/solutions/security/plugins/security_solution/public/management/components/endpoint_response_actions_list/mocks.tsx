@@ -6,12 +6,14 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import type { ActionDetails, ActionListApiResponse } from '../../../../common/endpoint/types';
+
 import type {
-  ResponseActionAgentType,
-  ResponseActionsApiCommandNames,
-  ResponseActionStatus,
-} from '../../../../common/endpoint/service/response_actions/constants';
+  ActionDetails,
+  ActionListApiResponse,
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  endpoint_service_response_actions_constants_ResponseActionStatus as ResponseActionStatus,
+} from '@kbn/security-solution-endpoint-common';
 import { EndpointActionGenerator } from '../../../../common/endpoint/data_generators/endpoint_action_generator';
 
 export const getActionListMock = async ({

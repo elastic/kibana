@@ -5,6 +5,25 @@
  * 2.0.
  */
 
+import {
+  ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
+  ENDPOINT_ACTIONS_INDEX,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ZIP_PASSCODE as RESPONSE_ACTIONS_ZIP_PASSCODE,
+  type EndpointActionResponse,
+  type LogsEndpointAction,
+  type LogsEndpointActionResponse,
+  type SentinelOneActivityEsDoc,
+  type SentinelOneIsolationRequestMeta,
+  type SentinelOneActivityDataForType80,
+  type ResponseActionGetFileOutputContent,
+  type ResponseActionGetFileParameters,
+  type SentinelOneGetFileRequestMeta,
+  type KillOrSuspendProcessRequestBody,
+  type ResponseActionGetFileRequestBody,
+  type GetProcessesRequestBody,
+  type RunScriptActionRequestBody,
+  type SentinelOneRunScriptActionRequestParams,
+} from '@kbn/security-solution-endpoint-common';
 import type { ResponseActionsClient, ProcessPendingActionsMethodOptions } from '../lib/types';
 import { responseActionsClientMock } from '../mocks';
 import { SentinelOneActionsClient } from './sentinel_one_actions_client';
@@ -12,10 +31,7 @@ import { getActionDetailsById as _getActionDetailsById } from '../../action_deta
 import { ResponseActionsNotSupportedError } from '../errors';
 import type { SentinelOneActionsClientOptionsMock } from './mocks';
 import { sentinelOneMock } from './mocks';
-import {
-  ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
-  ENDPOINT_ACTIONS_INDEX,
-} from '../../../../../../common/endpoint/constants';
+
 import type {
   NormalizedExternalConnectorClient,
   NormalizedExternalConnectorClientExecuteOptions,
@@ -23,30 +39,13 @@ import type {
 import { applyEsClientSearchMock } from '../../../../mocks/utils.mock';
 import { SENTINEL_ONE_ACTIVITY_INDEX_PATTERN } from '../../../../../../common';
 import { SentinelOneDataGenerator } from '../../../../../../common/endpoint/data_generators/sentinelone_data_generator';
-import type {
-  EndpointActionResponse,
-  LogsEndpointAction,
-  LogsEndpointActionResponse,
-  SentinelOneActivityEsDoc,
-  SentinelOneIsolationRequestMeta,
-  SentinelOneActivityDataForType80,
-  ResponseActionGetFileOutputContent,
-  ResponseActionGetFileParameters,
-  SentinelOneGetFileRequestMeta,
-  KillOrSuspendProcessRequestBody,
-} from '../../../../../../common/endpoint/types';
+
 import type { SearchHit, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
-import type {
-  ResponseActionGetFileRequestBody,
-  GetProcessesRequestBody,
-  RunScriptActionRequestBody,
-  SentinelOneRunScriptActionRequestParams,
-} from '../../../../../../common/api/endpoint';
+
 import { SUB_ACTION } from '@kbn/connector-schemas/sentinelone';
 import { ACTIONS_SEARCH_PAGE_SIZE } from '../../constants';
 import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { Readable } from 'stream';
-import { RESPONSE_ACTIONS_ZIP_PASSCODE } from '../../../../../../common/endpoint/service/response_actions/constants';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
 import type {
   SentinelOneGetRemoteScriptStatusApiResponse,

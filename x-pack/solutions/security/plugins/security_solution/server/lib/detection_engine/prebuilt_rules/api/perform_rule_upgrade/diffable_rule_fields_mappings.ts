@@ -5,15 +5,16 @@
  * 2.0.
  */
 import { get, has } from 'lodash';
-import type { RuleSchedule } from '../../../../../../common/api/detection_engine/model/rule_schema/rule_schedule';
+
 import type {
+  RuleSchedule,
   DataSourceIndexPatterns,
   DataSourceDataView,
   InlineKqlQuery,
   ThreeWayDiff,
   DiffableRuleTypes,
   AllThreeWayFieldsDiff,
-} from '../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import type { PrebuiltRuleAsset } from '../../model/rule_assets/prebuilt_rule_asset';
 
 /**

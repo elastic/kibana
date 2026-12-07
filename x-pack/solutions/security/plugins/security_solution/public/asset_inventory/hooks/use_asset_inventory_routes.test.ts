@@ -6,9 +6,10 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import { useAssetInventoryRoutes } from './use_asset_inventory_routes';
 import { useKibana } from '../../common/lib/kibana';
-import { API_VERSIONS } from '../../../common/constants';
+
 import { ASSET_INVENTORY_INSTALL_DATA_VIEW_API_PATH } from '../../../common/api/asset_inventory/constants';
 
 jest.mock('../../common/lib/kibana');

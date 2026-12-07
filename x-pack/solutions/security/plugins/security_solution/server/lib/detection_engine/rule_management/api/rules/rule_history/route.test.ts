@@ -6,12 +6,13 @@
  */
 
 import { withSpan } from '@kbn/apm-utils';
+import { RULE_HISTORY_URL } from '@kbn/security-solution-detection-common';
 import { requestMock, requestContextMock, serverMock } from '../../../../routes/__mocks__';
 import type {
   MockClients,
   SecuritySolutionRequestHandlerContextMock,
 } from '../../../../routes/__mocks__/request_context';
-import { RULE_HISTORY_URL } from '../../../../../../../common/api/detection_engine/rule_management';
+
 import { ruleHistoryRoute } from './route';
 
 jest.mock('@kbn/apm-utils', () => ({

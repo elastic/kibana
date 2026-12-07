@@ -11,7 +11,7 @@ import type {
   ResolverEntityIndex,
   ResolverNode,
   ResolverSchema,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import { mockTreeWithNoAncestorsAnd2Children } from '../../mocks/resolver_tree';
 import type { DataAccessLayer, TimeRange } from '../../types';
 

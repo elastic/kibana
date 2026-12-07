@@ -6,19 +6,17 @@
  */
 
 import { fromKueryExpression } from '@kbn/es-query';
-import { KibanaServices } from '../../../common/lib/kibana';
-
-import { DETECTION_ENGINE_RULES_EXCEPTIONS_REFERENCE_URL } from '../../../../common/api/detection_engine/rule_exceptions';
-import { getPatchRulesSchemaMock } from '../../../../common/api/detection_engine/rule_management/mocks';
 import {
+  DETECTION_ENGINE_RULES_EXCEPTIONS_REFERENCE_URL,
+  getPatchRulesSchemaMock,
   getCreateRulesSchemaMock,
   getUpdateRulesSchemaMock,
   getRulesSchemaMock,
-} from '../../../../common/api/detection_engine/model/rule_schema/mocks';
-import {
-  BulkActionTypeEnum,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
   BulkActionEditTypeEnum,
-} from '../../../../common/api/detection_engine/rule_management';
+} from '@kbn/security-solution-detection-common';
+import { KibanaServices } from '../../../common/lib/kibana';
+
 import { rulesMock } from '../logic/mock';
 import type { FindRulesReferencedByExceptionsListProp } from '../logic/types';
 

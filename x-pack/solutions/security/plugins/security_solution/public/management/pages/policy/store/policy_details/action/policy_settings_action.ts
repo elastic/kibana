@@ -7,7 +7,8 @@
 
 import type { ILicense } from '@kbn/licensing-types';
 import type { GetAgentStatusResponse } from '@kbn/fleet-plugin/common/types/rest_spec';
-import type { PolicyData, UIPolicyConfig } from '../../../../../../../common/endpoint/types';
+
+import type { PolicyData, UIPolicyConfig } from '@kbn/security-solution-endpoint-common';
 import type { ServerApiError } from '../../../../../../common/types';
 import type { PolicyDetailsState } from '../../../types';
 

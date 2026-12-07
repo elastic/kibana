@@ -6,10 +6,13 @@
  */
 
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
+import {
+  policyFactory,
+  ProtectionModes,
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
 import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import { policyFactory } from '../../../../../common/endpoint/models/policy_config';
-import { ProtectionModes } from '../../../../../common/endpoint/types';
-import type { PolicyConfig } from '../../../../../common/endpoint/types';
+
 import { createEndpointPolicySnapshot } from '../../../../endpoint/services/policy_management/domain/endpoint_policy_snapshot';
 import { normalizeEndpointPolicy } from '../../../../endpoint/services/policy_management/domain/normalized_endpoint_policy';
 import { buildPolicyChangeAssessment } from '../../../../endpoint/services/policy_management/domain/impact';

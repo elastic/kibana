@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RuleUpdateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { RuleUpdateProps } from '@kbn/security-solution-detection-common';
 
 /**
  * This is a typical simple rule for testing that is easy for most basic testing

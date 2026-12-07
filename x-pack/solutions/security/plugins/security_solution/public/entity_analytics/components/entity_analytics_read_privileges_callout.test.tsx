@@ -7,11 +7,13 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import {
+  type EntityAnalyticsPrivileges,
+  LEADS_INDEX_PATTERN,
+} from '@kbn/security-solution-entity-analytics-common';
 import { TestProviders } from '../../common/mock';
 import { EntityAnalyticsReadPrivilegesCallout } from './entity_analytics_read_privileges_callout';
 import type { RiskEngineMissingPrivilegesResponse } from '../hooks/use_missing_risk_engine_privileges';
-import type { EntityAnalyticsPrivileges } from '../../../common/api/entity_analytics';
-import { LEADS_INDEX_PATTERN } from '../../../common/entity_analytics/lead_generation/constants';
 
 jest.mock('../../common/components/callouts/use_callout_storage', () => ({
   useCallOutStorage: () => ({

@@ -8,7 +8,8 @@
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
-import type { RuleToImport } from '../../../../../../../../common/api/detection_engine';
+
+import type { RuleToImport } from '@kbn/security-solution-detection-common';
 import type { MlAuthz } from '../../../../../../machine_learning/authz';
 import type { IPrebuiltRuleAssetsClient } from '../../../../../prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client';
 import { createRuleImportErrorObject } from './errors';

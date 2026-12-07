@@ -6,7 +6,7 @@
  */
 
 import type { Locator, ScoutPage } from '@kbn/scout-security';
-import type { ActionDetails } from '../../../../../../common/endpoint/types';
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 
 /** Isolate and release form opened from the alert Take action menu. */
 export class HostIsolationFormPage {

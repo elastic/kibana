@@ -5,11 +5,9 @@
  * 2.0.
  */
 
-import type {
-  AlertSuppressionDuration,
-  PatchRuleRequestBody,
-} from '../../../../../../../common/api/detection_engine';
 import {
+  type AlertSuppressionDuration,
+  type PatchRuleRequestBody,
   getEsqlRuleSchemaMock,
   getRulesEqlSchemaMock,
   getRulesMlSchemaMock,
@@ -18,7 +16,7 @@ import {
   getRulesThresholdSchemaMock,
   getSavedQuerySchemaMock,
   getThreatMatchingSchemaMock,
-} from '../../../../../../../common/api/detection_engine/model/rule_schema/mocks';
+} from '@kbn/security-solution-detection-common';
 import { createPrebuiltRuleAssetsClient } from '../../../../prebuilt_rules/logic/rule_assets/__mocks__/prebuilt_rule_assets_client';
 import { applyRulePatch } from './apply_rule_patch';
 

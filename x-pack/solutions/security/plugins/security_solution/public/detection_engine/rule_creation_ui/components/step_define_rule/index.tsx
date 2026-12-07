@@ -25,6 +25,17 @@ import type { FieldSpec } from '@kbn/data-plugin/common';
 import type { SavedQuery } from '@kbn/data-plugin/public';
 import type { DataViewBase } from '@kbn/es-query';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import {
+  isEqlRule,
+  isEsqlRule,
+  isNewTermsRule,
+  isQueryRule,
+  isSuppressionRuleInGA,
+  isThreatMatchRule,
+  isThresholdRule as getIsThresholdRule,
+  MINIMUM_LICENSE_FOR_SUPPRESSION,
+} from '@kbn/security-solution-detection-common';
 import type { SetRuleQuery } from '../../../../detections/hooks/use_rule_from_timeline';
 import { useRuleFromTimeline } from '../../../../detections/hooks/use_rule_from_timeline';
 import { isMlRule } from '../../../../../common/machine_learning/helpers';
@@ -49,22 +60,13 @@ import {
 import { schema } from './schema';
 import { useExperimentalFeatureFieldsTransform } from './use_experimental_feature_fields_transform';
 import * as i18n from './translations';
-import {
-  isEqlRule,
-  isEsqlRule,
-  isNewTermsRule,
-  isQueryRule,
-  isSuppressionRuleInGA,
-  isThreatMatchRule,
-  isThresholdRule as getIsThresholdRule,
-} from '../../../../../common/detection_engine/utils';
 import { EqlQueryEdit } from '../../../rule_creation/components/eql_query_edit';
 import { DataViewSelectorField } from '../data_view_selector_field';
 import { useFetchIndex } from '../../../../common/containers/source';
 import { RequiredFields } from '../../../rule_creation/components/required_fields';
 import { DocLink } from '../../../../common/components/links_to_docs/doc_link';
 import { useLicense } from '../../../../common/hooks/use_license';
-import { MINIMUM_LICENSE_FOR_SUPPRESSION } from '../../../../../common/detection_engine/constants';
+
 import { useUpsellingMessage } from '../../../../common/hooks/use_upselling';
 import { useAllEsqlRuleFields } from '../../hooks';
 import { useAlertSuppression } from '../../../rule_management/logic/use_alert_suppression';

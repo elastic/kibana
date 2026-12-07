@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { PolicyData } from '../../../../../../common/endpoint/types';
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import type { CreateAndEnrollEndpointHostResponse } from '../../../../../../scripts/endpoint/common/endpoint_host_services';
 import {
   openResponseConsoleFromEndpointList,

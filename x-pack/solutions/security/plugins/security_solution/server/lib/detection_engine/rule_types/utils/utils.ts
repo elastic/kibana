@@ -39,8 +39,18 @@ import type { ExceptionListClient } from '@kbn/lists-plugin/server';
 import type { SanitizedRuleAction, GapReason } from '@kbn/alerting-plugin/common';
 import { gapReasonType } from '@kbn/alerting-plugin/common';
 import type { SuppressionFieldsLatest } from '@kbn/rule-registry-plugin/common/schemas';
-import type { TimestampOverride } from '../../../../../common/api/detection_engine/model/rule_schema';
-import type { Privilege } from '../../../../../common/api/detection_engine';
+
+import type {
+  TimestampOverride,
+  Privilege,
+  BaseHit,
+  SearchTypes,
+  DetectionAlertLatest,
+  DetectionAlert,
+  EqlBuildingBlockAlertLatest,
+  EqlShellAlertLatest,
+  WrappedAlert,
+} from '@kbn/security-solution-detection-common';
 import type {
   SearchAfterAndBulkCreateReturnType,
   SignalSearchResponse,
@@ -61,16 +71,8 @@ import type {
   ThreatRuleParams,
   ThresholdRuleParams,
 } from '../../rule_schema';
-import type { BaseHit, SearchTypes } from '../../../../../common/detection_engine/types';
 import type { IRuleExecutionLogForExecutors } from '../../rule_monitoring';
 import { withSecuritySpan } from '../../../../utils/with_security_span';
-import type {
-  DetectionAlertLatest,
-  DetectionAlert,
-  EqlBuildingBlockAlertLatest,
-  EqlShellAlertLatest,
-  WrappedAlert,
-} from '../../../../../common/api/detection_engine/model/alerts';
 import type { GenericBulkCreateResponse } from '../factories';
 import type {
   ExtraFieldsForShellAlert,

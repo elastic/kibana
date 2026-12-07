@@ -7,7 +7,7 @@
 
 import React, { useCallback } from 'react';
 
-import { RuleExecutionEventType } from '../../../../../../../common/api/detection_engine/rule_monitoring';
+import { RuleExecutionEventType } from '@kbn/security-solution-detection-common';
 import { EventTypeIndicator } from '../../indicators/event_type_indicator';
 import { MultiselectFilter } from '../multiselect_filter';
 

@@ -19,7 +19,7 @@
 import { randomUUID } from 'crypto';
 import { test, tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
-import { SIGNAL_CARD_IDS } from '../../../../../common/entity_analytics/home/constants';
+import { SIGNAL_CARD_IDS } from '@kbn/security-solution-entity-analytics-common';
 
 const NEW_HOME_PAGE_FLAG = 'securitySolution.useNewEntityAnalyticsPage';
 

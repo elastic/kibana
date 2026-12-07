@@ -10,11 +10,14 @@ import { EuiInMemoryTable, EuiLink } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
+
+import type {
+  EntityRiskScoreRecord,
+  entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { RiskSeverity } from '../../../../common/search_strategy';
 import { RiskScoreLevel } from '../severity/common';
 import { EntityDetailsLink } from '../../../common/components/links';
-import type { EntityType } from '../../../../common/entity_analytics/types';
 import { useFlyoutApi } from '../../../flyout_v2/use_flyout_api';
 import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry/events/flyout_v2/types';
 

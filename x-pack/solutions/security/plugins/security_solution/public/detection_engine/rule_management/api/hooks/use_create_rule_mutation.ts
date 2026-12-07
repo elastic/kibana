@@ -7,11 +7,12 @@
 
 import type { UseMutationOptions } from '@kbn/react-query';
 import { useMutation } from '@kbn/react-query';
-import { DETECTION_ENGINE_RULES_URL } from '../../../../../common/constants';
+
 import type {
-  RuleCreateProps,
-  RuleResponse,
-} from '../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_RuleCreateProps as RuleCreateProps,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
+import { DETECTION_ENGINE_RULES_URL } from '../../../../../common/constants';
 import { transformOutput } from '../../../common/transforms';
 import { createRule } from '../api';
 import { useInvalidateFetchRuleManagementFiltersQuery } from './use_fetch_rule_management_filters_query';

@@ -7,14 +7,15 @@
 
 import expect from '@kbn/expect';
 import { getNameField } from '@kbn/security-solution-plugin/server/endpoint/routes/resolver/tree/utils/fetch';
-import type { ResolverNode } from '@kbn/security-solution-plugin/common/endpoint/types';
-import {
-  parentEntityIDSafeVersion,
-  timestampSafeVersion,
-} from '@kbn/security-solution-plugin/common/endpoint/models/event';
+
 import type { Tree } from '@kbn/security-solution-plugin/common/endpoint/generate_data';
 import { RelatedEventCategory } from '@kbn/security-solution-plugin/common/endpoint/generate_data';
 import type TestAgent from 'supertest/lib/agent';
+import {
+  type ResolverNode,
+  parentEntityIDSafeVersion,
+  timestampSafeVersion,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   GeneratedTrees,
   Options,

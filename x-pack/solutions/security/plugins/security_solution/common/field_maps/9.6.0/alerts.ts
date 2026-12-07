@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import { field_maps_field_names_ALERT_ENTITY_ID as ALERT_ENTITY_ID } from '@kbn/security-solution-detection-common';
 import { alertsFieldMap931 } from '../9.3.1';
-import { ALERT_ENTITY_ID } from '../field_names';
 
 export const alertsFieldMap960 = {
   ...alertsFieldMap931,

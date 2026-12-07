@@ -6,9 +6,12 @@
  */
 
 import { memo, useMemo } from 'react';
-import type { GetProcessesRequestBody } from '../../../../../common/api/endpoint';
+
+import type {
+  GetProcessesRequestBody,
+  GetProcessesActionOutputContent,
+} from '@kbn/security-solution-endpoint-common';
 import { useConsoleActionSubmitter } from '../hooks/use_console_action_submitter';
-import type { GetProcessesActionOutputContent } from '../../../../../common/endpoint/types';
 import { useSendGetEndpointProcessesRequest } from '../../../hooks/response_actions/use_send_get_endpoint_processes_request';
 import type { ActionRequestComponentProps } from '../types';
 

@@ -6,6 +6,10 @@
  */
 import type React from 'react';
 import { act } from '@testing-library/react';
+import {
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  HostStatus,
+} from '@kbn/security-solution-endpoint-common';
 import type { UseHostIsolationActionProps } from './use_host_isolation_action';
 import { useHostIsolationAction } from './use_host_isolation_action';
 import type { AppContextTestRender, UserPrivilegesMockSetter } from '../../../../mock/endpoint';
@@ -19,7 +23,7 @@ import {
 } from '../../../../../management/common/translations';
 import { useUserPrivileges as _useUserPrivileges } from '../../../user_privileges';
 import type { AlertTableContextMenuItem } from '../../../../../detections/components/alerts_table/types';
-import type { ResponseActionsApiCommandNames } from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import { agentStatusMocks } from '../../../../../../common/endpoint/service/response_actions/mocks/agent_status.mocks';
 import type { ICPSManager } from '@kbn/cps-utils';
 import { HOST_ON_LINKED_PROJECT_TOOLTIP, ISOLATE_HOST, UNISOLATE_HOST } from './translations';
@@ -28,7 +32,6 @@ import {
   LOADING_ENDPOINT_DATA_TOOLTIP,
   NOT_FROM_ENDPOINT_HOST_TOOLTIP,
 } from '../..';
-import { HostStatus } from '../../../../../../common/endpoint/types';
 
 jest.mock('../../../user_privileges');
 

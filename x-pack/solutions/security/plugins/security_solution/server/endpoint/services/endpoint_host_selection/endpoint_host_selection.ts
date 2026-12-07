@@ -6,7 +6,8 @@
  */
 
 import type { AgentStatus } from '@kbn/fleet-plugin/common';
-import { HostStatus } from '../../../../common/endpoint/types';
+
+import { HostStatus } from '@kbn/security-solution-endpoint-common';
 import { MAX_HOST_RECORDS } from '../../../../common/workflows/step_types/endpoint/hosts/hosts_contracts';
 import { fleetAgentStatusToEndpointHostStatus } from '../../utils/fleet_agent_status_to_endpoint_host_status';
 

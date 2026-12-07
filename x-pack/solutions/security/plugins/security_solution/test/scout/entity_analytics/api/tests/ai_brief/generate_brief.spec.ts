@@ -15,7 +15,8 @@ import {
   getEntitiesAlias,
   getLatestEntitiesIndexName,
 } from '@kbn/entity-store/common';
-import type { EntityAnalyticsScope } from '../../../../../../common/entity_analytics/ai_brief/scope';
+
+import type { EntityAnalyticsScope } from '@kbn/security-solution-entity-analytics-common';
 import { PUBLIC_HEADERS } from '../../fixtures/maintainers/constants';
 import { cleanupEntity, seedRiskyUserEntity } from '../../fixtures/lead_generation_entity_helpers';
 import {

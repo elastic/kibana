@@ -7,7 +7,8 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { RiskInputs } from '.';
 import { RISK_INPUTS_TOOL_TEST_ID } from './test_ids';
 import { getEntityAnalyticsNewHomeScopeId } from '../../../../../entity_analytics/common/scope_time_ranges';

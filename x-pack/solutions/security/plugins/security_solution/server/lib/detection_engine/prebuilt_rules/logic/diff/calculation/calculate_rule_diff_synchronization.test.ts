@@ -5,22 +5,20 @@
  * 2.0.
  */
 
-import { convertPrebuiltRuleAssetToRuleResponse } from '../../../../rule_management/logic/detection_rules_client/converters/convert_prebuilt_rule_asset_to_rule_response';
-import { getPrebuiltRuleMockOfType } from '../../../mocks';
-import { calculateRuleFieldsDiff } from './calculate_rule_fields_diff';
-import { calculateThreeWayRuleFieldsDiff } from './calculate_three_way_rule_fields_diff';
-import { convertRuleToDiffable } from '../../../../../../../common/detection_engine/prebuilt_rules/diff/convert_rule_to_diffable';
-import type {
-  RuleResponse,
-  ThreeWayRuleFieldsDiff,
-} from '../../../../../../../common/api/detection_engine';
 import {
+  convertRuleToDiffable,
   AlertSuppressionDurationUnitEnum,
   AlertSuppressionMissingFieldsStrategyEnum,
   MissingVersion,
   SeverityEnum,
-} from '../../../../../../../common/api/detection_engine';
-import type { TwoWayDiffRule } from '../../../../../../../common/api/detection_engine/prebuilt_rules/model/diff/two_way_diff/two_way_rule_diff';
+  type RuleResponse,
+  type ThreeWayRuleFieldsDiff,
+  type TwoWayDiffRule,
+} from '@kbn/security-solution-detection-common';
+import { convertPrebuiltRuleAssetToRuleResponse } from '../../../../rule_management/logic/detection_rules_client/converters/convert_prebuilt_rule_asset_to_rule_response';
+import { getPrebuiltRuleMockOfType } from '../../../mocks';
+import { calculateRuleFieldsDiff } from './calculate_rule_fields_diff';
+import { calculateThreeWayRuleFieldsDiff } from './calculate_three_way_rule_fields_diff';
 
 const CUSTOM_QUERY_PREBUILT_RULE_ASSET = getPrebuiltRuleMockOfType('query');
 const CUSTOM_QUERY_PREBUILT_RULE_RESPONSE = convertPrebuiltRuleAssetToRuleResponse(

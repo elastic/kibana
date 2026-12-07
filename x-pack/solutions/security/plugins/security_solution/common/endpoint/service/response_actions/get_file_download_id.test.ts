@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 import { EndpointActionGenerator } from '../../data_generators/endpoint_action_generator';
-import type { ActionDetails } from '../../types';
+
 import { getFileDownloadId } from './get_file_download_id';
 
 describe('getFileDownloadId()', () => {

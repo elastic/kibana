@@ -8,7 +8,8 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { BulkOperationContainer, BulkResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
-import type { EntityType } from '../../../../../../common/entity_analytics/types';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { MAX_ENTITY_SEARCH_PAGE_SIZE } from '../../constants';
 import type { ScopedLogger } from '../utils/with_log_context';
 import {

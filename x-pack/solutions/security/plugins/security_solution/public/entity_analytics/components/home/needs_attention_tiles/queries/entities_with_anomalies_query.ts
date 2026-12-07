@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { ML_ANOMALY_INDICES } from '../../../../../../common/entity_analytics/anomalies/constants';
+import { ML_ANOMALY_INDICES } from '@kbn/security-solution-entity-analytics-common';
 import type { TimeRange } from '../../queries/time_range';
 // The query module, not the table index: the index also loads the grid components.
 import { ANOMALY_RECORD_FILTER, buildAnomalyJobFilter } from '../../entities_grid/queries/esql';

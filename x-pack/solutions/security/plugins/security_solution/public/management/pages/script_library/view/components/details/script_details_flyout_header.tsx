@@ -14,8 +14,9 @@ import {
   EuiTitle,
   EuiToolTip,
 } from '@elastic/eui';
+
+import type { SupportedHostOsType } from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../../../../hooks/use_test_id_generator';
-import type { SupportedHostOsType } from '../../../../../../../common/endpoint/constants';
 import { FormattedDate } from '../../../../../../common/components/formatted_date';
 import { SCRIPT_LIBRARY_LABELS as i18n } from '../../../translations';
 import { ScriptTablePlatformBadges } from '../platform_badges';

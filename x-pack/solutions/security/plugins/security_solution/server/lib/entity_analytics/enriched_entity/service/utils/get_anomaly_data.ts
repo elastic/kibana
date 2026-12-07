@@ -16,12 +16,13 @@ import type { Entity } from '@kbn/entity-store/common';
 import type { MlPluginSetup, MlSummaryJob } from '@kbn/ml-plugin/server';
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { ExperimentalFeatures } from '../../../../../../common';
 import type { EntityAnalyticsRoutesDeps } from '../../../types';
 import { getThreshold } from '../../../../../../common/utils/ml';
 import { isSecurityJob } from '../../../../../../common/machine_learning/is_security_job';
 import { DEFAULT_ANOMALY_SCORE } from '../../../../../../common/constants';
-import type { EntityType } from '../../../../../../common/entity_analytics/types';
 import { getEntityAnomalies } from '../../../anomaly_summary';
 
 type Ml = EntityAnalyticsRoutesDeps['ml'];

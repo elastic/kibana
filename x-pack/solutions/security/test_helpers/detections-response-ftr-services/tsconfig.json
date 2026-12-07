@@ -14,6 +14,7 @@
   ],
   "kbn_references": [
     "@kbn/tooling-log",
+    "@kbn/security-solution-detection-common",
     "@kbn/security-solution-plugin",
     "@kbn/rule-data-utils",
     "@kbn/core-http-common",

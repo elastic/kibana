@@ -7,17 +7,19 @@
 
 import { sortBy } from 'lodash';
 import { stableStringify } from '@kbn/std';
-import { Version } from './versions_picker/constants';
+
 import {
   ThreeWayDiffOutcome,
   type RequiredField,
   type RequiredFieldInput,
   type ThreeWayDiff,
   ThreeWayDiffConflict,
-} from '../../../../../../../common/api/detection_engine';
+  utility_types_assertUnreachable as assertUnreachable,
+  dedupeRequiredFields,
+} from '@kbn/security-solution-detection-common';
 import { VersionsPickerOptionEnum } from './versions_picker/versions_picker';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
-import { dedupeRequiredFields } from '../../../../../../../common/detection_engine/rule_management/utils';
+
+import { Version } from './versions_picker/constants';
 import * as i18n from './translations';
 
 /**

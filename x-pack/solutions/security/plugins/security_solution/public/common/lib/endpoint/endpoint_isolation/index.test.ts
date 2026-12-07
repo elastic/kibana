@@ -5,14 +5,14 @@
  * 2.0.
  */
 
+import {
+  ISOLATE_HOST_ROUTE_V2,
+  UNISOLATE_HOST_ROUTE_V2,
+} from '@kbn/security-solution-endpoint-common';
 import { KibanaServices } from '../../kibana';
 import { coreMock } from '@kbn/core/public/mocks';
 import { isolateHost, unIsolateHost } from '.';
 import { hostIsolationRequestBodyMock } from './mocks';
-import {
-  ISOLATE_HOST_ROUTE_V2,
-  UNISOLATE_HOST_ROUTE_V2,
-} from '../../../../../common/endpoint/constants';
 
 jest.mock('../../kibana');
 

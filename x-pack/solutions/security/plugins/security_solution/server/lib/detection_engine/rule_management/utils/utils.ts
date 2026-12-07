@@ -17,16 +17,15 @@ import type { SavedObjectsClientContract } from '@kbn/core/server';
 import type { RuleAction } from '@kbn/securitysolution-io-ts-alerting-types';
 
 import type {
-  InvestigationFields,
-  RuleResponse,
-  RuleAction as RuleActionSchema,
-} from '../../../../../common/api/detection_engine/model/rule_schema';
-import type {
-  FindRulesSortField,
-  FindRulesResponse,
-  RuleToImport,
-} from '../../../../../common/api/detection_engine/rule_management';
-import type { SortOrder, WarningSchema } from '../../../../../common/api/detection_engine';
+  api_detection_engine_model_rule_schema_InvestigationFields as InvestigationFields,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  api_detection_engine_model_rule_schema_RuleAction as RuleActionSchema,
+  api_detection_engine_rule_management_FindRulesSortField as FindRulesSortField,
+  api_detection_engine_rule_management_FindRulesResponse as FindRulesResponse,
+  api_detection_engine_rule_management_RuleToImport as RuleToImport,
+  SortOrder,
+  WarningSchema,
+} from '@kbn/security-solution-detection-common';
 import {
   MAX_RULES_WITH_GAPS_LIMIT_REACHED_WARNING_TYPE,
   MAX_RULES_WITH_GAPS_TO_FETCH,

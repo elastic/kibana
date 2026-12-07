@@ -17,12 +17,13 @@ import {
 import { i18n } from '@kbn/i18n';
 
 import styled from '@emotion/styled';
-import { useTestIdGenerator } from '../../../../../../hooks/use_test_id_generator';
+
 import type {
   ActionDetails,
   MaybeImmutable,
   ResponseActionRunScriptOutputContent,
-} from '../../../../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { useTestIdGenerator } from '../../../../../../hooks/use_test_id_generator';
 import { getEmptyValue } from '../../../../../../../common/components/empty_value';
 import { RunscriptActionNoOutput } from './runscript_action_no_output';
 

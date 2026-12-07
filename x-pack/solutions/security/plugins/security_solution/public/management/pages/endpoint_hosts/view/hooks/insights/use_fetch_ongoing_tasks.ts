@@ -13,8 +13,8 @@ import {
   DEFEND_INSIGHTS,
   DefendInsightStatusEnum,
 } from '@kbn/elastic-assistant-common';
-import type { WorkflowInsightType } from '../../../../../../../common/endpoint/types/workflow_insights';
 
+import type { WorkflowInsightType } from '@kbn/security-solution-endpoint-common';
 import { WORKFLOW_INSIGHTS } from '../../translations';
 import { useKibana, useToasts } from '../../../../../../common/lib/kibana';
 

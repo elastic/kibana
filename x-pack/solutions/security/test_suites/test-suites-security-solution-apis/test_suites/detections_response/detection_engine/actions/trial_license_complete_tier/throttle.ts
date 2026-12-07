@@ -7,7 +7,6 @@
 
 import expect from '@kbn/expect';
 
-import type { RuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
 import {
   DETECTION_ENGINE_RULES_URL,
   NOTIFICATION_THROTTLE_NO_ACTIONS,
@@ -23,6 +22,7 @@ import {
   deleteAllRules,
   deleteAllAlerts,
 } from '@kbn/detections-response-ftr-services';
+import type { RuleCreateProps } from '@kbn/security-solution-detection-common';
 import {
   getWebHookAction,
   getRuleWithWebHookAction,

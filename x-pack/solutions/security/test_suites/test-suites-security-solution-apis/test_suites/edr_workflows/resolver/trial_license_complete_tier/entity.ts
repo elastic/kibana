@@ -6,9 +6,12 @@
  */
 
 import expect from '@kbn/expect';
-import { eventsIndexPattern } from '@kbn/security-solution-plugin/common/endpoint/constants';
-import type { ResolverEntityIndex } from '@kbn/security-solution-plugin/common/endpoint/types';
+
 import type TestAgent from 'supertest/lib/agent';
+import {
+  eventsIndexPattern,
+  type ResolverEntityIndex,
+} from '@kbn/security-solution-endpoint-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 
 export default function ({ getService }: FtrProviderContext) {

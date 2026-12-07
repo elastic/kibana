@@ -5,16 +5,14 @@
  * 2.0.
  */
 
-import type {
-  ThreeVersionsOf,
-  ThreeWayDiff,
-} from '../../../../../../../../common/api/detection_engine/prebuilt_rules';
 import {
-  MissingVersion,
-  ThreeWayDiffConflict,
-  ThreeWayMergeOutcome,
-  determineDiffOutcome,
-} from '../../../../../../../../common/api/detection_engine/prebuilt_rules';
+  type api_detection_engine_prebuilt_rules_ThreeVersionsOf as ThreeVersionsOf,
+  type api_detection_engine_prebuilt_rules_ThreeWayDiff as ThreeWayDiff,
+  api_detection_engine_prebuilt_rules_MissingVersion as MissingVersion,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffConflict as ThreeWayDiffConflict,
+  api_detection_engine_prebuilt_rules_ThreeWayMergeOutcome as ThreeWayMergeOutcome,
+  api_detection_engine_prebuilt_rules_determineDiffOutcome as determineDiffOutcome,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Diff algorithm forcing target version. Useful for special fields like `version`.

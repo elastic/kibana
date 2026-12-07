@@ -6,9 +6,10 @@
  */
 
 import { useMemo } from 'react';
+
+import type { MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import type { AnyArtifact, ArtifactInfo } from '../types';
 import { mapToArtifactInfo } from '../utils';
-import type { MaybeImmutable } from '../../../../../common/endpoint/types';
 
 /**
  * Takes in any artifact and return back a new data structure used internally with by the card's components

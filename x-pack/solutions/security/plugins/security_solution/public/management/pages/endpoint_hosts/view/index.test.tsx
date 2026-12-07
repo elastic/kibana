@@ -8,6 +8,16 @@
 import React from 'react';
 import * as reactTestingLibrary from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {
+  type HostInfo,
+  type HostPolicyResponse,
+  HostPolicyResponseActionStatus,
+  HostStatus,
+  HOST_METADATA_LIST_ROUTE,
+  METADATA_UNITED_TRANSFORM,
+  metadataTransformPrefix,
+  endpoint_service_response_actions_constants_ENDPOINT_CAPABILITIES as ENDPOINT_CAPABILITIES,
+} from '@kbn/security-solution-endpoint-common';
 import { EndpointList } from '.';
 import { createUseUiSetting$Mock } from '../../../../common/lib/kibana/kibana_react.mock';
 import type { DeepPartial } from '@kbn/utility-types';
@@ -19,8 +29,7 @@ import {
 } from '../store/mock_endpoint_result_list';
 import type { AppContextTestRender } from '../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../common/mock/endpoint';
-import type { HostInfo, HostPolicyResponse } from '../../../../../common/endpoint/types';
-import { HostPolicyResponseActionStatus, HostStatus } from '../../../../../common/endpoint/types';
+
 import { EndpointDocGenerator } from '../../../../../common/endpoint/generate_data';
 import { POLICY_STATUS_TO_HEALTH_COLOR, POLICY_STATUS_TO_TEXT } from './host_constants';
 import { mockPolicyResultList } from '../../policy/store/test_mock_utils';
@@ -43,18 +52,12 @@ import {
   TRANSFORM_STATES,
 } from '../../../../../common/constants';
 import type { TransformStats } from '../types';
-import {
-  HOST_METADATA_LIST_ROUTE,
-  METADATA_UNITED_TRANSFORM,
-  metadataTransformPrefix,
-} from '../../../../../common/endpoint/constants';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import {
   initialUserPrivilegesState,
   initialUserPrivilegesState as mockInitialUserPrivilegesState,
 } from '../../../../common/components/user_privileges/user_privileges_context';
 import { getUserPrivilegesMockDefaultValue } from '../../../../common/components/user_privileges/__mocks__';
-import { ENDPOINT_CAPABILITIES } from '../../../../../common/endpoint/service/response_actions/constants';
 import { getEndpointPrivilegesInitialStateMock } from '../../../../common/components/user_privileges/endpoint/mocks';
 import { useGetEndpointDetails } from '../../../hooks/endpoint/use_get_endpoint_details';
 import { useGetAgentStatus as _useGetAgentStatus } from '../../../hooks/agents/use_get_agent_status';

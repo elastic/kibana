@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EndpointPrivileges } from '../../../../common/endpoint/types';
+import type { EndpointPrivileges } from '@kbn/security-solution-endpoint-common';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 import { useCheckEndpointPermissions } from './check_permissions';
 jest.mock('../../../common/components/user_privileges');

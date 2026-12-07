@@ -6,8 +6,9 @@
  */
 import React, { memo, useMemo } from 'react';
 import { EuiBadge } from '@elastic/eui';
+
+import type { endpoint_service_response_actions_constants_ResponseActionStatus as ResponseActionStatus } from '@kbn/security-solution-endpoint-common';
 import { getActionStatus } from './hooks';
-import type { ResponseActionStatus } from '../../../../../common/endpoint/service/response_actions/constants';
 
 export const ResponseActionStatusBadge = memo(
   ({

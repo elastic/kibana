@@ -8,7 +8,8 @@
 import type { ReactNode } from 'react';
 import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import type { EuiTabbedContentTab } from '@elastic/eui';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import type { RuleMigrationRule } from '../../../../common/siem_migrations/model/rule_migration.gen';
 import { MigrationRuleDetailsFlyout } from '../components/rule_details_flyout';
 import type { FlyoutPrevNextNavigation } from '../../../common/flyout_prev_next_nav';

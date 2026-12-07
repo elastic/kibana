@@ -6,12 +6,12 @@
  */
 
 import React from 'react';
+
+import { type ThreatArray, MITRE_ATTACK_FRAMEWORK } from '@kbn/security-solution-detection-common';
 import { type FormSchema, type FormData, UseField } from '../../../../../../../shared_imports';
 import { schema } from '../../../../../../rule_creation_ui/components/step_about_rule/schema';
-import type { ThreatArray } from '../../../../../../../../common/api/detection_engine';
 import { AddMitreAttackThreat } from '../../../../../../rule_creation_ui/components/mitre';
 import { filterEmptyThreats } from '../../../../../../rule_creation_ui/pages/rule_creation/helpers';
-import { MITRE_ATTACK_FRAMEWORK } from '../../../../../../../../common/detection_engine/mitre/iterate_mitre_threat_entities';
 
 export const threatSchema = { threat: schema.threat } as FormSchema<{ threat: ThreatArray }>;
 

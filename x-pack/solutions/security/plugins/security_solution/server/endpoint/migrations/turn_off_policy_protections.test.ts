@@ -5,6 +5,14 @@
  * 2.0.
  */
 
+import {
+  type PolicyData,
+  ensureOnlyEventCollectionIsAllowed,
+  resetCustomNotifications,
+  DefaultPolicyNotificationMessage,
+  DefaultPolicyRuleNotificationMessage,
+  setExportProviders,
+} from '@kbn/security-solution-endpoint-common';
 import { createMockEndpointAppContextServiceStartContract } from '../mocks';
 import type { Logger } from '@kbn/logging';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
@@ -17,21 +25,12 @@ import {
 } from '@kbn/security-solution-features/keys';
 import { turnOffPolicyProtectionsIfNotSupported } from './turn_off_policy_protections';
 import { FleetPackagePolicyGenerator } from '../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyData } from '../../../common/endpoint/types';
-import {
-  ensureOnlyEventCollectionIsAllowed,
-  resetCustomNotifications,
-} from '../../../common/endpoint/models/policy_config_helpers';
+
 import type { ProductFeaturesService } from '../../lib/product_features_service/product_features_service';
 import { createProductFeaturesServiceMock } from '../../lib/product_features_service/mocks';
 import { cloneDeep, merge } from 'lodash';
-import {
-  DefaultPolicyNotificationMessage,
-  DefaultPolicyRuleNotificationMessage,
-} from '../../../common/endpoint/models/policy_config';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createEndpointFleetServicesFactoryMock } from '../services/fleet/endpoint_fleet_services_factory.mocks';
-import { setExportProviders } from '../../../common/endpoint/models/export_providers';
 import { validatePolicyAgainstProductFeatures } from '../../fleet_integration/handlers/validate_policy_against_product_features';
 
 describe('Turn Off Policy Protections Migration', () => {

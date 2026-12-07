@@ -5,12 +5,13 @@
  * 2.0.
  */
 
+import { ENDPOINT_ACTIONS_INDEX } from '@kbn/security-solution-endpoint-common';
 import type { FetchActionRequestsOptions } from './fetch_action_requests';
 import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
 import { applyActionListEsSearchMock } from '../mocks';
 import { fetchActionRequests } from './fetch_action_requests';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../../../common/endpoint/constants';
+
 import { createMockEndpointAppContextService } from '../../../mocks';
 import { REF_DATA_KEY_INITIAL_VALUE, REF_DATA_KEYS } from '../../../lib/reference_data';
 import { set } from '@kbn/safer-lodash-set';

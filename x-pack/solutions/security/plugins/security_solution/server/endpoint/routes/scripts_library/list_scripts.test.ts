@@ -5,14 +5,17 @@
  * 2.0.
  */
 
+import {
+  SCRIPTS_LIBRARY_ROUTE,
+  type api_endpoint_scripts_library_list_scripts_ListScriptsRequestQuery as ListScriptsRequestQuery,
+} from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
-import { SCRIPTS_LIBRARY_ROUTE } from '../../../../common/endpoint/constants';
+
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
 import { EndpointAuthorizationError } from '../../errors';
 import { registerListScriptsRoute } from './list_scripts';
 import { ScriptsLibraryMock } from '../../services/scripts_library/mocks';
-import type { ListScriptsRequestQuery } from '../../../../common/api/endpoint/scripts_library/list_scripts';
 
 describe('GET: fetch list of scripts', () => {
   let apiTestSetup: HttpApiTestSetupMock;

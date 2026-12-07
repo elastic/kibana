@@ -5,6 +5,16 @@
  * 2.0.
  */
 
+import {
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type ActionDetails,
+  type PendingActionsResponse,
+  type ResponseActionCancelOutputContent,
+  type ResponseActionCancelParameters,
+  endpoint_service_response_actions_constants_ENDPOINT_CAPABILITIES as ENDPOINT_CAPABILITIES,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import {
@@ -19,20 +29,7 @@ import { waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { getEndpointAuthzInitialState } from '../../../../../../common/endpoint/service/authz';
 import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
-import type {
-  EndpointCapabilities,
-  ResponseActionAgentType,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
-import {
-  ENDPOINT_CAPABILITIES,
-  RESPONSE_ACTION_AGENT_TYPE,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
-import type {
-  ActionDetails,
-  PendingActionsResponse,
-  ResponseActionCancelOutputContent,
-  ResponseActionCancelParameters,
-} from '../../../../../../common/endpoint/types';
+
 import { EndpointActionGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_action_generator';
 import { endpointActionResponseCodes } from '../../lib/endpoint_action_response_codes';
 import { RESPONSE_ACTION_STATUS } from '../../../../common/translations';

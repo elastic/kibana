@@ -11,7 +11,8 @@ import type {
   Event,
 } from '@kbn/security-solution-plugin/common/endpoint/generate_data';
 import { EndpointDocGenerator } from '@kbn/security-solution-plugin/common/endpoint/generate_data';
-import { firstNonNullValue } from '@kbn/security-solution-plugin/common/endpoint/models/ecs_safety_helpers';
+
+import { firstNonNullValue } from '@kbn/security-solution-endpoint-common';
 import type { FtrProviderContext } from '../../ftr_provider_context_edr_workflows';
 
 export const processEventsIndex = 'logs-endpoint.events.process-default';

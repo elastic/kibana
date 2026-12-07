@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { SUPPORTED_AGENT_ID_ALERT_FIELDS } from '../../../../../common/endpoint/service/response_actions/constants';
+import { endpoint_service_response_actions_constants_SUPPORTED_AGENT_ID_ALERT_FIELDS as SUPPORTED_AGENT_ID_ALERT_FIELDS } from '@kbn/security-solution-endpoint-common';
 
 /**
  * Checks to see if a given alert field (ex. `agent.id`) is used by Agents that have support for response actions.

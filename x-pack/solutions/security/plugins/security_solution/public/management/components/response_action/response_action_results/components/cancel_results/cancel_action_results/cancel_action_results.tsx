@@ -8,12 +8,13 @@
 import React, { memo, useMemo } from 'react';
 import type { EuiTextProps } from '@elastic/eui';
 import { EuiText } from '@elastic/eui';
+
 import type {
   ActionDetails,
   ActionResponseOutput,
   MaybeImmutable,
   ResponseActionCancelOutputContent,
-} from '../../../../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../../../../../hooks/use_test_id_generator';
 import { RESPONSE_ACTION_STATUS } from '../../../../../../common/translations';
 import { EndpointActionFailureMessage } from '../../endpoint_action_failure_message';

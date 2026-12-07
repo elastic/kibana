@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import type { RuleObjectId } from '../../../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_RuleObjectId as RuleObjectId } from '@kbn/security-solution-detection-common';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useInvalidateFetchRulesSnoozeSettingsQuery } from '../../api/hooks/use_fetch_rules_snooze_settings_query';
 import { useRuleSnoozeSettings } from './use_rule_snooze_settings';

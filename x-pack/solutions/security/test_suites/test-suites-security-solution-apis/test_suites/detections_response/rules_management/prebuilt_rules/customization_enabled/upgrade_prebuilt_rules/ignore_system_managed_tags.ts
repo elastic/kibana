@@ -10,13 +10,14 @@ import {
   LEGACY_MISSING_UIAM_API_KEY_TAG,
   MISSING_UIAM_API_KEY_TAG,
 } from '@kbn/alerting-plugin/common';
+
+import { deleteAllRules } from '@kbn/detections-response-ftr-services';
 import {
-  ModeEnum,
+  external_api_detection_engine_ModeEnum as ModeEnum,
   ThreeWayDiffConflict,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {
   addTagsToRuleSavedObject,

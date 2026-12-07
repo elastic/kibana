@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { EuiDescriptionList } from '@elastic/eui';
+
+import type { Threshold as ThresholdType } from '@kbn/security-solution-detection-common';
 import * as ruleDetailsI18n from '../../../../translations';
-import type { Threshold as ThresholdType } from '../../../../../../../../../common/api/detection_engine';
 import { Threshold } from '../../../../rule_definition_section';
 
 interface ThresholdReadOnlyProps {

@@ -7,10 +7,11 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { Footer } from './footer';
 import { useAgentBuilderAvailability } from '../../../agent_builder/hooks/use_agent_builder_availability';
 import { TestProviders } from '../../../common/mock';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
+
 import { RULE_DETAILS_FOOTER_TEST_ID } from './test_ids';
 
 jest.mock('../../../agent_builder/hooks/use_agent_builder_availability');

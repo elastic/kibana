@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ResolverNode } from '../../../common/endpoint/types';
+import type { ResolverNode } from '@kbn/security-solution-endpoint-common';
 
 /**
  * Simple mock endpoint event that works for tree layouts.

@@ -6,17 +6,17 @@
  */
 
 import type { AuditLogger, Logger } from '@kbn/core/server';
+
 import {
   defaultMonitoringUsersIndex,
   getPrivilegedMonitorUsersIndex,
-} from '../../../../../common/entity_analytics/privileged_user_monitoring/utils';
+  MonitoringEngineComponentResourceEnum,
+  type MonitoringEntitySource,
+  type MonitoringEntitySourceAttributes,
+  type MonitoringEntitySourceType,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { MonitoringEntitySourceDescriptorClient } from '../saved_objects/monitoring_entity_source';
-import type {
-  MonitoringEntitySource,
-  MonitoringEntitySourceAttributes,
-  MonitoringEntitySourceType,
-} from '../../../../../common/api/entity_analytics';
-import { MonitoringEngineComponentResourceEnum } from '../../../../../common/api/entity_analytics';
+
 import type { IntegrationType } from '../data_sources';
 import {
   getMatchersFor,

@@ -8,10 +8,11 @@
 import moment from 'moment';
 import type { Logger } from '@kbn/core/server';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
+
+import type { SignalCardId } from '@kbn/security-solution-entity-analytics-common';
 import { buildRenderAttachmentTag } from '../attachment_utils';
 import { buildListEntityAttachmentId, ensureEntityAttachment } from '../entity_attachment_utils';
 import { resolveSimpleRiskScoreHistoryInterval } from '../risk_score_history/resolve_risk_score_history_interval';
-import type { SignalCardId } from '../../../../../common/entity_analytics/home/constants';
 import type {
   BriefCandidate,
   EntityFacts,

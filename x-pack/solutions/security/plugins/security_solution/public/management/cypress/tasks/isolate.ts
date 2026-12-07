@@ -8,8 +8,11 @@
 /* eslint-disable cypress/no-unnecessary-waiting */
 
 import { API_VERSIONS } from '@kbn/fleet-plugin/common';
-import type { ActionDetails } from '../../../../common/endpoint/types';
-import { UNISOLATE_HOST_ROUTE_V2 } from '../../../../common/endpoint/constants';
+
+import {
+  type ActionDetails,
+  UNISOLATE_HOST_ROUTE_V2,
+} from '@kbn/security-solution-endpoint-common';
 import { loadPage } from './common';
 import { waitForActionToSucceed } from './response_actions';
 import { goToAlertsTab } from './alerts';

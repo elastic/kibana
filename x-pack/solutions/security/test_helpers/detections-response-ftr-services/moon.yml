@@ -18,6 +18,7 @@ project:
   sourceRoot: x-pack/solutions/security/test_helpers/detections-response-ftr-services
 dependsOn:
   - '@kbn/tooling-log'
+  - '@kbn/security-solution-detection-common'
   - '@kbn/security-solution-plugin'
   - '@kbn/rule-data-utils'
   - '@kbn/core-http-common'

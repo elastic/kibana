@@ -6,15 +6,16 @@
  */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import type {
+  api_detection_engine_model_rule_schema_AlertSuppressionMissingFieldsStrategy as AlertSuppressionMissingFieldsStrategy,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import {
   RequiredFields,
   RuleDefinitionSection,
   constructThreatMappingDescription,
 } from './rule_definition_section';
-import type {
-  AlertSuppressionMissingFieldsStrategy,
-  RuleResponse,
-} from '../../../../../common/api/detection_engine/model/rule_schema';
+
 import * as useAlertSuppressionMock from '../../logic/use_alert_suppression';
 import * as useGetSavedQueryMock from '../../../common/use_get_saved_query';
 import * as useUpsellingMessageMock from '../../../../common/hooks/use_upselling';

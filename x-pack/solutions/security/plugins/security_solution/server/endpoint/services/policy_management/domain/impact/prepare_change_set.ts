@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
+import type { PolicyConfig } from '@kbn/security-solution-endpoint-common';
 import { diffPolicyConfig } from '../diff_policy_config';
 import * as fieldRegistry from '../field_registry';
 import { normalize } from '../normalize_policy_config';

@@ -5,9 +5,10 @@
  * 2.0.
  */
 
-import type { BulkActionEditType } from '../../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionEditTypeEnum } from '../../../../../../../common/api/detection_engine/rule_management';
-
+import {
+  type BulkActionEditType,
+  BulkActionEditTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import { computeDryRunEditPayload } from './compute_dry_run_edit_payload';
 
 describe('computeDryRunEditPayload', () => {

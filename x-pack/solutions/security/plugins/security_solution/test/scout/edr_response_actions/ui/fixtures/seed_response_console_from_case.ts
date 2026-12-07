@@ -12,11 +12,9 @@ import type {
   ScoutTestConfig,
   SecurityApiServicesFixture,
 } from '@kbn/scout-security';
+
+import { METADATA_DATASTREAM, POLICY_RESPONSE_INDEX } from '@kbn/security-solution-endpoint-common';
 import { EndpointDocGenerator } from '../../../../../common/endpoint/generate_data';
-import {
-  METADATA_DATASTREAM,
-  POLICY_RESPONSE_INDEX,
-} from '../../../../../common/endpoint/constants';
 import {
   deleteIndexedHostsAndAlerts,
   indexHostsAndAlerts,

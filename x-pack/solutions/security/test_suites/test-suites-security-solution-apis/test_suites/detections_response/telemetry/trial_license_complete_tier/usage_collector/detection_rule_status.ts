@@ -10,10 +10,7 @@ import expect_ from 'expect';
 import type { MlJobUsageMetric } from '@kbn/security-solution-plugin/server/usage/detections/ml_jobs/types';
 import type { RulesTypeUsage } from '@kbn/security-solution-plugin/server/usage/detections/rules/types';
 import type { DetectionMetrics } from '@kbn/security-solution-plugin/server/usage/detections/types';
-import type {
-  ThreatMatchRuleCreateProps,
-  ThresholdRuleCreateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { getInitialMlJobUsage } from '@kbn/security-solution-plugin/server/usage/detections/ml_jobs/get_initial_usage';
 import { getInitialDetectionMetrics } from '@kbn/security-solution-plugin/server/usage/detections/get_initial_usage';
 import {
@@ -30,6 +27,10 @@ import {
   waitForRuleSuccess,
   waitForAlertsToBePresent,
 } from '@kbn/detections-response-ftr-services';
+import type {
+  ThreatMatchRuleCreateProps,
+  external_api_detection_engine_ThresholdRuleCreateProps as ThresholdRuleCreateProps,
+} from '@kbn/security-solution-detection-common';
 import {
   getEqlRuleForAlertTesting,
   getSimpleThreatMatch,

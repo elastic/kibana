@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EntityViewMode } from '../../../../common/entity_analytics/entity_store/resolution_group';
+import type { entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode } from '@kbn/security-solution-entity-analytics-common';
 import { useAnomalyOverview } from './use_anomaly_overview';
 
 interface UseHasAnomaliesParams {

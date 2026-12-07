@@ -7,6 +7,15 @@
 
 import rbush from 'rbush';
 import { createSelector, defaultMemoize } from 'reselect-v4';
+
+import {
+  endpoint_models_node_module as nodeModel,
+  type SafeResolverEvent,
+  type NewResolverTree,
+  type ResolverNode,
+  type EventStats,
+  type ResolverSchema,
+} from '@kbn/security-solution-endpoint-common';
 import { panelViewAndParameters as panelViewAndParametersFromLocationSearchAndResolverComponentInstanceID } from '../panel_view_and_parameters';
 import type {
   DataState,
@@ -23,15 +32,8 @@ import type {
   TimeRange,
 } from '../../types';
 import * as indexedProcessTreeModel from '../../models/indexed_process_tree';
-import * as nodeModel from '../../../../common/endpoint/models/node';
 import * as nodeEventsInCategoryModel from './node_events_in_category_model';
-import type {
-  SafeResolverEvent,
-  NewResolverTree,
-  ResolverNode,
-  EventStats,
-  ResolverSchema,
-} from '../../../../common/endpoint/types';
+
 import * as resolverTreeModel from '../../models/resolver_tree';
 import * as treeFetcherParametersModel from '../../models/tree_fetcher_parameters';
 import * as isometricTaxiLayoutModel from '../../models/indexed_process_tree/isometric_taxi_layout';

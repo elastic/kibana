@@ -7,18 +7,19 @@
 
 import { isPlainObject } from 'lodash';
 import type { ILicense } from '@kbn/licensing-types';
-import { isAtLeast } from './license';
-import type { PolicyConfig } from '../endpoint/types';
+
 import {
+  type PolicyConfig,
   DefaultPolicyNotificationMessage,
   DefaultPolicyRuleNotificationMessage,
   DefaultPolicyDeviceNotificationMessage,
   policyFactoryWithoutPaidEnterpriseFeatures,
   policyFactoryWithoutPaidFeatures,
   policyFactoryWithSupportedFeatures,
-} from '../endpoint/models/policy_config';
-import { hasCustomYaraSignaturesAdvancedSettings } from '../endpoint/models/policy_config_helpers';
-import { hasExportProviders } from '../endpoint/models/export_providers';
+  hasCustomYaraSignaturesAdvancedSettings,
+  hasExportProviders,
+} from '@kbn/security-solution-endpoint-common';
+import { isAtLeast } from './license';
 
 function isEndpointMalwarePolicyValidForLicense(policy: PolicyConfig, license: ILicense | null) {
   if (isAtLeast(license, 'platinum')) {

@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import { CoverageOverviewRuleActivity } from '../../../../../common/api/detection_engine';
-import type { CoverageOverviewResponse } from '../../../../../common/api/detection_engine';
+import {
+  CoverageOverviewRuleActivity,
+  type CoverageOverviewResponse,
+} from '@kbn/security-solution-detection-common';
 import { buildCoverageOverviewDashboardModel } from './build_coverage_overview_dashboard_model';
 import {
   getMockCoverageOverviewSubtechniques,

@@ -10,13 +10,13 @@ import { EuiPanel, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import React, { useMemo, useCallback } from 'react';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
 
+import type { ExceptionListRuleReferencesSchema } from '@kbn/security-solution-detection-common';
 import { getFormattedComments } from '../../utils/helpers';
 import type { ExceptionListItemIdentifiers } from '../../utils/types';
 import * as i18n from './translations';
 import { ExceptionItemCardHeader } from './header';
 import { ExceptionItemCardConditions } from './conditions';
 import { ExceptionItemCardMetaInfo } from './meta';
-import type { ExceptionListRuleReferencesSchema } from '../../../../../common/api/detection_engine/rule_exceptions';
 import { ExceptionItemCardComments } from './comments';
 
 export interface ExceptionItemProps {

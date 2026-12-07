@@ -6,12 +6,13 @@
  */
 
 import { useCallback } from 'react';
-import { useKibana } from '../../../../common/lib/kibana';
-import { LEAD_ATTACHMENT_PROMPT } from '../../../../agent_builder/components/prompts';
+
 import {
   formatRelatedEntity,
   formatOmittedRelatedEntityCounts,
-} from '../../../../../common/entity_analytics/lead_generation/format_related_entity';
+} from '@kbn/security-solution-entity-analytics-common';
+import { useKibana } from '../../../../common/lib/kibana';
+import { LEAD_ATTACHMENT_PROMPT } from '../../../../agent_builder/components/prompts';
 import type { HuntingLead } from './types';
 
 export const formatRelatedEntities = (lead: HuntingLead): string => {

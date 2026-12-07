@@ -6,7 +6,7 @@
  */
 
 import { defaults } from 'lodash/fp';
-import type { LegacyEndpointEvent } from '../../../common/endpoint/types';
+import type { LegacyEndpointEvent } from '@kbn/security-solution-endpoint-common';
 
 type DeepPartial<T> = { [K in keyof T]?: DeepPartial<T[K]> };
 /**

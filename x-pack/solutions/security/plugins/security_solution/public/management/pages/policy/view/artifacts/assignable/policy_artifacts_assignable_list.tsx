@@ -8,10 +8,8 @@
 import { EuiProgress } from '@elastic/eui';
 import type { FoundExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
 import React, { useMemo } from 'react';
-import type {
-  GetTrustedAppsListResponse,
-  Immutable,
-} from '../../../../../../../common/endpoint/types';
+
+import type { GetTrustedAppsListResponse, Immutable } from '@kbn/security-solution-endpoint-common';
 import type {
   AnyArtifact,
   ArtifactEntryCardDecoratorProps,

@@ -13,12 +13,14 @@ import type {
   AlertInstanceState,
   RuleExecutorServices,
 } from '@kbn/alerting-plugin/server';
-import type { ESBoolQuery } from '../../../../../common/typed_json';
 
 import type {
   ThresholdNormalized,
   TimestampOverride,
-} from '../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest,
+} from '@kbn/security-solution-detection-common';
+import type { ESBoolQuery } from '../../../../../common/typed_json';
+
 import { singleSearchAfter } from '../utils/single_search_after';
 import { getNoReadableShardsWarning, hasZeroShards } from '../utils/no_readable_shards';
 import type { CpsLinkedProject } from '../utils/no_readable_shards';
@@ -31,7 +33,7 @@ import type { ThresholdCompositeBucket } from './types';
 import { shouldFilterByCardinality } from './utils';
 import type { IRuleExecutionLogForExecutors } from '../../rule_monitoring';
 import { getMaxSignalsWarning, stringifyAfterKey } from '../utils/utils';
-import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
+
 import * as i18n from '../translations';
 
 interface FindThresholdSignalsParams {

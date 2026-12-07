@@ -5,12 +5,13 @@
  * 2.0.
  */
 
-import type { PartialThreeWayRuleDiff } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { REVIEW_RULE_UPGRADE_URL } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules/urls';
-import type {
-  ReviewRuleUpgradeRequestBody,
-  ReviewRuleUpgradeResponseBody,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules/review_rule_upgrade/review_rule_upgrade_route';
+import {
+  type PartialThreeWayRuleDiff,
+  api_detection_engine_prebuilt_rules_urls_REVIEW_RULE_UPGRADE_URL as REVIEW_RULE_UPGRADE_URL,
+  type external_review_rule_upgrade_review_rule_upgrade_route_ReviewRuleUpgradeRequestBody as ReviewRuleUpgradeRequestBody,
+  type external_review_rule_upgrade_review_rule_upgrade_route_ReviewRuleUpgradeResponseBody as ReviewRuleUpgradeResponseBody,
+} from '@kbn/security-solution-detection-common';
+
 import type SuperTest from 'supertest';
 
 /**

@@ -10,8 +10,11 @@ import { i18n } from '@kbn/i18n';
 import type { RowControlColumn, RowControlComponent } from '@kbn/discover-utils';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
-import type { EntityType } from '../../../../../../common/entity_analytics/types';
-import { EntityTypeToIdentifierField } from '../../../../../../common/entity_analytics/types';
+
+import {
+  type entity_analytics_types_EntityType as EntityType,
+  EntityTypeToIdentifierField,
+} from '@kbn/security-solution-entity-analytics-common';
 import { createDataProviders } from '../../../../../app/actions/add_to_timeline/data_provider';
 import { useInvestigateInTimeline } from '../../../../../common/hooks/timeline/use_investigate_in_timeline';
 import { getEntityFields } from '../utils';

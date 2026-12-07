@@ -8,8 +8,11 @@
 import type { DefaultItemAction } from '@elastic/eui';
 import { EuiToolTip } from '@elastic/eui';
 import React from 'react';
-import { DuplicateOptions } from '../../../../../common/detection_engine/rule_management/constants';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
+
+import {
+  DuplicateOptions,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import { SINGLE_RULE_ACTIONS } from '../../../../common/lib/apm/user_actions';
 import { useStartTransaction } from '../../../../common/lib/apm/use_start_transaction';
 import { useKibana } from '../../../../common/lib/kibana';

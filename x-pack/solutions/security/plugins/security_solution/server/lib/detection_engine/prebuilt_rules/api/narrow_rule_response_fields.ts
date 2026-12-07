@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RuleResponse } from '../../../../../common/api/detection_engine';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 
 // Identity fields always returned regardless of `fields` subselection.
 const REVIEW_RULE_BASELINE_FIELDS: ReadonlySet<string> = new Set([

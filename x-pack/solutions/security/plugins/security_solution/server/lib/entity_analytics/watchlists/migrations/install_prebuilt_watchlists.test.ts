@@ -11,13 +11,14 @@ import {
   elasticsearchServiceMock,
 } from '@kbn/core/server/mocks';
 import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';
-import { installPrebuiltWatchlists, getPrebuiltWatchlists } from './install_prebuilt_watchlists';
 import {
   getPrebuiltEntitySourceSavedObjectId,
   getPrivilegedUserWatchlistSavedObjectId,
   PRIVILEGED_USER_WATCHLIST_NAME,
   RESERVED_WATCHLIST_NAMES,
-} from '../../../../../common/entity_analytics/watchlists/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import { installPrebuiltWatchlists, getPrebuiltWatchlists } from './install_prebuilt_watchlists';
+
 import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
 
 // Must match watchlistConfigTypeName in the source

@@ -8,11 +8,12 @@
 import type { PartialRule } from '@kbn/alerting-plugin/server';
 import { isEqual } from 'lodash';
 import { stringifyZodError } from '@kbn/zod-helpers/v4';
+
 import {
   RuleResponse,
   type RuleUpdateProps,
   type UnresolvedRulePatchProps,
-} from '../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { hasValidRuleType, type RuleParams } from '../../rule_schema';
 import { type BulkError, createBulkErrorObject } from '../../routes/utils';
 import { internalRuleToAPIResponse } from '../logic/detection_rules_client/converters/internal_rule_to_api_response';

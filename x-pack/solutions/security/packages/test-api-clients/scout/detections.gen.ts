@@ -25,144 +25,82 @@ import queryString from 'query-string';
 import type {
   AlertsMigrationCleanupRequestBodyInput,
   AlertsMigrationCleanupResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/signals_migration/delete_signals_migration/delete_signals_migration.gen';
-import type { CreateAlertsIndexResponse } from '@kbn/security-solution-plugin/common/api/detection_engine/index_management/create_index/create_index.gen';
-import type {
+  api_detection_engine_index_management_create_index_create_index_gen_CreateAlertsIndexResponse as CreateAlertsIndexResponse,
   CreateAlertsMigrationRequestBodyInput,
   CreateAlertsMigrationResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/signals_migration/create_signals_migration/create_signals_migration.gen';
-import type {
   CreateRuleRequestBodyInput,
-  CreateRuleResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/create_rule/create_rule_route.gen';
-import type { DeleteAlertsIndexResponse } from '@kbn/security-solution-plugin/common/api/detection_engine/index_management/delete_index/delete_index.gen';
-import type {
+  api_detection_engine_rule_management_crud_create_rule_create_rule_route_gen_CreateRuleResponse as CreateRuleResponse,
+  api_detection_engine_index_management_delete_index_delete_index_gen_DeleteAlertsIndexResponse as DeleteAlertsIndexResponse,
   DeleteRuleRequestQueryInput,
-  DeleteRuleResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/delete_rule/delete_rule_route.gen';
-import type {
+  api_detection_engine_rule_management_crud_delete_rule_delete_rule_route_gen_DeleteRuleResponse as DeleteRuleResponse,
   ExportRulesRequestQueryInput,
   ExportRulesRequestBodyInput,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/export_rules/export_rules_route.gen';
-import type {
   FinalizeAlertsMigrationRequestBodyInput,
   FinalizeAlertsMigrationResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/signals_migration/finalize_signals_migration/finalize_signals_migration.gen';
-import type {
   FindRulesRequestQueryInput,
-  FindRulesResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/find_rules/find_rules_route.gen';
-import type {
+  api_detection_engine_rule_management_find_rules_find_rules_route_gen_FindRulesResponse as FindRulesResponse,
   ImportRulesRequestQueryInput,
-  ImportRulesResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/import_rules/import_rules_route.gen';
-import type { InstallPrebuiltRulesAndTimelinesResponse } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules/install_prebuilt_rules_and_timelines/install_prebuilt_rules_and_timelines_route.gen';
-import type {
+  api_detection_engine_rule_management_import_rules_import_rules_route_gen_ImportRulesResponse as ImportRulesResponse,
+  api_detection_engine_prebuilt_rules_install_prebuilt_rules_and_timelines_install_prebuilt_rules_and_timelines_route_gen_InstallPrebuiltRulesAndTimelinesResponse as InstallPrebuiltRulesAndTimelinesResponse,
   PatchRuleRequestBodyInput,
-  PatchRuleResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/patch_rule/patch_rule_route.gen';
-import type {
+  api_detection_engine_rule_management_crud_patch_rule_patch_rule_route_gen_PatchRuleResponse as PatchRuleResponse,
   PerformRulesBulkActionRequestQueryInput,
   PerformRulesBulkActionRequestBodyInput,
-  PerformRulesBulkActionResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/bulk_actions/bulk_actions_route.gen';
-import type { ReadAlertsIndexResponse } from '@kbn/security-solution-plugin/common/api/detection_engine/index_management/read_index/read_index.gen';
-import type {
+  api_detection_engine_rule_management_bulk_actions_bulk_actions_route_gen_PerformRulesBulkActionResponse as PerformRulesBulkActionResponse,
+  api_detection_engine_index_management_read_index_read_index_gen_ReadAlertsIndexResponse as ReadAlertsIndexResponse,
   ReadAlertsMigrationStatusRequestQueryInput,
   ReadAlertsMigrationStatusResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/signals_migration/read_signals_migration_status/read_signals_migration_status.gen';
-import type { ReadPrebuiltRulesAndTimelinesStatusResponse } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules/read_prebuilt_rules_and_timelines_status/read_prebuilt_rules_and_timelines_status_route.gen';
-import type { ReadPrivilegesResponse } from '@kbn/security-solution-plugin/common/api/detection_engine/index_management/read_privileges/read_privileges.gen';
-import type {
+  api_detection_engine_prebuilt_rules_read_prebuilt_rules_and_timelines_status_read_prebuilt_rules_and_timelines_status_route_gen_ReadPrebuiltRulesAndTimelinesStatusResponse as ReadPrebuiltRulesAndTimelinesStatusResponse,
+  api_detection_engine_index_management_read_privileges_read_privileges_gen_ReadPrivilegesResponse as ReadPrivilegesResponse,
   ReadRuleRequestQueryInput,
-  ReadRuleResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/read_rule/read_rule_route.gen';
-import type {
+  api_detection_engine_rule_management_crud_read_rule_read_rule_route_gen_ReadRuleResponse as ReadRuleResponse,
   ReadRuleExecutionResultsRequestParamsInput,
   ReadRuleExecutionResultsRequestBodyInput,
-  ReadRuleExecutionResultsResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_monitoring/rule_execution_logs/get_rule_execution_results/read_rule_execution_results_route.gen';
-import type { ReadTagsResponse } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/read_tags/read_tags_route.gen';
-import type {
+  api_detection_engine_rule_monitoring_rule_execution_logs_get_rule_execution_results_read_rule_execution_results_route_gen_ReadRuleExecutionResultsResponse as ReadRuleExecutionResultsResponse,
+  api_detection_engine_rule_management_read_tags_read_tags_route_gen_ReadTagsResponse as ReadTagsResponse,
   RestoreRuleFromHistoryRequestParamsInput,
   RestoreRuleFromHistoryRequestBodyInput,
-  RestoreRuleFromHistoryResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/restore_rule_from_history/restore_rule_from_history_route.gen';
-import type {
+  api_detection_engine_rule_management_restore_rule_from_history_restore_rule_from_history_route_gen_RestoreRuleFromHistoryResponse as RestoreRuleFromHistoryResponse,
   ReviewRuleInstallationRequestBodyInput,
   ReviewRuleInstallationResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
-import type {
   ReviewRuleUpgradeRequestBodyInput,
   ReviewRuleUpgradeResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules/review_rule_upgrade/review_rule_upgrade_route.gen';
-import type {
   RuleChangesHistoryRequestQueryInput,
   RuleChangesHistoryRequestParamsInput,
-  RuleChangesHistoryResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/rule_history/rule_history_route.gen';
-import type {
+  api_detection_engine_rule_management_rule_history_rule_history_route_gen_RuleChangesHistoryResponse as RuleChangesHistoryResponse,
   RulePreviewRequestQueryInput,
   RulePreviewRequestBodyInput,
-  RulePreviewResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_preview/rule_preview.gen';
-import type {
+  api_detection_engine_rule_preview_rule_preview_gen_RulePreviewResponse as RulePreviewResponse,
   SearchAlertsRequestBodyInput,
   SearchAlertsResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/signals/query_signals/query_signals_route.gen';
-import type {
   SearchAttacksRequestBodyInput,
-  SearchAttacksResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/attacks/search/search_route.gen';
-import type {
+  api_detection_engine_attacks_search_search_route_gen_SearchAttacksResponse as SearchAttacksResponse,
   SearchRulesRequestBodyInput,
-  SearchRulesResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/search_rules/search_rules_route.gen';
-import type {
+  api_detection_engine_rule_management_search_rules_search_rules_route_gen_SearchRulesResponse as SearchRulesResponse,
   SearchUnifiedAlertsRequestBodyInput,
-  SearchUnifiedAlertsResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/unified_alerts/search/search_route.gen';
-import type {
+  api_detection_engine_unified_alerts_search_search_route_gen_SearchUnifiedAlertsResponse as SearchUnifiedAlertsResponse,
   SetAlertAssigneesRequestBodyInput,
   SetAlertAssigneesResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/alert_assignees/set_alert_assignees_route.gen';
-import type {
-  SetAlertsStatusRequestBodyInput,
+  api_detection_engine_signals_set_signal_status_set_signals_status_route_gen_SetAlertsStatusRequestBodyInput as SetAlertsStatusRequestBodyInput,
   SetAlertsStatusResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
-import type {
   SetAlertTagsRequestBodyInput,
   SetAlertTagsResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/alert_tags/set_alert_tags/set_alert_tags.gen';
-import type {
   SetAttacksAssigneesRequestBodyInput,
   SetAttacksAssigneesResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/attacks/set_assignees/set_assignees_route.gen';
-import type {
   SetAttacksStatusRequestBodyInput,
   SetAttacksStatusResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/attacks/set_workflow_status/set_workflow_status_route.gen';
-import type {
   SetAttacksTagsRequestBodyInput,
   SetAttacksTagsResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/attacks/set_tags/set_attacks_tags_route.gen';
-import type {
   SetUnifiedAlertsAssigneesRequestBodyInput,
   SetUnifiedAlertsAssigneesResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/unified_alerts/set_alert_assignees/set_alert_assignees_route.gen';
-import type {
   SetUnifiedAlertsTagsRequestBodyInput,
   SetUnifiedAlertsTagsResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/unified_alerts/set_alert_tags/set_alert_tags_route.gen';
-import type {
   SetUnifiedAlertsWorkflowStatusRequestBodyInput,
   SetUnifiedAlertsWorkflowStatusResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/unified_alerts/set_workflow_status/set_workflow_status_route.gen';
-import type { SuggestUserProfilesRequestQueryInput } from '@kbn/security-solution-plugin/common/api/detection_engine/users/suggest_user_profiles_route.gen';
-import type {
+  SuggestUserProfilesRequestQueryInput,
   UpdateRuleRequestBodyInput,
-  UpdateRuleResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/update_rule/update_rule_route.gen';
+  api_detection_engine_rule_management_crud_update_rule_update_rule_route_gen_UpdateRuleResponse as UpdateRuleResponse,
+} from '@kbn/security-solution-detection-common';
 
 export type ScoutResponseType = NonNullable<ApiClientOptions['responseType']>;
 

@@ -9,15 +9,17 @@ import type { ENDPOINT_PRIVILEGES, FleetAuthz } from '@kbn/fleet-plugin/common';
 
 import { omit } from 'lodash';
 import type { Capabilities } from '@kbn/core-capabilities-common';
+
+import {
+  endpoint_service_response_actions_constants_RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ as RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
+  endpoint_service_response_actions_constants_CANCELLABLE_RESPONSE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ as CANCELLABLE_RESPONSE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
+  type EndpointAuthz,
+  type EndpointAuthzKeyList,
+  type MaybeImmutable,
+} from '@kbn/security-solution-endpoint-common';
 import { SECURITY_FEATURE_ID } from '../../../constants';
 import type { ProductFeaturesService } from '../../../../server/lib/product_features_service';
-import {
-  RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
-  CANCELLABLE_RESPONSE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
-} from '../response_actions/constants';
 import type { LicenseService } from '../../../license';
-import type { EndpointAuthz, EndpointAuthzKeyList } from '../../types/authz';
-import type { MaybeImmutable } from '../../types';
 
 /**
  * Checks to see if a given Kibana privilege was granted.

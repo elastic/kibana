@@ -7,8 +7,8 @@
 
 /* eslint-disable max-classes-per-file */
 
+import type { endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames } from '@kbn/security-solution-endpoint-common';
 import type { ResponseActionsClient } from '../..';
-import type { ResponseActionsApiCommandNames } from '../../../../../common/endpoint/service/response_actions/constants';
 import { stringify } from '../../../utils/stringify';
 import { CustomHttpRequestError } from '../../../../utils/custom_http_request_error';
 

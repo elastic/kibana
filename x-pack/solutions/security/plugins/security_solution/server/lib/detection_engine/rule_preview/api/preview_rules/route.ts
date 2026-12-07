@@ -10,13 +10,14 @@ import type { IRuleDataClient } from '@kbn/rule-registry-plugin/server';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { brandSpaceId } from '@kbn/core-spaces-common';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
-import { DETECTION_ENGINE_RULES_PREVIEW } from '../../../../../../common/constants';
-import { validateCreateRuleProps } from '../../../../../../common/api/detection_engine/rule_management';
-import type { RulePreviewResponse } from '../../../../../../common/api/detection_engine';
+
 import {
+  validateCreateRuleProps,
+  type RulePreviewResponse,
   RulePreviewRequestBody,
   RulePreviewRequestQuery,
-} from '../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import { DETECTION_ENGINE_RULES_PREVIEW } from '../../../../../../common/constants';
 
 import type { StartPlugins, SetupPlugins } from '../../../../../plugin';
 import { buildSiemResponse } from '../../../routes/utils';

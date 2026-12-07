@@ -8,14 +8,17 @@
 import { EuiBadge, EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import React, { useMemo } from 'react';
+
+import type {
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  AgentStatusInfo,
+} from '@kbn/security-solution-endpoint-common';
 import { getAgentStatusText } from './translations';
 import { getEmptyTagValue } from '../../../empty_value';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
 import { useGetAgentStatus } from '../../../../../management/hooks/agents/use_get_agent_status';
 import { useTestIdGenerator } from '../../../../../management/hooks/use_test_id_generator';
 import { HOST_STATUS_TO_BADGE_COLOR } from '../../../../../management/pages/endpoint_hosts/view/host_constants';
 import { AgentResponseActionsStatus } from './agent_response_action_status';
-import type { AgentStatusInfo } from '../../../../../../common/endpoint/types';
 
 export interface AgentStatusProps {
   agentType: ResponseActionAgentType;

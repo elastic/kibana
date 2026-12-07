@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import type { KilledProcessDescendant } from '@kbn/security-solution-endpoint-common';
 import { buildProcessTree } from './build_process_tree';
-import type { KilledProcessDescendant } from '../../../../../../../../../common/endpoint/types';
 
 describe('buildProcessTree()', () => {
   let descendants: KilledProcessDescendant[];

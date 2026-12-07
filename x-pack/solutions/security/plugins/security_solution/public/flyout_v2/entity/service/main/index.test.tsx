@@ -8,6 +8,7 @@
 import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import type { DataTableRecord } from '@kbn/discover-utils';
+import type { ServiceEntity } from '@kbn/security-solution-entity-analytics-common';
 import { TestProviders } from '../../../../common/mock';
 import type { EntityDetailsPath } from '../../../shared/components/left_panel_header';
 import { useFlyoutApi } from '../../../use_flyout_api';
@@ -19,7 +20,7 @@ import {
   mockServiceRiskScoreState,
 } from '../../shared/mocks';
 import { mockObservedService } from '../mocks';
-import type { ServiceEntity } from '../../../../../common/api/entity_analytics';
+
 import { RiskSeverity } from '../../../../../common/search_strategy';
 import { Service } from '.';
 

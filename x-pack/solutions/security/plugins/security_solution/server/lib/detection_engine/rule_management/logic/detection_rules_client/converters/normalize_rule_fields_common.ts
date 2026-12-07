@@ -7,12 +7,13 @@
 
 import type { ResolvedSanitizedRule, SanitizedRule } from '@kbn/alerting-plugin/common';
 import type { RequiredOptional } from '@kbn/zod-helpers/v4';
-import type { SharedResponseProps } from '../../../../../../../common/api/detection_engine/model';
+
 import {
+  type SharedResponseProps,
   transformAlertToRuleAction,
   transformAlertToRuleResponseAction,
   transformAlertToRuleSystemAction,
-} from '../../../../../../../common/detection_engine/transform_actions';
+} from '@kbn/security-solution-detection-common';
 import type { RuleParams } from '../../../../rule_schema';
 import {
   transformFromAlertThrottle,

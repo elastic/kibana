@@ -6,8 +6,9 @@
  */
 
 import React, { memo } from 'react';
+
+import type { EndpointScript } from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../../../../hooks/use_test_id_generator';
-import type { EndpointScript } from '../../../../../../../common/endpoint/types';
 
 import type { UseScriptActionItemsProps } from '../../hooks/use_script_action_items';
 import { EndpointScriptDetailsFlyoutHeader } from './script_details_flyout_header';

@@ -7,15 +7,13 @@
 
 import moment from 'moment';
 
-import type {
-  HealthInterval,
-  HealthIntervalParameters,
-} from '../../../../../../common/api/detection_engine/rule_monitoring';
 import {
-  HealthIntervalGranularity,
-  HealthIntervalType,
-} from '../../../../../../common/api/detection_engine/rule_monitoring';
-import { assertUnreachable } from '../../../../../../common/utility_types';
+  type HealthInterval,
+  type api_detection_engine_rule_monitoring_HealthIntervalParameters as HealthIntervalParameters,
+  api_detection_engine_rule_monitoring_HealthIntervalGranularity as HealthIntervalGranularity,
+  api_detection_engine_rule_monitoring_HealthIntervalType as HealthIntervalType,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 
 const DEFAULT_INTERVAL_PARAMETERS: HealthIntervalParameters = {
   type: HealthIntervalType.last_day,

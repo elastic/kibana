@@ -7,7 +7,8 @@
 
 import React, { useCallback, useState } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiRadioGroup, EuiText, EuiIconTip } from '@elastic/eui';
-import { DuplicateOptions } from '../../../../../../common/detection_engine/rule_management/constants';
+
+import { DuplicateOptions } from '@kbn/security-solution-detection-common';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { bulkDuplicateRuleActions as i18n } from './translations';
 

@@ -12,7 +12,6 @@ import {
   DETECTION_ENGINE_ALERT_ASSIGNEES_URL,
   DETECTION_ENGINE_QUERY_SIGNALS_URL,
 } from '@kbn/security-solution-plugin/common/constants';
-import type { DetectionAlert } from '@kbn/security-solution-plugin/common/api/detection_engine';
 
 import {
   createAlertsIndex,
@@ -25,6 +24,7 @@ import {
   waitForAlertsToBePresent,
   waitForRuleSuccess,
 } from '@kbn/detections-response-ftr-services';
+import type { external_api_detection_engine_DetectionAlert as DetectionAlert } from '@kbn/security-solution-detection-common';
 import { setAlertAssignees } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { EsArchivePathBuilder } from '../../../../../../es_archive_path_builder';

@@ -6,14 +6,17 @@
  */
 
 import React from 'react';
-import type { DiffableNewTermsFields } from '../../../../../../../common/api/detection_engine';
+
+import {
+  type DiffableNewTermsFields,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import { DataSourceReadOnly } from './fields/data_source/data_source';
 import { KqlQueryReadOnly } from './fields/kql_query';
 import { TypeReadOnly } from './fields/type/type';
 import { AlertSuppressionReadOnly } from './fields/alert_suppression/alert_suppression';
 import { NewTermsFieldsReadOnly } from './fields/new_terms_fields/new_terms_fields';
 import { HistoryWindowStartReadOnly } from './fields/history_window_start/history_window_start';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
 
 interface NewTermsRuleFieldReadOnlyProps {
   fieldName: keyof DiffableNewTermsFields;

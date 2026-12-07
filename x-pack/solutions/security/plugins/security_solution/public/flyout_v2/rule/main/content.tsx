@@ -9,13 +9,14 @@ import React, { memo, useMemo } from 'react';
 import { EuiHorizontalRule, EuiSpacer, EuiText } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { ExpandableSection } from '../../shared/components/expandable_section';
 import { RuleAboutSection } from '../../../detection_engine/rule_management/components/rule_details/rule_about_section';
 import { RuleScheduleSection } from '../../../detection_engine/rule_management/components/rule_details/rule_schedule_section';
 import { RuleDefinitionSection } from '../../../detection_engine/rule_management/components/rule_details/rule_definition_section';
 import { StepRuleActionsReadOnly } from '../../../detection_engine/rule_creation/components/step_rule_actions';
 import { getStepsData } from '../../../detection_engine/common/helpers';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
 import {
   RULE_DETAILS_ABOUT_TEST_ID,
   RULE_DETAILS_DEFINITION_TEST_ID,

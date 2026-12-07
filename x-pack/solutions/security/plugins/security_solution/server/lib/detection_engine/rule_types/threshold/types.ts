@@ -13,8 +13,9 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ESSearchResponse } from '@kbn/es-types';
 import type { RuleTypeState } from '@kbn/alerting-plugin/server';
+
+import type { SearchTypes } from '@kbn/security-solution-detection-common';
 import type { SignalSource } from '../types';
-import type { SearchTypes } from '../../../../../common/detection_engine/types';
 import type {
   buildThresholdMultiBucketAggregation,
   buildThresholdSingleBucketAggregation,

@@ -7,8 +7,11 @@
 
 import type { RuleExecutorServicesMock } from '@kbn/alerting-plugin/server/mocks';
 import { alertsMock } from '@kbn/alerting-plugin/server/mocks';
-import type { DetectionAlert } from '../../../../../../common/api/detection_engine/model/alerts';
-import { ALERT_THRESHOLD_RESULT_COUNT } from '../../../../../../common/field_maps/field_names';
+
+import {
+  type DetectionAlert,
+  field_maps_field_names_ALERT_THRESHOLD_RESULT_COUNT as ALERT_THRESHOLD_RESULT_COUNT,
+} from '@kbn/security-solution-detection-common';
 import { sampleThresholdAlert } from '../../../rule_types/__mocks__/threshold';
 import type { NotificationRuleTypeParams } from './schedule_notification_actions';
 import {

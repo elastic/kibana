@@ -9,8 +9,13 @@ import React, { memo, useCallback } from 'react';
 import type { EuiSwitchProps } from '@elastic/eui';
 import { EuiFlexGroup, EuiFlexItem, EuiIconTip, EuiSwitch } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { Immutable, PolicyConfig } from '../../../../../../common/endpoint/types';
-import { PolicyOperatingSystem, ProtectionModes } from '../../../../../../common/endpoint/types';
+
+import {
+  type Immutable,
+  type PolicyConfig,
+  PolicyOperatingSystem,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import { useIsExperimentalFeatureEnabled } from '../../../../../common/hooks/use_experimental_features';
 import { useLicense } from '../../../../../common/hooks/use_license';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';

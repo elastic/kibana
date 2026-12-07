@@ -5,19 +5,17 @@
  * 2.0.
  */
 
-import type {
-  RuleSchedule,
-  SimpleRuleSchedule,
-} from '../../../../../../common/api/detection_engine/model/rule_schema/rule_schedule';
-import { toSimpleRuleSchedule } from '../../../../../../common/api/detection_engine/model/rule_schema/to_simple_rule_schedule';
-import type {
-  AllThreeWayFieldsDiff,
-  RuleFieldsDiffWithDataSource,
-  RuleFieldsDiffWithEqlQuery,
-  RuleFieldsDiffWithEsqlQuery,
-  RuleFieldsDiffWithKqlQuery,
-  ThreeWayDiff,
-} from '../../../../../../common/api/detection_engine';
+import {
+  type RuleSchedule,
+  type SimpleRuleSchedule,
+  type AllThreeWayFieldsDiff,
+  type RuleFieldsDiffWithDataSource,
+  type RuleFieldsDiffWithEqlQuery,
+  type RuleFieldsDiffWithEsqlQuery,
+  type RuleFieldsDiffWithKqlQuery,
+  type ThreeWayDiff,
+  toSimpleRuleSchedule,
+} from '@kbn/security-solution-detection-common';
 import type { FieldDiff } from '../../../model/rule_details/rule_field_diff';
 import {
   stringifyRequiredFields,

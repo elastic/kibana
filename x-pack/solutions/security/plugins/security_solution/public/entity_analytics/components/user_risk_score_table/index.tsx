@@ -8,6 +8,8 @@
 import React, { useMemo, useCallback } from 'react';
 import { useDispatch } from 'react-redux-v7';
 import { EuiFilterGroup, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry';
 import { useFlyoutApi } from '../../../flyout_v2/use_flyout_api';
 import type {
@@ -36,7 +38,6 @@ import type {
   RiskSeverity,
   UserRiskScore,
 } from '../../../../common/search_strategy';
-import { EntityType } from '../../../../common/entity_analytics/types';
 import { RiskInformationButtonEmpty } from '../risk_information';
 
 export const rowItems: ItemsPerRow[] = [

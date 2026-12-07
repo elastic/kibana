@@ -10,7 +10,8 @@ import { get, getOr } from 'lodash/fp';
 import type { IRuleDataClient } from '@kbn/rule-registry-plugin/server';
 import type { AggregationsMinAggregate, SearchRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { IScopedClusterClient } from '@kbn/core-elasticsearch-server';
-import { EntityTypeToIdentifierField } from '../../../../../../common/entity_analytics/types';
+
+import { EntityTypeToIdentifierField } from '@kbn/security-solution-entity-analytics-common';
 import type { EntityRiskQueries } from '../../../../../../common/api/search_strategy';
 import type { SecuritySolutionFactory } from '../../types';
 import type {

@@ -6,12 +6,13 @@
  */
 
 import { get, isEqual } from 'lodash';
+
+import type { PolicyConfig } from '@kbn/security-solution-endpoint-common';
 import {
   classifyGlobalManifestVersion,
   isPinnedGlobalManifestVersion,
   type GlobalManifestVersionStatus,
 } from '../../../../../../common/endpoint/utils/global_manifest_version';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
 import type {
   EligibilityContext,
   PathEligibility,

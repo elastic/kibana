@@ -22,6 +22,12 @@ import {
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+import {
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP as RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
+  type ActionDetails,
+  type ActionListApiResponse,
+  type EndpointActionListRequestQuery,
+} from '@kbn/security-solution-endpoint-common';
 import { ResponseActionDetails } from '../../response_action';
 import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
 import { ActionCreatedBy } from './action_created_by';
@@ -29,9 +35,7 @@ import { canUserCancelCommand } from '../../../../../common/endpoint/service/aut
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { CancelActionModal } from './cancel_action_modal';
 import { isResponseActionCancelable } from '../../../../../common/endpoint/service/response_actions/is_response_action_cancelable';
-import { RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP } from '../../../../../common/endpoint/service/response_actions/constants';
-import type { ActionDetails, ActionListApiResponse } from '../../../../../common/endpoint/types';
-import type { EndpointActionListRequestQuery } from '../../../../../common/api/endpoint';
+
 import { FormattedDate } from '../../../../common/components/formatted_date';
 import { ARIA_LABELS, TABLE_COLUMN_NAMES, UX_MESSAGES } from '../translations';
 import { getEmptyValue } from '../../../../common/components/empty_value';

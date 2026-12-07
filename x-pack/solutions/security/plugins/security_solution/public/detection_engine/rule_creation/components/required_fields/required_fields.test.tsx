@@ -8,11 +8,12 @@
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { screen, render, act, fireEvent, waitFor } from '@testing-library/react';
+import type { RequiredFieldInput } from '@kbn/security-solution-detection-common';
 import { Form, useForm } from '../../../../shared_imports';
 
 import type { DataViewFieldBase } from '@kbn/es-query';
 import { RequiredFields } from './required_fields';
-import type { RequiredFieldInput } from '../../../../../common/api/detection_engine';
+
 import {
   addRequiredFieldRow,
   createIndexPatternField,

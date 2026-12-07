@@ -15,11 +15,16 @@ import { checkEntityStoreIndexPrivileges } from '@kbn/entity-store/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
+
+import {
+  type RiskScoresEntityCalculationResponse,
+  RiskScoresEntityCalculationRequest,
+  RISK_SCORE_ENTITY_CALCULATION_V2_URL,
+  RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES,
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../common/constants';
+
 import type { SecuritySolutionRequestHandlerContext } from '../../../../types';
-import type { RiskScoresEntityCalculationResponse } from '../../../../../common/api/entity_analytics';
-import { RiskScoresEntityCalculationRequest } from '../../../../../common/api/entity_analytics';
-import { APP_ID, RISK_SCORE_ENTITY_CALCULATION_V2_URL } from '../../../../../common/constants';
-import { RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES } from '../../../../../common/entity_analytics/risk_engine';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { RiskScoreAuditActions } from '../audit';
 import { AUDIT_CATEGORY, AUDIT_OUTCOME, AUDIT_TYPE } from '../../audit';

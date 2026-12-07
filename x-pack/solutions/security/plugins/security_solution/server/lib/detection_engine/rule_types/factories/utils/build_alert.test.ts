@@ -17,11 +17,15 @@ import {
 } from '@kbn/rule-data-utils';
 import { flattenWithPrefix } from '@kbn/securitysolution-rules';
 
+import {
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+  field_maps_field_names_ALERT_DEPTH as ALERT_DEPTH,
+} from '@kbn/security-solution-detection-common';
 import { sampleDocNoSortIdWithTimestamp } from '../../__mocks__/es_results';
 import { buildAlertFields, buildParent, buildAncestors } from './build_alert';
 import type { Ancestor, SignalSourceHit } from '../../types';
 import { EVENT_DATASET } from '../../../../../../common/cti/constants';
-import { ALERT_ANCESTORS, ALERT_DEPTH } from '../../../../../../common/field_maps/field_names';
+
 import { getCompleteRuleMock, getQueryRuleParams } from '../../../rule_schema/mocks';
 
 type SignalDoc = SignalSourceHit & {

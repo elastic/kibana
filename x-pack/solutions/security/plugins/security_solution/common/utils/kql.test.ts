@@ -6,11 +6,11 @@
  */
 
 import {
-  escapeKQLStringParam,
-  prepareKQLParam,
-  prepareKQLStringParam,
-  fullyEscapeKQLStringParam,
-} from './kql';
+  utils_kql_escapeKQLStringParam as escapeKQLStringParam,
+  utils_kql_prepareKQLParam as prepareKQLParam,
+  utils_kql_prepareKQLStringParam as prepareKQLStringParam,
+  utils_kql_fullyEscapeKQLStringParam as fullyEscapeKQLStringParam,
+} from '@kbn/security-solution-detection-common';
 
 const partialEscapeTestCases = [
   ['does NOT remove white spaces quotes', ' netcat', ' netcat'],

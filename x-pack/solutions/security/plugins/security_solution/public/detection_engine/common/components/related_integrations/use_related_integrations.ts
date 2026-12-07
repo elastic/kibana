@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 
-import type { RelatedIntegrationArray } from '../../../../../common/api/detection_engine/model/rule_schema';
+import type { api_detection_engine_model_rule_schema_RelatedIntegrationArray as RelatedIntegrationArray } from '@kbn/security-solution-detection-common';
 import type { IntegrationDetails } from './integration_details';
 import { calculateIntegrationDetails } from './integration_details';
 import { useIntegrations } from './use_integrations';

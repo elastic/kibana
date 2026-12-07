@@ -6,9 +6,15 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
+
+import {
+  type api_endpoint_scripts_library_list_scripts_ListScriptsRequestQuery as ListScriptsRequestQuery,
+  ListScriptsRequestSchema,
+  SCRIPTS_LIBRARY_ROUTE,
+  type EndpointScriptListApiResponse,
+} from '@kbn/security-solution-endpoint-common';
 import { errorHandler } from '../error_handler';
-import type { ListScriptsRequestQuery } from '../../../../common/api/endpoint/scripts_library/list_scripts';
-import { ListScriptsRequestSchema } from '../../../../common/api/endpoint/scripts_library/list_scripts';
+
 import { stringify } from '../../utils/stringify';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
@@ -17,8 +23,6 @@ import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,
 } from '../../../types';
-import { SCRIPTS_LIBRARY_ROUTE } from '../../../../common/endpoint/constants';
-import type { EndpointScriptListApiResponse } from '../../../../common/endpoint/types';
 
 export const getListScriptsRequestHandler = (
   endpointAppServices: EndpointAppContextService

@@ -9,20 +9,19 @@ import type { estypes, TransportRequestOptions } from '@elastic/elasticsearch';
 import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import { AGENT_ACTIONS_RESULTS_INDEX } from '@kbn/fleet-plugin/common';
 import { Readable } from 'stream';
+
+import {
+  type EndpointActionResponse,
+  type LogsEndpointAction,
+  type LogsEndpointActionResponse,
+  type FileUploadMetadata,
+  ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
+  ENDPOINT_ACTIONS_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import { applyEsClientSearchMock } from '../../mocks/utils.mock';
 import type { HapiReadableStream } from '../../../types';
 import { EndpointActionGenerator } from '../../../../common/endpoint/data_generators/endpoint_action_generator';
 import { FleetActionGenerator } from '../../../../common/endpoint/data_generators/fleet_action_generator';
-import type {
-  EndpointActionResponse,
-  LogsEndpointAction,
-  LogsEndpointActionResponse,
-  FileUploadMetadata,
-} from '../../../../common/endpoint/types';
-import {
-  ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
-  ENDPOINT_ACTIONS_INDEX,
-} from '../../../../common/endpoint/constants';
 
 export const createActionRequestsEsSearchResultsMock = (
   agentIds?: string[],

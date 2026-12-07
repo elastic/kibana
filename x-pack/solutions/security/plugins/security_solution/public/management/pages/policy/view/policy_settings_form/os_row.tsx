@@ -9,7 +9,8 @@ import type { ReactNode } from 'react';
 import React, { memo, useId } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiHorizontalRule, EuiText, useEuiTheme } from '@elastic/eui';
 import { OperatingSystem } from '@kbn/securitysolution-utils';
-import { PolicyOperatingSystem } from '../../../../../../common/endpoint/types';
+
+import { PolicyOperatingSystem } from '@kbn/security-solution-endpoint-common';
 import { OS_TITLES } from '../../../../common/translations';
 import { OS_LABEL_COLUMN_WIDTH } from './os_control_layout';
 

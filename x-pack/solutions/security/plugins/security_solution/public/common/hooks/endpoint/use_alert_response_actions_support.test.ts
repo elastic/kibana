@@ -6,13 +6,14 @@
  */
 
 import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
+import {
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMANDS_NAMES as RESPONSE_ACTION_API_COMMANDS_NAMES,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS as RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../mock/endpoint';
 import { createAppRootMockRenderer, endpointAlertDataMock } from '../../mock/endpoint';
-import {
-  RESPONSE_ACTION_AGENT_TYPE,
-  RESPONSE_ACTION_API_COMMANDS_NAMES,
-  RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS,
-} from '../../../../common/endpoint/service/response_actions/constants';
+
 import type { AlertResponseActionsSupport } from './use_alert_response_actions_support';
 import {
   ALERT_EVENT_DATA_MISSING_AGENT_ID_FIELD,

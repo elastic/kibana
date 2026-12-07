@@ -6,8 +6,9 @@
  */
 
 import type { NewPackagePolicyInput } from '@kbn/fleet-plugin/common';
+import { DeviceControlAccessLevel } from '@kbn/security-solution-endpoint-common';
 import { validateEndpointPackagePolicy } from './validate_endpoint_package_policy';
-import { DeviceControlAccessLevel } from '../../../common/endpoint/types';
+
 import { EndpointIntegrationFleetError } from './errors';
 
 describe('validateEndpointPackagePolicy', () => {

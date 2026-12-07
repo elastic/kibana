@@ -17,6 +17,8 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { ArrayFromString, BooleanFromString } from '@kbn/zod-helpers/v4';
 
+import { RelatedIntegration } from '@kbn/security-solution-detection-common/common/api/detection_engine/model/rule_schema/common_attributes.gen';
+import { NonEmptyString } from '@kbn/security-solution-detection-common/common/api/model/primitives.gen';
 import {
   RuleMigrationTaskStats,
   RuleMigrationAllIntegrationsStats,
@@ -29,8 +31,6 @@ import {
   RuleMigrationTranslationStats,
   PrebuiltRuleVersion,
 } from '../../rule_migration.gen';
-import { RelatedIntegration } from '../../../../api/detection_engine/model/rule_schema/common_attributes.gen';
-import { NonEmptyString } from '../../../../api/model/primitives.gen';
 import { CreateSentinelRulesBody } from '../../vendor/rules/sentinel.gen';
 import { EnhanceQRadarRule } from '../../vendor/rules/qradar.gen';
 import {

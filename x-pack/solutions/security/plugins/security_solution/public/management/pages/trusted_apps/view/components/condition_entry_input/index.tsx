@@ -20,9 +20,11 @@ import {
 } from '@elastic/eui';
 import type { TrustedAppEntryTypes } from '@kbn/securitysolution-utils';
 import { ConditionEntryField, OperatingSystem } from '@kbn/securitysolution-utils';
-import type { TrustedAppConditionEntry } from '../../../../../../../common/endpoint/types';
-import { OperatorFieldIds } from '../../../../../../../common/endpoint/types';
 
+import {
+  type TrustedAppConditionEntry,
+  OperatorFieldIds,
+} from '@kbn/security-solution-endpoint-common';
 import {
   CONDITION_FIELD_DESCRIPTION,
   CONDITION_FIELD_TITLE,

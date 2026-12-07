@@ -7,13 +7,14 @@
 
 // eslint-disable-next-line import/no-nodejs-modules
 import { parse } from 'querystring';
-import { fullPolicy, isOnPolicyDetailsPage, license } from '../selectors/policy_settings_selectors';
+
 import type {
   Immutable,
   PolicyConfig,
   PolicyData,
   UIPolicyConfig,
-} from '../../../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { fullPolicy, isOnPolicyDetailsPage, license } from '../selectors/policy_settings_selectors';
 import type { ImmutableReducer } from '../../../../../../common/store';
 import type { AppAction } from '../../../../../../common/store/actions';
 import type { PolicyDetailsState } from '../../../types';

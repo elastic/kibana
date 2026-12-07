@@ -12,9 +12,12 @@ import type { BuiltinToolDefinition, ToolAvailabilityContext } from '@kbn/agent-
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import { NAMESPACE_PRIORITY, selectTarget, type ResolutionClient } from '@kbn/entity-store/server';
 import type { Logger } from '@kbn/logging';
+
+import {
+  IdentifierType,
+  RESOLUTION_GROUP_UPDATED_TOOL_EVENT,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { ExperimentalFeatures } from '../../../../../common';
-import { IdentifierType } from '../../../../../common/api/entity_analytics/common/common.gen';
-import { RESOLUTION_GROUP_UPDATED_TOOL_EVENT } from '../../../../../common/entity_analytics/tool_events';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../../plugin_contract';
 import { securityTool } from '../../constants';
 import { requireResolvedEntity } from '../entity_resolution';

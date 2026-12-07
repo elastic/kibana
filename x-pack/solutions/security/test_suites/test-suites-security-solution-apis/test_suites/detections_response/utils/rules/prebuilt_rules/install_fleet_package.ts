@@ -13,7 +13,8 @@ import { getPrebuiltRuleMock } from '@kbn/security-solution-plugin/server/lib/de
 import type { FtrProviderContext, RetryService } from '@kbn/ftr-common-functional-services';
 import { generatePrebuiltRulesPackageBuffer } from '@kbn/security-solution-test-api-clients/prebuilt_rules_package_generation';
 import expect from 'expect';
-import { PREBUILT_RULES_PACKAGE_NAME } from '@kbn/security-solution-plugin/common/detection_engine/constants';
+
+import { PREBUILT_RULES_PACKAGE_NAME } from '@kbn/security-solution-detection-common';
 import { refreshSavedObjectIndices } from '../../refresh_index';
 import { retryFleetRequest } from './retry_fleet_request';
 

@@ -7,11 +7,12 @@
 
 import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import type { estypes } from '@elastic/elasticsearch';
+
 import type {
   EndpointActionResponse,
   LogsEndpointAction,
   LogsEndpointActionResponse,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import { EndpointActionGenerator } from '../../../../common/endpoint/data_generators/endpoint_action_generator';
 import { getActionDetailsById } from '..';
 import { NotFoundError } from '../../errors';

@@ -6,7 +6,8 @@
  */
 
 import { expectParseError, expectParseSuccess, stringifyZodError } from '@kbn/zod-helpers/v4';
-import { getListArrayMock } from '../../../../../../common/detection_engine/schemas/types/lists.mock';
+
+import { getListArrayMock } from '@kbn/security-solution-detection-common';
 import { PrebuiltRuleAsset } from './prebuilt_rule_asset';
 import { getPrebuiltRuleMock, getPrebuiltThreatMatchRuleMock } from './prebuilt_rule_asset.mock';
 

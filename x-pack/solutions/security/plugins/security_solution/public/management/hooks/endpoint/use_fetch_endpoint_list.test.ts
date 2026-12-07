@@ -5,10 +5,11 @@
  * 2.0.
  */
 
+import { HOST_METADATA_LIST_ROUTE } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender, ReactQueryHookRenderer } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
 import { useFetchEndpointList } from './use_fetch_endpoint_list';
-import { HOST_METADATA_LIST_ROUTE } from '../../../../common/endpoint/constants';
+
 import { useQuery as _useQuery } from '@kbn/react-query';
 import { endpointMetadataHttpMocks } from '../../pages/endpoint_hosts/mocks';
 

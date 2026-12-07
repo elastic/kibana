@@ -7,7 +7,8 @@
 
 import type { IScopedClusterClient } from '@kbn/core/server';
 import type { AlertsClient } from '@kbn/rule-registry-plugin/server';
-import { eventType, isProcessRunning } from '../../../../../common/endpoint/models/event';
+
+import { eventType, isProcessRunning } from '@kbn/security-solution-endpoint-common';
 import { PaginationBuilder } from '../utils/pagination';
 import { EventsQuery } from './events';
 

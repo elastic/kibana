@@ -18,6 +18,12 @@ import { mappingFromFieldMap } from '@kbn/alerting-plugin/common';
 import type { ElasticsearchClient, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 
 import type { AuditLogger } from '@kbn/security-plugin-types-server';
+
+import {
+  getRiskScoreLatestIndex,
+  getRiskScoreTimeSeriesIndex,
+  type api_entity_analytics_risk_engine_RiskScoreHistoryEntry as RiskScoreHistoryEntry,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   getIndexPatternDataStream,
   mappingComponentName,
@@ -28,15 +34,11 @@ import {
 import { createDataStream, rolloverDataStream } from '../utils/create_datastream';
 import type { RiskEngineDataWriter as Writer } from './risk_engine_data_writer';
 import { RiskEngineDataWriter } from './risk_engine_data_writer';
-import {
-  getRiskScoreLatestIndex,
-  getRiskScoreTimeSeriesIndex,
-} from '../../../../common/entity_analytics/risk_engine';
 import { deleteTransform, getLatestTransformId } from '../utils/transforms';
 import { getRiskInputsIndex } from './get_risk_inputs_index';
 
 import { createOrUpdateIndex } from '../utils/create_or_update_index';
-import type { RiskScoreHistoryEntry } from '../../../../common/api/entity_analytics/risk_engine';
+
 import { RiskScoreAuditActions } from './audit';
 import { AUDIT_CATEGORY, AUDIT_OUTCOME, AUDIT_TYPE } from '../audit';
 import {

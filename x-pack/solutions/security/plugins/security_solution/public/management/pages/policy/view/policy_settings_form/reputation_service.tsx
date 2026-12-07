@@ -10,8 +10,8 @@ import type { EuiCheckboxProps } from '@elastic/eui';
 import { EuiCheckbox, EuiFlexGroup, EuiFlexItem, EuiIconTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
+
+import { type PolicyConfig, ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { useLicense } from '../../../../../common/hooks/use_license';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';

@@ -7,8 +7,9 @@
 
 import expect from 'expect';
 import type SuperTest from 'supertest';
-import { ModeEnum } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+import { external_api_detection_engine_ModeEnum as ModeEnum } from '@kbn/security-solution-detection-common';
 import {
   DEFAULT_TEST_RULE_ID,
   setUpRuleUpgrade,

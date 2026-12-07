@@ -11,8 +11,6 @@ import type {
   TransformGetTransformStatsTransformStats,
 } from '@elastic/elasticsearch/lib/api/types';
 
-import { isEndpointPackageV2 } from './package_v2';
-import { usageTracker } from '../data_loaders/usage_tracker';
 import {
   metadataCurrentIndexPattern,
   metadataTransformPrefix,
@@ -22,7 +20,9 @@ import {
   METADATA_UNITED_INDEX,
   METADATA_UNITED_TRANSFORM,
   METADATA_UNITED_TRANSFORM_V2,
-} from '../constants';
+} from '@kbn/security-solution-endpoint-common';
+import { isEndpointPackageV2 } from './package_v2';
+import { usageTracker } from '../data_loaders/usage_tracker';
 
 export const waitForMetadataTransformsReady = usageTracker.track(
   'waitForMetadataTransformsReady',

@@ -6,8 +6,9 @@
  */
 import type { estypes } from '@elastic/elasticsearch';
 import { isEmpty } from 'lodash';
+
+import type { TimestampOverride } from '@kbn/security-solution-detection-common';
 import type { OverrideBodyQuery } from '../types';
-import type { TimestampOverride } from '../../../../../common/api/detection_engine/model/rule_schema';
 
 interface BuildEventsSearchQuery<
   TAggs extends Record<string, estypes.AggregationsAggregationContainer> | undefined = undefined,

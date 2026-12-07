@@ -22,8 +22,11 @@ import type {
   AggregationsStringTermsBucket,
 } from '@elastic/elasticsearch/lib/api/types';
 import { nodeBuilder } from '@kbn/es-query';
-import type { WatchlistObject } from '../../../../../common/api/entity_analytics/watchlists/management/common.gen';
-import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+
+import type {
+  WatchlistObject,
+  api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource,
+} from '@kbn/security-solution-entity-analytics-common';
 import { assertWatchlistNameIsAvailable, validateWatchlistUpdate } from './validation';
 import { getIndexForWatchlist } from '../entities/utils';
 import { generateWatchlistEntityIndexMappings } from '../entities/mappings';

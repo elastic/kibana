@@ -19,12 +19,19 @@ import {
 } from '@kbn/core/server/mocks';
 import { createAppContextStartContractMock as fleetCreateAppContextStartContractMock } from '@kbn/fleet-plugin/server/mocks';
 import { appContextService as fleetAppContextService } from '@kbn/fleet-plugin/server/services';
-import type {
-  HostInfo,
-  MetadataListResponse,
-  UnitedAgentMetadataPersistedData,
-} from '../../../../common/endpoint/types';
-import { HostStatus } from '../../../../common/endpoint/types';
+
+import {
+  type HostInfo,
+  type MetadataListResponse,
+  type UnitedAgentMetadataPersistedData,
+  HostStatus,
+  ENDPOINT_DEFAULT_SORT_DIRECTION,
+  ENDPOINT_DEFAULT_SORT_FIELD,
+  HOST_METADATA_GET_ROUTE,
+  HOST_METADATA_LIST_ROUTE,
+  METADATA_TRANSFORMS_STATUS_INTERNAL_ROUTE,
+  METADATA_UNITED_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import { registerEndpointRoutes } from '.';
 import {
   createMockEndpointAppContext,
@@ -46,14 +53,6 @@ import type {
   AgentPolicyServiceInterface,
   PackagePolicyClient,
 } from '@kbn/fleet-plugin/server';
-import {
-  ENDPOINT_DEFAULT_SORT_DIRECTION,
-  ENDPOINT_DEFAULT_SORT_FIELD,
-  HOST_METADATA_GET_ROUTE,
-  HOST_METADATA_LIST_ROUTE,
-  METADATA_TRANSFORMS_STATUS_INTERNAL_ROUTE,
-  METADATA_UNITED_INDEX,
-} from '../../../../common/endpoint/constants';
 import { TRANSFORM_STATES } from '../../../../common/constants';
 import { AgentNotFoundError } from '@kbn/fleet-plugin/server';
 import type {

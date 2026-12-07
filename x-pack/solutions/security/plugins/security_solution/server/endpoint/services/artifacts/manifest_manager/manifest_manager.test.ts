@@ -9,6 +9,11 @@ import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_item_schema.mock';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common/types/models';
+import {
+  EndpointError,
+  MetaArchValue,
+  EndpointArtifactScanContext,
+} from '@kbn/security-solution-endpoint-common';
 import { getEmptyInternalArtifactMock } from '../../../schemas/artifacts/saved_objects.mock';
 import type {
   InternalArtifactCompleteSchema,
@@ -37,7 +42,7 @@ import {
 import type { ManifestManagerContext } from './manifest_manager';
 import { ManifestManager } from './manifest_manager';
 import type { EndpointArtifactClientInterface } from '../artifact_client';
-import { EndpointError } from '../../../../../common/endpoint/errors';
+
 import type { Artifact } from '@kbn/fleet-plugin/server';
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types/src/response/exception_list_item_schema';
@@ -53,7 +58,6 @@ import { GLOBAL_ARTIFACT_TAG } from '../../../../../common/endpoint/service/arti
 import { CUSTOM_YARA_SIGNATURE_FIELD_TYPE } from '../../../../../common/endpoint/service/artifacts/constants';
 import { buildPerPolicyTag } from '../../../../../common/endpoint/service/artifacts/utils';
 import { getIsEndpointExceptionsPerPolicyEnabled } from '../../../lib/reference_data';
-import { MetaArchValue, EndpointArtifactScanContext } from '../../../../../common/endpoint/types';
 import { validateYaraRule, YaraEngineUnavailableError } from '../../../lib/libyara';
 
 jest.mock('../../../lib/reference_data');

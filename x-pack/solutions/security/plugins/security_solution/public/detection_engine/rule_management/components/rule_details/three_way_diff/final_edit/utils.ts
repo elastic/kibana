@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import {
+  type DiffableRule,
+  DataSourceType as DataSourceTypeSnakeCase,
+} from '@kbn/security-solution-detection-common';
 import { DataSourceType } from '../../../../../common/types';
-import type { DiffableRule } from '../../../../../../../common/api/detection_engine';
-import { DataSourceType as DataSourceTypeSnakeCase } from '../../../../../../../common/api/detection_engine';
 
 interface UseRuleIndexPatternParameters {
   dataSourceType: DataSourceType;

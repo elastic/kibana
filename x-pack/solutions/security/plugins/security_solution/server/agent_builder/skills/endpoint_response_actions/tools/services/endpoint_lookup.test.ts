@@ -6,14 +6,16 @@
  */
 
 import {
+  HostStatus,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+} from '@kbn/security-solution-endpoint-common';
+import {
   createEndpointLookupService,
   LOOKUP_PAGE_SIZE,
   MAX_AMBIGUOUS_CANDIDATES,
 } from './endpoint_lookup';
 import type { EndpointAppContextService } from '../../../../../endpoint/endpoint_app_context_services';
 import { NotFoundError } from '../../../../../endpoint/errors';
-import { HostStatus } from '../../../../../../common/endpoint/types';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
 
 describe('createEndpointLookupService', () => {
   const spaceId = 'default';

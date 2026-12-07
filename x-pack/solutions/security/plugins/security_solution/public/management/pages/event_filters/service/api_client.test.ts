@@ -6,9 +6,10 @@
  */
 
 import type { HttpSetup } from '@kbn/core-http-browser';
+import { SUGGESTIONS_INTERNAL_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { EventFiltersApiClient } from './api_client';
 import { coreMock } from '@kbn/core/public/mocks';
-import { SUGGESTIONS_INTERNAL_ROUTE } from '../../../../../common/endpoint/constants';
+
 import { resolvePathVariables } from '../../../../common/utils/resolve_path_variables';
 
 describe('EventFiltersApiClient', () => {

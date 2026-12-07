@@ -6,10 +6,11 @@
  */
 
 import React from 'react';
+
+import type { RuleTagArray } from '@kbn/security-solution-detection-common';
 import type { FormSchema } from '../../../../../../../shared_imports';
 import { Field, UseField } from '../../../../../../../shared_imports';
 import { schema } from '../../../../../../rule_creation_ui/components/step_about_rule/schema';
-import type { RuleTagArray } from '../../../../../../../../common/api/detection_engine';
 
 export const tagsSchema = { tags: schema.tags } as FormSchema<{ name: RuleTagArray }>;
 

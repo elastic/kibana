@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import type { ExceptionListRuleReferencesSchema } from '../../../../common/api/detection_engine/rule_exceptions';
+import type { ExceptionListRuleReferencesSchema } from '@kbn/security-solution-detection-common';
 import { findRuleExceptionReferences } from '../../rule_management/api/api';
 import { useToasts } from '../../../common/lib/kibana';
 import type { FindRulesReferencedByExceptionsListProp } from '../../rule_management/logic/types';

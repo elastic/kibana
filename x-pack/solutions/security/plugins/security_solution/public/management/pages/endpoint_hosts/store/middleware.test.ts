@@ -11,16 +11,18 @@ import { applyMiddleware, createStore } from 'redux-v4';
 import { coreMock } from '@kbn/core/public/mocks';
 import type { History } from 'history';
 import { createBrowserHistory } from 'history';
+import {
+  type HostIsolationResponse,
+  type Immutable,
+  type ISOLATION_ACTIONS,
+  type MetadataListResponse,
+  HOST_METADATA_LIST_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { DepsStartMock } from '../../../../common/mock/endpoint';
 import { depsStartMock } from '../../../../common/mock/endpoint';
 import type { MiddlewareActionSpyHelper } from '../../../../common/store/test_utils';
 import { createSpyMiddleware } from '../../../../common/store/test_utils';
-import type {
-  HostIsolationResponse,
-  Immutable,
-  ISOLATION_ACTIONS,
-  MetadataListResponse,
-} from '../../../../../common/endpoint/types';
+
 import type { AppAction } from '../../../../common/store/actions';
 import { mockEndpointResultList } from './mock_endpoint_result_list';
 import { listData } from './selectors';
@@ -41,7 +43,7 @@ import {
   hostIsolationResponseMock,
 } from '../../../../common/lib/endpoint/endpoint_isolation/mocks';
 import { endpointPageHttpMock, failedTransformStateMock } from '../mocks';
-import { HOST_METADATA_LIST_ROUTE } from '../../../../../common/endpoint/constants';
+
 import { INGEST_API_PACKAGE_POLICIES } from '../../../services/policies/ingest';
 import { canFetchPackageAndAgentPolicies } from '../../../../../common/endpoint/service/authz/authz';
 

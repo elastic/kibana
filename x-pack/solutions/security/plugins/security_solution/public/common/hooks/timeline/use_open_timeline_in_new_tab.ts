@@ -8,9 +8,10 @@
 import { useCallback } from 'react';
 import { encode } from '@kbn/rison';
 import type { Filter } from '@kbn/es-query';
+
+import { utils_kql_prepareKQLParam as prepareKQLParam } from '@kbn/security-solution-detection-common';
 import { APP_UI_ID } from '../../../../common/constants';
 import type { DataProvider } from '../../../../common/types';
-import { prepareKQLParam } from '../../../../common/utils/kql';
 import { buildGlobalQuery } from '../../lib/kuery';
 import { useKibana } from '../../lib/kibana';
 import { getTimelineUrl } from '../../components/link_to/redirect_to_timelines';

@@ -8,13 +8,13 @@
 import type { GetOnePackagePolicyResponse, UpdatePackagePolicy } from '@kbn/fleet-plugin/common';
 import { API_VERSIONS, packagePolicyRouteService } from '@kbn/fleet-plugin/common';
 import type { KbnClient, ScoutLogger } from '@kbn/scout-security';
+
+import { type PolicyData, ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import {
   deleteIndexedFleetEndpointPolicies,
   indexFleetEndpointPolicy,
   type IndexedFleetEndpointPolicyResponse,
 } from '../../../../../common/endpoint/data_loaders/index_fleet_endpoint_policy';
-import type { PolicyData } from '../../../../../common/endpoint/types';
-import { ProtectionModes } from '../../../../../common/endpoint/types';
 
 export const createEndpointPolicy = async (
   kbnClient: KbnClient,

@@ -11,11 +11,12 @@ import { ConfirmationStatus } from '@kbn/agent-builder-common/agents/prompts';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import type { Logger } from '@kbn/logging';
-import type { ExperimentalFeatures } from '../../../../../common';
+
 import {
   MAX_WATCHLIST_DESCRIPTION_LENGTH,
   MAX_WATCHLIST_NAME_LENGTH,
-} from '../../../../../common/entity_analytics/watchlists/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import type { ExperimentalFeatures } from '../../../../../common';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../../plugin_contract';
 import { WatchlistConfigClient } from '../../../../lib/entity_analytics/watchlists/management/watchlist_config';
 import { createToolTelemetryTracker } from '../tool_telemetry_tracker';

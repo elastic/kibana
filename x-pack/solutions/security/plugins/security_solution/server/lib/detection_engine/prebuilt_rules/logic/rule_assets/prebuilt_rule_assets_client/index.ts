@@ -6,7 +6,8 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
-import type { PrebuiltRuleAssetsSort } from '../../../../../../../common/api/detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
+
+import type { PrebuiltRuleAssetsSort } from '@kbn/security-solution-detection-common';
 import { withSecuritySpan } from '../../../../../../utils/with_security_span';
 import type { PrebuiltRuleAsset } from '../../../model/rule_assets/prebuilt_rule_asset';
 import type { RuleVersionSpecifier } from '../../rule_versions/rule_version_specifier';

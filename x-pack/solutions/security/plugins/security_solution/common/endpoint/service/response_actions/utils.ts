@@ -6,10 +6,10 @@
  */
 
 import {
-  type ConsoleResponseActionCommands,
-  RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
-} from './constants';
-import type { EndpointPrivileges } from '../../types';
+  type endpoint_service_response_actions_constants_ConsoleResponseActionCommands as ConsoleResponseActionCommands,
+  endpoint_service_response_actions_constants_RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ as RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
+  type EndpointPrivileges,
+} from '@kbn/security-solution-endpoint-common';
 
 export const getRbacControl = ({
   commandName,

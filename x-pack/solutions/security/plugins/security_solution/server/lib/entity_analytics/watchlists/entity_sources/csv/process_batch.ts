@@ -8,7 +8,8 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import pMap from 'p-map';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
-import type { WatchlistCsvUploadResponseItem } from '../../../../../../common/api/entity_analytics/watchlists/csv_upload/csv_upload.gen';
+
+import type { WatchlistCsvUploadResponseItem } from '@kbn/security-solution-entity-analytics-common';
 import { bulkUpsertOperationsFactory } from '../bulk/upsert';
 import { addWatchlistAttributeToStore } from '../sync/entity_store_sync';
 import { getErrorFromBulkResponse, errorsMsg } from '../sync/utils';

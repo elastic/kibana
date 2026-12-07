@@ -7,10 +7,11 @@
 
 import { INTERNAL_API_HEADERS, PUBLIC_API_HEADERS } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
+
 import {
   AGENT_STATUS_ROUTE,
   HOST_METADATA_LIST_ROUTE,
-} from '../../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
 import { getResponseActionsAccessRole } from '../../common/response_actions_access_role';
 import { apiTest, tags } from '../fixtures';
 import { seedEndpointHosts, type SeededEndpointHosts } from '../../common/seed_endpoint_hosts';

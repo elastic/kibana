@@ -5,12 +5,13 @@
  * 2.0.
  */
 
-import { EntityTypeToIdentifierField, EntityType } from '../../../../entity_analytics/types';
-import type { ESQuery } from '../../../../typed_json';
 import {
+  EntityTypeToIdentifierField,
+  entity_analytics_types_EntityType as EntityType,
   getRiskScoreLatestIndex,
   getRiskScoreTimeSeriesIndex,
-} from '../../../../entity_analytics/risk_engine';
+} from '@kbn/security-solution-entity-analytics-common';
+import type { ESQuery } from '../../../../typed_json';
 
 export const getRiskIndex = (spaceId: string, onlyLatest: boolean = true): string => {
   return onlyLatest ? getRiskScoreLatestIndex(spaceId) : getRiskScoreTimeSeriesIndex(spaceId);

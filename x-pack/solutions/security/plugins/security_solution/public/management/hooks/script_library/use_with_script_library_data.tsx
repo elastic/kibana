@@ -9,7 +9,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { UseQueryResult } from '@kbn/react-query';
 import type { IHttpFetchError, ResponseErrorBody } from '@kbn/core-http-browser';
 import { useIsMounted } from '@kbn/securitysolution-hook-utils';
-import type { EndpointScriptListApiResponse } from '../../../../common/endpoint/types';
+
+import type { EndpointScriptListApiResponse } from '@kbn/security-solution-endpoint-common';
 import {
   type AugmentedListScriptsRequestQuery,
   useGetEndpointScriptsList,

@@ -12,7 +12,8 @@ import type { FtrConfigProviderContext } from '@kbn/test';
 import {
   ENDPOINT_PACKAGE_NAME,
   PREBUILT_RULES_PACKAGE_NAME,
-} from '@kbn/security-solution-plugin/common/detection_engine/constants';
+} from '@kbn/security-solution-detection-common';
+
 import { generatePrebuiltRulesPackageZipFile } from '@kbn/security-solution-test-api-clients/prebuilt_rules_package_generation';
 
 const BUNDLED_PACKAGE_DIR = `${os.tmpdir()}/mock_bundled_fleet_packages`;

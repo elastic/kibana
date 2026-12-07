@@ -6,7 +6,8 @@
  */
 
 import { TableId } from '@kbn/securitysolution-data-table';
-import { firstNonNullValue } from '../../../../../../../../common/endpoint/models/ecs_safety_helpers';
+
+import { firstNonNullValue } from '@kbn/security-solution-endpoint-common';
 import type { LegendItem } from '../../../../../../../common/components/charts/draggable_legend_item';
 import { getFillColor } from '../chart_palette';
 import { getLabel } from '../labels';

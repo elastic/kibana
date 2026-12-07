@@ -10,15 +10,16 @@ import { AGENT_ACTIONS_INDEX, AGENT_ACTIONS_RESULTS_INDEX } from '@kbn/fleet-plu
 import type { EsClient, KbnClient, ScoutTestConfig } from '@kbn/scout-security';
 import { INTERNAL_API_HEADERS } from '@kbn/scout-security';
 import { timeoutSignal } from '@kbn/std';
-import type { ActionDetails } from '../../../../common/endpoint/types';
+
 import {
+  type ActionDetails,
   AGENT_STATUS_ROUTE,
   ENDPOINT_ACTION_RESPONSES_INDEX,
   ENDPOINT_ACTIONS_INDEX,
   FILE_STORAGE_DATA_INDEX,
   FILE_STORAGE_METADATA_INDEX,
   METADATA_DATASTREAM,
-} from '../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
 import { getFileDownloadId } from '../../../../common/endpoint/service/response_actions/get_file_download_id';
 import {
   sendEndpointActionResponse,

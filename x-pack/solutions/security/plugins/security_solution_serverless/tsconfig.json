@@ -20,6 +20,7 @@
     "@kbn/management-plugin",
     "@kbn/security-plugin",
     "@kbn/security-solution-ess",
+    "@kbn/security-solution-endpoint-common",
     "@kbn/security-solution-plugin",
     "@kbn/server-http-tools",
     "@kbn/serverless",

@@ -8,7 +8,8 @@
 import React from 'react';
 import { EuiFlyoutBody, EuiHorizontalRule, EuiSpacer } from '@elastic/eui';
 import { css } from '@emotion/react';
-import type { UnifiedExecutionResult } from '../../../../../../../common/api/detection_engine/rule_monitoring';
+
+import type { UnifiedExecutionResult } from '@kbn/security-solution-detection-common';
 import { MessageSection } from './sections/message';
 import { BackfillSection } from './sections/backfill';
 import { AlertsSection } from './sections/alerts';

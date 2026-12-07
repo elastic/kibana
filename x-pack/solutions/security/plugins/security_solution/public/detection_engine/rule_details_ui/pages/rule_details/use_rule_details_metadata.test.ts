@@ -6,7 +6,8 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { RuleExecutionStatusEnum } from '../../../../../common/api/detection_engine/rule_monitoring';
+
+import { api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum } from '@kbn/security-solution-detection-common';
 import { mockRule } from '../../../rule_management_ui/components/rules_table/__mocks__/mock';
 import { useRuleDetailsMetadata } from './use_rule_details_metadata';
 

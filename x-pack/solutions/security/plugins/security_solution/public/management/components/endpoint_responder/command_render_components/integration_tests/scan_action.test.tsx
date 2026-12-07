@@ -12,9 +12,12 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { HttpFetchOptionsWithPath } from '@kbn/core-http-browser';
 
 import {
-  ENDPOINT_CAPABILITIES,
-  type EndpointCapabilities,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
+  endpoint_service_response_actions_constants_ENDPOINT_CAPABILITIES as ENDPOINT_CAPABILITIES,
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  SCAN_ROUTE,
+  type EndpointPrivileges,
+  type ResponseActionScanOutputContent,
+} from '@kbn/security-solution-endpoint-common';
 import {
   type AppContextTestRender,
   createAppRootMockRenderer,
@@ -30,12 +33,8 @@ import {
   type GetEndpointConsoleCommandsOptions,
 } from '../../lib/console_commands_definition';
 import { enterConsoleCommand } from '../../../console/mocks';
-import { SCAN_ROUTE } from '../../../../../../common/endpoint/constants';
 import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
-import type {
-  EndpointPrivileges,
-  ResponseActionScanOutputContent,
-} from '../../../../../../common/endpoint/types';
+
 import {
   INSUFFICIENT_PRIVILEGES_FOR_COMMAND,
   UPGRADE_AGENT_FOR_RESPONDER,

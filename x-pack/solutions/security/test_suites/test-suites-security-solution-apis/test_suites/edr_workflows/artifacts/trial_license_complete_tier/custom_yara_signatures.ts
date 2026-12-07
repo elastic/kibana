@@ -21,10 +21,13 @@ import type TestAgent from 'supertest/lib/agent';
 import type { PolicyTestResourceInfo } from '@kbn/test-suites-xpack-security-endpoint/services/endpoint_policy';
 import type { ArtifactTestData } from '@kbn/test-suites-xpack-security-endpoint/services/endpoint_artifacts';
 import { SECURITY_FEATURE_ID } from '@kbn/security-solution-plugin/common';
-import { CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE } from '@kbn/security-solution-plugin/common/endpoint/constants';
-import type { ValidateCustomYaraSignatureResponse } from '@kbn/security-solution-plugin/common/api/endpoint/custom_yara_signatures';
-import { MAX_YARA_RULE_VALIDATE_REQUEST_LENGTH } from '@kbn/security-solution-plugin/common/api/endpoint/custom_yara_signatures';
+
 import { MAX_YARA_RULE_CONTENT_BYTE_LENGTH } from '@kbn/security-solution-plugin/server/endpoint/lib/custom_yara_signatures';
+import {
+  CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE,
+  type ValidateCustomYaraSignatureResponse,
+  external_endpoint_custom_yara_signatures_MAX_YARA_RULE_VALIDATE_REQUEST_LENGTH as MAX_YARA_RULE_VALIDATE_REQUEST_LENGTH,
+} from '@kbn/security-solution-endpoint-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 
 export default function ({ getService }: FtrProviderContext) {

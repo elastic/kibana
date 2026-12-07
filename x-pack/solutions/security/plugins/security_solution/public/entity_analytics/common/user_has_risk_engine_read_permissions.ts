@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { RISK_SCORE_INDEX_PATTERN } from '../../../common/entity_analytics/risk_engine';
+import { RISK_SCORE_INDEX_PATTERN } from '@kbn/security-solution-entity-analytics-common';
 import type { RiskEngineMissingPrivilegesResponse } from '../hooks/use_missing_risk_engine_privileges';
 
 export const userHasRiskEngineReadPermissions = (

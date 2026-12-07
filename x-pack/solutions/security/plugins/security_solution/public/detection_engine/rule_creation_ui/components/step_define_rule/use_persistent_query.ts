@@ -8,14 +8,11 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { isEqual } from 'lodash';
 import usePrevious from 'react-use/lib/usePrevious';
+
+import { isEqlRule, isEsqlRule, isThreatMatchRule } from '@kbn/security-solution-detection-common';
 import type { EqlOptions } from '../../../../../common/search_strategy';
 import { type FormHook, type FieldHook, useFormData } from '../../../../shared_imports';
 import type { DefineStepRule } from '../../../common/types';
-import {
-  isEqlRule,
-  isEsqlRule,
-  isThreatMatchRule,
-} from '../../../../../common/detection_engine/utils';
 import {
   DEFAULT_EQL_QUERY_FIELD_VALUE,
   DEFAULT_ESQL_QUERY_FIELD_VALUE,

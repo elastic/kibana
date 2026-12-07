@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ResolverNode } from '../../../../common/endpoint/types';
+import type { ResolverNode } from '@kbn/security-solution-endpoint-common';
 import { isometricTaxiLayoutFactory } from './isometric_taxi_layout';
 import { factory } from '.';
 import { EndpointDocGenerator } from '../../../../common/endpoint/generate_data';

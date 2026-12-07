@@ -5,17 +5,18 @@
  * 2.0.
  */
 
+import {
+  ACTION_AGENT_FILE_INFO_ROUTE,
+  type ActionDetails,
+  type ResponseActionGetFileOutputContent,
+  type ResponseActionGetFileParameters,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender, ReactQueryHookRenderer } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
 import { responseActionsHttpMocks } from '../../mocks/response_actions_http_mocks';
 import { useGetFileInfo } from './use_get_file_info';
 import { resolvePathVariables } from '../../../common/utils/resolve_path_variables';
-import { ACTION_AGENT_FILE_INFO_ROUTE } from '../../../../common/endpoint/constants';
-import type {
-  ActionDetails,
-  ResponseActionGetFileOutputContent,
-  ResponseActionGetFileParameters,
-} from '../../../../common/endpoint/types';
+
 import { EndpointActionGenerator } from '../../../../common/endpoint/data_generators/endpoint_action_generator';
 import { useQuery as _useQuery } from '@kbn/react-query';
 

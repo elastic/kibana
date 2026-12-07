@@ -6,9 +6,10 @@
  */
 
 import React from 'react';
+
+import type { HistoryWindowStart } from '@kbn/security-solution-detection-common';
 import { type FormData } from '../../../../../../../../shared_imports';
 import { HistoryWindowStartEditAdapter } from './history_window_start_edit_adapter';
-import type { HistoryWindowStart } from '../../../../../../../../../common/api/detection_engine';
 import {
   convertDurationToDateMath,
   convertDateMathToDuration,

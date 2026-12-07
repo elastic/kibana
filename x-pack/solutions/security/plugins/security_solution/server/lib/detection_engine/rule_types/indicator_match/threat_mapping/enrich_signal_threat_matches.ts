@@ -6,6 +6,8 @@
  */
 
 import { isEqual, isObject } from 'lodash';
+
+import type { ThreatMapping, ThreatMappingEntry } from '@kbn/security-solution-detection-common';
 import { ENRICHMENT_TYPES, FEED_NAME_PATH } from '../../../../../../common/cti/constants';
 import { robustGet } from '../../utils/source_fields_merging/utils/robust_field_access';
 import { robustGetSubtree } from './robust_get_subtree';
@@ -16,10 +18,6 @@ import type {
   MatchedHitAndQuery,
   SignalIdToMatchedQueriesMap,
 } from './get_signal_id_to_matched_queries_map';
-import type {
-  ThreatMapping,
-  ThreatMappingEntry,
-} from '../../../../../../common/api/detection_engine';
 
 export const MAX_NUMBER_OF_SIGNAL_MATCHES = 200;
 

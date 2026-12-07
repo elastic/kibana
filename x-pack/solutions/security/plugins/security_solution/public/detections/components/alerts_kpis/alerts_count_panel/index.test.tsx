@@ -9,9 +9,9 @@ import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react';
 import type { Action } from '@kbn/ui-actions-plugin/public';
 import { matchers as emotionMatchers } from '@emotion/jest';
+import type { Status } from '@kbn/security-solution-detection-common';
 import { AlertsCountPanel } from '.';
 
-import type { Status } from '../../../../../common/api/detection_engine';
 import { DEFAULT_STACK_BY_FIELD, DEFAULT_STACK_BY_FIELD1 } from '../common/config';
 import { TestProviders } from '../../../../common/mock';
 import { ChartContextMenu } from '../chart_panels/chart_context_menu';

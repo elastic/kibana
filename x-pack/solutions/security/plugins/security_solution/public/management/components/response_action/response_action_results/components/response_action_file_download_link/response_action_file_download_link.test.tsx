@@ -5,13 +5,15 @@
  * 2.0.
  */
 
+import {
+  type ActionDetails,
+  type ResponseActionGetFileOutputContent,
+  type ResponseActionGetFileParameters,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ZIP_PASSCODE as RESPONSE_ACTIONS_ZIP_PASSCODE,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../../common/mock/endpoint';
-import type {
-  ActionDetails,
-  ResponseActionGetFileOutputContent,
-  ResponseActionGetFileParameters,
-} from '../../../../../../../common/endpoint/types';
+
 import React from 'react';
 import { EndpointActionGenerator } from '../../../../../../../common/endpoint/data_generators/endpoint_action_generator';
 import {
@@ -26,7 +28,6 @@ import { responseActionsHttpMocks } from '../../../../../mocks/response_actions_
 import { getDeferred } from '../../../../../mocks/utils';
 import { waitFor } from '@testing-library/react';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
-import { RESPONSE_ACTIONS_ZIP_PASSCODE } from '../../../../../../../common/endpoint/service/response_actions/constants';
 
 describe('When using the `ResponseActionFileDownloadLink` component', () => {
   let appTestContext: AppContextTestRender;

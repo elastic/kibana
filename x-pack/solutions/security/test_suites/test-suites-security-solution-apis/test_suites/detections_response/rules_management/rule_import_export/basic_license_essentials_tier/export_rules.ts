@@ -7,8 +7,8 @@
 
 import expect from 'expect';
 
-import type { BaseDefaultableFields } from '@kbn/security-solution-plugin/common/api/detection_engine';
 import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+import type { external_api_detection_engine_BaseDefaultableFields as BaseDefaultableFields } from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 import { binaryToString, getCustomQueryRuleParams, parseNdJson } from '../../../utils';
 

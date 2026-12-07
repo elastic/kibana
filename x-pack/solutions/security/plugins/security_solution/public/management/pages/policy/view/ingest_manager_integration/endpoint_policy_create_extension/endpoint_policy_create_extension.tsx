@@ -20,8 +20,11 @@ import {
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { PackagePolicyCreateExtensionComponentProps } from '@kbn/fleet-plugin/public';
-import { ENDPOINT_POLICY_PRESET } from '../../../../../../../common/endpoint/constants';
-import type { EndpointPolicyPreset } from '../../../../../../../common/endpoint/constants';
+
+import {
+  ENDPOINT_POLICY_PRESET,
+  type EndpointPolicyPreset,
+} from '@kbn/security-solution-endpoint-common';
 import { ENDPOINT_INTEGRATION_CONFIG_KEY, endpointPresetsMapping } from './constants';
 import { HelpTextWithPadding } from './components/help_text_with_padding';
 import { EndpointEventCollectionPreset } from './components/endpoint_event_collection_preset';

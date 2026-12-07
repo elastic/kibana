@@ -6,7 +6,8 @@
  */
 
 import { stringifyZodError } from '@kbn/zod-helpers/v4';
-import { EsqlRuleCreateProps } from '../../../../../../common/api/detection_engine/model/rule_schema';
+
+import { EsqlRuleCreateProps } from '@kbn/security-solution-detection-common';
 import type { RuleCreationState, RejectionCode } from '../state';
 
 export const terminalValidationNode = () => async (state: RuleCreationState) => {

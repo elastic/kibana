@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES } from '@kbn/security-solution-plugin/common/endpoint/service/response_actions/constants';
 import { indexFleetEndpointPolicy } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_fleet_endpoint_policy';
+import { endpoint_service_response_actions_constants_RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES as RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES } from '@kbn/security-solution-endpoint-common';
 import { RESPONSE_ACTIONS_AGENT_ID_PREFIX } from './cleanup';
 import { seedScenario } from './endpoint_data';
 import {

@@ -7,7 +7,7 @@
 
 import { APP_LOAD_TIMEOUT_MS, spaceTest } from '@kbn/scout-security';
 import type { Locator, ScoutPage } from '@kbn/scout-security';
-import type { ProtectionModes } from '../../../../../../common/endpoint/types';
+import type { ProtectionModes } from '@kbn/security-solution-endpoint-common';
 
 export type PolicyOs = 'windows' | 'mac' | 'linux';
 

@@ -9,9 +9,12 @@ import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/type
 import type { KibanaRequest, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { Entity, EntityType } from '@kbn/entity-store/common';
 import type { MlPluginSetup } from '@kbn/ml-plugin/server';
+
+import {
+  ENTITY_ANOMALY_DEFAULT_LOOKBACK,
+  type AnomalyScoreRange,
+} from '@kbn/security-solution-entity-analytics-common';
 import { buildEntitiesFilter, getMatchedEntityId } from './build_entities_filter';
-import { ENTITY_ANOMALY_DEFAULT_LOOKBACK } from '../../../../common/constants';
-import type { AnomalyScoreRange } from '../../../../common/api/entity_analytics';
 import { getSecurityMlJobIds } from './get_security_ml_job_ids';
 import type { AnomalyHit, RawAnomalyRecord } from './types';
 import { getIdentityFieldsByEntityId, resolveRecordFields } from './resolve_record_fields';

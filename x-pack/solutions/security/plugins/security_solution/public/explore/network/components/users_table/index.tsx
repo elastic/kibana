@@ -9,8 +9,8 @@ import React, { useCallback, useMemo } from 'react';
 import { useDispatch } from 'react-redux-v7';
 import deepEqual from 'fast-deep-equal';
 
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import { useDeepEqualSelector } from '../../../../common/hooks/use_selector';
-import { assertUnreachable } from '../../../../../common/utility_types';
 import { networkActions, networkModel, networkSelectors } from '../../store';
 import type {
   Direction,

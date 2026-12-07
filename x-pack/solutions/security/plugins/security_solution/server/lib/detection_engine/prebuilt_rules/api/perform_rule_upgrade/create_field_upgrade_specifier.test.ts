@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { createFieldUpgradeSpecifier } from './create_field_upgrade_specifier';
 import {
   PickVersionValuesEnum,
   type DiffableRuleTypes,
-} from '../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import { createFieldUpgradeSpecifier } from './create_field_upgrade_specifier';
+
 import type { PrebuiltRuleAsset } from '../../model/rule_assets/prebuilt_rule_asset';
 
 describe('createFieldUpgradeSpecifier', () => {

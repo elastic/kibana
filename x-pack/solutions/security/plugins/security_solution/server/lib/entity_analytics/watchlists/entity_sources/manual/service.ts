@@ -10,8 +10,10 @@ import type { CRUDClient } from '@kbn/entity-store/server/domain/crud/crud_clien
 
 import { uniq } from 'lodash';
 
-import type { WatchlistEntityAssignResponseItem } from '../../../../../../common/api/entity_analytics/watchlists/entities/assign.gen';
-import type { WatchlistEntityUnassignResponseItem } from '../../../../../../common/api/entity_analytics/watchlists/entities/unassign.gen';
+import type {
+  WatchlistEntityAssignResponseItem,
+  WatchlistEntityUnassignResponseItem,
+} from '@kbn/security-solution-entity-analytics-common';
 import { getErrorFromBulkResponse, errorsMsg, partitionBulkResults } from '../sync/utils';
 import { bulkUpsertOperationsFactory } from '../bulk/upsert';
 import { addWatchlistAttributeToStore } from '../sync/entity_store_sync';

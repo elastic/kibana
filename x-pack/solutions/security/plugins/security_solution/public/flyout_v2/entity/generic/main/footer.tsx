@@ -11,11 +11,12 @@ import { EuiFlyoutFooter, EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elasti
 import { css } from '@emotion/react';
 import type { EntityEcs } from '@kbn/securitysolution-ecs/src/entity';
 import { NewChatByTitle } from '@kbn/elastic-assistant';
+
+import type { AssetCriticalityLevel } from '@kbn/security-solution-entity-analytics-common';
 import { TakeAction } from '../../shared/components/take_action';
 import { GENERIC_ENTITY_FLYOUT_FOOTER_TEST_SUBJ } from './constants';
 import { ASK_AI_ASSISTANT } from '../../shared/translations';
 import { useAssetInventoryAssistant } from './hooks/use_asset_inventory_assistant';
-import type { AssetCriticalityLevel } from '../../../../../common/api/entity_analytics/asset_criticality';
 import { useAgentBuilderAvailability } from '../../../../agent_builder/hooks/use_agent_builder_availability';
 
 interface GenericEntityFlyoutFooterProps {

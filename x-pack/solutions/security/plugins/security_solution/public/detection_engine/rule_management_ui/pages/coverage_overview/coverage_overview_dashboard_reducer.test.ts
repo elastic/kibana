@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { CoverageOverviewRuleActivity } from '../../../../../common/api/detection_engine';
+import { CoverageOverviewRuleActivity } from '@kbn/security-solution-detection-common';
 import type { CoverageOverviewDashboardState, Action } from './coverage_overview_dashboard_reducer';
 import {
   SET_FRAMEWORK,

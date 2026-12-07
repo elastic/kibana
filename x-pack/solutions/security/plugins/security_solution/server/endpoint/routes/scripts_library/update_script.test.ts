@@ -5,15 +5,17 @@
  * 2.0.
  */
 
+import {
+  type PatchUpdateRequestBody,
+  type PatchUpdateRequestParams,
+  SCRIPTS_LIBRARY_ROUTE_ITEM,
+} from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
-import type {
-  PatchUpdateRequestBody,
-  PatchUpdateRequestParams,
-} from '../../../../common/api/endpoint';
+
 import { ScriptsLibraryMock } from '../../services/scripts_library/mocks';
 import { registerPatchUpdateScriptRoute } from './update_script';
-import { SCRIPTS_LIBRARY_ROUTE_ITEM } from '../../../../common/endpoint/constants';
+
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
 import { EndpointAuthorizationError } from '../../errors';
 

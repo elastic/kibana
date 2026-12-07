@@ -8,10 +8,14 @@
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { EuiFlyout } from '@elastic/eui';
 import { useIsMounted } from '@kbn/securitysolution-hook-utils';
-import type { ScriptLibraryAllowedFileType } from '../../../../../../../common/endpoint/service/script_library/constants';
+
+import type {
+  endpoint_service_script_library_constants_ScriptLibraryAllowedFileType as ScriptLibraryAllowedFileType,
+  ListScriptsRequestQuery,
+  EndpointScript,
+} from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../../../../hooks/use_test_id_generator';
 import { useSetUrlParams } from '../../../../../components/artifact_list_page/hooks/use_set_url_params';
-import type { ListScriptsRequestQuery } from '../../../../../../../common/api/endpoint';
 import { useToasts } from '../../../../../../common/lib/kibana';
 import {
   type ScriptLibraryUrlParams,
@@ -19,7 +23,6 @@ import {
 } from '../script_library_url_params';
 import { EndpointScriptFlyoutLoading } from './script_flyout_loading';
 import { useGetEndpointScript } from '../../../../../hooks/script_library';
-import type { EndpointScript } from '../../../../../../../common/endpoint/types';
 import type { UseScriptActionItemsProps } from '../../hooks/use_script_action_items';
 import { EndpointScriptDetailsFlyout } from '../details';
 import { EndpointScriptEditFlyout, type EndpointScriptEditFlyoutProps } from '../edit';

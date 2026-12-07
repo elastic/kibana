@@ -8,8 +8,11 @@
 import type { UseMutationOptions, UseMutationResult } from '@kbn/react-query';
 import { useMutation } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
-import type { KillProcessRequestBody } from '../../../../common/api/endpoint';
-import type { ResponseActionApiResponse } from '../../../../common/endpoint/types';
+
+import type {
+  KillProcessRequestBody,
+  ResponseActionApiResponse,
+} from '@kbn/security-solution-endpoint-common';
 import { killProcess } from '../../../common/lib/process_actions';
 
 /**

@@ -6,12 +6,13 @@
  */
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import _ from 'lodash';
+
 import type {
   MonitoringEntitySourceAttributes,
   ListEntitySourcesRequestQuery,
   MonitoringEntitySource,
   ListEntitySourcesResponse,
-} from '../../../../../common/api/entity_analytics';
+} from '@kbn/security-solution-entity-analytics-common';
 import { monitoringEntitySourceTypeName } from './monitoring_entity_source_type';
 import type { PartialMonitoringEntitySource } from '../types';
 

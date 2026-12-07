@@ -5,17 +5,17 @@
  * 2.0.
  */
 
+import {
+  type ResolverRelatedEvents,
+  type ResolverEntityIndex,
+  type SafeResolverEvent,
+  type ResolverNode,
+  type ResolverSchema,
+  endpoint_models_event_module as eventModel,
+} from '@kbn/security-solution-endpoint-common';
 import type { TreeOptions } from '../../../../common/endpoint/generate_data';
 import type { DataAccessLayer, GeneratedTreeMetadata, TimeRange } from '../../types';
 
-import type {
-  ResolverRelatedEvents,
-  ResolverEntityIndex,
-  SafeResolverEvent,
-  ResolverNode,
-  ResolverSchema,
-} from '../../../../common/endpoint/types';
-import * as eventModel from '../../../../common/endpoint/models/event';
 import { generateTree } from '../../mocks/generator';
 
 /**

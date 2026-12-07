@@ -11,6 +11,16 @@ const { REPO_ROOT } = require('@kbn/repo-info');
 const { resolve, join } = require('path');
 
 const SECURITY_SOLUTION_ROOT = resolve(__dirname, '../..');
+const SECURITY_PACKAGES_ROOT = resolve(__dirname, '../../../../packages');
+const DETECTION_COMMON_ROOT = join(
+  SECURITY_PACKAGES_ROOT,
+  'kbn-security-solution-detection-common'
+);
+const ENDPOINT_COMMON_ROOT = join(SECURITY_PACKAGES_ROOT, 'kbn-security-solution-endpoint-common');
+const ENTITY_ANALYTICS_COMMON_ROOT = join(
+  SECURITY_PACKAGES_ROOT,
+  'kbn-security-solution-entity-analytics-common'
+);
 
 // This script is also run in CI: to track down the scripts that run it in CI, code search for `pnpm openapi:generate` in the `.buildkite` top level directory
 
@@ -22,10 +32,23 @@ const SECURITY_SOLUTION_ROOT = resolve(__dirname, '../..');
     templateName: 'zod_operation_schema',
   });
 
+  for (const rootDir of [
+    DETECTION_COMMON_ROOT,
+    ENDPOINT_COMMON_ROOT,
+    ENTITY_ANALYTICS_COMMON_ROOT,
+  ]) {
+    await generate({
+      title: 'Security Solution package API route schemas',
+      rootDir,
+      sourceGlob: './common/**/*.schema.yaml',
+      templateName: 'zod_operation_schema',
+    });
+  }
+
   await generate({
     title: 'Detections API client for tests',
     rootDir: SECURITY_SOLUTION_ROOT,
-    sourceGlob: join(SECURITY_SOLUTION_ROOT, 'common/api/detection_engine/**/*.schema.yaml'),
+    sourceGlob: join(DETECTION_COMMON_ROOT, 'common/api/detection_engine/**/*.schema.yaml'),
     templateName: 'api_client_supertest',
     skipLinting: true,
     bundle: {
@@ -39,7 +62,7 @@ const SECURITY_SOLUTION_ROOT = resolve(__dirname, '../..');
   await generate({
     title: 'Endpoint Management API client for tests',
     rootDir: SECURITY_SOLUTION_ROOT,
-    sourceGlob: join(SECURITY_SOLUTION_ROOT, 'common/api/endpoint/**/*.schema.yaml'),
+    sourceGlob: join(ENDPOINT_COMMON_ROOT, 'common/api/endpoint/**/*.schema.yaml'),
     templateName: 'api_client_supertest',
     skipLinting: true,
     bundle: {
@@ -53,7 +76,7 @@ const SECURITY_SOLUTION_ROOT = resolve(__dirname, '../..');
   await generate({
     title: 'Entity Analytics API client for tests',
     rootDir: SECURITY_SOLUTION_ROOT,
-    sourceGlob: join(SECURITY_SOLUTION_ROOT, 'common/api/entity_analytics/**/*.schema.yaml'),
+    sourceGlob: join(ENTITY_ANALYTICS_COMMON_ROOT, 'common/api/entity_analytics/**/*.schema.yaml'),
     templateName: 'api_client_supertest',
     skipLinting: true,
     bundle: {
@@ -81,7 +104,7 @@ const SECURITY_SOLUTION_ROOT = resolve(__dirname, '../..');
   await generate({
     title: 'Detections API client for Scout tests',
     rootDir: SECURITY_SOLUTION_ROOT,
-    sourceGlob: join(SECURITY_SOLUTION_ROOT, 'common/api/detection_engine/**/*.schema.yaml'),
+    sourceGlob: join(DETECTION_COMMON_ROOT, 'common/api/detection_engine/**/*.schema.yaml'),
     templateName: 'api_client_scout',
     skipLinting: true,
     bundle: {
@@ -95,7 +118,7 @@ const SECURITY_SOLUTION_ROOT = resolve(__dirname, '../..');
   await generate({
     title: 'Endpoint Management API client for Scout tests',
     rootDir: SECURITY_SOLUTION_ROOT,
-    sourceGlob: join(SECURITY_SOLUTION_ROOT, 'common/api/endpoint/**/*.schema.yaml'),
+    sourceGlob: join(ENDPOINT_COMMON_ROOT, 'common/api/endpoint/**/*.schema.yaml'),
     templateName: 'api_client_scout',
     skipLinting: true,
     bundle: {
@@ -109,7 +132,7 @@ const SECURITY_SOLUTION_ROOT = resolve(__dirname, '../..');
   await generate({
     title: 'Entity Analytics API client for Scout tests',
     rootDir: SECURITY_SOLUTION_ROOT,
-    sourceGlob: join(SECURITY_SOLUTION_ROOT, 'common/api/entity_analytics/**/*.schema.yaml'),
+    sourceGlob: join(ENTITY_ANALYTICS_COMMON_ROOT, 'common/api/entity_analytics/**/*.schema.yaml'),
     templateName: 'api_client_scout',
     skipLinting: true,
     bundle: {
@@ -137,7 +160,10 @@ const SECURITY_SOLUTION_ROOT = resolve(__dirname, '../..');
   await generate({
     title: 'API client for quickstart',
     rootDir: SECURITY_SOLUTION_ROOT,
-    sourceGlob: './common/**/*.schema.yaml',
+    sourceGlob: join(
+      REPO_ROOT,
+      'x-pack/solutions/security/{plugins/security_solution,packages/kbn-security-solution-detection-common,packages/kbn-security-solution-endpoint-common,packages/kbn-security-solution-entity-analytics-common}/common/**/*.schema.yaml'
+    ),
     templateName: 'api_client_quickstart',
     skipLinting: false,
     bundle: {
@@ -147,4 +173,6 @@ const SECURITY_SOLUTION_ROOT = resolve(__dirname, '../..');
       ),
     },
   });
+
+  require('./normalize_generated_package_imports');
 })();

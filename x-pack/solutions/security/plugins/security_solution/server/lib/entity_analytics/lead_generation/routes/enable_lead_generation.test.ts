@@ -7,9 +7,10 @@
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import { ENABLE_LEAD_GENERATION_URL } from '@kbn/security-solution-entity-analytics-common';
 import { APP_ID } from '../../../../../common';
 import { enableLeadGenerationRoute } from './enable_lead_generation';
-import { ENABLE_LEAD_GENERATION_URL } from '../../../../../common/entity_analytics/lead_generation/constants';
+
 import {
   serverMock,
   requestContextMock,

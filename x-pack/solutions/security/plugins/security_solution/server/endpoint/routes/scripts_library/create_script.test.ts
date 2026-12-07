@@ -5,11 +5,15 @@
  * 2.0.
  */
 
+import {
+  type api_endpoint_scripts_library_CreateScriptRequestBody as CreateScriptRequestBody,
+  SCRIPTS_LIBRARY_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
-import type { CreateScriptRequestBody } from '../../../../common/api/endpoint/scripts_library';
+
 import { ScriptsLibraryMock } from '../../services/scripts_library/mocks';
-import { SCRIPTS_LIBRARY_ROUTE } from '../../../../common/endpoint/constants';
+
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
 import { registerCreateScriptRoute } from './create_script';
 import { EndpointAuthorizationError } from '../../errors';

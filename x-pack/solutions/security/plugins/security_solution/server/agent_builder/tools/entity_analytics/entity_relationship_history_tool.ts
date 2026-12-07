@@ -20,8 +20,9 @@ import {
 } from '@kbn/entity-store/common';
 import type { Logger } from '@kbn/logging';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+
+import { IdentifierType } from '@kbn/security-solution-entity-analytics-common';
 import type { ExperimentalFeatures } from '../../../../common';
-import { IdentifierType } from '../../../../common/api/entity_analytics/common/common.gen';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../plugin_contract';
 import { securityTool } from '../constants';
 import { getEntityAnalyticsToolAvailability } from './entity_analytics_availability';

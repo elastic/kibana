@@ -7,7 +7,7 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import { SECURITY_ENDPOINT_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
-import { RESPONSE_ACTION_AGENT_TYPE } from '../../endpoint/service/response_actions/constants';
+import { endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE } from '@kbn/security-solution-endpoint-common';
 
 /**
  * Closed union over the domain `ResponseActionAgentType` so typos and unexpected

@@ -5,12 +5,13 @@
  * 2.0.
  */
 import expect from 'expect';
+
+import { getPrebuiltRuleMockOfType } from '@kbn/security-solution-plugin/server/lib/detection_engine/prebuilt_rules/mocks';
+import { deleteAllRules } from '@kbn/detections-response-ftr-services';
 import type {
   MachineLearningRuleCreateFields,
   RuleResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { getPrebuiltRuleMockOfType } from '@kbn/security-solution-plugin/server/lib/detection_engine/prebuilt_rules/mocks';
-import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {
   createPrebuiltRuleAssetSavedObjects,

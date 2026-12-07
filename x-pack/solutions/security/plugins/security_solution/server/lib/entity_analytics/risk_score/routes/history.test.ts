@@ -6,7 +6,8 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { RISK_SCORE_HISTORY_URL } from '../../../../../common/entity_analytics/risk_score/constants';
+
+import { RISK_SCORE_HISTORY_URL } from '@kbn/security-solution-entity-analytics-common';
 import {
   serverMock,
   requestContextMock,

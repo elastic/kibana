@@ -9,12 +9,13 @@ import moment from 'moment';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { Logger } from '@kbn/core/server';
-import { getAssetCriticality } from '../../../../lib/entity_analytics/lead_generation/observation_modules/utils';
-import type { EntityAnalyticsScope } from '../../../../../common/entity_analytics/ai_brief/scope';
+
 import {
+  type EntityAnalyticsScope,
   SIGNAL_CARD_IDS,
   TIME_RANGE_OPTIONS,
-} from '../../../../../common/entity_analytics/home/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import { getAssetCriticality } from '../../../../lib/entity_analytics/lead_generation/observation_modules/utils';
 import type { EntityFacts } from './types';
 import {
   BRIEF_PERIOD_LABELS,

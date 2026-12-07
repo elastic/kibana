@@ -5,6 +5,12 @@
  * 2.0.
  */
 
+import {
+  HOST_METADATA_LIST_ROUTE,
+  HostStatus,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS as RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   UseWithResponderActionDataFromAlertProps,
   ResponderActionData,
@@ -25,16 +31,11 @@ import {
 } from './translations';
 import type { AppContextTestRender } from '../../../../mock/endpoint';
 import { createAppRootMockRenderer, endpointAlertDataMock } from '../../../../mock/endpoint';
-import { HOST_METADATA_LIST_ROUTE } from '../../../../../../common/endpoint/constants';
+
 import { endpointMetadataHttpMocks } from '../../../../../management/pages/endpoint_hosts/mocks';
 import type { RenderHookResult } from '@testing-library/react';
 import { waitFor, act } from '@testing-library/react';
 import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
-import { HostStatus } from '../../../../../../common/endpoint/types';
-import {
-  RESPONSE_ACTION_AGENT_TYPE,
-  RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
 import { getAgentTypeName } from '../../../../translations';
 import { ALERT_EVENT_DATA_MISSING_AGENT_ID_FIELD } from '../../../../hooks/endpoint/use_alert_response_actions_support';
 

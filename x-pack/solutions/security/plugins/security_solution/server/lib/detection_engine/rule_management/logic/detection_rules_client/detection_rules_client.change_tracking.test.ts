@@ -12,17 +12,15 @@ import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 import { generateChangeHistoryDocument } from '@kbn/change-history/test_utils';
 
-import { SecurityRuleChangeTrackingAction } from '../../../../../../common/detection_engine/rule_management/rule_change_tracking';
 import {
+  SecurityRuleChangeTrackingAction,
   getCreateEqlRuleSchemaMock,
   getCreateRulesSchemaMock,
   getRulesSchemaMock,
   getRulesEqlSchemaMock,
-} from '../../../../../../common/api/detection_engine/model/rule_schema/mocks';
-import {
   getImportRulesSchemaMock,
   getValidatedRuleToImportMock,
-} from '../../../../../../common/api/detection_engine/rule_management/mocks';
+} from '@kbn/security-solution-detection-common';
 import type { PrebuiltRuleAsset } from '../../../prebuilt_rules';
 import { getRuleMock, resolveRuleMock } from '../../../routes/__mocks__/request_responses';
 import type { RuleParams } from '../../../rule_schema';

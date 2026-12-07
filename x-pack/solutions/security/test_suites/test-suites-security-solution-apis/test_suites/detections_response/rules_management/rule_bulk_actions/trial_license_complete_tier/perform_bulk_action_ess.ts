@@ -7,17 +7,18 @@
 
 import expect from 'expect';
 import { v4 as uuidv4 } from 'uuid';
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { getCreateEsqlRulesSchemaMock } from '@kbn/security-solution-plugin/common/api/detection_engine/model/rule_schema/mocks';
-import {
-  BulkActionEditTypeEnum,
-  BulkActionTypeEnum,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
+
 import {
   createRule,
   deleteAllRules,
   waitForRuleSuccess,
 } from '@kbn/detections-response-ftr-services';
+import {
+  type RuleResponse,
+  getCreateEsqlRulesSchemaMock,
+  BulkActionEditTypeEnum,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 import {
   binaryToString,

@@ -7,7 +7,7 @@
 
 import moment from 'moment';
 import { set } from '@kbn/safer-lodash-set';
-import type { SetFieldValueDomain } from '../../../../../../common/workflows/step_types/endpoint/policies/output_vocabularies';
+
 import {
   AntivirusRegistrationModes,
   DeviceControlAccessLevel,
@@ -15,8 +15,6 @@ import {
   ProtectionModes,
   type PolicyConfig,
   type UIPolicyConfig,
-} from '../../../../../../common/endpoint/types';
-import {
   getPolicyProtectionsReference,
   POLICY_COUPLING_MALWARE_BOOLEAN_FIELDS,
   POLICY_COUPLING_PROTECTIONS,
@@ -30,7 +28,8 @@ import {
   setProtectionModeAndPopup,
   type PolicyCouplingMalwareBooleanField,
   type PolicyCouplingProtection,
-} from '../../../../../../common/endpoint/models/policy_config_helpers';
+} from '@kbn/security-solution-endpoint-common';
+import type { SetFieldValueDomain } from '../../../../../../common/workflows/step_types/endpoint/policies/output_vocabularies';
 import { getControlledArtifactCutoffDate } from '../../../../../../common/endpoint/utils/controlled_artifact_rollout';
 import { describePathWritability, getFieldRegistryEntry } from '../field_registry';
 import { PolicyChangeRejectedError } from './policy_operation_rejection';

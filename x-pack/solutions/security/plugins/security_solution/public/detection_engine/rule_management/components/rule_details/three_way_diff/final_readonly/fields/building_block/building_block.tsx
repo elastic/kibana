@@ -7,9 +7,10 @@
 
 import React from 'react';
 import { EuiDescriptionList } from '@elastic/eui';
+
+import type { BuildingBlockObject } from '@kbn/security-solution-detection-common';
 import * as ruleDetailsI18n from '../../../../translations';
 import { BuildingBlock } from '../../../../rule_about_section';
-import type { BuildingBlockObject } from '../../../../../../../../../common/api/detection_engine';
 
 interface BuildingBlockReadOnlyProps {
   buildingBlock?: BuildingBlockObject;

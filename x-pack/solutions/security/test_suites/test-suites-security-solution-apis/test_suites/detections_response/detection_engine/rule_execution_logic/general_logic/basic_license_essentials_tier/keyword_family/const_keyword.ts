@@ -7,11 +7,6 @@
 
 import expect from '@kbn/expect';
 import { get } from 'lodash';
-import type {
-  EqlRuleCreateProps,
-  ThresholdRuleCreateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { ALERT_THRESHOLD_RESULT } from '@kbn/security-solution-plugin/common/field_maps/field_names';
 
 import {
   createRule,
@@ -23,6 +18,11 @@ import {
   waitForRuleSuccess,
   waitForAlertsToBePresent,
 } from '@kbn/detections-response-ftr-services';
+import {
+  type external_api_detection_engine_EqlRuleCreateProps as EqlRuleCreateProps,
+  type external_api_detection_engine_ThresholdRuleCreateProps as ThresholdRuleCreateProps,
+  field_maps_field_names_ALERT_THRESHOLD_RESULT as ALERT_THRESHOLD_RESULT,
+} from '@kbn/security-solution-detection-common';
 import { getEqlRuleForAlertTesting, getThresholdRuleForAlertTesting } from '../../../../../utils';
 import type { FtrProviderContext } from '../../../../../../../ftr_provider_context';
 

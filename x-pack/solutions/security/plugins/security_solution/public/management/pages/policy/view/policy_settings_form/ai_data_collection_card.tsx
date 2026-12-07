@@ -9,8 +9,12 @@ import React, { memo, useCallback } from 'react';
 import type { EuiSwitchProps } from '@elastic/eui';
 import { EuiBetaBadge, EuiSwitch } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { Immutable, PolicyConfig } from '../../../../../../common/endpoint/types';
-import { PolicyOperatingSystem } from '../../../../../../common/endpoint/types';
+
+import {
+  type Immutable,
+  type PolicyConfig,
+  PolicyOperatingSystem,
+} from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import { TECHNICAL_PREVIEW } from '../../../../../common/translations';
 import type { AiDataCollectionOSes } from '../../types';

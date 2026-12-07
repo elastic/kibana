@@ -7,8 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { OperatingSystem } from '@kbn/securitysolution-utils';
-import type { UIPolicyConfig } from '../../../../../../common/endpoint/types';
-import { PolicyOperatingSystem } from '../../../../../../common/endpoint/types';
+import { type UIPolicyConfig, PolicyOperatingSystem } from '@kbn/security-solution-endpoint-common';
 
 const mapOperatingSystemToPolicyOsKey = {
   [OperatingSystem.WINDOWS]: PolicyOperatingSystem.windows,

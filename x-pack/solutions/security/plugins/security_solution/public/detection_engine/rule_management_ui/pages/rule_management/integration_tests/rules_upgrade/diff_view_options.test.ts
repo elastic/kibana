@@ -6,10 +6,8 @@
  */
 
 import { act, fireEvent, within } from '@testing-library/react';
-import {
-  ThreeWayDiffConflict,
-  ThreeWayDiffOutcome,
-} from '../../../../../../../common/api/detection_engine';
+
+import { ThreeWayDiffConflict, ThreeWayDiffOutcome } from '@kbn/security-solution-detection-common';
 import { VersionsPickerOptionEnum } from '../../../../../rule_management/components/rule_details/three_way_diff/comparison_side/versions_picker/versions_picker';
 import {
   mockRuleUpgradeReviewData,

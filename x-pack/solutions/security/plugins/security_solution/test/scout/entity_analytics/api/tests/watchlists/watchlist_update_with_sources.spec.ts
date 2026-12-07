@@ -8,8 +8,10 @@
 import type { ApiClientFixture } from '@kbn/scout-security';
 import { apiTest, tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import { API_VERSIONS } from '../../../../../../common/constants';
-import { WATCHLISTS_URL } from '../../../../../../common/entity_analytics/watchlists/constants';
+import {
+  API_VERSIONS,
+  entity_analytics_watchlists_constants_WATCHLISTS_URL as WATCHLISTS_URL,
+} from '@kbn/security-solution-entity-analytics-common';
 
 const NAME_PREFIX = 'scout-update-with-sources';
 

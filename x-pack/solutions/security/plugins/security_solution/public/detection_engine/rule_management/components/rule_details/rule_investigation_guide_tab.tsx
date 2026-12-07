@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { EuiSpacer } from '@elastic/eui';
+
+import type { api_detection_engine_model_rule_schema_InvestigationGuide as InvestigationGuide } from '@kbn/security-solution-detection-common';
 import { MarkdownRenderer } from '../../../../common/components/markdown_editor';
-import type { InvestigationGuide } from '../../../../../common/api/detection_engine/model/rule_schema';
 
 interface RuleInvestigationGuideTabProps {
   note: InvestigationGuide;

@@ -7,7 +7,8 @@
 
 import React, { memo } from 'react';
 import { EuiBadge, EuiToolTip } from '@elastic/eui';
-import { buildMitreReferenceUrl } from '../../../../../../common/detection_engine/mitre/build_mitre_reference_url';
+
+import { buildMitreReferenceUrl } from '@kbn/security-solution-detection-common';
 import * as i18n from '../translations';
 
 export interface InvalidMitreBadgeProps {

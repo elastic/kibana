@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EndpointError } from './errors';
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 
 /**
  * Formats an HTTP error thrown by `KbnClient` (a `KbnClientRequesterError`, which exposes `status`

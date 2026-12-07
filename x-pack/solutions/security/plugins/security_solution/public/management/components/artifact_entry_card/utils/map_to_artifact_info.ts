@@ -6,8 +6,9 @@
  */
 
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
+
+import type { EffectScope, MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import type { AnyArtifact, ArtifactInfo } from '../types';
-import type { EffectScope, MaybeImmutable } from '../../../../../common/endpoint/types';
 import { tagsToEffectScope } from '../../../../../common/endpoint/service/trusted_apps/mapping';
 import { isTrustedApp } from './is_trusted_app';
 

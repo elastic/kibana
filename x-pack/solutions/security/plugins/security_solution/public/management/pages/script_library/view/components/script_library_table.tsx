@@ -20,23 +20,26 @@ import {
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+import {
+  type SupportedHostOsType,
+  type endpoint_service_script_library_constants_ScriptTagKey as ScriptTagKey,
+  endpoint_service_script_library_constants_SCRIPT_TAGS as SCRIPT_TAGS,
+  type ListScriptsRequestQuery,
+  type EndpointScript,
+  type EndpointScriptListApiResponse,
+  type SortableScriptLibraryFields,
+  type SortDirection,
+} from '@kbn/security-solution-endpoint-common';
 import { ActionsContextMenu } from '../../../../components/actions_context_menu';
-import type { SupportedHostOsType } from '../../../../../../common/endpoint/constants';
-import type { ScriptTagKey } from '../../../../../../common/endpoint/service/script_library/constants';
-import { SCRIPT_TAGS } from '../../../../../../common/endpoint/service/script_library/constants';
+
 import { PopoverItems } from '../../../../../common/components/popover_items';
 import { FormattedDate } from '../../../../../common/components/formatted_date';
 import { useFormatBytes } from '../../../../../common/components/formatted_bytes';
 import { MANAGEMENT_PAGE_SIZE_OPTIONS } from '../../../../common/constants';
 import { useUrlPagination } from '../../../../hooks/use_url_pagination';
-import type { ListScriptsRequestQuery } from '../../../../../../common/api/endpoint';
+
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
-import type {
-  EndpointScript,
-  EndpointScriptListApiResponse,
-  SortableScriptLibraryFields,
-  SortDirection,
-} from '../../../../../../common/endpoint/types';
+
 import { SCRIPT_LIBRARY_LABELS as tableLabels } from '../../translations';
 import { SCRIPT_LIBRARY } from '../../../../../app/translations';
 import { ScriptNameNavLink } from './script_name_nav_link';

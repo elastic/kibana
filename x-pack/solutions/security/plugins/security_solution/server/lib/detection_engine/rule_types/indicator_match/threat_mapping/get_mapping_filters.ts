@@ -6,7 +6,7 @@
  */
 
 import type { Filter } from '@kbn/es-query';
-import type { ThreatMapping } from '../../../../../../common/api/detection_engine/model/rule_schema';
+import type { api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping } from '@kbn/security-solution-detection-common';
 
 interface MustExist {
   bool: { must: Array<{ exists: { field: string } }> };

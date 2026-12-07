@@ -11,10 +11,14 @@ import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import dateMath from '@kbn/datemath';
 import { TimeBuckets } from '@kbn/data-plugin/common';
-import { APP_ID, API_VERSIONS } from '../../../../../common/constants';
-import { RISK_SCORE_HISTORY_URL } from '../../../../../common/entity_analytics/risk_score/constants';
-import type { RiskScoreHistoryResponse } from '../../../../../common/api/entity_analytics';
-import { GetRiskScoreHistoryRequestQuery } from '../../../../../common/api/entity_analytics';
+
+import {
+  API_VERSIONS,
+  RISK_SCORE_HISTORY_URL,
+  type RiskScoreHistoryResponse,
+  GetRiskScoreHistoryRequestQuery,
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { withMinimumLicense } from '../../utils/with_minimum_license';
 

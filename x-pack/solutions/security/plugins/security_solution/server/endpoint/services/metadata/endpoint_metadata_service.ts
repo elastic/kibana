@@ -15,15 +15,18 @@ import {
   hasVersionSuffix,
   removeVersionSuffixFromPolicyId,
 } from '@kbn/fleet-plugin/common/services/version_specific_policies_utils';
+
+import {
+  type HostInfo,
+  type HostMetadata,
+  type MaybeImmutable,
+  type MetadataListResponse,
+  type PolicyData,
+  type UnitedAgentMetadataPersistedData,
+  type GetMetadataListRequestQuery,
+  EndpointError,
+} from '@kbn/security-solution-endpoint-common';
 import { stringify } from '../../utils/stringify';
-import type {
-  HostInfo,
-  HostMetadata,
-  MaybeImmutable,
-  MetadataListResponse,
-  PolicyData,
-  UnitedAgentMetadataPersistedData,
-} from '../../../../common/endpoint/types';
 import {
   EndpointHostNotFoundError,
   EndpointHostUnEnrolledError,
@@ -51,8 +54,7 @@ import {
 import { isFannedInHit } from '../../utils/cps_read_routing';
 import { areFannedInAgentsVisibleInSpace } from '../../utils/fanned_in_space_check';
 import { getAllEndpointPackagePolicies } from '../../routes/metadata/support/endpoint_package_policies';
-import type { GetMetadataListRequestQuery } from '../../../../common/api/endpoint';
-import { EndpointError } from '../../../../common/endpoint/errors';
+
 import type { EndpointFleetServicesInterface } from '../fleet/endpoint_fleet_services_factory';
 import type {
   EndpointAppContextService,

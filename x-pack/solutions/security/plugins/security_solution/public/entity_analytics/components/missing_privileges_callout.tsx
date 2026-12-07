@@ -11,9 +11,12 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { ENGINE_DESCRIPTOR_CREATE_PRIVILEGE } from '@kbn/entity-store/common';
+
+import {
+  type EntityAnalyticsPrivileges,
+  getAllMissingPrivileges,
+} from '@kbn/security-solution-entity-analytics-common';
 import { LineClamp } from '../../common/components/line_clamp';
-import type { EntityAnalyticsPrivileges } from '../../../common/api/entity_analytics';
-import { getAllMissingPrivileges } from '../../../common/entity_analytics/privileges';
 import { CommaSeparatedValues } from '../../common/components/missing_privileges';
 
 interface MissingPrivilegesCalloutProps {

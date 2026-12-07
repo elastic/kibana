@@ -5,6 +5,11 @@
  * 2.0.
  */
 
+import type {
+  GetHostPolicyResponse,
+  HostPolicyResponse,
+  GetPolicyResponseSchema,
+} from '@kbn/security-solution-endpoint-common';
 import { EndpointAppContextService } from '../../endpoint_app_context_services';
 import {
   createMockEndpointAppContextServiceSetupContract,
@@ -19,13 +24,12 @@ import {
   savedObjectsClientMock,
 } from '@kbn/core/server/mocks';
 import type { estypes } from '@elastic/elasticsearch';
-import type { GetHostPolicyResponse, HostPolicyResponse } from '../../../../common/endpoint/types';
+
 import { EndpointDocGenerator } from '../../../../common/endpoint/generate_data';
 import { requestContextMock } from '../../../lib/detection_engine/routes/__mocks__';
 import { get } from 'lodash';
 import type { ScopedClusterClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import type { TypeOf } from '@kbn/config-schema';
-import type { GetPolicyResponseSchema } from '../../../../common/api/endpoint';
 
 describe('test policy response handler', () => {
   let endpointAppContextService: EndpointAppContextService;

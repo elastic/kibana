@@ -7,11 +7,12 @@
 
 import { i18n } from '@kbn/i18n';
 import type { ExceptionListSchema } from '@kbn/securitysolution-io-ts-list-types';
-import type {
-  RuleResponse,
-  RuleToImport,
-} from '../../../../../../../../common/api/detection_engine';
-import { ruleToImportHasVersion } from '../../../../../../../../common/api/detection_engine/rule_management';
+
+import {
+  type RuleResponse,
+  type RuleToImport,
+  ruleToImportHasVersion,
+} from '@kbn/security-solution-detection-common';
 import type { MlAuthz } from '../../../../../../machine_learning/authz';
 import { withSecuritySpan } from '../../../../../../../utils/with_security_span';
 import type { PrebuiltImportContext } from './fetch_prebuilt_import_context';

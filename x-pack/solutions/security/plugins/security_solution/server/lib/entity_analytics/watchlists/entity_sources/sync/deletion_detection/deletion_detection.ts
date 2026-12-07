@@ -8,8 +8,9 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { CRUDClient } from '@kbn/entity-store/server/domain/crud/crud_client';
 import type { SortResults } from '@elastic/elasticsearch/lib/api/types';
+
+import type { api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource } from '@kbn/security-solution-entity-analytics-common';
 import type { WatchlistsByEuid } from '../../../entities/service';
-import type { MonitoringEntitySource } from '../../../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
 import type { WatchlistEntityDoc } from '../../../entities/types';
 import type { StaleEntity } from '../../bulk/soft_delete';
 import { applyBulkRemoveSource } from '../../bulk/soft_delete';

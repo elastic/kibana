@@ -11,9 +11,14 @@ import { noop } from 'lodash/fp';
 import { EuiFlyoutBody, EuiFlyoutFooter, EuiFlyoutHeader, EuiSpacer } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
+
+import {
+  type CriticalityLevelWithUnassigned,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+  entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import { buildEntityNameFilter, type ServiceItem } from '../../../../../common/search_strategy';
-import { EntityType } from '../../../../../common/entity_analytics/types';
+
 import {
   FLYOUT_ORIGIN,
   FLYOUT_TYPE,
@@ -59,7 +64,6 @@ import { ENABLE_ASSET_INVENTORY_SETTING } from '../../../../../common/constants'
 import { useObservedService } from './hooks/use_observed_service';
 import { SERVICE_PANEL_RISK_SCORE_QUERY_ID } from './constants';
 import { useNewEntityAnalyticsPage } from '../../../../entity_analytics/hooks/use_new_entity_analytics_page';
-import type { EntityViewMode } from '../../../../../common/entity_analytics/entity_store/resolution_group';
 
 export interface ServiceProps {
   /** Display name from the source row / document (typically `service.name`). */

@@ -5,10 +5,14 @@
  * 2.0.
  */
 
+import {
+  type EndpointActionListRequestQuery,
+  type EndpointAuthz,
+  BASE_ENDPOINT_ACTION_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { SecuritySolutionRequestHandlerContextMock } from '../../../lib/detection_engine/routes/__mocks__/request_context';
 import type { AwaitedProperties } from '@kbn/utility-types';
-import type { EndpointActionListRequestQuery } from '../../../../common/api/endpoint';
-import type { EndpointAuthz } from '../../../../common/endpoint/types/authz';
+
 import type { License } from '@kbn/licensing-plugin/common/license';
 import {
   createMockEndpointAppContext,
@@ -24,7 +28,7 @@ import {
   savedObjectsClientMock,
 } from '@kbn/core/server/mocks';
 import type { KibanaResponseFactory } from '@kbn/core/server';
-import { BASE_ENDPOINT_ACTION_ROUTE } from '../../../../common/endpoint/constants';
+
 import { EndpointAppContextService } from '../../endpoint_app_context_services';
 import { LicenseService } from '../../../../common/license';
 import { Subject } from 'rxjs';

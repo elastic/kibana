@@ -8,7 +8,8 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { Client } from '@elastic/elasticsearch';
 import { hashEuid } from '@kbn/entity-store/common/domain/euid';
-import { getLeadsIndexName } from '../../../../../common/entity_analytics/lead_generation/constants';
+
+import { entity_analytics_lead_generation_constants_getLeadsIndexName as getLeadsIndexName } from '@kbn/security-solution-entity-analytics-common';
 import { computeContentHash } from '../../../../../server/lib/entity_analytics/lead_generation/lead_matching';
 
 export const DEFAULT_SPACE_ID = 'default';

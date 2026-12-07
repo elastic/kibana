@@ -8,17 +8,20 @@
 import type { Client, estypes } from '@elastic/elasticsearch';
 import { AGENT_ACTIONS_INDEX, AGENT_ACTIONS_RESULTS_INDEX } from '@kbn/fleet-plugin/common';
 import type { BulkRequest } from '@elastic/elasticsearch/lib/api/types';
-import type { ResponseActionsApiCommandNames } from '../service/response_actions/constants';
-import { EndpointError } from '../errors';
+
+import {
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  type EndpointAction,
+  type EndpointActionResponse,
+  type HostMetadata,
+  type LogsEndpointAction,
+  type LogsEndpointActionResponse,
+  EndpointError,
+  ENDPOINT_ACTION_RESPONSES_INDEX,
+  ENDPOINT_ACTIONS_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import { usageTracker } from './usage_tracker';
-import type {
-  EndpointAction,
-  EndpointActionResponse,
-  HostMetadata,
-  LogsEndpointAction,
-  LogsEndpointActionResponse,
-} from '../types';
-import { ENDPOINT_ACTION_RESPONSES_INDEX, ENDPOINT_ACTIONS_INDEX } from '../constants';
+
 import { FleetActionGenerator } from '../data_generators/fleet_action_generator';
 import { wrapErrorAndRejectPromise } from './utils';
 import { EndpointActionGenerator } from '../data_generators/endpoint_action_generator';

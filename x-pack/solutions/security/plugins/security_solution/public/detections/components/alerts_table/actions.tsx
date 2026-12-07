@@ -35,21 +35,20 @@ import { lastValueFrom } from 'rxjs';
 import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
 import type { DataTableModel } from '@kbn/securitysolution-data-table';
 import type { TimelineEventsDetailsRequestOptionsInput } from '@kbn/securitysolution-timeline-search-strategy';
+
 import {
-  ALERT_ORIGINAL_TIME,
-  ALERT_GROUP_ID,
-  ALERT_RULE_TIMELINE_ID,
-  ALERT_THRESHOLD_RESULT,
-  ALERT_NEW_TERMS,
-  ALERT_RULE_INDICES,
-} from '../../../../common/field_maps/field_names';
-import {
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+  field_maps_field_names_ALERT_GROUP_ID as ALERT_GROUP_ID,
+  field_maps_field_names_ALERT_RULE_TIMELINE_ID as ALERT_RULE_TIMELINE_ID,
+  field_maps_field_names_ALERT_THRESHOLD_RESULT as ALERT_THRESHOLD_RESULT,
+  field_maps_field_names_ALERT_NEW_TERMS as ALERT_NEW_TERMS,
+  field_maps_field_names_ALERT_RULE_INDICES as ALERT_RULE_INDICES,
   isEqlRule,
   isEsqlRule,
   isMlRule,
   isNewTermsRule,
   isThresholdRule,
-} from '../../../../common/detection_engine/utils';
+} from '@kbn/security-solution-detection-common';
 import { TimelineId } from '../../../../common/types/timeline';
 import { TimelineStatusEnum, TimelineTypeEnum } from '../../../../common/api/timeline';
 import type {

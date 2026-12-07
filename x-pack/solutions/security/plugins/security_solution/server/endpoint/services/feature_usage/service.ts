@@ -7,7 +7,8 @@
 
 import type { Values } from '@kbn/utility-types';
 import type { LicensingPluginSetup, LicensingPluginStart } from '@kbn/licensing-plugin/server';
-import type { ResponseActionsApiCommandNames } from '../../../../common/endpoint/service/response_actions/constants';
+
+import type { endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames } from '@kbn/security-solution-endpoint-common';
 import type { FeatureKeys } from './feature_keys';
 import { getResponseActionFeatureKey, FEATURE_KEYS } from './feature_keys';
 

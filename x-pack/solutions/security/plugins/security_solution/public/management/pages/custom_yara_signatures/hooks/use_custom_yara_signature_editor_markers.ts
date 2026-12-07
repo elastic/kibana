@@ -7,7 +7,7 @@
 
 import { useEffect } from 'react';
 import { monaco } from '@kbn/code-editor';
-import type { ValidateCustomYaraSignatureDiagnostic } from '../../../../../common/api/endpoint/custom_yara_signatures';
+import type { ValidateCustomYaraSignatureDiagnostic } from '@kbn/security-solution-endpoint-common';
 
 export const CUSTOM_YARA_SIGNATURE_EDITOR_MARKER_OWNER = 'custom-yara-signature';
 

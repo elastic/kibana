@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { PRIVMON_BASE_INDEX_NAME } from '../../../../../common/constants';
+import { PRIVMON_BASE_INDEX_NAME } from '@kbn/security-solution-entity-analytics-common';
 
 // .entity_analytics.monitoring.sources.entityanalytics_okta-<space>
 export const integrationsSourceIndex = (namespace: string, integrationName: string) =>

@@ -10,17 +10,18 @@ import type {
   DurationRange,
   OnRefreshChangeProps,
 } from '@elastic/eui/src/components/date_picker/types';
+
+import {
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP as RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMANDS_NAMES as RESPONSE_ACTION_API_COMMANDS_NAMES,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_STATUS as RESPONSE_ACTION_STATUS,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_TYPE as RESPONSE_ACTION_TYPE,
+  endpoint_service_response_actions_constants_RESPONSE_CONSOLE_COMMAND_TO_API_COMMAND_MAP as RESPONSE_CONSOLE_COMMAND_TO_API_COMMAND_MAP,
+  type endpoint_service_response_actions_constants_ResponseActionStatus as ResponseActionStatus,
+} from '@kbn/security-solution-endpoint-common';
 import { getAgentTypeName } from '../../../../common/translations';
 import { ExperimentalFeaturesService } from '../../../../common/experimental_features_service';
-import {
-  RESPONSE_ACTION_AGENT_TYPE,
-  RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
-  RESPONSE_ACTION_API_COMMANDS_NAMES,
-  RESPONSE_ACTION_STATUS,
-  RESPONSE_ACTION_TYPE,
-  RESPONSE_CONSOLE_COMMAND_TO_API_COMMAND_MAP,
-  type ResponseActionStatus,
-} from '../../../../../common/endpoint/service/response_actions/constants';
 import type { DateRangePickerValues } from './actions_log_date_range_picker';
 import { FILTER_NAMES, FILTER_TYPE_OPTIONS, UX_MESSAGES } from '../translations';
 import { ResponseActionStatusBadge } from './response_action_status_badge';

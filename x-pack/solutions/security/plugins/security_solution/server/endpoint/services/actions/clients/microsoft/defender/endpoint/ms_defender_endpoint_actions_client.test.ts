@@ -7,6 +7,12 @@
 
 import { Readable } from 'stream';
 import pRetry from 'p-retry';
+import {
+  type LogsEndpointActionResponse,
+  type MicrosoftDefenderEndpointActionRequestCommonMeta,
+  ENDPOINT_ACTIONS_INDEX,
+  ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
+} from '@kbn/security-solution-endpoint-common';
 import { MicrosoftDefenderEndpointActionsClient } from './ms_defender_endpoint_actions_client';
 import type { ProcessPendingActionsMethodOptions, ResponseActionsClient } from '../../../../..';
 import { getActionDetailsById as _getActionDetailsById } from '../../../../action_details_by_id';
@@ -15,16 +21,10 @@ import { microsoftDefenderMock } from './mocks';
 import { ResponseActionsNotSupportedError } from '../../../errors';
 import type { NormalizedExternalConnectorClientMock } from '../../../mocks';
 import { responseActionsClientMock } from '../../../mocks';
-import type {
-  LogsEndpointActionResponse,
-  MicrosoftDefenderEndpointActionRequestCommonMeta,
-} from '../../../../../../../../common/endpoint/types';
+
 import { EndpointActionGenerator } from '../../../../../../../../common/endpoint/data_generators/endpoint_action_generator';
 import { applyEsClientSearchMock } from '../../../../../../mocks/utils.mock';
-import {
-  ENDPOINT_ACTIONS_INDEX,
-  ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
-} from '../../../../../../../../common/endpoint/constants';
+
 import type {
   MicrosoftDefenderEndpointGetActionsResponse,
   MicrosoftDefenderEndpointMachineAction,

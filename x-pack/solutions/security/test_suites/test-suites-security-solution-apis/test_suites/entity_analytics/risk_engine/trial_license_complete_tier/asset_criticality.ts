@@ -7,11 +7,15 @@
 
 import expect from '@kbn/expect';
 import { omit } from 'lodash';
-import type { AssetCriticalityRecord } from '@kbn/security-solution-plugin/common/api/entity_analytics';
+
 import _ from 'lodash';
-import type { CreateAssetCriticalityRecord } from '@kbn/security-solution-plugin/common/api/entity_analytics';
+
 import type { CriticalityValues } from '@kbn/security-solution-plugin/server/lib/entity_analytics/asset_criticality/constants';
 import { CRITICALITY_VALUES } from '@kbn/security-solution-plugin/server/lib/entity_analytics/asset_criticality/constants';
+import type {
+  AssetCriticalityRecord,
+  external_api_entity_analytics_CreateAssetCriticalityRecord as CreateAssetCriticalityRecord,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   cleanAssetCriticality,
   assetCriticalityRouteHelpersFactory,

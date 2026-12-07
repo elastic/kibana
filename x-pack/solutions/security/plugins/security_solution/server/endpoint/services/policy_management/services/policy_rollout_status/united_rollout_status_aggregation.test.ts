@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { METADATA_UNITED_INDEX } from '../../../../../../common/endpoint/constants';
+import { METADATA_UNITED_INDEX } from '@kbn/security-solution-endpoint-common';
 import {
   buildUnitedRolloutStatusFilter,
   UNITED_ROLLOUT_STATUS_ASSIGNMENT_FIELD,

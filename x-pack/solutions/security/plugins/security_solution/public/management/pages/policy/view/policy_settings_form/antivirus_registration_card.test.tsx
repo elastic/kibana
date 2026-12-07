@@ -9,14 +9,15 @@ import React from 'react';
 import { act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { cloneDeep } from 'lodash';
+import {
+  type PolicyConfig,
+  AntivirusRegistrationModes,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import {
-  AntivirusRegistrationModes,
-  ProtectionModes,
-} from '../../../../../../common/endpoint/types';
+
 import { getPolicySettingsFormTestSubjects } from './mocks';
 import { OS_CONTROL_WIDTH } from './os_control_layout';
 import type { AntivirusRegistrationCardProps } from './antivirus_registration_card';

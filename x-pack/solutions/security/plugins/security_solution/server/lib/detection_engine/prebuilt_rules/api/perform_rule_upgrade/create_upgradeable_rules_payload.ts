@@ -5,18 +5,20 @@
  * 2.0.
  */
 import { pickBy } from 'lodash';
-import { isRuleCustomized } from '../../../../../../common/detection_engine/rule_management/utils';
-import { withSecuritySpanSync } from '../../../../../utils/with_security_span';
-import type { PromisePoolError } from '../../../../../utils/promise_pool';
+
 import {
+  isRuleCustomized,
   type PerformRuleUpgradeRequestBody,
   type PickVersionValues,
   type AllThreeWayFieldsDiff,
   MissingVersion,
-} from '../../../../../../common/api/detection_engine';
-import type { UpgradeConflictResolution } from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import { UpgradeConflictResolutionEnum } from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import { convertRuleToDiffable } from '../../../../../../common/detection_engine/prebuilt_rules/diff/convert_rule_to_diffable';
+  api_detection_engine_prebuilt_rules_UpgradeConflictResolutionEnum as UpgradeConflictResolutionEnum,
+  convertRuleToDiffable,
+  type api_detection_engine_prebuilt_rules_UpgradeConflictResolution as UpgradeConflictResolution,
+} from '@kbn/security-solution-detection-common';
+import { withSecuritySpanSync } from '../../../../../utils/with_security_span';
+import type { PromisePoolError } from '../../../../../utils/promise_pool';
+
 import type { PrebuiltRuleAsset } from '../../model/rule_assets/prebuilt_rule_asset';
 import {
   assertPickVersionIsTarget,

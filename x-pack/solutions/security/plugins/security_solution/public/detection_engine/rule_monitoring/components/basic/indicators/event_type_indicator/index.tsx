@@ -7,7 +7,8 @@
 
 import React from 'react';
 import { EuiBadge } from '@elastic/eui';
-import type { RuleExecutionEventType } from '../../../../../../../common/api/detection_engine/rule_monitoring';
+
+import type { RuleExecutionEventType } from '@kbn/security-solution-detection-common';
 import { getBadgeIcon, getBadgeText } from './utils';
 
 interface EventTypeIndicatorProps {

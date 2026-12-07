@@ -6,7 +6,8 @@
  */
 
 import semver from 'semver';
-import type { RelatedIntegration } from '../../../../../common/api/detection_engine';
+
+import type { RelatedIntegration } from '@kbn/security-solution-detection-common';
 import type { FormData, ERROR_CODE, ValidationFunc } from '../../../../shared_imports';
 import * as i18n from './translations';
 

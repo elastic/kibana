@@ -10,15 +10,15 @@ import type { IKibanaResponse } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
-import type { SecuritySolutionPluginRouter } from '../../../../../../types';
-import { buildSiemResponse } from '../../../../routes/utils';
 
-import type { ReadRuleExecutionResultsResponse } from '../../../../../../../common/api/detection_engine/rule_monitoring';
 import {
+  type ReadRuleExecutionResultsResponse,
   ReadRuleExecutionResultsRequestParams,
   ReadRuleExecutionResultsRequestBody,
   READ_RULE_EXECUTION_RESULTS_URL,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
+} from '@kbn/security-solution-detection-common';
+import type { SecuritySolutionPluginRouter } from '../../../../../../types';
+import { buildSiemResponse } from '../../../../routes/utils';
 
 export const readRuleExecutionResultsRoute = (router: SecuritySolutionPluginRouter) => {
   router.versioned

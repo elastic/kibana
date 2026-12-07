@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { DetectionAlert } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { external_api_detection_engine_DetectionAlert as DetectionAlert } from '@kbn/security-solution-detection-common';
+
 import { ALERT_RULE_TAGS } from '@kbn/rule-data-utils';
 
 /**

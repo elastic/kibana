@@ -11,7 +11,7 @@ import { SECURITY_SOLUTION_ENABLE_ASSET_INVENTORY_SETTING } from '@kbn/managemen
 import {
   getEntityAnalyticsEntityTypes,
   getEnabledEntityTypes,
-} from '../../../common/entity_analytics/utils';
+} from '@kbn/security-solution-entity-analytics-common';
 
 export const useEntityStoreTypes = () => {
   const [genericEntityStoreEnabled] = useUiSetting$<boolean>(

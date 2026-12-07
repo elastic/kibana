@@ -10,12 +10,13 @@ import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { schema } from '@kbn/config-schema';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { enterpriseLicenseMiddleware } from '@kbn/entity-store/server';
+
 import {
   ENTITY_RESOLUTION_CSV_UPLOAD_URL,
   RESOLUTION_CSV_MAX_SIZE_BYTES,
-} from '../../../../../common/entity_analytics/entity_store/constants';
+  API_VERSIONS,
+} from '@kbn/security-solution-entity-analytics-common';
 import { APP_ID } from '../../../../../common/constants';
-import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
 import type { HapiReadableStream } from '../../../../types';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import type { ResolutionCsvUploadResponse, CsvErrorCategory } from '../csv_upload';

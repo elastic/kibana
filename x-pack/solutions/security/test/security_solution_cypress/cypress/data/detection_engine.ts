@@ -16,7 +16,7 @@ import type {
 } from '@kbn/securitysolution-io-ts-alerting-types';
 
 import type {
-  IndexPatternArray,
+  external_api_detection_engine_IndexPatternArray as IndexPatternArray,
   InvestigationGuide,
   InvestigationFields,
   RuleDescription,
@@ -27,7 +27,7 @@ import type {
   RuleTagArray,
   MaxSignals,
   SetupGuide,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 
 interface RuleFields {
   defaultIndexPatterns: IndexPatternArray;

@@ -9,14 +9,17 @@ import expect from 'expect';
 import moment from 'moment';
 import { v4 as uuidv4 } from 'uuid';
 import { ALERT_RULE_EXECUTION_TYPE, ALERT_SUPPRESSION_DOCS_COUNT } from '@kbn/rule-data-utils';
-import type { NewTermsRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { orderBy } from 'lodash';
-import { getCreateNewTermsRulesSchemaMock } from '@kbn/security-solution-plugin/common/api/detection_engine/model/rule_schema/mocks';
 
 import { getMaxSignalsWarning as getMaxAlertsWarning } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/utils/utils';
 import { INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION } from '@kbn/security-solution-plugin/common/constants';
 
 import { createRule, deleteAllRules, deleteAllAlerts } from '@kbn/detections-response-ftr-services';
+import {
+  type NewTermsRuleCreateProps,
+  getCreateNewTermsRulesSchemaMock,
+} from '@kbn/security-solution-detection-common';
 import {
   getAlerts,
   getPreviewAlerts,

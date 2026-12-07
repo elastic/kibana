@@ -9,6 +9,7 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { removeExternalLinkText } from '@kbn/securitysolution-io-ts-utils';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { encodeIpv6 } from '../../lib/helpers';
 import {
   EntityDetailsLink,
@@ -30,7 +31,6 @@ import { mockGetAppUrl, mockNavigateTo } from '@kbn/security-solution-navigation
 import { APP_UI_ID } from '../../../../common';
 import { TestProviders } from '../../mock';
 import { getHostDetailsUrl, getUsersDetailsUrl } from '../link_to';
-import { EntityType } from '../../../../common/entity_analytics/types';
 
 jest.mock('@kbn/security-solution-navigation/src/navigation');
 jest.mock('../navigation/use_url_state_query_params');

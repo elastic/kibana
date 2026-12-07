@@ -22,6 +22,8 @@ import {
 import { css } from '@emotion/react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { EntityType } from '@kbn/entity-store/common';
+
+import type { AnomalySummaryEntry } from '@kbn/security-solution-entity-analytics-common';
 import type { TableSortDirection, TableSortField } from './table/constants';
 import {
   PAGE_SIZE_OPTIONS,
@@ -29,7 +31,6 @@ import {
   SORT_FIELD_TO_TABLE,
   truncatedAnchorCss,
 } from './table/constants';
-import type { AnomalySummaryEntry } from '../../../../common/api/entity_analytics';
 import { useGetInstalledJob } from '../../../common/components/ml/hooks/use_get_jobs';
 import {
   ENTITY_ANOMALY_TABLE_ANOMALY_COLUMN,

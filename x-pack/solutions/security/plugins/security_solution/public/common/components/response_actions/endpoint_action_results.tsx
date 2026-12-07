@@ -8,12 +8,13 @@
 import { EuiComment, EuiLoadingSpinner } from '@elastic/eui';
 import { FormattedRelative } from '@kbn/i18n-react';
 import React, { useEffect, useState, useMemo, memo } from 'react';
+
+import type {
+  endpoint_types_actions_LogsEndpointActionWithHosts as LogsEndpointActionWithHosts,
+  endpoint_types_actions_ActionDetails as ActionDetails,
+} from '@kbn/security-solution-endpoint-common';
 import { ResponseActionDetails } from '../../../management/components/response_action';
 import { useGetActionDetails } from '../../../management/hooks/response_actions/use_get_action_details';
-import type {
-  LogsEndpointActionWithHosts,
-  ActionDetails,
-} from '../../../../common/endpoint/types/actions';
 import { useGetAutomatedActionResponseList } from '../../../management/hooks/response_actions/use_get_automated_action_list';
 import { ENDPOINT_COMMANDS } from './translations';
 import { useUserPrivileges } from '../user_privileges';

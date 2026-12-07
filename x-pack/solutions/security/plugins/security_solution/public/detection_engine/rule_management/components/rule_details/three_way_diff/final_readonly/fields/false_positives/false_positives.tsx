@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { EuiDescriptionList } from '@elastic/eui';
+
+import type { RuleFalsePositiveArray } from '@kbn/security-solution-detection-common';
 import * as ruleDetailsI18n from '../../../../translations';
-import type { RuleFalsePositiveArray } from '../../../../../../../../../common/api/detection_engine';
 import { FalsePositives } from '../../../../rule_about_section';
 import { EmptyFieldValuePlaceholder } from '../../empty_field_value_placeholder';
 

@@ -9,8 +9,9 @@ import React, { memo, useEffect, useState } from 'react';
 import type { EuiIconProps } from '@elastic/eui';
 import { EuiIcon } from '@elastic/eui';
 import { useIsMounted } from '@kbn/securitysolution-hook-utils';
+
+import type { endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType } from '@kbn/security-solution-endpoint-common';
 import { getAgentTypeName } from '../../../../translations';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
 
 const fetchSentinelOneLogoSvg = (): Promise<string> =>
   import('./images/sentinelone_logo.svg').then((response) => response.default);

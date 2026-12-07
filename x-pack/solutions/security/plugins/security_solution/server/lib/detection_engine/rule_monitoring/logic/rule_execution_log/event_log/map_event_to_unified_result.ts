@@ -8,8 +8,11 @@
 import moment from 'moment';
 import type { IValidatedEvent } from '@kbn/event-log-plugin/server';
 import { parseDuration } from '@kbn/alerting-plugin/server';
-import type { UnifiedExecutionResult } from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import { UnifiedExecutionStatus } from '../../../../../../../common/api/detection_engine/rule_monitoring';
+
+import {
+  type UnifiedExecutionResult,
+  UnifiedExecutionStatus,
+} from '@kbn/security-solution-detection-common';
 import { invariant } from '../../../../../../../common/utils/invariant';
 import { nsToMs, toOptionalInt } from './utils';
 

@@ -6,7 +6,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import type { ListPageRouteState } from '../../../common/endpoint/types';
+import type { ListPageRouteState } from '@kbn/security-solution-endpoint-common';
 
 export function useMemoizedRouteState(routeState: ListPageRouteState | undefined) {
   const [memoizedRouteState, setMemoizedRouteState] = useState<ListPageRouteState | undefined>();

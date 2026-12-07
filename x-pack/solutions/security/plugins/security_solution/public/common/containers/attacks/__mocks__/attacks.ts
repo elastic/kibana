@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SearchAttacksResponse } from '../../../../../common/api/detection_engine/attacks';
+import type { SearchAttacksResponse } from '@kbn/security-solution-detection-common';
 
 export const getSearchAttacksResponseMock = (
   overrides?: Partial<SearchAttacksResponse>

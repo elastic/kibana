@@ -15,8 +15,9 @@ import type { BuiltinAttachmentBoundedTool } from '@kbn/agent-builder-server/att
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import { isInferenceError } from '@kbn/inference-common';
 import type { MlPluginSetup } from '@kbn/ml-plugin/server';
+
+import type { EntityAnalyticsScope } from '@kbn/security-solution-entity-analytics-common';
 import type { ExperimentalFeatures } from '../../../../common';
-import type { EntityAnalyticsScope } from '../../../../common/entity_analytics/ai_brief/scope';
 import { WatchlistConfigClient } from '../../../lib/entity_analytics/watchlists/management/watchlist_config';
 import { RiskScoreDataClient } from '../../../lib/entity_analytics/risk_score/risk_score_data_client';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../plugin_contract';

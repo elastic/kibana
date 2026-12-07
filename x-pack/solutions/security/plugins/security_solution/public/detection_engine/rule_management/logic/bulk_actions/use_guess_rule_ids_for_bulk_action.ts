@@ -6,8 +6,11 @@
  */
 
 import { useCallback } from 'react';
-import type { BulkActionType } from '../../../../../common/api/detection_engine/rule_management';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
+
+import {
+  type BulkActionType,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import { useRulesTableContextOptional } from '../../../rule_management_ui/components/rules_table/rules_table/rules_table_context';
 
 export function useGuessRuleIdsForBulkAction(): (bulkActionType: BulkActionType) => string[] {

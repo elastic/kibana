@@ -12,17 +12,18 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
-import type { EndpointActionListRequestQuery } from '../../../../common/api/endpoint';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../../common/endpoint/constants';
+
+import {
+  type EndpointActionListRequestQuery,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  type endpoint_service_response_actions_constants_ResponseActionStatus as ResponseActionStatus,
+  ENDPOINT_ACTIONS_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import { getActionList, getActionListByStatus } from '../../services';
 import type { SecuritySolutionRequestHandlerContext } from '../../../types';
 import type { EndpointAppContext } from '../../types';
 import { errorHandler } from '../error_handler';
-import type {
-  ResponseActionAgentType,
-  ResponseActionsApiCommandNames,
-  ResponseActionStatus,
-} from '../../../../common/endpoint/service/response_actions/constants';
 import { doesLogsEndpointActionsIndexExist } from '../../utils';
 
 const formatRequestParams = <

@@ -7,24 +7,21 @@
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { Logger } from '@kbn/core/server';
-import type { EntityType } from '../../../../common/entity_analytics/types';
-import { EntityTypeToIdentifierField } from '../../../../common/entity_analytics/types';
-import type {
-  RiskScoresCalculationResponse,
-  AssetCriticalityRecord,
-} from '../../../../common/api/entity_analytics';
-import type {
-  AfterKeys,
-  EntityAfterKey,
-  EntityRiskScoreRecord,
-  RiskScoreWeights,
-  RiskScoreWeight,
-} from '../../../../common/api/entity_analytics/common';
+
 import {
+  type entity_analytics_types_EntityType as EntityType,
+  type RiskScoresCalculationResponse,
+  type AssetCriticalityRecord,
+  type AfterKeys,
+  type EntityAfterKey,
+  type EntityRiskScoreRecord,
+  type RiskScoreWeights,
+  type RiskScoreWeight,
+  EntityTypeToIdentifierField,
   getRiskLevel,
   RiskCategories,
   RiskWeightTypes,
-} from '../../../../common/entity_analytics/risk_engine';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { AssetCriticalityService } from '../asset_criticality/asset_criticality_service';
 import { applyCriticalityToScore, getCriticalityModifier } from '../asset_criticality/helpers';
 import type { CalculateScoresParams, RiskScoreBucket } from '../types';

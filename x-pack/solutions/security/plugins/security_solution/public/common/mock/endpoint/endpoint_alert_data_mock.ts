@@ -6,9 +6,12 @@
  */
 
 import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
+
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS as RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS,
+} from '@kbn/security-solution-endpoint-common';
 import { parseEcsFieldPath } from '../../lib/endpoint';
-import type { ResponseActionAgentType } from '../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS } from '../../../../common/endpoint/service/response_actions/constants';
 
 /**
  * Provide overrides for data `fields`. If a field is set to `undefined`, then it will be removed

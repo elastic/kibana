@@ -11,10 +11,11 @@ import React from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { getFoundExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/found_exception_list_item_schema.mock';
 import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_item_schema.mock';
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../../common/mock/endpoint';
 import { EndpointDocGenerator } from '../../../../../../../common/endpoint/generate_data';
-import type { PolicyData } from '../../../../../../../common/endpoint/types';
+
 import { MANAGEMENT_DEFAULT_PAGE } from '../../../../../common/constants';
 import { eventFiltersListQueryHttpMock } from '../../../../event_filters/test_utils';
 import { MAX_ALLOWED_RESULTS, PolicyArtifactsFlyout } from './policy_artifacts_flyout';

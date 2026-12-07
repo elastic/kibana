@@ -11,11 +11,9 @@ import type { Entity } from '@kbn/entity-store/common';
 import {
   ASSET_CRITICALITY_INDEX_PATTERN,
   RISK_SCORE_INDEX_PATTERN,
-} from '../../../../common/constants';
-import {
   getEntityType as getEntityTypeFromCommon,
   sanitizeEntityRecordForUpsert as sanitizeEntityRecordForUpsertFromCommon,
-} from '../../../../common/entity_analytics/entity_store/sanitize_entity_record_for_upsert';
+} from '@kbn/security-solution-entity-analytics-common';
 
 export const getEntityType = getEntityTypeFromCommon;
 

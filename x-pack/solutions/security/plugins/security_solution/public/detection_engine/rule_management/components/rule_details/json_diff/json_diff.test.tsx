@@ -12,9 +12,10 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { uniq, sortBy, isEqual } from 'lodash';
 
+import type { api_detection_engine_model_rule_schema_rule_schemas_gen_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import { RuleDiffTab, getRuleDiffSources } from '../rule_diff_tab';
 import { savedRuleMock } from '../../../logic/mock';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model/rule_schema/rule_schemas.gen';
+
 import { COLORS } from './constants';
 
 /*

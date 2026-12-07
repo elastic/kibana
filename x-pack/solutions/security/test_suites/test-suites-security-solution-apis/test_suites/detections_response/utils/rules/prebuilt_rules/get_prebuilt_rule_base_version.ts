@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import type {
-  GetPrebuiltRuleBaseVersionRequest,
-  GetPrebuiltRuleBaseVersionResponseBody,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { GET_PREBUILT_RULES_BASE_VERSION_URL } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules/urls';
+import {
+  type external_api_detection_engine_GetPrebuiltRuleBaseVersionRequest as GetPrebuiltRuleBaseVersionRequest,
+  type GetPrebuiltRuleBaseVersionResponseBody,
+  api_detection_engine_prebuilt_rules_urls_GET_PREBUILT_RULES_BASE_VERSION_URL as GET_PREBUILT_RULES_BASE_VERSION_URL,
+} from '@kbn/security-solution-detection-common';
+
 import type SuperTest from 'supertest';
 
 /**

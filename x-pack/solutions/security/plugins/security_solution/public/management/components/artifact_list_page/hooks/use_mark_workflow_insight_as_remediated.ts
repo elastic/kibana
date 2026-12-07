@@ -6,11 +6,15 @@
  */
 
 import { useMutation } from '@kbn/react-query';
-import { WORKFLOW_INSIGHTS } from '../../../pages/endpoint_hosts/view/translations';
-import type { SecurityWorkflowInsight } from '../../../../../common/endpoint/types/workflow_insights';
-import { WorkflowInsightActionType } from '../../../../../common/endpoint/types/workflow_insights';
+
+import {
+  type SecurityWorkflowInsight,
+  WorkflowInsightActionType,
+  WORKFLOW_INSIGHTS_UPDATE_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { resolvePathVariables } from '../../../../common/utils/resolve_path_variables';
-import { WORKFLOW_INSIGHTS_UPDATE_ROUTE } from '../../../../../common/endpoint/constants';
+
+import { WORKFLOW_INSIGHTS } from '../../../pages/endpoint_hosts/view/translations';
 import { useKibana, useToasts } from '../../../../common/lib/kibana';
 
 export const useMarkInsightAsRemediated = (backUrl?: string) => {

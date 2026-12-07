@@ -7,16 +7,17 @@
 
 import type { Dispatch, SetStateAction } from 'react';
 import React, { createContext, useContext, useMemo, useState } from 'react';
+
 import type {
   FindRulesSortField,
   PrebuiltRulesFilter,
   SortOrder,
-} from '../../../../../../common/api/detection_engine';
+  api_detection_engine_model_rule_schema_RuleSignatureId as RuleSignatureId,
+} from '@kbn/security-solution-detection-common';
 import type {
   RuleUpgradeCustomizationCounts,
   RuleUpgradeState,
 } from '../../../../rule_management/model/prebuilt_rule_upgrade';
-import type { RuleSignatureId } from '../../../../../../common/api/detection_engine/model/rule_schema';
 import { invariant } from '../../../../../../common/utils/invariant';
 import { RULES_TABLE_INITIAL_PAGE_SIZE } from '../constants';
 import type { PaginationOptions } from '../../../../rule_management/logic';

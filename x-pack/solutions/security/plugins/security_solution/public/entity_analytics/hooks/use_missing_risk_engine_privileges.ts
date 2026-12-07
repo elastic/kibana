@@ -7,12 +7,13 @@
 
 import { useMemo } from 'react';
 import type { NonEmptyArray } from 'fp-ts/NonEmptyArray';
+
+import {
+  getMissingRiskEnginePrivileges,
+  type MissingPrivileges,
+  type RiskEngineIndexPrivilege,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useRiskEnginePrivileges } from '../api/hooks/use_risk_engine_privileges';
-import { getMissingRiskEnginePrivileges } from '../../../common/entity_analytics/risk_engine';
-import type {
-  MissingPrivileges,
-  RiskEngineIndexPrivilege,
-} from '../../../common/entity_analytics/risk_engine';
 export type RiskEngineMissingPrivilegesResponse = (
   | { isLoading: true }
   | { isLoading: false; hasAllRequiredPrivileges: true }

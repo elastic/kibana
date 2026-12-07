@@ -6,7 +6,7 @@
  */
 
 export type { ConfigType as Configuration } from '../config';
-import type { TotalValue, BaseHit, Explanation } from '../../common/detection_engine/types';
+import type { TotalValue, BaseHit, Explanation } from '@kbn/security-solution-detection-common';
 
 export interface ShardsResponse {
   total: number;

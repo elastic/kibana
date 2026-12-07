@@ -18,8 +18,11 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import type { CriticalityLevelWithUnassigned } from '../../../common/entity_analytics/asset_criticality/types';
-import type { EntityType } from '../../../common/entity_analytics/types';
+
+import type {
+  CriticalityLevelWithUnassigned,
+  entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import { RiskSeverity } from '../../../common/search_strategy';
 import { FormattedRelativePreferenceDate } from '../../common/components/formatted_date';
 import { getEmptyTagValue } from '../../common/components/empty_value';

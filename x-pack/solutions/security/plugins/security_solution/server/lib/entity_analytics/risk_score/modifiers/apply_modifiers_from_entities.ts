@@ -5,19 +5,21 @@
  * 2.0.
  */
 
+import {
+  type WatchlistObject,
+  type entity_analytics_types_EntityType as EntityType,
+  type EntityRiskScoreRecord,
+  type RiskScoreWeights,
+  getRiskLevel,
+  RiskCategories,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { RiskScoreModifierEntity } from '../maintainer/steps/pipeline_types';
 
-import type { WatchlistObject } from '../../../../../common/api/entity_analytics/watchlists/management/common.gen';
-import type { EntityType } from '../../../../../common/entity_analytics/types';
-import type {
-  EntityRiskScoreRecord,
-  RiskScoreWeights,
-} from '../../../../../common/api/entity_analytics/common';
 import { bayesianUpdate, getCriticalityModifier } from '../../asset_criticality/helpers';
 import type { Modifier } from './types';
 import { getGlobalWeightForIdentifierType, max10DecimalPlaces } from '../helpers';
 import type { ParsedRiskScore } from '../maintainer/steps/parse_esql_row';
-import { getRiskLevel, RiskCategories } from '../../../../../common/entity_analytics/risk_engine';
+
 import { buildLegacyCriticalityFields } from './asset_criticality';
 import { isDefined } from '../../../../../common/utils/nullable';
 

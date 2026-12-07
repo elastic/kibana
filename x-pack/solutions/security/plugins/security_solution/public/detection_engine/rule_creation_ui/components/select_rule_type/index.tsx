@@ -9,8 +9,7 @@ import React, { useCallback, useMemo, memo } from 'react';
 import { EuiCard, EuiFlexGrid, EuiFlexItem, EuiFormRow, EuiIcon } from '@elastic/eui';
 
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
-import { useEsqlAvailability } from '../../../../common/hooks/esql/use_esql_availability';
-import { isMlRule } from '../../../../../common/machine_learning/helpers';
+
 import {
   isThresholdRule,
   isEqlRule,
@@ -18,7 +17,9 @@ import {
   isThreatMatchRule,
   isNewTermsRule,
   isEsqlRule,
-} from '../../../../../common/detection_engine/utils';
+} from '@kbn/security-solution-detection-common';
+import { useEsqlAvailability } from '../../../../common/hooks/esql/use_esql_availability';
+import { isMlRule } from '../../../../../common/machine_learning/helpers';
 import type { FieldHook } from '../../../../shared_imports';
 import * as i18n from './translations';
 import { MlCardDescription } from './ml_card_description';

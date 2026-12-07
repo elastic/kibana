@@ -8,9 +8,13 @@
 import type { UseQueryOptions, UseQueryResult } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
+
+import {
+  type HostInfo,
+  type MetadataListResponse,
+  HOST_METADATA_LIST_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useHttp } from '../../../common/lib/kibana';
-import type { HostInfo, MetadataListResponse } from '../../../../common/endpoint/types';
-import { HOST_METADATA_LIST_ROUTE } from '../../../../common/endpoint/constants';
 
 type GetEndpointsListResponse = Array<{
   id: HostInfo['metadata']['agent']['id'];

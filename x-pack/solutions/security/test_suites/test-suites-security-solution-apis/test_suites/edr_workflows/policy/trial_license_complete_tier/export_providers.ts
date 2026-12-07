@@ -12,15 +12,17 @@ import type {
   PackagePolicyConfigRecord,
   UpdatePackagePolicyResponse,
 } from '@kbn/fleet-plugin/common';
-import { setExportProviders } from '@kbn/security-solution-plugin/common/endpoint/models/export_providers';
+
 import { getPolicyDataForUpdate } from '@kbn/security-solution-plugin/common/endpoint/service/policy';
-import type {
-  ExportProvider,
-  PolicyConfig,
-  PolicyData,
-} from '@kbn/security-solution-plugin/common/endpoint/types';
+
 import { fetchIntegrationPolicy } from '@kbn/security-solution-plugin/scripts/endpoint/common/fleet_services';
 import type { PolicyTestResourceInfo } from '@kbn/test-suites-xpack-security-endpoint/services/endpoint_policy';
+import {
+  setExportProviders,
+  type ExportProvider,
+  type PolicyConfig,
+  type PolicyData,
+} from '@kbn/security-solution-endpoint-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 
 const PROVIDER: ExportProvider = {

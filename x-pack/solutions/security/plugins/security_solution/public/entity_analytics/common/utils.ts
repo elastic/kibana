@@ -8,7 +8,7 @@
 import { euiThemeVars } from '@kbn/ui-theme'; // eslint-disable-line @elastic/eui/no-restricted-eui-imports
 import { RiskSeverity } from '../../../common/search_strategy';
 import type { SeverityCount } from '../components/severity/types';
-export { RISK_LEVEL_RANGES as RISK_SCORE_RANGES } from '../../../common/entity_analytics/risk_engine';
+export { RISK_LEVEL_RANGES as RISK_SCORE_RANGES } from '@kbn/security-solution-entity-analytics-common';
 
 export const SEVERITY_UI_SORT_ORDER = [
   RiskSeverity.Unknown,

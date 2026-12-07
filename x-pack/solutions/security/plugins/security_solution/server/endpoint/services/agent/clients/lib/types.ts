@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AgentStatusRecords } from '../../../../../../common/endpoint/types';
+import type { AgentStatusRecords } from '@kbn/security-solution-endpoint-common';
 
 export interface AgentStatusClientInterface {
   getAgentStatuses: (agentIds: string[]) => Promise<AgentStatusRecords>;

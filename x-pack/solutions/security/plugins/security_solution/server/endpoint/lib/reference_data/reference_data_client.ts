@@ -8,8 +8,9 @@
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import type { Logger } from '@kbn/logging';
+
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 import type { ExperimentalFeatures } from '../../../../common';
-import { EndpointError } from '../../../../common/endpoint/errors';
 import type {
   ReferenceDataClientInterface,
   ReferenceDataItemKey,

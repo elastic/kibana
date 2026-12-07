@@ -7,11 +7,16 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { ISearchRequestParams } from '@kbn/search-types';
+
+import {
+  policyIndexPattern,
+  type GetHostPolicyResponse,
+  type HostPolicyResponse,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointFleetServicesInterface } from '../../services/fleet';
-import { policyIndexPattern } from '../../../../common/endpoint/constants';
 import { catchAndWrapError } from '../../utils';
 import { INITIAL_POLICY_ID } from '.';
-import type { GetHostPolicyResponse, HostPolicyResponse } from '../../../../common/endpoint/types';
+
 import { prefixIndexPatternsWithCcs } from '../../utils/ccs_utils';
 import { isFannedInHit } from '../../utils/cps_read_routing';
 import { areFannedInAgentsVisibleInSpace } from '../../utils/fanned_in_space_check';

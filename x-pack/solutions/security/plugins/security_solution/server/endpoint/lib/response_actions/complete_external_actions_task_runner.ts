@@ -9,15 +9,20 @@ import type { CancellableTask, RunContext, RunResult } from '@kbn/task-manager-p
 import { getDeleteTaskRunResult } from '@kbn/task-manager-plugin/server/task';
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type { BulkRequest } from '@elastic/elasticsearch/lib/api/types';
+
+import {
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  type LogsEndpointActionResponse,
+  ENDPOINT_ACTION_RESPONSES_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import { ResponseActionsConnectorNotConfiguredError } from '../../services/actions/clients/errors';
 import { catchAndWrapError } from '../../utils';
 import { stringify } from '../../utils/stringify';
-import { RESPONSE_ACTION_AGENT_TYPE } from '../../../../common/endpoint/service/response_actions/constants';
 import type { BatchHandlerCallbackOptions } from '../../utils/queue_processor';
 import { QueueProcessor } from '../../utils/queue_processor';
-import type { LogsEndpointActionResponse } from '../../../../common/endpoint/types';
+
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
-import { ENDPOINT_ACTION_RESPONSES_INDEX } from '../../../../common/endpoint/constants';
+
 import {
   COMPLETE_EXTERNAL_RESPONSE_ACTIONS_TASK_TYPE,
   COMPLETE_EXTERNAL_RESPONSE_ACTIONS_TASK_VERSION,

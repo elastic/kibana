@@ -6,12 +6,12 @@
  */
 
 import type { MitreEntitySummaryBuckets } from '@kbn/security-mitre-attack-common';
-import type {
-  CoverageOverviewResponse,
-  CoverageOverviewRuleAttributes,
-} from '../../../../../common/api/detection_engine';
-import { CoverageOverviewRuleActivity } from '../../../../../common/api/detection_engine';
 
+import {
+  type CoverageOverviewResponse,
+  type CoverageOverviewRuleAttributes,
+  CoverageOverviewRuleActivity,
+} from '@kbn/security-solution-detection-common';
 import type {
   CoverageOverviewDashboard,
   CoverageOverviewRuleWithInvalidMitre,

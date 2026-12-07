@@ -7,7 +7,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 
-import { StoreStatusEnum } from '../../../common/entity_analytics/entity_store/types';
+import { StoreStatusEnum } from '@kbn/security-solution-entity-analytics-common';
 import {
   useEntityStoreStatus,
   useInstallEntityStoreMutation,

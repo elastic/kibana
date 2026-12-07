@@ -18,9 +18,12 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import { DeviceControlAccessLevel } from '../../../../../../common/endpoint/types';
-import { DefaultPolicyDeviceNotificationMessage } from '../../../../../../common/endpoint/models/policy_config';
+
+import {
+  type PolicyConfig,
+  DeviceControlAccessLevel,
+  DefaultPolicyDeviceNotificationMessage,
+} from '@kbn/security-solution-endpoint-common';
 import { useLicense } from '../../../../../common/hooks/use_license';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import type { DeviceControlOSes } from '../../types';

@@ -6,9 +6,12 @@
  */
 
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
+
+import type {
+  RiskScoreHistoryEntry,
+  IdentifierType,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { SecurityAgentBuilderAttachments } from '../../../../common/constants';
-import type { RiskScoreHistoryEntry } from '../../../../common/api/entity_analytics';
-import type { IdentifierType } from '../../../../common/api/entity_analytics/common/common.gen';
 
 export type EntityRiskScoreHistoryAttachmentScoreType = Exclude<
   RiskScoreHistoryEntry['score_type'],

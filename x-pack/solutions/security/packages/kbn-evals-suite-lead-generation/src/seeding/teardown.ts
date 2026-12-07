@@ -13,9 +13,12 @@ import {
   ENTITY_METADATA,
   RELATIONSHIP_KINDS,
 } from '@kbn/entity-store/common';
-import { getAlertsIndex } from '@kbn/security-solution-plugin/common/entity_analytics/utils';
-import { getRiskScoreTimeSeriesIndex } from '@kbn/security-solution-plugin/common/entity_analytics/risk_engine/indices';
-import { getLeadsIndexName } from '@kbn/security-solution-plugin/common/entity_analytics/lead_generation/constants';
+import {
+  getAlertsIndex,
+  entity_analytics_risk_engine_indices_getRiskScoreTimeSeriesIndex as getRiskScoreTimeSeriesIndex,
+  entity_analytics_lead_generation_constants_getLeadsIndexName as getLeadsIndexName,
+} from '@kbn/security-solution-entity-analytics-common';
+
 import { getHistorySnapshotIndexPattern } from '@kbn/entity-store/server/domain/asset_manager/history_snapshot_index';
 
 const ENTITY_TYPES = ['host', 'user', 'service'] as const;

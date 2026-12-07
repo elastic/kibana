@@ -6,7 +6,7 @@
  */
 
 import type { EuiTextProps } from '@elastic/eui';
-import type { ActionDetails, MaybeImmutable } from '../../../../../common/endpoint/types';
+import type { ActionDetails, MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 
 export interface ResponseActionResultsProps {
   action: MaybeImmutable<ActionDetails>;

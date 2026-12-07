@@ -5,10 +5,8 @@
  * 2.0.
  */
 
-import type {
-  RuleResponse,
-  RuleUpdateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { RuleResponse, RuleUpdateProps } from '@kbn/security-solution-detection-common';
+
 import { omit, pickBy } from 'lodash';
 
 const propertiesToRemove = [

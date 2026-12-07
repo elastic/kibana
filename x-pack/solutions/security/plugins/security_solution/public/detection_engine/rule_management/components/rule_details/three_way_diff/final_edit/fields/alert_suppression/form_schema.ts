@@ -5,6 +5,11 @@
  * 2.0.
  */
 
+import {
+  type AlertSuppressionDurationUnit,
+  type AlertSuppressionMissingFieldsStrategy,
+  DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY,
+} from '@kbn/security-solution-detection-common';
 import { alertSuppressionFieldsValidatorFactory } from '../../../../../../../rule_creation_ui/validators/alert_suppression_fields_validator_factory';
 import type {
   ALERT_SUPPRESSION_DURATION_UNIT_FIELD_NAME,
@@ -16,11 +21,7 @@ import {
   ALERT_SUPPRESSION_FIELDS_FIELD_NAME,
   ALERT_SUPPRESSION_MISSING_FIELDS_FIELD_NAME,
 } from '../../../../../../../rule_creation/components/alert_suppression_edit';
-import type {
-  AlertSuppressionDurationUnit,
-  AlertSuppressionMissingFieldsStrategy,
-} from '../../../../../../../../../common/api/detection_engine';
-import { DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY } from '../../../../../../../../../common/detection_engine/constants';
+
 import { type FormSchema } from '../../../../../../../../shared_imports';
 
 export interface AlertSuppressionFormData {

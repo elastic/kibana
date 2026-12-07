@@ -11,12 +11,13 @@ import useDebounce from 'react-use/lib/useDebounce';
 import { i18n } from '@kbn/i18n';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import type { ActionTypeRegistryContract } from '@kbn/triggers-actions-ui-plugin/public';
+
+import type {
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  api_detection_engine_model_rule_schema_RuleCreateProps as RuleCreateProps,
+} from '@kbn/security-solution-detection-common';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { useAppToasts } from '../../../../../common/hooks/use_app_toasts';
-import type {
-  RuleResponse,
-  RuleCreateProps,
-} from '../../../../../../common/api/detection_engine/model/rule_schema';
 import { getStepsData } from '../../../../common/helpers';
 import { RuleCreationEventTypes } from '../../../../../common/lib/telemetry/types';
 import type { FormHook } from '../../../../../shared_imports';

@@ -15,7 +15,7 @@
  *  - update can fail due to multiple reasons and also needs to be communicated to the user
  */
 
-import type { Immutable } from '../../../common/endpoint/types';
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 import type { ServerApiError } from '../../common/types';
 
 /**

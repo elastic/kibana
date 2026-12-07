@@ -13,15 +13,14 @@ import {
   INFERENCE_CONNECTORS_INTERNAL_API_PATH,
   type InferenceConnectorsApiResponseBody,
 } from '@kbn/inference-common';
-import type {
-  CreateWorkflowInsightResponse,
-  GetPendingWorkflowInsightsResponse,
-} from '../../../../../../../../../common/api/endpoint/workflow_insights/workflow_insights';
-import type { SecurityWorkflowInsight } from '../../../../../../../../../common/endpoint/types/workflow_insights';
+
 import {
+  type CreateWorkflowInsightResponse,
+  type GetPendingWorkflowInsightsResponse,
+  type SecurityWorkflowInsight,
   WORKFLOW_INSIGHTS_PENDING_ROUTE,
   WORKFLOW_INSIGHTS_ROUTE,
-} from '../../../../../../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../../../../common/mock/endpoint';
 import {

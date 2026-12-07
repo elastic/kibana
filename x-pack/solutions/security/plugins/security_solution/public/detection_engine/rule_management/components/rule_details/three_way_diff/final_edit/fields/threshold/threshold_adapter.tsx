@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
+
+import type { DiffableRule } from '@kbn/security-solution-detection-common';
 import { useDiffableRuleDataView } from '../hooks/use_diffable_rule_data_view';
-import type { DiffableRule } from '../../../../../../../../../common/api/detection_engine';
 import { ThresholdEdit } from '../../../../../../../rule_creation/components/threshold_edit';
 
 interface ThresholdAdapterProps {

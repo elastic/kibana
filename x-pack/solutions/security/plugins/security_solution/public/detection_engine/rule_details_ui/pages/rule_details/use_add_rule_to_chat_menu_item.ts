@@ -7,7 +7,8 @@
 
 import { useMemo } from 'react';
 import type { AppMenuItemType } from '@kbn/app-menu';
-import type { RuleResponse } from '../../../../../common/api/detection_engine';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import {
   SECURITY_RULE_ATTACHMENT_ID,
   SecurityAgentBuilderAttachments,

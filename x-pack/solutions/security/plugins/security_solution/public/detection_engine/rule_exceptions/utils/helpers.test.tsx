@@ -10,6 +10,11 @@ import { mount } from 'enzyme';
 import moment from 'moment-timezone';
 
 import {
+  field_maps_field_names_ALERT_ORIGINAL_EVENT_KIND as ALERT_ORIGINAL_EVENT_KIND,
+  field_maps_field_names_ALERT_ORIGINAL_EVENT_MODULE as ALERT_ORIGINAL_EVENT_MODULE,
+} from '@kbn/security-solution-detection-common';
+import { endpoint_service_response_actions_constants_SUPPORTED_AGENT_ID_ALERT_FIELDS as SUPPORTED_AGENT_ID_ALERT_FIELDS } from '@kbn/security-solution-endpoint-common';
+import {
   getFormattedComments,
   formatOperatingSystems,
   formatExceptionItemForUpdate,
@@ -45,12 +50,8 @@ import { getEntryMatchMock } from '@kbn/lists-plugin/common/schemas/types/entry_
 import { getCommentsArrayMock } from '@kbn/lists-plugin/common/schemas/types/comment.mock';
 import { ENTRIES, OLD_DATE_RELATIVE_TO_DATE_NOW } from '@kbn/lists-plugin/common/constants.mock';
 import type { CodeSignature } from '@kbn/securitysolution-ecs';
-import {
-  ALERT_ORIGINAL_EVENT_KIND,
-  ALERT_ORIGINAL_EVENT_MODULE,
-} from '../../../../common/field_maps/field_names';
+
 import { AGENT_ID } from './highlighted_fields_config';
-import { SUPPORTED_AGENT_ID_ALERT_FIELDS } from '../../../../common/endpoint/service/response_actions/constants';
 
 jest.mock('uuid', () => ({
   v4: jest.fn().mockReturnValue('123'),

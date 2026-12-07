@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ResponseActionsApiCommandNames } from '../../../../common/endpoint/service/response_actions/constants';
+import type { endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames } from '@kbn/security-solution-endpoint-common';
 
 export const FEATURE_KEYS = {
   HOST_ISOLATION: 'Host isolation',

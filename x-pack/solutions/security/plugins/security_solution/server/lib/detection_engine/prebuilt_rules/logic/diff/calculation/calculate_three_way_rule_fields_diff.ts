@@ -5,37 +5,36 @@
  * 2.0.
  */
 
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+import {
+  utility_types_assertUnreachable as assertUnreachable,
+  api_detection_engine_prebuilt_rules_model_diff_three_way_diff_three_way_diff_MissingVersion as MissingVersion,
+  type api_detection_engine_prebuilt_rules_AllThreeWayFieldsDiff as AllThreeWayFieldsDiff,
+  type api_detection_engine_prebuilt_rules_DiffableAllFields as DiffableAllFields,
+  type api_detection_engine_prebuilt_rules_DiffableCommonFields as DiffableCommonFields,
+  type api_detection_engine_prebuilt_rules_DiffableCustomQueryFields as DiffableCustomQueryFields,
+  type api_detection_engine_prebuilt_rules_DiffableEqlFields as DiffableEqlFields,
+  type api_detection_engine_prebuilt_rules_DiffableEsqlFields as DiffableEsqlFields,
+  type api_detection_engine_prebuilt_rules_DiffableMachineLearningFields as DiffableMachineLearningFields,
+  type api_detection_engine_prebuilt_rules_DiffableNewTermsFields as DiffableNewTermsFields,
+  type api_detection_engine_prebuilt_rules_DiffableRule as DiffableRule,
+  type api_detection_engine_prebuilt_rules_DiffableSavedQueryFields as DiffableSavedQueryFields,
+  type api_detection_engine_prebuilt_rules_DiffableThreatMatchFields as DiffableThreatMatchFields,
+  type api_detection_engine_prebuilt_rules_DiffableThresholdFields as DiffableThresholdFields,
+  type CommonThreeWayFieldsDiff,
+  type CustomQueryThreeWayFieldsDiff,
+  type EqlThreeWayFieldsDiff,
+  type EsqlThreeWayFieldsDiff,
+  type MachineLearningThreeWayFieldsDiff,
+  type NewTermsThreeWayFieldsDiff,
+  type api_detection_engine_prebuilt_rules_ThreeWayRuleFieldsDiff as ThreeWayRuleFieldsDiff,
+  type SavedQueryThreeWayFieldsDiff,
+  type ThreatMatchThreeWayFieldsDiff,
+  type ThresholdThreeWayFieldsDiff,
+  type api_detection_engine_prebuilt_rules_model_diff_three_way_diff_three_way_fields_diff_ThreeWayFieldsDiffAlgorithmsFor as ThreeWayFieldsDiffAlgorithmsFor,
+  type api_detection_engine_prebuilt_rules_model_diff_three_way_diff_three_way_diff_ThreeVersionsOf as ThreeVersionsOf,
+} from '@kbn/security-solution-detection-common';
 import { invariant } from '../../../../../../../common/utils/invariant';
 
-import type {
-  AllThreeWayFieldsDiff,
-  DiffableAllFields,
-  DiffableCommonFields,
-  DiffableCustomQueryFields,
-  DiffableEqlFields,
-  DiffableEsqlFields,
-  DiffableMachineLearningFields,
-  DiffableNewTermsFields,
-  DiffableRule,
-  DiffableSavedQueryFields,
-  DiffableThreatMatchFields,
-  DiffableThresholdFields,
-  CommonThreeWayFieldsDiff,
-  CustomQueryThreeWayFieldsDiff,
-  EqlThreeWayFieldsDiff,
-  EsqlThreeWayFieldsDiff,
-  MachineLearningThreeWayFieldsDiff,
-  NewTermsThreeWayFieldsDiff,
-  ThreeWayRuleFieldsDiff,
-  SavedQueryThreeWayFieldsDiff,
-  ThreatMatchThreeWayFieldsDiff,
-  ThresholdThreeWayFieldsDiff,
-} from '../../../../../../../common/api/detection_engine/prebuilt_rules';
-
-import type { ThreeWayFieldsDiffAlgorithmsFor } from '../../../../../../../common/api/detection_engine/prebuilt_rules/model/diff/three_way_diff/three_way_fields_diff';
-import type { ThreeVersionsOf } from '../../../../../../../common/api/detection_engine/prebuilt_rules/model/diff/three_way_diff/three_way_diff';
-import { MissingVersion } from '../../../../../../../common/api/detection_engine/prebuilt_rules/model/diff/three_way_diff/three_way_diff';
 import { calculateFieldsDiffFor } from './diff_calculation_helpers';
 import {
   dataSourceDiffAlgorithm,

@@ -28,8 +28,12 @@ import {
   MAX_SUMMARY_VARIANT_ID_LENGTH,
 } from '@kbn/entity-store/common/entity_summary';
 import { formatBulkDropSummary } from '@kbn/entity-store/server';
-import { ENTITY_DETAILS_AI_SUMMARY_INTERNAL_URL } from '../../../../../common/entity_analytics/entity_analytics/constants';
-import { APP_ID, API_VERSIONS } from '../../../../../common/constants';
+
+import {
+  ENTITY_DETAILS_AI_SUMMARY_INTERNAL_URL,
+  API_VERSIONS,
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { withLicense } from '../../../siem_migrations/common/api/util/with_license';
 import { ENTITY_AI_SUMMARY_PERSISTED_EVENT } from '../../../telemetry/event_based/events';

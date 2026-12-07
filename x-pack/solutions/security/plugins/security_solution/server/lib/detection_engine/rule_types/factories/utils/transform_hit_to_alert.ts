@@ -10,7 +10,11 @@ import type { estypes } from '@elastic/elasticsearch';
 import { requiredOptional } from '@kbn/zod-helpers/v4';
 import { EVENT_KIND } from '@kbn/rule-data-utils';
 
-import type { BaseHit } from '../../../../../../common/detection_engine/types';
+import {
+  type BaseHit,
+  type DetectionAlertLatest,
+  field_maps_field_names_ALERT_THRESHOLD_RESULT as ALERT_THRESHOLD_RESULT,
+} from '@kbn/security-solution-detection-common';
 import type { BuildReasonMessage } from '../../utils/reason_formatters';
 import { getMergeStrategy } from '../../utils/source_fields_merging/strategies';
 import type { SecuritySharedParams, SignalSource, SignalSourceHit } from '../../types';
@@ -18,9 +22,8 @@ import { buildAlertFields, isThresholdResult } from './build_alert';
 import { buildRuleNameFromMapping } from '../../utils/mappings/build_rule_name_from_mapping';
 import { buildSeverityFromMapping } from '../../utils/mappings/build_severity_from_mapping';
 import { buildRiskScoreFromMapping } from '../../utils/mappings/build_risk_score_from_mapping';
-import type { DetectionAlertLatest } from '../../../../../../common/api/detection_engine/model/alerts';
 import { traverseAndMutateDoc } from './traverse_and_mutate_doc';
-import { ALERT_THRESHOLD_RESULT } from '../../../../../../common/field_maps/field_names';
+
 import { robustGet, robustSet } from '../../utils/source_fields_merging/utils/robust_field_access';
 
 const isSourceDoc = (hit: SignalSourceHit): hit is BaseHit<SignalSource> => {

@@ -6,7 +6,11 @@
  */
 
 import { useMutation as _useMutation } from '@kbn/react-query';
-import type { MemoryDumpActionRequestBody } from '../../../../common/api/endpoint/actions/response_actions/memory_dump';
+
+import {
+  type MemoryDumpActionRequestBody,
+  MEMORY_DUMP_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
 import { responseActionsHttpMocks } from '../../mocks/response_actions_http_mocks';
@@ -16,7 +20,6 @@ import type {
   UseSendMemoryDumpRequestResult,
 } from './use_send_memory_dump_request';
 import { useSendMemoryDumpRequest } from './use_send_memory_dump_request';
-import { MEMORY_DUMP_ROUTE } from '../../../../common/endpoint/constants';
 
 const useMutationMock = _useMutation as jest.Mock;
 

@@ -16,26 +16,25 @@ import { ALERT_URL, ALERT_UUID } from '@kbn/rule-data-utils';
 import { intersection as lodashIntersection, isArray } from 'lodash';
 import { setWith } from '@kbn/safer-lodash-set';
 
+import {
+  type EqlSequence,
+  field_maps_field_names_ALERT_BUILDING_BLOCK_TYPE as ALERT_BUILDING_BLOCK_TYPE,
+  field_maps_field_names_ALERT_GROUP_ID as ALERT_GROUP_ID,
+  field_maps_field_names_ALERT_GROUP_INDEX as ALERT_GROUP_INDEX,
+  type DetectionAlertLatest,
+  type EqlBuildingBlockAlertLatest,
+  type EqlShellAlertLatest,
+  type WrappedAlert,
+} from '@kbn/security-solution-detection-common';
 import { getAlertDetailsUrl } from '../../../../../common/utils/alert_detail_path';
 import { DEFAULT_ALERTS_INDEX } from '../../../../../common/constants';
 import type { Ancestor, SecuritySharedParams, SignalSource, SignalSourceHit } from '../types';
 import { buildAlertFields, buildAncestors, generateAlertId } from '../factories/utils/build_alert';
 import { transformHitToAlert } from '../factories/utils/transform_hit_to_alert';
-import type { EqlSequence } from '../../../../../common/detection_engine/types';
 import { generateBuildingBlockIds } from '../factories/utils/generate_building_block_ids';
 import type { BuildReasonMessage } from '../utils/reason_formatters';
 import type { CompleteRule, RuleParams } from '../../rule_schema';
-import {
-  ALERT_BUILDING_BLOCK_TYPE,
-  ALERT_GROUP_ID,
-  ALERT_GROUP_INDEX,
-} from '../../../../../common/field_maps/field_names';
-import type {
-  DetectionAlertLatest,
-  EqlBuildingBlockAlertLatest,
-  EqlShellAlertLatest,
-  WrappedAlert,
-} from '../../../../../common/api/detection_engine/model/alerts';
+
 import type { SuppressionTerm } from '../utils';
 
 export interface ExtraFieldsForShellAlert {

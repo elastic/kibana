@@ -7,8 +7,11 @@
 
 import { uniq } from 'lodash/fp';
 import type { RequestHandler } from '@kbn/core/server';
-import { RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ } from '../../../../common/endpoint/service/response_actions/constants';
-import { ACTION_STATE_ROUTE } from '../../../../common/endpoint/constants';
+
+import {
+  endpoint_service_response_actions_constants_RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ as RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
+  ACTION_STATE_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,

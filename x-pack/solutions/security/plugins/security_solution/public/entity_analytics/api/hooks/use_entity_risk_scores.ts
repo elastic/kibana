@@ -7,7 +7,8 @@
 
 import { useCallback, useMemo } from 'react';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
-import type { EntityType } from '../../../../common/entity_analytics/types';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { useRiskScore, type RiskScoreState } from './use_risk_score';
 import { useResolutionGroup } from '../../components/entity_resolution/hooks/use_resolution_group';
 import { getEntityId } from '../../components/entity_resolution/helpers';

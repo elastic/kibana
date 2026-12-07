@@ -9,8 +9,10 @@ import { useEffect } from 'react';
 import type { ALERT_RULE_NAME, ALERT_RULE_UUID } from '@kbn/rule-data-utils';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 
-import type { EntityType } from '../../../common/entity_analytics/types';
-import type { RiskScoreInput } from '../../../common/api/entity_analytics/common';
+import type {
+  entity_analytics_types_EntityType as EntityType,
+  RiskScoreInput,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useQueryAlerts } from '../../detections/containers/detection_engine/alerts/use_query';
 import { useAlertsPrivileges } from '../../detections/containers/detection_engine/alerts/use_alerts_privileges';
 import { ALERTS_QUERY_NAMES } from '../../detections/containers/detection_engine/alerts/constants';

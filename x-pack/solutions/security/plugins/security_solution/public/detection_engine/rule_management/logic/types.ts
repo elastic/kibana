@@ -11,28 +11,24 @@ import type { RuleSnooze, GapFillStatus } from '@kbn/alerting-plugin/common';
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
 import type { NamespaceType } from '@kbn/securitysolution-io-ts-list-types';
 import type { RuleSnoozeSettings } from '@kbn/triggers-actions-ui-plugin/public/types';
-import type {
-  RuleCustomizationStatus,
-  WarningSchema,
-} from '../../../../common/api/detection_engine';
-import type { RuleExecutionStatus } from '../../../../common/api/detection_engine/rule_monitoring';
+import {
+  type RuleCustomizationStatus,
+  type WarningSchema,
+  type api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus,
+  type api_detection_engine_model_rule_schema_RuleCreateProps as RuleCreateProps,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  type api_detection_engine_model_rule_schema_RuleUpdateProps as RuleUpdateProps,
+  type api_detection_engine_rule_management_CoverageOverviewFilter as CoverageOverviewFilter,
+  type GranularRulesFilter,
+  type SearchRulesAggregations,
+  type SearchRulesResponse,
+  type SearchRulesSearchAfterItem,
+  type GranularRulesSearch,
+  type api_detection_engine_rule_management_PatchRuleRequestBody as PatchRuleRequestBody,
+  SortOrder,
+  api_detection_engine_rule_management_FindRulesSortField as FindRulesSortField,
+} from '@kbn/security-solution-detection-common';
 
-import { SortOrder } from '../../../../common/api/detection_engine';
-import type {
-  RuleCreateProps,
-  RuleResponse,
-  RuleUpdateProps,
-} from '../../../../common/api/detection_engine/model/rule_schema';
-import type {
-  CoverageOverviewFilter,
-  GranularRulesFilter,
-  SearchRulesAggregations,
-  SearchRulesResponse,
-  SearchRulesSearchAfterItem,
-  GranularRulesSearch,
-  PatchRuleRequestBody,
-} from '../../../../common/api/detection_engine/rule_management';
-import { FindRulesSortField } from '../../../../common/api/detection_engine/rule_management';
 export interface CreateRulesProps {
   rule: RuleCreateProps;
   signal?: AbortSignal;

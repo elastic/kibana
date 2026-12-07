@@ -7,7 +7,8 @@
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
-import { ALERT_ENTITY_ID } from '../../../../common/field_maps/field_names';
+
+import { field_maps_field_names_ALERT_ENTITY_ID as ALERT_ENTITY_ID } from '@kbn/security-solution-detection-common';
 import type { EntityType } from '../../../../common/search_strategy';
 
 /**

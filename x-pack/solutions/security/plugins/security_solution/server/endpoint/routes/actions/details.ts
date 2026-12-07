@@ -7,13 +7,16 @@
 
 import type { RequestHandler } from '@kbn/core/server';
 import type { TypeOf } from '@kbn/config-schema';
-import { ActionDetailsRequestSchema } from '../../../../common/api/endpoint';
+
+import {
+  ActionDetailsRequestSchema,
+  ACTION_DETAILS_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,
 } from '../../../types';
 import type { EndpointAppContext } from '../../types';
-import { ACTION_DETAILS_ROUTE } from '../../../../common/endpoint/constants';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import { getActionDetailsById } from '../../services';
 import { errorHandler } from '../error_handler';

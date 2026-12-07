@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { EuiDescriptionList } from '@elastic/eui';
+
+import type { HistoryWindowStart as HistoryWindowStartType } from '@kbn/security-solution-detection-common';
 import * as ruleDetailsI18n from '../../../../translations';
-import type { HistoryWindowStart as HistoryWindowStartType } from '../../../../../../../../../common/api/detection_engine';
 import { HistoryWindowSize } from '../../../../rule_definition_section';
 
 interface HistoryWindowStartReadOnlyProps {

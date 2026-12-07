@@ -11,7 +11,8 @@ import {
   ALERTS_API_UPDATE_DEPRECATED_PRIVILEGE,
 } from '@kbn/security-solution-features/constants';
 import { ALERT_WORKFLOW_TAGS } from '@kbn/rule-data-utils';
-import { SetAlertTagsRequestBody } from '../../../../../common/api/detection_engine/alert_tags';
+
+import { SetAlertTagsRequestBody } from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import {
   DEFAULT_ALERTS_INDEX,

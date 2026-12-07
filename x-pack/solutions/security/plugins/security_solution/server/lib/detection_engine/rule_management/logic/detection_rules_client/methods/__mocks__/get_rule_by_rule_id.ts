@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import type { RuleResponse } from '../../../../../../../../common/api/detection_engine';
-import { getRulesSchemaMock } from '../../../../../../../../common/api/detection_engine/model/rule_schema/rule_response_schema.mock';
+import {
+  type RuleResponse,
+  api_detection_engine_model_rule_schema_rule_response_schema_mock_getRulesSchemaMock as getRulesSchemaMock,
+} from '@kbn/security-solution-detection-common';
 
 export const getRuleByRuleId = jest
   .fn()

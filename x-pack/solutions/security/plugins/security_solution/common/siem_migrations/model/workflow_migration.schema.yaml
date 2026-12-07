@@ -23,16 +23,16 @@ components:
       properties:
         id:
           description: The workflow migration id.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         name:
           description: The workflow migration name.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         created_by:
           description: The user who created the migration.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         created_at:
           description: The moment the migration was created.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         last_execution:
           description: The last execution of the migration task.
           $ref: './common.schema.yaml#/components/schemas/MigrationLastExecution'
@@ -55,13 +55,13 @@ components:
       properties:
         id:
           description: The original workflow id.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         vendor:
           description: The original workflow vendor identifier.
           $ref: '#/components/schemas/OriginalWorkflowVendor'
         title:
           description: The original workflow title.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         description:
           type: string
           maxLength: 10000
@@ -87,7 +87,7 @@ components:
           description: The Elastic workflow id.
         title:
           description: The Elastic workflow title.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         description:
           type: string
           maxLength: 10000
@@ -109,16 +109,16 @@ components:
       properties:
         id:
           description: The workflow migration item id.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         '@timestamp':
           description: The moment the workflow item was created.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         migration_id:
           description: The migration id.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         created_by:
           description: The user who created the workflow item.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         original_workflow:
           description: The original workflow.
           $ref: '#/components/schemas/OriginalWorkflow'
@@ -152,7 +152,7 @@ components:
       properties:
         id:
           description: The workflow migration item id.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         elastic_workflow:
           description: The translated Elastic workflow attributes to update.
           $ref: '#/components/schemas/ElasticWorkflow'

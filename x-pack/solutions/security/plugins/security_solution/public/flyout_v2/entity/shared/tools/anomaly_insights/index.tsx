@@ -7,10 +7,13 @@
 
 import React, { memo } from 'react';
 import { EuiFlyoutBody, EuiFlyoutHeader } from '@elastic/eui';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
+import {
+  entity_analytics_types_EntityType as EntityType,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+} from '@kbn/security-solution-entity-analytics-common';
 import { ToolsFlyoutHeader } from '../../../../shared/components/tools_flyout_header';
 import { AnomaliesTab } from '../../../../../entity_analytics/components/anomalies/anomalies_tab';
-import type { EntityViewMode } from '../../../../../../common/entity_analytics/entity_store/resolution_group';
 import { ANOMALY_INSIGHTS_TITLE } from '../../../../shared/constants/flyout_titles';
 import { ANOMALY_INSIGHTS_TOOL_TEST_ID } from './test_ids';
 

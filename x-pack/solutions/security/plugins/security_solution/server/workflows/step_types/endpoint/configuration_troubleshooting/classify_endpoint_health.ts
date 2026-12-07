@@ -7,7 +7,8 @@
 
 import type { FleetServerAgentComponentStatuses } from '@kbn/fleet-plugin/common';
 import type { z } from '@kbn/zod/v4';
-import { HostPolicyResponseActionStatus, HostStatus } from '../../../../../common/endpoint/types';
+
+import { HostPolicyResponseActionStatus, HostStatus } from '@kbn/security-solution-endpoint-common';
 import {
   isElasticDefendComponent,
   type fleetAgentSchema,

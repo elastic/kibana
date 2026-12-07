@@ -11,8 +11,9 @@ import {
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common';
 import { createRule, deleteAllRules } from '@kbn/detections-response-ftr-services';
-import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
+
 import { MAX_SEARCH_RULES_SEARCH_TERM_LENGTH } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_management/api/rules/search_rules/request_schema_validation';
+import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '@kbn/security-solution-detection-common';
 import { getSimpleRule } from '../../../utils';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 

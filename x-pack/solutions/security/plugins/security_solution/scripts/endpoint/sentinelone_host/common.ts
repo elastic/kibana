@@ -9,16 +9,18 @@ import type { ToolingLog } from '@kbn/tooling-log';
 import type { KbnClient } from '@kbn/test';
 import { CONNECTOR_ID as SENTINELONE_CONNECTOR_ID } from '@kbn/connector-schemas/sentinelone/constants';
 import pRetry from 'p-retry';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 import { fetchActiveSpace } from '../common/spaces';
 import { dump } from '../common/utils';
-import { type RuleResponse } from '../../../common/api/detection_engine';
 import { createToolingLogger } from '../../../common/endpoint/data_loaders/utils';
 import type {
   S1SitesListApiResponse,
   S1AgentPackage,
   S1AgentPackageListApiResponse,
 } from './types';
-import { EndpointError } from '../../../common/endpoint/errors';
+
 import type { HostVm } from '../common/types';
 import { createConnector, fetchConnectorByType } from '../common/connectors_services';
 import { createRule, findRules } from '../common/detection_rules_services';

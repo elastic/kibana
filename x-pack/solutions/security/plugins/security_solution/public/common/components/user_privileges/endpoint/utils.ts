@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EndpointPrivileges } from '../../../../../common/endpoint/types';
+import type { EndpointPrivileges } from '@kbn/security-solution-endpoint-common';
 import { getEndpointAuthzInitialState } from '../../../../../common/endpoint/service/authz';
 
 export const getEndpointPrivilegesInitialState = (): EndpointPrivileges => {

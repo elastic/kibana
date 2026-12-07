@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import { BulkActionEditTypeEnum } from '../../../../../../common/api/detection_engine/rule_management';
-import type { BulkActionEditPayload } from '../../../../../../common/api/detection_engine/rule_management';
+import {
+  BulkActionEditTypeEnum,
+  type BulkActionEditPayload,
+} from '@kbn/security-solution-detection-common';
 import { hasAlertSuppressionBulkEditAction } from './utils';
 
 describe('hasAlertSuppressionBulkEditAction', () => {

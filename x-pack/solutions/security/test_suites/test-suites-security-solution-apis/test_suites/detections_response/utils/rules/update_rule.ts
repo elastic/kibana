@@ -8,10 +8,7 @@
 import type SuperTest from 'supertest';
 
 import { DETECTION_ENGINE_RULES_URL } from '@kbn/security-solution-plugin/common/constants';
-import type {
-  RuleUpdateProps,
-  RuleResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { RuleUpdateProps, RuleResponse } from '@kbn/security-solution-detection-common';
 
 /**
  * Helper to cut down on the noise in some of the tests. This checks for

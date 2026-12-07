@@ -10,10 +10,11 @@ import { validate } from '@kbn/securitysolution-io-ts-utils';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 import type { IKibanaResponse } from '@kbn/core/server';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
+
 import {
   GetRuleManagementFiltersResponse,
   RULE_MANAGEMENT_FILTERS_URL,
-} from '../../../../../../../common/api/detection_engine/rule_management';
+} from '@kbn/security-solution-detection-common';
 import { buildSiemResponse } from '../../../../routes/utils';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import { findRules } from '../../../logic/search/find_rules';

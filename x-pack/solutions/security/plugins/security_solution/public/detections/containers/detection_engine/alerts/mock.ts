@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { HostIsolationResponse } from '../../../../../common/endpoint/types/actions';
+import type { endpoint_types_actions_HostIsolationResponse as HostIsolationResponse } from '@kbn/security-solution-endpoint-common';
 import type { AlertSearchResponse, AlertsIndex, Privilege, CasesFromAlertsResponse } from './types';
 
 export const alertsMock: AlertSearchResponse<unknown, unknown> = {

@@ -6,6 +6,7 @@
  */
 import React from 'react';
 import { act, waitFor } from '@testing-library/react';
+import type { ImmutableObject, PolicyData } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../../common/mock/endpoint';
 import {
@@ -16,7 +17,7 @@ import {
 import { EndpointDocGenerator } from '../../../../../../../common/endpoint/generate_data';
 
 import { PolicyArtifactsLayout } from './policy_artifacts_layout';
-import type { ImmutableObject, PolicyData } from '../../../../../../../common/endpoint/types';
+
 import { parsePoliciesAndFilterToKql } from '../../../../../common/utils';
 import { eventFiltersListQueryHttpMock } from '../../../../event_filters/test_utils';
 import { getFoundExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/found_exception_list_item_schema.mock';

@@ -15,13 +15,14 @@ import { css } from '@emotion/react';
 import type { FieldSpec } from '@kbn/data-plugin/common';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import type { TimelineNonEcsData } from '@kbn/securitysolution-timeline-common';
-import { EntityTypeToIdentifierField } from '../../../../../../common/entity_analytics/types';
-import { getAgentTypeForAgentIdField } from '../../../../../common/lib/endpoint/utils/get_agent_type_for_agent_id_field';
+
 import {
-  ALERT_HOST_CRITICALITY,
-  ALERT_SERVICE_CRITICALITY,
-  ALERT_USER_CRITICALITY,
-} from '../../../../../../common/field_maps/field_names';
+  field_maps_field_names_ALERT_HOST_CRITICALITY as ALERT_HOST_CRITICALITY,
+  field_maps_field_names_ALERT_SERVICE_CRITICALITY as ALERT_SERVICE_CRITICALITY,
+  field_maps_field_names_ALERT_USER_CRITICALITY as ALERT_USER_CRITICALITY,
+} from '@kbn/security-solution-detection-common';
+import { EntityTypeToIdentifierField } from '@kbn/security-solution-entity-analytics-common';
+import { getAgentTypeForAgentIdField } from '../../../../../common/lib/endpoint/utils/get_agent_type_for_agent_id_field';
 import { AgentStatus } from '../../../../../common/components/endpoint/agents/agent_status';
 import { INDICATOR_REFERENCE } from '../../../../../../common/cti/constants';
 import { Bytes, BYTES_FORMAT } from './bytes';

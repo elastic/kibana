@@ -7,7 +7,8 @@
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { escapeStringValue } from '@kbn/esql-utils';
-import { CriticalityLevelsForBulkUpload } from '../../../../../../common/entity_analytics/asset_criticality/constants';
+
+import { CriticalityLevelsForBulkUpload } from '@kbn/security-solution-entity-analytics-common';
 import { RiskSeverity } from '../../../../../../common/search_strategy';
 import { CRITICALITY_FIELD, RESOLUTION_RISK_LEVEL_FIELD, RISK_LEVEL_FIELD } from '../common';
 import type { EntityFilters, RowsMode } from '../common';

@@ -22,12 +22,13 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { cloneDeep } from 'lodash';
+
+import { endpoint_service_policy_custom_yara_signatures_CUSTOM_YARA_SIGNATURES_ADVANCED_KEYS as CUSTOM_YARA_SIGNATURES_ADVANCED_KEYS } from '@kbn/security-solution-endpoint-common';
 import { getEmptyValue } from '../../../../../../common/components/empty_value';
 import { useLicense } from '../../../../../../common/hooks/use_license';
 import { useTestIdGenerator } from '../../../../../hooks/use_test_id_generator';
 import type { PolicyFormComponentCommonProps } from '../types';
 import { AdvancedPolicySchema } from '../../../../../../../common/endpoint/service/policy/advanced_policy_schema';
-import { CUSTOM_YARA_SIGNATURES_ADVANCED_KEYS } from '../../../../../../../common/endpoint/service/policy/custom_yara_signatures';
 import { useIsCustomYaraSignaturesAvailable } from '../hooks/use_is_custom_yara_signatures_available';
 import { useIsRegistryCredentialHardeningAvailable } from '../hooks/use_is_registry_credential_hardening_available';
 

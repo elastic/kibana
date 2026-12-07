@@ -8,8 +8,8 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
   BulkActionBase,
-  NormalizedRuleError,
-} from '../../../api/detection_engine/rule_management/bulk_actions/bulk_actions_route.gen';
+  api_detection_engine_rule_management_bulk_actions_bulk_actions_route_gen_NormalizedRuleError as NormalizedRuleError,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Selector for a set of rules targeted by a bulk action.

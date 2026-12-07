@@ -11,8 +11,8 @@ import type { SortResults } from '@elastic/elasticsearch/lib/api/types';
 import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 
 import { get } from 'lodash';
-import { EntityType } from '../../../../../common/entity_analytics/types';
 
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { IntegrationType } from '../entity_sources/infra';
 import type { CorrelationMap } from './types';
 import { getEntityType } from './utils';

@@ -7,7 +7,8 @@
 
 import type { ResolvedSanitizedRule, SanitizedRule } from '@kbn/alerting-plugin/common';
 import type { RequiredOptional } from '@kbn/zod-helpers/v4';
-import type { RuleResponse } from '../../../../../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import type { RuleParams } from '../../../../rule_schema';
 import { normalizeCommonRuleFields } from './normalize_rule_fields_common';
 import { typeSpecificCamelToSnake } from './type_specific_camel_to_snake';

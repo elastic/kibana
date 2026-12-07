@@ -9,8 +9,12 @@ import type { Logger } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { IKibanaResponse } from '@kbn/core-http-server';
-import type { ReadRiskEngineSettingsResponse } from '../../../../../common/api/entity_analytics/risk_engine';
-import { RISK_ENGINE_SETTINGS_URL, APP_ID } from '../../../../../common/constants';
+
+import {
+  type api_entity_analytics_risk_engine_ReadRiskEngineSettingsResponse as ReadRiskEngineSettingsResponse,
+  RISK_ENGINE_SETTINGS_URL,
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../common/constants';
 import { AUDIT_CATEGORY, AUDIT_OUTCOME, AUDIT_TYPE } from '../../audit';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { RiskScoreAuditActions } from '../audit';

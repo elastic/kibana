@@ -6,7 +6,8 @@
  */
 
 import { useCallback } from 'react';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
+
+import { api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum } from '@kbn/security-solution-detection-common';
 import { useRulesTableContextOptional } from '../../../rule_management_ui/components/rules_table/rules_table/rules_table_context';
 import { useBulkExportMutation } from '../../api/hooks/use_bulk_export_mutation';
 import { useShowBulkErrorToast } from './use_show_bulk_error_toast';

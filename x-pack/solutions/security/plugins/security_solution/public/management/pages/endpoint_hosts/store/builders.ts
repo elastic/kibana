@@ -8,8 +8,8 @@
 import {
   ENDPOINT_DEFAULT_SORT_DIRECTION,
   ENDPOINT_DEFAULT_SORT_FIELD,
-} from '../../../../../common/endpoint/constants';
-import type { Immutable } from '../../../../../common/endpoint/types';
+  type Immutable,
+} from '@kbn/security-solution-endpoint-common';
 import { DEFAULT_POLL_INTERVAL } from '../../../common/constants';
 import { createUninitialisedResourceState } from '../../../state';
 import type { EndpointState } from '../types';

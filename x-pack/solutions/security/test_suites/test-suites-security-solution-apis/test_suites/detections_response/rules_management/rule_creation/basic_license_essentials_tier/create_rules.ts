@@ -6,13 +6,13 @@
  */
 
 import expect from 'expect';
-import type { RuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
 
 import {
   createAlertsIndex,
   deleteAllRules,
   deleteAllAlerts,
 } from '@kbn/detections-response-ftr-services';
+import type { RuleCreateProps } from '@kbn/security-solution-detection-common';
 import {
   getCustomQueryRuleParams,
   getSimpleRule,

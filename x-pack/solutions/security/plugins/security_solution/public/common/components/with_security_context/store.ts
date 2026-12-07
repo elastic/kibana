@@ -8,6 +8,8 @@
 import type { Dispatch, Middleware, PreloadedState, ReducersMapObject } from 'redux-v4';
 import { applyMiddleware, combineReducers, compose, createStore } from 'redux-v4';
 import type { CoreStart } from '@kbn/core/public';
+
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 import { managementReducer } from '../../../management/store/reducer';
 import { appReducer } from '../../store/app';
 import { ExperimentalFeaturesService } from '../../experimental_features_service';
@@ -15,7 +17,6 @@ import { managementMiddlewareFactory } from '../../../management/store/middlewar
 import type { StartPlugins } from '../../../types';
 import type { State } from '../../store';
 import type { AppAction } from '../../store/actions';
-import type { Immutable } from '../../../../common/endpoint/types';
 
 type ComposeType = typeof compose;
 declare global {

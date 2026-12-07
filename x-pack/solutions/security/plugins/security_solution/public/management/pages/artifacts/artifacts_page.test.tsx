@@ -11,6 +11,10 @@ import { act, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
+import type {
+  EndpointPrivileges,
+  ListPageRouteState,
+} from '@kbn/security-solution-endpoint-common';
 import {
   APP_UI_ID,
   BLOCKLIST_PATH,
@@ -23,7 +27,7 @@ import {
 import type { AppContextTestRender } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
-import type { EndpointPrivileges, ListPageRouteState } from '../../../../common/endpoint/types';
+
 import { ArtifactsPage } from './artifacts_page';
 import {
   BLOCKLIST_TAB,

@@ -7,8 +7,11 @@
 
 import { scaleLinear, scaleUtc } from 'd3-scale';
 import moment from 'moment';
-import { EntityRiskLevelsEnum } from '../../../../../common/api/entity_analytics/common';
-import { RISK_LEVEL_RANGES } from '../../../../../common/entity_analytics/risk_engine/risk_levels';
+
+import {
+  EntityRiskLevelsEnum,
+  entity_analytics_risk_engine_risk_levels_RISK_LEVEL_RANGES as RISK_LEVEL_RANGES,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { BriefRiskHistory } from './view_model';
 
 /** The fewest points that make a line worth drawing. */

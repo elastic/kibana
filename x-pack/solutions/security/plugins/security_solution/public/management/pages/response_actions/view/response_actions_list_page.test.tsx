@@ -11,12 +11,13 @@ import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
+import type { ActionListApiResponse } from '@kbn/security-solution-endpoint-common';
 import {
   type AppContextTestRender,
   createAppRootMockRenderer,
 } from '../../../../common/mock/endpoint';
 import { ResponseActionsListPage } from './response_actions_list_page';
-import type { ActionListApiResponse } from '../../../../../common/endpoint/types';
+
 import { MANAGEMENT_PATH } from '../../../../../common/constants';
 import { getActionListMock } from '../../../components/endpoint_response_actions_list/mocks';
 import { useGetEndpointsList } from '../../../hooks/endpoint/use_get_endpoints_list';

@@ -18,10 +18,14 @@ import {
 } from '@elastic/eui';
 import { useSelector, useDispatch } from 'react-redux-v7';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import {
+  endpoint_models_event_module as eventModel,
+  type SafeResolverEvent,
+} from '@kbn/security-solution-endpoint-common';
 import { BoldCode, StyledTime } from './styles';
 import { Breadcrumbs } from './breadcrumbs';
-import * as eventModel from '../../../../common/endpoint/models/event';
-import type { SafeResolverEvent } from '../../../../common/endpoint/types';
+
 import * as selectors from '../../store/selectors';
 import { PanelLoading } from './panel_loading';
 import { DescriptiveName } from './descriptive_name';

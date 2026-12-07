@@ -10,20 +10,20 @@ import type {
   PackagePolicyConfigRecord,
   PackagePolicyConfigRecordEntry,
 } from '@kbn/fleet-plugin/common';
-import type { ExportProvider, PolicyConfig } from '../../../common/endpoint/types';
-import { removeExportProviders } from '../../../common/endpoint/models/export_providers';
-import type {
-  ExportProviderFieldError,
-  ExportProviderFieldName,
-} from '../../../common/endpoint/service/response_actions/export_providers';
+
 import {
-  AZURE_BLOB_SERVICE_URL_HOST_SUFFIXES,
-  EXPORT_PROVIDER_ID_MAX_LENGTH,
-  EXPORT_PROVIDER_SERVICE_URL_MAX_LENGTH,
-  EXPORT_PROVIDER_TYPES,
-  MAX_EXPORT_PROVIDERS_PER_POLICY,
-  getExportProviderFieldErrors,
-} from '../../../common/endpoint/service/response_actions/export_providers';
+  type ExportProvider,
+  type PolicyConfig,
+  type endpoint_service_response_actions_export_providers_ExportProviderFieldError as ExportProviderFieldError,
+  type endpoint_service_response_actions_export_providers_ExportProviderFieldName as ExportProviderFieldName,
+  removeExportProviders,
+  endpoint_service_response_actions_export_providers_AZURE_BLOB_SERVICE_URL_HOST_SUFFIXES as AZURE_BLOB_SERVICE_URL_HOST_SUFFIXES,
+  endpoint_service_response_actions_export_providers_EXPORT_PROVIDER_ID_MAX_LENGTH as EXPORT_PROVIDER_ID_MAX_LENGTH,
+  endpoint_service_response_actions_export_providers_EXPORT_PROVIDER_SERVICE_URL_MAX_LENGTH as EXPORT_PROVIDER_SERVICE_URL_MAX_LENGTH,
+  endpoint_service_response_actions_export_providers_EXPORT_PROVIDER_TYPES as EXPORT_PROVIDER_TYPES,
+  endpoint_service_response_actions_export_providers_MAX_EXPORT_PROVIDERS_PER_POLICY as MAX_EXPORT_PROVIDERS_PER_POLICY,
+  endpoint_service_response_actions_export_providers_getExportProviderFieldErrors as getExportProviderFieldErrors,
+} from '@kbn/security-solution-endpoint-common';
 import { EndpointIntegrationFleetError } from './errors';
 
 const POLICY_OPERATING_SYSTEMS = ['windows', 'mac', 'linux'] as const;

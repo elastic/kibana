@@ -7,9 +7,12 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@kbn/react-query';
-import type { CreateWatchlistRequestBodyInput } from '../../../../../../common/api/entity_analytics/watchlists/management/create.gen';
-import type { GetWatchlistResponse } from '../../../../../../common/api/entity_analytics/watchlists/management/get.gen';
-import type { MonitoringEntitySource } from '../../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+
+import type {
+  api_entity_analytics_watchlists_management_create_gen_CreateWatchlistRequestBodyInput as CreateWatchlistRequestBodyInput,
+  GetWatchlistResponse,
+  api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useEntityAnalyticsRoutes } from '../../../../api/api';
 
 export type WatchlistFormValues = CreateWatchlistRequestBodyInput;

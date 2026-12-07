@@ -6,21 +6,21 @@
  */
 
 import type { RuleParamsModifierResult } from '@kbn/alerting-plugin/server/rules_client/methods/bulk_edit';
-import type { InvestigationFieldsCombined, RuleAlertType } from '../../../rule_schema';
-import type {
-  BulkActionEditForRuleParams,
-  BulkActionEditPayloadIndexPatterns,
-  BulkActionEditPayloadInvestigationFields,
-  BulkActionEditPayloadSetAlertSuppression,
-} from '../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionEditTypeEnum } from '../../../../../../common/api/detection_engine/rule_management';
+
+import {
+  type BulkActionEditForRuleParams,
+  type BulkActionEditPayloadIndexPatterns,
+  type BulkActionEditPayloadInvestigationFields,
+  type BulkActionEditPayloadSetAlertSuppression,
+  BulkActionEditTypeEnum,
+  type api_detection_engine_model_rule_schema_common_attributes_gen_AlertSuppressionCamel as AlertSuppressionCamel,
+  type api_detection_engine_model_rule_schema_common_attributes_gen_AlertSuppressionDuration as AlertSuppressionDuration,
+  DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY,
+} from '@kbn/security-solution-detection-common';
 import { invariant } from '../../../../../../common/utils/invariant';
 import { calculateFromValue } from '../../../rule_types/utils/utils';
-import type {
-  AlertSuppressionCamel,
-  AlertSuppressionDuration,
-} from '../../../../../../common/api/detection_engine/model/rule_schema/common_attributes.gen';
-import { DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY } from '../../../../../../common/detection_engine/constants';
+
+import type { InvestigationFieldsCombined, RuleAlertType } from '../../../rule_schema';
 
 export const addItemsToArray = <T>(arr: T[], items: T[]): T[] =>
   Array.from(new Set([...arr, ...items]));

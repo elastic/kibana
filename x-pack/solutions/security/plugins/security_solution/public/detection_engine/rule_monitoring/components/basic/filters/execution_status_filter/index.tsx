@@ -7,7 +7,7 @@
 
 import React, { useCallback } from 'react';
 
-import type { RuleExecutionStatus } from '../../../../../../../common/api/detection_engine/rule_monitoring';
+import type { api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus } from '@kbn/security-solution-detection-common';
 import { ExecutionStatusIndicator } from '../../indicators/execution_status_indicator';
 import { MultiselectFilter } from '../multiselect_filter';
 

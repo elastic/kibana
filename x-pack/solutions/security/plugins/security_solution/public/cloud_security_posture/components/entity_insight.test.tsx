@@ -7,9 +7,10 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
+import { EntityIdentifierFields } from '@kbn/security-solution-entity-analytics-common';
 import { EntityInsight } from './entity_insight';
 import { TestProviders } from '../../common/mock/test_providers';
-import { EntityIdentifierFields } from '../../../common/entity_analytics/types';
+
 import { useHasVulnerabilities } from '@kbn/cloud-security-posture/src/hooks/use_has_vulnerabilities';
 import { useNonClosedAlerts } from '../hooks/use_non_closed_alerts';
 import { buildEuidCspPreviewOptions } from '../utils/build_euid_csp_preview_options';

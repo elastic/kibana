@@ -10,21 +10,22 @@ import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 import { systemConnectorActionRefPrefix } from '@kbn/alerting-plugin/common';
 import { BadRequestError } from '@kbn/securitysolution-es-utils';
+
+import {
+  BulkActionEditTypeEnum,
+  type BulkActionEditPayload,
+  type NormalizedRuleAction,
+  convertRuleSearchTermToKQL,
+  PARAMS_TYPE_FIELD,
+  type DetectionRulesAuthz,
+  type PrebuiltRulesCustomizationStatus,
+} from '@kbn/security-solution-detection-common';
 import type {
   AlertAnalysisWorkflowRuleAttachmentService,
   RuleAttachmentFilter,
   RuleAttachmentSelection,
   RuleAttachmentSummary,
 } from '../../../common/workflows/alert_analysis_workflow';
-import {
-  BulkActionEditTypeEnum,
-  type BulkActionEditPayload,
-  type NormalizedRuleAction,
-} from '../../../common/api/detection_engine/rule_management';
-import { convertRuleSearchTermToKQL } from '../../../common/detection_engine/rule_management/rule_filtering';
-import { PARAMS_TYPE_FIELD } from '../../../common/detection_engine/rule_management/rule_fields';
-import type { DetectionRulesAuthz } from '../../../common/detection_engine/rule_management/authz';
-import type { PrebuiltRulesCustomizationStatus } from '../../../common/detection_engine/prebuilt_rules/prebuilt_rule_customization_status';
 import type { MlAuthz } from '../../lib/machine_learning/authz';
 import type { RuleAlertType } from '../../lib/detection_engine/rule_schema';
 import { findRules } from '../../lib/detection_engine/rule_management/logic/search/find_rules';

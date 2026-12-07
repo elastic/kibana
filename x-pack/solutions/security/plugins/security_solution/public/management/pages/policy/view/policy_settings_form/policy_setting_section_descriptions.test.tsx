@@ -6,13 +6,16 @@
  */
 
 import React from 'react';
+import {
+  type PolicyConfig,
+  DeviceControlAccessLevel,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { useLicense as _useLicense } from '../../../../../common/hooks/use_license';
 import { licenseService as licenseServiceMocked } from '../../../../../common/hooks/__mocks__/use_license';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import { DeviceControlAccessLevel } from '../../../../../../common/endpoint/types';
+
 import type { PolicyFormComponentCommonProps } from './types';
 import { useGetDeviceControlUpsellComponent as _useGetDeviceControlUpsellComponent } from './hooks/use_get_device_control_component';
 import { AntivirusRegistrationCard } from './antivirus_registration_card';

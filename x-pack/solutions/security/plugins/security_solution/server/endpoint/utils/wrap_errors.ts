@@ -14,7 +14,8 @@ import {
 } from '@kbn/fleet-plugin/server/errors';
 import { errors, type DiagnosticResult } from '@elastic/elasticsearch';
 import { isPlainObject } from 'lodash';
-import { EndpointError } from '../../../common/endpoint/errors';
+
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 import { EndpointAuthorizationError, NotFoundError } from '../errors';
 
 /**

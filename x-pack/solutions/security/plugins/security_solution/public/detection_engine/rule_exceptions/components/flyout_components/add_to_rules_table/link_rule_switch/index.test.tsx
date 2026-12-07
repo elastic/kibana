@@ -7,8 +7,8 @@
 
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react';
-import { getRulesSchemaMock } from '../../../../../../../common/api/detection_engine/model/rule_schema/mocks';
 
+import { getRulesSchemaMock } from '@kbn/security-solution-detection-common';
 import { LinkRuleSwitch } from '.';
 
 const mockedRule = getRulesSchemaMock();

@@ -14,9 +14,10 @@ import { EuiContextMenu, EuiContextMenuItem } from '@elastic/eui';
 import type { MappingRuntimeFields } from '@elastic/elasticsearch/lib/api/types';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useBulkClosingReasonItems } from '@kbn/response-ops-detections-close-reason';
+
+import type { Status } from '@kbn/security-solution-detection-common';
 import { toBulkCloseRuntimeMappings } from '../../../common/components/toolbar/bulk_actions/runtime_mappings_for_bulk_close';
 import type { GroupTakeActionItems } from '../../components/alerts_table/types';
-import type { Status } from '../../../../common/api/detection_engine';
 import type { inputsModel } from '../../../common/store';
 import { inputsSelectors } from '../../../common/store';
 import { useStartTransaction } from '../../../common/lib/apm/use_start_transaction';

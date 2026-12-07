@@ -14,7 +14,7 @@ import {
   METADATA_UNITED_INDEX,
   metadataCurrentIndexPattern,
   metadataIndexPattern,
-} from '../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
 
 /*
  * These diagnostics are kept on purpose. Remove them together with the lock in

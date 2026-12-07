@@ -14,12 +14,13 @@
 import { createHash } from 'crypto';
 import { uniq } from 'lodash';
 import { z, lazySchema } from '@kbn/zod/v4';
+
+import {
+  type EntityAnalyticsScope,
+  type EntityAnalyticsScopeTile,
+  SIGNAL_CARD_IDS,
+} from '@kbn/security-solution-entity-analytics-common';
 import { SecurityAgentBuilderAttachments } from '../../../../../common/constants';
-import type {
-  EntityAnalyticsScope,
-  EntityAnalyticsScopeTile,
-} from '../../../../../common/entity_analytics/ai_brief/scope';
-import { SIGNAL_CARD_IDS } from '../../../../../common/entity_analytics/home/constants';
 import type { EntityFacts } from './types';
 import { BRIEF_PERIOD_LABELS, describeDelta, formatCount } from './describe_scope';
 

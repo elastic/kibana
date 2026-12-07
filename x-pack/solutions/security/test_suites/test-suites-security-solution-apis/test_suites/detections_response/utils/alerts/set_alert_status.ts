@@ -7,9 +7,9 @@
 
 import type {
   Status,
-  SignalIds as AlertIds,
-  ClosingReason,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+  external_api_detection_engine_SignalIds as AlertIds,
+  external_api_detection_engine_ClosingReason as ClosingReason,
+} from '@kbn/security-solution-detection-common';
 
 export const setAlertStatus = ({
   alertIds,

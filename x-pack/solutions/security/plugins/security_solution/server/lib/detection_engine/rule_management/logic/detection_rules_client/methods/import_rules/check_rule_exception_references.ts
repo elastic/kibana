@@ -6,7 +6,7 @@
  */
 import type { ListArray, ExceptionListSchema } from '@kbn/securitysolution-io-ts-list-types';
 
-import type { RuleToImport } from '../../../../../../../../common/api/detection_engine/rule_management';
+import type { api_detection_engine_rule_management_RuleToImport as RuleToImport } from '@kbn/security-solution-detection-common';
 import { createRuleImportErrorObject } from './errors';
 import type { ImportRuleError } from './types';
 

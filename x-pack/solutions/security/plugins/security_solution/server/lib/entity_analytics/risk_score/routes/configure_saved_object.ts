@@ -10,13 +10,14 @@ import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { IKibanaResponse } from '@kbn/core-http-server';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
-import type { ConfigureRiskEngineSavedObjectResponse } from '../../../../../common/api/entity_analytics';
-import { ConfigureRiskEngineSavedObjectRequestBody } from '../../../../../common/api/entity_analytics';
+
 import {
+  type ConfigureRiskEngineSavedObjectResponse,
+  ConfigureRiskEngineSavedObjectRequestBody,
   RISK_ENGINE_CONFIGURE_SO_URL,
-  APP_ID,
   API_VERSIONS,
-} from '../../../../../common/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../common/constants';
 import { TASK_MANAGER_UNAVAILABLE_ERROR } from './translations';
 import { withRiskEnginePrivilegeCheck } from './risk_engine_privileges';
 import type { EntityAnalyticsRoutesDeps, RiskEngineConfiguration } from '../../types';

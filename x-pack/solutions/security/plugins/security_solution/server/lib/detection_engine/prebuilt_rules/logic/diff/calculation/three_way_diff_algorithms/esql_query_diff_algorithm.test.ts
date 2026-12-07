@@ -5,16 +5,14 @@
  * 2.0.
  */
 
-import type {
-  RuleEsqlQuery,
-  ThreeVersionsOf,
-} from '../../../../../../../../common/api/detection_engine';
 import {
+  type RuleEsqlQuery,
+  type ThreeVersionsOf,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
   MissingVersion,
   ThreeWayDiffConflict,
-} from '../../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { esqlQueryDiffAlgorithm } from './esql_query_diff_algorithm';
 
 describe('esqlQueryDiffAlgorithm', () => {

@@ -18,6 +18,7 @@ project:
   sourceRoot: x-pack/solutions/security/packages/kbn-test-suites-xpack-security-endpoint
 dependsOn:
   - '@kbn/expect'
+  - '@kbn/security-solution-endpoint-common'
   - '@kbn/security-solution-plugin'
   - '@kbn/repo-info'
   - '@kbn/securitysolution-list-constants'

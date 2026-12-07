@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EditableScriptFields } from '../../../../common/endpoint/types';
+import type { EditableScriptFields } from '@kbn/security-solution-endpoint-common';
 
 // @remark
 // This utility type guard helps to ensure that only fields that are editable

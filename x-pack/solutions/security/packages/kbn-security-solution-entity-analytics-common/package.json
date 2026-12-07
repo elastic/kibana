@@ -1,0 +1,7 @@
+{
+  "name": "@kbn/security-solution-entity-analytics-common",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Elastic License 2.0",
+  "kbnGenerated": true
+}

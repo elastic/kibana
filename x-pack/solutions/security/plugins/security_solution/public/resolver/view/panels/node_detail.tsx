@@ -20,17 +20,21 @@ import {
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import styled from '@emotion/styled';
+
+import {
+  endpoint_models_event_module as eventModel,
+  type SafeResolverEvent,
+} from '@kbn/security-solution-endpoint-common';
 import type { CellActionRenderer } from '../../../flyout_v2/shared/components/cell_actions';
 import { EventKind } from '../../../flyout_v2/document/main/constants/event_kinds';
 import { StyledTitle } from './styles';
 import * as selectors from '../../store/selectors';
-import * as eventModel from '../../../../common/endpoint/models/event';
 import { GeneratedText } from '../generated_text';
 import { Breadcrumbs } from './breadcrumbs';
 import { processPath, processPID } from '../../models/process_event';
 import * as nodeDataModel from '../../models/node_data';
 import { CubeForProcess } from './cube_for_process';
-import type { SafeResolverEvent } from '../../../../common/endpoint/types';
+
 import { useCubeAssets } from '../use_cube_assets';
 import { PanelLoading } from './panel_loading';
 import { useLinkProps } from '../use_link_props';

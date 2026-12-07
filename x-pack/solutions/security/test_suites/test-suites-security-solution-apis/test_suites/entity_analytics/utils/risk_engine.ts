@@ -10,16 +10,21 @@ import { v4 as uuidv4 } from 'uuid';
 import type SuperTest from 'supertest';
 import type { Client } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
-import type { EcsRiskScore } from '@kbn/security-solution-plugin/common/entity_analytics/risk_engine';
+import {
+  type external_entity_analytics_risk_engine_EcsRiskScore as EcsRiskScore,
+  RISK_ENGINE_PRIVILEGES_URL,
+  type EntityRiskScoreRecord,
+} from '@kbn/security-solution-entity-analytics-common';
+
 import { riskEngineConfigurationTypeName } from '@kbn/security-solution-plugin/server/lib/entity_analytics/risk_score/saved_object';
 import type { KbnClient } from '@kbn/test';
-import { RISK_ENGINE_PRIVILEGES_URL } from '@kbn/security-solution-plugin/common/constants';
+
 import type {
   IndicesIndexSettings,
   IndicesIndexTemplateSummary,
   MappingTypeMapping,
 } from '@elastic/elasticsearch/lib/api/types';
-import type { EntityRiskScoreRecord } from '@kbn/security-solution-plugin/common/api/entity_analytics/common';
+
 import type { SupertestWithoutAuthProviderType } from '@kbn/ftr-common-functional-services';
 
 import {

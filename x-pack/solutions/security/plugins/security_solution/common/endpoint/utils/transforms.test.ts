@@ -6,7 +6,11 @@
  */
 
 import type { Client } from '@elastic/elasticsearch';
-import { METADATA_UNITED_INDEX, metadataCurrentIndexPattern } from '../constants';
+
+import {
+  METADATA_UNITED_INDEX,
+  metadataCurrentIndexPattern,
+} from '@kbn/security-solution-endpoint-common';
 import { startMetadataTransforms } from './transforms';
 
 const alreadyExistsError = Object.assign(new Error('resource_already_exists_exception'), {

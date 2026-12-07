@@ -5,10 +5,12 @@
  * 2.0.
  */
 
-import type { GetPrebuiltRulesStatusResponseBody } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules';
-import { GET_PREBUILT_RULES_STATUS_URL } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules';
 import type SuperTest from 'supertest';
 import type { Client } from '@elastic/elasticsearch';
+import {
+  type GetPrebuiltRulesStatusResponseBody,
+  api_detection_engine_prebuilt_rules_GET_PREBUILT_RULES_STATUS_URL as GET_PREBUILT_RULES_STATUS_URL,
+} from '@kbn/security-solution-detection-common';
 import { refreshSavedObjectIndices } from '../../refresh_index';
 
 /**

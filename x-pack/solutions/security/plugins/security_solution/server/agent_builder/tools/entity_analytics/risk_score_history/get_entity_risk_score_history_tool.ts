@@ -17,8 +17,9 @@ import type { KibanaRequest } from '@kbn/core/server';
 import { ENTITY_ANALYTICS_KIBANA_FEATURE_PRIVILEGES } from '@kbn/entity-store/server';
 import type { Logger } from '@kbn/logging';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+
+import { IdentifierType } from '@kbn/security-solution-entity-analytics-common';
 import type { ExperimentalFeatures } from '../../../../../common';
-import { IdentifierType } from '../../../../../common/api/entity_analytics/common/common.gen';
 import { RiskScoreDataClient } from '../../../../lib/entity_analytics/risk_score/risk_score_data_client';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../../plugin_contract';
 import { securityTool } from '../../constants';

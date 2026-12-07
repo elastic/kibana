@@ -6,7 +6,7 @@
  */
 
 import type { HttpFetchQuery } from '@kbn/core/public';
-import type { Immutable } from '../../../common/endpoint/types';
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 
 export function cloneHttpFetchQuery(query: Immutable<HttpFetchQuery>): HttpFetchQuery {
   const clone: HttpFetchQuery = {};

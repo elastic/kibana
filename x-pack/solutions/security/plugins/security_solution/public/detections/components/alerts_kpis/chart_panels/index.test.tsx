@@ -8,8 +8,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 
+import type { Status } from '@kbn/security-solution-detection-common';
 import { useAlertsLocalStorage } from './alerts_local_storage';
-import type { Status } from '../../../../../common/api/detection_engine';
+
 import { TestProviders } from '../../../../common/mock';
 import { ChartPanels } from '.';
 import { useQueryToggle } from '../../../../common/containers/query_toggle';

@@ -13,25 +13,22 @@ import type {
   PublicRuleMonitoringService,
   PublicRuleResultService,
 } from '@kbn/alerting-plugin/server/types';
-import type {
-  RuleExecutionSettings,
-  LogLevel,
-  RuleExecutionStatus,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
+
 import {
+  type RuleExecutionSettings,
+  type LogLevel,
+  type api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus,
   consoleLogLevelFromExecutionStatus,
-  RuleExecutionStatusEnum,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+  utility_types_assertUnreachable as assertUnreachable,
+  api_detection_engine_rule_monitoring_model_LogLevelEnum as LogLevelEnum,
+  api_detection_engine_rule_monitoring_model_LogLevelSetting as LogLevelSetting,
+  api_detection_engine_rule_monitoring_model_logLevelToNumber as logLevelToNumber,
+} from '@kbn/security-solution-detection-common';
 import { withSecuritySpan } from '../../../../../../utils/with_security_span';
 import type { ExtMeta } from '../../utils/console_logging';
 import { truncateList, truncateValue } from '../../utils/normalization';
 import type { IEventLogWriter } from '../event_log/event_log_writer';
-import {
-  LogLevelEnum,
-  LogLevelSetting,
-  logLevelToNumber,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring/model';
 import {
   SECURITY_EXECUTION_OUTCOME,
   SECURITY_RULE_STATUS,

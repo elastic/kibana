@@ -25,6 +25,9 @@ import { useIsMounted } from '@kbn/securitysolution-hook-utils';
 import { HeaderMenu } from '@kbn/securitysolution-exception-list-components';
 import { useApi } from '@kbn/securitysolution-list-hooks';
 import type { Action } from '@kbn/securitysolution-exception-list-components';
+
+import type { utility_types_XOR as XOR } from '@kbn/security-solution-detection-common';
+import type { MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import { AutoDownload } from '../../../common/components/auto_download/auto_download';
 import type { ServerApiError } from '../../../common/types';
 import { AdministrationListPage } from '../administration_list_page';
@@ -57,8 +60,7 @@ import { useUrlParams } from '../../hooks/use_url_params';
 import { paginationFromUrlParams } from '../../hooks/use_url_pagination';
 import type { ArtifactEnabledStatus } from '../../common/utils';
 import { isArtifactEnabledStatus } from '../../common/utils';
-import type { MaybeImmutable } from '../../../../common/endpoint/types';
-import type { XOR } from '../../../../common/utility_types';
+
 import { DEFAULT_EXCEPTION_LIST_ITEM_SEARCHABLE_FIELDS } from '../../../../common/endpoint/service/artifacts/constants';
 import { ArtifactDeleteModal } from './components/artifact_delete_modal';
 import { useKibana, useToasts } from '../../../common/lib/kibana';

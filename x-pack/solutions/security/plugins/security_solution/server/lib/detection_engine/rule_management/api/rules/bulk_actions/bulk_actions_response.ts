@@ -10,18 +10,17 @@ import type { BulkOperationError } from '@kbn/alerting-plugin/server';
 import type { IKibanaResponse, KibanaResponseFactory } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { truncate } from 'lodash';
-import type {
-  BulkEditActionResults,
-  BulkEditActionSummary,
-  NormalizedRuleError,
-  RuleDetailsInError,
-} from '../../../../../../../common/api/detection_engine';
-import type {
-  BulkActionType,
-  BulkEditActionResponse,
-  BulkActionsDryRunErrCode,
-} from '../../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionTypeEnum } from '../../../../../../../common/api/detection_engine/rule_management';
+
+import {
+  type BulkEditActionResults,
+  type BulkEditActionSummary,
+  type NormalizedRuleError,
+  type RuleDetailsInError,
+  type BulkActionType,
+  type BulkEditActionResponse,
+  type api_detection_engine_rule_management_BulkActionsDryRunErrCode as BulkActionsDryRunErrCode,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import type { PromisePoolError } from '../../../../../../utils/promise_pool';
 import type { RuleAlertType } from '../../../../rule_schema';
 import type { DryRunError } from '../../../logic/bulk_actions/dry_run';

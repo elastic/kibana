@@ -9,7 +9,7 @@ import {
   ELASTIC_HTTP_VERSION_HEADER,
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common';
-import { API_VERSIONS } from '@kbn/security-solution-plugin/common/constants';
+
 import {
   SIEM_DASHBOARD_MIGRATION_DASHBOARDS_PATH,
   SIEM_DASHBOARD_MIGRATION_PATH,
@@ -40,6 +40,7 @@ import {
 } from '@kbn/security-solution-plugin/common/siem_migrations/model/api/dashboards/dashboard_migration.gen';
 import type SuperTest from 'supertest';
 import { replaceParams } from '@kbn/openapi-common/shared';
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import { assertStatusCode } from './asserts';
 import type { RequestParams, MigrationRequestParams } from './types';
 

@@ -17,51 +17,49 @@ import {
   type GetPersistedAiSummaryResponse,
 } from '@kbn/entity-store/common';
 import { compact } from 'lodash';
-import type { EntityDetailsHighlightsResponse } from '../../../common/api/entity_analytics/entity_details/highlights.gen';
-import type { EntityViewMode } from '../../../common/entity_analytics/entity_store/resolution_group';
+
 import {
+  type EntityDetailsHighlightsResponse,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+  type GetAnomalyOverviewRequestBodyInput,
+  type AnomalyOverviewResponse,
+  type GetAnomalySummaryRequestBodyInput,
+  type AnomalySummaryResponse,
+  type AssetCriticalityRecord,
+  type ConfigureRiskEngineSavedObjectRequestBodyInput,
+  type CreateWatchlistRequestBodyInput,
+  type CreateWatchlistResponse,
+  type DisableRiskEngineResponse,
+  type EnableRiskEngineResponse,
+  type EntityAnalyticsPrivileges,
+  type FindAssetCriticalityRecordsResponse,
+  type InitRiskEngineResponse,
+  type InternalUploadAssetCriticalityV2CsvResponse,
+  type EntityType,
+  type ListEntitiesResponse,
+  type ReadRiskEngineSettingsResponse,
+  type RiskEngineStatusResponse,
+  type RiskScoreHistoryEntry,
+  type RiskScoreHistoryResponse,
+  type RiskScoresEntityCalculationRequest,
+  type RiskScoresEntityCalculationResponse,
+  type RiskScoresPreviewRequest,
+  type RiskScoresPreviewResponse,
+  type UploadAssetCriticalityRecordsResponse,
+  type ListWatchlistsResponse,
+  type GetWatchlistResponse,
+  type UpdateWatchlistRequestBodyInput,
+  type UpdateWatchlistResponse,
+  type ListWatchlistEntitySourcesResponse,
+  type UpdateWatchlistEntitySourceRequestBodyInput,
+  type UpdateWatchlistEntitySourceResponse,
+  type UploadWatchlistCsvResponse,
+  type FindLeadsResponse,
+  type GenerateLeadsResponse,
+  type LeadGenerationStatus,
+  type BulkUpdateLeadsResponse,
   ENTITY_DETAILS_HIGHLIGHT_INTERNAL_URL,
   ENTITY_DETAILS_AI_SUMMARY_INTERNAL_URL,
-} from '../../../common/entity_analytics/entity_analytics/constants';
-import type {
-  GetAnomalyOverviewRequestBodyInput,
-  AnomalyOverviewResponse,
-  GetAnomalySummaryRequestBodyInput,
-  AnomalySummaryResponse,
-  AssetCriticalityRecord,
-  ConfigureRiskEngineSavedObjectRequestBodyInput,
-  CreateWatchlistRequestBodyInput,
-  CreateWatchlistResponse,
-  DisableRiskEngineResponse,
-  EnableRiskEngineResponse,
-  EntityAnalyticsPrivileges,
-  FindAssetCriticalityRecordsResponse,
-  InitRiskEngineResponse,
-  InternalUploadAssetCriticalityV2CsvResponse,
-  EntityType,
-  ListEntitiesResponse,
-  ReadRiskEngineSettingsResponse,
-  RiskEngineStatusResponse,
-  RiskScoreHistoryEntry,
-  RiskScoreHistoryResponse,
-  RiskScoresEntityCalculationRequest,
-  RiskScoresEntityCalculationResponse,
-  RiskScoresPreviewRequest,
-  RiskScoresPreviewResponse,
-  UploadAssetCriticalityRecordsResponse,
-} from '../../../common/api/entity_analytics';
-import type { ListWatchlistsResponse } from '../../../common/api/entity_analytics/watchlists/management/list.gen';
-import type { GetWatchlistResponse } from '../../../common/api/entity_analytics/watchlists/management/get.gen';
-import type {
-  UpdateWatchlistRequestBodyInput,
-  UpdateWatchlistResponse,
-} from '../../../common/api/entity_analytics/watchlists/management/update.gen';
-import type { ListWatchlistEntitySourcesResponse } from '../../../common/api/entity_analytics/watchlists/data_source/list.gen';
-import type {
-  UpdateWatchlistEntitySourceRequestBodyInput,
-  UpdateWatchlistEntitySourceResponse,
-} from '../../../common/api/entity_analytics/watchlists/data_source/update.gen';
-import {
   API_VERSIONS,
   ASSET_CRITICALITY_CSV_UPLOAD_V2_URL,
   ASSET_CRITICALITY_INTERNAL_PRIVILEGES_URL,
@@ -79,19 +77,12 @@ import {
   ENTITY_ANOMALY_OVERVIEW_INTERNAL_URL,
   ENTITY_ANOMALY_PRIVILEGES_INTERNAL_URL,
   ENTITY_ANOMALY_SUMMARY_INTERNAL_URL,
-} from '../../../common/constants';
-import {
-  WATCHLISTS_URL,
+  entity_analytics_watchlists_constants_WATCHLISTS_URL as WATCHLISTS_URL,
   WATCHLISTS_INDICES_URL,
   WATCHLISTS_CSV_UPLOAD_URL,
   WATCHLISTS_PRIVILEGES_URL,
-} from '../../../common/entity_analytics/watchlists/constants';
-import {
   RISK_SCORE_HISTORY_URL,
   RISK_SCORE_MAINTAINER_ID,
-} from '../../../common/entity_analytics/risk_score/constants';
-import type { UploadWatchlistCsvResponse } from '../../../common/api/entity_analytics/watchlists/csv_upload/csv_upload.gen';
-import {
   GENERATE_LEADS_URL,
   GET_LEADS_URL,
   LEAD_GENERATION_STATUS_URL,
@@ -100,13 +91,7 @@ import {
   ENABLE_LEAD_GENERATION_URL,
   DISABLE_LEAD_GENERATION_URL,
   LEAD_GENERATION_PRIVILEGES_URL,
-} from '../../../common/entity_analytics/lead_generation/constants';
-import type {
-  FindLeadsResponse,
-  GenerateLeadsResponse,
-  LeadGenerationStatus,
-  BulkUpdateLeadsResponse,
-} from '../../../common/entity_analytics/lead_generation/types';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { SnakeToCamelCase } from '../common/utils';
 import { useKibana } from '../../common/lib/kibana/kibana_react';
 import { useIsExperimentalFeatureEnabled } from '../../common/hooks/use_experimental_features';

@@ -13,7 +13,7 @@ import {
   PACKAGE_POLICY_SAVED_OBJECT_TYPE,
   SO_SEARCH_LIMIT,
 } from '@kbn/fleet-plugin/common';
-import { isBillablePolicy } from '@kbn/security-solution-plugin/common/endpoint/models/policy_config_helpers';
+import { isBillablePolicy } from '@kbn/security-solution-endpoint-common';
 
 // set all endpoint policies serverless flag to true and
 // billable flag depending on policy configuration

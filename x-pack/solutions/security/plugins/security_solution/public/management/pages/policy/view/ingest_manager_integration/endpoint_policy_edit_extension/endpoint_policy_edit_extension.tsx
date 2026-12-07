@@ -10,9 +10,10 @@ import { EuiSpacer, EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { PackagePolicyEditExtensionComponentProps } from '@kbn/fleet-plugin/public';
 import { cloneDeep } from 'lodash';
+
+import type { NewPolicyData } from '@kbn/security-solution-endpoint-common';
 import { useUserPrivileges } from '../../../../../../common/components/user_privileges';
 import type { PolicySettingsFormProps } from '../../policy_settings_form/policy_settings_form';
-import type { NewPolicyData } from '../../../../../../../common/endpoint/types';
 import { EndpointPolicyArtifactCards } from './components/endpoint_policy_artifact_cards';
 import { PolicySettingsForm } from '../../policy_settings_form';
 

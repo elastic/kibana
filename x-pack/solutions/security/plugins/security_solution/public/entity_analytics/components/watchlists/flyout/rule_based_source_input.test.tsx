@@ -9,7 +9,8 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+
+import type { api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource } from '@kbn/security-solution-entity-analytics-common';
 import { RuleBasedSourceInput } from './rule_based_source_input';
 import type { RuleBasedSourceInputProps } from './rule_based_source_input';
 import { getToggleButtons } from './hooks/rule_based_source_helpers';

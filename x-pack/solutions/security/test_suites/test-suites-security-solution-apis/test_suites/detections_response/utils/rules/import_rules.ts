@@ -7,7 +7,8 @@
 
 import { pick, omit } from 'lodash';
 import expect from 'expect';
-import type { ImportRulesResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
+import type { ImportRulesResponse } from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context';
 import { combineArrayToNdJson } from '..';
 

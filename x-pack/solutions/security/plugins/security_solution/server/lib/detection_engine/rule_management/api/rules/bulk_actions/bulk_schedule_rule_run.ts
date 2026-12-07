@@ -8,9 +8,12 @@
 import type { BulkOperationError, RulesClient } from '@kbn/alerting-plugin/server';
 import type { ScheduleBackfillParams } from '@kbn/alerting-plugin/server/application/backfill/methods/schedule/types';
 import { backfillInitiator } from '@kbn/alerting-plugin/common/constants';
-import type { BulkManualRuleRun } from '../../../../../../../common/api/detection_engine';
+
+import type {
+  BulkManualRuleRun,
+  DetectionRulesAuthz,
+} from '@kbn/security-solution-detection-common';
 import type { PromisePoolError } from '../../../../../../utils/promise_pool';
-import type { DetectionRulesAuthz } from '../../../../../../../common/detection_engine/rule_management/authz';
 import type { MlAuthz } from '../../../../../machine_learning/authz';
 import type { RuleAlertType } from '../../../../rule_schema';
 import { validateBulkScheduleBackfill } from '../../../logic/bulk_actions/validations';

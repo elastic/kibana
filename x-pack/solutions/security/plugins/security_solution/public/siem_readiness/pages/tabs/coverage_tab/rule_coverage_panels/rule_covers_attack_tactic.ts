@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { MITRE_ATTACK_FRAMEWORK } from '../../../../../../common/detection_engine/mitre/iterate_mitre_threat_entities';
+import { MITRE_ATTACK_FRAMEWORK } from '@kbn/security-solution-detection-common';
 
 interface RuleThreat {
   framework?: string;

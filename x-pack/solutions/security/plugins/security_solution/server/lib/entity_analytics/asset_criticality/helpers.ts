@@ -7,12 +7,13 @@
 
 import type { MappingProperty } from '@elastic/elasticsearch/lib/api/types';
 import { get } from 'lodash/fp';
-import { CriticalityModifiers } from '../../../../common/entity_analytics/asset_criticality';
-import type {
-  AssetCriticalityRecord,
-  AssetCriticalityUpsert,
-  CriticalityLevel,
-} from '../../../../common/entity_analytics/asset_criticality/types';
+
+import {
+  CriticalityModifiers,
+  type entity_analytics_asset_criticality_types_AssetCriticalityRecord as AssetCriticalityRecord,
+  type AssetCriticalityUpsert,
+  type CriticalityLevel,
+} from '@kbn/security-solution-entity-analytics-common';
 import { RISK_SCORING_NORMALIZATION_MAX } from '../risk_score/constants';
 import { type CriticalityValues } from './constants';
 

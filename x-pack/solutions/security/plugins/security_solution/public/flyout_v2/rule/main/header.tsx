@@ -15,10 +15,11 @@ import {
   EuiBadge,
   EuiLink,
 } from '@elastic/eui';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { DELETED_RULE } from '../../../detection_engine/rule_details_ui/pages/rule_details/translations';
 import { CreatedBy, UpdatedBy } from '../../../detections/components/rules/rule_info';
 import { useRuleAuthorDisplayNames } from '../../../detection_engine/rule_management/logic/use_rule_author_display_names';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
 import { useRuleDetailsLink } from './hooks/use_rule_details_link';
 import { FlyoutTitle } from '../../shared/components/flyout_title';
 import { FlyoutHeaderActions } from '../../shared/components/flyout_header_actions';

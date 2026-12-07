@@ -6,8 +6,9 @@
  */
 
 import expect from 'expect';
-import type { Threat } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { getMockQRadarXml } from '@kbn/security-solution-plugin/common/siem_migrations/parsers/qradar/mock/data';
+import type { Threat } from '@kbn/security-solution-detection-common';
 import type { EnhanceRulesParams } from '../../../../utils';
 import { deleteAllRuleMigrations, ruleMigrationRouteHelpersFactory } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';

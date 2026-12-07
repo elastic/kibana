@@ -7,18 +7,17 @@
 
 import React from 'react';
 import type { StoryFn } from '@storybook/react';
-import { FieldComparisonSide } from './field_comparison_side';
-import type {
-  ThreeWayDiff,
-  DiffableAllFields,
-  RuleKqlQuery,
-} from '../../../../../../../common/api/detection_engine';
+
 import {
+  type ThreeWayDiff,
+  type DiffableAllFields,
+  type RuleKqlQuery,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
   ThreeWayDiffConflict,
   KqlQueryType,
-} from '../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import { FieldComparisonSide } from './field_comparison_side';
 export default {
   component: FieldComparisonSide,
   title: 'Rule Management/Prebuilt Rules/Upgrade Flyout/ThreeWayDiff/ComparisonSide',

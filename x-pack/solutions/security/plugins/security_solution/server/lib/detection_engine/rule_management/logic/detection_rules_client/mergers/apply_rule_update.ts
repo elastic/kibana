@@ -6,9 +6,9 @@
  */
 
 import type {
-  RuleResponse,
-  RuleUpdateProps,
-} from '../../../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  api_detection_engine_model_rule_schema_RuleUpdateProps as RuleUpdateProps,
+} from '@kbn/security-solution-detection-common';
 import type { PrebuiltRuleAsset } from '../../../../prebuilt_rules';
 import type { IPrebuiltRuleAssetsClient } from '../../../../prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client';
 import { applyRuleDefaults } from './apply_rule_defaults';

@@ -33,13 +33,22 @@ import type {
 import type { ActionTypeRegistryContract } from '@kbn/triggers-actions-ui-plugin/public';
 
 import { TimeDuration } from '@kbn/securitysolution-utils/time_duration';
-import { assertUnreachable } from '../../../../../common/utility_types';
+
 import {
+  utility_types_assertUnreachable as assertUnreachable,
   transformAlertToRuleAction,
   transformAlertToRuleResponseAction,
   transformAlertToRuleSystemAction,
-} from '../../../../../common/detection_engine/transform_actions';
-
+  DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY,
+  MITRE_ATTACK_FRAMEWORK,
+  type api_detection_engine_model_rule_schema_RuleCreateProps as RuleCreateProps,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  type ThreatMatchRuleUpdateProps,
+  type api_detection_engine_model_rule_schema_AlertSuppression as AlertSuppression,
+  type api_detection_engine_model_rule_schema_RequiredFieldInput as RequiredFieldInput,
+  type api_detection_engine_model_rule_schema_SeverityMapping as SeverityMapping,
+  type api_detection_engine_model_rule_schema_RelatedIntegrationArray as RelatedIntegrationArray,
+} from '@kbn/security-solution-detection-common';
 import type {
   AboutStepRule,
   DefineStepRule,
@@ -51,18 +60,8 @@ import type {
   ActionsStepRuleJson,
 } from '../../../common/types';
 import { DataSourceType, AlertSuppressionDurationType } from '../../../common/types';
-import type {
-  RuleCreateProps,
-  RuleResponse,
-  ThreatMatchRuleUpdateProps,
-  AlertSuppression,
-  RequiredFieldInput,
-  SeverityMapping,
-  RelatedIntegrationArray,
-} from '../../../../../common/api/detection_engine/model/rule_schema';
+
 import { stepActionsDefaultValue } from '../../../rule_creation/components/step_rule_actions';
-import { DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY } from '../../../../../common/detection_engine/constants';
-import { MITRE_ATTACK_FRAMEWORK } from '../../../../../common/detection_engine/mitre/iterate_mitre_threat_entities';
 import {
   ALERT_SUPPRESSION_DURATION_FIELD_NAME,
   ALERT_SUPPRESSION_DURATION_TYPE_FIELD_NAME,

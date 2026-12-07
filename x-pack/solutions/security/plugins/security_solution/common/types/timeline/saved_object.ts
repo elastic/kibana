@@ -7,7 +7,10 @@
 
 import * as runtimeTypes from 'io-ts';
 
-import { stringEnum, unionWithNullType } from '../../utility_types';
+import {
+  utility_types_stringEnum as stringEnum,
+  utility_types_unionWithNullType as unionWithNullType,
+} from '@kbn/security-solution-detection-common';
 
 /*
  *  ColumnHeader Types

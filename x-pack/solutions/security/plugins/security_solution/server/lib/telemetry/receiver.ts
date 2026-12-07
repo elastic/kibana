@@ -51,7 +51,13 @@ import type { ExceptionListClient } from '@kbn/lists-plugin/server';
 import moment from 'moment';
 
 import { RULE_SAVED_OBJECT_TYPE } from '@kbn/alerting-plugin/server';
-import { DEFAULT_DIAGNOSTIC_INDEX_PATTERN } from '../../../common/endpoint/constants';
+
+import { PREBUILT_RULES_PACKAGE_NAME } from '@kbn/security-solution-detection-common';
+import {
+  DEFAULT_DIAGNOSTIC_INDEX_PATTERN,
+  type SafeEndpointEvent,
+  type ResolverSchema,
+} from '@kbn/security-solution-endpoint-common';
 import type { ExperimentalFeatures } from '../../../common';
 import type { EndpointAppContextService } from '../../endpoint/endpoint_app_context_services';
 import {
@@ -64,7 +70,6 @@ import {
 } from './helpers';
 import { Fetcher } from '../../endpoint/routes/resolver/tree/utils/fetch';
 import type { TreeOptions, TreeResponse } from '../../endpoint/routes/resolver/tree/utils/fetch';
-import type { SafeEndpointEvent, ResolverSchema } from '../../../common/endpoint/types';
 import type {
   TelemetryEvent,
   EnhancedAlertEvent,
@@ -90,7 +95,7 @@ import type {
 } from './types';
 import { telemetryConfiguration } from './configuration';
 import { ENDPOINT_METRICS_INDEX } from '../../../common/constants';
-import { PREBUILT_RULES_PACKAGE_NAME } from '../../../common/detection_engine/constants';
+
 import type { TelemetryLogger } from './telemetry_logger';
 import type {
   DataStream,

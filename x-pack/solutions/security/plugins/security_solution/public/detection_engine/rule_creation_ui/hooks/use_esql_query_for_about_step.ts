@@ -5,9 +5,10 @@
  * 2.0.
  */
 import { useMemo } from 'react';
+
+import { isEsqlRule } from '@kbn/security-solution-detection-common';
 import type { DefineStepRule } from '../../common/types';
 import { RuleStep } from '../../common/types';
-import { isEsqlRule } from '../../../../common/detection_engine/utils';
 
 interface UseEsqlQueryForAboutStepArgs {
   defineStepData: DefineStepRule;

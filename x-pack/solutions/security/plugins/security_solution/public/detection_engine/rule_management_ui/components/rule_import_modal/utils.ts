@@ -8,9 +8,9 @@
 import { uniq } from 'lodash/fp';
 import type { IToasts } from '@kbn/core/public';
 
+import type { ErrorSchema, ImportRulesResponse } from '@kbn/security-solution-detection-common';
 import * as i18n from './translations';
 
-import type { ErrorSchema, ImportRulesResponse } from '../../../../../common/api/detection_engine';
 import { showErrorToast } from '../../../../common/components/utils';
 
 export function getFailedConnectorsCount(actionConnectorsErrors: ErrorSchema[]) {

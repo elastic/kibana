@@ -16,8 +16,9 @@ import type {
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
 import Boom from '@hapi/boom';
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { DEFAULT_RISK_SCORE_PAGE_SIZE } from '../../../../common/constants';
-import type { EntityType } from '../../../../common/entity_analytics/types';
 import { getConfiguration } from './configuration/saved_object_configuration';
 import { getRiskInputsIndex } from './get_risk_inputs_index';
 import { buildAlertFilters } from './maintainer/steps/build_alert_filters';

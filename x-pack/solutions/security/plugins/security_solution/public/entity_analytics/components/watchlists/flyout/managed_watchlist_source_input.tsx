@@ -8,9 +8,12 @@
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiFormRow, EuiSpacer, EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { CreateWatchlistRequestBodyInput } from '../../../../../common/api/entity_analytics/watchlists/management/create.gen';
+
+import {
+  type api_entity_analytics_watchlists_management_create_gen_CreateWatchlistRequestBodyInput as CreateWatchlistRequestBodyInput,
+  PRIVILEGED_USER_WATCHLIST_NAME,
+} from '@kbn/security-solution-entity-analytics-common';
 import { IntegrationCards } from '../../entity_analytics_integrations_cards';
-import { PRIVILEGED_USER_WATCHLIST_NAME } from '../../../../../common/constants';
 
 export interface ManagedWatchlistSourceInputProps {
   watchlist: CreateWatchlistRequestBodyInput;

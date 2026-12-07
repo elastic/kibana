@@ -16,7 +16,8 @@ import {
   EuiModalHeaderTitle,
   EuiText,
 } from '@elastic/eui';
-import type { RuleHistoryItem } from '../../../../../common/api/detection_engine/rule_management';
+
+import type { RuleHistoryItem } from '@kbn/security-solution-detection-common';
 import * as i18n from './translations';
 
 interface RuleRestoreConflictModalProps {

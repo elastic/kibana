@@ -8,9 +8,9 @@
 import * as z from '@kbn/zod/v4';
 import { lazySchema } from '@kbn/zod/v4';
 import {
-  RuleSignatureId,
-  RuleVersion,
-} from '../../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_RuleSignatureId as RuleSignatureId,
+  api_detection_engine_model_rule_schema_RuleVersion as RuleVersion,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Minimal schema for deprecated prebuilt rule assets. These are installed by Fleet

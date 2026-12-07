@@ -7,13 +7,16 @@
 
 import expect from 'expect';
 import { range } from 'lodash';
-import { ModeEnum } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { BulkActionTypeEnum } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
+
 import {
   DETECTION_ENGINE_RULES_IMPORT_URL,
   DETECTION_ENGINE_RULES_URL,
 } from '@kbn/security-solution-plugin/common/constants';
 import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+import {
+  external_api_detection_engine_ModeEnum as ModeEnum,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 import {
   clearChangeHistory,

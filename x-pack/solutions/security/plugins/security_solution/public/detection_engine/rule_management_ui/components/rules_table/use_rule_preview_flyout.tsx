@@ -8,9 +8,12 @@
 import type { ReactNode } from 'react';
 import React, { useCallback, useState, useMemo, memo } from 'react';
 import type { EuiTabbedContentTab } from '@elastic/eui';
+
+import type {
+  RuleSignatureId,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import { invariant } from '../../../../../common/utils/invariant';
-import type { RuleSignatureId } from '../../../../../common/api/detection_engine';
-import type { RuleResponse } from '../../../../../common/api/detection_engine/model/rule_schema';
 import { RuleDetailsFlyout } from '../../../rule_management/components/rule_details/rule_details_flyout';
 import {
   RulePreviewContextProvider,

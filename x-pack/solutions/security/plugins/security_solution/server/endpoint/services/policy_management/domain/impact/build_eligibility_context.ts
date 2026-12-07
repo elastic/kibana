@@ -6,19 +6,18 @@
  */
 
 import type { ILicense } from '@kbn/licensing-types';
+
 import {
   policyFactoryWithoutPaidEnterpriseFeatures,
   policyFactoryWithSupportedFeatures,
-} from '../../../../../../common/endpoint/models/policy_config';
-import {
   ensureOnlyEventCollectionIsAllowed,
   removeAiDataCollection,
   removeCustomYaraSignatures,
   removeDeviceControl,
   removeLinuxRansomware,
   removeRegistryCredentialHardening,
-} from '../../../../../../common/endpoint/models/policy_config_helpers';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
 import { unsetPolicyFeaturesAccordingToLicenseLevel } from '../../../../../../common/license/policy_config';
 import type { EligibilityContext } from './policy_change_operation';
 

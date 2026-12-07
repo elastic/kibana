@@ -6,7 +6,6 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import type { ValidateCustomYaraSignatureDiagnostic } from '../../../../../common/api/endpoint/custom_yara_signatures';
 
 const mockSetModelMarkers = jest.fn();
 
@@ -19,6 +18,7 @@ jest.mock('@kbn/code-editor', () => ({
   },
 }));
 
+import type { ValidateCustomYaraSignatureDiagnostic } from '@kbn/security-solution-endpoint-common';
 import {
   CUSTOM_YARA_SIGNATURE_EDITOR_MARKER_OWNER,
   toCustomYaraSignatureEditorMarkers,

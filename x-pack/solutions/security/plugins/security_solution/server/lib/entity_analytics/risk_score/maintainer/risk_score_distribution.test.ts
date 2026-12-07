@@ -7,7 +7,8 @@
 
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { EntityType } from '../../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import {
   getRiskScoreBaseDistribution,
   getRiskScoreResolutionDistribution,

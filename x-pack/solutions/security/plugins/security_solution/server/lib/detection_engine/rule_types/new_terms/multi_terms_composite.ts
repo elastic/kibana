@@ -7,6 +7,11 @@
 import type { Moment } from 'moment';
 import type { Logger } from '@kbn/logging';
 import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
+
+import type {
+  NewTermsAlertLatest,
+  api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest,
+} from '@kbn/security-solution-detection-common';
 import type { NewTermsRuleParams } from '../../rule_schema';
 import type { GetFilterArgs } from '../utils/get_filter';
 import { getFilter } from '../utils/get_filter';
@@ -22,7 +27,6 @@ import type {
   CompositeNewTermsAggResult,
   CreateAlertsHook,
 } from './build_new_terms_aggregation';
-import type { NewTermsAlertLatest } from '../../../../../common/api/detection_engine/model/alerts';
 import {
   getMaxSignalsWarning,
   getSuppressionMaxSignalsWarning,
@@ -36,7 +40,7 @@ import type {
   SearchAfterAndBulkCreateReturnType,
   SecuritySharedParams,
 } from '../types';
-import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
+
 import * as i18n from '../translations';
 import {
   getBatchSizeReducedWarning,

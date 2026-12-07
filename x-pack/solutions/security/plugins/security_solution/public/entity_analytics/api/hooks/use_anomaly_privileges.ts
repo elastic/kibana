@@ -7,7 +7,8 @@
 
 import type { SecurityAppError } from '@kbn/securitysolution-t-grid';
 import { useQuery } from '@kbn/react-query';
-import type { EntityAnalyticsPrivileges } from '../../../../common/api/entity_analytics';
+
+import type { EntityAnalyticsPrivileges } from '@kbn/security-solution-entity-analytics-common';
 import { useEntityAnalyticsRoutes } from '../api';
 
 export const ANOMALY_PRIVILEGES_QUERY_KEY = 'anomaly-privileges';

@@ -8,6 +8,7 @@
 import type { coreMock } from '@kbn/core/server/mocks';
 import { ToolResultType, type ErrorResult, type OtherResult } from '@kbn/agent-builder-common';
 import type { ToolHandlerStandardReturn } from '@kbn/agent-builder-server/tools';
+import type { Lead } from '@kbn/security-solution-entity-analytics-common';
 import type { ExperimentalFeatures } from '../../../../../common';
 import {
   createToolHandlerContext,
@@ -18,7 +19,6 @@ import { ENTITY_ANALYTICS_AI_TOOL_USAGE_EVENT } from '../../../../lib/telemetry/
 import { listLeadsTool, SECURITY_LIST_LEADS_TOOL_ID } from './list_leads_tool';
 import { createLeadDataClient } from '../../../../lib/entity_analytics/lead_generation/lead_data_client';
 import { getUserLeadPrivileges } from '../../../../lib/entity_analytics/lead_generation/get_user_lead_privileges';
-import type { Lead } from '../../../../../common/entity_analytics/lead_generation/types';
 
 jest.mock('../../../../lib/entity_analytics/lead_generation/lead_data_client');
 jest.mock('../../../../lib/entity_analytics/lead_generation/get_user_lead_privileges');

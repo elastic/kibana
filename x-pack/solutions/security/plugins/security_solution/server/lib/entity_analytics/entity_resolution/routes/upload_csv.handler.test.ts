@@ -8,8 +8,9 @@
 import { Readable } from 'stream';
 import type { AnalyticsServiceStart } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { ENTITY_RESOLUTION_CSV_UPLOAD_URL } from '@kbn/security-solution-entity-analytics-common';
 import { requestMock, serverMock } from '../../../detection_engine/routes/__mocks__';
-import { ENTITY_RESOLUTION_CSV_UPLOAD_URL } from '../../../../../common/entity_analytics/entity_store/constants';
+
 import { ENTITY_STORE_RESOLUTION_CSV_UPLOAD_EVENT } from '../../../telemetry/event_based/events';
 import type { HapiReadableStream } from '../../../../types';
 import { entityResolutionCsvUploadRoute } from './upload_csv';

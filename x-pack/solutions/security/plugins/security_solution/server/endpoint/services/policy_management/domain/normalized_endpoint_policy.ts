@@ -5,14 +5,17 @@
  * 2.0.
  */
 
-import type { PolicyConfig } from '../../../../../common/endpoint/types';
+import {
+  type PolicyConfig,
+  type EndpointPolicyPreset,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import type { POLICY_BASELINE_UNRESOLVED_TELEMETRY } from '../../../../../common/workflows/step_types/endpoint/policies/output_vocabularies';
-import { ProtectionModes } from '../../../../../common/endpoint/types';
+
 import { hashPolicyConfig } from './hash_policy_config';
 import type { EndpointPolicySnapshot } from './endpoint_policy_snapshot';
 import type { NormalizedPolicyConfig } from './normalized_policy_config';
 import { normalize } from './normalize_policy_config';
-import type { EndpointPolicyPreset } from '../../../../../common/endpoint/constants';
 
 export type EndpointPolicySummary = Readonly<{
   windowsProtectionModes: Readonly<{

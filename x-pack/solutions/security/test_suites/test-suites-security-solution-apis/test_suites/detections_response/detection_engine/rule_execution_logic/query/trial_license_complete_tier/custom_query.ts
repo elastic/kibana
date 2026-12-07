@@ -28,19 +28,8 @@ import moment from 'moment';
 import { get, orderBy } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 
-import type { QueryRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import {
-  BulkActionTypeEnum,
-  AlertSuppressionMissingFieldsStrategyEnum,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { RuleExecutionStatusEnum } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_monitoring';
 import type { Ancestor } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/types';
-import {
-  ALERT_ANCESTORS,
-  ALERT_DEPTH,
-  ALERT_ORIGINAL_TIME,
-  ALERT_ORIGINAL_EVENT,
-} from '@kbn/security-solution-plugin/common/field_maps/field_names';
+
 import {
   DETECTION_ENGINE_RULES_BULK_ACTION,
   DETECTION_ENGINE_RULES_URL,
@@ -56,6 +45,16 @@ import {
   getLuceneRuleForTesting,
   waitFor,
 } from '@kbn/detections-response-ftr-services';
+import {
+  type QueryRuleCreateProps,
+  BulkActionTypeEnum,
+  AlertSuppressionMissingFieldsStrategyEnum,
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+  field_maps_field_names_ALERT_DEPTH as ALERT_DEPTH,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+  field_maps_field_names_ALERT_ORIGINAL_EVENT as ALERT_ORIGINAL_EVENT,
+} from '@kbn/security-solution-detection-common';
 import { deleteAllExceptions } from '../../../../../lists_and_exception_lists/utils';
 import {
   createExceptionList,

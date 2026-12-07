@@ -13,10 +13,7 @@ import {
   DETECTION_ENGINE_SIGNALS_STATUS_URL,
   DETECTION_ENGINE_QUERY_SIGNALS_URL,
 } from '@kbn/security-solution-plugin/common/constants';
-import {
-  closingReason,
-  type DetectionAlert,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import {
   createAlertsIndex,
   deleteAllAlerts,
@@ -28,6 +25,10 @@ import {
   waitForRuleSuccess,
   getRuleForAlertTesting,
 } from '@kbn/detections-response-ftr-services';
+import {
+  external_api_detection_engine_closingReason as closingReason,
+  type external_api_detection_engine_DetectionAlert as DetectionAlert,
+} from '@kbn/security-solution-detection-common';
 import {
   setAlertStatus,
   getAlertUpdateByQueryEmptyResponse,

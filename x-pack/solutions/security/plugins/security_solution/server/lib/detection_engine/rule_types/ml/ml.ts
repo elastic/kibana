@@ -6,7 +6,8 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
+
+import type { api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest } from '@kbn/security-solution-detection-common';
 import { isJobStarted } from '../../../../../common/machine_learning/helpers';
 import type { MachineLearningRuleParams } from '../../rule_schema';
 import { bulkCreateMlSignals } from './bulk_create_ml_signals';

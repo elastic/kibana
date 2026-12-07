@@ -6,8 +6,9 @@
  */
 
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
+
+import type { BulkEditActionResponse } from '@kbn/security-solution-detection-common';
 import { DETECTION_ENGINE_RULES_BULK_ACTION } from '../../../../common/constants';
-import type { BulkEditActionResponse } from '../../../../common/api/detection_engine/rule_management';
 import { enableRuleStepCommonDefinition } from '../../../../common/workflows/step_types/enable_rule_step/enable_rule_step_common';
 import { handleBulkRuleActionError, toBulkRuleActionOutput } from '../../utils/bulk_rule_action';
 

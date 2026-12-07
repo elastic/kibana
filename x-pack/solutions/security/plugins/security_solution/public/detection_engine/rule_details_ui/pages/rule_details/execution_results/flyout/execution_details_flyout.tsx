@@ -7,7 +7,8 @@
 
 import React from 'react';
 import { EuiFlyout, useGeneratedHtmlId } from '@elastic/eui';
-import type { UnifiedExecutionResult } from '../../../../../../../common/api/detection_engine/rule_monitoring';
+
+import type { UnifiedExecutionResult } from '@kbn/security-solution-detection-common';
 import { FlyoutHeader } from './header';
 import { FlyoutBody } from './body';
 

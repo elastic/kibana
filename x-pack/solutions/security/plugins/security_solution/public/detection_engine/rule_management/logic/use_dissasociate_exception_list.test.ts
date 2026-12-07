@@ -9,8 +9,9 @@ import { renderHook } from '@testing-library/react';
 
 import { coreMock } from '@kbn/core/public/mocks';
 
+import { getRulesSchemaMock } from '@kbn/security-solution-detection-common';
 import * as api from '../api/api';
-import { getRulesSchemaMock } from '../../../../common/api/detection_engine/model/rule_schema/mocks';
+
 import { useDisassociateExceptionList } from './use_disassociate_exception_list';
 
 const mockKibanaHttpService = coreMock.createStart().http;

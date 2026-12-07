@@ -7,9 +7,10 @@
 
 import expect from 'expect';
 import { v4 as uuidv4 } from 'uuid';
-import { ModeEnum } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { ROLES } from '@kbn/security-solution-plugin/common/test';
 import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+import { external_api_detection_engine_ModeEnum as ModeEnum } from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 import {
   clearChangeHistory,

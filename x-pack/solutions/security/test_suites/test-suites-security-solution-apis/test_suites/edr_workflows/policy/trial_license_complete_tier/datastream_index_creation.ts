@@ -6,16 +6,17 @@
  */
 
 import expect from '@kbn/expect';
-import {
-  DEFAULT_DIAGNOSTIC_INDEX_PATTERN,
-  ENDPOINT_ACTION_RESPONSES_DS,
-} from '@kbn/security-solution-plugin/common/endpoint/constants';
+
 import { buildIndexNameWithNamespace } from '@kbn/security-solution-plugin/common/endpoint/utils/index_name_utilities';
 import {
   updateAgentPolicy,
   updateIntegrationPolicy,
 } from '@kbn/security-solution-plugin/scripts/endpoint/common/fleet_services';
 import type { PolicyTestResourceInfo } from '@kbn/test-suites-xpack-security-endpoint/services/endpoint_policy';
+import {
+  DEFAULT_DIAGNOSTIC_INDEX_PATTERN,
+  ENDPOINT_ACTION_RESPONSES_DS,
+} from '@kbn/security-solution-endpoint-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 
 export default function ({ getService }: FtrProviderContext) {

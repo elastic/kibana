@@ -10,17 +10,18 @@ import {
   ALL_PRODUCT_FEATURE_KEYS,
   ProductFeatureSecurityKey,
 } from '@kbn/security-solution-features/keys';
-import { createProductFeaturesServiceMock } from '../../lib/product_features_service/mocks';
-import { validatePolicyAgainstProductFeatures } from './validate_policy_against_product_features';
 import {
   DefaultPolicyNotificationMessage,
   DefaultPolicyRuleNotificationMessage,
   policyFactory,
-} from '../../../common/endpoint/models/policy_config';
-import { removeDeviceControl } from '../../../common/endpoint/models/policy_config_helpers';
+  removeDeviceControl,
+  setExportProviders,
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
+import { createProductFeaturesServiceMock } from '../../lib/product_features_service/mocks';
+import { validatePolicyAgainstProductFeatures } from './validate_policy_against_product_features';
+
 import { set } from '@kbn/safer-lodash-set';
-import type { PolicyConfig } from '../../../common/endpoint/types';
-import { setExportProviders } from '../../../common/endpoint/models/export_providers';
 
 const ESSENTIALS_KEYS = ALL_PRODUCT_FEATURE_KEYS.filter(
   (key) =>

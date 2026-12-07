@@ -8,9 +8,10 @@
 import React from 'react';
 import { act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { DeviceControlAccessLevel } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
-import { DeviceControlAccessLevel } from '../../../../../../common/endpoint/types';
+
 import { OS_CONTROL_WIDTH } from './os_control_layout';
 import type {
   DeviceControlAccessLevelSelectProps,

@@ -6,8 +6,11 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import type { EntityAnalyticsScope } from '../../../../../common/entity_analytics/ai_brief/scope';
-import { ML_ANOMALY_INDICES } from '../../../../../common/entity_analytics/anomalies/constants';
+
+import {
+  type EntityAnalyticsScope,
+  ML_ANOMALY_INDICES,
+} from '@kbn/security-solution-entity-analytics-common';
 import { isSecurityJob } from '../../../../../common/machine_learning/is_security_job';
 import { getPeriodStart } from './describe_scope';
 import { buildRecordFilters } from './match_candidate_records';

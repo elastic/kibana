@@ -50,6 +50,40 @@ import { requiredOptional } from '@kbn/zod-helpers/v4';
 
 import { createHash } from 'crypto';
 
+import {
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+  field_maps_field_names_ALERT_DEPTH as ALERT_DEPTH,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+  field_maps_field_names_ALERT_BUILDING_BLOCK_TYPE as ALERT_BUILDING_BLOCK_TYPE,
+  field_maps_field_names_ALERT_RULE_ACTIONS as ALERT_RULE_ACTIONS,
+  field_maps_field_names_ALERT_RULE_INDICES as ALERT_RULE_INDICES,
+  field_maps_field_names_ALERT_RULE_THROTTLE as ALERT_RULE_THROTTLE,
+  field_maps_field_names_ALERT_RULE_TIMELINE_ID as ALERT_RULE_TIMELINE_ID,
+  field_maps_field_names_ALERT_RULE_TIMELINE_TITLE as ALERT_RULE_TIMELINE_TITLE,
+  field_maps_field_names_ALERT_RULE_META as ALERT_RULE_META,
+  field_maps_field_names_ALERT_RULE_TIMESTAMP_OVERRIDE as ALERT_RULE_TIMESTAMP_OVERRIDE,
+  field_maps_field_names_ALERT_RULE_FALSE_POSITIVES as ALERT_RULE_FALSE_POSITIVES,
+  field_maps_field_names_ALERT_RULE_MAX_SIGNALS as ALERT_RULE_MAX_SIGNALS,
+  field_maps_field_names_ALERT_RULE_RISK_SCORE_MAPPING as ALERT_RULE_RISK_SCORE_MAPPING,
+  field_maps_field_names_ALERT_RULE_SEVERITY_MAPPING as ALERT_RULE_SEVERITY_MAPPING,
+  field_maps_field_names_ALERT_RULE_THREAT as ALERT_RULE_THREAT,
+  field_maps_field_names_ALERT_RULE_EXCEPTIONS_LIST as ALERT_RULE_EXCEPTIONS_LIST,
+  field_maps_field_names_ALERT_RULE_IMMUTABLE as ALERT_RULE_IMMUTABLE,
+  field_maps_field_names_LEGACY_ALERT_HOST_CRITICALITY as LEGACY_ALERT_HOST_CRITICALITY,
+  field_maps_field_names_LEGACY_ALERT_USER_CRITICALITY as LEGACY_ALERT_USER_CRITICALITY,
+  field_maps_field_names_ALERT_HOST_CRITICALITY as ALERT_HOST_CRITICALITY,
+  field_maps_field_names_ALERT_USER_CRITICALITY as ALERT_USER_CRITICALITY,
+  field_maps_field_names_ALERT_HOST_RISK_SCORE_CALCULATED_LEVEL as ALERT_HOST_RISK_SCORE_CALCULATED_LEVEL,
+  field_maps_field_names_ALERT_HOST_RISK_SCORE_CALCULATED_SCORE_NORM as ALERT_HOST_RISK_SCORE_CALCULATED_SCORE_NORM,
+  field_maps_field_names_ALERT_USER_RISK_SCORE_CALCULATED_LEVEL as ALERT_USER_RISK_SCORE_CALCULATED_LEVEL,
+  field_maps_field_names_ALERT_USER_RISK_SCORE_CALCULATED_SCORE_NORM as ALERT_USER_RISK_SCORE_CALCULATED_SCORE_NORM,
+  field_maps_field_names_ALERT_SERVICE_CRITICALITY as ALERT_SERVICE_CRITICALITY,
+  field_maps_field_names_ALERT_SERVICE_RISK_SCORE_CALCULATED_LEVEL as ALERT_SERVICE_RISK_SCORE_CALCULATED_LEVEL,
+  field_maps_field_names_ALERT_SERVICE_RISK_SCORE_CALCULATED_SCORE_NORM as ALERT_SERVICE_RISK_SCORE_CALCULATED_SCORE_NORM,
+  transformAlertToRuleAction,
+  type AncestorLatest,
+  type DetectionAlertLatest,
+} from '@kbn/security-solution-detection-common';
 import { getAlertDetailsUrl } from '../../../../../../common/utils/alert_detail_path';
 import type { SimpleHit } from '../../types';
 import type { ThresholdResult } from '../../threshold/types';
@@ -61,44 +95,8 @@ import {
 } from '../../utils/utils';
 import { DEFAULT_ALERTS_INDEX, SERVER_APP_ID } from '../../../../../../common/constants';
 import type { SearchTypes } from '../../../../telemetry/types';
-import {
-  ALERT_ANCESTORS,
-  ALERT_DEPTH,
-  ALERT_ORIGINAL_TIME,
-  ALERT_BUILDING_BLOCK_TYPE,
-  ALERT_RULE_ACTIONS,
-  ALERT_RULE_INDICES,
-  ALERT_RULE_THROTTLE,
-  ALERT_RULE_TIMELINE_ID,
-  ALERT_RULE_TIMELINE_TITLE,
-  ALERT_RULE_META,
-  ALERT_RULE_TIMESTAMP_OVERRIDE,
-  ALERT_RULE_FALSE_POSITIVES,
-  ALERT_RULE_MAX_SIGNALS,
-  ALERT_RULE_RISK_SCORE_MAPPING,
-  ALERT_RULE_SEVERITY_MAPPING,
-  ALERT_RULE_THREAT,
-  ALERT_RULE_EXCEPTIONS_LIST,
-  ALERT_RULE_IMMUTABLE,
-  LEGACY_ALERT_HOST_CRITICALITY,
-  LEGACY_ALERT_USER_CRITICALITY,
-  ALERT_HOST_CRITICALITY,
-  ALERT_USER_CRITICALITY,
-  ALERT_HOST_RISK_SCORE_CALCULATED_LEVEL,
-  ALERT_HOST_RISK_SCORE_CALCULATED_SCORE_NORM,
-  ALERT_USER_RISK_SCORE_CALCULATED_LEVEL,
-  ALERT_USER_RISK_SCORE_CALCULATED_SCORE_NORM,
-  ALERT_SERVICE_CRITICALITY,
-  ALERT_SERVICE_RISK_SCORE_CALCULATED_LEVEL,
-  ALERT_SERVICE_RISK_SCORE_CALCULATED_SCORE_NORM,
-} from '../../../../../../common/field_maps/field_names';
 import type { CompleteRule, RuleParams } from '../../../rule_schema';
 import { commonParamsCamelToSnake, typeSpecificCamelToSnake } from '../../../rule_management';
-import { transformAlertToRuleAction } from '../../../../../../common/detection_engine/transform_actions';
-import type {
-  AncestorLatest,
-  DetectionAlertLatest,
-} from '../../../../../../common/api/detection_engine/model/alerts';
 
 export interface BuildAlertFieldsProps {
   docs: SimpleHit[];

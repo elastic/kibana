@@ -6,9 +6,9 @@
  */
 
 import type { Readable } from 'stream';
-import type { MemoryDumpActionRequestBody } from '../../../../../../common/api/endpoint/actions/response_actions/memory_dump';
-import type { CustomScriptsRequestQueryParams } from '../../../../../../common/api/endpoint/custom_scripts/get_custom_scripts_route';
 import type {
+  MemoryDumpActionRequestBody,
+  CustomScriptsRequestQueryParams,
   ActionDetails,
   ResponseActionScriptsApiResponse,
   EndpointActionData,
@@ -32,8 +32,6 @@ import type {
   UploadedFileInfo,
   ResponseActionMemoryDumpOutputContent,
   ResponseActionMemoryDumpParameters,
-} from '../../../../../../common/endpoint/types';
-import type {
   BaseActionRequestBody,
   ExecuteActionRequestBody,
   GetProcessesRequestBody,
@@ -46,7 +44,7 @@ import type {
   CancelActionRequestBody,
   UnisolationRouteRequestBody,
   UploadActionApiRequestBody,
-} from '../../../../../../common/api/endpoint';
+} from '@kbn/security-solution-endpoint-common';
 
 export type OmitUnsupportedAttributes<T extends BaseActionRequestBody> = Omit<
   T,

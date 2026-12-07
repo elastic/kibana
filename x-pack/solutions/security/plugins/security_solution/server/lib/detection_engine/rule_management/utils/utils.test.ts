@@ -14,13 +14,16 @@ import type { PartialRule, RulesClient } from '@kbn/alerting-plugin/server';
 import { gapFillStatus } from '@kbn/alerting-plugin/common/constants/gap_status';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 
-import type { RuleToImport } from '../../../../../common/api/detection_engine/rule_management';
+import {
+  type api_detection_engine_rule_management_RuleToImport as RuleToImport,
+  type api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+  getCreateRulesSchemaMock,
+} from '@kbn/security-solution-detection-common';
 import {
   MAX_RULES_WITH_GAPS_LIMIT_REACHED_WARNING_TYPE,
   MAX_RULES_WITH_GAPS_TO_FETCH,
 } from '../../../../../common/constants';
-import { getCreateRulesSchemaMock } from '../../../../../common/api/detection_engine/model/rule_schema/mocks';
-import type { ThreatMapping } from '../../../../../common/api/detection_engine/model/rule_schema';
+
 import { requestContextMock } from '../../routes/__mocks__';
 import { getOutputRuleAlertForRest } from '../../routes/__mocks__/utils';
 import {

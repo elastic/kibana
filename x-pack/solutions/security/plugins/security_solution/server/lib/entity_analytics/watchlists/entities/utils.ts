@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EntityType } from '../../../../../common/entity_analytics/types';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 
 export const ENTITY_ANALYTICS_WATCHLISTS_PREFIX = '.entity_analytics.watchlists';
 

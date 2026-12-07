@@ -8,7 +8,8 @@
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiLink, EuiText, useEuiTheme } from '@elastic/eui';
 import { groupThreatsByFramework } from '@kbn/security-mitre-attack-common';
-import type { Threat } from '../../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_Threat as Threat } from '@kbn/security-solution-detection-common';
 import { UNKNOWN_FRAMEWORK_LABEL } from '../../../detection_engine/rule_creation_ui/components/description_step/translations';
 
 /**

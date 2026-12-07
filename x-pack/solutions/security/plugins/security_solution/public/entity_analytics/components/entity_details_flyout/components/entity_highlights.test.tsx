@@ -8,9 +8,10 @@
 import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { InferenceConnectorType } from '@kbn/inference-common';
+import type { Entity } from '@kbn/security-solution-entity-analytics-common';
 import { EntityHighlightsAccordion } from './entity_highlights';
 import type { EntityType } from '../../../../../common/search_strategy';
-import type { Entity } from '../../../../../common/api/entity_analytics';
+
 import { TestProviders } from '../../../../common/mock';
 
 // Mock the hooks

@@ -7,18 +7,17 @@
 
 import expect from 'expect';
 import { isUndefined, omitBy } from 'lodash';
-import type {
-  PartialThreeWayRuleDiff,
-  RuleResponse,
-  UpgradeConflictResolution,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { UpgradeConflictResolutionEnum } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { ModeEnum } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import {
+  type PartialThreeWayRuleDiff,
+  type RuleResponse,
+  type UpgradeConflictResolution,
+  UpgradeConflictResolutionEnum,
+  external_api_detection_engine_ModeEnum as ModeEnum,
   ThreeWayDiffConflict,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import type { RuleUpgradeAssets } from '../../../../../utils/rules/prebuilt_rules/set_up_rule_upgrade';
 import {
   DEFAULT_RULE_UPDATE_VERSION,

@@ -12,13 +12,17 @@ import { htmlIdGenerator, EuiButton, EuiFlexGroup, EuiFlexItem } from '@elastic/
 import { useSelector, useDispatch } from 'react-redux-v7';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
+
+import {
+  type ResolverNode,
+  endpoint_models_node_module as nodeModel,
+  endpoint_models_event_module as eventModel,
+} from '@kbn/security-solution-endpoint-common';
 import { NodeSubMenu } from './styles';
 import { applyMatrix3 } from '../models/vector2';
 import type { Vector2, Matrix3 } from '../types';
-import type { ResolverNode } from '../../../common/endpoint/types';
 import { SideEffectContext } from './side_effect_context';
-import * as nodeModel from '../../../common/endpoint/models/node';
-import * as eventModel from '../../../common/endpoint/models/event';
+
 import * as nodeDataModel from '../models/node_data';
 import * as selectors from '../store/selectors';
 import { fontSize } from './font_size';

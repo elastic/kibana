@@ -5,4 +5,7 @@
  * 2.0.
  */
 
-export * from './script_library_utils';
+export {
+  KUERY_FIELD_TO_SO_FIELD_MAP,
+  isScriptLibraryKqlFilterValid,
+} from '@kbn/security-solution-endpoint-common';

@@ -10,12 +10,14 @@ import type { EuiSwitchProps } from '@elastic/eui';
 import { EuiSwitch } from '@elastic/eui';
 import { cloneDeep } from 'lodash';
 import { i18n } from '@kbn/i18n';
-import type { Immutable, PolicyConfig } from '../../../../../../common/endpoint/types';
+
 import {
+  type Immutable,
+  type PolicyConfig,
   DeviceControlAccessLevel as DeviceControlAccessLevelEnum,
   PolicyOperatingSystem,
-} from '../../../../../../common/endpoint/types';
-import { DefaultPolicyDeviceNotificationMessage } from '../../../../../../common/endpoint/models/policy_config';
+  DefaultPolicyDeviceNotificationMessage,
+} from '@kbn/security-solution-endpoint-common';
 import { useLicense } from '../../../../../common/hooks/use_license';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import type { DeviceControlOSes } from '../../types';

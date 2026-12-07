@@ -9,9 +9,9 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { AggregateEventsBySavedObjectResult } from '@kbn/event-log-plugin/server';
 
 import type {
-  HealthIntervalGranularity,
+  api_detection_engine_rule_monitoring_HealthIntervalGranularity as HealthIntervalGranularity,
   HealthHistory,
-} from '../../../../../../../../common/api/detection_engine/rule_monitoring';
+} from '@kbn/security-solution-detection-common';
 import type { RawData } from '../../../utils/normalization';
 
 import * as f from '../../../event_log/event_log_fields';

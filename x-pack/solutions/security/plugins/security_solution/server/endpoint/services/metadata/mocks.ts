@@ -11,10 +11,13 @@ import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { createPackagePolicyServiceMock } from '@kbn/fleet-plugin/server/mocks';
 import type { AgentPolicyServiceInterface, AgentService } from '@kbn/fleet-plugin/server';
 import type { Agent, GetAgentPoliciesResponseItem } from '@kbn/fleet-plugin/common';
-import type {
-  PolicyData,
-  UnitedAgentMetadataPersistedData,
-} from '../../../../common/endpoint/types';
+
+import {
+  type PolicyData,
+  type UnitedAgentMetadataPersistedData,
+  METADATA_UNITED_INDEX,
+  metadataCurrentIndexPattern,
+} from '@kbn/security-solution-endpoint-common';
 import { FleetAgentPolicyGenerator } from '../../../../common/endpoint/data_generators/fleet_agent_policy_generator';
 import { FleetAgentGenerator } from '../../../../common/endpoint/data_generators/fleet_agent_generator';
 import { FleetPackagePolicyGenerator } from '../../../../common/endpoint/data_generators/fleet_package_policy_generator';
@@ -28,10 +31,6 @@ import {
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 import { EndpointMetadataService } from './endpoint_metadata_service';
 import { SavedObjectsClientFactory } from '../saved_objects';
-import {
-  METADATA_UNITED_INDEX,
-  metadataCurrentIndexPattern,
-} from '../../../../common/endpoint/constants';
 import { EndpointMetadataGenerator } from '../../../../common/endpoint/data_generators/endpoint_metadata_generator';
 
 /**

@@ -8,19 +8,18 @@
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import type { AppHeaderMenu } from '@kbn/app-header';
+
 import type {
-  ScriptLibraryAllowedFileType,
-  ScriptTagKey,
-} from '../../../../../../common/endpoint/service/script_library/constants';
-import type { SupportedHostOsType } from '../../../../../../common/endpoint/constants';
+  endpoint_service_script_library_constants_ScriptLibraryAllowedFileType as ScriptLibraryAllowedFileType,
+  endpoint_service_script_library_constants_ScriptTagKey as ScriptTagKey,
+  SupportedHostOsType,
+  EndpointScript,
+  SortableScriptLibraryFields,
+} from '@kbn/security-solution-endpoint-common';
 import { ManagementPageLoader } from '../../../../components/management_page_loader';
 import type { AugmentedListScriptsRequestQuery } from '../../../../hooks/script_library/use_get_scripts_list';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import { getScriptsLibraryPath } from '../../../../common/url_routing';
-import type {
-  EndpointScript,
-  SortableScriptLibraryFields,
-} from '../../../../../../common/endpoint/types';
 import { useKibana, useToasts } from '../../../../../common/lib/kibana';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { SCRIPT_LIBRARY_LABELS as pageLabels } from '../../translations';

@@ -8,9 +8,10 @@
 import React, { memo } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { FormattedMessage, FormattedRelative } from '@kbn/i18n-react';
+
+import type { endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType } from '@kbn/security-solution-endpoint-common';
 import { AgentTypeIntegration } from '../../../../../common/components/endpoint/agents/agent_type_integration';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
 import type { Platform } from './platforms';
 import { PlatformIcon } from './platforms';
 

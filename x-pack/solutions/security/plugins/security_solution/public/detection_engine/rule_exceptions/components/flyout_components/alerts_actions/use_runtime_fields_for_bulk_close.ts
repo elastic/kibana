@@ -10,7 +10,7 @@ import { useMemo } from 'react';
 import type { DataViewBase } from '@kbn/es-query';
 import type { ExceptionsBuilderReturnExceptionItem } from '@kbn/securitysolution-list-utils';
 
-import type { RuntimeFieldType } from '../../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+import type { RuntimeFieldType } from '@kbn/security-solution-detection-common';
 import { collectRuntimeFieldTypes } from './utils';
 
 export interface RuntimeFieldsResolution {

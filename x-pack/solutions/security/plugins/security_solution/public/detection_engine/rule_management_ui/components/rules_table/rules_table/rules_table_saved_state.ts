@@ -7,7 +7,8 @@
 
 import * as z from '@kbn/zod/v4';
 import { lazySchema } from '@kbn/zod/v4';
-import { RuleExecutionStatus } from '../../../../../../common/api/detection_engine';
+
+import { RuleExecutionStatus } from '@kbn/security-solution-detection-common';
 import { PaginationOptions, SortingOptions } from '../../../../rule_management/logic';
 
 export enum RuleSource {

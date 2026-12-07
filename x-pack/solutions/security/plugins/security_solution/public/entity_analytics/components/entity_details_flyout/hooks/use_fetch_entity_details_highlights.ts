@@ -18,8 +18,11 @@ import {
   buildEntitySummaryStaleness,
   capEntitySummaryContent,
 } from '@kbn/entity-store/common/entity_summary';
-import { ENTITY_ANOMALY_DEFAULT_LOOKBACK_DAYS } from '../../../../../common/constants';
-import type { EntityViewMode } from '../../../../../common/entity_analytics/entity_store/resolution_group';
+
+import {
+  ENTITY_ANOMALY_DEFAULT_LOOKBACK_DAYS,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useKibana } from '../../../../common/lib/kibana/kibana_react';
 import { useCurrentUser } from '../../../../common/lib/kibana';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';

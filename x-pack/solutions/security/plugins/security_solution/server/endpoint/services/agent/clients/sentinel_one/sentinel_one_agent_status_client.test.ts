@@ -5,11 +5,12 @@
  * 2.0.
  */
 
+import { HostStatus } from '@kbn/security-solution-endpoint-common';
 import { getPendingActionsSummary } from '../../..';
 import { SentinelOneAgentStatusClient } from './sentinel_one_agent_status_client';
 import type { AgentStatusClientOptions } from '../lib/base_agent_status_client';
 import { AgentStatusClientError } from '../errors';
-import { HostStatus } from '../../../../../../common/endpoint/types';
+
 import { responseActionsClientMock } from '../../../actions/clients/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { SentinelOneDataGenerator } from '../../../../../../common/endpoint/data_generators/sentinelone_data_generator';

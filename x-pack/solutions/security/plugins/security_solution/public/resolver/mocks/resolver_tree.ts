@@ -5,15 +5,15 @@
  * 2.0.
  */
 
+import {
+  type SafeResolverEvent,
+  type NewResolverTree,
+  type ResolverNode,
+  type ResolverRelatedEvents,
+  endpoint_models_event_module as eventModel,
+  endpoint_models_node_module as nodeModel,
+} from '@kbn/security-solution-endpoint-common';
 import { mockEndpointEvent } from './endpoint_event';
-import type {
-  SafeResolverEvent,
-  NewResolverTree,
-  ResolverNode,
-  ResolverRelatedEvents,
-} from '../../../common/endpoint/types';
-import * as eventModel from '../../../common/endpoint/models/event';
-import * as nodeModel from '../../../common/endpoint/models/node';
 import { mockResolverNode } from './resolver_node';
 
 export function mockTreeWithOneNodeAndTwoPagesOfRelatedEvents({ originID }: { originID: string }): {

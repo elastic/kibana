@@ -7,12 +7,13 @@
 
 import type { IEsSearchResponse } from '@kbn/search-types';
 
-import { EntityIdentifierFields, EntityType } from '../../../../entity_analytics/types';
-import { EntityRiskLevelsEnum } from '../../../../api/entity_analytics/common';
-import type {
-  EntityRiskScoreRecord,
-  EntityRiskLevels,
-} from '../../../../api/entity_analytics/common';
+import {
+  EntityIdentifierFields,
+  entity_analytics_types_EntityType as EntityType,
+  EntityRiskLevelsEnum,
+  type EntityRiskScoreRecord,
+  type EntityRiskLevels,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { Inspect, Maybe, SortField } from '../../../common';
 
 export interface RiskScoreStrategyResponse<T extends EntityType> extends IEsSearchResponse {

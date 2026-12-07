@@ -8,9 +8,11 @@
 import type { BulkEditOperation } from '@kbn/alerting-plugin/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 
-import type { BulkActionEditForRuleAttributes } from '../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionEditTypeEnum } from '../../../../../../common/api/detection_engine/rule_management';
-import { assertUnreachable } from '../../../../../../common/utility_types';
+import {
+  type BulkActionEditForRuleAttributes,
+  BulkActionEditTypeEnum,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import { parseAndTransformRuleActions } from './utils';
 
 /**

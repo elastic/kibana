@@ -7,7 +7,6 @@
 
 import { expect } from 'expect';
 
-import type { MachineLearningRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
 import type { Anomaly } from '@kbn/security-solution-plugin/server/lib/machine_learning';
 import { ALERT_SUPPRESSION_DOCS_COUNT } from '@kbn/rule-data-utils';
 import moment from 'moment';
@@ -17,6 +16,7 @@ import {
   deleteAllAnomalies,
   deleteAllRules,
 } from '@kbn/detections-response-ftr-services';
+import type { external_api_detection_engine_MachineLearningRuleCreateProps as MachineLearningRuleCreateProps } from '@kbn/security-solution-detection-common';
 import { EsArchivePathBuilder } from '../../../../../../es_archive_path_builder';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {

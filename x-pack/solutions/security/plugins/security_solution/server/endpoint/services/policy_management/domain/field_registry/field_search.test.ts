@@ -8,7 +8,7 @@
 import {
   POLICY_EVENT_COLLECTION_LABELS,
   POLICY_PROTECTION_UPDATES_LABEL,
-} from '../../../../../../common/endpoint/models/policy_settings_ui_labels';
+} from '@kbn/security-solution-endpoint-common';
 import { getFieldRegistryEntry } from './derive_field_registry';
 import { searchPolicyFields } from './field_search';
 

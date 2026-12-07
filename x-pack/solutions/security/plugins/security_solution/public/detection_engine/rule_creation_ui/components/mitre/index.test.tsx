@@ -9,6 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { buildMockMitreTacticSummary } from '@kbn/security-solution-detection-common';
 import { AddMitreAttackThreat } from '.';
 import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
 import type { MitreConfiguration } from '../../../../common/hooks/mitre/use_mitre_configuration';
@@ -18,7 +19,6 @@ import {
   createPopulatedMitreConfiguration,
 } from '../../../../common/hooks/mitre/use_mitre_configuration.mock';
 import { threatDefault } from '../step_about_rule/default_value';
-import { buildMockMitreTacticSummary } from '../../../../../common/detection_engine/mitre/mitre_entity_builders.mock';
 
 jest.mock('../../../../common/hooks/use_experimental_features', () => ({
   useIsExperimentalFeatureEnabled: jest.fn().mockReturnValue(false),

@@ -21,7 +21,8 @@ import type {
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
 import type { Entity } from '@kbn/entity-store/common';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
-import type { EntityRiskScoreRecord } from '../../../../../common/api/entity_analytics/common';
+
+import type { EntityRiskScoreRecord } from '@kbn/security-solution-entity-analytics-common';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import type { ExperimentalFeatures } from '../../../../../common';
 import { getRiskScoreData, getAnomalyData, getVulnerabilityData } from './utils';

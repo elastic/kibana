@@ -8,12 +8,15 @@
 import React from 'react';
 import { EuiAvatar, EuiBadge, EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { EntityType } from '../../../../../common/entity_analytics/types';
+
+import {
+  entity_analytics_types_EntityType as EntityType,
+  type CriticalityLevelWithUnassigned,
+} from '@kbn/security-solution-entity-analytics-common';
 import { EntityIconByType } from '../../../../entity_analytics/components/entity_store/helpers';
 import { EntitySourceBadge } from '../../../../flyout_v2/entity/shared/components/entity_source_badge';
 import { RiskLevelBadge } from '../../../../flyout_v2/entity/shared/components/risk_level_badge';
 import { AssetCriticalityBadge } from '../../../../entity_analytics/components/asset_criticality/asset_criticality_badge';
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
 import type { RiskSeverity } from '../../../../../common/search_strategy';
 
 const ENTITY_TYPE_LABEL: Record<EntityType, string> = {

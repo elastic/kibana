@@ -11,10 +11,14 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import { EuiButtonEmpty, EuiSpacer, EuiInMemoryTable, EuiToolTip } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useSelector } from 'react-redux-v7';
+
+import {
+  endpoint_models_event_module as event,
+  type EventStats,
+} from '@kbn/security-solution-endpoint-common';
 import { FormattedCount } from '../../../common/components/formatted_number';
 import { Breadcrumbs } from './breadcrumbs';
-import * as event from '../../../../common/endpoint/models/event';
-import type { EventStats } from '../../../../common/endpoint/types';
+
 import * as selectors from '../../store/selectors';
 import { PanelLoading } from './panel_loading';
 import { useLinkProps } from '../use_link_props';

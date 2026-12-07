@@ -12,7 +12,7 @@ import React from 'react';
 import {
   isEsqlRule,
   isSuppressionRuleConfiguredWithGroupBy,
-} from '../../../../../common/detection_engine/utils';
+} from '@kbn/security-solution-detection-common';
 import { isMlRule } from '../../../../../common/machine_learning/helpers';
 import type { FormSchema, ValidationFunc } from '../../../../shared_imports';
 import { FIELD_TYPES } from '../../../../shared_imports';

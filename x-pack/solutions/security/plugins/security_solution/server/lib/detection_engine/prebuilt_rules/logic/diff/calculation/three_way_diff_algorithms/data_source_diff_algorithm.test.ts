@@ -5,17 +5,15 @@
  * 2.0.
  */
 
-import type {
-  RuleDataSource,
-  ThreeVersionsOf,
-} from '../../../../../../../../common/api/detection_engine';
 import {
+  type RuleDataSource,
+  type ThreeVersionsOf,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
   MissingVersion,
   DataSourceType,
   ThreeWayDiffConflict,
-} from '../../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { dataSourceDiffAlgorithm } from './data_source_diff_algorithm';
 
 describe('dataSourceDiffAlgorithm', () => {

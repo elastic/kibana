@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Observation } from '../../../../../common/entity_analytics/lead_generation';
+import type { Observation } from '@kbn/security-solution-entity-analytics-common';
 
 /** Entity reference passed to observation modules. */
 export interface ObservationEntity {

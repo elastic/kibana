@@ -20,9 +20,12 @@ import {
 import type { EuiSelectableOption } from '@elastic/eui/src/components/selectable/selectable_option';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { CustomScriptsRequestQueryParams } from '../../../../../common/api/endpoint/custom_scripts/get_custom_scripts_route';
+
+import type {
+  CustomScriptsRequestQueryParams,
+  ResponseActionScript,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointCommandDefinitionMeta } from '../../endpoint_responder/types';
-import type { ResponseActionScript } from '../../../../../common/endpoint/types';
 import type { CommandArgumentValueSelectorProps } from '../../console/types';
 import { useGetCustomScripts } from '../../../hooks/custom_scripts/use_get_custom_scripts';
 import { useTestIdGenerator } from '../../../hooks/use_test_id_generator';

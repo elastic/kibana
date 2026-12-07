@@ -6,8 +6,9 @@
  */
 
 import type { AuditLogger, AuditEvent } from '@kbn/core/server';
+
+import type { MonitoringEngineComponentResource } from '@kbn/security-solution-entity-analytics-common';
 import { AUDIT_OUTCOME, AUDIT_TYPE, AUDIT_CATEGORY } from '../audit';
-import type { MonitoringEngineComponentResource } from '../../../../common/api/entity_analytics';
 import { PrivilegeMonitoringEngineActions } from './auditing/actions';
 
 export interface PrivMonAuditLogger {

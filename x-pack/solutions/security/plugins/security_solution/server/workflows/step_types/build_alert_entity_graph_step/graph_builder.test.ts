@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import type { DetectionAlert800 } from '@kbn/security-solution-detection-common';
 import { buildRelatedAlertsGraph } from './graph_builder';
-import type { DetectionAlert800 } from '../../../../common/api/detection_engine/model/alerts';
+
 import type { EsSearchClient, EsSearchResponse } from './types';
 
 /** Test doc: _source is a partial alert shape; we assert to DetectionAlert800 for type compatibility */

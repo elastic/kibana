@@ -6,7 +6,9 @@
  */
 
 import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/server';
-import type { DetectionAlertLatest } from '../../../../../../common/api/detection_engine/model/alerts';
+
+import type { DetectionAlertLatest } from '@kbn/security-solution-detection-common';
+import { getAssetCriticalityIndex } from '@kbn/security-solution-entity-analytics-common';
 import {
   createV2HostRiskEnrichments,
   createHostRiskEnrichments,
@@ -27,7 +29,6 @@ import {
   createUserAssetCriticalityEnrichments,
   createServiceAssetCriticalityEnrichments,
 } from './enrichment_by_type/asset_criticality';
-import { getAssetCriticalityIndex } from '../../../../../../common/entity_analytics/asset_criticality';
 import type {
   EnrichEvents,
   EnrichEventsParams,

@@ -28,7 +28,8 @@ import {
 
 import type TestAgent from 'supertest/lib/agent';
 import { v4 as uuidV4 } from 'uuid';
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { createSupertestErrorLogger } from '../../../../edr_workflows/utils';
 import { ROLE } from '../../../../../config/services/security_solution_edr_workflows_roles_users';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';

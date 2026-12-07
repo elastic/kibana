@@ -8,7 +8,7 @@ import type {
   ResponseActionParametersWithEntityId,
   ResponseActionParametersWithPid,
   ResponseActionParametersWithProcessName,
-} from '../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 
 export const parsedKillOrSuspendParameter = (
   parameters: {

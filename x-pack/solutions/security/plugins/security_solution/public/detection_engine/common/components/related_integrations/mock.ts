@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RelatedIntegrationArray } from '../../../../../common/api/detection_engine/model/rule_schema';
+import type { api_detection_engine_model_rule_schema_RelatedIntegrationArray as RelatedIntegrationArray } from '@kbn/security-solution-detection-common';
 
 export const relatedIntegrations: RelatedIntegrationArray = [
   {

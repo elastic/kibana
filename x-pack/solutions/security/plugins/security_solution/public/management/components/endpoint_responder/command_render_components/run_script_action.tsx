@@ -7,19 +7,18 @@
 
 import { memo, useMemo } from 'react';
 
+import type {
+  EndpointRunScriptActionRequestParams,
+  RunScriptActionRequestBody,
+  ResponseActionRunScriptOutputContent,
+  ResponseActionRunScriptParameters,
+} from '@kbn/security-solution-endpoint-common';
 import { parsedExecuteTimeout } from '../lib/utils';
 import type { ParsedCommandInput } from '../../console/service/types';
 import type { ArgSelectorState, SupportedArguments } from '../../console';
 import { useSendRunScriptEndpoint } from '../../../hooks/response_actions/use_send_run_script_endpoint_request';
-import type {
-  EndpointRunScriptActionRequestParams,
-  RunScriptActionRequestBody,
-} from '../../../../../common/api/endpoint';
 import { useConsoleActionSubmitter } from '../hooks/use_console_action_submitter';
-import type {
-  ResponseActionRunScriptOutputContent,
-  ResponseActionRunScriptParameters,
-} from '../../../../../common/endpoint/types';
+
 import type { ActionRequestComponentProps } from '../types';
 import type { CustomScriptSelectorState } from '../../console_argument_selectors/custom_scripts_selector/custom_script_selector';
 

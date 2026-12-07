@@ -16,8 +16,9 @@ import type {
   ActionVariables,
 } from '@kbn/triggers-actions-ui-plugin/public';
 import { UseArray } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
+
+import type { api_detection_engine_model_rule_schema_RuleObjectId as RuleObjectId } from '@kbn/security-solution-detection-common';
 import { RuleActionsField } from '../../../../common/components/rule_actions_field';
-import type { RuleObjectId } from '../../../../../common/api/detection_engine/model/rule_schema';
 import { ResponseActionsForm } from '../../../rule_response_actions/response_actions_form';
 import type { ActionsStepRule, RuleStepProps } from '../../../common/types';
 import type { FormHook } from '../../../../shared_imports';

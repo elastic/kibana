@@ -6,8 +6,8 @@
  */
 
 import type { AnalyticsServiceSetup } from '@kbn/core/server';
-import { firstNonNullValue } from '../../../../../common/endpoint/models/ecs_safety_helpers';
-import type { ResolverNode } from '../../../../../common/endpoint/types';
+
+import { firstNonNullValue, type ResolverNode } from '@kbn/security-solution-endpoint-common';
 import { isFannedInHit } from '../../../utils/cps_read_routing';
 import { ANALYZER_CROSS_PROJECT_RENDER_EVENT } from '../../../../lib/telemetry/event_based/events';
 

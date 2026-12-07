@@ -9,17 +9,18 @@ import React from 'react';
 import { QueryClient, QueryClientProvider, useQuery as _useQuery } from '@kbn/react-query';
 import { renderHook as reactRenderHook, waitFor } from '@testing-library/react';
 import type { HttpSetup } from '@kbn/core/public';
+import {
+  type PolicyData,
+  DefaultPolicyNotificationMessage,
+  DefaultPolicyRuleNotificationMessage,
+} from '@kbn/security-solution-endpoint-common';
 import { useHttp } from '../../../common/lib/kibana';
 import { getFakeHttpService } from '../test_utils';
 import { allFleetHttpMocks } from '../../mocks';
 import { FleetPackagePolicyGenerator } from '../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import type { UseFetchEndpointPolicyResponse } from './use_fetch_endpoint_policy';
 import { useFetchEndpointPolicy } from './use_fetch_endpoint_policy';
-import type { PolicyData } from '../../../../common/endpoint/types';
-import {
-  DefaultPolicyNotificationMessage,
-  DefaultPolicyRuleNotificationMessage,
-} from '../../../../common/endpoint/models/policy_config';
+
 import { set } from '@kbn/safer-lodash-set';
 import { API_VERSIONS } from '@kbn/fleet-plugin/common';
 

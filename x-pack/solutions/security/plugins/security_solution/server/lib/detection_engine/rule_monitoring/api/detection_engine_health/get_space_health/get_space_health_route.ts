@@ -8,18 +8,17 @@
 import type { IKibanaResponse, KibanaResponseFactory } from '@kbn/core-http-server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
+
+import {
+  type GetSpaceHealthRequest,
+  type api_detection_engine_rule_monitoring_GetSpaceHealthResponse as GetSpaceHealthResponse,
+  api_detection_engine_rule_monitoring_GET_SPACE_HEALTH_URL as GET_SPACE_HEALTH_URL,
+  api_detection_engine_rule_monitoring_GetSpaceHealthRequestBody as GetSpaceHealthRequestBody,
+} from '@kbn/security-solution-detection-common';
 import { buildRouteValidation } from '../../../../../../utils/build_validation/route_validation';
 import { buildSiemResponse } from '../../../../routes/utils';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 
-import type {
-  GetSpaceHealthRequest,
-  GetSpaceHealthResponse,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import {
-  GET_SPACE_HEALTH_URL,
-  GetSpaceHealthRequestBody,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
 import type { IDetectionEngineHealthClient } from '../../../logic/detection_engine_health';
 import { calculateHealthTimings } from '../health_timings';
 import { validateGetSpaceHealthRequest } from './get_space_health_request';

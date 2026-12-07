@@ -7,10 +7,14 @@
 
 import type { DeepReadonly } from 'utility-types';
 import type { PostDeletePackagePoliciesResponse } from '@kbn/fleet-plugin/common';
+
+import {
+  ENDPOINT_ACTIONS_INDEX,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES as RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES,
+} from '@kbn/security-solution-endpoint-common';
 import { ensureActionRequestsIndexIsConfigured } from '../../endpoint/services';
 import { catchAndWrapError } from '../../endpoint/utils';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../common/endpoint/constants';
-import { RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES } from '../../../common/endpoint/service/response_actions/constants';
+
 import { stringify } from '../../endpoint/utils/stringify';
 import type { EndpointAppContextService } from '../../endpoint/endpoint_app_context_services';
 

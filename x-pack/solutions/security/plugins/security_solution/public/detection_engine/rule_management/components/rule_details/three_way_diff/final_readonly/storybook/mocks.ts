@@ -7,24 +7,26 @@
 
 import type { FieldFormatsStartCommon } from '@kbn/field-formats-plugin/common';
 import { DataView } from '@kbn/data-views-plugin/common';
-import { DataSourceType, KqlQueryType } from '../../../../../../../../common/api/detection_engine';
-import type {
-  DataSourceDataView,
-  DataSourceIndexPatterns,
-  DiffableCommonFields,
-  DiffableCustomQueryFields,
-  DiffableEqlFields,
-  DiffableEsqlFields,
-  DiffableMachineLearningFields,
-  DiffableNewTermsFields,
-  DiffableRule,
-  DiffableSavedQueryFields,
-  DiffableThreatMatchFields,
-  DiffableThresholdFields,
-  InlineKqlQuery,
-  RuleEqlQuery,
-  SavedKqlQuery,
-} from '../../../../../../../../common/api/detection_engine';
+
+import {
+  DataSourceType,
+  KqlQueryType,
+  type DataSourceDataView,
+  type DataSourceIndexPatterns,
+  type DiffableCommonFields,
+  type DiffableCustomQueryFields,
+  type DiffableEqlFields,
+  type DiffableEsqlFields,
+  type DiffableMachineLearningFields,
+  type DiffableNewTermsFields,
+  type DiffableRule,
+  type DiffableSavedQueryFields,
+  type DiffableThreatMatchFields,
+  type DiffableThresholdFields,
+  type InlineKqlQuery,
+  type RuleEqlQuery,
+  type SavedKqlQuery,
+} from '@kbn/security-solution-detection-common';
 import { DEFAULT_MAX_SIGNALS } from '../../../../../../../../common/constants';
 
 export const filters = [

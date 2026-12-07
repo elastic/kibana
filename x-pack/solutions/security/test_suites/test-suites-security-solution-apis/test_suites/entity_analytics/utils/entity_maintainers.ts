@@ -11,7 +11,7 @@ import type SuperTest from 'supertest';
 import { ENTITY_STORE_ROUTES } from '@kbn/entity-store/common';
 import { X_ELASTIC_INTERNAL_ORIGIN_REQUEST } from '@kbn/core-http-common';
 import { routeWithNamespace } from '@kbn/detections-response-ftr-services';
-import { RISK_ENGINE_CLEANUP_URL } from '@kbn/security-solution-plugin/common/constants';
+import { RISK_ENGINE_CLEANUP_URL } from '@kbn/security-solution-entity-analytics-common';
 
 const ENTITY_STORE_INTERNAL_API_VERSION = '2';
 

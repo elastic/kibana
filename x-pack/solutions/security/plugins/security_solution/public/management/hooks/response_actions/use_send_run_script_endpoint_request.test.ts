@@ -6,12 +6,15 @@
  */
 
 import { useMutation as _useMutation } from '@kbn/react-query';
+import {
+  RUN_SCRIPT_ROUTE,
+  type RunScriptActionRequestBody,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../common/mock/endpoint';
 import type { RenderHookResult } from '@testing-library/react';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
 import { responseActionsHttpMocks } from '../../mocks/response_actions_http_mocks';
-import { RUN_SCRIPT_ROUTE } from '../../../../common/endpoint/constants';
-import type { RunScriptActionRequestBody } from '../../../../common/api/endpoint';
+
 import type {
   RunScriptRequestCustomOptions,
   UseSendRunScriptRequestResult,

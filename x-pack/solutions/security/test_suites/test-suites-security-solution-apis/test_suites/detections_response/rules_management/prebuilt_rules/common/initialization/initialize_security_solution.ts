@@ -6,10 +6,7 @@
  */
 
 import expect from 'expect';
-import {
-  PREBUILT_RULES_PACKAGE_NAME,
-  ENDPOINT_PACKAGE_NAME,
-} from '@kbn/security-solution-plugin/common/detection_engine/constants';
+
 import {
   INITIALIZE_SECURITY_SOLUTION_URL,
   INITIALIZE_SECURITY_SOLUTION_SOCKET_TIMEOUT_MS,
@@ -21,6 +18,10 @@ import {
   INITIALIZATION_FLOW_INIT_DETECTION_RULE_MONITORING,
 } from '@kbn/security-solution-plugin/common/api/initialization';
 import type { InitializationFlowId } from '@kbn/security-solution-plugin/common/api/initialization';
+import {
+  PREBUILT_RULES_PACKAGE_NAME,
+  ENDPOINT_PACKAGE_NAME,
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { deleteEndpointFleetPackage, deletePrebuiltRulesFleetPackage } from '../../../../utils';
 

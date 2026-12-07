@@ -7,8 +7,8 @@
 
 import React from 'react';
 import { ConditionEntryField, OperatingSystem } from '@kbn/securitysolution-utils';
-import type { TrustedAppConditionEntry } from '../../../../../../../common/endpoint/types';
 
+import type { TrustedAppConditionEntry } from '@kbn/security-solution-endpoint-common';
 import type { ConditionEntryInputProps } from '.';
 import { ConditionEntryInput } from '.';
 import type { AppContextTestRender } from '../../../../../../common/mock/endpoint';

@@ -28,6 +28,12 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 
+import {
+  SUPPORTED_HOST_OS_TYPE,
+  endpoint_service_script_library_constants_SCRIPT_TAGS as SCRIPT_TAGS,
+  endpoint_service_script_library_constants_SORTED_SCRIPT_TAGS_KEYS as SORTED_SCRIPT_TAGS_KEYS,
+  type EndpointScript,
+} from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../../../../hooks/use_test_id_generator';
 import { FormattedError } from '../../../../../components/formatted_error';
 import type {
@@ -35,12 +41,7 @@ import type {
   usePostEndpointScript,
 } from '../../../../../hooks/script_library';
 import { OS_TITLES } from '../../../../../common/translations';
-import { SUPPORTED_HOST_OS_TYPE } from '../../../../../../../common/endpoint/constants';
-import {
-  SCRIPT_TAGS,
-  SORTED_SCRIPT_TAGS_KEYS,
-} from '../../../../../../../common/endpoint/service/script_library/constants';
-import type { EndpointScript } from '../../../../../../../common/endpoint/types';
+
 import { SCRIPT_LIBRARY_LABELS } from '../../../translations';
 import { EndpointScriptEditItem } from './script_edit_item';
 import type { EditableScriptFieldsWithFile, ScriptFlyoutScriptItem } from './types';

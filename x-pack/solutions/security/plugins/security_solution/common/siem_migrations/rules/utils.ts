@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Severity } from '../../api/detection_engine';
+import type { Severity } from '@kbn/security-solution-detection-common';
 import { DEFAULT_TRANSLATION_FIELDS } from '../constants';
 import type { ElasticRule, ElasticRulePartial, OriginalRule } from '../model/rule_migration.gen';
 

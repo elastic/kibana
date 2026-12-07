@@ -7,9 +7,10 @@
 
 import type { Store, AnyAction, Reducer } from 'redux-v4';
 import { createStore } from 'redux-v4';
+import type { ResolverNode } from '@kbn/security-solution-endpoint-common';
 import { analyzerReducer } from '../reducer';
 import type { AnalyzerById } from '../../types';
-import type { ResolverNode } from '../../../../common/endpoint/types';
+
 import { visibleNodesAndEdgeLines } from '../selectors';
 import { mock as mockResolverTree } from '../../models/resolver_tree';
 import { mockTreeFetcherParameters } from '../../mocks/tree_fetcher_parameters';

@@ -7,10 +7,11 @@
 
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { createPageStepTimings } from '../instrumentation/page_step_timings';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
 import { MAX_RESOLUTION_TARGETS_PER_PAGE } from '../../constants';
 import {
   buildZeroResolutionScores,

@@ -7,11 +7,12 @@
 
 import React, { createContext, useMemo } from 'react';
 import type { Capabilities } from '@kbn/core/types';
+
+import type { EndpointPrivileges } from '@kbn/security-solution-endpoint-common';
 import { SECURITY_FEATURE_ID } from '../../../../common/constants';
 import { useFetchListPrivileges } from '../../../detections/components/user_privileges/use_fetch_list_privileges';
 import { useFetchDetectionEnginePrivileges } from '../../../detections/components/user_privileges/use_fetch_detection_engine_privileges';
 import { getEndpointPrivilegesInitialState, useEndpointPrivileges } from './endpoint';
-import type { EndpointPrivileges } from '../../../../common/endpoint/types';
 import { extractTimelineCapabilities } from '../../utils/timeline_capabilities';
 import { extractNotesCapabilities } from '../../utils/notes_capabilities';
 import type { RulesUICapabilities } from '../../utils/rules_capabilities';

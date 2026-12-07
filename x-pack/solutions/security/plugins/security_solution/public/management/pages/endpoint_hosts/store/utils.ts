@@ -5,8 +5,11 @@
  * 2.0.
  */
 
-import type { HostPolicyResponse, ImmutableObject } from '../../../../../common/endpoint/types';
-import { HostPolicyResponseActionStatus } from '../../../../../common/endpoint/types';
+import {
+  type HostPolicyResponse,
+  type ImmutableObject,
+  HostPolicyResponseActionStatus,
+} from '@kbn/security-solution-endpoint-common';
 
 export const getFailedOrWarningActionCountFromPolicyResponse = (
   applied: ImmutableObject<HostPolicyResponse['Endpoint']['policy']['applied']> | undefined

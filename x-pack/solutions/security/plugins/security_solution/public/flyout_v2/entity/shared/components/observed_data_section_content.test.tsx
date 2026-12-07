@@ -7,7 +7,8 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
-import { EntityType } from '../../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { getEntityAnalyticsNewHomeScopeId } from '../../../../entity_analytics/common/scope_time_ranges';
 import { useAnomaliesTableData } from '../../../../common/components/ml/anomaly/use_anomalies_table_data';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';

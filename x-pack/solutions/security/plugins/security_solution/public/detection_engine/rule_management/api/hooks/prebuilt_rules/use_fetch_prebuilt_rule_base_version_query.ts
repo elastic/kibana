@@ -8,10 +8,14 @@ import { useCallback } from 'react';
 import type { UseQueryOptions } from '@kbn/react-query';
 import { useQuery, useQueryClient } from '@kbn/react-query';
 import { get } from 'lodash';
+
+import {
+  type GetPrebuiltRuleBaseVersionResponseBody,
+  api_detection_engine_prebuilt_rules_urls_GET_PREBUILT_RULES_BASE_VERSION_URL as GET_PREBUILT_RULES_BASE_VERSION_URL,
+} from '@kbn/security-solution-detection-common';
 import { useAppToasts } from '../../../../../common/hooks/use_app_toasts';
-import type { GetPrebuiltRuleBaseVersionResponseBody } from '../../../../../../common/api/detection_engine';
 import { getPrebuiltRuleBaseVersion } from '../../api';
-import { GET_PREBUILT_RULES_BASE_VERSION_URL } from '../../../../../../common/api/detection_engine/prebuilt_rules/urls';
+
 import { DEFAULT_QUERY_OPTIONS } from '../constants';
 import { retryOnRateLimitedError } from './retry_on_rate_limited_error';
 import { cappedExponentialBackoff } from './capped_exponential_backoff';

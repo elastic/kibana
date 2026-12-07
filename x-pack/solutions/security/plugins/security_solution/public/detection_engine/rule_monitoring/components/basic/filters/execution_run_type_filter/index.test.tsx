@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { RuleRunTypeEnum } from '@kbn/security-solution-detection-common';
 import { ExecutionRunTypeFilter } from '.';
-import { RuleRunTypeEnum } from '../../../../../../../common/api/detection_engine/rule_monitoring';
+
 import { useKibana } from '../../../../../../common/lib/kibana';
 import { EventLogEventTypes } from '../../../../../../common/lib/telemetry';
 

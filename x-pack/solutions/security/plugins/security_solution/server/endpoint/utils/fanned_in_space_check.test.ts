@@ -7,8 +7,8 @@
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { METADATA_UNITED_INDEX } from '@kbn/security-solution-endpoint-common';
 import { areFannedInAgentsVisibleInSpace } from './fanned_in_space_check';
-import { METADATA_UNITED_INDEX } from '../../../common/endpoint/constants';
 
 const makeHit = (agentId: string) => ({
   _index: METADATA_UNITED_INDEX,

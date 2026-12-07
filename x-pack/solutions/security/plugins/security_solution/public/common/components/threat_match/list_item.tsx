@@ -10,12 +10,13 @@ import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import styled from 'styled-components';
 
 import type { DataViewBase } from '@kbn/es-query';
+
+import type {
+  api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+  api_detection_engine_model_rule_schema_ThreatMappingEntry as ThreatMappingEntry,
+} from '@kbn/security-solution-detection-common';
 import { getFormattedEntries, getUpdatedEntriesOnDelete } from './helpers';
 import type { FormattedEntry } from './types';
-import type {
-  ThreatMapping,
-  ThreatMappingEntry,
-} from '../../../../common/api/detection_engine/model/rule_schema';
 import { EntryItem } from './entry_item';
 import { EntryDeleteButtonComponent } from './entry_delete_button';
 import { AndBadgeComponent } from './and_badge';

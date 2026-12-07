@@ -7,8 +7,11 @@
 import type { UseQueryOptions } from '@kbn/react-query';
 import { useQuery, useQueryClient } from '@kbn/react-query';
 import { useCallback } from 'react';
-import type { GetPrebuiltRulesStatusResponseBody } from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import { GET_PREBUILT_RULES_STATUS_URL } from '../../../../../../common/api/detection_engine/prebuilt_rules';
+
+import {
+  type GetPrebuiltRulesStatusResponseBody,
+  api_detection_engine_prebuilt_rules_GET_PREBUILT_RULES_STATUS_URL as GET_PREBUILT_RULES_STATUS_URL,
+} from '@kbn/security-solution-detection-common';
 import { getPrebuiltRulesStatus } from '../../api';
 import { DEFAULT_QUERY_OPTIONS } from '../constants';
 

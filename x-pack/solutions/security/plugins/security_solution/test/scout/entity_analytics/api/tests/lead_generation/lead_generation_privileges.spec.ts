@@ -8,16 +8,17 @@
 import { apiTest } from '@kbn/scout-security';
 import type { SamlAuth } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
+
+import {
+  entity_analytics_lead_generation_constants_getLeadsIndexName as getLeadsIndexName,
+  LEADS_INDEX_PATTERN,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   LEAD_GENERATION_ROUTES,
   INTERNAL_HEADERS,
   LEAD_GENERATION_TAGS,
 } from '../../fixtures/lead_generation_constants';
 import { DEFAULT_SPACE_ID } from '../../fixtures/lead_generation_helpers';
-import {
-  getLeadsIndexName,
-  LEADS_INDEX_PATTERN,
-} from '../../../../../../common/entity_analytics/lead_generation/constants';
 
 /**
  * The leads index is shared, per-space infrastructure rather than per-user data, so it is

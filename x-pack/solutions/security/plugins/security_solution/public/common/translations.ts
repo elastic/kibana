@@ -7,9 +7,9 @@
 
 import { i18n } from '@kbn/i18n';
 import type {
-  ConsoleResponseActionCommands,
-  ResponseActionAgentType,
-} from '../../common/endpoint/service/response_actions/constants';
+  endpoint_service_response_actions_constants_ConsoleResponseActionCommands as ConsoleResponseActionCommands,
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+} from '@kbn/security-solution-endpoint-common';
 
 export const SOLUTION_NAME = i18n.translate('xpack.securitySolution.pages.common.solutionName', {
   defaultMessage: 'Security',

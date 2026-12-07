@@ -7,8 +7,9 @@
 
 import { useMemo } from 'react';
 import { type DataTableRecord, getFieldValue } from '@kbn/discover-utils';
+
+import { field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME } from '@kbn/security-solution-detection-common';
 import { getNonLocalQualifiedIndex } from '../../../../shared/utils/non_local_index';
-import { ALERT_ORIGINAL_TIME } from '../../../../../../common/field_maps/field_names';
 import {
   ANCESTOR_INDEX,
   ENTRY_LEADER_ENTITY_ID,

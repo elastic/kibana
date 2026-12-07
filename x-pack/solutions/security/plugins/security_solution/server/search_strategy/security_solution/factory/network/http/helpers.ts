@@ -8,7 +8,8 @@
 import { get, getOr } from 'lodash/fp';
 
 import type { IEsSearchResponse } from '@kbn/search-types';
-import { firstNonNullValue } from '../../../../../../common/endpoint/models/ecs_safety_helpers';
+
+import { firstNonNullValue } from '@kbn/security-solution-endpoint-common';
 import type {
   NetworkHttpBuckets,
   NetworkHttpEdges,

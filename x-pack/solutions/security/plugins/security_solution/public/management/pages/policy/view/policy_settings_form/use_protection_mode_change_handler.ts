@@ -6,8 +6,12 @@
  */
 
 import { useCallback } from 'react';
-import type { PolicyConfig, ProtectionFields } from '../../../../../../common/endpoint/types';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
+
+import {
+  type PolicyConfig,
+  type ProtectionFields,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import { useLicense } from '../../../../../common/hooks/use_license';
 import type {
   BehaviorProtectionOSes,

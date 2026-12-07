@@ -13,14 +13,15 @@ import {
   indexFleetEndpointPolicy,
 } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_fleet_endpoint_policy';
 import type { IndexedFleetEndpointPolicyResponse } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_fleet_endpoint_policy';
-import { policyFactory } from '@kbn/security-solution-plugin/common/endpoint/models/policy_config';
-import type { PolicyConfig } from '@kbn/security-solution-plugin/common/endpoint/types';
+
+import type { Client } from '@elastic/elasticsearch';
 import {
+  policyFactory,
   AntivirusRegistrationModes,
   PolicyOperatingSystem,
   ProtectionModes,
-} from '@kbn/security-solution-plugin/common/endpoint/types';
-import type { Client } from '@elastic/elasticsearch';
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
 import {
   cleanupPolicyManagementLeftoverFleetPolicies,
   EVAL_PM_AGENT_POLICY_NAME,

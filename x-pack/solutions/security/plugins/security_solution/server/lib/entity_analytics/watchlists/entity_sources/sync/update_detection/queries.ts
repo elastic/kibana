@@ -9,7 +9,8 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { EntityType } from '@kbn/entity-store/common';
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
-import type { DateRange } from '../../../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+
+import type { DateRange } from '@kbn/security-solution-entity-analytics-common';
 import type { AfterKey } from './types';
 
 const EUID_RUNTIME_FIELD = 'euid';

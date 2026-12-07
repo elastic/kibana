@@ -9,10 +9,11 @@ import type { Logger } from '@kbn/core/server';
 import type { InferenceChatModel } from '@kbn/inference-langchain';
 import { JsonOutputParser } from '@langchain/core/output_parsers';
 import { ChatPromptTemplate } from '@langchain/core/prompts';
+
 import {
   formatRelatedEntity,
   formatOmittedRelatedEntityCounts,
-} from '../../../../../common/entity_analytics/lead_generation/format_related_entity';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { ScoredEntity } from '../types';
 
 export interface LlmSynthesisResult {

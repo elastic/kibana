@@ -9,7 +9,8 @@ import React from 'react';
 import { mountWithIntl } from '@kbn/test-jest-helpers';
 
 import { coreMock } from '@kbn/core/public/mocks';
-import { getListMock } from '../../../../../common/detection_engine/schemas/types/lists.mock';
+
+import { getListMock } from '@kbn/security-solution-detection-common';
 import { useDisassociateExceptionList } from '../../../rule_management/logic/use_disassociate_exception_list';
 import { ErrorCallout } from '.';
 import { savedRuleMock } from '../../../rule_management/logic/mock';

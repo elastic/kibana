@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { HostStatus } from '@kbn/security-solution-endpoint-common';
 import {
   CrowdstrikeAgentStatusClient,
   CROWDSTRIKE_NETWORK_STATUS,
@@ -13,7 +14,7 @@ import {
 } from './crowdstrike_agent_status_client';
 import { NormalizedExternalConnectorClient } from '../../..';
 import { AgentStatusClientError } from '../errors';
-import { HostStatus } from '../../../../../../common/endpoint/types';
+
 import { CrowdstrikeMock } from '../../../actions/clients/crowdstrike/mocks';
 import { responseActionsClientMock } from '../../../actions/clients/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';

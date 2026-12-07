@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import type {
-  GranularRulesFilter,
-  GranularRulesSearch,
-} from '../../../../../../common/api/detection_engine/rule_management';
-import { convertRuleSearchTermToKQL } from '../../../../../../common/detection_engine/rule_management/rule_filtering';
+import {
+  type GranularRulesFilter,
+  type GranularRulesSearch,
+  convertRuleSearchTermToKQL,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Combines the KQL filter with search into a unified query.

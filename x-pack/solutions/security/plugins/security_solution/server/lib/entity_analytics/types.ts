@@ -7,15 +7,16 @@
 
 import type { DocLinksServiceSetup, Logger, StartServicesAccessor } from '@kbn/core/server';
 import type { MappingRuntimeFields } from '@elastic/elasticsearch/lib/api/types';
-import type { RiskScoresPreviewResponse } from '../../../common/api/entity_analytics';
-import type { EntityType } from '../../../common/search_strategy';
-import type { ITelemetryEventsSender } from '../telemetry/sender';
+
 import type {
+  RiskScoresPreviewResponse,
   AfterKeys,
   EntityAfterKey,
   RiskScoreWeights,
-} from '../../../common/api/entity_analytics/common';
-import type { Range } from '../../../common/entity_analytics/risk_engine';
+  Range,
+} from '@kbn/security-solution-entity-analytics-common';
+import type { EntityType } from '../../../common/search_strategy';
+import type { ITelemetryEventsSender } from '../telemetry/sender';
 import type { ConfigType } from '../../config';
 import type { SetupPlugins, StartPlugins } from '../../plugin';
 import type { SecuritySolutionPluginRouter } from '../../types';

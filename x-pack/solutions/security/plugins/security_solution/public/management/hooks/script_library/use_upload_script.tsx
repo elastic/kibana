@@ -8,10 +8,14 @@
 import type { UseMutationOptions, UseMutationResult } from '@kbn/react-query';
 import { useMutation } from '@kbn/react-query';
 import type { IHttpFetchError, ResponseErrorBody } from '@kbn/core-http-browser';
-import type { EndpointScriptApiResponse } from '../../../../common/endpoint/types';
-import type { CreateScriptRequestBody } from '../../../../common/api/endpoint';
+
+import {
+  type EndpointScriptApiResponse,
+  type CreateScriptRequestBody,
+  SCRIPTS_LIBRARY_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useHttp } from '../../../common/lib/kibana';
-import { SCRIPTS_LIBRARY_ROUTE } from '../../../../common/endpoint/constants';
+
 import { isEditableScriptField } from './common';
 
 type CreateRequestBody = Omit<CreateScriptRequestBody, 'file' | 'pathToExecutable'> & {

@@ -11,6 +11,12 @@ import { noop } from 'lodash/fp';
 import { EuiFlyoutHeader, EuiFlyoutBody, EuiSpacer, EuiFlyoutFooter } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
+
+import {
+  entity_analytics_types_EntityType as EntityType,
+  type CriticalityLevelWithUnassigned,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useUpdateAssetCriticality } from '../../../../entity_analytics/api/hooks/use_update_asset_criticality';
 import { useAssetCriticalityPrivileges } from '../../../../entity_analytics/components/asset_criticality/use_asset_criticality';
 import { useEntityRiskScoreRecalculation } from '../../../../entity_analytics/api/hooks/use_entity_risk_score_recalculation';
@@ -39,7 +45,6 @@ import { Content } from './content';
 import { Footer } from './footer';
 import { useObservedUser } from './hooks/use_observed_user';
 import { useManagedUser } from '../../shared/hooks/use_managed_user';
-import { EntityType } from '../../../../../common/entity_analytics/types';
 import {
   buildRiskScoreStateFromEntityRecord,
   getHeaderRiskLevel,
@@ -50,7 +55,7 @@ import {
   useEntityFromStore,
   type EntityStoreRecord,
 } from '../../../shared/hooks/use_entity_from_store';
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
+
 import { ENABLE_ASSET_INVENTORY_SETTING } from '../../../../../common/constants';
 import {
   mergeLegacyIdentityWhenStoreEntityMissing,
@@ -61,7 +66,6 @@ import { useEntityPanelTabs, TABLE_TAB_ID } from '../../shared/hooks/use_entity_
 import { EntityPanelHeaderTabs } from '../../shared/components/entity_panel_tabs';
 import { EntityStoreTableTab } from '../../shared/components/entity_store_table_tab';
 import { EntitySummaryGrid } from '../../shared/components/entity_summary_grid';
-import type { EntityViewMode } from '../../../../../common/entity_analytics/entity_store/resolution_group';
 
 export interface UserProps {
   /**

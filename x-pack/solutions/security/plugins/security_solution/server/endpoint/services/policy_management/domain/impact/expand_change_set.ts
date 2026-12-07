@@ -7,16 +7,19 @@
 
 import { get } from 'lodash';
 import type { ILicense } from '@kbn/licensing-types';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import { PolicyOperatingSystem, ProtectionModes } from '../../../../../../common/endpoint/types';
-import { isAtLeast } from '../../../../../../common/license/license';
+
 import {
+  type PolicyConfig,
   getPolicyProtectionsReference,
   POLICY_COUPLING_MALWARE_BOOLEAN_FIELDS,
   POLICY_COUPLING_PROTECTIONS,
   type PolicyCouplingProtection,
-} from '../../../../../../common/endpoint/models/policy_config_helpers';
-import * as helpers from '../../../../../../common/endpoint/models/policy_config_helpers';
+  PolicyOperatingSystem,
+  ProtectionModes,
+  endpoint_models_policy_config_helpers_module as helpers,
+} from '@kbn/security-solution-endpoint-common';
+import { isAtLeast } from '../../../../../../common/license/license';
+
 import * as fieldRegistry from '../field_registry';
 import { policyValuesEqual } from '../policy_value_equality';
 import type { ClassifiedSetFieldValue } from './validate_set_field_value';

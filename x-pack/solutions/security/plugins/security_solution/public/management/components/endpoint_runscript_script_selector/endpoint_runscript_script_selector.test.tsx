@@ -6,6 +6,11 @@
  */
 
 import React from 'react';
+import {
+  type EndpointScript,
+  type ResponseActionScriptsApiResponse,
+  CUSTOM_SCRIPTS_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { responseActionsHttpMocks } from '../../mocks/response_actions_http_mocks';
 import type { AppContextTestRender } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
@@ -16,13 +21,9 @@ import {
 } from './endpoint_runscript_script_selector';
 import { useUserPrivileges as _useUserPrivileges } from '../../../common/components/user_privileges';
 import { waitFor } from '@testing-library/react';
-import type {
-  EndpointScript,
-  ResponseActionScriptsApiResponse,
-} from '../../../../common/endpoint/types';
+
 import { EndpointScriptsGenerator } from '../../../../common/endpoint/data_generators/endpoint_scripts_generator';
 import { userEvent } from '@testing-library/user-event/dist/cjs/index.js';
-import { CUSTOM_SCRIPTS_ROUTE } from '../../../../common/endpoint/constants';
 
 jest.mock('../../../common/components/user_privileges');
 

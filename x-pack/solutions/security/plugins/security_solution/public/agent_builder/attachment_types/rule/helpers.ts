@@ -6,7 +6,8 @@
  */
 
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
-import type { RuleResponse } from '../../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import {
   ML_TYPE_DESCRIPTION,
   EQL_TYPE_DESCRIPTION,

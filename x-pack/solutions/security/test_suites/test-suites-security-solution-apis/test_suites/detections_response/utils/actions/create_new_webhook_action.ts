@@ -6,9 +6,10 @@
  */
 
 import { X_ELASTIC_INTERNAL_ORIGIN_REQUEST } from '@kbn/core-http-common';
-import type { RuleAction } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import type SuperTest from 'supertest';
 
+import type { RuleAction } from '@kbn/security-solution-detection-common';
 import { getWebHookAction } from './get_web_hook_action';
 
 /**

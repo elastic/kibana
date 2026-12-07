@@ -7,9 +7,11 @@
 
 import { Readable } from 'stream';
 
-import { getListArrayMock } from '../../../../../common/detection_engine/schemas/types/lists.mock';
-import { getThreatMock } from '../../../../../common/detection_engine/schemas/types/threat.mock';
-import type { RuleResponse } from '../../../../../common/api/detection_engine/model/rule_schema';
+import {
+  getListArrayMock,
+  getThreatMock,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import type { HapiReadableStream } from '../../../../types';
 
 /**

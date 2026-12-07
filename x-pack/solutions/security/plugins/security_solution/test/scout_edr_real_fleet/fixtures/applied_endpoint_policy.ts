@@ -7,9 +7,11 @@
 
 import type { ApiClientFixture, ScoutLogger } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import { HOST_METADATA_GET_ROUTE } from '../../../common/endpoint/constants';
-import type { HostInfo } from '../../../common/endpoint/types';
-import { HostPolicyResponseActionStatus } from '../../../common/endpoint/types';
+import {
+  HOST_METADATA_GET_ROUTE,
+  HostPolicyResponseActionStatus,
+  type HostInfo,
+} from '@kbn/security-solution-endpoint-common';
 
 const APPLIED_POLICY_TIMEOUT_MS = 180_000;
 const APPLIED_POLICY_POLL_INTERVAL_MS = 5_000;

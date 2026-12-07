@@ -8,9 +8,10 @@
 import { httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 import { EMPTY } from 'rxjs';
 import { AgentExecutionMode, ExecutionStatus } from '@kbn/agent-builder-common';
+import { WORKFLOW_INSIGHTS_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { createMockEndpointAppContext, getRegisteredVersionedRouteMock } from '../../mocks';
 import { registerCreateInsightsRoute } from './create_insights';
-import { WORKFLOW_INSIGHTS_ROUTE } from '../../../../common/endpoint/constants';
+
 import type { EndpointAppContext } from '../../types';
 import type { SecuritySolutionPluginRouterMock } from '../../../mocks';
 import { AUTOMATIC_TROUBLESHOOTING_TAG } from '.';

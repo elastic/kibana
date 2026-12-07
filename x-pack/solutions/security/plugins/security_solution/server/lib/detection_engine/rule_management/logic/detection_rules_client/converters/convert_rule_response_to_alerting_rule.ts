@@ -9,20 +9,16 @@ import type { UpdateRuleData } from '@kbn/alerting-plugin/server/application/rul
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { RuleActionCamel } from '@kbn/securitysolution-io-ts-alerting-types';
 
-import { addEcsToRequiredFields } from '../../../../../../../common/detection_engine/rule_management/utils';
-import type {
-  RuleResponse,
-  TypeSpecificCreateProps,
-} from '../../../../../../../common/api/detection_engine/model/rule_schema';
 import {
+  addEcsToRequiredFields,
   transformRuleToAlertAction,
   transformRuleToAlertResponseAction,
-} from '../../../../../../../common/detection_engine/transform_actions';
-import {
   normalizeMachineLearningJobIds,
   normalizeThresholdObject,
-} from '../../../../../../../common/detection_engine/utils';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+  utility_types_assertUnreachable as assertUnreachable,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  type TypeSpecificCreateProps,
+} from '@kbn/security-solution-detection-common';
 import { convertObjectKeysToCamelCase } from '../../../../../../utils/object_case_converters';
 import type { RuleParams, TypeSpecificRuleParams } from '../../../../rule_schema';
 import { transformToActionFrequency } from '../../../normalization/rule_actions';

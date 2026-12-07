@@ -14,13 +14,18 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import type { RenderResult } from '@testing-library/react';
+import {
+  type PolicyConfig,
+  ProtectionModes,
+  DefaultPolicyNotificationMessage,
+  policyFactoryWithSupportedFeatures,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { useLicense as _useLicense } from '../../../../../common/hooks/use_license';
 import { licenseService as licenseServiceMocked } from '../../../../../common/hooks/__mocks__/use_license';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
+
 import { getPolicySettingsFormTestSubjects } from './mocks';
 import { useGetProtectionsUnavailableComponent as _useGetProtectionsUnavailableComponent } from './hooks/use_get_protections_unavailable_component';
 import { RansomwareProtectionCard } from './ransomware_protection_card';
@@ -30,10 +35,6 @@ import {
   isEndpointPolicyValidForLicense,
   unsetPolicyFeaturesAccordingToLicenseLevel,
 } from '../../../../../../common/license/policy_config';
-import {
-  DefaultPolicyNotificationMessage,
-  policyFactoryWithSupportedFeatures,
-} from '../../../../../../common/endpoint/models/policy_config';
 
 jest.mock('../../../../../common/hooks/use_license');
 jest.mock('./hooks/use_get_protections_unavailable_component');

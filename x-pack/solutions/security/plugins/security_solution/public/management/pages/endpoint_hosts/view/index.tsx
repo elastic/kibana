@@ -34,6 +34,15 @@ import type {
   CreatePackagePolicyRouteState,
 } from '@kbn/fleet-plugin/public';
 import { INTEGRATIONS_PLUGIN_ID } from '@kbn/fleet-plugin/common';
+
+import {
+  type AgentStatusRecords,
+  type HostInfo,
+  type HostInfoInterface,
+  type Immutable,
+  type PolicyDetailsRouteState,
+  EndpointSortableField,
+} from '@kbn/security-solution-endpoint-common';
 import { isPolicyOutOfDate } from '../utils';
 import { useGetAgentStatus } from '../../../hooks/agents/use_get_agent_status';
 import { useAppHeaderBack } from '../../../hooks/use_app_header_back';
@@ -47,14 +56,7 @@ import type { nonExistingPolicies } from '../store/selectors';
 import { useEndpointSelector } from './hooks';
 import { POLICY_STATUS_TO_HEALTH_COLOR, POLICY_STATUS_TO_TEXT } from './host_constants';
 import type { CreateStructuredSelector } from '../../../../common/store';
-import type {
-  AgentStatusRecords,
-  HostInfo,
-  HostInfoInterface,
-  Immutable,
-  PolicyDetailsRouteState,
-} from '../../../../../common/endpoint/types';
-import { EndpointSortableField } from '../../../../../common/endpoint/types';
+
 import { DEFAULT_POLL_INTERVAL, MANAGEMENT_PAGE_SIZE_OPTIONS } from '../../../common/constants';
 import { HostsEmptyState, PolicyEmptyState } from '../../../components/management_empty_state';
 import { FormattedDate } from '../../../../common/components/formatted_date';

@@ -10,15 +10,14 @@ import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
+
 import {
   DeleteMonitoringEngineRequestQuery,
   type DeleteMonitoringEngineResponse,
-} from '../../../../../common/api/entity_analytics';
-import {
   API_VERSIONS,
-  APP_ID,
   MONITORING_ENGINE_DELETE_URL,
-} from '../../../../../common/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { createEngineCrudService } from '../engine/crud_service';
 import { withMinimumLicense } from '../../utils/with_minimum_license';

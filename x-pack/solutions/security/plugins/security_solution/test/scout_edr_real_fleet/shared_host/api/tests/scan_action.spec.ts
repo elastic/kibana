@@ -8,13 +8,15 @@
 import type { ApiClientFixture, KibanaRole } from '@kbn/scout-security';
 import { getPlaywrightTagsFor } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import { ACTION_DETAILS_ROUTE, SCAN_ROUTE } from '../../../../../common/endpoint/constants';
-import type {
-  ActionDetails,
-  ActionDetailsApiResponse,
-  ResponseActionScanOutputContent,
-  ResponseActionScanParameters,
-} from '../../../../../common/endpoint/types';
+
+import {
+  ACTION_DETAILS_ROUTE,
+  SCAN_ROUTE,
+  type ActionDetails,
+  type ActionDetailsApiResponse,
+  type ResponseActionScanOutputContent,
+  type ResponseActionScanParameters,
+} from '@kbn/security-solution-endpoint-common';
 import { getEndpointOperationsAnalyst } from '../../../../../scripts/endpoint/common/roles_users/endpoint_operations_analyst';
 import { getHostVmClient } from '../../../../../scripts/endpoint/common/vm_services';
 import { buildRequestHeaders } from '../../../fixtures/request_headers';

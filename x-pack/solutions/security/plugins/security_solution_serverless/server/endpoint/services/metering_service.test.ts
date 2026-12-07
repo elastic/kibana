@@ -8,12 +8,15 @@
 import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import type { AggregationsAggregate, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
-import type { EndpointHeartbeat } from '@kbn/security-solution-plugin/common/endpoint/types';
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { ENDPOINT_HEARTBEAT_INDEX_PATTERN } from '@kbn/security-solution-plugin/common/endpoint/constants';
+
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 
+import {
+  type external_endpoint_types_EndpointHeartbeat as EndpointHeartbeat,
+  ENDPOINT_HEARTBEAT_INDEX_PATTERN,
+} from '@kbn/security-solution-endpoint-common';
 import type { ServerlessSecurityConfig } from '../../config';
 
 import { ProductLine, ProductTier } from '../../../common/product';

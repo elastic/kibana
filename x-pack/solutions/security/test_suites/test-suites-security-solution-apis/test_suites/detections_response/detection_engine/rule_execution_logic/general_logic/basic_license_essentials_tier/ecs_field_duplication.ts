@@ -7,12 +7,6 @@
 
 import expect from 'expect';
 
-import {
-  ALERT_ORIGINAL_DATA_STREAM_DATASET,
-  ALERT_ORIGINAL_DATA_STREAM_NAMESPACE,
-  ALERT_ORIGINAL_DATA_STREAM_TYPE,
-  ALERT_ORIGINAL_TIME,
-} from '@kbn/security-solution-plugin/common/field_maps/field_names';
 import { ALERT_RULE_UUID } from '@kbn/rule-data-utils';
 import {
   createRule,
@@ -24,6 +18,12 @@ import {
   waitForRuleSuccess,
 } from '@kbn/detections-response-ftr-services';
 import { searchAlerts } from '@kbn/detections-response-ftr-services/alerts/search_alerts';
+import {
+  field_maps_field_names_ALERT_ORIGINAL_DATA_STREAM_DATASET as ALERT_ORIGINAL_DATA_STREAM_DATASET,
+  field_maps_field_names_ALERT_ORIGINAL_DATA_STREAM_NAMESPACE as ALERT_ORIGINAL_DATA_STREAM_NAMESPACE,
+  field_maps_field_names_ALERT_ORIGINAL_DATA_STREAM_TYPE as ALERT_ORIGINAL_DATA_STREAM_TYPE,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+} from '@kbn/security-solution-detection-common';
 import { getPreviewAlerts, previewRule } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 

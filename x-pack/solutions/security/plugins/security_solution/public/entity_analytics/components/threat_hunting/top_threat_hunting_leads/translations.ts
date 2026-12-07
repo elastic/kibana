@@ -6,7 +6,8 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { LEADS_INDEX_PATTERN } from '../../../../../common/entity_analytics/lead_generation/constants';
+
+import { LEADS_INDEX_PATTERN } from '@kbn/security-solution-entity-analytics-common';
 import { INFERENCE_CONNECTOR_CLUSTER_PRIVILEGE } from '../../../../../common/inference_connector/constants';
 
 export const TOP_THREAT_HUNTING_LEADS_TITLE = i18n.translate(

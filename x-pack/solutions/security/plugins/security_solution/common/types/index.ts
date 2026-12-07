@@ -6,7 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import type { Status } from '../api/detection_engine';
+import type { Status } from '@kbn/security-solution-detection-common';
 
 export * from './timeline';
 export type * from './header_actions';

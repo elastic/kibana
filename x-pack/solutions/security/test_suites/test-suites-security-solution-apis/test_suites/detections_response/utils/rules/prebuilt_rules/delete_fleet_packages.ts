@@ -8,12 +8,13 @@
 import type { Client } from '@elastic/elasticsearch';
 import { epmRouteService } from '@kbn/fleet-plugin/common';
 import type { RetryService } from '@kbn/ftr-common-functional-services';
+
+import type { ToolingLog } from '@kbn/tooling-log';
+import type SuperTest from 'supertest';
 import {
   ENDPOINT_PACKAGE_NAME,
   PREBUILT_RULES_PACKAGE_NAME,
-} from '@kbn/security-solution-plugin/common/detection_engine/constants';
-import type { ToolingLog } from '@kbn/tooling-log';
-import type SuperTest from 'supertest';
+} from '@kbn/security-solution-detection-common';
 import { refreshSavedObjectIndices } from '../../refresh_index';
 import { retryFleetRequest } from './retry_fleet_request';
 

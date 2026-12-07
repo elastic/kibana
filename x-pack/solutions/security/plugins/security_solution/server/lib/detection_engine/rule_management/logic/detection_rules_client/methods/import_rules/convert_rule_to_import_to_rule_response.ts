@@ -6,11 +6,9 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+
+import { RuleResponse, type RuleToImport } from '@kbn/security-solution-detection-common';
 import { applyRuleDefaults } from '../../mergers/apply_rule_defaults';
-import {
-  RuleResponse,
-  type RuleToImport,
-} from '../../../../../../../../common/api/detection_engine';
 
 export const convertRuleToImportToRuleResponse = (ruleToImport: RuleToImport): RuleResponse => {
   const ruleResponseSpecificFields = {

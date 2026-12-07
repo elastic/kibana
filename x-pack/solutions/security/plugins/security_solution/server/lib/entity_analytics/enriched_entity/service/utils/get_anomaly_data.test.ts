@@ -14,8 +14,9 @@ import {
 import type { Entity } from '@kbn/entity-store/common';
 import { euid } from '@kbn/entity-store/common/euid_helpers';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
+import type { api_entity_analytics_anomaly_summary_AnomalySummaryEntry as AnomalySummaryEntry } from '@kbn/security-solution-entity-analytics-common';
 import type { ExperimentalFeatures } from '../../../../../../common';
-import type { AnomalySummaryEntry } from '../../../../../../common/api/entity_analytics/anomaly_summary';
+
 import { getAnomalyData } from './get_anomaly_data';
 import { getEntityAnomalies } from '../../../anomaly_summary';
 

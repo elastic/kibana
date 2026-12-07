@@ -5,15 +5,13 @@
  * 2.0.
  */
 
-import type {
-  DiffableRuleTypes,
-  ThreeWayDiff,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
 import {
-  ThreeWayDiffConflict,
-  ThreeWayDiffOutcome,
-  ThreeWayMergeOutcome,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
+  type api_detection_engine_prebuilt_rules_DiffableRuleTypes as DiffableRuleTypes,
+  type api_detection_engine_prebuilt_rules_ThreeWayDiff as ThreeWayDiff,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffConflict as ThreeWayDiffConflict,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffOutcome as ThreeWayDiffOutcome,
+  api_detection_engine_prebuilt_rules_ThreeWayMergeOutcome as ThreeWayMergeOutcome,
+} from '@kbn/security-solution-detection-common';
 import { getRuleTypeChange, hasRuleTypeChanged } from './get_rule_type_change';
 
 describe('hasRuleTypeChanged', () => {

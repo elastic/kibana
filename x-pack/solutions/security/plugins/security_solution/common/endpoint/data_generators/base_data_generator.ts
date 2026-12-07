@@ -8,7 +8,7 @@
 import seedrandom from 'seedrandom';
 import { v4 as uuidv4 } from 'uuid';
 import type { estypes } from '@elastic/elasticsearch';
-import { SUPPORTED_HOST_OS_TYPE } from '../constants';
+import { SUPPORTED_HOST_OS_TYPE } from '@kbn/security-solution-endpoint-common';
 
 const OS_FAMILY = SUPPORTED_HOST_OS_TYPE;
 /** Array of 14 day offsets */

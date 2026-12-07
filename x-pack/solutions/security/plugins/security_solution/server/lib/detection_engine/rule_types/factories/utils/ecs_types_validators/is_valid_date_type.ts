@@ -5,7 +5,8 @@
  * 2.0.
  */
 import moment, { ISO_8601 } from 'moment';
-import type { SearchTypes } from '../../../../../../../common/detection_engine/types';
+
+import type { SearchTypes } from '@kbn/security-solution-detection-common';
 import { isValidNumericType } from './is_valid_numeric_type';
 
 // ECS mapping date format is default optional strict-date-time and epoch ms time: "strict_date_optional_time||epoch_millis"

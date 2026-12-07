@@ -6,7 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { HostStatus } from '../../../../../../common/endpoint/types';
+import type { HostStatus } from '@kbn/security-solution-endpoint-common';
 
 export const getAgentStatusText = (hostStatus: HostStatus) => {
   return i18n.translate('xpack.securitySolution.endpoint.list.hostStatusValue', {

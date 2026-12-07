@@ -9,15 +9,16 @@ import type { DeepPartial } from 'utility-types';
 import { merge } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import { AGENT_ACTIONS_INDEX, AGENT_ACTIONS_RESULTS_INDEX } from '@kbn/fleet-plugin/common';
+
+import {
+  type ActivityLogAction,
+  type ActivityLogActionResponse,
+  type EndpointAction,
+  type EndpointActionResponse,
+  ActivityLogItemTypes,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMANDS_NAMES as RESPONSE_ACTION_API_COMMANDS_NAMES,
+} from '@kbn/security-solution-endpoint-common';
 import { BaseDataGenerator } from './base_data_generator';
-import type {
-  ActivityLogAction,
-  ActivityLogActionResponse,
-  EndpointAction,
-  EndpointActionResponse,
-} from '../types';
-import { ActivityLogItemTypes } from '../types';
-import { RESPONSE_ACTION_API_COMMANDS_NAMES } from '../service/response_actions/constants';
 
 export class FleetActionGenerator extends BaseDataGenerator {
   /** Generate a random endpoint Action (isolate or unisolate) */

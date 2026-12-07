@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import type {
+  EndpointScript,
+  ResponseActionScriptsApiResponse,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../common/mock/endpoint';
 import { Form, useForm } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
@@ -18,10 +22,7 @@ import {
 import { useUserPrivileges as _useUserPrivileges } from '../../../../common/components/user_privileges';
 import { responseActionsHttpMocks } from '../../../../management/mocks/response_actions_http_mocks';
 import { EndpointScriptsGenerator } from '../../../../../common/endpoint/data_generators/endpoint_scripts_generator';
-import type {
-  EndpointScript,
-  ResponseActionScriptsApiResponse,
-} from '../../../../../common/endpoint/types';
+
 import { waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { RunscriptConfig } from './runscript_config';

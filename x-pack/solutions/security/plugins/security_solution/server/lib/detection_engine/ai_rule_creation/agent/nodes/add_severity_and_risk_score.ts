@@ -9,9 +9,10 @@ import { JsonOutputParser } from '@langchain/core/output_parsers';
 import type { InferenceChatModel } from '@kbn/inference-langchain';
 import type { ToolEventEmitter } from '@kbn/agent-builder-server';
 import type { Severity } from '@kbn/securitysolution-io-ts-alerting-types';
+
+import { defaultRiskScoreBySeverity } from '@kbn/security-solution-detection-common';
 import type { RuleCreationState } from '../state';
 import { SEVERITY_AND_RISK_SCORE_PROMPT } from './prompts';
-import { defaultRiskScoreBySeverity } from '../../../../../../common/detection_engine/constants';
 
 interface SeverityAndRiskScoreResponse {
   severity: string;

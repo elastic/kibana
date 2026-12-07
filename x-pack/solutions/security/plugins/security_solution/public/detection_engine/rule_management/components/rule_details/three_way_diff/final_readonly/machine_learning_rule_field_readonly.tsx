@@ -6,11 +6,14 @@
  */
 
 import React from 'react';
-import type { DiffableMachineLearningFields } from '../../../../../../../common/api/detection_engine';
+
+import {
+  type DiffableMachineLearningFields,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import { MachineLearningJobIdReadOnly } from './fields/machine_learning_job_id/machine_learning_job_id';
 import { TypeReadOnly } from './fields/type/type';
 import { AlertSuppressionReadOnly } from './fields/alert_suppression/alert_suppression';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
 import { AnomalyThresholdReadOnly } from './fields/anomaly_threshold/anomaly_threshold';
 
 interface MachineLearningRuleFieldReadOnlyProps {

@@ -9,15 +9,16 @@ import React from 'react';
 import { EuiCallOut, EuiFormRow } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+import {
+  type BulkActionEditPayload,
+  BulkActionEditTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import { useKibana } from '../../../../../../common/lib/kibana';
 import { DEFAULT_INDEX_KEY } from '../../../../../../../common/constants';
 import { METRIC_TYPE, TELEMETRY_EVENT, track } from '../../../../../../common/lib/telemetry';
 import * as i18n from '../../../../../common/translations';
 
 import { useFetchIndex } from '../../../../../../common/containers/source';
-
-import type { BulkActionEditPayload } from '../../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionEditTypeEnum } from '../../../../../../../common/api/detection_engine/rule_management';
 
 import type { FormSchema } from '../../../../../../shared_imports';
 import {

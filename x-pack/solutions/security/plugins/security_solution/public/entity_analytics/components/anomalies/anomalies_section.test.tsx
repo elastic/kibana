@@ -8,8 +8,8 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
+import type { GetAnomalyOverviewResponse } from '@kbn/security-solution-entity-analytics-common';
 import { AnomaliesSection } from './anomalies_section';
-import type { GetAnomalyOverviewResponse } from '../../../../common/api/entity_analytics';
 
 jest.mock('@elastic/eui', () => {
   const actual = jest.requireActual('@elastic/eui');

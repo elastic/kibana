@@ -11,12 +11,21 @@ import { ALERT_WORKFLOW_STATUS } from '@kbn/rule-data-utils';
 import { ruleTypeMappings } from '@kbn/securitysolution-rules';
 import type { SanitizedRule, ResolvedSanitizedRule } from '@kbn/alerting-plugin/common';
 
-import type {
-  SetAlertsStatusByIds,
-  SetAlertsStatusByQuery,
-  SetAlertsStatusRequestBodyInput,
-  SearchAlertsRequestBody,
-} from '../../../../../common/api/detection_engine/signals';
+import {
+  type SetAlertsStatusByIds,
+  type SetAlertsStatusByQuery,
+  type SetAlertsStatusRequestBodyInput,
+  type SearchAlertsRequestBody,
+  api_detection_engine_rule_management_urls_RULE_MANAGEMENT_FILTERS_URL as RULE_MANAGEMENT_FILTERS_URL,
+  PREBUILT_RULES_STATUS_URL,
+  PREBUILT_RULES_URL,
+  getBulkDisableRuleActionSchemaMock,
+  getPerformBulkActionEditSchemaMock,
+  getPerformBulkActionEditAlertSuppressionSchemaMock,
+  getCreateRulesSchemaMock,
+  getFinalizeSignalsMigrationSchemaMock,
+  getSignalsMigrationStatusSchemaMock,
+} from '@kbn/security-solution-detection-common';
 import {
   DETECTION_ENGINE_RULES_URL,
   DETECTION_ENGINE_SIGNALS_STATUS_URL,
@@ -29,24 +38,6 @@ import {
   DETECTION_ENGINE_RULES_IMPORT_URL,
   DETECTION_ENGINE_SEARCH_UNIFIED_ALERTS_URL,
 } from '../../../../../common/constants';
-import { RULE_MANAGEMENT_FILTERS_URL } from '../../../../../common/api/detection_engine/rule_management/urls';
-
-import {
-  PREBUILT_RULES_STATUS_URL,
-  PREBUILT_RULES_URL,
-} from '../../../../../common/api/detection_engine/prebuilt_rules';
-import {
-  getBulkDisableRuleActionSchemaMock,
-  getPerformBulkActionEditSchemaMock,
-  getPerformBulkActionEditAlertSuppressionSchemaMock,
-} from '../../../../../common/api/detection_engine/rule_management/mocks';
-
-import { getCreateRulesSchemaMock } from '../../../../../common/api/detection_engine/model/rule_schema/mocks';
-
-import {
-  getFinalizeSignalsMigrationSchemaMock,
-  getSignalsMigrationStatusSchemaMock,
-} from '../../../../../common/api/detection_engine/signals_migration/mocks';
 
 // eslint-disable-next-line no-restricted-imports
 import type { LegacyRuleNotificationRuleType } from '../../rule_actions_legacy';

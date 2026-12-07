@@ -8,8 +8,12 @@
 import React, { useMemo } from 'react';
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
+
+import {
+  EntityIdentifierFields,
+  entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import { TakeAction } from '../../shared/components/take_action';
-import { EntityIdentifierFields, EntityType } from '../../../../../common/entity_analytics/types';
 import type { RiskSeverity } from '../../../../../common/search_strategy';
 import type { IdentityFields } from '../../../shared/utils/document_utils';
 import type { EntityStoreRecord } from '../../../shared/hooks/use_entity_from_store';

@@ -11,7 +11,8 @@ import {
 } from '@kbn/entity-store/common/domain/euid';
 import type { EntityType as EntityStoreEntityType } from '@kbn/entity-store/common';
 import { getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
-import type { EntityType } from '../../../../../common/entity_analytics/types';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { RiskSeverity } from '../../../../../common/search_strategy';
 import type { TimeRange } from '../queries/time_range';
 

@@ -5,9 +5,8 @@
  * 2.0.
  */
 
+import type { api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping } from '@kbn/security-solution-detection-common';
 import { getMappingFilters } from './get_mapping_filters';
-
-import type { ThreatMapping } from '../../../../../../common/api/detection_engine/model/rule_schema';
 
 describe('getMappingFilters', () => {
   const sampleMapping: ThreatMapping = [

@@ -12,11 +12,12 @@ import type { DataViewBase } from '@kbn/es-query';
 import type { BrowserFields } from '@kbn/securitysolution-timeline-common';
 import type { FieldSpec, IIndexPatternFieldList } from '@kbn/data-views-plugin/common';
 import type { DataViewSpec } from '@kbn/data-views-plugin/public';
+
+import type { ENDPOINT_FIELDS_SEARCH_STRATEGY } from '@kbn/security-solution-endpoint-common';
 import { buildBrowserFields } from '../../../data_view_manager/utils/build_browser_fields';
 import { useKibana } from '../../lib/kibana';
 import * as i18n from './translations';
 import { useAppToasts } from '../../hooks/use_app_toasts';
-import type { ENDPOINT_FIELDS_SEARCH_STRATEGY } from '../../../../common/endpoint/constants';
 
 export type { BrowserFields };
 

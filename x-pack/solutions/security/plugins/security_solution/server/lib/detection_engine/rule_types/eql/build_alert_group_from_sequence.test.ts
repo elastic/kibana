@@ -8,6 +8,12 @@
 import type { EqlHitsSequence } from '@elastic/elasticsearch/lib/api/types';
 import { ALERT_REASON, ALERT_RULE_CONSUMER, ALERT_URL } from '@kbn/rule-data-utils';
 
+import {
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+  field_maps_field_names_ALERT_DEPTH as ALERT_DEPTH,
+  field_maps_field_names_ALERT_BUILDING_BLOCK_TYPE as ALERT_BUILDING_BLOCK_TYPE,
+  field_maps_field_names_ALERT_GROUP_ID as ALERT_GROUP_ID,
+} from '@kbn/security-solution-detection-common';
 import { sampleDocNoSortId, sampleMissingEQLDoc, sampleRuleGuid } from '../__mocks__/es_results';
 import {
   buildAlertGroupFromSequence,
@@ -16,12 +22,7 @@ import {
 } from './build_alert_group_from_sequence';
 import { SERVER_APP_ID } from '../../../../../common/constants';
 import { getQueryRuleParams } from '../../rule_schema/mocks';
-import {
-  ALERT_ANCESTORS,
-  ALERT_DEPTH,
-  ALERT_BUILDING_BLOCK_TYPE,
-  ALERT_GROUP_ID,
-} from '../../../../../common/field_maps/field_names';
+
 import { buildReasonMessageForEqlAlert } from '../utils/reason_formatters';
 import { getSharedParamsMock } from '../__mocks__/shared_params';
 import type { SignalSource } from '../types';

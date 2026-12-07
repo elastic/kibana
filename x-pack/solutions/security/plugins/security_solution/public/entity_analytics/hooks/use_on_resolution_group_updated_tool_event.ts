@@ -8,8 +8,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { EMPTY, switchMap } from 'rxjs';
 import { isToolUiEvent } from '@kbn/agent-builder-common';
+
+import { RESOLUTION_GROUP_UPDATED_TOOL_EVENT } from '@kbn/security-solution-entity-analytics-common';
 import { useKibana } from '../../common/lib/kibana';
-import { RESOLUTION_GROUP_UPDATED_TOOL_EVENT } from '../../../common/entity_analytics/tool_events';
 
 /**
  * Subscribes to agent builder tool events and calls `callback` when `security.link_entities`

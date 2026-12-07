@@ -9,6 +9,8 @@ import React, { useCallback, useMemo, useState } from 'react';
 import type { Pagination } from '@elastic/eui';
 import { EuiSpacer, EuiText } from '@elastic/eui';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
+
+import type { ImmutableObject, PolicyData } from '@kbn/security-solution-endpoint-common';
 import { useBulkFetchFleetIntegrationPolicies } from '../../../../../hooks/policy/use_bulk_fetch_fleet_integration_policies';
 import type {
   ArtifactEntryCardDecoratorProps,
@@ -25,7 +27,6 @@ import { useOldUrlSearchPaginationReplace } from '../../../../../hooks/use_old_u
 import type { ArtifactCardGridProps } from '../../../../../components/artifact_card_grid';
 import { ArtifactCardGrid } from '../../../../../components/artifact_card_grid';
 import { usePolicyDetailsArtifactsNavigateCallback } from '../../policy_hooks';
-import type { ImmutableObject, PolicyData } from '../../../../../../../common/endpoint/types';
 import {
   getPolicyIdsFromArtifact,
   isArtifactGlobal,

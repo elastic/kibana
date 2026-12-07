@@ -8,7 +8,7 @@
 import type { UseQueryOptions } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { MitreEntitySummaryBuckets, MitreEntityType } from '@kbn/security-mitre-attack-common';
-import { transformLegacyMitreData } from '../../../../common/detection_engine/mitre/mitre_data_adapter';
+import { transformLegacyMitreData } from '@kbn/security-solution-detection-common';
 
 export const LEGACY_BUNDLED_MITRE_QUERY_KEY = (types?: MitreEntityType[]) =>
   ['LAZY_BLOB', 'mitre_tactics_techniques', types?.join(',') ?? null] as const;

@@ -9,10 +9,6 @@ import expect from 'expect';
 import { v4 as uuidv4 } from 'uuid';
 import { sortBy, partition } from 'lodash';
 
-import type {
-  DetectionAlert,
-  EqlRuleCreateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
 import {
   ALERT_SUPPRESSION_START,
   ALERT_SUPPRESSION_END,
@@ -24,8 +20,7 @@ import {
 } from '@kbn/rule-data-utils';
 import { DETECTION_ENGINE_SIGNALS_STATUS_URL as DETECTION_ENGINE_ALERTS_STATUS_URL } from '@kbn/security-solution-plugin/common/constants';
 import { getSuppressionMaxSignalsWarning as getSuppressionMaxAlertsWarning } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/utils/utils';
-import { RuleExecutionStatusEnum } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_monitoring';
-import { ALERT_ORIGINAL_TIME } from '@kbn/security-solution-plugin/common/field_maps/field_names';
+
 import type { RiskEnrichmentFields } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/utils/enrichments/types';
 import type { SearchHit } from '@elastic/elasticsearch/lib/api/types';
 import {
@@ -34,6 +29,12 @@ import {
   deleteAllAlerts,
   waitForRuleSuccess,
 } from '@kbn/detections-response-ftr-services';
+import {
+  type external_api_detection_engine_DetectionAlert as DetectionAlert,
+  type external_api_detection_engine_EqlRuleCreateProps as EqlRuleCreateProps,
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+} from '@kbn/security-solution-detection-common';
 import {
   getEqlRuleForAlertTesting,
   getOpenAlerts,

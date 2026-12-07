@@ -12,11 +12,13 @@ import { chunk, partition } from 'lodash/fp';
 import { extname } from 'path';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_ALL } from '@kbn/security-solution-features/constants';
-import { validateRuleImportResponseActions } from '../../../../../../endpoint/services';
+
 import {
   ImportRulesRequestQuery,
-  ImportRulesResponse,
-} from '../../../../../../../common/api/detection_engine/rule_management';
+  api_detection_engine_rule_management_ImportRulesResponse as ImportRulesResponse,
+  SecurityRuleChangeTrackingAction,
+} from '@kbn/security-solution-detection-common';
+import { validateRuleImportResponseActions } from '../../../../../../endpoint/services';
 import { DETECTION_ENGINE_RULES_IMPORT_URL } from '../../../../../../../common/constants';
 import type { ConfigType } from '../../../../../../config';
 import type { HapiReadableStream, SecuritySolutionPluginRouter } from '../../../../../../types';
@@ -40,7 +42,7 @@ import {
   RULE_IMPORT_BATCH_SIZE,
   RULE_MANAGEMENT_IMPORT_EXPORT_SOCKET_TIMEOUT_MS,
 } from '../../constants';
-import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
+
 import { ensureLatestRulesPackageInstalled } from '../../../../prebuilt_rules/logic/integrations/ensure_latest_rules_package_installed';
 
 export const importRulesRoute = (

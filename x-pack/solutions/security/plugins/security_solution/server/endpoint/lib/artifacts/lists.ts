@@ -18,6 +18,8 @@ import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import type { ExceptionListClient } from '@kbn/lists-plugin/server';
 import { validate } from '@kbn/securitysolution-io-ts-utils';
 import type { Logger } from '@kbn/logging';
+
+import { MetaArchValue, EndpointArtifactScanContext } from '@kbn/security-solution-endpoint-common';
 import {
   DISABLED_ARTIFACT_TAG,
   PROCESS_DESCENDANT_EXTRA_ENTRY,
@@ -25,7 +27,6 @@ import {
 } from '../../../../common/endpoint/service/artifacts/constants';
 import type { ExperimentalFeatures } from '../../../../common';
 import { isProcessDescendantsEnabled } from '../../../../common/endpoint/service/artifacts/utils';
-import { MetaArchValue, EndpointArtifactScanContext } from '../../../../common/endpoint/types';
 import type { YaraCompiledRule } from '../libyara';
 import { YaraEngineUnavailableError } from '../libyara';
 import { validateCustomYaraRule } from '../custom_yara_signatures';

@@ -7,10 +7,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { EuiHorizontalRule } from '@elastic/eui';
-import type {
-  QueryLanguage,
-  RuleResponse,
-} from '../../../../../../../../common/api/detection_engine';
+
+import type { QueryLanguage, RuleResponse } from '@kbn/security-solution-detection-common';
 import type { RuleMigrationRule } from '../../../../../../../../common/siem_migrations/model/rule_migration.gen';
 import { VALIDATION_WARNING_CODES } from '../../../../../../../detection_engine/rule_creation/constants/validation_warning_codes';
 import { useFormWithWarnings } from '../../../../../../../common/hooks/use_form_with_warnings';

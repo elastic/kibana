@@ -16,7 +16,8 @@ import {
   EuiSpacer,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import type { RelatedIntegrationArray } from '../../../../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_RelatedIntegrationArray as RelatedIntegrationArray } from '@kbn/security-solution-detection-common';
 import { IntegrationDescription } from '../integrations_description';
 import { useRelatedIntegrations } from '../use_related_integrations';
 

@@ -9,9 +9,12 @@ import React, { memo } from 'react';
 import { EuiCallOut, EuiSpacer } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
+
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  HostStatus,
+} from '@kbn/security-solution-endpoint-common';
 import { useGetAgentStatus } from '../../../hooks/agents/use_get_agent_status';
-import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
-import { HostStatus } from '../../../../../common/endpoint/types';
 
 interface OfflineCalloutProps {
   agentType: ResponseActionAgentType;

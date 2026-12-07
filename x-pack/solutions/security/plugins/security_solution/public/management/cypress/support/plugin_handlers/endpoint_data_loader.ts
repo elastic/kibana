@@ -10,6 +10,17 @@ import type { KbnClient } from '@kbn/test';
 import pRetry from 'p-retry';
 import { kibanaPackageJson } from '@kbn/repo-info';
 import type { ToolingLog } from '@kbn/tooling-log';
+
+import {
+  METADATA_DATASTREAM,
+  METADATA_UNITED_INDEX,
+  METADATA_UNITED_TRANSFORM,
+  metadataCurrentIndexPattern,
+  metadataTransformPrefix,
+  METADATA_CURRENT_TRANSFORM_V2,
+  METADATA_UNITED_TRANSFORM_V2,
+  POLICY_RESPONSE_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import {
   RETRYABLE_TRANSIENT_ERRORS,
   retryOnError,
@@ -22,16 +33,6 @@ import {
   ENDPOINT_EVENTS_INDEX,
   ENDPOINT_DEVICE_INDEX,
 } from '../../../../../scripts/endpoint/common/constants';
-import {
-  METADATA_DATASTREAM,
-  METADATA_UNITED_INDEX,
-  METADATA_UNITED_TRANSFORM,
-  metadataCurrentIndexPattern,
-  metadataTransformPrefix,
-  METADATA_CURRENT_TRANSFORM_V2,
-  METADATA_UNITED_TRANSFORM_V2,
-  POLICY_RESPONSE_INDEX,
-} from '../../../../../common/endpoint/constants';
 import { EndpointDocGenerator } from '../../../../../common/endpoint/generate_data';
 import type { GetCustomEndpointMetadataGeneratorOptions } from '../../../../../common/endpoint/data_generators/endpoint_metadata_generator';
 import { EndpointMetadataGenerator } from '../../../../../common/endpoint/data_generators/endpoint_metadata_generator';

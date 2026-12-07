@@ -11,7 +11,7 @@ import expect from 'expect';
 import moment from 'moment';
 import { set } from '@kbn/safer-lodash-set';
 import { v4 as uuidv4 } from 'uuid';
-import { readRuleExecutionResultsUrl } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_monitoring';
+
 import {
   ELASTIC_HTTP_VERSION_HEADER,
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
@@ -23,6 +23,7 @@ import {
   deleteAllAlerts,
   getRuleForAlertTesting,
 } from '@kbn/detections-response-ftr-services';
+import { readRuleExecutionResultsUrl } from '@kbn/security-solution-detection-common';
 import { deleteAllEventLogExecutionEvents, indexEventLogExecutionEvents } from '../../../utils';
 import {
   successfulExecuteEvent,

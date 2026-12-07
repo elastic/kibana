@@ -6,8 +6,8 @@
  */
 
 import type { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
-import type { PolicyOperatingSystem } from '../../../../../../common/endpoint/types';
 
+import type { PolicyOperatingSystem } from '@kbn/security-solution-endpoint-common';
 import type {
   FieldRegistryKind,
   FieldRegistryTier,

@@ -20,7 +20,7 @@ import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import type {
   ExceptionListRemediationType,
   SecurityWorkflowInsight,
-} from '../../../../../../../../../common/endpoint/types/workflow_insights';
+} from '@kbn/security-solution-endpoint-common';
 import type { WorkflowInsightRouteState } from '../../../../../types';
 import { useUserPrivileges } from '../../../../../../../../common/components/user_privileges';
 import { useKibana } from '../../../../../../../../common/lib/kibana';

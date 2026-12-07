@@ -9,9 +9,12 @@ import React from 'react';
 import { EuiDescriptionList, EuiText } from '@elastic/eui';
 import type { EuiDescriptionListProps } from '@elastic/eui';
 import { normalizeDateMath } from '@kbn/securitysolution-utils/date_math';
-import { toSimpleRuleSchedule } from '../../../../../common/api/detection_engine/model/rule_schema/to_simple_rule_schedule';
+
+import {
+  toSimpleRuleSchedule,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import { IntervalAbbrScreenReader } from '../../../../common/components/accessibility';
-import type { RuleResponse } from '../../../../../common/api/detection_engine/model/rule_schema';
 import { DEFAULT_DESCRIPTION_LIST_COLUMN_WIDTHS } from './constants';
 import * as i18n from './translations';
 import { RuleFieldName } from './rule_field_name';

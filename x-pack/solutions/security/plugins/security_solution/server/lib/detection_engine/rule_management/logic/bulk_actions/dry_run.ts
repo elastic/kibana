@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { BulkActionsDryRunErrCode } from '../../../../../../common/api/detection_engine';
+import type { BulkActionsDryRunErrCode } from '@kbn/security-solution-detection-common';
 
 /**
  * Error instance that has properties: errorCode & statusCode to use within run_dry

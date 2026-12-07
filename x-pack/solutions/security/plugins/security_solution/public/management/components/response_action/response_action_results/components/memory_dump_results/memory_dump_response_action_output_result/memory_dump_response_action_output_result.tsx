@@ -20,6 +20,13 @@ import {
 import numeral from '@elastic/numeral';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
+
+import type {
+  ActionDetails,
+  MaybeImmutable,
+  ResponseActionMemoryDumpOutputContent,
+  ResponseActionMemoryDumpParameters,
+} from '@kbn/security-solution-endpoint-common';
 import { KeyValueDisplay } from '../../../../../key_value_display';
 import {
   CONSOLE_COMMANDS,
@@ -28,12 +35,6 @@ import {
   NO_LABEL,
 } from '../../../../../../common/translations';
 import { useTestIdGenerator } from '../../../../../../hooks/use_test_id_generator';
-import type {
-  ActionDetails,
-  MaybeImmutable,
-  ResponseActionMemoryDumpOutputContent,
-  ResponseActionMemoryDumpParameters,
-} from '../../../../../../../../common/endpoint/types';
 import { EndpointActionFailureMessage } from '../../endpoint_action_failure_message';
 import { ExportedFileResult } from '../../exported_file_result';
 import { useUserPrivileges } from '../../../../../../../common/components/user_privileges';

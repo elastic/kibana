@@ -9,7 +9,13 @@ import { ALERT_RULE_PARAMETERS, ALERT_RULE_TYPE } from '@kbn/rule-data-utils';
 
 import { EventCategory, EventCode } from '@kbn/securitysolution-ecs';
 import { i18n } from '@kbn/i18n';
-import { SUPPORTED_AGENT_ID_ALERT_FIELDS } from '../../../../common/endpoint/service/response_actions/constants';
+
+import {
+  field_maps_field_names_ALERT_NEW_TERMS as ALERT_NEW_TERMS,
+  field_maps_field_names_ALERT_NEW_TERMS_FIELDS as ALERT_NEW_TERMS_FIELDS,
+  field_maps_field_names_ALERT_THRESHOLD_RESULT as ALERT_THRESHOLD_RESULT,
+} from '@kbn/security-solution-detection-common';
+import { endpoint_service_response_actions_constants_SUPPORTED_AGENT_ID_ALERT_FIELDS as SUPPORTED_AGENT_ID_ALERT_FIELDS } from '@kbn/security-solution-endpoint-common';
 import {
   ALERTS_HEADERS_NEW_TERMS,
   ALERTS_HEADERS_NEW_TERMS_FIELDS,
@@ -18,11 +24,6 @@ import {
   ALERTS_HEADERS_THRESHOLD_COUNT,
   ALERTS_HEADERS_THRESHOLD_TERMS,
 } from '../../../detections/components/alerts_table/translations';
-import {
-  ALERT_NEW_TERMS,
-  ALERT_NEW_TERMS_FIELDS,
-  ALERT_THRESHOLD_RESULT,
-} from '../../../../common/field_maps/field_names';
 import {
   AGENT_STATUS_FIELD_NAME,
   CUSTOM_YARA_SIGNATURE_ENTRY_NAME_FIELD_NAME,

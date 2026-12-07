@@ -10,7 +10,8 @@ import {
   ATTACK_DISCOVERY_SCHEDULES_ALERT_TYPE_ID,
 } from '@kbn/elastic-assistant-common';
 import { ALERT_RULE_TYPE_ID } from '@kbn/rule-data-utils';
-import { ALERT_ATTACK_IDS } from '../../../../../common/field_maps/field_names';
+
+import { field_maps_field_names_ALERT_ATTACK_IDS as ALERT_ATTACK_IDS } from '@kbn/security-solution-detection-common';
 import { TYPE_FILTER_MANUALLY_GENERATED } from '../filters/type_filter';
 
 export const buildConnectorIdFilter = (connectorNames: string[]): Filter[] => {

@@ -6,7 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import { EntityType } from '../../../../entity_analytics/types';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 
 export const riskScoreEntity = lazySchema(() => z.nativeEnum(EntityType));
 export const riskScoreEntityArray = lazySchema(() => z.array(z.nativeEnum(EntityType)));

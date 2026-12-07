@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { REVIEW_RULE_INSTALLATION_URL } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules/urls';
-import type {
-  ReviewRuleInstallationRequestBody,
-  ReviewRuleInstallationResponseBody,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
+import {
+  api_detection_engine_prebuilt_rules_urls_REVIEW_RULE_INSTALLATION_URL as REVIEW_RULE_INSTALLATION_URL,
+  type external_review_rule_installation_review_rule_installation_route_gen_ReviewRuleInstallationRequestBody as ReviewRuleInstallationRequestBody,
+  type external_review_rule_installation_review_rule_installation_route_gen_ReviewRuleInstallationResponseBody as ReviewRuleInstallationResponseBody,
+} from '@kbn/security-solution-detection-common';
+
 import type SuperTest from 'supertest';
 
 /**

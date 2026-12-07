@@ -7,10 +7,14 @@
 
 import type { NavigateToAppOptions } from '@kbn/core/public';
 import { useCallback } from 'react';
+
+import {
+  type BulkActionType,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import type { BulkActionResponse } from '..';
 import { APP_UI_ID } from '../../../../../common/constants';
-import type { BulkActionType } from '../../../../../common/api/detection_engine/rule_management';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
+
 import { SecurityPageName } from '../../../../app/types';
 import { getEditRuleUrl } from '../../../../common/components/link_to/redirect_to_detection_engine';
 import { METRIC_TYPE, TELEMETRY_EVENT, track } from '../../../../common/lib/telemetry';

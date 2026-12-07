@@ -23,379 +23,225 @@ import { catchAxiosErrorFormatAndThrow } from '@kbn/securitysolution-utils';
 import type {
   SetAlertAssigneesRequestBodyInput,
   SetAlertAssigneesResponse,
-} from './detection_engine/alert_assignees/set_alert_assignees_route.gen';
-import type {
   SetAlertTagsRequestBodyInput,
   SetAlertTagsResponse,
-} from './detection_engine/alert_tags/set_alert_tags/set_alert_tags.gen';
-import type {
   SearchAttacksRequestBodyInput,
-  SearchAttacksResponse,
-} from './detection_engine/attacks/search/search_route.gen';
-import type {
+  api_detection_engine_attacks_search_search_route_gen_SearchAttacksResponse as SearchAttacksResponse,
   SetAttacksAssigneesRequestBodyInput,
   SetAttacksAssigneesResponse,
-} from './detection_engine/attacks/set_assignees/set_assignees_route.gen';
-import type {
   SetAttacksTagsRequestBodyInput,
   SetAttacksTagsResponse,
-} from './detection_engine/attacks/set_tags/set_attacks_tags_route.gen';
-import type {
   SetAttacksStatusRequestBodyInput,
   SetAttacksStatusResponse,
-} from './detection_engine/attacks/set_workflow_status/set_workflow_status_route.gen';
-import type { CreateAlertsIndexResponse } from './detection_engine/index_management/create_index/create_index.gen';
-import type { DeleteAlertsIndexResponse } from './detection_engine/index_management/delete_index/delete_index.gen';
-import type { ReadAlertsIndexResponse } from './detection_engine/index_management/read_index/read_index.gen';
-import type { ReadPrivilegesResponse } from './detection_engine/index_management/read_privileges/read_privileges.gen';
-import type { InstallPrebuiltRulesAndTimelinesResponse } from './detection_engine/prebuilt_rules/install_prebuilt_rules_and_timelines/install_prebuilt_rules_and_timelines_route.gen';
-import type { ReadPrebuiltRulesAndTimelinesStatusResponse } from './detection_engine/prebuilt_rules/read_prebuilt_rules_and_timelines_status/read_prebuilt_rules_and_timelines_status_route.gen';
-import type {
+  api_detection_engine_index_management_create_index_create_index_gen_CreateAlertsIndexResponse as CreateAlertsIndexResponse,
+  api_detection_engine_index_management_delete_index_delete_index_gen_DeleteAlertsIndexResponse as DeleteAlertsIndexResponse,
+  api_detection_engine_index_management_read_index_read_index_gen_ReadAlertsIndexResponse as ReadAlertsIndexResponse,
+  api_detection_engine_index_management_read_privileges_read_privileges_gen_ReadPrivilegesResponse as ReadPrivilegesResponse,
+  api_detection_engine_prebuilt_rules_install_prebuilt_rules_and_timelines_install_prebuilt_rules_and_timelines_route_gen_InstallPrebuiltRulesAndTimelinesResponse as InstallPrebuiltRulesAndTimelinesResponse,
+  api_detection_engine_prebuilt_rules_read_prebuilt_rules_and_timelines_status_read_prebuilt_rules_and_timelines_status_route_gen_ReadPrebuiltRulesAndTimelinesStatusResponse as ReadPrebuiltRulesAndTimelinesStatusResponse,
   ReviewRuleInstallationRequestBodyInput,
   ReviewRuleInstallationResponse,
-} from './detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
-import type {
   ReviewRuleUpgradeRequestBodyInput,
   ReviewRuleUpgradeResponse,
-} from './detection_engine/prebuilt_rules/review_rule_upgrade/review_rule_upgrade_route.gen';
-import type {
   PerformRulesBulkActionRequestQueryInput,
   PerformRulesBulkActionRequestBodyInput,
-  PerformRulesBulkActionResponse,
-} from './detection_engine/rule_management/bulk_actions/bulk_actions_route.gen';
-import type {
+  api_detection_engine_rule_management_bulk_actions_bulk_actions_route_gen_PerformRulesBulkActionResponse as PerformRulesBulkActionResponse,
   CreateRuleRequestBodyInput,
-  CreateRuleResponse,
-} from './detection_engine/rule_management/crud/create_rule/create_rule_route.gen';
-import type {
+  api_detection_engine_rule_management_crud_create_rule_create_rule_route_gen_CreateRuleResponse as CreateRuleResponse,
   DeleteRuleRequestQueryInput,
-  DeleteRuleResponse,
-} from './detection_engine/rule_management/crud/delete_rule/delete_rule_route.gen';
-import type {
+  api_detection_engine_rule_management_crud_delete_rule_delete_rule_route_gen_DeleteRuleResponse as DeleteRuleResponse,
   PatchRuleRequestBodyInput,
-  PatchRuleResponse,
-} from './detection_engine/rule_management/crud/patch_rule/patch_rule_route.gen';
-import type {
+  api_detection_engine_rule_management_crud_patch_rule_patch_rule_route_gen_PatchRuleResponse as PatchRuleResponse,
   ReadRuleRequestQueryInput,
-  ReadRuleResponse,
-} from './detection_engine/rule_management/crud/read_rule/read_rule_route.gen';
-import type {
+  api_detection_engine_rule_management_crud_read_rule_read_rule_route_gen_ReadRuleResponse as ReadRuleResponse,
   UpdateRuleRequestBodyInput,
-  UpdateRuleResponse,
-} from './detection_engine/rule_management/crud/update_rule/update_rule_route.gen';
-import type {
+  api_detection_engine_rule_management_crud_update_rule_update_rule_route_gen_UpdateRuleResponse as UpdateRuleResponse,
   ExportRulesRequestQueryInput,
   ExportRulesRequestBodyInput,
-} from './detection_engine/rule_management/export_rules/export_rules_route.gen';
-import type {
   FindRulesRequestQueryInput,
-  FindRulesResponse,
-} from './detection_engine/rule_management/find_rules/find_rules_route.gen';
-import type {
+  api_detection_engine_rule_management_find_rules_find_rules_route_gen_FindRulesResponse as FindRulesResponse,
   ImportRulesRequestQueryInput,
-  ImportRulesResponse,
-} from './detection_engine/rule_management/import_rules/import_rules_route.gen';
-import type { ReadTagsResponse } from './detection_engine/rule_management/read_tags/read_tags_route.gen';
-import type {
+  api_detection_engine_rule_management_import_rules_import_rules_route_gen_ImportRulesResponse as ImportRulesResponse,
+  api_detection_engine_rule_management_read_tags_read_tags_route_gen_ReadTagsResponse as ReadTagsResponse,
   RestoreRuleFromHistoryRequestParamsInput,
   RestoreRuleFromHistoryRequestBodyInput,
-  RestoreRuleFromHistoryResponse,
-} from './detection_engine/rule_management/restore_rule_from_history/restore_rule_from_history_route.gen';
-import type {
+  api_detection_engine_rule_management_restore_rule_from_history_restore_rule_from_history_route_gen_RestoreRuleFromHistoryResponse as RestoreRuleFromHistoryResponse,
   RuleChangesHistoryRequestQueryInput,
   RuleChangesHistoryRequestParamsInput,
-  RuleChangesHistoryResponse,
-} from './detection_engine/rule_management/rule_history/rule_history_route.gen';
-import type {
+  api_detection_engine_rule_management_rule_history_rule_history_route_gen_RuleChangesHistoryResponse as RuleChangesHistoryResponse,
   SearchRulesRequestBodyInput,
-  SearchRulesResponse,
-} from './detection_engine/rule_management/search_rules/search_rules_route.gen';
-import type {
+  api_detection_engine_rule_management_search_rules_search_rules_route_gen_SearchRulesResponse as SearchRulesResponse,
   ReadRuleExecutionResultsRequestParamsInput,
   ReadRuleExecutionResultsRequestBodyInput,
-  ReadRuleExecutionResultsResponse,
-} from './detection_engine/rule_monitoring/rule_execution_logs/get_rule_execution_results/read_rule_execution_results_route.gen';
-import type {
+  api_detection_engine_rule_monitoring_rule_execution_logs_get_rule_execution_results_read_rule_execution_results_route_gen_ReadRuleExecutionResultsResponse as ReadRuleExecutionResultsResponse,
   RulePreviewRequestQueryInput,
   RulePreviewRequestBodyInput,
-  RulePreviewResponse,
-} from './detection_engine/rule_preview/rule_preview.gen';
-import type {
+  api_detection_engine_rule_preview_rule_preview_gen_RulePreviewResponse as RulePreviewResponse,
   CreateAlertsMigrationRequestBodyInput,
   CreateAlertsMigrationResponse,
-} from './detection_engine/signals_migration/create_signals_migration/create_signals_migration.gen';
-import type {
   AlertsMigrationCleanupRequestBodyInput,
   AlertsMigrationCleanupResponse,
-} from './detection_engine/signals_migration/delete_signals_migration/delete_signals_migration.gen';
-import type {
   FinalizeAlertsMigrationRequestBodyInput,
   FinalizeAlertsMigrationResponse,
-} from './detection_engine/signals_migration/finalize_signals_migration/finalize_signals_migration.gen';
-import type {
   ReadAlertsMigrationStatusRequestQueryInput,
   ReadAlertsMigrationStatusResponse,
-} from './detection_engine/signals_migration/read_signals_migration_status/read_signals_migration_status.gen';
-import type {
   SearchAlertsRequestBodyInput,
   SearchAlertsResponse,
-} from './detection_engine/signals/query_signals/query_signals_route.gen';
-import type {
-  SetAlertsStatusRequestBodyInput,
+  api_detection_engine_signals_set_signal_status_set_signals_status_route_gen_SetAlertsStatusRequestBodyInput as SetAlertsStatusRequestBodyInput,
   SetAlertsStatusResponse,
-} from './detection_engine/signals/set_signal_status/set_signals_status_route.gen';
-import type {
   SearchUnifiedAlertsRequestBodyInput,
-  SearchUnifiedAlertsResponse,
-} from './detection_engine/unified_alerts/search/search_route.gen';
-import type {
+  api_detection_engine_unified_alerts_search_search_route_gen_SearchUnifiedAlertsResponse as SearchUnifiedAlertsResponse,
   SetUnifiedAlertsAssigneesRequestBodyInput,
   SetUnifiedAlertsAssigneesResponse,
-} from './detection_engine/unified_alerts/set_alert_assignees/set_alert_assignees_route.gen';
-import type {
   SetUnifiedAlertsTagsRequestBodyInput,
   SetUnifiedAlertsTagsResponse,
-} from './detection_engine/unified_alerts/set_alert_tags/set_alert_tags_route.gen';
-import type {
   SetUnifiedAlertsWorkflowStatusRequestBodyInput,
   SetUnifiedAlertsWorkflowStatusResponse,
-} from './detection_engine/unified_alerts/set_workflow_status/set_workflow_status_route.gen';
-import type { SuggestUserProfilesRequestQueryInput } from './detection_engine/users/suggest_user_profiles_route.gen';
-import type { EndpointFileDownloadRequestParamsInput } from './endpoint/actions/file_download/file_download.gen';
+  SuggestUserProfilesRequestQueryInput,
+} from '@kbn/security-solution-detection-common';
 import type {
+  EndpointFileDownloadRequestParamsInput,
   EndpointFileInfoRequestParamsInput,
   EndpointFileInfoResponse,
-} from './endpoint/actions/file_info/file_info.gen';
-import type {
   EndpointGetActionsListRequestQueryInput,
   EndpointGetActionsListResponse,
-} from './endpoint/actions/list/list.gen';
-import type {
   CancelActionRequestBodyInput,
   CancelActionResponse,
-} from './endpoint/actions/response_actions/cancel/cancel.gen';
-import type {
   EndpointExecuteActionRequestBodyInput,
   EndpointExecuteActionResponse,
-} from './endpoint/actions/response_actions/execute/execute.gen';
-import type {
   EndpointGetFileActionRequestBodyInput,
   EndpointGetFileActionResponse,
-} from './endpoint/actions/response_actions/get_file/get_file.gen';
-import type {
   EndpointIsolateActionRequestBodyInput,
   EndpointIsolateActionResponse,
-} from './endpoint/actions/response_actions/isolate/isolate.gen';
-import type {
   EndpointKillProcessActionRequestBodyInput,
   EndpointKillProcessActionResponse,
-} from './endpoint/actions/response_actions/kill_process/kill_process.gen';
-import type {
   RunScriptActionRequestBodyInput,
   RunScriptActionResponse,
-} from './endpoint/actions/response_actions/run_script/run_script.gen';
-import type {
   EndpointGetProcessesActionRequestBodyInput,
   EndpointGetProcessesActionResponse,
-} from './endpoint/actions/response_actions/running_procs/running_procs.gen';
-import type {
   EndpointScanActionRequestBodyInput,
   EndpointScanActionResponse,
-} from './endpoint/actions/response_actions/scan/scan.gen';
-import type {
   EndpointSuspendProcessActionRequestBodyInput,
   EndpointSuspendProcessActionResponse,
-} from './endpoint/actions/response_actions/suspend_process/suspend_process.gen';
-import type {
   EndpointUnisolateActionRequestBodyInput,
   EndpointUnisolateActionResponse,
-} from './endpoint/actions/response_actions/unisolate/unisolate.gen';
-import type { EndpointUploadActionResponse } from './endpoint/actions/response_actions/upload/upload.gen';
-import type { EndpointGetActionsStateResponse } from './endpoint/actions/state/state.gen';
-import type {
+  EndpointUploadActionResponse,
+  EndpointGetActionsStateResponse,
   EndpointGetActionsStatusRequestQueryInput,
   EndpointGetActionsStatusResponse,
-} from './endpoint/actions/status/status.gen';
-import type { GetEndpointExceptionsPerPolicyOptInResponse } from './endpoint/endpoint_exceptions_per_policy_opt_in/endpoint_exceptions_per_policy_opt_in.gen';
-import type {
+  GetEndpointExceptionsPerPolicyOptInResponse,
   GetEndpointMetadataListRequestQueryInput,
   GetEndpointMetadataListResponse,
-} from './endpoint/metadata/get_metadata.gen';
-import type {
   GetPolicyResponseRequestQueryInput,
   GetPolicyResponseResponse,
-} from './endpoint/policy/policy_response.gen';
-import type {
   CreateUpdateProtectionUpdatesNoteRequestParamsInput,
   CreateUpdateProtectionUpdatesNoteRequestBodyInput,
   CreateUpdateProtectionUpdatesNoteResponse,
   GetProtectionUpdatesNoteRequestParamsInput,
   GetProtectionUpdatesNoteResponse,
-} from './endpoint/protection_updates_note/protection_updates_note.gen';
-import type {
   GetEndpointSuggestionsRequestParamsInput,
   GetEndpointSuggestionsRequestBodyInput,
   GetEndpointSuggestionsResponse,
-} from './endpoint/suggestions/get_suggestions.gen';
+} from '@kbn/security-solution-endpoint-common';
 import type {
   GetAnomalyOverviewRequestParamsInput,
-  GetAnomalyOverviewRequestBodyInput,
-  GetAnomalyOverviewResponse,
+  api_entity_analytics_anomaly_summary_anomaly_summary_gen_GetAnomalyOverviewRequestBodyInput as GetAnomalyOverviewRequestBodyInput,
+  api_entity_analytics_anomaly_summary_anomaly_summary_gen_GetAnomalyOverviewResponse as GetAnomalyOverviewResponse,
   GetAnomalySummaryRequestParamsInput,
-  GetAnomalySummaryRequestBodyInput,
+  api_entity_analytics_anomaly_summary_anomaly_summary_gen_GetAnomalySummaryRequestBodyInput as GetAnomalySummaryRequestBodyInput,
   GetAnomalySummaryResponse,
-} from './entity_analytics/anomaly_summary/anomaly_summary.gen';
-import type {
   BulkUpsertAssetCriticalityRecordsRequestBodyInput,
-  BulkUpsertAssetCriticalityRecordsResponse,
-} from './entity_analytics/asset_criticality/bulk_upload_asset_criticality.gen';
-import type {
+  api_entity_analytics_asset_criticality_bulk_upload_asset_criticality_gen_BulkUpsertAssetCriticalityRecordsResponse as BulkUpsertAssetCriticalityRecordsResponse,
   CreateAssetCriticalityRecordRequestBodyInput,
-  CreateAssetCriticalityRecordResponse,
-} from './entity_analytics/asset_criticality/create_asset_criticality.gen';
-import type {
+  api_entity_analytics_asset_criticality_create_asset_criticality_gen_CreateAssetCriticalityRecordResponse as CreateAssetCriticalityRecordResponse,
   DeleteAssetCriticalityRecordRequestQueryInput,
-  DeleteAssetCriticalityRecordResponse,
-} from './entity_analytics/asset_criticality/delete_asset_criticality.gen';
-import type { AssetCriticalityGetPrivilegesResponse } from './entity_analytics/asset_criticality/get_asset_criticality_privileges.gen';
-import type { GetAssetCriticalityStatusResponse } from './entity_analytics/asset_criticality/get_asset_criticality_status.gen';
-import type {
+  api_entity_analytics_asset_criticality_delete_asset_criticality_gen_DeleteAssetCriticalityRecordResponse as DeleteAssetCriticalityRecordResponse,
+  api_entity_analytics_asset_criticality_get_asset_criticality_privileges_gen_AssetCriticalityGetPrivilegesResponse as AssetCriticalityGetPrivilegesResponse,
+  api_entity_analytics_asset_criticality_get_asset_criticality_status_gen_GetAssetCriticalityStatusResponse as GetAssetCriticalityStatusResponse,
   GetAssetCriticalityRecordRequestQueryInput,
-  GetAssetCriticalityRecordResponse,
-} from './entity_analytics/asset_criticality/get_asset_criticality.gen';
-import type {
+  api_entity_analytics_asset_criticality_get_asset_criticality_gen_GetAssetCriticalityRecordResponse as GetAssetCriticalityRecordResponse,
   FindAssetCriticalityRecordsRequestQueryInput,
-  FindAssetCriticalityRecordsResponse,
-} from './entity_analytics/asset_criticality/list_asset_criticality.gen';
-import type {
-  InternalUploadAssetCriticalityV2CsvResponse,
-  UploadAssetCriticalityRecordsResponse,
-} from './entity_analytics/asset_criticality/upload_asset_criticality_csv.gen';
-import type {
+  api_entity_analytics_asset_criticality_list_asset_criticality_gen_FindAssetCriticalityRecordsResponse as FindAssetCriticalityRecordsResponse,
+  api_entity_analytics_asset_criticality_upload_asset_criticality_csv_gen_InternalUploadAssetCriticalityV2CsvResponse as InternalUploadAssetCriticalityV2CsvResponse,
+  api_entity_analytics_asset_criticality_upload_asset_criticality_csv_gen_UploadAssetCriticalityRecordsResponse as UploadAssetCriticalityRecordsResponse,
   EntityDetailsHighlightsRequestBodyInput,
   EntityDetailsHighlightsResponse,
-} from './entity_analytics/entity_details/highlights.gen';
-import type { RunEntityAnalyticsMigrationsResponse } from './entity_analytics/migrations/run_migrations_route.gen';
-import type {
+  RunEntityAnalyticsMigrationsResponse,
   CreatePrivilegesImportIndexRequestBodyInput,
   CreatePrivilegesImportIndexResponse,
-} from './entity_analytics/monitoring/create_index.gen';
-import type {
   DeleteMonitoringEngineRequestQueryInput,
-  DeleteMonitoringEngineResponse,
-} from './entity_analytics/monitoring/engine/delete.gen';
-import type { DisableMonitoringEngineResponse } from './entity_analytics/monitoring/engine/disable.gen';
-import type { InitMonitoringEngineResponse } from './entity_analytics/monitoring/engine/init.gen';
-import type { ScheduleMonitoringEngineResponse } from './entity_analytics/monitoring/engine/schedule_now.gen';
-import type { PrivMonHealthResponse } from './entity_analytics/monitoring/health.gen';
-import type {
+  api_entity_analytics_monitoring_engine_delete_gen_DeleteMonitoringEngineResponse as DeleteMonitoringEngineResponse,
+  api_entity_analytics_monitoring_engine_disable_gen_DisableMonitoringEngineResponse as DisableMonitoringEngineResponse,
+  api_entity_analytics_monitoring_engine_init_gen_InitMonitoringEngineResponse as InitMonitoringEngineResponse,
+  api_entity_analytics_monitoring_engine_schedule_now_gen_ScheduleMonitoringEngineResponse as ScheduleMonitoringEngineResponse,
+  api_entity_analytics_monitoring_health_gen_PrivMonHealthResponse as PrivMonHealthResponse,
   CreateEntitySourceRequestBodyInput,
-  CreateEntitySourceResponse,
+  api_entity_analytics_monitoring_monitoring_entity_source_monitoring_entity_source_gen_CreateEntitySourceResponse as CreateEntitySourceResponse,
   DeleteEntitySourceRequestParamsInput,
   GetEntitySourceRequestParamsInput,
-  GetEntitySourceResponse,
+  api_entity_analytics_monitoring_monitoring_entity_source_monitoring_entity_source_gen_GetEntitySourceResponse as GetEntitySourceResponse,
   ListEntitySourcesRequestQueryInput,
-  ListEntitySourcesResponse,
+  api_entity_analytics_monitoring_monitoring_entity_source_monitoring_entity_source_gen_ListEntitySourcesResponse as ListEntitySourcesResponse,
   UpdateEntitySourceRequestParamsInput,
   UpdateEntitySourceRequestBodyInput,
-  UpdateEntitySourceResponse,
-} from './entity_analytics/monitoring/monitoring_entity_source/monitoring_entity_source.gen';
-import type { InstallPrivilegedAccessDetectionPackageResponse } from './entity_analytics/monitoring/privileged_access_detection/install.gen';
-import type { GetPrivilegedAccessDetectionPackageStatusResponse } from './entity_analytics/monitoring/privileged_access_detection/status.gen';
-import type { PrivMonPrivilegesResponse } from './entity_analytics/monitoring/privileges.gen';
-import type {
+  api_entity_analytics_monitoring_monitoring_entity_source_monitoring_entity_source_gen_UpdateEntitySourceResponse as UpdateEntitySourceResponse,
+  api_entity_analytics_monitoring_privileged_access_detection_install_gen_InstallPrivilegedAccessDetectionPackageResponse as InstallPrivilegedAccessDetectionPackageResponse,
+  api_entity_analytics_monitoring_privileged_access_detection_status_gen_GetPrivilegedAccessDetectionPackageStatusResponse as GetPrivilegedAccessDetectionPackageStatusResponse,
+  api_entity_analytics_monitoring_privileges_gen_PrivMonPrivilegesResponse as PrivMonPrivilegesResponse,
   SearchPrivilegesIndicesRequestQueryInput,
   SearchPrivilegesIndicesResponse,
-} from './entity_analytics/monitoring/search_indices.gen';
-import type {
   CreatePrivMonUserRequestBodyInput,
-  CreatePrivMonUserResponse,
-} from './entity_analytics/monitoring/users/create.gen';
-import type {
+  api_entity_analytics_monitoring_users_create_gen_CreatePrivMonUserResponse as CreatePrivMonUserResponse,
   DeletePrivMonUserRequestParamsInput,
-  DeletePrivMonUserResponse,
-} from './entity_analytics/monitoring/users/delete.gen';
-import type {
+  api_entity_analytics_monitoring_users_delete_gen_DeletePrivMonUserResponse as DeletePrivMonUserResponse,
   ListPrivMonUsersRequestQueryInput,
-  ListPrivMonUsersResponse,
-} from './entity_analytics/monitoring/users/list.gen';
-import type {
+  api_entity_analytics_monitoring_users_list_gen_ListPrivMonUsersResponse as ListPrivMonUsersResponse,
   UpdatePrivMonUserRequestParamsInput,
   UpdatePrivMonUserRequestBodyInput,
   UpdatePrivMonUserResponse,
-} from './entity_analytics/monitoring/users/update.gen';
-import type { PrivmonBulkUploadUsersCSVResponse } from './entity_analytics/monitoring/users/upload_csv.gen';
-import type { CleanUpRiskEngineResponse } from './entity_analytics/risk_engine/engine_cleanup_route.gen';
-import type {
-  ConfigureRiskEngineSavedObjectRequestBodyInput,
-  ConfigureRiskEngineSavedObjectResponse,
-} from './entity_analytics/risk_engine/engine_configure_saved_object_route.gen';
-import type { ReadRiskEngineSettingsResponse } from './entity_analytics/risk_engine/engine_settings_route.gen';
-import type { RiskEngineGetPrivilegesResponse } from './entity_analytics/risk_engine/get_risk_engine_privileges.gen';
-import type {
+  api_entity_analytics_monitoring_users_upload_csv_gen_PrivmonBulkUploadUsersCSVResponse as PrivmonBulkUploadUsersCSVResponse,
+  api_entity_analytics_risk_engine_engine_cleanup_route_gen_CleanUpRiskEngineResponse as CleanUpRiskEngineResponse,
+  api_entity_analytics_risk_engine_engine_configure_saved_object_route_gen_ConfigureRiskEngineSavedObjectRequestBodyInput as ConfigureRiskEngineSavedObjectRequestBodyInput,
+  api_entity_analytics_risk_engine_engine_configure_saved_object_route_gen_ConfigureRiskEngineSavedObjectResponse as ConfigureRiskEngineSavedObjectResponse,
+  api_entity_analytics_risk_engine_engine_settings_route_gen_ReadRiskEngineSettingsResponse as ReadRiskEngineSettingsResponse,
+  api_entity_analytics_risk_engine_get_risk_engine_privileges_gen_RiskEngineGetPrivilegesResponse as RiskEngineGetPrivilegesResponse,
   PreviewRiskScoreRequestBodyInput,
   PreviewRiskScoreResponse,
-} from './entity_analytics/risk_engine/preview_route.gen';
-import type {
   GetRiskScoreHistoryRequestQueryInput,
   GetRiskScoreHistoryResponse,
-} from './entity_analytics/risk_engine/risk_score_history_route.gen';
-import type {
   UploadWatchlistCsvRequestParamsInput,
   UploadWatchlistCsvResponse,
-} from './entity_analytics/watchlists/csv_upload/csv_upload.gen';
-import type {
   CreateWatchlistEntitySourceRequestParamsInput,
   CreateWatchlistEntitySourceRequestBodyInput,
   CreateWatchlistEntitySourceResponse,
-} from './entity_analytics/watchlists/data_source/create.gen';
-import type { DeleteWatchlistEntitySourceRequestParamsInput } from './entity_analytics/watchlists/data_source/delete.gen';
-import type {
+  DeleteWatchlistEntitySourceRequestParamsInput,
   GetWatchlistEntitySourceRequestParamsInput,
   GetWatchlistEntitySourceResponse,
-} from './entity_analytics/watchlists/data_source/get.gen';
-import type {
   ListWatchlistEntitySourcesRequestQueryInput,
   ListWatchlistEntitySourcesRequestParamsInput,
   ListWatchlistEntitySourcesResponse,
-} from './entity_analytics/watchlists/data_source/list.gen';
-import type {
   UpdateWatchlistEntitySourceApiKeyRequestParamsInput,
   UpdateWatchlistEntitySourceApiKeyResponse,
-} from './entity_analytics/watchlists/data_source/update_api_key.gen';
-import type {
   UpdateWatchlistEntitySourceRequestParamsInput,
   UpdateWatchlistEntitySourceRequestBodyInput,
   UpdateWatchlistEntitySourceResponse,
-} from './entity_analytics/watchlists/data_source/update.gen';
-import type {
   AssignWatchlistEntitiesRequestParamsInput,
   AssignWatchlistEntitiesRequestBodyInput,
   AssignWatchlistEntitiesResponse,
-} from './entity_analytics/watchlists/entities/assign.gen';
-import type {
   UnassignWatchlistEntitiesRequestParamsInput,
   UnassignWatchlistEntitiesRequestBodyInput,
   UnassignWatchlistEntitiesResponse,
-} from './entity_analytics/watchlists/entities/unassign.gen';
-import type {
-  CreateWatchlistRequestBodyInput,
-  CreateWatchlistResponse,
-} from './entity_analytics/watchlists/management/create.gen';
-import type {
+  api_entity_analytics_watchlists_management_create_gen_CreateWatchlistRequestBodyInput as CreateWatchlistRequestBodyInput,
+  api_entity_analytics_watchlists_management_create_gen_CreateWatchlistResponse as CreateWatchlistResponse,
   GetWatchlistRequestParamsInput,
   GetWatchlistResponse,
-} from './entity_analytics/watchlists/management/get.gen';
-import type { ListWatchlistsResponse } from './entity_analytics/watchlists/management/list.gen';
-import type {
+  ListWatchlistsResponse,
   UpdateWatchlistRequestParamsInput,
   UpdateWatchlistRequestBodyInput,
   UpdateWatchlistResponse,
-} from './entity_analytics/watchlists/management/update.gen';
-import type {
   SyncWatchlistRequestParamsInput,
   SyncWatchlistResponse,
-} from './entity_analytics/watchlists/sync/sync.gen';
+} from '@kbn/security-solution-entity-analytics-common';
 import type {
   InitializeSecuritySolutionRequestBodyInput,
   InitializeSecuritySolutionResponse,

@@ -8,9 +8,10 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { EntityForAttachment } from '../attachment_types/entity_attachment/use_entity_for_attachment';
 import { useEntityForAttachment } from '../attachment_types/entity_attachment/use_entity_for_attachment';
-import { EntityType } from '../../../common/entity_analytics/types';
+
 import { EntityCardFlyoutOverviewCanvas } from './entity_card_flyout_overview_canvas';
 
 /**

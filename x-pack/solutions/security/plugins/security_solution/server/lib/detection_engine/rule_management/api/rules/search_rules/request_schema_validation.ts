@@ -6,10 +6,13 @@
  */
 
 import { fromKueryExpression } from '@kbn/es-query';
-import type { FindRulesRequestQueryInput } from '../../../../../../../common/api/detection_engine/rule_management/find_rules/find_rules_route.gen';
-import { validateFindRulesRequestQuery } from '../../../../../../../common/api/detection_engine/rule_management/find_rules/request_schema_validation';
-import type { GranularRulesFilter } from '../../../../../../../common/api/detection_engine/rule_management/granular_rules/granular_rules_contract.gen';
-import type { SearchRulesRequestBodyInput } from '../../../../../../../common/api/detection_engine/rule_management/search_rules/search_rules_route.gen';
+
+import {
+  type FindRulesRequestQueryInput,
+  type api_detection_engine_rule_management_granular_rules_granular_rules_contract_gen_GranularRulesFilter as GranularRulesFilter,
+  type SearchRulesRequestBodyInput,
+  api_detection_engine_rule_management_find_rules_request_schema_validation_validateFindRulesRequestQuery as validateFindRulesRequestQuery,
+} from '@kbn/security-solution-detection-common';
 import { VALID_SEARCH_FIELDS } from '../../../logic/search/search_rules_field_translation';
 
 export const MAX_SEARCH_RULES_SEARCH_TERM_LENGTH = 1000;

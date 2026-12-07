@@ -24,6 +24,7 @@ import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { listMock } from '@kbn/lists-plugin/server/mocks';
 import { ruleRegistryMocks } from '@kbn/rule-registry-plugin/server/mocks';
 
+import type { EndpointAuthz } from '@kbn/security-solution-endpoint-common';
 import { siemMock } from '../../../../mocks';
 import { createMockConfig } from '../../../../config.mock';
 import { detectionEngineHealthClientMock, ruleExecutionLogMock } from '../../rule_monitoring/mocks';
@@ -36,7 +37,7 @@ import type {
 } from '../../../../types';
 
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
-import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
+
 import { riskScoreDataClientMock } from '../../../entity_analytics/risk_score/risk_score_data_client.mock';
 import { assetCriticalityDataClientMock } from '../../../entity_analytics/asset_criticality/asset_criticality_data_client.mock';
 import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';

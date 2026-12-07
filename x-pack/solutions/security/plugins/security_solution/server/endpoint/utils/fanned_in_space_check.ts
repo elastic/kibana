@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { METADATA_UNITED_INDEX } from '../../../common/endpoint/constants';
+import { METADATA_UNITED_INDEX } from '@kbn/security-solution-endpoint-common';
 
 /**
  * Validates that every requested agent is visible in the given space according to the united index.

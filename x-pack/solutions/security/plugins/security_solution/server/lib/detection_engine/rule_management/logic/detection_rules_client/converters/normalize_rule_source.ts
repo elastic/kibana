@@ -6,9 +6,9 @@
  */
 
 import type {
-  ExternalRuleSource,
-  RuleSource,
-} from '../../../../../../../common/api/detection_engine/model';
+  api_detection_engine_model_ExternalRuleSource as ExternalRuleSource,
+  api_detection_engine_model_RuleSource as RuleSource,
+} from '@kbn/security-solution-detection-common';
 import type { BaseRuleParams, ExternalRuleSourceCamelCased } from '../../../../rule_schema';
 import { createDefaultExternalRuleSource } from '../mergers/rule_source/create_default_external_rule_source';
 import { createDefaultInternalRuleSource } from '../mergers/rule_source/create_default_internal_rule_source';

@@ -9,9 +9,10 @@ import dateMath from '@kbn/datemath';
 import type { KibanaRequest, SavedObjectsClientContract } from '@kbn/core/server';
 import type { MlPluginSetup } from '@kbn/ml-plugin/server';
 import type { Filter } from '@kbn/es-query';
+
+import type { api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest } from '@kbn/security-solution-detection-common';
 import type { AnomalyResults } from '../../../machine_learning';
 import { getAnomalies, buildAnomalyQuery } from '../../../machine_learning';
-import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
 import { logSearchRequest } from '../utils/logged_requests';
 import * as i18n from '../translations';
 

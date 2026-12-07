@@ -7,7 +7,8 @@
 
 import type { ApiClientFixture, KibanaRole } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import type { ProcessesEntry } from '../../../../../common/endpoint/types';
+
+import type { ProcessesEntry } from '@kbn/security-solution-endpoint-common';
 import { getEndpointOperationsAnalyst } from '../../../../../scripts/endpoint/common/roles_users/endpoint_operations_analyst';
 import { buildRequestHeaders } from '../../../fixtures/request_headers';
 import { startLongRunningSleep } from '../../ui/fixtures/host_sleep';

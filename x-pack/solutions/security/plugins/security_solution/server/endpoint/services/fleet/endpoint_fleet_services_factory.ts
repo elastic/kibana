@@ -29,7 +29,8 @@ import {
   hasVersionSuffix,
   removeVersionSuffixFromPolicyId,
 } from '@kbn/fleet-plugin/common/services/version_specific_policies_utils';
-import { EndpointError } from '../../../../common/endpoint/errors';
+
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 import { catchAndWrapError } from '../../utils';
 import { stringify } from '../../utils/stringify';
 import { NotFoundError } from '../../errors';

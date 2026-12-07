@@ -10,17 +10,16 @@ import type { UpdatePackagePolicyWithId } from '@kbn/fleet-plugin/common';
 import type { AuthenticatedUser } from '@kbn/security-plugin/common';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import { merge } from 'lodash';
+
 import {
   checkIfPopupMessagesContainCustomNotifications,
   ensureOnlyEventCollectionIsAllowed,
   isPolicySetToEventCollectionOnly,
   resetCustomNotifications,
-} from '../../../common/endpoint/models/policy_config_helpers';
-import {
   hasExportProviders,
   removeExportProviders,
-} from '../../../common/endpoint/models/export_providers';
-import type { PolicyData } from '../../../common/endpoint/types';
+  type PolicyData,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointInternalFleetServicesInterface } from '../services/fleet';
 import { getPolicyDataForUpdate } from '../../../common/endpoint/service/policy';
 import type { ProductFeaturesService } from '../../lib/product_features_service/product_features_service';

@@ -6,10 +6,11 @@
  */
 
 import type { KibanaResponseFactory, RequestHandler } from '@kbn/core/server';
+import { CUSTOM_SCRIPTS_ROUTE } from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
 import { registerCustomScriptsRoute } from './custom_scripts_handler';
-import { CUSTOM_SCRIPTS_ROUTE } from '../../../../common/endpoint/constants';
+
 import { getResponseActionsClient } from '../../services';
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
 import { EndpointAuthorizationError } from '../../errors';

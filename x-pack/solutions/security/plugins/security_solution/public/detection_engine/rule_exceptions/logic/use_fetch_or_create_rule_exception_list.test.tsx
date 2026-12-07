@@ -9,6 +9,7 @@ import type { RenderHookResult } from '@testing-library/react';
 import { waitFor, renderHook } from '@testing-library/react';
 
 import { coreMock } from '@kbn/core/public/mocks';
+import { getListArrayMock } from '@kbn/security-solution-detection-common';
 import * as rulesApi from '../../rule_management/api/api';
 import * as listsApi from '@kbn/securitysolution-list-api';
 import { getExceptionListSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_schema.mock';
@@ -18,7 +19,7 @@ import type {
   ListArray,
   ExceptionListSchema,
 } from '@kbn/securitysolution-io-ts-list-types';
-import { getListArrayMock } from '../../../../common/detection_engine/schemas/types/lists.mock';
+
 import type {
   UseFetchOrCreateRuleExceptionListProps,
   ReturnUseFetchOrCreateRuleExceptionList,

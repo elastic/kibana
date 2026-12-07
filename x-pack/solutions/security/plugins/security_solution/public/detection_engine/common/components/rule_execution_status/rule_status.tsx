@@ -8,8 +8,7 @@
 import React from 'react';
 import { EuiFlexItem, EuiHealth, EuiText } from '@elastic/eui';
 
-import type { RuleExecutionStatus } from '../../../../../common/api/detection_engine/rule_monitoring';
-
+import type { api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus } from '@kbn/security-solution-detection-common';
 import { FormattedDate } from '../../../../common/components/formatted_date';
 import { getEmptyTagValue } from '../../../../common/components/empty_value';
 import { getStatusText, getStatusColor } from './utils';

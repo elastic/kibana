@@ -9,27 +9,24 @@ import type { TypeOf } from '@kbn/config-schema';
 import type { Logger, RequestHandler } from '@kbn/core/server';
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
 
-import { stringify } from '../../utils/stringify';
-import type {
-  MetadataListResponse,
-  EndpointSortableField,
-} from '../../../../common/endpoint/types';
-import { errorHandler } from '../error_handler';
-import type { SecuritySolutionRequestHandlerContext } from '../../../types';
-
-import type { EndpointAppContext } from '../../types';
-import type {
-  GetMetadataListRequestQuery,
-  GetMetadataRequestSchema,
-} from '../../../../common/api/endpoint';
 import {
+  type MetadataListResponse,
+  type EndpointSortableField,
+  type GetMetadataListRequestQuery,
+  type GetMetadataRequestSchema,
   ENDPOINT_DEFAULT_PAGE,
   ENDPOINT_DEFAULT_PAGE_SIZE,
   ENDPOINT_DEFAULT_SORT_DIRECTION,
   ENDPOINT_DEFAULT_SORT_FIELD,
   METADATA_TRANSFORMS_PATTERN,
   METADATA_TRANSFORMS_PATTERN_V2,
-} from '../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+import { stringify } from '../../utils/stringify';
+import { errorHandler } from '../error_handler';
+import type { SecuritySolutionRequestHandlerContext } from '../../../types';
+
+import type { EndpointAppContext } from '../../types';
+
 import { isEndpointPackageV2 } from '../../../../common/endpoint/utils/package_v2';
 
 export const getLogger = (endpointAppContext: EndpointAppContext): Logger => {

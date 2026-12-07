@@ -11,20 +11,22 @@ import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useIsMounted } from '@kbn/securitysolution-hook-utils';
 import { i18n } from '@kbn/i18n';
-import { ResponseActionResults } from '../../response_action';
-import type { BaseActionRequestBody } from '../../../../../common/api/endpoint/actions/common/base';
-import { useTestIdGenerator } from '../../../hooks/use_test_id_generator';
-import { FormattedError } from '../../formatted_error';
-import { useGetActionDetails } from '../../../hooks/response_actions/use_get_action_details';
-import { ACTION_DETAILS_REFRESH_INTERVAL } from '../lib/constants';
+
 import type {
+  api_endpoint_actions_common_base_BaseActionRequestBody as BaseActionRequestBody,
   ActionDetails,
   Immutable,
   ResponseActionApiResponse,
   EndpointActionDataParameterTypes,
   EndpointActionResponseDataOutput,
   ImmutableObject,
-} from '../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { ResponseActionResults } from '../../response_action';
+import { useTestIdGenerator } from '../../../hooks/use_test_id_generator';
+import { FormattedError } from '../../formatted_error';
+import { useGetActionDetails } from '../../../hooks/response_actions/use_get_action_details';
+import { ACTION_DETAILS_REFRESH_INTERVAL } from '../lib/constants';
+
 import type { CommandExecutionComponentProps } from '../../console';
 
 export interface ConsoleActionSubmitter<

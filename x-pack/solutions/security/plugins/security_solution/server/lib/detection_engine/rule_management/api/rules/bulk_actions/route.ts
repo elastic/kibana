@@ -18,15 +18,17 @@ import type {
   GapReasonType,
 } from '@kbn/alerting-plugin/common';
 import { RULES_API_ALL, RULES_API_READ } from '@kbn/security-solution-features/constants';
-import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import { validateRuleResponseActions } from '../../../../../../endpoint/services';
-import { transformAlertToRuleResponseAction } from '../../../../../../../common/detection_engine/transform_actions';
-import type { PerformRulesBulkActionResponse } from '../../../../../../../common/api/detection_engine/rule_management';
+
 import {
-  BulkActionTypeEnum,
+  SecurityRuleChangeTrackingAction,
+  transformAlertToRuleResponseAction,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
   PerformRulesBulkActionRequestBody,
   PerformRulesBulkActionRequestQuery,
-} from '../../../../../../../common/api/detection_engine/rule_management';
+  type PerformRulesBulkActionResponse,
+} from '@kbn/security-solution-detection-common';
+import { validateRuleResponseActions } from '../../../../../../endpoint/services';
+
 import {
   DETECTION_ENGINE_RULES_BULK_ACTION,
   MAX_RULES_TO_UPDATE_IN_PARALLEL,

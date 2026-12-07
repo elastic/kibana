@@ -8,7 +8,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
-import type { SecurityWorkflowInsight } from '../../../../../../../../../common/endpoint/types/workflow_insights';
+import type { SecurityWorkflowInsight } from '@kbn/security-solution-endpoint-common';
 import { WorkflowInsightsPolicyResponseFailureResult } from './policy_response_failure';
 
 const baseInsight = (

@@ -6,14 +6,15 @@
  */
 
 import React from 'react';
-import type { FormData, FormSchema } from '../../../../../../../../shared_imports';
-import { RuleFieldEditFormWrapper } from '../../../field_final_side';
-import type { FieldValueQueryBar } from '../../../../../../../rule_creation_ui/components/query_bar_field';
+
 import {
   type DiffableRule,
   QueryLanguageEnum,
   RuleEsqlQuery,
-} from '../../../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import type { FormData, FormSchema } from '../../../../../../../../shared_imports';
+import { RuleFieldEditFormWrapper } from '../../../field_final_side';
+import type { FieldValueQueryBar } from '../../../../../../../rule_creation_ui/components/query_bar_field';
 import { EsqlQueryEditAdapter } from './esql_query_edit_adapter';
 
 export function EsqlQueryEditForm(): JSX.Element {

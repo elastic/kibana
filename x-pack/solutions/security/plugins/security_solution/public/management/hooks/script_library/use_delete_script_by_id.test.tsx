@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SCRIPTS_LIBRARY_ROUTE_ITEM } from '@kbn/security-solution-endpoint-common';
 import { useDeleteEndpointScript } from './use_delete_script_by_id';
 import { scriptsLibraryHttpMocks } from '../../mocks/scripts_library_http_mocks';
 import {
@@ -12,7 +13,7 @@ import {
   createAppRootMockRenderer,
 } from '../../../common/mock/endpoint';
 import { useHttp } from '../../../common/lib/kibana';
-import { SCRIPTS_LIBRARY_ROUTE_ITEM } from '../../../../common/endpoint/constants';
+
 import { resolvePathVariables } from '../../../common/utils/resolve_path_variables';
 import { renderMutation } from '../test_utils';
 import { act } from '@testing-library/react';

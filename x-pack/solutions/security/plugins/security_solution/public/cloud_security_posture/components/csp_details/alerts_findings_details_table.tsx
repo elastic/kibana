@@ -27,6 +27,8 @@ import { METRIC_TYPE } from '@kbn/analytics';
 import { buildEntityAlertsQuery } from '@kbn/cloud-security-posture-common/utils/helpers';
 import type { QueryDslQueryContainer } from '@kbn/data-views-plugin/common/types';
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
+
+import type { entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode } from '@kbn/security-solution-entity-analytics-common';
 import type { AlertsByStatus } from '../../../overview/components/detection_response/alerts_by_status/types';
 import { DETECTION_RESPONSE_ALERTS_BY_STATUS_ID } from '../../../overview/components/detection_response/alerts_by_status/types';
 import {
@@ -52,7 +54,6 @@ import {
   combineEntityGroupFilters,
   getEntityGroupRecords,
 } from '../../../flyout_v2/entity/shared/utils/entity_store_group_utils';
-import type { EntityViewMode } from '../../../../common/entity_analytics/entity_store/resolution_group';
 import type { CloudPostureEntityIdentifier } from '../entity_insight';
 
 enum KIBANA_ALERTS {

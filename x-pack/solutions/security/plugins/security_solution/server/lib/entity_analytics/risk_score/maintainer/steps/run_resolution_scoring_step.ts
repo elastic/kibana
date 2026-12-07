@@ -8,9 +8,12 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
-import type { EntityType } from '../../../../../../common/entity_analytics/types';
-import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
-import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
+
+import type {
+  entity_analytics_types_EntityType as EntityType,
+  WatchlistObject,
+  EntityRiskScoreRecord,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { RiskScoreDataClient } from '../../risk_score_data_client';
 import {
   buildZeroResolutionScores,

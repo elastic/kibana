@@ -6,14 +6,15 @@
  */
 
 import type { OsTypeArray } from '@kbn/securitysolution-io-ts-list-types';
-import type { YaraCompiledRule, YaraValidateResult } from '../libyara';
-import { validateYaraRule } from '../libyara';
+
 import {
   YaraMetaKeyOfInterest,
   MetaArchValue,
   MetaScanTypeValue,
   MetaOsValue,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import type { YaraCompiledRule, YaraValidateResult } from '../libyara';
+import { validateYaraRule } from '../libyara';
 import { MAX_YARA_RULE_CONTENT_BYTE_LENGTH } from './constants';
 
 const hasDuplicateValues = (values: string[]): boolean => new Set(values).size !== values.length;

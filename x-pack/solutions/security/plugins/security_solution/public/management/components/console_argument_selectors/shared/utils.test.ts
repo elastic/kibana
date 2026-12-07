@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import type { ResponseActionScript } from '../../../../../common/endpoint/types';
+import type { ResponseActionScript, EndpointAuthz } from '@kbn/security-solution-endpoint-common';
 import { transformCustomScriptsToOptions, checkActionCancelPermission } from './utils';
-import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
 
 describe('utils', () => {

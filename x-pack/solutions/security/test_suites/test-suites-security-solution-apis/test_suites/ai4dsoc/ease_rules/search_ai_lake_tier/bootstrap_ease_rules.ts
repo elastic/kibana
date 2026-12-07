@@ -7,8 +7,9 @@
 
 import expect from 'expect';
 import type { RoleCredentials, InternalRequestHeader } from '@kbn/ftr-common-functional-services';
-import { BOOTSTRAP_EASE_RULES_URL } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules';
+
 import { INITIALIZE_SECURITY_SOLUTION_URL } from '@kbn/security-solution-plugin/common/api/initialization';
+import { BOOTSTRAP_EASE_RULES_URL } from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context';
 
 export default function ({ getService }: FtrProviderContext) {

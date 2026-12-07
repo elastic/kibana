@@ -6,18 +6,19 @@
  */
 
 import React, { useMemo } from 'react';
-import { DiffableCommonFields } from '../../../../../../../common/api/detection_engine';
-import type {
-  DiffableCustomQueryFields,
-  DiffableSavedQueryFields,
-  DiffableEqlFields,
-  DiffableThreatMatchFields,
-  DiffableThresholdFields,
-  DiffableNewTermsFields,
-  DiffableEsqlFields,
-  DiffableMachineLearningFields,
-} from '../../../../../../../common/api/detection_engine';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+
+import {
+  DiffableCommonFields,
+  utility_types_assertUnreachable as assertUnreachable,
+  type DiffableCustomQueryFields,
+  type DiffableSavedQueryFields,
+  type DiffableEqlFields,
+  type DiffableThreatMatchFields,
+  type DiffableThresholdFields,
+  type DiffableNewTermsFields,
+  type DiffableEsqlFields,
+  type DiffableMachineLearningFields,
+} from '@kbn/security-solution-detection-common';
 import { useFieldUpgradeContext } from '../rule_upgrade/field_upgrade_context';
 import { CustomQueryRuleFieldReadOnly } from './custom_query_rule_field_readonly';
 import { SavedQueryRuleFieldReadOnly } from './saved_query_rule_field_readonly';

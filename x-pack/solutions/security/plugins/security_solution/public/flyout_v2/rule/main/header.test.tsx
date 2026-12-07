@@ -7,12 +7,13 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import type { HeaderProps } from './header';
 import { Header } from './header';
 import { TestProviders } from '../../../common/mock';
 import { useRuleDetailsLink } from './hooks/use_rule_details_link';
 import { useRuleAuthorDisplayNames } from '../../../detection_engine/rule_management/logic/use_rule_author_display_names';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
+
 import {
   RULE_DETAILS_TITLE_TEST_ID,
   RULE_DETAILS_TITLE_LINK_TEST_ID,

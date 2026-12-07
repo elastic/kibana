@@ -5,33 +5,32 @@
  * 2.0.
  */
 
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type EndpointPrivileges,
+  type ResponseActionMemoryDumpOutputContent,
+  type SupportedHostOsType,
+  endpoint_service_response_actions_constants_ENDPOINT_CAPABILITIES as ENDPOINT_CAPABILITIES,
+  EXPORT_PROVIDERS_ROUTE,
+  MEMORY_DUMP_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import type { UserEvent } from '@testing-library/user-event';
 import userEvent from '@testing-library/user-event';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
-import { ENDPOINT_CAPABILITIES } from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import { responseActionsHttpMocks } from '../../../../mocks/response_actions_http_mocks';
 import {
   ConsoleManagerTestComponent,
   getConsoleManagerMockRenderResultQueriesAndActions,
 } from '../../../console/components/console_manager/mocks';
 import { enterConsoleCommand, getConsoleSelectorsAndActionMock } from '../../../console/mocks';
-import type {
-  EndpointPrivileges,
-  ResponseActionMemoryDumpOutputContent,
-} from '../../../../../../common/endpoint/types';
 import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
 import { getEndpointConsoleCommands } from '../..';
 import React from 'react';
 import { EndpointActionGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_action_generator';
 import { waitFor } from '@testing-library/react';
 import { ExperimentalFeaturesService as _ExperimentalFeaturesService } from '../../../../../common/experimental_features_service';
-import type { SupportedHostOsType } from '../../../../../../common/endpoint/constants';
-import {
-  EXPORT_PROVIDERS_ROUTE,
-  MEMORY_DUMP_ROUTE,
-} from '../../../../../../common/endpoint/constants';
 
 jest.mock('../../../../../common/experimental_features_service');
 

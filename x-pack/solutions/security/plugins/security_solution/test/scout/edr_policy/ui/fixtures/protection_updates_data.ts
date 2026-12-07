@@ -8,7 +8,8 @@
 import { API_VERSIONS, packagePolicyRouteService } from '@kbn/fleet-plugin/common';
 import type { UpdatePackagePolicy } from '@kbn/fleet-plugin/common';
 import type { KbnClient } from '@kbn/scout-security';
-import type { PolicyData } from '../../../../../common/endpoint/types';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import { scopeKbnClientToSpace } from '../../../edr_response_actions/common/scope_kbn_client_to_space';
 
 export const DISPLAY_DATE_FORMAT = 'MMMM DD, YYYY';

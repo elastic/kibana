@@ -6,7 +6,8 @@
  */
 
 import type { Client } from '@elastic/elasticsearch';
-import type { NewTermsRuleCreateProps } from '../../../../../common/api/detection_engine';
+
+import type { NewTermsRuleCreateProps } from '@kbn/security-solution-detection-common';
 import { getEcsMapping, generateLargeMappingProperties, getSettings } from '../../mappings';
 
 export const basicRule: NewTermsRuleCreateProps = {

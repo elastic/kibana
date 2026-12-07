@@ -9,10 +9,11 @@ import React, { memo, useMemo } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import styled from '@emotion/styled';
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
+
+import type { KilledProcessDescendant } from '@kbn/security-solution-endpoint-common';
 import { ProcessResult } from './process_result';
 import type { ProcessTreeNode } from '../utils/build_process_tree';
 import { buildProcessTree } from '../utils/build_process_tree';
-import type { KilledProcessDescendant } from '../../../../../../../../../common/endpoint/types';
 import { useTestIdGenerator } from '../../../../../../../hooks/use_test_id_generator';
 
 const TreeNodeConnector = styled.div`

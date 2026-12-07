@@ -18,10 +18,7 @@ import {
   TIMESTAMP,
 } from '@kbn/rule-data-utils';
 
-import type {
-  DetectionAlertLatest,
-  WrappedAlert,
-} from '../../../../../common/api/detection_engine/model/alerts';
+import type { DetectionAlertLatest, WrappedAlert } from '@kbn/security-solution-detection-common';
 import { transformHitToAlert } from '../factories/utils/transform_hit_to_alert';
 
 import type { ThresholdCompositeBucket } from './types';

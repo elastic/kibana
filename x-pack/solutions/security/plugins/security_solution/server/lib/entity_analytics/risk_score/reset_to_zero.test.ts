@@ -8,12 +8,13 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { assetCriticalityServiceMock } from '../asset_criticality/asset_criticality_service.mock';
 import { riskScoreDataClientMock } from './risk_score_data_client.mock';
 import type { RiskScoreDataClient } from './risk_score_data_client';
 import type { PrivmonUserCrudService } from '../privilege_monitoring/users/privileged_users_crud';
 import { resetToZero } from './reset_to_zero';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
 import { allowedExperimentalValues } from '../../../../common';
 import { persistRiskScoresToEntityStore } from './persist_risk_scores_to_entity_store';
 

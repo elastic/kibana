@@ -10,7 +10,7 @@ import { isEmpty } from 'lodash/fp';
 import type { Filter, KueryNode } from '@kbn/es-query';
 import { FilterStateStore, fromKueryExpression } from '@kbn/es-query';
 
-import { prepareKQLStringParam } from '../../../../common/utils/kql';
+import { utils_kql_prepareKQLStringParam as prepareKQLStringParam } from '@kbn/security-solution-detection-common';
 import type { TimelineEventsDetailsItem } from '../../../../common/search_strategy';
 import {
   DataProviderTypeEnum,

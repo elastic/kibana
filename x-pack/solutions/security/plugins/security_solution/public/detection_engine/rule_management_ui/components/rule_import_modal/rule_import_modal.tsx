@@ -7,10 +7,8 @@
 
 import React, { useCallback, useState } from 'react';
 import { EuiCheckbox, EuiSpacer } from '@elastic/eui';
-import type {
-  ImportRulesResponse,
-  WarningSchema,
-} from '../../../../../common/api/detection_engine';
+
+import type { ImportRulesResponse, WarningSchema } from '@kbn/security-solution-detection-common';
 import { importRules } from '../../../rule_management/logic';
 import { showToast } from './utils';
 import { ActionConnectorWarnings } from './action_connectors_warning';

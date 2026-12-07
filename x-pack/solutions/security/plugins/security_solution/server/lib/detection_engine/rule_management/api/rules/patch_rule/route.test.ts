@@ -5,8 +5,12 @@
  * 2.0.
  */
 
+import {
+  getPatchRulesSchemaMock,
+  api_detection_engine_model_rule_schema_rule_response_schema_mock_getRulesSchemaMock as getRulesSchemaMock,
+  api_detection_engine_model_rule_schema_rule_response_schema_mock_getRulesMlSchemaMock as getRulesMlSchemaMock,
+} from '@kbn/security-solution-detection-common';
 import { DETECTION_ENGINE_RULES_URL } from '../../../../../../../common/constants';
-import { getPatchRulesSchemaMock } from '../../../../../../../common/api/detection_engine/rule_management/mocks';
 
 import { requestContextMock, serverMock, requestMock } from '../../../../routes/__mocks__';
 import {
@@ -19,11 +23,6 @@ import {
 } from '../../../../routes/__mocks__/request_responses';
 
 import { getMlRuleParams, getQueryRuleParams } from '../../../../rule_schema/mocks';
-
-import {
-  getRulesSchemaMock,
-  getRulesMlSchemaMock,
-} from '../../../../../../../common/api/detection_engine/model/rule_schema/rule_response_schema.mock';
 
 import { patchRuleRoute } from './route';
 import { HttpAuthzError } from '../../../../../machine_learning/validation';

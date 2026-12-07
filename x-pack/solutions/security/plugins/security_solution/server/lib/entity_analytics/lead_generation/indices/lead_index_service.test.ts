@@ -6,11 +6,11 @@
  */
 
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { createLeadIndexService } from './lead_index_service';
 import {
   getLeadsIndexName,
   getLegacyLeadsIndexNames,
-} from '../../../../../common/entity_analytics/lead_generation';
+} from '@kbn/security-solution-entity-analytics-common';
+import { createLeadIndexService } from './lead_index_service';
 
 const mockCreateOrUpdateIndex = jest.fn();
 jest.mock('../../utils/create_or_update_index', () => ({

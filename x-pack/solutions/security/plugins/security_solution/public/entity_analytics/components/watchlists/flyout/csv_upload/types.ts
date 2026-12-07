@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { UploadWatchlistCsvResponse } from '../../../../../../common/api/entity_analytics/watchlists/csv_upload/csv_upload.gen';
+import type { UploadWatchlistCsvResponse } from '@kbn/security-solution-entity-analytics-common';
 
 export type CsvUploadStatus = 'idle' | 'validating' | 'ready' | 'uploading' | 'success' | 'error';
 

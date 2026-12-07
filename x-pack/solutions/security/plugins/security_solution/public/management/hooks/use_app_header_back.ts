@@ -7,7 +7,8 @@
 
 import { useMemo } from 'react';
 import type { AppHeaderBack } from '@kbn/app-header';
-import type { PolicyDetailsRouteState } from '../../../common/endpoint/types';
+
+import type { PolicyDetailsRouteState } from '@kbn/security-solution-endpoint-common';
 import { APP_UI_ID } from '../../../common/constants';
 import { useAppUrl } from '../../common/lib/kibana';
 import { useNavigateToAppEventHandler } from '../../common/hooks/endpoint/use_navigate_to_app_event_handler';

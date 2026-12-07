@@ -10,20 +10,19 @@ import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type { Entity, EntityType } from '@kbn/entity-store/common';
 import type { MlPluginSetup } from '@kbn/ml-plugin/server';
 import { compact } from 'lodash';
+
+import {
+  ENTITY_ANOMALY_DEFAULT_LOOKBACK_DAYS,
+  deriveBucketInterval,
+  formatAnomalousValue,
+  type AnomalyOverviewEntry,
+  type AnomalyOverviewHit,
+  type AnomalyScoreRange,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   buildEntitiesFilter,
   getMatchedEntityId,
 } from '../ml_anomaly_detection/build_entities_filter';
-import { ENTITY_ANOMALY_DEFAULT_LOOKBACK_DAYS } from '../../../../common/constants';
-import {
-  deriveBucketInterval,
-  formatAnomalousValue,
-} from '../../../../common/entity_analytics/anomalies';
-import type {
-  AnomalyOverviewEntry,
-  AnomalyOverviewHit,
-  AnomalyScoreRange,
-} from '../../../../common/api/entity_analytics';
 import {
   buildScoreRangeFilter,
   getIdentityFieldsByEntityId,

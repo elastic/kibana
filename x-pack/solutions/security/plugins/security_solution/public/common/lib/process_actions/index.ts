@@ -5,13 +5,14 @@
  * 2.0.
  */
 
-import type {
-  KillProcessRequestBody,
-  SuspendProcessRequestBody,
-} from '../../../../common/api/endpoint';
-import type { ResponseActionApiResponse } from '../../../../common/endpoint/types';
+import {
+  type KillProcessRequestBody,
+  type SuspendProcessRequestBody,
+  type ResponseActionApiResponse,
+  KILL_PROCESS_ROUTE,
+  SUSPEND_PROCESS_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { KibanaServices } from '../kibana';
-import { KILL_PROCESS_ROUTE, SUSPEND_PROCESS_ROUTE } from '../../../../common/endpoint/constants';
 
 /** Kills a process specified by pid or entity id on a host running Endpoint Security */
 export const killProcess = (params: KillProcessRequestBody): Promise<ResponseActionApiResponse> => {

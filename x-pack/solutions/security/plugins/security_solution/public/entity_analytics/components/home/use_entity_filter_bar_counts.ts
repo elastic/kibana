@@ -13,13 +13,15 @@ import type {
   AggregationsStringTermsAggregate,
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
-import { SEVERITY_UI_SORT_ORDER } from '../../common/utils';
+
 import {
   CriticalityLevelsForBulkUpload,
-  ValidCriticalityLevels,
-} from '../../../../common/entity_analytics/asset_criticality/constants';
+  entity_analytics_asset_criticality_constants_ValidCriticalityLevels as ValidCriticalityLevels,
+  getEntityAnalyticsEntityTypes,
+} from '@kbn/security-solution-entity-analytics-common';
+import { SEVERITY_UI_SORT_ORDER } from '../../common/utils';
 import { RiskSeverity } from '../../../../common/search_strategy';
-import { getEntityAnalyticsEntityTypes } from '../../../../common/entity_analytics/utils';
+
 import { useKibana } from '../../../common/lib/kibana';
 import { useErrorToast } from '../../../common/hooks/use_error_toast';
 import { useResolvedLatestEntitiesIndexName } from '../../../common/hooks/use_resolved_latest_entities_index_name';

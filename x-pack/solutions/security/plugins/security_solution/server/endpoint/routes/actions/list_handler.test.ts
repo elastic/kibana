@@ -13,8 +13,11 @@ import {
   httpServiceMock,
   savedObjectsClientMock,
 } from '@kbn/core/server/mocks';
-import type { EndpointActionListRequestQuery } from '../../../../common/api/endpoint';
-import { BASE_ENDPOINT_ACTION_ROUTE } from '../../../../common/endpoint/constants';
+
+import {
+  type EndpointActionListRequestQuery,
+  BASE_ENDPOINT_ACTION_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import {
   createRouteHandlerContext,

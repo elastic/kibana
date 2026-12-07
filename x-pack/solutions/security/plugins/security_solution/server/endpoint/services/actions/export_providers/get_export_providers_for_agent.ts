@@ -7,9 +7,13 @@
 
 import { escapeQuotes } from '@kbn/es-query';
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
-import { getExportProviders } from '../../../../../common/endpoint/models/export_providers';
-import { RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES } from '../../../../../common/endpoint/service/response_actions/constants';
-import type { ExportProvider, PolicyData } from '../../../../../common/endpoint/types';
+
+import {
+  getExportProviders,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES as RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES,
+  type ExportProvider,
+  type PolicyData,
+} from '@kbn/security-solution-endpoint-common';
 import { NotFoundError } from '../../../errors';
 import { EndpointHostNotFoundError } from '../../metadata';
 import { catchAndWrapError } from '../../../utils/wrap_errors';

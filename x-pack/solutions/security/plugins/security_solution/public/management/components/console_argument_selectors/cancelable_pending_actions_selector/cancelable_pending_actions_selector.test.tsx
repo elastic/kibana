@@ -10,6 +10,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import type { KibanaReactContextValue } from '@kbn/kibana-react-plugin/public';
 import type { EuiSelectableOption } from '@elastic/eui/src/components/selectable/selectable_option';
 
+import type { ActionDetails, ActionListApiResponse } from '@kbn/security-solution-endpoint-common';
 import type { CancelablePendingActionsSelectorState } from './cancelable_pending_actions_selector';
 import { CancelablePendingActionsSelector } from './cancelable_pending_actions_selector';
 import { useGetEndpointActionList } from '../../../hooks/response_actions/use_get_endpoint_action_list';
@@ -20,7 +21,7 @@ import {
   usePendingActionsOptions,
 } from '../shared/hooks';
 import { useKibana } from '../../../../common/lib/kibana';
-import type { ActionDetails, ActionListApiResponse } from '../../../../../common/endpoint/types';
+
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { getEndpointPrivilegesInitialStateMock } from '../../../../common/components/user_privileges/endpoint/mocks';
 import type {

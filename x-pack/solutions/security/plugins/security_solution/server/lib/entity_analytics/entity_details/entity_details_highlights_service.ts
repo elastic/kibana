@@ -32,30 +32,27 @@ import type { MlSummaryJob } from '@kbn/ml-plugin/server';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
 import type { CriteriaField } from '@kbn/ml-anomaly-utils';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
-import { createGetRiskScores } from '../risk_score/get_risk_score';
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
-import type {
-  EntityDetailsHighlightsRequestBody,
-  EntityDetailsHighlightsResponse,
-} from '../../../../common/api/entity_analytics/entity_details/highlights.gen';
-import type { EntityViewMode } from '../../../../common/entity_analytics/entity_store/resolution_group';
+
 import {
+  type EntityRiskScoreRecord,
+  type EntityDetailsHighlightsRequestBody,
+  type EntityDetailsHighlightsResponse,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
   buildAliasesFilter,
   RESOLUTION_GROUP_RISK_SORT_FIELD,
   RESOLVED_MODE_MAX_RECORDS,
-} from '../../../../common/entity_analytics/entity_store/resolution_group';
-import { getThreshold } from '../../../../common/utils/ml';
-import { isSecurityJob } from '../../../../common/machine_learning/is_security_job';
-import {
-  EntityType,
+  entity_analytics_types_EntityType as EntityType,
   EntityTypeToIdentifierField,
   type EntityIdentifierFields,
-} from '../../../../common/entity_analytics/types';
-import { DEFAULT_ANOMALY_SCORE } from '../../../../common/constants';
-import {
-  CriticalityLevels,
+  entity_analytics_asset_criticality_constants_CriticalityLevels as CriticalityLevels,
   getCriticalityRank,
-} from '../../../../common/entity_analytics/asset_criticality/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import { getThreshold } from '../../../../common/utils/ml';
+import { isSecurityJob } from '../../../../common/machine_learning/is_security_job';
+
+import { DEFAULT_ANOMALY_SCORE } from '../../../../common/constants';
+
+import { createGetRiskScores } from '../risk_score/get_risk_score';
 import type { EntityAnalyticsRoutesDeps } from '../types';
 import type { AssetCriticalityDataClient, IdentifierValuesByField } from '../asset_criticality';
 import { buildCriticalitiesQuery } from '../asset_criticality';

@@ -7,7 +7,8 @@
 
 import expect from 'expect';
 import { v4 as uuidv4 } from 'uuid';
-import type { WatchlistObject } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/management/common.gen';
+
+import type { WatchlistObject } from '@kbn/security-solution-entity-analytics-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context';
 import { cleanUpWatchlists, watchlistRouteHelpersFactory } from '../../utils';
 

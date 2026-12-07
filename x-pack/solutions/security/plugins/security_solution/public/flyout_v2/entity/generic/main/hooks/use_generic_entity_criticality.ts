@@ -6,16 +6,17 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
+
 import type {
   CriticalityLevelWithUnassigned,
   IdField,
-} from '../../../../../../common/entity_analytics/asset_criticality/types';
+  AssetCriticalityRecord,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   type AssetCriticality,
   type DeleteAssetCriticalityResponse,
   useEntityAnalyticsRoutes,
 } from '../../../../../entity_analytics/api/api';
-import type { AssetCriticalityRecord } from '../../../../../../common/api/entity_analytics';
 
 const QUERY_KEY = 'generic-entity-asset-criticality';
 

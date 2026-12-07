@@ -12,7 +12,8 @@ import {
   getEntitiesAlias,
   getLatestEntityIndexPattern,
 } from '@kbn/entity-store/common';
-import { RISK_SCORE_ENTITY_CALCULATION_V2_URL } from '../../../../../../common/entity_analytics/risk_score/constants';
+
+import { RISK_SCORE_ENTITY_CALCULATION_V2_URL } from '@kbn/security-solution-entity-analytics-common';
 import {
   PUBLIC_HEADERS,
   INTERNAL_HEADERS,

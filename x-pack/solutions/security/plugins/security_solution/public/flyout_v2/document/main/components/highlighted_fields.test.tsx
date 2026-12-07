@@ -8,6 +8,7 @@
 import React from 'react';
 import { render } from '@testing-library/react';
 import { buildDataTableRecord, type EsHitRecord } from '@kbn/discover-utils';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import {
   HIGHLIGHTED_FIELDS_DETAILS_TEST_ID,
   HIGHLIGHTED_FIELDS_EDIT_BUTTON_TEST_ID,
@@ -20,7 +21,6 @@ import { useRuleIndexPattern } from '../../../../detection_engine/rule_creation_
 import { mockContextValue } from '../../../shared/mocks/mock_context';
 import { useHighlightedFieldsPrivilege } from '../hooks/use_highlighted_fields_privilege';
 import { useRuleDetails } from '../../../rule/main/hooks/use_rule_details';
-import type { RuleResponse } from '../../../../../common/api/detection_engine';
 
 jest.mock('../hooks/use_highlighted_fields');
 jest.mock('../../../../detection_engine/rule_management/logic/use_rule_with_fallback');

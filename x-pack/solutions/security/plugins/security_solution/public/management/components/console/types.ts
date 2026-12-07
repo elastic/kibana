@@ -9,10 +9,11 @@
 
 import type { ComponentType, ReactNode, MutableRefObject } from 'react';
 import type { CommonProps } from '@elastic/eui';
+
+import type { Immutable, MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import type { ParsedArgData, ParsedCommandInterface, PossibleArgDataTypes } from './service/types';
 import type { CommandExecutionResultComponent } from './components/command_execution_result';
 import type { CommandExecutionState, ArgSelectorState } from './components/console_state/types';
-import type { Immutable, MaybeImmutable } from '../../../../common/endpoint/types';
 
 export type { ArgSelectorState } from './components/console_state/types';
 

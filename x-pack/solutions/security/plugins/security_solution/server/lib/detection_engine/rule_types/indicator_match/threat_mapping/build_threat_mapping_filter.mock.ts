@@ -7,7 +7,8 @@
 import type { estypes } from '@elastic/elasticsearch';
 
 import type { Filter } from '@kbn/es-query';
-import type { ThreatMapping } from '../../../../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping } from '@kbn/security-solution-detection-common';
 import type { ThreatListDoc, ThreatListItem, ThreatMappingEntries } from './types';
 
 export const getThreatMappingEntriesMock = (): ThreatMappingEntries => {

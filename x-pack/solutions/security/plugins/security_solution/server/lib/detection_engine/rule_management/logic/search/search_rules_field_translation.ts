@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { RuleResponseInternal } from '../../../../../../common/api/detection_engine/model/rule_schema/rule_schemas.gen';
+import { RuleResponseInternal } from '@kbn/security-solution-detection-common';
 
 /**
  * Special-case SO field mappings. Most RuleResponse fields translate directly

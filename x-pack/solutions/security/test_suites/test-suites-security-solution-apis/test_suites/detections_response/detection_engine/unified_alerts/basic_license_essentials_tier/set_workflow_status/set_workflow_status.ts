@@ -8,14 +8,15 @@
 import expect from 'expect';
 
 import {
-  API_VERSIONS,
   DETECTION_ENGINE_SET_UNIFIED_ALERTS_WORKFLOW_STATUS_URL,
   DETECTION_ENGINE_SEARCH_UNIFIED_ALERTS_URL,
 } from '@kbn/security-solution-plugin/common/constants';
+
 import {
   ELASTIC_HTTP_VERSION_HEADER,
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common';
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {
   getSimpleAttackAlertsQuery,

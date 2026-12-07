@@ -5,10 +5,7 @@
  * 2.0.
  */
 
-import type {
-  RuleResponse,
-  RuleSignatureId,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { RuleResponse, RuleSignatureId } from '@kbn/security-solution-detection-common';
 import { patchRule } from '../api_calls/rules';
 import type { SAMPLE_PREBUILT_RULE } from '../api_calls/prebuilt_rules';
 import {

@@ -8,15 +8,18 @@
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
-import { WATCHLIST_API_CALL_EVENT } from '../../../../telemetry/event_based/events';
-import type { ITelemetryEventsSender } from '../../../../telemetry/sender';
-import type { UpdateWatchlistResponse } from '../../../../../../common/api/entity_analytics/watchlists/management/update.gen';
 import {
+  type UpdateWatchlistResponse,
   UpdateWatchlistRequestBody,
   UpdateWatchlistRequestParams,
-} from '../../../../../../common/api/entity_analytics/watchlists/management/update.gen';
-import { API_VERSIONS, APP_ID } from '../../../../../../common/constants';
-import { WATCHLISTS_URL } from '../../../../../../common/entity_analytics/watchlists/constants';
+  API_VERSIONS,
+  entity_analytics_watchlists_constants_WATCHLISTS_URL as WATCHLISTS_URL,
+} from '@kbn/security-solution-entity-analytics-common';
+import type { ITelemetryEventsSender } from '../../../../telemetry/sender';
+
+import { APP_ID } from '../../../../../../common/constants';
+
+import { WATCHLIST_API_CALL_EVENT } from '../../../../telemetry/event_based/events';
 import type { EntityAnalyticsRoutesDeps } from '../../../types';
 import { withMinimumLicense } from '../../../utils/with_minimum_license';
 import { WatchlistConfigClient } from '../watchlist_config';

@@ -10,15 +10,16 @@ import { API_VERSIONS, packagePolicyRouteService } from '@kbn/fleet-plugin/commo
 import type { GetOnePackagePolicyResponse, PackagePolicy } from '@kbn/fleet-plugin/common';
 import type { KbnClient } from '@kbn/test';
 import type { ToolingLog } from '@kbn/tooling-log';
-import {
-  metadataCurrentIndexPattern,
-  METADATA_UNITED_INDEX,
-} from '@kbn/security-solution-plugin/common/endpoint/constants';
+
 import {
   deleteIndexedFleetEndpointPolicies,
   indexFleetEndpointPolicy,
 } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_fleet_endpoint_policy';
 import type { IndexedFleetEndpointPolicyResponse } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_fleet_endpoint_policy';
+import {
+  metadataCurrentIndexPattern,
+  METADATA_UNITED_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import { cleanupPolicyManagementPackagePolicy } from './policy_management_package_policy';
 import { cleanupPolicyManagementSeededData } from './cleanup';
 import { toPackagePolicyUpdateBody } from './package_policy_update_body';

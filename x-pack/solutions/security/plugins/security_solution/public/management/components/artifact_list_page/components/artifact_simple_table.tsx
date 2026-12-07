@@ -22,12 +22,13 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
+
+import type { MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import { FormattedDate } from '../../../../common/components/formatted_date';
 import { ActionsContextMenu } from '../../actions_context_menu';
 import type { ContextMenuItemNavByRouterProps } from '../../context_menu_with_router_support';
 import { useTestIdGenerator } from '../../../hooks/use_test_id_generator';
 import { useArtifactActionsDisabled } from '../../../hooks/artifacts';
-import type { MaybeImmutable } from '../../../../../common/endpoint/types';
 import type { artifactListPageLabels } from '../translations';
 import type { ExceptionsListApiClient } from '../../../services/exceptions_list/exceptions_list_api_client';
 import { useArtifactAssignedPolicies } from '../hooks/use_artifact_assigned_policies';

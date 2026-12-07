@@ -8,8 +8,11 @@
 import { chunk, cloneDeep } from 'lodash';
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
-import { ALERT_ENTITY_ID } from '../../../../../../common/field_maps/field_names';
-import type { DetectionAlertLatest } from '../../../../../../common/api/detection_engine/model/alerts';
+
+import {
+  field_maps_field_names_ALERT_ENTITY_ID as ALERT_ENTITY_ID,
+  type DetectionAlertLatest,
+} from '@kbn/security-solution-detection-common';
 import type {
   CreateV2EnrichmentFunction,
   EnrichmentFunction,

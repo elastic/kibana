@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import type { PolicyConfig } from '../../../../../common/endpoint/types';
-import { PolicyOperatingSystem } from '../../../../../common/endpoint/types';
+import { type PolicyConfig, PolicyOperatingSystem } from '@kbn/security-solution-endpoint-common';
 import { updateAntivirusRegistrationEnabled } from '../../../../../common/endpoint/utils/update_antivirus_registration_enabled';
 import { isExcludedPath } from './field_registry/path_rules';
 import type { NormalizedPolicyConfig } from './normalized_policy_config';

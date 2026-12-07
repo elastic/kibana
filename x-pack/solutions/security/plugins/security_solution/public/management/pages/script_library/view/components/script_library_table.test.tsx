@@ -9,14 +9,15 @@ import React from 'react';
 import { act, fireEvent, waitFor } from '@testing-library/react';
 
 import {
+  endpoint_service_script_library_constants_SCRIPT_TAGS as SCRIPT_TAGS,
+  endpoint_service_script_library_constants_SORTED_SCRIPT_TAGS_KEYS as SORTED_SCRIPT_TAGS_KEYS,
+} from '@kbn/security-solution-endpoint-common';
+import {
   type AppContextTestRender,
   createAppRootMockRenderer,
 } from '../../../../../common/mock/endpoint';
 import { ScriptLibraryTable, type ScriptLibraryTableProps } from './script_library_table';
-import {
-  SCRIPT_TAGS,
-  SORTED_SCRIPT_TAGS_KEYS,
-} from '../../../../../../common/endpoint/service/script_library/constants';
+
 import { SCRIPT_LIBRARY_PATH } from '../../../../../../common/constants';
 import { useUserPrivileges as _useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';

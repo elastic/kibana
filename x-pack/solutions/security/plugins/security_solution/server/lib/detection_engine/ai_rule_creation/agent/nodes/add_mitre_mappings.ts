@@ -11,13 +11,14 @@ import type { ToolEventEmitter } from '@kbn/agent-builder-server';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type { MitreEntitySummaryBuckets, MitreFramework } from '@kbn/security-mitre-attack-common';
 import { MITRE_FRAMEWORKS, THREAT_FRAMEWORK_NAME } from '@kbn/security-mitre-attack-common';
+
+import type {
+  api_detection_engine_model_rule_schema_common_attributes_gen_Threat as Threat,
+  ThreatTechnique,
+} from '@kbn/security-solution-detection-common';
 import type { RuleCreationState } from '../state';
 import { MITRE_MAPPING_SELECTION_PROMPT } from './prompts';
 import { resolveMitreBucketsByFramework } from '../../../mitre/resolve_mitre_buckets';
-import type {
-  Threat,
-  ThreatTechnique,
-} from '../../../../../../common/api/detection_engine/model/rule_schema/common_attributes.gen';
 
 interface MitreMappingSelectionResponse {
   // Array of tactic IDs like ["TA0001", "TA0002"] (ATT&CK) or ["AML.TA0000"] (ATLAS)

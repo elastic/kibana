@@ -6,11 +6,12 @@
  */
 
 import { AGENT_ACTIONS_INDEX, AGENT_ACTIONS_RESULTS_INDEX } from '@kbn/fleet-plugin/common';
-import type { ResponseActionsApiCommandNames } from '../../../../common/endpoint/service/response_actions/constants';
 import {
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
   ENDPOINT_ACTIONS_INDEX,
   ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
-} from '../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+
 /**
  * The Page Size to be used when searching against the Actions indexes (both requests and responses)
  */

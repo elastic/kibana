@@ -7,7 +7,11 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
-import { EntityIdentifierFields, type EntityType } from '../../../../common/entity_analytics/types';
+
+import {
+  EntityIdentifierFields,
+  type entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { ExperimentalFeatures } from '../../../../common';
 import type { RiskScoreDataClient } from './risk_score_data_client';
 import type { AssetCriticalityService } from '../asset_criticality';

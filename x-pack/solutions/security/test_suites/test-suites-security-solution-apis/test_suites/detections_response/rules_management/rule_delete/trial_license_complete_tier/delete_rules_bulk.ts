@@ -8,13 +8,14 @@
 import expect from 'expect';
 import type { Rule } from '@kbn/alerting-plugin/common';
 import type { BaseRuleParams } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_schema';
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import {
   createRule,
   createAlertsIndex,
   deleteAllRules,
   deleteAllAlerts,
 } from '@kbn/detections-response-ftr-services';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import {
   getSimpleRule,
   createRuleThroughAlertingEndpoint,

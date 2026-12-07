@@ -8,12 +8,12 @@
 import expect from 'expect';
 import { v4 as uuidv4 } from 'uuid';
 
-import type { QueryRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
 import {
   deleteAllRules,
   deleteAllAlerts,
   getRuleForAlertTesting,
 } from '@kbn/detections-response-ftr-services';
+import type { QueryRuleCreateProps } from '@kbn/security-solution-detection-common';
 import { getPreviewAlerts, previewRule, dataGeneratorFactory } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 

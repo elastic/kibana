@@ -6,12 +6,12 @@
  */
 
 import { mapValues } from 'lodash';
-import type {
-  ThreeWayFieldsDiff,
-  ThreeWayFieldsDiffAlgorithmsFor,
-  ThreeVersionsOf,
-} from '../../../../../../../common/api/detection_engine/prebuilt_rules';
-import { MissingVersion } from '../../../../../../../common/api/detection_engine/prebuilt_rules';
+import {
+  type api_detection_engine_prebuilt_rules_ThreeWayFieldsDiff as ThreeWayFieldsDiff,
+  type ThreeWayFieldsDiffAlgorithmsFor,
+  type api_detection_engine_prebuilt_rules_ThreeVersionsOf as ThreeVersionsOf,
+  api_detection_engine_prebuilt_rules_MissingVersion as MissingVersion,
+} from '@kbn/security-solution-detection-common';
 
 export const calculateFieldsDiffFor = <TObject extends object>(
   ruleVersions: ThreeVersionsOf<TObject>,

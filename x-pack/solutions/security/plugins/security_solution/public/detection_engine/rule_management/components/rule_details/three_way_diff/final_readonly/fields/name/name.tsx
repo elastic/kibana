@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { EuiDescriptionList } from '@elastic/eui';
+
+import type { RuleName } from '@kbn/security-solution-detection-common';
 import * as ruleDetailsI18n from '../../../../translations';
-import type { RuleName } from '../../../../../../../../../common/api/detection_engine';
 
 interface NameReadOnlyProps {
   name: RuleName;

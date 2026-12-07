@@ -6,9 +6,10 @@
  */
 
 import expect from 'expect';
-import { PREBUILT_RULES_PACKAGE_NAME } from '@kbn/security-solution-plugin/common/detection_engine/constants';
+
 import { generatePrebuiltRulesPackageBuffer } from '@kbn/security-solution-test-api-clients/prebuilt_rules_package_generation';
 import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+import { PREBUILT_RULES_PACKAGE_NAME } from '@kbn/security-solution-detection-common';
 import {
   deleteAllPrebuiltRuleAssets,
   installPrebuiltRules,

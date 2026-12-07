@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import { getThreatMock } from '../../../../../common/detection_engine/schemas/types/threat.mock';
-import { getListArrayMock } from '../../../../../common/detection_engine/schemas/types/lists.mock';
+import { getThreatMock, getListArrayMock } from '@kbn/security-solution-detection-common';
 import { getThreatMappingMock } from '../../rule_types/indicator_match/threat_mapping/build_threat_mapping_filter.mock';
 import type {
   BaseRuleParams,

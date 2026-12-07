@@ -7,15 +7,14 @@
 import { useCallback } from 'react';
 import type { UseQueryOptions } from '@kbn/react-query';
 import { useQuery, useQueryClient } from '@kbn/react-query';
-import type {
-  GetSpaceHealthResponse,
-  HealthIntervalParameters,
-} from '../../../../../common/api/detection_engine/rule_monitoring';
+
 import {
-  GET_SPACE_HEALTH_URL,
-  HealthIntervalType,
-  HealthIntervalGranularity,
-} from '../../../../../common/api/detection_engine/rule_monitoring';
+  type api_detection_engine_rule_monitoring_GetSpaceHealthResponse as GetSpaceHealthResponse,
+  type api_detection_engine_rule_monitoring_HealthIntervalParameters as HealthIntervalParameters,
+  api_detection_engine_rule_monitoring_GET_SPACE_HEALTH_URL as GET_SPACE_HEALTH_URL,
+  api_detection_engine_rule_monitoring_HealthIntervalType as HealthIntervalType,
+  api_detection_engine_rule_monitoring_HealthIntervalGranularity as HealthIntervalGranularity,
+} from '@kbn/security-solution-detection-common';
 import { KibanaServices } from '../../../../common/lib/kibana';
 
 const GET_SPACE_HEALTH = ['GET_SPACE_HEALTH'];

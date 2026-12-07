@@ -8,12 +8,15 @@
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
-import { getPrivilegedMonitorUsersIndex } from '../../../../../../common/entity_analytics/privileged_user_monitoring/utils';
+
 import {
+  getPrivilegedMonitorUsersIndex,
   CreatePrivMonUserRequestBody,
   type CreatePrivMonUserResponse,
-} from '../../../../../../common/api/entity_analytics';
-import { API_VERSIONS, APP_ID, MONITORING_USERS_URL } from '../../../../../../common/constants';
+  API_VERSIONS,
+  MONITORING_USERS_URL,
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../../types';
 import { createPrivilegedUsersCrudService } from '../../users/privileged_users_crud';
 import { withMinimumLicense } from '../../../utils/with_minimum_license';

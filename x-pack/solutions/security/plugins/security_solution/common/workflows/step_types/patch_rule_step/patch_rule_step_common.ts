@@ -15,11 +15,11 @@ import {
   MachineLearningRulePatchProps,
   NewTermsRulePatchProps,
   QueryRulePatchProps,
-  RuleResponse,
+  api_detection_engine_model_rule_schema_rule_schemas_gen_RuleResponse as RuleResponse,
   SavedQueryRulePatchProps,
   ThreatMatchRulePatchProps,
   ThresholdRulePatchProps,
-} from '../../../api/detection_engine/model/rule_schema/rule_schemas.gen';
+} from '@kbn/security-solution-detection-common';
 
 export const PatchRuleStepId = 'security.patchRule' as const;
 

@@ -8,7 +8,7 @@
 import { renderHook } from '@testing-library/react';
 import { useAssistantContext } from '@kbn/elastic-assistant';
 
-import { ALERT_ATTACK_IDS } from '../../../../common/field_maps/field_names';
+import { field_maps_field_names_ALERT_ATTACK_IDS as ALERT_ATTACK_IDS } from '@kbn/security-solution-detection-common';
 import { useFindAttackDiscoveries } from '../../../attack_discovery/pages/use_find_attack_discoveries';
 import { getMockAttackDiscoveryAlerts } from '../../../attack_discovery/pages/mock/mock_attack_discovery_alerts';
 import { useAttackGroupHandler } from './use_attack_group_handler';

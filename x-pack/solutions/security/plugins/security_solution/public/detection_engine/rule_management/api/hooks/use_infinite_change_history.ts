@@ -7,8 +7,11 @@
 
 import { useInfiniteQuery, useQueryClient } from '@kbn/react-query';
 import { useCallback } from 'react';
-import type { RuleChangesHistoryResponse } from '../../../../../common/api/detection_engine/rule_management';
-import { RULE_HISTORY_URL } from '../../../../../common/api/detection_engine/rule_management';
+
+import {
+  type RuleChangesHistoryResponse,
+  RULE_HISTORY_URL,
+} from '@kbn/security-solution-detection-common';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { fetchRuleChangeHistoryById } from '../api';
 import * as i18n from './translations';

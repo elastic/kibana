@@ -6,7 +6,7 @@
  */
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 
-import { convertRulesFilterToKQL } from '../../../../../common/detection_engine/rule_management/rule_filtering';
+import { convertRulesFilterToKQL } from '@kbn/security-solution-detection-common';
 import { findRules } from '../../rule_management/logic/search/find_rules';
 
 export const getCustomRulesTags = async ({

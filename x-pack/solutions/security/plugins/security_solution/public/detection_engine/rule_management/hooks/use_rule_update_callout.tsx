@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
 import { RuleUpdateCallout } from '../components/rule_details/rule_update_callout';
 
 interface UseRuleUpdateCalloutProps {

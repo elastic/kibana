@@ -6,12 +6,13 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
-import type {
-  ValidateCustomYaraSignatureRequestBody,
-  ValidateCustomYaraSignatureResponse,
-} from '../../../../common/api/endpoint/custom_yara_signatures';
-import { ValidateCustomYaraSignatureRequestSchema } from '../../../../common/api/endpoint/custom_yara_signatures';
-import { CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE } from '../../../../common/endpoint/constants';
+
+import {
+  type ValidateCustomYaraSignatureRequestBody,
+  type ValidateCustomYaraSignatureResponse,
+  ValidateCustomYaraSignatureRequestSchema,
+  CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import {
   validateCustomYaraRule,
   YARA_ENGINE_INTERNAL_ERROR_MESSAGE,

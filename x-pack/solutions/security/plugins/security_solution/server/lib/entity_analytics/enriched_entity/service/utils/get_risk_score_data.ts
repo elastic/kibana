@@ -6,10 +6,14 @@
  */
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { Entity } from '@kbn/entity-store/common';
+
+import type {
+  EntityRiskScoreRecord,
+  entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import { createGetRiskScores } from '../../../risk_score/get_risk_score';
 import type { RiskScoreType } from '../../../risk_score/score_type_filter';
-import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
-import type { EntityType } from '../../../../../../common/entity_analytics/types';
+
 import { ESSENTIAL_ALERT_FIELDS } from '../../../../../../common/constants';
 
 interface GetRiskScoreDataOptions {

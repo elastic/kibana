@@ -5,13 +5,12 @@
  * 2.0.
  */
 
-import type { FIELD_REFERENCE_MATCH_MODES } from '../../../../../../common/workflows/step_types/endpoint/policies/output_vocabularies';
-
 import {
   POLICY_EVENT_COLLECTION_LABELS,
   POLICY_PROTECTION_UPDATES_LABEL,
-} from '../../../../../../common/endpoint/models/policy_settings_ui_labels';
-import { PolicyOperatingSystem } from '../../../../../../common/endpoint/types';
+  PolicyOperatingSystem,
+} from '@kbn/security-solution-endpoint-common';
+import type { FIELD_REFERENCE_MATCH_MODES } from '../../../../../../common/workflows/step_types/endpoint/policies/output_vocabularies';
 import { getFieldRegistry, getFieldRegistryEntry } from './derive_field_registry';
 import { describePathWritability, type PathNotWritableReason } from './path_writability';
 

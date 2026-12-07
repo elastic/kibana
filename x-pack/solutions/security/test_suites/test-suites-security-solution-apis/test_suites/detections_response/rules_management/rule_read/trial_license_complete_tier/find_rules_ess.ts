@@ -6,7 +6,7 @@
  */
 
 import expect from '@kbn/expect';
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import type { Rule } from '@kbn/alerting-plugin/common';
 import type { BaseRuleParams } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_schema';
 import { ELASTIC_HTTP_VERSION_HEADER } from '@kbn/core-http-common';
@@ -15,6 +15,7 @@ import {
   UPDATE_OR_CREATE_LEGACY_ACTIONS,
 } from '@kbn/security-solution-plugin/common/constants';
 import { createRule, deleteAllRules } from '@kbn/detections-response-ftr-services';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import {
   createRuleThroughAlertingEndpoint,
   getSimpleRule,

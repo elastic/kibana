@@ -6,7 +6,7 @@
  */
 
 import { RuleChangeTrackingAction } from '@kbn/alerting-types';
-import { SecurityRuleChangeTrackingAction } from '../../../../../common/detection_engine/rule_management/rule_change_tracking';
+import { SecurityRuleChangeTrackingAction } from '@kbn/security-solution-detection-common';
 
 export const DATE_DISPLAY_FORMAT = 'MMM D\\, YYYY @ HH:mm';
 export const DATE_DISPLAY_FORMAT_WITH_SECONDS = 'MMM D, YYYY @ HH:mm:ss';

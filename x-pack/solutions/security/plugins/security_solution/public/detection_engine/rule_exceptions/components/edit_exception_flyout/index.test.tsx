@@ -8,6 +8,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import { getRulesEqlSchemaMock, getRulesSchemaMock } from '@kbn/security-solution-detection-common';
 import { TestProviders } from '../../../../common/mock';
 
 import { EditExceptionFlyout } from '.';
@@ -20,10 +21,6 @@ import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas
 import type { Rule } from '../../../rule_management/logic/types';
 import type { EntriesArray } from '@kbn/securitysolution-io-ts-list-types';
 import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
-import {
-  getRulesEqlSchemaMock,
-  getRulesSchemaMock,
-} from '../../../../../common/api/detection_engine/model/rule_schema/mocks';
 
 import { getExceptionBuilderComponentLazy } from '@kbn/lists-plugin/public';
 import { getExceptionListSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_schema.mock';

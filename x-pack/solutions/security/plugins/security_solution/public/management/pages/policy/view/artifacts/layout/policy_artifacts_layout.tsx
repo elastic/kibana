@@ -17,13 +17,14 @@ import {
   EuiButton,
   EuiPageSection,
 } from '@elastic/eui';
+
+import type { ImmutableObject, PolicyData } from '@kbn/security-solution-endpoint-common';
 import type {
   ArtifactEntryCardDecoratorProps,
   ArtifactEntryCardProps,
 } from '../../../../../components/artifact_entry_card';
 import { useAppUrl } from '../../../../../../common/lib/kibana';
 import { APP_UI_ID } from '../../../../../../../common/constants';
-import type { ImmutableObject, PolicyData } from '../../../../../../../common/endpoint/types';
 import { ManagementPageLoader } from '../../../../../components/management_page_loader';
 import { useUrlParams } from '../../../../../hooks/use_url_params';
 import { useUserPrivileges } from '../../../../../../common/components/user_privileges';

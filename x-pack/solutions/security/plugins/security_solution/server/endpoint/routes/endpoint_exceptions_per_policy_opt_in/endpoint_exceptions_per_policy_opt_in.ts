@@ -6,13 +6,16 @@
  */
 
 import { ReservedPrivilegesSet, type RequestHandler } from '@kbn/core/server';
-import type { GetEndpointExceptionsPerPolicyOptInResponse } from '../../../../common/api/endpoint/endpoint_exceptions_per_policy_opt_in/endpoint_exceptions_per_policy_opt_in.gen';
+
+import {
+  type GetEndpointExceptionsPerPolicyOptInResponse,
+  ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,
 } from '../../../types';
 import type { EndpointAppContext } from '../../types';
-import { ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE } from '../../../../common/endpoint/constants';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 import { errorHandler } from '../error_handler';
 import type { OptInStatusMetadata } from '../../lib/reference_data';

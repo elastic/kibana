@@ -4,16 +4,15 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { actionsLogFiltersFromUrlParams } from './use_action_history_url_params';
-
 import {
-  CONSOLE_RESPONSE_ACTION_COMMANDS,
-  RESPONSE_ACTION_AGENT_TYPE,
-  RESPONSE_ACTION_TYPE,
-  type ConsoleResponseActionCommands,
-  type ResponseActionAgentType,
-  type ResponseActionType,
-} from '../../../../../common/endpoint/service/response_actions/constants';
+  endpoint_service_response_actions_constants_CONSOLE_RESPONSE_ACTION_COMMANDS as CONSOLE_RESPONSE_ACTION_COMMANDS,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_TYPE as RESPONSE_ACTION_TYPE,
+  type endpoint_service_response_actions_constants_ConsoleResponseActionCommands as ConsoleResponseActionCommands,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionType as ResponseActionType,
+} from '@kbn/security-solution-endpoint-common';
+import { actionsLogFiltersFromUrlParams } from './use_action_history_url_params';
 
 describe('#actionsLogFiltersFromUrlParams', () => {
   const getConsoleCommandsAsArray = (): ConsoleResponseActionCommands[] => {

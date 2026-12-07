@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { ASSET_CRITICALITY_INDEX_PATTERN } from '../../../../common/entity_analytics/asset_criticality/constants';
+import { ASSET_CRITICALITY_INDEX_PATTERN } from '@kbn/security-solution-entity-analytics-common';
 import { _formatPrivileges, hasReadWritePermissions } from './check_and_format_privileges';
 
 describe('_formatPrivileges', () => {

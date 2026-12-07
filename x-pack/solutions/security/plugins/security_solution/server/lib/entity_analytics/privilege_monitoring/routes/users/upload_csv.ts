@@ -10,14 +10,17 @@ import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 
 import { schema } from '@kbn/config-schema';
+
 import {
   MONITORING_USERS_CSV_UPLOAD_URL,
   PRIVMON_USERS_CSV_MAX_SIZE_BYTES_WITH_TOLERANCE,
-} from '../../../../../../common/entity_analytics/privileged_user_monitoring/constants';
+  API_VERSIONS,
+  type PrivmonBulkUploadUsersCSVResponse,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { HapiReadableStream } from '../../../../../types';
 import type { ConfigType } from '../../../../../config';
-import type { PrivmonBulkUploadUsersCSVResponse } from '../../../../../../common/api/entity_analytics';
-import { API_VERSIONS, APP_ID } from '../../../../../../common/constants';
+
+import { APP_ID } from '../../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../../types';
 import { createPrivilegedUsersCsvService } from '../../users/csv_upload';
 import { checkAndInitPrivilegeMonitoringResources } from '../../check_and_init_privmon_resources';

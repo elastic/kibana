@@ -6,12 +6,9 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
-import { MemoryDumpActionRequestSchema } from '../../../../common/api/endpoint/actions/response_actions/memory_dump';
-import type {
-  ResponseActionAgentType,
-  ResponseActionsApiCommandNames,
-} from '../../../../common/endpoint/service/response_actions/constants';
+
 import {
+  MemoryDumpActionRequestSchema,
   EndpointActionGetFileSchema,
   ExecuteActionRequestSchema,
   GetProcessesRouteRequestSchema,
@@ -24,9 +21,6 @@ import {
   UploadActionRequestSchema,
   RunScriptActionRequestSchema,
   CancelActionRequestSchema,
-} from '../../../../common/api/endpoint';
-
-import {
   CANCEL_ROUTE,
   EXECUTE_ROUTE,
   GET_FILE_ROUTE,
@@ -39,15 +33,15 @@ import {
   SUSPEND_PROCESS_ROUTE,
   UNISOLATE_HOST_ROUTE_V2,
   UPLOAD_ROUTE,
-} from '../../../../common/endpoint/constants';
-import type {
-  ResponseActionParametersWithProcessData,
-  ResponseActionsExecuteParameters,
-  ResponseActionScanParameters,
-  EndpointActionDataParameterTypes,
-  ActionDetails,
-  ResponseActionRunScriptParameters,
-} from '../../../../common/endpoint/types';
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  type ResponseActionParametersWithProcessData,
+  type ResponseActionsExecuteParameters,
+  type ResponseActionScanParameters,
+  type EndpointActionDataParameterTypes,
+  type ActionDetails,
+  type ResponseActionRunScriptParameters,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,

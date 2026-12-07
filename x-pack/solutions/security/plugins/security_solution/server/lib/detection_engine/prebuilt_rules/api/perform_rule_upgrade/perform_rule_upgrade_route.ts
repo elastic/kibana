@@ -8,10 +8,11 @@
 import type { Logger } from '@kbn/core/server';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_ALL } from '@kbn/security-solution-features/constants';
+
 import {
-  PERFORM_RULE_UPGRADE_URL,
-  PerformRuleUpgradeRequestBody,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
+  api_detection_engine_prebuilt_rules_PERFORM_RULE_UPGRADE_URL as PERFORM_RULE_UPGRADE_URL,
+  api_detection_engine_prebuilt_rules_PerformRuleUpgradeRequestBody as PerformRuleUpgradeRequestBody,
+} from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
 import { routeLimitedConcurrencyTag } from '../../../../../utils/route_limited_concurrency_tag';
 import {

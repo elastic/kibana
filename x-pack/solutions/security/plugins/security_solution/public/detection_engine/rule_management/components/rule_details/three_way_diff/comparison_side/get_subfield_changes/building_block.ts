@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import type { DiffableAllFields } from '@kbn/security-solution-detection-common';
 import { stringifyToSortedJson } from '../utils';
-import type { DiffableAllFields } from '../../../../../../../../common/api/detection_engine';
 import type { SubfieldChange } from '../types';
 
 export const getSubfieldChangesForBuildingBlock = (

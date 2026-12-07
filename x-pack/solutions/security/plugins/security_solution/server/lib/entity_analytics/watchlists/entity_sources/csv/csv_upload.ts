@@ -8,7 +8,7 @@
 import type {
   UploadWatchlistCsvResponse,
   WatchlistCsvUploadResponseItem,
-} from '../../../../../../common/api/entity_analytics/watchlists/csv_upload/csv_upload.gen';
+} from '@kbn/security-solution-entity-analytics-common';
 import { getIndexForWatchlist } from '../../entities/utils';
 import { CSV_BATCH_SIZE } from './constants';
 import type { CsvUploadOpts } from './types';

@@ -12,7 +12,8 @@ import {
   getPrebuiltRuleMockOfType,
   getPrebuiltRuleWithExceptionsMock,
 } from '@kbn/security-solution-plugin/server/lib/detection_engine/prebuilt_rules/mocks';
-import type { TypeSpecificCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { external_api_detection_engine_TypeSpecificCreateProps as TypeSpecificCreateProps } from '@kbn/security-solution-detection-common';
+
 import { ELASTIC_SECURITY_RULE_ID } from '@kbn/security-solution-plugin/common';
 import { SECURITY_SOLUTION_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 

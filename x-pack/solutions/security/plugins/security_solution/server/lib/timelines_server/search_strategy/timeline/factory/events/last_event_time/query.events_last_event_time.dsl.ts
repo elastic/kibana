@@ -9,7 +9,7 @@ import type { ISearchRequestParams } from '@kbn/search-types';
 import type { TimelineEventsLastEventTimeRequestOptions } from '@kbn/securitysolution-timeline-search-strategy';
 import { LastEventIndexKey } from '@kbn/securitysolution-timeline-search-strategy';
 
-import { assertUnreachable } from '../../../../../../../../common/utility_types';
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 
 interface EventIndices {
   [key: string]: string[];

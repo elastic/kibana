@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { act, fireEvent, waitFor } from '@testing-library/react';
+import type { EndpointPrivileges } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
@@ -16,7 +17,7 @@ import { SearchExceptions } from '.';
 import { getEndpointPrivilegesInitialStateMock } from '../../../common/components/user_privileges/endpoint/mocks';
 import type { UserPrivilegesState } from '../../../common/components/user_privileges/user_privileges_context';
 import { initialUserPrivilegesState } from '../../../common/components/user_privileges/user_privileges_context';
-import type { EndpointPrivileges } from '../../../../common/endpoint/types';
+
 import { allFleetHttpMocks } from '../../mocks';
 
 jest.mock('../../../common/components/user_privileges');

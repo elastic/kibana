@@ -11,8 +11,11 @@ import type { GutterOptions } from 'react-diff-view';
 import { EuiCallOut, EuiEmptyPrompt, EuiPanel, EuiSkeletonText, EuiSpacer } from '@elastic/eui';
 import { RuleChangeTrackingAction } from '@kbn/alerting-types';
 import { stableStringify } from '@kbn/std';
-import { SecurityRuleChangeTrackingAction } from '../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import type { RuleHistoryItem } from '../../../../../common/api/detection_engine/rule_management';
+
+import {
+  SecurityRuleChangeTrackingAction,
+  type RuleHistoryItem,
+} from '@kbn/security-solution-detection-common';
 import {
   extractChangedFieldNames,
   IGNORED_DIFF_FIELDS,

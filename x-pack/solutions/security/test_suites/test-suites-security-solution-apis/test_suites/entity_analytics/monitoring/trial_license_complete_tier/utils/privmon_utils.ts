@@ -9,20 +9,19 @@ import {
   ELASTIC_HTTP_VERSION_HEADER,
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common/src/constants';
+
+import type { TaskStatus } from '@kbn/task-manager-plugin/server';
+import moment from 'moment';
+import { routeWithNamespace, waitFor } from '@kbn/detections-response-ftr-services';
 import {
   API_VERSIONS,
   MONITORING_ENGINE_INIT_URL,
   MONITORING_ENGINE_SCHEDULE_NOW_URL,
   MONITORING_USERS_CSV_UPLOAD_URL,
-} from '@kbn/security-solution-plugin/common/constants';
-import type {
-  ListEntitySourcesResponse,
-  ListPrivMonUsersResponse,
-  MonitoringEntitySource,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics';
-import type { TaskStatus } from '@kbn/task-manager-plugin/server';
-import moment from 'moment';
-import { routeWithNamespace, waitFor } from '@kbn/detections-response-ftr-services';
+  type ListEntitySourcesResponse,
+  type ListPrivMonUsersResponse,
+  type MonitoringEntitySource,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 
 type PrivmonUser = ListPrivMonUsersResponse[number] & {

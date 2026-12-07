@@ -7,14 +7,15 @@
 
 import { useEffect, useRef } from 'react';
 import usePrevious from 'react-use/lib/usePrevious';
-import { isNewTermsRule } from '../../../../../common/detection_engine/utils';
+
+import {
+  isNewTermsRule,
+  type NewTermsFields,
+  type HistoryWindowStart,
+} from '@kbn/security-solution-detection-common';
 import type { FormHook } from '../../../../shared_imports';
 import { useFormData } from '../../../../shared_imports';
 import { type DefineStepRule } from '../../../common/types';
-import {
-  type NewTermsFields,
-  type HistoryWindowStart,
-} from '../../../../../common/api/detection_engine';
 
 interface UsePersistentNewTermsStateParams {
   form: FormHook<DefineStepRule>;

@@ -8,7 +8,7 @@
 import { Parser, mutate, BasicPrettyPrinter, synth } from '@elastic/esql';
 import { isString } from 'lodash/fp';
 import type { ESQLSearchResponse } from '@kbn/es-types';
-import { escapeKQLStringParam } from '../../../common/utils/kql';
+import { utils_kql_escapeKQLStringParam as escapeKQLStringParam } from '@kbn/security-solution-detection-common';
 
 /**
  * This function is used to add a KQL query to an ESQL query.

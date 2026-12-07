@@ -9,7 +9,8 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { CRUDClient } from '@kbn/entity-store/server/domain/crud/crud_client';
 import { ALL_ENTITY_TYPES } from '@kbn/entity-store/common';
 import type { EntityType } from '@kbn/entity-store/common';
-import type { WatchlistDataSources } from '../../../../../../../common/api/entity_analytics';
+
+import type { WatchlistDataSources } from '@kbn/security-solution-entity-analytics-common';
 import type { EntityStoreEntityIdsByType, WatchlistsByEuid } from '../../../entities/service';
 import type { WatchlistBulkEntity } from '../../types';
 import type { WatchlistSyncMarkersService } from '../sync_markers';

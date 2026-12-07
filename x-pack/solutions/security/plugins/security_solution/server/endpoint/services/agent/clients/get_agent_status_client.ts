@@ -5,13 +5,13 @@
  * 2.0.
  */
 
+import type { endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType } from '@kbn/security-solution-endpoint-common';
 import { MicrosoftDefenderEndpointAgentStatusClient } from './microsoft_defender_endpoint';
 import { CrowdstrikeAgentStatusClient } from './crowdstrike/crowdstrike_agent_status_client';
 import { SentinelOneAgentStatusClient } from './sentinel_one/sentinel_one_agent_status_client';
 import type { AgentStatusClientInterface } from './lib/types';
 import type { AgentStatusClientOptions } from './lib/base_agent_status_client';
 import { EndpointAgentStatusClient } from './endpoint/endpoint_agent_status_client';
-import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
 import { UnsupportedAgentTypeError } from './errors';
 
 /**

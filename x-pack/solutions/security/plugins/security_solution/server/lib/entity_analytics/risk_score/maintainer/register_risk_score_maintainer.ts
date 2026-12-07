@@ -7,7 +7,8 @@
 
 import type { EntityStoreSetupContract } from '@kbn/entity-store/server';
 import type { AnalyticsServiceSetup } from '@kbn/core/server';
-import { RISK_SCORE_MAINTAINER_ID } from '../../../../../common/entity_analytics/risk_score/constants';
+
+import { RISK_SCORE_MAINTAINER_ID } from '@kbn/security-solution-entity-analytics-common';
 import {
   createRiskScoreMaintainer,
   type RegisterRiskScoreMaintainerDeps,

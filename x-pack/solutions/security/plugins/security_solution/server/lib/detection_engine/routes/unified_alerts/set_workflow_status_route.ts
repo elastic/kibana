@@ -13,7 +13,7 @@ import {
 } from '@kbn/security-solution-features/constants';
 import type { Logger } from '@kbn/core/server';
 
-import { SetUnifiedAlertsWorkflowStatusRequestBody } from '../../../../../common/api/detection_engine/unified_alerts';
+import { SetUnifiedAlertsWorkflowStatusRequestBody } from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import { DETECTION_ENGINE_SET_UNIFIED_ALERTS_WORKFLOW_STATUS_URL } from '../../../../../common/constants';
 import { updateAlertsWorkflowStatus } from '../common/operations/update_alerts_workflow_status';

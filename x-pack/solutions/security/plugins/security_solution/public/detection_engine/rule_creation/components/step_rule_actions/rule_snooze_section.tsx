@@ -7,7 +7,8 @@
 
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
-import type { RuleObjectId } from '../../../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_RuleObjectId as RuleObjectId } from '@kbn/security-solution-detection-common';
 import { RuleSnoozeBadge } from '../../../rule_management/components/rule_snooze_badge';
 import * as i18n from './translations';
 

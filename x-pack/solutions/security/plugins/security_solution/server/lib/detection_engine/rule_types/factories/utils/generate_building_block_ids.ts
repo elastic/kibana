@@ -7,8 +7,10 @@
 
 import { ALERT_RULE_UUID } from '@kbn/rule-data-utils';
 import { createHash } from 'crypto';
-import type { DetectionAlertLatest } from '../../../../../../common/api/detection_engine/model/alerts';
-import { ALERT_ANCESTORS } from '../../../../../../common/field_maps/field_names';
+import {
+  type DetectionAlertLatest,
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Generates unique doc ids for each building block signal within a sequence. The id of each building block

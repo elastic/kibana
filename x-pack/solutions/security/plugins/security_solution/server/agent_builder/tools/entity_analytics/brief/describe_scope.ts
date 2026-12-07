@@ -6,11 +6,12 @@
  */
 
 import { mapValues, omit, upperFirst } from 'lodash';
-import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
+
 import type {
+  TimeRange,
   EntityAnalyticsScope,
   EntityAnalyticsScopeTile,
-} from '../../../../../common/entity_analytics/ai_brief/scope';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { CandidateEntities } from './read_entities';
 
 export const BRIEF_PERIOD_LABELS: Record<TimeRange, string> = {

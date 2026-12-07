@@ -7,7 +7,8 @@
 
 import datemath from '@kbn/datemath';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
-import type { MonitoringEntitySource } from '../../../../../../common/api/entity_analytics';
+
+import type { MonitoringEntitySource } from '@kbn/security-solution-entity-analytics-common';
 import type { PrivilegeMonitoringDataClient } from '../../engine/data_client';
 import { MonitoringEntitySourceDescriptorClient } from '../../saved_objects';
 

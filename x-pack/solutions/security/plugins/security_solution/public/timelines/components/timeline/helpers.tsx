@@ -8,6 +8,12 @@
 import { isEmpty, isNumber } from 'lodash/fp';
 
 import type { Filter } from '@kbn/es-query';
+
+import {
+  utils_kql_prepareKQLParam as prepareKQLParam,
+  utils_kql_prepareKQLStringParam as prepareKQLStringParam,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import {
   elementOrChildrenHasFocus,
   getFocusedAriaColindexCell,
@@ -15,9 +21,6 @@ import {
   handleSkipFocus,
   stopPropagationAndPreventDefault,
 } from '../../../common/utils/accessibility';
-
-import { prepareKQLParam, prepareKQLStringParam } from '../../../../common/utils/kql';
-import { assertUnreachable } from '../../../../common/utility_types';
 import type { BrowserFields } from '../../../common/containers/source';
 import {
   checkIfFieldTypeIsDate,

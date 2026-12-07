@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import type { ThreeVersionsOf } from '../../../../../../../../common/api/detection_engine';
 import {
+  type ThreeVersionsOf,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
   MissingVersion,
   ThreeWayDiffConflict,
-} from '../../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import {
   ScalarArrayDiffMissingBaseVersionStrategy,
   createScalarArrayDiffAlgorithm,

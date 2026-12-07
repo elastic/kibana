@@ -5,19 +5,17 @@
  * 2.0.
  */
 
-import { assertUnreachable } from '../../../../../../../../common/utility_types';
-import type {
-  ThreeVersionsOf,
-  ThreeWayDiff,
-} from '../../../../../../../../common/api/detection_engine/prebuilt_rules';
 import {
-  determineDiffOutcome,
-  determineIfValueCanUpdate,
-  MissingVersion,
-  ThreeWayDiffConflict,
-  ThreeWayDiffOutcome,
-  ThreeWayMergeOutcome,
-} from '../../../../../../../../common/api/detection_engine/prebuilt_rules';
+  utility_types_assertUnreachable as assertUnreachable,
+  api_detection_engine_prebuilt_rules_determineDiffOutcome as determineDiffOutcome,
+  api_detection_engine_prebuilt_rules_determineIfValueCanUpdate as determineIfValueCanUpdate,
+  api_detection_engine_prebuilt_rules_MissingVersion as MissingVersion,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffConflict as ThreeWayDiffConflict,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffOutcome as ThreeWayDiffOutcome,
+  api_detection_engine_prebuilt_rules_ThreeWayMergeOutcome as ThreeWayMergeOutcome,
+  type api_detection_engine_prebuilt_rules_ThreeVersionsOf as ThreeVersionsOf,
+  type api_detection_engine_prebuilt_rules_ThreeWayDiff as ThreeWayDiff,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * The default diff algorithm, diffs versions passed using a simple lodash `isEqual` comparison

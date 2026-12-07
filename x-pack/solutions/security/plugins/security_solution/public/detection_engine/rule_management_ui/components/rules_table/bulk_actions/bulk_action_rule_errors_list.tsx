@@ -9,11 +9,11 @@ import React from 'react';
 import { EuiSpacer } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import type { BulkActionsDryRunErrCode } from '../../../../../../common/api/detection_engine/rule_management';
 import {
-  BulkActionTypeEnum,
-  BulkActionsDryRunErrCodeEnum,
-} from '../../../../../../common/api/detection_engine/rule_management';
+  type api_detection_engine_rule_management_BulkActionsDryRunErrCode as BulkActionsDryRunErrCode,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  api_detection_engine_rule_management_BulkActionsDryRunErrCodeEnum as BulkActionsDryRunErrCodeEnum,
+} from '@kbn/security-solution-detection-common';
 import {
   BULK_ACTION_SET_ALERT_SUPPRESSION,
   BULK_ACTION_SET_ALERT_SUPPRESSION_FOR_THRESHOLD,

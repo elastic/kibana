@@ -6,9 +6,12 @@
  */
 
 import { useMutation } from '@kbn/react-query';
-import type { CreateWorkflowInsightResponse } from '../../../../../../../common/api/endpoint/workflow_insights/workflow_insights';
-import type { WorkflowInsightType } from '../../../../../../../common/endpoint/types/workflow_insights';
-import { WORKFLOW_INSIGHTS_ROUTE } from '../../../../../../../common/endpoint/constants';
+
+import {
+  type CreateWorkflowInsightResponse,
+  type WorkflowInsightType,
+  WORKFLOW_INSIGHTS_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useKibana, useToasts } from '../../../../../../common/lib/kibana';
 import { WORKFLOW_INSIGHTS } from '../../translations';
 

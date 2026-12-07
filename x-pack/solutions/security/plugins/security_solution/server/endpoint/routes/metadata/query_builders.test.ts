@@ -8,17 +8,18 @@
 import { createAppContextStartContractMock as fleetCreateAppContextStartContractMock } from '@kbn/fleet-plugin/server/mocks';
 import { appContextService as fleetAppContextService } from '@kbn/fleet-plugin/server/services';
 
-import { getESQueryHostMetadataByID, buildUnitedIndexQuery } from './query_builders';
 import {
   metadataCurrentIndexPattern,
   METADATA_UNITED_INDEX,
-} from '../../../../common/endpoint/constants';
+  EndpointSortableField,
+} from '@kbn/security-solution-endpoint-common';
+import { getESQueryHostMetadataByID, buildUnitedIndexQuery } from './query_builders';
+
 import { buildBaseEndpointMetadataFilter } from '../../../../common/endpoint/utils/endpoint_metadata_filter';
 import { get } from 'lodash';
 import { expectedCompleteUnitedIndexQuery } from './query_builders.fixtures';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
-import { EndpointSortableField } from '../../../../common/endpoint/types';
 
 describe('query builder', () => {
   describe('MetadataGetQuery', () => {

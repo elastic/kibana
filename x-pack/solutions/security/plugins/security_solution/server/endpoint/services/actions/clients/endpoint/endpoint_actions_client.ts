@@ -10,73 +10,73 @@
 import type { FleetActionRequest } from '@kbn/fleet-plugin/server/services/actions';
 import { v4 as uuidv4 } from 'uuid';
 import type { Mutable } from 'utility-types';
+
+import {
+  type CustomScriptsRequestQueryParams,
+  type MemoryDumpActionRequestBody,
+  type api_endpoint_actions_response_actions_cancel_CancelActionRequestBody as CancelActionRequestBody,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  type ExecuteActionRequestBody,
+  type GetProcessesRequestBody,
+  type IsolationRouteRequestBody,
+  type ResponseActionGetFileRequestBody,
+  type UploadActionApiRequestBody,
+  type ResponseActionsRequestBody,
+  type ScanActionRequestBody,
+  type SuspendProcessRequestBody,
+  type KillProcessRequestBody,
+  type UnisolationRouteRequestBody,
+  type RunScriptActionRequestBody,
+  type EndpointRunScriptActionRequestParams,
+  type ActionDetails,
+  type HostMetadata,
+  type GetProcessesActionOutputContent,
+  type KillProcessActionOutputContent,
+  type ResponseActionExecuteOutputContent,
+  type ResponseActionGetFileOutputContent,
+  type ResponseActionGetFileParameters,
+  type ResponseActionParametersWithProcessData,
+  type ResponseActionsExecuteParameters,
+  type ResponseActionUploadOutputContent,
+  type ResponseActionUploadParameters,
+  type SuspendProcessActionOutputContent,
+  type LogsEndpointAction,
+  type UploadedFileInfo,
+  type ResponseActionScanParameters,
+  type ResponseActionScanOutputContent,
+  type ResponseActionMemoryDumpOutputContent,
+  type ResponseActionMemoryDumpParameters,
+  type ResponseActionRunScriptOutputContent,
+  type ResponseActionRunScriptParameters,
+  type ResponseActionCancelOutputContent,
+  type ResponseActionCancelParameters,
+  type EndpointScript,
+  type EndpointActionDataParameterTypes,
+  type ResponseActionScriptsApiResponse,
+  endpoint_service_response_actions_constants_DEFAULT_EXECUTE_ACTION_TIMEOUT as DEFAULT_EXECUTE_ACTION_TIMEOUT,
+} from '@kbn/security-solution-endpoint-common';
 import { isResponseActionCancelable } from '../../../../../../common/endpoint/service/response_actions/is_response_action_cancelable';
 import { getActionDetailsById } from '../../action_details_by_id';
-import type { CustomScriptsRequestQueryParams } from '../../../../../../common/api/endpoint/custom_scripts/get_custom_scripts_route';
-import type { MemoryDumpActionRequestBody } from '../../../../../../common/api/endpoint/actions/response_actions/memory_dump';
-import type { CancelActionRequestBody } from '../../../../../../common/api/endpoint/actions/response_actions/cancel';
+
 import { CustomHttpRequestError } from '../../../../../utils/custom_http_request_error';
 import { getActionRequestExpiration } from '../../utils';
 import { ResponseActionsClientError } from '../errors';
 import { stringify } from '../../../../utils/stringify';
 import type { HapiReadableStream } from '../../../../../types';
-import type {
-  ResponseActionsApiCommandNames,
-  ResponseActionAgentType,
-  EndpointCapabilities,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
-import type {
-  ExecuteActionRequestBody,
-  GetProcessesRequestBody,
-  IsolationRouteRequestBody,
-  ResponseActionGetFileRequestBody,
-  UploadActionApiRequestBody,
-  ResponseActionsRequestBody,
-  ScanActionRequestBody,
-  SuspendProcessRequestBody,
-  KillProcessRequestBody,
-  UnisolationRouteRequestBody,
-  RunScriptActionRequestBody,
-  EndpointRunScriptActionRequestParams,
-} from '../../../../../../common/api/endpoint';
+
 import {
   ResponseActionsClientImpl,
   type ResponseActionsClientValidateRequestResponse,
   type ResponseActionsClientWriteActionRequestToEndpointIndexOptions,
 } from '../lib/base_response_actions_client';
-import type {
-  ActionDetails,
-  HostMetadata,
-  GetProcessesActionOutputContent,
-  KillProcessActionOutputContent,
-  ResponseActionExecuteOutputContent,
-  ResponseActionGetFileOutputContent,
-  ResponseActionGetFileParameters,
-  ResponseActionParametersWithProcessData,
-  ResponseActionsExecuteParameters,
-  ResponseActionUploadOutputContent,
-  ResponseActionUploadParameters,
-  SuspendProcessActionOutputContent,
-  LogsEndpointAction,
-  UploadedFileInfo,
-  ResponseActionScanParameters,
-  ResponseActionScanOutputContent,
-  ResponseActionMemoryDumpOutputContent,
-  ResponseActionMemoryDumpParameters,
-  ResponseActionRunScriptOutputContent,
-  ResponseActionRunScriptParameters,
-  ResponseActionCancelOutputContent,
-  ResponseActionCancelParameters,
-  EndpointScript,
-  EndpointActionDataParameterTypes,
-  ResponseActionScriptsApiResponse,
-} from '../../../../../../common/endpoint/types';
+
 import type {
   CommonResponseActionMethodOptions,
   GetFileDownloadMethodResponse,
   OmitUnsupportedAttributes,
 } from '../lib/types';
-import { DEFAULT_EXECUTE_ACTION_TIMEOUT } from '../../../../../../common/endpoint/service/response_actions/constants';
 
 const getInvalidAgentsWarning = (invalidAgents: string[]) =>
   invalidAgents.length

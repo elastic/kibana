@@ -7,12 +7,12 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 
-import type {
-  DefendInsight,
-  SecurityWorkflowInsight,
-} from '../../../../../common/endpoint/types/workflow_insights';
+import {
+  type DefendInsight,
+  type SecurityWorkflowInsight,
+  WorkflowInsightType,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointMetadataService } from '../../metadata';
-import { WorkflowInsightType } from '../../../../../common/endpoint/types/workflow_insights';
 import { buildIncompatibleAntivirusWorkflowInsights } from './incompatible_antivirus';
 import { buildCustomWorkflowInsights } from './custom';
 

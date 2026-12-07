@@ -7,7 +7,8 @@
 
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { CRUDClient } from '@kbn/entity-store/server/domain/crud/crud_client';
-import type { WatchlistDataSources } from '../../../../../../../common/api/entity_analytics';
+
+import type { WatchlistDataSources } from '@kbn/security-solution-entity-analytics-common';
 import type { WatchlistsByEuid } from '../../../entities/service';
 import { createDeletionDetectionService } from './deletion_detection';
 

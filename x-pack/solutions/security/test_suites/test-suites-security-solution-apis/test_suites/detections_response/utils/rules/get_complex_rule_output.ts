@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 
 // TODO: Follow up https://github.com/elastic/kibana/pull/137628 and add an explicit type to this object
 // without using Partial

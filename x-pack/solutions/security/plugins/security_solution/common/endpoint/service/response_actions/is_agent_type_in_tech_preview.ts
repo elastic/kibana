@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ResponseActionAgentType } from './constants';
+import type { endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType } from '@kbn/security-solution-endpoint-common';
 
 const TECH_PREVIEW_AGENT_TYPE = Object.freeze<Record<ResponseActionAgentType, boolean>>({
   endpoint: false,

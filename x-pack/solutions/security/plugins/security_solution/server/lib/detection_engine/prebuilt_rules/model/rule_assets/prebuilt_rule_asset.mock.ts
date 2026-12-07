@@ -5,6 +5,7 @@
  * 2.0.
  */
 import type { z } from '@kbn/zod/v4';
+
 import type {
   EqlRuleCreateFields,
   QueryRuleCreateFields,
@@ -15,7 +16,7 @@ import type {
   NewTermsRuleCreateFields,
   EsqlRuleCreateFields,
   TypeSpecificCreatePropsInternal,
-} from '../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { PrebuiltRuleAsset, type PrebuiltAssetBaseProps } from './prebuilt_rule_asset';
 
 type TypeSpecificCreateProps = z.infer<typeof TypeSpecificCreatePropsInternal>;

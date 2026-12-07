@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ResolverNode } from '../../../../common/endpoint/types';
+import type { ResolverNode } from '@kbn/security-solution-endpoint-common';
 import { EndpointDocGenerator } from '../../../../common/endpoint/generate_data';
 import { generateTree, genResolverNode } from '../../mocks/generator';
 import type { IndexedProcessTree } from '../../types';

@@ -6,7 +6,8 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { ClusterHealthState } from '../../../../../../../../common/api/detection_engine/rule_monitoring';
+
+import type { ClusterHealthState } from '@kbn/security-solution-detection-common';
 import { getRuleStatsAggregation, normalizeRuleStatsAggregation } from './rule_stats';
 
 export const getClusterHealthAggregation = (): Record<

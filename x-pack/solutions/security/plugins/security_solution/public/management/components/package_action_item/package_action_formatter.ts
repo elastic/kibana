@@ -12,7 +12,7 @@ import type {
   FleetServerAgentComponentStatus,
 } from '@kbn/fleet-plugin/common/types';
 
-import { ENDPOINT_ERROR_CODES } from '../../../../common/endpoint/constants';
+import { ENDPOINT_ERROR_CODES } from '@kbn/security-solution-endpoint-common';
 
 type PackageActions = 'es_connection' | 'policy_failure';
 

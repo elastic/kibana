@@ -42,12 +42,13 @@ import {
 
 import type { Moment } from 'moment';
 import moment from 'moment';
-import { useUserPrivileges } from '../../../../common/components/user_privileges';
+
 import {
   isEqlRule,
   isNewTermsRule,
   isThresholdRule,
-} from '../../../../../common/detection_engine/utils';
+} from '@kbn/security-solution-detection-common';
+import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import type { AlertClosingReason } from '../../../../../common/types';
 import { useKibana } from '../../../../common/lib/kibana';
 

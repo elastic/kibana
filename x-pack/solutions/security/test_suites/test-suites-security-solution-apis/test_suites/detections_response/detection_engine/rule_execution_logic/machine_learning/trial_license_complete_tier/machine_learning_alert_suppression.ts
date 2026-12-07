@@ -7,8 +7,6 @@
 
 import { expect } from 'expect';
 
-import type { MachineLearningRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { RuleExecutionStatusEnum } from '@kbn/security-solution-plugin/common/api/detection_engine';
 import type { Anomaly } from '@kbn/security-solution-plugin/server/lib/machine_learning';
 import {
   ALERT_LAST_DETECTED,
@@ -19,7 +17,7 @@ import {
   ALERT_SUPPRESSION_TERMS,
   TIMESTAMP,
 } from '@kbn/rule-data-utils';
-import { ALERT_ORIGINAL_TIME } from '@kbn/security-solution-plugin/common/field_maps/field_names';
+
 import { DETECTION_ENGINE_SIGNALS_STATUS_URL as DETECTION_ENGINE_ALERTS_STATUS_URL } from '@kbn/security-solution-plugin/common/constants';
 import {
   createRule,
@@ -27,6 +25,11 @@ import {
   deleteAllAnomalies,
   deleteAllRules,
 } from '@kbn/detections-response-ftr-services';
+import {
+  type external_api_detection_engine_MachineLearningRuleCreateProps as MachineLearningRuleCreateProps,
+  RuleExecutionStatusEnum,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+} from '@kbn/security-solution-detection-common';
 import { EsArchivePathBuilder } from '../../../../../../es_archive_path_builder';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {

@@ -6,8 +6,9 @@
  */
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { SeverityFilter } from './severity_filter';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
 import { TestProviders } from '../../../common/mock';
 import { createTelemetryServiceMock } from '../../../common/lib/telemetry/telemetry_service.mock';
 import { RiskSeverity } from '../../../../common/search_strategy';

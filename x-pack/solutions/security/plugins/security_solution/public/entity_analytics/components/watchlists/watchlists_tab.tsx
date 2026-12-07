@@ -8,7 +8,8 @@
 import React, { useMemo } from 'react';
 import { EuiButton, EuiCallOut, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { StoreStatusEnum } from '../../../../common/entity_analytics/entity_store/types';
+
+import { StoreStatusEnum } from '@kbn/security-solution-entity-analytics-common';
 import { useSpaceId } from '../../../common/hooks/use_space_id';
 import { useEntityStoreStatus } from '../entity_store/hooks/use_entity_store';
 import { useWatchlistsPrivileges } from '../../api/hooks/use_watchlists_privileges';

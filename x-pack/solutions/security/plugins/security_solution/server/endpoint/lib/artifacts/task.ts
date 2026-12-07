@@ -11,6 +11,8 @@ import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
+
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 import type { EndpointAppContext } from '../../types';
 import { getArtifactId, reportErrors } from './common';
 import type { InternalArtifactCompleteSchema } from '../../schemas/artifacts';
@@ -19,7 +21,6 @@ import { isEmptyManifestDiff } from './manifest';
 import { InvalidInternalManifestError } from '../../services/artifacts/errors';
 import { ManifestManager } from '../../services';
 import { wrapErrorIfNeeded } from '../../utils';
-import { EndpointError } from '../../../../common/endpoint/errors';
 
 export const ManifestTaskConstants = {
   /**

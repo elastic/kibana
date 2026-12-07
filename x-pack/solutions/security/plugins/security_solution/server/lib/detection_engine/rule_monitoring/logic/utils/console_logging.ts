@@ -6,7 +6,7 @@
  */
 
 import type { LogMeta } from '@kbn/core/server';
-import type { RuleExecutionStatus } from '../../../../../../common/api/detection_engine/rule_monitoring';
+import type { api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus } from '@kbn/security-solution-detection-common';
 
 /**
  * Extended metadata that rule execution logger can attach to every console log record.

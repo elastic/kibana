@@ -5,16 +5,16 @@
  * 2.0.
  */
 
-import {
-  buildMockMitreTacticSummary,
-  buildMockMitreTechniqueSummary,
-  buildMockMitreSubtechniqueSummary,
-} from '../../../../../../common/detection_engine/mitre/mitre_entity_builders.mock';
 import type {
   MitreTacticSummary,
   MitreTechniqueSummary,
   MitreSubtechniqueSummary,
 } from '@kbn/security-mitre-attack-common';
+import {
+  buildMockMitreTacticSummary,
+  buildMockMitreTechniqueSummary,
+  buildMockMitreSubtechniqueSummary,
+} from '@kbn/security-solution-detection-common';
 import type { CoverageOverviewDashboard } from '../dashboard';
 import type { CoverageOverviewMitreSubTechnique } from '../mitre_subtechnique';
 import type { CoverageOverviewMitreTactic } from '../mitre_tactic';

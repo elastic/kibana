@@ -7,7 +7,8 @@
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { InferenceChatModel } from '@kbn/inference-langchain';
-import { MAX_PROMOTED_LEADS } from '../../../../common/entity_analytics/lead_generation/constants';
+
+import { MAX_PROMOTED_LEADS } from '@kbn/security-solution-entity-analytics-common';
 import type { LeadCandidate } from './engine/lead_generation_engine';
 import type { RelatedEntity } from './types';
 

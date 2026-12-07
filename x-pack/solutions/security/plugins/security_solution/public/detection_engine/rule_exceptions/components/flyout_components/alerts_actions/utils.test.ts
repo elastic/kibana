@@ -9,6 +9,7 @@ import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas
 import type { EntriesArray, ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
 import { ListOperatorTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
 import { ES_FIELD_TYPES, KBN_FIELD_TYPES } from '@kbn/field-types';
+import { RuntimeFieldTypeEnum } from '@kbn/security-solution-detection-common';
 import {
   collectRuntimeFieldTypes,
   entryHasNonEcsType,
@@ -17,7 +18,6 @@ import {
   shouldDisableBulkClose,
 } from './utils';
 import type { DataViewBase, DataViewFieldBase } from '@kbn/es-query';
-import { RuntimeFieldTypeEnum } from '../../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
 
 const mockEcsIndexPattern = {
   title: 'testIndex',

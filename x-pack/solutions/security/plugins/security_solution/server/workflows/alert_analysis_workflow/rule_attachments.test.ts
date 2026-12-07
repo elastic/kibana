@@ -7,13 +7,14 @@
 
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
+
 import {
   BulkActionEditTypeEnum,
   type BulkActionEditPayload,
-} from '../../../common/api/detection_engine/rule_management';
-import { convertRuleSearchTermToKQL } from '../../../common/detection_engine/rule_management/rule_filtering';
-import type { DetectionRulesAuthz } from '../../../common/detection_engine/rule_management/authz';
-import type { PrebuiltRulesCustomizationStatus } from '../../../common/detection_engine/prebuilt_rules/prebuilt_rule_customization_status';
+  convertRuleSearchTermToKQL,
+  type DetectionRulesAuthz,
+  type PrebuiltRulesCustomizationStatus,
+} from '@kbn/security-solution-detection-common';
 import type { MlAuthz } from '../../lib/machine_learning/authz';
 import type { RuleAlertType } from '../../lib/detection_engine/rule_schema';
 import type { IPrebuiltRuleAssetsClient } from '../../lib/detection_engine/prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client';

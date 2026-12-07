@@ -7,6 +7,7 @@
 
 import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
+import type { UserEntity } from '@kbn/security-solution-entity-analytics-common';
 import { TestProviders } from '../../../../common/mock';
 import { ENTITY_PANEL_TABLE_TAB_TEST_ID } from '../../shared/components/test_ids';
 import {
@@ -15,7 +16,7 @@ import {
   mockUserRiskScoreState,
 } from '../../shared/mocks';
 import { mockObservedUser, mockManagedUserData } from '../mocks';
-import type { UserEntity } from '../../../../../common/api/entity_analytics';
+
 import { RiskSeverity } from '../../../../../common/search_strategy';
 import { User } from '.';
 import { useFlyoutApi } from '../../../use_flyout_api';

@@ -8,11 +8,11 @@
 import { capitalize } from 'lodash';
 import semver from 'semver';
 
-import type { Integration } from '../../../../../common/api/detection_engine/fleet_integrations';
 import type {
-  RelatedIntegration,
-  RelatedIntegrationArray,
-} from '../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_fleet_integrations_Integration as Integration,
+  api_detection_engine_model_rule_schema_RelatedIntegration as RelatedIntegration,
+  api_detection_engine_model_rule_schema_RelatedIntegrationArray as RelatedIntegrationArray,
+} from '@kbn/security-solution-detection-common';
 
 export interface IntegrationDetails {
   packageName: string;

@@ -8,7 +8,7 @@
 import type {
   PerformRuleInstallationResponseBody,
   RelatedIntegration,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { generateEvent } from '../../../../objects/event';
 import { createDocument, deleteDataStream } from '../../../../tasks/api_calls/elasticsearch';
 import { createRuleAssetSavedObject } from '../../../../helpers/rules';

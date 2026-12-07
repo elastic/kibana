@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EndpointPrivileges } from '../../../../../common/endpoint/types';
+import type { EndpointPrivileges } from '@kbn/security-solution-endpoint-common';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
 
 export const getEndpointPrivilegesInitialStateMock = ({

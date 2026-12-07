@@ -15,7 +15,7 @@ import type {
 } from '@kbn/securitysolution-io-ts-list-types';
 import type { AllConditionEntryFields } from '@kbn/securitysolution-utils';
 import { TrustedDeviceConditionEntryField } from '@kbn/securitysolution-utils';
-import type { ConditionEntry } from '../../../../../common/endpoint/types';
+import type { ConditionEntry } from '@kbn/security-solution-endpoint-common';
 
 const OPERATOR_VALUE = 'included';
 

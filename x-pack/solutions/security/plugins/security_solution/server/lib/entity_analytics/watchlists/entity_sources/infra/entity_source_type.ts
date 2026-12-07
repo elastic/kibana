@@ -10,7 +10,7 @@ import { schema } from '@kbn/config-schema';
 import type { Type } from '@kbn/config-schema';
 import type { EncryptedSavedObjectTypeRegistration } from '@kbn/encrypted-saved-objects-plugin/server';
 import { SECURITY_SOLUTION_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
-import type { MonitoringEntitySourceAttributes } from '../../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+import type { api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySourceAttributes as MonitoringEntitySourceAttributes } from '@kbn/security-solution-entity-analytics-common';
 
 export const watchlistEntitySourceTypeName = 'watchlist-entity-source';
 

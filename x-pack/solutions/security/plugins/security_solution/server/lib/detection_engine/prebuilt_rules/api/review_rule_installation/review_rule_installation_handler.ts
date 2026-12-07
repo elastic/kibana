@@ -8,12 +8,13 @@
 import type { KibanaRequest, KibanaResponseFactory, Logger } from '@kbn/core/server';
 import type { AggregationsAggregationContainer } from '@elastic/elasticsearch/lib/api/types';
 import { transformError } from '@kbn/securitysolution-es-utils';
-import type { PrebuiltRuleAssetsFacetCategory } from '../../../../../../common/api/detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
-import type { RuleSummary } from '../../logic/rule_objects/prebuilt_rule_objects_client';
+
 import type {
+  PrebuiltRuleAssetsFacetCategory,
   ReviewRuleInstallationRequestBody,
   ReviewRuleInstallationResponseBody,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
+} from '@kbn/security-solution-detection-common';
+import type { RuleSummary } from '../../logic/rule_objects/prebuilt_rule_objects_client';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
 import { buildSiemResponse } from '../../../routes/utils';
 import type { IPrebuiltRuleAssetsClient } from '../../logic/rule_assets/prebuilt_rule_assets_client';

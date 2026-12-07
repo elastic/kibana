@@ -8,7 +8,8 @@
 import Boom from '@hapi/boom';
 import { loggerMock } from '@kbn/logging-mocks';
 import { docLinksServiceMock } from '@kbn/core/server/mocks';
-import { MONITORING_ENTITY_SOURCE_URL } from '../../../../../../common/constants';
+
+import { MONITORING_ENTITY_SOURCE_URL } from '@kbn/security-solution-entity-analytics-common';
 import { createMockConfig } from '../../../../../config.mock';
 import {
   serverMock,

@@ -5,12 +5,13 @@
  * 2.0.
  */
 import { useState, useCallback, useRef } from 'react';
-import { useAsyncConfirmation } from '../rules_table/use_async_confirmation';
 
 import type {
   BulkActionEditPayload,
   BulkActionEditType,
-} from '../../../../../../common/api/detection_engine/rule_management';
+} from '@kbn/security-solution-detection-common';
+import { useAsyncConfirmation } from '../rules_table/use_async_confirmation';
+
 import { useBoolState } from '../../../../../common/hooks/use_bool_state';
 
 interface UseBulkEditFormFlyout {

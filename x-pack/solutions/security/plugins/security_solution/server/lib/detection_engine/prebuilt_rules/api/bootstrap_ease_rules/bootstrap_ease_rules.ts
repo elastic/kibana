@@ -7,7 +7,8 @@
 
 import type { Logger } from '@kbn/core/server';
 import { RULES_API_ALL } from '@kbn/security-solution-features/constants';
-import { BOOTSTRAP_EASE_RULES_URL } from '../../../../../../common/api/detection_engine/prebuilt_rules';
+
+import { BOOTSTRAP_EASE_RULES_URL } from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
 import { PREBUILT_RULES_OPERATION_SOCKET_TIMEOUT_MS } from '../../constants';
 import { bootstrapEaseRulesHandler } from './bootstrap_ease_rules_handler';

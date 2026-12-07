@@ -9,7 +9,11 @@ import { EuiLink, EuiText } from '@elastic/eui';
 import React from 'react';
 import type { SyntheticEvent } from 'react';
 import { SECURITY_CELL_ACTIONS_DEFAULT } from '@kbn/ui-actions-plugin/common/trigger_ids';
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
+
+import {
+  type CriticalityLevelWithUnassigned,
+  entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import { AssetCriticalityBadge } from '../../../../entity_analytics/components/asset_criticality';
 import { SecurityCellActions, CellActionsMode } from '../../../../common/components/cell_actions';
 import { getEmptyTagValue } from '../../../../common/components/empty_value';
@@ -18,7 +22,6 @@ import { FormattedRelativePreferenceDate } from '../../../../common/components/f
 import type { HostsTableColumns } from '.';
 import * as i18n from './translations';
 import type { Maybe, RiskSeverity } from '../../../../../common/search_strategy';
-import { EntityType } from '../../../../../common/entity_analytics/types';
 import { VIEW_HOSTS_BY_SEVERITY } from '../../../../entity_analytics/components/host_risk_score_table/translations';
 import { RiskScoreLevel } from '../../../../entity_analytics/components/severity/common';
 import { ENTITY_RISK_LEVEL } from '../../../../entity_analytics/components/risk_score/translations';

@@ -6,6 +6,7 @@
  */
 
 import { waitFor, renderHook } from '@testing-library/react';
+import type { RiskEngineStatusResponse } from '@kbn/security-solution-entity-analytics-common';
 import { useRiskScore } from './use_risk_score';
 import { TestProviders } from '../../../common/mock';
 import { useSearchStrategy } from '../../../common/containers/use_search_strategy';
@@ -14,7 +15,7 @@ import { useAppToastsMock } from '../../../common/hooks/use_app_toasts.mock';
 import { EntityType } from '../../../../common/search_strategy';
 import { useRiskEngineStatus } from './use_risk_engine_status';
 import { useLicense } from '../../../common/hooks/use_license';
-import type { RiskEngineStatusResponse } from '../../../../common/api/entity_analytics';
+
 import { EntityRiskQueries } from '../../../../common/api/search_strategy';
 jest.mock('../../../common/hooks/use_license');
 

@@ -11,11 +11,12 @@ import { transformError } from '@kbn/securitysolution-es-utils';
 import type { IKibanaResponse, Logger, StartServicesAccessor } from '@kbn/core/server';
 import { APP_ID } from '@kbn/security-solution-features/constants';
 
-import { WATCHLISTS_CSV_UPLOAD_URL, API_VERSIONS } from '../../../../../../common/constants';
 import {
+  WATCHLISTS_CSV_UPLOAD_URL,
+  API_VERSIONS,
   UploadWatchlistCsvRequestParams,
   type UploadWatchlistCsvResponse,
-} from '../../../../../../common/api/entity_analytics/watchlists/csv_upload/csv_upload.gen';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { EntityAnalyticsRoutesDeps } from '../../../types';
 import { withMinimumLicense } from '../../../utils/with_minimum_license';
 import { WatchlistConfigClient } from '../watchlist_config';

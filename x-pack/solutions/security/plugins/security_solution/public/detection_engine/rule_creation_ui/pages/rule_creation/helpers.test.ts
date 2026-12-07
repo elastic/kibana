@@ -9,12 +9,16 @@ import type { List } from '@kbn/securitysolution-io-ts-list-types';
 import { actionTypeRegistryMock } from '@kbn/triggers-actions-ui-plugin/public/application/action_type_registry.mock';
 import type { ActionTypeRegistryContract } from '@kbn/alerts-ui-shared';
 
-import type { RuleCreateProps } from '../../../../../common/api/detection_engine/model/rule_schema';
-import type { Rule } from '../../../rule_management/logic';
 import {
+  type api_detection_engine_model_rule_schema_RuleCreateProps as RuleCreateProps,
   getEndpointListMock,
   getListMock,
-} from '../../../../../common/detection_engine/schemas/types/lists.mock';
+  api_detection_engine_model_rule_schema_rule_response_schema_mock_getRulesSchemaMock as getRulesSchemaMock,
+  api_detection_engine_model_rule_schema_rule_response_schema_mock_getThreatMatchingSchemaMock as getThreatMatchingSchemaMock,
+  getThreatMock,
+} from '@kbn/security-solution-detection-common';
+import type { Rule } from '../../../rule_management/logic';
+
 import type {
   AboutStepRule,
   AboutStepRuleJson,
@@ -37,17 +41,12 @@ import {
   getApiOnlyThreatMatchFields,
 } from './helpers';
 import {
-  getRulesSchemaMock,
-  getThreatMatchingSchemaMock,
-} from '../../../../../common/api/detection_engine/model/rule_schema/rule_response_schema.mock';
-import {
   mockAboutStepRule,
   mockActionsStepRule,
   mockDefineStepRule,
   mockQueryBar,
   mockScheduleStepRule,
 } from '../../../rule_management_ui/components/rules_table/__mocks__/mock';
-import { getThreatMock } from '../../../../../common/detection_engine/schemas/types/threat.mock';
 import type { Threat, Threats } from '@kbn/securitysolution-io-ts-alerting-types';
 import {
   ALERT_SUPPRESSION_DURATION_FIELD_NAME,

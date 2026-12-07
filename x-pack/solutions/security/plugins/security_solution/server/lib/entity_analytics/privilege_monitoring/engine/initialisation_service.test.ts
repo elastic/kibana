@@ -12,12 +12,13 @@ import {
   savedObjectsServiceMock,
 } from '@kbn/core/server/mocks';
 import type { AuditLogger } from '@kbn/core/server';
+import { MonitoringEngineComponentResourceEnum } from '@kbn/security-solution-entity-analytics-common';
 import { PrivilegeMonitoringDataClient } from './data_client';
 import type { PrivilegeMonitoringGlobalDependencies } from './data_client';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type { InitialisationService } from './initialisation_service';
 import { createInitialisationService } from './initialisation_service';
-import { MonitoringEngineComponentResourceEnum } from '../../../../../common/api/entity_analytics';
+
 import { PrivilegeMonitoringEngineActions } from '../auditing/actions';
 import { allowedExperimentalValues } from '../../../../../common';
 

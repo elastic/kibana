@@ -10,12 +10,13 @@ import { useQuery, useQueryClient } from '@kbn/react-query';
 import { useCallback, useMemo } from 'react';
 import type { MitreFramework } from '@kbn/security-mitre-attack-common';
 import { DEFAULT_MITRE_FRAMEWORK } from '@kbn/security-mitre-attack-common';
+
+import {
+  type CoverageOverviewFilter,
+  type CoverageOverviewResponse,
+  RULE_MANAGEMENT_COVERAGE_OVERVIEW_URL,
+} from '@kbn/security-solution-detection-common';
 import * as i18n from '../../../rule_management_ui/pages/coverage_overview/translations';
-import type {
-  CoverageOverviewFilter,
-  CoverageOverviewResponse,
-} from '../../../../../common/api/detection_engine';
-import { RULE_MANAGEMENT_COVERAGE_OVERVIEW_URL } from '../../../../../common/api/detection_engine';
 import { fetchCoverageOverview } from '../api';
 import { buildCoverageOverviewDashboardModel } from '../../logic/coverage_overview/build_coverage_overview_dashboard_model';
 import type { CoverageOverviewDashboard } from '../../model/coverage_overview/dashboard';

@@ -6,23 +6,22 @@
  */
 
 import { get } from 'lodash';
+
 import {
   checkIfPopupMessagesContainCustomNotifications,
   getDeviceControlNotificationConflicts,
   getPolicyProtectionsReference,
-} from '../../../../../../common/endpoint/models/policy_config_helpers';
+  AntivirusRegistrationModes,
+  ProtectionModes,
+  PolicyOperatingSystem,
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
 import { isEndpointPolicyValidForLicense } from '../../../../../../common/license/policy_config';
 import {
   GLOBAL_MANIFEST_VERSION_OUTDATED_DAYS,
   classifyGlobalManifestVersion,
   getGlobalManifestVersionAgeDays,
 } from '../../../../../../common/endpoint/utils/global_manifest_version';
-import {
-  AntivirusRegistrationModes,
-  ProtectionModes,
-  PolicyOperatingSystem,
-  type PolicyConfig,
-} from '../../../../../../common/endpoint/types';
 import { getFieldRegistry, getFieldRegistryEntry } from '../field_registry';
 import { normalize } from '../normalize_policy_config';
 import type { NormalizedEndpointPolicy } from '../normalized_endpoint_policy';

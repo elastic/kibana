@@ -8,7 +8,8 @@
 import { createHash } from 'crypto';
 import type { Logger } from '@kbn/logging';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
-import type { RiskScoreHistoryEntry } from '../../../../../common/api/entity_analytics';
+
+import type { RiskScoreHistoryEntry } from '@kbn/security-solution-entity-analytics-common';
 import { SecurityAgentBuilderAttachments } from '../../../../../common/constants';
 import { ensureAttachment } from '../attachment_utils';
 import type { EntityIdentifierType } from '../entity_resolution';

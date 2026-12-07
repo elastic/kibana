@@ -7,8 +7,8 @@
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
-import type { EntityType } from '../../../../../../common/entity_analytics/types';
-import { ALERT_ENTITY_ID } from '../../../../../../common/field_maps/field_names';
+import { field_maps_field_names_ALERT_ENTITY_ID as ALERT_ENTITY_ID } from '@kbn/security-solution-detection-common';
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 
 /** Elasticsearch's default `index.max_terms_count`, the most values one terms query accepts. */
 export const MAX_RESOLUTION_PAGE_MEMBERS = 65_536;

@@ -6,8 +6,10 @@
  */
 
 import { BadRequestError } from '@kbn/securitysolution-es-utils';
-import type { PerformRuleUpgradeRequestBody } from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import { ModeEnum } from '../../../../../../common/api/detection_engine/prebuilt_rules';
+import {
+  type api_detection_engine_prebuilt_rules_PerformRuleUpgradeRequestBody as PerformRuleUpgradeRequestBody,
+  ModeEnum,
+} from '@kbn/security-solution-detection-common';
 
 export function validatePerformRuleUpgradeRequest({
   isRulesCustomizationEnabled,

@@ -11,23 +11,21 @@ import type { Logger } from '@kbn/core/server';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import { getMitreFrameworkById } from '@kbn/security-mitre-attack-common';
 import type { MitreFramework } from '@kbn/security-mitre-attack-common';
-import { convertRulesFilterToKQL } from '../../../../../../../common/detection_engine/rule_management/rule_filtering';
-import type {
-  CoverageOverviewRequestBody,
-  CoverageOverviewResponse,
-} from '../../../../../../../common/api/detection_engine';
+
 import {
+  convertRulesFilterToKQL,
   CoverageOverviewRuleSource,
   CoverageOverviewRuleActivity,
-} from '../../../../../../../common/api/detection_engine';
-import type { RuleParams } from '../../../../rule_schema';
-import { findRules } from '../../../logic/search/find_rules';
-import { iterateMitreThreatEntities } from '../../../../../../../common/detection_engine/mitre/iterate_mitre_threat_entities';
-import {
+  iterateMitreThreatEntities,
   findInvalidMitreIds,
   buildValidMitreIdsFromBuckets,
-} from '../../../../../../../common/detection_engine/mitre/find_invalid_mitre_ids';
-import type { ValidMitreIdSetsByFramework } from '../../../../../../../common/detection_engine/mitre/find_invalid_mitre_ids';
+  type CoverageOverviewRequestBody,
+  type CoverageOverviewResponse,
+  type ValidMitreIdSetsByFramework,
+} from '@kbn/security-solution-detection-common';
+import type { RuleParams } from '../../../../rule_schema';
+import { findRules } from '../../../logic/search/find_rules';
+
 import { resolveMitreBucketsByFramework } from '../../../../mitre/resolve_mitre_buckets';
 
 type CoverageOverviewRuleParams = Pick<RuleParams, 'threat'>;

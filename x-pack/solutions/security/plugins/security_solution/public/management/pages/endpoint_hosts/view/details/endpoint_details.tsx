@@ -7,11 +7,12 @@
 import { EuiFlyoutBody, EuiFlyoutFooter, EuiSkeletonText, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { memo, useCallback, useEffect, useMemo } from 'react';
+
+import type { HostMetadata } from '@kbn/security-solution-endpoint-common';
 import { useGetEndpointDetails } from '../../../../hooks';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { ResponseActionsLog } from '../../../../components/endpoint_response_actions_list/response_actions_log';
 import { PolicyResponseWrapper } from '../../../../components/policy_response';
-import type { HostMetadata } from '../../../../../../common/endpoint/types';
 import { useToasts } from '../../../../../common/lib/kibana';
 import { getEndpointDetailsPath } from '../../../../common/routing';
 import { showView, uiQueryParams } from '../../store/selectors';

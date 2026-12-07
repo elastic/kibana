@@ -54,7 +54,8 @@ import {
   type UpdateRuleMigrationRequestBody,
   type UpdateRuleMigrationRulesResponse,
 } from '@kbn/security-solution-plugin/common/siem_migrations/model/api/rules/rule_migration.gen';
-import { API_VERSIONS } from '@kbn/security-solution-plugin/common/constants';
+
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import { assertStatusCode } from './asserts';
 import type { MigrationRequestParams, RequestParams } from './types';
 

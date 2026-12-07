@@ -7,8 +7,10 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
-import { getRiskScoreLatestIndex } from '../../../../../common/entity_analytics/risk_engine/indices';
-import { getAssetCriticalityIndex } from '../../../../../common/entity_analytics/asset_criticality/indices';
+import {
+  entity_analytics_risk_engine_indices_getRiskScoreLatestIndex as getRiskScoreLatestIndex,
+  entity_analytics_asset_criticality_indices_getAssetCriticalityIndex as getAssetCriticalityIndex,
+} from '@kbn/security-solution-entity-analytics-common';
 
 export type EntityKind = 'host' | 'user';
 

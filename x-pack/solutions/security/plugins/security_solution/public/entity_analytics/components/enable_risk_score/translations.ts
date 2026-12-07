@@ -5,7 +5,8 @@
  * 2.0.
  */
 import { i18n } from '@kbn/i18n';
-import type { EntityType } from '../../../../common/entity_analytics/types';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { getRiskEntityTranslation } from '../risk_score/translations';
 
 export const ENABLE_RISK_SCORE_POPOVER = i18n.translate(

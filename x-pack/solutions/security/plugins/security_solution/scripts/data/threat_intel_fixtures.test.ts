@@ -6,12 +6,14 @@
  */
 
 import path from 'path';
-import { hunts as awsIamHunts } from '../packs/aws-iam/hunts';
-import { readNdjson } from './episodes';
-import { enrichDocForGraph } from './graph_enrichment';
-import { scriptsDataDir } from './indexing';
-import { ensureEcsSourceIp } from './packs';
+
+import { isHuntEligibleIoc, isPlaceholderEmailIoc } from '@kbn/alertzero-common';
 import {
+  awsIamHunts,
+  readNdjson,
+  enrichDocForGraph,
+  scriptsDataDir,
+  ensureEcsSourceIp,
   allThreatIntelSourceIds,
   assertHistoricReportsPerPackInRange,
   assertThreatIntelIndexExists,
@@ -36,9 +38,8 @@ import {
   THREAT_INTEL_RSS_CURRENT_ITEMS_PER_PACK,
   THREAT_INTEL_SOURCES_INDEX,
   THREAT_REPORTS_INDEX,
-} from './threat_intel_fixtures';
-import { isHuntEligibleIoc, isPlaceholderEmailIoc } from '@kbn/alertzero-common';
-import { extractIocs } from '../../../server/threat_intel/services/extract_iocs';
+} from '@kbn/security-solution-data-generator';
+import { extractIocs } from '../../server/threat_intel/services/extract_iocs';
 import type { Client } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 

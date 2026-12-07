@@ -6,11 +6,14 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
+
+import {
+  EXPORT_PROVIDERS_ROUTE,
+  type ExportProvidersRequestQueryParams,
+  ExportProvidersRequestSchema,
+  type ExportProvidersApiResponse,
+} from '@kbn/security-solution-endpoint-common';
 import { errorHandler } from '../error_handler';
-import { EXPORT_PROVIDERS_ROUTE } from '../../../../common/endpoint/constants';
-import type { ExportProvidersRequestQueryParams } from '../../../../common/api/endpoint/export_providers/get_export_providers_route';
-import { ExportProvidersRequestSchema } from '../../../../common/api/endpoint/export_providers/get_export_providers_route';
-import type { ExportProvidersApiResponse } from '../../../../common/endpoint/types';
 import { getExportProvidersForAgent } from '../../services/actions/export_providers/get_export_providers_for_agent';
 import type {
   SecuritySolutionPluginRouter,

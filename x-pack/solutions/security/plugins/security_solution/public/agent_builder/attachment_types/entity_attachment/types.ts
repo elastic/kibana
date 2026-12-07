@@ -6,9 +6,11 @@
  */
 
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
-import type { EntityType } from '../../../../common/entity_analytics/types';
-import type { EntityViewMode } from '../../../../common/entity_analytics/entity_store/resolution_group';
+import type {
+  EntityRiskScoreRecord,
+  entity_analytics_types_EntityType as EntityType,
+  entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+} from '@kbn/security-solution-entity-analytics-common';
 
 /**
  * Raw identifier pair as emitted by the Security UI / skill and validated by

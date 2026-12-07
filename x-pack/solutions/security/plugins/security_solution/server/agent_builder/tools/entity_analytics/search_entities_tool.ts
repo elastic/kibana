@@ -17,12 +17,13 @@ import {
 } from '@kbn/entity-store/server';
 import type { Logger } from '@kbn/logging';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
+
 import {
   IdentifierType,
-  EntityRiskLevels,
-} from '../../../../common/api/entity_analytics/common/common.gen';
+  api_entity_analytics_common_common_gen_EntityRiskLevels as EntityRiskLevels,
+  api_entity_analytics_asset_criticality_common_gen_AssetCriticalityLevel as AssetCriticalityLevel,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { ExperimentalFeatures } from '../../../../common';
-import { AssetCriticalityLevel } from '../../../../common/api/entity_analytics/asset_criticality/common.gen';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../plugin_contract';
 import { securityTool } from '../constants';
 import { buildRenderAttachmentTag } from './attachment_utils';

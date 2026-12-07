@@ -19,12 +19,13 @@ import {
 
 import { DETECTION_ENGINE_SIGNALS_STATUS_URL as DETECTION_ENGINE_ALERTS_STATUS_URL } from '@kbn/security-solution-plugin/common/constants';
 
-import type { ThresholdRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { RuleExecutionStatusEnum } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_monitoring';
-
-import { ALERT_ORIGINAL_TIME } from '@kbn/security-solution-plugin/common/field_maps/field_names';
-import type { AlertSuppression } from '@kbn/security-solution-plugin/common/api/detection_engine/model/rule_schema';
 import { createRule } from '@kbn/detections-response-ftr-services';
+import {
+  type external_api_detection_engine_ThresholdRuleCreateProps as ThresholdRuleCreateProps,
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+  type api_detection_engine_model_rule_schema_AlertSuppression as AlertSuppression,
+} from '@kbn/security-solution-detection-common';
 import {
   getAlerts,
   getOpenAlerts,

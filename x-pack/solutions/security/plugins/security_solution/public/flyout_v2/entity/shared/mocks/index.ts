@@ -5,8 +5,12 @@
  * 2.0.
  */
 
-import type { HostMetadataInterface } from '../../../../../common/endpoint/types';
-import { EndpointStatus, HostStatus } from '../../../../../common/endpoint/types';
+import {
+  type HostMetadataInterface,
+  EndpointStatus,
+  HostStatus,
+} from '@kbn/security-solution-endpoint-common';
+import { RiskCategories, type HostEntity } from '@kbn/security-solution-entity-analytics-common';
 import type { RiskScoreState } from '../../../../entity_analytics/api/hooks/use_risk_score';
 import type { EntityRiskScoresState } from '../../../../entity_analytics/api/hooks/use_entity_risk_scores';
 import type {
@@ -20,9 +24,7 @@ import {
   HostPolicyResponseActionStatus,
   RiskSeverity,
 } from '../../../../../common/search_strategy';
-import { RiskCategories } from '../../../../../common/entity_analytics/risk_engine';
 import type { ObservedEntityData } from '../components/observed_entity/types';
-import type { HostEntity } from '../../../../../common/api/entity_analytics';
 
 const userRiskScore: UserRiskScore = {
   '@timestamp': '1989-11-08T23:00:00.000Z',

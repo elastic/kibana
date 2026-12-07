@@ -7,13 +7,13 @@
 
 import { useMemo } from 'react';
 
-import { OS_TITLES } from '../../../../../common/translations';
 import {
-  SCRIPT_LIBRARY_ALLOWED_FILE_TYPES,
-  SCRIPT_TAGS,
-  SORTED_SCRIPT_TAGS_KEYS,
-} from '../../../../../../../common/endpoint/service/script_library/constants';
-import { SUPPORTED_HOST_OS_TYPE } from '../../../../../../../common/endpoint/constants';
+  endpoint_service_script_library_constants_SCRIPT_LIBRARY_ALLOWED_FILE_TYPES as SCRIPT_LIBRARY_ALLOWED_FILE_TYPES,
+  endpoint_service_script_library_constants_SCRIPT_TAGS as SCRIPT_TAGS,
+  endpoint_service_script_library_constants_SORTED_SCRIPT_TAGS_KEYS as SORTED_SCRIPT_TAGS_KEYS,
+  SUPPORTED_HOST_OS_TYPE,
+} from '@kbn/security-solution-endpoint-common';
+import { OS_TITLES } from '../../../../../common/translations';
 import { type FILTER_NAMES, FILTER_PLACEHOLDERS } from './translations';
 import { useScriptLibraryUrlParams } from '../script_library_url_params';
 

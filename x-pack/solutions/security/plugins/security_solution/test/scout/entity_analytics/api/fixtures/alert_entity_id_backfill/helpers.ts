@@ -8,7 +8,8 @@
 import type { Logger } from '@kbn/core/server';
 import type { EsClient, ScoutLogger } from '@kbn/scout-security';
 import { tags } from '@kbn/scout-security';
-import { ALERT_ENTITY_ID } from '../../../../../../common/field_maps/field_names';
+
+import { field_maps_field_names_ALERT_ENTITY_ID as ALERT_ENTITY_ID } from '@kbn/security-solution-detection-common';
 import {
   pollBackfill,
   resolveTargetIndices,

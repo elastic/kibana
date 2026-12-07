@@ -9,7 +9,8 @@ import type { ESFilter } from '@kbn/es-types';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 import type { MappingRuntimeFields, Sort } from '@elastic/elasticsearch/lib/api/types';
-import type { PrebuiltRuleAssetsSort } from '../../../../../../../common/api/detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
+
+import type { PrebuiltRuleAssetsSort } from '@kbn/security-solution-detection-common';
 import { PREBUILT_RULE_ASSETS_SO_TYPE } from '../prebuilt_rule_assets_type';
 
 /**

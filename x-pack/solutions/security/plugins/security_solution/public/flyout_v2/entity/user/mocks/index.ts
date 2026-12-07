@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { UserEntity } from '@kbn/security-solution-entity-analytics-common';
 import type { ManagedUserData } from '../../shared/hooks/use_managed_user';
 import {
   ManagedUserDatasetKey,
@@ -14,7 +15,6 @@ import {
 import { mockAnomalies } from '../../../../common/components/ml/mock';
 import type { UserItem } from '../../../../../common/search_strategy';
 import type { ObservedEntityData } from '../../shared/components/observed_entity/types';
-import type { UserEntity } from '../../../../../common/api/entity_analytics';
 
 const anomaly = mockAnomalies.anomalies[0];
 

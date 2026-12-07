@@ -6,16 +6,21 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
+
+import {
+  type EndpointActionFileInfoParams,
+  EndpointActionFileInfoSchema,
+  ACTION_AGENT_FILE_INFO_ROUTE,
+  type ActionFileInfoApiResponse,
+} from '@kbn/security-solution-endpoint-common';
 import { ensureUserHasAuthzToFilesForAction } from './utils';
-import type { EndpointActionFileInfoParams } from '../../../../common/api/endpoint';
-import { EndpointActionFileInfoSchema } from '../../../../common/api/endpoint';
+
 import type { ResponseActionsClient } from '../../services';
 import {
   getResponseActionsClient,
   NormalizedExternalConnectorClient,
   getActionAgentType,
 } from '../../services';
-import { ACTION_AGENT_FILE_INFO_ROUTE } from '../../../../common/endpoint/constants';
 import type { EndpointAppContext } from '../../types';
 import type {
   SecuritySolutionRequestHandlerContext,
@@ -23,7 +28,6 @@ import type {
 } from '../../../types';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import { errorHandler } from '../error_handler';
-import type { ActionFileInfoApiResponse } from '../../../../common/endpoint/types';
 
 export const getActionFileInfoRouteHandler = (
   endpointContext: EndpointAppContext

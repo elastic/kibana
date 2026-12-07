@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { HostStatus } from '../../../../common/endpoint/types';
+import { HostStatus } from '@kbn/security-solution-endpoint-common';
 import { MAX_AMBIGUOUS_CANDIDATES, selectEndpointHost } from './endpoint_host_selection';
 import type { EndpointHostCandidate } from './endpoint_host_selection';
 

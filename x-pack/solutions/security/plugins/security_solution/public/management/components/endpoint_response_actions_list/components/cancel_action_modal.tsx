@@ -29,6 +29,13 @@ import {
 } from '@elastic/eui';
 import { useIsMounted } from '@kbn/securitysolution-hook-utils';
 import { i18n } from '@kbn/i18n';
+
+import {
+  type CancelActionRequestBody,
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  endpoint_service_response_actions_constants_RESPONSE_CONSOLE_ACTION_COMMANDS_TO_ENDPOINT_CAPABILITY as RESPONSE_CONSOLE_ACTION_COMMANDS_TO_ENDPOINT_CAPABILITY,
+  type ActionDetails,
+} from '@kbn/security-solution-endpoint-common';
 import { ActionCreatedBy } from './action_created_by';
 import { FormattedDate } from '../../../../common/components/formatted_date';
 import { FormattedError } from '../../formatted_error';
@@ -36,13 +43,11 @@ import { useToasts } from '../../../../common/lib/kibana';
 import { useSendCancelRequest } from '../../../hooks/response_actions/use_send_cancel_request';
 import { useFetchEndpointList } from '../../../hooks/endpoint/use_fetch_endpoint_list';
 import { CONSOLE_COMMANDS } from '../../../common/translations';
-import type { CancelActionRequestBody } from '../../../../../common/api/endpoint';
 import { canUserCancelCommand } from '../../../../../common/endpoint/service/authz/cancel_authz_utils';
-import type { EndpointCapabilities } from '../../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_CONSOLE_ACTION_COMMANDS_TO_ENDPOINT_CAPABILITY } from '../../../../../common/endpoint/service/response_actions/constants';
+
 import { OUTPUT_MESSAGES, TABLE_COLUMN_NAMES, UX_MESSAGES } from '../translations';
 import { useTestIdGenerator } from '../../../hooks/use_test_id_generator';
-import type { ActionDetails } from '../../../../../common/endpoint/types';
+
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { getAgentActionState } from '../../response_action/response_action_results/utils';
 

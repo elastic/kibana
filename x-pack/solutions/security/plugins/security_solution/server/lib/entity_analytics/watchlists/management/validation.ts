@@ -8,9 +8,12 @@
 import { i18n } from '@kbn/i18n';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { nodeBuilder } from '@kbn/es-query';
-import { canUpdateWatchlistField } from '../../../../../common/api/entity_analytics/watchlists/management';
-import type { WatchlistObject } from '../../../../../common/api/entity_analytics/watchlists/management/common.gen';
-import { RESERVED_WATCHLIST_NAMES } from '../../../../../common/entity_analytics/watchlists/constants';
+
+import {
+  canUpdateWatchlistField,
+  RESERVED_WATCHLIST_NAMES,
+  type WatchlistObject,
+} from '@kbn/security-solution-entity-analytics-common';
 import { watchlistConfigTypeName } from './saved_object/watchlist_config_type';
 import { createWatchlistValidationError } from './watchlist_config';
 

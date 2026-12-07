@@ -6,7 +6,7 @@
  */
 
 import datemath from '@kbn/datemath';
-import type { Range } from '../../../../../common/entity_analytics/risk_engine';
+import type { Range } from '@kbn/security-solution-entity-analytics-common';
 
 export const convertDateToISOString = (dateString: string): string => {
   const date = datemath.parse(dateString);

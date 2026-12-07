@@ -10,10 +10,9 @@ import { addIdToItem } from '@kbn/securitysolution-utils';
 import type { DataViewBase, DataViewFieldBase } from '@kbn/es-query';
 
 import type {
-  ThreatMapping,
-  ThreatMappingEntry,
-} from '../../../../common/api/detection_engine/model/rule_schema';
-
+  api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+  api_detection_engine_model_rule_schema_ThreatMappingEntry as ThreatMappingEntry,
+} from '@kbn/security-solution-detection-common';
 import type { FormattedEntry } from './types';
 
 /**

@@ -7,13 +7,14 @@
 
 import expect from 'expect';
 import { BASE_ALERTING_API_PATH } from '@kbn/alerting-plugin/common';
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import {
   createRule,
   createAlertsIndex,
   deleteAllRules,
   deleteAllAlerts,
 } from '@kbn/detections-response-ftr-services';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import {
   createLegacyRuleAction,
   getSimpleRule,

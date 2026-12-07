@@ -9,6 +9,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Pagination } from '@elastic/eui';
 import { useQuery } from '@kbn/react-query';
 import { useIsMounted } from '@kbn/securitysolution-hook-utils';
+
+import type { MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import type { ServerApiError } from '../../../../common/types';
 import {
   MANAGEMENT_DEFAULT_SORT_FIELD,
@@ -18,7 +20,6 @@ import {
 import { useUrlParams } from '../../../hooks/use_url_params';
 import type { ExceptionsListApiClient } from '../../../services/exceptions_list/exceptions_list_api_client';
 import type { ArtifactListPageUrlParams } from '../types';
-import type { MaybeImmutable } from '../../../../../common/endpoint/types';
 import type { ArtifactEnabledStatus } from '../../../common/utils';
 import { useKueryFromExceptionsSearchFilter } from './use_kuery_from_exceptions_search_filter';
 import { useListArtifact } from '../../../hooks/artifacts';

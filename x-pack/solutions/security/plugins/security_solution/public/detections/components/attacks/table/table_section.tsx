@@ -14,7 +14,11 @@ import { TableId } from '@kbn/securitysolution-data-table';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { GroupingSort, ParsedGroupingAggregation, RawBucket } from '@kbn/grouping/src';
 import { isGroupingBucket } from '@kbn/grouping/src';
-import { ALERT_ATTACK_IDS } from '../../../../../common/field_maps/field_names';
+
+import {
+  field_maps_field_names_ALERT_ATTACK_IDS as ALERT_ATTACK_IDS,
+  type Status,
+} from '@kbn/security-solution-detection-common';
 import { PageScope } from '../../../../data_view_manager/constants';
 import { useDataTableFilters } from '../../../../common/hooks/use_data_table_filters';
 import { useDeepEqualSelector } from '../../../../common/hooks/use_selector';
@@ -30,7 +34,6 @@ import {
   buildShowBuildingBlockFilter,
   buildThreatMatchFilter,
 } from '../../alerts_table/default_config';
-import type { Status } from '../../../../../common/api/detection_engine';
 import { GroupedAlertsTable } from '../../alerts_table/alerts_grouping';
 import type { AlertsGroupingAggregation } from '../../alerts_table/grouping_settings/types';
 import { useGetDefaultGroupTitleRenderers } from '../../../hooks/attacks/use_get_default_group_title_renderers';

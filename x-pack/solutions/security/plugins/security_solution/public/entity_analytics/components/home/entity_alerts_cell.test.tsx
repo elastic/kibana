@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { render, waitFor } from '@testing-library/react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { createReactQueryWrapper } from '../../../common/mock/create_react_query_wrapper';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
 import { fetchQueryAlerts } from '../../../detections/containers/detection_engine/alerts/api';
 import { EntityAlertsCell } from './entity_alerts_cell';
 

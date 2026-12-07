@@ -6,7 +6,8 @@
  */
 
 import { createHash } from 'crypto';
-import { policyFactory } from '../../../../../common/endpoint/models/policy_config';
+
+import { policyFactory } from '@kbn/security-solution-endpoint-common';
 import { hashPolicyConfig } from '../domain/hash_policy_config';
 import { normalize } from '../domain/normalize_policy_config';
 import {

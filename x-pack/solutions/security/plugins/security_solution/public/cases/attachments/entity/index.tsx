@@ -16,11 +16,14 @@ import React, { Suspense, type ComponentType } from 'react';
 import { EuiLoadingSpinner } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
-import type { EntityType } from '../../../../common/entity_analytics/types';
+
+import {
+  type entity_analytics_types_EntityType as EntityType,
+  ENTITY_STORE_INDEX_PATTERN,
+} from '@kbn/security-solution-entity-analytics-common';
 import { EntityIconByType } from '../../../entity_analytics/components/entity_store/entity_icon_by_type';
 import type { EntityAttachmentMetadata } from '../../../../common/cases/attachments/entity';
 import { EntityAttachmentPayloadSchema } from '../../../../common/cases/attachments/entity';
-import { ENTITY_STORE_INDEX_PATTERN } from '../../../../common/entity_analytics/entity_store/constants';
 
 export type { EntityAttachmentMetadata };
 export interface EntityToAttach {

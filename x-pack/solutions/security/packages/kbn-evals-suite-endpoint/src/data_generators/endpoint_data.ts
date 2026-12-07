@@ -13,7 +13,8 @@ import {
   metadataTransformPrefix,
   METADATA_UNITED_INDEX,
   METADATA_UNITED_TRANSFORM,
-} from '@kbn/security-solution-plugin/common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+
 import { buildBaseEndpointMetadataFilter } from '@kbn/security-solution-plugin/common/endpoint/utils/endpoint_metadata_filter';
 
 const POLL_INTERVAL_MS = 5_000;

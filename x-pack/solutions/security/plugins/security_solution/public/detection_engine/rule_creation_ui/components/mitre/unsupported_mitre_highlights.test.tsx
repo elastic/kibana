@@ -8,13 +8,14 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import type { Threats } from '@kbn/securitysolution-io-ts-alerting-types';
+
+import type { MitreTechniqueSummary } from '@kbn/security-mitre-attack-common';
+
 import {
   buildMockMitreTacticSummary,
   buildMockMitreTechniqueSummary,
   buildMockMitreSubtechniqueSummary,
-} from '../../../../../common/detection_engine/mitre/mitre_entity_builders.mock';
-import type { MitreTechniqueSummary } from '@kbn/security-mitre-attack-common';
-
+} from '@kbn/security-solution-detection-common';
 import { AddMitreAttackThreat } from '.';
 import { TestProviders, useFormFieldMock } from '../../../../common/mock';
 

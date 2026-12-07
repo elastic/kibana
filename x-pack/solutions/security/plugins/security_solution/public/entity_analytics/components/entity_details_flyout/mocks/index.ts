@@ -6,7 +6,8 @@
  */
 
 import { ALERT_RULE_NAME, ALERT_RULE_UUID } from '@kbn/rule-data-utils';
-import { RiskCategories } from '../../../../../common/entity_analytics/risk_engine';
+
+import { RiskCategories } from '@kbn/security-solution-entity-analytics-common';
 import type { InputAlert } from '../../../hooks/use_risk_contributing_alerts';
 
 export const alertInputDataMock: InputAlert = {

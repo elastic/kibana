@@ -7,14 +7,15 @@
 
 import { rulesClientMock } from '@kbn/alerting-plugin/server/mocks';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
-import { SecurityRuleChangeTrackingAction } from '../../../../../../common/detection_engine/rule_management/rule_change_tracking';
+
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 
 import {
+  SecurityRuleChangeTrackingAction,
   getCreateRulesSchemaMock,
   getCreateMachineLearningRulesSchemaMock,
   getCreateThreatMatchRulesSchemaMock,
-} from '../../../../../../common/api/detection_engine/model/rule_schema/mocks';
+} from '@kbn/security-solution-detection-common';
 import { getRuleMock } from '../../../routes/__mocks__/request_responses';
 import { getQueryRuleParams } from '../../../rule_schema/mocks';
 import { DEFAULT_INDICATOR_SOURCE_PATH } from '../../../../../../common/constants';

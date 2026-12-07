@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { GetPolicyResponseSchema } from '../../../../common/api/endpoint';
+import {
+  GetPolicyResponseSchema,
+  METADATA_UNITED_INDEX,
+  policyIndexPattern,
+} from '@kbn/security-solution-endpoint-common';
 import type { GetPolicyResponseByAgentIdOptions } from './service';
 import { getESQueryPolicyResponseByAgentID, getPolicyResponseByAgentId } from './service';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
@@ -16,7 +20,6 @@ import { FleetAgentGenerator } from '../../../../common/endpoint/data_generators
 import type { EndpointInternalFleetServicesInterfaceMocked } from '../../services/fleet/endpoint_fleet_services_factory.mocks';
 import { createEndpointFleetServicesFactoryMock } from '../../services/fleet/endpoint_fleet_services_factory.mocks';
 import { applyEsClientSearchMock } from '../../mocks/utils.mock';
-import { METADATA_UNITED_INDEX, policyIndexPattern } from '../../../../common/endpoint/constants';
 import { EndpointPolicyResponseGenerator } from '../../../../common/endpoint/data_generators/endpoint_policy_response_generator';
 
 describe('Policy Response Services', () => {

@@ -6,9 +6,10 @@
  */
 
 import React, { useMemo } from 'react';
+
+import { isEsqlRule, isMlRule } from '@kbn/security-solution-detection-common';
 import { AlertSuppressionEdit } from '../../../../../../../rule_creation/components/alert_suppression_edit';
 import { getTermsAggregationFields } from '../../../../../../../rule_creation_ui/components/step_define_rule/utils';
-import { isEsqlRule, isMlRule } from '../../../../../../../../../common/detection_engine/utils';
 import { useAllEsqlRuleFields } from '../../../../../../../rule_creation_ui/hooks';
 import { useMLRuleConfig } from '../../../../../../../../common/components/ml/hooks/use_ml_rule_config';
 import type { RuleFieldEditComponentProps } from '../../../field_final_side';

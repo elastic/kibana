@@ -6,7 +6,11 @@
  */
 
 import React from 'react';
-import type { DiffableThreatMatchFields } from '../../../../../../../common/api/detection_engine';
+
+import {
+  type DiffableThreatMatchFields,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import { DataSourceReadOnly } from './fields/data_source/data_source';
 import { KqlQueryReadOnly } from './fields/kql_query';
 import { ThreatIndexReadOnly } from './fields/threat_index/threat_index';
@@ -15,7 +19,6 @@ import { ThreatMappingReadOnly } from './fields/threat_mapping/threat_mapping';
 import { ThreatQueryReadOnly } from './fields/threat_query/threat_query';
 import { TypeReadOnly } from './fields/type/type';
 import { AlertSuppressionReadOnly } from './fields/alert_suppression/alert_suppression';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
 
 interface ThreatMatchRuleFieldReadOnlyProps {
   fieldName: keyof DiffableThreatMatchFields;

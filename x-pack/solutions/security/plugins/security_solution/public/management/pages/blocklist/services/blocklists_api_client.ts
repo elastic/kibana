@@ -13,7 +13,8 @@ import type {
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 
 import type { HttpStart } from '@kbn/core/public';
-import type { ConditionEntry } from '../../../../../common/endpoint/types';
+
+import type { ConditionEntry } from '@kbn/security-solution-endpoint-common';
 import {
   conditionEntriesToEntries,
   entriesToConditionEntries,

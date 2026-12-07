@@ -7,11 +7,12 @@
 
 import { transformError, getIndexExists } from '@kbn/securitysolution-es-utils';
 import type { IKibanaResponse } from '@kbn/core/server';
+
+import type { ReadAlertsIndexExistsResponse } from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import { DETECTION_ENGINE_ALERTS_INDEX_URL } from '../../../../../common/constants';
 
 import { buildSiemResponse } from '../utils';
-import type { ReadAlertsIndexExistsResponse } from '../../../../../common/api/detection_engine';
 
 export const readAlertsIndexExistsRoute = (router: SecuritySolutionPluginRouter) => {
   router.versioned

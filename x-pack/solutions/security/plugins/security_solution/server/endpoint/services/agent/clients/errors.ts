@@ -7,7 +7,7 @@
 
 /* eslint-disable max-classes-per-file */
 
-import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
+import type { endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType } from '@kbn/security-solution-endpoint-common';
 import { stringify } from '../../../utils/stringify';
 import { CustomHttpRequestError } from '../../../../utils/custom_http_request_error';
 

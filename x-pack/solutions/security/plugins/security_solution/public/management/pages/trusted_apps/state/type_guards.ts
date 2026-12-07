@@ -9,7 +9,7 @@ import { ConditionEntryField } from '@kbn/securitysolution-utils';
 import type {
   TrustedAppConditionEntry,
   LinuxConditionEntry,
-} from '../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 
 export const isSignerFieldExcluded = (
   condition: TrustedAppConditionEntry

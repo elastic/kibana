@@ -8,7 +8,8 @@
 import { useMutation, useQueryClient } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core/public';
 import { ENTITY_STORE_ROUTES } from '@kbn/entity-store/public';
-import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
+
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import { useKibana } from '../../../../common/lib/kibana/kibana_react';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import {

@@ -6,6 +6,7 @@
  */
 
 import { act, renderHook } from '@testing-library/react';
+
 import {
   RuleCustomizationStatus,
   type RuleResponse,
@@ -13,7 +14,7 @@ import {
   ThreeWayDiffConflict,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
-} from '../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { TestProviders } from '../../../common/mock';
 import { usePrebuiltRulesUpgrade } from './use_prebuilt_rules_upgrade';
 import { usePerformUpgradeRules } from '../logic/prebuilt_rules/use_perform_rule_upgrade';

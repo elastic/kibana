@@ -11,7 +11,11 @@ import type { IEsSearchResponse } from '@kbn/search-types';
 import type { IScopedClusterClient } from '@kbn/core/server';
 import type { AggregationsAggregate, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import _ from 'lodash';
-import type { AssetCriticalityRecord } from '../../../../../../common/api/entity_analytics';
+
+import {
+  type AssetCriticalityRecord,
+  getAssetCriticalityIndex,
+} from '@kbn/security-solution-entity-analytics-common';
 import { DEFAULT_MAX_TABLE_QUERY_SIZE } from '../../../../../../common/constants';
 import type {
   HostAggEsItem,
@@ -35,7 +39,6 @@ import { formatHostEdgesData, HOSTS_FIELDS } from './helpers';
 import type { EndpointAppContext } from '../../../../../endpoint/types';
 import { buildRiskScoreQuery } from '../../risk_score/all/query.risk_score.dsl';
 import { buildAssetCriticalityQuery } from '../../asset_criticality/query.asset_criticality.dsl';
-import { getAssetCriticalityIndex } from '../../../../../../common/entity_analytics/asset_criticality';
 
 export const allHosts: SecuritySolutionFactory<HostsQueries.hosts> = {
   buildDsl: (options) => {

@@ -10,7 +10,7 @@ import type {
   SafeResolverEvent,
   ResolverRelatedEvents,
   ResolverEntityIndex,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import type { DataAccessLayer } from '../../types';
 
 type PausableRequests =

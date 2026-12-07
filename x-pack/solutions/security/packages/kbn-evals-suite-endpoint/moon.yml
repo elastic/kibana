@@ -22,6 +22,7 @@ dependsOn:
   - '@kbn/agent-builder-common'
   - '@kbn/tooling-log'
   - '@kbn/test'
+  - '@kbn/security-solution-endpoint-common'
   - '@kbn/security-solution-plugin'
   - '@kbn/fleet-plugin'
   - '@kbn/securitysolution-list-constants'

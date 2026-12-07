@@ -12,7 +12,8 @@ import { useQuery } from '@kbn/react-query';
 import { lastValueFrom } from 'rxjs';
 import { showErrorToast } from '@kbn/cloud-security-posture';
 import { useContext, useMemo } from 'react';
-import type { EntityType } from '../../../../../../common/entity_analytics/types';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { ESBoolQuery } from '../../../../../../common/typed_json';
 import { useKibana } from '../../../../../common/lib/kibana';
 import {

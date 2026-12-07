@@ -10,7 +10,8 @@ import { EuiButtonEmpty, EuiCallOut, EuiFormRow, EuiSpacer, EuiText } from '@ela
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { DataViewFieldBase } from '@kbn/es-query';
 import useToggle from 'react-use/lib/useToggle';
-import type { RequiredFieldInput } from '../../../../../common/api/detection_engine';
+
+import type { RequiredFieldInput } from '@kbn/security-solution-detection-common';
 import { UseArray, useFormData } from '../../../../shared_imports';
 import type { FormHook, ArrayItem } from '../../../../shared_imports';
 import { RequiredFieldsHelpInfo } from './required_fields_help_info';

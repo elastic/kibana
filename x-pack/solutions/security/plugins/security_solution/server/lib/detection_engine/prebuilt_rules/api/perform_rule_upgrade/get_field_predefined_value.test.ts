@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { getFieldPredefinedValue } from './get_field_predefined_value';
 import {
   NON_UPGRADEABLE_DIFFABLE_FIELDS,
   FIELDS_TO_UPGRADE_TO_CURRENT_VERSION,
-} from '../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import { getFieldPredefinedValue } from './get_field_predefined_value';
+
 import type { PrebuiltRuleAsset } from '../../model/rule_assets/prebuilt_rule_asset';
 import type { RuleTriad } from '../../model/rule_groups/get_rule_groups';
 

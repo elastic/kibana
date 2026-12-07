@@ -6,18 +6,21 @@
  */
 
 import type { KibanaResponseFactory, RequestHandler } from '@kbn/core/server';
+import {
+  EXPORT_PROVIDERS_ROUTE,
+  setExportProviders,
+  type ExportProvider,
+} from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
 import { registerExportProvidersRoute } from './export_providers_handler';
 import { registerActionRoutes } from '.';
-import { EXPORT_PROVIDERS_ROUTE } from '../../../../common/endpoint/constants';
+
 import { EndpointHostNotFoundError } from '../../services/metadata';
 import { NotFoundError } from '../../errors';
 import { EndpointMetadataGenerator } from '../../../../common/endpoint/data_generators/endpoint_metadata_generator';
 import { FleetAgentGenerator } from '../../../../common/endpoint/data_generators/fleet_agent_generator';
 import { FleetPackagePolicyGenerator } from '../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import { setExportProviders } from '../../../../common/endpoint/models/export_providers';
-import type { ExportProvider } from '../../../../common/endpoint/types';
 
 const AGENT_ID = 'fleet-agent-1';
 const AGENT_POLICY_ID = 'agent-policy-1';

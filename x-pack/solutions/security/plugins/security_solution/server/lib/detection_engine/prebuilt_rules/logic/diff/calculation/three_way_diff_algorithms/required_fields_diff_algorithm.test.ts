@@ -5,17 +5,15 @@
  * 2.0.
  */
 
-import type {
-  RequiredField,
-  RequiredFieldArray,
-  ThreeVersionsOf,
-} from '../../../../../../../../common/api/detection_engine';
 import {
+  type RequiredField,
+  type RequiredFieldArray,
+  type ThreeVersionsOf,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
   MissingVersion,
   ThreeWayDiffConflict,
-} from '../../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { requiredFieldsDiffAlgorithm } from './required_fields_diff_algorithm';
 
 describe('requiredFieldsDiffAlgorithm', () => {

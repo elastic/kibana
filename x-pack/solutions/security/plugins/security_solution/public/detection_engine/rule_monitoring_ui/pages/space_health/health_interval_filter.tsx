@@ -16,11 +16,12 @@ import {
 import type { Moment } from 'moment';
 import moment from 'moment';
 import React, { memo, useCallback, useMemo, useState } from 'react';
-import type { HealthIntervalParameters } from '../../../../../common/api/detection_engine';
+
 import {
+  type HealthIntervalParameters,
   HealthIntervalGranularity,
   HealthIntervalType,
-} from '../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import * as i18n from '../../components/health_overview/translations';
 
 export interface HealthIntervalFilterProps {

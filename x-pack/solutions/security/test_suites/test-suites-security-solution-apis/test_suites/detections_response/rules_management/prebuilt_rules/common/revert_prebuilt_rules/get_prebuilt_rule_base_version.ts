@@ -5,13 +5,14 @@
  * 2.0.
  */
 import expect from 'expect';
+
+import { deleteAllRules } from '@kbn/detections-response-ftr-services';
 import {
-  GET_PREBUILT_RULES_BASE_VERSION_URL,
+  external_api_detection_engine_GET_PREBUILT_RULES_BASE_VERSION_URL as GET_PREBUILT_RULES_BASE_VERSION_URL,
   ThreeWayDiffConflict,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {
   createPrebuiltRuleAssetSavedObjects,

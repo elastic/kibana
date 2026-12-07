@@ -8,6 +8,8 @@
 import React, { type SyntheticEvent } from 'react';
 import { EuiLink, EuiText, EuiToolTip } from '@elastic/eui';
 import { SECURITY_CELL_ACTIONS_DEFAULT } from '@kbn/ui-actions-plugin/common/trigger_ids';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { SecurityCellActions, CellActionsMode } from '../../../common/components/cell_actions';
 import { escapeDataProviderId } from '../../../common/components/drag_and_drop/helpers';
 import { getEmptyTagValue } from '../../../common/components/empty_value';
@@ -15,7 +17,6 @@ import type { UserRiskScoreColumns } from '.';
 import * as i18n from './translations';
 import { RiskScoreLevel } from '../severity/common';
 import { RiskScoreFields, type Maybe, type RiskSeverity } from '../../../../common/search_strategy';
-import { EntityType } from '../../../../common/entity_analytics/types';
 import { UserDetailsLink } from '../../../common/components/links';
 import { UsersTableType } from '../../../explore/users/store/model';
 import { ENTITY_RISK_LEVEL } from '../risk_score/translations';

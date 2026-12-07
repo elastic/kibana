@@ -9,15 +9,16 @@ import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { fireEvent } from '@testing-library/react';
 import { cloneDeep } from 'lodash';
+import {
+  type PolicyConfig,
+  DeviceControlAccessLevel,
+  PolicyOperatingSystem,
+  DefaultPolicyDeviceNotificationMessage,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import {
-  DeviceControlAccessLevel,
-  PolicyOperatingSystem,
-} from '../../../../../../common/endpoint/types';
-import { DefaultPolicyDeviceNotificationMessage } from '../../../../../../common/endpoint/models/policy_config';
+
 import type { DeviceControlNotifyUserOptionProps } from './device_control_notify_user_option';
 import { DeviceControlNotifyUserOption } from './device_control_notify_user_option';
 import { createDeviceControlPolicyAccessor } from './policy_accessor';

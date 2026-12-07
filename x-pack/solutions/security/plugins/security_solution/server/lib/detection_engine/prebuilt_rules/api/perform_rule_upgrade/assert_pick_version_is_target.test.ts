@@ -5,14 +5,14 @@
  * 2.0.
  */
 
+import type {
+  PerformRuleUpgradeRequestBody,
+  PickVersionValues,
+} from '@kbn/security-solution-detection-common';
 import {
   assertPickVersionIsTarget,
   assertPickVersionIsTargetOrMerged,
 } from './assert_pick_version_is_target';
-import type {
-  PerformRuleUpgradeRequestBody,
-  PickVersionValues,
-} from '../../../../../../common/api/detection_engine';
 
 describe('assertPickVersionIsTarget', () => {
   const ruleId = 'test-rule-id';

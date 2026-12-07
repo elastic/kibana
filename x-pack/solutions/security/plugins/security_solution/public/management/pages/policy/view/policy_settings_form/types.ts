@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
+import type { PolicyConfig } from '@kbn/security-solution-endpoint-common';
 
 export interface PolicyFormComponentCommonProps {
   policy: PolicyConfig;

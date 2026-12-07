@@ -11,8 +11,9 @@ import {
   savedObjectsClientMock,
 } from '@kbn/core/server/mocks';
 import type { CRUDClient } from '@kbn/entity-store/server/domain/crud/crud_client';
+import type { WatchlistDataSources } from '@kbn/security-solution-entity-analytics-common';
 import { createIndexSyncService } from './index_sync';
-import type { WatchlistDataSources } from '../../../../../../common/api/entity_analytics';
+
 import type { EntityStoreEntityIdsByType, WatchlistsByEuid } from '../../entities/service';
 
 // Only the entity-source ES writes (bulk upsert/remove) are mocked — update detection and

@@ -10,9 +10,9 @@ import { Subject } from 'rxjs';
 import type { ActiveConversation, AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { ChatEvent } from '@kbn/agent-builder-common';
 import { ChatEventType } from '@kbn/agent-builder-common';
+import { RESOLUTION_GROUP_UPDATED_TOOL_EVENT } from '@kbn/security-solution-entity-analytics-common';
 import { useKibana } from '../../common/lib/kibana';
 import { useOnResolutionGroupUpdatedToolEvent } from './use_on_resolution_group_updated_tool_event';
-import { RESOLUTION_GROUP_UPDATED_TOOL_EVENT } from '../../../common/entity_analytics/tool_events';
 
 jest.mock('../../common/lib/kibana', () => ({ useKibana: jest.fn() }));
 

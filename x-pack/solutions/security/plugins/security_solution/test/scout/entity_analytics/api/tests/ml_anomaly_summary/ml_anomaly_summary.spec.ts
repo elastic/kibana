@@ -15,15 +15,14 @@ import {
 } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { ENTITY_STORE_ROUTES } from '@kbn/entity-store/common';
-import type {
-  AnomalyOverviewResponse,
-  AnomalySummaryResponse,
-} from '../../../../../../common/api/entity_analytics/anomaly_summary';
+
 import {
+  type api_entity_analytics_anomaly_summary_AnomalyOverviewResponse as AnomalyOverviewResponse,
+  type api_entity_analytics_anomaly_summary_AnomalySummaryResponse as AnomalySummaryResponse,
   ENTITY_ANOMALY_OVERVIEW_INTERNAL_URL,
   ENTITY_ANOMALY_PRIVILEGES_INTERNAL_URL,
   ENTITY_ANOMALY_SUMMARY_INTERNAL_URL,
-} from '../../../../../../common/entity_analytics/anomalies/constants';
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   CAROL_EUID,
   DAVID_EUID,

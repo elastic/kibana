@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ResolverNode } from '@kbn/security-solution-endpoint-common';
 import type { AnalyzerById } from '../types';
 import type { Reducer, AnyAction } from 'redux-v4';
 import { createStore } from 'redux-v4';
@@ -14,7 +15,7 @@ import {
   mockTreeWith2AncestorsAndNoChildren,
   mockTreeWithNoAncestorsAnd2Children,
 } from '../mocks/resolver_tree';
-import type { ResolverNode } from '../../../common/endpoint/types';
+
 import { mockTreeFetcherParameters } from '../mocks/tree_fetcher_parameters';
 import { endpointSourceSchema } from '../mocks/tree_schema';
 import { serverReturnedResolverData } from './data/action';

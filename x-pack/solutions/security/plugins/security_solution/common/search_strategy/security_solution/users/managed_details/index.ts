@@ -6,7 +6,8 @@
  */
 
 import type { IEsSearchResponse } from '@kbn/search-types';
-import type { SearchTypes } from '../../../../detection_engine/types';
+
+import type { SearchTypes } from '@kbn/security-solution-detection-common';
 import type { Inspect, Maybe } from '../../../common';
 
 export interface ManagedUserDetailsStrategyResponse extends IEsSearchResponse {

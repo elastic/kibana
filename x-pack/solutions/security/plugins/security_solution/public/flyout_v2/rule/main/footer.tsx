@@ -7,7 +7,8 @@
 
 import React, { memo } from 'react';
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { AddRuleAttachmentToChatButton } from '../../../detection_engine/rule_creation_ui/components/add_rule_attachment_to_chat_button';
 import { useAgentBuilderAvailability } from '../../../agent_builder/hooks/use_agent_builder_availability';
 import { RULE_DETAILS_FOOTER_TEST_ID } from './test_ids';

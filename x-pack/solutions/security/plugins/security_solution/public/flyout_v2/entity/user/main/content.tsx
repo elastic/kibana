@@ -7,10 +7,16 @@
 
 import React, { useMemo } from 'react';
 import { EuiHorizontalRule } from '@elastic/eui';
+
+import {
+  type Entity,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+  EntityIdentifierFields,
+  entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
-import type { Entity } from '../../../../../common/api/entity_analytics';
 import type { GraphEntryPoint } from '../../../../common/lib/telemetry';
-import type { EntityViewMode } from '../../../../../common/entity_analytics/entity_store/resolution_group';
+
 import { useAnomalyOverview } from '../../../../entity_analytics/api/hooks/use_anomaly_overview';
 import { useAnomalyPrivileges } from '../../../../entity_analytics/api/hooks/use_anomaly_privileges';
 import { getScopeFlyoutTimeRangeMs } from '../../../../entity_analytics/common/scope_time_ranges';
@@ -22,7 +28,7 @@ import { AssetCriticalityAccordion } from '../../../../entity_analytics/componen
 import { FlyoutRiskSummary } from '../../../../entity_analytics/components/risk_summary_flyout/risk_summary';
 import type { RiskScoreState } from '../../../../entity_analytics/api/hooks/use_risk_score';
 import type { EntityRiskScoresState } from '../../../../entity_analytics/api/hooks/use_entity_risk_scores';
-import { EntityIdentifierFields, EntityType } from '../../../../../common/entity_analytics/types';
+
 import { USER_PANEL_OBSERVED_USER_QUERY_ID } from './constants';
 import type { EntityDetailsPath } from '../../../shared/components/left_panel_header';
 import type { IdentityFields } from '../../../shared/utils/document_utils';

@@ -5,11 +5,10 @@
  * 2.0.
  */
 import {
-  containsDoesNotMatchEntriesOnly,
-  containsInvalidDoesNotMatchEntries,
-} from './indicator_match';
-
-import type { ThreatMapping } from '../../api/detection_engine/model/rule_schema';
+  utils_request_validation_indicator_match_containsDoesNotMatchEntriesOnly as containsDoesNotMatchEntriesOnly,
+  utils_request_validation_indicator_match_containsInvalidDoesNotMatchEntries as containsInvalidDoesNotMatchEntries,
+  type api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+} from '@kbn/security-solution-detection-common';
 
 describe('containsDoesNotMatchEntriesOnly', () => {
   test('returns false when items is empty', () => {

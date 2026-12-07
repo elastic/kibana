@@ -6,15 +6,17 @@
  */
 
 import React, { useCallback, useRef } from 'react';
+
+import type {
+  SupportedHostOsType,
+  MaybeImmutable,
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+} from '@kbn/security-solution-endpoint-common';
 import type { ConsoleApi, ConsoleProps } from '../components/console/types';
-import { type SupportedHostOsType } from '../../../common/endpoint/constants';
 import { useLicense } from '../../common/hooks/use_license';
 import { useKibana } from '../../common/lib/kibana';
-import type { MaybeImmutable } from '../../../common/endpoint/types';
-import {
-  type ResponseActionAgentType,
-  type EndpointCapabilities,
-} from '../../../common/endpoint/service/response_actions/constants';
+
 import { AgentInfo } from '../components/endpoint_responder/components/header_info/agent_info/agent_info';
 
 import { useUserPrivileges } from '../../common/components/user_privileges';

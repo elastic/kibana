@@ -12,7 +12,8 @@ import type {
 } from '@kbn/alerting-plugin/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import { isEqual } from 'lodash';
-import type { RuleResponse } from '../../../../../../../../common/api/detection_engine';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import type { PrebuiltRuleAsset } from '../../../../../prebuilt_rules';
 import type { RuleParams } from '../../../../../rule_schema';
 import { convertRuleResponseToAlertingRule } from '../../converters/convert_rule_response_to_alerting_rule';

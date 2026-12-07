@@ -21,11 +21,16 @@ import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useQuery } from '@kbn/react-query';
 import type { HttpStart } from '@kbn/core-http-browser';
-import { AssetCriticalityBadge } from '../../../../entity_analytics/components/asset_criticality/asset_criticality_badge';
-import { getWatchlistName } from '../../../../../common/entity_analytics/watchlists/constants';
-import { API_VERSIONS, WATCHLISTS_URL } from '../../../../../common/entity_analytics/constants';
+
+import {
+  getWatchlistName,
+  API_VERSIONS,
+  WATCHLISTS_URL,
+  type CriticalityLevelWithUnassigned,
+} from '@kbn/security-solution-entity-analytics-common';
 import { TruncatedBadgeList } from '../../../../flyout_v2/entity/shared/components/entity_source_value';
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
+
+import { AssetCriticalityBadge } from '../../../../entity_analytics/components/asset_criticality/asset_criticality_badge';
 
 interface EntitySummaryGridProps {
   entityId?: string;

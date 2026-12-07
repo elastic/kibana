@@ -11,6 +11,16 @@ import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiTextColor } from '@elastic/eui
 import type { Toast } from '@kbn/core/public';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 import React, { useCallback, useMemo } from 'react';
+
+import {
+  convertRulesFilterToKQL,
+  DuplicateOptions,
+  type BulkActionEditPayload,
+  type BulkActionEditType,
+  BulkActionEditTypeEnum,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  MINIMUM_LICENSE_FOR_SUPPRESSION,
+} from '@kbn/security-solution-detection-common';
 import { BulkFillRuleGapsEventTypes } from '../../../../../common/lib/telemetry/events/bulk_fill_rule_gaps/types';
 import { ML_RULES_UNAVAILABLE } from './translations';
 import {
@@ -20,18 +30,10 @@ import {
 import type { TimeRange } from '../../../../rule_gaps/types';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
-import { convertRulesFilterToKQL } from '../../../../../../common/detection_engine/rule_management/rule_filtering';
-import { DuplicateOptions } from '../../../../../../common/detection_engine/rule_management/constants';
+
 import { getGapRange } from '../../../../rule_gaps/api/hooks/utils';
 import { defaultRangeValue } from '../../../../rule_gaps/constants';
-import type {
-  BulkActionEditPayload,
-  BulkActionEditType,
-} from '../../../../../../common/api/detection_engine/rule_management';
-import {
-  BulkActionEditTypeEnum,
-  BulkActionTypeEnum,
-} from '../../../../../../common/api/detection_engine/rule_management';
+
 import { isMlRule } from '../../../../../../common/machine_learning/helpers';
 import { useAppToasts } from '../../../../../common/hooks/use_app_toasts';
 import { BULK_RULE_ACTIONS } from '../../../../../common/lib/apm/user_actions';
@@ -55,7 +57,6 @@ import { useGapAutoFillSchedulerContext } from '../../../../rule_gaps/context/ga
 import { ManualRuleRunEventTypes } from '../../../../../common/lib/telemetry';
 import { useUpsellingMessage } from '../../../../../common/hooks/use_upselling';
 import { useLicense } from '../../../../../common/hooks/use_license';
-import { MINIMUM_LICENSE_FOR_SUPPRESSION } from '../../../../../../common/detection_engine/constants';
 
 interface UseBulkActionsArgs {
   filterOptions: FilterOptions;

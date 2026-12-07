@@ -8,10 +8,10 @@
 import type { UseQueryOptions, UseQueryResult } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
+
+import { type HostInfo, HOST_METADATA_GET_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { resolvePathVariables } from '../../../common/utils/resolve_path_variables';
 import { useHttp } from '../../../common/lib/kibana';
-import type { HostInfo } from '../../../../common/endpoint/types';
-import { HOST_METADATA_GET_ROUTE } from '../../../../common/endpoint/constants';
 
 interface HttpResponse {
   statusCode: number;

@@ -11,19 +11,18 @@ import type { FileJSON } from '@kbn/shared-ux-file-types';
 import type { SavedObject, SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import { rulesClientMock } from '@kbn/alerting-plugin/server/rules_client.mock';
 import type { RulesClient } from '@kbn/alerting-plugin/server/rules_client';
+
+import {
+  type api_endpoint_scripts_library_CreateScriptRequestBody as CreateScriptRequestBody,
+  type api_endpoint_scripts_library_ListScriptsRequestQuery as ListScriptsRequestQuery,
+  type api_endpoint_scripts_library_PatchUpdateRequestBody as PatchUpdateRequestBody,
+  ENDPOINT_DEFAULT_PAGE_SIZE,
+  SCRIPTS_LIBRARY_ITEM_DOWNLOAD_ROUTE,
+  type EndpointScript,
+} from '@kbn/security-solution-endpoint-common';
 import type { ScriptsLibraryClientInterface, ScriptsLibrarySavedObjectAttributes } from './types';
 import { SCRIPTS_LIBRARY_SAVED_OBJECT_TYPE } from '../../lib/scripts_library';
 import { createHapiReadableStreamMock } from '../actions/mocks';
-import type {
-  CreateScriptRequestBody,
-  ListScriptsRequestQuery,
-  PatchUpdateRequestBody,
-} from '../../../../common/api/endpoint/scripts_library';
-import {
-  ENDPOINT_DEFAULT_PAGE_SIZE,
-  SCRIPTS_LIBRARY_ITEM_DOWNLOAD_ROUTE,
-} from '../../../../common/endpoint/constants';
-import type { EndpointScript } from '../../../../common/endpoint/types';
 
 const generateScriptEntryMock = (overrides: Partial<EndpointScript> = {}): EndpointScript => {
   return {

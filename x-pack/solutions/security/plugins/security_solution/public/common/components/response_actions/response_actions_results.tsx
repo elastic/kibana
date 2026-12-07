@@ -9,11 +9,12 @@ import React, { useCallback } from 'react';
 import type { LogsOsqueryAction } from '@kbn/osquery-plugin/common/types/osquery_action';
 import type { Ecs } from '@kbn/cases-plugin/common';
 import { EuiSpacer } from '@elastic/eui';
-import { EndpointResponseActionResults } from './endpoint_action_results';
+
 import type {
   LogsEndpointAction,
   LogsEndpointActionWithHosts,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { EndpointResponseActionResults } from './endpoint_action_results';
 import { useKibana } from '../../lib/kibana';
 import { useAddToTimeline } from '../../hooks/use_add_to_timeline';
 

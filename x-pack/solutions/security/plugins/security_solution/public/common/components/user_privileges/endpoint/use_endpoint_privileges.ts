@@ -8,13 +8,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isEmpty } from 'lodash';
 import { useIsMounted } from '@kbn/securitysolution-hook-utils';
-import { KibanaServices, useCurrentUser, useKibana } from '../../../lib/kibana';
-import { useLicense } from '../../../hooks/use_license';
+
 import type {
   EndpointPrivileges,
   Immutable,
   MaybeImmutable,
-} from '../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { KibanaServices, useCurrentUser, useKibana } from '../../../lib/kibana';
+import { useLicense } from '../../../hooks/use_license';
 import {
   calculateEndpointAuthz,
   getEndpointAuthzInitialState,

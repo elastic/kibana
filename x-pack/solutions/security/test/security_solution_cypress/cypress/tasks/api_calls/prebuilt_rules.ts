@@ -6,20 +6,22 @@
  */
 
 import { epmRouteService } from '@kbn/fleet-plugin/common';
-import type { PerformRuleInstallationResponseBody } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { PERFORM_RULE_INSTALLATION_URL } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import {
   INITIALIZE_SECURITY_SOLUTION_URL,
   INITIALIZATION_FLOW_INIT_PREBUILT_RULES,
   INITIALIZATION_FLOW_INIT_ENDPOINT_PROTECTION,
   INITIALIZATION_FLOW_INIT_AI_PROMPTS,
 } from '@kbn/security-solution-plugin/common/api/initialization';
-import {
-  ELASTIC_SECURITY_RULE_ID,
-  PREBUILT_RULES_PACKAGE_NAME,
-} from '@kbn/security-solution-plugin/common/detection_engine/constants';
+
 import type { PrePackagedRulesStatusResponse } from '@kbn/security-solution-plugin/public/detection_engine/rule_management/logic/types';
 import { getPrebuiltRuleWithExceptionsMock } from '@kbn/security-solution-plugin/server/lib/detection_engine/prebuilt_rules/mocks';
+import {
+  type PerformRuleInstallationResponseBody,
+  external_api_detection_engine_PERFORM_RULE_INSTALLATION_URL as PERFORM_RULE_INSTALLATION_URL,
+  ELASTIC_SECURITY_RULE_ID,
+  PREBUILT_RULES_PACKAGE_NAME,
+} from '@kbn/security-solution-detection-common';
 import type { createDeprecatedRuleAssetSavedObject } from '../../helpers/rules';
 import { createRuleAssetSavedObject } from '../../helpers/rules';
 import { CLOUD_SERVERLESS, IS_SERVERLESS } from '../../env_var_names_constants';

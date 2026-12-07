@@ -9,14 +9,15 @@ import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
-import type { EntityType } from '../../../../../common/search_strategy';
-import type { RiskScoresPreviewResponse } from '../../../../../common/api/entity_analytics';
-import { RiskScoresPreviewRequest } from '../../../../../common/api/entity_analytics';
+
 import {
-  APP_ID,
-  DEFAULT_RISK_SCORE_PAGE_SIZE,
+  type RiskScoresPreviewResponse,
+  RiskScoresPreviewRequest,
   RISK_SCORE_PREVIEW_URL,
-} from '../../../../../common/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID, DEFAULT_RISK_SCORE_PAGE_SIZE } from '../../../../../common/constants';
+
+import type { EntityType } from '../../../../../common/search_strategy';
 import { getRiskInputsIndex } from '../get_risk_inputs_index';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { RiskScoreAuditActions } from '../audit';

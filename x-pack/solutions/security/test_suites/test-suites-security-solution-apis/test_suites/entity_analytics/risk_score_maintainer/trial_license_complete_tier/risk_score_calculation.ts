@@ -8,8 +8,9 @@
 import expect from '@kbn/expect';
 import { v4 as uuidv4 } from 'uuid';
 import { deleteAllAlerts, deleteAllRules } from '@kbn/detections-response-ftr-services';
-import type { WatchlistObject } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/management/common.gen';
+
 import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/common';
+import type { WatchlistObject } from '@kbn/security-solution-entity-analytics-common';
 import {
   createAndSyncRuleAndAlertsFactory,
   readRiskScores,

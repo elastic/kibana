@@ -8,14 +8,15 @@
 import { rulesClientMock } from '@kbn/alerting-plugin/server/rules_client.mock';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 
-import { getRuleMock } from '../../../routes/__mocks__/request_responses';
-import { getMlRuleParams, getQueryRuleParams } from '../../../rule_schema/mocks';
 import {
   getCreateMachineLearningRulesSchemaMock,
   getCreateRulesSchemaMock,
   getRulesMlSchemaMock,
   getRulesSchemaMock,
-} from '../../../../../../common/api/detection_engine/model/rule_schema/mocks';
+} from '@kbn/security-solution-detection-common';
+import { getRuleMock } from '../../../routes/__mocks__/request_responses';
+import { getMlRuleParams, getQueryRuleParams } from '../../../rule_schema/mocks';
+
 import { getRuleByRuleId } from './methods/get_rule_by_rule_id';
 import { buildMlAuthz } from '../../../../machine_learning/authz';
 import { throwAuthzError } from '../../../../machine_learning/validation';

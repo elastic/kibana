@@ -7,12 +7,13 @@
 
 import type { Client } from '@elastic/elasticsearch';
 import type { KbnClient } from '@kbn/test';
-import { indexEndpointHostForPolicy } from './index_endpoint_hosts';
 import {
   METADATA_DATASTREAM,
   METADATA_UNITED_INDEX,
   metadataCurrentIndexPattern,
-} from '../constants';
+} from '@kbn/security-solution-endpoint-common';
+import { indexEndpointHostForPolicy } from './index_endpoint_hosts';
+
 import { startMetadataTransforms, stopMetadataTransforms } from '../utils/transforms';
 import { deleteIndexedFleetAgents, indexFleetAgentForHost } from './index_fleet_agent';
 import { deleteIndexedEndpointAndFleetActions } from './index_endpoint_fleet_actions';

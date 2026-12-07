@@ -6,6 +6,7 @@
  */
 
 import { useMutation as _useMutation } from '@kbn/react-query';
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
 import { allFleetHttpMocks } from '../../mocks';
@@ -15,7 +16,7 @@ import type {
 } from './use_update_endpoint_policy';
 import type { RenderHookResult } from '@testing-library/react';
 import { useUpdateEndpointPolicy } from './use_update_endpoint_policy';
-import type { PolicyData } from '../../../../common/endpoint/types';
+
 import { FleetPackagePolicyGenerator } from '../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { API_VERSIONS, packagePolicyRouteService } from '@kbn/fleet-plugin/common';
 import { getPolicyDataForUpdate } from '../../../../common/endpoint/service/policy';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SearchTypes } from '../../../../../../../common/detection_engine/types';
+import type { SearchTypes } from '@kbn/security-solution-detection-common';
 import { isValidNumericType } from './is_valid_numeric_type';
 
 /**

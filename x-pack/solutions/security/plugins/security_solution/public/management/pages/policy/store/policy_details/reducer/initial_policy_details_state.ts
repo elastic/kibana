@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Immutable } from '../../../../../../../common/endpoint/types';
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 import type { PolicyDetailsState } from '../../../types';
 import {
   MANAGEMENT_DEFAULT_PAGE,

@@ -6,6 +6,7 @@
  */
 
 import { ToolType, ToolResultType } from '@kbn/agent-builder-common';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import {
   createToolHandlerContext,
   createToolTestMocks,
@@ -22,7 +23,6 @@ import { createPrebuiltRuleAssetsClient } from '../../../lib/detection_engine/pr
 import { createPrebuiltRuleObjectsClient } from '../../../lib/detection_engine/prebuilt_rules/logic/rule_objects/prebuilt_rule_objects_client';
 import { getInstallableRulesForReview } from '../../../lib/detection_engine/prebuilt_rules/logic/get_installable_rules_for_review';
 import { buildMlAuthz } from '../../../lib/machine_learning/authz';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
 
 jest.mock(
   '../../../lib/detection_engine/prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client',

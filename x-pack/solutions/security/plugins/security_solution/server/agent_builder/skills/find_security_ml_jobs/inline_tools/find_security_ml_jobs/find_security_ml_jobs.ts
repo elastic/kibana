@@ -12,11 +12,12 @@ import { getToolResultId } from '@kbn/agent-builder-server';
 import type { SkillBoundedTool } from '@kbn/agent-builder-server/skills';
 import type { KibanaRequest, SavedObjectsClientContract } from '@kbn/core/server';
 import type { ModuleJob } from '@kbn/ml-common-types/modules';
+
+import { IdentifierType, type EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { isJobStarted } from '../../../../../../common/machine_learning/helpers';
 import type { LEGACY_ML_GROUP_ID, ML_GROUP_ID } from '../../../../../../common/constants';
 import { DEFAULT_ANOMALY_SCORE, ML_GROUP_IDS } from '../../../../../../common/constants';
-import { IdentifierType } from '../../../../../../common/api/entity_analytics/common/common.gen';
-import type { EntityType } from '../../../../../../common/api/entity_analytics';
+
 import type { FindSecurityMlJobsSkillsContext } from '../../find_security_ml_jobs_skill';
 import { findMatchingMlJobs } from './find_matching_ml_jobs';
 

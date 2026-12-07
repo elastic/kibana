@@ -20,7 +20,18 @@ import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import type { Filter } from '@kbn/es-query';
 import type { ActionVariables } from '@kbn/triggers-actions-ui-plugin/public';
 import { requiredOptional } from '@kbn/zod-helpers/v4';
-import { toSimpleRuleSchedule } from '../../../common/api/detection_engine/model/rule_schema/to_simple_rule_schedule';
+
+import {
+  toSimpleRuleSchedule,
+  normalizeThresholdField,
+  utility_types_assertUnreachable as assertUnreachable,
+  transformRuleToAlertAction,
+  transformRuleToAlertResponseAction,
+  DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY,
+  type api_detection_engine_model_rule_response_actions_ResponseAction as ResponseAction,
+  type RuleAction,
+  type RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import {
   ALERT_SUPPRESSION_DURATION_FIELD_NAME,
   ALERT_SUPPRESSION_DURATION_TYPE_FIELD_NAME,
@@ -28,13 +39,7 @@ import {
   ALERT_SUPPRESSION_MISSING_FIELDS_FIELD_NAME,
 } from '../rule_creation/components/alert_suppression_edit';
 import { THRESHOLD_ALERT_SUPPRESSION_ENABLED } from '../rule_creation/components/threshold_alert_suppression_edit';
-import type { ResponseAction } from '../../../common/api/detection_engine/model/rule_response_actions';
-import { normalizeThresholdField } from '../../../common/detection_engine/utils';
-import { assertUnreachable } from '../../../common/utility_types';
-import {
-  transformRuleToAlertAction,
-  transformRuleToAlertResponseAction,
-} from '../../../common/detection_engine/transform_actions';
+
 import type {
   AboutStepRule,
   AboutStepRuleDetails,
@@ -44,8 +49,7 @@ import type {
 } from './types';
 import { AlertSuppressionDurationType, DataSourceType } from './types';
 import { SeverityLevel } from '../rule_creation_ui/components/step_about_rule/data';
-import { DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY } from '../../../common/detection_engine/constants';
-import type { RuleAction, RuleResponse } from '../../../common/api/detection_engine';
+
 import { normalizeMachineLearningJobId } from '../../common/utils/normalize_machine_learning_job_id';
 import { convertDateMathToDuration } from '../../common/utils/date_math';
 import { DEFAULT_HISTORY_WINDOW_SIZE } from '../../common/constants';

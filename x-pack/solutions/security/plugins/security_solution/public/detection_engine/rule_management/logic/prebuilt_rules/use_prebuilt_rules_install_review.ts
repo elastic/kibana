@@ -6,16 +6,15 @@
  */
 
 import type { UseQueryOptions } from '@kbn/react-query';
-import type { ReviewRuleInstallationResponseBody } from '../../../../../common/api/detection_engine/prebuilt_rules';
-import type {
-  PrebuiltRuleAssetsAggregations,
-  PrebuiltRuleAssetsSortItem,
-} from '../../../../../common/api/detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
-import type {
-  GranularRulesFilter,
-  GranularRulesSearch,
-} from '../../../../../common/api/detection_engine/rule_management/granular_rules/granular_rules_contract.gen';
-import { prepareKQLStringParam } from '../../../../../common/utils/kql';
+
+import {
+  type ReviewRuleInstallationResponseBody,
+  type PrebuiltRuleAssetsAggregations,
+  type PrebuiltRuleAssetsSortItem,
+  type api_detection_engine_rule_management_granular_rules_granular_rules_contract_gen_GranularRulesFilter as GranularRulesFilter,
+  type api_detection_engine_rule_management_granular_rules_granular_rules_contract_gen_GranularRulesSearch as GranularRulesSearch,
+  utils_kql_prepareKQLStringParam as prepareKQLStringParam,
+} from '@kbn/security-solution-detection-common';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import * as i18n from '../translations';
 import { useFetchPrebuiltRulesInstallReviewQuery } from '../../api/hooks/prebuilt_rules/use_fetch_prebuilt_rules_install_review_query';

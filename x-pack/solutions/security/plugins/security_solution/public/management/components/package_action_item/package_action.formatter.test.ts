@@ -7,8 +7,8 @@
 
 import type { FleetServerAgentComponentUnit } from '@kbn/fleet-plugin/common/types';
 
+import { ENDPOINT_ERROR_CODES } from '@kbn/security-solution-endpoint-common';
 import { PackageActionFormatter, titles, descriptions } from './package_action_formatter';
-import { ENDPOINT_ERROR_CODES } from '../../../../common/endpoint/constants';
 
 describe('PackageActionFormatter', () => {
   it('correctly formats es connection error', () => {

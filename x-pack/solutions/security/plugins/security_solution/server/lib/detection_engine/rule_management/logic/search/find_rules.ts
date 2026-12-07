@@ -10,10 +10,13 @@ import type {
   SortResults,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { FindResult, RulesClient } from '@kbn/alerting-plugin/server';
-import type { FindRulesSortField } from '../../../../../../common/api/detection_engine/rule_management';
 
-import type { Page, PerPage, SortOrder } from '../../../../../../common/api/detection_engine';
-
+import type {
+  api_detection_engine_rule_management_FindRulesSortField as FindRulesSortField,
+  Page,
+  PerPage,
+  SortOrder,
+} from '@kbn/security-solution-detection-common';
 import type { RuleParams } from '../../../rule_schema';
 import { enrichFilterWithRuleTypeMapping } from './enrich_filter_with_rule_type_mappings';
 import { enrichFilterWithRuleIds } from './enrich_filter_with_rule_ids';

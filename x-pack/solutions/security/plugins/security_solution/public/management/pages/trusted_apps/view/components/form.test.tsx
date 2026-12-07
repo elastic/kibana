@@ -12,6 +12,10 @@ import type { TrustedAppEntryTypes } from '@kbn/securitysolution-utils';
 import { OperatingSystem, ConditionEntryField } from '@kbn/securitysolution-utils';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { stubIndexPattern } from '@kbn/data-plugin/common/stubs';
+import {
+  type TrustedAppConditionEntry,
+  WORKFLOW_INSIGHTS_UPDATE_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useFetchIndex } from '../../../../../common/containers/source';
 import { TrustedAppsForm, validateValues } from './form'; // validateValues is tested in its own describe block below
 import type {
@@ -27,11 +31,10 @@ import {
 } from '../translations';
 import { licenseService } from '../../../../../common/hooks/use_license';
 import { forceHTMLElementOffsetWidth } from '../../../../components/effected_policy_select/test_utils';
-import type { TrustedAppConditionEntry } from '../../../../../../common/endpoint/types';
+
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { TRUSTED_PROCESS_DESCENDANTS_TAG } from '../../../../../../common/endpoint/service/artifacts/constants';
 import { getArtifactListPageRenderingSetup } from '../../../../components/artifact_list_page/mocks';
-import { WORKFLOW_INSIGHTS_UPDATE_ROUTE } from '../../../../../../common/endpoint/constants';
 
 jest.mock('../../../../../common/components/user_privileges');
 jest.mock('../../../../../common/containers/source');

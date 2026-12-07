@@ -7,8 +7,7 @@
 
 import React, { useCallback } from 'react';
 
-import type { LogLevel } from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import { LOG_LEVELS } from '../../../../../../../common/api/detection_engine/rule_monitoring';
+import { type LogLevel, LOG_LEVELS } from '@kbn/security-solution-detection-common';
 import { LogLevelIndicator } from '../../indicators/log_level_indicator';
 import { MultiselectFilter } from '../multiselect_filter';
 

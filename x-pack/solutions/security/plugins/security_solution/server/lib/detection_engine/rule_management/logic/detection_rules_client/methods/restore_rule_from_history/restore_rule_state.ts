@@ -6,8 +6,11 @@
  */
 
 import { isEqual } from 'lodash';
-import { SecurityRuleChangeTrackingAction } from '../../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import type { RuleResponse } from '../../../../../../../../common/api/detection_engine/model/rule_schema';
+
+import {
+  SecurityRuleChangeTrackingAction,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import { withSecuritySpan } from '../../../../../../../utils/with_security_span';
 import { convertAlertingRuleToRuleResponse } from '../../converters/convert_alerting_rule_to_rule_response';
 import { convertRuleResponseToAlertingRule } from '../../converters/convert_rule_response_to_alerting_rule';

@@ -13,6 +13,8 @@ import type { AppHeaderTab } from '@kbn/app-header';
 import { SecurityPageName } from '@kbn/deeplinks-security';
 import { TrackApplicationView } from '@kbn/usage-collection-plugin/public';
 import type { DocLinks } from '@kbn/doc-links';
+
+import type { ListPageRouteState } from '@kbn/security-solution-endpoint-common';
 import { SpyRoute } from '../../../common/utils/route/spy_routes';
 import { AdministrationListPage } from '../../components/administration_list_page';
 import { useIsExperimentalFeatureEnabled } from '../../../common/hooks/use_experimental_features';
@@ -25,7 +27,6 @@ import { AdministrationSubTab } from '../../types';
 import { useMemoizedRouteState } from '../../common/hooks';
 import type { AppHeaderBackLink } from '../../hooks/use_app_header_back';
 import { useAppHeaderBack } from '../../hooks/use_app_header_back';
-import type { ListPageRouteState } from '../../../../common/endpoint/types';
 import {
   getEndpointExceptionsListPath,
   getTrustedAppsListPath,

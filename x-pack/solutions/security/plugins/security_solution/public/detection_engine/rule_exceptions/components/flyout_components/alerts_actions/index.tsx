@@ -13,7 +13,7 @@ import type { DataViewBase } from '@kbn/es-query';
 import type { ExceptionListType } from '@kbn/securitysolution-io-ts-list-types';
 import type { ExceptionsBuilderReturnExceptionItem } from '@kbn/securitysolution-list-utils';
 
-import type { Status } from '../../../../../../common/api/detection_engine';
+import type { Status } from '@kbn/security-solution-detection-common';
 import type { AlertClosingReason } from '../../../../../../common/types';
 import { entryHasNonEcsType, shouldDisableBulkClose } from './utils';
 import { ClosingReasonSelect } from './closing_reason_select';

@@ -6,9 +6,10 @@
  */
 
 import { useMemo } from 'react';
+
+import type { MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import type { ArtifactEnabledStatus } from '../../../common/utils';
 import { parsePoliciesAndFilterToKql, parseQueryFilterToKQL } from '../../../common/utils';
-import type { MaybeImmutable } from '../../../../../common/endpoint/types';
 
 export const useKueryFromExceptionsSearchFilter = (
   filter: string | undefined,

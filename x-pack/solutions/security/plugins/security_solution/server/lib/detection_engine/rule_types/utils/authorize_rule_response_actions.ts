@@ -9,11 +9,12 @@ import Boom from '@hapi/boom';
 import { isEqual } from 'lodash';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { RuleTypeParamsAuthorizer } from '@kbn/alerting-plugin/server';
-import { transformAlertToRuleResponseAction } from '../../../../../common/detection_engine/transform_actions';
+
 import {
+  transformAlertToRuleResponseAction,
   READ_AUTH_PARAM_FIELDS,
   type DetectionRulesAuthz,
-} from '../../../../../common/detection_engine/rule_management/authz';
+} from '@kbn/security-solution-detection-common';
 import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
 import type { CheckOsqueryResponseActionAuthz } from '../../../../endpoint/services/actions/utils/rule_response_actions_validators';
 import { validateRuleResponseActions } from '../../../../endpoint/services';

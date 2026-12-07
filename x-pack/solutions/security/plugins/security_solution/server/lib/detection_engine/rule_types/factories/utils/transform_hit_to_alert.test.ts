@@ -29,20 +29,21 @@ import {
 import { flattenWithPrefix } from '@kbn/securitysolution-rules';
 
 import {
+  getListArrayMock,
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+  field_maps_field_names_ALERT_DEPTH as ALERT_DEPTH,
+  field_maps_field_names_ALERT_ORIGINAL_EVENT as ALERT_ORIGINAL_EVENT,
+  field_maps_field_names_ALERT_BUILDING_BLOCK_TYPE as ALERT_BUILDING_BLOCK_TYPE,
+  field_maps_field_names_ALERT_RULE_INDICES as ALERT_RULE_INDICES,
+} from '@kbn/security-solution-detection-common';
+import {
   sampleDocNoSortIdWithTimestamp,
   sampleDocWithNonEcsCompliantFields,
 } from '../../__mocks__/es_results';
-import { getListArrayMock } from '../../../../../../common/detection_engine/schemas/types/lists.mock';
+
 import { DEFAULT_ALERTS_INDEX, SERVER_APP_ID } from '../../../../../../common/constants';
 import { EVENT_DATASET } from '../../../../../../common/cti/constants';
-import {
-  ALERT_ANCESTORS,
-  ALERT_ORIGINAL_TIME,
-  ALERT_DEPTH,
-  ALERT_ORIGINAL_EVENT,
-  ALERT_BUILDING_BLOCK_TYPE,
-  ALERT_RULE_INDICES,
-} from '../../../../../../common/field_maps/field_names';
 
 import { transformHitToAlert } from './transform_hit_to_alert';
 import { getEsqlRuleParams, getQueryRuleParams } from '../../../rule_schema/mocks';

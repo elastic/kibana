@@ -8,12 +8,12 @@
 import { screen, render } from '@testing-library/react';
 import React from 'react';
 
+import { isSuppressionRuleInGA } from '@kbn/security-solution-detection-common';
 import { AlertSuppressionLabel } from './alert_suppression_label';
 
-import { isSuppressionRuleInGA } from '../../../../../common/detection_engine/utils';
-
 jest.mock('../../../../common/hooks/use_upselling');
-jest.mock('../../../../../common/detection_engine/utils', () => ({
+jest.mock('@kbn/security-solution-detection-common', () => ({
+  ...jest.requireActual('@kbn/security-solution-detection-common'),
   isSuppressionRuleInGA: jest.fn(),
 }));
 

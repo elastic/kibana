@@ -7,7 +7,8 @@
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { InferenceChatModel } from '@kbn/inference-langchain';
-import { MAX_LEADS_PER_RUN } from '../../../../../common/entity_analytics/lead_generation/constants';
+
+import { MAX_LEADS_PER_RUN } from '@kbn/security-solution-entity-analytics-common';
 import type { LeadEntity, Observation, ObservationModule, ScoredEntity } from '../types';
 import { createLeadGenerationEngine, computeCohortContext } from './lead_generation_engine';
 import { llmSynthesizeBatch } from './llm_synthesize';

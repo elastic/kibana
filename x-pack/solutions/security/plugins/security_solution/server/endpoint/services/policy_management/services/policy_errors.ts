@@ -7,7 +7,7 @@
 
 /* eslint-disable max-classes-per-file */
 
-import { EndpointError } from '../../../../../common/endpoint/errors';
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 
 const MAX_AMBIGUOUS_NAME_CANDIDATES = 10;
 

@@ -9,10 +9,13 @@ import { useCallback } from 'react';
 import { useMutation } from '@kbn/react-query';
 import { i18n } from '@kbn/i18n';
 import { isHttpFetchError } from '@kbn/core-http-browser';
-import type { EntityType } from '../../../../common/entity_analytics/types';
+
+import {
+  type entity_analytics_types_EntityType as EntityType,
+  getMissingIndexPrivileges,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
 import { useEntityAnalyticsRoutes } from '../api';
-import { getMissingIndexPrivileges } from '../../../../common/entity_analytics/risk_engine';
 import { useEntityEnginePrivileges } from '../../components/entity_store/hooks/use_entity_engine_privileges';
 import { useRiskEnginePrivileges } from './use_risk_engine_privileges';
 

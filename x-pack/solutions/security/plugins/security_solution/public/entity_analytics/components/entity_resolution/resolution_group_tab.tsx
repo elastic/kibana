@@ -9,12 +9,16 @@ import React, { useState, useCallback, useMemo } from 'react';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { useQueryClient } from '@kbn/react-query';
 import type { EntityType } from '@kbn/entity-store/public';
-import { API_VERSIONS } from '../../../../common/entity_analytics/constants';
+
+import {
+  API_VERSIONS,
+  type entity_analytics_types_EntityType as SecurityEntityType,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useOnResolutionGroupUpdatedToolEvent } from '../../hooks/use_on_resolution_group_updated_tool_event';
 import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry';
 import { useFlyoutApi } from '../../../flyout_v2/use_flyout_api';
-import type { EntityType as SecurityEntityType } from '../../../../common/entity_analytics/types';
-import type { EntityViewMode } from '../../../../common/entity_analytics/entity_store/resolution_group';
+
 import { useKibana } from '../../../common/lib/kibana/kibana_react';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
 import {

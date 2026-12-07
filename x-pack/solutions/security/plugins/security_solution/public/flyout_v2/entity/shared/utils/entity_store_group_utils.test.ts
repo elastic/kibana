@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Entity } from '../../../../../common/api/entity_analytics';
+import type { Entity } from '@kbn/security-solution-entity-analytics-common';
 import {
   combineEntityGroupFilters,
   getEntityGroupLifecycle,

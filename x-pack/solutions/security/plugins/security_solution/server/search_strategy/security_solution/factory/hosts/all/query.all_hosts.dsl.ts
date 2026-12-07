@@ -7,11 +7,12 @@
 
 import type { ISearchRequestParams } from '@kbn/search-types';
 import { hostFieldsMap } from '@kbn/securitysolution-ecs';
+
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import { HostsFields } from '../../../../../../common/api/search_strategy/hosts/model/sort';
 import type { HostsRequestOptions } from '../../../../../../common/api/search_strategy';
 import type { Direction } from '../../../../../../common/search_strategy';
 import { createQueryFilterClauses, reduceFields } from '../../../../../utils/build_query';
-import { assertUnreachable } from '../../../../../../common/utility_types';
 import { HOSTS_FIELDS } from './helpers';
 
 export const buildHostsQuery = ({

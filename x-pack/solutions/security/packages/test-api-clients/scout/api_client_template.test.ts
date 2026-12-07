@@ -11,7 +11,8 @@ import {
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common';
 import type { OsqueryExportLiveQueryResultsResponse } from '@kbn/osquery-plugin/common/api/live_query/live_queries.gen';
-import type { ReadRuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/crud/read_rule/read_rule_route.gen';
+
+import type { api_detection_engine_rule_management_crud_read_rule_read_rule_route_gen_ReadRuleResponse as ReadRuleResponse } from '@kbn/security-solution-detection-common';
 import { SecuritySolutionScoutApiServiceProvider as createDetectionsApi } from './detections.gen';
 import { SecuritySolutionScoutApiServiceProvider as createDiscoveriesApi } from './discoveries.gen';
 import { SecuritySolutionScoutApiServiceProvider as createOsqueryApi } from './osquery.gen';

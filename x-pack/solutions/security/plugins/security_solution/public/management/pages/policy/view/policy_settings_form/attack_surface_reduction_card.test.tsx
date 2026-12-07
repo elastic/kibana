@@ -9,10 +9,11 @@ import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { cloneDeep } from 'lodash';
 import { set } from '@kbn/safer-lodash-set';
+import type { PolicyConfig } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
+
 import { expectIsViewOnly, getPolicySettingsFormTestSubjects } from './mocks';
 import { useLicense as _useLicense } from '../../../../../common/hooks/use_license';
 import { createLicenseServiceMock } from '../../../../../../common/license/mocks';

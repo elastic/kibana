@@ -11,8 +11,9 @@ import { useDispatch } from 'react-redux-v7';
 import type { Dispatch } from 'redux-v4';
 import { EuiFlyoutBody, EuiForm } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+
+import type { HostMetadata } from '@kbn/security-solution-endpoint-common';
 import { isEndpointHostIsolated } from '../../../../../../common/utils/validators';
-import type { HostMetadata } from '../../../../../../../common/endpoint/types';
 import type { EndpointIsolatedFormProps } from '../../../../../../common/components/endpoint/host_isolation';
 import {
   ActionCompletionReturnButton,

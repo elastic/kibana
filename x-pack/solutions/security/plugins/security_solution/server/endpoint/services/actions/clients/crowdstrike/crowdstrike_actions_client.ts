@@ -18,17 +18,9 @@ import type {
 } from '@kbn/connector-schemas/crowdstrike';
 import { v4 as uuidv4 } from 'uuid';
 
-import { CROWDSTRIKE_INDEX_PATTERNS_BY_INTEGRATION } from '../../../../../../common/endpoint/service/response_actions/crowdstrike';
-import { mapParametersToCrowdStrikeArguments } from './utils';
-import type { CrowdstrikeActionRequestCommonMeta } from '../../../../../../common/endpoint/types/crowdstrike';
 import type {
-  CommonResponseActionMethodOptions,
-  ProcessPendingActionsMethodOptions,
-} from '../../..';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
-import { stringify } from '../../../../utils/stringify';
-import { ResponseActionsClientError } from '../errors';
-import type {
+  CrowdstrikeActionRequestCommonMeta,
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
   ActionDetails,
   ResponseActionScriptsApiResponse,
   EndpointActionData,
@@ -37,12 +29,20 @@ import type {
   LogsEndpointAction,
   ResponseActionRunScriptOutputContent,
   ResponseActionRunScriptParameters,
-} from '../../../../../../common/endpoint/types';
-import type {
   IsolationRouteRequestBody,
   RunScriptActionRequestBody,
   UnisolationRouteRequestBody,
-} from '../../../../../../common/api/endpoint';
+} from '@kbn/security-solution-endpoint-common';
+import { CROWDSTRIKE_INDEX_PATTERNS_BY_INTEGRATION } from '../../../../../../common/endpoint/service/response_actions/crowdstrike';
+import { mapParametersToCrowdStrikeArguments } from './utils';
+import type {
+  CommonResponseActionMethodOptions,
+  ProcessPendingActionsMethodOptions,
+} from '../../..';
+
+import { stringify } from '../../../../utils/stringify';
+import { ResponseActionsClientError } from '../errors';
+
 import type {
   ResponseActionsClientOptions,
   ResponseActionsClientWriteActionRequestToEndpointIndexOptions,

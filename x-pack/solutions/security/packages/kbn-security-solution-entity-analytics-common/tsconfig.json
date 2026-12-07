@@ -1,0 +1,23 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types",
+    "types": [
+      "jest",
+      "node"
+    ]
+  },
+  "include": [
+    "**/*.ts"
+  ],
+  "exclude": [
+    "target/**/*"
+  ],
+  "kbn_references": [
+    "@kbn/elastic-assistant-common",
+    "@kbn/entity-store",
+    "@kbn/i18n",
+    "@kbn/zod",
+    "@kbn/zod-helpers"
+  ]
+}

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { RuleCustomizationStatus } from '../../../../../common/api/detection_engine';
+import { RuleCustomizationStatus } from '@kbn/security-solution-detection-common';
 import { buildUpgradeReviewKqlFilter } from './build_upgrade_review_kql_filter';
 
 describe('buildUpgradeReviewKqlFilter', () => {

@@ -37,7 +37,7 @@ const readRepoFile = (...segments: string[]): string =>
   readFileSync(Path.join(REPO_ROOT, ...segments), 'utf8');
 
 const generatorSource = readRepoFile(
-  'x-pack/solutions/security/plugins/security_solution/scripts/data/lib/threat_intel_fixtures.ts'
+  'x-pack/solutions/security/packages/kbn-security-solution-data-generator/lib/threat_intel_fixtures.ts'
 );
 const alertzeroRoot = 'x-pack/solutions/security/plugins/alertzero';
 

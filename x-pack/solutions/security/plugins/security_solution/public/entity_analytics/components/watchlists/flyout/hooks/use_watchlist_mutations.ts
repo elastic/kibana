@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { CreateWatchlistRequestBodyInput } from '../../../../../../common/api/entity_analytics/watchlists/management/create.gen';
+import type { api_entity_analytics_watchlists_management_create_gen_CreateWatchlistRequestBodyInput as CreateWatchlistRequestBodyInput } from '@kbn/security-solution-entity-analytics-common';
 import { useCreateWatchlist } from './use_create_watchlist';
 import { useUpdateWatchlist } from './use_update_watchlist';
 

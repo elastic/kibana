@@ -26,8 +26,9 @@ import { useMutation, useQueryClient } from '@kbn/react-query';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import type { Filter, Query } from '@kbn/es-query';
 import type { FilterManager, SavedQuery } from '@kbn/data-plugin/public';
+
+import type { api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource } from '@kbn/security-solution-entity-analytics-common';
 import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
-import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
 import { QueryBar } from '../../../../common/components/query_bar';
 import { useFetchWatchlistIndices } from './hooks/use_fetch_watchlist_indices';
 import { getApiErrorMessage } from './utils';

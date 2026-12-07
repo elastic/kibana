@@ -6,9 +6,10 @@
  */
 
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
+
+import type { EndpointAuthz } from '@kbn/security-solution-endpoint-common';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
 import type { EndpointInternalFleetServicesInterface } from '../../fleet/endpoint_fleet_services_factory';
-import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
 import {
   ENDPOINT_POLICY_WRITE_REQUIRED_AUTHZ,
   satisfiesEndpointAuthzRequirement,

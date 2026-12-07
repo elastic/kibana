@@ -13,7 +13,11 @@ import { applyMiddleware, createStore } from 'redux-v4';
 
 import { coreMock } from '@kbn/core/public/mocks';
 
-import type { AppLocation, MetadataListResponse } from '../../../../../common/endpoint/types';
+import {
+  type AppLocation,
+  type MetadataListResponse,
+  HOST_METADATA_LIST_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { DepsStartMock } from '../../../../common/mock/endpoint';
 import { depsStartMock } from '../../../../common/mock/endpoint';
 
@@ -30,7 +34,6 @@ import type { EndpointState, EndpointIndexUIQueryParams } from '../types';
 import type { MiddlewareActionSpyHelper } from '../../../../common/store/test_utils';
 import { createSpyMiddleware } from '../../../../common/store/test_utils';
 import { getEndpointListPath } from '../../../common/routing';
-import { HOST_METADATA_LIST_ROUTE } from '../../../../../common/endpoint/constants';
 
 jest.mock('../../../services/policies/ingest', () => ({
   sendGetAgentPolicyList: () => Promise.resolve({ items: [] }),

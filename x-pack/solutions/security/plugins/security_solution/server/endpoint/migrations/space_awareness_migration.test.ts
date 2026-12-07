@@ -5,6 +5,11 @@
  * 2.0.
  */
 
+import {
+  ENDPOINT_ACTIONS_INDEX,
+  type LogsEndpointAction,
+  type PolicyData,
+} from '@kbn/security-solution-endpoint-common';
 import { createMockEndpointAppContextService } from '../mocks';
 import type { MigrationStateReferenceData } from './space_awareness_migration';
 import {
@@ -23,12 +28,12 @@ import {
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { EndpointActionGenerator } from '../../../common/endpoint/data_generators/endpoint_action_generator';
 import { applyEsClientSearchMock } from '../mocks/utils.mock';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../common/endpoint/constants';
+
 import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import type { AgentClient } from '@kbn/fleet-plugin/server';
 import { FleetAgentGenerator } from '../../../common/endpoint/data_generators/fleet_agent_generator';
 import { FleetPackagePolicyGenerator } from '../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { LogsEndpointAction, PolicyData } from '../../../common/endpoint/types';
+
 import type { Agent } from '@kbn/fleet-plugin/common';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';

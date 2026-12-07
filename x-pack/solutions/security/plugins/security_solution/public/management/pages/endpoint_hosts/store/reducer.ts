@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 import type { EndpointPackageInfoStateChanged, MetadataTransformStatsChanged } from './action';
 import {
   getCurrentIsolationRequestState,
@@ -16,7 +17,6 @@ import type { EndpointState } from '../types';
 import { initialEndpointPageState } from './builders';
 import type { AppAction } from '../../../../common/store/actions';
 import type { ImmutableReducer } from '../../../../common/store';
-import type { Immutable } from '../../../../../common/endpoint/types';
 import { createUninitialisedResourceState, isUninitialisedResourceState } from '../../../state';
 
 type StateReducer = ImmutableReducer<EndpointState, AppAction>;

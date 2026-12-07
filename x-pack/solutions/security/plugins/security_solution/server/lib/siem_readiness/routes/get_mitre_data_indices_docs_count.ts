@@ -8,8 +8,9 @@
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { GET_SIEM_READINESS_MITRE_DATA_INDICES_DOCS_COUNT_API_PATH } from '@kbn/siem-readiness';
 import * as rt from 'io-ts';
+
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import { buildRouteValidationWithExcess } from '../../../utils/build_validation/route_validation';
-import { API_VERSIONS } from '../../../../common/constants';
 import type { SiemReadinessRoutesDeps } from '../types';
 import { fetchIndicesDocCounts } from '../fetchers';
 import { assertSiemReadinessEnabled } from '../assert_siem_readiness_enabled';

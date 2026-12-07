@@ -8,9 +8,13 @@
 import expect from '@kbn/expect';
 import { v4 as uuidv4 } from 'uuid';
 import { X_ELASTIC_INTERNAL_ORIGIN_REQUEST } from '@kbn/core-http-common';
-import { RISK_SCORE_PREVIEW_URL } from '@kbn/security-solution-plugin/common/constants';
+
 import { deleteAllAlerts, deleteAllRules } from '@kbn/detections-response-ftr-services';
-import type { EntityRiskScoreRecord } from '@kbn/security-solution-plugin/common/api/entity_analytics/common';
+
+import {
+  RISK_SCORE_PREVIEW_URL,
+  type EntityRiskScoreRecord,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   EntityStoreUtils,
   createAndSyncRuleAndAlertsFactory,

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { RuleCreateProps } from '@kbn/security-solution-detection-common';
 import { getSimpleRule } from './get_simple_rule';
 
 /**

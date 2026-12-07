@@ -9,9 +9,12 @@ import { z } from '@kbn/zod';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
+
+import {
+  API_VERSIONS,
+  ENTITY_CASE_COUNTS_INTERNAL_URL,
+} from '@kbn/security-solution-entity-analytics-common';
 import { APP_ID } from '../../../../common/constants';
-import { API_VERSIONS } from '../../../../common/entity_analytics/constants';
-import { ENTITY_CASE_COUNTS_INTERNAL_URL } from '../../../../common/entity_analytics/entity_analytics/constants';
 import type { EntityAnalyticsRoutesDeps } from '../types';
 import { fetchEntityCaseCounts, isCasesForbiddenError } from './fetch_entity_case_counts';
 import { fetchGroupMemberIds } from './fetch_group_member_ids';

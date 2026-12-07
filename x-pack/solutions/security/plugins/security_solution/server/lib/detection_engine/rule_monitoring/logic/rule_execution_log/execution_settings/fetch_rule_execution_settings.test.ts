@@ -8,9 +8,10 @@
 import { coreMock, loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 
+import { LogLevelSetting } from '@kbn/security-solution-detection-common';
 import { createMockConfig } from '../../../../../../config.mock';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../../../../plugin_contract';
-import { LogLevelSetting } from '../../../../../../../common/api/detection_engine/rule_monitoring';
+
 import { fetchRuleExecutionSettings } from './fetch_rule_execution_settings';
 
 const config = createMockConfig();

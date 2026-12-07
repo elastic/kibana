@@ -8,8 +8,11 @@
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
-import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
+
+import {
+  entity_analytics_types_EntityType as EntityType,
+  type EntityRiskScoreRecord,
+} from '@kbn/security-solution-entity-analytics-common';
 import { createMissingEntities } from './create_missing_entities';
 import type { ScopedLogger } from '../utils/with_log_context';
 

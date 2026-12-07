@@ -8,7 +8,7 @@
 import {
   SharedCreateProps,
   TypeSpecificCreatePropsInternal,
-} from '../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { type PrebuiltRuleAsset } from '../../model/rule_assets/prebuilt_rule_asset';
 
 function createRuleTypeToCreateRulePropsMap() {

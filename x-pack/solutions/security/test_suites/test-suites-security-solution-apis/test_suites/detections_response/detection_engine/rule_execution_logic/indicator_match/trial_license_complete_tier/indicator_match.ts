@@ -22,24 +22,24 @@ import {
   ALERT_RULE_EXECUTION_TYPE,
 } from '@kbn/rule-data-utils';
 import { flattenWithPrefix } from '@kbn/securitysolution-rules';
-import type { ThreatMapping } from '@kbn/security-solution-plugin/common/api/detection_engine/model/rule_schema';
-
-import type { ThreatMatchRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
 
 import { ENRICHMENT_TYPES } from '@kbn/security-solution-plugin/common/cti/constants';
 import { INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION } from '@kbn/security-solution-plugin/common/constants';
 import type { Ancestor } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/types';
-import {
-  ALERT_ANCESTORS,
-  ALERT_DEPTH,
-  ALERT_ORIGINAL_EVENT_ACTION,
-  ALERT_ORIGINAL_EVENT_CATEGORY,
-  ALERT_ORIGINAL_EVENT_MODULE,
-  ALERT_ORIGINAL_TIME,
-} from '@kbn/security-solution-plugin/common/field_maps/field_names';
-import { RuleExecutionStatusEnum } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_monitoring';
+
 import { getMaxSignalsWarning as getMaxAlertsWarning } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/utils/utils';
 import { deleteAllAlerts, deleteAllRules, createRule } from '@kbn/detections-response-ftr-services';
+import {
+  type api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+  type ThreatMatchRuleCreateProps,
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+  field_maps_field_names_ALERT_DEPTH as ALERT_DEPTH,
+  external_field_maps_field_names_ALERT_ORIGINAL_EVENT_ACTION as ALERT_ORIGINAL_EVENT_ACTION,
+  external_field_maps_field_names_ALERT_ORIGINAL_EVENT_CATEGORY as ALERT_ORIGINAL_EVENT_CATEGORY,
+  field_maps_field_names_ALERT_ORIGINAL_EVENT_MODULE as ALERT_ORIGINAL_EVENT_MODULE,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+} from '@kbn/security-solution-detection-common';
 import {
   previewRule,
   getAlerts,

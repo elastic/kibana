@@ -25,7 +25,8 @@ import { i18n } from '@kbn/i18n';
 import { getAbbreviatedNumber } from '@kbn/cloud-security-posture-common';
 import { CloudProviderIcon, type CloudProvider } from '@kbn/custom-icons';
 import { LoadingGroup, NullGroup, firstNonNullValue } from '@kbn/cloud-security-posture';
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
+
+import type { CriticalityLevelWithUnassigned } from '@kbn/security-solution-entity-analytics-common';
 import { AssetCriticalityBadge } from '../../../../entity_analytics/components/asset_criticality';
 import { ASSET_GROUPING_OPTIONS, TEST_SUBJ_GROUPING_COUNTER } from '../../../constants';
 import type { AssetsGroupingAggregation } from '../use_fetch_grouped_data';

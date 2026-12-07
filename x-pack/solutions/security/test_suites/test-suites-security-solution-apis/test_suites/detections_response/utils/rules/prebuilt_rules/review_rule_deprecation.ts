@@ -7,11 +7,12 @@
 
 import type SuperTest from 'supertest';
 import type { Client } from '@elastic/elasticsearch';
+
 import {
   REVIEW_RULE_DEPRECATION_URL,
   type ReviewRuleDeprecationRequestBody,
   type ReviewRuleDeprecationResponseBody,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules';
+} from '@kbn/security-solution-detection-common';
 import { refreshSavedObjectIndices } from '../../refresh_index';
 
 /**

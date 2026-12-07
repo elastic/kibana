@@ -25,12 +25,13 @@ import {
   createRule,
 } from '@kbn/detections-response-ftr-services';
 import type TestAgent from 'supertest/lib/agent';
+
+import { v4 as uuidV4 } from 'uuid';
 import type {
   RuleResponse,
   RuleUpdateProps,
-  ThreatMatchRuleUpdateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { v4 as uuidV4 } from 'uuid';
+  external_api_detection_engine_ThreatMatchRuleUpdateProps as ThreatMatchRuleUpdateProps,
+} from '@kbn/security-solution-detection-common';
 import { createSupertestErrorLogger } from '../../../../edr_workflows/utils';
 import { ROLE } from '../../../../../config/services/security_solution_edr_workflows_roles_users';
 import {

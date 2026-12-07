@@ -7,10 +7,11 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
+
 import {
-  BulkEditActionSummary,
-  NormalizedRuleError,
-} from '../../../common/api/detection_engine/rule_management';
+  api_detection_engine_rule_management_BulkEditActionSummary as BulkEditActionSummary,
+  api_detection_engine_rule_management_NormalizedRuleError as NormalizedRuleError,
+} from '@kbn/security-solution-detection-common';
 import type { BulkRuleSummaryOutput } from '../../../common/workflows/step_types/common/bulk_action_schemas';
 import { toApiExecutionError } from './to_api_execution_error';
 

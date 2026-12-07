@@ -6,6 +6,14 @@
  */
 
 import { gapFillStatus } from '@kbn/alerting-plugin/common';
+import {
+  getPerformBulkActionEditSchemaMock,
+  getBulkDisableRuleActionSchemaMock,
+  getPerformBulkActionDuplicateSchemaMock,
+  BulkActionsDryRunErrCodeEnum,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  SecurityRuleChangeTrackingAction,
+} from '@kbn/security-solution-detection-common';
 import { DETECTION_ENGINE_RULES_BULK_ACTION } from '../../../../../../../common/constants';
 import { mlServicesMock } from '../../../../../machine_learning/mocks';
 import { buildMlAuthz } from '../../../../../machine_learning/authz';
@@ -19,14 +27,7 @@ import {
 } from '../../../../routes/__mocks__/request_responses';
 import { requestContextMock, serverMock, requestMock } from '../../../../routes/__mocks__';
 import { performBulkActionRoute } from './route';
-import {
-  getPerformBulkActionEditSchemaMock,
-  getBulkDisableRuleActionSchemaMock,
-  getPerformBulkActionDuplicateSchemaMock,
-} from '../../../../../../../common/api/detection_engine/rule_management/mocks';
-import { BulkActionsDryRunErrCodeEnum } from '../../../../../../../common/api/detection_engine';
-import { BulkActionTypeEnum } from '../../../../../../../common/api/detection_engine/rule_management';
-import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
+
 import { DETECTION_RULE_DUPLICATE_EVENT } from '../../../../../telemetry/event_based/events';
 import { analyticsServiceMock } from '@kbn/core/server/mocks';
 import { createMockEndpointAppContextService } from '../../../../../../endpoint/mocks';

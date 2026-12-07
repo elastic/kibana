@@ -6,14 +6,7 @@
  */
 
 import { useCallback, useMemo, useState, useRef, useEffect } from 'react';
-import { useAppToasts } from '../../../../../common/hooks/use_app_toasts';
-import { usePrebuiltRulesCustomizationStatus } from '../../../../rule_management/logic/prebuilt_rules/use_prebuilt_rules_customization_status';
-import type {
-  RulesUpgradeState,
-  FieldsUpgradeState,
-  SetRuleFieldResolvedValueFn,
-} from '../../../../rule_management/model/prebuilt_rule_upgrade';
-import { FieldUpgradeStateEnum } from '../../../../rule_management/model/prebuilt_rule_upgrade';
+
 import {
   type ThreeWayFieldsDiff,
   type DiffableAllFields,
@@ -22,8 +15,17 @@ import {
   type RuleSignatureId,
   NON_UPGRADEABLE_DIFFABLE_FIELDS,
   ThreeWayDiffOutcome,
-} from '../../../../../../common/api/detection_engine';
-import { assertUnreachable } from '../../../../../../common/utility_types';
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
+import { useAppToasts } from '../../../../../common/hooks/use_app_toasts';
+import { usePrebuiltRulesCustomizationStatus } from '../../../../rule_management/logic/prebuilt_rules/use_prebuilt_rules_customization_status';
+import type {
+  RulesUpgradeState,
+  FieldsUpgradeState,
+  SetRuleFieldResolvedValueFn,
+} from '../../../../rule_management/model/prebuilt_rule_upgrade';
+import { FieldUpgradeStateEnum } from '../../../../rule_management/model/prebuilt_rule_upgrade';
+
 import * as i18n from './translations';
 
 type RuleResolvedConflicts = Partial<DiffableAllFields>;

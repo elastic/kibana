@@ -8,7 +8,6 @@
 import expect from '@kbn/expect';
 import { DETECTION_ENGINE_RULES_URL } from '@kbn/security-solution-plugin/common/constants';
 import { ROLES } from '@kbn/security-solution-plugin/common/test';
-import type { ThresholdRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
 
 import {
   deleteAllRules,
@@ -18,6 +17,7 @@ import {
   getRuleForAlertTesting,
   waitForRuleSuccess,
 } from '@kbn/detections-response-ftr-services';
+import type { external_api_detection_engine_ThresholdRuleCreateProps as ThresholdRuleCreateProps } from '@kbn/security-solution-detection-common';
 import { createRuleWithAuth, getThresholdRuleForAlertTesting } from '../../../utils';
 import { createUserAndRole, deleteUserAndRole } from '../../../../../config/services/common';
 

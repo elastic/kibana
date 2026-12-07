@@ -19,13 +19,18 @@ import { css } from '@emotion/react';
 import { getOr } from 'lodash/fp';
 import { i18n } from '@kbn/i18n';
 import { MISCONFIGURATION_INSIGHT_USER_ENTITY_OVERVIEW } from '@kbn/cloud-security-posture-common/utils/ui_metrics';
+
+import type { utility_types_DescriptionList as DescriptionList } from '@kbn/security-solution-detection-common';
+import {
+  type UserEntity,
+  entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { RiskSeverity } from '../../../../../common/search_strategy';
 import { buildUserNamesFilter } from '../../../../../common/search_strategy';
-import type { UserEntity } from '../../../../../common/api/entity_analytics';
 import type { ESQuery } from '../../../../../common/typed_json';
 import { getRiskFromEntityRecord } from '../../../shared/utils/entity_store_risk_utils';
 import { PreferenceFormattedDateFromPrimitive } from '../../../../common/components/formatted_date';
-import type { DescriptionList } from '../../../../../common/utility_types';
+
 import type { IdentityFields } from '../../../shared/utils/document_utils';
 import {
   getField,
@@ -37,7 +42,7 @@ import {
   noopCellActionRenderer,
   type CellActionRenderer,
 } from '../../../shared/components/cell_actions';
-import { EntityType } from '../../../../../common/entity_analytics/types';
+
 import { getEmptyTagValue } from '../../../../common/components/empty_value';
 import { DescriptionListStyled } from '../../../../common/components/page';
 import { OverviewDescriptionList } from '../../../../common/components/overview_description_list';

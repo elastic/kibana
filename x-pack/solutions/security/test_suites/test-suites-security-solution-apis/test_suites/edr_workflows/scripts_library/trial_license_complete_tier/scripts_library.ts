@@ -7,15 +7,14 @@
 
 import type TestAgent from 'supertest/lib/agent';
 import expect from '@kbn/expect';
+
 import {
   SCRIPTS_LIBRARY_ITEM_DOWNLOAD_ROUTE,
   SCRIPTS_LIBRARY_ROUTE,
   SCRIPTS_LIBRARY_ROUTE_ITEM,
-} from '@kbn/security-solution-plugin/common/endpoint/constants';
-import type {
-  EndpointScript,
-  EndpointScriptApiResponse,
-} from '@kbn/security-solution-plugin/common/endpoint/types';
+  type EndpointScript,
+  type EndpointScriptApiResponse,
+} from '@kbn/security-solution-endpoint-common';
 import { createSupertestErrorLogger } from '../../utils';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 

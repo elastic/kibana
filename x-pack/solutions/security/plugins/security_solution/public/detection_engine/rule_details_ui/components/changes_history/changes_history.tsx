@@ -20,14 +20,14 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import type { RuleObjectId } from '../../../../../common/api/detection_engine';
+
+import type { RuleObjectId, RuleHistoryItem } from '@kbn/security-solution-detection-common';
 import noChangeHistoryImg from './images/no_change_history.png';
 import { SecurityPageName } from '../../../../app/types';
 import { useKibana } from '../../../../common/lib/kibana';
 import { RuleChangesHistoryEventTypes } from '../../../../common/lib/telemetry/events/rule_changes_history/types';
 import { APP_UI_ID } from '../../../../../common/constants';
 import { getRuleDetailsTabUrl } from '../../../../common/components/link_to/redirect_to_detection_engine';
-import type { RuleHistoryItem } from '../../../../../common/api/detection_engine/rule_management';
 import { useRule } from '../../../rule_management/logic';
 import { RuleChangesHistoryTimeline } from '../changes_history_timeline';
 import { useInfiniteChangeHistory } from '../../../rule_management/api/hooks/use_infinite_change_history';

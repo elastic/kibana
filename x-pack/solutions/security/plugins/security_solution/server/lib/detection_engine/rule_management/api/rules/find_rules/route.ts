@@ -11,18 +11,19 @@ import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
 import type { GapFillStatus } from '@kbn/alerting-plugin/common/constants/gap_status';
 import type { GapReasonType } from '@kbn/alerting-plugin/common/constants/gap_reason';
+
+import {
+  type api_detection_engine_rule_management_FindRulesResponse as FindRulesResponse,
+  type WarningSchema,
+  api_detection_engine_rule_management_FindRulesRequestQuery as FindRulesRequestQuery,
+  validateFindRulesRequestQuery,
+} from '@kbn/security-solution-detection-common';
 import {
   DETECTION_ENGINE_RULES_URL_FIND,
   MAX_RULES_WITH_GAPS_TO_FETCH,
   MAX_RULES_WITH_GAPS_LIMIT_REACHED_WARNING_TYPE,
   EXCLUDED_GAP_REASONS_KEY,
 } from '../../../../../../../common/constants';
-import type { FindRulesResponse } from '../../../../../../../common/api/detection_engine/rule_management';
-import type { WarningSchema } from '../../../../../../../common/api/detection_engine';
-import {
-  FindRulesRequestQuery,
-  validateFindRulesRequestQuery,
-} from '../../../../../../../common/api/detection_engine/rule_management';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import { findRules } from '../../../logic/search/find_rules';
 import { getGapFilteredRuleIds } from '../../../logic/search/get_gap_filtered_rule_ids';

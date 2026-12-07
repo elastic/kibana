@@ -13,10 +13,17 @@ import { isPlainObject, merge } from 'lodash';
 import { set } from '@kbn/safer-lodash-set';
 import type { Logger, LogMeta } from '@kbn/core/server';
 import type { estypes } from '@elastic/elasticsearch';
+
+import type { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
+import {
+  type PolicyConfig,
+  type PolicyData,
+  type SafeEndpointEvent,
+  removeExportProviders,
+} from '@kbn/security-solution-endpoint-common';
 import { copyAllowlistedFields, filterList } from './filterlists';
 import type { AllowlistFields } from './filterlists/types';
-import type { PolicyConfig, PolicyData, SafeEndpointEvent } from '../../../common/endpoint/types';
-import { removeExportProviders } from '../../../common/endpoint/models/export_providers';
+
 import type { ITelemetryReceiver } from './receiver';
 import type {
   AnyObject,
@@ -52,7 +59,7 @@ import {
   TelemetryLoggerImpl,
   tlog as telemetryLogger,
 } from './telemetry_logger';
-import type { RuleResponse } from '../../../common/api/detection_engine/model/rule_schema';
+
 import { FUNCTIONAL_FIELD_MAP } from '../detection_engine/rule_management/constants';
 
 /**

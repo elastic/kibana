@@ -6,7 +6,8 @@
  */
 
 import { savedObjectsClientMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import type { MonitoringEntitySource } from '../../../../../../common/api/entity_analytics';
+
+import type { MonitoringEntitySource } from '@kbn/security-solution-entity-analytics-common';
 import { createWatchlistSyncMarkersService } from './sync_markers';
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 

@@ -6,9 +6,9 @@
  */
 
 import type {
-  RuleKqlQuery,
-  ThreeVersionsOf,
-} from '../../../../../../../../common/api/detection_engine/prebuilt_rules';
+  api_detection_engine_prebuilt_rules_RuleKqlQuery as RuleKqlQuery,
+  api_detection_engine_prebuilt_rules_ThreeVersionsOf as ThreeVersionsOf,
+} from '@kbn/security-solution-detection-common';
 import { simpleDiffAlgorithm } from './simple_diff_algorithm';
 
 /**

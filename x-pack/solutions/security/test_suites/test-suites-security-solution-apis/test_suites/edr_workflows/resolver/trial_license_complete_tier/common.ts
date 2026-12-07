@@ -6,20 +6,20 @@
  */
 
 import expect from '@kbn/expect';
-import { firstNonNullValue } from '@kbn/security-solution-plugin/common/endpoint/models/ecs_safety_helpers';
-import type { NodeID } from '@kbn/security-solution-plugin/server/endpoint/routes/resolver/tree/utils';
-import type {
-  SafeResolverEvent,
-  ResolverNode,
-  ResolverSchema,
-} from '@kbn/security-solution-plugin/common/endpoint/types';
 import {
+  firstNonNullValue,
+  type SafeResolverEvent,
+  type ResolverNode,
+  type ResolverSchema,
   parentEntityIDSafeVersion,
   entityIDSafeVersion,
   eventIDSafeVersion,
   timestampSafeVersion,
-  timestampAsDateSafeVersion,
-} from '@kbn/security-solution-plugin/common/endpoint/models/event';
+  external_models_event_timestampAsDateSafeVersion as timestampAsDateSafeVersion,
+} from '@kbn/security-solution-endpoint-common';
+
+import type { NodeID } from '@kbn/security-solution-plugin/server/endpoint/routes/resolver/tree/utils';
+
 import type {
   Event,
   Tree,

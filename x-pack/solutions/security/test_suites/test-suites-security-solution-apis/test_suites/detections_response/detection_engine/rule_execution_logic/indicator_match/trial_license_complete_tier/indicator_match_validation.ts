@@ -7,8 +7,8 @@
 
 import expect from 'expect';
 
-import type { ThreatMatchRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
 import { deleteAllAlerts, deleteAllRules } from '@kbn/detections-response-ftr-services';
+import type { ThreatMatchRuleCreateProps } from '@kbn/security-solution-detection-common';
 import { getThreatMatchRuleForAlertTesting, previewRule } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { EsArchivePathBuilder } from '../../../../../../es_archive_path_builder';

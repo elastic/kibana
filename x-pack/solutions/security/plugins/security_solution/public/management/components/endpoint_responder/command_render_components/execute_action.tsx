@@ -9,12 +9,13 @@ import React, { memo, useMemo } from 'react';
 
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { ExecuteActionRequestBody } from '../../../../../common/api/endpoint';
-import { useConsoleActionSubmitter } from '../hooks/use_console_action_submitter';
+
 import type {
+  ExecuteActionRequestBody,
   ResponseActionExecuteOutputContent,
   ResponseActionsExecuteParameters,
-} from '../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { useConsoleActionSubmitter } from '../hooks/use_console_action_submitter';
 import { useSendExecuteEndpoint } from '../../../hooks/response_actions/use_send_execute_endpoint_request';
 import type { ActionRequestComponentProps } from '../types';
 import { parsedExecuteTimeout } from '../lib/utils';

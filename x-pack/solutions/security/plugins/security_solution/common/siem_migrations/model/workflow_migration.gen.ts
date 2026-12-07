@@ -16,7 +16,7 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
-import { NonEmptyString } from '../../api/model/primitives.gen';
+import { NonEmptyString } from '@kbn/security-solution-detection-common/common/api/model/primitives.gen';
 import {
   MigrationLastExecution,
   MigrationTranslationResult,

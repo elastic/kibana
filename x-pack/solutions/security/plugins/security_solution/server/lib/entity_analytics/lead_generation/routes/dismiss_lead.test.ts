@@ -6,9 +6,10 @@
  */
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { DISMISS_LEAD_URL } from '@kbn/security-solution-entity-analytics-common';
 import { APP_ID } from '../../../../../common';
 import { dismissLeadRoute } from './dismiss_lead';
-import { DISMISS_LEAD_URL } from '../../../../../common/entity_analytics/lead_generation/constants';
+
 import {
   serverMock,
   requestContextMock,

@@ -8,11 +8,11 @@
 import * as z from '@kbn/zod/v4';
 import { lazySchema } from '@kbn/zod/v4';
 import {
-  RuleSignatureId,
-  RuleVersion,
+  api_detection_engine_model_rule_schema_RuleSignatureId as RuleSignatureId,
+  api_detection_engine_model_rule_schema_RuleVersion as RuleVersion,
   BaseCreateProps,
-  TypeSpecificCreatePropsInternal,
-} from '../../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_TypeSpecificCreatePropsInternal as TypeSpecificCreatePropsInternal,
+} from '@kbn/security-solution-detection-common';
 
 function zodMaskFor<T>() {
   return function <U extends keyof T>(props: U[]): Record<U, true> {

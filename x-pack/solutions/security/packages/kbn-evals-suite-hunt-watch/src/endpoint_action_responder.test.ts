@@ -34,7 +34,7 @@ const readRepoFile = (...segments: string[]): string =>
   readFileSync(Path.join(REPO_ROOT, ...segments), 'utf8');
 
 const packHostCorrelationSource = readRepoFile(
-  'x-pack/solutions/security/plugins/security_solution/scripts/data/lib/pack_host_correlation.ts'
+  'x-pack/solutions/security/packages/kbn-security-solution-data-generator/lib/pack_host_correlation.ts'
 );
 
 describe('endpoint action responder', () => {

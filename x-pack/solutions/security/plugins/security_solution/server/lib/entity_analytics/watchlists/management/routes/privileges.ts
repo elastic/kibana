@@ -8,9 +8,13 @@
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
-import type { EntityAnalyticsPrivileges } from '../../../../../../common/api/entity_analytics';
-import { API_VERSIONS, APP_ID } from '../../../../../../common/constants';
-import { WATCHLISTS_PRIVILEGES_URL } from '../../../../../../common/entity_analytics/watchlists/constants';
+
+import {
+  type EntityAnalyticsPrivileges,
+  API_VERSIONS,
+  WATCHLISTS_PRIVILEGES_URL,
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../../types';
 import { withMinimumLicense } from '../../../utils/with_minimum_license';
 import { getUserWatchlistPrivileges } from '../get_user_watchlist_privileges';

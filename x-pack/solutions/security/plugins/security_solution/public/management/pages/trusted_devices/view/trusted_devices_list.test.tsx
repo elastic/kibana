@@ -9,6 +9,7 @@ import { act, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import React from 'react';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
+import type { EndpointPrivileges } from '@kbn/security-solution-endpoint-common';
 import { TRUSTED_DEVICES_PATH } from '../../../../../common/constants';
 import type { AppContextTestRender } from '../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../common/mock/endpoint';
@@ -17,7 +18,6 @@ import { exceptionsListAllHttpMocks } from '../../../mocks/exceptions_list_http_
 import { SEARCHABLE_FIELDS } from '../constants';
 import { parseQueryFilterToKQL } from '../../../common/utils';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
-import type { EndpointPrivileges } from '../../../../../common/endpoint/types';
 
 jest.mock('../../../../common/components/user_privileges');
 const mockUserPrivileges = useUserPrivileges as jest.Mock;

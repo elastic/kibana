@@ -7,6 +7,8 @@
 
 import React, { useMemo } from 'react';
 import hash from 'object-hash';
+
+import type { EntityAnalyticsPrivileges } from '@kbn/security-solution-entity-analytics-common';
 import type { CallOutMessage } from '../../common/components/callouts';
 import { CallOut, CallOutSwitcher } from '../../common/components/callouts';
 import { missingPrivilegesCallOutBody } from '../../common/components/missing_privileges';
@@ -16,7 +18,6 @@ import type {
   MissingIndexPrivileges,
 } from '../../common/hooks/use_missing_privileges';
 import type { RiskEngineMissingPrivilegesResponse } from '../hooks/use_missing_risk_engine_privileges';
-import type { EntityAnalyticsPrivileges } from '../../../common/api/entity_analytics';
 
 interface EntityAnalyticsReadPrivilegesCalloutProps {
   riskEngineReadPrivileges: RiskEngineMissingPrivilegesResponse;

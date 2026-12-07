@@ -6,26 +6,28 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
+
+import {
+  type UpdateWorkflowInsightsRequestBody,
+  type UpdateWorkflowInsightsRequestParams,
+  UpdateWorkflowInsightRequestSchema,
+  WORKFLOW_INSIGHTS_UPDATE_ROUTE,
+  type SecurityWorkflowInsight,
+} from '@kbn/security-solution-endpoint-common';
 import {
   ENDPOINT_WORKFLOW_INSIGHTS_REMEDIATED_EVENT,
   ENDPOINT_WORKFLOW_INSIGHTS_DISMISSED_EVENT,
 } from '../../../lib/telemetry/event_based/events';
-import type {
-  UpdateWorkflowInsightsRequestBody,
-  UpdateWorkflowInsightsRequestParams,
-} from '../../../../common/api/endpoint/workflow_insights/workflow_insights';
-import { UpdateWorkflowInsightRequestSchema } from '../../../../common/api/endpoint/workflow_insights/workflow_insights';
+
 import { securityWorkflowInsightsService } from '../../services';
 
 import { errorHandler } from '../error_handler';
-import { WORKFLOW_INSIGHTS_UPDATE_ROUTE } from '../../../../common/endpoint/constants';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,
 } from '../../../types';
 import type { EndpointAppContext } from '../../types';
-import type { SecurityWorkflowInsight } from '../../../../common/endpoint/types/workflow_insights';
 
 export const registerUpdateInsightsRoute = (
   router: SecuritySolutionPluginRouter,

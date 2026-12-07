@@ -7,6 +7,8 @@
 import { useCallback, useMemo } from 'react';
 import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
 import { isNonLocalIndexName } from '@kbn/es-query';
+
+import { HostStatus } from '@kbn/security-solution-endpoint-common';
 import {
   ENDPOINT_VERSION_NOT_SUPPORTED,
   HOST_ISOLATION,
@@ -18,7 +20,6 @@ import {
   NOT_FROM_ENDPOINT_HOST_TOOLTIP,
 } from '../../responder';
 import { useAlertResponseActionsSupport } from '../../../../hooks/endpoint/use_alert_response_actions_support';
-import { HostStatus } from '../../../../../../common/endpoint/types';
 import { getEventDetailsFieldValues } from '../../../../lib/endpoint/utils/get_event_details_field_values';
 import { useKibana } from '../../../../lib/kibana';
 import { HOST_ON_LINKED_PROJECT_TOOLTIP, ISOLATE_HOST, UNISOLATE_HOST } from './translations';

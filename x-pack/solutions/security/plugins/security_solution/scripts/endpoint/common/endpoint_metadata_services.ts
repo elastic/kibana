@@ -11,19 +11,23 @@ import type { WriteResponseBase } from '@elastic/elasticsearch/lib/api/types';
 import { clone, merge } from 'lodash';
 import type { DeepPartial } from 'utility-types';
 import {
-  RETRYABLE_TRANSIENT_ERRORS,
-  retryOnError,
-} from '../../../common/endpoint/data_loaders/utils';
-import { catchHttpErrorFormatAndThrow } from '../../../common/endpoint/format_http_error';
-import type { GetMetadataListRequestQuery } from '../../../common/api/endpoint';
-import { resolvePathVariables } from '../../../public/common/utils/resolve_path_variables';
-import {
+  type GetMetadataListRequestQuery,
   HOST_METADATA_GET_ROUTE,
   HOST_METADATA_LIST_ROUTE,
   METADATA_DATASTREAM,
-} from '../../../common/endpoint/constants';
-import type { HostInfo, HostMetadata, MetadataListResponse } from '../../../common/endpoint/types';
-import { HostStatus } from '../../../common/endpoint/types';
+  type HostInfo,
+  type HostMetadata,
+  type MetadataListResponse,
+  HostStatus,
+} from '@kbn/security-solution-endpoint-common';
+import { catchHttpErrorFormatAndThrow } from '../../../common/endpoint/format_http_error';
+
+import { resolvePathVariables } from '../../../public/common/utils/resolve_path_variables';
+
+import {
+  RETRYABLE_TRANSIENT_ERRORS,
+  retryOnError,
+} from '../../../common/endpoint/data_loaders/utils';
 import { EndpointDocGenerator } from '../../../common/endpoint/generate_data';
 
 const endpointGenerator = new EndpointDocGenerator();

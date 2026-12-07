@@ -6,8 +6,9 @@
  */
 
 import { cloneDeep } from 'lodash';
+import { ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
+
 import { createMalwarePolicyAccessor, createRansomwarePolicyAccessor } from './policy_accessor';
 
 const createPolicy = () =>

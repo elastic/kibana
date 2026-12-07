@@ -14,10 +14,11 @@ import type {
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type { Entity, EntityType } from '@kbn/entity-store/common';
 import type { MlPluginSetup } from '@kbn/ml-plugin/server';
+
 import type {
   AnomalyScoreRange,
   AnomalySummaryEntry,
-} from '../../../../common/api/entity_analytics';
+} from '@kbn/security-solution-entity-analytics-common';
 import type {
   AnomalySortField,
   AnomalySortOrder,

@@ -10,51 +10,50 @@
 import type { DeepPartial } from 'utility-types';
 import { merge } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
+
+import {
+  ACTION_AGENT_FILE_DOWNLOAD_ROUTE,
+  ENDPOINT_ACTION_RESPONSES_DS,
+  ENDPOINT_ACTIONS_DS,
+  type ResponseActionParametersWithPid,
+  type KillProcessActionOutputContent,
+  type ResponseActionParametersWithProcessData,
+  type ActionDetails,
+  type ActionResponseOutput,
+  type EndpointActionDataParameterTypes,
+  type EndpointActionResponseDataOutput,
+  type EndpointActivityLogAction,
+  type EndpointActivityLogActionResponse,
+  type EndpointPendingActions,
+  type GetProcessesActionOutputContent,
+  type LogsEndpointAction,
+  type LogsEndpointActionResponse,
+  type ProcessesEntry,
+  type ResponseActionExecuteOutputContent,
+  type ResponseActionExportedOutput,
+  type ResponseActionGetFileOutputContent,
+  type ResponseActionGetFileParameters,
+  type ResponseActionMemoryDumpParameters,
+  type ResponseActionScanOutputContent,
+  type ResponseActionsExecuteParameters,
+  type ResponseActionScanParameters,
+  type ResponseActionUploadOutputContent,
+  type ResponseActionUploadParameters,
+  type WithAllKeys,
+  type KilledProcessDescendant,
+  endpoint_service_response_actions_constants_DEFAULT_EXECUTE_ACTION_TIMEOUT as DEFAULT_EXECUTE_ACTION_TIMEOUT,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMANDS_NAMES as RESPONSE_ACTION_API_COMMANDS_NAMES,
+  ActivityLogItemTypes,
+} from '@kbn/security-solution-endpoint-common';
+import { BaseDataGenerator } from './base_data_generator';
+
+import { getFileDownloadId } from '../service/response_actions/get_file_download_id';
+
 import {
   isMemoryDumpAction,
   isProcessesAction,
   isRunScriptAction,
 } from '../service/response_actions/type_guards';
-import {
-  ACTION_AGENT_FILE_DOWNLOAD_ROUTE,
-  ENDPOINT_ACTION_RESPONSES_DS,
-  ENDPOINT_ACTIONS_DS,
-} from '../constants';
-import { BaseDataGenerator } from './base_data_generator';
-import type {
-  ResponseActionParametersWithPid,
-  KillProcessActionOutputContent,
-  ResponseActionParametersWithProcessData,
-  ActionDetails,
-  ActionResponseOutput,
-  EndpointActionDataParameterTypes,
-  EndpointActionResponseDataOutput,
-  EndpointActivityLogAction,
-  EndpointActivityLogActionResponse,
-  EndpointPendingActions,
-  GetProcessesActionOutputContent,
-  LogsEndpointAction,
-  LogsEndpointActionResponse,
-  ProcessesEntry,
-  ResponseActionExecuteOutputContent,
-  ResponseActionExportedOutput,
-  ResponseActionGetFileOutputContent,
-  ResponseActionGetFileParameters,
-  ResponseActionMemoryDumpParameters,
-  ResponseActionScanOutputContent,
-  ResponseActionsExecuteParameters,
-  ResponseActionScanParameters,
-  ResponseActionUploadOutputContent,
-  ResponseActionUploadParameters,
-  WithAllKeys,
-  KilledProcessDescendant,
-} from '../types';
-import {
-  DEFAULT_EXECUTE_ACTION_TIMEOUT,
-  RESPONSE_ACTION_API_COMMANDS_NAMES,
-} from '../service/response_actions/constants';
-import { getFileDownloadId } from '../service/response_actions/get_file_download_id';
-import { ActivityLogItemTypes } from '../types';
 
 const KILL_PROCESS_RESPONSE_CODES = Object.freeze([
   'ra_kill-process_success_done',

@@ -8,8 +8,11 @@
 import React, { memo } from 'react';
 import { EuiFlyoutBody, EuiFlyoutHeader } from '@elastic/eui';
 import type { EntityType } from '@kbn/entity-store/public';
-import type { EntityType as SecurityEntityType } from '../../../../../../common/entity_analytics/types';
-import type { EntityViewMode } from '../../../../../../common/entity_analytics/entity_store/resolution_group';
+
+import type {
+  entity_analytics_types_EntityType as SecurityEntityType,
+  entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+} from '@kbn/security-solution-entity-analytics-common';
 import { EntityIconByType } from '../../../../../entity_analytics/components/entity_store/entity_icon_by_type';
 import { ResolutionGroupTab } from '../../../../../entity_analytics/components/entity_resolution/resolution_group_tab';
 import { ToolsFlyoutHeader } from '../../../../shared/components/tools_flyout_header';

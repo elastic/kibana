@@ -14,6 +14,8 @@ import type { Filter } from '@kbn/es-query';
 import { dataTableSelectors, tableDefaults, TableId } from '@kbn/securitysolution-data-table';
 import type { FilterGroupHandler } from '@kbn/alerts-ui-shared';
 import type { DataView } from '@kbn/data-views-plugin/common';
+
+import type { Status } from '@kbn/security-solution-detection-common';
 import { isTab } from '../../../common/utils/accessibility';
 import { SecurityAppHeader } from '../../../common/components/app_header';
 import { useKibana } from '../../../common/lib/kibana';
@@ -37,7 +39,6 @@ import {
   onTimelineTabKeyPressed,
   resetKeyboardFocus,
 } from '../../../timelines/components/timeline/helpers';
-import type { Status } from '../../../../common/api/detection_engine';
 
 export const CONTENT_TEST_ID = 'alerts-page-content';
 export const SECURITY_SOLUTION_PAGE_WRAPPER_TEST_ID = 'alerts-page-security-solution-page-wrapper';

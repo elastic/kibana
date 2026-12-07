@@ -6,8 +6,9 @@
  */
 
 import type { ISearchRequestParams } from '@kbn/search-types';
+
+import { ENDPOINT_ACTION_RESPONSES_INDEX } from '@kbn/security-solution-endpoint-common';
 import type { ActionResponsesRequestOptions } from '../../../../../../common/search_strategy/endpoint/response_actions';
-import { ENDPOINT_ACTION_RESPONSES_INDEX } from '../../../../../../common/endpoint/constants';
 import { prefixIndexPatternsWithCcs } from '../../../../../endpoint/utils/ccs_utils';
 
 export const buildActionResultsQuery = ({

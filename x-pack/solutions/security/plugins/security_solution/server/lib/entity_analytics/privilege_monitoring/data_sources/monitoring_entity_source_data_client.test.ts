@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { MonitoringEntitySourceAttributes } from '@kbn/security-solution-entity-analytics-common';
 import { MonitoringEntitySourceDataClient } from './monitoring_entity_source_data_client';
 import {
   savedObjectsClientMock,
@@ -14,7 +15,7 @@ import {
 
 import type { SavedObject, SavedObjectsFindResponse } from '@kbn/core/server';
 import { monitoringEntitySourceTypeName } from '../saved_objects';
-import type { MonitoringEntitySourceAttributes } from '../../../../../common/api/entity_analytics';
+
 import type { PartialMonitoringEntitySource } from '../types';
 
 describe('MonitoringEntitySourceDataClient', () => {

@@ -8,6 +8,7 @@
 import type { DataViewBase } from '@kbn/es-query';
 import type { GetInfoResponse } from '@kbn/fleet-plugin/common';
 import type { CreateExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
+
 import type {
   AppLocation,
   EndpointPendingActions,
@@ -16,7 +17,7 @@ import type {
   Immutable,
   PolicyData,
   ResponseActionApiResponse,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import type { ServerApiError } from '../../../common/types';
 import type { AsyncResourceState } from '../../state';
 import { TRANSFORM_STATES } from '../../../../common/constants';

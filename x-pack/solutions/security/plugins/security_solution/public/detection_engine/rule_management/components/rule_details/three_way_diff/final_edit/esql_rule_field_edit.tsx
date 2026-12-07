@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
+
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import type { UpgradeableEsqlFields } from '../../../../model/prebuilt_rule_upgrade/fields';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
 import { EsqlQueryEditForm } from './fields/esql_query';
 import { AlertSuppressionEditForm } from './fields/alert_suppression';
 

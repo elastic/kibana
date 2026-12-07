@@ -6,7 +6,8 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { WATCHLISTS_DATA_SOURCE_URL } from '../../../../../../../common/constants';
+
+import { WATCHLISTS_DATA_SOURCE_URL } from '@kbn/security-solution-entity-analytics-common';
 import {
   serverMock,
   requestContextMock,

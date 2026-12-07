@@ -8,7 +8,7 @@
 import {
   buildMockMitreTacticSummary,
   buildMockMitreTechniqueSummary,
-} from '../../../../../common/detection_engine/mitre/mitre_entity_builders.mock';
+} from '@kbn/security-solution-detection-common';
 import {
   getMockCoverageOverviewTactics,
   getMockCoverageOverviewTechniques,

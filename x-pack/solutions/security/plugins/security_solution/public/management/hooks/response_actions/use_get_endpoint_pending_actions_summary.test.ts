@@ -8,10 +8,11 @@
 import React, { type PropsWithChildren } from 'react';
 import { renderHook } from '@testing-library/react';
 import { QueryClientProvider, useQuery as _useQuery } from '@kbn/react-query';
+import { ACTION_STATUS_ROUTE } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
 import { useGetEndpointPendingActionsSummary } from './use_get_endpoint_pending_actions_summary';
-import { ACTION_STATUS_ROUTE } from '../../../../common/endpoint/constants';
+
 import { responseActionsHttpMocks } from '../../mocks/response_actions_http_mocks';
 
 const useQueryMock = _useQuery as jest.Mock;

@@ -6,16 +6,15 @@
  */
 
 import expect from 'expect';
-import type {
-  BulkActionEditPayload,
-  BulkEditActionResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
-import {
-  BulkActionTypeEnum,
-  BulkActionEditTypeEnum,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+import {
+  type BulkActionEditPayload,
+  type BulkEditActionResponse,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  BulkActionEditTypeEnum,
+  type RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import {
   createPrebuiltRuleAssetSavedObjects,
   createRuleAssetSavedObject,

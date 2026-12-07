@@ -5,12 +5,13 @@
  * 2.0.
  */
 
+import { ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import React from 'react';
 import { act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
+
 import { OS_CONTROL_WIDTH } from './os_control_layout';
 import type { OsProtectionModeSelectProps } from './os_protection_mode_select';
 import { OsProtectionModeSelect } from './os_protection_mode_select';

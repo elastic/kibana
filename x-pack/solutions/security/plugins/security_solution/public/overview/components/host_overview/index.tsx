@@ -11,6 +11,9 @@ import { getOr } from 'lodash/fp';
 import React, { useCallback, useMemo } from 'react';
 import styled from '@emotion/styled';
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
+
+import type { utility_types_DescriptionList as DescriptionList } from '@kbn/security-solution-detection-common';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { EntityTableLinkRenderer } from '../../../flyout_v2/entity/shared/components/entity_table/types';
 import { OpenFlyoutLink } from '../../../flyout_v2/shared/components/open_flyout_link';
 import { FLYOUT_LINK_TEST_ID } from '../../../flyout_v2/shared/components/test_ids';
@@ -19,8 +22,7 @@ import { useGlobalTime } from '../../../common/containers/use_global_time';
 import { useQueryInspector } from '../../../common/components/page/manage_query';
 import { FIRST_RECORD_PAGINATION } from '../../../entity_analytics/common';
 import { buildHostNamesFilter, type HostItem } from '../../../../common/search_strategy';
-import { EntityType } from '../../../../common/entity_analytics/types';
-import type { DescriptionList } from '../../../../common/utility_types';
+
 import { getEmptyTagValue } from '../../../common/components/empty_value';
 import { HostIdRenderer } from '../../../explore/network/components/field_renderers/field_renderers';
 import {

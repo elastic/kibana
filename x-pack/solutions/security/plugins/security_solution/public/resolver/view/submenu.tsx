@@ -7,7 +7,8 @@
 
 import React, { useMemo, useContext, useCallback } from 'react';
 import { useDispatch } from 'react-redux-v7';
-import type { EventStats } from '../../../common/endpoint/types';
+
+import type { EventStats } from '@kbn/security-solution-endpoint-common';
 import { useColors } from './use_colors';
 import { useLinkProps } from './use_link_props';
 import { SideEffectContext } from './side_effect_context';

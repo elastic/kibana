@@ -9,10 +9,11 @@ import React, { useCallback, useMemo } from 'react';
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import styled from 'styled-components';
 import type { DataViewBase } from '@kbn/es-query';
+
+import type { api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping } from '@kbn/security-solution-detection-common';
 import { ListItemComponent } from './list_item';
 import { AndOrBadge } from '../and_or_badge';
 import { LogicButtons } from './logic_buttons';
-import type { ThreatMapping } from '../../../../common/api/detection_engine/model/rule_schema';
 import { createAndNewEntryItem, createOrNewEntryItem } from './helpers';
 
 const MyInvisibleAndBadge = styled(EuiFlexItem)`

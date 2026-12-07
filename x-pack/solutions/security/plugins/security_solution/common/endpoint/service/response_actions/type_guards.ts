@@ -5,29 +5,30 @@
  * 2.0.
  */
 
-import type {
-  ActionDetails,
-  MaybeImmutable,
-  ResponseActionExecuteOutputContent,
-  ResponseActionGetFileOutputContent,
-  ResponseActionGetFileParameters,
-  ResponseActionsExecuteParameters,
-  ResponseActionUploadOutputContent,
-  ResponseActionUploadParameters,
-  GetProcessesActionOutputContent,
-  ResponseActionRunScriptOutputContent,
-  ResponseActionRunScriptParameters,
-  ResponseActionMemoryDumpOutputContent,
-  ResponseActionMemoryDumpParameters,
-  ResponseActionCancelOutputContent,
-  ResponseActionCancelParameters,
-  KillProcessActionOutputContent,
-  ResponseActionParametersWithProcessData,
-  SuspendProcessActionOutputContent,
-  ResponseActionScanOutputContent,
-  ResponseActionScanParameters,
-} from '../../types';
-import { RESPONSE_ACTION_AGENT_TYPE, RESPONSE_ACTION_TYPE } from './constants';
+import {
+  type ActionDetails,
+  type MaybeImmutable,
+  type ResponseActionExecuteOutputContent,
+  type ResponseActionGetFileOutputContent,
+  type ResponseActionGetFileParameters,
+  type ResponseActionsExecuteParameters,
+  type ResponseActionUploadOutputContent,
+  type ResponseActionUploadParameters,
+  type GetProcessesActionOutputContent,
+  type ResponseActionRunScriptOutputContent,
+  type ResponseActionRunScriptParameters,
+  type ResponseActionMemoryDumpOutputContent,
+  type ResponseActionMemoryDumpParameters,
+  type ResponseActionCancelOutputContent,
+  type ResponseActionCancelParameters,
+  type KillProcessActionOutputContent,
+  type ResponseActionParametersWithProcessData,
+  type SuspendProcessActionOutputContent,
+  type ResponseActionScanOutputContent,
+  type ResponseActionScanParameters,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_TYPE as RESPONSE_ACTION_TYPE,
+} from '@kbn/security-solution-endpoint-common';
 
 type SomeObjectWithCommand = Pick<ActionDetails, 'command'>;
 

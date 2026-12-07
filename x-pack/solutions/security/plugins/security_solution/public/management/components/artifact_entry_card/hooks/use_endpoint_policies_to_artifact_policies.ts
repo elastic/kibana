@@ -6,8 +6,9 @@
  */
 
 import { useMemo } from 'react';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import type { MenuItemPropsByPolicyId } from '..';
-import type { PolicyData } from '../../../../../common/endpoint/types';
 import { useAppUrl } from '../../../../common/lib/kibana';
 import { getPolicyDetailPath } from '../../../common/routing';
 

@@ -11,7 +11,8 @@ import type { EsTestCluster } from '@kbn/test';
 import { createTestEsCluster } from '@kbn/test';
 import { ToolingLog } from '@kbn/tooling-log';
 import type { AlertsClient } from '@kbn/rule-registry-plugin/server';
-import { eventIDSafeVersion } from '../../../../../common/endpoint/models/event';
+
+import { eventIDSafeVersion } from '@kbn/security-solution-endpoint-common';
 import { EventsQuery } from '../queries/events';
 import { PaginationBuilder } from '../utils/pagination';
 

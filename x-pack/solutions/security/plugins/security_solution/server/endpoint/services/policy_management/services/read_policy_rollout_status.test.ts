@@ -8,13 +8,11 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
+import { METADATA_UNITED_INDEX, policyIndexPattern } from '@kbn/security-solution-endpoint-common';
 import { FleetAgentPolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_agent_policy_generator';
 import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
-import {
-  METADATA_UNITED_INDEX,
-  policyIndexPattern,
-} from '../../../../../common/endpoint/constants';
+
 import { createMockEndpointAppContextService } from '../../../mocks';
 import { INITIAL_POLICY_ID } from '../../../routes/policy';
 import { ENDPOINT_METADATA_LIST_REQUIRED_AUTHZ } from '../../../../../common/endpoint/service/authz';

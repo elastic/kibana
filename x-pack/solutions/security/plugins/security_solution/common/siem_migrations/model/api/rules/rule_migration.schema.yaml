@@ -42,7 +42,7 @@ paths:
                 type: object
                 description: The map of related integrations, with the integration id as a key
                 additionalProperties:
-                  $ref: '../../../../../common/api/detection_engine/model/rule_schema/common_attributes.schema.yaml#/components/schemas/RelatedIntegration'
+                  $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/detection_engine/model/rule_schema/common_attributes.schema.yaml#/components/schemas/RelatedIntegration'
 
   /internal/siem_migrations/rules/integrations/stats:
     get:
@@ -81,7 +81,7 @@ paths:
               properties:
                 name:
                   description: The rule migration name
-                  $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+                  $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       responses:
         200:
           description: The migration was created successfully and migrationId, name is returned
@@ -94,7 +94,7 @@ paths:
                 properties:
                   migration_id:
                     description: The migration id created.
-                    $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+                    $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
 
   ## Specific rule migration APIs
   /internal/siem_migrations/rules/{migration_id}:
@@ -112,7 +112,7 @@ paths:
           required: true
           schema:
             description: The migration id to start
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       requestBody:
         required: true
         content:
@@ -122,10 +122,10 @@ paths:
               properties:
                 name:
                   description: The rule migration name
-                  $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+                  $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
                 index_pattern:
                   description: The index pattern to update
-                  $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+                  $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       responses:
         200:
           description: Indicates rules migrations have been updated correctly.
@@ -145,7 +145,7 @@ paths:
           required: true
           schema:
             description: The migration id to retrieve
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       responses:
         200:
           description: Indicates rules migrations have been retrieved correctly.
@@ -169,7 +169,7 @@ paths:
           required: true
           schema:
             description: The migration id to delete
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       responses:
         200:
           description: Indicates rules migrations have been deleted correctly.
@@ -191,7 +191,7 @@ paths:
           required: true
           schema:
             description: The migration id to create rules for
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       requestBody:
         required: true
         content:
@@ -217,7 +217,7 @@ paths:
           required: true
           schema:
             description: The migration id to start
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         - name: page
           in: query
           required: false
@@ -232,7 +232,7 @@ paths:
           in: query
           required: false
           schema:
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         - name: sort_direction
           in: query
           required: false
@@ -254,7 +254,7 @@ paths:
             type: array
             items:
               description: The rule migration id
-              $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+              $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         - name: is_prebuilt
           in: query
           required: false
@@ -324,7 +324,7 @@ paths:
           required: true
           schema:
             description: The migration id to start
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       requestBody:
         required: true
         content:
@@ -363,7 +363,7 @@ paths:
           required: true
           schema:
             description: The migration id to add QRadar rules to
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       requestBody:
         required: true
         content:
@@ -400,7 +400,7 @@ paths:
           required: true
           schema:
             description: The migration id to add Sentinel rules to
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       requestBody:
         required: true
         content:
@@ -430,7 +430,7 @@ paths:
           required: true
           schema:
             description: The migration id
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       requestBody:
         required: true
         content:
@@ -468,7 +468,7 @@ paths:
           required: true
           schema:
             description: The migration id to install rules for
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       requestBody:
         required: true
         content:
@@ -480,7 +480,7 @@ paths:
                   type: array
                   items:
                     description: The rule migration id
-                    $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+                    $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
                 enabled:
                   type: boolean
                   description: Indicates whether installed rules should be enabled
@@ -513,7 +513,7 @@ paths:
           required: true
           schema:
             description: The migration id to start
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       requestBody:
         required: true
         content:
@@ -541,7 +541,7 @@ paths:
                       type: array
                       items:
                         description: The list of rule item id
-                        $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+                        $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       responses:
         200:
           description: Indicates the migration start request has been processed successfully.
@@ -573,7 +573,7 @@ paths:
           required: true
           schema:
             description: The migration id to update index pattern for
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       requestBody:
         required: true
         content:
@@ -587,10 +587,10 @@ paths:
                   type: array
                   items:
                     description: The ids of the rules to update the index pattern for
-                    $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+                    $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
                 index_pattern:
                   description: The index pattern to update
-                  $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+                  $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       responses:
         200:
           description: Indicates the index pattern has been updated correctly.
@@ -622,7 +622,7 @@ paths:
           required: true
           schema:
             description: The migration id to fetch stats for
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       responses:
         200:
           description: Indicates the migration stats has been retrieved correctly.
@@ -647,7 +647,7 @@ paths:
           required: true
           schema:
             description: The migration id to fetch translation stats for
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       responses:
         200:
           description: Indicates the migration stats has been retrieved correctly.
@@ -673,7 +673,7 @@ paths:
           required: true
           schema:
             description: The migration id to stop
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       responses:
         200:
           description: Indicates migration task stop has been processed successfully.
@@ -705,7 +705,7 @@ paths:
           required: true
           schema:
             description: The migration id to retrieve prebuilt rules for
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       responses:
         200:
           description: Indicates prebuilt rules have been retrieved correctly.
@@ -734,7 +734,7 @@ paths:
           required: true
           schema:
             description: The migration id to attach the resources
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       requestBody:
         required: true
         content:
@@ -772,7 +772,7 @@ paths:
           required: true
           schema:
             description: The migration id to attach the resources
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         - name: type
           in: query
           required: false
@@ -823,7 +823,7 @@ paths:
           required: true
           schema:
             description: The migration id to attach the resources
-            $ref: '../../../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+            $ref: '../../../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
       responses:
         200:
           description: Indicates missing migration resources have been retrieved correctly

@@ -7,7 +7,7 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 
-import { HostPolicyResponseActionStatus } from '../../../../../../common/endpoint/types';
+import { HostPolicyResponseActionStatus } from '@kbn/security-solution-endpoint-common';
 import {
   LATEST_POLICY_RESPONSE_AGENT_TERMS_SIZE,
   searchLatestPolicyResponses,

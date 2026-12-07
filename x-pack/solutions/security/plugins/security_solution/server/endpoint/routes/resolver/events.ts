@@ -8,8 +8,12 @@
 import type { TypeOf } from '@kbn/config-schema';
 import type { RequestHandler } from '@kbn/core/server';
 import type { RuleRegistryPluginStartContract } from '@kbn/rule-registry-plugin/server';
+
+import type {
+  ResolverPaginatedEvents,
+  SafeResolverEvent,
+} from '@kbn/security-solution-endpoint-common';
 import { EXCLUDE_COLD_AND_FROZEN_TIERS_IN_ANALYZER } from '../../../../common/constants';
-import type { ResolverPaginatedEvents, SafeResolverEvent } from '../../../../common/endpoint/types';
 import type { validateEvents } from '../../../../common/endpoint/schema/resolver';
 import type { SecuritySolutionRequestHandlerContext } from '../../../types';
 import { EventsQuery } from './queries/events';

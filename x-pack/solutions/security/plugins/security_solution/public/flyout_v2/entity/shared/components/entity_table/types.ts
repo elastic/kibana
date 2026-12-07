@@ -7,7 +7,7 @@
 
 import type { ComponentType, ReactNode } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
-import type { XOR } from '../../../../../../common/utility_types';
+import type { utility_types_XOR as XOR } from '@kbn/security-solution-detection-common';
 
 /**
  * Optional renderer for entity table values that wraps the value in a link

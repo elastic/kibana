@@ -8,6 +8,12 @@
 import React from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { EuiText, EuiTextBlockTruncate } from '@elastic/eui';
+
+import type {
+  api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus,
+  UnifiedExecutionResult,
+  UnifiedExecutionStatus,
+} from '@kbn/security-solution-detection-common';
 import * as i18n from './translations';
 import { ExecutionStatusIndicator } from '../../../../rule_monitoring';
 import { FormattedDate } from '../../../../../common/components/formatted_date';
@@ -17,11 +23,6 @@ import {
   RULE_EXECUTION_TYPE_BACKFILL,
   RULE_EXECUTION_TYPE_STANDARD,
 } from '../../../../../common/translations';
-import type {
-  RuleExecutionStatus,
-  UnifiedExecutionResult,
-  UnifiedExecutionStatus,
-} from '../../../../../../common/api/detection_engine/rule_monitoring';
 
 export const UNIFIED_TO_RULE_STATUS: Record<UnifiedExecutionStatus, RuleExecutionStatus> = {
   success: 'succeeded',

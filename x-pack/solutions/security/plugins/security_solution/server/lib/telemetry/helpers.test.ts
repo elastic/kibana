@@ -6,6 +6,12 @@
  */
 
 import moment from 'moment';
+import {
+  type PolicyConfig,
+  type PolicyData,
+  policyFactory,
+  setExportProviders,
+} from '@kbn/security-solution-endpoint-common';
 import { createMockPackagePolicy, stubClusterInfo, stubLicenseInfo } from './__mocks__';
 import {
   LIST_DETECTION_RULE_EXCEPTION,
@@ -30,12 +36,10 @@ import {
   buildSanitizedInfluencers,
 } from './helpers';
 import type { ESClusterInfo, ESLicense, ExceptionListItem } from './types';
-import type { PolicyConfig, PolicyData } from '../../../common/endpoint/types';
+
 import { set } from '@kbn/safer-lodash-set';
 import { cloneDeep } from 'lodash';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { policyFactory } from '../../../common/endpoint/models/policy_config';
-import { setExportProviders } from '../../../common/endpoint/models/export_providers';
 
 describe('test diagnostic telemetry scheduled task timing helper', () => {
   test('test -5 mins is returned when there is no previous task run', async () => {

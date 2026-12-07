@@ -15,8 +15,9 @@ import {
   getEntitiesAlias,
   getLatestEntitiesIndexName,
 } from '@kbn/entity-store/common';
+
+import type { EntityAnalyticsScope } from '@kbn/security-solution-entity-analytics-common';
 import { SecurityAgentBuilderAttachments } from '../../../../../common/constants';
-import type { EntityAnalyticsScope } from '../../../../../common/entity_analytics/ai_brief/scope';
 import type { BriefDraft } from '../../../../../server/agent_builder/tools/entity_analytics/brief/prompts';
 import { getBriefToolId } from '../../../../../server/agent_builder/tools/entity_analytics/brief/prompts';
 

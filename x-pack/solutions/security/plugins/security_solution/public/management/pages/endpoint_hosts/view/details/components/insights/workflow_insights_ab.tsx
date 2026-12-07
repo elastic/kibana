@@ -8,10 +8,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import moment from 'moment';
 import { EuiSpacer, EuiText, EuiFlexItem, EuiFlexGroup } from '@elastic/eui';
+
 import {
   WorkflowInsightType,
   WorkflowInsightActionType,
-} from '../../../../../../../../common/endpoint/types/workflow_insights';
+} from '@kbn/security-solution-endpoint-common';
 import { useToasts } from '../../../../../../../common/lib/kibana';
 import { useTriggerScanAB } from '../../../hooks/insights/use_trigger_scan_ab';
 import { useFetchPendingScans } from '../../../hooks/insights/use_fetch_pending_scans';

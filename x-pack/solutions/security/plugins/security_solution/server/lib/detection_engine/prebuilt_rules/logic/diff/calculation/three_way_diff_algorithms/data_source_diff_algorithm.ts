@@ -5,22 +5,20 @@
  * 2.0.
  */
 
-import { assertUnreachable } from '../../../../../../../../common/utility_types';
-import type {
-  RuleDataSource,
-  ThreeVersionsOf,
-  ThreeWayDiff,
-} from '../../../../../../../../common/api/detection_engine/prebuilt_rules';
 import {
-  determineIfValueCanUpdate,
-  ThreeWayDiffOutcome,
-  ThreeWayMergeOutcome,
-  MissingVersion,
-  DataSourceType,
-  ThreeWayDiffConflict,
+  utility_types_assertUnreachable as assertUnreachable,
+  api_detection_engine_prebuilt_rules_determineIfValueCanUpdate as determineIfValueCanUpdate,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffOutcome as ThreeWayDiffOutcome,
+  api_detection_engine_prebuilt_rules_ThreeWayMergeOutcome as ThreeWayMergeOutcome,
+  api_detection_engine_prebuilt_rules_MissingVersion as MissingVersion,
+  api_detection_engine_prebuilt_rules_DataSourceType as DataSourceType,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffConflict as ThreeWayDiffConflict,
   determineDiffOutcomeForDataSource,
   isIndexPatternDataSourceType,
-} from '../../../../../../../../common/api/detection_engine/prebuilt_rules';
+  type api_detection_engine_prebuilt_rules_RuleDataSource as RuleDataSource,
+  type api_detection_engine_prebuilt_rules_ThreeVersionsOf as ThreeVersionsOf,
+  type api_detection_engine_prebuilt_rules_ThreeWayDiff as ThreeWayDiff,
+} from '@kbn/security-solution-detection-common';
 import { getDedupedDataSourceVersion, mergeDedupedArrays } from './helpers';
 
 /**

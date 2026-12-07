@@ -12,7 +12,8 @@ import type {
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { DATA_STREAM_NAME } from '@kbn/change-history';
 import { RuleChangeTrackingAction } from '@kbn/alerting-types';
-import { SecurityRuleChangeTrackingAction } from '../../../common/detection_engine/rule_management/rule_change_tracking';
+
+import { SecurityRuleChangeTrackingAction } from '@kbn/security-solution-detection-common';
 import type { ChangesHistoryUsage } from '../detections/rules/types';
 
 /**

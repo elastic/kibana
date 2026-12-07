@@ -7,9 +7,12 @@
 import { identity, keyBy } from 'lodash';
 import type { RulesClient, BulkOperationError } from '@kbn/alerting-plugin/server';
 import type { GapReasonType } from '@kbn/alerting-plugin/common/constants/gap_reason';
-import type { DetectionRulesAuthz } from '../../../../../../../common/detection_engine/rule_management/authz';
+
+import type {
+  DetectionRulesAuthz,
+  BulkManualRuleFillGaps,
+} from '@kbn/security-solution-detection-common';
 import type { MlAuthz } from '../../../../../machine_learning/authz';
-import type { BulkManualRuleFillGaps } from '../../../../../../../common/api/detection_engine';
 import type { PromisePoolError } from '../../../../../../utils/promise_pool';
 import type { RuleAlertType } from '../../../../rule_schema';
 import { validateBulkRuleGapFilling } from '../../../logic/bulk_actions/validations';

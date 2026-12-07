@@ -7,9 +7,10 @@
 
 import { httpServerMock } from '@kbn/core/server/mocks';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
+import { ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
-import { ProtectionModes } from '../../../../../common/endpoint/types';
+
 import { createMockEndpointAppContextService } from '../../../mocks';
 import * as normalizedEndpointPolicyModule from '../domain/normalized_endpoint_policy';
 import { hashPolicyConfig } from '../domain/hash_policy_config';

@@ -7,10 +7,13 @@
 
 import Boom from '@hapi/boom';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
+import type {
+  RuleResponseAction,
+  DetectionRulesAuthz,
+} from '@kbn/security-solution-detection-common';
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
-import type { RuleResponseAction } from '../../../../../common/api/detection_engine';
-import type { DetectionRulesAuthz } from '../../../../../common/detection_engine/rule_management/authz';
+
 import { getQueryRuleParams } from '../../rule_schema/model/rule_schemas.mock';
 import type { RuleParams } from '../../rule_schema';
 import { createSecurityRuleParamsAuthorizer } from './authorize_rule_response_actions';

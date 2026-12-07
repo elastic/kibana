@@ -7,7 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 
-import { WorkflowInsightType } from '../../../../../../common/endpoint/types/workflow_insights';
+import { WorkflowInsightType } from '@kbn/security-solution-endpoint-common';
 import { PROMPTS } from './prompts';
 
 export function getDefendInsightsOutputSchema({ type }: { type: WorkflowInsightType }) {

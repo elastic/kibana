@@ -5,10 +5,13 @@
  * 2.0.
  */
 
-import { ENDPOINT_DEFAULT_PAGE, ENDPOINT_DEFAULT_PAGE_SIZE } from '../constants';
-import { HostStatus } from '../types';
-import { GetMetadataListRequestSchema } from '../../api/endpoint';
-import { GetMetadataRequestSchema } from '../../api/endpoint/metadata/get_metadata';
+import {
+  ENDPOINT_DEFAULT_PAGE,
+  ENDPOINT_DEFAULT_PAGE_SIZE,
+  HostStatus,
+  GetMetadataListRequestSchema,
+  api_endpoint_metadata_get_metadata_GetMetadataRequestSchema as GetMetadataRequestSchema,
+} from '@kbn/security-solution-endpoint-common';
 
 // NOTE: Even though schemas are kept in common/api/endpoint - we keep tests here, because common/api should import from outside
 describe('endpoint metadata schema', () => {

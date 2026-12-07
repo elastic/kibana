@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { EuiDescriptionList } from '@elastic/eui';
+
+import type { MachineLearningJobId } from '@kbn/security-solution-detection-common';
 import { MachineLearningJobList } from '../../../../rule_definition_section';
-import type { MachineLearningJobId } from '../../../../../../../../../common/api/detection_engine';
 import * as ruleDetailsI18n from '../../../../translations';
 
 interface MachineLearningJobIdProps {

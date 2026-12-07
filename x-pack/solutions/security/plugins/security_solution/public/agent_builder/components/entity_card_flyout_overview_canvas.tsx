@@ -8,6 +8,11 @@
 import React, { useCallback, useMemo } from 'react';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { EuiSpacer } from '@elastic/eui';
+
+import {
+  entity_analytics_types_EntityType as EntityType,
+  type CriticalityLevelWithUnassigned,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useUpdateAssetCriticality } from '../../entity_analytics/api/hooks/use_update_asset_criticality';
 import { useEntityRiskScoreRecalculation } from '../../entity_analytics/api/hooks/use_entity_risk_score_recalculation';
 import { useRiskScore } from '../../entity_analytics/api/hooks/use_risk_score';
@@ -27,13 +32,12 @@ import { useKibana } from '../../common/lib/kibana';
 import { Content as HostPanelContent } from '../../flyout_v2/entity/host/main/content';
 import { Header as HostPanelHeader } from '../../flyout_v2/entity/host/main/header';
 import { useObservedHost } from '../../flyout_v2/entity/host/main/hooks/use_observed_host';
-import { EntityType } from '../../../common/entity_analytics/types';
 import {
   buildRiskScoreStateFromEntityRecord,
   getRiskFromEntityRecord,
 } from '../../flyout_v2/shared/utils/entity_store_risk_utils';
 import { useEntityFromStore } from '../../flyout_v2/shared/hooks/use_entity_from_store';
-import type { CriticalityLevelWithUnassigned } from '../../../common/entity_analytics/asset_criticality/types';
+
 import {
   mergeLegacyIdentityWhenStoreEntityMissing,
   type IdentityFields,

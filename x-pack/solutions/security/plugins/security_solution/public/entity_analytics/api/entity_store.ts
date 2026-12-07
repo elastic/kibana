@@ -11,12 +11,13 @@ import type {
   InitEntityStoreResponse,
 } from '@kbn/entity-store/common';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
-import type {
-  StartEntityEngineResponse,
-  StopEntityEngineResponse,
-} from '../../../common/api/entity_analytics';
-import { API_VERSIONS } from '../../../common/entity_analytics/constants';
-import { WATCHLISTS_PREBUILT_INSTALL_URL } from '../../../common/entity_analytics/watchlists/constants';
+
+import {
+  type StartEntityEngineResponse,
+  type StopEntityEngineResponse,
+  API_VERSIONS,
+  WATCHLISTS_PREBUILT_INSTALL_URL,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useKibana } from '../../common/lib/kibana/kibana_react';
 import * as entityAnalyticsI18n from '../translations';
 

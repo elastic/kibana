@@ -8,8 +8,8 @@
 import { uniq } from 'lodash/fp';
 import type { Indices } from '@elastic/elasticsearch/lib/api/types';
 
+import type { SetAlertTagsRequestBody } from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
-import type { SetAlertTagsRequestBody } from '../../../../../../common/api/detection_engine/alert_tags';
 import {
   auditAlertUpdateFailure,
   auditAlertUpdateIntent,

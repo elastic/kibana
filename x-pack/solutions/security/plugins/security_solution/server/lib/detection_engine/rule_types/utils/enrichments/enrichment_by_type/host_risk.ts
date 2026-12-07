@@ -6,10 +6,11 @@
  */
 import { set } from '@kbn/safer-lodash-set';
 import { cloneDeep } from 'lodash';
+
 import {
-  ALERT_HOST_RISK_SCORE_CALCULATED_LEVEL,
-  ALERT_HOST_RISK_SCORE_CALCULATED_SCORE_NORM,
-} from '../../../../../../../common/field_maps/field_names';
+  field_maps_field_names_ALERT_HOST_RISK_SCORE_CALCULATED_LEVEL as ALERT_HOST_RISK_SCORE_CALCULATED_LEVEL,
+  field_maps_field_names_ALERT_HOST_RISK_SCORE_CALCULATED_SCORE_NORM as ALERT_HOST_RISK_SCORE_CALCULATED_SCORE_NORM,
+} from '@kbn/security-solution-detection-common';
 import { getRiskIndex } from '../../../../../../../common/search_strategy/security_solution/risk_score/common';
 import { RiskScoreFields } from '../../../../../../../common/search_strategy/security_solution/risk_score/all';
 import { createSingleFieldMatchEnrichment } from '../create_single_field_match_enrichment';

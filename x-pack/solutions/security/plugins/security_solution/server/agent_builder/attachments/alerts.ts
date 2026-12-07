@@ -10,8 +10,9 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import { platformCoreTools } from '@kbn/agent-builder-common';
+
+import { getAlertsIndex } from '@kbn/security-solution-entity-analytics-common';
 import { ALERTS_BATCH_MAX_SIZE, SecurityAgentBuilderAttachments } from '../../../common/constants';
-import { getAlertsIndex } from '../../../common/entity_analytics/utils';
 import {
   SECURITY_ENTITY_RISK_SCORE_TOOL_ID,
   SECURITY_ATTACK_DISCOVERY_SEARCH_TOOL_ID,

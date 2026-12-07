@@ -8,7 +8,8 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 
 import { isRight, type Either } from 'fp-ts/Either';
-import type { MonitoredUserDoc } from '../../../../../../common/api/entity_analytics';
+
+import type { MonitoredUserDoc } from '@kbn/security-solution-entity-analytics-common';
 import type { Batch, BulkPrivMonUser, BulkProcessingError } from './types';
 
 export const queryExistingUsers =

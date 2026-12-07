@@ -22,7 +22,14 @@ import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-t
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
 import { asyncForEach } from '@kbn/std';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import type { PolicyData, PromiseResolvedValue } from '../../../../../common/endpoint/types';
+
+import {
+  type PolicyData,
+  type PromiseResolvedValue,
+  endpoint_schema_manifest_manifestDispatchSchema as manifestDispatchSchema,
+  type endpoint_schema_manifest_ManifestSchema as ManifestSchema,
+  EndpointError,
+} from '@kbn/security-solution-endpoint-common';
 import { UnifiedManifestClient } from '../unified_manifest_client';
 import { stringify } from '../../../utils/stringify';
 import { QueueProcessor } from '../../../utils/queue_processor';
@@ -30,10 +37,6 @@ import type { ProductFeaturesService } from '../../../../lib/product_features_se
 import type { ExperimentalFeatures } from '../../../../../common';
 import type { LicenseService } from '../../../../../common/license';
 import type { ManifestSchemaVersion } from '../../../../../common/endpoint/schema/common';
-import {
-  manifestDispatchSchema,
-  type ManifestSchema,
-} from '../../../../../common/endpoint/schema/manifest';
 
 import {
   ArtifactConstants,
@@ -60,7 +63,7 @@ import type { EndpointArtifactClientInterface } from '../artifact_client';
 import { ManifestClient } from '../manifest_client';
 import { InvalidInternalManifestError } from '../errors';
 import { wrapErrorIfNeeded } from '../../../utils';
-import { EndpointError } from '../../../../../common/endpoint/errors';
+
 import type { SavedObjectsClientFactory } from '../../saved_objects';
 import { getIsEndpointExceptionsPerPolicyEnabled } from '../../../lib/reference_data';
 

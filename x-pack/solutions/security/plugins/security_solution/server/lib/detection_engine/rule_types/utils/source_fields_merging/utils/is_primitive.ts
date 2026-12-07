@@ -6,7 +6,7 @@
  */
 
 import { isObjectLike } from 'lodash/fp';
-import type { SearchTypes } from '../../../../../../../common/detection_engine/types';
+import type { SearchTypes } from '@kbn/security-solution-detection-common';
 
 /**
  * Returns true if it is a primitive type, otherwise false

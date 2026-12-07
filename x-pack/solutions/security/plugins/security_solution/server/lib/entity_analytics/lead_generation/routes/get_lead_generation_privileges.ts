@@ -12,8 +12,8 @@ import { transformError } from '@kbn/securitysolution-es-utils';
 import {
   LEAD_GENERATION_PRIVILEGES_URL,
   LEADS_INDEX_PATTERN,
-} from '../../../../../common/entity_analytics/lead_generation/constants';
-import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
+  API_VERSIONS,
+} from '@kbn/security-solution-entity-analytics-common';
 import { APP_ID } from '../../../../../common';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import {

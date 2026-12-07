@@ -7,6 +7,8 @@
 
 import type { ReactNode } from 'react';
 import React, { lazy, useCallback, useMemo } from 'react';
+
+import type { entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode } from '@kbn/security-solution-entity-analytics-common';
 import type { FlyoutOrigin, FlyoutType } from '../../common/lib/telemetry';
 import {
   FLYOUT_SESSION_KIND,
@@ -59,7 +61,6 @@ import {
   toEntityDescriptorMode,
   urlParamKeyForHistoryKey,
 } from '../shared/url_state/flyout_v2_url_param';
-import type { EntityViewMode } from '../../../common/entity_analytics/entity_store/resolution_group';
 
 // Lazy-loaded so consumers of this hook don't statically pull the entity flyout graph into their
 // bundle; each chunk only loads when the corresponding flyout is actually opened.

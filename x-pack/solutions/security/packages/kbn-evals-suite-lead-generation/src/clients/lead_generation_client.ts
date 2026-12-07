@@ -7,7 +7,8 @@
 
 import type { KbnClient } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
-import type { FindLeadsResponse } from '@kbn/security-solution-plugin/common/entity_analytics/lead_generation/types';
+
+import type { FindLeadsResponse } from '@kbn/security-solution-entity-analytics-common';
 import type { Lead, LeadGenerationStatus, LeadChangesResponse } from '../types';
 
 const GENERATE_URL = '/internal/entity_analytics/leads/generate';

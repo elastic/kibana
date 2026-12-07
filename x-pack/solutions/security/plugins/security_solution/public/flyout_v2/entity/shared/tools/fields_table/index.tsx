@@ -7,7 +7,8 @@
 
 import React, { memo } from 'react';
 import { EuiFlyoutBody, EuiFlyoutHeader } from '@elastic/eui';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { EntityIconByType } from '../../../../../entity_analytics/components/entity_store/entity_icon_by_type';
 import { FieldsTableTab } from '../../../../../cloud_security_posture/components/csp_details/fields_table_tab';
 import { ToolsFlyoutHeader } from '../../../../shared/components/tools_flyout_header';

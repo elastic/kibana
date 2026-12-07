@@ -6,8 +6,9 @@
  */
 
 import { memo, useMemo } from 'react';
+
+import type { CancelActionRequestBody } from '@kbn/security-solution-endpoint-common';
 import { useSendCancelRequest } from '../../../hooks/response_actions/use_send_cancel_request';
-import type { CancelActionRequestBody } from '../../../../../common/api/endpoint';
 import { useConsoleActionSubmitter } from '../hooks/use_console_action_submitter';
 import type { ActionRequestComponentProps } from '../types';
 

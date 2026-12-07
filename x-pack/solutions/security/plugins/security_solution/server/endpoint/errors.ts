@@ -8,7 +8,7 @@
 /* eslint-disable max-classes-per-file */
 
 import { i18n } from '@kbn/i18n';
-import { EndpointError } from '../../common/endpoint/errors';
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 
 export const ENDPOINT_AUTHZ_ERROR_MESSAGE = i18n.translate(
   'xpack.securitySolution.errors.noEndpointAuthzApiErrorMessage',

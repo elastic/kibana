@@ -6,12 +6,13 @@
  */
 
 import actionCreatorFactory from 'typescript-fsa';
+
 import type {
   NewResolverTree,
   SafeEndpointEvent,
   SafeResolverEvent,
   ResolverSchema,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import type { TreeFetcherParameters, PanelViewAndParameters, TimeFilters } from '../../types';
 
 const actionCreator = actionCreatorFactory('x-pack/security_solution/analyzer');

@@ -7,7 +7,7 @@
 
 import { useCallback } from 'react';
 
-import type { AlertAssignees } from '../../../../../../common/api/detection_engine';
+import type { AlertAssignees } from '@kbn/security-solution-detection-common';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { AttacksEventTypes } from '../../../../../common/lib/telemetry';
 import { useSetAttacksAssignees } from '../../../../../common/containers/attacks/hooks/use_set_attacks_assignees';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { HostInfo, HostMetadata } from '../../types';
+import type { HostInfo, HostMetadata } from '@kbn/security-solution-endpoint-common';
 
 export const isPolicyOutOfDate = (
   reported: HostMetadata['Endpoint']['policy']['applied'],

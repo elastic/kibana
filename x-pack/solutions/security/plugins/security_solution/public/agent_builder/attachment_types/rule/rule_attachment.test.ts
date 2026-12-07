@@ -10,8 +10,9 @@ import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import type { AttachmentServiceStartContract } from '@kbn/agent-builder-browser/attachments';
 import { ENABLE_ESQL } from '@kbn/esql-utils';
 import { RULES_FEATURE_LATEST } from '@kbn/security-solution-features/constants';
+import type { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import { AiRuleCreationService } from '../../../detection_engine/common/ai_rule_creation_store';
-import type { RuleResponse } from '../../../../common/api/detection_engine/model/rule_schema';
+
 import { createRuleAttachmentDefinition, registerRuleAttachment } from './rule_attachment';
 import { buildPendingChangeButtons, buildRuleActionButtons } from './rule_action_buttons';
 import { SecurityAgentBuilderAttachments } from '../../../../common/constants';

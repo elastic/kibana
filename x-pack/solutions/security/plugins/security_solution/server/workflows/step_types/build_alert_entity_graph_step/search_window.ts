@@ -6,8 +6,9 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+
+import type { DetectionAlert800 } from '@kbn/security-solution-detection-common';
 import { toIso } from './number_utils';
-import type { DetectionAlert800 } from '../../../../common/api/detection_engine/model/alerts';
 import type { EsHit, EsSearchClient } from './types';
 
 /**

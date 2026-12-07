@@ -6,7 +6,8 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react';
-import type { RuleHistoryItem } from '../../../../../common/api/detection_engine/rule_management';
+
+import type { RuleHistoryItem } from '@kbn/security-solution-detection-common';
 import { DIFFABLE_CHANGE_ACTIONS } from '../changes_history_timeline/constants';
 
 interface UseChangeHistoryAutoSelectionParams {

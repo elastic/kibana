@@ -8,10 +8,13 @@
 import pMap from 'p-map';
 import type { IKibanaResponse, RequestHandler } from '@kbn/core/server';
 import { AgentExecutionMode, ExecutionStatus } from '@kbn/agent-builder-common';
-import type { GetPendingInsightsRequestQueryParams } from '../../../../common/api/endpoint/workflow_insights/workflow_insights';
-import { GetPendingInsightsRequestSchema } from '../../../../common/api/endpoint/workflow_insights/workflow_insights';
+
+import {
+  type GetPendingInsightsRequestQueryParams,
+  GetPendingInsightsRequestSchema,
+  WORKFLOW_INSIGHTS_PENDING_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { errorHandler } from '../error_handler';
-import { WORKFLOW_INSIGHTS_PENDING_ROUTE } from '../../../../common/endpoint/constants';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import type {
   SecuritySolutionPluginRouter,

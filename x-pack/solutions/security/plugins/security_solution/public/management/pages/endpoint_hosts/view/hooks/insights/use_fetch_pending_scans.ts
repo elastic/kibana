@@ -7,9 +7,12 @@
 
 import { useEffect, useRef } from 'react';
 import { useQuery } from '@kbn/react-query';
-import type { GetPendingWorkflowInsightsResponse } from '../../../../../../../common/api/endpoint/workflow_insights/workflow_insights';
-import type { WorkflowInsightType } from '../../../../../../../common/endpoint/types/workflow_insights';
-import { WORKFLOW_INSIGHTS_PENDING_ROUTE } from '../../../../../../../common/endpoint/constants';
+
+import {
+  type GetPendingWorkflowInsightsResponse,
+  type WorkflowInsightType,
+  WORKFLOW_INSIGHTS_PENDING_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useKibana, useToasts } from '../../../../../../common/lib/kibana';
 import { WORKFLOW_INSIGHTS } from '../../translations';
 

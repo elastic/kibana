@@ -9,6 +9,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { ActionTypeRegistryContract } from '@kbn/triggers-actions-ui-plugin/public';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { AddRuleAttachmentToChatButton } from './add_rule_attachment_to_chat_button';
 import type { NewAgentBuilderAttachmentProps } from '../../../../agent_builder/components/new_agent_builder_attachment';
 import type { UseAgentBuilderAttachmentParams } from '../../../../agent_builder/hooks/use_agent_builder_attachment';
@@ -22,7 +23,7 @@ import type {
   DefineStepRule,
   ScheduleStepRule,
 } from '../../../common/types';
-import type { RuleResponse } from '../../../../../common/api/detection_engine';
+
 import { useKibana } from '../../../../common/lib/kibana';
 import { RULE_EXPLORATION_ATTACHMENT_PROMPT } from '../../../../agent_builder/components/prompts';
 

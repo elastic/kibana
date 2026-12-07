@@ -7,9 +7,10 @@
 
 import { render } from '@testing-library/react';
 import React from 'react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { RiskScoreOverTime } from '.';
 import { TestProviders } from '../../../common/mock';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
 import { useIsExperimentalFeatureEnabled } from '../../../common/hooks/use_experimental_features';
 
 const mockUseIsExperimentalFeatureEnabled = useIsExperimentalFeatureEnabled as jest.Mock;

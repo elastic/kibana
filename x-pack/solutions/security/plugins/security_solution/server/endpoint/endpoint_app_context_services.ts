@@ -41,11 +41,16 @@ import type { Space } from '@kbn/spaces-plugin/common';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SpacesServiceStart } from '@kbn/spaces-plugin/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+
+import {
+  EndpointError,
+  type EndpointAuthz,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+} from '@kbn/security-solution-endpoint-common';
 import {
   ScriptsLibraryClient,
   type ScriptsLibraryClientInterface,
 } from './services/scripts_library';
-import { EndpointError } from '../../common/endpoint/errors';
 import {
   installScriptsLibraryIndexTemplates,
   SCRIPTS_LIBRARY_SAVED_OBJECT_TYPE,
@@ -81,12 +86,11 @@ import type {
 } from './services/fleet/endpoint_fleet_services_factory';
 import { EndpointFleetServicesFactory } from './services/fleet/endpoint_fleet_services_factory';
 import { registerListsPluginEndpointExtensionPoints } from '../lists_integration';
-import type { EndpointAuthz } from '../../common/endpoint/types/authz';
+
 import { calculateEndpointAuthz } from '../../common/endpoint/service/authz';
 import type { FeatureUsageService } from './services/feature_usage/service';
 import type { ExperimentalFeatures } from '../../common/experimental_features';
 import type { ProductFeaturesService } from '../lib/product_features_service/product_features_service';
-import type { ResponseActionAgentType } from '../../common/endpoint/service/response_actions/constants';
 import { ScopedEndpointArtifactListClient } from './services/scoped_endpoint_artifact_list_client';
 import { SimpleMemCache } from './lib/simple_mem_cache';
 import { hasConnectedRemoteClusters } from './utils/ccs_utils';

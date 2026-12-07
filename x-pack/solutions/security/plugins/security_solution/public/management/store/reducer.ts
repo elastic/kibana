@@ -6,6 +6,8 @@
  */
 
 import { combineReducers } from 'redux-v4';
+
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 import {
   policyDetailsReducer,
   initialPolicyDetailsState,
@@ -15,7 +17,6 @@ import {
   MANAGEMENT_STORE_POLICY_DETAILS_NAMESPACE,
 } from '../common/constants';
 import type { ImmutableCombineReducers } from '../../common/store';
-import type { Immutable } from '../../../common/endpoint/types';
 import type { ManagementState } from '../types';
 import { endpointListReducer } from '../pages/endpoint_hosts/store/reducer';
 import { initialEndpointPageState } from '../pages/endpoint_hosts/store/builders';

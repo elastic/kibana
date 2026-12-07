@@ -7,9 +7,10 @@
 
 import React from 'react';
 import { EuiDescriptionList } from '@elastic/eui';
+
+import type { RelatedIntegrationArray } from '@kbn/security-solution-detection-common';
 import * as ruleDetailsI18n from '../../../../translations';
 import { RelatedIntegrationsDescription } from '../../../../../../../common/components/related_integrations/integrations_description';
-import type { RelatedIntegrationArray } from '../../../../../../../../../common/api/detection_engine';
 import { EmptyFieldValuePlaceholder } from '../../empty_field_value_placeholder';
 
 interface RelatedIntegrationsReadOnly {

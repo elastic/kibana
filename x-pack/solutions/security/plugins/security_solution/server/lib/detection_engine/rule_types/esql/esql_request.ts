@@ -13,8 +13,9 @@ import type {
   QueryDslQueryContainer,
   EsqlEsqlShardFailure,
 } from '@elastic/elasticsearch/lib/api/types';
+
+import type { api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest } from '@kbn/security-solution-detection-common';
 import type { IRuleExecutionLogForExecutors } from '../../rule_monitoring';
-import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
 import { logEsqlRequest } from '../utils/logged_requests';
 import * as i18n from '../translations';
 

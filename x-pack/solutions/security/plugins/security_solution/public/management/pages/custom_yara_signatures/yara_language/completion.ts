@@ -7,12 +7,13 @@
 
 import { findLast, last, uniq, uniqBy } from 'lodash';
 import { monaco } from '@kbn/code-editor';
+
 import {
-  MetaArchValue,
-  MetaOsValue,
-  MetaScanTypeValue,
-  YaraMetaKeyOfInterest,
-} from '../../../../../common/endpoint/types/libyara';
+  endpoint_types_libyara_MetaArchValue as MetaArchValue,
+  endpoint_types_libyara_MetaOsValue as MetaOsValue,
+  endpoint_types_libyara_MetaScanTypeValue as MetaScanTypeValue,
+  endpoint_types_libyara_YaraMetaKeyOfInterest as YaraMetaKeyOfInterest,
+} from '@kbn/security-solution-endpoint-common';
 import { YARA_LANG_ID } from './constants';
 import {
   BUILT_IN_KEYWORDS,

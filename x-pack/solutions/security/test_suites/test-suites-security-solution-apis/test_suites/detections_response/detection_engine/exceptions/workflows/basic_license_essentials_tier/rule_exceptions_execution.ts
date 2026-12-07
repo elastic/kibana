@@ -8,13 +8,7 @@
 import expect from 'expect';
 import type { CreateExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
 import { LIST_URL } from '@kbn/securitysolution-list-constants';
-import type {
-  RuleCreateProps,
-  EqlRuleCreateProps,
-  QueryRuleCreateProps,
-  ThreatMatchRuleCreateProps,
-  ThresholdRuleCreateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { getCreateExceptionListItemMinimalSchemaMock } from '@kbn/lists-plugin/common/schemas/request/create_exception_list_item_schema.mock';
 import { getCreateExceptionListMinimalSchemaMock } from '@kbn/lists-plugin/common/schemas/request/create_exception_list_schema.mock';
 
@@ -27,6 +21,13 @@ import {
   getAlertsByIds,
   deleteAllAlerts,
 } from '@kbn/detections-response-ftr-services';
+import type {
+  RuleCreateProps,
+  external_api_detection_engine_EqlRuleCreateProps as EqlRuleCreateProps,
+  QueryRuleCreateProps,
+  ThreatMatchRuleCreateProps,
+  external_api_detection_engine_ThresholdRuleCreateProps as ThresholdRuleCreateProps,
+} from '@kbn/security-solution-detection-common';
 import { EsArchivePathBuilder } from '../../../../../../es_archive_path_builder';
 import {
   getSimpleRule,

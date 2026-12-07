@@ -8,7 +8,8 @@
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { GET_SIEM_READINESS_CATEGORIES_API_PATH } from '@kbn/siem-readiness';
-import { API_VERSIONS } from '../../../../common/constants';
+
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import type { SiemReadinessRoutesDeps } from '../types';
 import { fetchCategories } from '../fetchers';
 import { assertSiemReadinessEnabled } from '../assert_siem_readiness_enabled';

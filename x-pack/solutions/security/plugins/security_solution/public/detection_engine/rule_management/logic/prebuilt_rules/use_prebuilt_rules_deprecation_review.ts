@@ -5,10 +5,11 @@
  * 2.0.
  */
 import type { UseQueryOptions } from '@kbn/react-query';
+
 import type {
   ReviewRuleDeprecationRequestBody,
   ReviewRuleDeprecationResponseBody,
-} from '../../../../../common/api/detection_engine/prebuilt_rules';
+} from '@kbn/security-solution-detection-common';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 
 import * as i18n from './translations';

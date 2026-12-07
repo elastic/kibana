@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { getActionList } from '..';
 import type {
   ActionListApiResponse,
   EndpointPendingActions,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { getActionList } from '..';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 import { ACTIONS_SEARCH_PAGE_SIZE } from './constants';
 

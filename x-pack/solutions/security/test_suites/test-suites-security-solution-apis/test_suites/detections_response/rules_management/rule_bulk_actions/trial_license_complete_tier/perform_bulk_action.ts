@@ -13,16 +13,12 @@ import {
   MAX_MANUAL_RULE_RUN_LOOKBACK_WINDOW_DAYS,
   NOTIFICATION_THROTTLE_RULE,
 } from '@kbn/security-solution-plugin/common/constants';
-import {
-  BulkActionTypeEnum,
-  BulkActionEditTypeEnum,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
-import type { BulkEditActionResults } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
+
 import { getCreateExceptionListDetectionSchemaMock } from '@kbn/lists-plugin/common/schemas/request/create_exception_list_schema.mock';
 import { EXCEPTION_LIST_ITEM_URL, EXCEPTION_LIST_URL } from '@kbn/securitysolution-list-constants';
 import { getCreateExceptionListItemMinimalSchemaMock } from '@kbn/lists-plugin/common/schemas/request/create_exception_list_item_schema.mock';
 import { AuthType } from '@kbn/connector-schemas/common/auth/constants';
-import type { BaseDefaultableFields } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { ROLES } from '@kbn/security-solution-plugin/common/test';
 import moment from 'moment';
 import {
@@ -33,6 +29,12 @@ import {
 import { getGapsByRuleId } from '@kbn/detections-response-ftr-services/rules/get_gaps_by_rule_id';
 import { gapFillStatus } from '@kbn/alerting-plugin/common';
 import type TestAgent from 'supertest/lib/agent';
+import {
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  BulkActionEditTypeEnum,
+  type external_detection_engine_rule_management_BulkEditActionResults as BulkEditActionResults,
+  type external_api_detection_engine_BaseDefaultableFields as BaseDefaultableFields,
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 import { createSupertestErrorLogger } from '../../../../edr_workflows/utils';
 import { ROLE } from '../../../../../config/services/security_solution_edr_workflows_roles_users';

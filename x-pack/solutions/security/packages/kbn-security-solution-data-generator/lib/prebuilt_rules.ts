@@ -11,8 +11,7 @@ import {
   GET_PREBUILT_RULES_STATUS_URL,
   PERFORM_RULE_INSTALLATION_URL,
   REVIEW_RULE_INSTALLATION_URL,
-} from '../../../common/api/detection_engine/prebuilt_rules';
-import { INITIALIZE_SECURITY_SOLUTION_URL } from '../../../common/api/initialization';
+} from '@kbn/security-solution-detection-common';
 
 interface PrebuiltRulesStatusResponse {
   stats: {
@@ -71,7 +70,7 @@ export const ensurePrebuiltRulesInstalled = async ({
     // Bootstrap packages needed for prebuilt rules (Fleet/EPR dependent).
     await kbnClient.request({
       method: 'POST',
-      path: INITIALIZE_SECURITY_SOLUTION_URL,
+      path: '/api/security_solution/initialize',
       headers: {
         'kbn-xsrf': 'true',
         'elastic-api-version': '2023-10-31',

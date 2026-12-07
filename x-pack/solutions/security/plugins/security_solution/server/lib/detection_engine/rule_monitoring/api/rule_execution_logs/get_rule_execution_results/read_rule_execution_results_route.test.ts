@@ -5,9 +5,9 @@
  * 2.0.
  */
 
+import { READ_RULE_EXECUTION_RESULTS_URL } from '@kbn/security-solution-detection-common';
 import { serverMock, requestContextMock, requestMock } from '../../../../routes/__mocks__';
 
-import { READ_RULE_EXECUTION_RESULTS_URL } from '../../../../../../../common/api/detection_engine/rule_monitoring';
 import { readRuleExecutionResultsRoute } from './read_rule_execution_results_route';
 import type {
   MockClients,

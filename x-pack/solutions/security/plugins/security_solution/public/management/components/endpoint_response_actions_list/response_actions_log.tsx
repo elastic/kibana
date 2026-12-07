@@ -9,16 +9,16 @@ import type { CriteriaWithPagination } from '@elastic/eui';
 import { EuiEmptyPrompt, EuiFlexItem } from '@elastic/eui';
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
-import {
-  RESPONSE_CONSOLE_COMMAND_TO_API_COMMAND_MAP,
-  type ResponseActionsApiCommandNames,
-  type ResponseActionStatus,
-  type ResponseActionType,
-  type ResponseActionAgentType,
-} from '../../../../common/endpoint/service/response_actions/constants';
 
-import type { ActionListApiResponse } from '../../../../common/endpoint/types';
-import type { EndpointActionListRequestQuery } from '../../../../common/api/endpoint';
+import {
+  endpoint_service_response_actions_constants_RESPONSE_CONSOLE_COMMAND_TO_API_COMMAND_MAP as RESPONSE_CONSOLE_COMMAND_TO_API_COMMAND_MAP,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  type endpoint_service_response_actions_constants_ResponseActionStatus as ResponseActionStatus,
+  type endpoint_service_response_actions_constants_ResponseActionType as ResponseActionType,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type ActionListApiResponse,
+  type EndpointActionListRequestQuery,
+} from '@kbn/security-solution-endpoint-common';
 import { ManagementEmptyStateWrapper } from '../management_empty_state_wrapper';
 import { useGetEndpointActionList } from '../../hooks';
 import { UX_MESSAGES } from './translations';

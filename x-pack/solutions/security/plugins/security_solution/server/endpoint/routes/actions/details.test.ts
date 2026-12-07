@@ -9,13 +9,13 @@ import type { TypeOf } from '@kbn/config-schema';
 import type { ElasticsearchClientMock, ScopedClusterClientMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock, httpServerMock } from '@kbn/core/server/mocks';
 import type { KibanaResponseFactory, SavedObjectsClientContract } from '@kbn/core/server';
+import type { ActionDetailsRequestSchema } from '@kbn/security-solution-endpoint-common';
 import { createMockEndpointAppContext, createRouteHandlerContext } from '../../mocks';
 import { applyActionsEsSearchMock } from '../../services/actions/mocks';
 import { requestContextMock } from '../../../lib/detection_engine/routes/__mocks__';
 import { getActionDetailsRequestHandler } from './details';
 import { NotFoundError } from '../../errors';
 import { EndpointActionGenerator } from '../../../../common/endpoint/data_generators/endpoint_action_generator';
-import type { ActionDetailsRequestSchema } from '../../../../common/api/endpoint';
 
 describe('when calling the Action Details route handler', () => {
   let mockScopedEsClient: ScopedClusterClientMock;

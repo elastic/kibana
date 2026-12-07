@@ -7,28 +7,9 @@
 
 import { BadRequestError } from '@kbn/securitysolution-es-utils';
 import { stringifyZodError } from '@kbn/zod-helpers/v4';
-import { addEcsToRequiredFields } from '../../../../../../../common/detection_engine/rule_management/utils';
-import type {
-  EqlRule,
-  EqlRuleResponseFields,
-  EsqlRule,
-  EsqlRuleResponseFields,
-  MachineLearningRule,
-  MachineLearningRuleResponseFields,
-  NewTermsRule,
-  NewTermsRuleResponseFields,
-  QueryRule,
-  QueryRuleResponseFields,
-  RuleResponse,
-  SavedQueryRule,
-  SavedQueryRuleResponseFields,
-  ThreatMatchRule,
-  ThreatMatchRuleResponseFields,
-  ThresholdRule,
-  ThresholdRuleResponseFields,
-  TypeSpecificResponse,
-} from '../../../../../../../common/api/detection_engine/model/rule_schema';
+
 import {
+  addEcsToRequiredFields,
   EqlRulePatchFields,
   EsqlRulePatchFields,
   MachineLearningRulePatchFields,
@@ -37,15 +18,31 @@ import {
   SavedQueryRulePatchFields,
   ThreatMatchRulePatchFields,
   ThresholdRulePatchFields,
-} from '../../../../../../../common/api/detection_engine/model/rule_schema';
-import type { UnresolvedRulePatchProps } from '../../../../../../../common/api/detection_engine/rule_management';
-import { validateThresholdBase } from '../../../../../../../common/utils/request_validation/threshold';
-import { validateThreatMapping } from '../../../../../../../common/utils/request_validation/indicator_match';
-import {
+  utils_request_validation_threshold_validateThresholdBase as validateThresholdBase,
+  utils_request_validation_indicator_match_validateThreatMapping as validateThreatMapping,
   normalizeMachineLearningJobIds,
   normalizeThresholdObject,
-} from '../../../../../../../common/detection_engine/utils';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+  utility_types_assertUnreachable as assertUnreachable,
+  type EqlRule,
+  type EqlRuleResponseFields,
+  type EsqlRule,
+  type EsqlRuleResponseFields,
+  type MachineLearningRule,
+  type MachineLearningRuleResponseFields,
+  type NewTermsRule,
+  type NewTermsRuleResponseFields,
+  type QueryRule,
+  type QueryRuleResponseFields,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  type api_detection_engine_model_rule_schema_SavedQueryRule as SavedQueryRule,
+  type SavedQueryRuleResponseFields,
+  type ThreatMatchRule,
+  type ThreatMatchRuleResponseFields,
+  type ThresholdRule,
+  type ThresholdRuleResponseFields,
+  type TypeSpecificResponse,
+  type api_detection_engine_rule_management_UnresolvedRulePatchProps as UnresolvedRulePatchProps,
+} from '@kbn/security-solution-detection-common';
 import type { IPrebuiltRuleAssetsClient } from '../../../../prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client';
 import { calculateRuleSource } from './rule_source/calculate_rule_source';
 

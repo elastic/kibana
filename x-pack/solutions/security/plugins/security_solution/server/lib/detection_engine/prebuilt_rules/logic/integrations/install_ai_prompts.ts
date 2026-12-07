@@ -7,7 +7,8 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { EnsurePackageResult } from '@kbn/fleet-plugin/server/services/epm/packages/install';
-import { SECURITY_AI_PROMPTS_PACKAGE_NAME } from '../../../../../../common/detection_engine/constants';
+
+import { SECURITY_AI_PROMPTS_PACKAGE_NAME } from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionApiRequestHandlerContext } from '../../../../../types';
 import { ensureInstalledPackage } from './ensure_installed_package';
 import { findLatestPackageVersion } from './find_latest_package_version';

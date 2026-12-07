@@ -9,20 +9,17 @@ import { SavedObjectsUtils } from '@kbn/core/server';
 import type { IEvent, IEventLogService } from '@kbn/event-log-plugin/server';
 import { SAVED_OBJECT_REL_PRIMARY } from '@kbn/event-log-plugin/server';
 import type { CpsData } from '@kbn/alerting-plugin/server/types';
-import type {
-  LogLevel,
-  RuleExecutionMetrics,
-  RuleExecutionStatus,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
+
 import {
+  type LogLevel,
+  type RuleExecutionMetrics,
+  type api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus,
   logLevelToNumber,
   ruleExecutionStatusToNumber,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import {
   eventLogLevelFromExecutionStatus,
-  LogLevelEnum,
-  RuleExecutionEventTypeEnum,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring/model';
+  api_detection_engine_rule_monitoring_model_LogLevelEnum as LogLevelEnum,
+  api_detection_engine_rule_monitoring_model_RuleExecutionEventTypeEnum as RuleExecutionEventTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import {
   RULE_SAVED_OBJECT_TYPE,
   RULE_EXECUTION_LOG_PROVIDER,

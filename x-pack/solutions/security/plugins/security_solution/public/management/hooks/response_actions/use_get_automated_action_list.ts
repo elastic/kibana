@@ -10,9 +10,12 @@ import { useQuery } from '@kbn/react-query';
 import { lastValueFrom } from 'rxjs';
 import { compact, filter, map } from 'lodash';
 
-import { ENDPOINT_SEARCH_STRATEGY } from '../../../../common/endpoint/constants';
+import {
+  ENDPOINT_SEARCH_STRATEGY,
+  type ActionDetails,
+  type LogsEndpointActionWithHosts,
+} from '@kbn/security-solution-endpoint-common';
 import { expandDottedObject } from '../../../../common/utils/expand_dotted';
-import type { ActionDetails, LogsEndpointActionWithHosts } from '../../../../common/endpoint/types';
 import type { ResponseActionsSearchHit } from '../../../../common/search_strategy/endpoint/response_actions/types';
 import { SortOrder } from '../../../../common/search_strategy/endpoint/response_actions/types';
 import { ResponseActionsQueries } from '../../../../common/search_strategy/endpoint/response_actions';

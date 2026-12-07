@@ -9,12 +9,13 @@ import { EuiFlexGroup, EuiFlexItem, EuiTitle } from '@elastic/eui';
 import { isArray } from 'lodash/fp';
 import React, { memo } from 'react';
 import type { GroupPanelRenderer } from '@kbn/grouping/src';
+
+import { firstNonNullValue } from '@kbn/security-solution-endpoint-common';
 import { RELATED_INTEGRATION } from '../../../constants';
 import { IntegrationIcon } from '../common/integration_icon';
 import { useTableSectionContext } from './table_section_context';
 import { GroupWithIconContent, RuleNameGroupContent } from '../../alerts_table/grouping_settings';
 import type { AlertsGroupingAggregation } from '../../alerts_table/grouping_settings/types';
-import { firstNonNullValue } from '../../../../../common/endpoint/models/ecs_safety_helpers';
 
 /**
  * Returns renderers to be used in the `buttonContent` property of the EuiAccordion component used within the kbn-grouping package.

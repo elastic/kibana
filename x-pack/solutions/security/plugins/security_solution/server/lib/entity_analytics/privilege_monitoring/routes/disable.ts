@@ -8,12 +8,13 @@
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
-import type { DisableMonitoringEngineResponse } from '../../../../../common/api/entity_analytics';
+
 import {
+  type DisableMonitoringEngineResponse,
   API_VERSIONS,
-  APP_ID,
   MONITORING_ENGINE_DISABLE_URL,
-} from '../../../../../common/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { createEngineStatusService } from '../engine/status_service';
 import { withMinimumLicense } from '../../utils/with_minimum_license';

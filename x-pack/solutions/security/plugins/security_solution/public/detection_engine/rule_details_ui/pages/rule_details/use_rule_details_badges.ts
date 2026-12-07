@@ -7,8 +7,11 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import type { AppHeaderBadge } from '@kbn/app-header';
-import { isCustomizedPrebuiltRule } from '../../../../../common/api/detection_engine';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
+
+import {
+  isCustomizedPrebuiltRule,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import { hasMlAdminPermissions } from '../../../../../common/machine_learning/has_ml_admin_permissions';
 import { hasMlLicense } from '../../../../../common/machine_learning/has_ml_license';
 import { isMlRule } from '../../../../../common/machine_learning/helpers';

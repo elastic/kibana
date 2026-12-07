@@ -12,6 +12,14 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { Filter, DataViewFieldBase } from '@kbn/es-query';
+
+import type {
+  api_detection_engine_model_rule_schema_ThreatMappingEntry as ThreatMappingEntry,
+  api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+  api_detection_engine_model_rule_schema_ThreatIndex as ThreatIndex,
+  ThreatMatchRuleOptionalFields,
+  api_detection_engine_model_rule_schema_ThreatIndicatorPath as ThreatIndicatorPath,
+} from '@kbn/security-solution-detection-common';
 import type { ITelemetryEventsSender } from '../../../../telemetry/sender';
 import type {
   RuleRangeTuple,
@@ -24,13 +32,6 @@ import type {
 import type { ThreatRuleParams } from '../../../rule_schema';
 import type { IRuleExecutionLogForExecutors } from '../../../rule_monitoring';
 import type { ScheduleNotificationResponseActionsService } from '../../../rule_response_actions/schedule_notification_response_actions';
-import type {
-  ThreatMappingEntry,
-  ThreatMapping,
-  ThreatIndex,
-  ThreatMatchRuleOptionalFields,
-  ThreatIndicatorPath,
-} from '../../../../../../common/api/detection_engine/model/rule_schema';
 
 export type SortOrderOrUndefined = 'asc' | 'desc' | undefined;
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
+import type { EntityRiskScoreRecord } from '@kbn/security-solution-entity-analytics-common';
 
 export type RiskScoreType = NonNullable<EntityRiskScoreRecord['score_type']>;
 

@@ -6,7 +6,8 @@
  */
 
 import { Subject } from 'rxjs';
-import type { RuleResponse } from '../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import { createAiRuleCreationHandler } from './ai_rule_creation_handler';
 import type { AiRuleCreationService } from './ai_rule_creation_store';
 

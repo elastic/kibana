@@ -9,9 +9,9 @@ import type { ResolvedSanitizedRule, SanitizedRule } from '@kbn/alerting-plugin/
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 
 import type {
-  RuleObjectId,
-  RuleSignatureId,
-} from '../../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_RuleObjectId as RuleObjectId,
+  api_detection_engine_model_rule_schema_RuleSignatureId as RuleSignatureId,
+} from '@kbn/security-solution-detection-common';
 import { withSecuritySpan } from '../../../../../utils/with_security_span';
 import type { RuleParams } from '../../../rule_schema';
 import { hasValidRuleType } from '../../../rule_schema';

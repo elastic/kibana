@@ -7,9 +7,9 @@
 
 import { renderHook } from '@testing-library/react';
 import type { EuiSelectableOption } from '@elastic/eui';
+import type { ActionListApiResponse, ActionDetails } from '@kbn/security-solution-endpoint-common';
 import { usePendingActionsOptions } from './hooks';
 import { useDateFormat, useTimeZone } from '../../../../common/lib/kibana';
-import type { ActionListApiResponse, ActionDetails } from '../../../../../common/endpoint/types';
 
 const getOptionValue = (option: EuiSelectableOption): string => {
   // Since we know our options have a value property, we can safely access it

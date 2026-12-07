@@ -7,7 +7,8 @@
 
 import { act, waitFor } from '@testing-library/react';
 import { OperatingSystem } from '@kbn/securitysolution-utils';
-import { CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE } from '../../../../../common/endpoint/constants';
+
+import { CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { MAX_YARA_RULE_CONTENT_BYTE_LENGTH } from '../../../../../common/endpoint/service/artifacts/constants';
 import { createAppRootMockRenderer } from '../../../../common/mock/endpoint';
 import {

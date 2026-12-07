@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { prepareKQLStringParam } from '../../../../common/utils/kql';
+import { utils_kql_prepareKQLStringParam as prepareKQLStringParam } from '@kbn/security-solution-detection-common';
 import { PREBUILT_RULE_ASSETS_SO_TYPE } from '../../../lib/detection_engine/prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_type';
 interface PrebuiltRulesFilter {
   keywords?: string;

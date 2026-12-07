@@ -7,17 +7,20 @@
 
 import { each } from 'lodash';
 import type { Mutable } from 'utility-types';
-import type {
-  EndpointRunScriptActionRequestParams,
-  KillProcessRequestBody,
-  SuspendProcessRequestBody,
-} from '../../../../common/api/endpoint';
-import { EndpointError } from '../../../../common/endpoint/errors';
-import { stringify } from '../../../endpoint/utils/stringify';
+
 import type {
   RuleResponseEndpointAction,
   ProcessesParams,
-} from '../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import {
+  type EndpointRunScriptActionRequestParams,
+  type KillProcessRequestBody,
+  type SuspendProcessRequestBody,
+  type AutomatedRunScriptConfig,
+  EndpointError,
+} from '@kbn/security-solution-endpoint-common';
+import { stringify } from '../../../endpoint/utils/stringify';
+
 import {
   getErrorProcessAlerts,
   getIsolateAlerts,
@@ -26,7 +29,6 @@ import {
 } from './utils';
 import type { AlertsAction, ResponseActionAlerts } from './types';
 import type { EndpointAppContextService } from '../../../endpoint/endpoint_app_context_services';
-import type { AutomatedRunScriptConfig } from '../../../../common/endpoint/types';
 
 export const endpointResponseAction = async (
   responseAction: RuleResponseEndpointAction,

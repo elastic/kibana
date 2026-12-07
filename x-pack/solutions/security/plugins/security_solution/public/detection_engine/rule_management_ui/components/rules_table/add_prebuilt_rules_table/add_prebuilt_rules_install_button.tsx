@@ -18,8 +18,9 @@ import {
 } from '@elastic/eui';
 import React, { useCallback, useMemo } from 'react';
 import useBoolean from 'react-use/lib/useBoolean';
+
+import type { RuleSignatureId } from '@kbn/security-solution-detection-common';
 import type { Rule } from '../../../../rule_management/logic';
-import type { RuleSignatureId } from '../../../../../../common/api/detection_engine';
 import {
   useAddPrebuiltRulesTableContext,
   type AddPrebuiltRulesTableActions,

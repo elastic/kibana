@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { EuiDescriptionList } from '@elastic/eui';
+
+import type { InvestigationGuide } from '@kbn/security-solution-detection-common';
 import * as i18n from './translations';
-import type { InvestigationGuide } from '../../../../../../../../../common/api/detection_engine';
 import { MarkdownRenderer } from '../../../../../../../../common/components/markdown_editor';
 import { EmptyFieldValuePlaceholder } from '../../empty_field_value_placeholder';
 

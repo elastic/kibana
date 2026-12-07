@@ -24,26 +24,39 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
 
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+
+import {
+  type MemoryDumpActionRequestBody,
+  type KillOrSuspendProcessRequestBody,
+  ENDPOINT_ACTION_RESPONSES_INDEX,
+  ENDPOINT_ACTIONS_INDEX,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMANDS_NAMES as RESPONSE_ACTION_API_COMMANDS_NAMES,
+  type endpoint_types_utility_types_DeepMutable as DeepMutable,
+  type ExecuteActionRequestBody,
+  type GetProcessesRequestBody,
+  type IsolationRouteRequestBody,
+  type ResponseActionGetFileRequestBody,
+  type UploadActionApiRequestBody,
+  type ScanActionRequestBody,
+  type RunScriptActionRequestBody,
+  type CancelActionRequestBody,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+} from '@kbn/security-solution-endpoint-common';
 import { createEndpointFleetServicesFactoryMock } from '../../fleet/endpoint_fleet_services_factory.mocks';
 import { ScriptsLibraryMock } from '../../scripts_library/mocks';
-import type { MemoryDumpActionRequestBody } from '../../../../../common/api/endpoint/actions/response_actions/memory_dump';
 import { getPackagePolicyInfoFromFleetKuery } from '../../../mocks/utils.mock';
 import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { FleetAgentGenerator } from '../../../../../common/endpoint/data_generators/fleet_agent_generator';
 import type { ResponseActionsClient, ResponseActionsClientMethods } from '../..';
 import { NormalizedExternalConnectorClient } from '../..';
-import type { KillOrSuspendProcessRequestBody } from '../../../../../common/endpoint/types';
+
 import { BaseDataGenerator } from '../../../../../common/endpoint/data_generators/base_data_generator';
 import {
   createActionRequestsEsSearchResultsMock,
   createActionResponsesEsSearchResultsMock,
   createHapiReadableStreamMock,
 } from '../mocks';
-import {
-  ENDPOINT_ACTION_RESPONSES_INDEX,
-  ENDPOINT_ACTIONS_INDEX,
-} from '../../../../../common/endpoint/constants';
-import type { DeepMutable } from '../../../../../common/endpoint/types/utility_types';
+
 import { EndpointAppContextService } from '../../../endpoint_app_context_services';
 import {
   createMockEndpointAppContextServiceSetupContract,
@@ -51,18 +64,7 @@ import {
 } from '../../../mocks';
 import type { ResponseActionsClientOptions } from './lib/base_response_actions_client';
 import { ACTION_RESPONSE_INDICES } from '../constants';
-import type {
-  ExecuteActionRequestBody,
-  GetProcessesRequestBody,
-  IsolationRouteRequestBody,
-  ResponseActionGetFileRequestBody,
-  UploadActionApiRequestBody,
-  ScanActionRequestBody,
-  RunScriptActionRequestBody,
-  CancelActionRequestBody,
-} from '../../../../../common/api/endpoint';
-import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTION_API_COMMANDS_NAMES } from '../../../../../common/endpoint/service/response_actions/constants';
+
 import { isActionSupportedByAgentType } from '../../../../../common/endpoint/service/response_actions/is_response_action_supported';
 
 export interface ResponseActionsClientOptionsMock extends ResponseActionsClientOptions {

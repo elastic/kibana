@@ -6,10 +6,11 @@
  */
 
 import moment from 'moment';
+
 import type {
   GetSpaceHealthRequest,
-  GetSpaceHealthRequestBody,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
+  api_detection_engine_rule_monitoring_GetSpaceHealthRequestBody as GetSpaceHealthRequestBody,
+} from '@kbn/security-solution-detection-common';
 import { validateHealthInterval } from '../health_interval';
 
 export const validateGetSpaceHealthRequest = (

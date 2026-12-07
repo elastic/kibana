@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import type {
-  PendingActionsRequestQuery,
-  PendingActionsResponse,
-} from '../../../../../common/endpoint/types';
+import {
+  type PendingActionsRequestQuery,
+  type PendingActionsResponse,
+  ACTION_STATUS_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { KibanaServices } from '../../kibana';
-import { ACTION_STATUS_ROUTE } from '../../../../../common/endpoint/constants';
 
 // FIXME:PT refactor these to use common hooks
 

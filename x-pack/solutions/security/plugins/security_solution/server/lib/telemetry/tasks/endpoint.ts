@@ -7,6 +7,8 @@
 
 import type { LogMeta, Logger } from '@kbn/core/server';
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import type { ITelemetryEventsSender } from '../sender';
 import {
   TelemetryChannel,
@@ -33,7 +35,6 @@ import {
   withErrorMessage,
 } from '../helpers';
 import type { TelemetryLogger } from '../telemetry_logger';
-import type { PolicyData } from '../../../../common/endpoint/types';
 import { telemetryConfiguration } from '../configuration';
 import { TELEMETRY_CHANNEL_ENDPOINT_META } from '../constants';
 

@@ -16,9 +16,10 @@ import {
   EuiText,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import type { EndpointScript } from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../../../../hooks/use_test_id_generator';
 import { useFormatBytes } from '../../../../../../common/components/formatted_bytes';
-import type { EndpointScript } from '../../../../../../../common/endpoint/types';
 import { EndpointScriptDetailItem } from './script_detail_item';
 import { SCRIPT_LIBRARY_LABELS as labels } from '../../../translations';
 import { ScriptTags } from '../script_tags';

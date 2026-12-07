@@ -7,9 +7,10 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
+import { getRulesSchemaMock } from '@kbn/security-solution-detection-common';
 import { RuleCustomizationsFlyout } from './rule_customizations_flyout';
 import { TestProviders } from '../../../../../common/mock';
-import { getRulesSchemaMock } from '../../../../../../common/api/detection_engine/model/rule_schema/mocks';
+
 import { KibanaErrorBoundaryProvider } from '@kbn/shared-ux-error-boundary';
 
 jest.mock('../../../../../common/hooks/use_app_toasts', () => ({

@@ -6,7 +6,8 @@
  */
 
 import React, { memo } from 'react';
-import type { ResponseActionAgentType } from '../../../../../../../common/endpoint/service/response_actions/constants';
+
+import type { endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType } from '@kbn/security-solution-endpoint-common';
 import { AgentStatus } from '../../../../../../common/components/endpoint/agents/agent_status';
 import { useGetAgentStatus } from '../../../../../hooks/agents/use_get_agent_status';
 import { HeaderAgentInfo } from '../header_agent_info';

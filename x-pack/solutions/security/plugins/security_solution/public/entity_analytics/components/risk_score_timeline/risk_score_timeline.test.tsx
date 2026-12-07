@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { act, render } from '@testing-library/react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { TestProviders } from '../../../common/mock';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
 import { RiskScoreTimeline } from './risk_score_timeline';
 
 const mockSettings = jest.fn();

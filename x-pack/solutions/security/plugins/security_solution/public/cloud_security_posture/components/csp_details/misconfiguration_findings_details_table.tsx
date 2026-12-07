@@ -43,6 +43,8 @@ import type { QueryDslQueryContainer } from '@kbn/data-views-plugin/common/types
 import type { EntityType } from '@kbn/entity-store/public';
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import type { UseCspOptions } from '@kbn/cloud-security-posture-common/types/findings';
+
+import type { entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode } from '@kbn/security-solution-entity-analytics-common';
 import { SecuritySolutionLinkAnchor } from '../../../common/components/links';
 import { useUiSetting } from '../../../common/lib/kibana';
 import { useEntityFromStore } from '../../../flyout_v2/shared/hooks/use_entity_from_store';
@@ -50,7 +52,6 @@ import {
   combineEntityGroupFilters,
   getEntityGroupRecords,
 } from '../../../flyout_v2/entity/shared/utils/entity_store_group_utils';
-import type { EntityViewMode } from '../../../../common/entity_analytics/entity_store/resolution_group';
 import type { CloudPostureEntityIdentifier } from '../entity_insight';
 
 type MisconfigurationSortFieldType =

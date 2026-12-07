@@ -8,8 +8,9 @@
 import { i18n } from '@kbn/i18n';
 import { isEmpty } from 'lodash';
 import type { RuleType } from '@kbn/securitysolution-rules';
+
+import { isEqlRule, isEsqlRule } from '@kbn/security-solution-detection-common';
 import type { FormData, ValidationFunc } from '../../../shared_imports';
-import { isEqlRule, isEsqlRule } from '../../../../common/detection_engine/utils';
 import type { FieldValueQueryBar } from '../components/query_bar_field';
 
 const EQL_REQUIRED = i18n.translate(

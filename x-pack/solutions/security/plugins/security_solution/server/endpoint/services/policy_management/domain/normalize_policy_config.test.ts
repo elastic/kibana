@@ -5,9 +5,12 @@
  * 2.0.
  */
 
-import { policyFactory } from '../../../../../common/endpoint/models/policy_config';
-import type { PolicyConfig } from '../../../../../common/endpoint/types';
-import { AntivirusRegistrationModes, ProtectionModes } from '../../../../../common/endpoint/types';
+import {
+  policyFactory,
+  AntivirusRegistrationModes,
+  ProtectionModes,
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
 import { normalize } from './normalize_policy_config';
 
 const clonePolicy = (policy: PolicyConfig): PolicyConfig => structuredClone(policy);

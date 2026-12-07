@@ -11,8 +11,9 @@ import type { BuiltinToolDefinition, ToolAvailabilityContext } from '@kbn/agent-
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import type { Logger } from '@kbn/logging';
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
+
+import { IdentifierType } from '@kbn/security-solution-entity-analytics-common';
 import type { ExperimentalFeatures } from '../../../../common';
-import { IdentifierType } from '../../../../common/api/entity_analytics/common/common.gen';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../plugin_contract';
 import type { ProductFeaturesService } from '../../../lib/product_features_service';
 import { securityTool } from '../constants';

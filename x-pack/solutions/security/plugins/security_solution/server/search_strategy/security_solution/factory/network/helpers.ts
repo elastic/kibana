@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { assertUnreachable } from '../../../../../common/utility_types';
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import { FlowTargetSourceDest } from '../../../../../common/search_strategy/security_solution/network';
 
 export const getOppositeField = (flowTarget: FlowTargetSourceDest): FlowTargetSourceDest => {

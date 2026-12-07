@@ -6,7 +6,8 @@
  */
 
 import { type DataTableRecord } from '@kbn/discover-utils';
-import { ALERT_ATTACK_IDS } from '../../../../../../common/field_maps/field_names';
+
+import { field_maps_field_names_ALERT_ATTACK_IDS as ALERT_ATTACK_IDS } from '@kbn/security-solution-detection-common';
 import { getFieldArray } from '../../../../shared/utils/document_utils';
 import { useIsExperimentalFeatureEnabled } from '../../../../../common/hooks/use_experimental_features';
 

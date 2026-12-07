@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { PerformRuleUpgradeRequestBody } from '../../../../../../common/api/detection_engine';
+import type { PerformRuleUpgradeRequestBody } from '@kbn/security-solution-detection-common';
 import { convertPrebuiltRuleAssetToRuleResponse } from '../../../rule_management/logic/detection_rules_client/converters/convert_prebuilt_rule_asset_to_rule_response';
 import { getPrebuiltRuleMockOfType } from '../../mocks';
 import type { RuleTriad } from '../../model/rule_groups/get_rule_groups';

@@ -8,9 +8,9 @@
 import type { MgetResponse, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { Entity } from '@kbn/entity-store/common';
+import type { EntityRiskScoreRecord } from '@kbn/security-solution-entity-analytics-common';
 import { ESSENTIAL_ALERT_FIELDS } from '../../../../../../common/constants';
 import { getRiskScoreData } from './get_risk_score_data';
-import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
 
 const logger = loggingSystemMock.createLogger();
 const esClient = elasticsearchServiceMock.createScopedClusterClient().asCurrentUser;

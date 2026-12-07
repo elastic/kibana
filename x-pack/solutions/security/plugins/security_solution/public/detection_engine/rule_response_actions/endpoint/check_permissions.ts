@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP } from '../../../../common/endpoint/service/response_actions/constants';
-import type { RuleResponseAction } from '../../../../common/api/detection_engine';
+import type { RuleResponseAction } from '@kbn/security-solution-detection-common';
+import { endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP as RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP } from '@kbn/security-solution-endpoint-common';
 import { getRbacControl } from '../../../../common/endpoint/service/response_actions/utils';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 

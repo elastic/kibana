@@ -6,11 +6,11 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import { LEGACY_FRAMEWORK_VERSION } from '@kbn/security-solution-detection-common';
 import { useKibana } from '../../lib/kibana';
 import { useMitreConfiguration } from './use_mitre_configuration';
 import type { MitreEntitySummaryBuckets } from '@kbn/security-mitre-attack-common';
 import { mockMitreEntitySummaryBuckets } from './use_mitre_configuration.mock';
-import { LEGACY_FRAMEWORK_VERSION } from '../../../../common/detection_engine/mitre/mitre_data_adapter';
 
 jest.mock('../../lib/kibana');
 

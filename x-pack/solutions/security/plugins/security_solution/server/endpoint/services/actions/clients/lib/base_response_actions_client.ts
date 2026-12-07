@@ -17,8 +17,54 @@ import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/type
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
 import { SECURITY_ENDPOINT_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
-import type { MemoryDumpActionRequestBody } from '../../../../../../common/api/endpoint/actions/response_actions/memory_dump';
-import type { CustomScriptsRequestQueryParams } from '../../../../../../common/api/endpoint/custom_scripts/get_custom_scripts_route';
+
+import {
+  type MemoryDumpActionRequestBody,
+  type CustomScriptsRequestQueryParams,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  type ActionDetails,
+  type EndpointActionDataParameterTypes,
+  type EndpointActionResponseDataOutput,
+  type GetProcessesActionOutputContent,
+  type KillProcessActionOutputContent,
+  type LogsEndpointAction,
+  type LogsEndpointActionResponse,
+  type ResponseActionExecuteOutputContent,
+  type ResponseActionGetFileOutputContent,
+  type ResponseActionGetFileParameters,
+  type ResponseActionParametersWithProcessData,
+  type ResponseActionRunScriptOutputContent,
+  type ResponseActionRunScriptParameters,
+  type ResponseActionScanOutputContent,
+  type ResponseActionsExecuteParameters,
+  type ResponseActionScanParameters,
+  type ResponseActionUploadOutputContent,
+  type ResponseActionUploadParameters,
+  type ResponseActionCancelOutputContent,
+  type ResponseActionCancelParameters,
+  type SuspendProcessActionOutputContent,
+  type UploadedFileInfo,
+  type WithAllKeys,
+  type ResponseActionScriptsApiResponse,
+  type ResponseActionMemoryDumpParameters,
+  type ResponseActionMemoryDumpOutputContent,
+  type ExecuteActionRequestBody,
+  type GetProcessesRequestBody,
+  type IsolationRouteRequestBody,
+  type KillProcessRequestBody,
+  type ResponseActionGetFileRequestBody,
+  type ResponseActionsRequestBody,
+  type RunScriptActionRequestBody,
+  type ScanActionRequestBody,
+  type SuspendProcessRequestBody,
+  type UnisolationRouteRequestBody,
+  type UploadActionApiRequestBody,
+  type CancelActionRequestBody,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES as RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES,
+  ENDPOINT_ACTION_RESPONSES_INDEX,
+  ENDPOINT_ACTIONS_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import type { ResponseActionRequestTag } from '../../constants';
 import { ALLOWED_ACTION_REQUEST_TAGS } from '../../constants';
 import { getUnExpiredActionsEsQuery } from '../../utils/fetch_space_ids_with_maybe_pending_actions';
@@ -46,17 +92,10 @@ import {
 import { isActionSupportedByAgentType } from '../../../../../../common/endpoint/service/response_actions/is_response_action_supported';
 import type { EndpointAppContextService } from '../../../../endpoint_app_context_services';
 import { APP_ID } from '../../../../../../common';
-import type {
-  ResponseActionAgentType,
-  ResponseActionsApiCommandNames,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES } from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import { getActionDetailsById } from '../../action_details_by_id';
 import { ResponseActionsClientError, ResponseActionsNotSupportedError } from '../errors';
-import {
-  ENDPOINT_ACTION_RESPONSES_INDEX,
-  ENDPOINT_ACTIONS_INDEX,
-} from '../../../../../../common/endpoint/constants';
+
 import type {
   CommonResponseActionMethodOptions,
   GetFileDownloadMethodResponse,
@@ -64,48 +103,6 @@ import type {
   ProcessPendingActionsMethodOptions,
   ResponseActionsClient,
 } from './types';
-import type {
-  ActionDetails,
-  EndpointActionDataParameterTypes,
-  EndpointActionResponseDataOutput,
-  GetProcessesActionOutputContent,
-  KillProcessActionOutputContent,
-  LogsEndpointAction,
-  LogsEndpointActionResponse,
-  ResponseActionExecuteOutputContent,
-  ResponseActionGetFileOutputContent,
-  ResponseActionGetFileParameters,
-  ResponseActionParametersWithProcessData,
-  ResponseActionRunScriptOutputContent,
-  ResponseActionRunScriptParameters,
-  ResponseActionScanOutputContent,
-  ResponseActionsExecuteParameters,
-  ResponseActionScanParameters,
-  ResponseActionUploadOutputContent,
-  ResponseActionUploadParameters,
-  ResponseActionCancelOutputContent,
-  ResponseActionCancelParameters,
-  SuspendProcessActionOutputContent,
-  UploadedFileInfo,
-  WithAllKeys,
-  ResponseActionScriptsApiResponse,
-  ResponseActionMemoryDumpParameters,
-  ResponseActionMemoryDumpOutputContent,
-} from '../../../../../../common/endpoint/types';
-import type {
-  ExecuteActionRequestBody,
-  GetProcessesRequestBody,
-  IsolationRouteRequestBody,
-  KillProcessRequestBody,
-  ResponseActionGetFileRequestBody,
-  ResponseActionsRequestBody,
-  RunScriptActionRequestBody,
-  ScanActionRequestBody,
-  SuspendProcessRequestBody,
-  UnisolationRouteRequestBody,
-  UploadActionApiRequestBody,
-  CancelActionRequestBody,
-} from '../../../../../../common/api/endpoint';
 import { stringify } from '../../../../utils/stringify';
 import { EMPTY_COMMENT } from '../../../../utils/translations';
 

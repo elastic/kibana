@@ -14,7 +14,7 @@ import {
 import type { Logger } from '@kbn/core/server';
 import { ALERT_WORKFLOW_ASSIGNEE_IDS } from '@kbn/rule-data-utils';
 
-import { SetUnifiedAlertsAssigneesRequestBody } from '../../../../../common/api/detection_engine/unified_alerts';
+import { SetUnifiedAlertsAssigneesRequestBody } from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import { DETECTION_ENGINE_SET_UNIFIED_ALERTS_ASSIGNEES_URL } from '../../../../../common/constants';
 import { buildSiemResponse } from '../utils';

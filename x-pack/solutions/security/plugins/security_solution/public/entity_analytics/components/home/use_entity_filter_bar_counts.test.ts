@@ -6,14 +6,17 @@
  */
 
 import {
+  getEntityAnalyticsEntityTypes,
+  CriticalityLevelsForBulkUpload,
+} from '@kbn/security-solution-entity-analytics-common';
+import {
   applyResolvedEntityValueChanges,
   buildEntityFilterCountsRequest,
   parseEntityFilterCountsResponse,
 } from './use_entity_filter_bar_counts';
 import type { EntityFilterBarCounts } from './use_entity_filter_bar_counts';
-import { getEntityAnalyticsEntityTypes } from '../../../../common/entity_analytics/utils';
+
 import { RiskSeverity } from '../../../../common/search_strategy';
-import { CriticalityLevelsForBulkUpload } from '../../../../common/entity_analytics/asset_criticality/constants';
 
 // ─── buildEntityFilterCountsRequest ─────────────────────────────────────────
 

@@ -25,10 +25,14 @@ import {
 } from '@kbn/agent-builder-browser/attachments';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
+
+import {
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  toSimpleRuleSchedule,
+} from '@kbn/security-solution-detection-common';
 import { THREAT_FIELD_LABEL } from '../../../detection_engine/rule_management/components/rule_details/translations';
-import type { RuleResponse } from '../../../../common/api/detection_engine/model/rule_schema';
 import type { AiRuleCreationService } from '../../../detection_engine/common/ai_rule_creation_store';
-import { toSimpleRuleSchedule } from '../../../../common/api/detection_engine/model/rule_schema/to_simple_rule_schedule';
+
 import { FiltersDisplay } from './filters_display';
 import { MitreAttackDisplay } from './mitre_display';
 import { RuleTypeDetails } from './rule_type_details';

@@ -12,9 +12,10 @@ import type {
   GetMitreEntitiesRequestParams,
 } from '@kbn/security-mitre-attack-common';
 import { useFetchMitreEntitiesQuery } from '@kbn/mitre-attack-plugin/public';
+
+import { LEGACY_FRAMEWORK_VERSION } from '@kbn/security-solution-detection-common';
 import { useKibana } from '../../lib/kibana';
 import { useFetchLegacyMitreQuery } from './use_fetch_bundled_mitre_query';
-import { LEGACY_FRAMEWORK_VERSION } from '../../../../common/detection_engine/mitre/mitre_data_adapter';
 
 export interface MitreConfiguration extends MitreEntitySummaryCollection {
   isLoading: boolean;

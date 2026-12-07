@@ -7,12 +7,13 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import objectHash from 'object-hash';
-import type {
-  DetectionAlertLatest,
-  NewTermsAlertLatest,
-  WrappedAlert,
-} from '../../../../../common/api/detection_engine/model/alerts';
-import { ALERT_NEW_TERMS } from '../../../../../common/field_maps/field_names';
+
+import {
+  type DetectionAlertLatest,
+  type NewTermsAlertLatest,
+  type WrappedAlert,
+  field_maps_field_names_ALERT_NEW_TERMS as ALERT_NEW_TERMS,
+} from '@kbn/security-solution-detection-common';
 import { buildReasonMessageForNewTermsAlert } from '../utils/reason_formatters';
 import type { SecuritySharedParams, SignalSource } from '../types';
 import { transformHitToAlert } from '../factories/utils/transform_hit_to_alert';

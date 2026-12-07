@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import { ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE } from '../../../common/endpoint/constants';
-import type { GetEndpointExceptionsPerPolicyOptInResponse } from '../../../common/api/endpoint/endpoint_exceptions_per_policy_opt_in/endpoint_exceptions_per_policy_opt_in.gen';
+import {
+  ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE,
+  type GetEndpointExceptionsPerPolicyOptInResponse,
+} from '@kbn/security-solution-endpoint-common';
 import {
   composeHttpHandlerMocks,
   httpHandlerMockFactory,

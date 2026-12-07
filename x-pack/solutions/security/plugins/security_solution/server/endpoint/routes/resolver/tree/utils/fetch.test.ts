@@ -5,6 +5,11 @@
  * 2.0.
  */
 
+import type {
+  FieldsObject,
+  ResolverNode,
+  ResolverSchema,
+} from '@kbn/security-solution-endpoint-common';
 import type { TreeOptions } from './fetch';
 import {
   Fetcher,
@@ -19,11 +24,6 @@ import { DescendantsQuery } from '../queries/descendants';
 import { StatsQuery } from '../queries/stats';
 import type { IScopedClusterClient } from '@kbn/core/server';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import type {
-  FieldsObject,
-  ResolverNode,
-  ResolverSchema,
-} from '../../../../../../common/endpoint/types';
 
 jest.mock('../queries/descendants');
 jest.mock('../queries/lifecycle');

@@ -6,7 +6,8 @@
  */
 
 import { deepFreeze } from '@kbn/std';
-import { ENDPOINT_POLICY_PRESET } from '../../../../../../../common/endpoint/constants';
+
+import { ENDPOINT_POLICY_PRESET } from '@kbn/security-solution-endpoint-common';
 import {
   DATA_COLLECTION,
   EDR_COMPLETE,

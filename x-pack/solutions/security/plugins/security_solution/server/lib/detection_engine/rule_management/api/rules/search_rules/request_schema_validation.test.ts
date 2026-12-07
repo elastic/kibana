@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SearchRulesRequestBodyInput } from '../../../../../../../common/api/detection_engine/rule_management/search_rules/search_rules_route.gen';
+import type { SearchRulesRequestBodyInput } from '@kbn/security-solution-detection-common';
 import {
   MAX_SEARCH_RULES_FILTER_KQL_LENGTH,
   MAX_SEARCH_RULES_SEARCH_TERM_LENGTH,

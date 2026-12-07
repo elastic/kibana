@@ -7,8 +7,13 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { getCasesFromAlertsUrl } from '@kbn/cases-plugin/common';
-import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
-import type { ResponseActionApiResponse, HostInfo } from '../../../../../common/endpoint/types';
+
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type ResponseActionApiResponse,
+  type HostInfo,
+  HOST_METADATA_GET_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import {
   DETECTION_ENGINE_QUERY_SIGNALS_URL,
   DETECTION_ENGINE_SIGNALS_STATUS_URL,
@@ -18,7 +23,7 @@ import {
   DETECTION_ENGINE_ALERTS_INDEX_URL,
   DETECTION_ENGINE_SEARCH_UNIFIED_ALERTS_URL,
 } from '../../../../../common/constants';
-import { HOST_METADATA_GET_ROUTE } from '../../../../../common/endpoint/constants';
+
 import { searchAttacks } from '../../../../common/containers/attacks/api';
 import { KibanaServices } from '../../../../common/lib/kibana';
 import type {

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RuleResponse } from '../../../../common/api/detection_engine';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import type { FetchRulesResponse } from './types';
 
 // TODO move to __mocks__

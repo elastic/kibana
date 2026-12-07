@@ -17,14 +17,17 @@ import type {
   MicrosoftDefenderEndpointMachine,
 } from '@kbn/connector-schemas/microsoft_defender_endpoint';
 import pMap from 'p-map';
+
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type AgentStatusRecords,
+  HostStatus,
+} from '@kbn/security-solution-endpoint-common';
 import { stringify } from '../../../../utils/stringify';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
 import { AgentStatusClientError } from '../errors';
 import { getPendingActionsSummary, NormalizedExternalConnectorClient } from '../../..';
 import type { AgentStatusClientOptions } from '../lib/base_agent_status_client';
 import { AgentStatusClient } from '../lib/base_agent_status_client';
-import type { AgentStatusRecords } from '../../../../../../common/endpoint/types';
-import { HostStatus } from '../../../../../../common/endpoint/types';
 
 export class MicrosoftDefenderEndpointAgentStatusClient extends AgentStatusClient {
   protected readonly agentType: ResponseActionAgentType = 'microsoft_defender_endpoint';

@@ -6,19 +6,20 @@
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { EndpointScriptListApiResponse } from '../../../../common/endpoint/types';
+
 import type { UseQueryResult } from '@kbn/react-query';
 import type { IHttpFetchError, ResponseErrorBody } from '@kbn/core-http-browser';
+import type {
+  EndpointScriptListApiResponse,
+  SupportedHostOsType,
+  endpoint_service_script_library_constants_ScriptLibraryAllowedFileType as ScriptLibraryAllowedFileType,
+  endpoint_service_script_library_constants_ScriptTagKey as ScriptTagKey,
+} from '@kbn/security-solution-endpoint-common';
 import { EndpointScriptsGenerator } from '../../../../common/endpoint/data_generators/endpoint_scripts_generator';
 import { useWithScriptLibraryData } from './use_with_script_library_data';
 import { useGetEndpointScriptsList } from './use_get_scripts_list';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
-import type { SupportedHostOsType } from '../../../../common/endpoint/constants';
-import type {
-  ScriptLibraryAllowedFileType,
-  ScriptTagKey,
-} from '../../../../common/endpoint/service/script_library/constants';
 
 jest.mock('./use_get_scripts_list');
 jest.mock('../../../common/components/user_privileges');

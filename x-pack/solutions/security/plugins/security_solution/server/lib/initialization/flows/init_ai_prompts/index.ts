@@ -5,12 +5,12 @@
  * 2.0.
  */
 
+import { SECURITY_AI_PROMPTS_PACKAGE_NAME } from '@kbn/security-solution-detection-common';
 import type { PackageInstallReadyResult } from '../../../../../common/api/initialization';
 import {
   INITIALIZATION_FLOW_INIT_AI_PROMPTS,
   INITIALIZATION_FLOW_STATUS_READY,
 } from '../../../../../common/api/initialization';
-import { SECURITY_AI_PROMPTS_PACKAGE_NAME } from '../../../../../common/detection_engine/constants';
 import type {
   InitializationFlowContext,
   InitializationFlowDefinition,

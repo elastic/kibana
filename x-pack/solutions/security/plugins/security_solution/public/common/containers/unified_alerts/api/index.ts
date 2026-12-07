@@ -6,19 +6,20 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import {
-  DETECTION_ENGINE_SEARCH_UNIFIED_ALERTS_URL,
-  DETECTION_ENGINE_SET_UNIFIED_ALERTS_WORKFLOW_STATUS_URL,
-  DETECTION_ENGINE_SET_UNIFIED_ALERTS_TAGS_URL,
-  DETECTION_ENGINE_SET_UNIFIED_ALERTS_ASSIGNEES_URL,
-} from '../../../../../common/constants';
+
 import type {
   SearchUnifiedAlertsRequestBody,
   SearchUnifiedAlertsResponse,
   SetUnifiedAlertsWorkflowStatusRequestBody,
   SetUnifiedAlertsTagsRequestBody,
   SetUnifiedAlertsAssigneesRequestBody,
-} from '../../../../../common/api/detection_engine/unified_alerts';
+} from '@kbn/security-solution-detection-common';
+import {
+  DETECTION_ENGINE_SEARCH_UNIFIED_ALERTS_URL,
+  DETECTION_ENGINE_SET_UNIFIED_ALERTS_WORKFLOW_STATUS_URL,
+  DETECTION_ENGINE_SET_UNIFIED_ALERTS_TAGS_URL,
+  DETECTION_ENGINE_SET_UNIFIED_ALERTS_ASSIGNEES_URL,
+} from '../../../../../common/constants';
 import { KibanaServices } from '../../../lib/kibana';
 
 /**

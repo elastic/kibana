@@ -10,11 +10,12 @@ import {
   LEGACY_MISSING_UIAM_API_KEY_TAG,
   MISSING_UIAM_API_KEY_TAG,
 } from '@kbn/alerting-plugin/common';
-import {
-  BulkActionEditTypeEnum,
-  BulkActionTypeEnum,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+import {
+  external_api_detection_engine_BulkActionEditTypeEnum as BulkActionEditTypeEnum,
+  BulkActionTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {
   addTagsToRuleSavedObject,

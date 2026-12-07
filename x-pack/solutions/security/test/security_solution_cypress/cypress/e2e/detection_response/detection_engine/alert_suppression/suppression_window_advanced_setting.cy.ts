@@ -5,7 +5,8 @@
  * 2.0.
  */
 import { SUPPRESSION_BEHAVIOR_ON_ALERT_CLOSURE_SETTING_ENUM } from '@kbn/security-solution-plugin/common/constants';
-import type { QueryRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
+import type { QueryRuleCreateProps } from '@kbn/security-solution-detection-common';
 import { getCustomQueryRuleParams } from '../../../../objects/rule';
 import type { CreateRulePropsRewrites } from '../../../../objects/types';
 import { deleteAlertsAndRules } from '../../../../tasks/api_calls/common';

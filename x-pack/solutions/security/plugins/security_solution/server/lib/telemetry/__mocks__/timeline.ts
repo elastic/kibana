@@ -6,7 +6,7 @@
  */
 
 import moment from 'moment';
-import type { ResolverNode } from '../../../../common/endpoint/types';
+import type { ResolverNode } from '@kbn/security-solution-endpoint-common';
 
 export const stubEndpointAlertResponse = () => {
   return [

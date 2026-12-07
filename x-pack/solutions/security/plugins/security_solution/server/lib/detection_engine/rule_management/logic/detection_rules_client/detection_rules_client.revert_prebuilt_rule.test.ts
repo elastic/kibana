@@ -8,13 +8,13 @@
 import { rulesClientMock } from '@kbn/alerting-plugin/server/mocks';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { AnalyticsServiceSetup } from '@kbn/core/server';
-import { DETECTION_RULE_REVERT_EVENT } from '../../../../telemetry/event_based/events';
-
 import {
   getCreateEqlRuleSchemaMock,
   getCreateRulesSchemaMock,
   getRulesEqlSchemaMock,
-} from '../../../../../../common/api/detection_engine/model/rule_schema/mocks';
+} from '@kbn/security-solution-detection-common';
+import { DETECTION_RULE_REVERT_EVENT } from '../../../../telemetry/event_based/events';
+
 import type { PrebuiltRuleAsset } from '../../../prebuilt_rules';
 import { getRuleMock } from '../../../routes/__mocks__/request_responses';
 import { getEqlRuleParams } from '../../../rule_schema/mocks';

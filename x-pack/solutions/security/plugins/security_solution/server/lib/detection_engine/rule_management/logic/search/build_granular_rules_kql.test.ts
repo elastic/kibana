@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { convertRuleSearchTermToKQL } from '../../../../../../common/detection_engine/rule_management/rule_filtering';
+import { convertRuleSearchTermToKQL } from '@kbn/security-solution-detection-common';
 import { buildGranularRulesKql } from './build_granular_rules_kql';
 
 describe('buildGranularRulesKql', () => {

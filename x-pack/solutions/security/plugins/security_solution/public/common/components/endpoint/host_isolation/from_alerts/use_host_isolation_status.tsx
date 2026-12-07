@@ -7,11 +7,14 @@
 
 import { isEmpty } from 'lodash';
 import { useEffect, useState } from 'react';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
+
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  HostStatus,
+} from '@kbn/security-solution-endpoint-common';
 import { getHostMetadata } from '../../../../../detections/containers/detection_engine/alerts/api';
 import { fetchPendingActionsByAgentId } from '../../../../lib/endpoint/endpoint_pending_actions';
 import { isEndpointHostIsolated } from '../../../../utils/validators';
-import { HostStatus } from '../../../../../../common/endpoint/types';
 
 interface HostIsolationStatusResponse {
   loading: boolean;

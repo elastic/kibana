@@ -7,21 +7,21 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import expect from '@kbn/expect';
+
+import { AGENTS_INDEX } from '@kbn/fleet-plugin/common';
+import { indexFleetEndpointPolicy } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_fleet_endpoint_policy';
+import type { IndexedHostsAndAlertsResponse } from '@kbn/security-solution-plugin/common/endpoint/index_data';
+
+import type TestAgent from 'supertest/lib/agent';
 import {
   ENDPOINT_DEFAULT_SORT_DIRECTION,
   ENDPOINT_DEFAULT_SORT_FIELD,
   HOST_METADATA_LIST_ROUTE,
   METADATA_DATASTREAM,
   METADATA_UNITED_INDEX,
-} from '@kbn/security-solution-plugin/common/endpoint/constants';
-import { AGENTS_INDEX } from '@kbn/fleet-plugin/common';
-import { indexFleetEndpointPolicy } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_fleet_endpoint_policy';
-import type { IndexedHostsAndAlertsResponse } from '@kbn/security-solution-plugin/common/endpoint/index_data';
-
-import type { MetadataListResponse } from '@kbn/security-solution-plugin/common/endpoint/types';
-import { EndpointSortableField } from '@kbn/security-solution-plugin/common/endpoint/types';
-
-import type TestAgent from 'supertest/lib/agent';
+  type MetadataListResponse,
+  EndpointSortableField,
+} from '@kbn/security-solution-endpoint-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 import {
   generateAgentDocs,

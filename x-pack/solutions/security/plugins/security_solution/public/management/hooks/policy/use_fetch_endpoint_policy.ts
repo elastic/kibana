@@ -9,15 +9,17 @@ import type { UseQueryOptions, UseQueryResult } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { useQuery } from '@kbn/react-query';
 import { packagePolicyRouteService, API_VERSIONS } from '@kbn/fleet-plugin/common';
+
 import {
   DefaultPolicyNotificationMessage,
   DefaultPolicyRuleNotificationMessage,
-} from '../../../../common/endpoint/models/policy_config';
-import { ProtectionModes } from '../../../../common/endpoint/types';
+  ProtectionModes,
+  type PolicyData,
+  type PolicyConfig,
+  type endpoint_schema_manifest_ManifestSchema as ManifestSchema,
+} from '@kbn/security-solution-endpoint-common';
 import type { GetPolicyResponse } from '../../pages/policy/types';
 import { useHttp } from '../../../common/lib/kibana';
-import type { PolicyData, PolicyConfig } from '../../../../common/endpoint/types';
-import type { ManifestSchema } from '../../../../common/endpoint/schema/manifest';
 
 interface ApiDataResponse {
   /** Data return from the Fleet API. Its the full integration policy (package policy) */

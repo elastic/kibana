@@ -8,6 +8,7 @@
 import React from 'react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { render } from '@testing-library/react';
+import { isSuppressionRuleInGA } from '@kbn/security-solution-detection-common';
 import {
   CORRELATIONS_SUPPRESSED_ALERTS_TECHNICAL_PREVIEW_TEST_ID,
   CORRELATIONS_SUPPRESSED_ALERTS_TEST_ID,
@@ -15,10 +16,10 @@ import {
   SUMMARY_ROW_TEXT_TEST_ID,
 } from './test_ids';
 import { SuppressedAlerts } from './suppressed_alerts';
-import { isSuppressionRuleInGA } from '../../../../../common/detection_engine/utils';
 
 jest.mock('../../../shared/context/document_details_context');
-jest.mock('../../../../../common/detection_engine/utils', () => ({
+jest.mock('@kbn/security-solution-detection-common', () => ({
+  ...jest.requireActual('@kbn/security-solution-detection-common'),
   isSuppressionRuleInGA: jest.fn().mockReturnValue(false),
 }));
 

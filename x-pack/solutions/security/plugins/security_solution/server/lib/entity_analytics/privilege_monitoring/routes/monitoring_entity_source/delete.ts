@@ -10,13 +10,15 @@
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
+
 import {
   API_VERSIONS,
-  APP_ID,
   MONITORING_ENTITY_SOURCE_URL,
-} from '../../../../../../common/constants';
+  DeleteEntitySourceRequestParams,
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../../types';
-import { DeleteEntitySourceRequestParams } from '../../../../../../common/api/entity_analytics';
+
 import { withMinimumLicense } from '../../../utils/with_minimum_license';
 
 export const deleteMonitoringEntitySourceRoute = (

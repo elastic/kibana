@@ -6,7 +6,8 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+
+import type { api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource } from '@kbn/security-solution-entity-analytics-common';
 import {
   previewStoreSource,
   formatStorePreviewMessage,

@@ -8,14 +8,13 @@
 import expect from 'expect';
 
 import { ROLES } from '@kbn/security-solution-plugin/common/test';
-import {
-  API_VERSIONS,
-  DETECTION_ENGINE_SET_UNIFIED_ALERTS_TAGS_URL,
-} from '@kbn/security-solution-plugin/common/constants';
+import { DETECTION_ENGINE_SET_UNIFIED_ALERTS_TAGS_URL } from '@kbn/security-solution-plugin/common/constants';
+
 import {
   ELASTIC_HTTP_VERSION_HEADER,
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common';
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { noKibanaPrivileges, alertsAll, alertsUpdateLegacy } from '../../utils/auth/roles';
 import { getMissingAlertsUpdatePrivilegesError } from '../../utils/privileges_errors';

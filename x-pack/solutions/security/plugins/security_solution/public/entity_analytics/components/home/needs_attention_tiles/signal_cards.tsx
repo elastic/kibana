@@ -9,7 +9,7 @@ import React from 'react';
 import { EuiPanel, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 
-import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
+import type { TimeRange } from '@kbn/security-solution-entity-analytics-common';
 import type { SignalCardData, SignalCardId } from './data';
 import { SignalCard } from './signal_card';
 import { SIGNAL_CARDS_TOUR_ANCHOR_TEST_ID } from '../product_tour/constants';

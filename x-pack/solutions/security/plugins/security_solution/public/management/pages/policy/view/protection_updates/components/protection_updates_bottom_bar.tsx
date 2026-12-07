@@ -16,10 +16,11 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { ApplicationStart } from '@kbn/core-application-browser';
+
+import type { PolicyDetailsRouteState } from '@kbn/security-solution-endpoint-common';
 import { useNavigateToAppEventHandler } from '../../../../../../common/hooks/endpoint/use_navigate_to_app_event_handler';
 import { APP_UI_ID } from '../../../../../../../common';
 import { getPoliciesPath } from '../../../../../common/routing';
-import type { PolicyDetailsRouteState } from '../../../../../../../common/endpoint/types';
 
 interface ProtectionUpdatesBottomBarProps {
   saveButtonDisabled: boolean;

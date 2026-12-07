@@ -5,17 +5,20 @@
  * 2.0.
  */
 
+import {
+  AGENT_STATUS_ROUTE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  type EndpointAgentStatusRequestQueryParams,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type DeepMutable,
+} from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
 import { sentinelOneMock } from '../../services/actions/clients/sentinelone/mocks';
 import { registerAgentStatusRoute } from './agent_status_handler';
-import { AGENT_STATUS_ROUTE } from '../../../../common/endpoint/constants';
-import type { EndpointAgentStatusRequestQueryParams } from '../../../../common/api/endpoint/agent/get_agent_status_route';
-import type { ResponseActionAgentType } from '../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTION_AGENT_TYPE } from '../../../../common/endpoint/service/response_actions/constants';
+
 import { agentServiceMocks as mockAgentService } from '../../services/agent/mocks';
 import { getAgentStatusClient as _getAgentStatusClient } from '../../services';
-import type { DeepMutable } from '../../../../common/endpoint/types';
 
 jest.mock('../../services', () => {
   const realModule = jest.requireActual('../../services');

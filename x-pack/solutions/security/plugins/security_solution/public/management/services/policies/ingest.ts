@@ -21,7 +21,8 @@ import {
 
 import type { BulkGetAgentPoliciesRequestSchema } from '@kbn/fleet-plugin/server/types';
 import type { TypeOf } from '@kbn/config-schema';
-import type { NewPolicyData } from '../../../../common/endpoint/types';
+
+import type { NewPolicyData } from '@kbn/security-solution-endpoint-common';
 import type { GetPolicyResponse, UpdatePolicyResponse } from '../../pages/policy/types';
 
 const INGEST_API_ROOT = `/api/fleet`;

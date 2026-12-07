@@ -9,12 +9,12 @@ import { transformError } from '@kbn/securitysolution-es-utils';
 import type { IKibanaResponse } from '@kbn/core/server';
 
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
-import type { GetRuleHealthResponse } from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import {
-  GetRuleHealthRequestBody,
-  GET_RULE_HEALTH_URL,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
 
+import {
+  type api_detection_engine_rule_monitoring_GetRuleHealthResponse as GetRuleHealthResponse,
+  api_detection_engine_rule_monitoring_GetRuleHealthRequestBody as GetRuleHealthRequestBody,
+  api_detection_engine_rule_monitoring_GET_RULE_HEALTH_URL as GET_RULE_HEALTH_URL,
+} from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import { buildRouteValidation } from '../../../../../../utils/build_validation/route_validation';
 import { buildSiemResponse } from '../../../../routes/utils';

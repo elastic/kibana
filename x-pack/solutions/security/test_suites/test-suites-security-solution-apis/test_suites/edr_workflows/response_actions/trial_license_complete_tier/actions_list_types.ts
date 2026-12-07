@@ -7,15 +7,19 @@
 
 import type { Client } from '@elastic/elasticsearch';
 import expect from '@kbn/expect';
-import { BASE_ENDPOINT_ACTION_ROUTE } from '@kbn/security-solution-plugin/common/endpoint/constants';
+
 import {
   deleteIndexedEndpointAndFleetActions,
   indexEndpointAndFleetActionsForHost,
   type IndexedEndpointAndFleetActionsForHostResponse,
 } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_endpoint_fleet_actions';
 import type { IndexedHostsAndAlertsResponse } from '@kbn/security-solution-plugin/common/endpoint/index_data';
-import type { ActionListApiResponse } from '@kbn/security-solution-plugin/common/endpoint/types';
+
 import type TestAgent from 'supertest/lib/agent';
+import {
+  BASE_ENDPOINT_ACTION_ROUTE,
+  type ActionListApiResponse,
+} from '@kbn/security-solution-endpoint-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 import { createSupertestErrorLogger } from '../../utils';
 

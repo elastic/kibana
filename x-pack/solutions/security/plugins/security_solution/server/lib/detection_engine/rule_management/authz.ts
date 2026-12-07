@@ -18,7 +18,8 @@ import {
   CUSTOM_HIGHLIGHTED_FIELDS_UI_EDIT,
   INVESTIGATION_GUIDE_UI_EDIT,
 } from '@kbn/security-solution-features/constants';
-import type { DetectionRulesAuthz } from '../../../../common/detection_engine/rule_management/authz';
+
+import type { DetectionRulesAuthz } from '@kbn/security-solution-detection-common';
 import { RULES_FEATURE_ID } from '../../../../common';
 
 interface CalculateRulesAuthzProps {

@@ -5,9 +5,11 @@
  * 2.0.
  */
 
-import { getImportRulesSchemaMock } from '../../../../../../../common/api/detection_engine/rule_management/mocks';
+import {
+  getImportRulesSchemaMock,
+  SecurityRuleChangeTrackingAction,
+} from '@kbn/security-solution-detection-common';
 import { RULE_IMPORT_BATCH_SIZE } from '../../constants';
-import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
 import { validateRuleImportResponseActions } from '../../../../../../endpoint/services';
 import { configMock, requestContextMock, serverMock } from '../../../../routes/__mocks__';
 import {

@@ -6,7 +6,8 @@
  */
 
 import { expect } from '@kbn/scout-security/ui';
-import { ProtectionModes } from '../../../../../common/endpoint/types';
+
+import { ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { spaceTest, tags } from '../fixtures';
 
 const DETECT_LABEL = 'Detect';

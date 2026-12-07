@@ -14,20 +14,22 @@ import type {
   FieldSpec,
 } from '@kbn/data-views-plugin/common';
 import userEvent from '@testing-library/user-event';
-import { initialUserPrivilegesState } from '../../../../../../../common/components/user_privileges/user_privileges_context';
-import { useUserPrivileges } from '../../../../../../../common/components/user_privileges';
-import { invariant } from '../../../../../../../../common/utils/invariant';
-import { TIMELINES_URL } from '../../../../../../../../common/constants';
-import { RulesPage } from '../../..';
-import type { RelatedIntegration } from '../../../../../../../../common/api/detection_engine';
+
 import {
+  type RelatedIntegration,
   GET_ALL_INTEGRATIONS_URL,
   GET_PREBUILT_RULES_STATUS_URL,
   REVIEW_RULE_UPGRADE_URL,
   ThreeWayDiffConflict,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
-} from '../../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import { initialUserPrivilegesState } from '../../../../../../../common/components/user_privileges/user_privileges_context';
+import { useUserPrivileges } from '../../../../../../../common/components/user_privileges';
+import { invariant } from '../../../../../../../../common/utils/invariant';
+import { TIMELINES_URL } from '../../../../../../../../common/constants';
+import { RulesPage } from '../../..';
+
 import { KibanaServices } from '../../../../../../../common/lib/kibana';
 import { RuleUpgradeTestProviders } from './rule_upgrade_test_providers';
 

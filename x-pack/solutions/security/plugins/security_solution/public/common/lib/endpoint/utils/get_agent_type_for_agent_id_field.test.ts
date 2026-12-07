@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import { endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS as RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS } from '@kbn/security-solution-endpoint-common';
 import { getAgentTypeForAgentIdField } from './get_agent_type_for_agent_id_field';
-import { RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS } from '../../../../../common/endpoint/service/response_actions/constants';
 
 describe('getAgentTypeForAgentIdField()', () => {
   it('should return default agent type (endpoint) when field is unknown', () => {

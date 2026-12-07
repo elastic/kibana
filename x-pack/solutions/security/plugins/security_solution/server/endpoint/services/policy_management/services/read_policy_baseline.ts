@@ -6,12 +6,13 @@
  */
 
 import type { InfoResponse } from '@elastic/elasticsearch/lib/api/types';
+
+import type { EndpointPolicyPreset } from '@kbn/security-solution-endpoint-common';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
 import { createDefaultPolicy } from '../../../../fleet_integration/handlers/create_default_policy';
 import { hashPolicyConfig } from '../domain/hash_policy_config';
 import { normalize } from '../domain/normalize_policy_config';
 import type { EndpointPolicyBaseline } from '../domain/normalized_endpoint_policy';
-import type { EndpointPolicyPreset } from '../../../../../common/endpoint/constants';
 import { summarizeEndpointPolicy } from '../domain/normalized_endpoint_policy';
 import { resolveDefaultPolicyEnvironment } from './resolve_default_policy_environment';
 

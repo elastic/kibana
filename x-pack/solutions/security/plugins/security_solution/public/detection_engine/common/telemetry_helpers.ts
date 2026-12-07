@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ThreatArray } from '../../../common/api/detection_engine/model/rule_schema';
+import type { api_detection_engine_model_rule_schema_ThreatArray as ThreatArray } from '@kbn/security-solution-detection-common';
 
 export const extractThreatTechniqueIds = (threat?: ThreatArray): string[] => {
   if (!threat) {

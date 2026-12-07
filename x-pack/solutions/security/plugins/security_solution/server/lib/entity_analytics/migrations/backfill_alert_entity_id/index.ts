@@ -10,12 +10,15 @@ import type { RunContext } from '@kbn/task-manager-plugin/server/task';
 import { getDeleteTaskRunResult, TaskPriority } from '@kbn/task-manager-plugin/server/task';
 
 import type { EntityStoreStartContract } from '@kbn/entity-store/server';
-import type { EntityAnalyticsMigrationsParams } from '..';
 
+import {
+  type Range,
+  RISK_SCORE_MAINTAINER_ID,
+  getAlertsIndex,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { RiskEngineConfiguration } from '../../types';
-import type { Range } from '../../../../../common/entity_analytics/risk_engine';
-import { RISK_SCORE_MAINTAINER_ID } from '../../../../../common/entity_analytics/risk_score/constants';
-import { getAlertsIndex } from '../../../../../common/entity_analytics/utils';
+
+import type { EntityAnalyticsMigrationsParams } from '..';
 import { riskEngineConfigurationTypeName } from '../../risk_score/saved_object';
 import { buildEaExecutionContext, EA_EXECUTION_CONTEXT_NAMES } from '../../execution_context';
 import { ALERT_ENTITY_ID_BACKFILL_COMPLETED_EVENT } from '../../../telemetry/event_based/events/entity_analytics';

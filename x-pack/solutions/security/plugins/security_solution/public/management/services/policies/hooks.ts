@@ -10,7 +10,8 @@ import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { type BulkGetAgentPoliciesResponse, type GetInfoResponse } from '@kbn/fleet-plugin/common';
 import { firstValueFrom } from 'rxjs';
 import type { IKibanaSearchResponse } from '@kbn/search-types';
-import { ENDPOINT_PACKAGE_POLICIES_STATS_STRATEGY } from '../../../../common/endpoint/constants';
+
+import { ENDPOINT_PACKAGE_POLICIES_STATS_STRATEGY } from '@kbn/security-solution-endpoint-common';
 import { useHttp, useKibana } from '../../../common/lib/kibana';
 import { MANAGEMENT_DEFAULT_PAGE_SIZE } from '../../common/constants';
 import { sendBulkGetAgentPolicies, sendGetEndpointSecurityPackage } from './ingest';

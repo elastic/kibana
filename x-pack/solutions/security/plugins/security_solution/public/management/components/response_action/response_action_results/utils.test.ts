@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ActionDetails } from '../../../../../common/endpoint/types';
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 import { EndpointActionGenerator } from '../../../../../common/endpoint/data_generators/endpoint_action_generator';
 import { getAgentActionState, getExportedOutput } from './utils';
 

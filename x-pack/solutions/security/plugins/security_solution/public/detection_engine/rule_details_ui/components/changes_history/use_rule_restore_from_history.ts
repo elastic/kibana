@@ -6,8 +6,11 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import type { RuleHistoryItem } from '../../../../../common/api/detection_engine/rule_management';
-import { isCustomizedPrebuiltRule } from '../../../../../common/api/detection_engine/model/rule_schema/utils';
+
+import {
+  type RuleHistoryItem,
+  api_detection_engine_model_rule_schema_utils_isCustomizedPrebuiltRule as isCustomizedPrebuiltRule,
+} from '@kbn/security-solution-detection-common';
 import { useRestoreRuleFromHistoryMutation } from '../../../rule_management/api/hooks/use_restore_rule_revision_mutation';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { useKibana } from '../../../../common/lib/kibana';

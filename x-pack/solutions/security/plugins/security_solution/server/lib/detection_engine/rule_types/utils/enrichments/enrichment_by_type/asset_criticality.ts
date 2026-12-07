@@ -6,11 +6,13 @@
  */
 
 import { cloneDeep } from 'lodash';
+
 import {
-  ALERT_HOST_CRITICALITY,
-  ALERT_SERVICE_CRITICALITY,
-  ALERT_USER_CRITICALITY,
-} from '../../../../../../../common/field_maps/field_names';
+  field_maps_field_names_ALERT_HOST_CRITICALITY as ALERT_HOST_CRITICALITY,
+  field_maps_field_names_ALERT_SERVICE_CRITICALITY as ALERT_SERVICE_CRITICALITY,
+  field_maps_field_names_ALERT_USER_CRITICALITY as ALERT_USER_CRITICALITY,
+} from '@kbn/security-solution-detection-common';
+import { getAssetCriticalityIndex } from '@kbn/security-solution-entity-analytics-common';
 import { createSingleFieldMatchEnrichment } from '../create_single_field_match_enrichment';
 import { createEntityStoreEnrichment } from '../create_entity_store_risk_enrichment';
 import type {
@@ -19,7 +21,6 @@ import type {
   CreateV2EnrichmentFunction,
 } from '../types';
 import { getFieldValue } from '../utils/events';
-import { getAssetCriticalityIndex } from '../../../../../../../common/entity_analytics/asset_criticality';
 
 const ENTITY_ASSET_CRITICALITY_FIELD = 'asset.criticality';
 

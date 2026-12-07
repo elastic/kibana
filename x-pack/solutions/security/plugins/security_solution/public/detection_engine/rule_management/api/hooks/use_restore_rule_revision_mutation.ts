@@ -7,7 +7,8 @@
 
 import type { UseMutationOptions } from '@kbn/react-query';
 import { useMutation } from '@kbn/react-query';
-import type { RestoreRuleFromHistoryResponse } from '../../../../../common/api/detection_engine/rule_management';
+
+import type { RestoreRuleFromHistoryResponse } from '@kbn/security-solution-detection-common';
 import type { RestoreRuleFromHistoryProps } from '../../logic/types';
 import { fetchRestoreRuleRevision } from '../api';
 import { useInvalidateFindRulesQuery } from './use_find_rules_query';

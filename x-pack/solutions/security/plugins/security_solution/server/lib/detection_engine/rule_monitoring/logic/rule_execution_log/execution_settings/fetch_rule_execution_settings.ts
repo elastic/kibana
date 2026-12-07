@@ -6,13 +6,16 @@
  */
 
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
+
+import {
+  type RuleExecutionSettings,
+  LogLevelSetting,
+} from '@kbn/security-solution-detection-common';
 import type { ConfigType } from '../../../../../../config';
 import { withSecuritySpan } from '../../../../../../utils/with_security_span';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../../../../plugin_contract';
 
 import { EXTENDED_RULE_EXECUTION_LOGGING_MIN_LEVEL_SETTING } from '../../../../../../../common/constants';
-import type { RuleExecutionSettings } from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import { LogLevelSetting } from '../../../../../../../common/api/detection_engine/rule_monitoring';
 
 export const fetchRuleExecutionSettings = async (
   config: ConfigType,

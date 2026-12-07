@@ -5,13 +5,13 @@
  * 2.0.
  */
 
+import type { MitreEntitySummaryBuckets } from '@kbn/security-mitre-attack-common';
 import {
   buildMockMitreTacticSummary,
   buildMockMitreTechniqueSummary,
   buildMockMitreSubtechniqueSummary,
   buildMockMitreEntitySummaryBuckets,
-} from '../../../../common/detection_engine/mitre/mitre_entity_builders.mock';
-import type { MitreEntitySummaryBuckets } from '@kbn/security-mitre-attack-common';
+} from '@kbn/security-solution-detection-common';
 import type { MitreConfiguration } from './use_mitre_configuration';
 
 export const mockTactic = buildMockMitreTacticSummary();

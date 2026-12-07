@@ -8,8 +8,9 @@
 import React from 'react';
 import { Routes, Route } from '@kbn/shared-ux-router';
 import { TableId } from '@kbn/securitysolution-data-table';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { RiskDetailsTabBody } from '../../../../entity_analytics/components/risk_details_tab_body';
-import { EntityType } from '../../../../../common/entity_analytics/types';
 import { UsersTableType } from '../../store/model';
 import { AnomaliesUserTable } from '../../../../common/components/ml/tables/anomalies_user_table';
 import type { UsersDetailsTabsProps } from './types';

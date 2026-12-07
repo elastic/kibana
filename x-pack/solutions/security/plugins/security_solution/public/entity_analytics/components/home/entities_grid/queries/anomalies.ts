@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { ML_ANOMALY_INDICES } from '../../../../../../common/entity_analytics/anomalies/constants';
+import { ML_ANOMALY_INDICES } from '@kbn/security-solution-entity-analytics-common';
 import { ANOMALY_COUNT_FIELD, getEntityId, getEntityIds, getNumber } from '../common';
 import type { QueryArgs, Row } from '../common';
 import { IN_VIEW_AGGREGATION, IN_VIEW_FIELD, buildEntitiesInViewBranch } from './entities_in_view';

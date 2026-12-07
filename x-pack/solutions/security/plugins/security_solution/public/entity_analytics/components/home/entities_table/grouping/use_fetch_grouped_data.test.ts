@@ -9,7 +9,8 @@ import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { of } from 'rxjs';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import {
   getGroupedEntitiesQuery,
   parseTargetMetadataHits,

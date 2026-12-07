@@ -5,15 +5,17 @@
  * 2.0.
  */
 
+import {
+  convertRulesFilterToKQL,
+  BulkActionsDryRunErrCodeEnum,
+} from '@kbn/security-solution-detection-common';
 import type { DryRunResult } from '../types';
 import type { FilterOptions } from '../../../../../rule_management/logic/types';
 
-import { convertRulesFilterToKQL } from '../../../../../../../common/detection_engine/rule_management/rule_filtering';
-
 import { prepareSearchParams } from './prepare_search_params';
-import { BulkActionsDryRunErrCodeEnum } from '../../../../../../../common/api/detection_engine';
 
-jest.mock('../../../../../../../common/detection_engine/rule_management/rule_filtering', () => ({
+jest.mock('@kbn/security-solution-detection-common', () => ({
+  ...jest.requireActual('@kbn/security-solution-detection-common'),
   convertRulesFilterToKQL: jest.fn().mockReturnValue('str'),
 }));
 

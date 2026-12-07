@@ -5,10 +5,7 @@
  * 2.0.
  */
 import expect from 'expect';
-import {
-  BulkActionTypeEnum,
-  BulkActionEditTypeEnum,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
+
 import { ROLES } from '@kbn/security-solution-plugin/common/test';
 import moment from 'moment';
 import {
@@ -17,6 +14,10 @@ import {
   deleteAllRules,
   deleteAllAlerts,
 } from '@kbn/detections-response-ftr-services';
+import {
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  BulkActionEditTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import {
   getCustomQueryRuleParams,
   getSimpleMlRule,

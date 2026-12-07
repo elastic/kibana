@@ -9,9 +9,9 @@ import type { Client } from '@elastic/elasticsearch';
 import type { DeleteByQueryRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { KbnClient } from '@kbn/test';
 import type { CreatePackagePolicyResponse, GetInfoResponse } from '@kbn/fleet-plugin/common';
+import { EndpointError, METADATA_UNITED_INDEX } from '@kbn/security-solution-endpoint-common';
 import { EndpointDocGenerator } from '../generate_data';
-import { EndpointError } from '../errors';
-import { METADATA_UNITED_INDEX } from '../constants';
+
 import {
   buildIndexHostsResponse,
   deleteIndexedEndpointHosts,

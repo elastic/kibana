@@ -10,8 +10,8 @@ import { createOtherResult } from '@kbn/agent-builder-server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { z } from '@kbn/zod/v4';
-import { policyFactory } from '../../../../../common/endpoint/models/policy_config';
-import { ProtectionModes } from '../../../../../common/endpoint/types';
+
+import { policyFactory, ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import { createToolHandlerContext } from '../../../__mocks__/test_helpers';
 import {

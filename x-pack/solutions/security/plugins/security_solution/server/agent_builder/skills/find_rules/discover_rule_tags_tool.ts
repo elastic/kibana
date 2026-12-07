@@ -11,7 +11,8 @@ import type { Logger } from '@kbn/logging';
 import { ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
-import { TAGS_FIELD } from '../../../../common/detection_engine/rule_management/rule_fields';
+
+import { TAGS_FIELD } from '@kbn/security-solution-detection-common';
 import { EXPECTED_MAX_TAGS } from '../../../lib/detection_engine/rule_management/constants';
 import { findRules } from '../../../lib/detection_engine/rule_management/logic/search/find_rules';
 import type { SecuritySolutionPluginStartDependencies } from '../../../plugin_contract';

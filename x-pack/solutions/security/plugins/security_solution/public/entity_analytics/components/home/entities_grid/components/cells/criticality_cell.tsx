@@ -6,8 +6,11 @@
  */
 
 import React, { memo } from 'react';
-import { ValidCriticalityLevels } from '../../../../../../../common/entity_analytics/asset_criticality/constants';
-import type { CriticalityLevelWithUnassigned } from '../../../../../../../common/entity_analytics/asset_criticality/types';
+
+import {
+  entity_analytics_asset_criticality_constants_ValidCriticalityLevels as ValidCriticalityLevels,
+  type CriticalityLevelWithUnassigned,
+} from '@kbn/security-solution-entity-analytics-common';
 import { AssetCriticalityBadge } from '../../../../asset_criticality';
 
 const isCriticalityLevel = (value: unknown): value is CriticalityLevelWithUnassigned =>

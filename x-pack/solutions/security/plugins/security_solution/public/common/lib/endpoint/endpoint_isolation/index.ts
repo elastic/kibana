@@ -5,16 +5,14 @@
  * 2.0.
  */
 
-import type {
-  IsolationRouteRequestBody,
-  UnisolationRouteRequestBody,
-} from '../../../../../common/api/endpoint';
-import type { ResponseActionApiResponse } from '../../../../../common/endpoint/types';
-import { KibanaServices } from '../../kibana';
 import {
+  type IsolationRouteRequestBody,
+  type UnisolationRouteRequestBody,
+  type ResponseActionApiResponse,
   ISOLATE_HOST_ROUTE_V2,
   UNISOLATE_HOST_ROUTE_V2,
-} from '../../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+import { KibanaServices } from '../../kibana';
 
 // FIXME:PT refactor usage of these and use common hooks
 

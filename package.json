@@ -1750,7 +1750,10 @@
     "yauzl": "3.4.0",
     "yazl": "3.3.1",
     "zod": "4.6.5",
-    "zod-to-json-schema": "3.25.0"
+    "zod-to-json-schema": "3.25.0",
+    "@kbn/security-solution-detection-common": "workspace:*",
+    "@kbn/security-solution-endpoint-common": "workspace:*",
+    "@kbn/security-solution-entity-analytics-common": "workspace:*"
   },
   "devDependencies": {
     "@ampproject/remapping": "2.3.0",

@@ -7,8 +7,10 @@
 
 import { loggerMock } from '@kbn/logging-mocks';
 
-import { RISK_SCORE_PREVIEW_URL } from '../../../../../common/constants';
-import { RiskWeightTypes } from '../../../../../common/entity_analytics/risk_engine';
+import {
+  RISK_SCORE_PREVIEW_URL,
+  RiskWeightTypes,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   serverMock,
   requestContextMock,

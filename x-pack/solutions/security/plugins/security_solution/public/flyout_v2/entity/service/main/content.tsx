@@ -7,16 +7,22 @@
 
 import { EuiHorizontalRule } from '@elastic/eui';
 import React from 'react';
+
+import {
+  type Entity,
+  EntityIdentifierFields,
+  entity_analytics_types_EntityType as EntityType,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { EntityRiskScore, ServiceItem } from '../../../../../common/search_strategy';
-import type { Entity } from '../../../../../common/api/entity_analytics';
 import { AssetCriticalityAccordion } from '../../../../entity_analytics/components/asset_criticality/asset_criticality_selector';
 import { EntityHighlightsAccordion } from '../../../../entity_analytics/components/entity_details_flyout/components/entity_highlights';
 import { FlyoutRiskSummary } from '../../../../entity_analytics/components/risk_summary_flyout/risk_summary';
 import type { RiskScoreState } from '../../../../entity_analytics/api/hooks/use_risk_score';
 import type { EntityRiskScoresState } from '../../../../entity_analytics/api/hooks/use_entity_risk_scores';
-import { EntityIdentifierFields, EntityType } from '../../../../../common/entity_analytics/types';
+
 import type { GraphEntryPoint } from '../../../../common/lib/telemetry';
-import type { EntityViewMode } from '../../../../../common/entity_analytics/entity_store/resolution_group';
+
 import type { ObservedEntityData } from '../../shared/components/observed_entity/types';
 import { ObservedDataSection } from '../../shared/components/observed_data_section';
 import { EntityInsight } from '../../../../cloud_security_posture/components/entity_insight';

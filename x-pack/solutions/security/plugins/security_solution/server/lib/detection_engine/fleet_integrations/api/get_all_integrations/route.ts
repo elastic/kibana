@@ -9,11 +9,15 @@ import type { Logger } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { SO_SEARCH_LIMIT } from '@kbn/fleet-plugin/common/constants';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
-import { PREBUILT_RULES_PACKAGE_NAME } from '../../../../../../common/detection_engine/constants';
+
+import {
+  PREBUILT_RULES_PACKAGE_NAME,
+  api_detection_engine_fleet_integrations_GET_ALL_INTEGRATIONS_URL as GET_ALL_INTEGRATIONS_URL,
+  type GetAllIntegrationsResponse,
+} from '@kbn/security-solution-detection-common';
 import { buildSiemResponse } from '../../../routes/utils';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
-import type { GetAllIntegrationsResponse } from '../../../../../../common/api/detection_engine/fleet_integrations';
-import { GET_ALL_INTEGRATIONS_URL } from '../../../../../../common/api/detection_engine/fleet_integrations';
+
 import { extractIntegrations } from './extract_integrations';
 import { sortPackagesBySecurityCategory } from './sort_packages_by_security_category';
 import { sortIntegrationsByStatus } from './sort_integrations_by_status';

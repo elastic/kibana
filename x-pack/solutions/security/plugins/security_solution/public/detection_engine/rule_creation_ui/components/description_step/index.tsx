@@ -13,11 +13,16 @@ import type { Threats, Type } from '@kbn/securitysolution-io-ts-alerting-types';
 import type { DataViewBase, Filter } from '@kbn/es-query';
 import { FilterStateStore } from '@kbn/es-query';
 import { FilterManager } from '@kbn/data-plugin/public';
-import type {
-  RelatedIntegrationArray,
-  RequiredFieldArray,
-  ThreatMapping,
-} from '../../../../../common/api/detection_engine/model/rule_schema';
+
+import {
+  type api_detection_engine_model_rule_schema_RelatedIntegrationArray as RelatedIntegrationArray,
+  type api_detection_engine_model_rule_schema_RequiredFieldArray as RequiredFieldArray,
+  type api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+  isSuppressionRuleConfiguredWithDuration,
+  isSuppressionRuleConfiguredWithGroupBy,
+  isSuppressionRuleConfiguredWithMissingFields,
+  isThresholdRule,
+} from '@kbn/security-solution-detection-common';
 import { buildRelatedIntegrationsDescription } from '../../../common/components/related_integrations/integrations_description';
 import { DEFAULT_TIMELINE_TITLE } from '../../../../timelines/components/timeline/translations';
 import type { EqlOptions } from '../../../../../common/search_strategy';
@@ -55,12 +60,6 @@ import { buildThrottleDescription } from './throttle_description';
 import { filterEmptyThreats } from '../../pages/rule_creation/helpers';
 import { useLicense } from '../../../../common/hooks/use_license';
 import type { LicenseService } from '../../../../../common/license';
-import {
-  isSuppressionRuleConfiguredWithDuration,
-  isSuppressionRuleConfiguredWithGroupBy,
-  isSuppressionRuleConfiguredWithMissingFields,
-  isThresholdRule,
-} from '../../../../../common/detection_engine/utils';
 import {
   ALERT_SUPPRESSION_DURATION_FIELD_NAME,
   ALERT_SUPPRESSION_DURATION_TYPE_FIELD_NAME,

@@ -4,7 +4,8 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { defaultMonitoringUsersIndex } from '../../../../../common/entity_analytics/privileged_user_monitoring/utils';
+
+import { defaultMonitoringUsersIndex } from '@kbn/security-solution-entity-analytics-common';
 import { getStreamPatternFor, integrationsSourceIndex, STREAM_INDEX_PATTERNS } from './constants';
 import { getMatchersFor, INTEGRATION_MATCHERS_DETAILED } from './matchers';
 

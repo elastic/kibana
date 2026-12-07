@@ -7,12 +7,13 @@
 import type { IKibanaResponse } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
-import type { AssetCriticalityGetPrivilegesResponse } from '../../../../../common/api/entity_analytics';
+
 import {
+  type AssetCriticalityGetPrivilegesResponse,
   ASSET_CRITICALITY_INTERNAL_PRIVILEGES_URL,
-  APP_ID,
   API_VERSIONS,
-} from '../../../../../common/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../common/constants';
 import { checkAndInitAssetCriticalityResources } from '../check_and_init_asset_criticality_resources';
 import { getUserAssetCriticalityPrivileges } from '../get_user_asset_criticality_privileges';
 import type { EntityAnalyticsRoutesDeps } from '../../types';

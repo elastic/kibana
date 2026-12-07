@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { WorkflowInsightType } from '../../../../common/endpoint/types/workflow_insights';
+import { WorkflowInsightType } from '@kbn/security-solution-endpoint-common';
 
 export const generatePrompt = (insightType: WorkflowInsightType, endpointId: string): string => {
   switch (insightType) {

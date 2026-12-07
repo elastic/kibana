@@ -10,12 +10,13 @@ import type { GetInfoResponse } from '@kbn/fleet-plugin/common';
 import { AGENT_POLICY_API_ROUTES, API_VERSIONS, epmRouteService } from '@kbn/fleet-plugin/common';
 import { KbnClient } from '@kbn/kbn-client';
 import type { ScoutLogger } from '@kbn/scout-security';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import {
   deleteIndexedFleetEndpointPolicies,
   indexFleetEndpointPolicy,
   type IndexedFleetEndpointPolicyResponse,
 } from '../../../../../common/endpoint/data_loaders/index_fleet_endpoint_policy';
-import type { PolicyData } from '../../../../../common/endpoint/types';
 
 export interface ScoutEndpointPolicyRequestOptions {
   readonly retryRequests?: boolean;

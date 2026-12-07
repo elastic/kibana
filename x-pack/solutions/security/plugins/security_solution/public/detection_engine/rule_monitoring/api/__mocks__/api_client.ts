@@ -5,18 +5,15 @@
  * 2.0.
  */
 
-import type {
-  GetRuleHealthRequestBody,
-  GetRuleHealthResponse,
-  GetSpaceHealthRequestBody,
-  GetSpaceHealthResponse,
-  ReadRuleExecutionResultsResponse,
-} from '../../../../../common/api/detection_engine/rule_monitoring';
 import {
-  HealthIntervalGranularity,
-  HealthIntervalType,
-} from '../../../../../common/api/detection_engine/rule_monitoring';
-
+  type api_detection_engine_rule_monitoring_GetRuleHealthRequestBody as GetRuleHealthRequestBody,
+  type api_detection_engine_rule_monitoring_GetRuleHealthResponse as GetRuleHealthResponse,
+  type api_detection_engine_rule_monitoring_GetSpaceHealthRequestBody as GetSpaceHealthRequestBody,
+  type api_detection_engine_rule_monitoring_GetSpaceHealthResponse as GetSpaceHealthResponse,
+  type ReadRuleExecutionResultsResponse,
+  api_detection_engine_rule_monitoring_HealthIntervalGranularity as HealthIntervalGranularity,
+  api_detection_engine_rule_monitoring_HealthIntervalType as HealthIntervalType,
+} from '@kbn/security-solution-detection-common';
 import type {
   IRuleMonitoringApiClient,
   ReadRuleExecutionResultsArgs,

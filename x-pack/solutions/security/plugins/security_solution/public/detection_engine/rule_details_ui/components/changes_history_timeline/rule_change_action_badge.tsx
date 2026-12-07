@@ -9,8 +9,11 @@ import React, { memo } from 'react';
 import type { IconColor, IconType } from '@elastic/eui';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText } from '@elastic/eui';
 import { RuleChangeTrackingAction } from '@kbn/alerting-types';
-import { SecurityRuleChangeTrackingAction } from '../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import type { RuleHistoryItem } from '../../../../../common/api/detection_engine/rule_management';
+
+import {
+  SecurityRuleChangeTrackingAction,
+  type RuleHistoryItem,
+} from '@kbn/security-solution-detection-common';
 import * as i18n from './translations';
 
 interface RuleChangeActionBadgeProps {

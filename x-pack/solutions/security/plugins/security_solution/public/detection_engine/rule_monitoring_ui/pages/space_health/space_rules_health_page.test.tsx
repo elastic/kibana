@@ -7,10 +7,11 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+
 import {
   HealthIntervalGranularity,
   HealthIntervalType,
-} from '../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { TestProviders } from '../../../../common/mock';
 import { useSpaceRulesHealth } from '../../../rule_monitoring/logic/detection_engine_health/use_space_rules_health';
 import { DetectionEngineSpaceRulesHealthPage } from './space_rules_health_page';

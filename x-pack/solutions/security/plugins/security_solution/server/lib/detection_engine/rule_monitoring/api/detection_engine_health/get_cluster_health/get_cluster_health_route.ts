@@ -8,18 +8,17 @@
 import type { IKibanaResponse, KibanaResponseFactory } from '@kbn/core-http-server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
+
+import {
+  type GetClusterHealthRequest,
+  type GetClusterHealthResponse,
+  GET_CLUSTER_HEALTH_URL,
+  GetClusterHealthRequestBody,
+} from '@kbn/security-solution-detection-common';
 import { buildRouteValidation } from '../../../../../../utils/build_validation/route_validation';
 import { buildSiemResponse } from '../../../../routes/utils';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 
-import type {
-  GetClusterHealthRequest,
-  GetClusterHealthResponse,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import {
-  GET_CLUSTER_HEALTH_URL,
-  GetClusterHealthRequestBody,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
 import type { IDetectionEngineHealthClient } from '../../../logic/detection_engine_health';
 import { calculateHealthTimings } from '../health_timings';
 import { validateGetClusterHealthRequest } from './get_cluster_health_request';

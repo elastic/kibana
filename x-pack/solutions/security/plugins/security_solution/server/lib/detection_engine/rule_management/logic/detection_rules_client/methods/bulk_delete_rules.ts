@@ -9,7 +9,8 @@ import { chunk } from 'lodash';
 import { RulesNotFoundError } from '@kbn/alerting-plugin/server';
 import type { RulesClient, BulkOperationError } from '@kbn/alerting-plugin/server';
 import type { BulkDeleteActionSkipResult } from '@kbn/alerting-plugin/common';
-import type { SecurityRuleChangeTracking } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
+
+import type { SecurityRuleChangeTracking } from '@kbn/security-solution-detection-common';
 import type { RuleAlertType } from '../../../../rule_schema';
 
 // The `rulesClient.bulkDeleteRules` method converts IDs into a KQL "OR" query,

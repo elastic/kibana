@@ -10,7 +10,7 @@ import { INFERENCE_CONNECTORS_INTERNAL_API_PATH } from '@kbn/inference-common';
 import {
   WORKFLOW_INSIGHTS_PENDING_ROUTE,
   WORKFLOW_INSIGHTS_ROUTE,
-} from '../../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
 
 export interface MockInferenceConnector {
   readonly connectorId: string;

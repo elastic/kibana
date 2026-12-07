@@ -6,6 +6,8 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
+
+import type { EndpointPolicyPreset } from '@kbn/security-solution-endpoint-common';
 import { LIST_USAGE_UNAVAILABLE } from '../../../../../common/workflows/step_types/endpoint/policies/output_vocabularies';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
 import { EndpointAuthorizationError } from '../../../errors';
@@ -17,7 +19,6 @@ import {
 } from '../../../../../common/endpoint/service/authz';
 import type { PolicyDiffEntry } from '../domain/diff_policy_config';
 import type { AssessPolicyChangeParams } from '../../../../../common/workflows/step_types/endpoint/policies/policy_change_operation';
-import type { EndpointPolicyPreset } from '../../../../../common/endpoint/constants';
 import type { PolicyRef } from '../domain/input_schemas';
 import { diffPolicyConfig } from '../domain/diff_policy_config';
 import type { AssessPolicyChangeDto } from './assess_change';

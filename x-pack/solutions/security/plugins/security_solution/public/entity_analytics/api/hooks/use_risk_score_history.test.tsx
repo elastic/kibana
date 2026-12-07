@@ -8,11 +8,11 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import React from 'react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { useRiskScoreHistory } from './use_risk_score_history';
 import { useEntityAnalyticsRoutes } from '../api';
 import { useIsExperimentalFeatureEnabled } from '../../../common/hooks/use_experimental_features';
 import { useErrorToast } from '../../../common/hooks/use_error_toast';
-import { EntityType } from '../../../../common/entity_analytics/types';
 
 jest.mock('../api');
 jest.mock('../../../common/hooks/use_experimental_features', () => ({

@@ -14,17 +14,21 @@ import type { EuiBasicTableColumn, EuiBreadcrumb, EuiSearchBarProps } from '@ela
 import { EuiInMemoryTable, EuiSpacer, EuiText } from '@elastic/eui';
 import styled from '@emotion/styled';
 import { useSelector } from 'react-redux-v7';
+
+import {
+  endpoint_models_event_module as eventModel,
+  type SafeResolverEvent,
+} from '@kbn/security-solution-endpoint-common';
 import type { CellActionRenderer } from '../../../flyout_v2/shared/components/cell_actions';
 import { BoldCode, StyledTime } from './styles';
 import { GeneratedText } from '../generated_text';
 import { Breadcrumbs } from './breadcrumbs';
-import * as eventModel from '../../../../common/endpoint/models/event';
 import * as selectors from '../../store/selectors';
 import { PanelLoading } from './panel_loading';
 import { PanelContentError } from './panel_content_error';
 import { DescriptiveName } from './descriptive_name';
 import { useLinkProps } from '../use_link_props';
-import type { SafeResolverEvent } from '../../../../common/endpoint/types';
+
 import { deepObjectEntries } from './deep_object_entries';
 import { useFormattedDate } from './use_formatted_date';
 import * as nodeDataModel from '../../models/node_data';

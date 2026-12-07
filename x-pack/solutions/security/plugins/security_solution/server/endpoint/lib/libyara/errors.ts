@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EndpointError } from '../../../../common/endpoint/errors';
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 
 /**
  * Thrown when the libyara WASM engine fails (trap, module load, allocation,

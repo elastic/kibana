@@ -7,7 +7,8 @@
 
 import React, { useMemo } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
-import { assertUnreachable } from '../../../../../../../../common/utility_types';
+
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import { FieldUpgradeStateEnum } from '../../../../../model/prebuilt_rule_upgrade';
 import { ReadyForUpgradeBadge } from '../../badges/ready_for_upgrade_badge';
 import { ReviewRequiredBadge } from '../../badges/review_required_badge';

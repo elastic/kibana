@@ -6,14 +6,15 @@
  */
 
 import { fields, getField } from '@kbn/data-plugin/common/mocks';
+import type {
+  api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+  api_detection_engine_model_rule_schema_ThreatMappingEntry as ThreatMappingEntry,
+} from '@kbn/security-solution-detection-common';
 import type { FormattedEntry } from './types';
 import type { FieldSpec } from '@kbn/data-plugin/common';
 import type { DataViewBase } from '@kbn/es-query';
 import moment from 'moment-timezone';
-import type {
-  ThreatMapping,
-  ThreatMappingEntry,
-} from '../../../../common/api/detection_engine/model/rule_schema';
+
 import {
   getEntryOnFieldChange,
   getFormattedEntries,

@@ -5,6 +5,14 @@
  * 2.0.
  */
 
+import {
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  type ActionDetailsApiResponse,
+  type ActionResponseOutput,
+  type EndpointActionResponseDataOutput,
+  type SuspendProcessActionOutputContent,
+  endpoint_service_response_actions_constants_ENDPOINT_CAPABILITIES as ENDPOINT_CAPABILITIES,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import {
@@ -18,14 +26,7 @@ import { waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { responseActionsHttpMocks } from '../../../../mocks/response_actions_http_mocks';
 import { getEndpointAuthzInitialState } from '../../../../../../common/endpoint/service/authz';
-import type { EndpointCapabilities } from '../../../../../../common/endpoint/service/response_actions/constants';
-import { ENDPOINT_CAPABILITIES } from '../../../../../../common/endpoint/service/response_actions/constants';
-import type {
-  ActionDetailsApiResponse,
-  ActionResponseOutput,
-  EndpointActionResponseDataOutput,
-  SuspendProcessActionOutputContent,
-} from '../../../../../../common/endpoint/types';
+
 import { endpointActionResponseCodes } from '../../lib/endpoint_action_response_codes';
 import { UPGRADE_AGENT_FOR_RESPONDER } from '../../../../../common/translations';
 import { EndpointActionGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_action_generator';

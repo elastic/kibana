@@ -10,12 +10,15 @@ import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
 import type { GapReasonType } from '@kbn/alerting-plugin/common/constants/gap_reason';
-import { MAX_RESULTS_WINDOW } from '../../../../../../usage/constants';
+import {
+  type SearchRulesResponse,
+  type WarningSchema,
+  api_detection_engine_rule_management_urls_RULE_MANAGEMENT_RULES_URL_SEARCH as RULE_MANAGEMENT_RULES_URL_SEARCH,
+  SearchRulesRequestBody,
+} from '@kbn/security-solution-detection-common';
 import { EXCLUDED_GAP_REASONS_KEY } from '../../../../../../../common/constants';
-import type { SearchRulesResponse } from '../../../../../../../common/api/detection_engine/rule_management';
-import type { WarningSchema } from '../../../../../../../common/api/detection_engine';
-import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '../../../../../../../common/api/detection_engine/rule_management/urls';
-import { SearchRulesRequestBody } from '../../../../../../../common/api/detection_engine/rule_management';
+
+import { MAX_RESULTS_WINDOW } from '../../../../../../usage/constants';
 import { validateSearchRulesRequestBody } from './request_schema_validation';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import { findRules } from '../../../logic/search/find_rules';

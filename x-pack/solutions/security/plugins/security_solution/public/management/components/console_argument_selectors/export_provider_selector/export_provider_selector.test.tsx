@@ -8,10 +8,11 @@
 import React, { useState } from 'react';
 import { act, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { EXPORT_PROVIDERS_ROUTE } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../common/mock/endpoint';
 import { responseActionsHttpMocks } from '../../../mocks/response_actions_http_mocks';
-import { EXPORT_PROVIDERS_ROUTE } from '../../../../../common/endpoint/constants';
+
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
 import type { ArgSelectorState, Command } from '../../console/types';
 import type { ParsedCommandInterface } from '../../console/service/types';

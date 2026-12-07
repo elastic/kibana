@@ -6,7 +6,8 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { ValidateCustomYaraSignatureDiagnostic } from '../../../../../../common/api/endpoint/custom_yara_signatures';
+
+import type { ValidateCustomYaraSignatureDiagnostic } from '@kbn/security-solution-endpoint-common';
 import { MAX_YARA_RULE_CONTENT_BYTE_LENGTH } from '../../../../../../common/endpoint/service/artifacts/constants';
 
 export const FORM_TITLE = i18n.translate(

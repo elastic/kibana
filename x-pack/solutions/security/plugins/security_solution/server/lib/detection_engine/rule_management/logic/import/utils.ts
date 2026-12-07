@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RuleToImport } from '../../../../../../common/api/detection_engine/rule_management';
+import type { api_detection_engine_rule_management_RuleToImport as RuleToImport } from '@kbn/security-solution-detection-common';
 
 export type RuleFromImportStream = RuleToImport | Error;
 

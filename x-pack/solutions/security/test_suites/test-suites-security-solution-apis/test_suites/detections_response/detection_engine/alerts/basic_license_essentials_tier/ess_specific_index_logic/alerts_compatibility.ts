@@ -13,13 +13,7 @@ import {
   DETECTION_ENGINE_SIGNALS_MIGRATION_STATUS_URL,
 } from '@kbn/security-solution-plugin/common/constants';
 import type { ThreatEcs } from '@kbn/securitysolution-ecs';
-import type {
-  EqlRuleCreateProps,
-  QueryRuleCreateProps,
-  SavedQueryRuleCreateProps,
-  ThreatMatchRuleCreateProps,
-  ThresholdRuleCreateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import {
   createRule,
   createAlertsIndex,
@@ -31,6 +25,13 @@ import {
   waitForAlertsToBePresent,
   getRuleForAlertTesting,
 } from '@kbn/detections-response-ftr-services';
+import type {
+  external_api_detection_engine_EqlRuleCreateProps as EqlRuleCreateProps,
+  QueryRuleCreateProps,
+  external_api_detection_engine_SavedQueryRuleCreateProps as SavedQueryRuleCreateProps,
+  ThreatMatchRuleCreateProps,
+  external_api_detection_engine_ThresholdRuleCreateProps as ThresholdRuleCreateProps,
+} from '@kbn/security-solution-detection-common';
 import {
   finalizeAlertsMigration,
   getEqlRuleForAlertTesting,

@@ -9,7 +9,8 @@ import type { UseQueryResult } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { SecurityAppError } from '@kbn/securitysolution-t-grid';
 import { FF_ENABLE_ENTITY_STORE_V2 } from '@kbn/entity-store/common';
-import type { EntityAnalyticsPrivileges } from '../../../../../common/api/entity_analytics';
+
+import type { EntityAnalyticsPrivileges } from '@kbn/security-solution-entity-analytics-common';
 import { useEntityAnalyticsRoutes } from '../../../api/api';
 import { useKibana } from '../../../../common/lib/kibana';
 

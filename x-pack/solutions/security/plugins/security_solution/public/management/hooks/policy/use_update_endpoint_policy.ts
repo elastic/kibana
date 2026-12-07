@@ -9,9 +9,10 @@ import type { UseMutationOptions, UseMutationResult } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { useMutation } from '@kbn/react-query';
 import { packagePolicyRouteService, API_VERSIONS } from '@kbn/fleet-plugin/common';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import { getPolicyDataForUpdate } from '../../../../common/endpoint/service/policy';
 import { useHttp } from '../../../common/lib/kibana';
-import type { PolicyData } from '../../../../common/endpoint/types';
 import type { UpdatePolicyResponse } from '../../pages/policy/types';
 
 interface UpdateParams {

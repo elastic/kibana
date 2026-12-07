@@ -11,7 +11,8 @@ import {
   elasticsearchServiceMock,
   loggingSystemMock,
 } from '@kbn/core/server/mocks';
-import { PRIVILEGED_USER_WATCHLIST_NAME } from '../../../../../common/entity_analytics/watchlists/constants';
+
+import { PRIVILEGED_USER_WATCHLIST_NAME } from '@kbn/security-solution-entity-analytics-common';
 import { WatchlistConfigClient } from './watchlist_config';
 import { getIndexForWatchlist } from '../entities/utils';
 import { watchlistEntitySourceTypeName } from '../entity_sources/infra';

@@ -6,12 +6,13 @@
  */
 
 import { ProductFeatureRulesKey } from '@kbn/security-solution-features/keys';
+
+import { ENDPOINT_PACKAGE_NAME } from '@kbn/security-solution-detection-common';
 import type { PackageInstallReadyResult } from '../../../../../common/api/initialization';
 import {
   INITIALIZATION_FLOW_INIT_ENDPOINT_PROTECTION,
   INITIALIZATION_FLOW_STATUS_READY,
 } from '../../../../../common/api/initialization';
-import { ENDPOINT_PACKAGE_NAME } from '../../../../../common/detection_engine/constants';
 import type {
   InitializationFlowContext,
   InitializationFlowDefinition,

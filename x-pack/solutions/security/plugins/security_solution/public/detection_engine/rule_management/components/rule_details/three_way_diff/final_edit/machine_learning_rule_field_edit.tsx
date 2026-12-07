@@ -6,11 +6,12 @@
  */
 
 import React from 'react';
+
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import type { UpgradeableMachineLearningFields } from '../../../../model/prebuilt_rule_upgrade/fields';
 import { AnomalyThresholdForm } from './fields/anomaly_threshold/anomaly_threshold_form';
 import { AlertSuppressionEditForm } from './fields/alert_suppression';
 import { MachineLearningJobIdForm } from './fields/machine_learning_job_id/machine_learning_job_id_form';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
 
 interface MachineLearningRuleFieldEditProps {
   fieldName: UpgradeableMachineLearningFields;

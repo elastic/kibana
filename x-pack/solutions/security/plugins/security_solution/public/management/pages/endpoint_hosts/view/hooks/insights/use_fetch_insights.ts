@@ -9,12 +9,12 @@ import type { Moment } from 'moment';
 import moment from 'moment';
 import { useQuery } from '@kbn/react-query';
 import { API_VERSIONS } from '@kbn/elastic-assistant-common';
-import type {
-  WorkflowInsightType,
-  SecurityWorkflowInsight,
-} from '../../../../../../../common/endpoint/types/workflow_insights';
 
-import { WORKFLOW_INSIGHTS_ROUTE } from '../../../../../../../common/endpoint/constants';
+import {
+  type WorkflowInsightType,
+  type SecurityWorkflowInsight,
+  WORKFLOW_INSIGHTS_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useKibana, useToasts } from '../../../../../../common/lib/kibana';
 import { WORKFLOW_INSIGHTS } from '../../translations';
 

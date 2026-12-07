@@ -11,13 +11,14 @@ import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { APP_ID } from '@kbn/security-solution-features/constants';
 
 import { CRUDClient } from '@kbn/entity-store/server/domain/crud';
-import { WATCHLISTS_ENTITIES_ASSIGN_URL } from '../../../../../../../common/entity_analytics/watchlists/constants';
-import { API_VERSIONS } from '../../../../../../../common/entity_analytics/constants';
+
 import {
+  WATCHLISTS_ENTITIES_ASSIGN_URL,
+  API_VERSIONS,
   AssignWatchlistEntitiesRequestParams,
   AssignWatchlistEntitiesRequestBody,
   type AssignWatchlistEntitiesResponse,
-} from '../../../../../../../common/api/entity_analytics/watchlists/entities/assign.gen';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { EntityAnalyticsRoutesDeps } from '../../../../types';
 import { withMinimumLicense } from '../../../../utils/with_minimum_license';
 import { WatchlistConfigClient } from '../../watchlist_config';

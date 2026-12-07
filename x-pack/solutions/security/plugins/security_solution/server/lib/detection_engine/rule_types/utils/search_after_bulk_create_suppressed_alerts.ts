@@ -5,13 +5,13 @@
  * 2.0.
  */
 
+import type { AlertSuppressionCamel } from '@kbn/security-solution-detection-common';
 import { getSuppressionMaxSignalsWarning } from './utils';
 import type {
   SearchAfterAndBulkCreateParams,
   SearchAfterAndBulkCreateReturnType,
   WrapSuppressedHits,
 } from '../types';
-import type { AlertSuppressionCamel } from '../../../../../common/api/detection_engine/model/rule_schema';
 
 interface SearchAfterAndBulkCreateSuppressedAlertsParams extends SearchAfterAndBulkCreateParams {
   wrapSuppressedHits: WrapSuppressedHits;

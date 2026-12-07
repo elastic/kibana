@@ -7,11 +7,10 @@
 
 import expect from 'expect';
 
-import {
-  API_VERSIONS,
-  DETECTION_ENGINE_ATTACKS_TAGS_URL,
-} from '@kbn/security-solution-plugin/common/constants';
+import { DETECTION_ENGINE_ATTACKS_TAGS_URL } from '@kbn/security-solution-plugin/common/constants';
+
 import { ELASTIC_HTTP_VERSION_HEADER } from '@kbn/core-http-common';
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {
   noKibanaPrivileges,

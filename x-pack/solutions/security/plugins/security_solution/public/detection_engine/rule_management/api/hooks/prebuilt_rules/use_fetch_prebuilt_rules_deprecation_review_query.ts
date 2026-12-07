@@ -7,12 +7,13 @@
 import { useCallback } from 'react';
 import type { UseQueryOptions } from '@kbn/react-query';
 import { useQuery, useQueryClient } from '@kbn/react-query';
+
+import {
+  api_detection_engine_prebuilt_rules_urls_REVIEW_RULE_DEPRECATION_URL as REVIEW_RULE_DEPRECATION_URL,
+  type ReviewRuleDeprecationRequestBody,
+  type ReviewRuleDeprecationResponseBody,
+} from '@kbn/security-solution-detection-common';
 import { reviewRuleDeprecation } from '../../api';
-import { REVIEW_RULE_DEPRECATION_URL } from '../../../../../../common/api/detection_engine/prebuilt_rules/urls';
-import type {
-  ReviewRuleDeprecationRequestBody,
-  ReviewRuleDeprecationResponseBody,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
 import { DEFAULT_QUERY_OPTIONS } from '../constants';
 
 export const REVIEW_RULE_DEPRECATION_QUERY_KEY = ['POST', REVIEW_RULE_DEPRECATION_URL];

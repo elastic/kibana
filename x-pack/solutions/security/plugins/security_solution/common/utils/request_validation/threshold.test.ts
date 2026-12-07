@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import { validateThresholdBase } from './threshold';
-import type { Threshold } from '../../api/detection_engine';
+import {
+  utils_request_validation_threshold_validateThresholdBase as validateThresholdBase,
+  type Threshold,
+} from '@kbn/security-solution-detection-common';
 
 describe('validateThresholdBase', () => {
   it('returns no errors for non-threshold rule type', () => {

@@ -9,8 +9,8 @@ import type {
   RuleSource,
   RuleToImport,
   ValidatedRuleToImport,
-} from '../../../../../../../../common/api/detection_engine';
-import type { SecurityRuleChangeTracking } from '../../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
+  SecurityRuleChangeTracking,
+} from '@kbn/security-solution-detection-common';
 import type { RuleImportOutcome, RuleLifecycleTelemetryData } from '../../rule_lifecycle_telemetry';
 
 export interface ImportRulesOptions {

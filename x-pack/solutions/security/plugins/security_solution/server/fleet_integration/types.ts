@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EndpointPolicyPreset } from '../../common/endpoint/constants';
+import type { EndpointPolicyPreset } from '@kbn/security-solution-endpoint-common';
 
 export interface PolicyCreateEndpointConfig {
   type: 'endpoint';

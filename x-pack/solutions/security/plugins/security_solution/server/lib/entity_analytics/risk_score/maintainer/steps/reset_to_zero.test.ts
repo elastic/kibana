@@ -9,10 +9,14 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
 import type { Entity } from '@kbn/entity-store/common';
+import {
+  entity_analytics_types_EntityType as EntityType,
+  type WatchlistObject,
+} from '@kbn/security-solution-entity-analytics-common';
 import { resetToZero } from './reset_to_zero';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
 import { persistRiskScoresToEntityStore } from '../../persist_risk_scores_to_entity_store';
-import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
+
 import type { RiskEngineDataWriter } from '../../risk_engine_data_writer';
 
 jest.mock('../../persist_risk_scores_to_entity_store');

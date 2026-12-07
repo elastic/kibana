@@ -6,10 +6,13 @@
  */
 
 import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
+
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS as RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS,
+} from '@kbn/security-solution-endpoint-common';
 import { parseEcsFieldPath } from './parse_ecs_field_path';
 import { getAlertDetailsFieldValue } from './get_event_details_field_values';
-import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS } from '../../../../../common/endpoint/service/response_actions/constants';
 
 export interface EventDetailsAgentIdField {
   found: boolean;

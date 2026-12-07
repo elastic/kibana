@@ -12,6 +12,7 @@ import userEvent from '@testing-library/user-event';
 jest.setTimeout(15 * 1000);
 
 import { stubIndexPattern } from '@kbn/data-plugin/common/stubs';
+import { AlertSuppressionMissingFieldsStrategyEnum } from '@kbn/security-solution-detection-common';
 import { StepAboutRule, StepAboutRuleReadOnly } from '.';
 import { useFetchIndex } from '../../../../common/containers/source';
 import { useGetInstalledJob } from '../../../../common/components/ml/hooks/use_get_jobs';
@@ -35,7 +36,7 @@ import {
   ALERT_SUPPRESSION_MISSING_FIELDS_FIELD_NAME,
 } from '../../../rule_creation/components/alert_suppression_edit';
 import { THRESHOLD_ALERT_SUPPRESSION_ENABLED } from '../../../rule_creation/components/threshold_alert_suppression_edit';
-import { AlertSuppressionMissingFieldsStrategyEnum } from '../../../../../common/api/detection_engine';
+
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { initialUserPrivilegesState } from '../../../../common/components/user_privileges/user_privileges_context';
 import { useGetEndpointExceptionsPerPolicyOptIn } from '../../../../management/hooks/artifacts/use_endpoint_per_policy_opt_in';

@@ -13,8 +13,9 @@ import type {
 } from '@kbn/core/server';
 import type { MlPluginSetup } from '@kbn/ml-plugin/server';
 import type { RelationshipsClient } from '@kbn/entity-store/server';
+
+import { getAlertsIndex } from '@kbn/security-solution-entity-analytics-common';
 import type { RiskScoreDataClient } from '../../risk_score/risk_score_data_client';
-import { getAlertsIndex } from '../../../../../common/entity_analytics/utils';
 import type { LeadEntity } from '../types';
 import type { createLeadGenerationEngine } from '../engine/lead_generation_engine';
 import { createRiskScoreModule } from './risk_score_module';

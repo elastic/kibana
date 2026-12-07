@@ -8,13 +8,13 @@
 import type { RenderHookResult } from '@testing-library/react';
 import { renderHook } from '@testing-library/react';
 
+import { field_maps_field_names_ALERT_ANCESTORS_ID as ALERT_ANCESTORS_ID } from '@kbn/security-solution-detection-common';
 import type {
   ShowRelatedAlertsBySameSourceEventParams,
   ShowRelatedAlertsBySameSourceEventResult,
 } from './use_show_related_alerts_by_same_source_event';
 import { useShowRelatedAlertsBySameSourceEvent } from './use_show_related_alerts_by_same_source_event';
 import type { DataTableRecord } from '@kbn/discover-utils';
-import { ALERT_ANCESTORS_ID } from '../../../../../../common/field_maps/field_names';
 
 describe('useShowRelatedAlertsBySameSourceEvent', () => {
   let hookResult: RenderHookResult<

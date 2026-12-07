@@ -8,7 +8,7 @@
 import {
   MAX_LEADS_PER_RUN,
   MAX_PROMOTED_LEADS,
-} from '@kbn/security-solution-plugin/common/entity_analytics/lead_generation/constants';
+} from '@kbn/security-solution-entity-analytics-common';
 import { bulkSeedEntities, type SeedEntityOptions } from '../seeding/seed_entities';
 import { seedRelationshipObservation } from '../seeding/seed_relationship_metadata';
 import { runLeadGeneration } from '../steps/run_lead_generation';

@@ -6,6 +6,18 @@
  */
 
 // eslint-disable-next-line max-classes-per-file
+import {
+  type ActionDetails,
+  type LogsEndpointAction,
+  type LogsEndpointActionResponse,
+  type EndpointActionResponseDataOutput,
+  type EndpointActionDataParameterTypes,
+  type endpoint_types_utility_types_DeepMutable as DeepMutable,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  ENDPOINT_ACTION_RESPONSES_INDEX,
+  ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
+  ENDPOINT_ACTIONS_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import type { ResponseActionsClient } from './types';
 import type {
   ResponseActionsClientUpdateCasesOptions,
@@ -14,13 +26,7 @@ import type {
   ResponseActionsClientPendingAction,
 } from './base_response_actions_client';
 import { HOST_NOT_ENROLLED, ResponseActionsClientImpl } from './base_response_actions_client';
-import type {
-  ActionDetails,
-  LogsEndpointAction,
-  LogsEndpointActionResponse,
-  EndpointActionResponseDataOutput,
-  EndpointActionDataParameterTypes,
-} from '../../../../../../common/endpoint/types';
+
 import type { EndpointAppContextService } from '../../../../endpoint_app_context_services';
 import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { ResponseActionsClientError, ResponseActionsNotSupportedError } from '../errors';
@@ -29,15 +35,9 @@ import type { CasesByAlertIDParams } from '@kbn/cases-plugin/server/client/cases
 import type { Logger } from '@kbn/logging';
 import { getActionDetailsById as _getActionDetailsById } from '../../action_details_by_id';
 import type { estypes, TransportResult } from '@elastic/elasticsearch';
-import {
-  ENDPOINT_ACTION_RESPONSES_INDEX,
-  ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
-  ENDPOINT_ACTIONS_INDEX,
-} from '../../../../../../common/endpoint/constants';
-import type { DeepMutable } from '../../../../../../common/endpoint/types/utility_types';
+
 import { set } from '@kbn/safer-lodash-set';
 import { responseActionsClientMock } from '../mocks';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
 import { getResponseActionFeatureKey } from '../../../feature_usage/feature_keys';
 import { isActionSupportedByAgentType as _isActionSupportedByAgentType } from '../../../../../../common/endpoint/service/response_actions/is_response_action_supported';
 import { EndpointActionGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_action_generator';

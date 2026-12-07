@@ -12,11 +12,12 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { useHasVulnerabilities } from '@kbn/cloud-security-posture/src/hooks/use_has_vulnerabilities';
 import { useHasMisconfigurations } from '@kbn/cloud-security-posture/src/hooks/use_has_misconfigurations';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
+
+import type { EntityIdentifierFields } from '@kbn/security-solution-entity-analytics-common';
 import {
   buildEuidCspPreviewOptions,
   inferEntityTypeFromIdentityFields,
 } from '../utils/build_euid_csp_preview_options';
-import type { EntityIdentifierFields } from '../../../common/entity_analytics/types';
 import type { IdentityFields } from '../../flyout_v2/shared/utils/document_utils';
 import { MisconfigurationsPreview } from './misconfiguration/misconfiguration_preview';
 import { VulnerabilitiesPreview } from './vulnerabilities/vulnerabilities_preview';

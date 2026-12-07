@@ -16,7 +16,7 @@ import type {
 import type { AllConditionEntryFields, EntryTypes } from '@kbn/securitysolution-utils';
 import { EntryFieldType } from '@kbn/securitysolution-utils';
 
-import type { ConditionEntriesMap, ConditionEntry } from '../../../../common/endpoint/types';
+import type { ConditionEntriesMap, ConditionEntry } from '@kbn/security-solution-endpoint-common';
 
 const OPERATOR_VALUE = 'included';
 

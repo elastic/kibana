@@ -6,7 +6,7 @@
  */
 
 import { AgentStatusKueryHelper } from '@kbn/fleet-plugin/common/services';
-import { HostStatus } from '../../../../../common/endpoint/types';
+import { HostStatus } from '@kbn/security-solution-endpoint-common';
 
 const STATUS_QUERY_MAP = new Map([
   [HostStatus.HEALTHY.toString(), AgentStatusKueryHelper.buildKueryForOnlineAgents()],

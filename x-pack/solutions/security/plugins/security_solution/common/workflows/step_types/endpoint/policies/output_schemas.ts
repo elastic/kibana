@@ -6,7 +6,8 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import { ProtectionModes } from '../../../../endpoint/types';
+
+import { ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import {
   POLICY_TRUNCATION_REASONS,
   SET_FIELD_VALUE_TYPES,

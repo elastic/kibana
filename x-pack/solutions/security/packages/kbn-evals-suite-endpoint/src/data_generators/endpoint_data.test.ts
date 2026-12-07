@@ -8,10 +8,11 @@
 import type { Client } from '@elastic/elasticsearch';
 import type { KbnClient } from '@kbn/test';
 import { ToolingLog } from '@kbn/tooling-log';
+
 import {
   metadataCurrentIndexPattern,
   METADATA_UNITED_INDEX,
-} from '@kbn/security-solution-plugin/common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
 import {
   SCENARIOS,
   seedScenario,

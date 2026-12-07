@@ -36,19 +36,21 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import useToggle from 'react-use/lib/useToggle';
-import type { Entity as ApiEntity } from '../../../../common/api/entity_analytics';
+
+import {
+  type Entity as ApiEntity,
+  type CriticalityLevel,
+  type CriticalityLevelWithUnassigned,
+  EntityTypeToIdentifierField,
+} from '@kbn/security-solution-entity-analytics-common';
 import { sanitizeEntityRecordForUpsert } from '../entity_store/helpers';
-import { EntityTypeToIdentifierField } from '../../../../common/entity_analytics/types';
+
 import { PICK_ASSET_CRITICALITY } from './translations';
 import { AssetCriticalityBadge } from './asset_criticality_badge';
 import type { Entity, State } from './use_asset_criticality';
 import { useAssetCriticalityData, useAssetCriticalityPrivileges } from './use_asset_criticality';
 import { ENTITY_GRID_QUERY_KEY } from '../home/entities_grid/common';
 import { ENTITY_STORE_ENTITIES_LIST } from '../entity_store/hooks/use_entities_list_query';
-import type {
-  CriticalityLevel,
-  CriticalityLevelWithUnassigned,
-} from '../../../../common/entity_analytics/asset_criticality/types';
 
 interface Props {
   entity: Entity;

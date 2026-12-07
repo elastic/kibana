@@ -37,4 +37,4 @@ export enum FileUploaderSteps {
 export type {
   ResolutionCsvUploadRowResponse,
   ResolutionCsvUploadResponse,
-} from '../../../../common/entity_analytics/entity_store/resolution_csv_upload';
+} from '@kbn/security-solution-entity-analytics-common';

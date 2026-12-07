@@ -9,19 +9,19 @@ import expect from '@kbn/expect';
 import { ALERT_WORKFLOW_STATUS } from '@kbn/rule-data-utils';
 import { flattenWithPrefix } from '@kbn/securitysolution-rules';
 
-import type { SavedQueryRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import {
-  ALERT_ANCESTORS,
-  ALERT_DEPTH,
-  ALERT_ORIGINAL_TIME,
-  ALERT_ORIGINAL_EVENT,
-} from '@kbn/security-solution-plugin/common/field_maps/field_names';
 import {
   createRule,
   deleteAllRules,
   deleteAllAlerts,
   getRuleForAlertTesting,
 } from '@kbn/detections-response-ftr-services';
+import {
+  type external_api_detection_engine_SavedQueryRuleCreateProps as SavedQueryRuleCreateProps,
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+  field_maps_field_names_ALERT_DEPTH as ALERT_DEPTH,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+  field_maps_field_names_ALERT_ORIGINAL_EVENT as ALERT_ORIGINAL_EVENT,
+} from '@kbn/security-solution-detection-common';
 import { getAlerts } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { EsArchivePathBuilder } from '../../../../../../es_archive_path_builder';

@@ -6,8 +6,9 @@
  */
 
 import { memo, useMemo } from 'react';
+
+import type { ResponseActionGetFileRequestBody } from '@kbn/security-solution-endpoint-common';
 import { useSendGetFileRequest } from '../../../hooks/response_actions/use_send_get_file_request';
-import type { ResponseActionGetFileRequestBody } from '../../../../../common/api/endpoint';
 import { useConsoleActionSubmitter } from '../hooks/use_console_action_submitter';
 import type { ActionRequestComponentProps } from '../types';
 

@@ -8,11 +8,12 @@
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
+
 import {
   REVIEW_RULE_DEPRECATION_URL,
   ReviewRuleDeprecationRequestBody,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import type { DeprecatedRuleForReview } from '../../../../../../common/api/detection_engine/prebuilt_rules';
+  type DeprecatedRuleForReview,
+} from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
 import type { RuleParams } from '../../../rule_schema';
 import { invariant } from '../../../../../../common/utils/invariant';

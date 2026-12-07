@@ -7,12 +7,13 @@
 
 import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { TestProviders } from '../../../../../common/mock';
 import { times } from 'lodash/fp';
 import { EXPAND_ALERT_TEST_ID, RiskInputsTab } from './risk_inputs_tab';
 import { alertInputDataMock } from '../../mocks';
 import { RiskSeverity } from '../../../../../../common/search_strategy';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
 import { RiskScoreLeftPanelSubTab } from '../../../../../flyout_v2/shared/components/left_panel_header';
 
 const mockUseRiskContributingAlerts = jest

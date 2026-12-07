@@ -6,9 +6,13 @@
  */
 
 import {
-  ENDPOINT_CAPABILITIES,
-  type EndpointCapabilities,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
+  endpoint_service_response_actions_constants_ENDPOINT_CAPABILITIES as ENDPOINT_CAPABILITIES,
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  type ActionDetailsApiResponse,
+  type EndpointPrivileges,
+  type ResponseActionUploadOutputContent,
+  UPLOAD_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import {
   type AppContextTestRender,
   createAppRootMockRenderer,
@@ -18,11 +22,6 @@ import {
   ConsoleManagerTestComponent,
   getConsoleManagerMockRenderResultQueriesAndActions,
 } from '../../../console/components/console_manager/mocks';
-import type {
-  ActionDetailsApiResponse,
-  EndpointPrivileges,
-  ResponseActionUploadOutputContent,
-} from '../../../../../../common/endpoint/types';
 import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
 import { getEndpointConsoleCommands } from '../..';
 import React from 'react';
@@ -30,7 +29,7 @@ import { getConsoleSelectorsAndActionMock } from '../../../console/mocks';
 import { waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { executionTranslations } from '../../../console/components/console_state/state_update_handlers/translations';
-import { UPLOAD_ROUTE } from '../../../../../../common/endpoint/constants';
+
 import type { HttpFetchOptionsWithPath } from '@kbn/core-http-browser';
 import {
   INSUFFICIENT_PRIVILEGES_FOR_COMMAND,

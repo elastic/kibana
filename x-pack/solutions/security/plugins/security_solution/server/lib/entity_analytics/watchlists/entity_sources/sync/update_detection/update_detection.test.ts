@@ -12,9 +12,10 @@ import {
   savedObjectsClientMock,
 } from '@kbn/core/server/mocks';
 import type { CRUDClient } from '@kbn/entity-store/server/domain/crud/crud_client';
+import type { WatchlistDataSources } from '@kbn/security-solution-entity-analytics-common';
 import { createUpdateDetectionService } from './update_detection';
 import { createWatchlistSyncMarkersService } from '../sync_markers';
-import type { WatchlistDataSources } from '../../../../../../../common/api/entity_analytics';
+
 import type { EntityStoreEntityIdsByType, WatchlistsByEuid } from '../../../entities/service';
 import type { CorrelationMap } from '../../../entities/types';
 

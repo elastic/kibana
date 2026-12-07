@@ -10,17 +10,19 @@ import { capitalize } from 'lodash';
 import styled from 'styled-components';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { EuiHealth, EuiText, EuiTreeView, EuiNotificationBadge } from '@elastic/eui';
+
+import {
+  type HostPolicyResponseAppliedAction,
+  type HostPolicyResponseArtifacts,
+  type HostPolicyResponseConfiguration,
+  type Immutable,
+  type ImmutableArray,
+  type ImmutableObject,
+  HostPolicyResponseActionStatus,
+} from '@kbn/security-solution-endpoint-common';
 import { PolicyResponseArtifactItem } from './policy_response_artifact_item';
 import { useKibana } from '../../../common/lib/kibana';
-import type {
-  HostPolicyResponseAppliedAction,
-  HostPolicyResponseArtifacts,
-  HostPolicyResponseConfiguration,
-  Immutable,
-  ImmutableArray,
-  ImmutableObject,
-} from '../../../../common/endpoint/types';
-import { HostPolicyResponseActionStatus } from '../../../../common/endpoint/types';
+
 import { formatResponse, PolicyResponseActionFormatter } from './policy_response_friendly_names';
 import { PolicyResponseActionItem } from './policy_response_action_item';
 

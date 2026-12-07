@@ -6,10 +6,11 @@
  */
 
 import type { AnalyticsServiceSetup, Logger } from '@kbn/core/server';
+
 import {
-  getRulesSchemaMock,
-  getRulesEqlSchemaMock,
-} from '../../../../../../common/api/detection_engine/model/rule_schema/rule_response_schema.mock';
+  api_detection_engine_model_rule_schema_rule_response_schema_mock_getRulesSchemaMock as getRulesSchemaMock,
+  api_detection_engine_model_rule_schema_rule_response_schema_mock_getRulesEqlSchemaMock as getRulesEqlSchemaMock,
+} from '@kbn/security-solution-detection-common';
 import { getRuleMock } from '../../../routes/__mocks__/request_responses';
 import { getQueryRuleParams, getEqlRuleParams } from '../../../rule_schema/mocks';
 import {

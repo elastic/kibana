@@ -5,17 +5,17 @@
  * 2.0.
  */
 
-import type { SortOrder } from '../../../../common/api/detection_engine';
 import type {
-  GetRuleHealthRequestBody,
-  GetRuleHealthResponse,
-  GetSpaceHealthRequestBody,
-  GetSpaceHealthResponse,
+  SortOrder,
+  api_detection_engine_rule_monitoring_GetRuleHealthRequestBody as GetRuleHealthRequestBody,
+  api_detection_engine_rule_monitoring_GetRuleHealthResponse as GetRuleHealthResponse,
+  api_detection_engine_rule_monitoring_GetSpaceHealthRequestBody as GetSpaceHealthRequestBody,
+  api_detection_engine_rule_monitoring_GetSpaceHealthResponse as GetSpaceHealthResponse,
   ReadRuleExecutionResultsResponse,
   RuleRunType,
   UnifiedExecutionResultSortField,
   UnifiedExecutionStatus,
-} from '../../../../common/api/detection_engine/rule_monitoring';
+} from '@kbn/security-solution-detection-common';
 
 export interface IRuleMonitoringApiClient {
   /**

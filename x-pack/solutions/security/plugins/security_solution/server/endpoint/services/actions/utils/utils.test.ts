@@ -6,6 +6,16 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import type {
+  ActivityLogAction,
+  ActivityLogActionResponse,
+  EndpointAction,
+  EndpointActionResponse,
+  EndpointActivityLogAction,
+  EndpointActivityLogActionResponse,
+  LogsEndpointAction,
+  LogsEndpointActionResponse,
+} from '@kbn/security-solution-endpoint-common';
 import { EndpointActionGenerator } from '../../../../../common/endpoint/data_generators/endpoint_action_generator';
 import { FleetActionGenerator } from '../../../../../common/endpoint/data_generators/fleet_action_generator';
 import type { NormalizedActionRequest } from './utils';
@@ -21,16 +31,7 @@ import {
   mapToNormalizedActionRequest,
   createActionDetailsRecord,
 } from './utils';
-import type {
-  ActivityLogAction,
-  ActivityLogActionResponse,
-  EndpointAction,
-  EndpointActionResponse,
-  EndpointActivityLogAction,
-  EndpointActivityLogActionResponse,
-  LogsEndpointAction,
-  LogsEndpointActionResponse,
-} from '../../../../../common/endpoint/types';
+
 import { v4 as uuidv4 } from 'uuid';
 import type { Results } from '../../../routes/actions/mocks';
 import { mockAuditLogSearchResult } from '../../../routes/actions/mocks';

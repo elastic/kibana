@@ -4,8 +4,9 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import { omit, pickBy } from 'lodash';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { stripMissingUiamApiKeyTag } from '../missing_uiam_api_key_tag';
 
 const serverGeneratedProperties = ['id', 'created_at', 'updated_at', 'execution_summary'] as const;

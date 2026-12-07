@@ -7,7 +7,8 @@
 
 import type { DefaultEvaluators, Evaluator } from '@kbn/evals';
 import { tags } from '@kbn/scout';
-import { METADATA_UNITED_TRANSFORM } from '@kbn/security-solution-plugin/common/endpoint/constants';
+
+import { METADATA_UNITED_TRANSFORM } from '@kbn/security-solution-endpoint-common';
 import { evaluate } from '../../src/evaluate';
 import { seedTroubleshootingScenarios } from '../../src/data_generators/scenario_seeding';
 import { cleanupTroubleshootingData } from '../../src/data_generators/cleanup';

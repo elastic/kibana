@@ -7,8 +7,9 @@
 
 import React, { useCallback } from 'react';
 import { i18n } from '@kbn/i18n';
+
+import { CriticalityLevels } from '@kbn/security-solution-entity-analytics-common';
 import { MultiselectFilter } from '../../../common/components/multiselect_filter';
-import { CriticalityLevels } from '../../../../common/constants';
 import { AssetCriticalityBadge } from './asset_criticality_badge';
 
 interface AssetCriticalityFilterProps {

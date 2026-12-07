@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import type { api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus } from '@kbn/security-solution-detection-common';
 import type { ExtMeta } from '../../utils/console_logging';
-import type { RuleExecutionStatus } from '../../../../../../../common/api/detection_engine/rule_monitoring';
 import type { RuleExecutionContext } from './client_interface';
 
 export interface ICorrelationIds {

@@ -6,7 +6,8 @@
  */
 
 import { ALERT_URL, ALERT_UUID } from '@kbn/rule-data-utils';
-import { ALERT_NEW_TERMS } from '../../../../../common/field_maps/field_names';
+
+import { field_maps_field_names_ALERT_NEW_TERMS as ALERT_NEW_TERMS } from '@kbn/security-solution-detection-common';
 import { getNewTermsRuleParams } from '../../rule_schema/mocks';
 import { sampleDocNoSortIdWithTimestamp } from '../__mocks__/es_results';
 import { wrapNewTermsAlerts } from './wrap_new_terms_alerts';

@@ -12,7 +12,7 @@ import { getIndexListFromIndexString } from '@kbn/securitysolution-utils';
 import type { Query } from '@kbn/es-query';
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
 
-import { isEsqlRule } from '../../../../common/detection_engine/utils';
+import { isEsqlRule } from '@kbn/security-solution-detection-common';
 
 /**
  * parses ES|QL query and returns memoized array of indices

@@ -8,8 +8,11 @@
 import React, { memo, useCallback } from 'react';
 import { EuiSuperSelect } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { DeviceControlAccessLevel } from '../../../../../../common/endpoint/types';
-import { DeviceControlAccessLevel as DeviceControlAccessLevelEnum } from '../../../../../../common/endpoint/types';
+
+import {
+  type DeviceControlAccessLevel,
+  DeviceControlAccessLevel as DeviceControlAccessLevelEnum,
+} from '@kbn/security-solution-endpoint-common';
 import { OS_CONTROL_WIDTH } from './os_control_layout';
 import {
   buildOsControlSelectOptions,

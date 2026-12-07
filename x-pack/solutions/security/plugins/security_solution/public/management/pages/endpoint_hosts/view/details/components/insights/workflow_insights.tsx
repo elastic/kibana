@@ -11,10 +11,11 @@ import moment from 'moment';
 import { EuiSpacer, EuiText, EuiFlexItem, EuiFlexGroup } from '@elastic/eui';
 import { useKnowledgeBaseStatus } from '@kbn/elastic-assistant/impl/assistant/api/knowledge_base/use_knowledge_base_status';
 import { useAssistantContext } from '@kbn/elastic-assistant';
+
 import {
   WorkflowInsightType,
   WorkflowInsightActionType,
-} from '../../../../../../../../common/endpoint/types/workflow_insights';
+} from '@kbn/security-solution-endpoint-common';
 import { useIsExperimentalFeatureEnabled } from '../../../../../../../common/hooks/use_experimental_features';
 import { useFetchInsights } from '../../../hooks/insights/use_fetch_insights';
 import { useTriggerScan } from '../../../hooks/insights/use_trigger_scan';

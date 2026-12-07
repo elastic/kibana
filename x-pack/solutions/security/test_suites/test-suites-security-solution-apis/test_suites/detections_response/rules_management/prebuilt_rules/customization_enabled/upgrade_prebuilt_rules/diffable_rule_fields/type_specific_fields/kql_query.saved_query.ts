@@ -7,10 +7,7 @@
 
 // Temporally comment contents until https://github.com/elastic/kibana/issues/209343 is fixed
 
-import {
-  KqlQueryType,
-  ThreeWayDiffOutcome,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+import { KqlQueryType, ThreeWayDiffOutcome } from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../../../../ftr_provider_context';
 import type { TestFieldRuleUpgradeAssets } from '../test_helpers';
 import {

@@ -6,8 +6,9 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+
+import type { ResolverEntityIndex } from '@kbn/security-solution-endpoint-common';
 import { getFieldAsString, getSupportedSchemas } from './supported_schemas';
-import type { ResolverEntityIndex } from '../../../../../../common/endpoint/types';
 
 const toArray = <T>(input: T | T[]) => ([] as T[]).concat(input);
 

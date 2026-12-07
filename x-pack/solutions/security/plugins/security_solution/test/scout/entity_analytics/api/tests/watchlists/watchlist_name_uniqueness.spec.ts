@@ -8,11 +8,11 @@
 import type { ApiClientFixture } from '@kbn/scout-security';
 import { apiTest, tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import { API_VERSIONS } from '../../../../../../common/constants';
 import {
+  API_VERSIONS,
   PRIVILEGED_USER_WATCHLIST_NAME,
-  WATCHLISTS_URL,
-} from '../../../../../../common/entity_analytics/watchlists/constants';
+  entity_analytics_watchlists_constants_WATCHLISTS_URL as WATCHLISTS_URL,
+} from '@kbn/security-solution-entity-analytics-common';
 
 const OTHER_SPACE_ID = `watchlist-name-uniqueness-${Date.now()}`;
 const NAME_PREFIX = 'scout-name-uniqueness';

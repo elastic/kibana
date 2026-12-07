@@ -18,12 +18,17 @@ import {
 import type { Theme } from '@emotion/react';
 import styled from '@emotion/styled';
 import { reduce } from 'lodash';
+
+import {
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP as RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
+  type ActionDetails,
+  type MaybeImmutable,
+} from '@kbn/security-solution-endpoint-common';
 import { OUTPUT_MESSAGES } from '../../endpoint_response_actions_list/translations';
 import { getAgentTypeName } from '../../../../common/translations';
-import { RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP } from '../../../../../common/endpoint/service/response_actions/constants';
 import { useTestIdGenerator } from '../../../hooks/use_test_id_generator';
 import { getEmptyValue } from '../../../../common/components/empty_value';
-import { type ActionDetails, type MaybeImmutable } from '../../../../../common/endpoint/types';
+
 import { ResponseActionResults } from '../response_action_results/response_action_results';
 
 const emptyValue = getEmptyValue();

@@ -8,9 +8,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppHeaderMenu } from '@kbn/app-header';
 import type { AppMenuItemType } from '@kbn/app-menu';
-import { isCustomizedPrebuiltRule } from '../../../../../common/api/detection_engine';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
-import { DuplicateOptions } from '../../../../../common/detection_engine/rule_management/constants';
+
+import {
+  isCustomizedPrebuiltRule,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  DuplicateOptions,
+} from '@kbn/security-solution-detection-common';
 import { ENABLE_RULE_CHANGES_HISTORY_SETTING, APP_UI_ID } from '../../../../../common/constants';
 import { hasMlAdminPermissions } from '../../../../../common/machine_learning/has_ml_admin_permissions';
 import { hasMlLicense } from '../../../../../common/machine_learning/has_ml_license';

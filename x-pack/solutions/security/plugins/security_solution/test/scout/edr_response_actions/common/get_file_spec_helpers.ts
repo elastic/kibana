@@ -6,7 +6,8 @@
  */
 
 import type { EsClient, ScoutTestConfig } from '@kbn/scout-security';
-import type { ActionDetails } from '../../../../common/endpoint/types';
+
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 import type { SeededEndpointHosts } from './seed_endpoint_hosts';
 import { deleteGetFileUploads, deleteSubmittedHostActions } from './complete_host_action';
 import { runCleanups } from './run_cleanups';

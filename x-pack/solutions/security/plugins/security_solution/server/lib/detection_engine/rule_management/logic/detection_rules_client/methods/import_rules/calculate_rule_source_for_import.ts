@@ -9,7 +9,7 @@ import type {
   RuleResponse,
   RuleSource,
   ValidatedRuleToImport,
-} from '../../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import type { PrebuiltRuleAsset } from '../../../../../prebuilt_rules';
 import { calculateExternalRuleSource } from '../../mergers/rule_source/calculate_external_rule_source';
 import { convertRuleToImportToRuleResponse } from './convert_rule_to_import_to_rule_response';

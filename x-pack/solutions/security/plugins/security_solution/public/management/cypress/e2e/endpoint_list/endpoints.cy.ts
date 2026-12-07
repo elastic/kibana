@@ -6,10 +6,11 @@
  */
 
 import type { Agent } from '@kbn/fleet-plugin/common';
+
+import { type PolicyData, HOST_METADATA_LIST_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { AGENT_HOSTNAME_CELL, TABLE_ROW_ACTIONS, TABLE_ROW_ACTIONS_MENU } from '../../screens';
-import type { PolicyData } from '../../../../../common/endpoint/types';
 import { APP_ENDPOINTS_PATH } from '../../../../../common/constants';
-import { HOST_METADATA_LIST_ROUTE } from '../../../../../common/endpoint/constants';
+
 import {
   createAgentPolicyTask,
   getAgentByHostName,

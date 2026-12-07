@@ -13,9 +13,10 @@ import type { TableId } from '@kbn/securitysolution-data-table';
 import type { EuiContextMenuPanelItemDescriptor } from '@elastic/eui';
 import type { GroupingBucket } from '@kbn/grouping/src';
 import type { MappingRuntimeFields } from '@elastic/elasticsearch/lib/api/types';
+
+import type { Status } from '@kbn/security-solution-detection-common';
 import type { PageScope } from '../../../data_view_manager/constants';
 import type { AlertsUserProfilesData } from '../../configurations/security_solution_detections/fetch_page_context';
-import type { Status } from '../../../../common/api/detection_engine';
 import type { Note } from '../../../../common/api/timeline';
 import type { DataProvider } from '../../../timelines/components/timeline/data_providers/data_provider';
 import type { TimelineModel } from '../../../timelines/store/model';

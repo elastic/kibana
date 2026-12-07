@@ -8,6 +8,25 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { EqlHitsEvent } from '@elastic/elasticsearch/lib/api/types';
 import { set } from '@kbn/safer-lodash-set';
+import {
+  getListArrayMock,
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+  field_maps_field_names_ALERT_DEPTH as ALERT_DEPTH,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+  field_maps_field_names_ALERT_RULE_ACTIONS as ALERT_RULE_ACTIONS,
+  field_maps_field_names_ALERT_RULE_EXCEPTIONS_LIST as ALERT_RULE_EXCEPTIONS_LIST,
+  field_maps_field_names_ALERT_RULE_FALSE_POSITIVES as ALERT_RULE_FALSE_POSITIVES,
+  field_maps_field_names_ALERT_RULE_IMMUTABLE as ALERT_RULE_IMMUTABLE,
+  field_maps_field_names_ALERT_RULE_MAX_SIGNALS as ALERT_RULE_MAX_SIGNALS,
+  field_maps_field_names_ALERT_RULE_RISK_SCORE_MAPPING as ALERT_RULE_RISK_SCORE_MAPPING,
+  field_maps_field_names_ALERT_RULE_SEVERITY_MAPPING as ALERT_RULE_SEVERITY_MAPPING,
+  field_maps_field_names_ALERT_RULE_THREAT as ALERT_RULE_THREAT,
+  field_maps_field_names_ALERT_RULE_THROTTLE as ALERT_RULE_THROTTLE,
+  field_maps_field_names_ALERT_RULE_TIMELINE_ID as ALERT_RULE_TIMELINE_ID,
+  field_maps_field_names_ALERT_RULE_TIMELINE_TITLE as ALERT_RULE_TIMELINE_TITLE,
+  field_maps_field_names_ALERT_RULE_TIMESTAMP_OVERRIDE as ALERT_RULE_TIMESTAMP_OVERRIDE,
+  field_maps_field_names_ALERT_RULE_INDICES as ALERT_RULE_INDICES,
+} from '@kbn/security-solution-detection-common';
 import type {
   SignalSourceHit,
   SignalSearchResponse,
@@ -15,7 +34,7 @@ import type {
   AlertSourceHit,
   SignalSource,
 } from '../types';
-import { getListArrayMock } from '../../../../../common/detection_engine/schemas/types/lists.mock';
+
 import {
   ALERT_BUILDING_BLOCK_TYPE,
   ALERT_REASON,
@@ -59,24 +78,6 @@ import {
   SPACE_IDS,
   TIMESTAMP,
 } from '@kbn/rule-data-utils';
-import {
-  ALERT_ANCESTORS,
-  ALERT_DEPTH,
-  ALERT_ORIGINAL_TIME,
-  ALERT_RULE_ACTIONS,
-  ALERT_RULE_EXCEPTIONS_LIST,
-  ALERT_RULE_FALSE_POSITIVES,
-  ALERT_RULE_IMMUTABLE,
-  ALERT_RULE_MAX_SIGNALS,
-  ALERT_RULE_RISK_SCORE_MAPPING,
-  ALERT_RULE_SEVERITY_MAPPING,
-  ALERT_RULE_THREAT,
-  ALERT_RULE_THROTTLE,
-  ALERT_RULE_TIMELINE_ID,
-  ALERT_RULE_TIMELINE_TITLE,
-  ALERT_RULE_TIMESTAMP_OVERRIDE,
-  ALERT_RULE_INDICES,
-} from '../../../../../common/field_maps/field_names';
 import { SERVER_APP_ID } from '../../../../../common/constants';
 
 export const sampleDocNoSortIdNoVersion = (someUuid: string = sampleIdGuid): SignalSourceHit => ({

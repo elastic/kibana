@@ -6,11 +6,12 @@
  */
 
 import type { UseQueryOptions } from '@kbn/react-query';
-import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
+
 import type {
   GetRuleHealthRequestBody,
   GetRuleHealthResponse,
-} from '../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
+import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { useGetRuleHealthQuery } from '../../api/hooks/use_get_rule_health';
 import * as i18n from './translations';
 

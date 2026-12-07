@@ -8,9 +8,10 @@
 import type { AuthenticatedUser, KibanaRequest } from '@kbn/core/server';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
+
+import type { NewPolicyData, PolicyData } from '@kbn/security-solution-endpoint-common';
 import { getPolicyDataForUpdate } from '../../../../../common/endpoint/service/policy';
 import { ENDPOINT_POLICY_WRITE_REQUIRED_AUTHZ } from '../../../../../common/endpoint/service/authz';
-import type { NewPolicyData, PolicyData } from '../../../../../common/endpoint/types';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
 import { diffPolicyConfig } from '../domain/diff_policy_config';
 import type { PolicyDiffEntry } from '../domain/diff_policy_config';

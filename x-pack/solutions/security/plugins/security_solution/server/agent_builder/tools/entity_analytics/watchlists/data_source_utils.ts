@@ -9,10 +9,11 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/server';
 import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
+
 import type {
   DateRange,
-  MonitoringEntitySource,
-} from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+  api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource,
+} from '@kbn/security-solution-entity-analytics-common';
 import { RuleBasedSourceType } from '../../../../lib/entity_analytics/watchlists/entity_sources/infra';
 
 const STORE_PREVIEW_SAMPLE_SIZE = 5;

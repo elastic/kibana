@@ -10,15 +10,13 @@ import type { estypes } from '@elastic/elasticsearch';
 import { hashEuid } from '@kbn/entity-store/common/domain/euid';
 
 import {
-  getLeadsIndexName,
+  entity_analytics_lead_generation_constants_getLeadsIndexName as getLeadsIndexName,
   type LeadGenerationMode,
-} from '../../../../common/entity_analytics/lead_generation/constants';
-import {
   type Lead,
   type LeadStatus,
   type LeadStaleness,
   LeadStatusEnum,
-} from '../../../../common/entity_analytics/lead_generation/types';
+} from '@kbn/security-solution-entity-analytics-common';
 import { compareSignals, computeContentHash } from './lead_matching';
 import type { LeadSignal } from './lead_matching';
 import type { CursorPayload } from './change_cursor';

@@ -9,7 +9,8 @@ import { partition } from 'lodash';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
 import { isBoom } from '@hapi/boom';
-import type { RuleToImport } from '../../../../../../../common/api/detection_engine';
+
+import type { RuleToImport } from '@kbn/security-solution-detection-common';
 import { withSecuritySpan } from '../../../../../../utils/with_security_span';
 import { createBulkErrorObject, type BulkError } from '../../../../routes/utils';
 

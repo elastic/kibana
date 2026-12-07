@@ -15,8 +15,9 @@ import {
 import type { Filter } from '@kbn/es-query';
 import { tableDefaults } from '@kbn/securitysolution-data-table';
 import type { SubsetDataTableModel } from '@kbn/securitysolution-data-table';
+
+import type { Status } from '@kbn/security-solution-detection-common';
 import type { AssigneesIdsSelection } from '../../../common/components/assignees/types';
-import type { Status } from '../../../../common/api/detection_engine';
 import {
   getColumns,
   getRulePreviewColumns,

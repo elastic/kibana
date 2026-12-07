@@ -8,8 +8,8 @@
 import type {
   ReadRuleExecutionResultsRequestBody,
   ReadRuleExecutionResultsResponse,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import type { RuleObjectId } from '../../../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_RuleObjectId as RuleObjectId,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Used from route handlers to fetch and manage various information about the rule execution:

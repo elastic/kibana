@@ -5,6 +5,6 @@
  * 2.0.
  */
 
-import type { GetSpaceHealthResponse } from '../../../../../common/api/detection_engine';
+import type { GetSpaceHealthResponse } from '@kbn/security-solution-detection-common';
 
 export type HealthData = GetSpaceHealthResponse['health'];

@@ -6,18 +6,17 @@
  */
 
 import expect from '@kbn/expect';
-import {
-  entityIDSafeVersion,
-  timestampAsDateSafeVersion,
-} from '@kbn/security-solution-plugin/common/endpoint/models/event';
-import { eventsIndexPattern } from '@kbn/security-solution-plugin/common/endpoint/constants';
-import type {
-  ResolverEntityIndex,
-  ResolverNode,
-} from '@kbn/security-solution-plugin/common/endpoint/types';
+
 import type { Event } from '@kbn/security-solution-plugin/common/endpoint/generate_data';
 import { EndpointDocGenerator } from '@kbn/security-solution-plugin/common/endpoint/generate_data';
 import type TestAgent from 'supertest/lib/agent';
+import {
+  entityIDSafeVersion,
+  external_models_event_timestampAsDateSafeVersion as timestampAsDateSafeVersion,
+  eventsIndexPattern,
+  type ResolverEntityIndex,
+  type ResolverNode,
+} from '@kbn/security-solution-endpoint-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 import { createAncestryArray, schemaWithAncestry, HEADERS } from './common';
 import type { InsertedEvents } from '../../../../config/services/security_solution_edr_workflows_resolver';

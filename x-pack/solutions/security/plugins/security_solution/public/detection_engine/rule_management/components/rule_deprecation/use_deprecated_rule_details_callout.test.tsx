@@ -9,9 +9,12 @@ import React from 'react';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { RuleResponse } from '../../../../../common/api/detection_engine';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
-import { DuplicateOptions } from '../../../../../common/detection_engine/rule_management/constants';
+
+import {
+  type RuleResponse,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  DuplicateOptions,
+} from '@kbn/security-solution-detection-common';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { useExecuteBulkAction } from '../../logic/bulk_actions/use_execute_bulk_action';
 import { usePrebuiltRulesDeprecationReview } from '../../logic/prebuilt_rules/use_prebuilt_rules_deprecation_review';

@@ -5,10 +5,7 @@
  * 2.0.
  */
 
-import {
-  SIGNAL_CARD_IDS,
-  type SignalCardId,
-} from '../../../../../common/entity_analytics/home/constants';
+import { SIGNAL_CARD_IDS, type SignalCardId } from '@kbn/security-solution-entity-analytics-common';
 import { isOneOf } from '../entities_grid/common';
 
 export { SIGNAL_CARD_IDS, type SignalCardId };

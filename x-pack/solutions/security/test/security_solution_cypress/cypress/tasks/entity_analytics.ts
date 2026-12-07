@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { RISK_ENGINE_PRIVILEGES_URL } from '@kbn/security-solution-plugin/common/constants';
+import { RISK_ENGINE_PRIVILEGES_URL } from '@kbn/security-solution-entity-analytics-common';
 import { OPEN_RISK_INFORMATION_FLYOUT_BUTTON } from '../screens/entity_analytics';
 
 const ENTITY_MAINTAINERS_URL = '/internal/security/entity_store/entity_maintainers*';

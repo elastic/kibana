@@ -12,27 +12,27 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import {
+  type ActionDetails,
+  type ActionDetailsApiResponse,
+  type ActionFileInfoApiResponse,
+  type ResponseActionUploadOutputContent,
+  type ResponseActionUploadParameters,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP as RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMANDS_NAMES as RESPONSE_ACTION_API_COMMANDS_NAMES,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_TYPE as RESPONSE_ACTION_TYPE,
+} from '@kbn/security-solution-endpoint-common';
+import {
   type AppContextTestRender,
   createAppRootMockRenderer,
 } from '../../../../common/mock/endpoint';
 import { ResponseActionsLog } from '../response_actions_log';
-import type {
-  ActionDetails,
-  ActionDetailsApiResponse,
-  ActionFileInfoApiResponse,
-  ResponseActionUploadOutputContent,
-  ResponseActionUploadParameters,
-} from '../../../../../common/endpoint/types';
+
 import { MANAGEMENT_PATH } from '../../../../../common/constants';
 import { getActionListMock } from '../mocks';
 import { useGetEndpointsList } from '../../../hooks/endpoint/use_get_endpoints_list';
 import { v4 as uuidv4 } from 'uuid';
-import {
-  RESPONSE_ACTION_AGENT_TYPE,
-  RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
-  RESPONSE_ACTION_API_COMMANDS_NAMES,
-  RESPONSE_ACTION_TYPE,
-} from '../../../../../common/endpoint/service/response_actions/constants';
+
 import { useUserPrivileges as _useUserPrivileges } from '../../../../common/components/user_privileges';
 import { responseActionsHttpMocks } from '../../../mocks/response_actions_http_mocks';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';

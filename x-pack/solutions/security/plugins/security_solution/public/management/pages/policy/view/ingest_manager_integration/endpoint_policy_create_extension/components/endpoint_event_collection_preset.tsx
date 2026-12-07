@@ -11,8 +11,11 @@ import type {
   NewPackagePolicy,
   PackagePolicyCreateExtensionComponentProps,
 } from '@kbn/fleet-plugin/public';
-import type { EndpointPolicyPreset } from '../../../../../../../../common/endpoint/constants';
-import { ENDPOINT_POLICY_PRESET } from '../../../../../../../../common/endpoint/constants';
+
+import {
+  type EndpointPolicyPreset,
+  ENDPOINT_POLICY_PRESET,
+} from '@kbn/security-solution-endpoint-common';
 import { ENDPOINT_INTEGRATION_CONFIG_KEY } from '../constants';
 import { HelpTextWithPadding } from './help_text_with_padding';
 import { DATA_COLLECTION, DATA_COLLECTION_HELP_TEXT } from '../translations';

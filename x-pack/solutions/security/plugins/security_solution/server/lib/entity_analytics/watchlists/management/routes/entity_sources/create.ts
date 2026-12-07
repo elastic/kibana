@@ -12,9 +12,10 @@ import type { IKibanaResponse, Logger, KibanaRequest } from '@kbn/core/server';
 import { API_VERSIONS } from '@kbn/elastic-assistant-common';
 import { APP_ID } from '@kbn/security-solution-features/constants';
 
-import { WATCHLISTS_DATA_SOURCE_URL } from '../../../../../../../common/constants';
-import { WatchlistDataSources } from '../../../../../../../common/api/entity_analytics';
-
+import {
+  WATCHLISTS_DATA_SOURCE_URL,
+  WatchlistDataSources,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { EntityAnalyticsRoutesDeps } from '../../../../types';
 import { withMinimumLicense } from '../../../../utils/with_minimum_license';
 import { WatchlistConfigClient } from '../../watchlist_config';

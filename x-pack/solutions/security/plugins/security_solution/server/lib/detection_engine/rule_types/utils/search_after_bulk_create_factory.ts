@@ -8,6 +8,11 @@
 import { identity } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
+
+import type {
+  api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest,
+  DetectionAlertLatest,
+} from '@kbn/security-solution-detection-common';
 import { singleSearchAfter } from './single_search_after';
 import { getNoReadableShardsWarning, hasZeroShards } from './no_readable_shards';
 import { filterEventsAgainstList } from './large_list_filters/filter_events_against_list';
@@ -30,9 +35,7 @@ import type {
 } from '../types';
 import { withSecuritySpan } from '../../../../utils/with_security_span';
 import type { GenericBulkCreateResponse } from '../factories';
-import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
 
-import type { DetectionAlertLatest } from '../../../../../common/api/detection_engine/model/alerts';
 import * as i18n from '../translations';
 
 const createLoggedRequestsConfig = (

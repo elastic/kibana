@@ -6,7 +6,8 @@
  */
 
 import React, { memo, useContext, type PropsWithChildren } from 'react';
-import type { MaybeImmutable } from '../../../../../common/endpoint/types';
+
+import type { MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import type { AnyArtifact } from '..';
 
 const CardArtifactContext = React.createContext<MaybeImmutable<AnyArtifact> | undefined>(undefined);

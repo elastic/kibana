@@ -6,7 +6,8 @@
  */
 
 import React, { createContext, useContext, useMemo } from 'react';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import { invariant } from '../../../../../../common/utils/invariant';
 import { useRuleCustomizationsDiff } from './use_rule_customizations_diff';
 

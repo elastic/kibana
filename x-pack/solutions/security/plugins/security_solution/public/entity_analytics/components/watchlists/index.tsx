@@ -8,7 +8,8 @@
 import React from 'react';
 import { EuiCallOut, EuiFlexGroup, EuiFlexItem, EuiLoadingElastic } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { EntityAnalyticsPrivileges } from '../../../../common/api/entity_analytics';
+
+import type { EntityAnalyticsPrivileges } from '@kbn/security-solution-entity-analytics-common';
 import { useSpaceId } from '../../../common/hooks/use_space_id';
 import { WatchlistsManagementTable } from './components/watchlists_management_table';
 import { MissingPrivilegesCallout } from '../missing_privileges_callout';

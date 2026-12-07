@@ -20,10 +20,11 @@ import {
 import type { EuiSelectableOption } from '@elastic/eui/src/components/selectable/selectable_option';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+
 import type {
   ExportProviderSummary,
   ExportProviderType,
-} from '../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import type { CommandArgumentValueSelectorProps } from '../../console/types';
 import type { EndpointCommandDefinitionMeta } from '../../endpoint_responder/types';
 import { useGetExportProviders } from '../../../hooks/response_actions/use_get_export_providers';

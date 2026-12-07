@@ -8,7 +8,8 @@
 import type { DocLinksServiceSetup } from '@kbn/core/server';
 import { transformError, getIndexAliases } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
-import { ReadAlertsMigrationStatusRequestQuery } from '../../../../../common/api/detection_engine/signals_migration';
+
+import { ReadAlertsMigrationStatusRequestQuery } from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import { DETECTION_ENGINE_SIGNALS_MIGRATION_STATUS_URL } from '../../../../../common/constants';
 import { getIndexVersionsByIndex } from '../../migrations/get_index_versions_by_index';

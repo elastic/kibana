@@ -10,8 +10,9 @@ import { transformError } from '@kbn/securitysolution-es-utils';
 import type { Logger } from '@kbn/core/server';
 import { SECURITY_SOLUTION_ENABLE_ASSET_INVENTORY_SETTING } from '@kbn/management-settings-ids';
 import { ENTITY_LATEST, getEntitiesAlias } from '@kbn/entity-store/common';
+
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import { ASSET_INVENTORY_INSTALL_DATA_VIEW_API_PATH } from '../../../../common/api/asset_inventory/constants';
-import { API_VERSIONS } from '../../../../common/constants';
 import type { AssetInventoryRoutesDeps } from '../types';
 import { errorInactiveFeature } from '../errors';
 import { installDataView } from '../saved_objects/data_view';

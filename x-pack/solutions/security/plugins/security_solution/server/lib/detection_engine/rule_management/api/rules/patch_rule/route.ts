@@ -15,12 +15,13 @@ import {
   INVESTIGATION_GUIDE_API_EDIT,
   RULES_API_ALL,
 } from '@kbn/security-solution-features/constants';
-import { validateRuleResponseActions } from '../../../../../../endpoint/services';
-import type { PatchRuleResponse } from '../../../../../../../common/api/detection_engine/rule_management';
+
 import {
-  UnresolvedRulePatchProps,
+  type PatchRuleResponse,
+  api_detection_engine_rule_management_UnresolvedRulePatchProps as UnresolvedRulePatchProps,
   validatePatchRuleRequestBody,
-} from '../../../../../../../common/api/detection_engine/rule_management';
+} from '@kbn/security-solution-detection-common';
+import { validateRuleResponseActions } from '../../../../../../endpoint/services';
 import { DETECTION_ENGINE_RULES_URL } from '../../../../../../../common/constants';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import { buildSiemResponse } from '../../../../routes/utils';

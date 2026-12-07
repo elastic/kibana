@@ -8,11 +8,12 @@
 import type { HttpSetup } from '@kbn/core-http-browser';
 import { coreMock } from '@kbn/core/public/mocks';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
+import { SUGGESTIONS_INTERNAL_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { TrustedDevicesApiClient } from './api_client';
 import { ExceptionsListApiClient } from '../../../services/exceptions_list/exceptions_list_api_client';
 import { TRUSTED_DEVICES_EXCEPTION_LIST_DEFINITION } from '../constants';
 import { readTransform, writeTransform } from './transforms';
-import { SUGGESTIONS_INTERNAL_ROUTE } from '../../../../../common/endpoint/constants';
+
 import { resolvePathVariables } from '../../../../common/utils/resolve_path_variables';
 
 describe('TrustedDevicesApiClient', () => {

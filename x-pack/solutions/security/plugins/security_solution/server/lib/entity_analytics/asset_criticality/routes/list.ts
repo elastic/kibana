@@ -8,14 +8,16 @@ import type { IKibanaResponse } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
+
 import {
   ASSET_CRITICALITY_PUBLIC_LIST_URL,
-  APP_ID,
   API_VERSIONS,
-} from '../../../../../common/constants';
+  type api_entity_analytics_asset_criticality_FindAssetCriticalityRecordsResponse as FindAssetCriticalityRecordsResponse,
+  FindAssetCriticalityRecordsRequestQuery,
+} from '@kbn/security-solution-entity-analytics-common';
 import { checkAndInitAssetCriticalityResources } from '../check_and_init_asset_criticality_resources';
-import type { FindAssetCriticalityRecordsResponse } from '../../../../../common/api/entity_analytics/asset_criticality';
-import { FindAssetCriticalityRecordsRequestQuery } from '../../../../../common/api/entity_analytics/asset_criticality';
+
+import { APP_ID } from '../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { AssetCriticalityAuditActions } from '../audit';
 import { AUDIT_CATEGORY, AUDIT_OUTCOME, AUDIT_TYPE } from '../../audit';

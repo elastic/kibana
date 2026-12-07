@@ -7,11 +7,12 @@
 
 import React, { memo, useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
+
+import type { ResponseActionScript } from '@kbn/security-solution-endpoint-common';
 import { ScriptHelpContent } from './shared/script_help_content';
 import type { MicrosoftDefenderEndpointRunScriptActionParameters } from '../../endpoint_responder/command_render_components/run_script_action';
 import type { TextareaInputArgumentProps } from '../textarea_input_argument';
 import { TextareaInputArgument } from '../textarea_input_argument';
-import type { ResponseActionScript } from '../../../../../common/endpoint/types';
 
 export const MicrosoftScriptInputParams = memo<
   TextareaInputArgumentProps<

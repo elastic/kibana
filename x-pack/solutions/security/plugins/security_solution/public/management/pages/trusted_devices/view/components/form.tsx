@@ -36,16 +36,17 @@ import type {
   CreateExceptionListItemSchema,
   OsTypeArray,
 } from '@kbn/securitysolution-io-ts-list-types';
+
+import {
+  DEVICE_EVENTS_INDEX_PATTERN,
+  ENDPOINT_FIELDS_SEARCH_STRATEGY,
+} from '@kbn/security-solution-endpoint-common';
 import type { ArtifactFormComponentProps } from '../../../../components/artifact_list_page';
 import { FormattedError } from '../../../../components/formatted_error';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import { useCanAssignArtifactPerPolicy } from '../../../../hooks/artifacts';
 import { useGetTrustedDeviceSuggestions } from '../../hooks/use_get_trusted_device_suggestions';
 import { useFetchIndex } from '../../../../../common/containers/source';
-import {
-  DEVICE_EVENTS_INDEX_PATTERN,
-  ENDPOINT_FIELDS_SEARCH_STRATEGY,
-} from '../../../../../../common/endpoint/constants';
 import type { EffectedPolicySelectProps } from '../../../../components/effected_policy_select';
 import { EffectedPolicySelect } from '../../../../components/effected_policy_select';
 import { OPERATING_SYSTEM_WINDOWS_AND_MAC, OS_TITLES } from '../../../../common/translations';

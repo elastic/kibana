@@ -7,16 +7,17 @@
 
 import expect from '@kbn/expect';
 import type { JsonObject } from '@kbn/utility-types';
-import { eventsIndexPattern } from '@kbn/security-solution-plugin/common/endpoint/constants';
-import {
-  eventIDSafeVersion,
-  parentEntityIDSafeVersion,
-  timestampAsDateSafeVersion,
-} from '@kbn/security-solution-plugin/common/endpoint/models/event';
-import type { ResolverPaginatedEvents } from '@kbn/security-solution-plugin/common/endpoint/types';
+
 import type { Tree } from '@kbn/security-solution-plugin/common/endpoint/generate_data';
 import { RelatedEventCategory } from '@kbn/security-solution-plugin/common/endpoint/generate_data';
 import type TestAgent from 'supertest/lib/agent';
+import {
+  eventsIndexPattern,
+  eventIDSafeVersion,
+  parentEntityIDSafeVersion,
+  external_models_event_timestampAsDateSafeVersion as timestampAsDateSafeVersion,
+  type ResolverPaginatedEvents,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   GeneratedTrees,
   Options,

@@ -6,9 +6,10 @@
  */
 
 import { useMemo } from 'react';
+
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import { ASSET_INVENTORY_INSTALL_DATA_VIEW_API_PATH } from '../../../common/api/asset_inventory/constants';
 import type { AssetInventoryInstallDataViewResponse } from '../../../common/api/asset_inventory/types';
-import { API_VERSIONS } from '../../../common/constants';
 import { useKibana } from '../../common/lib/kibana';
 
 export const useAssetInventoryRoutes = () => {

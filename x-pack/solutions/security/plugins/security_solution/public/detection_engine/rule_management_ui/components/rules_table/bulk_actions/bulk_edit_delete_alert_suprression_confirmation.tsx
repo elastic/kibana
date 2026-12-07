@@ -8,9 +8,12 @@
 import React from 'react';
 import { EuiConfirmModal, useGeneratedHtmlId } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import {
+  type BulkActionEditPayloadDeleteAlertSuppression,
+  BulkActionEditTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import { METRIC_TYPE, track, TELEMETRY_EVENT } from '../../../../../common/lib/telemetry';
-import type { BulkActionEditPayloadDeleteAlertSuppression } from '../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionEditTypeEnum } from '../../../../../../common/api/detection_engine/rule_management';
 import { bulkAlertSuppression as i18n } from './translations';
 
 interface Props {

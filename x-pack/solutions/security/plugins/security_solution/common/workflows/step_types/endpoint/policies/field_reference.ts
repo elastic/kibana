@@ -6,8 +6,8 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import { PolicyOperatingSystem } from '../../../../endpoint/types/os';
 
+import { endpoint_types_os_PolicyOperatingSystem as PolicyOperatingSystem } from '@kbn/security-solution-endpoint-common';
 import { POLICY_IDENTIFIER_MAX_LENGTH, policyPathInputSchema } from './input_schemas';
 
 export const RESULT_LIMIT = 10;

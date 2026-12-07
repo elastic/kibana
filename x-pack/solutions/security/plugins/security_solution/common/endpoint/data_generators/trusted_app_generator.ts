@@ -8,8 +8,13 @@
 import type { DeepPartial } from 'utility-types';
 import { merge } from 'lodash';
 import { ConditionEntryField } from '@kbn/securitysolution-utils';
+
+import type {
+  EffectScope,
+  NewTrustedApp,
+  TrustedApp,
+} from '@kbn/security-solution-endpoint-common';
 import { BaseDataGenerator } from './base_data_generator';
-import type { EffectScope, NewTrustedApp, TrustedApp } from '../types';
 
 const TRUSTED_APP_NAMES = [
   'Symantec Endpoint Security',

@@ -8,13 +8,10 @@
 import type { ToolingLog } from '@kbn/tooling-log';
 import type SuperTest from 'supertest';
 import type { NonEmptyEntriesArray, OsTypeArray } from '@kbn/securitysolution-io-ts-list-types';
-import type {
-  RuleCreateProps,
-  RuleResponse,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
 
 import { DETECTION_ENGINE_RULES_URL } from '@kbn/security-solution-plugin/common/constants';
 import { createRule } from '@kbn/detections-response-ftr-services';
+import type { RuleCreateProps, RuleResponse } from '@kbn/security-solution-detection-common';
 import {
   createContainerWithEntries,
   createContainerWithEndpointEntries,

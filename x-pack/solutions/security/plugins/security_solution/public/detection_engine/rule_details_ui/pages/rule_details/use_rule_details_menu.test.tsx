@@ -14,9 +14,12 @@ import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import type { MlCapabilitiesResponse } from '@kbn/ml-common-types/capabilities';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import moment from 'moment';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
-import type { ExternalRuleSource } from '../../../../../common/api/detection_engine';
-import { DuplicateOptions } from '../../../../../common/detection_engine/rule_management/constants';
+
+import {
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  DuplicateOptions,
+  type ExternalRuleSource,
+} from '@kbn/security-solution-detection-common';
 import { APP_UI_ID } from '../../../../../common/constants';
 import { emptyMlCapabilities } from '../../../../../common/machine_learning/empty_ml_capabilities';
 import { useMlCapabilities } from '../../../../common/components/ml/hooks/use_ml_capabilities';

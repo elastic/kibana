@@ -7,10 +7,10 @@
 
 import { render, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
+import { api_detection_engine_model_rule_schema_rule_response_schema_mock_getRulesEqlSchemaMock as getRulesEqlSchemaMock } from '@kbn/security-solution-detection-common';
 import { TestProviders } from '../../../../../../../common/mock';
 import { getRuleMigrationRuleMock } from '../../../../../../../../common/siem_migrations/model/__mocks__';
 import { TranslatedRuleQuery } from './translated_rule_query';
-import { getRulesEqlSchemaMock } from '../../../../../../../../common/api/detection_engine/model/rule_schema/rule_response_schema.mock';
 
 describe('TranslatedRuleQuery', () => {
   it('renders viewer mode by default with custom translation', () => {

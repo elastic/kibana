@@ -6,10 +6,11 @@
  */
 
 import React from 'react';
+import { endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ZIP_PASSCODE as RESPONSE_ACTIONS_ZIP_PASSCODE } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../../common/mock/endpoint';
 import { EndpointActionGenerator } from '../../../../../../../common/endpoint/data_generators/endpoint_action_generator';
-import { RESPONSE_ACTIONS_ZIP_PASSCODE } from '../../../../../../../common/endpoint/service/response_actions/constants';
+
 import { responseActionsHttpMocks } from '../../../../../mocks/response_actions_http_mocks';
 import { FILE_PASSCODE_INFO_MESSAGE } from '../response_action_file_download_link/response_action_file_download_link';
 import { ExportedFileResult, type ExportedFileResultProps } from './exported_file_result';

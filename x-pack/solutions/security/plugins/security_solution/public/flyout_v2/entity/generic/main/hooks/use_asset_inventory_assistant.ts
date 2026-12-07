@@ -8,6 +8,8 @@
 import { useCallback, useMemo } from 'react';
 import type { EntityEcs } from '@kbn/securitysolution-ecs/src/entity';
 import { useAssistantContext, useAssistantOverlay } from '@kbn/elastic-assistant';
+
+import type { AssetCriticalityLevel } from '@kbn/security-solution-entity-analytics-common';
 import { useAssistantAvailability } from '../../../../../assistant/use_assistant_availability';
 import { PROMPT_CONTEXT_ASSET_CATEGORY } from '../../../../../assistant/content/prompt_contexts';
 import {
@@ -16,7 +18,6 @@ import {
   ENTITY_SUMMARY_VIEW_CONTEXT_TOOLTIP,
   SUMMARY_VIEW,
 } from '../../../shared/translations';
-import type { AssetCriticalityLevel } from '../../../../../../common/api/entity_analytics/asset_criticality';
 
 // Fallback implementation when assistant is not available
 const useAssistantNoop = () => ({

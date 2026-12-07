@@ -9,8 +9,8 @@ import React, { useEffect, useState } from 'react';
 import { EuiTitle, EuiSpacer, EuiPanel, EuiInMemoryTable, EuiSkeletonText } from '@elastic/eui';
 import styled from '@emotion/styled';
 
+import type { ExceptionListRuleReferencesSchema } from '@kbn/security-solution-detection-common';
 import * as i18n from './translations';
-import type { ExceptionListRuleReferencesSchema } from '../../../../../../common/api/detection_engine/rule_exceptions';
 import { getSharedListsTableColumns } from '../utils';
 
 interface ExceptionsLinkedToListComponentProps {

@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { DetectionAlert } from '@kbn/security-solution-plugin/common/api/detection_engine';
 import {
   ALERT_LAST_DETECTED,
   ALERT_START,
@@ -13,6 +12,7 @@ import {
   CPS_SCOPE_EXPRESSION,
   CPS_SCOPE_LINKED_PROJECTS,
 } from '@kbn/rule-data-utils';
+import type { external_api_detection_engine_DetectionAlert as DetectionAlert } from '@kbn/security-solution-detection-common';
 import { stripMissingUiamApiKeyTagFromAlert } from '../missing_uiam_api_key_tag';
 
 export const removeRandomValuedPropertiesFromAlert = (alert: DetectionAlert | undefined) => {

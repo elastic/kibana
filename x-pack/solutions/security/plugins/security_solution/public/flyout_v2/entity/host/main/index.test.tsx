@@ -7,10 +7,11 @@
 
 import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
+import type { HostEntity } from '@kbn/security-solution-entity-analytics-common';
 import { TestProviders } from '../../../../common/mock';
 import { ENTITY_PANEL_TABLE_TAB_TEST_ID } from '../../shared/components/test_ids';
 import { mockEntityRecord, mockHostRiskScoreState, mockObservedHostData } from '../../shared/mocks';
-import type { HostEntity } from '../../../../../common/api/entity_analytics';
+
 import { RiskSeverity } from '../../../../../common/search_strategy';
 import { Host } from '.';
 import { useFlyoutApi } from '../../../use_flyout_api';

@@ -8,18 +8,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 
 import {
+  type endpoint_service_response_actions_constants_ConsoleResponseActionCommands as ConsoleResponseActionCommands,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMANDS_NAMES as RESPONSE_ACTION_API_COMMANDS_NAMES,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_STATUS as RESPONSE_ACTION_STATUS,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  type endpoint_service_response_actions_constants_ResponseActionStatus as ResponseActionStatus,
+  type endpoint_service_response_actions_constants_ResponseActionType as ResponseActionType,
+} from '@kbn/security-solution-endpoint-common';
+import {
   isActionType,
   isAgentType,
 } from '../../../../../common/endpoint/service/response_actions/type_guards';
-import {
-  type ConsoleResponseActionCommands,
-  RESPONSE_ACTION_API_COMMANDS_NAMES,
-  RESPONSE_ACTION_STATUS,
-  type ResponseActionAgentType,
-  type ResponseActionsApiCommandNames,
-  type ResponseActionStatus,
-  type ResponseActionType,
-} from '../../../../../common/endpoint/service/response_actions/constants';
 import { useUrlParams } from '../../../hooks/use_url_params';
 import { DEFAULT_DATE_RANGE_OPTIONS } from './hooks';
 

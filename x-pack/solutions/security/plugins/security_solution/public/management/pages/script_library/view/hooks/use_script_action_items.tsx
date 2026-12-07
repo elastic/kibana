@@ -7,10 +7,11 @@
 
 import React, { useMemo } from 'react';
 import { EuiText } from '@elastic/eui';
+
+import type { EndpointScript } from '@kbn/security-solution-endpoint-common';
 import { useHttp } from '../../../../../common/lib/kibana';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import type { ContextMenuItemNavByRouterProps } from '../../../../components/context_menu_with_router_support';
-import type { EndpointScript } from '../../../../../../common/endpoint/types';
 import { SCRIPT_LIBRARY_LABELS as tableActionLabels } from '../../translations';
 import type { ScriptLibraryUrlParams } from '../components/script_library_url_params';
 

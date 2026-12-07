@@ -7,9 +7,9 @@
 
 import { render, fireEvent, within } from '@testing-library/react';
 import React from 'react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { RiskInformationButtonEmpty } from '.';
 import { TestProviders } from '../../../common/mock';
-import { EntityType } from '../../../../common/entity_analytics/types';
 
 describe.each([EntityType.host, EntityType.user])(
   'Risk Information entityType: %s',

@@ -6,8 +6,11 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import { EntityRiskLevelsEnum } from '../../../../../common/api/entity_analytics/common';
-import type { EntityType } from '../../../../../common/entity_analytics/types';
+
+import {
+  EntityRiskLevelsEnum,
+  type entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import { getIndexPatternDataStream } from '../configurations';
 
 export interface RiskScoreBandDistribution {

@@ -6,8 +6,9 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+
+import type { AlertAssignees } from '@kbn/security-solution-detection-common';
 import { DETECTION_ENGINE_ALERT_ASSIGNEES_URL } from '../../../../common/constants';
-import type { AlertAssignees } from '../../../../common/api/detection_engine';
 import { KibanaServices } from '../../lib/kibana';
 
 export const setAlertAssignees = async ({

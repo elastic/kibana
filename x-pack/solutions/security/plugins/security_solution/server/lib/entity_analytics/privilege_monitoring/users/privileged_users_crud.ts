@@ -8,13 +8,13 @@
 import { merge } from 'lodash';
 import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+
 import type {
   UpdatePrivMonUserRequestBody,
   MonitoredUserDoc,
   CreatePrivMonUserRequestBody,
   CreatePrivMonUserResponse,
-} from '../../../../../common/api/entity_analytics';
-
+} from '@kbn/security-solution-entity-analytics-common';
 import type { PrivMonUserSource } from '../types';
 
 // Helper function to upsert a single API label into the merged labels array

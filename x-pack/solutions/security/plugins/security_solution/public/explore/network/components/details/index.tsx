@@ -8,8 +8,9 @@
 import { euiDarkVars as darkTheme, euiLightVars as lightTheme } from '@kbn/ui-theme';
 import React from 'react';
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
+
+import type { utility_types_DescriptionList as DescriptionList } from '@kbn/security-solution-detection-common';
 import type { PageScope } from '../../../../data_view_manager/constants';
-import type { DescriptionList } from '../../../../../common/utility_types';
 import type {
   FlowTargetSourceDest,
   NetworkDetailsStrategyResponse,

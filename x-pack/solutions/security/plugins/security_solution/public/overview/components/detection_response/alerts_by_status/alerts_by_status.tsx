@@ -22,6 +22,8 @@ import styled from '@emotion/styled';
 import { ALERT_SEVERITY, ALERT_WORKFLOW_STATUS } from '@kbn/rule-data-utils';
 import type { EntityType } from '@kbn/entity-store/public';
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
+
+import type { Status } from '@kbn/security-solution-detection-common';
 import { useUiSetting } from '../../../../common/lib/kibana';
 import { useInvestigateInTimeline } from '../../../../common/hooks/timeline/use_investigate_in_timeline';
 import type { EntityStoreRecord } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
@@ -63,7 +65,6 @@ import type { Filter } from '../hooks/use_navigate_to_timeline';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
 import { useAlertsByStatusVisualizationData } from './use_alerts_by_status_visualization_data';
 import { DETECTION_RESPONSE_ALERTS_BY_STATUS_ID } from './types';
-import type { Status } from '../../../../../common/api/detection_engine';
 import { getRiskSeverityColors } from '../../../../common/utils/risk_color_palette';
 import { resolveEntityIdentifiers } from '../../../../common/utils/resolve_entity_identifiers_for_alerts';
 

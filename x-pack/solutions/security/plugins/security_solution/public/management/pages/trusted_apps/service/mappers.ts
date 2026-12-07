@@ -8,7 +8,8 @@
 import type { CreateExceptionListItemSchema, OsType } from '@kbn/securitysolution-io-ts-list-types';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { OperatingSystem } from '@kbn/securitysolution-utils';
-import type { EffectScope, NewTrustedApp } from '../../../../../common/endpoint/types';
+
+import type { EffectScope, NewTrustedApp } from '@kbn/security-solution-endpoint-common';
 import { BY_POLICY_ARTIFACT_TAG_PREFIX } from '../../../../../common/endpoint/service/artifacts/constants';
 import { conditionEntriesToEntries } from '../../../../common/utils/exception_list_items';
 

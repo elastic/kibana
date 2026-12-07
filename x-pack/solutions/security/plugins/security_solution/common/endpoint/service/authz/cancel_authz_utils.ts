@@ -5,16 +5,15 @@
  * 2.0.
  */
 
-import type { EndpointAuthz } from '../../types/authz';
-import type { ExperimentalFeatures } from '../../../experimental_features';
-import type {
-  ResponseActionAgentType,
-  ResponseActionsApiCommandNames,
-} from '../response_actions/constants';
 import {
-  RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
-  RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
-} from '../response_actions/constants';
+  type EndpointAuthz,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  endpoint_service_response_actions_constants_RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ as RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP as RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
+} from '@kbn/security-solution-endpoint-common';
+import type { ExperimentalFeatures } from '../../../experimental_features';
+
 import { isActionSupportedByAgentType } from '../response_actions/is_response_action_supported';
 
 /**

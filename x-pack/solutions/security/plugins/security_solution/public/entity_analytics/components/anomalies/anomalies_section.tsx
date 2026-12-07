@@ -15,6 +15,8 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import React from 'react';
+
+import type { GetAnomalyOverviewResponse } from '@kbn/security-solution-entity-analytics-common';
 import { ENTITY_ANOMALIES_SECTION_TITLE } from './translations';
 import { getAnomaliesTimeframeLabel } from './get_anomalies_timeframe_label';
 import {
@@ -22,7 +24,6 @@ import {
   ANOMALIES_SECTION_ACCORDION_BUTTON_TEST_ID,
   ANOMALIES_SECTION_ACCORDION_TIMEFRAME_TEST_ID,
 } from './test_ids';
-import type { GetAnomalyOverviewResponse } from '../../../../common/api/entity_analytics';
 import type { EntityDetailsPath } from '../../../flyout_v2/shared/components/left_panel_header';
 import { AnomaliesOverview } from './anomalies_overview';
 

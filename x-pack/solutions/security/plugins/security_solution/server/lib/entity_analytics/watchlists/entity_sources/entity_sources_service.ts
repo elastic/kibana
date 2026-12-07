@@ -15,8 +15,9 @@ import type { SortResults } from '@elastic/elasticsearch/lib/api/types';
 import { CRUDClient } from '@kbn/entity-store/server/domain/crud/crud_client';
 import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/server';
 import { getFakeKibanaRequest } from '@kbn/security-plugin/server/authentication/api_keys/fake_kibana_request';
+
+import type { api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource } from '@kbn/security-solution-entity-analytics-common';
 import type { StartPlugins } from '../../../../plugin';
-import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
 import {
   type IntegrationType,
   WatchlistEntitySourceClient,

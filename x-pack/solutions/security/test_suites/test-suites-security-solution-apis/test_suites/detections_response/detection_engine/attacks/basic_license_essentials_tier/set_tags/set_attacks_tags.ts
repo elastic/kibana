@@ -12,11 +12,12 @@ import {
   ATTACK_DISCOVERY_ADHOC_ALERTS_COMMON_INDEX_PREFIX,
 } from '@kbn/elastic-assistant-common';
 import {
-  API_VERSIONS,
   DETECTION_ENGINE_ATTACKS_TAGS_URL,
   DETECTION_ENGINE_ATTACKS_SEARCH_URL,
 } from '@kbn/security-solution-plugin/common/constants';
+
 import { ELASTIC_HTTP_VERSION_HEADER } from '@kbn/core-http-common';
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { getSimpleAttackAlertsQuery } from '../../../unified_alerts/utils/queries';
 

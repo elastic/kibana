@@ -6,9 +6,12 @@
  */
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
-import type { Entity } from '../../../../../common/api/entity_analytics';
-import { getCriticalityRank } from '../../../../../common/entity_analytics/asset_criticality/constants';
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
+
+import {
+  type Entity,
+  type CriticalityLevelWithUnassigned,
+  getCriticalityRank,
+} from '@kbn/security-solution-entity-analytics-common';
 import { toEntitySourceArray } from '../components/entity_source_value';
 
 /**

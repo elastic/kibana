@@ -6,21 +6,18 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
-import type { SupportedHostOsType } from '../../../../../../common/endpoint/constants';
-import { SUPPORTED_HOST_OS_TYPE } from '../../../../../../common/endpoint/constants';
-import type {
-  ScriptLibraryAllowedFileType,
-  ScriptTagKey,
-} from '../../../../../../common/endpoint/service/script_library/constants';
+
 import {
-  SCRIPT_LIBRARY_ALLOWED_FILE_TYPES,
-  SCRIPT_LIBRARY_SORTABLE_FIELDS,
-  SORTED_SCRIPT_TAGS_KEYS,
-} from '../../../../../../common/endpoint/service/script_library/constants';
-import type {
-  SortableScriptLibraryFields,
-  SortDirection,
-} from '../../../../../../common/endpoint/types';
+  type SupportedHostOsType,
+  type endpoint_service_script_library_constants_ScriptLibraryAllowedFileType as ScriptLibraryAllowedFileType,
+  type endpoint_service_script_library_constants_ScriptTagKey as ScriptTagKey,
+  type SortableScriptLibraryFields,
+  type SortDirection,
+  SUPPORTED_HOST_OS_TYPE,
+  endpoint_service_script_library_constants_SCRIPT_LIBRARY_ALLOWED_FILE_TYPES as SCRIPT_LIBRARY_ALLOWED_FILE_TYPES,
+  endpoint_service_script_library_constants_SCRIPT_LIBRARY_SORTABLE_FIELDS as SCRIPT_LIBRARY_SORTABLE_FIELDS,
+  endpoint_service_script_library_constants_SORTED_SCRIPT_TAGS_KEYS as SORTED_SCRIPT_TAGS_KEYS,
+} from '@kbn/security-solution-endpoint-common';
 import { useUrlParams } from '../../../../hooks/use_url_params';
 
 export interface ScriptLibraryUrlParams {

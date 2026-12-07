@@ -19,10 +19,13 @@ import { i18n } from '@kbn/i18n';
 import { get } from 'lodash';
 import styled from 'styled-components';
 
+import {
+  type api_detection_engine_model_rule_response_actions_RuleResponseAction as RuleResponseAction,
+  api_detection_engine_model_rule_response_actions_ResponseActionTypesEnum as ResponseActionTypesEnum,
+} from '@kbn/security-solution-detection-common';
 import { useCheckEndpointPermissions } from './endpoint/check_permissions';
 import { EndpointResponseAction } from './endpoint/endpoint_response_action';
-import type { RuleResponseAction } from '../../../common/api/detection_engine/model/rule_response_actions';
-import { ResponseActionTypesEnum } from '../../../common/api/detection_engine/model/rule_response_actions';
+
 import { OsqueryResponseAction } from './osquery/osquery_response_action';
 import { getActionDetails } from './constants';
 import { useFormData } from '../../shared_imports';

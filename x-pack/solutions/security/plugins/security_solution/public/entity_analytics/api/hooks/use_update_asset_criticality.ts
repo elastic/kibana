@@ -9,11 +9,14 @@ import { useCallback } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useQueryClient } from '@kbn/react-query';
 import { bulkUpdateEntities } from '@kbn/entity-store/public';
-import type { CriticalityLevelWithUnassigned } from '../../../../common/entity_analytics/asset_criticality/types';
+
+import type {
+  CriticalityLevelWithUnassigned,
+  Entity,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { EntityStoreRecord } from '../../../flyout_v2/shared/hooks/use_entity_from_store';
 import { applyEntityStoreSearchCachePatch } from '../../../flyout_v2/shared/hooks/use_entity_from_store';
 import { useKibana } from '../../../common/lib/kibana';
-import type { Entity } from '../../../../common/api/entity_analytics';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
 
 const ASSET_CRITICALITY_UPDATE_ERROR = i18n.translate(

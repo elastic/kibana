@@ -8,7 +8,7 @@
 
 import * as runtimeTypes from 'io-ts';
 
-import { unionWithNullType } from '../../../utility_types';
+import { utility_types_unionWithNullType as unionWithNullType } from '@kbn/security-solution-detection-common';
 
 /*
  *  Note Types

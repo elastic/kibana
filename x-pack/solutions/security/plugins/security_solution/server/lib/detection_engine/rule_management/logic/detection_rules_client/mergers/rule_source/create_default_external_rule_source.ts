@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ExternalRuleSource } from '../../../../../../../../common/api/detection_engine/model/rule_schema';
+import type { api_detection_engine_model_rule_schema_ExternalRuleSource as ExternalRuleSource } from '@kbn/security-solution-detection-common';
 
 export const createDefaultExternalRuleSource = (): ExternalRuleSource => ({
   type: 'external',

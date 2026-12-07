@@ -6,16 +6,18 @@
  */
 
 import { capitalize } from 'lodash';
-import type { ThreatMapping } from '@kbn/security-solution-plugin/common/api/detection_engine/model/rule_schema';
+
 import type { Module } from '@kbn/ml-common-types/modules';
-import type {
-  AlertSuppression,
-  Threshold,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/model/rule_schema';
+
 import type { Filter } from '@kbn/es-query';
 import type { PrebuiltRuleAsset } from '@kbn/security-solution-plugin/server/lib/detection_engine/prebuilt_rules';
 import { calcDateMathDiff } from '@kbn/securitysolution-utils/date_math';
 import { TimeDuration } from '@kbn/securitysolution-utils/time_duration';
+import type {
+  api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+  api_detection_engine_model_rule_schema_AlertSuppression as AlertSuppression,
+  api_detection_engine_model_rule_schema_Threshold as Threshold,
+} from '@kbn/security-solution-detection-common';
 import {
   ALERT_SUPPRESSION_DURATION_TITLE,
   ALERT_SUPPRESSION_DURATION_VALUE,

@@ -9,7 +9,8 @@ import type { SavedObjectsClientContract } from '@kbn/core/server';
 import type { estypes } from 'elasticsearch-8.x';
 
 type ErrorCause = estypes.ErrorCause;
-import type { MonitoringEntitySource } from '../../../../../../../../common/api/entity_analytics/monitoring/monitoring_entity_source/monitoring_entity_source.gen';
+
+import type { api_entity_analytics_monitoring_monitoring_entity_source_monitoring_entity_source_gen_MonitoringEntitySource as MonitoringEntitySource } from '@kbn/security-solution-entity-analytics-common';
 import type { PrivilegeMonitoringDataClient } from '../../../../engine/data_client';
 import { buildFindUsersSearchBody, getAllUserNamesInAggregation } from '../queries';
 import { findStaleUsersFactory } from '../stale_users';

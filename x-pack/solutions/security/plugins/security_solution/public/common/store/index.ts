@@ -10,10 +10,11 @@ export * from './reducer';
 export * from './selectors';
 
 import type { Middleware, Dispatch } from 'redux-v4';
+
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 import { createStoreFactory, createStore, getStore } from './store';
 import type { ImmutableMiddleware, State } from './types';
 import type { AppAction } from './actions';
-import type { Immutable } from '../../../common/endpoint/types';
 
 export { createStoreFactory, createStore, getStore };
 

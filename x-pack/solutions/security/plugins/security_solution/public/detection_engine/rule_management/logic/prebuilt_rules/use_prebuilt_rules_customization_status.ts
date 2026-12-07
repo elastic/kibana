@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { PrebuiltRulesCustomizationStatus } from '../../../../../common/detection_engine/prebuilt_rules/prebuilt_rule_customization_status';
+import type { PrebuiltRulesCustomizationStatus } from '@kbn/security-solution-detection-common';
 import { usePrebuiltRuleCustomizationUpsellingMessage } from './use_prebuilt_rule_customization_upselling_message';
 
 /**

@@ -38,13 +38,13 @@ components:
       properties:
         id:
           description: The original rule id.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         vendor:
           description: The original rule vendor identifier.
           $ref: '#/components/schemas/OriginalRuleVendor'
         title:
           description: The original rule name.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         description:
           type: string
           description: The original rule description.
@@ -65,7 +65,7 @@ components:
           type: array
           description: The MITRE ATT&CK threat information for this rule.
           items:
-            $ref: '../../api/detection_engine/model/rule_schema/common_attributes.schema.yaml#/components/schemas/Threat'
+            $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/detection_engine/model/rule_schema/common_attributes.schema.yaml#/components/schemas/Threat'
 
     ElasticRule:
       type: object
@@ -101,7 +101,7 @@ components:
           ## null values helps in unsetting value in elasticsearch
           nullable: true
           description: The Elastic prebuilt rule id matched.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         integration_ids:
           type: array
           description: The IDs of the Elastic integrations suggested to be installed for this rule.
@@ -109,12 +109,12 @@ components:
             type: string
         id:
           description: The Elastic rule id installed as a result.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         threat:
           type: array
           description: The MITRE ATT&CK threat information for this rule.
           items:
-            $ref: '../../api/detection_engine/model/rule_schema/common_attributes.schema.yaml#/components/schemas/Threat'
+            $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/detection_engine/model/rule_schema/common_attributes.schema.yaml#/components/schemas/Threat'
 
     ElasticRulePartial:
       description: The partial version of the migrated elastic rule.
@@ -129,10 +129,10 @@ components:
       properties:
         target:
           description: The latest available version of prebuilt rule.
-          $ref: '../../../common/api/detection_engine/model/rule_schema/rule_schemas.schema.yaml#/components/schemas/RuleResponse'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/detection_engine/model/rule_schema/rule_schemas.schema.yaml#/components/schemas/RuleResponse'
         current:
           description: The currently installed version of prebuilt rule.
-          $ref: '../../../common/api/detection_engine/model/rule_schema/rule_schemas.schema.yaml#/components/schemas/RuleResponse'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/detection_engine/model/rule_schema/rule_schemas.schema.yaml#/components/schemas/RuleResponse'
 
     RuleMigration:
       description: The rule migration object with its settings.
@@ -144,10 +144,10 @@ components:
           properties:
             id:
               description: The rule migration id
-              $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+              $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
             name:
               description: The rule migration name
-              $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+              $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         - $ref: '#/components/schemas/RuleMigrationData'
 
     RuleMigrationData:
@@ -159,10 +159,10 @@ components:
       properties:
         created_by:
           description: The user profile ID of the user who created the migration.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         created_at:
           description: The moment migration was created
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         last_execution:
           description: The last execution details of a rule migration task.
           $ref: '#/components/schemas/RuleMigrationLastExecution'
@@ -176,7 +176,7 @@ components:
           properties:
             id:
               description: The rule migration id
-              $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+              $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         - $ref: '#/components/schemas/RuleMigrationRuleData'
 
     RuleMigrationRuleData:
@@ -194,10 +194,10 @@ components:
           description: The moment of creation
         migration_id:
           description: The migration id.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         created_by:
           description: The user profile ID of the user who created the migration.
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         original_rule:
           description: The original rule to migrate.
           $ref: '#/components/schemas/OriginalRule'
@@ -240,7 +240,7 @@ components:
       properties:
         id:
           description: The migration id
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         rules:
           type: object
           description: The rules migration translation stats.
@@ -303,7 +303,7 @@ components:
       properties:
         id:
           description: The rule migration id
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         elastic_rule:
           description: The migrated elastic rule attributes to update.
           $ref: '#/components/schemas/ElasticRulePartial'
@@ -334,7 +334,7 @@ components:
       properties:
         id:
           description: The integration id
-          $ref: '../../../common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
+          $ref: '../../../../../packages/kbn-security-solution-detection-common/common/api/model/primitives.schema.yaml#/components/schemas/NonEmptyString'
         total_rules:
           type: integer
           description: The number of rules that are associated with the integration.

@@ -7,18 +7,19 @@
 
 import { i18n } from '@kbn/i18n';
 import type { DataViewBase } from '@kbn/es-query';
+
+import {
+  type api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+  utils_request_validation_indicator_match_containsDoesNotMatchEntriesOnly as containsDoesNotMatchEntriesOnly,
+  utils_request_validation_indicator_match_containsInvalidDoesNotMatchEntries as containsInvalidDoesNotMatchEntries,
+} from '@kbn/security-solution-detection-common';
 import {
   containsInvalidItems,
   singleEntryThreat,
 } from '../../../../../common/components/threat_match/helpers';
 import type { FormData, ValidationFunc } from '../../../../../shared_imports';
-import type { ThreatMapping } from '../../../../../../common/api/detection_engine/model/rule_schema';
 import { THREAT_MATCH_MAPPING_ERROR_CODES } from './error_codes';
 import { getUnknownThreatMatchMappingFieldNames } from './get_unknown_threat_match_mapping_field_names';
-import {
-  containsDoesNotMatchEntriesOnly,
-  containsInvalidDoesNotMatchEntries,
-} from '../../../../../../common/utils/request_validation/indicator_match';
 
 interface ThreatMatchMappingValidatorFactoryParams {
   indexPatterns: DataViewBase;

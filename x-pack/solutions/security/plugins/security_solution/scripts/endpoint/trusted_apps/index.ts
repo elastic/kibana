@@ -11,8 +11,9 @@ import { KbnClient } from '@kbn/test';
 import pMap from 'p-map';
 import { basename } from 'path';
 import { EXCEPTION_LIST_ITEM_URL } from '@kbn/securitysolution-list-constants';
+
+import type { TrustedApp } from '@kbn/security-solution-endpoint-common';
 import { createToolingLogger } from '../../../common/endpoint/data_loaders/utils';
-import type { TrustedApp } from '../../../common/endpoint/types';
 import { TrustedAppGenerator } from '../../../common/endpoint/data_generators/trusted_app_generator';
 
 import { newTrustedAppToCreateExceptionListItem } from '../../../public/management/pages/trusted_apps/service/mappers';

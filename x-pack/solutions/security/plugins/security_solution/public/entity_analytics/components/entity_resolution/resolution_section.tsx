@@ -7,8 +7,11 @@
 
 import React, { useCallback } from 'react';
 import { EuiAccordion, EuiSpacer, EuiTitle } from '@elastic/eui';
-import type { EntityType } from '../../../../common/entity_analytics/types';
-import type { EntityViewMode } from '../../../../common/entity_analytics/entity_store/resolution_group';
+
+import type {
+  entity_analytics_types_EntityType as EntityType,
+  entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+} from '@kbn/security-solution-entity-analytics-common';
 import { ExpandablePanel } from '../../../flyout_v2/shared/components/expandable_panel';
 import { EntityDetailsLeftPanelTab } from '../../../flyout_v2/shared/components/left_panel_header';
 import type { EntityDetailsPath } from '../../../flyout_v2/shared/components/left_panel_header';

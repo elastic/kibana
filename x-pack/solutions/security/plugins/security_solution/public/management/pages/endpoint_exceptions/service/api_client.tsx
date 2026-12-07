@@ -7,11 +7,14 @@
 
 import type { HttpStart } from '@kbn/core/public';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
-import type { EndpointSuggestionsBody } from '../../../../../common/api/endpoint';
+
+import {
+  type EndpointSuggestionsBody,
+  SUGGESTIONS_INTERNAL_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { ExceptionsListApiClient } from '../../../services/exceptions_list/exceptions_list_api_client';
 import { resolvePathVariables } from '../../../../common/utils/resolve_path_variables';
 import { ENDPOINT_EXCEPTIONS_LIST_DEFINITION } from '../constants';
-import { SUGGESTIONS_INTERNAL_ROUTE } from '../../../../../common/endpoint/constants';
 
 export class EndpointExceptionsApiClient extends ExceptionsListApiClient {
   constructor(http: HttpStart) {

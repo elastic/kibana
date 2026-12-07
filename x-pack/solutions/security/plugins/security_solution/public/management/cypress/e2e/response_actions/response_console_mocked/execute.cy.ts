@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ActionDetails } from '../../../../../../common/endpoint/types';
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 import type { ReturnTypeFromChainable } from '../../../types';
 import { indexEndpointHosts } from '../../../tasks/index_endpoint_hosts';
 import {

@@ -8,11 +8,12 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
-import { AnomaliesOverview } from './anomalies_overview';
 import type {
   AnomalyOverviewHit,
   GetAnomalyOverviewResponse,
-} from '../../../../common/api/entity_analytics';
+} from '@kbn/security-solution-entity-analytics-common';
+import { AnomaliesOverview } from './anomalies_overview';
+
 import { EntityDetailsLeftPanelTab } from '../../../flyout_v2/shared/components/left_panel_header';
 import {
   ENTITY_ANOMALY_RECENT_TABLE_EMPTY_MESSAGE,

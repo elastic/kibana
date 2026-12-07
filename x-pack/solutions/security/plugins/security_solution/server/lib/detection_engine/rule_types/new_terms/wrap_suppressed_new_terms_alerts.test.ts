@@ -14,7 +14,8 @@ import {
   ALERT_SUPPRESSION_START,
   ALERT_SUPPRESSION_END,
 } from '@kbn/rule-data-utils';
-import { ALERT_NEW_TERMS } from '../../../../../common/field_maps/field_names';
+
+import { field_maps_field_names_ALERT_NEW_TERMS as ALERT_NEW_TERMS } from '@kbn/security-solution-detection-common';
 import { getCompleteRuleMock, getNewTermsRuleParams } from '../../rule_schema/mocks';
 import { sampleDocNoSortIdWithTimestamp } from '../__mocks__/es_results';
 import { wrapSuppressedNewTermsAlerts } from './wrap_suppressed_new_terms_alerts';

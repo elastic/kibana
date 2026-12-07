@@ -5,8 +5,12 @@
  * 2.0.
  */
 
-import type { EndpointCapabilities } from '../../../../../../common/endpoint/service/response_actions/constants';
-import { ENDPOINT_CAPABILITIES } from '../../../../../../common/endpoint/service/response_actions/constants';
+import {
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  type EndpointPrivileges,
+  endpoint_service_response_actions_constants_ENDPOINT_CAPABILITIES as ENDPOINT_CAPABILITIES,
+  EXECUTE_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { responseActionsHttpMocks } from '../../../../mocks/response_actions_http_mocks';
@@ -19,9 +23,8 @@ import React from 'react';
 import { enterConsoleCommand } from '../../../console/mocks';
 import { waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { EXECUTE_ROUTE } from '../../../../../../common/endpoint/constants';
+
 import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
-import type { EndpointPrivileges } from '../../../../../../common/endpoint/types';
 import {
   INSUFFICIENT_PRIVILEGES_FOR_COMMAND,
   UPGRADE_AGENT_FOR_RESPONDER,

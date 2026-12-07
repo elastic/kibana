@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { ResponseActionTypesEnum } from '../../../common/api/detection_engine/model/rule_response_actions';
+import { api_detection_engine_model_rule_response_actions_ResponseActionTypesEnum as ResponseActionTypesEnum } from '@kbn/security-solution-detection-common';
 
 export const getActionDetails = (actionTypeId: string) => {
   switch (actionTypeId) {

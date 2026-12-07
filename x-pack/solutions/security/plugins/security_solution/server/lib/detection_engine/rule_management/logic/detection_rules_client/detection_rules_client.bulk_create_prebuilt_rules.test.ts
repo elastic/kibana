@@ -9,15 +9,16 @@ import { v4 as uuidv4 } from 'uuid';
 import { rulesClientMock } from '@kbn/alerting-plugin/server/mocks';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { AnalyticsServiceSetup } from '@kbn/core/server';
+
+import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import {
   SecurityRuleChangeTrackingAction,
   type SecurityRuleChangeTracking,
-} from '../../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import { savedObjectsClientMock } from '@kbn/core/server/mocks';
+  getCreateRulesSchemaMock,
+} from '@kbn/security-solution-detection-common';
 import { DETECTION_RULE_INSTALL_EVENT } from '../../../../telemetry/event_based/events';
 
 import { PREBUILT_RULES_BULK_CREATE_BATCH_SIZE } from '../../../prebuilt_rules/constants';
-import { getCreateRulesSchemaMock } from '../../../../../../common/api/detection_engine/model/rule_schema/mocks';
 import { buildMlAuthz } from '../../../../machine_learning/authz';
 import { throwAuthzError } from '../../../../machine_learning/validation';
 import { createDetectionRulesClient } from './detection_rules_client';

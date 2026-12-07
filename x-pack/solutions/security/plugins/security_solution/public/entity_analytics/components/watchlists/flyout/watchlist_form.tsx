@@ -19,9 +19,14 @@ import {
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
-import { canUpdateWatchlistField } from '../../../../../common/api/entity_analytics/watchlists/management';
-import type { CreateWatchlistRequestBodyInput } from '../../../../../common/api/entity_analytics/watchlists/management/create.gen';
-import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+
+import {
+  canUpdateWatchlistField,
+  MAX_WATCHLIST_DESCRIPTION_LENGTH,
+  MAX_WATCHLIST_NAME_LENGTH,
+  type api_entity_analytics_watchlists_management_create_gen_CreateWatchlistRequestBodyInput as CreateWatchlistRequestBodyInput,
+  type api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   WATCHLIST_DESCRIPTION_LABEL,
   WATCHLIST_NAME_LABEL,
@@ -34,10 +39,6 @@ import { RuleBasedSourceInput } from './rule_based_source_input';
 import type { useRuleBasedSourceState } from './hooks/use_rule_based_source_state';
 import { WatchlistCsvUpload } from './csv_upload';
 import { ManagedWatchlistSourceInput } from './managed_watchlist_source_input';
-import {
-  MAX_WATCHLIST_DESCRIPTION_LENGTH,
-  MAX_WATCHLIST_NAME_LENGTH,
-} from '../../../../../common/entity_analytics/watchlists/constants';
 
 export interface WatchlistFormProps {
   watchlist: CreateWatchlistRequestBodyInput;

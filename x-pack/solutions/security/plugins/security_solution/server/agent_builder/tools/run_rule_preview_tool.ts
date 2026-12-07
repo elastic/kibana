@@ -13,7 +13,8 @@ import { brandSpaceId } from '@kbn/core-spaces-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { ConfirmationStatus } from '@kbn/agent-builder-common/agents/prompts';
 import type { BuiltinToolDefinition, StaticToolRegistration } from '@kbn/agent-builder-server';
-import { RulePreviewRequestBody } from '../../../common/api/detection_engine';
+
+import { RulePreviewRequestBody } from '@kbn/security-solution-detection-common';
 import { SecurityAgentBuilderAttachments } from '../../../common/constants';
 import { securityTool } from './constants';
 import type { RunRulePreviewDeps } from '../../lib/detection_engine/rule_preview/api/preview_rules/run_rule_preview';

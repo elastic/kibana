@@ -8,7 +8,8 @@
 import type { IScopedClusterClient } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import type { RuleRegistryPluginStartContract } from '@kbn/rule-registry-plugin/server';
-import type { ResolverPaginatedEvents } from '../../../../common/endpoint/types';
+
+import type { ResolverPaginatedEvents } from '@kbn/security-solution-endpoint-common';
 import type { SecuritySolutionRequestHandlerContext } from '../../../types';
 import { handleEvents } from './events';
 import { PaginationBuilder, urlDecodeCursor } from './utils/pagination';

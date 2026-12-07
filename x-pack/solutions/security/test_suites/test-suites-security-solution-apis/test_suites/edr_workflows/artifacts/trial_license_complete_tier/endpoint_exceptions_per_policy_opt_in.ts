@@ -7,7 +7,7 @@
 import expect from '@kbn/expect';
 import type TestAgent from 'supertest/lib/agent';
 import { SECURITY_FEATURE_ID } from '@kbn/security-solution-plugin/common';
-import { ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE } from '@kbn/security-solution-plugin/common/endpoint/constants';
+
 import {
   deleteEndpointExceptionsPerPolicyOptInSO,
   disablePerPolicyEndpointExceptions,
@@ -15,6 +15,7 @@ import {
 } from '@kbn/security-solution-plugin/scripts/endpoint/common/endpoint_artifact_services';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { ENDPOINT_EXCEPTIONS_LIST_DEFINITION } from '@kbn/security-solution-plugin/public/management/pages/endpoint_exceptions/constants';
+import { ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE } from '@kbn/security-solution-endpoint-common';
 import type { CustomRole } from '../../../../config/services/types';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 

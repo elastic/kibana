@@ -6,11 +6,12 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import { ProtectionModes } from '../../../../endpoint/types';
+
 import {
+  ProtectionModes,
   POLICY_COUPLING_PROTECTIONS,
   type PolicyCouplingProtection,
-} from '../../../../endpoint/models/policy_config_helpers';
+} from '@kbn/security-solution-endpoint-common';
 import { policyIdentifierInputSchema, policyPathInputSchema } from './input_schemas';
 
 const POLICY_CHANGES_MAX = 50;

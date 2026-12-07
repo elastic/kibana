@@ -12,7 +12,7 @@ import type { RuleChangeHistoryDocument } from '@kbn/alerting-plugin/server';
 import type { SanitizedRule } from '@kbn/alerting-types';
 import { generateChangeHistoryDocument } from '@kbn/change-history/test_utils';
 
-import { SecurityRuleChangeTrackingAction } from '../../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
+import { SecurityRuleChangeTrackingAction } from '@kbn/security-solution-detection-common';
 import { getRuleMock, resolveRuleMock } from '../../../../../routes/__mocks__/request_responses';
 import { getQueryRuleParams } from '../../../../../rule_schema/mocks';
 import type { RuleParams } from '../../../../../rule_schema';

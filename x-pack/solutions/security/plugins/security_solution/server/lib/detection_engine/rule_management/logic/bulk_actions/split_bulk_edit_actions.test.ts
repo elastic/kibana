@@ -5,9 +5,10 @@
  * 2.0.
  */
 
-import type { BulkActionEditPayload } from '../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionEditTypeEnum } from '../../../../../../common/api/detection_engine/rule_management';
-
+import {
+  type BulkActionEditPayload,
+  BulkActionEditTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import { splitBulkEditActions } from './split_bulk_edit_actions';
 
 const bulkEditActions: BulkActionEditPayload[] = [

@@ -13,12 +13,17 @@ import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import type { CrowdstrikeGetAgentOnlineStatusResponse } from '@kbn/connector-schemas/crowdstrike';
 import { keyBy } from 'lodash';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
+
+import {
+  type AgentStatusRecords,
+  HostStatus,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+} from '@kbn/security-solution-endpoint-common';
 import { DEFAULT_MAX_TABLE_QUERY_SIZE } from '../../../../../../common/constants';
 import type { RawCrowdstrikeInfo } from './types';
 import { catchAndWrapError } from '../../../../utils';
 import { getPendingActionsSummary, NormalizedExternalConnectorClient } from '../../..';
-import { type AgentStatusRecords, HostStatus } from '../../../../../../common/endpoint/types';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import { AgentStatusClient } from '../lib/base_agent_status_client';
 
 const CROWDSTRIKE_AGENT_INDEX_PATTERN = `logs-crowdstrike.host-*`;

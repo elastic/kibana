@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import { DIFFABLE_RULE_TYPE_FIELDS_MAP } from '@kbn/security-solution-detection-common';
 import { assertDiffableFieldsMatchRuleType } from './assert_diffable_fields_match_rule_type';
-import { DIFFABLE_RULE_TYPE_FIELDS_MAP } from '../../../../../../common/api/detection_engine';
 
 describe('assertDiffableFieldsMatchRuleType', () => {
   describe('valid scenarios -', () => {

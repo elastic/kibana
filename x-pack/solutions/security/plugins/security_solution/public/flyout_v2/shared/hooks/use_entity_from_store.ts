@@ -12,21 +12,21 @@ import type { KibanaExecutionContext } from '@kbn/core-execution-context-common'
 import type { EntityType, SearchEntitiesFromEntityStoreResponse } from '@kbn/entity-store/public';
 import type { InspectQuery } from '@kbn/entity-store/common';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
-import type {
-  HostEntity,
-  UserEntity,
-  ServiceEntity,
-} from '../../../../common/api/entity_analytics';
-import type { HostItem, ServiceItem, UserItem } from '../../../../common/search_strategy';
+
 import {
+  type HostEntity,
+  type UserEntity,
+  type ServiceEntity,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
   buildAliasesFilter,
   buildEntityIdFilter,
   RESOLUTION_GROUP_RISK_SORT_FIELD,
   RESOLVED_MODE_MAX_RECORDS,
-} from '../../../../common/entity_analytics/entity_store/resolution_group';
+} from '@kbn/security-solution-entity-analytics-common';
+import type { HostItem, ServiceItem, UserItem } from '../../../../common/search_strategy';
+
 import type { FetchEntitiesListParams } from '../../../entity_analytics/api/api';
 import { useEntityAnalyticsRoutes } from '../../../entity_analytics/api/api';
-import type { EntityViewMode } from '../../../../common/entity_analytics/entity_store/resolution_group';
 
 export const ENTITY_FROM_STORE_QUERY_KEY = 'ENTITY_FROM_STORE';
 

@@ -11,7 +11,7 @@ import { ToolResultType, type ErrorResult, type OtherResult } from '@kbn/agent-b
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import { executeEsql } from '@kbn/agent-builder-genai-utils';
 import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/server';
-import type { IdentifierType } from '../../../../common/api/entity_analytics/common/common.gen';
+import type { IdentifierType } from '@kbn/security-solution-entity-analytics-common';
 
 /**
  * Shared entity-resolution logic for the Entity Store V2 agent-builder tools

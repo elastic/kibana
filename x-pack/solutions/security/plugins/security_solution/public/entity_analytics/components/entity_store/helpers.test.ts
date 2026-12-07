@@ -5,6 +5,13 @@
  * 2.0.
  */
 
+import type {
+  Entity,
+  HostEntity,
+  ServiceEntity,
+  UserEntity,
+  GenericEntity,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   getEntityRecordRiskForListDisplay,
   getEntityType,
@@ -13,13 +20,6 @@ import {
 } from './helpers';
 import { render } from '@testing-library/react';
 import { TestProviders } from '../../../common/mock/timeline';
-import type {
-  Entity,
-  HostEntity,
-  ServiceEntity,
-  UserEntity,
-  GenericEntity,
-} from '../../../../common/api/entity_analytics';
 
 describe('helpers', () => {
   describe('getEntityType', () => {

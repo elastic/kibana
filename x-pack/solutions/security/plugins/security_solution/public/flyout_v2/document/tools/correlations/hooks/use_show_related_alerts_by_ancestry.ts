@@ -7,7 +7,8 @@
 
 import { useMemo } from 'react';
 import { type DataTableRecord, getFieldValue } from '@kbn/discover-utils';
-import { ALERT_ANCESTORS_ID } from '../../../../../../common/field_maps/field_names';
+
+import { field_maps_field_names_ALERT_ANCESTORS_ID as ALERT_ANCESTORS_ID } from '@kbn/security-solution-detection-common';
 import { useIsAnalyzerEnabled } from '../../../../../detections/hooks/use_is_analyzer_enabled';
 import { useLicense } from '../../../../../common/hooks/use_license';
 import { isRulePreviewDocument } from '../../../../shared/utils/is_rule_preview_document';

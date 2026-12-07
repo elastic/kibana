@@ -10,11 +10,15 @@ import type { MlSummaryJob } from '@kbn/ml-common-types/anomaly_detection_jobs/s
 import type { Entity, EntityRiskLevels } from '@kbn/entity-store/common';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
+
+import type {
+  SignalCardId,
+  EntityAnalyticsScope,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { GroupMember } from '../../../../lib/entity_analytics/entity_case_counts/fetch_group_member_ids';
 import type { WatchlistConfigClient } from '../../../../lib/entity_analytics/watchlists/management/watchlist_config';
 import type { RiskScoreDataClient } from '../../../../lib/entity_analytics/risk_score/risk_score_data_client';
-import type { SignalCardId } from '../../../../../common/entity_analytics/home/constants';
-import type { EntityAnalyticsScope } from '../../../../../common/entity_analytics/ai_brief/scope';
+
 import type { BriefViewModel } from './view_model';
 
 export const MAX_BRIEF_CANDIDATES = 25;

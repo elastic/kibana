@@ -17,6 +17,8 @@ import { groupBy } from 'lodash';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
 import type { PromiseFromStreams } from '@kbn/lists-plugin/server/services/exception_lists/import_exception_list_and_items';
 import { ExceptionItemImportError } from '@kbn/lists-plugin/server/exception_item_import_error';
+
+import type { EndpointAuthz } from '@kbn/security-solution-endpoint-common';
 import { stringify } from '../../../endpoint/utils/stringify';
 import { ENDPOINT_AUTHZ_ERROR_MESSAGE } from '../../../endpoint/errors';
 import {
@@ -25,7 +27,6 @@ import {
   isArtifactGlobal,
 } from '../../../../common/endpoint/service/artifacts/utils';
 import type { FeatureKeys } from '../../../endpoint/services';
-import type { EndpointAuthz } from '../../../../common/endpoint/types/authz';
 import type { EndpointAppContextService } from '../../../endpoint/endpoint_app_context_services';
 import type { ExceptionItemLikeOptions } from '../types';
 import { getEndpointAuthzInitialState } from '../../../../common/endpoint/service/authz';

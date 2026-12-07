@@ -6,10 +6,11 @@
  */
 
 import { useMutation, useQueryClient } from '@kbn/react-query';
+
+import { PROTECTION_UPDATES_NOTE_ROUTE } from '@kbn/security-solution-endpoint-common';
 import { getProtectionUpdatesNoteQueryKey } from './use_get_protection_updates_note';
 import { useKibana } from '../../../../../../common/lib/kibana';
 import { resolvePathVariables } from '../../../../../../common/utils/resolve_path_variables';
-import { PROTECTION_UPDATES_NOTE_ROUTE } from '../../../../../../../common/endpoint/constants';
 
 interface ProtectionUpdatesNoteParams {
   packagePolicyId: string;

@@ -9,8 +9,11 @@ import React from 'react';
 import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
+import {
+  type EntityRiskScoreRecord,
+  entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry/events/flyout_v2/types';
 import { useFlyoutApi } from '../../../flyout_v2/use_flyout_api';
 import { RiskScorePreviewTable } from './risk_score_preview_table';

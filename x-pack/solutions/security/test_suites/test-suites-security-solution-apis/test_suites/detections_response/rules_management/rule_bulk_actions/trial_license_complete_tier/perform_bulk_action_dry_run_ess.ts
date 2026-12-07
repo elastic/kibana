@@ -5,19 +5,20 @@
  * 2.0.
  */
 import { DETECTION_ENGINE_RULES_BULK_ACTION } from '@kbn/security-solution-plugin/common/constants';
-import { getCreateEsqlRulesSchemaMock } from '@kbn/security-solution-plugin/common/api/detection_engine/model/rule_schema/mocks';
 
 import expect from 'expect';
-import {
-  BulkActionTypeEnum,
-  BulkActionEditTypeEnum,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
+
 import {
   createRule,
   createAlertsIndex,
   deleteAllRules,
   deleteAllAlerts,
 } from '@kbn/detections-response-ftr-services';
+import {
+  getCreateEsqlRulesSchemaMock,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  BulkActionEditTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 
 export default ({ getService }: FtrProviderContext): void => {

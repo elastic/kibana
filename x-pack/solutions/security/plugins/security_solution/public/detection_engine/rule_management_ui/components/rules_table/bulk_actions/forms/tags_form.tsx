@@ -9,9 +9,11 @@ import { EuiCallOut, EuiFormRow } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useMemo } from 'react';
 
+import {
+  type BulkActionEditPayload,
+  BulkActionEditTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import { useRuleManagementFilters } from '../../../../../rule_management/logic/use_rule_management_filters';
-import type { BulkActionEditPayload } from '../../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionEditTypeEnum } from '../../../../../../../common/api/detection_engine/rule_management';
 import * as i18n from '../../../../../common/translations';
 import { caseInsensitiveSort } from '../../helpers';
 

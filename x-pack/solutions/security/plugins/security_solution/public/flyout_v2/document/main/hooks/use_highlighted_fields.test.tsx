@@ -9,13 +9,14 @@ import { renderHook } from '@testing-library/react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
 
+import { endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS as RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS } from '@kbn/security-solution-endpoint-common';
 import {
   mockDataFormattedForFieldBrowser,
   mockDataFormattedForFieldBrowserWithOverridenField,
 } from '../../../shared/mocks/mock_data_formatted_for_field_browser';
 import { useHighlightedFields } from './use_highlighted_fields';
 import { getTimelineEventsDetailsFromRecord } from '../utils/get_timeline_events_details_from_record';
-import { RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS } from '../../../../../common/endpoint/service/response_actions/constants';
+
 import { parseEcsFieldPath } from '../../../../common/lib/endpoint';
 
 jest.mock('../../../../common/experimental_features_service');

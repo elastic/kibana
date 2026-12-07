@@ -6,10 +6,11 @@
  */
 
 import expect from 'expect';
+
 import type {
   ListPrivMonUsersResponse,
   CreateEntitySourceResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 import { PrivMonUtils } from '../utils';
 

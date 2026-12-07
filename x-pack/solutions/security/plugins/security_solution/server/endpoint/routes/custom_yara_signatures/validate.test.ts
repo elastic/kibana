@@ -7,11 +7,14 @@
 
 import type { Mutable } from 'utility-types';
 import { OperatingSystem } from '@kbn/securitysolution-utils';
+import {
+  type ValidateCustomYaraSignatureRequestBody,
+  CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
 import type { ExperimentalFeatures } from '../../../../common';
-import type { ValidateCustomYaraSignatureRequestBody } from '../../../../common/api/endpoint/custom_yara_signatures';
-import { CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE } from '../../../../common/endpoint/constants';
+
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
 import type { YaraValidateResult } from '../../lib/libyara';
 import {

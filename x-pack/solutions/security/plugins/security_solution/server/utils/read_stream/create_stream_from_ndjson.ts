@@ -9,7 +9,7 @@ import { Transform } from 'stream';
 import { has, isString } from 'lodash/fp';
 import { createMapStream, createFilterStream } from '@kbn/utils';
 
-import type { RuleToImport } from '../../../common/api/detection_engine/rule_management';
+import type { api_detection_engine_rule_management_RuleToImport as RuleToImport } from '@kbn/security-solution-detection-common';
 
 export interface RulesObjectsExportResultDetails {
   /** number of successfully exported objects */

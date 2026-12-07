@@ -8,11 +8,13 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { Logger } from '@kbn/core/server';
 
+import {
+  entity_analytics_types_EntityType as EntityType,
+  RiskCategories,
+} from '@kbn/security-solution-entity-analytics-common';
 import { assetCriticalityServiceMock } from '../asset_criticality/asset_criticality_service.mock';
 import type { AssetCriticalityService } from '../asset_criticality';
 import type { PrivmonUserCrudService } from '../privilege_monitoring/users/privileged_users_crud';
-import { EntityType } from '../../../../common/entity_analytics/types';
-import { RiskCategories } from '../../../../common/entity_analytics/risk_engine';
 
 import { applyScoreModifiers, riskScoreDocFactory } from './apply_score_modifiers';
 import type { RiskScoreBucket } from '../types';

@@ -8,7 +8,8 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
-import type { AnomalySummaryEntry } from '../../../../common/api/entity_analytics';
+
+import type { AnomalySummaryEntry } from '@kbn/security-solution-entity-analytics-common';
 import { AnomalyTabTableSection } from './anomalies_tab_table';
 import { ENTITY_ANOMALY_TABLE_EMPTY_MESSAGE } from './translations';
 

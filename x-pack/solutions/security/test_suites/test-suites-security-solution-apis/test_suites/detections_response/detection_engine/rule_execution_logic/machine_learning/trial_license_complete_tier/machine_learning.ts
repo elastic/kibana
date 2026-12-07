@@ -21,12 +21,7 @@ import {
   SPACE_IDS,
   VERSION,
 } from '@kbn/rule-data-utils';
-import type { MachineLearningRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import {
-  ALERT_ANCESTORS,
-  ALERT_DEPTH,
-  ALERT_ORIGINAL_TIME,
-} from '@kbn/security-solution-plugin/common/field_maps/field_names';
+
 import { getMaxSignalsWarning as getMaxAlertsWarning } from '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types/utils/utils';
 import { expect } from 'expect';
 import {
@@ -40,6 +35,12 @@ import {
   waitForRuleFailure,
   routeWithNamespace,
 } from '@kbn/detections-response-ftr-services';
+import {
+  type external_api_detection_engine_MachineLearningRuleCreateProps as MachineLearningRuleCreateProps,
+  field_maps_field_names_ALERT_ANCESTORS as ALERT_ANCESTORS,
+  field_maps_field_names_ALERT_DEPTH as ALERT_DEPTH,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+} from '@kbn/security-solution-detection-common';
 import {
   createListsIndex,
   deleteAllExceptions,

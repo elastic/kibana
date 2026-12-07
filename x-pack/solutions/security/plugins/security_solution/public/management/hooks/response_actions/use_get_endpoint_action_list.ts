@@ -8,10 +8,13 @@
 import type { UseQueryOptions, UseQueryResult } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
-import type { EndpointActionListRequestQuery } from '../../../../common/api/endpoint';
+
+import {
+  type EndpointActionListRequestQuery,
+  type ActionListApiResponse,
+  BASE_ENDPOINT_ACTION_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useHttp } from '../../../common/lib/kibana';
-import { BASE_ENDPOINT_ACTION_ROUTE } from '../../../../common/endpoint/constants';
-import type { ActionListApiResponse } from '../../../../common/endpoint/types';
 
 interface ErrorType {
   statusCode: number;

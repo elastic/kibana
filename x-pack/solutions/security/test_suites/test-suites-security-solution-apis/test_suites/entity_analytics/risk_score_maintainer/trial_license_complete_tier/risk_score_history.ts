@@ -7,7 +7,8 @@
 
 import expect from '@kbn/expect';
 import { X_ELASTIC_INTERNAL_ORIGIN_REQUEST } from '@kbn/core-http-common';
-import { RISK_SCORE_HISTORY_URL } from '@kbn/security-solution-plugin/common/entity_analytics/risk_score/constants';
+
+import { RISK_SCORE_HISTORY_URL } from '@kbn/security-solution-entity-analytics-common';
 import {
   EntityStoreUtils,
   cleanUpRiskScoreMaintainer,

@@ -21,6 +21,11 @@ import { useDispatch } from 'react-redux-v7';
 import { useLocation } from 'react-router-dom';
 import { buildEsQuery } from '@kbn/es-query';
 import { getEsQueryConfig } from '@kbn/data-plugin/common';
+
+import {
+  entity_analytics_types_EntityType as EntityType,
+  type Entity,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useUpdateAssetCriticality } from '../../../../entity_analytics/api/hooks/use_update_asset_criticality';
 import { PageScope } from '../../../../data_view_manager/constants';
 import type { NarrowDateRange } from '../../../../common/components/ml/types';
@@ -32,7 +37,6 @@ import { useSignalIndex } from '../../../../detections/containers/detection_engi
 import { useAlertsPrivileges } from '../../../../detections/containers/detection_engine/alerts/use_alerts_privileges';
 import { InputsModelId } from '../../../../common/store/inputs/constants';
 import { type HostItem, LastEventIndexKey } from '../../../../../common/search_strategy';
-import { EntityType } from '../../../../../common/entity_analytics/types';
 import { SecurityPageName } from '../../../../app/types';
 import { FiltersGlobal } from '../../../../common/components/filters_global';
 import { HeaderPage } from '../../../../common/components/header_page';
@@ -86,7 +90,7 @@ import { useObservedHost } from '../../../../flyout_v2/entity/host/main/hooks/us
 import { buildRiskScoreStateFromEntityRecord } from '../../../../flyout_v2/shared/utils/entity_store_risk_utils';
 import { NO_CORRESPONDING_ENTITY_EXISTS } from '../../../../flyout_v2/entity/shared/translations';
 import { useSecurityDefaultPatterns } from '../../../../data_view_manager/hooks/use_security_default_patterns';
-import type { Entity } from '../../../../../common/api/entity_analytics';
+
 import { euidDslFilterToPageFilters } from '../../../helpers';
 
 const ES_HOST_FIELD = 'host.name';

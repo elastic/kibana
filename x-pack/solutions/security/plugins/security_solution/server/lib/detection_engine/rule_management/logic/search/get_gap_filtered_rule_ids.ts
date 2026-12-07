@@ -11,8 +11,10 @@ import type { RulesClient } from '@kbn/alerting-plugin/server';
 import type { GapFillStatus } from '@kbn/alerting-plugin/common/constants/gap_status';
 import type { GapReasonType } from '@kbn/alerting-plugin/common/constants/gap_reason';
 
-import type { FindRulesSortField } from '../../../../../../common/api/detection_engine/rule_management';
-import type { SortOrder } from '../../../../../../common/api/detection_engine';
+import type {
+  api_detection_engine_rule_management_FindRulesSortField as FindRulesSortField,
+  SortOrder,
+} from '@kbn/security-solution-detection-common';
 import { findRules } from './find_rules';
 
 /**

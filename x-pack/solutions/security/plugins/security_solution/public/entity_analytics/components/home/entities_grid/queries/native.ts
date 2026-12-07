@@ -6,10 +6,11 @@
  */
 
 import { escapeStringValue } from '@kbn/esql-utils';
+
 import {
   CRITICALITY_LEVELS,
-  getCriticalityRank,
-} from '../../../../../../common/entity_analytics/entity_store/resolution_group_values';
+  entity_analytics_entity_store_resolution_group_values_getCriticalityRank as getCriticalityRank,
+} from '@kbn/security-solution-entity-analytics-common';
 import {
   CRITICALITY_FIELD,
   ENTITY_ID_FIELD,

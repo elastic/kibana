@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RuleHistoryItem } from '../../../../common/api/detection_engine/rule_management';
+import type { RuleHistoryItem } from '@kbn/security-solution-detection-common';
 
 /**
  * Rule field names that are excluded from the visible "changed fields" list

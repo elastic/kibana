@@ -7,7 +7,8 @@
 import type { UseMutationOptions } from '@kbn/react-query';
 import { useMutation } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core/public';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
+
+import { api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum } from '@kbn/security-solution-detection-common';
 import type {
   BulkActionErrorResponse,
   BulkActionResponse,

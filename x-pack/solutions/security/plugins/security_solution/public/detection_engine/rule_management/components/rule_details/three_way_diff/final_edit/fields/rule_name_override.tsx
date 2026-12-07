@@ -6,13 +6,11 @@
  */
 
 import React, { useMemo } from 'react';
+
+import type { DiffableRule, RuleNameOverrideObject } from '@kbn/security-solution-detection-common';
 import type { FormSchema, FormData } from '../../../../../../../shared_imports';
 import { UseField } from '../../../../../../../shared_imports';
 import { schema } from '../../../../../../rule_creation_ui/components/step_about_rule/schema';
-import type {
-  DiffableRule,
-  RuleNameOverrideObject,
-} from '../../../../../../../../common/api/detection_engine';
 import { EsFieldSelectorField } from '../../../../../../rule_creation_ui/components/es_field_selector_field';
 import { useRuleIndexPattern } from '../../../../../../rule_creation_ui/pages/form';
 import { getUseRuleIndexPatternParameters } from '../utils';

@@ -8,12 +8,16 @@
 import React, { useCallback } from 'react';
 import { EuiButton, EuiLink } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import {
+  type RuleResponse,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+  DuplicateOptions,
+} from '@kbn/security-solution-detection-common';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { useKibana } from '../../../../common/lib/kibana';
 import { RuleDeprecationEventTypes } from '../../../../common/lib/telemetry/events/rule_deprecation/types';
-import type { RuleResponse } from '../../../../../common/api/detection_engine';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
-import { DuplicateOptions } from '../../../../../common/detection_engine/rule_management/constants';
+
 import { useBulkDuplicateExceptionsConfirmation } from '../../../rule_management_ui/components/rules_table/bulk_actions/use_bulk_duplicate_confirmation';
 import { useExecuteBulkAction } from '../../logic/bulk_actions/use_execute_bulk_action';
 import { usePrebuiltRulesDeprecationReview } from '../../logic/prebuilt_rules/use_prebuilt_rules_deprecation_review';

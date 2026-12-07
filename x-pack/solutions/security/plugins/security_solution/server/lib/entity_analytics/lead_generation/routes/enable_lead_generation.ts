@@ -10,9 +10,11 @@ import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 
-import { ENABLE_LEAD_GENERATION_URL } from '../../../../../common/entity_analytics/lead_generation/constants';
-import { enableLeadGenerationRequestSchema } from '../../../../../common/entity_analytics/lead_generation/types';
-import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
+import {
+  ENABLE_LEAD_GENERATION_URL,
+  enableLeadGenerationRequestSchema,
+  API_VERSIONS,
+} from '@kbn/security-solution-entity-analytics-common';
 import { APP_ID } from '../../../../../common';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import type { StartPlugins } from '../../../../plugin';

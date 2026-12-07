@@ -8,17 +8,18 @@
 import { chunk, pick } from 'lodash';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { Logger, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
-import { SkipRuleInstallReason } from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import type {
-  PerformRuleInstallationResponseBody,
-  SkippedRuleInstall,
-  PerformRuleInstallationRequestBody,
-  InstalledRuleBasicInfo,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
+
 import {
+  SkipRuleInstallReason,
   SecurityRuleChangeTrackingAction,
   type SecurityRuleChangeTracking,
-} from '../../../../../../common/detection_engine/rule_management/rule_change_tracking';
+  type api_detection_engine_prebuilt_rules_PerformRuleInstallationResponseBody as PerformRuleInstallationResponseBody,
+  type SkippedRuleInstall,
+  type PerformRuleInstallationRequestBody,
+  type InstalledRuleBasicInfo,
+  type RuleSignatureId,
+  type RuleVersion,
+} from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
 import { buildSiemResponse } from '../../../routes/utils';
 import {
@@ -30,7 +31,7 @@ import { ensureLatestRulesPackageInstalled } from '../../logic/integrations/ensu
 import { createPrebuiltRuleAssetsClient } from '../../logic/rule_assets/prebuilt_rule_assets_client';
 import { createPrebuiltRuleObjectsClient } from '../../logic/rule_objects/prebuilt_rule_objects_client';
 import { performTimelinesInstallation } from '../../logic/perform_timelines_installation';
-import type { RuleSignatureId, RuleVersion } from '../../../../../../common/api/detection_engine';
+
 import { excludeLicenseRestrictedRules } from '../../logic/utils';
 
 export const performRuleInstallationHandler = async (

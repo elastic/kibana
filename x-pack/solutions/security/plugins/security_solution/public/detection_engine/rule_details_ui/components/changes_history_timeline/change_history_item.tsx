@@ -19,8 +19,9 @@ import {
 } from '@elastic/eui';
 import moment from 'moment';
 import { css } from '@emotion/react';
+
+import type { RuleHistoryItem } from '@kbn/security-solution-detection-common';
 import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
-import type { RuleHistoryItem } from '../../../../../common/api/detection_engine/rule_management';
 import { extractChangedFieldNames } from '../../utils/extract_changed_field_names';
 import {
   DATE_DISPLAY_FORMAT,

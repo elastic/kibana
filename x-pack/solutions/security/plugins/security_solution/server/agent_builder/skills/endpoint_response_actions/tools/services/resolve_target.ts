@@ -7,7 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 
-import { HostStatus } from '../../../../../../common/endpoint/types';
+import { HostStatus } from '@kbn/security-solution-endpoint-common';
 import {
   canonicalizeIp,
   endpointNotFoundData,

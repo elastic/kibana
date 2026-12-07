@@ -6,12 +6,13 @@
  */
 
 import expect from 'expect';
-import type {
-  ListEntitySourcesResponse,
-  ListPrivMonUsersResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics';
-import { getPrivilegedMonitorUsersIndex } from '@kbn/security-solution-plugin/common/entity_analytics/privileged_user_monitoring/utils';
+
 import { asyncForEach } from '@kbn/std';
+import {
+  type ListEntitySourcesResponse,
+  type ListPrivMonUsersResponse,
+  getPrivilegedMonitorUsersIndex,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 import { entityAnalyticsRouteHelpersFactory } from '../../../utils/entity_analytics';
 import { PrivMonUtils } from '../utils';

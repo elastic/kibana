@@ -18,7 +18,7 @@ import type { InferenceChatModel } from '@kbn/inference-langchain';
 import type { MlPluginSetup } from '@kbn/ml-plugin/server';
 import type { RelationshipsClient } from '@kbn/entity-store/server';
 
-import type { LeadGenerationMode } from '../../../../common/entity_analytics/lead_generation/constants';
+import type { LeadGenerationMode } from '@kbn/security-solution-entity-analytics-common';
 import { LEAD_GENERATION_EXECUTION_EVENT } from '../../telemetry/event_based/events';
 import { createLeadGenerationEngine } from './engine/lead_generation_engine';
 import type { LeadCandidate } from './engine/lead_generation_engine';

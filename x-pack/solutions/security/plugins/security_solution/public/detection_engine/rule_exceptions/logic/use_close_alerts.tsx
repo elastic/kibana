@@ -7,13 +7,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
-import type { RuntimeFieldType } from '../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+
+import type { RuntimeFieldType, IndexPatternArray } from '@kbn/security-solution-detection-common';
 import {
   buildAlertsFilterByRuleIds,
   buildAlertStatusesFilter,
 } from '../../../detections/components/alerts_table/default_config';
 import { getEsQueryFilter } from '../utils/get_es_query_filter';
-import type { IndexPatternArray } from '../../../../common/api/detection_engine/model/rule_schema';
 import type { AlertClosingReason } from '../../../../common/types';
 import { prepareExceptionItemsForBulkClose } from '../utils/helpers';
 import * as i18nCommon from '../../../common/translations';

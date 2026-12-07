@@ -8,7 +8,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 
-import { RuleExecutionStatusEnum } from '../../../../../common/api/detection_engine/rule_monitoring';
+import { api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum } from '@kbn/security-solution-detection-common';
 import { RuleStatusBadge } from './rule_status_badge';
 
 describe('RuleStatusBadge', () => {

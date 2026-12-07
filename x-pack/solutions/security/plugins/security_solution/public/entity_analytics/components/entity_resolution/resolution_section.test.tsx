@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { TestProviders } from '../../../common/mock';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
 import { ResolutionSection } from './resolution_section';
 import { RESOLUTION_SECTION_TEST_ID, RESOLUTION_EMPTY_STATE_TEST_ID } from './test_ids';
 import { useResolutionGroup } from './hooks/use_resolution_group';

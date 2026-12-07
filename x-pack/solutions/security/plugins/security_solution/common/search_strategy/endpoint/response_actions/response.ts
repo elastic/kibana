@@ -7,7 +7,8 @@
 
 import type { IKibanaSearchResponse } from '@kbn/search-types';
 import type { estypes } from '@elastic/elasticsearch';
-import type { LogsEndpointActionResponse } from '../../../endpoint/types';
+
+import type { LogsEndpointActionResponse } from '@kbn/security-solution-endpoint-common';
 import type { SortOrder, Inspect, Maybe, RequestBasicOptions } from './types';
 
 export type ResultEdges<T = unknown> = estypes.SearchResponse<T>['hits']['hits'];

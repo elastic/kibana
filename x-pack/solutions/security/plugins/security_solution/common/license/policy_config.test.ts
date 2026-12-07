@@ -6,10 +6,6 @@
  */
 
 import {
-  isEndpointPolicyValidForLicense,
-  unsetPolicyFeaturesAccordingToLicenseLevel,
-} from './policy_config';
-import {
   DefaultPolicyNotificationMessage,
   DefaultPolicyRuleNotificationMessage,
   DefaultPolicyDeviceNotificationMessage,
@@ -17,11 +13,16 @@ import {
   policyFactoryWithoutPaidEnterpriseFeatures,
   policyFactoryWithoutPaidFeatures,
   policyFactoryWithSupportedFeatures,
-} from '../endpoint/models/policy_config';
+  ProtectionModes,
+  setExportProviders,
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
+import {
+  isEndpointPolicyValidForLicense,
+  unsetPolicyFeaturesAccordingToLicenseLevel,
+} from './policy_config';
+
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
-import type { PolicyConfig } from '../endpoint/types';
-import { ProtectionModes } from '../endpoint/types';
-import { setExportProviders } from '../endpoint/models/export_providers';
 
 describe('policy_config and licenses', () => {
   const Platinum = licenseMock.createLicense({ license: { type: 'platinum', mode: 'platinum' } });

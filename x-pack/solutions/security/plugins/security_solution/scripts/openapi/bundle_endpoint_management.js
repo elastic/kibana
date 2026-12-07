@@ -13,7 +13,10 @@ const ROOT = resolve(__dirname, '../..');
 
 (async () => {
   await bundle({
-    sourceGlob: join(ROOT, 'common/api/endpoint/**/*.schema.yaml'),
+    sourceGlob: join(
+      resolve(__dirname, '../../../../packages/kbn-security-solution-endpoint-common'),
+      'common/api/endpoint/**/*.schema.yaml'
+    ),
     outputFilePath: join(
       ROOT,
       'docs/openapi/serverless/security_solution_endpoint_management_api_{version}.bundled.schema.yaml'
@@ -38,7 +41,10 @@ const ROOT = resolve(__dirname, '../..');
   });
 
   await bundle({
-    sourceGlob: join(ROOT, 'common/api/endpoint/**/*.schema.yaml'),
+    sourceGlob: join(
+      resolve(__dirname, '../../../../packages/kbn-security-solution-endpoint-common'),
+      'common/api/endpoint/**/*.schema.yaml'
+    ),
     outputFilePath: join(
       ROOT,
       'docs/openapi/ess/security_solution_endpoint_management_api_{version}.bundled.schema.yaml'

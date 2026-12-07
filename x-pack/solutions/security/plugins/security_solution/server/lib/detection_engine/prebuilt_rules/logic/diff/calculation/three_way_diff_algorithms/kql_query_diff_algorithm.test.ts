@@ -5,18 +5,16 @@
  * 2.0.
  */
 
-import type {
-  RuleKqlQuery,
-  ThreeVersionsOf,
-} from '../../../../../../../../common/api/detection_engine';
 import {
+  type RuleKqlQuery,
+  type ThreeVersionsOf,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
   MissingVersion,
   ThreeWayDiffConflict,
   KqlQueryType,
   KqlQueryLanguageEnum,
-} from '../../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { kqlQueryDiffAlgorithm } from './kql_query_diff_algorithm';
 
 describe('kqlQueryDiffAlgorithm', () => {

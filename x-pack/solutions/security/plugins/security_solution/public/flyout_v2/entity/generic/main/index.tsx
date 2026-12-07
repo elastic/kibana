@@ -15,8 +15,12 @@ import {
 import { css } from '@emotion/react';
 import { EuiEmptyPrompt, EuiLoadingSpinner, useEuiTheme } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import {
+  EntityIdentifierFields,
+  entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import { buildEntityNameFilter } from '../../../../../common/search_strategy';
-import { EntityIdentifierFields, EntityType } from '../../../../../common/entity_analytics/types';
 import type { Refetch } from '../../../../common/types';
 import { FIRST_RECORD_PAGINATION } from '../../../../entity_analytics/common';
 import { useRiskScore } from '../../../../entity_analytics/api/hooks/use_risk_score';

@@ -6,9 +6,12 @@
  */
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import {
+  RESOLVED_MODE_MAX_RECORDS,
+  EntityIdentifierFields,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { EnrichedEntity } from '../enriched_entity';
-import { RESOLVED_MODE_MAX_RECORDS } from '../../../../common/entity_analytics/entity_store/resolution_group';
-import { EntityIdentifierFields } from '../../../../common/entity_analytics/types';
+
 import { entityDetailsHighlightsServiceFactory } from './entity_details_highlights_service';
 
 const mockGetEnrichedEntities = jest.fn();

@@ -6,8 +6,11 @@
  */
 
 import type { RequiredOptional } from '@kbn/zod-helpers/v4';
-import type { TypeSpecificResponse } from '../../../../../../../common/api/detection_engine/model/rule_schema';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+
+import {
+  type TypeSpecificResponse,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import { convertObjectKeysToSnakeCase } from '../../../../../../utils/object_case_converters';
 import type { TypeSpecificRuleParams } from '../../../../rule_schema';
 

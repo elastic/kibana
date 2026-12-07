@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { ThreatMatchRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { ThreatMatchRuleCreateProps } from '@kbn/security-solution-detection-common';
+
 import { getRuleForAlertTesting } from '@kbn/detections-response-ftr-services';
 
 /**

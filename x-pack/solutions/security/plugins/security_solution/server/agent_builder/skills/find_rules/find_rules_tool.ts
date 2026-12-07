@@ -13,17 +13,16 @@ import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
 import { ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
-import { prepareKQLStringParam } from '../../../../common/utils/kql';
+
 import {
+  utils_kql_prepareKQLStringParam as prepareKQLStringParam,
   convertRulesFilterToKQL,
   convertRuleTagsToKQL,
-} from '../../../../common/detection_engine/rule_management/rule_filtering';
-import {
   PARAMS_RULE_ID_FIELD,
   PARAMS_SEVERITY_FIELD,
   RULE_PARAMS_FIELDS,
   TAGS_FIELD,
-} from '../../../../common/detection_engine/rule_management/rule_fields';
+} from '@kbn/security-solution-detection-common';
 import { findRules } from '../../../lib/detection_engine/rule_management/logic/search/find_rules';
 import type { SecuritySolutionPluginStartDependencies } from '../../../plugin_contract';
 

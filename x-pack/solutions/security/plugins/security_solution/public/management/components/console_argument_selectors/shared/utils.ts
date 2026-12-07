@@ -6,11 +6,16 @@
  */
 
 import type { EuiSelectableOption } from '@elastic/eui/src/components/selectable/selectable_option';
-import type { ActionDetails, ResponseActionScript } from '../../../../../common/endpoint/types';
-import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
+
+import {
+  type ActionDetails,
+  type ResponseActionScript,
+  type EndpointAuthz,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP as RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
+} from '@kbn/security-solution-endpoint-common';
 import type { BaseSelectorState } from './types';
-import type { ResponseActionsApiCommandNames } from '../../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP } from '../../../../../common/endpoint/service/response_actions/constants';
+
 import { canUserCancelCommand } from '../../../../../common/endpoint/service/authz/cancel_authz_utils';
 import {
   getCancelPermissionDeniedMessage,

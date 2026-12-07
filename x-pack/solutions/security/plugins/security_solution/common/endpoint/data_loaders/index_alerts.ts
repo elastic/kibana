@@ -6,9 +6,10 @@
  */
 
 import type { Client } from '@elastic/elasticsearch';
+
+import { firstNonNullValue } from '@kbn/security-solution-endpoint-common';
 import { usageTracker } from './usage_tracker';
 import type { EndpointDocGenerator, Event, TreeOptions } from '../generate_data';
-import { firstNonNullValue } from '../models/ecs_safety_helpers';
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));

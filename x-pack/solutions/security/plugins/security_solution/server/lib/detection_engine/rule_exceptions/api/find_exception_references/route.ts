@@ -10,19 +10,18 @@ import { getSavedObjectType } from '@kbn/securitysolution-list-utils';
 import { validate } from '@kbn/securitysolution-io-ts-utils';
 
 import { EXCEPTIONS_API_READ } from '@kbn/security-solution-features/constants';
+
+import {
+  type FindExceptionReferencesOnRuleSchemaDecoded,
+  type RuleReferencesSchema,
+  DETECTION_ENGINE_RULES_EXCEPTIONS_REFERENCE_URL,
+  findExceptionReferencesOnRuleSchema,
+  rulesReferencedByExceptionListsSchema,
+} from '@kbn/security-solution-detection-common';
 import { buildRouteValidation } from '../../../../../utils/build_validation/route_validation';
 import { buildSiemResponse } from '../../../routes/utils';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
 
-import type {
-  FindExceptionReferencesOnRuleSchemaDecoded,
-  RuleReferencesSchema,
-} from '../../../../../../common/api/detection_engine/rule_exceptions';
-import {
-  DETECTION_ENGINE_RULES_EXCEPTIONS_REFERENCE_URL,
-  findExceptionReferencesOnRuleSchema,
-  rulesReferencedByExceptionListsSchema,
-} from '../../../../../../common/api/detection_engine/rule_exceptions';
 import { findRules } from '../../../rule_management/logic/search/find_rules';
 
 export const findRuleExceptionReferencesRoute = (router: SecuritySolutionPluginRouter) => {

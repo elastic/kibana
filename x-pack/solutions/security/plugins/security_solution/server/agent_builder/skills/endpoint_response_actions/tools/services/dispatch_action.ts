@@ -19,7 +19,7 @@ import type {
 import { ConfirmationStatus } from '@kbn/agent-builder-common/agents/prompts';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 
-import type { EndpointAuthz } from '../../../../../../common/endpoint/types/authz';
+import type { EndpointAuthz } from '@kbn/security-solution-endpoint-common';
 import type { EndpointAppContextService } from '../../../../../endpoint/endpoint_app_context_services';
 import { getActionListByStatus } from '../../../../../endpoint/services/actions';
 import {

@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import type { RuleKqlQuery } from '@kbn/security-solution-detection-common';
 import { stringifyToSortedJson } from '../utils';
-import type { RuleKqlQuery } from '../../../../../../../../common/api/detection_engine';
 import type { SubfieldChange } from '../types';
 
 export const getSubfieldChangesForKqlQuery = (

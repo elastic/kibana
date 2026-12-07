@@ -6,15 +6,16 @@
  */
 
 import React from 'react';
-import { KqlQueryType } from '../../../../../../../../../common/api/detection_engine';
-import type {
-  DiffableRuleTypes,
-  RuleDataSource,
-  RuleKqlQuery,
-} from '../../../../../../../../../common/api/detection_engine';
+
+import {
+  KqlQueryType,
+  utility_types_assertUnreachable as assertUnreachable,
+  type DiffableRuleTypes,
+  type RuleDataSource,
+  type RuleKqlQuery,
+} from '@kbn/security-solution-detection-common';
 import { InlineKqlQueryReadOnly } from './inline_kql_query';
 import { SavedKqlQueryReadOnly } from './saved_kql_query';
-import { assertUnreachable } from '../../../../../../../../../common/utility_types';
 
 interface KqlQueryReadOnlyProps {
   kqlQuery: RuleKqlQuery;

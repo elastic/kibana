@@ -10,8 +10,8 @@ import type {
   AggregationsAggregate,
   AggregationsAggregationContainer,
 } from '@elastic/elasticsearch/lib/api/types';
-import type { PrebuiltRuleAssetsSort } from '../../../../../common/api/detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
-import type { RuleResponse } from '../../../../../common/api/detection_engine';
+
+import type { PrebuiltRuleAssetsSort, RuleResponse } from '@kbn/security-solution-detection-common';
 import { convertPrebuiltRuleAssetToRuleResponse } from '../../rule_management/logic/detection_rules_client/converters/convert_prebuilt_rule_asset_to_rule_response';
 import type { IPrebuiltRuleAssetsClient } from './rule_assets/prebuilt_rule_assets_client';
 import type { RuleSummary } from './rule_objects/prebuilt_rule_objects_client';

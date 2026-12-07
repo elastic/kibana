@@ -14,25 +14,22 @@ import type {
   IndexFieldsStrategyRequest,
   IndexFieldsStrategyResponse,
 } from '@kbn/securitysolution-timeline-search-strategy';
-import { canFetchPackageAndAgentPolicies } from '../../../../../common/endpoint/service/authz/authz';
-import type {
-  IsolationRouteRequestBody,
-  UnisolationRouteRequestBody,
-} from '../../../../../common/api/endpoint';
+
 import {
+  type IsolationRouteRequestBody,
+  type UnisolationRouteRequestBody,
   ENDPOINT_FIELDS_SEARCH_STRATEGY,
   HOST_METADATA_LIST_ROUTE,
   METADATA_TRANSFORMS_STATUS_INTERNAL_ROUTE,
   METADATA_UNITED_INDEX,
   metadataCurrentIndexPattern,
-} from '../../../../../common/endpoint/constants';
-import type {
-  HostResultList,
-  Immutable,
-  ImmutableObject,
-  MetadataListResponse,
-  ResponseActionApiResponse,
-} from '../../../../../common/endpoint/types';
+  type HostResultList,
+  type Immutable,
+  type ImmutableObject,
+  type MetadataListResponse,
+  type ResponseActionApiResponse,
+} from '@kbn/security-solution-endpoint-common';
+import { canFetchPackageAndAgentPolicies } from '../../../../../common/endpoint/service/authz/authz';
 import { isolateHost, unIsolateHost } from '../../../../common/lib/endpoint/endpoint_isolation';
 import type { ImmutableMiddlewareAPI, ImmutableMiddlewareFactory } from '../../../../common/store';
 import type { AppAction } from '../../../../common/store/actions';

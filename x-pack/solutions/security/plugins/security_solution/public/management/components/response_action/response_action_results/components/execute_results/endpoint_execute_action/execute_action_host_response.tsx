@@ -6,7 +6,7 @@
  */
 import { EuiFlexItem, EuiSpacer, type EuiTextProps } from '@elastic/eui';
 import React, { memo, useMemo } from 'react';
-import { EndpointHostExecutionResponseOutput } from '../../endpoint_host_execution_response_output/endpoint_host_execution_response_output';
+
 import type {
   ActionDetails,
   MaybeImmutable,
@@ -14,7 +14,8 @@ import type {
   ResponseActionRunScriptOutputContent,
   ResponseActionRunScriptParameters,
   ResponseActionsExecuteParameters,
-} from '../../../../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { EndpointHostExecutionResponseOutput } from '../../endpoint_host_execution_response_output/endpoint_host_execution_response_output';
 import { EXECUTE_FILE_LINK_TITLE } from '../../../../../endpoint_response_actions_list/translations';
 import { ResponseActionFileDownloadLink } from '../../response_action_file_download_link';
 

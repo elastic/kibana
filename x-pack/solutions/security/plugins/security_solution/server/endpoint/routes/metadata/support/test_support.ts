@@ -7,11 +7,11 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { Agent } from '@kbn/fleet-plugin/common';
-import { METADATA_UNITED_INDEX } from '../../../../../common/endpoint/constants';
-import type {
-  HostMetadata,
-  UnitedAgentMetadataPersistedData,
-} from '../../../../../common/endpoint/types';
+import {
+  METADATA_UNITED_INDEX,
+  type HostMetadata,
+  type UnitedAgentMetadataPersistedData,
+} from '@kbn/security-solution-endpoint-common';
 
 export function legacyMetadataSearchResponseMock(
   hostMetadata?: HostMetadata

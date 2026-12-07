@@ -8,12 +8,13 @@
 import { httpServerMock, securityServiceMock } from '@kbn/core/server/mocks';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
-import { ProtectionModes } from '../../../../../common/endpoint/types';
+
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import type { z } from '@kbn/zod/v4';
 import { estimateTokens } from '@kbn/agent-builder-genai-utils/tools/utils/token_count';
+import { ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';

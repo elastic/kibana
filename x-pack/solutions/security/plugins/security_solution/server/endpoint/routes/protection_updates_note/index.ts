@@ -5,13 +5,14 @@
  * 2.0.
  */
 
-import { getProtectionUpdatesNoteHandler, postProtectionUpdatesNoteHandler } from './handlers';
 import {
   GetProtectionUpdatesNoteSchema,
   CreateUpdateProtectionUpdatesNoteSchema,
-} from '../../../../common/api/endpoint/protection_updates_note';
+  PROTECTION_UPDATES_NOTE_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
+import { getProtectionUpdatesNoteHandler, postProtectionUpdatesNoteHandler } from './handlers';
 import { withEndpointAuthz } from '../with_endpoint_authz';
-import { PROTECTION_UPDATES_NOTE_ROUTE } from '../../../../common/endpoint/constants';
+
 import type { SecuritySolutionPluginRouter } from '../../../types';
 import type { EndpointAppContext } from '../../types';
 

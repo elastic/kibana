@@ -8,8 +8,9 @@
 import React from 'react';
 import { type EuiHealthProps, EuiHealth, useEuiTheme, type EuiThemeComputed } from '@elastic/eui';
 import type { CSSObject } from '@emotion/react';
+
+import type { CriticalityLevelWithUnassigned } from '@kbn/security-solution-entity-analytics-common';
 import { CRITICALITY_LEVEL_TITLE } from './translations';
-import type { CriticalityLevelWithUnassigned } from '../../../../common/entity_analytics/asset_criticality/types';
 
 /*
  * Map Asset Criticality status to EUI severity color pattern as per spec:

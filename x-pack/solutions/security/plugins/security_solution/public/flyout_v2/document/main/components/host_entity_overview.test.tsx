@@ -8,9 +8,10 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { useMisconfigurationPreview } from '@kbn/cloud-security-posture/src/hooks/use_misconfiguration_preview';
 import { useVulnerabilitiesPreview } from '@kbn/cloud-security-posture/src/hooks/use_vulnerabilities_preview';
+import type { HostEntity } from '@kbn/security-solution-entity-analytics-common';
 import { TestProviders } from '../../../../common/mock';
 import { HostEntityOverview } from './host_entity_overview';
-import type { HostEntity } from '../../../../../common/api/entity_analytics';
+
 import {
   ENTITIES_HOST_OVERVIEW_ALERT_COUNT_TEST_ID,
   ENTITIES_HOST_OVERVIEW_LINK_TEST_ID,

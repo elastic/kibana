@@ -5,14 +5,14 @@
  * 2.0.
  */
 
-import type { IsolationRouteRequestBody } from '../../../../../common/api/endpoint';
-import type { HostIsolationResponse } from '../../../../../common/endpoint/types';
-import type { ResponseProvidersInterface } from '../../../mock/endpoint/http_handler_mock_factory';
-import { httpHandlerMockFactory } from '../../../mock/endpoint/http_handler_mock_factory';
 import {
+  type IsolationRouteRequestBody,
+  type HostIsolationResponse,
   ISOLATE_HOST_ROUTE_V2,
   UNISOLATE_HOST_ROUTE_V2,
-} from '../../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+import type { ResponseProvidersInterface } from '../../../mock/endpoint/http_handler_mock_factory';
+import { httpHandlerMockFactory } from '../../../mock/endpoint/http_handler_mock_factory';
 
 export const hostIsolationRequestBodyMock = (): IsolationRouteRequestBody => {
   return {

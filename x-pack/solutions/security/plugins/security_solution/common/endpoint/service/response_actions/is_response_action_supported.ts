@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import {
-  type ResponseActionAgentType,
-  type ResponseActionsApiCommandNames,
-  type ResponseActionType,
-} from './constants';
+import type {
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  endpoint_service_response_actions_constants_ResponseActionType as ResponseActionType,
+} from '@kbn/security-solution-endpoint-common';
 
 type SupportMap = Record<
   ResponseActionsApiCommandNames,

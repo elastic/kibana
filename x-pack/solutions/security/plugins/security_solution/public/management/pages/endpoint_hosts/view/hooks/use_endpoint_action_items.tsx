@@ -8,13 +8,18 @@
 import React, { useMemo } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { pagePathGetters } from '@kbn/fleet-plugin/public';
+
+import type {
+  endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  HostInfo,
+  MaybeImmutable,
+} from '@kbn/security-solution-endpoint-common';
 import { ENDPOINT_VERSION_NOT_SUPPORTED, HOST_ISOLATION } from '../../../../common/translations';
-import type { EndpointCapabilities } from '../../../../../../common/endpoint/service/response_actions/constants';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { useWithShowResponder } from '../../../../hooks';
 import { APP_UI_ID } from '../../../../../../common/constants';
 import { getEndpointDetailsPath, getEndpointListPath } from '../../../../common/routing';
-import type { HostInfo, MaybeImmutable } from '../../../../../../common/endpoint/types';
+
 import { useEndpointSelector } from './hooks';
 import { uiQueryParams } from '../../store/selectors';
 import { useAppUrl } from '../../../../../common/lib/kibana/hooks';

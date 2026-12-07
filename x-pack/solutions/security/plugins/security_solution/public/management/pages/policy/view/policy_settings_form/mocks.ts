@@ -6,12 +6,13 @@
  */
 
 import { set } from '@kbn/safer-lodash-set';
+
+import {
+  type PolicyConfig,
+  type AntivirusRegistrationModes,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import { createTestSubjGenerator } from '../../../../mocks/utils';
-import type {
-  PolicyConfig,
-  AntivirusRegistrationModes,
-} from '../../../../../../common/endpoint/types';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
 
 export const getPolicySettingsFormTestSubjects = (
   formTopLevelTestSubj: string = 'endpointPolicyForm'

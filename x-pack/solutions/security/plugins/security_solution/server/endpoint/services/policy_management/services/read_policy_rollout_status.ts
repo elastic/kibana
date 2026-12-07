@@ -7,7 +7,8 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
-import { HostPolicyResponseActionStatus } from '../../../../../common/endpoint/types';
+
+import { HostPolicyResponseActionStatus } from '@kbn/security-solution-endpoint-common';
 import { INITIAL_POLICY_ID } from '../../../routes/policy';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
 import {

@@ -16,14 +16,13 @@ import { isSavedObjectErrorResult } from '@kbn/core-saved-objects-server';
 import Boom from '@hapi/boom';
 import _ from 'lodash';
 import moment from 'moment';
+
 import type {
-  MonitoringEntitySourceAttributes,
-  MonitoringEntitySource,
-} from '../../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
-import type {
+  api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySourceAttributes as MonitoringEntitySourceAttributes,
+  api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource,
   ListWatchlistEntitySourcesRequestQuery,
   ListWatchlistEntitySourcesResponse,
-} from '../../../../../../common/api/entity_analytics/watchlists/data_source/list.gen';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { StartPlugins } from '../../../../../plugin';
 import { watchlistEntitySourceTypeName } from './entity_source_type';
 import type { EntitySourceApiKeyFields } from './entity_source_type';

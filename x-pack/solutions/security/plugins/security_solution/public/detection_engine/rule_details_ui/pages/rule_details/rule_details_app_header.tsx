@@ -7,7 +7,8 @@
 
 import React from 'react';
 import type { AppHeaderTab } from '@kbn/app-header';
-import type { RuleResponse } from '../../../../../common/api/detection_engine';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { SecurityPageName } from '../../../../app/types';
 import { SecurityAppHeader } from '../../../../common/components/app_header';
 import { useGetSecuritySolutionUrl } from '../../../../common/components/link_to';

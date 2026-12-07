@@ -9,8 +9,10 @@ import type { FC, PropsWithChildren } from 'react';
 import React from 'react';
 import { render } from '@testing-library/react';
 
-import type { RuleExecutionStatus } from '../../../../../common/api/detection_engine/rule_monitoring';
-import { RuleExecutionStatusEnum } from '../../../../../common/api/detection_engine/rule_monitoring';
+import {
+  type api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus,
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+} from '@kbn/security-solution-detection-common';
 import { RuleStatusFailedCallOut } from './rule_status_failed_callout';
 import { chromeServiceMock } from '@kbn/core/public/mocks';
 import { of } from 'rxjs';

@@ -12,7 +12,8 @@ import {
   loggingSystemMock,
 } from '@kbn/core/server/mocks';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { recalculateEntityRiskScore } from './recalculate_entity_risk_score';
 import type {
   PageProfilingOptions,

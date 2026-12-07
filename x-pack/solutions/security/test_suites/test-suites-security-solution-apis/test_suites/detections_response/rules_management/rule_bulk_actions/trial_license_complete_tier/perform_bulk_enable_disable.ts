@@ -6,9 +6,10 @@
  */
 
 import expect from 'expect';
-import { BulkActionTypeEnum } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management';
+
 import { ROLES } from '@kbn/security-solution-plugin/common/test';
 import { createRule, deleteAllRules } from '@kbn/detections-response-ftr-services';
+import { api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum } from '@kbn/security-solution-detection-common';
 import { getCustomQueryRuleParams, fetchRule } from '../../../utils';
 import { createUserAndRole, deleteUserAndRole } from '../../../../../config/services/common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';

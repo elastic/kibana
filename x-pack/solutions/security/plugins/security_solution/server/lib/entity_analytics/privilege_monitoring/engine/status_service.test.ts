@@ -12,6 +12,7 @@ import {
   savedObjectsServiceMock,
 } from '@kbn/core/server/mocks';
 import type { AuditLogger } from '@kbn/core/server';
+import type { MonitoringEngineDescriptor } from '@kbn/security-solution-entity-analytics-common';
 import { PrivilegeMonitoringDataClient } from './data_client';
 import type { PrivilegeMonitoringGlobalDependencies } from './data_client';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
@@ -19,7 +20,6 @@ import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type { EngineStatusService } from './status_service';
 import { createEngineStatusService } from './status_service';
 import type { PrivilegeMonitoringEngineDescriptorClient } from '../saved_objects';
-import type { MonitoringEngineDescriptor } from '../../../../../common/api/entity_analytics';
 
 const mockRemovePrivilegeMonitoringTask = jest.fn();
 const mockScheduleNow = jest.fn();

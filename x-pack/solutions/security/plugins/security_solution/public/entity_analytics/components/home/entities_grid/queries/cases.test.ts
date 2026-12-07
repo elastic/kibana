@@ -6,8 +6,9 @@
  */
 
 import { httpServiceMock } from '@kbn/core/public/mocks';
+import { ENTITY_CASE_COUNTS_INTERNAL_URL } from '@kbn/security-solution-entity-analytics-common';
 import type { QueryArgs, Row } from '../common';
-import { ENTITY_CASE_COUNTS_INTERNAL_URL } from '../../../../../../common/entity_analytics/entity_analytics/constants';
+
 import { caseCountQuerySpec } from './cases';
 
 const ARGS: QueryArgs = {

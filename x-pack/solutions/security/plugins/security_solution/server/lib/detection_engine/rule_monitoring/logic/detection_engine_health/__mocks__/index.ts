@@ -9,8 +9,7 @@ import {
   clusterHealthSnapshotMock,
   ruleHealthSnapshotMock,
   spaceHealthSnapshotMock,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring/mocks';
-
+} from '@kbn/security-solution-detection-common';
 import type { IDetectionEngineHealthClient } from '../detection_engine_health_client_interface';
 
 type CalculateRuleHealth = IDetectionEngineHealthClient['calculateRuleHealth'];

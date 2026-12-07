@@ -10,7 +10,7 @@ import { truncate } from 'lodash';
 import styled from 'styled-components';
 import { EuiCopy, EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { HostPolicyResponseAppliedArtifact } from '../../../../common/endpoint/types';
+import type { HostPolicyResponseAppliedArtifact } from '@kbn/security-solution-endpoint-common';
 
 const StyledArtifactName = styled(EuiText)`
   white-space: nowrap;

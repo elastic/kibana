@@ -6,19 +6,20 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
-import type { EndpointScriptApiResponse } from '../../../../common/endpoint/types';
-import type {
-  PatchUpdateRequestBody,
-  PatchUpdateRequestParams,
-} from '../../../../common/api/endpoint/scripts_library';
-import { PatchUpdateScriptRequestSchema } from '../../../../common/api/endpoint/scripts_library';
+
+import {
+  type EndpointScriptApiResponse,
+  type api_endpoint_scripts_library_PatchUpdateRequestBody as PatchUpdateRequestBody,
+  type api_endpoint_scripts_library_PatchUpdateRequestParams as PatchUpdateRequestParams,
+  PatchUpdateScriptRequestSchema,
+  SCRIPTS_LIBRARY_ROUTE_ITEM,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,
 } from '../../../types';
 import type { EndpointAppContext } from '../../types';
-import { SCRIPTS_LIBRARY_ROUTE_ITEM } from '../../../../common/endpoint/constants';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import { stringify } from '../../utils/stringify';
 import { errorHandler } from '../error_handler';

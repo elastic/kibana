@@ -7,9 +7,9 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { EngineStatus } from '.';
 import { TestProviders } from '../../../../../common/mock/timeline';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
 
 const mockUseEntityStore = jest.fn();
 const mockInstallMutate = jest.fn();

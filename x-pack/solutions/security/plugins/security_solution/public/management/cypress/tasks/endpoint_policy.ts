@@ -11,8 +11,9 @@ import type {
   UpdatePackagePolicyResponse,
 } from '@kbn/fleet-plugin/common';
 import { packagePolicyRouteService, API_VERSIONS } from '@kbn/fleet-plugin/common';
+
+import { ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { request } from './common';
-import { ProtectionModes } from '../../../../common/endpoint/types';
 
 /**
  * Updates the given Endpoint policy and enables all of the policy protections

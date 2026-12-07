@@ -22,6 +22,27 @@ import type {
 import type { DataViewListItem } from '@kbn/data-views-plugin/common';
 
 import type {
+  api_detection_engine_model_rule_schema_AlertSuppression as AlertSuppression,
+  api_detection_engine_model_rule_schema_AlertSuppressionMissingFieldsStrategy as AlertSuppressionMissingFieldsStrategy,
+  BuildingBlockType,
+  api_detection_engine_model_rule_schema_InvestigationFields as InvestigationFields,
+  api_detection_engine_model_rule_schema_RelatedIntegration as RelatedIntegration,
+  api_detection_engine_model_rule_schema_RelatedIntegrationArray as RelatedIntegrationArray,
+  api_detection_engine_model_rule_schema_RequiredFieldInput as RequiredFieldInput,
+  api_detection_engine_model_rule_schema_RuleAction as RuleAction,
+  RuleAuthorArray,
+  RuleLicense,
+  RuleNameOverride,
+  api_detection_engine_model_rule_schema_SetupGuide as SetupGuide,
+  api_detection_engine_model_rule_schema_ThresholdAlertSuppression as ThresholdAlertSuppression,
+  TimestampOverride,
+  api_detection_engine_model_rule_schema_ThreatIndex as ThreatIndex,
+  api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+  SortOrder,
+  api_detection_engine_model_rule_response_actions_ResponseAction as ResponseAction,
+  api_detection_engine_model_rule_response_actions_RuleResponseAction as RuleResponseAction,
+} from '@kbn/security-solution-detection-common';
+import type {
   ALERT_SUPPRESSION_DURATION_FIELD_NAME,
   ALERT_SUPPRESSION_DURATION_TYPE_FIELD_NAME,
   ALERT_SUPPRESSION_FIELDS_FIELD_NAME,
@@ -31,30 +52,8 @@ import type { THRESHOLD_ALERT_SUPPRESSION_ENABLED } from '../rule_creation/compo
 import type { FieldValueQueryBar } from '../rule_creation_ui/components/query_bar_field';
 import type { FieldValueTimeline } from '../rule_creation/components/pick_timeline';
 import type { FieldValueThreshold } from '../rule_creation_ui/components/threshold_input';
-import type {
-  AlertSuppression,
-  AlertSuppressionMissingFieldsStrategy,
-  BuildingBlockType,
-  InvestigationFields,
-  RelatedIntegration,
-  RelatedIntegrationArray,
-  RequiredFieldInput,
-  RuleAction,
-  RuleAuthorArray,
-  RuleLicense,
-  RuleNameOverride,
-  SetupGuide,
-  ThresholdAlertSuppression,
-  TimestampOverride,
-  ThreatIndex,
-  ThreatMapping,
-} from '../../../common/api/detection_engine/model/rule_schema';
-import type { SortOrder } from '../../../common/api/detection_engine';
+
 import type { EqlOptions } from '../../../common/search_strategy';
-import type {
-  ResponseAction,
-  RuleResponseAction,
-} from '../../../common/api/detection_engine/model/rule_response_actions';
 
 export interface EuiBasicTableSortTypes {
   field: string;

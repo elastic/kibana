@@ -11,9 +11,12 @@ import { css } from '@emotion/react';
 import { EuiCallOut, EuiCodeBlock, EuiSpacer } from '@elastic/eui';
 
 import { NewChat } from '@kbn/elastic-assistant';
+
+import {
+  type api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus,
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+} from '@kbn/security-solution-detection-common';
 import { FormattedDate } from '../../../../common/components/formatted_date';
-import type { RuleExecutionStatus } from '../../../../../common/api/detection_engine/rule_monitoring';
-import { RuleExecutionStatusEnum } from '../../../../../common/api/detection_engine/rule_monitoring';
 
 import * as i18n from './translations';
 import { useAssistantAvailability } from '../../../../assistant/use_assistant_availability';

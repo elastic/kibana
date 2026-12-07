@@ -23,7 +23,7 @@ import {
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { SecurityAppError } from '@kbn/securitysolution-t-grid';
 
-import type { EntityAnalyticsPrivileges } from '../../../../common/api/entity_analytics';
+import type { EntityAnalyticsPrivileges } from '@kbn/security-solution-entity-analytics-common';
 import { AssetCriticalityFileUploader } from '../asset_criticality_file_uploader/asset_criticality_file_uploader';
 import { useAssetCriticalityPrivileges } from './use_asset_criticality';
 import { useHasSecurityCapability } from '../../../helper_hooks';

@@ -5,15 +5,15 @@
  * 2.0.
  */
 
+import { setExportProviders, type ExportProvider } from '@kbn/security-solution-endpoint-common';
 import { createMockEndpointAppContextService } from '../../../mocks';
 import { getExportProvidersForAgent } from './get_export_providers_for_agent';
 import { EndpointMetadataGenerator } from '../../../../../common/endpoint/data_generators/endpoint_metadata_generator';
 import { FleetAgentGenerator } from '../../../../../common/endpoint/data_generators/fleet_agent_generator';
 import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import { setExportProviders } from '../../../../../common/endpoint/models/export_providers';
+
 import { EndpointHostNotFoundError } from '../../metadata';
 import { NotFoundError } from '../../../errors';
-import type { ExportProvider } from '../../../../../common/endpoint/types';
 
 const SPACE_ID = 'default';
 const AGENT_ID = 'fleet-agent-1';

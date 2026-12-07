@@ -6,17 +6,17 @@
  */
 
 import type { Type as RuleType } from '@kbn/securitysolution-io-ts-alerting-types';
-import type { DetectionRulesAuthz } from '../../../../../../common/detection_engine/rule_management/authz';
-import type {
-  BulkActionEditPayload,
-  BulkActionEditType,
-} from '../../../../../../common/api/detection_engine/rule_management';
+
 import {
+  type DetectionRulesAuthz,
+  type BulkActionEditPayload,
+  type BulkActionEditType,
+  type PrebuiltRulesCustomizationStatus,
   BulkActionEditTypeEnum,
-  BulkActionsDryRunErrCodeEnum,
-} from '../../../../../../common/api/detection_engine/rule_management';
-import type { PrebuiltRulesCustomizationStatus } from '../../../../../../common/detection_engine/prebuilt_rules/prebuilt_rule_customization_status';
-import { isEsqlRule, isThresholdRule } from '../../../../../../common/detection_engine/utils';
+  api_detection_engine_rule_management_BulkActionsDryRunErrCodeEnum as BulkActionsDryRunErrCodeEnum,
+  isEsqlRule,
+  isThresholdRule,
+} from '@kbn/security-solution-detection-common';
 import { isMlRule } from '../../../../../../common/machine_learning/helpers';
 import { invariant } from '../../../../../../common/utils/invariant';
 import type { MlAuthz } from '../../../../machine_learning/authz';

@@ -7,9 +7,10 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import type { List } from '@kbn/securitysolution-io-ts-list-types';
+
+import type { RulePreviewLogs } from '@kbn/security-solution-detection-common';
 import { usePreviewRule } from './use_preview_rule';
 import { formatPreviewRule } from '../../pages/rule_creation/helpers';
-import type { RulePreviewLogs } from '../../../../../common/api/detection_engine';
 import type {
   AboutStepRule,
   DefineStepRule,

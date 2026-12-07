@@ -6,10 +6,11 @@
  */
 
 import type { RulesClient } from '@kbn/alerting-plugin/server';
+
 import type {
-  RuleResponse,
-  RuleSignatureId,
-} from '../../../../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  api_detection_engine_model_rule_schema_RuleSignatureId as RuleSignatureId,
+} from '@kbn/security-solution-detection-common';
 import { findRules } from '../../search/find_rules';
 import { convertAlertingRuleToRuleResponse } from '../converters/convert_alerting_rule_to_rule_response';
 

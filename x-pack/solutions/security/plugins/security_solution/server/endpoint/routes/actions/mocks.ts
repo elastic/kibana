@@ -10,7 +10,7 @@ import type {
   LogsEndpointActionResponse,
   EndpointAction,
   EndpointActionResponse,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 
 export interface Results {
   _index: string;

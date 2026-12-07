@@ -10,9 +10,9 @@ import { get } from 'lodash/fp';
 
 import type {
   RuleMetadata,
-  RuleName,
+  api_detection_engine_model_rule_schema_RuleName as RuleName,
   RuleNameOverride,
-} from '../../../../../../common/api/detection_engine/model/rule_schema';
+} from '@kbn/security-solution-detection-common';
 import type { SignalSource } from '../../types';
 
 interface BuildRuleNameFromMappingProps {

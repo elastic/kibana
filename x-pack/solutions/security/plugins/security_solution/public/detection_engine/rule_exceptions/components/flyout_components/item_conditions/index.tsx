@@ -27,7 +27,8 @@ import type {
 import type { DataViewBase } from '@kbn/es-query';
 import styled from '@emotion/styled';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
-import { hasEqlSequenceQuery } from '../../../../../../common/detection_engine/utils';
+
+import { hasEqlSequenceQuery } from '@kbn/security-solution-detection-common';
 import type { Rule } from '../../../../rule_management/logic/types';
 import { useKibana } from '../../../../../common/lib/kibana';
 import * as i18n from './translations';

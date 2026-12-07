@@ -6,8 +6,9 @@
  */
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-server';
 import type { SanitizedRuleConfig } from '@kbn/alerting-plugin/common';
+
+import type { api_detection_engine_model_rule_schema_common_attributes_gen_AlertSuppressionDuration as AlertSuppressionDuration } from '@kbn/security-solution-detection-common';
 import { ALERT_SUPPRESSION_EVENT } from '../../../../telemetry/event_based/events';
-import type { AlertSuppressionDuration } from '../../../../../../common/api/detection_engine/model/rule_schema/common_attributes.gen';
 import type { RuleParams } from '../../../rule_schema';
 
 import { isThresholdParams } from '../utils';

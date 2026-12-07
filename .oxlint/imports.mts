@@ -272,6 +272,13 @@ export const importsOverrides: OxlintOverride[] = [
     },
   },
   {
+    // Detection contracts retain test mock exports for existing Security Solution tests.
+    files: [`${SECURITY_PACKAGES_DIR}/kbn-security-solution-detection-common/index.ts`],
+    rules: {
+      '@kbn/imports/no_boundary_crossing': 'off',
+    },
+  },
+  {
     // Plain CJS scripts use Node built-ins via require() which the import
     // resolver cannot statically resolve — disable the unresolvable rule.
     files: [`${SECURITY_PACKAGES_DIR}/kbn-evals-suite-lead-generation/scripts/**/*.js`],

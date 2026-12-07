@@ -7,8 +7,9 @@
 
 import React, { memo } from 'react';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+
+import type { SupportedHostOsType } from '@kbn/security-solution-endpoint-common';
 import { OS_TITLES } from '../../../../common/translations';
-import type { SupportedHostOsType } from '../../../../../../common/endpoint/constants';
 
 export interface ScriptTablePlatformBadgesProps {
   platforms?: SupportedHostOsType[];

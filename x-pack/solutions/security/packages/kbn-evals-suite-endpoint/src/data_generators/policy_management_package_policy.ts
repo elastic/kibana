@@ -31,13 +31,15 @@ import {
   indexFleetEndpointPolicy,
 } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_fleet_endpoint_policy';
 import type { IndexedFleetEndpointPolicyResponse } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/index_fleet_endpoint_policy';
-import { setProtectionModeAndPopup } from '@kbn/security-solution-plugin/common/endpoint/models/policy_config_helpers';
-import type { PolicyConfig, PolicyData } from '@kbn/security-solution-plugin/common/endpoint/types';
+
 import {
+  setProtectionModeAndPopup,
   AntivirusRegistrationModes,
   PolicyOperatingSystem,
   ProtectionModes,
-} from '@kbn/security-solution-plugin/common/endpoint/types';
+  type PolicyConfig,
+  type PolicyData,
+} from '@kbn/security-solution-endpoint-common';
 import type { PackagePolicyUpdateBody } from './package_policy_update_body';
 import { toPackagePolicyUpdateBody } from './package_policy_update_body';
 

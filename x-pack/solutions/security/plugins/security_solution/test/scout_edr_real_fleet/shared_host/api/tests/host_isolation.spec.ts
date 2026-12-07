@@ -7,12 +7,13 @@
 
 import type { ApiClientFixture, KibanaRole } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
+
 import {
   ACTION_DETAILS_ROUTE,
   HOST_METADATA_GET_ROUTE,
   ISOLATE_HOST_ROUTE_V2,
   UNISOLATE_HOST_ROUTE_V2,
-} from '../../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
 import { getEndpointOperationsAnalyst } from '../../../../../scripts/endpoint/common/roles_users/endpoint_operations_analyst';
 import { buildRequestHeaders } from '../../../fixtures/request_headers';
 import { apiTest } from '../fixtures';

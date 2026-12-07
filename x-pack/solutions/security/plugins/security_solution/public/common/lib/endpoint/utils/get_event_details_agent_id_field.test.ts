@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { endpointAlertDataMock } from '../../../mock/endpoint';
 import {
-  RESPONSE_ACTION_AGENT_TYPE,
-  RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS,
-} from '../../../../../common/endpoint/service/response_actions/constants';
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS as RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS,
+} from '@kbn/security-solution-endpoint-common';
+import { endpointAlertDataMock } from '../../../mock/endpoint';
+
 import { getEventDetailsAgentIdField, parseEcsFieldPath } from '..';
 
 describe('getEventDetailsAgentIdField()', () => {

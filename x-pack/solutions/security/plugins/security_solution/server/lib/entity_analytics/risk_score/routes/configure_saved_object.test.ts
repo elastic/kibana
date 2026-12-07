@@ -6,7 +6,8 @@
  */
 
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
-import { RISK_ENGINE_CONFIGURE_SO_URL } from '../../../../../common/constants';
+
+import { RISK_ENGINE_CONFIGURE_SO_URL } from '@kbn/security-solution-entity-analytics-common';
 import {
   serverMock,
   requestContextMock,

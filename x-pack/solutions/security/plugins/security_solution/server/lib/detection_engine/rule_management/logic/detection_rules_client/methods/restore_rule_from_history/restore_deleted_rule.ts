@@ -6,8 +6,11 @@
  */
 
 import { ruleTypeMappings } from '@kbn/securitysolution-rules';
-import { SecurityRuleChangeTrackingAction } from '../../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import type { RuleResponse } from '../../../../../../../../common/api/detection_engine/model/rule_schema';
+
+import {
+  SecurityRuleChangeTrackingAction,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import type { RuleParams } from '../../../../../rule_schema';
 import { SERVER_APP_ID } from '../../../../../../../../common';
 import { withSecuritySpan } from '../../../../../../../utils/with_security_span';

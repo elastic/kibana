@@ -6,9 +6,9 @@
  */
 
 import React, { useCallback } from 'react';
+
+import { type RuleRunType, RuleRunTypeEnum } from '@kbn/security-solution-detection-common';
 import { MultiselectFilter } from '../multiselect_filter';
-import type { RuleRunType } from '../../../../../../../common/api/detection_engine/rule_monitoring';
-import { RuleRunTypeEnum } from '../../../../../../../common/api/detection_engine/rule_monitoring';
 import * as i18n from './translations';
 import {
   RULE_EXECUTION_TYPE_BACKFILL,

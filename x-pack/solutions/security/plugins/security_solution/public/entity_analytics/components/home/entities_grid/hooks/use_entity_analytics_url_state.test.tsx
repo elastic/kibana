@@ -12,7 +12,8 @@ import { createMemoryHistory } from 'history';
 import type { MemoryHistory } from 'history';
 import { act, renderHook } from '@testing-library/react';
 import qs from 'query-string';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { encodeQueryString } from '../../../../../common/utils/global_query_string/helpers';
 import {
   MAX_EXPANDED_ENTITY_IDS,

@@ -6,13 +6,15 @@
  */
 
 import { useCallback } from 'react';
+
+import {
+  type BulkActionEditPayload,
+  type BulkActionType,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import type { BulkActionSummary } from '..';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
-import type {
-  BulkActionEditPayload,
-  BulkActionType,
-} from '../../../../../common/api/detection_engine/rule_management';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
+
 import { explainBulkEditSuccess, explainBulkSuccess, summarizeBulkSuccess } from './translations';
 
 interface ShowBulkSuccessToastProps {

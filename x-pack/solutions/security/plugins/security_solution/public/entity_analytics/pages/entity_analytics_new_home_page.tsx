@@ -27,6 +27,13 @@ import { i18n } from '@kbn/i18n';
 import { isNoneGroup } from '@kbn/grouping';
 import { EntityType, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import useUpdateEffect from 'react-use/lib/useUpdateEffect';
+
+import {
+  entity_analytics_types_EntityType as SecurityEntityType,
+  EntityTypeToIdentifierField,
+  type entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode,
+  entity_analytics_risk_engine_risk_levels_getRiskLevel as getRiskLevel,
+} from '@kbn/security-solution-entity-analytics-common';
 import { PageLoader } from '../../common/components/page_loader';
 import { SecurityPageName } from '../../app/types';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
@@ -79,20 +86,16 @@ import type {
 import { ENTITY_GROUPING_OPTIONS } from '../components/home/entities_table/constants';
 import type { EntityURLStateResult } from '../components/home/entities_table/hooks/use_entity_url_state';
 import { EntityFiltersBar } from '../components/home/entity_filters_bar';
-import {
-  EntityType as SecurityEntityType,
-  EntityTypeToIdentifierField,
-} from '../../../common/entity_analytics/types';
 import { createDataProviders } from '../../app/actions/add_to_timeline/data_provider';
 import { useInvestigateInTimeline } from '../../common/hooks/timeline/use_investigate_in_timeline';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
-import type { EntityViewMode } from '../../../common/entity_analytics/entity_store/resolution_group';
+
 import { FLYOUT_ORIGIN } from '../../common/lib/telemetry';
 import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
 import { usePinnedBarsHeight } from '../components/home/use_pinned_bars_height';
 import { GenerateAiBriefButton } from '../components/home/ai_brief/generate_ai_brief_button';
 import { useKibana } from '../../common/lib/kibana';
-import { getRiskLevel } from '../../../common/entity_analytics/risk_engine/risk_levels';
+
 import { useInvalidateEntityGrid } from '../components/home/entities_grid/hooks/use_invalidate_entity_grid';
 import { useCanAttachToCase } from '../../cases/attachments/hooks/use_can_attach_to_case';
 import { generateEntityAttachmentsWithoutOwner } from '../../cases/attachments/entity';

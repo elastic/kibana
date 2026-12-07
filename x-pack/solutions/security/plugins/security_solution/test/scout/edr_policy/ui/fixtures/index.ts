@@ -12,7 +12,8 @@ import type {
   SecurityParallelTestFixtures,
   SecurityParallelWorkerFixtures,
 } from '@kbn/scout-security';
-import type { PolicyData } from '../../../../../common/endpoint/types';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import {
   createScoutEndpointPolicy,
   deleteScoutEndpointPolicy,

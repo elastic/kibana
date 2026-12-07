@@ -16,15 +16,17 @@ import {
   EuiText,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+
+import {
+  type api_detection_engine_rule_management_BulkActionsDryRunErrCode as BulkActionsDryRunErrCode,
+  api_detection_engine_rule_management_BulkActionsDryRunErrCodeEnum as BulkActionsDryRunErrCodeEnum,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import * as i18n from './translations';
 import { useBulkFillRuleGapsConfirmation } from '../bulk_fill_rule_gaps/use_bulk_fill_rule_gaps_confirmation';
 import { BulkFillRuleGapsModal } from '../bulk_fill_rule_gaps';
 import { useExecuteBulkAction } from '../../../rule_management/logic/bulk_actions/use_execute_bulk_action';
-import type { BulkActionsDryRunErrCode } from '../../../../../common/api/detection_engine/rule_management';
-import {
-  BulkActionsDryRunErrCodeEnum,
-  BulkActionTypeEnum,
-} from '../../../../../common/api/detection_engine/rule_management';
+
 import { useBulkActionsDryRun } from '../../../rule_management_ui/components/rules_table/bulk_actions/use_bulk_actions_dry_run';
 import { useBulkActionsConfirmation } from '../../../rule_management_ui/components/rules_table/bulk_actions/use_bulk_actions_confirmation';
 import { useInvalidateFindGapsQuery } from '../../api/hooks/use_find_gaps_for_rule';

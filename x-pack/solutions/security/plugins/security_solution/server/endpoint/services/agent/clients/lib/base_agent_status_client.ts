@@ -8,9 +8,12 @@ import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { Logger } from '@kbn/logging';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
-import { HostStatus } from '../../../../../../common/endpoint/types';
-import type { AgentStatusRecords } from '../../../../../../common/endpoint/types/agents';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
+
+import {
+  HostStatus,
+  type endpoint_types_agents_AgentStatusRecords as AgentStatusRecords,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   EndpointAppContextService,
   ScopedEndpointServices,

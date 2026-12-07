@@ -7,11 +7,12 @@
 
 import React, { memo, useMemo } from 'react';
 import type { EuiTextProps } from '@elastic/eui';
+
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 import { EndpointActionFailureMessage } from '../endpoint_action_failure_message';
 import { ExportedFileResult } from '../exported_file_result';
 import { ResponseActionFileDownloadLink } from '../response_action_file_download_link';
 import { useUserPrivileges } from '../../../../../../common/components/user_privileges';
-import type { ActionDetails } from '../../../../../../../common/endpoint/types';
 import { useTestIdGenerator } from '../../../../../hooks/use_test_id_generator';
 import { getAgentActionState, getExportedOutput } from '../../utils';
 

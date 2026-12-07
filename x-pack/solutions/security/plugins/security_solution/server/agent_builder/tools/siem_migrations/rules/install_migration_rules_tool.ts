@@ -11,7 +11,8 @@ import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import type { Logger } from '@kbn/logging';
 import { RULES_API_ALL } from '@kbn/security-solution-features/constants';
 import { z, lazySchema } from '@kbn/zod/v4';
-import { NonEmptyString } from '../../../../../common/api/model/primitives.gen';
+
+import { api_model_primitives_gen_NonEmptyString as NonEmptyString } from '@kbn/security-solution-detection-common';
 import { SIEM_RULE_MIGRATION_INSTALL_PATH } from '../../../../../common/siem_migrations/constants';
 import {
   InstallMigrationRulesRequestBody,

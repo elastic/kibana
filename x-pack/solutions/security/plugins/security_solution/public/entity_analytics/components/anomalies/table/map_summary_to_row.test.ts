@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AnomalySummaryEntry } from '../../../../../common/api/entity_analytics';
+import type { AnomalySummaryEntry } from '@kbn/security-solution-entity-analytics-common';
 import { formatBaselineAndAnomaly, buildDescription, mapSummaryToRow } from './map_summary_to_row';
 
 const makeEntry = (overrides: Partial<AnomalySummaryEntry> = {}): AnomalySummaryEntry => ({

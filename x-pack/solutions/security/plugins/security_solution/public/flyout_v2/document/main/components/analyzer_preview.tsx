@@ -12,10 +12,11 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
 import { ALERT_RULE_PARAMETERS } from '@kbn/rule-data-utils';
+
 import {
-  ALERT_ANCESTORS_ID,
-  ALERT_RULE_INDICES,
-} from '../../../../../common/field_maps/field_names';
+  field_maps_field_names_ALERT_ANCESTORS_ID as ALERT_ANCESTORS_ID,
+  field_maps_field_names_ALERT_RULE_INDICES as ALERT_RULE_INDICES,
+} from '@kbn/security-solution-detection-common';
 import { ANCESTOR_INDEX } from '../constants/field_names';
 import { ANALYZER_PREVIEW_LOADING_TEST_ID, ANALYZER_PREVIEW_TEST_ID } from './test_ids';
 import { getTreeNodes } from '../utils/analyzer_helpers';

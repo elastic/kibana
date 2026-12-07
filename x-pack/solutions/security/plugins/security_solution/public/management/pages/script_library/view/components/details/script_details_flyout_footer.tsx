@@ -6,7 +6,8 @@
  */
 import { EuiFlyoutFooter } from '@elastic/eui';
 import React, { memo } from 'react';
-import type { EndpointScript } from '../../../../../../../common/endpoint/types';
+
+import type { EndpointScript } from '@kbn/security-solution-endpoint-common';
 import { EndpointScriptDetailsActions } from './script_details_actions';
 import type { UseScriptActionItemsProps } from '../../hooks/use_script_action_items';
 

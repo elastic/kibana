@@ -5,13 +5,14 @@
  * 2.0.
  */
 import type { UseQueryOptions } from '@kbn/react-query';
-import type { RuleCustomizationStatus } from '../../../../../common/api/detection_engine';
+
 import type {
-  ReviewRuleUpgradeResponseBody,
+  RuleCustomizationStatus,
+  api_detection_engine_prebuilt_rules_ReviewRuleUpgradeResponseBody as ReviewRuleUpgradeResponseBody,
   ReviewRuleUpgradeSortItem,
-} from '../../../../../common/api/detection_engine/prebuilt_rules';
-import type { SearchRulesAggregations } from '../../../../../common/api/detection_engine/rule_management';
-import type { GranularRulesSearch } from '../../../../../common/api/detection_engine/rule_management/granular_rules/granular_rules_contract.gen';
+  SearchRulesAggregations,
+  api_detection_engine_rule_management_granular_rules_granular_rules_contract_gen_GranularRulesSearch as GranularRulesSearch,
+} from '@kbn/security-solution-detection-common';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 
 import * as i18n from '../translations';

@@ -9,10 +9,11 @@ import React from 'react';
 import { Form, useForm, UseField } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import userEvent from '@testing-library/user-event';
 import { waitFor } from '@testing-library/react';
+import { endpoint_service_response_actions_constants_ENABLED_AUTOMATED_RESPONSE_ACTION_COMMANDS as ENABLED_AUTOMATED_RESPONSE_ACTION_COMMANDS } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
 import { useUserPrivileges as _useUserPrivileges } from '../../../common/components/user_privileges';
-import { ENABLED_AUTOMATED_RESPONSE_ACTION_COMMANDS } from '../../../../common/endpoint/service/response_actions/constants';
+
 import { ActionTypeField } from './action_type_field';
 
 jest.mock('../../../common/components/user_privileges');

@@ -10,8 +10,9 @@ import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import { capitalize } from 'lodash';
 
 import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/common';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { SEVERITY_UI_SORT_ORDER, RISK_SCORE_RANGES, RISK_SEVERITY_COLOUR } from '../common/utils';
-import type { EntityType } from '../../../common/entity_analytics/types';
 import type { RiskSeverity } from '../../../common/search_strategy';
 import { EntityTypeToScoreField, RiskScoreFields } from '../../../common/search_strategy';
 

@@ -7,9 +7,10 @@
 
 import type { MappingPropertyBase } from '@elastic/elasticsearch/lib/api/types';
 import { get } from 'lodash';
+
+import { ENDPOINT_ACTIONS_INDEX } from '@kbn/security-solution-endpoint-common';
 import { stringify } from '../../../utils/stringify';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../../../common/endpoint/constants';
 import { ResponseActionsClientError } from '../clients/errors';
 import { catchAndWrapError } from '../../../utils';
 

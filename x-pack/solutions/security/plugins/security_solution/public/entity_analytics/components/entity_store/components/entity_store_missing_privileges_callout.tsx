@@ -7,7 +7,8 @@
 
 import React from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { EntityAnalyticsPrivileges } from '../../../../../common/api/entity_analytics';
+
+import type { EntityAnalyticsPrivileges } from '@kbn/security-solution-entity-analytics-common';
 import { MissingPrivilegesCallout } from '../../missing_privileges_callout';
 
 export const EntityStoreMissingPrivilegesCallout = ({

@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import type { ExportProvider } from '../../types';
-import { getExportProviderFieldErrors as getFieldErrors } from './export_providers';
+import {
+  type ExportProvider,
+  endpoint_service_response_actions_export_providers_getExportProviderFieldErrors as getFieldErrors,
+} from '@kbn/security-solution-endpoint-common';
 
 /** The server passes unvalidated JSON, so the tests pass values of any type */
 const getExportProviderFieldErrors = (

@@ -6,7 +6,8 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import type { EntityAnalyticsScope } from '../../../../../common/entity_analytics/ai_brief/scope';
+
+import type { EntityAnalyticsScope } from '@kbn/security-solution-entity-analytics-common';
 import type { BriefCandidate, BriefJobService } from './types';
 import {
   buildJobsAggregation,

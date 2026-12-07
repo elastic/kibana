@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
 import { MAX_COMMENT_LENGTH } from '@kbn/security-solution-plugin/common/constants';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { getNewRule } from '../../../../../objects/rule';
 import { login } from '../../../../../tasks/login';
 import { visit } from '../../../../../tasks/navigation';

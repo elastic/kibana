@@ -6,14 +6,15 @@
  */
 
 import { memo, useMemo } from 'react';
-import type { SuspendProcessRequestBody } from '../../../../../common/api/endpoint';
-import { parsedKillOrSuspendParameter } from '../lib/utils';
+
 import type {
+  SuspendProcessRequestBody,
   SuspendProcessActionOutputContent,
   ResponseActionParametersWithEntityId,
   ResponseActionParametersWithPid,
   ResponseActionParametersWithProcessData,
-} from '../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { parsedKillOrSuspendParameter } from '../lib/utils';
 import { useSendSuspendProcessRequest } from '../../../hooks/response_actions/use_send_suspend_process_endpoint_request';
 import type { ActionRequestComponentProps } from '../types';
 import { useConsoleActionSubmitter } from '../hooks/use_console_action_submitter';

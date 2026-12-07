@@ -7,11 +7,14 @@
 
 import { get } from 'lodash';
 import { i18n } from '@kbn/i18n';
-import { ECS_OS_TYPE_FIELDS } from '../../../../common/endpoint/service/response_actions/constants';
-import type { SupportedHostOsType } from '../../../../common/endpoint/constants';
-import { SUPPORTED_HOST_OS_TYPE } from '../../../../common/endpoint/constants';
+
+import type { ProcessesParams } from '@kbn/security-solution-detection-common';
+import {
+  endpoint_service_response_actions_constants_ECS_OS_TYPE_FIELDS as ECS_OS_TYPE_FIELDS,
+  SUPPORTED_HOST_OS_TYPE,
+  type SupportedHostOsType,
+} from '@kbn/security-solution-endpoint-common';
 import type { AlertAgent, AlertsAction, AlertWithAgent } from './types';
-import type { ProcessesParams } from '../../../../common/api/detection_engine';
 
 interface ProcessAlertsAcc {
   [key: string]: Record<string, AlertsAction>;

@@ -5,9 +5,11 @@
  * 2.0.
  */
 import type { FieldMap } from '@kbn/alerts-as-data-utils';
-import { EntityType } from '../../../../common/entity_analytics/types';
-import { riskScoreBaseIndexName } from '../../../../common/entity_analytics/risk_engine';
 
+import {
+  entity_analytics_types_EntityType as EntityType,
+  riskScoreBaseIndexName,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { IIndexPatternString } from '../utils/create_datastream';
 
 const commonRiskFields: FieldMap = {

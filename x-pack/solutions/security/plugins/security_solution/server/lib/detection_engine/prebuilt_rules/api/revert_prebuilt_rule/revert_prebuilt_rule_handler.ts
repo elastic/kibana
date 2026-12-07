@@ -7,13 +7,14 @@
 
 import type { IKibanaResponse, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
+
+import type {
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  api_detection_engine_prebuilt_rules_BulkActionReversionSkipResult as BulkActionReversionSkipResult,
+  api_detection_engine_prebuilt_rules_RevertPrebuiltRulesRequest as RevertPrebuiltRulesRequest,
+  api_detection_engine_prebuilt_rules_RevertPrebuiltRulesResponseBody as RevertPrebuiltRulesResponseBody,
+} from '@kbn/security-solution-detection-common';
 import { getErrorMessage, getErrorStatusCode } from '../../../../../utils/error_helpers';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model/rule_schema';
-import {
-  type BulkActionReversionSkipResult,
-  type RevertPrebuiltRulesRequest,
-  type RevertPrebuiltRulesResponseBody,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
 import { buildSiemResponse } from '../../../routes/utils';
 import { createPrebuiltRuleAssetsClient } from '../../logic/rule_assets/prebuilt_rule_assets_client';

@@ -6,7 +6,8 @@
  */
 
 import type { Logger, SavedObjectsClientContract, SavedObjectsFindResult } from '@kbn/core/server';
-import { EntitySourceType } from '../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+
+import { EntitySourceType } from '@kbn/security-solution-entity-analytics-common';
 import { watchlistConfigTypeName } from '../../lib/entity_analytics/watchlists/management/saved_object/watchlist_config_type';
 import { watchlistEntitySourceTypeName } from '../../lib/entity_analytics/watchlists/entity_sources/infra/entity_source_type';
 import type { WatchlistMetrics } from './types';

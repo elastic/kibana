@@ -12,13 +12,14 @@ import type {
   HorizontalAlignment,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+
+import type { api_detection_engine_model_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import * as myI18n from './translations';
 import * as commonI18n from '../translations';
 
 import { getRulesTableColumn } from '../utils';
 import { LinkRuleSwitch } from './link_rule_switch';
 import { useFindRules } from '../../../../rule_management/logic/use_find_rules';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model';
 
 export interface ExceptionsAddToRulesComponentProps {
   initiallySelectedRules?: RuleResponse[];

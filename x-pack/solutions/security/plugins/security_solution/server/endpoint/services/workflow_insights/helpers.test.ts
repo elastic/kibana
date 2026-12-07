@@ -13,20 +13,17 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { DataStreamSpacesAdapter } from '@kbn/data-stream-adapter';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { kibanaPackageJson } from '@kbn/repo-info';
+
 import {
   WorkflowInsightType,
   WorkflowInsightActionType,
   WorkflowInsightCategory,
   WorkflowInsightSourceType,
   WorkflowInsightTargetType,
-} from '../../../../common/endpoint/types/workflow_insights';
-
-import type { HostMetadata } from '../../../../common/endpoint/types';
-import type {
-  SearchParams,
-  SecurityWorkflowInsight,
-} from '../../../../common/endpoint/types/workflow_insights';
-
+  type HostMetadata,
+  type SearchParams,
+  type SecurityWorkflowInsight,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointMetadataService } from '../metadata';
 import type { FileEventDoc } from './helpers';
 import {

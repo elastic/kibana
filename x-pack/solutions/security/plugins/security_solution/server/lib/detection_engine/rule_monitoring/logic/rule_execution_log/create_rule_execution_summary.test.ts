@@ -5,9 +5,10 @@
  * 2.0.
  */
 
+import { api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum } from '@kbn/security-solution-detection-common';
 import { getRuleMock } from '../../../routes/__mocks__/request_responses';
 import { getQueryRuleParams } from '../../../rule_schema/mocks';
-import { RuleExecutionStatusEnum } from '../../../../../../common/api/detection_engine/rule_monitoring';
+
 import { createRuleExecutionSummary } from './create_rule_execution_summary';
 
 const mockMonitoring = {

@@ -16,9 +16,9 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
-import { NonEmptyString } from '../../api/model/primitives.gen';
-import { Threat } from '../../api/detection_engine/model/rule_schema/common_attributes.gen';
-import { RuleResponse } from '../../api/detection_engine/model/rule_schema/rule_schemas.gen';
+import { NonEmptyString } from '@kbn/security-solution-detection-common/common/api/model/primitives.gen';
+import { Threat } from '@kbn/security-solution-detection-common/common/api/detection_engine/model/rule_schema/common_attributes.gen';
+import { RuleResponse } from '@kbn/security-solution-detection-common/common/api/detection_engine/model/rule_schema/rule_schemas.gen';
 import {
   MigrationTranslationResult,
   MigrationStatus,

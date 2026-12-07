@@ -5,10 +5,10 @@
  * 2.0.
  */
 
+import { api_detection_engine_model_rule_response_actions_ResponseActionTypesEnum as ResponseActionTypesEnum } from '@kbn/security-solution-detection-common';
 import { expandDottedObject } from '../../../../common/utils/expand_dotted';
 import type { EndpointAppContextService } from '../../../endpoint/endpoint_app_context_services';
 import type { SetupPlugins } from '../../../plugin_contract';
-import { ResponseActionTypesEnum } from '../../../../common/api/detection_engine/model/rule_response_actions';
 import { osqueryResponseAction } from './osquery_response_action';
 import { endpointResponseAction } from './endpoint_response_action';
 import type { ScheduleNotificationActions } from '../rule_types/types';

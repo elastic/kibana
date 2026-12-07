@@ -11,7 +11,8 @@ import { i18n } from '@kbn/i18n';
 import type { AttachmentRenderProps } from '@kbn/agent-builder-browser/attachments';
 import { ExceptionItemCardConditions } from '@kbn/securitysolution-exception-list-components';
 import type { EntriesArray } from '@kbn/securitysolution-io-ts-list-types';
-import { toApiEntries } from '../../../../common/detection_engine/rule_exceptions/to_api_entries';
+
+import { toApiEntries } from '@kbn/security-solution-detection-common';
 import type { ExceptionAttachment } from './types';
 
 const ValueListText: React.FC<{ children?: React.ReactNode }> = ({ children }) => <>{children}</>;

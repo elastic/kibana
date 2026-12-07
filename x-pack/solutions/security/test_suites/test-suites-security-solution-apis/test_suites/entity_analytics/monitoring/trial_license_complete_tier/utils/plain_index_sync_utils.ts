@@ -5,7 +5,8 @@
  * 2.0.
  */
 import expect from 'expect';
-import type { CreateEntitySourceRequestBody } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/monitoring_entity_source/monitoring_entity_source.gen';
+
+import type { external_monitoring_entity_source_monitoring_entity_source_gen_CreateEntitySourceRequestBody as CreateEntitySourceRequestBody } from '@kbn/security-solution-entity-analytics-common';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';
 export const PlainIndexSyncUtils = (
   getService: FtrProviderContext['getService'],

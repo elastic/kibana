@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import { PaginationBuilder } from './pagination';
-import { EndpointDocGenerator } from '../../../../../common/endpoint/generate_data';
-import type { SafeEndpointEvent } from '../../../../../common/endpoint/types';
 import {
+  type SafeEndpointEvent,
   eventIDSafeVersion,
   timestampSafeVersion,
-} from '../../../../../common/endpoint/models/event';
+} from '@kbn/security-solution-endpoint-common';
+import { PaginationBuilder } from './pagination';
+import { EndpointDocGenerator } from '../../../../../common/endpoint/generate_data';
 
 describe('Pagination', () => {
   const generator = new EndpointDocGenerator();

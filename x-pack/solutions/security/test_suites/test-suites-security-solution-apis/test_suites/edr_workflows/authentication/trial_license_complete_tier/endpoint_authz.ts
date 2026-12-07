@@ -6,6 +6,9 @@
  */
 
 import { wrapErrorAndRejectPromise } from '@kbn/security-solution-plugin/common/endpoint/data_loaders/utils';
+
+import type { IndexedHostsAndAlertsResponse } from '@kbn/security-solution-plugin/common/endpoint/index_data';
+import type TestAgent from 'supertest/lib/agent';
 import {
   ACTION_DETAILS_ROUTE,
   ACTION_STATUS_ROUTE,
@@ -21,9 +24,7 @@ import {
   METADATA_TRANSFORMS_STATUS_INTERNAL_ROUTE,
   SUSPEND_PROCESS_ROUTE,
   UNISOLATE_HOST_ROUTE_V2,
-} from '@kbn/security-solution-plugin/common/endpoint/constants';
-import type { IndexedHostsAndAlertsResponse } from '@kbn/security-solution-plugin/common/endpoint/index_data';
-import type TestAgent from 'supertest/lib/agent';
+} from '@kbn/security-solution-endpoint-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context_edr_workflows';
 import { ROLE } from '../../../../config/services/security_solution_edr_workflows_roles_users';
 

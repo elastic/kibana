@@ -27,6 +27,16 @@ import type { NewPackagePolicy, UpdatePackagePolicyWithId } from '@kbn/fleet-plu
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
 
 import { ATTACK_FINGERPRINT_AI_INDEX_ID } from '@kbn/alertzero-plugin/common/ai_indices';
+
+import {
+  ENDPOINT_FIELDS_SEARCH_STRATEGY,
+  ENDPOINT_PACKAGE_POLICIES_STATS_STRATEGY,
+  ENDPOINT_SEARCH_STRATEGY,
+} from '@kbn/security-solution-endpoint-common';
+import {
+  allRiskScoreIndexPattern,
+  latestRiskScoreIndexPattern,
+} from '@kbn/security-solution-entity-analytics-common';
 import { registerScriptsLibraryRoutes } from './endpoint/routes/scripts_library';
 import { registerCustomYaraSignaturesRoutes } from './endpoint/routes/custom_yara_signatures';
 import { registerAttachments } from './agent_builder/attachments/register_attachments';
@@ -142,11 +152,6 @@ import { endpointFieldsProvider } from './search_strategy/endpoint_fields';
 import { indexFieldsProvider } from './lib/timelines_server/search_strategy/index_fields';
 import { timelineSearchStrategyProvider } from './lib/timelines_server/search_strategy/timeline';
 import { timelineEqlSearchStrategyProvider } from './lib/timelines_server/search_strategy/timeline/eql';
-import {
-  ENDPOINT_FIELDS_SEARCH_STRATEGY,
-  ENDPOINT_PACKAGE_POLICIES_STATS_STRATEGY,
-  ENDPOINT_SEARCH_STRATEGY,
-} from '../common/endpoint/constants';
 
 import { registerPrivilegeMonitoringTask } from './lib/entity_analytics/privilege_monitoring/tasks/privilege_monitoring_task';
 import { registerLeadGenerationTask } from './lib/entity_analytics/lead_generation/tasks';
@@ -158,10 +163,7 @@ import { administersMaintainer } from './lib/entity_analytics/maintainers/admini
 import { supervisesMaintainer } from './lib/entity_analytics/maintainers/supervises';
 import { ownsMaintainer } from './lib/entity_analytics/maintainers/owns';
 import { registerProtectionUpdatesNoteRoutes } from './endpoint/routes/protection_updates_note';
-import {
-  allRiskScoreIndexPattern,
-  latestRiskScoreIndexPattern,
-} from '../common/entity_analytics/risk_engine';
+
 import { isEndpointPackageV2 } from '../common/endpoint/utils/package_v2';
 import { assistantTools } from './assistant/tools';
 import { turnOffAgentPolicyFeatures } from './endpoint/migrations/turn_off_agent_policy_features';

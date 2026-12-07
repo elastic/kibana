@@ -9,12 +9,13 @@ import type { IKibanaResponse } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_API_ALL } from '@kbn/security-solution-features/constants';
+
 import {
   RULE_RESTORE_FROM_HISTORY_URL,
   RestoreRuleFromHistoryRequestBody,
   RestoreRuleFromHistoryRequestParams,
-} from '../../../../../../../common/api/detection_engine/rule_management';
-import type { RestoreRuleFromHistoryResponse } from '../../../../../../../common/api/detection_engine/rule_management';
+  type RestoreRuleFromHistoryResponse,
+} from '@kbn/security-solution-detection-common';
 import { ENABLE_RULE_CHANGES_HISTORY_SETTING } from '../../../../../../../common/constants';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import { buildSiemResponse } from '../../../../routes/utils';

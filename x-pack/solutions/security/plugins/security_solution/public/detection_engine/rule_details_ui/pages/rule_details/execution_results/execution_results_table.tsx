@@ -16,6 +16,17 @@ import {
   EuiSpacer,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+
+import {
+  RUN_TYPE_FILTERS,
+  STATUS_FILTERS,
+  type SortOrder,
+  type api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus,
+  type RuleRunType,
+  type UnifiedExecutionResult,
+  type UnifiedExecutionResultSortField,
+  type UnifiedExecutionStatus,
+} from '@kbn/security-solution-detection-common';
 import * as i18n from './translations';
 import { getColumns } from './columns';
 import { useFilterByExecutionId } from './use_filter_by_execution_id';
@@ -26,18 +37,6 @@ import {
 } from '../../../../rule_monitoring';
 import { ExecutionDetailsFlyout } from './flyout/execution_details_flyout';
 import { HeaderSection } from '../../../../../common/components/header_section';
-import {
-  RUN_TYPE_FILTERS,
-  STATUS_FILTERS,
-} from '../../../../../../common/detection_engine/rule_management/execution_log';
-import type { SortOrder } from '../../../../../../common/api/detection_engine';
-import type {
-  RuleExecutionStatus,
-  RuleRunType,
-  UnifiedExecutionResult,
-  UnifiedExecutionResultSortField,
-  UnifiedExecutionStatus,
-} from '../../../../../../common/api/detection_engine/rule_monitoring';
 
 const RULE_STATUS_TO_UNIFIED: Partial<Record<RuleExecutionStatus, UnifiedExecutionStatus>> = {
   succeeded: 'success',

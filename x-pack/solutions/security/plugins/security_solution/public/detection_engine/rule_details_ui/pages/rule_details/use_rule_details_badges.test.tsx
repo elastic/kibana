@@ -14,6 +14,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { AppHeaderBadge } from '@kbn/app-header';
 import type { MlCapabilitiesResponse } from '@kbn/ml-common-types/capabilities';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
+import { api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum } from '@kbn/security-solution-detection-common';
 import { SecurityAppHeader } from '../../../../common/components/app_header';
 import { TestProviders } from '../../../../common/mock';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
@@ -21,7 +22,7 @@ import { initialUserPrivilegesState } from '../../../../common/components/user_p
 import { useRuleCustomizationsContext } from '../../../rule_management/components/rule_details/rule_customizations_diff/rule_customizations_context';
 import { useExecuteBulkAction } from '../../../rule_management/logic/bulk_actions/use_execute_bulk_action';
 import { mockRule } from '../../../rule_management_ui/components/rules_table/__mocks__/mock';
-import { BulkActionTypeEnum } from '../../../../../common/api/detection_engine/rule_management';
+
 import { emptyMlCapabilities } from '../../../../../common/machine_learning/empty_ml_capabilities';
 import { useMlCapabilities } from '../../../../common/components/ml/hooks/use_ml_capabilities';
 import type { Rule } from '../../../rule_management/logic';

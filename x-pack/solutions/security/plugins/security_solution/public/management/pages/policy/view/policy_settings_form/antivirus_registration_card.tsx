@@ -17,8 +17,9 @@ import {
 import { OperatingSystem } from '@kbn/securitysolution-utils';
 import { i18n } from '@kbn/i18n';
 import { cloneDeep } from 'lodash';
+
+import { AntivirusRegistrationModes } from '@kbn/security-solution-endpoint-common';
 import { shouldEnableAntivirusRegistrationForSync } from '../../../../../../common/endpoint/utils/update_antivirus_registration_enabled';
-import { AntivirusRegistrationModes } from '../../../../../../common/endpoint/types';
 import { useGetProtectionsUnavailableComponent } from './hooks/use_get_protections_unavailable_component';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import { SettingCard } from './setting_card';

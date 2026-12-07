@@ -8,13 +8,16 @@
 import moment from 'moment';
 
 import type { NewPackagePolicyInput } from '@kbn/fleet-plugin/common';
+
+import {
+  getDeviceControlNotificationConflicts,
+  PolicyOperatingSystem,
+} from '@kbn/security-solution-endpoint-common';
 import { EndpointIntegrationFleetError } from './errors';
-import { getDeviceControlNotificationConflicts } from '../../../common/endpoint/models/policy_config_helpers';
 import {
   classifyGlobalManifestVersion,
   isPinnedGlobalManifestVersion,
 } from '../../../common/endpoint/utils/global_manifest_version';
-import { PolicyOperatingSystem } from '../../../common/endpoint/types';
 
 export const validateEndpointPackagePolicy = (
   inputs: NewPackagePolicyInput[],

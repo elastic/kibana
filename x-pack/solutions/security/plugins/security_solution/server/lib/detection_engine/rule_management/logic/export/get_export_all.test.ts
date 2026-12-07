@@ -5,6 +5,12 @@
  * 2.0.
  */
 
+import {
+  getListArrayMock,
+  getThreatMock,
+  getOutputDetailsSampleWithExceptions,
+  getSampleDetailsAsNdjson,
+} from '@kbn/security-solution-detection-common';
 import type { FindHit } from '../../../routes/__mocks__/request_responses';
 import {
   getRuleMock,
@@ -12,12 +18,6 @@ import {
 } from '../../../routes/__mocks__/request_responses';
 import { rulesClientMock } from '@kbn/alerting-plugin/server/mocks';
 import { getExportAll } from './get_export_all';
-import { getListArrayMock } from '../../../../../../common/detection_engine/schemas/types/lists.mock';
-import { getThreatMock } from '../../../../../../common/detection_engine/schemas/types/threat.mock';
-import {
-  getOutputDetailsSampleWithExceptions,
-  getSampleDetailsAsNdjson,
-} from '../../../../../../common/api/detection_engine/rule_management/mocks';
 
 import { getQueryRuleParams } from '../../../rule_schema/mocks';
 import { getExceptionListClientMock } from '@kbn/lists-plugin/server/services/exception_lists/exception_list_client.mock';

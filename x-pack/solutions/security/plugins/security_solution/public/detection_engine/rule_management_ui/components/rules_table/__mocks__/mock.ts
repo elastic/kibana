@@ -6,6 +6,12 @@
  */
 
 import { FilterStateStore } from '@kbn/es-query';
+import {
+  getThreatMock,
+  AlertSuppressionMissingFieldsStrategyEnum,
+  type RuleResponse,
+  type SavedQueryRule,
+} from '@kbn/security-solution-detection-common';
 import type {
   AboutStepRule,
   ActionsStepRule,
@@ -15,12 +21,7 @@ import type {
 import { AlertSuppressionDurationType, DataSourceType } from '../../../../common/types';
 import type { FieldValueQueryBar } from '../../../../rule_creation_ui/components/query_bar_field';
 import { fillEmptySeverityMappings } from '../../../../common/helpers';
-import { getThreatMock } from '../../../../../../common/detection_engine/schemas/types/threat.mock';
-import {
-  AlertSuppressionMissingFieldsStrategyEnum,
-  type RuleResponse,
-  type SavedQueryRule,
-} from '../../../../../../common/api/detection_engine';
+
 import {
   ALERT_SUPPRESSION_DURATION_FIELD_NAME,
   ALERT_SUPPRESSION_DURATION_TYPE_FIELD_NAME,

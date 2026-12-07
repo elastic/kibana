@@ -8,11 +8,15 @@
 import type { Ecs } from '@elastic/ecs';
 import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
 import { get } from 'lodash';
-import { ECS_OS_TYPE_FIELDS } from '../../../../../common/endpoint/service/response_actions/constants';
+
+import {
+  endpoint_service_response_actions_constants_ECS_OS_TYPE_FIELDS as ECS_OS_TYPE_FIELDS,
+  SUPPORTED_HOST_OS_TYPE,
+  type SupportedHostOsType,
+  type MaybeImmutable,
+} from '@kbn/security-solution-endpoint-common';
 import { parseEcsFieldPath } from '..';
-import type { SupportedHostOsType } from '../../../../../common/endpoint/constants';
-import { SUPPORTED_HOST_OS_TYPE } from '../../../../../common/endpoint/constants';
-import type { MaybeImmutable } from '../../../../../common/endpoint/types';
+
 import { getAlertDetailsFieldValue } from './get_event_details_field_values';
 import type { Platform } from '../../../../management/components/endpoint_responder/components/header_info/platforms';
 

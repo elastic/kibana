@@ -8,10 +8,10 @@
 import { flow } from 'fp-ts/function';
 import { addIdToItem, removeIdFromItem } from '@kbn/securitysolution-utils';
 import type {
-  RuleCreateProps,
-  RuleResponse,
-  RuleUpdateProps,
-} from '../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_RuleCreateProps as RuleCreateProps,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  api_detection_engine_model_rule_schema_RuleUpdateProps as RuleUpdateProps,
+} from '@kbn/security-solution-detection-common';
 
 // These are a collection of transforms that are UI specific and useful for UI concerns
 // that are inserted between the API and the actual user interface. In some ways these

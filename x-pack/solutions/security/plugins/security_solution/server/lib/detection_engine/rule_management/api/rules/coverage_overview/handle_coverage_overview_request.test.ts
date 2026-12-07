@@ -8,10 +8,13 @@
 import { MitreDataUnavailableError } from '@kbn/security-mitre-attack-common';
 import type { Rule } from '@kbn/alerting-plugin/common';
 import { rulesClientMock } from '@kbn/alerting-plugin/server/mocks';
+import {
+  type ValidMitreIdSets,
+  buildValidMitreIdsFromBuckets,
+} from '@kbn/security-solution-detection-common';
 import { findRules } from '../../../logic/search/find_rules';
 import { handleCoverageOverviewRequest } from './handle_coverage_overview_request';
-import type { ValidMitreIdSets } from '../../../../../../../common/detection_engine/mitre/find_invalid_mitre_ids';
-import { buildValidMitreIdsFromBuckets } from '../../../../../../../common/detection_engine/mitre/find_invalid_mitre_ids';
+
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import { resetResolveMitreBucketsCache } from '../../../../mitre/resolve_mitre_buckets';
 

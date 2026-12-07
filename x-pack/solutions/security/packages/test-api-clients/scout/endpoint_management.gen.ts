@@ -25,79 +25,47 @@ import queryString from 'query-string';
 import type {
   CancelActionRequestBodyInput,
   CancelActionResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/response_actions/cancel/cancel.gen';
-import type {
   CreateUpdateProtectionUpdatesNoteRequestParamsInput,
   CreateUpdateProtectionUpdatesNoteRequestBodyInput,
   CreateUpdateProtectionUpdatesNoteResponse,
   GetProtectionUpdatesNoteRequestParamsInput,
   GetProtectionUpdatesNoteResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/protection_updates_note/protection_updates_note.gen';
-import type {
   EndpointExecuteActionRequestBodyInput,
   EndpointExecuteActionResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/response_actions/execute/execute.gen';
-import type { EndpointFileDownloadRequestParamsInput } from '@kbn/security-solution-plugin/common/api/endpoint/actions/file_download/file_download.gen';
-import type {
+  EndpointFileDownloadRequestParamsInput,
   EndpointFileInfoRequestParamsInput,
   EndpointFileInfoResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/file_info/file_info.gen';
-import type {
   EndpointGetActionsListRequestQueryInput,
   EndpointGetActionsListResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/list/list.gen';
-import type { EndpointGetActionsStateResponse } from '@kbn/security-solution-plugin/common/api/endpoint/actions/state/state.gen';
-import type {
+  EndpointGetActionsStateResponse,
   EndpointGetActionsStatusRequestQueryInput,
   EndpointGetActionsStatusResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/status/status.gen';
-import type {
   EndpointGetFileActionRequestBodyInput,
   EndpointGetFileActionResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/response_actions/get_file/get_file.gen';
-import type {
   EndpointGetProcessesActionRequestBodyInput,
   EndpointGetProcessesActionResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/response_actions/running_procs/running_procs.gen';
-import type {
   EndpointIsolateActionRequestBodyInput,
   EndpointIsolateActionResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/response_actions/isolate/isolate.gen';
-import type {
   EndpointKillProcessActionRequestBodyInput,
   EndpointKillProcessActionResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/response_actions/kill_process/kill_process.gen';
-import type {
   EndpointScanActionRequestBodyInput,
   EndpointScanActionResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/response_actions/scan/scan.gen';
-import type {
   EndpointSuspendProcessActionRequestBodyInput,
   EndpointSuspendProcessActionResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/response_actions/suspend_process/suspend_process.gen';
-import type {
   EndpointUnisolateActionRequestBodyInput,
   EndpointUnisolateActionResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/response_actions/unisolate/unisolate.gen';
-import type { EndpointUploadActionResponse } from '@kbn/security-solution-plugin/common/api/endpoint/actions/response_actions/upload/upload.gen';
-import type { GetEndpointExceptionsPerPolicyOptInResponse } from '@kbn/security-solution-plugin/common/api/endpoint/endpoint_exceptions_per_policy_opt_in/endpoint_exceptions_per_policy_opt_in.gen';
-import type {
+  EndpointUploadActionResponse,
+  GetEndpointExceptionsPerPolicyOptInResponse,
   GetEndpointMetadataListRequestQueryInput,
   GetEndpointMetadataListResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/metadata/get_metadata.gen';
-import type {
   GetEndpointSuggestionsRequestParamsInput,
   GetEndpointSuggestionsRequestBodyInput,
   GetEndpointSuggestionsResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/suggestions/get_suggestions.gen';
-import type {
   GetPolicyResponseRequestQueryInput,
   GetPolicyResponseResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/policy/policy_response.gen';
-import type {
   RunScriptActionRequestBodyInput,
   RunScriptActionResponse,
-} from '@kbn/security-solution-plugin/common/api/endpoint/actions/response_actions/run_script/run_script.gen';
+} from '@kbn/security-solution-endpoint-common';
 
 export type ScoutResponseType = NonNullable<ApiClientOptions['responseType']>;
 

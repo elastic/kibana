@@ -5,6 +5,11 @@
  * 2.0.
  */
 
+import {
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_ENDPOINT_CAPABILITIES as ENDPOINT_CAPABILITIES,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import {
@@ -18,11 +23,7 @@ import { enterConsoleCommand, getConsoleSelectorsAndActionMock } from '../../../
 import { waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { getEndpointAuthzInitialState } from '../../../../../../common/endpoint/service/authz';
-import type {
-  EndpointCapabilities,
-  ResponseActionAgentType,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
-import { ENDPOINT_CAPABILITIES } from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import { UPGRADE_AGENT_FOR_RESPONDER } from '../../../../../common/translations';
 import type { CommandDefinition } from '../../../console';
 import { useUserPrivileges as _useUserPrivileges } from '../../../../../common/components/user_privileges';

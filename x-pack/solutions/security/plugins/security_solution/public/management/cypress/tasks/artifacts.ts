@@ -18,14 +18,17 @@ import {
   EXCEPTION_LIST_ITEM_URL,
   EXCEPTION_LIST_URL,
 } from '@kbn/securitysolution-list-constants';
-import type { GetEndpointExceptionsPerPolicyOptInResponse } from '../../../../common/api/endpoint/endpoint_exceptions_per_policy_opt_in/endpoint_exceptions_per_policy_opt_in.gen';
+
+import {
+  type GetEndpointExceptionsPerPolicyOptInResponse,
+  ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import {
   APP_BLOCKLIST_PATH,
   APP_TRUSTED_APPS_PATH,
   APP_TRUSTED_DEVICES_PATH,
 } from '../../../../common/constants';
 import { loadPage, request } from './common';
-import { ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE } from '../../../../common/endpoint/constants';
 
 export const removeAllArtifacts = () => {
   for (const listId of ENDPOINT_ARTIFACT_LIST_IDS) {

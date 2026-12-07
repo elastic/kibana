@@ -7,9 +7,9 @@
 
 import type { ConsumerExecutionMetrics, CpsData } from '@kbn/alerting-plugin/server/types';
 import type {
-  RuleExecutionStatus,
-  RuleExecutionStatusEnum,
-} from '../../../../../../../common/api/detection_engine/rule_monitoring';
+  api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus,
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Used from rule executors to log various information about the rule execution:

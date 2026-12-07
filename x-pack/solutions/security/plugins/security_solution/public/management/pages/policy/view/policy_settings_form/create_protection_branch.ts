@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import type { ProtectionModes } from '../../../../../../common/endpoint/types';
 import {
+  type ProtectionModes,
   DefaultPolicyNotificationMessage,
   DefaultPolicyRuleNotificationMessage,
-} from '../../../../../../common/endpoint/models/policy_config';
+} from '@kbn/security-solution-endpoint-common';
 import type { PolicyProtection } from '../../types';
 
 /**

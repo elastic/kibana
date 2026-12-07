@@ -9,12 +9,14 @@ import { useMemo } from 'react';
 import useObservable from 'react-use/lib/useObservable';
 import { of } from 'rxjs';
 
+import {
+  type RuleExecutionSettings,
+  LogLevelSetting,
+} from '@kbn/security-solution-detection-common';
 import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
 import { useKibana } from '../../../../common/lib/kibana';
 
 import { EXTENDED_RULE_EXECUTION_LOGGING_MIN_LEVEL_SETTING } from '../../../../../common/constants';
-import type { RuleExecutionSettings } from '../../../../../common/api/detection_engine/rule_monitoring';
-import { LogLevelSetting } from '../../../../../common/api/detection_engine/rule_monitoring';
 
 export const useRuleExecutionSettings = (): RuleExecutionSettings => {
   const featureFlagEnabled = useIsExperimentalFeatureEnabled('extendedRuleExecutionLoggingEnabled');

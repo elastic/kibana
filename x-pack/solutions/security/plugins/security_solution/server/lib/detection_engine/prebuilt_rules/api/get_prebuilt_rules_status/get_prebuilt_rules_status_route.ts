@@ -7,8 +7,11 @@
 
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { RULES_API_READ } from '@kbn/security-solution-features/constants';
-import { GET_PREBUILT_RULES_STATUS_URL } from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import type { GetPrebuiltRulesStatusResponseBody } from '../../../../../../common/api/detection_engine/prebuilt_rules';
+
+import {
+  api_detection_engine_prebuilt_rules_GET_PREBUILT_RULES_STATUS_URL as GET_PREBUILT_RULES_STATUS_URL,
+  type GetPrebuiltRulesStatusResponseBody,
+} from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
 import { buildSiemResponse } from '../../../routes/utils';
 import { createPrebuiltRuleAssetsClient } from '../../logic/rule_assets/prebuilt_rule_assets_client';

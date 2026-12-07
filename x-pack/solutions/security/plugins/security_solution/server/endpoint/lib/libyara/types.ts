@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { YaraMetaKeyOfInterest } from '../../../../common/endpoint/types';
+import type { YaraMetaKeyOfInterest } from '@kbn/security-solution-endpoint-common';
 
 export type YaraDiagnosticSeverity = 'error' | 'warning';
 

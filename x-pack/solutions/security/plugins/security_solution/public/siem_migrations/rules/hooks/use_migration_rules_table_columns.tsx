@@ -6,7 +6,8 @@
  */
 
 import { useMemo } from 'react';
-import type { RelatedIntegration } from '../../../../common/api/detection_engine';
+
+import type { RelatedIntegration } from '@kbn/security-solution-detection-common';
 import type { RuleMigrationRule } from '../../../../common/siem_migrations/model/rule_migration.gen';
 import type { TableColumn } from '../components/rules_table_columns';
 import {

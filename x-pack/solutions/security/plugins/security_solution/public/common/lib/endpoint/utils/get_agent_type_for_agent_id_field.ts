@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS } from '../../../../../common/endpoint/service/response_actions/constants';
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS as RESPONSE_ACTIONS_ALERT_AGENT_ID_FIELDS,
+} from '@kbn/security-solution-endpoint-common';
 
 /**
  * Checks the provided `agentIdEcsField` path provided to see if it is being used by one

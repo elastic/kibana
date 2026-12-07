@@ -89,7 +89,7 @@ export const HUNT_BLOCKED_INDEX_PATTERN = 'logs-hunt-eval-nonexistent-*';
 /**
  * Fixture report ids from the Demo C+ generator (elastic/kibana#291895, on `main`). Id scheme is
  * `ti-report-<reportIdSlug>-historic-NN`; the slugs below mirror `PACK_TI_SCENARIOS['aws-iam']`
- * in `security_solution/scripts/data/lib/threat_intel_fixtures.ts`. That file is not importable
+ * in `kbn-security-solution-data-generator/lib/threat_intel_fixtures.ts`. That file is not importable
  * from a package, so `seed_contract.test.ts` reads it as text to catch drift.
  */
 export const TI_REPORT_AWS_IAM_PREFIX = 'ti-report-aws-iam';

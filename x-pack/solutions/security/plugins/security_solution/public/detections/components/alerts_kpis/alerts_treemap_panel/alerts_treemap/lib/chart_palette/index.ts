@@ -8,11 +8,12 @@
 import { clamp } from 'lodash/fp';
 
 import type { EuiThemeComputed } from '@elastic/eui';
+
 import {
   RISK_SCORE_MEDIUM,
   RISK_SCORE_HIGH,
   RISK_SCORE_CRITICAL,
-} from '../../../../../../../../common/detection_engine/constants';
+} from '@kbn/security-solution-detection-common';
 import { getRiskSeverityColors } from '../../../../../../../common/utils/risk_color_palette';
 
 /**

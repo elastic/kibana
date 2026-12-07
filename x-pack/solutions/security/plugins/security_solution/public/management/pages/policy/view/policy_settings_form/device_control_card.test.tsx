@@ -8,17 +8,18 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { cloneDeep } from 'lodash';
+import {
+  type PolicyConfig,
+  DeviceControlAccessLevel,
+  PolicyOperatingSystem,
+} from '@kbn/security-solution-endpoint-common';
 import { useLicense as _useLicense } from '../../../../../common/hooks/use_license';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { createLicenseServiceMock } from '../../../../../../common/license/mocks';
 import { licenseService as licenseServiceMocked } from '../../../../../common/hooks/__mocks__/use_license';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import {
-  DeviceControlAccessLevel,
-  PolicyOperatingSystem,
-} from '../../../../../../common/endpoint/types';
+
 import { expectIsViewOnly, getPolicySettingsFormTestSubjects } from './mocks';
 import { useGetDeviceControlUpsellComponent as _useGetDeviceControlUpsellComponent } from './hooks/use_get_device_control_component';
 import type { DeviceControlCardProps } from './device_control_card';

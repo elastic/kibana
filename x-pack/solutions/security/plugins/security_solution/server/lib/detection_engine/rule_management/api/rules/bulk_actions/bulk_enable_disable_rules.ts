@@ -6,7 +6,8 @@
  */
 
 import type { RulesClient } from '@kbn/alerting-plugin/server';
-import type { DetectionRulesAuthz } from '../../../../../../../common/detection_engine/rule_management/authz';
+
+import type { DetectionRulesAuthz } from '@kbn/security-solution-detection-common';
 import { invariant } from '../../../../../../../common/utils/invariant';
 import type { PromisePoolError } from '../../../../../../utils/promise_pool';
 import { withSecuritySpan } from '../../../../../../utils/with_security_span';

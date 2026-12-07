@@ -8,8 +8,9 @@
 import React, { useMemo } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { EuiText } from '@elastic/eui';
+
+import type { UIPolicyConfig } from '@kbn/security-solution-endpoint-common';
 import { getProtectionNoticeSupportedEndpointVersion } from './protection_notice_supported_endpoint_version';
-import type { UIPolicyConfig } from '../../../../../../common/endpoint/types';
 
 export const SupportedVersionForProtectionNotice = React.memo(
   ({

@@ -8,14 +8,16 @@ import type { ReactNode } from 'react';
 import { useCallback, useMemo } from 'react';
 import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
 import { isNonLocalIndexName } from '@kbn/es-query';
+
+import {
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  HostStatus,
+} from '@kbn/security-solution-endpoint-common';
 import { useKibana } from '../../../../lib/kibana';
 import { useAlertResponseActionsSupport } from '../../../../hooks/endpoint/use_alert_response_actions_support';
-import type {
-  EndpointCapabilities,
-  ResponseActionAgentType,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
 import { useGetEndpointDetails, useWithShowResponder } from '../../../../../management/hooks';
-import { HostStatus } from '../../../../../../common/endpoint/types';
+
 import { getEventDetailsFieldValues } from '../../../../lib/endpoint/utils/get_event_details_field_values';
 import {
   HOST_ENDPOINT_UNENROLLED_TOOLTIP,

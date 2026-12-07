@@ -8,8 +8,8 @@
 // eslint-disable-next-line import/no-nodejs-modules
 import querystring from 'querystring';
 
+import type { AppLocation } from '@kbn/security-solution-endpoint-common';
 import type { EndpointIndexUIQueryParams } from '../types';
-import type { AppLocation } from '../../../../../common/endpoint/types';
 
 export function urlFromQueryParams(queryParams: EndpointIndexUIQueryParams): Partial<AppLocation> {
   const search = querystring.stringify(queryParams as Record<string, string>);

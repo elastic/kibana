@@ -10,10 +10,11 @@ import type { RenderResult } from '@testing-library/react';
 import { within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { cloneDeep } from 'lodash';
+import type { PolicyConfig } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
+
 import { expectIsViewOnly, getPolicySettingsFormTestSubjects } from './mocks';
 import type { EventCollectionCardProps } from './event_collection_card';
 import { EventCollectionCard } from './event_collection_card';

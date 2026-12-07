@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import type { EndpointAuthz } from '../../types/authz';
-import type { ExperimentalFeatures } from '../../../experimental_features';
 import {
-  RESPONSE_ACTION_AGENT_TYPE,
-  type ResponseActionAgentType,
-  type ResponseActionsApiCommandNames,
-} from '../response_actions/constants';
+  type EndpointAuthz,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+} from '@kbn/security-solution-endpoint-common';
+import type { ExperimentalFeatures } from '../../../experimental_features';
 import {
   canUserCancelCommand,
   isCancelFeatureAvailable,

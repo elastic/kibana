@@ -6,7 +6,8 @@
  */
 
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
-import type { RelatedIntegration } from '../../../../../common/api/detection_engine';
+
+import type { RelatedIntegration } from '@kbn/security-solution-detection-common';
 import { type GetRuleMigrationIntegrationsResponse } from '../../../../../common/siem_migrations/model/api/rules/rule_migration.gen';
 import { SIEM_RULE_MIGRATIONS_INTEGRATIONS_PATH } from '../../../../../common/siem_migrations/constants';
 import type { SecuritySolutionPluginRouter } from '../../../../types';

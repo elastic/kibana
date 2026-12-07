@@ -6,7 +6,8 @@
  */
 
 import type { Severity } from '@kbn/securitysolution-io-ts-alerting-types';
-import { defaultRiskScoreBySeverity } from '../../../../common/detection_engine/constants';
+
+import { defaultRiskScoreBySeverity } from '@kbn/security-solution-detection-common';
 import type { MicrosoftSentinelSeverity, SplunkSeverity } from './types';
 
 export const SPLUNK_ELASTIC_ALERT_SEVERITY_MAP: Record<SplunkSeverity, Severity> = {

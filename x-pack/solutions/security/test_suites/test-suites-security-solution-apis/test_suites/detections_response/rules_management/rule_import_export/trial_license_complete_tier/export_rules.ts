@@ -8,7 +8,7 @@
 import expect from 'expect';
 
 import { DETECTION_ENGINE_RULES_URL } from '@kbn/security-solution-plugin/common/constants';
-import type { RuleResponse } from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import {
   createRule,
   createAlertsIndex,
@@ -16,6 +16,7 @@ import {
   deleteAllAlerts,
   waitForRulePartialFailure,
 } from '@kbn/detections-response-ftr-services';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { PRECONFIGURED_EMAIL_ACTION_CONNECTOR_ID } from '../../../../../config/shared';
 import { binaryToString, getCustomQueryRuleParams } from '../../../utils';
 import type { FtrProviderContext } from '../../../../../ftr_provider_context';

@@ -13,8 +13,9 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import { brandSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
+
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 import { REFERENCE_DATA_SAVED_OBJECT_TYPE } from '../../lib/reference_data';
-import { EndpointError } from '../../../../common/endpoint/errors';
 
 type SavedObjectsClientContractKeys = keyof SavedObjectsClientContract;
 

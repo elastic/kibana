@@ -7,9 +7,10 @@
 
 import type { RequestHandler } from '@kbn/core/server';
 import type { TypeOf } from '@kbn/config-schema';
+
+import type { ResolverEntityIndex } from '@kbn/security-solution-endpoint-common';
 import { EXCLUDE_COLD_AND_FROZEN_TIERS_IN_ANALYZER } from '../../../../../common/constants';
 import type { validateEntities } from '../../../../../common/endpoint/schema/resolver';
-import type { ResolverEntityIndex } from '../../../../../common/endpoint/types';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../types';
 import { resolverEntity } from './utils/build_resolver_entity';
 import { pickEntityHit } from './utils/pick_entity_hit';

@@ -24,6 +24,8 @@ import type {
   CreateExceptionListItemSchema,
   ExceptionListItemSchema,
 } from '@kbn/securitysolution-io-ts-list-types';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import type { PolicySelectorProps } from '../policy_selector';
 import { PolicySelector } from '../policy_selector';
 import { useArtifactRestrictedPolicyAssignments } from '../../hooks/artifacts/use_artifact_restricted_policy_assignments';
@@ -34,7 +36,6 @@ import {
   NO_PRIVILEGE_FOR_MANAGEMENT_OF_GLOBAL_ARTIFACT_MESSAGE,
 } from '../../common/translations';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
-import type { PolicyData } from '../../../../common/endpoint/types';
 import { useTestIdGenerator } from '../../hooks/use_test_id_generator';
 import {
   getPolicyIdsFromArtifact,

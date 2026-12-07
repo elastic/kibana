@@ -8,7 +8,8 @@ import type { ExceptionListSchema, ListArray } from '@kbn/securitysolution-io-ts
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import type { ExceptionListQueryInfo } from '@kbn/lists-plugin/server/services/exception_lists/utils/import/find_all_exception_list_types';
 import { getAllListTypes } from '@kbn/lists-plugin/server/services/exception_lists/utils/import/find_all_exception_list_types';
-import type { RuleToImport } from '../../../../../../../../common/api/detection_engine/rule_management';
+
+import type { api_detection_engine_rule_management_RuleToImport as RuleToImport } from '@kbn/security-solution-detection-common';
 import { withSecuritySpan } from '../../../../../../../utils/with_security_span';
 
 /**

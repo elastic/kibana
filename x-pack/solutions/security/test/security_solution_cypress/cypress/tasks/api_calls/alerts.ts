@@ -5,10 +5,7 @@
  * 2.0.
  */
 
-import type {
-  RuleObjectId,
-  RuleSignatureId,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { RuleObjectId, RuleSignatureId } from '@kbn/security-solution-detection-common';
 import { rootRequest } from './common';
 
 export const DEFAULT_ALERTS_INDEX_PATTERN = '.alerts-security.alerts-*';

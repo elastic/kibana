@@ -5,8 +5,9 @@
  * 2.0.
  */
 import type { UseQueryOptions } from '@kbn/react-query';
+
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
 import { useFetchRuleByIdQuery } from '../api/hooks/use_fetch_rule_by_id_query';
 import * as i18n from './translations';
 

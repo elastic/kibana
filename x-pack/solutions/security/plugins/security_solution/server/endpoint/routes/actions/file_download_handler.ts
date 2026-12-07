@@ -6,9 +6,14 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
+
+import {
+  type EndpointActionFileDownloadParams,
+  EndpointActionFileDownloadSchema,
+  ACTION_AGENT_FILE_DOWNLOAD_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { ensureUserHasAuthzToFilesForAction } from './utils';
-import type { EndpointActionFileDownloadParams } from '../../../../common/api/endpoint';
-import { EndpointActionFileDownloadSchema } from '../../../../common/api/endpoint';
+
 import type { ResponseActionsClient } from '../../services';
 import {
   getResponseActionsClient,
@@ -16,7 +21,6 @@ import {
   getActionAgentType,
 } from '../../services';
 import { errorHandler } from '../error_handler';
-import { ACTION_AGENT_FILE_DOWNLOAD_ROUTE } from '../../../../common/endpoint/constants';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import type { EndpointAppContext } from '../../types';
 import type {

@@ -8,9 +8,9 @@
 import { renderHook } from '@testing-library/react';
 import { ENTITY_STORE_ROUTES } from '@kbn/entity-store/public';
 
+import { WATCHLISTS_PREBUILT_INSTALL_URL } from '@kbn/security-solution-entity-analytics-common';
 import { useEntityStoreRoutes } from './entity_store';
 import { useKibana } from '../../common/lib/kibana/kibana_react';
-import { WATCHLISTS_PREBUILT_INSTALL_URL } from '../../../common/entity_analytics/watchlists/constants';
 
 jest.mock('../../common/lib/kibana/kibana_react', () => ({
   useKibana: jest.fn(),

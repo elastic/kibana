@@ -18,7 +18,8 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { css } from '@emotion/css';
-import type { CoverageOverviewRuleSource } from '../../../../../common/api/detection_engine';
+
+import type { CoverageOverviewRuleSource } from '@kbn/security-solution-detection-common';
 import {
   coverageOverviewFilterWidth,
   ruleSourceFilterDefaultOptions,

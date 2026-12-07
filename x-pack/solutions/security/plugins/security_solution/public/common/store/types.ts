@@ -9,9 +9,10 @@ import type { Store, Dispatch, Action, Middleware, CombinedState } from 'redux-v
 
 import type { CoreStart } from '@kbn/core/public';
 import type { DataTableState } from '@kbn/securitysolution-data-table';
+
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 import type { StartPlugins } from '../../types';
 import type { AppAction } from './actions';
-import type { Immutable } from '../../../common/endpoint/types';
 import type { AppState } from './app/reducer';
 import type { InputsState } from './inputs/reducer';
 import type { HostsPluginState } from '../../explore/hosts/store';

@@ -8,7 +8,7 @@
 import type { KbnClient } from '@kbn/test';
 import type { Case, CasePostRequest } from '@kbn/cases-plugin/common';
 import { CaseSeverity, CASES_URL, ConnectorTypes } from '@kbn/cases-plugin/common';
-import { EndpointError } from '../errors';
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 
 export interface IndexedCase {
   data: Case;

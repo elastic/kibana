@@ -10,7 +10,8 @@ import type { GetPackagePoliciesResponse } from '@kbn/fleet-plugin/common';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { useMemo } from 'react';
 import { chunk } from 'lodash';
-import type { PolicyData } from '../../../../../common/endpoint/types';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import type { PolicySelectorProps } from '..';
 import { useFetchIntegrationPolicyList } from '../../../hooks/policy/use_fetch_integration_policy_list';
 import { useBulkFetchFleetIntegrationPolicies } from '../../../hooks/policy/use_bulk_fetch_fleet_integration_policies';

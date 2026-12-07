@@ -24,12 +24,13 @@ import {
   EuiEmptyPrompt,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+
+import type { ImmutableObject, PolicyData } from '@kbn/security-solution-endpoint-common';
 import type {
   ArtifactEntryCardDecoratorProps,
   ArtifactEntryCardProps,
 } from '../../../../../components/artifact_entry_card';
 import { SearchExceptions } from '../../../../../components/search_exceptions';
-import type { ImmutableObject, PolicyData } from '../../../../../../../common/endpoint/types';
 import { useToasts } from '../../../../../../common/lib/kibana';
 import { PolicyArtifactsAssignableList } from '../assignable';
 import type { ExceptionsListApiClient } from '../../../../../services/exceptions_list/exceptions_list_api_client';

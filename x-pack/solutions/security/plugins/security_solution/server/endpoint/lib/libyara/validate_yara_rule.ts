@@ -11,13 +11,14 @@ import numeral from '@elastic/numeral';
 import path from 'path';
 import { LRUCache } from 'lru-cache';
 import type { Logger } from '@kbn/logging';
+
+import { YaraMetaKeyOfInterest } from '@kbn/security-solution-endpoint-common';
 import type {
   YaraCompiledRule,
   YaraCompiledRuleMeta,
   YaraDiagnostic,
   YaraValidateResult,
 } from './types';
-import { YaraMetaKeyOfInterest } from '../../../../common/endpoint/types';
 import { YaraEngineUnavailableError } from './errors';
 
 let logger: Logger | undefined;

@@ -5,8 +5,12 @@
  * 2.0.
  */
 
-import { policyFactory } from '../models/policy_config';
-import { AntivirusRegistrationModes, ProtectionModes, type PolicyConfig } from '../types';
+import {
+  policyFactory,
+  AntivirusRegistrationModes,
+  ProtectionModes,
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
 import { updateAntivirusRegistrationEnabled } from './update_antivirus_registration_enabled';
 
 describe('Update antivirus registration enabled', () => {

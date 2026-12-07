@@ -8,7 +8,8 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import React, { memo } from 'react';
 import { EuiPanel } from '@elastic/eui';
-import type { MaybeImmutable } from '../../../../../common/endpoint/types';
+
+import type { MaybeImmutable } from '@kbn/security-solution-endpoint-common';
 import type { Command } from '..';
 import { useTestIdGenerator } from '../../../hooks/use_test_id_generator';
 import { useDataTestSubj } from '../hooks/state_selectors/use_data_test_subj';

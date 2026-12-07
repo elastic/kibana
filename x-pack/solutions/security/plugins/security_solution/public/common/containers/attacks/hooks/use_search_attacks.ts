@@ -8,7 +8,7 @@
 import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@kbn/react-query';
 
-import type { SearchAttacksRequestBody } from '../../../../../common/api/detection_engine/attacks';
+import type { SearchAttacksRequestBody } from '@kbn/security-solution-detection-common';
 import { useAppToasts } from '../../../hooks/use_app_toasts';
 import { useDeepEqualSelector } from '../../../hooks/use_selector';
 import type { inputsModel } from '../../../store';

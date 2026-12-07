@@ -7,10 +7,11 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
+import type { UserEntity } from '@kbn/security-solution-entity-analytics-common';
 import { TestProviders } from '../../../../common/mock';
 import { useMisconfigurationPreview } from '@kbn/cloud-security-posture/src/hooks/use_misconfiguration_preview';
 import { UserEntityOverview } from './user_entity_overview';
-import type { UserEntity } from '../../../../../common/api/entity_analytics';
+
 import {
   ENTITIES_USER_OVERVIEW_ALERT_COUNT_TEST_ID,
   ENTITIES_USER_OVERVIEW_DOMAIN_TEST_ID,

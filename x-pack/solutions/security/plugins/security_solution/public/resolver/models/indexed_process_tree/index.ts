@@ -5,14 +5,16 @@
  * 2.0.
  */
 
+import {
+  type ResolverNode,
+  endpoint_models_node_module as nodeModel,
+} from '@kbn/security-solution-endpoint-common';
 import { orderByTime } from '../process_event';
 import type { IndexedProcessTree } from '../../types';
-import type { ResolverNode } from '../../../../common/endpoint/types';
 import {
   calculateGenerationsAndDescendants,
   levelOrder as baseLevelOrder,
 } from '../../lib/tree_sequencers';
-import * as nodeModel from '../../../../common/endpoint/models/node';
 
 function calculateGenerationsAndDescendantsFromOrigin(
   origin: ResolverNode | undefined,

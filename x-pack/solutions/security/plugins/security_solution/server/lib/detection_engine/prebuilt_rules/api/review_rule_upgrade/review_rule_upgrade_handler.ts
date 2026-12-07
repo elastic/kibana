@@ -8,18 +8,18 @@
 import type { KibanaRequest, KibanaResponseFactory, Logger } from '@kbn/core/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
+
 import type {
   ReviewRuleUpgradeRequestBody,
-  ReviewRuleUpgradeResponseBody,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import type {
-  FindRulesSortField,
+  api_detection_engine_prebuilt_rules_ReviewRuleUpgradeResponseBody as ReviewRuleUpgradeResponseBody,
+  api_detection_engine_rule_management_FindRulesSortField as FindRulesSortField,
   GranularRulesFilter,
   GranularRulesSearch,
   SearchRulesAggregations,
-} from '../../../../../../common/api/detection_engine/rule_management';
-import type { FacetCounts } from '../../../../../../common/api/detection_engine/rule_management/granular_rules/granular_rules_contract.gen';
-import type { RuleResponse, SortOrder } from '../../../../../../common/api/detection_engine';
+  FacetCounts,
+  RuleResponse,
+  SortOrder,
+} from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
 import { buildSiemResponse } from '../../../routes/utils';
 import { calculateRuleDiff } from '../../logic/diff/calculate_rule_diff';

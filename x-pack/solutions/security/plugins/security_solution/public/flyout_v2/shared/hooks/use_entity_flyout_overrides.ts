@@ -7,7 +7,8 @@
 
 import { useCallback, useMemo } from 'react';
 import type { DataTableRecord } from '@kbn/discover-utils';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { CspInsightLeftPanelSubTab } from '../components/left_panel_header';
 import type {
   EntitySectionOverrideBuilders,

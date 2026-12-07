@@ -8,10 +8,11 @@
 import type { DeepPartial } from 'utility-types';
 import { merge } from 'lodash';
 import type { SearchHit } from '@elastic/elasticsearch/lib/api/types';
+
+import type { MicrosoftDefenderEndpointLogEsDoc } from '@kbn/security-solution-endpoint-common';
 import { buildIndexNameWithNamespace } from '../utils/index_name_utilities';
 import { MICROSOFT_DEFENDER_ENDPOINT_LOG_INDEX_PATTERN } from '../service/response_actions/microsoft_defender';
 import { BaseDataGenerator } from './base_data_generator';
-import type { MicrosoftDefenderEndpointLogEsDoc } from '../types';
 
 export class MicrosoftDefenderDataGenerator extends BaseDataGenerator {
   /**

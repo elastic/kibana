@@ -7,7 +7,8 @@
 
 import { httpServiceMock } from '@kbn/core/public/mocks';
 import { convertQueryToESQLExpression } from '@kbn/esql-utils';
-import { EntityType } from '../../../../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { RiskSeverity } from '../../../../../../../common/search_strategy';
 import { EMPTY_ENTITY_FILTERS } from '../../common';
 import type { QueryArgs, Row, SortDir } from '../../common';

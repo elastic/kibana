@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import { EndpointError } from '../../../../../common/endpoint/errors';
-import type {
-  ActionDetails,
-  ActionDetailsAgentState,
-  MaybeImmutable,
-  ResponseActionExportedOutput,
-} from '../../../../../common/endpoint/types';
+import {
+  EndpointError,
+  type ActionDetails,
+  type ActionDetailsAgentState,
+  type MaybeImmutable,
+  type ResponseActionExportedOutput,
+} from '@kbn/security-solution-endpoint-common';
 
 /**
  * Get the Agent state from the response action, falling back to the top-level action state

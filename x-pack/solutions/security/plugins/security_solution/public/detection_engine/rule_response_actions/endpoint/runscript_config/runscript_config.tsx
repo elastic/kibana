@@ -9,6 +9,11 @@ import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { FieldConfig, FieldHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { UseField } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { EuiTitle, EuiPanel, EuiSpacer, EuiText } from '@elastic/eui';
+
+import type {
+  AutomatedRunScriptConfig,
+  SupportedHostOsType,
+} from '@kbn/security-solution-endpoint-common';
 import {
   type RunScriptOsTypeConfigProps,
   type RunScriptOsTypeConfigUpdates,
@@ -16,11 +21,10 @@ import {
 } from './runscript_os_type_config';
 import type { ValidationState } from './types';
 import { useTestIdGenerator } from '../../../../management/hooks/use_test_id_generator';
-import type { AutomatedRunScriptConfig } from '../../../../../common/endpoint/types';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { CONSOLE_COMMANDS, OS_TITLES } from '../../../../management/common/translations';
 import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
-import type { SupportedHostOsType } from '../../../../../common/endpoint/constants';
+
 import { RUNSCRIPT_CONFIG_REQUIRES_ONE_OS, RUNSCRIPT_CONFIG_LABEL } from './translations';
 
 const getDefaultRunScriptConfiguration = () => {

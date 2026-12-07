@@ -8,8 +8,9 @@
 import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import { EuiComboBox, EuiIcon, useEuiTheme } from '@elastic/eui';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
+
+import type { api_detection_engine_model_rule_schema_common_attributes_gen_RequiredFieldInput as RequiredFieldInput } from '@kbn/security-solution-detection-common';
 import type { FieldHook } from '../../../../shared_imports';
-import type { RequiredFieldInput } from '../../../../../common/api/detection_engine/model/rule_schema/common_attributes.gen';
 import { pickTypeForName } from './utils';
 import * as i18n from './translations';
 

@@ -8,12 +8,13 @@
 import { kibanaPackageJson } from '@kbn/repo-info';
 import { PUBLIC_API_HEADERS } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
+
 import {
   ACTION_AGENT_FILE_DOWNLOAD_ROUTE,
   ACTION_AGENT_FILE_INFO_ROUTE,
   GET_FILE_ROUTE,
-} from '../../../../../common/endpoint/constants';
-import type { ActionDetails } from '../../../../../common/endpoint/types';
+  type ActionDetails,
+} from '@kbn/security-solution-endpoint-common';
 import { getResponseActionsAccessRole } from '../../common/response_actions_access_role';
 import { apiTest, tags } from '../fixtures';
 import { seedEndpointHosts, type SeededEndpointHosts } from '../../common/seed_endpoint_hosts';

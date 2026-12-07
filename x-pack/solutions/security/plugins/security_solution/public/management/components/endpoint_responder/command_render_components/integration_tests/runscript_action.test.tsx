@@ -8,27 +8,29 @@
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { waitFor } from '@testing-library/react';
 import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type ActionDetails,
+  type EndpointPrivileges,
+  type ResponseActionRunScriptOutputContent,
+  type ResponseActionRunScriptParameters,
+  endpoint_service_response_actions_constants_ENDPOINT_CAPABILITIES as ENDPOINT_CAPABILITIES,
+  SCRIPTS_LIBRARY_ITEM_DOWNLOAD_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
+import {
   type AppContextTestRender,
   createAppRootMockRenderer,
 } from '../../../../../common/mock/endpoint';
 import { responseActionsHttpMocks } from '../../../../mocks/response_actions_http_mocks';
 import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
-import { ENDPOINT_CAPABILITIES } from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import {
   ConsoleManagerTestComponent,
   getConsoleManagerMockRenderResultQueriesAndActions,
 } from '../../../console/components/console_manager/mocks';
 import { getEndpointConsoleCommands } from '../..';
 import React from 'react';
-import type {
-  ActionDetails,
-  EndpointPrivileges,
-  ResponseActionRunScriptOutputContent,
-  ResponseActionRunScriptParameters,
-} from '../../../../../../common/endpoint/types';
 import { enterConsoleCommand, getConsoleSelectorsAndActionMock } from '../../../console/mocks';
-import { SCRIPTS_LIBRARY_ITEM_DOWNLOAD_ROUTE } from '../../../../../../common/endpoint/constants';
+
 import type { GetEndpointConsoleCommandsOptions } from '../../lib/console_commands_definition';
 import { EndpointActionGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_action_generator';
 

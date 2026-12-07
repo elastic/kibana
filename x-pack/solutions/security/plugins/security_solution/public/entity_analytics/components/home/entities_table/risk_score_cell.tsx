@@ -10,10 +10,12 @@ import { EuiBadge, EuiText, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { EuiThemeComputed } from '@elastic/eui';
 
+import {
+  entity_analytics_risk_engine_risk_levels_getRiskLevel as getRiskLevel,
+  type EntityRiskLevels,
+} from '@kbn/security-solution-entity-analytics-common';
 import { getEmptyTagValue } from '../../../../common/components/empty_value';
 import { formatRiskScore } from '../../../common/utils';
-import { getRiskLevel } from '../../../../../common/entity_analytics/risk_engine/risk_levels';
-import type { EntityRiskLevels } from '../../../../../common/api/entity_analytics/common';
 
 export const getRiskScoreColors = (
   euiTheme: EuiThemeComputed,

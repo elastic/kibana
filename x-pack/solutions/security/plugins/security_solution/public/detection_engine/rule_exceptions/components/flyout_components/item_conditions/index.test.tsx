@@ -9,9 +9,10 @@ import React from 'react';
 import { render } from '@testing-library/react';
 import { mountWithIntl } from '@kbn/test-jest-helpers';
 
+import { getRulesEqlSchemaMock } from '@kbn/security-solution-detection-common';
 import { ExceptionsConditions } from '.';
 import { TestProviders, mockIndexPattern } from '../../../../../common/mock';
-import { getRulesEqlSchemaMock } from '../../../../../../common/api/detection_engine/model/rule_schema/mocks';
+
 import type { Rule } from '../../../../rule_management/logic/types';
 import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_item_schema.mock';
 import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';

@@ -6,13 +6,14 @@
  */
 
 import type { IScopedClusterClient, Logger, SavedObjectsClientContract } from '@kbn/core/server';
+
 import type {
   MonitoringEntitySourceAttributes,
   MonitoringEntitySource,
   ListEntitySourcesRequestQuery,
   ListEntitySourcesResponse,
   Matcher,
-} from '../../../../../common/api/entity_analytics';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { PartialMonitoringEntitySource } from '../types';
 import { MonitoringEntitySourceDescriptorClient } from '../saved_objects';
 import { areMatchersEqual, getDefaultMatchersForSource } from './matchers';

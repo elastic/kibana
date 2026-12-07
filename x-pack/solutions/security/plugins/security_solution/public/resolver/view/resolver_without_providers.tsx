@@ -10,6 +10,8 @@ import { useSelector, useStore } from 'react-redux-v7';
 import { EuiLoadingSpinner } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useHistory } from 'react-router-dom';
+
+import { endpoint_models_node_module as nodeModel } from '@kbn/security-solution-endpoint-common';
 import { PanelRouter } from './panels';
 import { useKibana } from '../../common/lib/kibana';
 import type { NodeEventOnClick } from './panels/node_events_of_type';
@@ -22,7 +24,6 @@ import { useCamera } from './use_camera';
 import { SymbolDefinitions } from './symbol_definitions';
 import { useStateSyncingActions } from './use_state_syncing_actions';
 import { GraphContainer, StyledMapContainer } from './styles';
-import * as nodeModel from '../../../common/endpoint/models/node';
 import { SideEffectContext } from './side_effect_context';
 import type { ResolverProps } from '../types';
 import { useColors } from './use_colors';

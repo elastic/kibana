@@ -6,9 +6,10 @@
  */
 
 import { relativeDownloadUrlFromArtifact } from '@kbn/fleet-plugin/server';
+
+import type { endpoint_schema_manifest_ManifestEntrySchema as ManifestEntrySchema } from '@kbn/security-solution-endpoint-common';
 import type { InternalArtifactSchema } from '../../schemas/artifacts';
 import type { CompressionAlgorithm } from '../../../../common/endpoint/schema/common';
-import type { ManifestEntrySchema } from '../../../../common/endpoint/schema/manifest';
 import { getArtifactId } from './common';
 
 export class ManifestEntry {

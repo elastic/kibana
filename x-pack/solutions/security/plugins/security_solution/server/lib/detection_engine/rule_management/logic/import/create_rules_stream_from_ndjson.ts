@@ -22,11 +22,12 @@ import type {
 
 import type { SavedObject } from '@kbn/core-saved-objects-server';
 import { stringifyZodError } from '@kbn/zod-helpers/v4';
-import type { RuleToImportInput } from '../../../../../../common/api/detection_engine/rule_management';
+
 import {
-  RuleToImport,
+  type RuleToImportInput,
+  api_detection_engine_rule_management_RuleToImport as RuleToImport,
   validateRuleToImport,
-} from '../../../../../../common/api/detection_engine/rule_management';
+} from '@kbn/security-solution-detection-common';
 import type { RulesObjectsExportResultDetails } from '../../../../../utils/read_stream/create_stream_from_ndjson';
 import {
   parseNdjsonStrings,

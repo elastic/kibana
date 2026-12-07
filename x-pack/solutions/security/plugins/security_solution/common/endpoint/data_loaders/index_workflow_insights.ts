@@ -16,7 +16,7 @@ import {
   WorkflowInsightTargetType,
   WorkflowInsightType,
   type SecurityWorkflowInsight,
-} from '../types/workflow_insights';
+} from '@kbn/security-solution-endpoint-common';
 
 export interface IndexedWorkflowInsights {
   data: estypes.BulkResponse;

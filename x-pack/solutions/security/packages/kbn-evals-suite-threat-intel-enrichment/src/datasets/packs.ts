@@ -9,7 +9,7 @@
  * Verbatim snapshot of the four BlackHat demo threat-intel packs.
  *
  * Copied (not imported) from
- * `x-pack/solutions/security/plugins/security_solution/scripts/data/lib/threat_intel_fixtures.ts`
+ * `x-pack/solutions/security/packages/kbn-security-solution-data-generator/lib/threat_intel_fixtures.ts`
  * so this eval suite owns an immutable golden dataset: editing the demo
  * fixtures must not silently move the eval baseline, and this package must not
  * take a subpath dependency on the security_solution plugin.

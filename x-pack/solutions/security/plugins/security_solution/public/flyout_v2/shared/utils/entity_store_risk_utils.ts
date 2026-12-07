@@ -6,7 +6,8 @@
  */
 
 import type { EntitySummaryStalenessEntitySnapshot } from '@kbn/entity-store/common';
-import type { EntityType } from '../../../../common/entity_analytics/types';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { RiskScoreState } from '../../../entity_analytics/api/hooks/use_risk_score';
 import type { EntityRiskScore, RiskSeverity, RiskStats } from '../../../../common/search_strategy';
 import type { EntityStoreRecord } from '../hooks/use_entity_from_store';

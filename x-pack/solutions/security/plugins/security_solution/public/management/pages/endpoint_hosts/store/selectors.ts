@@ -11,7 +11,8 @@ import { createSelector } from 'reselect-v4';
 import { matchPath } from 'react-router-dom';
 import { decode } from '@kbn/rison';
 import type { Query } from '@kbn/es-query';
-import type { EndpointSortableField, Immutable } from '../../../../../common/endpoint/types';
+
+import type { EndpointSortableField, Immutable } from '@kbn/security-solution-endpoint-common';
 import type { EndpointIndexUIQueryParams, EndpointState } from '../types';
 import { extractListPaginationParams } from '../../../common/routing';
 import {

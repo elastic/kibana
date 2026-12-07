@@ -19,9 +19,10 @@ jest.mock('./indices/lead_index_service', () => ({
   createLeadIndexService: (deps: unknown) => mockCreateLeadIndexService(deps),
 }));
 
+import { entity_analytics_lead_generation_constants_getLeadsIndexName as getLeadsIndexName } from '@kbn/security-solution-entity-analytics-common';
 import { createLeadDataClient } from './lead_data_client';
 import type { LeadDataClient } from './lead_data_client';
-import { getLeadsIndexName } from '../../../../common/entity_analytics/lead_generation/constants';
+
 import type { LeadSignal } from './lead_matching';
 import { encodeCursor } from './change_cursor';
 import type { Lead as SynthesizedLead } from './types';

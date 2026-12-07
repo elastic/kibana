@@ -6,7 +6,8 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import type { Observation } from '../../../../../common/entity_analytics/lead_generation';
+
+import type { Observation } from '@kbn/security-solution-entity-analytics-common';
 import type { ObservationModule, ObservationEntity } from './types';
 
 /**

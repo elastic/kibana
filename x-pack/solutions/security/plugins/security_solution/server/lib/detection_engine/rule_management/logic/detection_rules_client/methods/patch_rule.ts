@@ -10,10 +10,13 @@ import type { ActionsClient } from '@kbn/actions-plugin/server';
 
 import { isEmpty, isEqual } from 'lodash';
 import type { BulkEditResult } from '@kbn/alerting-plugin/server/rules_client/common/bulk_edit/types';
-import type { SecurityRuleChangeTracking } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import type { DetectionRulesAuthz } from '../../../../../../../common/detection_engine/rule_management/authz';
-import type { RuleResponse } from '../../../../../../../common/api/detection_engine/model/rule_schema';
-import type { UnresolvedRulePatchProps } from '../../../../../../../common/api/detection_engine/rule_management';
+
+import type {
+  SecurityRuleChangeTracking,
+  DetectionRulesAuthz,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  api_detection_engine_rule_management_UnresolvedRulePatchProps as UnresolvedRulePatchProps,
+} from '@kbn/security-solution-detection-common';
 import type { MlAuthz } from '../../../../../machine_learning/authz';
 import type { IPrebuiltRuleAssetsClient } from '../../../../prebuilt_rules/logic/rule_assets/prebuilt_rule_assets_client';
 import { getIdError } from '../../../utils/utils';

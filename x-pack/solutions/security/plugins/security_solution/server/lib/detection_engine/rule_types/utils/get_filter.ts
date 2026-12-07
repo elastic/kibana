@@ -17,12 +17,13 @@ import type {
   RuleExecutorServices,
 } from '@kbn/alerting-plugin/server';
 import type { Filter, DataViewFieldBase } from '@kbn/es-query';
-import { assertUnreachable } from '../../../../../common/utility_types';
-import type {
-  IndexPatternArray,
-  RuleQuery,
-} from '../../../../../common/api/detection_engine/model/rule_schema';
-import type { SavedIdOrUndefined } from '../../../../../common/api/detection_engine';
+
+import {
+  utility_types_assertUnreachable as assertUnreachable,
+  type IndexPatternArray,
+  type api_detection_engine_model_rule_schema_RuleQuery as RuleQuery,
+  type SavedIdOrUndefined,
+} from '@kbn/security-solution-detection-common';
 import type { PartialFilter } from '../../types';
 import { withSecuritySpan } from '../../../../utils/with_security_span';
 import type { ESBoolQuery } from '../../../../../common/typed_json';

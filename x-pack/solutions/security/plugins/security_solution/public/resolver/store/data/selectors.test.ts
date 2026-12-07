@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import {
+  endpoint_models_node_module as nodeModel,
+  type SafeResolverEvent,
+} from '@kbn/security-solution-endpoint-common';
 import * as selectors from './selectors';
 import type { DataState, AnalyzerById } from '../../types';
 import type { Reducer, AnyAction } from 'redux-v4';
@@ -17,9 +21,9 @@ import {
   mockTreeWithNoProcessEvents,
 } from '../../mocks/resolver_tree';
 import { endpointSourceSchema } from '../../mocks/tree_schema';
-import * as nodeModel from '../../../../common/endpoint/models/node';
+
 import { mockTreeFetcherParameters } from '../../mocks/tree_fetcher_parameters';
-import type { SafeResolverEvent } from '../../../../common/endpoint/types';
+
 import { mockEndpointEvent } from '../../mocks/endpoint_event';
 import { maxDate } from '../../models/time_range';
 import { EMPTY_RESOLVER } from '../helpers';

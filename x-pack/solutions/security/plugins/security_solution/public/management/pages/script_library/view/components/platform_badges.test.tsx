@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
+import { SUPPORTED_HOST_OS_TYPE } from '@kbn/security-solution-endpoint-common';
 import { ScriptTablePlatformBadges, type ScriptTablePlatformBadgesProps } from './platform_badges';
-import { SUPPORTED_HOST_OS_TYPE } from '../../../../../../common/endpoint/constants';
+
 import {
   type AppContextTestRender,
   createAppRootMockRenderer,

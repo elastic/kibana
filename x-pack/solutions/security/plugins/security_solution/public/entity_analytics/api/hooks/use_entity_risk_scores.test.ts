@@ -6,11 +6,11 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { useEntityRiskScores } from './use_entity_risk_scores';
 import { useRiskScore } from './use_risk_score';
 import { useResolutionGroup } from '../../components/entity_resolution/hooks/use_resolution_group';
 import { useNewEntityAnalyticsPage } from '../../hooks/use_new_entity_analytics_page';
-import { EntityType } from '../../../../common/entity_analytics/types';
 
 jest.mock('./use_risk_score', () => ({
   useRiskScore: jest.fn(),

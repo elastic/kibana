@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AppLocation, Immutable } from '../../../../common/endpoint/types';
+import type { AppLocation, Immutable } from '@kbn/security-solution-endpoint-common';
 
 export interface UserChangedUrl {
   readonly type: 'userChangedUrl';

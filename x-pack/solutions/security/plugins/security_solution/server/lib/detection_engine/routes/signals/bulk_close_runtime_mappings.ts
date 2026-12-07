@@ -10,7 +10,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type {
   RuntimeFieldType,
   RuntimeFieldMapping,
-} from '../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+} from '@kbn/security-solution-detection-common';
 
 /**
  * The subset of `MappingRuntimeFields` accepted on the bulk-close route via

@@ -6,7 +6,8 @@
  */
 
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import {
   getResolutionPageMemberFilter,
   MAX_RESOLUTION_PAGE_MEMBERS,

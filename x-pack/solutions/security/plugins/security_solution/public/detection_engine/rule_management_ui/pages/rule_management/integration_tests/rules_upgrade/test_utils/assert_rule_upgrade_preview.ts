@@ -6,10 +6,8 @@
  */
 
 import { within } from '@testing-library/react';
-import {
-  ThreeWayDiffConflict,
-  ThreeWayDiffOutcome,
-} from '../../../../../../../../common/api/detection_engine';
+
+import { ThreeWayDiffConflict, ThreeWayDiffOutcome } from '@kbn/security-solution-detection-common';
 import { toggleFieldAccordion } from './rule_upgrade_helpers';
 import { mockRuleUpgradeReviewData, renderRuleUpgradeFlyout } from './rule_upgrade_flyout';
 

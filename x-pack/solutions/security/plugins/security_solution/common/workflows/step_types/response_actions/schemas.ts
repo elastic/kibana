@@ -7,14 +7,15 @@
 
 import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
 import { DurationSchema, isValidDuration, parseDuration } from '@kbn/workflows';
-import { MAX_COMMENT_LENGTH } from '../../../constants';
+
 import {
-  RESPONSE_ACTION_AGENT_TYPE,
-  RESPONSE_ACTION_ALERT_IDS_MAX_SIZE,
-  RESPONSE_ACTION_CASE_IDS_MAX_SIZE,
-  RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
-  RESPONSE_ACTION_ID_MAX_LENGTH,
-} from '../../../endpoint/service/response_actions/constants';
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_ALERT_IDS_MAX_SIZE as RESPONSE_ACTION_ALERT_IDS_MAX_SIZE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_CASE_IDS_MAX_SIZE as RESPONSE_ACTION_CASE_IDS_MAX_SIZE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE as RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_ID_MAX_LENGTH as RESPONSE_ACTION_ID_MAX_LENGTH,
+} from '@kbn/security-solution-endpoint-common';
+import { MAX_COMMENT_LENGTH } from '../../../constants';
 import type { ResponseActionStepKind } from './constants';
 import {
   RESPONSE_ACTION_STEP_ENDPOINT_STATUSES,

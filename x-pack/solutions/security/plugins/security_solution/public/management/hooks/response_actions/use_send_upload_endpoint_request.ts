@@ -8,10 +8,13 @@
 import type { UseMutationOptions, UseMutationResult } from '@kbn/react-query';
 import { useMutation } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
-import type { ResponseActionApiResponse } from '../../../../common/endpoint/types';
+
+import {
+  type ResponseActionApiResponse,
+  type UploadActionUIRequestBody,
+  UPLOAD_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useHttp } from '../../../common/lib/kibana';
-import { UPLOAD_ROUTE } from '../../../../common/endpoint/constants';
-import type { UploadActionUIRequestBody } from '../../../../common/api/endpoint';
 
 export const useSendUploadEndpointRequest = (
   options?: UseMutationOptions<

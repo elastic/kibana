@@ -11,8 +11,12 @@ import { transformError } from '@kbn/securitysolution-es-utils';
 import { take } from 'lodash/fp';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { z, lazySchema } from '@kbn/zod/v4';
-import { API_VERSIONS, APP_ID } from '../../../../../../common/constants';
-import { WATCHLISTS_INDICES_URL } from '../../../../../../common/entity_analytics/watchlists/constants';
+
+import {
+  API_VERSIONS,
+  WATCHLISTS_INDICES_URL,
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../../types';
 import { withMinimumLicense } from '../../../utils/with_minimum_license';
 

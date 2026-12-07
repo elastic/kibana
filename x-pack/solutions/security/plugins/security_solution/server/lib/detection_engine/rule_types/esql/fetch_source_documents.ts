@@ -9,8 +9,11 @@ import { performance } from 'perf_hooks';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { estypes } from '@elastic/elasticsearch';
 import type { Filter } from '@kbn/es-query';
-import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
-import type { TimestampOverride } from '../../../../../common/api/detection_engine/model/rule_schema';
+
+import type {
+  api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest,
+  TimestampOverride,
+} from '@kbn/security-solution-detection-common';
 import { logQueryRequest } from '../utils/logged_requests';
 import { getQueryFilter } from '../utils/get_query_filter';
 import { buildTimeRangeFilter } from '../utils/build_events_query';

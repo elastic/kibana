@@ -6,7 +6,8 @@
  */
 import { useQuery } from '@kbn/react-query';
 import dateMath from '@kbn/datemath';
-import type { RiskScoresPreviewRequest } from '../../../../common/api/entity_analytics/risk_engine/preview_route.gen';
+
+import type { api_entity_analytics_risk_engine_preview_route_gen_RiskScoresPreviewRequest as RiskScoresPreviewRequest } from '@kbn/security-solution-entity-analytics-common';
 import { useEntityAnalyticsRoutes } from '../api';
 import {
   buildExecutionContext,

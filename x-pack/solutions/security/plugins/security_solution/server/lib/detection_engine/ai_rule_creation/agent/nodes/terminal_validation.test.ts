@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getCreateEsqlRulesSchemaMock } from '../../../../../../common/api/detection_engine/model/rule_schema/rule_request_schema.mock';
+import { api_detection_engine_model_rule_schema_rule_request_schema_mock_getCreateEsqlRulesSchemaMock as getCreateEsqlRulesSchemaMock } from '@kbn/security-solution-detection-common';
 import type { RuleCreationState } from '../state';
 import { terminalValidationNode } from './terminal_validation';
 

@@ -12,7 +12,7 @@ import { securityMock } from '@kbn/security-plugin/public/mocks';
 import type { AuthenticatedUser } from '@kbn/security-plugin/common';
 import { createFleetAuthzMock } from '@kbn/fleet-plugin/common/mocks';
 
-import type { EndpointPrivileges } from '../../../../../common/endpoint/types';
+import type { EndpointPrivileges } from '@kbn/security-solution-endpoint-common';
 import { KibanaServices, useCurrentUser, useKibana } from '../../../lib/kibana';
 import { licenseService } from '../../../hooks/use_license';
 import { useEndpointPrivileges } from './use_endpoint_privileges';

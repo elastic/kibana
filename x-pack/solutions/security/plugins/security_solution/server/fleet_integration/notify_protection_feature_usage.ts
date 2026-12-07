@@ -6,8 +6,13 @@
  */
 
 import type { NewPackagePolicy } from '@kbn/fleet-plugin/common';
-import type { PolicyConfig, PolicyData } from '../../common/endpoint/types';
-import { PolicyOperatingSystem, ProtectionModes } from '../../common/endpoint/types';
+
+import {
+  type PolicyConfig,
+  type PolicyData,
+  PolicyOperatingSystem,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import type { FeatureUsageService } from '../endpoint/services/feature_usage/service';
 
 const OS_KEYS = Object.values(PolicyOperatingSystem);

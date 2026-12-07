@@ -7,11 +7,14 @@
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type {
+  RuleHistoryItem,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import { RuleChangesHistory } from './changes_history';
 import { useInfiniteChangeHistory } from '../../../rule_management/api/hooks/use_infinite_change_history';
-import type { RuleHistoryItem } from '../../../../../common/api/detection_engine/rule_management';
+
 import { TestProviders } from '../../../../common/mock';
-import type { RuleResponse } from '../../../../../common/api/detection_engine/model/rule_schema';
 import { RuleChangesHistoryEventTypes } from '../../../../common/lib/telemetry/events/rule_changes_history/types';
 import { createTelemetryServiceMock } from '../../../../common/lib/telemetry/telemetry_service.mock';
 

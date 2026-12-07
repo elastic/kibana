@@ -6,6 +6,12 @@
  */
 
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
+
+import {
+  isThreatMatchRule,
+  DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY,
+  MITRE_ATTACK_FRAMEWORK,
+} from '@kbn/security-solution-detection-common';
 import { DEFAULT_THREAT_MAPPING_VALUE } from '../rule_creation/components/threat_match_mapping_edit';
 import {
   ALERT_SUPPRESSION_DEFAULT_DURATION,
@@ -16,11 +22,9 @@ import {
 } from '../rule_creation/components/alert_suppression_edit';
 import { THRESHOLD_ALERT_SUPPRESSION_ENABLED } from '../rule_creation/components/threshold_alert_suppression_edit';
 import { DEFAULT_KQL_QUERY_FIELD_VALUE } from '../rule_creation_ui/components/query_bar_field';
-import { isThreatMatchRule } from '../../../common/detection_engine/utils';
 import { DEFAULT_TIMELINE_TITLE } from '../../timelines/components/timeline/translations';
 import { DEFAULT_MAX_SIGNALS, DEFAULT_THREAT_MATCH_QUERY } from '../../../common/constants';
-import { DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY } from '../../../common/detection_engine/constants';
-import { MITRE_ATTACK_FRAMEWORK } from '../../../common/detection_engine/mitre/iterate_mitre_threat_entities';
+
 import type { AboutStepRule, DefineStepRule, RuleStepsOrder, ScheduleStepRule } from './types';
 import { AlertSuppressionDurationType, DataSourceType, RuleStep } from './types';
 import { fillEmptySeverityMappings } from './helpers';

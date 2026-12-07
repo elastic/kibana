@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SignalIds as AlertIds } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { external_api_detection_engine_SignalIds as AlertIds } from '@kbn/security-solution-detection-common';
 
 export const getQueryAlertIds = (alertIds: AlertIds) => ({
   query: {

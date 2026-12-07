@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { GranularRulesFilter } from '../../../../../common/api/detection_engine/rule_management/granular_rules/granular_rules_contract.gen';
+import type { api_detection_engine_rule_management_granular_rules_granular_rules_contract_gen_GranularRulesFilter as GranularRulesFilter } from '@kbn/security-solution-detection-common';
 import {
   MAX_SEARCH_RULES_SEARCH_TERM_LENGTH,
   validateAggregationsCountsUnique,

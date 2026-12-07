@@ -7,8 +7,11 @@
 import { useCallback } from 'react';
 import type { UseQueryOptions } from '@kbn/react-query';
 import { useQuery, useQueryClient } from '@kbn/react-query';
-import type { GetRuleManagementFiltersResponse } from '../../../../../common/api/detection_engine/rule_management';
-import { RULE_MANAGEMENT_FILTERS_URL } from '../../../../../common/api/detection_engine/rule_management/urls';
+
+import {
+  type GetRuleManagementFiltersResponse,
+  api_detection_engine_rule_management_urls_RULE_MANAGEMENT_FILTERS_URL as RULE_MANAGEMENT_FILTERS_URL,
+} from '@kbn/security-solution-detection-common';
 import { fetchRuleManagementFilters } from '../api';
 import { DEFAULT_QUERY_OPTIONS } from './constants';
 

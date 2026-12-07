@@ -6,7 +6,8 @@
  */
 
 import { cloneDeep } from 'lodash';
-import type { Immutable, PolicyConfig } from '../../../../../../common/endpoint/types';
+
+import type { Immutable, PolicyConfig } from '@kbn/security-solution-endpoint-common';
 import type {
   AiDataCollectionOSes,
   BehaviorProtectionOSes,

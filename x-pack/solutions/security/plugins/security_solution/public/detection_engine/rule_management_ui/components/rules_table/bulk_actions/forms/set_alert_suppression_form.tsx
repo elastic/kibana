@@ -8,17 +8,18 @@
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText, EuiIcon } from '@elastic/eui';
 
+import {
+  DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY,
+  BulkActionEditTypeEnum,
+  type BulkActionEditPayload,
+  type api_detection_engine_model_rule_schema_common_attributes_gen_AlertSuppressionMissingFieldsStrategy as AlertSuppressionMissingFieldsStrategy,
+  type api_detection_engine_model_rule_schema_common_attributes_gen_AlertSuppressionDuration as AlertSuppressionDuration,
+} from '@kbn/security-solution-detection-common';
 import { useKibana } from '../../../../../../common/lib/kibana';
 import { DEFAULT_INDEX_KEY } from '../../../../../../../common/constants';
 import { METRIC_TYPE, track, TELEMETRY_EVENT } from '../../../../../../common/lib/telemetry';
-import { DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY } from '../../../../../../../common/detection_engine/constants';
 import { useFetchIndex } from '../../../../../../common/containers/source';
-import { BulkActionEditTypeEnum } from '../../../../../../../common/api/detection_engine/rule_management';
-import type { BulkActionEditPayload } from '../../../../../../../common/api/detection_engine/rule_management';
-import type {
-  AlertSuppressionMissingFieldsStrategy,
-  AlertSuppressionDuration,
-} from '../../../../../../../common/api/detection_engine/model/rule_schema/common_attributes.gen';
+
 import { useForm, fieldValidators } from '../../../../../../shared_imports';
 import type { FormSchema } from '../../../../../../shared_imports';
 import { BulkEditFormWrapper } from './bulk_edit_form_wrapper';

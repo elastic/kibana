@@ -5,12 +5,13 @@
  * 2.0.
  */
 import { Transform } from 'stream';
-import type { ExperimentalFeatures } from '../../../../common';
-import type { AssetCriticalityUpsertForBulkUpload } from '../../../../common/entity_analytics/asset_criticality/types';
+
 import {
+  type AssetCriticalityUpsertForBulkUpload,
   parseAssetCriticalityCsvRow,
   isErrorResult,
-} from '../../../../common/entity_analytics/asset_criticality';
+} from '@kbn/security-solution-entity-analytics-common';
+import type { ExperimentalFeatures } from '../../../../common';
 
 class TransformCSVToUpsertRecords extends Transform {
   experimentalFeatures: ExperimentalFeatures;

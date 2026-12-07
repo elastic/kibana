@@ -8,7 +8,8 @@
 import type { IScopedClusterClient } from '@kbn/core/server';
 import type { AlertsClient } from '@kbn/rule-registry-plugin/server';
 import type { JsonObject } from '@kbn/utility-types';
-import type { EventStats } from '../../../../../../common/endpoint/types';
+
+import type { EventStats } from '@kbn/security-solution-endpoint-common';
 import type { NodeID } from '../utils';
 import type { ResolverQueryParams } from './base';
 import { BaseResolverQuery } from './base';

@@ -10,7 +10,8 @@ import type { SavedObjectsClientContract } from '@kbn/core/server';
 import type { estypes } from 'elasticsearch-8.x';
 
 type ErrorCause = estypes.ErrorCause;
-import type { MonitoringEntitySource } from '../../../../../../../../common/api/entity_analytics';
+
+import type { MonitoringEntitySource } from '@kbn/security-solution-entity-analytics-common';
 import type { PrivilegeMonitoringDataClient } from '../../../../engine/data_client';
 import { createSyncMarkersService } from '../../sync_markers';
 import { findStaleUsersFactory } from '../stale_users';

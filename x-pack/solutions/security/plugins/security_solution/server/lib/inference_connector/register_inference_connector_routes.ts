@@ -8,11 +8,12 @@
 import type { IKibanaResponse, Logger, StartServicesAccessor } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
+
+import { API_VERSIONS } from '@kbn/security-solution-entity-analytics-common';
 import {
   INFERENCE_CONNECTOR_CLUSTER_PRIVILEGE,
   INFERENCE_CONNECTOR_PRIVILEGES_INTERNAL_URL,
 } from '../../../common/inference_connector/constants';
-import { API_VERSIONS } from '../../../common/constants';
 import type { StartPlugins } from '../../plugin';
 import type { SecuritySolutionPluginRouter } from '../../types';
 

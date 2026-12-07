@@ -5,16 +5,17 @@
  * 2.0.
  */
 import expect from 'expect';
-import {
-  ENDPOINT_PACKAGE_NAME,
-  PREBUILT_RULES_PACKAGE_NAME,
-} from '@kbn/security-solution-plugin/common/detection_engine/constants';
+
 import {
   INITIALIZATION_FLOW_INIT_PREBUILT_RULES,
   INITIALIZATION_FLOW_INIT_ENDPOINT_PROTECTION,
   INITIALIZE_SECURITY_SOLUTION_SOCKET_TIMEOUT_MS,
 } from '@kbn/security-solution-plugin/common/api/initialization';
 import { deleteAllRules } from '@kbn/detections-response-ftr-services';
+import {
+  ENDPOINT_PACKAGE_NAME,
+  PREBUILT_RULES_PACKAGE_NAME,
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {
   getPrebuiltRulesAndTimelinesStatus,

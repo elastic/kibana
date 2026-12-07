@@ -7,12 +7,6 @@
 
 import expect from 'expect';
 import { orderBy } from 'lodash';
-import { RuleExecutionStatusEnum } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_monitoring';
-import type {
-  EqlRuleCreateProps,
-  QueryRuleCreateProps,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { ALERT_ORIGINAL_TIME } from '@kbn/security-solution-plugin/common/field_maps/field_names';
 
 import {
   createAlertsIndex,
@@ -25,6 +19,12 @@ import {
   getAlertsByIds,
   waitForRulePartialFailure,
 } from '@kbn/detections-response-ftr-services';
+import {
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+  type external_api_detection_engine_EqlRuleCreateProps as EqlRuleCreateProps,
+  type QueryRuleCreateProps,
+  field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME,
+} from '@kbn/security-solution-detection-common';
 import { getAlerts, getEqlRuleForAlertTesting } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { EsArchivePathBuilder } from '../../../../../../es_archive_path_builder';

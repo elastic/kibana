@@ -17,8 +17,8 @@ import {
   type UpdatePackagePolicy,
 } from '@kbn/fleet-plugin/common';
 import { createPackagePolicyMock } from '@kbn/fleet-plugin/common/mocks';
-import { policyFactory } from '../../../../common/endpoint/models/policy_config';
-import type { PolicyConfig } from '../../../../common/endpoint/types';
+
+import { policyFactory, type PolicyConfig } from '@kbn/security-solution-endpoint-common';
 import { TelemetryConfigWatcher } from './telemetry_watch';
 import { TelemetryConfigProvider } from '../../../../common/telemetry_config/telemetry_config_provider';
 import { createMockEndpointAppContextService } from '../../mocks';

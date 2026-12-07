@@ -7,6 +7,7 @@
 
 import type { AuditLogger } from '@kbn/core/server';
 
+import { getPrivilegedMonitorUsersIndex } from '@kbn/security-solution-entity-analytics-common';
 import {
   createInitialisationSourcesService,
   shouldUpsertManagedSources,
@@ -14,7 +15,7 @@ import {
 } from './initialisation_sources_service';
 import { loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { MonitoringEntitySourceDescriptorClient } from '../saved_objects';
-import { getPrivilegedMonitorUsersIndex } from '../../../../../common/entity_analytics/privileged_user_monitoring/utils';
+
 import { integrationsSourceIndex } from '../data_sources';
 
 const mockListByKuery = jest.fn().mockResolvedValue([]);

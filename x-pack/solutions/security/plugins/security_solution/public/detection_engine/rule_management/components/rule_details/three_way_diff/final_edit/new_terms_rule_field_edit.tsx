@@ -6,13 +6,14 @@
  */
 
 import React from 'react';
+
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import type { UpgradeableNewTermsFields } from '../../../../model/prebuilt_rule_upgrade/fields';
 import { AlertSuppressionEditForm } from './fields/alert_suppression';
 import { DataSourceEditForm } from './fields/data_source';
 import { HistoryWindowStartEditForm } from './fields/history_window_start/history_window_start_edit_form';
 import { KqlQueryEditForm } from './fields/kql_query';
 import { NewTermsFieldsEditForm } from './fields/new_terms_fields/new_terms_fields_edit_form';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
 
 interface NewTermsRuleFieldEditProps {
   fieldName: UpgradeableNewTermsFields;

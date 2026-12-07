@@ -5,22 +5,22 @@
  * 2.0.
  */
 
-import type {
-  TwoWayRuleDiffCommonFields,
-  TwoWayRuleDiffCustomQueryFields,
-  TwoWayRuleDiffEqlFields,
-  TwoWayRuleDiffEsqlFields,
-  TwoWayRuleDiffMachineLearningFields,
-  TwoWayRuleDiffNewTermsFields,
-  TwoWayDiffRule,
-  TwoWayRuleDiffSavedQueryFields,
-  TwoWayRuleDiffThreatMatchFields,
-  TwoWayRuleDiffThresholdFields,
-  TwoWayRuleFieldsDiff,
-} from '../../../../../../../common/api/detection_engine/prebuilt_rules/model/diff/two_way_diff/two_way_rule_diff';
-import { normalizeRuleResponse } from '../../../../../../../common/detection_engine/prebuilt_rules/diff/normalize_rule_response';
-import type { RuleResponse } from '../../../../../../../common/api/detection_engine';
-import type { TwoWayFieldsDiffAlgorithmsFor } from '../../../../../../../common/api/detection_engine/prebuilt_rules/model/diff/two_way_diff/two_way_diff_outcome';
+import {
+  type TwoWayRuleDiffCommonFields,
+  type TwoWayRuleDiffCustomQueryFields,
+  type TwoWayRuleDiffEqlFields,
+  type TwoWayRuleDiffEsqlFields,
+  type TwoWayRuleDiffMachineLearningFields,
+  type TwoWayRuleDiffNewTermsFields,
+  type TwoWayDiffRule,
+  type TwoWayRuleDiffSavedQueryFields,
+  type TwoWayRuleDiffThreatMatchFields,
+  type TwoWayRuleDiffThresholdFields,
+  type TwoWayRuleFieldsDiff,
+  type RuleResponse,
+  type TwoWayFieldsDiffAlgorithmsFor,
+  normalizeRuleResponse,
+} from '@kbn/security-solution-detection-common';
 import { deepEqualityDiffAlgorithm } from './two_way_diff_algorithms/deep_equality_diff_algorithm';
 import { orderAgnosticArrayDiffAlgorithm } from './two_way_diff_algorithms/order_agnostic_array_diff_algorithm';
 

@@ -8,7 +8,8 @@
 import React, { memo } from 'react';
 import { EuiSuperSelect } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
+
+import { ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { OS_CONTROL_WIDTH } from './os_control_layout';
 import {
   buildOsControlSelectOptions,

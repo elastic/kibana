@@ -11,7 +11,7 @@ import { getExceptionListClientMock } from '@kbn/lists-plugin/server/services/ex
 import { getDetectionsExceptionListSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_schema.mock';
 import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_item_schema.mock';
 
-import { getListMock } from '../../../../../../common/detection_engine/schemas/types/lists.mock';
+import { getListMock } from '@kbn/security-solution-detection-common';
 import {
   getRuleExceptionsForExport,
   getExportableExceptions,

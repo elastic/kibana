@@ -19,13 +19,23 @@ import type {
 import { agentPolicyRouteService, packagePolicyRouteService } from '@kbn/fleet-plugin/common';
 import type { DeepPartial } from 'utility-types';
 import type { ToolingLog } from '@kbn/tooling-log';
+
+import {
+  EndpointError,
+  type HostMetadata,
+  type HostMetadataInterface,
+  type HostPolicyResponse,
+  HostPolicyResponseActionStatus,
+  METADATA_DATASTREAM,
+  METADATA_UNITED_INDEX,
+  metadataCurrentIndexPattern,
+  POLICY_RESPONSE_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import { startMetadataTransforms, stopMetadataTransforms } from '../utils/transforms';
 import { catchHttpErrorFormatAndThrow } from '../format_http_error';
-import { EndpointError } from '../errors';
 import { usageTracker } from './usage_tracker';
 import { EndpointDocGenerator } from '../generate_data';
-import type { HostMetadata, HostMetadataInterface, HostPolicyResponse } from '../types';
-import { HostPolicyResponseActionStatus } from '../types';
+
 import type {
   BuildFleetAgentBulkCreateOperationsResponse,
   DeleteIndexedFleetAgentsResponse,
@@ -52,12 +62,7 @@ import {
   deleteIndexedFleetEndpointPolicies,
   indexFleetEndpointPolicy,
 } from './index_fleet_endpoint_policy';
-import {
-  METADATA_DATASTREAM,
-  METADATA_UNITED_INDEX,
-  metadataCurrentIndexPattern,
-  POLICY_RESPONSE_INDEX,
-} from '../constants';
+
 import {
   createToolingLogger,
   EndpointDataLoadingError,

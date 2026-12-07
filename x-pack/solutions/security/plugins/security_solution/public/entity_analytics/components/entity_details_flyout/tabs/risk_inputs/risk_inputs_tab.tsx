@@ -24,12 +24,15 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { ALERT_RULE_NAME } from '@kbn/rule-data-utils';
 import { get } from 'lodash/fp';
+
+import {
+  type CriticalityLevel,
+  type CriticalityLevelWithUnassigned,
+  getWatchlistName,
+  type RiskScoreHistoryEntry,
+} from '@kbn/security-solution-entity-analytics-common';
 import { RiskScoreLeftPanelSubTab } from '../../../../../flyout_v2/shared/components/left_panel_header';
-import type {
-  CriticalityLevel,
-  CriticalityLevelWithUnassigned,
-} from '../../../../../../common/entity_analytics/asset_criticality/types';
-import { getWatchlistName } from '../../../../../../common/entity_analytics/watchlists/constants';
+
 import { useGlobalTime } from '../../../../../common/containers/use_global_time';
 import { useQueryInspector } from '../../../../../common/components/page/manage_query';
 import { formatRiskScore } from '../../../../common';
@@ -49,7 +52,7 @@ import type { RiskScoreState } from '../../../../api/hooks/use_risk_score';
 import { useGetWatchlists } from '../../../../api/hooks/use_get_watchlists';
 import { useRiskScoreHistory } from '../../../../api/hooks/use_risk_score_history';
 import { RiskScoreTimeline } from '../../../risk_score_timeline';
-import type { RiskScoreHistoryEntry } from '../../../../../../common/api/entity_analytics';
+
 import type {
   EntityRiskScore,
   EntityType,

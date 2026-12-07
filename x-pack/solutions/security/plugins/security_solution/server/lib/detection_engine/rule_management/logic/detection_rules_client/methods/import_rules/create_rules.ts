@@ -9,8 +9,9 @@ import { v4 as uuidv4 } from 'uuid';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { BulkCreateRulesParams, RulesClient } from '@kbn/alerting-plugin/server';
 import { ruleTypeMappings } from '@kbn/securitysolution-rules';
+
+import type { RuleObjectId } from '@kbn/security-solution-detection-common';
 import { SERVER_APP_ID } from '../../../../../../../../common';
-import type { RuleObjectId } from '../../../../../../../../common/api/detection_engine';
 import type { RuleParams } from '../../../../../rule_schema';
 import { convertRuleResponseToAlertingRule } from '../../converters/convert_rule_response_to_alerting_rule';
 import { applyRuleDefaults } from '../../mergers/apply_rule_defaults';

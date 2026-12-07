@@ -8,8 +8,9 @@
 import React, { useMemo } from 'react';
 import { EuiCallOut, EuiPanel, EuiSkeletonText, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { RiskSeverity, RiskStats } from '../../../../../common/search_strategy';
-import { EntityType } from '../../../../../common/entity_analytics/types';
 import { useEntityForAttachment } from '../use_entity_for_attachment';
 import type { EntityAttachmentIdentifier, EntityAttachmentRiskStats } from '../types';
 import { useEntityAnalyticsAgentNavigation } from '../../entity_analytics_agent_navigation_context';

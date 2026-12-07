@@ -9,6 +9,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { KibanaReactContextValue } from '@kbn/kibana-react-plugin/public';
 
+import type { ResponseActionScript } from '@kbn/security-solution-endpoint-common';
 import type { CustomScriptSelectorState } from './custom_script_selector';
 import { CustomScriptSelector } from './custom_script_selector';
 import { useGetCustomScripts } from '../../../hooks/custom_scripts/use_get_custom_scripts';
@@ -19,7 +20,7 @@ import {
   useRenderDelay,
 } from '../shared/hooks';
 import { useKibana } from '../../../../common/lib/kibana';
-import type { ResponseActionScript } from '../../../../../common/endpoint/types';
+
 import type {
   CommandArgumentValueSelectorProps,
   Command,

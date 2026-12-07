@@ -6,11 +6,12 @@
  */
 
 import { i18n } from '@kbn/i18n';
+
 import {
   CRITICALITY_CSV_MAX_SIZE_BYTES,
   CRITICALITY_CSV_MAX_SIZE_BYTES_WITH_TOLERANCE,
   parseAssetCriticalityCsvRow,
-} from '../../../../common/entity_analytics/asset_criticality';
+} from '@kbn/security-solution-entity-analytics-common';
 import { SUPPORTED_FILE_EXTENSIONS, SUPPORTED_FILE_TYPES } from './constants';
 
 export interface RowValidationErrors {

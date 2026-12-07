@@ -5,24 +5,23 @@
  * 2.0.
  */
 
+import {
+  type HostInfo,
+  type HostPolicyResponse,
+  type MetadataListResponse,
+  HostStatus,
+  BASE_POLICY_RESPONSE_ROUTE,
+  HOST_METADATA_GET_ROUTE,
+  HOST_METADATA_LIST_ROUTE,
+  METADATA_TRANSFORMS_STATUS_INTERNAL_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type { ResponseProvidersInterface } from '../../../common/mock/endpoint/http_handler_mock_factory';
 import {
   composeHttpHandlerMocks,
   httpHandlerMockFactory,
 } from '../../../common/mock/endpoint/http_handler_mock_factory';
-import type {
-  HostInfo,
-  HostPolicyResponse,
-  MetadataListResponse,
-} from '../../../../common/endpoint/types';
-import { HostStatus } from '../../../../common/endpoint/types';
+
 import { EndpointDocGenerator } from '../../../../common/endpoint/generate_data';
-import {
-  BASE_POLICY_RESPONSE_ROUTE,
-  HOST_METADATA_GET_ROUTE,
-  HOST_METADATA_LIST_ROUTE,
-  METADATA_TRANSFORMS_STATUS_INTERNAL_ROUTE,
-} from '../../../../common/endpoint/constants';
 import type { PendingActionsHttpMockInterface } from '../../../common/lib/endpoint/endpoint_pending_actions/mocks';
 import { pendingActionsHttpMock } from '../../../common/lib/endpoint/endpoint_pending_actions/mocks';
 import { TRANSFORM_STATES } from '../../../../common/constants';

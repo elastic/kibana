@@ -8,10 +8,11 @@
 import type { EuiSelectableOption } from '@elastic/eui';
 import { getMitreFrameworkById } from '@kbn/security-mitre-attack-common';
 import type { MitreFramework } from '@kbn/security-mitre-attack-common';
+
 import type {
   CoverageOverviewRuleActivity,
   CoverageOverviewRuleSource,
-} from '../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import type { CoverageOverviewDashboard } from '../../../rule_management/model/coverage_overview/dashboard';
 
 export const extractSelected = <

@@ -6,12 +6,13 @@
  */
 
 import React from 'react';
+
 import type {
   ActionDetails,
   KillProcessActionOutputContent,
   ResponseActionParametersWithProcessData,
   SuspendProcessActionOutputContent,
-} from '../../../../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../../../common/mock/endpoint';
 import { EndpointActionGenerator } from '../../../../../../../../common/endpoint/data_generators/endpoint_action_generator';

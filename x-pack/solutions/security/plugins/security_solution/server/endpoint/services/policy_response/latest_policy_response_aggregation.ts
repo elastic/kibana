@@ -8,7 +8,7 @@
 import type { SearchRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 
-import { policyIndexPattern } from '../../../../common/endpoint/constants';
+import { policyIndexPattern } from '@kbn/security-solution-endpoint-common';
 import { INITIAL_POLICY_ID } from '../../routes/policy';
 import { prefixIndexPatternsWithCcs } from '../../utils/ccs_utils';
 

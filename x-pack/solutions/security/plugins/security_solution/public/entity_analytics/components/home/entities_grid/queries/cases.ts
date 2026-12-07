@@ -6,7 +6,8 @@
  */
 
 import { isHttpFetchError } from '@kbn/core-http-browser';
-import { ENTITY_CASE_COUNTS_INTERNAL_URL } from '../../../../../../common/entity_analytics/entity_analytics/constants';
+
+import { ENTITY_CASE_COUNTS_INTERNAL_URL } from '@kbn/security-solution-entity-analytics-common';
 import { getEntityIds } from '../common';
 import type { RowsMode } from '../common';
 import type { ColumnQuerySpec, PageEnricher, RunContext } from './types';

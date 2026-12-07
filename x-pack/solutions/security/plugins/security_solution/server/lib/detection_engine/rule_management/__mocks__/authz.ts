@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { DetectionRulesAuthz } from '../../../../../common/detection_engine/rule_management/authz';
+import type { DetectionRulesAuthz } from '@kbn/security-solution-detection-common';
 
 export const getMockRulesAuthz = (): DetectionRulesAuthz => ({
   canReadRules: true,

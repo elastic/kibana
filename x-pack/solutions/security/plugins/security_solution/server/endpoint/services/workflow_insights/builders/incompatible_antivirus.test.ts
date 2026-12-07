@@ -9,16 +9,17 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import moment from 'moment';
 
-import type { EndpointMetadataService } from '../../metadata';
-import type { BuildWorkflowInsightParams } from '.';
 import {
   WorkflowInsightCategory,
   WorkflowInsightSourceType,
   WorkflowInsightTargetType,
   WorkflowInsightActionType,
-} from '../../../../../common/endpoint/types/workflow_insights';
-import { FILE_EVENTS_INDEX_PATTERN } from '../../../../../common/endpoint/constants';
-import { MAX_NAME_LENGTH } from '../../../../../common/api/endpoint/workflow_insights/workflow_insights';
+  FILE_EVENTS_INDEX_PATTERN,
+  MAX_NAME_LENGTH,
+} from '@kbn/security-solution-endpoint-common';
+import type { EndpointMetadataService } from '../../metadata';
+import type { BuildWorkflowInsightParams } from '.';
+
 import { createMockEndpointAppContext } from '../../../mocks';
 import { prefixIndexPatternsWithCcs } from '../../../utils/ccs_utils';
 import { groupEndpointIdsByOS } from '../helpers';

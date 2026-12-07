@@ -6,9 +6,10 @@
  */
 
 import React from 'react';
+
+import type { HistoryWindowStart } from '@kbn/security-solution-detection-common';
 import { ScheduleItemField } from '../schedule_item_field';
 import { type FieldConfig, UseField } from '../../../../shared_imports';
-import { type HistoryWindowStart } from '../../../../../common/api/detection_engine';
 import * as i18n from './translations';
 import { validateHistoryWindowStart } from './validate_history_window_start';
 

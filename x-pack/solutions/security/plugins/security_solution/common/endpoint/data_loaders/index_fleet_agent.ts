@@ -17,8 +17,9 @@ import { AGENTS_INDEX } from '@kbn/fleet-plugin/common';
 import type { DeepPartial } from 'utility-types';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+
+import type { HostMetadata } from '@kbn/security-solution-endpoint-common';
 import { usageTracker } from './usage_tracker';
-import type { HostMetadata } from '../types';
 import { FleetAgentGenerator } from '../data_generators/fleet_agent_generator';
 import { createToolingLogger, EndpointDataLoadingError, wrapErrorAndRejectPromise } from './utils';
 

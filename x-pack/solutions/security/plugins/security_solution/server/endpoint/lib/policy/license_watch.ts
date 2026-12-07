@@ -12,12 +12,13 @@ import type { Logger } from '@kbn/core/server';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
 import type { ILicense } from '@kbn/licensing-types';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import {
   isEndpointPolicyValidForLicense,
   unsetPolicyFeaturesAccordingToLicenseLevel,
 } from '../../../../common/license/policy_config';
 import type { LicenseService } from '../../../../common/license/license';
-import type { PolicyData } from '../../../../common/endpoint/types';
 import { getPolicyDataForUpdate } from '../../../../common/endpoint/service/policy';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 

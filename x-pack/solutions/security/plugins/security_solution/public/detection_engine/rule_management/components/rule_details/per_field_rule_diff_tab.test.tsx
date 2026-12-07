@@ -10,8 +10,8 @@ import {
   ThreeWayDiffConflict,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
-} from '../../../../../common/api/detection_engine';
-import type { PartialThreeWayRuleDiff } from '../../../../../common/api/detection_engine';
+  type PartialThreeWayRuleDiff,
+} from '@kbn/security-solution-detection-common';
 import { TestProviders } from '../../../../common/mock';
 import { render } from '@testing-library/react';
 import React from 'react';

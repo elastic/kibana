@@ -10,7 +10,7 @@ import type {
   ResolverNode,
   ResolverEntityIndex,
   SafeResolverEvent,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import { mockTreeWithNoProcessEvents } from '../../mocks/resolver_tree';
 import type { DataAccessLayer } from '../../types';
 

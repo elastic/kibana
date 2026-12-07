@@ -6,7 +6,8 @@
  */
 
 import moment from 'moment';
-import type { EntityAnalyticsScope } from '../../../../../common/entity_analytics/ai_brief/scope';
+
+import type { EntityAnalyticsScope } from '@kbn/security-solution-entity-analytics-common';
 import {
   getAssetCriticality,
   getEntityAttributes,

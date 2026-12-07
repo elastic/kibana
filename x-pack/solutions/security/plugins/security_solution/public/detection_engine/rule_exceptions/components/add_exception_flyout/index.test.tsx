@@ -15,6 +15,7 @@ import type { EntriesArray, EntryMatch } from '@kbn/securitysolution-io-ts-list-
 import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_item_schema.mock';
 import { createStubIndexPattern, stubIndexPattern } from '@kbn/data-plugin/common/stubs';
 
+import { getRulesEqlSchemaMock, getRulesSchemaMock } from '@kbn/security-solution-detection-common';
 import { AddExceptionFlyout } from '.';
 import { initialState as exceptionItemsInitialState, createExceptionItemsReducer } from './reducer';
 import { useFetchIndex } from '../../../../common/containers/source';
@@ -27,10 +28,6 @@ import type { Rule } from '../../../rule_management/logic/types';
 
 import { TestProviders } from '../../../../common/mock';
 
-import {
-  getRulesEqlSchemaMock,
-  getRulesSchemaMock,
-} from '../../../../../common/api/detection_engine/model/rule_schema/mocks';
 import type { AlertData } from '../../utils/types';
 
 jest.mock('../../../../detections/containers/detection_engine/alerts/use_signal_index');

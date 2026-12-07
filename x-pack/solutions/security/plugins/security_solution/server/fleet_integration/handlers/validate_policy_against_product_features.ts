@@ -7,7 +7,8 @@
 
 import type { NewPackagePolicyInput } from '@kbn/fleet-plugin/common';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
-import { checkIfPopupMessagesContainCustomNotifications } from '../../../common/endpoint/models/policy_config_helpers';
+
+import { checkIfPopupMessagesContainCustomNotifications } from '@kbn/security-solution-endpoint-common';
 import type { ProductFeaturesService } from '../../lib/product_features_service';
 
 export const validatePolicyAgainstProductFeatures = (

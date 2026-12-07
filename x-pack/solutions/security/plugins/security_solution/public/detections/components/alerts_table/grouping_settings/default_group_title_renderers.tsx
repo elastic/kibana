@@ -18,8 +18,9 @@ import {
 import { isArray } from 'lodash/fp';
 import React from 'react';
 import type { GroupPanelRenderer } from '@kbn/grouping/src';
+
+import { firstNonNullValue } from '@kbn/security-solution-endpoint-common';
 import type { AlertsGroupingAggregation } from './types';
-import { firstNonNullValue } from '../../../../../common/endpoint/models/ecs_safety_helpers';
 import type { GenericBuckets } from '../../../../../common/search_strategy';
 import { PopoverItems } from '../../../../common/components/popover_items';
 import { COLUMN_TAGS } from '../../../../detection_engine/common/translations';

@@ -8,8 +8,8 @@
 import type { EnabledFeatures } from '@kbn/spaces-plugin/public/management/components/enabled_features';
 import {
   ResponseActionTypes,
-  ResponseActionTypesEnum,
-} from '../../../common/api/detection_engine/model/rule_response_actions';
+  api_detection_engine_model_rule_response_actions_ResponseActionTypesEnum as ResponseActionTypesEnum,
+} from '@kbn/security-solution-detection-common';
 
 export interface ResponseActionType {
   id: ResponseActionTypes;

@@ -18,12 +18,13 @@ import type { ActionsClientMock } from '@kbn/actions-plugin/server/actions_clien
 import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
 import { merge, pick } from 'lodash';
 import { set } from '@kbn/safer-lodash-set';
+
 import type {
   RunScriptActionRequestBody,
   SentinelOneRunScriptActionRequestParams,
-} from '../../../../../../common/api/endpoint';
+  KillOrSuspendProcessRequestBody,
+} from '@kbn/security-solution-endpoint-common';
 import { applyEsClientSearchMock } from '../../../../mocks/utils.mock';
-import type { KillOrSuspendProcessRequestBody } from '../../../../../../common/endpoint/types';
 import { SentinelOneDataGenerator } from '../../../../../../common/endpoint/data_generators/sentinelone_data_generator';
 import type { NormalizedExternalConnectorClient, ResponseActionsClientMethods } from '../../..';
 import type { ResponseActionsClientOptionsMock } from '../mocks';

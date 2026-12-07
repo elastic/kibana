@@ -8,20 +8,19 @@
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { InsufficientMLCapabilities, MLPrivilegesUninitialized } from '@kbn/ml-plugin/server';
+
 import {
   GetAnomalyOverviewRequestBody,
   GetAnomalyOverviewRequestParams,
   GetAnomalySummaryRequestBody,
   GetAnomalySummaryRequestParams,
-} from '../../../../common/api/entity_analytics';
-import {
   API_VERSIONS,
-  APP_ID,
   ENTITY_ANOMALY_OVERVIEW_INTERNAL_URL,
   ENTITY_ANOMALY_PRIVILEGES_INTERNAL_URL,
   ENTITY_ANOMALY_SUMMARY_INTERNAL_URL,
-} from '../../../../common/constants';
-import { ML_ANOMALY_INDICES } from '../../../../common/entity_analytics/anomalies/constants';
+  ML_ANOMALY_INDICES,
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../types';
 import { withMinimumLicense } from '../utils/with_minimum_license';
 import { EntityStoreAccessError, getEntityRecords } from '../utils/check_entity_exists';

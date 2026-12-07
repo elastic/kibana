@@ -15,9 +15,11 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import { getEuidPainlessSourceUpdateScript } from '@kbn/entity-store/common/domain/euid/painless';
 
-import { ALERT_ENTITY_ID } from '../../../../../common/field_maps/field_names';
-import { getEntityAnalyticsEntityTypes } from '../../../../../common/entity_analytics/utils';
-import type { Range } from '../../../../../common/entity_analytics/risk_engine';
+import { field_maps_field_names_ALERT_ENTITY_ID as ALERT_ENTITY_ID } from '@kbn/security-solution-detection-common';
+import {
+  getEntityAnalyticsEntityTypes,
+  type Range,
+} from '@kbn/security-solution-entity-analytics-common';
 import { retryTransientEsErrors } from '../../utils/retry_transient_es_errors';
 
 export interface TargetIndices {

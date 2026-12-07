@@ -8,9 +8,10 @@
 import { randomUUID } from 'crypto';
 import type { EsClient, KbnClient, ScoutTestConfig } from '@kbn/scout-security';
 import { PUBLIC_API_HEADERS } from '@kbn/scout-security';
+
+import { METADATA_DATASTREAM, POLICY_RESPONSE_INDEX } from '@kbn/security-solution-endpoint-common';
 import { EndpointDocGenerator } from '../../../../common/endpoint/generate_data';
 import { EndpointMetadataGenerator } from '../../../../common/endpoint/data_generators/endpoint_metadata_generator';
-import { METADATA_DATASTREAM, POLICY_RESPONSE_INDEX } from '../../../../common/endpoint/constants';
 import {
   deleteIndexedHostsAndAlerts,
   indexHostsAndAlerts,

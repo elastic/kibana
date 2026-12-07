@@ -22,165 +22,105 @@ import {
 import { encodePathParams, replaceParams } from '@kbn/openapi-common/shared';
 import queryString from 'query-string';
 
-import type { AssetCriticalityGetPrivilegesResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/get_asset_criticality_privileges.gen';
 import type {
+  api_entity_analytics_asset_criticality_get_asset_criticality_privileges_gen_AssetCriticalityGetPrivilegesResponse as AssetCriticalityGetPrivilegesResponse,
   AssignWatchlistEntitiesRequestParamsInput,
   AssignWatchlistEntitiesRequestBodyInput,
   AssignWatchlistEntitiesResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/entities/assign.gen';
-import type {
   BulkUpsertAssetCriticalityRecordsRequestBodyInput,
-  BulkUpsertAssetCriticalityRecordsResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/bulk_upload_asset_criticality.gen';
-import type { CleanUpRiskEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/engine_cleanup_route.gen';
-import type {
-  ConfigureRiskEngineSavedObjectRequestBodyInput,
-  ConfigureRiskEngineSavedObjectResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/engine_configure_saved_object_route.gen';
-import type {
+  api_entity_analytics_asset_criticality_bulk_upload_asset_criticality_gen_BulkUpsertAssetCriticalityRecordsResponse as BulkUpsertAssetCriticalityRecordsResponse,
+  api_entity_analytics_risk_engine_engine_cleanup_route_gen_CleanUpRiskEngineResponse as CleanUpRiskEngineResponse,
+  api_entity_analytics_risk_engine_engine_configure_saved_object_route_gen_ConfigureRiskEngineSavedObjectRequestBodyInput as ConfigureRiskEngineSavedObjectRequestBodyInput,
+  api_entity_analytics_risk_engine_engine_configure_saved_object_route_gen_ConfigureRiskEngineSavedObjectResponse as ConfigureRiskEngineSavedObjectResponse,
   CreateAssetCriticalityRecordRequestBodyInput,
-  CreateAssetCriticalityRecordResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/create_asset_criticality.gen';
-import type {
+  api_entity_analytics_asset_criticality_create_asset_criticality_gen_CreateAssetCriticalityRecordResponse as CreateAssetCriticalityRecordResponse,
   CreateEntitySourceRequestBodyInput,
-  CreateEntitySourceResponse,
+  api_entity_analytics_monitoring_monitoring_entity_source_monitoring_entity_source_gen_CreateEntitySourceResponse as CreateEntitySourceResponse,
   DeleteEntitySourceRequestParamsInput,
   GetEntitySourceRequestParamsInput,
-  GetEntitySourceResponse,
+  api_entity_analytics_monitoring_monitoring_entity_source_monitoring_entity_source_gen_GetEntitySourceResponse as GetEntitySourceResponse,
   ListEntitySourcesRequestQueryInput,
-  ListEntitySourcesResponse,
+  api_entity_analytics_monitoring_monitoring_entity_source_monitoring_entity_source_gen_ListEntitySourcesResponse as ListEntitySourcesResponse,
   UpdateEntitySourceRequestParamsInput,
   UpdateEntitySourceRequestBodyInput,
-  UpdateEntitySourceResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/monitoring_entity_source/monitoring_entity_source.gen';
-import type {
+  api_entity_analytics_monitoring_monitoring_entity_source_monitoring_entity_source_gen_UpdateEntitySourceResponse as UpdateEntitySourceResponse,
   CreatePrivilegesImportIndexRequestBodyInput,
   CreatePrivilegesImportIndexResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/create_index.gen';
-import type {
   CreatePrivMonUserRequestBodyInput,
-  CreatePrivMonUserResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/users/create.gen';
-import type {
-  CreateWatchlistRequestBodyInput,
-  CreateWatchlistResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/management/create.gen';
-import type {
+  api_entity_analytics_monitoring_users_create_gen_CreatePrivMonUserResponse as CreatePrivMonUserResponse,
+  api_entity_analytics_watchlists_management_create_gen_CreateWatchlistRequestBodyInput as CreateWatchlistRequestBodyInput,
+  api_entity_analytics_watchlists_management_create_gen_CreateWatchlistResponse as CreateWatchlistResponse,
   CreateWatchlistEntitySourceRequestParamsInput,
   CreateWatchlistEntitySourceRequestBodyInput,
   CreateWatchlistEntitySourceResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/create.gen';
-import type {
   DeleteAssetCriticalityRecordRequestQueryInput,
-  DeleteAssetCriticalityRecordResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/delete_asset_criticality.gen';
-import type {
+  api_entity_analytics_asset_criticality_delete_asset_criticality_gen_DeleteAssetCriticalityRecordResponse as DeleteAssetCriticalityRecordResponse,
   DeleteMonitoringEngineRequestQueryInput,
-  DeleteMonitoringEngineResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/engine/delete.gen';
-import type {
+  api_entity_analytics_monitoring_engine_delete_gen_DeleteMonitoringEngineResponse as DeleteMonitoringEngineResponse,
   DeletePrivMonUserRequestParamsInput,
-  DeletePrivMonUserResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/users/delete.gen';
-import type { DeleteWatchlistEntitySourceRequestParamsInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/delete.gen';
-import type { DisableMonitoringEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/engine/disable.gen';
-import type {
+  api_entity_analytics_monitoring_users_delete_gen_DeletePrivMonUserResponse as DeletePrivMonUserResponse,
+  DeleteWatchlistEntitySourceRequestParamsInput,
+  api_entity_analytics_monitoring_engine_disable_gen_DisableMonitoringEngineResponse as DisableMonitoringEngineResponse,
   EntityDetailsHighlightsRequestBodyInput,
   EntityDetailsHighlightsResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/entity_details/highlights.gen';
-import type {
   FindAssetCriticalityRecordsRequestQueryInput,
-  FindAssetCriticalityRecordsResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/list_asset_criticality.gen';
-import type {
+  api_entity_analytics_asset_criticality_list_asset_criticality_gen_FindAssetCriticalityRecordsResponse as FindAssetCriticalityRecordsResponse,
   GetAnomalyOverviewRequestParamsInput,
-  GetAnomalyOverviewRequestBodyInput,
-  GetAnomalyOverviewResponse,
+  api_entity_analytics_anomaly_summary_anomaly_summary_gen_GetAnomalyOverviewRequestBodyInput as GetAnomalyOverviewRequestBodyInput,
+  api_entity_analytics_anomaly_summary_anomaly_summary_gen_GetAnomalyOverviewResponse as GetAnomalyOverviewResponse,
   GetAnomalySummaryRequestParamsInput,
-  GetAnomalySummaryRequestBodyInput,
+  api_entity_analytics_anomaly_summary_anomaly_summary_gen_GetAnomalySummaryRequestBodyInput as GetAnomalySummaryRequestBodyInput,
   GetAnomalySummaryResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/anomaly_summary/anomaly_summary.gen';
-import type {
   GetAssetCriticalityRecordRequestQueryInput,
-  GetAssetCriticalityRecordResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/get_asset_criticality.gen';
-import type { GetAssetCriticalityStatusResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/get_asset_criticality_status.gen';
-import type { GetPrivilegedAccessDetectionPackageStatusResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/privileged_access_detection/status.gen';
-import type {
+  api_entity_analytics_asset_criticality_get_asset_criticality_gen_GetAssetCriticalityRecordResponse as GetAssetCriticalityRecordResponse,
+  api_entity_analytics_asset_criticality_get_asset_criticality_status_gen_GetAssetCriticalityStatusResponse as GetAssetCriticalityStatusResponse,
+  api_entity_analytics_monitoring_privileged_access_detection_status_gen_GetPrivilegedAccessDetectionPackageStatusResponse as GetPrivilegedAccessDetectionPackageStatusResponse,
   GetRiskScoreHistoryRequestQueryInput,
   GetRiskScoreHistoryResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/risk_score_history_route.gen';
-import type {
   GetWatchlistRequestParamsInput,
   GetWatchlistResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/management/get.gen';
-import type {
   GetWatchlistEntitySourceRequestParamsInput,
   GetWatchlistEntitySourceResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/get.gen';
-import type { InitMonitoringEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/engine/init.gen';
-import type { InstallPrivilegedAccessDetectionPackageResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/privileged_access_detection/install.gen';
-import type {
-  InternalUploadAssetCriticalityV2CsvResponse,
-  UploadAssetCriticalityRecordsResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/upload_asset_criticality_csv.gen';
-import type {
+  api_entity_analytics_monitoring_engine_init_gen_InitMonitoringEngineResponse as InitMonitoringEngineResponse,
+  api_entity_analytics_monitoring_privileged_access_detection_install_gen_InstallPrivilegedAccessDetectionPackageResponse as InstallPrivilegedAccessDetectionPackageResponse,
+  api_entity_analytics_asset_criticality_upload_asset_criticality_csv_gen_InternalUploadAssetCriticalityV2CsvResponse as InternalUploadAssetCriticalityV2CsvResponse,
+  api_entity_analytics_asset_criticality_upload_asset_criticality_csv_gen_UploadAssetCriticalityRecordsResponse as UploadAssetCriticalityRecordsResponse,
   ListPrivMonUsersRequestQueryInput,
-  ListPrivMonUsersResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/users/list.gen';
-import type {
+  api_entity_analytics_monitoring_users_list_gen_ListPrivMonUsersResponse as ListPrivMonUsersResponse,
   ListWatchlistEntitySourcesRequestQueryInput,
   ListWatchlistEntitySourcesRequestParamsInput,
   ListWatchlistEntitySourcesResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/list.gen';
-import type { ListWatchlistsResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/management/list.gen';
-import type {
+  ListWatchlistsResponse,
   PreviewRiskScoreRequestBodyInput,
   PreviewRiskScoreResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/preview_route.gen';
-import type { PrivmonBulkUploadUsersCSVResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/users/upload_csv.gen';
-import type { PrivMonHealthResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/health.gen';
-import type { PrivMonPrivilegesResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/privileges.gen';
-import type { ReadRiskEngineSettingsResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/engine_settings_route.gen';
-import type { RiskEngineGetPrivilegesResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/get_risk_engine_privileges.gen';
-import type { RunEntityAnalyticsMigrationsResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/migrations/run_migrations_route.gen';
-import type { ScheduleMonitoringEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/engine/schedule_now.gen';
-import type {
+  api_entity_analytics_monitoring_users_upload_csv_gen_PrivmonBulkUploadUsersCSVResponse as PrivmonBulkUploadUsersCSVResponse,
+  api_entity_analytics_monitoring_health_gen_PrivMonHealthResponse as PrivMonHealthResponse,
+  api_entity_analytics_monitoring_privileges_gen_PrivMonPrivilegesResponse as PrivMonPrivilegesResponse,
+  api_entity_analytics_risk_engine_engine_settings_route_gen_ReadRiskEngineSettingsResponse as ReadRiskEngineSettingsResponse,
+  api_entity_analytics_risk_engine_get_risk_engine_privileges_gen_RiskEngineGetPrivilegesResponse as RiskEngineGetPrivilegesResponse,
+  RunEntityAnalyticsMigrationsResponse,
+  api_entity_analytics_monitoring_engine_schedule_now_gen_ScheduleMonitoringEngineResponse as ScheduleMonitoringEngineResponse,
   SearchPrivilegesIndicesRequestQueryInput,
   SearchPrivilegesIndicesResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/search_indices.gen';
-import type {
   SyncWatchlistRequestParamsInput,
   SyncWatchlistResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/sync/sync.gen';
-import type {
   UnassignWatchlistEntitiesRequestParamsInput,
   UnassignWatchlistEntitiesRequestBodyInput,
   UnassignWatchlistEntitiesResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/entities/unassign.gen';
-import type {
   UpdatePrivMonUserRequestParamsInput,
   UpdatePrivMonUserRequestBodyInput,
   UpdatePrivMonUserResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/users/update.gen';
-import type {
   UpdateWatchlistRequestParamsInput,
   UpdateWatchlistRequestBodyInput,
   UpdateWatchlistResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/management/update.gen';
-import type {
   UpdateWatchlistEntitySourceRequestParamsInput,
   UpdateWatchlistEntitySourceRequestBodyInput,
   UpdateWatchlistEntitySourceResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/update.gen';
-import type {
   UpdateWatchlistEntitySourceApiKeyRequestParamsInput,
   UpdateWatchlistEntitySourceApiKeyResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/update_api_key.gen';
-import type {
   UploadWatchlistCsvRequestParamsInput,
   UploadWatchlistCsvResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/csv_upload/csv_upload.gen';
+} from '@kbn/security-solution-entity-analytics-common';
 
 export type ScoutResponseType = NonNullable<ApiClientOptions['responseType']>;
 

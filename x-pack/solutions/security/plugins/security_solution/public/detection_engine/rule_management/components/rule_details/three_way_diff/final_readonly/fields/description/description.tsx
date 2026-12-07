@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { EuiDescriptionList } from '@elastic/eui';
+
+import type { RuleDescription } from '@kbn/security-solution-detection-common';
 import * as ruleDetailsI18n from '../../../../translations';
-import type { RuleDescription } from '../../../../../../../../../common/api/detection_engine';
 
 interface DescriptionReadOnlyProps {
   description: RuleDescription;

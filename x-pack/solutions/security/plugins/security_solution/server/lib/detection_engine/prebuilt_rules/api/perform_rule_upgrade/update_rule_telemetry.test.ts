@@ -6,10 +6,11 @@
  */
 
 import type { AnalyticsServiceStart, Logger } from '@kbn/core/server';
+
 import {
-  ThreeWayDiffConflict,
-  ThreeWayDiffOutcome,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
+  api_detection_engine_prebuilt_rules_ThreeWayDiffConflict as ThreeWayDiffConflict,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffOutcome as ThreeWayDiffOutcome,
+} from '@kbn/security-solution-detection-common';
 import {
   DETECTION_RULE_UPGRADE_EVENT,
   DETECTION_RULE_BULK_UPGRADE_EVENT,

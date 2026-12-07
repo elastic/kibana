@@ -19,16 +19,20 @@ import {
 import { i18n } from '@kbn/i18n';
 import styled from '@emotion/styled';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import {
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_ZIP_PASSCODE as RESPONSE_ACTIONS_ZIP_PASSCODE,
+  type MaybeImmutable,
+  type endpoint_types_actions_ActionDetails as ActionDetails,
+  ACTION_AGENT_FILE_DOWNLOAD_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useHttp } from '../../../../../../common/lib/kibana';
-import { RESPONSE_ACTIONS_ZIP_PASSCODE } from '../../../../../../../common/endpoint/service/response_actions/constants';
 import { getFileDownloadId } from '../../../../../../../common/endpoint/service/response_actions/get_file_download_id';
 import { resolvePathVariables } from '../../../../../../common/utils/resolve_path_variables';
 import { FormattedError } from '../../../../formatted_error';
 import { useGetFileInfo } from '../../../../../hooks/response_actions/use_get_file_info';
 import { useTestIdGenerator } from '../../../../../hooks/use_test_id_generator';
-import type { MaybeImmutable } from '../../../../../../../common/endpoint/types';
-import type { ActionDetails } from '../../../../../../../common/endpoint/types/actions';
-import { ACTION_AGENT_FILE_DOWNLOAD_ROUTE } from '../../../../../../../common/endpoint/constants';
+
 import { getAgentActionState } from '../../utils';
 
 const STYLE_INHERIT_FONT_FAMILY = {

@@ -7,8 +7,9 @@
 import React, { memo, useEffect, useState, useMemo } from 'react';
 import { EuiEmptyPrompt, EuiLoadingSpinner, EuiSpacer, EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import type { HostPolicyResponse } from '@kbn/security-solution-endpoint-common';
 import { useKibana } from '../../../common/lib/kibana';
-import type { HostPolicyResponse } from '../../../../common/endpoint/types';
 import { PreferenceFormattedDateFromPrimitive } from '../../../common/components/formatted_date';
 import { useGetEndpointPolicyResponse } from '../../hooks/endpoint/use_get_endpoint_policy_response';
 import { PolicyResponse } from './policy_response';

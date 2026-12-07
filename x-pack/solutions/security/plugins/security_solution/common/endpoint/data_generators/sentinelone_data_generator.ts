@@ -18,9 +18,7 @@ import type {
   SentinelOneGetRemoteScriptStatusApiResponse,
   SentinelOneRemoteScriptExecutionStatus,
 } from '@kbn/connector-schemas/sentinelone';
-import { buildIndexNameWithNamespace } from '../utils/index_name_utilities';
-import { EndpointActionGenerator } from './endpoint_action_generator';
-import { SENTINEL_ONE_ACTIVITY_INDEX_PATTERN } from '../..';
+
 import type {
   LogsEndpointAction,
   SentinelOneActivityEsDoc,
@@ -28,7 +26,10 @@ import type {
   EndpointActionResponseDataOutput,
   SentinelOneActivityDataForType80,
   SentinelOneAgentEsDoc,
-} from '../types';
+} from '@kbn/security-solution-endpoint-common';
+import { buildIndexNameWithNamespace } from '../utils/index_name_utilities';
+import { EndpointActionGenerator } from './endpoint_action_generator';
+import { SENTINEL_ONE_ACTIVITY_INDEX_PATTERN } from '../..';
 import { SENTINEL_ONE_AGENT_INDEX_PATTERN } from '../service/response_actions/sentinel_one';
 
 export class SentinelOneDataGenerator extends EndpointActionGenerator {

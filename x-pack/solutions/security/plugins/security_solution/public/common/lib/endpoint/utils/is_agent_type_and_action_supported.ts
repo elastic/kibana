@@ -6,10 +6,10 @@
  */
 
 import type {
-  ResponseActionAgentType,
-  ResponseActionsApiCommandNames,
-  ResponseActionType,
-} from '../../../../../common/endpoint/service/response_actions/constants';
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  endpoint_service_response_actions_constants_ResponseActionType as ResponseActionType,
+} from '@kbn/security-solution-endpoint-common';
 import { isActionSupportedByAgentType } from '../../../../../common/endpoint/service/response_actions/is_response_action_supported';
 import { ExperimentalFeaturesService } from '../../../experimental_features_service';
 

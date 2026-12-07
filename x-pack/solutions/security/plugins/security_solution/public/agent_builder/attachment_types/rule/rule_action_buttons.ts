@@ -13,6 +13,8 @@ import {
   RULES_UI_EDIT_PRIVILEGE,
   RULES_UI_READ_PRIVILEGE,
 } from '@kbn/security-solution-features/constants';
+
+import type { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import type { AiRuleCreationService } from '../../../detection_engine/common/ai_rule_creation_store';
 import { hasCapabilities } from '../../../common/lib/capabilities';
 import { RULES_PATH, RULES_CREATE_PATH } from '../../../../common/constants';
@@ -21,7 +23,6 @@ import {
   getRuleDetailsUrl,
 } from '../../../common/components/link_to/redirect_to_detection_engine';
 import { type RuleAttachmentIntent, getRuleTypeLabel } from './helpers';
-import type { RuleResponse } from '../../../../common/api/detection_engine/model/rule_schema';
 import {
   getNonEsqlRuleActionDisabledReason,
   APPLY_TO_RULE_FORM,

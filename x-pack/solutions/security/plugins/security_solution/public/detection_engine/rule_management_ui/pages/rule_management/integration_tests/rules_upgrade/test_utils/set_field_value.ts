@@ -8,15 +8,9 @@
 import { act, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TimeDuration } from '@kbn/securitysolution-utils/time_duration';
-import { invariant } from '../../../../../../../../common/utils/invariant';
-import { toSimpleRuleSchedule } from '../../../../../../../../common/api/detection_engine/model/rule_schema/to_simple_rule_schedule';
+
 import {
-  addEuiComboBoxOption,
-  clearEuiComboBoxSelection,
-  selectEuiComboBoxOption,
-} from '../../../../../../../common/test/eui/combobox';
-import { selectEuiSuperSelectOption } from '../../../../../../../common/test/eui/super_select';
-import {
+  toSimpleRuleSchedule,
   DataSourceType,
   type BuildingBlockObject,
   type DiffableAllFields,
@@ -41,8 +35,15 @@ import {
   type ThreatIndex,
   type Threshold,
   KqlQueryType,
-} from '../../../../../../../../common/api/detection_engine';
-import type { RuleSchedule } from '../../../../../../../../common/api/detection_engine/model/rule_schema/rule_schedule';
+  type RuleSchedule,
+} from '@kbn/security-solution-detection-common';
+import { invariant } from '../../../../../../../../common/utils/invariant';
+import {
+  addEuiComboBoxOption,
+  clearEuiComboBoxSelection,
+  selectEuiComboBoxOption,
+} from '../../../../../../../common/test/eui/combobox';
+import { selectEuiSuperSelectOption } from '../../../../../../../common/test/eui/super_select';
 
 type ToDiscriminatedUnion<T> = {
   [K in keyof T]-?: { fieldName: K; value: T[K] };

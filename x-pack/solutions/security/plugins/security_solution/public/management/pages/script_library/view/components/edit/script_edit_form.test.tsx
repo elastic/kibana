@@ -8,13 +8,13 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { act, fireEvent } from '@testing-library/react';
+import { endpoint_service_script_library_constants_SCRIPT_LIBRARY_ALLOWED_FILE_TYPES as SCRIPT_LIBRARY_ALLOWED_FILE_TYPES } from '@kbn/security-solution-endpoint-common';
 import { EndpointScriptEditForm, type EndpointScriptEditFormProps } from './script_edit_form';
 import {
   type AppContextTestRender,
   createAppRootMockRenderer,
 } from '../../../../../../common/mock/endpoint';
 import { EndpointScriptsGenerator } from '../../../../../../../common/endpoint/data_generators/endpoint_scripts_generator';
-import { SCRIPT_LIBRARY_ALLOWED_FILE_TYPES } from '../../../../../../../common/endpoint/service/script_library/constants';
 
 describe('EndpointScriptEditForm', () => {
   let render: (props?: EndpointScriptEditFormProps) => ReturnType<AppContextTestRender['render']>;

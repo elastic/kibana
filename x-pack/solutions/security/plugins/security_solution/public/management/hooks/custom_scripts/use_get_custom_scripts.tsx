@@ -8,12 +8,13 @@ import type { UseQueryResult, UseQueryOptions } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
-import type { CustomScriptsRequestQueryParams } from '../../../../common/api/endpoint/custom_scripts/get_custom_scripts_route';
-import type {
-  ResponseActionScript,
-  ResponseActionScriptsApiResponse,
-} from '../../../../common/endpoint/types';
-import { CUSTOM_SCRIPTS_ROUTE } from '../../../../common/endpoint/constants';
+
+import {
+  type CustomScriptsRequestQueryParams,
+  type ResponseActionScript,
+  type ResponseActionScriptsApiResponse,
+  CUSTOM_SCRIPTS_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useHttp } from '../../../common/lib/kibana';
 
 /**

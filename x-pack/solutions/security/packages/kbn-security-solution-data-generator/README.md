@@ -1,6 +1,6 @@
 # Security Solution Data Generator (`generate.ts`)
 
-This directory contains a **fast, lightweight** data generator for Elastic Security development/testing.
+This package contains a **fast, lightweight** data generator for Elastic Security development/testing. The `security_solution` package scripts keep the existing `pnpm data:generate` command working.
 
 It generates:
 
@@ -31,7 +31,7 @@ Previously, the generator previewed an Insights-style rule once and copied those
 
 ## Technology Watch Packs (`--packs`)
 
-Four curated Tier C (`authored`) packs under `scripts/data/packs/<id>/`. Event stories and hunt ideas are a sanitized, re-implemented port from [elastic/security-data-generator-app](https://github.com/elastic/security-data-generator-app) (not a verbatim copy).
+Four curated Tier C (`authored`) packs under this package’s `packs/<id>/`. Event stories and hunt ideas are a sanitized, re-implemented port from [elastic/security-data-generator-app](https://github.com/elastic/security-data-generator-app) (not a verbatim copy).
 
 | Pack id | Integration / dataset |
 | --- | --- |
@@ -82,7 +82,7 @@ Vendored fixtures still use synthetic identities (`@corp.example.cloud`, `192.0.
 
 ## Provenance & sanitization (vendored artifacts)
 
-Episode fixtures under `scripts/data/episodes/**` and pack content under `scripts/data/packs/**` are **vendored / authored** artifacts:
+Episode fixtures under `episodes/**` and pack content under `packs/**` are **vendored / authored** artifacts:
 
 - Synthetic identities (`@corp.example.cloud`, `192.0.2.x`); email domains must have a real TLD and must not be placeholder addresses
 - Do not update casually
@@ -107,7 +107,7 @@ pnpm data:generate -n 100 -h 5 -u 5 --start-date 1d --end-date now \
 Or from the Kibana repo root:
 
 ```bash
-node x-pack/solutions/security/plugins/security_solution/scripts/data/generate_cli.js \
+node x-pack/solutions/security/packages/kbn-security-solution-data-generator/generate_cli.js \
   -n 100 -h 5 -u 5 \
   --start-date 1d --end-date now \
   --packs okta,aws-iam \

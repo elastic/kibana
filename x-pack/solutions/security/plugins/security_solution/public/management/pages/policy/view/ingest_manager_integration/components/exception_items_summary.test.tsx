@@ -9,10 +9,10 @@ import type { PropsWithChildren } from 'react';
 import React from 'react';
 import { ThemeProvider } from 'styled-components';
 import { I18nProvider } from '@kbn/i18n-react';
+import type { GetExceptionSummaryResponse } from '@kbn/security-solution-endpoint-common';
 import { ExceptionItemsSummary } from './exception_items_summary';
 import * as reactTestingLibrary from '@testing-library/react';
 import { getMockTheme } from '../../../../../../common/lib/kibana/kibana_react.mock';
-import type { GetExceptionSummaryResponse } from '../../../../../../../common/endpoint/types';
 
 const mockTheme = getMockTheme({
   eui: {

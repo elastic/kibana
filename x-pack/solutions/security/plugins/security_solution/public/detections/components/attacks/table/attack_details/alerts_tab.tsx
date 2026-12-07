@@ -14,6 +14,8 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import type { Alert } from '@kbn/alerting-types';
 import { TableId } from '@kbn/securitysolution-data-table';
+
+import { field_maps_field_names_ALERT_BUILDING_BLOCK_TYPE as ALERT_BUILDING_BLOCK_TYPE } from '@kbn/security-solution-detection-common';
 import { PageScope } from '../../../../../data_view_manager/constants';
 import { AlertsTable } from '../../../alerts_table';
 import { useFilteredRelatedAlertIds } from './use_filtered_related_alert_ids';
@@ -23,7 +25,6 @@ import { useLocalStorage } from '../../../../../common/components/local_storage'
 import { getSettingKey } from '../../../../../common/components/local_storage/helpers';
 import { ATTACKS_PAGE, ATTACK_GROUP_DETAILS_CATEGORY } from '../../constants';
 import * as i18n from './translations';
-import { ALERT_BUILDING_BLOCK_TYPE } from '../../../../../../common/field_maps/field_names';
 
 export const ALERTS_TAB_TEST_ID = 'alertsTab';
 export const ALERTS_TAB_FILTERING_MODE_CONTROL_TEST_ID = 'alertsTabFilteringModeControl';

@@ -6,6 +6,13 @@
  */
 
 import {
+  type EndpointAuthz,
+  type EndpointAuthzKeyList,
+  endpoint_service_response_actions_constants_CONSOLE_RESPONSE_ACTION_COMMANDS as CONSOLE_RESPONSE_ACTION_COMMANDS,
+  endpoint_service_response_actions_constants_RESPONSE_CONSOLE_ACTION_COMMANDS_TO_RBAC_FEATURE_CONTROL as RESPONSE_CONSOLE_ACTION_COMMANDS_TO_RBAC_FEATURE_CONTROL,
+  type endpoint_service_response_actions_constants_ResponseConsoleRbacControls as ResponseConsoleRbacControls,
+} from '@kbn/security-solution-endpoint-common';
+import {
   calculateEndpointAuthz,
   canFetchPackageAndAgentPolicies,
   getEndpointAuthzInitialState,
@@ -13,12 +20,7 @@ import {
 import type { FleetAuthz } from '@kbn/fleet-plugin/common';
 import { createFleetAuthzMock } from '@kbn/fleet-plugin/common/mocks';
 import { createLicenseServiceMock } from '../../../license/mocks';
-import type { EndpointAuthz, EndpointAuthzKeyList } from '../../types/authz';
-import {
-  CONSOLE_RESPONSE_ACTION_COMMANDS,
-  RESPONSE_CONSOLE_ACTION_COMMANDS_TO_RBAC_FEATURE_CONTROL,
-  type ResponseConsoleRbacControls,
-} from '../response_actions/constants';
+
 import type { Capabilities } from '@kbn/core-capabilities-common';
 import { SECURITY_FEATURE_ID } from '../../../constants';
 

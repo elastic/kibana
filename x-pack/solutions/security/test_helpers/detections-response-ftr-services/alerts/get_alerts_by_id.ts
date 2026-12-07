@@ -8,9 +8,9 @@
 import type { ToolingLog } from '@kbn/tooling-log';
 import type SuperTest from 'supertest';
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
-import type { DetectionAlert } from '@kbn/security-solution-plugin/common/api/detection_engine';
 
 import { DETECTION_ENGINE_QUERY_SIGNALS_URL as DETECTION_ENGINE_QUERY_ALERTS_URL } from '@kbn/security-solution-plugin/common/constants';
+import type { external_api_detection_engine_DetectionAlert as DetectionAlert } from '@kbn/security-solution-detection-common';
 import { countDownTest } from '../count_down_test';
 import { getQueryAlertsId } from './get_query_alerts_ids';
 

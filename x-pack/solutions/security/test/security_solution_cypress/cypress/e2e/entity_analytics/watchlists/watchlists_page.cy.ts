@@ -7,8 +7,8 @@
 
 import {
   WATCHLISTS_PRIVILEGES_URL,
-  WATCHLISTS_URL,
-} from '@kbn/security-solution-plugin/common/entity_analytics/watchlists/constants';
+  entity_analytics_watchlists_constants_WATCHLISTS_URL as WATCHLISTS_URL,
+} from '@kbn/security-solution-entity-analytics-common';
 import { visit } from '../../../tasks/navigation';
 import { login } from '../../../tasks/login';
 import { ENTITY_ANALYTICS_MANAGEMENT_URL } from '../../../urls/navigation';

@@ -18,18 +18,23 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+
+import {
+  type EntityRiskLevels,
+  type entity_analytics_asset_criticality_constants_CriticalityLevels as CriticalityLevels,
+  entity_analytics_asset_criticality_constants_ValidCriticalityLevels as ValidCriticalityLevels,
+  getEntityAnalyticsEntityTypes,
+  type entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import { FormattedCount } from '../../../common/components/formatted_number';
 import { MultiselectFilter } from '../../../common/components/multiselect_filter';
 import { EntityFiltersBarWatchlist } from './entity_filters_bar_watchlist';
 import type { RiskSeverity } from '../../../../common/search_strategy';
 import { SEVERITY_UI_SORT_ORDER } from '../../common/utils';
-import type { EntityRiskLevels } from '../../../../common/api/entity_analytics/common';
 import { getRiskScoreColors } from './entities_table/risk_score_cell';
-import type { CriticalityLevels } from '../../../../common/entity_analytics/asset_criticality/constants';
-import { ValidCriticalityLevels } from '../../../../common/entity_analytics/asset_criticality/constants';
+
 import { AssetCriticalityBadge } from '../asset_criticality';
-import type { EntityType } from '../../../../common/entity_analytics/types';
-import { getEntityAnalyticsEntityTypes } from '../../../../common/entity_analytics/utils';
+
 import { EntityIconByType } from '../entity_store/entity_icon_by_type';
 import {
   EntitySourceValue,

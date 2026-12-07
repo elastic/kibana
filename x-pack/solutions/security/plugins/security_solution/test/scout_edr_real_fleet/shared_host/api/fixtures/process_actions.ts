@@ -12,13 +12,11 @@ import {
   GET_PROCESSES_ROUTE,
   KILL_PROCESS_ROUTE,
   SUSPEND_PROCESS_ROUTE,
-} from '../../../../../common/endpoint/constants';
-import type {
-  ActionDetails,
-  ActionDetailsApiResponse,
-  EndpointActionResponseDataOutput,
-  ProcessesEntry,
-} from '../../../../../common/endpoint/types';
+  type ActionDetails,
+  type ActionDetailsApiResponse,
+  type EndpointActionResponseDataOutput,
+  type ProcessesEntry,
+} from '@kbn/security-solution-endpoint-common';
 
 const ACTION_TIMEOUT_MS = 120_000;
 

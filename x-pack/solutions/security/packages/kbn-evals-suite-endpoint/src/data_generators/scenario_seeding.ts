@@ -10,7 +10,8 @@ import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import type { AgentBuilderClient } from '@kbn/evals';
 import type { KbnClient } from '@kbn/test';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { METADATA_UNITED_TRANSFORM } from '@kbn/security-solution-plugin/common/endpoint/constants';
+
+import { METADATA_UNITED_TRANSFORM } from '@kbn/security-solution-endpoint-common';
 import { cleanupTroubleshootingData } from './cleanup';
 import {
   SCENARIOS,

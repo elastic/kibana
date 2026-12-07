@@ -7,7 +7,8 @@
 
 // eslint-disable-next-line @kbn/compat/import-no-extraneous-dependencies
 import { act, fireEvent, waitFor, within, screen } from '@testing-library/react';
-import type { AlertSuppressionDurationUnit } from '../../../../../common/api/detection_engine';
+
+import type { AlertSuppressionDurationUnit } from '@kbn/security-solution-detection-common';
 import { selectEuiComboBoxOption } from '../../../../common/test/eui/combobox';
 
 const COMBO_BOX_TOGGLE_BUTTON_TEST_ID = 'comboBoxToggleListButton';

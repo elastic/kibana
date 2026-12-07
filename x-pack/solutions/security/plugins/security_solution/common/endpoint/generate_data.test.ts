@@ -6,6 +6,13 @@
  */
 
 import _ from 'lodash';
+import {
+  firstNonNullValue,
+  values,
+  entityIDSafeVersion,
+  parentEntityIDSafeVersion,
+  timestampSafeVersion,
+} from '@kbn/security-solution-endpoint-common';
 import type { Event, Tree, TreeNode } from './generate_data';
 import {
   EndpointDocGenerator,
@@ -13,12 +20,6 @@ import {
   ECSCategory,
   ANCESTRY_LIMIT,
 } from './generate_data';
-import { firstNonNullValue, values } from './models/ecs_safety_helpers';
-import {
-  entityIDSafeVersion,
-  parentEntityIDSafeVersion,
-  timestampSafeVersion,
-} from './models/event';
 
 interface Node {
   events: Event[];

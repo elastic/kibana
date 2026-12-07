@@ -6,7 +6,8 @@
  */
 
 import type { Dispatch, MiddlewareAPI } from 'redux-v4';
-import type { SafeResolverEvent } from '../../../../common/endpoint/types';
+
+import type { SafeResolverEvent } from '@kbn/security-solution-endpoint-common';
 import type { DataAccessLayer } from '../../types';
 import type { State } from '../../../common/store/types';
 import * as selectors from '../selectors';

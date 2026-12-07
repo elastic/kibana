@@ -9,6 +9,12 @@ import { cloneDeep } from 'lodash';
 import { set } from '@kbn/safer-lodash-set';
 import type { PackagePolicyConfigRecord } from '@kbn/fleet-plugin/common';
 import {
+  policyFactory,
+  setExportProviders,
+  type ExportProvider,
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
+import {
   removeDottedResponseActionsKeys,
   removeResponseActionsConfigKeys,
   validateExportProviders,
@@ -16,9 +22,6 @@ import {
   validateNoResponseActionsConfigKeys,
 } from './validate_export_providers';
 import { EndpointIntegrationFleetError } from './errors';
-import { policyFactory } from '../../../common/endpoint/models/policy_config';
-import { setExportProviders } from '../../../common/endpoint/models/export_providers';
-import type { ExportProvider, PolicyConfig } from '../../../common/endpoint/types';
 
 const buildProvider = (overrides: Partial<ExportProvider> = {}): ExportProvider => ({
   id: 'azure-1',

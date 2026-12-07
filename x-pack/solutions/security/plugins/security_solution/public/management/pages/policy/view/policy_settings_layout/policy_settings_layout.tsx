@@ -14,17 +14,18 @@ import { EuiButton, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiSpacer } from 
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { cloneDeep, isEqual } from 'lodash';
 import { i18n } from '@kbn/i18n';
-import { useUserPrivileges } from '../../../../../common/components/user_privileges';
-import { useFetchAgentByAgentPolicySummary } from '../../../../hooks/policy/use_fetch_endpoint_policy_agent_summary';
-import { useUpdateEndpointPolicy } from '../../../../hooks/policy/use_update_endpoint_policy';
-import type { PolicySettingsFormProps } from '../policy_settings_form/policy_settings_form';
-import { PolicySettingsForm } from '../policy_settings_form';
+
 import type {
   MaybeImmutable,
   PolicyConfig,
   PolicyData,
   PolicyDetailsRouteState,
-} from '../../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { useUserPrivileges } from '../../../../../common/components/user_privileges';
+import { useFetchAgentByAgentPolicySummary } from '../../../../hooks/policy/use_fetch_endpoint_policy_agent_summary';
+import { useUpdateEndpointPolicy } from '../../../../hooks/policy/use_update_endpoint_policy';
+import type { PolicySettingsFormProps } from '../policy_settings_form/policy_settings_form';
+import { PolicySettingsForm } from '../policy_settings_form';
 import { useKibana, useToasts } from '../../../../../common/lib/kibana';
 import { APP_UI_ID } from '../../../../../../common';
 import { getPoliciesPath } from '../../../../common/routing';

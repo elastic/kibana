@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import type { ConfigType } from '../../../../../../config';
 import type { MergeStrategyFunction } from '../types';
 import { mergeAllFieldsWithSource } from './merge_all_fields_with_source';

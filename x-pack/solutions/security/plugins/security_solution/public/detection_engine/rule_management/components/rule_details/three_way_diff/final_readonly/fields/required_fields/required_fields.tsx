@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { EuiDescriptionList } from '@elastic/eui';
+
+import type { RequiredFieldArray } from '@kbn/security-solution-detection-common';
 import * as ruleDetailsI18n from '../../../../translations';
-import type { RequiredFieldArray } from '../../../../../../../../../common/api/detection_engine';
 import { RequiredFields } from '../../../../rule_definition_section';
 import { EmptyFieldValuePlaceholder } from '../../empty_field_value_placeholder';
 

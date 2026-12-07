@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EsqlRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { external_api_detection_engine_EsqlRuleCreateProps as EsqlRuleCreateProps } from '@kbn/security-solution-detection-common';
 import type { CreateRulePropsRewrites } from './types';
 
 /**

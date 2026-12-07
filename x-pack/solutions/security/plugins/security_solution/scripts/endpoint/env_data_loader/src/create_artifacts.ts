@@ -7,8 +7,9 @@
 
 import type { KbnClient } from '@kbn/test';
 import type { ToolingLog } from '@kbn/tooling-log';
+
+import type { NewTrustedApp } from '@kbn/security-solution-endpoint-common';
 import { BaseDataGenerator } from '../../../../common/endpoint/data_generators/base_data_generator';
-import type { NewTrustedApp } from '../../../../common/endpoint/types';
 import { stringify } from '../../../../server/endpoint/utils/stringify';
 import {
   BY_POLICY_ARTIFACT_TAG_PREFIX,

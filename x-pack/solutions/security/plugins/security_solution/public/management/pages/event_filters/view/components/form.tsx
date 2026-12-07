@@ -47,6 +47,12 @@ import { getExceptionBuilderComponentLazy } from '@kbn/lists-plugin/public';
 import type { OnChangeProps } from '@kbn/lists-plugin/public';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import type { ValueSuggestionsGetFn } from '@kbn/kql/public/autocomplete/providers/value_suggestion_provider';
+
+import {
+  ENDPOINT_FIELDS_SEARCH_STRATEGY,
+  eventsIndexPattern,
+  type ExceptionEntries,
+} from '@kbn/security-solution-endpoint-common';
 import { useCanAssignArtifactPerPolicy } from '../../../../hooks/artifacts/use_can_assign_artifact_per_policy';
 import { FormattedError } from '../../../../components/formatted_error';
 import { useGetUpdatedTags } from '../../../../hooks/artifacts';
@@ -57,10 +63,6 @@ import {
 } from '../../../../../../common/endpoint/service/artifacts/constants';
 import { ProcessDescendantsIconTip } from '../../../../components/process_descendant_icontip';
 import { isProcessDescendantsEnabled } from '../../../../../../common/endpoint/service/artifacts/utils';
-import {
-  ENDPOINT_FIELDS_SEARCH_STRATEGY,
-  eventsIndexPattern,
-} from '../../../../../../common/endpoint/constants';
 import { useSuggestions } from '../../../../hooks/use_suggestions';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import { useFetchIndex } from '../../../../../common/containers/source';
@@ -88,7 +90,7 @@ import { EffectedPolicySelect } from '../../../../components/effected_policy_sel
 import { ArtifactFormComments } from '../../../../components/artifact_form_comments';
 import { EventFiltersApiClient } from '../../service/api_client';
 import { ShowValueListModal } from '../../../../../value_list/components/show_value_list_modal';
-import type { ExceptionEntries } from '../../../../../../common/endpoint/types/exception_list_items';
+
 import { EVENT_FILTERS_PROCESS_DESCENDANT_DECORATOR_LABELS } from '../translations';
 
 const OPERATING_SYSTEMS: readonly OperatingSystem[] = [

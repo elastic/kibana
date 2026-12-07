@@ -9,9 +9,9 @@ import { from } from 'rxjs';
 import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
 import type { ISearchStrategy, SearchStrategyDependencies } from '@kbn/data-plugin/server';
 
+import { eventsIndexPattern, METADATA_UNITED_INDEX } from '@kbn/security-solution-endpoint-common';
 import { requestIndexFieldSearch } from '../../lib/timelines_server/search_strategy/index_fields';
 
-import { eventsIndexPattern, METADATA_UNITED_INDEX } from '../../../common/endpoint/constants';
 import type {
   BeatFields,
   IndexFieldsStrategyRequest,

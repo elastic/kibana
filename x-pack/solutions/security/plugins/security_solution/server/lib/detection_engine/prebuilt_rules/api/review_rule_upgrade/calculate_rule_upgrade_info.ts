@@ -6,12 +6,13 @@
  */
 
 import { pickBy } from 'lodash';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model/rule_schema';
-import type {
-  RuleUpgradeInfoForReview,
-  ThreeWayDiff,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import { ThreeWayDiffOutcome } from '../../../../../../common/api/detection_engine/prebuilt_rules';
+
+import {
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  type api_detection_engine_prebuilt_rules_RuleUpgradeInfoForReview as RuleUpgradeInfoForReview,
+  type api_detection_engine_prebuilt_rules_ThreeWayDiff as ThreeWayDiff,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffOutcome as ThreeWayDiffOutcome,
+} from '@kbn/security-solution-detection-common';
 import { invariant } from '../../../../../../common/utils/invariant';
 import { convertPrebuiltRuleAssetToRuleResponse } from '../../../rule_management/logic/detection_rules_client/converters/convert_prebuilt_rule_asset_to_rule_response';
 import type { CalculateRuleDiffResult } from '../../logic/diff/calculate_rule_diff';

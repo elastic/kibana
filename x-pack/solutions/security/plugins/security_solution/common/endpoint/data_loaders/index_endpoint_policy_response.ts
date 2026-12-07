@@ -6,9 +6,12 @@
  */
 
 import type { Client } from '@elastic/elasticsearch';
-import type { HostPolicyResponse } from '../types';
+
+import {
+  type HostPolicyResponse,
+  POLICY_RESPONSE_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import { wrapErrorAndRejectPromise } from './utils';
-import { POLICY_RESPONSE_INDEX } from '../constants';
 
 export interface IndexedEndpointPolicyResponse {
   policyResponses: HostPolicyResponse[];

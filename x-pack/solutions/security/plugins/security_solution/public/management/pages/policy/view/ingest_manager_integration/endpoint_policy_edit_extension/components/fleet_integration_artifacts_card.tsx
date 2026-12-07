@@ -11,7 +11,8 @@ import { INTEGRATIONS_PLUGIN_ID } from '@kbn/fleet-plugin/common';
 import { pagePathGetters } from '@kbn/fleet-plugin/public';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
-import type { PolicyDetailsRouteState } from '../../../../../../../../common/endpoint/types';
+
+import type { PolicyDetailsRouteState } from '@kbn/security-solution-endpoint-common';
 import { useAppUrl, useToasts } from '../../../../../../../common/lib/kibana';
 import { ExceptionItemsSummary } from '../../components/exception_items_summary';
 import { LinkWithIcon } from '../../components/link_with_icon';

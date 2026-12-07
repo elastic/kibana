@@ -6,11 +6,11 @@
  */
 
 import type { JsonObject } from '@kbn/utility-types';
-import type { SafeResolverEvent } from '../../../../../common/endpoint/types';
 import {
+  type SafeResolverEvent,
   eventIDSafeVersion,
   timestampSafeVersion,
-} from '../../../../../common/endpoint/models/event';
+} from '@kbn/security-solution-endpoint-common';
 
 type SearchAfterFields = [number, string];
 

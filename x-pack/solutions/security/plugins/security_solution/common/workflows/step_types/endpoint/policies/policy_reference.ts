@@ -6,7 +6,8 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import { ENDPOINT_POLICY_PRESET } from '../../../../endpoint/constants';
+
+import { ENDPOINT_POLICY_PRESET } from '@kbn/security-solution-endpoint-common';
 import { policyIdentifierInputSchema } from './input_schemas';
 
 const ENDPOINT_POLICY_BASELINE_PRESETS = [

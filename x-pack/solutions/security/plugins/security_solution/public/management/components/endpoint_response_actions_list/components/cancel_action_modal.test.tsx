@@ -8,6 +8,12 @@
 import React from 'react';
 import { waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {
+  type ActionDetails,
+  type MetadataListResponse,
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  EndpointSortableField,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../common/mock/endpoint';
 import { EndpointActionGenerator } from '../../../../../common/endpoint/data_generators/endpoint_action_generator';
@@ -18,9 +24,7 @@ import { useSendCancelRequest as _useSendCancelRequest } from '../../../hooks/re
 import { useFetchEndpointList as _useFetchEndpointList } from '../../../hooks/endpoint/use_fetch_endpoint_list';
 import { CancelActionModal } from './cancel_action_modal';
 import { UX_MESSAGES } from '../translations';
-import type { ActionDetails, MetadataListResponse } from '../../../../../common/endpoint/types';
-import { EndpointSortableField } from '../../../../../common/endpoint/types';
-import type { EndpointCapabilities } from '../../../../../common/endpoint/service/response_actions/constants';
+
 import type { DeepPartial } from 'utility-types';
 
 jest.mock('../../../../common/components/user_privileges');

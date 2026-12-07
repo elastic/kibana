@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import type { CreateWatchlistRequestBodyInput } from '../../../../../../common/api/entity_analytics/watchlists/management/create.gen';
 import {
+  type api_entity_analytics_watchlists_management_create_gen_CreateWatchlistRequestBodyInput as CreateWatchlistRequestBodyInput,
   MAX_WATCHLIST_DESCRIPTION_LENGTH,
   MAX_WATCHLIST_NAME_LENGTH,
-} from '../../../../../../common/entity_analytics/watchlists/constants';
+} from '@kbn/security-solution-entity-analytics-common';
 
 const WATCHLIST_RISK_MODIFIER_MIN = 0;
 const WATCHLIST_RISK_MODIFIER_MAX = 2;

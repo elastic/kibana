@@ -11,22 +11,20 @@ import moment from 'moment';
 import { uniqBy } from 'lodash';
 
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
-import type {
-  DefendInsight,
-  SecurityWorkflowInsight,
-} from '../../../../../common/endpoint/types/workflow_insights';
 
-import type { SupportedHostOsType } from '../../../../../common/endpoint/constants';
-import type { BuildWorkflowInsightParams } from '.';
-
-import { FILE_EVENTS_INDEX_PATTERN } from '../../../../../common/endpoint/constants';
-import { MAX_NAME_LENGTH } from '../../../../../common/api/endpoint/workflow_insights/workflow_insights';
 import {
+  type DefendInsight,
+  type SecurityWorkflowInsight,
+  type SupportedHostOsType,
+  FILE_EVENTS_INDEX_PATTERN,
+  MAX_NAME_LENGTH,
   WorkflowInsightActionType,
   WorkflowInsightCategory,
   WorkflowInsightSourceType,
   WorkflowInsightTargetType,
-} from '../../../../../common/endpoint/types/workflow_insights';
+} from '@kbn/security-solution-endpoint-common';
+import type { BuildWorkflowInsightParams } from '.';
+
 import { prefixIndexPatternsWithCcs } from '../../../utils/ccs_utils';
 import type { FileEventDoc } from '../helpers';
 import { getValidCodeSignature, groupEndpointIdsByOS } from '../helpers';

@@ -6,7 +6,8 @@
  */
 
 import { useMemo } from 'react';
-import { ALERT_ANCESTORS_ID } from '../../../../../common/field_maps/field_names';
+
+import { field_maps_field_names_ALERT_ANCESTORS_ID as ALERT_ANCESTORS_ID } from '@kbn/security-solution-detection-common';
 import { useAlertPrevalence } from './use_alert_prevalence';
 import { isActiveTimeline } from '../../../../helpers';
 

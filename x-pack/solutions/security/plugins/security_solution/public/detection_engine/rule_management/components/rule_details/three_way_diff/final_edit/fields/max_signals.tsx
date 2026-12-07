@@ -6,10 +6,11 @@
  */
 
 import React from 'react';
+
+import type { MaxSignals as MaxSignalsType } from '@kbn/security-solution-detection-common';
 import type { FormSchema, FormData } from '../../../../../../../shared_imports';
 import { UseField } from '../../../../../../../shared_imports';
 import { schema } from '../../../../../../rule_creation_ui/components/step_about_rule/schema';
-import type { MaxSignals as MaxSignalsType } from '../../../../../../../../common/api/detection_engine';
 import { DEFAULT_MAX_SIGNALS } from '../../../../../../../../common/constants';
 import { MaxSignals } from '../../../../../../rule_creation_ui/components/max_signals';
 

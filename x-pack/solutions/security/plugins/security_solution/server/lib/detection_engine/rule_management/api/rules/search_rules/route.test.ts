@@ -14,11 +14,12 @@ jest.mock('../../../logic/search/get_gap_filtered_rule_ids');
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 
+import { api_detection_engine_rule_management_urls_RULE_MANAGEMENT_RULES_URL_SEARCH as RULE_MANAGEMENT_RULES_URL_SEARCH } from '@kbn/security-solution-detection-common';
 import {
   MAX_RULES_WITH_GAPS_TO_FETCH,
   MAX_RULES_WITH_GAPS_LIMIT_REACHED_WARNING_TYPE,
 } from '../../../../../../../common/constants';
-import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '../../../../../../../common/api/detection_engine/rule_management/urls';
+
 import { requestContextMock, requestMock, serverMock } from '../../../../routes/__mocks__';
 import { getFindResultWithSingleHit } from '../../../../routes/__mocks__/request_responses';
 import { searchRulesRoute } from './route';

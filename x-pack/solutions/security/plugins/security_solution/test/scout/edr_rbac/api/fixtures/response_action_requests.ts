@@ -18,11 +18,9 @@ import {
   SUSPEND_PROCESS_ROUTE,
   UNISOLATE_HOST_ROUTE_V2,
   UPLOAD_ROUTE,
-} from '../../../../../common/endpoint/constants';
-import {
-  RESPONSE_ACTION_API_COMMANDS_NAMES,
-  type ResponseActionsApiCommandNames,
-} from '../../../../../common/endpoint/service/response_actions/constants';
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMANDS_NAMES as RESPONSE_ACTION_API_COMMANDS_NAMES,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+} from '@kbn/security-solution-endpoint-common';
 
 export interface ResponseActionRequest {
   readonly command: ResponseActionsApiCommandNames;

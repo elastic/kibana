@@ -8,7 +8,8 @@
 import React, { useMemo } from 'react';
 import { EuiBadge, useEuiTheme } from '@elastic/eui';
 import { isString, startCase } from 'lodash/fp';
-import type { CriticalityLevel } from '../../../../../../common/entity_analytics/asset_criticality/types';
+
+import type { CriticalityLevel } from '@kbn/security-solution-entity-analytics-common';
 import { getCriticalityLevelColor } from '../../../../../entity_analytics/components/asset_criticality';
 
 interface Props {

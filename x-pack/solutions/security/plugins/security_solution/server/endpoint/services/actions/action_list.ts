@@ -5,6 +5,15 @@
  * 2.0.
  */
 
+import {
+  ENDPOINT_DEFAULT_PAGE_SIZE,
+  type ActionListApiResponse,
+  type LogsEndpointAction,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionStatus as ResponseActionStatus,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  type endpoint_service_response_actions_constants_ResponseActionType as ResponseActionType,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   EndpointAppContextService,
   ScopedEndpointServices,
@@ -12,15 +21,7 @@ import type {
 import { fetchActionRequests } from './utils/fetch_action_requests';
 import type { FetchActionResponsesResult } from './utils/fetch_action_responses';
 import { fetchActionResponses } from './utils/fetch_action_responses';
-import { ENDPOINT_DEFAULT_PAGE_SIZE } from '../../../../common/endpoint/constants';
 import { CustomHttpRequestError } from '../../../utils/custom_http_request_error';
-import type { ActionListApiResponse, LogsEndpointAction } from '../../../../common/endpoint/types';
-import type {
-  ResponseActionAgentType,
-  ResponseActionStatus,
-  ResponseActionsApiCommandNames,
-  ResponseActionType,
-} from '../../../../common/endpoint/service/response_actions/constants';
 
 import {
   createActionDetailsRecord,

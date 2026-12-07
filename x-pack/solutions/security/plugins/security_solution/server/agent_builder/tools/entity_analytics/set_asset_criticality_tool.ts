@@ -17,16 +17,21 @@ import {
 } from '@kbn/entity-store/server';
 import type { Logger } from '@kbn/logging';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+
+import {
+  AssetCriticalityLevelsForBulkUpload,
+  IdentifierType,
+  ASSET_CRITICALITY_UPDATED_TOOL_EVENT,
+} from '@kbn/security-solution-entity-analytics-common';
 import { getAgentBuilderResourceAvailability } from '../../utils/get_agent_builder_resource_availability';
 import type { PageProfilingOptions } from '../../../lib/entity_analytics/risk_score/maintainer/instrumentation/page_timing_types';
 import type { ExperimentalFeatures } from '../../../../common';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../plugin_contract';
-import { AssetCriticalityLevelsForBulkUpload } from '../../../../common/api/entity_analytics/asset_criticality/bulk_upload_asset_criticality.gen';
 import { securityTool } from '../constants';
-import { IdentifierType } from '../../../../common/api/entity_analytics/common/common.gen';
+
 import { recalculateEntityRiskScore } from '../../../lib/entity_analytics/risk_score/recalculate_entity_risk_score';
 import { RiskScoreDataClient } from '../../../lib/entity_analytics/risk_score/risk_score_data_client';
-import { ASSET_CRITICALITY_UPDATED_TOOL_EVENT } from '../../../../common/entity_analytics/tool_events';
+
 import { createToolTelemetryTracker } from './tool_telemetry_tracker';
 
 export const SECURITY_SET_ASSET_CRITICALITY_TOOL_ID = securityTool('set_asset_criticality');

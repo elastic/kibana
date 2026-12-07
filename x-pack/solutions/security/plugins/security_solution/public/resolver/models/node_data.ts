@@ -5,8 +5,11 @@
  * 2.0.
  */
 
-import { entityIDSafeVersion, timestampSafeVersion } from '../../../common/endpoint/models/event';
-import type { SafeResolverEvent } from '../../../common/endpoint/types';
+import {
+  entityIDSafeVersion,
+  timestampSafeVersion,
+  type SafeResolverEvent,
+} from '@kbn/security-solution-endpoint-common';
 import type { FetchedNodeData, NodeData } from '../types';
 import { isTerminatedProcess } from './process_event';
 

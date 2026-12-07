@@ -24,24 +24,26 @@ import { dataPluginMock } from '@kbn/kql/server/mocks';
 import { termsEnumSuggestions } from '@kbn/kql/server/autocomplete/terms_enum';
 import { termsAggSuggestions } from '@kbn/kql/server/autocomplete/terms_agg';
 import {
-  createMockEndpointAppContext,
-  createMockEndpointAppContextServiceStartContract,
-  createRouteHandlerContext,
-  getRegisteredVersionedRouteMock,
-} from '../../mocks';
-import type { EndpointAuthz } from '../../../../common/endpoint/types/authz';
-import { applyActionsEsSearchMock } from '../../services/actions/mocks';
-import { requestContextMock } from '../../../lib/detection_engine/routes/__mocks__';
-import type { EndpointSuggestionsSchema } from '../../../../common/api/endpoint';
-import { getEndpointSuggestionsRequestHandler, registerEndpointSuggestionsRoutes } from '.';
-import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
-import {
+  type EndpointAuthz,
+  type EndpointSuggestionsSchema,
   eventsIndexPattern,
   DEVICE_EVENTS_INDEX_PATTERN,
   SUGGESTIONS_INTERNAL_ROUTE,
   METADATA_UNITED_INDEX,
   alertsIndexPattern,
-} from '../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+import {
+  createMockEndpointAppContext,
+  createMockEndpointAppContextServiceStartContract,
+  createRouteHandlerContext,
+  getRegisteredVersionedRouteMock,
+} from '../../mocks';
+
+import { applyActionsEsSearchMock } from '../../services/actions/mocks';
+import { requestContextMock } from '../../../lib/detection_engine/routes/__mocks__';
+import { getEndpointSuggestionsRequestHandler, registerEndpointSuggestionsRoutes } from '.';
+import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
+
 import { EndpointAppContextService } from '../../endpoint_app_context_services';
 import { buildIndexNameWithNamespace } from '../../../../common/endpoint/utils/index_name_utilities';
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';

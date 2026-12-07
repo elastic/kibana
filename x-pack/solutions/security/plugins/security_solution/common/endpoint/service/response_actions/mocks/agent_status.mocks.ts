@@ -7,8 +7,12 @@
 
 import { merge } from 'lodash';
 import type { DeepPartial } from 'utility-types';
-import type { AgentStatusRecords, AgentStatusApiResponse, AgentStatusInfo } from '../../../types';
-import { HostStatus } from '../../../types';
+import {
+  type AgentStatusRecords,
+  type AgentStatusApiResponse,
+  type AgentStatusInfo,
+  HostStatus,
+} from '@kbn/security-solution-endpoint-common';
 
 const generateAgentStatusMock = (overrides: DeepPartial<AgentStatusInfo> = {}): AgentStatusInfo => {
   return merge(

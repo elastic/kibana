@@ -8,14 +8,15 @@ import type { IKibanaResponse } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { schema } from '@kbn/config-schema';
 import { transformError } from '@kbn/securitysolution-es-utils';
-import type { InternalUploadAssetCriticalityV2CsvResponse } from '../../../../../common/api/entity_analytics';
-import { CRITICALITY_CSV_MAX_SIZE_BYTES_WITH_TOLERANCE } from '../../../../../common/entity_analytics/asset_criticality';
-import type { HapiReadableStream } from '../../../../types';
+
 import {
+  type InternalUploadAssetCriticalityV2CsvResponse,
+  CRITICALITY_CSV_MAX_SIZE_BYTES_WITH_TOLERANCE,
   ASSET_CRITICALITY_CSV_UPLOAD_V2_URL,
-  APP_ID,
   API_VERSIONS,
-} from '../../../../../common/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import type { HapiReadableStream } from '../../../../types';
+import { APP_ID } from '../../../../../common/constants';
 import { createAssetCriticalityProcessedFileEvent } from '../../../telemetry/event_based/events';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { AssetCriticalityAuditActions } from '../audit';

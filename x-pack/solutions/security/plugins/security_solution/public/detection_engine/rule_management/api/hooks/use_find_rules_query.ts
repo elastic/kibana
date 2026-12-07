@@ -9,16 +9,18 @@ import type { UseQueryOptions } from '@kbn/react-query';
 import { useQuery, useQueryClient } from '@kbn/react-query';
 import { useCallback } from 'react';
 import type { GapFillStatus } from '@kbn/alerting-plugin/common';
-import type { RuleResponse, WarningSchema } from '../../../../../common/api/detection_engine';
-import type { SortOrder } from '../../../../../common/api/detection_engine/model/sorting.gen';
-import type {
-  FindRulesSortField,
-  GranularRulesFilter,
-  SearchRulesAggregations,
-  SearchRulesSearchAfterItem,
-  GranularRulesSearch,
-} from '../../../../../common/api/detection_engine/rule_management';
-import { RULE_MANAGEMENT_RULES_URL_SEARCH } from '../../../../../common/api/detection_engine/rule_management/urls';
+
+import {
+  type RuleResponse,
+  type WarningSchema,
+  type api_detection_engine_model_sorting_gen_SortOrder as SortOrder,
+  type api_detection_engine_rule_management_FindRulesSortField as FindRulesSortField,
+  type GranularRulesFilter,
+  type SearchRulesAggregations,
+  type SearchRulesSearchAfterItem,
+  type GranularRulesSearch,
+  api_detection_engine_rule_management_urls_RULE_MANAGEMENT_RULES_URL_SEARCH as RULE_MANAGEMENT_RULES_URL_SEARCH,
+} from '@kbn/security-solution-detection-common';
 import type { PaginationOptions } from '../../logic';
 import { fetchSearchRules } from '../api';
 import { DEFAULT_QUERY_OPTIONS } from './constants';

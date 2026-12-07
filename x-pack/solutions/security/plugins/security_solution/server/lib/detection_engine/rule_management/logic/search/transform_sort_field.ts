@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import type { FindRulesSortField } from '../../../../../../common/api/detection_engine/rule_management';
-import { assertUnreachable } from '../../../../../../common/utility_types';
+import {
+  type api_detection_engine_rule_management_FindRulesSortField as FindRulesSortField,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Transform the sort field name from the request to the Alerting framework

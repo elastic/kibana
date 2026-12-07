@@ -10,7 +10,8 @@ import React, { useCallback, useEffect, useMemo } from 'react';
 import { EuiSkeletonLoading, EuiSkeletonText, EuiSkeletonTitle, EuiSpacer } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
 import type { RouteComponentProps } from 'react-router-dom';
-import type { RelatedIntegration } from '../../../../common/api/detection_engine';
+
+import type { RelatedIntegration } from '@kbn/security-solution-detection-common';
 import { SiemMigrationTaskStatus } from '../../../../common/siem_migrations/constants';
 import { useNavigation } from '../../../common/lib/kibana';
 import { SecuritySolutionPageWrapper } from '../../../common/components/page_wrapper';

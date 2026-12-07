@@ -7,7 +7,8 @@
 
 import { truncate, uniq } from 'lodash';
 import type { Logger } from '@kbn/core/server';
-import { getWatchlistName } from '../../../../../common/entity_analytics/watchlists/constants';
+
+import { getWatchlistName } from '@kbn/security-solution-entity-analytics-common';
 import type { WatchlistConfigClient } from '../../../../lib/entity_analytics/watchlists/management/watchlist_config';
 
 /** Watchlist names are written by users, so a long one is cut. */

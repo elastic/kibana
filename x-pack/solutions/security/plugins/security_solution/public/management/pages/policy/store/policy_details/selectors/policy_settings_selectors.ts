@@ -8,16 +8,18 @@
 import { matchPath } from 'react-router-dom';
 import { createSelector } from 'reselect-v4';
 import type { ILicense } from '@kbn/licensing-types';
+
+import {
+  type Immutable,
+  type NewPolicyData,
+  type PolicyConfig,
+  type PolicyData,
+  type UIPolicyConfig,
+  policyFactory as policyConfigFactory,
+} from '@kbn/security-solution-endpoint-common';
 import { unsetPolicyFeaturesAccordingToLicenseLevel } from '../../../../../../../common/license/policy_config';
 import type { PolicyDetailsState } from '../../../types';
-import type {
-  Immutable,
-  NewPolicyData,
-  PolicyConfig,
-  PolicyData,
-  UIPolicyConfig,
-} from '../../../../../../../common/endpoint/types';
-import { policyFactory as policyConfigFactory } from '../../../../../../../common/endpoint/models/policy_config';
+
 import {
   MANAGEMENT_ROUTING_POLICY_DETAILS_FORM_PATH,
   MANAGEMENT_ROUTING_POLICY_DETAILS_HOST_ISOLATION_EXCEPTIONS_PATH,

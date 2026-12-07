@@ -13,18 +13,18 @@
  * tab, including the mixed KQL+EQL selection. Also creates a Case with all timelines attached.
  *
  * Usage:
- *   node scripts/data/generate_super_timeline_cli.js [options]
+ *   pnpm data:generate-super-timeline [options]
  *
  * Typical dev run (defaults to localhost):
- *   node scripts/data/generate_super_timeline_cli.js
+ *   pnpm data:generate-super-timeline
  *
  * With explicit credentials:
- *   node scripts/data/generate_super_timeline_cli.js \
+ *   pnpm data:generate-super-timeline \
  *     --kibanaUrl http://127.0.0.1:5601 \
  *     --username elastic --password changeme
  *
  * Remove previously generated data:
- *   node scripts/data/generate_super_timeline_cli.js --clean
+ *   pnpm data:generate-super-timeline --clean
  *
  * Prerequisites:
  *   1. Enable the Cases attachments feature flag in config/kibana.dev.yml:
@@ -32,7 +32,7 @@
  *      (The security.timeline attachment type requires the unified SO path.)
  *
  *   2. Run the main generator first so that alert documents exist to pin:
- *        node scripts/data/generate_cli.js -n 100
+ *        pnpm data:generate -n 100
  */
 
 import path from 'path';
@@ -236,7 +236,7 @@ const fetchAlertIds = async ({
   } catch (e) {
     log.warning(
       `  Could not read from ${index}: ${formatError(e)}.\n` +
-        `  Run "node scripts/data/generate_cli.js -n 100" first to seed alerts, then re-run this script.`
+        `  Run "pnpm data:generate -n 100" first to seed alerts, then re-run this script.`
     );
     return [];
   }
@@ -561,7 +561,7 @@ export const cli = () => {
         log.info('  3. Select the Timelines tab, check 2+ rows, click "Batch actions"');
         log.info('');
       }
-      log.info('To clean up: node scripts/data/generate_super_timeline_cli.js --clean');
+      log.info('To clean up: pnpm data:generate-super-timeline --clean');
     },
     {
       description:

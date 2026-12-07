@@ -7,12 +7,11 @@
 
 import React from 'react';
 
-import type {
-  BulkActionEditPayload,
-  BulkActionEditType,
-} from '../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionEditTypeEnum } from '../../../../../../common/api/detection_engine/rule_management';
-
+import {
+  type BulkActionEditPayload,
+  type BulkActionEditType,
+  BulkActionEditTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import { IndexPatternsForm } from './forms/index_patterns_form';
 import { TagsForm } from './forms/tags_form';
 import { TimelineTemplateForm } from './forms/timeline_template_form';

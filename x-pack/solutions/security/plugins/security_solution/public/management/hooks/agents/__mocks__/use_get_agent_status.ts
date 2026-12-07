@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import type {
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  AgentStatusRecords,
+} from '@kbn/security-solution-endpoint-common';
 import { agentStatusMocks } from '../../../../../common/endpoint/service/response_actions/mocks/agent_status.mocks';
-import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
-import type { AgentStatusRecords } from '../../../../../common/endpoint/types';
 
 const useGetAgentStatusMock = jest.fn(
   (agentIds: string[] | string, agentType: ResponseActionAgentType) => {

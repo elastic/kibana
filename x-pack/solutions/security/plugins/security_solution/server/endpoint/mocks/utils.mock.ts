@@ -14,10 +14,10 @@ import type {
   SearchResponse,
 } from '@elastic/elasticsearch/lib/api/types';
 import { v4 as uuidV4 } from 'uuid';
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 import { BaseDataGenerator } from '../../../common/endpoint/data_generators/base_data_generator';
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
 import { isObject, merge, reduce } from 'lodash';
-import { EndpointError } from '../../../common/endpoint/errors';
 
 interface ApplyEsClientSearchMockOptions<TDocument = unknown> {
   esClientMock: ElasticsearchClientMock;

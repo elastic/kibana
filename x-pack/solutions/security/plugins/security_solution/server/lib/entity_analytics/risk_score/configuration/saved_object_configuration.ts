@@ -12,8 +12,8 @@ import type {
 } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
+import { getAlertsIndex } from '@kbn/security-solution-entity-analytics-common';
 import { DEFAULT_RISK_SCORE_PAGE_SIZE } from '../../../../../common/constants';
-import { getAlertsIndex } from '../../../../../common/entity_analytics/utils';
 import type { RiskEngineConfiguration } from '../../types';
 import { riskEngineConfigurationTypeName } from '../saved_object';
 

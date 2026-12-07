@@ -7,11 +7,11 @@
 
 import { useMutation as _useMutation } from '@kbn/react-query';
 import type { RenderHookResult } from '@testing-library/react';
+import { CANCEL_ROUTE, type CancelActionRequestBody } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
 import { responseActionsHttpMocks } from '../../mocks/response_actions_http_mocks';
-import { CANCEL_ROUTE } from '../../../../common/endpoint/constants';
-import type { CancelActionRequestBody } from '../../../../common/api/endpoint';
+
 import type {
   CancelRequestCustomOptions,
   UseSendCancelRequestResult,

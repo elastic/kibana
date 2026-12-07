@@ -7,6 +7,10 @@
 
 import type { Dispatch, Store } from 'redux-v4';
 import { createStore } from 'redux-v4';
+import {
+  ENDPOINT_DEFAULT_SORT_DIRECTION,
+  ENDPOINT_DEFAULT_SORT_FIELD,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointState } from '../types';
 import { listData } from './selectors';
 import { mockEndpointResultList } from './mock_endpoint_result_list';
@@ -14,10 +18,6 @@ import type { EndpointAction } from './action';
 import { endpointListReducer } from './reducer';
 import { DEFAULT_POLL_INTERVAL } from '../../../common/constants';
 import { createUninitialisedResourceState } from '../../../state';
-import {
-  ENDPOINT_DEFAULT_SORT_DIRECTION,
-  ENDPOINT_DEFAULT_SORT_FIELD,
-} from '../../../../../common/endpoint/constants';
 
 describe('EndpointList store concerns', () => {
   let store: Store<EndpointState>;

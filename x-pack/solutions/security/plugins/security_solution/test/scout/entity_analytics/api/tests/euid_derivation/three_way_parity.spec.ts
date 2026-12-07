@@ -13,8 +13,8 @@ import {
   createSourceExpressions,
   getEuidPainlessRuntimeMapping,
 } from '@kbn/entity-store/common/domain/euid/painless';
-import { EntityType } from '../../../../../../common/entity_analytics/types';
 
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import {
   ALERTS_INDEX,
   BACKFILL_TAGS,

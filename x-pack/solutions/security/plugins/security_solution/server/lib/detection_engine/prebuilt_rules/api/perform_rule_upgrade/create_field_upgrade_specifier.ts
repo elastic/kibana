@@ -4,14 +4,15 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+
+import type {
+  UpgradeSpecificRulesRequest,
+  RuleFieldsToUpgrade,
+  DiffableRuleTypes,
+  FieldUpgradeSpecifier,
+  PickVersionValues,
+} from '@kbn/security-solution-detection-common';
 import { assertDiffableFieldsMatchRuleType } from './assert_diffable_fields_match_rule_type';
-import {
-  type UpgradeSpecificRulesRequest,
-  type RuleFieldsToUpgrade,
-  type DiffableRuleTypes,
-  type FieldUpgradeSpecifier,
-  type PickVersionValues,
-} from '../../../../../../common/api/detection_engine';
 import { type PrebuiltRuleAsset } from '../../model/rule_assets/prebuilt_rule_asset';
 import { mapRuleFieldToDiffableRuleField } from './diffable_rule_fields_mappings';
 

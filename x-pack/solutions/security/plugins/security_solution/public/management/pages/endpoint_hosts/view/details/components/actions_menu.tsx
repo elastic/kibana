@@ -9,7 +9,8 @@ import React, { memo, useCallback, useMemo, useState } from 'react';
 import { EuiButton, EuiContextMenuPanel, EuiPopover } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { HostInfo } from '../../../../../../../common/endpoint/types';
+
+import type { HostInfo } from '@kbn/security-solution-endpoint-common';
 import { useEndpointActionItems } from '../../hooks';
 import { ContextMenuItemNavByRouter } from '../../../../../components/context_menu_with_router_support/context_menu_item_nav_by_router';
 

@@ -8,13 +8,14 @@
 import { renderHook, act } from '@testing-library/react';
 import { Subject } from 'rxjs';
 import type { ActionTypeRegistryContract } from '@kbn/triggers-actions-ui-plugin/public';
+import type { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import { useAgentBuilderRuleCreation } from './use_agent_builder_rule_creation';
 import { AiRuleCreationService } from '../../../../common/ai_rule_creation_store';
 import {
   SecurityAgentBuilderAttachments,
   SECURITY_RULE_ATTACHMENT_ID,
 } from '../../../../../../common/constants';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model/rule_schema';
+
 import type { FormHook } from '../../../../../shared_imports';
 import type {
   DefineStepRule,

@@ -8,7 +8,8 @@
 import { EuiIcon, type EuiIconProps } from '@elastic/eui';
 import React, { memo, useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
-import type { SupportedHostOsType } from '../../../../../../../common/endpoint/constants';
+
+import type { SupportedHostOsType } from '@kbn/security-solution-endpoint-common';
 import linuxSvg from './logos/linux.svg';
 import windowsSvg from './logos/windows.svg';
 import macosSvg from './logos/macos.svg';

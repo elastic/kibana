@@ -8,11 +8,12 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { EMPTY, switchMap } from 'rxjs';
 import { isToolUiEvent } from '@kbn/agent-builder-common';
-import { useKibana } from '../../common/lib/kibana';
+
 import {
   ASSET_CRITICALITY_UPDATED_TOOL_EVENT,
   type AssetCriticalityUpdatedToolEventData,
-} from '../../../common/entity_analytics/tool_events';
+} from '@kbn/security-solution-entity-analytics-common';
+import { useKibana } from '../../common/lib/kibana';
 
 /**
  * Subscribes to agent builder tool events and calls `callback` when the

@@ -8,7 +8,8 @@
 import type { SavedObjectsType } from '@kbn/core-saved-objects-server';
 import { SECURITY_SOLUTION_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import { schema, type TypeOf } from '@kbn/config-schema';
-import type { DeepMutable } from '../../../../../common/endpoint/types';
+
+import type { DeepMutable } from '@kbn/security-solution-endpoint-common';
 import { SCRIPTS_LIBRARY_SAVED_OBJECT_TYPE } from '../constants';
 
 const ScriptsLibraryAttributesSchemaV1 = schema.object({

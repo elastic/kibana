@@ -11,17 +11,17 @@ import { flattenWithPrefix } from '@kbn/securitysolution-rules';
 import { isPlainObject, isArray } from 'lodash';
 import { set } from '@kbn/safer-lodash-set';
 
-import type { SearchTypes } from '../../../../../../common/detection_engine/types';
+import {
+  type SearchTypes,
+  field_maps_field_names_ALERT_ORIGINAL_DATA_STREAM as ALERT_ORIGINAL_DATA_STREAM,
+  field_maps_field_names_ALERT_ORIGINAL_EVENT as ALERT_ORIGINAL_EVENT,
+  field_maps_field_names_ALERT_THRESHOLD_RESULT as ALERT_THRESHOLD_RESULT,
+} from '@kbn/security-solution-detection-common';
 import { isValidIpType } from './ecs_types_validators/is_valid_ip_type';
 import { isValidDateType } from './ecs_types_validators/is_valid_date_type';
 import { isValidNumericType } from './ecs_types_validators/is_valid_numeric_type';
 import { isValidBooleanType } from './ecs_types_validators/is_valid_boolean_type';
 import { isValidLongType } from './ecs_types_validators/is_valid_long_type';
-import {
-  ALERT_ORIGINAL_DATA_STREAM,
-  ALERT_ORIGINAL_EVENT,
-  ALERT_THRESHOLD_RESULT,
-} from '../../../../../../common/field_maps/field_names';
 
 type SourceFieldRecord = Record<string, SearchTypes>;
 type SourceField = SearchTypes | SourceFieldRecord;

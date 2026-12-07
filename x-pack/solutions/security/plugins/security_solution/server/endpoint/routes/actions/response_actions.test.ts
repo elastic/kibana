@@ -23,7 +23,6 @@ import {
 } from '@kbn/core/server/mocks';
 import type { CasesClientMock } from '@kbn/cases-plugin/server/client/mocks';
 
-import { LicenseService } from '../../../../common/license';
 import {
   ENDPOINT_ACTIONS_INDEX,
   EXECUTE_ROUTE,
@@ -37,15 +36,21 @@ import {
   UPLOAD_ROUTE,
   CANCEL_ROUTE,
   MEMORY_DUMP_ROUTE,
-} from '../../../../common/endpoint/constants';
-import type {
-  ActionDetails,
-  HostMetadata,
-  LogsEndpointAction,
-  ResponseActionApiResponse,
-} from '../../../../common/endpoint/types';
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  type ActionDetails,
+  type HostMetadata,
+  type LogsEndpointAction,
+  type ResponseActionApiResponse,
+  type EndpointAuthz,
+  type ResponseActionsRequestBody,
+  type UploadActionApiRequestBody,
+  type CancelActionRequestBody,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+} from '@kbn/security-solution-endpoint-common';
+import { LicenseService } from '../../../../common/license';
+
 import { EndpointDocGenerator } from '../../../../common/endpoint/generate_data';
-import type { EndpointAuthz } from '../../../../common/endpoint/types/authz';
+
 import type { SecuritySolutionRequestHandlerContextMock } from '../../../lib/detection_engine/routes/__mocks__/request_context';
 import { EndpointAppContextService } from '../../endpoint_app_context_services';
 import type { HttpApiTestSetupMock } from '../../mocks';
@@ -64,11 +69,7 @@ import { CaseStatuses } from '@kbn/cases-components';
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
 import { getResponseActionsClient as _getResponseActionsClient } from '../../services';
 import type { ResponseActionsClient } from '../../services';
-import type {
-  ResponseActionsRequestBody,
-  UploadActionApiRequestBody,
-  CancelActionRequestBody,
-} from '../../../../common/api/endpoint';
+
 import * as fetchActionUtils from '../../services/actions/utils/fetch_action_request_by_id';
 import type { FleetToHostFileClientInterface } from '@kbn/fleet-plugin/server';
 import type { HapiReadableStream, SecuritySolutionRequestHandlerContext } from '../../../types';
@@ -77,8 +78,7 @@ import { EndpointActionGenerator } from '../../../../common/endpoint/data_genera
 import { CustomHttpRequestError } from '../../../utils/custom_http_request_error';
 import { omit } from 'lodash';
 import { set } from '@kbn/safer-lodash-set';
-import type { ResponseActionAgentType } from '../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTION_AGENT_TYPE } from '../../../../common/endpoint/service/response_actions/constants';
+
 import { responseActionsClientMock } from '../../services/actions/clients/mocks';
 import type { ActionsApiRequestHandlerContext } from '@kbn/actions-plugin/server';
 import { sentinelOneMock } from '../../services/actions/clients/sentinelone/mocks';

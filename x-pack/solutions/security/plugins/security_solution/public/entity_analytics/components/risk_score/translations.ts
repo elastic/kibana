@@ -6,7 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { EntityType } from '../../../../common/entity_analytics/types';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 
 export const HOST = i18n.translate('xpack.securitySolution.riskScore.overview.hostTitle', {
   defaultMessage: 'Host',

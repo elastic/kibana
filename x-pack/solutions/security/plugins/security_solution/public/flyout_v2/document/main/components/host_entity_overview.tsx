@@ -22,14 +22,18 @@ import {
   MISCONFIGURATION_INSIGHT_HOST_ENTITY_OVERVIEW,
   VULNERABILITIES_INSIGHT_HOST_ENTITY_OVERVIEW,
 } from '@kbn/cloud-security-posture-common/utils/ui_metrics';
+
+import type { utility_types_DescriptionList as DescriptionList } from '@kbn/security-solution-detection-common';
+import {
+  type HostEntity,
+  entity_analytics_types_EntityType as EntityType,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { RiskSeverity } from '../../../../../common/search_strategy';
 import { buildHostNamesFilter } from '../../../../../common/search_strategy';
-import type { HostEntity } from '../../../../../common/api/entity_analytics';
 import { useRiskScore } from '../../../../entity_analytics/api/hooks/use_risk_score';
 import { getRiskFromEntityRecord } from '../../../shared/utils/entity_store_risk_utils';
 import { PreferenceFormattedDateFromPrimitive } from '../../../../common/components/formatted_date';
-import type { DescriptionList } from '../../../../../common/utility_types';
-import { EntityType } from '../../../../../common/entity_analytics/types';
+
 import { getEmptyTagValue } from '../../../../common/components/empty_value';
 import { DescriptionListStyled } from '../../../../common/components/page';
 import { OverviewDescriptionList } from '../../../../common/components/overview_description_list';

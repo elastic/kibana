@@ -5,15 +5,13 @@
  * 2.0.
  */
 
-import type { HTTPError } from '../../../../../common/detection_engine/types';
-import type {
-  BulkActionEditPayload,
-  BulkActionType,
-} from '../../../../../common/api/detection_engine/rule_management';
 import {
+  type HTTPError,
+  type BulkActionEditPayload,
+  type BulkActionType,
   BulkActionEditTypeEnum,
-  BulkActionTypeEnum,
-} from '../../../../../common/api/detection_engine/rule_management';
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
+} from '@kbn/security-solution-detection-common';
 import * as i18n from '../../../common/translations';
 import type { BulkActionResponse, BulkActionSummary } from '../../api/api';
 

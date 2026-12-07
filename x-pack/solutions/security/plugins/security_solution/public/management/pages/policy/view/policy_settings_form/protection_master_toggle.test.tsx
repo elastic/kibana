@@ -7,15 +7,18 @@
 
 import React from 'react';
 import userEvent from '@testing-library/user-event';
+import {
+  type PolicyConfig,
+  ProtectionModes,
+  DefaultPolicyNotificationMessage,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { useLicense as _useLicense } from '../../../../../common/hooks/use_license';
 import { licenseService as licenseServiceMocked } from '../../../../../common/hooks/__mocks__/use_license';
 import { createLicenseServiceMock } from '../../../../../../common/license/mocks';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
-import { DefaultPolicyNotificationMessage } from '../../../../../../common/endpoint/models/policy_config';
+
 import type { ProtectionMasterToggleProps } from './protection_master_toggle';
 import { ProtectionMasterToggle } from './protection_master_toggle';
 import { adjustMalwareSubfeatures } from './malware_protections_card';

@@ -6,15 +6,16 @@
  */
 
 import { memo, useMemo } from 'react';
-import { useSendMemoryDumpRequest } from '../../../hooks/response_actions/use_send_memory_dump_request';
-import { useConsoleActionSubmitter } from '../hooks/use_console_action_submitter';
-import type { MemoryDumpActionRequestBody } from '../../../../../common/api/endpoint/actions/response_actions/memory_dump';
-import type { SupportedArguments } from '../../console';
-import type { ActionRequestComponentProps } from '../types';
+
 import type {
+  MemoryDumpActionRequestBody,
   ResponseActionMemoryDumpOutputContent,
   ResponseActionMemoryDumpParameters,
-} from '../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { useSendMemoryDumpRequest } from '../../../hooks/response_actions/use_send_memory_dump_request';
+import { useConsoleActionSubmitter } from '../hooks/use_console_action_submitter';
+import type { SupportedArguments } from '../../console';
+import type { ActionRequestComponentProps } from '../types';
 
 export interface MemoryDumpActionConsoleArguments extends SupportedArguments {
   kernel: boolean;

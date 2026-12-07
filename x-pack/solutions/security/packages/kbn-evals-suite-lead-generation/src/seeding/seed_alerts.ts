@@ -6,7 +6,7 @@
  */
 
 import type { Client } from '@elastic/elasticsearch';
-import { getAlertsIndex } from '@kbn/security-solution-plugin/common/entity_analytics/utils';
+import { getAlertsIndex } from '@kbn/security-solution-entity-analytics-common';
 
 export interface SeedAlertOptions {
   readonly entityName: string;

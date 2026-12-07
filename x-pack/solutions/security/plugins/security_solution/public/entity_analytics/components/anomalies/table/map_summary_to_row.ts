@@ -8,15 +8,16 @@
 import { trim } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import type { EntityType } from '@kbn/entity-store/common';
-import type { AnomalySummaryEntry } from '../../../../../common/api/entity_analytics';
-import type { TableRow } from './types';
+
 import {
+  type AnomalySummaryEntry,
   anomalyToDisplayDetails,
   formatAnomalousValue,
   formatSeconds,
   formatValueBasedOnFieldName,
   getComparatorForDetectorFunction,
-} from '../../../../../common/entity_analytics/anomalies';
+} from '@kbn/security-solution-entity-analytics-common';
+import type { TableRow } from './types';
 
 const buildComparisonPhrase = (entry: AnomalySummaryEntry): string => {
   const { detectorFunction: fn } = entry;

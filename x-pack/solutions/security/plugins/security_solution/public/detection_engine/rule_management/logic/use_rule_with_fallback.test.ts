@@ -8,7 +8,8 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { focusManager, QueryClient, QueryClientProvider } from '@kbn/react-query';
-import type { InvestigationFields, RuleResponse } from '../../../../common/api/detection_engine';
+
+import type { InvestigationFields, RuleResponse } from '@kbn/security-solution-detection-common';
 import { useQueryAlerts } from '../../../detections/containers/detection_engine/alerts/use_query';
 import { fetchRuleById } from '../api/api';
 import type { Rule } from './types';

@@ -10,6 +10,7 @@ import { createOtherResult } from '@kbn/agent-builder-server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import type { z } from '@kbn/zod/v4';
+import { policyFactory } from '@kbn/security-solution-endpoint-common';
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import { createToolHandlerContext } from '../../../__mocks__/test_helpers';
 import type {
@@ -17,7 +18,7 @@ import type {
   ListPolicyItem,
 } from '../../../../endpoint/services/policy_management/services/list_endpoint_policies';
 import type { EndpointPolicyManagementService } from '../../../../endpoint/services/policy_management/services/endpoint_policy_management_service';
-import { policyFactory } from '../../../../../common/endpoint/models/policy_config';
+
 import { hashPolicyConfig } from '../../../../endpoint/services/policy_management/domain/hash_policy_config';
 import { normalize } from '../../../../endpoint/services/policy_management/domain/normalize_policy_config';
 import { createPolicyTool } from './create_policy_tool';

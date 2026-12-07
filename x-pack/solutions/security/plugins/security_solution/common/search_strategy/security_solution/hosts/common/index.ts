@@ -6,8 +6,9 @@
  */
 
 import type { CloudEcs, HostEcs, OsEcs } from '@kbn/securitysolution-ecs';
+
+import type { EndpointPendingActions, HostInfo } from '@kbn/security-solution-endpoint-common';
 import type { Hit, Hits, Maybe, SearchHit, StringOrNumber, TotalValue } from '../../../common';
-import type { EndpointPendingActions, HostInfo } from '../../../../endpoint/types';
 import type { CommonFields } from '../..';
 
 export enum HostPolicyResponseActionStatus {

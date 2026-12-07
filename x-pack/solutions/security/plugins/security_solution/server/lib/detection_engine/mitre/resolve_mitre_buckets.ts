@@ -12,6 +12,7 @@ import type { Logger } from '@kbn/core/server';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type { MitreEntitySummaryBuckets, MitreFramework } from '@kbn/security-mitre-attack-common';
 import { DEFAULT_MITRE_FRAMEWORK } from '@kbn/security-mitre-attack-common';
+import { transformLegacyMitreData } from '@kbn/security-solution-detection-common';
 
 // Only the legacy blob is cached: it never changes within a process. Managed
 // reads go to the data client every time because the Saved Objects can change
@@ -51,8 +52,6 @@ export const resolveMitreBuckets = async (
     legacyCachePromise = (async () => {
       const { tactics, techniques, subtechniques } =
         await import('../../../../common/detection_engine/mitre/mitre_tactics_techniques');
-      const { transformLegacyMitreData } =
-        await import('../../../../common/detection_engine/mitre/mitre_data_adapter');
       return transformLegacyMitreData({ tactics, techniques, subtechniques });
     })().then(undefined, (err) => {
       legacyCachePromise = null;

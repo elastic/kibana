@@ -6,9 +6,9 @@
  */
 
 import type { UpdateByQueryResponse } from '@elastic/elasticsearch/lib/api/types';
-import type { RuntimeFieldType } from '../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+
+import type { RuntimeFieldType, Status } from '@kbn/security-solution-detection-common';
 import type { AlertClosingReason } from '../../../../../common/types';
-import type { Status } from '../../../../../common/api/detection_engine';
 import {
   updateAlertStatusByIds,
   updateAlertStatusByQuery,

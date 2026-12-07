@@ -5,15 +5,14 @@
  * 2.0.
  */
 
-import { firstNonNullValue } from '../../../common/endpoint/models/ecs_safety_helpers';
-
-import * as eventModel from '../../../common/endpoint/models/event';
-import * as nodeModel from '../../../common/endpoint/models/node';
-import type {
-  ResolverEvent,
-  SafeResolverEvent,
-  ResolverNode,
-} from '../../../common/endpoint/types';
+import {
+  firstNonNullValue,
+  endpoint_models_event_module as eventModel,
+  endpoint_models_node_module as nodeModel,
+  type ResolverEvent,
+  type SafeResolverEvent,
+  type ResolverNode,
+} from '@kbn/security-solution-endpoint-common';
 import type { ResolverProcessType } from '../types';
 
 /**

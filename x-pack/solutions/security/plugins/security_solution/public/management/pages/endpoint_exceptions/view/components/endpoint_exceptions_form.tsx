@@ -44,18 +44,20 @@ import { OperatingSystem } from '@kbn/securitysolution-utils';
 import { getExceptionBuilderComponentLazy } from '@kbn/lists-plugin/public';
 import type { OnChangeProps } from '@kbn/lists-plugin/public';
 import type { ValueSuggestionsGetFn } from '@kbn/kql/public/autocomplete/providers/value_suggestion_provider';
+
+import {
+  ENDPOINT_FIELDS_SEARCH_STRATEGY,
+  alertsIndexPattern,
+  type ExceptionEntries,
+} from '@kbn/security-solution-endpoint-common';
 import { CONFIRM_WARNING_MODAL_LABELS } from '../../../../components/artifact_list_page/components/artifact_confirm_modal';
 import { useGetEndpointExceptionsPerPolicyOptIn } from '../../../../hooks/artifacts/use_endpoint_per_policy_opt_in';
 import type { EffectedPolicySelectProps } from '../../../../components/effected_policy_select';
 import { EffectedPolicySelect } from '../../../../components/effected_policy_select';
 import { useCanAssignArtifactPerPolicy } from '../../../../hooks/artifacts';
 import { useSuggestions } from '../../../../hooks/use_suggestions';
-import {
-  ENDPOINT_FIELDS_SEARCH_STRATEGY,
-  alertsIndexPattern,
-} from '../../../../../../common/endpoint/constants';
 import { useFetchIndex } from '../../../../../common/containers/source';
-import type { ExceptionEntries } from '../../../../../../common/endpoint/types/exception_list_items';
+
 import { FormattedError } from '../../../../components/formatted_error';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import { Loader } from '../../../../../common/components/loader';

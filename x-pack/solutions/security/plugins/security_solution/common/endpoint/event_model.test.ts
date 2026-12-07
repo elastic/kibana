@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import { EndpointDocGenerator } from '../generate_data';
-import { isProcessRunning } from './event';
-import type { SafeResolverEvent } from '../types';
+import { isProcessRunning, type SafeResolverEvent } from '@kbn/security-solution-endpoint-common';
+import { EndpointDocGenerator } from './generate_data';
 
 describe('Generated documents', () => {
   let generator: EndpointDocGenerator;

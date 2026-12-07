@@ -42,7 +42,8 @@ import {
   WildCardWithWrongOperatorCallout,
 } from '@kbn/securitysolution-exception-list-components';
 import type { Moment } from 'moment';
-import type { Status } from '../../../../../common/api/detection_engine';
+
+import type { Status } from '@kbn/security-solution-detection-common';
 import type { AlertClosingReason } from '../../../../../common/types';
 import * as i18n from './translations';
 import { ExceptionItemComments } from '../item_comments';

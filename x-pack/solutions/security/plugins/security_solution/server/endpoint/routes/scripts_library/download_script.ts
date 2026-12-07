@@ -6,14 +6,17 @@
  */
 
 import type { RequestHandler } from '@kbn/core/server';
-import type { DownloadScriptRequestParams } from '../../../../common/api/endpoint/scripts_library/download_script';
-import { DownloadScriptRequestSchema } from '../../../../common/api/endpoint/scripts_library';
+
+import {
+  type api_endpoint_scripts_library_download_script_DownloadScriptRequestParams as DownloadScriptRequestParams,
+  DownloadScriptRequestSchema,
+  SCRIPTS_LIBRARY_ITEM_DOWNLOAD_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,
 } from '../../../types';
 import type { EndpointAppContext } from '../../types';
-import { SCRIPTS_LIBRARY_ITEM_DOWNLOAD_ROUTE } from '../../../../common/endpoint/constants';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 import { errorHandler } from '../error_handler';

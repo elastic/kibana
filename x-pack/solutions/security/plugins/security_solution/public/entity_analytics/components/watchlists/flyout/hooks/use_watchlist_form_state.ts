@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import type { CreateWatchlistRequestBodyInput } from '../../../../../../common/api/entity_analytics/watchlists/management/create.gen';
-import type { MonitoringEntitySource } from '../../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
+import type {
+  api_entity_analytics_watchlists_management_create_gen_CreateWatchlistRequestBodyInput as CreateWatchlistRequestBodyInput,
+  api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useCreateWatchlistFormState } from './use_watchlist_form_state_create';
 import { useEditWatchlistFormState } from './use_watchlist_form_state_edit';
 import type { useRuleBasedSourceState } from './use_rule_based_source_state';

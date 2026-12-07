@@ -12,11 +12,14 @@ import type { AnalyticsServiceSetup } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 
+import {
+  SecurityRuleChangeTrackingAction,
+  getImportRulesSchemaMock,
+  getRulesSchemaMock,
+  type api_detection_engine_rule_management_RuleToImport as RuleToImport,
+} from '@kbn/security-solution-detection-common';
 import { buildMlAuthz } from '../../../../machine_learning/__mocks__/authz';
-import { SecurityRuleChangeTrackingAction } from '../../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import type { RuleToImport } from '../../../../../../common/api/detection_engine/rule_management';
-import { getImportRulesSchemaMock } from '../../../../../../common/api/detection_engine/rule_management/mocks';
-import { getRulesSchemaMock } from '../../../../../../common/api/detection_engine/model/rule_schema/mocks';
+
 import { createDetectionRulesClient } from './detection_rules_client';
 import { checkRuleExceptionReferences } from './methods/import_rules/check_rule_exception_references';
 import { fetchPrebuiltImportContext } from './methods/import_rules/fetch_prebuilt_import_context';

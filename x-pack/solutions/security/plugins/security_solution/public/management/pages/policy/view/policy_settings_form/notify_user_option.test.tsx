@@ -9,13 +9,13 @@ import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { fireEvent } from '@testing-library/react';
 import { cloneDeep } from 'lodash';
+import { ProtectionModes, type PolicyConfig } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { useLicense as _useLicense } from '../../../../../common/hooks/use_license';
 import { licenseService as licenseServiceMocked } from '../../../../../common/hooks/__mocks__/use_license';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
+
 import { createLicenseServiceMock } from '../../../../../../common/license/mocks';
 import type { MalwareProtectionOSes } from '../../types';
 import { expectIsViewOnly } from './mocks';

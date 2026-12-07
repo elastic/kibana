@@ -14,57 +14,57 @@ import type { ActionType, AsApiContract } from '@kbn/actions-plugin/common';
 import { BASE_ACTION_API_PATH } from '@kbn/actions-plugin/common';
 import type { ActionResult } from '@kbn/actions-plugin/server';
 import type { GapFillStatus } from '@kbn/alerting-plugin/common/constants/gap_status';
-import { convertRulesFilterToKQL } from '../../../../common/detection_engine/rule_management/rule_filtering';
-import type {
-  GetPrebuiltRuleBaseVersionRequest,
-  GetPrebuiltRuleBaseVersionResponseBody,
-  GetPrebuiltRulesStatusResponseBody,
-  InstallSpecificRulesRequest,
-  PerformRuleInstallationResponseBody,
-  PerformRuleUpgradeRequestBody,
-  PerformRuleUpgradeResponseBody,
-  ReviewRuleDeprecationRequestBody,
-  ReviewRuleDeprecationResponseBody,
-  RevertPrebuiltRulesRequest,
-  RevertPrebuiltRulesResponseBody,
-  ReviewRuleInstallationRequestBody,
-  ReviewRuleInstallationResponseBody,
-  ReviewRuleUpgradeRequestBody,
-  ReviewRuleUpgradeResponseBody,
-} from '../../../../common/api/detection_engine/prebuilt_rules';
+
 import {
+  convertRulesFilterToKQL,
   BOOTSTRAP_EASE_RULES_URL,
   GET_PREBUILT_RULES_BASE_VERSION_URL,
-  GET_PREBUILT_RULES_STATUS_URL,
+  api_detection_engine_prebuilt_rules_GET_PREBUILT_RULES_STATUS_URL as GET_PREBUILT_RULES_STATUS_URL,
   PERFORM_RULE_INSTALLATION_URL,
-  PERFORM_RULE_UPGRADE_URL,
+  api_detection_engine_prebuilt_rules_PERFORM_RULE_UPGRADE_URL as PERFORM_RULE_UPGRADE_URL,
   PREBUILT_RULES_STATUS_URL,
   REVERT_PREBUILT_RULES_URL,
   REVIEW_RULE_DEPRECATION_URL,
   REVIEW_RULE_INSTALLATION_URL,
-  REVIEW_RULE_UPGRADE_URL,
-} from '../../../../common/api/detection_engine/prebuilt_rules';
-import type {
-  BulkActionEditPayload,
-  BulkActionsDryRunErrCode,
-  BulkActionType,
-  BulkDuplicateRules,
-  BulkManualRuleRun,
-  CoverageOverviewResponse,
-  GetRuleManagementFiltersResponse,
-  ImportRulesResponse,
-  BulkManualRuleFillGaps,
-  RuleChangesHistoryResponse,
-  RestoreRuleFromHistoryResponse,
-} from '../../../../common/api/detection_engine/rule_management';
-import {
-  BulkActionTypeEnum,
+  api_detection_engine_prebuilt_rules_REVIEW_RULE_UPGRADE_URL as REVIEW_RULE_UPGRADE_URL,
+  api_detection_engine_rule_management_BulkActionTypeEnum as BulkActionTypeEnum,
   RULE_HISTORY_URL,
-  RULE_MANAGEMENT_COVERAGE_OVERVIEW_URL,
+  api_detection_engine_rule_management_RULE_MANAGEMENT_COVERAGE_OVERVIEW_URL as RULE_MANAGEMENT_COVERAGE_OVERVIEW_URL,
   RULE_MANAGEMENT_FILTERS_URL,
   RULE_MANAGEMENT_RULES_URL_SEARCH,
   RULE_RESTORE_FROM_HISTORY_URL,
-} from '../../../../common/api/detection_engine/rule_management';
+  DETECTION_ENGINE_RULES_EXCEPTIONS_REFERENCE_URL,
+  type GetPrebuiltRuleBaseVersionRequest,
+  type api_detection_engine_prebuilt_rules_GetPrebuiltRuleBaseVersionResponseBody as GetPrebuiltRuleBaseVersionResponseBody,
+  type GetPrebuiltRulesStatusResponseBody,
+  type InstallSpecificRulesRequest,
+  type api_detection_engine_prebuilt_rules_PerformRuleInstallationResponseBody as PerformRuleInstallationResponseBody,
+  type api_detection_engine_prebuilt_rules_PerformRuleUpgradeRequestBody as PerformRuleUpgradeRequestBody,
+  type PerformRuleUpgradeResponseBody,
+  type ReviewRuleDeprecationRequestBody,
+  type ReviewRuleDeprecationResponseBody,
+  type api_detection_engine_prebuilt_rules_RevertPrebuiltRulesRequest as RevertPrebuiltRulesRequest,
+  type api_detection_engine_prebuilt_rules_RevertPrebuiltRulesResponseBody as RevertPrebuiltRulesResponseBody,
+  type ReviewRuleInstallationRequestBody,
+  type ReviewRuleInstallationResponseBody,
+  type ReviewRuleUpgradeRequestBody,
+  type api_detection_engine_prebuilt_rules_ReviewRuleUpgradeResponseBody as ReviewRuleUpgradeResponseBody,
+  type BulkActionEditPayload,
+  type api_detection_engine_rule_management_BulkActionsDryRunErrCode as BulkActionsDryRunErrCode,
+  type BulkActionType,
+  type BulkDuplicateRules,
+  type api_detection_engine_rule_management_BulkManualRuleRun as BulkManualRuleRun,
+  type api_detection_engine_rule_management_CoverageOverviewResponse as CoverageOverviewResponse,
+  type GetRuleManagementFiltersResponse,
+  type api_detection_engine_rule_management_ImportRulesResponse as ImportRulesResponse,
+  type api_detection_engine_rule_management_BulkManualRuleFillGaps as BulkManualRuleFillGaps,
+  type RuleChangesHistoryResponse,
+  type RestoreRuleFromHistoryResponse,
+  type RulesReferencedByExceptionListsSchema,
+  type RulePreviewResponse,
+  type RuleResponse,
+  type RuleBootstrapResults,
+} from '@kbn/security-solution-detection-common';
 import {
   DETECTION_ENGINE_RULES_BULK_ACTION,
   DETECTION_ENGINE_RULES_IMPORT_URL,
@@ -72,11 +72,6 @@ import {
   DETECTION_ENGINE_RULES_URL,
   DETECTION_ENGINE_RULES_URL_FIND,
 } from '../../../../common/constants';
-
-import type { RulesReferencedByExceptionListsSchema } from '../../../../common/api/detection_engine/rule_exceptions';
-import { DETECTION_ENGINE_RULES_EXCEPTIONS_REFERENCE_URL } from '../../../../common/api/detection_engine/rule_exceptions';
-
-import type { RulePreviewResponse, RuleResponse } from '../../../../common/api/detection_engine';
 
 import { KibanaServices } from '../../../common/lib/kibana';
 import * as i18n from '../../common/translations';
@@ -102,7 +97,7 @@ import type {
   RulesSnoozeSettingsMap,
   UpdateRulesProps,
 } from '../logic/types';
-import type { RuleBootstrapResults } from '../../../../common/api/detection_engine/prebuilt_rules/bootstrap_ease_rules/bootstrap_ease_rules.gen';
+
 import { defaultRangeValue } from '../../rule_gaps/constants';
 
 /**

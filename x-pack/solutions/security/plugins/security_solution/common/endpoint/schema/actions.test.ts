@@ -8,14 +8,10 @@
 import { v4 as uuidv4 } from 'uuid';
 
 import {
-  RESPONSE_ACTION_AGENT_TYPE,
-  RESPONSE_ACTION_API_COMMANDS_NAMES,
-  RESPONSE_ACTION_STATUS,
-  RESPONSE_ACTION_TYPE,
-} from '../service/response_actions/constants';
-import { createHapiReadableStreamMock } from '../../../server/endpoint/services/actions/mocks';
-import type { HapiReadableStream } from '../../../server/types';
-import {
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_API_COMMANDS_NAMES as RESPONSE_ACTION_API_COMMANDS_NAMES,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_STATUS as RESPONSE_ACTION_STATUS,
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_TYPE as RESPONSE_ACTION_TYPE,
   EndpointActionListRequestSchema,
   KillProcessRouteRequestSchema,
   SuspendProcessRouteRequestSchema,
@@ -30,9 +26,12 @@ import {
   ActionDetailsRequestSchema,
   EndpointActionFileInfoSchema,
   EndpointActionFileDownloadSchema,
-} from '../../api/endpoint';
-import type { MemoryDumpActionRequestBody } from '../../api/endpoint/actions/response_actions/memory_dump';
-import { MemoryDumpActionRequestSchema } from '../../api/endpoint/actions/response_actions/memory_dump';
+  MemoryDumpActionRequestSchema,
+  type MemoryDumpActionRequestBody,
+} from '@kbn/security-solution-endpoint-common';
+import { createHapiReadableStreamMock } from '../../../server/endpoint/services/actions/mocks';
+import type { HapiReadableStream } from '../../../server/types';
+
 import { isActionSupportedByAgentType } from '../service/response_actions/is_response_action_supported';
 
 // NOTE: Even though schemas are kept in common/api/endpoint - we keep tests here, because common/api should import from outside

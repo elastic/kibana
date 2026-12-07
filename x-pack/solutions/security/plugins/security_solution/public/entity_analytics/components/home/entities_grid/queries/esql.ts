@@ -14,8 +14,9 @@ import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import { chunk } from 'lodash';
 import pMap from 'p-map';
+
+import { getRiskScoreTimeSeriesIndex } from '@kbn/security-solution-entity-analytics-common';
 import { DEFAULT_ALERTS_INDEX } from '../../../../../../common/constants';
-import { getRiskScoreTimeSeriesIndex } from '../../../../../../common/entity_analytics/risk_engine';
 import {
   ALLOWED_ENTITY_TYPES,
   ENTITY_FIELDS,

@@ -12,15 +12,16 @@ import type {
   ScoutTestConfig,
   SecurityApiServicesFixture,
 } from '@kbn/scout-security';
-import { withMetadataTransformLock } from '../../common/with_metadata_transform_lock';
-import { createSystemIndicesEsClient } from './system_indices_es_client';
-import { scopeKbnClientToSpace } from './scope_kbn_client_to_space';
-import { EndpointDocGenerator } from '../../../../../common/endpoint/generate_data';
+
 import {
   ENDPOINT_ACTIONS_INDEX,
   METADATA_DATASTREAM,
   POLICY_RESPONSE_INDEX,
-} from '../../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+import { withMetadataTransformLock } from '../../common/with_metadata_transform_lock';
+import { createSystemIndicesEsClient } from './system_indices_es_client';
+import { scopeKbnClientToSpace } from './scope_kbn_client_to_space';
+import { EndpointDocGenerator } from '../../../../../common/endpoint/generate_data';
 import {
   deleteIndexedHostsAndAlerts,
   indexHostsAndAlerts,

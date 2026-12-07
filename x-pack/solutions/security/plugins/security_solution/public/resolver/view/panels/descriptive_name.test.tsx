@@ -9,9 +9,9 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 
+import type { SafeResolverEvent } from '@kbn/security-solution-endpoint-common';
 import { EndpointDocGenerator } from '../../../../common/endpoint/generate_data';
 import { DescriptiveName } from './descriptive_name';
-import type { SafeResolverEvent } from '../../../../common/endpoint/types';
 
 describe('DescriptiveName', () => {
   const generator = new EndpointDocGenerator('seed');

@@ -6,8 +6,7 @@
  */
 
 import type { Entity } from '@kbn/entity-store/common';
-import { MAX_LEADS_PER_RUN } from '../../../../common/entity_analytics/lead_generation/constants';
-import type { LeadOrigin } from '../../../../common/entity_analytics/lead_generation/types';
+import { MAX_LEADS_PER_RUN, type LeadOrigin } from '@kbn/security-solution-entity-analytics-common';
 
 /**
  * Entity representation flowing through the lead generation pipeline.

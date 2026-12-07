@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import type { RuleResponse } from '../../../../../common/api/detection_engine/model/rule_schema';
-import { getRulesSchemaMock } from '../../../../../common/api/detection_engine/model/rule_schema/mocks';
+import {
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  getRulesSchemaMock,
+} from '@kbn/security-solution-detection-common';
 import { savedRuleMock, rulesMock } from '../../logic/mock';
 
 import type {

@@ -10,7 +10,8 @@ import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiHideFor, EuiSpacer } from '@el
 import styled from 'styled-components';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { OperatingSystem } from '@kbn/securitysolution-utils';
-import type { TrustedAppConditionEntry } from '../../../../../../../common/endpoint/types';
+
+import type { TrustedAppConditionEntry } from '@kbn/security-solution-endpoint-common';
 import { AndOrBadge } from '../../../../../../common/components/and_or_badge';
 import type { ConditionEntryInputProps } from '../condition_entry_input';
 import { ConditionEntryInput } from '../condition_entry_input';

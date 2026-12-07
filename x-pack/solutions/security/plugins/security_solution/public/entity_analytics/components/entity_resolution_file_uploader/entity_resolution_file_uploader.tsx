@@ -7,6 +7,11 @@
 
 import { EuiSpacer, EuiStepsHorizontal } from '@elastic/eui';
 import React, { useCallback, useReducer } from 'react';
+
+import {
+  ENTITY_RESOLUTION_CSV_UPLOAD_URL,
+  API_VERSIONS,
+} from '@kbn/security-solution-entity-analytics-common';
 import { useKibana } from '../../../common/lib/kibana/kibana_react';
 import { EntityResolutionFilePickerStep } from './components/file_picker_step';
 import { EntityResolutionValidationStep } from './components/validation_step';
@@ -15,8 +20,6 @@ import { INITIAL_STATE, reducer } from './reducer';
 import { isFilePickerStep, isResultStep, isValidationStep } from './helpers';
 import { useFileValidation, useNavigationSteps } from './hooks';
 import type { OnCompleteParams, ResolutionCsvUploadResponse } from './types';
-import { ENTITY_RESOLUTION_CSV_UPLOAD_URL } from '../../../../common/entity_analytics/entity_store/constants';
-import { API_VERSIONS } from '../../../../common/entity_analytics/constants';
 
 export const EntityResolutionFileUploader: React.FC = () => {
   const [state, dispatch] = useReducer(reducer, INITIAL_STATE);

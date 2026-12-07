@@ -7,23 +7,23 @@
 
 import React from 'react';
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
-import type { FormData, FormSchema } from '../../../../../../../../shared_imports';
-import { schema } from '../../../../../../../rule_creation_ui/components/step_define_rule/schema';
-import type { FieldValueQueryBar } from '../../../../../../../rule_creation_ui/components/query_bar_field';
-import { RuleFieldEditFormWrapper } from '../../../field_final_side';
+
 import {
   KqlQueryLanguage,
   KqlQueryType,
   RuleQuery,
   SavedQueryId,
   RuleKqlQuery,
-} from '../../../../../../../../../common/api/detection_engine';
-import type {
-  DiffableRule,
-  DiffableRuleTypes,
-  InlineKqlQuery,
-  SavedKqlQuery,
-} from '../../../../../../../../../common/api/detection_engine';
+  type DiffableRule,
+  type DiffableRuleTypes,
+  type InlineKqlQuery,
+  type SavedKqlQuery,
+} from '@kbn/security-solution-detection-common';
+import type { FormData, FormSchema } from '../../../../../../../../shared_imports';
+import { schema } from '../../../../../../../rule_creation_ui/components/step_define_rule/schema';
+import type { FieldValueQueryBar } from '../../../../../../../rule_creation_ui/components/query_bar_field';
+import { RuleFieldEditFormWrapper } from '../../../field_final_side';
+
 import { isFilters } from '../../../../helpers';
 import { KqlQueryEdit } from './kql_query_edit';
 

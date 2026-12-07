@@ -12,9 +12,10 @@ import type {
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
 import { ALERT_RISK_SCORE, ALERT_RULE_NAME, ALERT_WORKFLOW_STATUS } from '@kbn/rule-data-utils';
-import type { EntityAnalyticsScope } from '../../../../../common/entity_analytics/ai_brief/scope';
+
+import { field_maps_field_names_ALERT_ENTITY_ID as ALERT_ENTITY_ID } from '@kbn/security-solution-detection-common';
+import type { EntityAnalyticsScope } from '@kbn/security-solution-entity-analytics-common';
 import { DEFAULT_ALERTS_INDEX } from '../../../../../common/constants';
-import { ALERT_ENTITY_ID } from '../../../../../common/field_maps/field_names';
 import { getPeriodStart } from './describe_scope';
 import { buildRecordFilters } from './match_candidate_records';
 import type { BriefCandidate, EntityAlerts } from './types';

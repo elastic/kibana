@@ -6,9 +6,10 @@
  */
 
 import { renderHook, act } from '@testing-library/react';
+import type { Entity } from '@kbn/security-solution-entity-analytics-common';
 import { TestProviders } from '../../../common/mock';
 import { useUpdateAssetCriticality } from './use_update_asset_criticality';
-import type { Entity } from '../../../../common/api/entity_analytics';
+
 import type { EntityStoreRecord } from '../../../flyout_v2/shared/hooks/use_entity_from_store';
 
 const mockBulkUpdateEntities = jest.fn();

@@ -9,8 +9,11 @@ import type { Subscription } from 'rxjs';
 import { mergeMap } from 'rxjs';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
-import type { RuleResponse } from '../../../common/api/detection_engine/model/rule_schema';
-import { EsqlRuleCreateProps } from '../../../common/api/detection_engine/model/rule_schema';
+
+import {
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  EsqlRuleCreateProps,
+} from '@kbn/security-solution-detection-common';
 import {
   SecurityAgentBuilderAttachments,
   SECURITY_RULE_ATTACHMENT_ID,

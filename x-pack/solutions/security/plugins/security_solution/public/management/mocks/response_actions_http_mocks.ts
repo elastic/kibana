@@ -6,9 +6,32 @@
  */
 
 import type { HttpFetchOptionsWithPath } from '@kbn/core/public';
-import type { MemoryDumpActionRequestBody } from '../../../common/api/endpoint/actions/response_actions/memory_dump';
-import { EndpointActionGenerator } from '../../../common/endpoint/data_generators/endpoint_action_generator';
+
 import {
+  type MemoryDumpActionRequestBody,
+  type ActionDetails,
+  type ActionDetailsApiResponse,
+  type ActionFileInfoApiResponse,
+  type ActionListApiResponse,
+  type GetProcessesActionOutputContent,
+  type PendingActionsResponse,
+  type ResponseActionApiResponse,
+  type ResponseActionCancelParameters,
+  type ResponseActionExecuteOutputContent,
+  type ResponseActionGetFileOutputContent,
+  type ResponseActionGetFileParameters,
+  type ResponseActionScanOutputContent,
+  type ResponseActionsExecuteParameters,
+  type ResponseActionScanParameters,
+  type ResponseActionUploadOutputContent,
+  type ResponseActionUploadParameters,
+  type ResponseActionRunScriptOutputContent,
+  type ResponseActionRunScriptParameters,
+  type ResponseActionScriptsApiResponse,
+  type ResponseActionCancelOutputContent,
+  type ResponseActionMemoryDumpOutputContent,
+  type ResponseActionMemoryDumpParameters,
+  type ExportProvidersApiResponse,
   ACTION_AGENT_FILE_INFO_ROUTE,
   ACTION_DETAILS_ROUTE,
   ACTION_STATUS_ROUTE,
@@ -27,36 +50,13 @@ import {
   SUSPEND_PROCESS_ROUTE,
   UNISOLATE_HOST_ROUTE_V2,
   UPLOAD_ROUTE,
-} from '../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+import { EndpointActionGenerator } from '../../../common/endpoint/data_generators/endpoint_action_generator';
+
 import {
   httpHandlerMockFactory,
   type ResponseProvidersInterface,
 } from '../../common/mock/endpoint/http_handler_mock_factory';
-import type {
-  ActionDetails,
-  ActionDetailsApiResponse,
-  ActionFileInfoApiResponse,
-  ActionListApiResponse,
-  GetProcessesActionOutputContent,
-  PendingActionsResponse,
-  ResponseActionApiResponse,
-  ResponseActionCancelParameters,
-  ResponseActionExecuteOutputContent,
-  ResponseActionGetFileOutputContent,
-  ResponseActionGetFileParameters,
-  ResponseActionScanOutputContent,
-  ResponseActionsExecuteParameters,
-  ResponseActionScanParameters,
-  ResponseActionUploadOutputContent,
-  ResponseActionUploadParameters,
-  ResponseActionRunScriptOutputContent,
-  ResponseActionRunScriptParameters,
-  ResponseActionScriptsApiResponse,
-  ResponseActionCancelOutputContent,
-  ResponseActionMemoryDumpOutputContent,
-  ResponseActionMemoryDumpParameters,
-  ExportProvidersApiResponse,
-} from '../../../common/endpoint/types';
 
 export type ResponseActionsHttpMocksInterface = ResponseProvidersInterface<{
   isolateHost: () => ResponseActionApiResponse;

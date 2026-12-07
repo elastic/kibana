@@ -8,7 +8,7 @@
 import { EuiFlexItem } from '@elastic/eui';
 import React from 'react';
 
-import type { DescriptionList } from '../../../../common/utility_types';
+import type { utility_types_DescriptionList as DescriptionList } from '@kbn/security-solution-detection-common';
 import { DescriptionListStyled } from '../page';
 
 export const OverviewDescriptionList = ({

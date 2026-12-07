@@ -11,7 +11,8 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { SavedObjectsClientContract, SavedObjectsRawDocSource } from '@kbn/core/server';
 import type { ESFilter } from '@kbn/es-types';
-import type { PrebuiltRuleAssetsSort } from '../../../../../../../../common/api/detection_engine/prebuilt_rules/review_rule_installation/review_rule_installation_route.gen';
+
+import type { PrebuiltRuleAssetsSort } from '@kbn/security-solution-detection-common';
 import { invariant } from '../../../../../../../../common/utils/invariant';
 import { MAX_PREBUILT_RULES_COUNT } from '../../../../../rule_management/logic/search/get_existing_prepackaged_rules';
 import type { BasicRuleInfo } from '../../../basic_rule_info';

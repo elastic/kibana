@@ -9,17 +9,18 @@ import { getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helper
 import type { InspectQuery } from '@kbn/entity-store/common';
 import { renderHook, waitFor } from '@testing-library/react';
 import {
+  buildEntityIdFilter,
+  RESOLUTION_GROUP_RISK_SORT_FIELD,
+  RESOLVED_MODE_MAX_RECORDS,
+  RESOLVED_TO_FIELD,
+} from '@kbn/security-solution-entity-analytics-common';
+import {
   applyEntityStoreSearchCachePatch,
   ENTITY_FROM_STORE_QUERY_KEY,
   useEntityFromStore,
   type EntityStoreRecord,
 } from './use_entity_from_store';
-import {
-  buildEntityIdFilter,
-  RESOLUTION_GROUP_RISK_SORT_FIELD,
-  RESOLVED_MODE_MAX_RECORDS,
-  RESOLVED_TO_FIELD,
-} from '../../../../common/entity_analytics/entity_store/resolution_group';
+
 import {
   buildExecutionContext,
   EA_EXECUTION_CONTEXT_NAMES,

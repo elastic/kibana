@@ -9,9 +9,9 @@ import type { estypes } from '@elastic/elasticsearch';
 
 import type { ISearchRequestParams } from '@kbn/search-types';
 import { OSQUERY_ACTIONS_INDEX } from '@kbn/osquery-plugin/common/constants';
-import type { EndpointAuthz } from '../../../../../../common/endpoint/types/authz';
+
+import { type EndpointAuthz, ENDPOINT_ACTIONS_INDEX } from '@kbn/security-solution-endpoint-common';
 import type { ActionRequestOptions } from '../../../../../../common/search_strategy/endpoint/response_actions';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../../../../common/endpoint/constants';
 import { prefixIndexPatternsWithCcs } from '../../../../../endpoint/utils/ccs_utils';
 import { buildOriginSpaceIdFilter } from '../../../../../endpoint/services/actions/utils/build_origin_space_id_filter';
 

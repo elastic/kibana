@@ -8,15 +8,16 @@
 import type { KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { pickBy } from 'lodash';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model/rule_schema';
+
 import {
-  ThreeWayDiffOutcome,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffOutcome as ThreeWayDiffOutcome,
   type GetPrebuiltRuleBaseVersionRequest,
-  type GetPrebuiltRuleBaseVersionResponseBody,
-  type PartialThreeWayRuleDiff,
-  type ThreeWayDiff,
+  type api_detection_engine_prebuilt_rules_GetPrebuiltRuleBaseVersionResponseBody as GetPrebuiltRuleBaseVersionResponseBody,
+  type api_detection_engine_prebuilt_rules_PartialThreeWayRuleDiff as PartialThreeWayRuleDiff,
+  type api_detection_engine_prebuilt_rules_ThreeWayDiff as ThreeWayDiff,
   type FullThreeWayRuleDiff,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
+} from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
 import { buildSiemResponse } from '../../../routes/utils';
 import { calculateRuleDiff } from '../../logic/diff/calculate_rule_diff';

@@ -9,12 +9,16 @@ import { v4 as uuidv4 } from 'uuid';
 import pMap from 'p-map';
 import type { IKibanaResponse, RequestHandler } from '@kbn/core/server';
 import { AgentExecutionMode, ExecutionStatus } from '@kbn/agent-builder-common';
-import { ENDPOINT_WORKFLOW_INSIGHTS_SCAN_TRIGGERED_EVENT } from '../../../lib/telemetry/event_based/events';
-import type { CreateWorkflowInsightRequestBody } from '../../../../common/api/endpoint/workflow_insights';
-import { CreateWorkflowInsightRequestSchema } from '../../../../common/api/endpoint/workflow_insights/workflow_insights';
-import type { WorkflowInsightType } from '../../../../common/endpoint/types/workflow_insights';
+
+import {
+  type CreateWorkflowInsightRequestBody,
+  CreateWorkflowInsightRequestSchema,
+  type WorkflowInsightType,
+  WORKFLOW_INSIGHTS_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { errorHandler } from '../error_handler';
-import { WORKFLOW_INSIGHTS_ROUTE } from '../../../../common/endpoint/constants';
+
+import { ENDPOINT_WORKFLOW_INSIGHTS_SCAN_TRIGGERED_EVENT } from '../../../lib/telemetry/event_based/events';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import type {
   SecuritySolutionPluginRouter,

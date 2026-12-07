@@ -9,24 +9,25 @@ import { pick } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import type { Logger, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
-import { isRuleCustomized } from '../../../../../../common/detection_engine/rule_management/utils';
-import { convertRulesFilterToKQL } from '../../../../../../common/detection_engine/rule_management/rule_filtering';
-import type {
-  FullThreeWayRuleDiff,
-  PerformRuleUpgradeRequestBody,
-  PerformRuleUpgradeResponseBody,
-  RuleUpgradeSpecifier,
-  SkippedRuleUpgrade,
-  ThreeWayDiff,
-  UpgradedRuleBasicInfo,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
+
 import {
+  isRuleCustomized,
+  convertRulesFilterToKQL,
   ModeEnum,
-  PickVersionValuesEnum,
-  SkipRuleUpgradeReasonEnum,
-  ThreeWayDiffConflict,
-  UpgradeConflictResolutionEnum,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
+  api_detection_engine_prebuilt_rules_PickVersionValuesEnum as PickVersionValuesEnum,
+  api_detection_engine_prebuilt_rules_SkipRuleUpgradeReasonEnum as SkipRuleUpgradeReasonEnum,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffConflict as ThreeWayDiffConflict,
+  api_detection_engine_prebuilt_rules_UpgradeConflictResolutionEnum as UpgradeConflictResolutionEnum,
+  type FullThreeWayRuleDiff,
+  type api_detection_engine_prebuilt_rules_PerformRuleUpgradeRequestBody as PerformRuleUpgradeRequestBody,
+  type PerformRuleUpgradeResponseBody,
+  type api_detection_engine_prebuilt_rules_RuleUpgradeSpecifier as RuleUpgradeSpecifier,
+  type SkippedRuleUpgrade,
+  type api_detection_engine_prebuilt_rules_ThreeWayDiff as ThreeWayDiff,
+  type UpgradedRuleBasicInfo,
+  type RuleSignatureId,
+  type RuleVersion,
+} from '@kbn/security-solution-detection-common';
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
 import { buildSiemResponse } from '../../../routes/utils';
 import {
@@ -41,7 +42,7 @@ import { upgradePrebuiltRules } from '../../logic/rule_objects/upgrade_prebuilt_
 import { createModifiedPrebuiltRuleAssets } from './create_upgradeable_rules_payload';
 import { getRuleTypeChange } from './get_rule_type_change';
 import { validatePerformRuleUpgradeRequest } from './validate_perform_rule_upgrade_request';
-import type { RuleSignatureId, RuleVersion } from '../../../../../../common/api/detection_engine';
+
 import { zipRuleVersions } from '../../logic/rule_versions/zip_rule_versions';
 import { calculateRuleDiff } from '../../logic/diff/calculate_rule_diff';
 import type { RuleTriad } from '../../model/rule_groups/get_rule_groups';

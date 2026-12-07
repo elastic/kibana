@@ -9,6 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 
+import { field_maps_field_names_ALERT_ENTITY_ID as ALERT_ENTITY_ID } from '@kbn/security-solution-detection-common';
 import {
   BackfillRequestFailedError,
   buildBackfillQuery,
@@ -18,7 +19,6 @@ import {
   resolveTargetIndices,
   startBackfill,
 } from './backfill_client';
-import { ALERT_ENTITY_ID } from '../../../../../common/field_maps/field_names';
 
 const SIGNAL = new AbortController().signal;
 const WINDOW = { start: '2026-09-08T00:00:00.000Z', end: '2026-10-08T00:00:00.000Z' };

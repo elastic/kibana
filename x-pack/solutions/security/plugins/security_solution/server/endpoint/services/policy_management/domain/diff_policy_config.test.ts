@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { policyFactory } from '../../../../../common/endpoint/models/policy_config';
+import { policyFactory } from '@kbn/security-solution-endpoint-common';
 import { normalize } from './normalize_policy_config';
 import { diffPolicyConfig, type PolicyDiffEntry } from './diff_policy_config';
 import type { NormalizedPolicyConfig } from './normalized_policy_config';

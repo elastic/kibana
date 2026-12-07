@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ResolverSchema } from '../../../common/endpoint/types';
+import type { ResolverSchema } from '@kbn/security-solution-endpoint-common';
 
 /*
  * This file provides simple factory functions which return mock schemas for various data sources such as endpoint and winlogbeat.

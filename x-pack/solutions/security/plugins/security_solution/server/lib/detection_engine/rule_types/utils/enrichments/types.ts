@@ -10,10 +10,7 @@ import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/type
 import type { Filter } from '@kbn/es-query';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
 
-import type {
-  DetectionAlertLatest,
-  WrappedAlert,
-} from '../../../../../../common/api/detection_engine/model/alerts';
+import type { DetectionAlertLatest, WrappedAlert } from '@kbn/security-solution-detection-common';
 import type { SecurityRuleServices } from '../../types';
 import type { IRuleExecutionLogForExecutors } from '../../../rule_monitoring';
 import type { ExperimentalFeatures } from '../../../../../../common/experimental_features';

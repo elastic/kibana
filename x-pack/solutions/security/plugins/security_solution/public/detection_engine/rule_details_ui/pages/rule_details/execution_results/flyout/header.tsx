@@ -19,7 +19,8 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import type { UnifiedExecutionResult } from '../../../../../../../common/api/detection_engine/rule_monitoring';
+
+import type { UnifiedExecutionResult } from '@kbn/security-solution-detection-common';
 import { ExecutionStatusIndicator } from '../../../../../rule_monitoring';
 import { FormattedDate } from '../../../../../../common/components/formatted_date';
 import {

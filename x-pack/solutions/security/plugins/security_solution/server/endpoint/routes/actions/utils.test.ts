@@ -5,12 +5,16 @@
  * 2.0.
  */
 
+import {
+  type LogsEndpointAction,
+  ENDPOINT_ACTIONS_INDEX,
+} from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
-import type { LogsEndpointAction } from '../../../../common/endpoint/types';
+
 import { EndpointActionGenerator } from '../../../../common/endpoint/data_generators/endpoint_action_generator';
 import { applyEsClientSearchMock } from '../../mocks/utils.mock';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../../common/endpoint/constants';
+
 import { doesActionHaveFileAccess, ensureUserHasAuthzToFilesForAction } from './utils';
 import type { Mutable } from 'utility-types';
 import type { KibanaRequest } from '@kbn/core-http-server';

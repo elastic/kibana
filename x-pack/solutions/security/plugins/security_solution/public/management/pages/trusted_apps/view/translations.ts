@@ -12,7 +12,7 @@ import type {
   WindowsConditionEntry,
   OperatorFieldIds,
   MacosConditionEntry,
-} from '../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 
 export const NAME_LABEL = i18n.translate('xpack.securitySolution.trustedApps.name.label', {
   defaultMessage: 'Name',

@@ -7,8 +7,11 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { loggingSystemMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
-import { EntityRiskLevelsEnum } from '../../../../common/api/entity_analytics/common';
+
+import {
+  type EntityRiskScoreRecord,
+  EntityRiskLevelsEnum,
+} from '@kbn/security-solution-entity-analytics-common';
 import { RiskEngineDataWriter } from './risk_engine_data_writer';
 
 const createRiskScoreMock = (

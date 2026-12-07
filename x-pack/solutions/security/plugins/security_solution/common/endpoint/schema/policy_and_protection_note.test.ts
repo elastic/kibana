@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { GetPolicyResponseSchema } from '../../api/endpoint/policy/policy_response';
 import {
-  GetProtectionUpdatesNoteSchema,
-  CreateUpdateProtectionUpdatesNoteSchema,
-} from '../../api/endpoint/protection_updates_note/protection_updates_note';
+  api_endpoint_policy_policy_response_GetPolicyResponseSchema as GetPolicyResponseSchema,
+  api_endpoint_protection_updates_note_protection_updates_note_GetProtectionUpdatesNoteSchema as GetProtectionUpdatesNoteSchema,
+  api_endpoint_protection_updates_note_protection_updates_note_CreateUpdateProtectionUpdatesNoteSchema as CreateUpdateProtectionUpdatesNoteSchema,
+} from '@kbn/security-solution-endpoint-common';
 
 describe('GetPolicyResponseSchema', () => {
   const { query } = GetPolicyResponseSchema;

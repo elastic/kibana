@@ -7,17 +7,16 @@
 
 import type { DeepPartial } from 'utility-types';
 import { merge } from 'lodash';
-import { BaseDataGenerator } from './base_data_generator';
-import type { EndpointScript } from '../types';
-import { SUPPORTED_HOST_OS_TYPE } from '../constants';
-import type {
-  SCRIPT_TAGS,
-  ScriptLibraryAllowedFileType,
-} from '../service/script_library/constants';
+
 import {
-  SCRIPT_LIBRARY_ALLOWED_FILE_TYPES,
-  SORTED_SCRIPT_TAGS_KEYS,
-} from '../service/script_library/constants';
+  type EndpointScript,
+  SUPPORTED_HOST_OS_TYPE,
+  type endpoint_service_script_library_constants_SCRIPT_TAGS as SCRIPT_TAGS,
+  type endpoint_service_script_library_constants_ScriptLibraryAllowedFileType as ScriptLibraryAllowedFileType,
+  endpoint_service_script_library_constants_SCRIPT_LIBRARY_ALLOWED_FILE_TYPES as SCRIPT_LIBRARY_ALLOWED_FILE_TYPES,
+  endpoint_service_script_library_constants_SORTED_SCRIPT_TAGS_KEYS as SORTED_SCRIPT_TAGS_KEYS,
+} from '@kbn/security-solution-endpoint-common';
+import { BaseDataGenerator } from './base_data_generator';
 
 export class EndpointScriptsGenerator extends BaseDataGenerator {
   generate(overrides: DeepPartial<EndpointScript> = {}): EndpointScript {

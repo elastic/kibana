@@ -11,11 +11,15 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useQuery } from '@kbn/react-query';
 import { unflattenObject } from '@kbn/object-utils';
 import { ENTITY_STORE_ROUTES } from '@kbn/entity-store/common';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
+import {
+  entity_analytics_types_EntityType as EntityType,
+  mergeResolutionGroupValues,
+  type CriticalityLevelWithUnassigned,
+} from '@kbn/security-solution-entity-analytics-common';
 import { normalizeMultiValueField } from '../normalize_multi_value_field';
-import type { CriticalityLevelWithUnassigned } from '../../../../common/entity_analytics/asset_criticality/types';
+
 import type { RiskSeverity, RiskStats } from '../../../../common/search_strategy';
-import { mergeResolutionGroupValues } from '../../../../common/entity_analytics/entity_store/resolution_group_values';
 import type { EntityAttachmentIdentifier } from './types';
 
 export interface EntityForAttachment {

@@ -10,6 +10,10 @@ import { isObject, chunk, sum } from 'lodash';
 import { NEW_TERMS_RULE_TYPE_ID } from '@kbn/securitysolution-rules';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core-application-common';
 
+import type {
+  NewTermsAlertLatest,
+  api_detection_engine_rule_preview_rule_preview_gen_RulePreviewLoggedRequest as RulePreviewLoggedRequest,
+} from '@kbn/security-solution-detection-common';
 import { SERVER_APP_ID } from '../../../../../common/constants';
 
 import { NewTermsRuleParams } from '../../rule_schema';
@@ -23,7 +27,6 @@ import { wrapNewTermsAlerts } from './wrap_new_terms_alerts';
 import { bulkCreateSuppressedNewTermsAlertsInMemory } from './bulk_create_suppressed_alerts_in_memory';
 import type { EventsAndTerms } from './types';
 import type { CreateAlertsHook } from './build_new_terms_aggregation';
-import type { NewTermsAlertLatest } from '../../../../../common/api/detection_engine/model/alerts';
 import {
   buildRecentTermsAgg,
   buildNewTermsAgg,
@@ -46,7 +49,7 @@ import {
 import { multiTermsComposite } from './multi_terms_composite';
 import { getBatchSizeReducedWarning, processInHalvingBatches } from './process_in_halving_batches';
 import type { GenericBulkCreateResponse } from '../utils/bulk_create_with_suppression';
-import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
+
 import * as i18n from '../translations';
 import { bulkCreate } from '../factories';
 

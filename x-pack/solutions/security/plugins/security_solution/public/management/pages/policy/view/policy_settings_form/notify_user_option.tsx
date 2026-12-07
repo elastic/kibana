@@ -18,8 +18,12 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { PolicyConfig, ProtectionFields } from '../../../../../../common/endpoint/types';
-import { ProtectionModes } from '../../../../../../common/endpoint/types';
+
+import {
+  type PolicyConfig,
+  type ProtectionFields,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import { useLicense } from '../../../../../common/hooks/use_license';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import type {

@@ -8,11 +8,12 @@
 import { EuiContextMenu, EuiPopover, EuiPopoverTitle, useGeneratedHtmlId } from '@elastic/eui';
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import type { SerializedFieldFormat } from '@kbn/field-formats-plugin/common';
+
+import type { Status } from '@kbn/security-solution-detection-common';
 import { getFieldFormat } from '../../../shared/utils/get_field_format';
 import { useAlertsActions } from '../../../../detections/components/alerts_table/timeline_actions/use_alerts_actions';
 import { withStatusDotIcons } from '../../../../common/utils/action_menu_items';
 import { ALERT_STATUS_ICON_COLORS } from '../../../../common/utils/action_icons';
-import type { Status } from '../../../../../common/api/detection_engine';
 import {
   CHANGE_ALERT_STATUS,
   CLICK_TO_CHANGE_ALERT_STATUS,

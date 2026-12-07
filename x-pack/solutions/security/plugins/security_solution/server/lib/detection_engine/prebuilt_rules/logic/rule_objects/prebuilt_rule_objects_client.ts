@@ -6,25 +6,23 @@
  */
 
 import type { RulesClient } from '@kbn/alerting-plugin/server';
-import type {
-  RuleObjectId,
-  RuleResponse,
-  RuleSignatureId,
-  RuleTagArray,
-  RuleVersion,
-} from '../../../../../../common/api/detection_engine/model/rule_schema';
+
+import {
+  type api_detection_engine_model_rule_schema_RuleObjectId as RuleObjectId,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  type api_detection_engine_model_rule_schema_RuleSignatureId as RuleSignatureId,
+  type api_detection_engine_model_rule_schema_RuleTagArray as RuleTagArray,
+  type api_detection_engine_model_rule_schema_RuleVersion as RuleVersion,
+  type FindRulesSortField,
+  type PrebuiltRulesFilter,
+  type SortOrder,
+  convertRulesFilterToKQL,
+  KQL_FILTER_IMMUTABLE_RULES,
+} from '@kbn/security-solution-detection-common';
 import { withSecuritySpan } from '../../../../../utils/with_security_span';
 import { findRules } from '../../../rule_management/logic/search/find_rules';
 import { internalRuleToAPIResponse } from '../../../rule_management/logic/detection_rules_client/converters/internal_rule_to_api_response';
-import {
-  convertRulesFilterToKQL,
-  KQL_FILTER_IMMUTABLE_RULES,
-} from '../../../../../../common/detection_engine/rule_management/rule_filtering';
-import type {
-  FindRulesSortField,
-  PrebuiltRulesFilter,
-  SortOrder,
-} from '../../../../../../common/api/detection_engine';
+
 import { MAX_PREBUILT_RULES_COUNT } from '../../../rule_management/logic/search/get_existing_prepackaged_rules';
 
 interface FetchAllInstalledRulesArgs {

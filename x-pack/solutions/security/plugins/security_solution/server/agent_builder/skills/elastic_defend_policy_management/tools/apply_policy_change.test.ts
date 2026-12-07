@@ -10,9 +10,9 @@ import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { policyFactory, ProtectionModes } from '@kbn/security-solution-endpoint-common';
 import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import { policyFactory } from '../../../../../common/endpoint/models/policy_config';
-import { ProtectionModes } from '../../../../../common/endpoint/types';
+
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import { createToolHandlerContext } from '../../../__mocks__/test_helpers';
 import { createEndpointPolicySnapshot } from '../../../../endpoint/services/policy_management/domain/endpoint_policy_snapshot';

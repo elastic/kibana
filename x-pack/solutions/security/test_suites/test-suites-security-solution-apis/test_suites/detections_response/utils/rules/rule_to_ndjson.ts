@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
+import type { RuleCreateProps } from '@kbn/security-solution-detection-common';
 
 /**
  * Given a rule this will convert it to an ndjson buffer which is useful for

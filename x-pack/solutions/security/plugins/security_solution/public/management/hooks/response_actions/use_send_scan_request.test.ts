@@ -6,6 +6,7 @@
  */
 
 import { useMutation as _useMutation } from '@kbn/react-query';
+import { SCAN_ROUTE, type ScanActionRequestBody } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../common/mock/endpoint';
 import type { RenderHookResult } from '@testing-library/react';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
@@ -15,8 +16,7 @@ import {
   type ScanRequestCustomOptions,
   type UseSendScanRequestResult,
 } from './use_send_scan_request';
-import { SCAN_ROUTE } from '../../../../common/endpoint/constants';
-import type { ScanActionRequestBody } from '../../../../common/api/endpoint';
+
 const useMutationMock = _useMutation as jest.Mock;
 
 jest.mock('@kbn/react-query', () => {

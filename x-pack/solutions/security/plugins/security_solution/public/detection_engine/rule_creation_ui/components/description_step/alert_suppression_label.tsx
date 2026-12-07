@@ -8,8 +8,8 @@
 import React from 'react';
 import { EuiIconTip } from '@elastic/eui';
 import type { Type } from '@kbn/securitysolution-io-ts-alerting-types';
-import { isSuppressionRuleInGA } from '../../../../../common/detection_engine/utils';
 
+import { isSuppressionRuleInGA } from '@kbn/security-solution-detection-common';
 import { TechnicalPreviewBadge } from '../../../../common/components/technical_preview_badge';
 import { useUpsellingMessage } from '../../../../common/hooks/use_upselling';
 

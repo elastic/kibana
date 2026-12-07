@@ -8,9 +8,12 @@
 import React from 'react';
 import type { RenderResult } from '@testing-library/react';
 import { render } from '@testing-library/react';
+import type {
+  RuleHistoryItem,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import { RuleChangesDiff } from './changes_diff';
-import type { RuleHistoryItem } from '../../../../../common/api/detection_engine/rule_management';
-import type { RuleResponse } from '../../../../../common/api/detection_engine/model/rule_schema';
+
 import { TestProviders } from '../../../../common/mock';
 
 describe('RuleChangesDiff', () => {

@@ -15,7 +15,8 @@ import {
 } from '@kbn/security-solution-features/constants';
 
 import { ALERT_WORKFLOW_STATUS } from '@kbn/rule-data-utils';
-import { SetAttacksStatusRequestBody } from '../../../../../common/api/detection_engine/attacks';
+
+import { SetAttacksStatusRequestBody } from '@kbn/security-solution-detection-common';
 import { DETECTION_ENGINE_ATTACKS_STATUS_URL } from '../../../../../common/constants';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import type { ITelemetryEventsSender } from '../../../telemetry/sender';

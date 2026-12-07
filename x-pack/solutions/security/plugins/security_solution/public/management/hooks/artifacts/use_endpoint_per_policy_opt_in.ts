@@ -6,9 +6,12 @@
  */
 import type { UseQueryResult } from '@kbn/react-query';
 import { useMutation, useQuery } from '@kbn/react-query';
+
+import {
+  type GetEndpointExceptionsPerPolicyOptInResponse,
+  ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { useIsExperimentalFeatureEnabled } from '../../../common/hooks/use_experimental_features';
-import type { GetEndpointExceptionsPerPolicyOptInResponse } from '../../../../common/api/endpoint/endpoint_exceptions_per_policy_opt_in/endpoint_exceptions_per_policy_opt_in.gen';
-import { ENDPOINT_EXCEPTIONS_PER_POLICY_OPT_IN_ROUTE } from '../../../../common/endpoint/constants';
 import { useHttp } from '../../../common/lib/kibana';
 
 export const useSendEndpointExceptionsPerPolicyOptIn = () => {

@@ -6,6 +6,7 @@
  */
 
 import { AGENT_ACTIONS_RESULTS_INDEX } from '@kbn/fleet-plugin/common';
+
 import {
   alertsIndexPattern,
   DEFAULT_DIAGNOSTIC_INDEX_PATTERN,
@@ -18,7 +19,7 @@ import {
   metadataCurrentIndexPattern,
   policyIndexPattern,
   telemetryIndexPattern,
-} from '../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
 import {
   isFannedInHit,
   isEndpointIndex,

@@ -7,7 +7,8 @@
 
 import { kibanaPackageJson } from '@kbn/repo-info';
 import { expect } from '@kbn/scout-security/ui';
-import type { ActionDetails } from '../../../../../common/endpoint/types';
+
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 import { spaceTest, tags } from '../fixtures';
 import { captureEndpointAction } from '../fixtures/page_objects/host_isolation_form';
 import { seedEndpointHosts, type SeededEndpointHosts } from '../../common/seed_endpoint_hosts';

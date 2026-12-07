@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import {
-  type ThreeWayDiffConflict,
-  type RuleUpgradeInfoForReview,
-} from '../../../../../common/api/detection_engine';
+import type {
+  ThreeWayDiffConflict,
+  RuleUpgradeInfoForReview,
+} from '@kbn/security-solution-detection-common';
 import type { FieldsUpgradeState } from './fields_upgrade_state';
 
 export interface RuleUpgradeState extends RuleUpgradeInfoForReview {

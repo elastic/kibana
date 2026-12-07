@@ -6,7 +6,8 @@
  */
 
 import type { JsonValue } from '@kbn/utility-types';
-import type { ResolverSchema } from '../../../../../../common/endpoint/types';
+
+import type { ResolverSchema } from '@kbn/security-solution-endpoint-common';
 import { createSharedFilters } from '../../utils/shared_filters';
 import type { TimeRange } from '../utils';
 import { resolverFields } from '../utils';

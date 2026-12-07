@@ -7,8 +7,10 @@
 
 import React, { memo } from 'react';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
-import type { ScriptTagKey } from '../../../../../../common/endpoint/service/script_library/constants';
-import { SCRIPT_TAGS } from '../../../../../../common/endpoint/service/script_library/constants';
+import {
+  type endpoint_service_script_library_constants_ScriptTagKey as ScriptTagKey,
+  endpoint_service_script_library_constants_SCRIPT_TAGS as SCRIPT_TAGS,
+} from '@kbn/security-solution-endpoint-common';
 
 interface ScriptTagsProps {
   tags?: string[];

@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import type {
-  RuleVersionSpecifier,
-  PerformRuleInstallationResponseBody,
-} from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules';
-import { PERFORM_RULE_INSTALLATION_URL } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules';
+import {
+  type external_detection_engine_prebuilt_rules_RuleVersionSpecifier as RuleVersionSpecifier,
+  type api_detection_engine_prebuilt_rules_PerformRuleInstallationResponseBody as PerformRuleInstallationResponseBody,
+  PERFORM_RULE_INSTALLATION_URL,
+} from '@kbn/security-solution-detection-common';
+
 import type { Client } from '@elastic/elasticsearch';
 import type SuperTest from 'supertest';
 

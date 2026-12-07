@@ -6,7 +6,8 @@
  */
 
 import type { SearchResponse, SearchTotalHits } from '@elastic/elasticsearch/lib/api/types';
-import type { HostMetadata } from '../../../../../common/endpoint/types';
+
+import type { HostMetadata } from '@kbn/security-solution-endpoint-common';
 import type { HostListQueryResult, HostQueryResult } from '../../../types';
 
 /**

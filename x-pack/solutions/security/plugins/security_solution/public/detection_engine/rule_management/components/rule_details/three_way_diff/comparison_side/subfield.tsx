@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import type { DiffableAllFields } from '../../../../../../../common/api/detection_engine';
+
+import type { DiffableAllFields } from '@kbn/security-solution-detection-common';
 import { DiffView } from '../../json_diff/diff_view';
 import { SubfieldHeader } from './subfield_header';
 import { FIELDS_WITH_SUBFIELDS } from './constants';

@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
+import { isSuppressionRuleInGA } from '@kbn/security-solution-detection-common';
 import { TestProviders } from '../../../../../common/mock';
 import {
   CORRELATIONS_DETAILS_SUPPRESSED_ALERTS_SECTION_TEST_ID,
@@ -20,9 +21,9 @@ import {
 } from '../../../../shared/components/test_ids';
 import { DocumentDetailsContext } from '../../../../shared/context/document_details_context';
 import { mockContextValue } from '../../../../shared/mocks/mock_context';
-import { isSuppressionRuleInGA } from '../../../../../../common/detection_engine/utils';
 
-jest.mock('../../../../../../common/detection_engine/utils', () => ({
+jest.mock('@kbn/security-solution-detection-common', () => ({
+  ...jest.requireActual('@kbn/security-solution-detection-common'),
   isSuppressionRuleInGA: jest.fn().mockReturnValue(false),
 }));
 

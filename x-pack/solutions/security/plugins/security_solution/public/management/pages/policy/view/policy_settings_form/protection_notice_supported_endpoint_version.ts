@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { UIPolicyConfig } from '../../../../../../common/endpoint/types';
+import type { UIPolicyConfig } from '@kbn/security-solution-endpoint-common';
 
 export const PROTECTION_NOTICE_SUPPORTED_ENDPOINT_VERSION = Object.freeze({
   malware: '7.11+',

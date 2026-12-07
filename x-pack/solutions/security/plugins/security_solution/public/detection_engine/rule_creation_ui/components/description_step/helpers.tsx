@@ -23,16 +23,18 @@ import React from 'react';
 import styled from 'styled-components';
 import type { Threats, Type } from '@kbn/securitysolution-io-ts-alerting-types';
 import { FilterBadgeGroup } from '@kbn/unified-search-plugin/public';
+
+import {
+  type api_detection_engine_model_rule_schema_AlertSuppressionMissingFieldsStrategy as AlertSuppressionMissingFieldsStrategy,
+  type api_detection_engine_model_rule_schema_RequiredFieldArray as RequiredFieldArray,
+  type api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping,
+  api_detection_engine_model_rule_schema_AlertSuppressionMissingFieldsStrategyEnum as AlertSuppressionMissingFieldsStrategyEnum,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 import { constructThreatMappingDescription } from '../../../rule_management/components/rule_details/rule_definition_section';
 import { IntervalAbbrScreenReader } from '../../../../common/components/accessibility';
-import type {
-  AlertSuppressionMissingFieldsStrategy,
-  RequiredFieldArray,
-  ThreatMapping,
-} from '../../../../../common/api/detection_engine/model/rule_schema';
-import { AlertSuppressionMissingFieldsStrategyEnum } from '../../../../../common/api/detection_engine/model/rule_schema';
+
 import type { EqlOptions } from '../../../../../common/search_strategy';
-import { assertUnreachable } from '../../../../../common/utility_types';
 import * as i18nSeverity from '../severity_mapping/translations';
 import * as i18nRiskScore from '../risk_score_mapping/translations';
 

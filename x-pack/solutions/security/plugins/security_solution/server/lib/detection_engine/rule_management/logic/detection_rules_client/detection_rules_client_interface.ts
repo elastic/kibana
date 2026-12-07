@@ -7,21 +7,20 @@
 
 import type { BulkOperationError } from '@kbn/alerting-plugin/server';
 import type { BulkDeleteActionSkipResult } from '@kbn/alerting-plugin/common';
-import type { SecurityRuleChangeTracking } from '../../../../../../common/detection_engine/rule_management/rule_change_tracking';
+
 import type {
+  SecurityRuleChangeTracking,
   RuleCreateProps,
   RuleUpdateProps,
   RuleObjectId,
   RuleResponse,
   RuleToImport,
-} from '../../../../../../common/api/detection_engine';
-import type {
   RuleChangesHistoryResponse,
   RestoreRuleFromHistoryResponse,
-  UnresolvedRulePatchProps,
-} from '../../../../../../common/api/detection_engine/rule_management';
+  api_detection_engine_rule_management_UnresolvedRulePatchProps as UnresolvedRulePatchProps,
+  PrebuiltRulesCustomizationStatus,
+} from '@kbn/security-solution-detection-common';
 import type { PrebuiltRuleAsset } from '../../../prebuilt_rules';
-import type { PrebuiltRulesCustomizationStatus } from '../../../../../../common/detection_engine/prebuilt_rules/prebuilt_rule_customization_status';
 import type { RuleAlertType } from '../../../rule_schema';
 import type {
   ImportRuleSuccess,

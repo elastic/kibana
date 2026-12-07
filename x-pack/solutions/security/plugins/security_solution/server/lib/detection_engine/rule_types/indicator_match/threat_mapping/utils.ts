@@ -9,7 +9,7 @@ import moment from 'moment';
 
 import { get, isEmpty, sum } from 'lodash';
 
-import type { ThreatMapping } from '../../../../../../common/api/detection_engine/model/rule_schema';
+import type { api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping } from '@kbn/security-solution-detection-common';
 import { TelemetryChannel } from '../../../../telemetry/types';
 import type { ITelemetryEventsSender } from '../../../../telemetry/sender';
 

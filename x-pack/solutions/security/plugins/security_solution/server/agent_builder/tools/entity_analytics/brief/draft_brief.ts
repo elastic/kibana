@@ -9,7 +9,8 @@ import { once } from 'lodash';
 import { z } from '@kbn/zod/v4';
 import type { BoundInferenceClient, ToolSchema } from '@kbn/inference-common';
 import { createInferenceInternalError } from '@kbn/inference-common';
-import type { EntityAnalyticsScope } from '../../../../../common/entity_analytics/ai_brief/scope';
+
+import type { EntityAnalyticsScope } from '@kbn/security-solution-entity-analytics-common';
 import type { EntityFacts } from './types';
 import { BriefDraft, DRAFT_SYSTEM_PROMPT, buildDraftMessage } from './prompts';
 

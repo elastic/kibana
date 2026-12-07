@@ -12,8 +12,8 @@ import {
   isLegacyEventSafeVersion,
   processNameSafeVersion,
   entityIDSafeVersion,
-} from '../../../../common/endpoint/models/event';
-import type { SafeResolverEvent } from '../../../../common/endpoint/types';
+  type SafeResolverEvent,
+} from '@kbn/security-solution-endpoint-common';
 
 /**
  * Based on the ECS category of the event, attempt to provide a more descriptive name

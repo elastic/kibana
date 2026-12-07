@@ -8,7 +8,7 @@
 import * as t from 'io-ts';
 
 import { IsoDateString, PositiveInteger } from '@kbn/securitysolution-io-ts-types';
-import { unionWithNullType } from '../../../../common/utility_types';
+import { utility_types_unionWithNullType as unionWithNullType } from '@kbn/security-solution-detection-common';
 
 const status = t.keyof({ success: null, failure: null, pending: null });
 

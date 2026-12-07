@@ -16,9 +16,12 @@ import {
   EuiIconTip,
 } from '@elastic/eui';
 import type { Filter } from '@kbn/es-query';
-import { normalizeMachineLearningJobIds } from '../../../../../common/detection_engine/utils';
+
+import {
+  normalizeMachineLearningJobIds,
+  type api_detection_engine_model_rule_schema_rule_schemas_gen_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import { filterEmptyThreats } from '../../../rule_creation_ui/pages/rule_creation/helpers';
-import type { RuleResponse } from '../../../../../common/api/detection_engine/model/rule_schema/rule_schemas.gen';
 import { DiffView } from './json_diff/diff_view';
 import {
   normalizeRequiredFieldsForDisplay,

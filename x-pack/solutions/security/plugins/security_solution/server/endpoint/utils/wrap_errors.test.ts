@@ -11,7 +11,8 @@ import {
   PackagePolicyNotFoundError,
 } from '@kbn/fleet-plugin/server/errors';
 import { errors } from '@elastic/elasticsearch';
-import { EndpointError } from '../../../common/endpoint/errors';
+
+import { EndpointError } from '@kbn/security-solution-endpoint-common';
 import { EndpointAuthorizationError, NotFoundError } from '../errors';
 import { catchAndWrapError, wrapErrorIfNeeded } from './wrap_errors';
 

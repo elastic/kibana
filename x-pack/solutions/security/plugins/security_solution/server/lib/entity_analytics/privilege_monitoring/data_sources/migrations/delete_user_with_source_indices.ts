@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getPrivilegedMonitorUsersIndex } from '../../../../../../common/entity_analytics/privileged_user_monitoring/utils';
+import { getPrivilegedMonitorUsersIndex } from '@kbn/security-solution-entity-analytics-common';
 import type { MigratePrivMonDependencies } from './types';
 
 export const deleteUsersWithSourceIndexFactory =

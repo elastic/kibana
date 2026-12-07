@@ -10,9 +10,9 @@ import { StepCategory } from '@kbn/workflows';
 import type { BaseStepDefinition } from '@kbn/workflows';
 import { i18n } from '@kbn/i18n';
 import {
-  RuleCreateProps,
-  RuleResponse,
-} from '../../../api/detection_engine/model/rule_schema/rule_schemas.gen';
+  api_detection_engine_model_rule_schema_rule_schemas_gen_RuleCreateProps as RuleCreateProps,
+  api_detection_engine_model_rule_schema_rule_schemas_gen_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 
 export const CreateRuleStepId = 'security.createRule' as const;
 

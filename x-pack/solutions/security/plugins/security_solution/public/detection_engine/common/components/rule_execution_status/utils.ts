@@ -7,9 +7,11 @@
 
 import type { IconColor } from '@elastic/eui';
 import { capitalize } from 'lodash';
-import { assertUnreachable } from '../../../../../common/utility_types';
-import type { RuleExecutionStatus } from '../../../../../common/api/detection_engine/rule_monitoring';
-import { RuleExecutionStatusEnum } from '../../../../../common/api/detection_engine/rule_monitoring';
+import {
+  utility_types_assertUnreachable as assertUnreachable,
+  api_detection_engine_rule_monitoring_RuleExecutionStatusEnum as RuleExecutionStatusEnum,
+  type api_detection_engine_rule_monitoring_RuleExecutionStatus as RuleExecutionStatus,
+} from '@kbn/security-solution-detection-common';
 
 export const getStatusText = (value: RuleExecutionStatus | null | undefined): string | null => {
   if (value == null) {

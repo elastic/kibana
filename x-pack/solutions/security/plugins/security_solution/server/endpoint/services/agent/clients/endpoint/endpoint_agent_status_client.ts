@@ -5,9 +5,12 @@
  * 2.0.
  */
 
+import {
+  type AgentStatusRecords,
+  HostStatus,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+} from '@kbn/security-solution-endpoint-common';
 import { catchAndWrapError } from '../../../../utils';
-import { type AgentStatusRecords, HostStatus } from '../../../../../../common/endpoint/types';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
 import { AgentStatusClient } from '../lib/base_agent_status_client';
 import { getPendingActionsSummary } from '../../../actions';
 

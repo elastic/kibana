@@ -7,9 +7,10 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { EngineStatusHeader } from './engine_status_header';
 import { capitalize } from 'lodash/fp';
-import { EntityType } from '../../../../../../../common/entity_analytics/types';
+
 import { TestProviders } from '../../../../../../common/mock';
 
 describe('EngineStatusHeader', () => {

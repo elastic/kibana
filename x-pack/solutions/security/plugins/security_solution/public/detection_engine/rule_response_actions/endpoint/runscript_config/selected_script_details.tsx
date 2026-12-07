@@ -18,10 +18,11 @@ import {
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { css } from '@emotion/react';
+
+import type { EndpointScript } from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../../../../management/hooks/use_test_id_generator';
 import { getEmptyValue } from '../../../../common/components/empty_value';
 import { SELECTED_SCRIPT_DETAILS_LABEL } from './translations';
-import type { EndpointScript } from '../../../../../common/endpoint/types';
 
 const formattedContentCss = css`
   white-space: pre-wrap;

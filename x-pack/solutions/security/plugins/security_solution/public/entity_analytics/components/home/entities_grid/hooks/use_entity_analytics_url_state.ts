@@ -8,11 +8,14 @@
 import { useCallback, useMemo } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import { encode, safeDecode } from '@kbn/rison';
-import type { EntityType } from '../../../../../../common/entity_analytics/types';
-import { getEntityAnalyticsEntityTypes } from '../../../../../../common/entity_analytics/utils';
+
+import {
+  type entity_analytics_types_EntityType as EntityType,
+  getEntityAnalyticsEntityTypes,
+  entity_analytics_asset_criticality_constants_ValidCriticalityLevels as ValidCriticalityLevels,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { RiskSeverity } from '../../../../../../common/search_strategy';
 import { SEVERITY_UI_SORT_ORDER } from '../../../../common/utils';
-import { ValidCriticalityLevels } from '../../../../../../common/entity_analytics/asset_criticality/constants';
 import { TIME_RANGE_OPTIONS, type TimeRange } from '../../queries/time_range';
 import {
   GROUP_SIZE_FIELD,

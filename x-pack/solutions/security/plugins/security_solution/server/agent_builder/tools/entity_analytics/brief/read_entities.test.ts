@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SignalCardId } from '../../../../../common/entity_analytics/home/constants';
+import type { SignalCardId } from '@kbn/security-solution-entity-analytics-common';
 import type { BriefCandidate } from './types';
 import { rankCandidates, toAttachmentIdentifier, withGroupValues } from './read_entities';
 

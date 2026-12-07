@@ -7,17 +7,18 @@
 
 import { isEmpty, partition } from 'lodash';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
-import type {
-  BulkActionEditType,
-  NormalizedRuleAction,
-  ThrottleForBulkActions,
-  BulkActionEditPayload,
-  BulkActionEditForRuleParams,
-  BulkActionEditWithReadPrivileges,
-} from '../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionEditTypeEnum } from '../../../../../../common/api/detection_engine/rule_management';
+
+import {
+  type BulkActionEditType,
+  type NormalizedRuleAction,
+  type ThrottleForBulkActions,
+  type BulkActionEditPayload,
+  type BulkActionEditForRuleParams,
+  type BulkActionEditWithReadPrivileges,
+  BulkActionEditTypeEnum,
+  transformNormalizedRuleToAlertAction,
+} from '@kbn/security-solution-detection-common';
 import { transformToActionFrequency } from '../../normalization/rule_actions';
-import { transformNormalizedRuleToAlertAction } from '../../../../../../common/detection_engine/transform_actions';
 
 /**
  * helper utility that defines whether bulk edit action is related to index patterns, i.e. one of:

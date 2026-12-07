@@ -11,7 +11,7 @@ import type { EuiBadgeProps } from '@elastic/eui';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
 import styled from 'styled-components';
 import { i18n } from '@kbn/i18n';
-import type { GetExceptionSummaryResponse } from '../../../../../../../common/endpoint/types';
+import type { GetExceptionSummaryResponse } from '@kbn/security-solution-endpoint-common';
 
 const SUMMARY_KEYS: Readonly<Array<keyof GetExceptionSummaryResponse>> = [
   'windows',

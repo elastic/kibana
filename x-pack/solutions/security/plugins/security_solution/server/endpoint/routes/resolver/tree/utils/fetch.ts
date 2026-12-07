@@ -7,16 +7,15 @@
 
 import type { IScopedClusterClient } from '@kbn/core/server';
 import type { AlertsClient } from '@kbn/rule-registry-plugin/server';
+
 import {
   firstNonNullValue,
   values,
-} from '../../../../../../common/endpoint/models/ecs_safety_helpers';
-import type {
-  ECSField,
-  ResolverNode,
-  FieldsObject,
-  ResolverSchema,
-} from '../../../../../../common/endpoint/types';
+  type ECSField,
+  type ResolverNode,
+  type FieldsObject,
+  type ResolverSchema,
+} from '@kbn/security-solution-endpoint-common';
 import { DescendantsQuery } from '../queries/descendants';
 import type { NodeID } from '.';
 import { LifecycleQuery } from '../queries/lifecycle';

@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { endpoint_service_script_library_constants_SORTED_SCRIPT_TAGS_KEYS as SORTED_SCRIPT_TAGS_KEYS } from '@kbn/security-solution-endpoint-common';
 import {
   type AppContextTestRender,
   createAppRootMockRenderer,
@@ -15,7 +16,6 @@ import {
   type EndpointScriptDetailsFlyoutProps,
 } from './script_details_flyout';
 import { EndpointScriptsGenerator } from '../../../../../../../common/endpoint/data_generators/endpoint_scripts_generator';
-import { SORTED_SCRIPT_TAGS_KEYS } from '../../../../../../../common/endpoint/service/script_library/constants';
 
 describe('EndpointScriptDetailsFlyout', () => {
   let render: (

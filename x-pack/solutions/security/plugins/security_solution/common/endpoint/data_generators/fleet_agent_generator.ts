@@ -16,8 +16,9 @@ import type {
 } from '@kbn/fleet-plugin/common';
 import { FleetServerAgentComponentStatuses, AGENTS_INDEX } from '@kbn/fleet-plugin/common';
 import moment from 'moment';
+
+import { ENDPOINT_ERROR_CODES } from '@kbn/security-solution-endpoint-common';
 import { BaseDataGenerator } from './base_data_generator';
-import { ENDPOINT_ERROR_CODES } from '../constants';
 
 // List of computed (as in, done in code is kibana via
 // https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/fleet/common/services/agent_status.ts#L13-L44

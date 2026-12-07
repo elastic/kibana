@@ -8,8 +8,10 @@
 import type { Logger } from '@kbn/core/server';
 import type { EntityUpdateClient, BulkObject } from '@kbn/entity-store/server';
 import type { Entity } from '@kbn/entity-store/common';
-import type { EntityType } from '../../../../common/entity_analytics/types';
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
+import type {
+  entity_analytics_types_EntityType as EntityType,
+  EntityRiskScoreRecord,
+} from '@kbn/security-solution-entity-analytics-common';
 
 export type EntityStoreRefresh = NonNullable<
   Parameters<EntityUpdateClient['bulkUpdateEntity']>[0]['refresh']

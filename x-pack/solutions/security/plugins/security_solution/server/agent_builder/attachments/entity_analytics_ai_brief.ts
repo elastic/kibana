@@ -7,8 +7,9 @@
 
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
+
+import { EntityAnalyticsScope } from '@kbn/security-solution-entity-analytics-common';
 import { SecurityAgentBuilderAttachments } from '../../../common/constants';
-import { EntityAnalyticsScope } from '../../../common/entity_analytics/ai_brief/scope';
 import type { BriefToolDeps } from '../tools/entity_analytics/generate_entity_analytics_brief_tool';
 import { createGenerateBriefTool } from '../tools/entity_analytics/generate_entity_analytics_brief_tool';
 import {

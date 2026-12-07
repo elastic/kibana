@@ -7,7 +7,8 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
-import { getLeadsIndexName } from '../../../../common/entity_analytics/lead_generation/constants';
+
+import { entity_analytics_lead_generation_constants_getLeadsIndexName as getLeadsIndexName } from '@kbn/security-solution-entity-analytics-common';
 import { _formatPrivileges, hasReadWritePermissions } from '../utils/check_and_format_privileges';
 
 export const getUserLeadPrivileges = async (

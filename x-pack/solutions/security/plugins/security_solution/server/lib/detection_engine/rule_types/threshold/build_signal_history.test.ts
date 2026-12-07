@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { ALERT_ORIGINAL_TIME } from '../../../../../common/field_maps/field_names';
+import { field_maps_field_names_ALERT_ORIGINAL_TIME as ALERT_ORIGINAL_TIME } from '@kbn/security-solution-detection-common';
 import { sampleThresholdAlert } from '../__mocks__/threshold';
 import { buildThresholdSignalHistory } from './build_signal_history';
 

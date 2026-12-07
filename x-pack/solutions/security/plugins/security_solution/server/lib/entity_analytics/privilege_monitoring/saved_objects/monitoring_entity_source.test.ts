@@ -6,10 +6,11 @@
  */
 
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
+
 import type {
   MonitoringEntitySource,
   MonitoringEntitySourceAttributes,
-} from '../../../../../common/api/entity_analytics';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { PartialMonitoringEntitySource } from '../types';
 import { MonitoringEntitySourceDescriptorClient } from './monitoring_entity_source';
 

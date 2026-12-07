@@ -9,7 +9,8 @@ import expect from 'expect';
 import { v4 as uuidv4 } from 'uuid';
 import { deleteAllRules } from '@kbn/detections-response-ftr-services';
 import { MigrationTranslationResult } from '@kbn/security-solution-plugin/common/siem_migrations/constants';
-import { defaultRiskScoreBySeverity } from '@kbn/security-solution-plugin/common/detection_engine/constants';
+
+import { defaultRiskScoreBySeverity } from '@kbn/security-solution-detection-common';
 import {
   createMigrationRules,
   defaultOriginalRule,

@@ -7,9 +7,10 @@
 
 import React, { Fragment } from 'react';
 import { EuiHorizontalRule } from '@elastic/eui';
+
+import type { DiffableAllFields } from '@kbn/security-solution-detection-common';
 import type { SubfieldChanges } from './types';
 import { Subfield } from './subfield';
-import type { DiffableAllFields } from '../../../../../../../common/api/detection_engine';
 import { NoChanges } from './no_changes';
 
 interface SubfieldChangesProps {

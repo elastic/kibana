@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
+
+import type { MachineLearningJobId } from '@kbn/security-solution-detection-common';
 import type { FormData } from '../../../../../../../../shared_imports';
-import { type MachineLearningJobId } from '../../../../../../../../../common/api/detection_engine';
 import { RuleFieldEditFormWrapper } from '../../../field_final_side';
 import { normalizeMachineLearningJobId } from '../../../../../../../../common/utils/normalize_machine_learning_job_id';
 import { MachineLearningJobIdAdapter } from './machine_learning_job_id_adapter';

@@ -13,6 +13,7 @@ import type {
   GetPackagePoliciesResponse,
   UpdatePackagePolicyResponse,
 } from '@kbn/fleet-plugin/common';
+
 import type {
   AppLocation,
   Immutable,
@@ -22,7 +23,7 @@ import type {
   MaybeImmutable,
   DeviceControlFields,
   AiDataCollectionFields,
-} from '../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import type { ServerApiError } from '../../../common/types';
 import type { ImmutableMiddlewareAPI } from '../../../common/store';
 import type { AppAction } from '../../../common/store/actions';

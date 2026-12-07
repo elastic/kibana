@@ -9,7 +9,8 @@ import { useMemo } from 'react';
 import { useQuery } from '@kbn/react-query';
 import { i18n } from '@kbn/i18n';
 import type { PersistedEntityAiSummary } from '@kbn/entity-store/common';
-import type { EntityViewMode } from '../../../../../common/entity_analytics/entity_store/resolution_group';
+
+import type { entity_analytics_entity_store_resolution_group_EntityViewMode as EntityViewMode } from '@kbn/security-solution-entity-analytics-common';
 import { useEntityAnalyticsRoutes } from '../../../api/api';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import {

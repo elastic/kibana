@@ -5,8 +5,8 @@
  * 2.0.
  */
 
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import type { NetworkUsersRequestOptions } from '../../../../../../common/api/search_strategy';
-import { assertUnreachable } from '../../../../../../common/utility_types';
 import type { Direction } from '../../../../../../common/search_strategy';
 import { NetworkUsersFields } from '../../../../../../common/search_strategy';
 import { createQueryFilterClauses } from '../../../../../utils/build_query';

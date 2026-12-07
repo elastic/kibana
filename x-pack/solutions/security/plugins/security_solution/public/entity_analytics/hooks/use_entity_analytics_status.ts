@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 
-import type { StoreStatus } from '../../../common/api/entity_analytics';
+import type { StoreStatus } from '@kbn/security-solution-entity-analytics-common';
 
 export type EntityAnalyticsStatus =
   | 'not_installed'

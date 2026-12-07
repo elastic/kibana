@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { RESOLUTION_CSV_MAX_SIZE_BYTES } from '../../../../common/entity_analytics/entity_store/constants';
 import {
+  RESOLUTION_CSV_MAX_SIZE_BYTES,
   RESOLUTION_CSV_VALID_ENTITY_TYPES,
   RESOLUTION_CSV_REQUIRED_COLUMNS,
-} from '../../../../common/entity_analytics/entity_store/resolution_csv_upload';
+} from '@kbn/security-solution-entity-analytics-common';
 
 export const SUPPORTED_FILE_TYPES = [
   'text/csv',

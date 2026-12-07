@@ -8,12 +8,13 @@
 import type { UseMutationOptions, UseMutationResult } from '@kbn/react-query';
 import { useMutation } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
-import type { GetProcessesRequestBody } from '../../../../common/api/endpoint';
-import type {
-  ResponseActionApiResponse,
-  GetProcessesActionOutputContent,
-} from '../../../../common/endpoint/types/actions';
-import { GET_PROCESSES_ROUTE } from '../../../../common/endpoint/constants';
+
+import {
+  type GetProcessesRequestBody,
+  type endpoint_types_actions_ResponseActionApiResponse as ResponseActionApiResponse,
+  type endpoint_types_actions_GetProcessesActionOutputContent as GetProcessesActionOutputContent,
+  GET_PROCESSES_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { KibanaServices } from '../../../common/lib/kibana';
 
 /**

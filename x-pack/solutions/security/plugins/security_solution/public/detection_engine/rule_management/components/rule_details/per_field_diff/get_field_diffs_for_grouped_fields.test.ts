@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import type { RuleSchedule } from '../../../../../../common/api/detection_engine/model/rule_schema/rule_schedule';
 import type {
+  RuleSchedule,
   RequiredFieldArray,
   ThreeWayDiff,
-} from '../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import {
   getFieldDiffsForRequiredFields,
   getFieldDiffsForRuleSchedule,

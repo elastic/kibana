@@ -6,7 +6,8 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import type { EntityAnalyticsScope } from '../../../../../common/entity_analytics/ai_brief/scope';
+
+import type { EntityAnalyticsScope } from '@kbn/security-solution-entity-analytics-common';
 import type { EntityFacts } from './types';
 import type { CandidateEntities } from './read_entities';
 import type { VerifiedBrief } from './verify_draft';

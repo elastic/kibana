@@ -8,19 +8,18 @@
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 import moment from 'moment';
-import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import {
   policyFactory,
   policyFactoryWithoutPaidFeatures,
-} from '../../../../../../common/endpoint/models/policy_config';
-import { removeDeviceControl } from '../../../../../../common/endpoint/models/policy_config_helpers';
-import {
+  removeDeviceControl,
   AntivirusRegistrationModes,
   ProtectionModes,
   PolicyOperatingSystem,
   DeviceControlAccessLevel,
   type PolicyConfig,
-} from '../../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
+
 import { createEndpointPolicySnapshot } from '../endpoint_policy_snapshot';
 import { normalizeEndpointPolicy } from '../normalized_endpoint_policy';
 import { buildPolicyChangeAssessment } from './build_policy_change_assessment';

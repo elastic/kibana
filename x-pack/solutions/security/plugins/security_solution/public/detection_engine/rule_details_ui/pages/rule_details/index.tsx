@@ -38,6 +38,8 @@ import {
   tableDefaults,
   TableId,
 } from '@kbn/securitysolution-data-table';
+
+import type { RuleResponse, Status } from '@kbn/security-solution-detection-common';
 import { isTab } from '../../../../common/utils/accessibility';
 import { PageScope } from '../../../../data_view_manager/constants';
 import { RuleCustomizationsContextProvider } from '../../../rule_management/components/rule_details/rule_customizations_diff/rule_customizations_context';
@@ -112,7 +114,6 @@ import { useRuleWithFallback } from '../../../rule_management/logic/use_rule_wit
 import { useRuleAuthorDisplayNames } from '../../../rule_management/logic/use_rule_author_display_names';
 import { useSyncShowBuildingBlockAlerts } from './use_sync_show_building_block_alerts';
 import type { AlertsStackByField } from '../../../../detections/components/alerts_kpis/common/types';
-import { type RuleResponse, type Status } from '../../../../../common/api/detection_engine';
 import { AlertsTableFilterGroup } from '../../../../detections/components/alerts_table/alerts_filter_group';
 import { ExceptionsViewer } from '../../../rule_exceptions/components/all_exception_items_table';
 import { useStartMlJobs } from '../../../rule_management/logic/use_start_ml_jobs';

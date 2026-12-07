@@ -11,12 +11,13 @@ import { buildEsQuery } from '@kbn/es-query';
 import { getExceptionFilterFromExceptions } from '@kbn/securitysolution-list-api';
 
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
-import { KibanaServices } from '../../../common/lib/kibana';
 
 import type {
   IndexPatternArray,
-  RuleQuery,
-} from '../../../../common/api/detection_engine/model/rule_schema';
+  api_detection_engine_model_rule_schema_RuleQuery as RuleQuery,
+} from '@kbn/security-solution-detection-common';
+import { KibanaServices } from '../../../common/lib/kibana';
+
 import type { ESBoolQuery } from '../../../../common/typed_json';
 
 export const getEsQueryFilter = async (

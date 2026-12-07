@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { TestProviders } from '../../../common/mock';
 import { Content } from './content';
 import { getStepsData } from '../../../detection_engine/common/helpers';
@@ -15,7 +16,7 @@ import {
   mockDefineStepRule,
   mockScheduleStepRule,
 } from '../../../detection_engine/rule_management_ui/components/rules_table/__mocks__/mock';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
+
 import {
   RULE_DETAILS_ABOUT_HEADER_TEST_ID,
   RULE_DETAILS_ABOUT_CONTENT_TEST_ID,

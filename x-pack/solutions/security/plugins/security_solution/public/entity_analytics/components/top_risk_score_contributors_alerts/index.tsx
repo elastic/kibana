@@ -9,6 +9,8 @@ import React, { useCallback, useMemo } from 'react';
 import { TableId } from '@kbn/securitysolution-data-table';
 import { EuiFlexGroup, EuiFlexItem, EuiPanel } from '@elastic/eui';
 import type { Filter } from '@kbn/es-query';
+
+import type { RiskInputs } from '@kbn/security-solution-entity-analytics-common';
 import { PageScope } from '../../../data_view_manager/constants';
 import { useGroupTakeActionsItems } from '../../../detections/hooks/alerts_table/use_group_take_action_items';
 import {
@@ -19,7 +21,6 @@ import {
 } from '../../../detections/components/alerts_table/grouping_settings';
 import { HeaderSection } from '../../../common/components/header_section';
 import * as i18n from './translations';
-import type { RiskInputs } from '../../../../common/entity_analytics/risk_engine';
 import {
   type EntityRiskScore,
   EntityType,

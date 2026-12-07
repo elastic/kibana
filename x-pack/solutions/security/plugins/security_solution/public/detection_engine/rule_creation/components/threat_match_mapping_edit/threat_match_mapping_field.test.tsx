@@ -12,9 +12,10 @@ import type { DataViewBase } from '@kbn/es-query';
 import { fields } from '@kbn/data-plugin/common/mocks';
 import { addIdToItem } from '@kbn/securitysolution-utils';
 
+import type { api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping } from '@kbn/security-solution-detection-common';
 import { useKibana } from '../../../../common/lib/kibana';
 import { TestProviders } from '../../../../common/mock';
-import type { ThreatMapping } from '../../../../../common/api/detection_engine/model/rule_schema';
+
 import type { FieldHook } from '../../../../shared_imports';
 import { ThreatMatchMappingField } from './threat_match_mapping_field';
 

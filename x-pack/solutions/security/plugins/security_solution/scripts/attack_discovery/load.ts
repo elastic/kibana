@@ -13,7 +13,7 @@ import type { KbnClient } from '@kbn/test';
 import { createGunzip } from 'zlib';
 import { pipeline } from 'stream';
 import { promisify } from 'util';
-import { scriptsDataDir } from '../data/lib/indexing';
+import { scriptsDataDir } from '@kbn/security-solution-data-generator';
 
 const pipelineAsync = promisify(pipeline);
 

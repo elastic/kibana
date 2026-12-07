@@ -6,10 +6,11 @@
  */
 
 import React from 'react';
+
+import type { RuleDescription } from '@kbn/security-solution-detection-common';
 import type { FormSchema } from '../../../../../../../shared_imports';
 import { Field, UseField } from '../../../../../../../shared_imports';
 import { schema } from '../../../../../../rule_creation_ui/components/step_about_rule/schema';
-import type { RuleDescription } from '../../../../../../../../common/api/detection_engine';
 
 export const descriptionSchema = { description: schema.description } as FormSchema<{
   description: RuleDescription;

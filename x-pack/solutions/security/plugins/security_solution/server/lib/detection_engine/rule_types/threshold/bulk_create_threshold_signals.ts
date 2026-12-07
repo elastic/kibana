@@ -7,14 +7,16 @@
 
 import { TIMESTAMP } from '@kbn/rule-data-utils';
 
-import type { ThresholdNormalized } from '../../../../../common/api/detection_engine/model/rule_schema';
+import type {
+  ThresholdNormalized,
+  DetectionAlertLatest,
+} from '@kbn/security-solution-detection-common';
 import type { GenericBulkCreateResponse } from '../factories/bulk_create_factory';
 import { calculateThresholdSignalUuid } from './utils';
 import { buildReasonMessageForThresholdAlert } from '../utils/reason_formatters';
 import type { ThresholdCompositeBucket } from './types';
 import type { SecurityRuleServices, SecuritySharedParams } from '../types';
 import type { ThresholdRuleParams } from '../../rule_schema';
-import type { DetectionAlertLatest } from '../../../../../common/api/detection_engine/model/alerts';
 import { bulkCreate, wrapHits } from '../factories';
 
 interface BulkCreateThresholdSignalsParams {

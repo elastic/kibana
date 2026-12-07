@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 import {
   isCancelAction,
   isExecuteAction,
@@ -16,7 +17,6 @@ import {
   isSuspendProcessAction,
   isUploadAction,
 } from './type_guards';
-import type { ActionDetails } from '../../types';
 
 const makeAction = (command: ActionDetails['command']): Pick<ActionDetails, 'command'> =>
   ({ command }) as Pick<ActionDetails, 'command'>;

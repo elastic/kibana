@@ -6,13 +6,16 @@
  */
 
 import { withSpan } from '@kbn/apm-utils';
+import {
+  RULE_RESTORE_FROM_HISTORY_URL,
+  api_detection_engine_model_rule_schema_rule_response_schema_mock_getRulesSchemaMock as getRulesSchemaMock,
+} from '@kbn/security-solution-detection-common';
 import { requestMock, requestContextMock, serverMock } from '../../../../routes/__mocks__';
 import type {
   MockClients,
   SecuritySolutionRequestHandlerContextMock,
 } from '../../../../routes/__mocks__/request_context';
-import { RULE_RESTORE_FROM_HISTORY_URL } from '../../../../../../../common/api/detection_engine/rule_management';
-import { getRulesSchemaMock } from '../../../../../../../common/api/detection_engine/model/rule_schema/rule_response_schema.mock';
+
 import { ClientError, RuleConcurrencyError } from '../../../logic/detection_rules_client/utils';
 import { restoreRuleFromHistoryRoute } from './route';
 

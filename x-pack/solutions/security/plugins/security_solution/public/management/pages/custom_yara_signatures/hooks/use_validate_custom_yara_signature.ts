@@ -11,13 +11,14 @@ import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import type { OsTypeArray } from '@kbn/securitysolution-io-ts-list-types';
 import type { OperatingSystem } from '@kbn/securitysolution-utils';
-import { CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE } from '../../../../../common/endpoint/constants';
+
+import {
+  CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE,
+  type ValidateCustomYaraSignatureDiagnostic,
+  type ValidateCustomYaraSignatureResponse,
+} from '@kbn/security-solution-endpoint-common';
 import { MAX_YARA_RULE_CONTENT_BYTE_LENGTH } from '../../../../../common/endpoint/service/artifacts/constants';
 import { useHttp } from '../../../../common/lib/kibana';
-import type {
-  ValidateCustomYaraSignatureDiagnostic,
-  ValidateCustomYaraSignatureResponse,
-} from '../../../../../common/api/endpoint/custom_yara_signatures';
 import { getContentTooLargeMessage } from '../view/components/translations';
 
 export const VALIDATE_CUSTOM_YARA_SIGNATURE_DEBOUNCE_MS = 500;

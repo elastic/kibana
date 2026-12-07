@@ -10,11 +10,12 @@ import type { EuiLinkAnchorProps, EuiTextProps } from '@elastic/eui';
 import { EuiLink, EuiText, EuiIcon, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
+
+import type { PolicyDetailsRouteState } from '@kbn/security-solution-endpoint-common';
 import { useTestIdGenerator } from '../hooks/use_test_id_generator';
 import { getPolicyDetailPath } from '../common/routing';
 import { useNavigateByRouterEventHandler } from '../../common/hooks/endpoint/use_navigate_by_router_event_handler';
 import { useAppUrl } from '../../common/lib/kibana/hooks';
-import type { PolicyDetailsRouteState } from '../../../common/endpoint/types';
 import { useUserPrivileges } from '../../common/components/user_privileges';
 
 export const POLICY_NOT_FOUND_MESSAGE = i18n.translate(

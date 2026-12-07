@@ -20,8 +20,8 @@ import {
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import type { HttpStart } from '@kbn/core/public';
 
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { fetchRuleById, patchRule } from '../../rule_management/api/api';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
 
 export type ReturnUseFetchOrCreateRuleExceptionList = [boolean, ExceptionListSchema | null];
 

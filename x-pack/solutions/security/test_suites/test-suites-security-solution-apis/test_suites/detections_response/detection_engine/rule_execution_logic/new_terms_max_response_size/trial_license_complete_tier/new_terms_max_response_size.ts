@@ -7,9 +7,7 @@
 
 import expect from 'expect';
 import { ALERT_RULE_UUID } from '@kbn/rule-data-utils';
-import { ALERT_NEW_TERMS } from '@kbn/security-solution-plugin/common/field_maps/field_names';
-import type { NewTermsRuleCreateProps } from '@kbn/security-solution-plugin/common/api/detection_engine';
-import { getCreateNewTermsRulesSchemaMock } from '@kbn/security-solution-plugin/common/api/detection_engine/model/rule_schema/mocks';
+
 import {
   createRule,
   deleteAllRules,
@@ -18,6 +16,11 @@ import {
   waitForRulePartialFailure,
   waitForRuleSuccess,
 } from '@kbn/detections-response-ftr-services';
+import {
+  field_maps_field_names_ALERT_NEW_TERMS as ALERT_NEW_TERMS,
+  type NewTermsRuleCreateProps,
+  getCreateNewTermsRulesSchemaMock,
+} from '@kbn/security-solution-detection-common';
 import { dataGeneratorFactory, fetchRule } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { ELASTICSEARCH_MAX_RESPONSE_SIZE_BYTES } from './max_response_size';

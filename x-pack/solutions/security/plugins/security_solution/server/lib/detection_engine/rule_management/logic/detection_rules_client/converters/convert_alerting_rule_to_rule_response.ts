@@ -7,7 +7,8 @@
 
 import type { SanitizedRule } from '@kbn/alerting-plugin/common';
 import { stringifyZodError } from '@kbn/zod-helpers/v4';
-import { RuleResponse } from '../../../../../../../common/api/detection_engine/model/rule_schema';
+
+import { api_detection_engine_model_rule_schema_RuleResponse as RuleResponse } from '@kbn/security-solution-detection-common';
 import type { RuleParams } from '../../../../rule_schema';
 import { internalRuleToAPIResponse } from './internal_rule_to_api_response';
 import { RuleResponseValidationError } from '../utils';

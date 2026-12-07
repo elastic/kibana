@@ -6,7 +6,8 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { EntityType } from '../../../common/entity_analytics/types';
+
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { useRiskContributingAlerts } from './use_risk_contributing_alerts';
 import { useQueryAlerts } from '../../detections/containers/detection_engine/alerts/use_query';
 import { useAlertsPrivileges } from '../../detections/containers/detection_engine/alerts/use_alerts_privileges';

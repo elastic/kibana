@@ -7,8 +7,8 @@
 
 import type { Dispatch, MiddlewareAPI } from 'redux-v4';
 import { isEqual } from 'lodash';
-import type { ResolverPaginatedEvents } from '../../../../common/endpoint/types';
 
+import type { ResolverPaginatedEvents } from '@kbn/security-solution-endpoint-common';
 import type { DataAccessLayer, PanelViewAndParameters } from '../../types';
 import * as selectors from '../selectors';
 import type { State } from '../../../common/store/types';

@@ -5,12 +5,15 @@
  * 2.0.
  */
 
-import type { GetOneScriptRequestParams } from '../../../../common/api/endpoint';
+import {
+  type GetOneScriptRequestParams,
+  SCRIPTS_LIBRARY_ROUTE_ITEM,
+} from '@kbn/security-solution-endpoint-common';
 import type { HttpApiTestSetupMock } from '../../mocks';
 import { createHttpApiTestSetupMock } from '../../mocks';
 import { ScriptsLibraryMock } from '../../services/scripts_library/mocks';
 import { registerGetScriptRoute } from './get_script';
-import { SCRIPTS_LIBRARY_ROUTE_ITEM } from '../../../../common/endpoint/constants';
+
 import { getEndpointAuthzInitialStateMock } from '../../../../common/endpoint/service/authz/mocks';
 import { EndpointAuthorizationError } from '../../errors';
 

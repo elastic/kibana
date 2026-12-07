@@ -6,9 +6,10 @@
  */
 
 import { useQuery as _useQuery } from '@kbn/react-query';
+import type { PolicyData } from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender, ReactQueryHookRenderer } from '../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../common/mock/endpoint';
-import type { PolicyData } from '../../../../common/endpoint/types';
+
 import { allFleetHttpMocks } from '../../mocks';
 import { FleetPackagePolicyGenerator } from '../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { useFetchAgentByAgentPolicySummary } from './use_fetch_endpoint_policy_agent_summary';

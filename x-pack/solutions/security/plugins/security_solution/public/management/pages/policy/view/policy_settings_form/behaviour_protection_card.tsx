@@ -7,8 +7,12 @@
 
 import React, { memo } from 'react';
 import { i18n } from '@kbn/i18n';
-import type { Immutable } from '../../../../../../common/endpoint/types';
-import { PolicyOperatingSystem, ProtectionModes } from '../../../../../../common/endpoint/types';
+
+import {
+  type Immutable,
+  PolicyOperatingSystem,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import { useLicense } from '../../../../../common/hooks/use_license';
 import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import type { BehaviorProtectionOSes } from '../../types';

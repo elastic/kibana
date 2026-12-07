@@ -12,7 +12,8 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { PackageCustomExtensionComponentProps } from '@kbn/fleet-plugin/public';
 import { pagePathGetters } from '@kbn/fleet-plugin/public';
 import { INTEGRATIONS_PLUGIN_ID } from '@kbn/fleet-plugin/common';
-import type { ListPageRouteState } from '../../../../../../../../common/endpoint/types';
+
+import type { ListPageRouteState } from '@kbn/security-solution-endpoint-common';
 import { useToasts } from '../../../../../../../common/lib/kibana';
 import { useAppUrl } from '../../../../../../../common/lib/kibana/hooks';
 import { LinkWithIcon } from '../../components/link_with_icon';

@@ -7,8 +7,12 @@
 
 import type { Agent } from '@kbn/fleet-plugin/common';
 
-import type { RuleSource } from '../../../common/api/detection_engine/model/rule_schema';
-import type { AlertEvent, ResolverNode, SafeResolverEvent } from '../../../common/endpoint/types';
+import type { api_detection_engine_model_rule_schema_RuleSource as RuleSource } from '@kbn/security-solution-detection-common';
+import type {
+  AlertEvent,
+  ResolverNode,
+  SafeResolverEvent,
+} from '@kbn/security-solution-endpoint-common';
 import type { AllowlistFields } from './filterlists/types';
 import type { RssGrowthCircuitBreakerConfig } from './diagnostic/circuit_breakers/rss_growth_circuit_breaker';
 import type { TimeoutCircuitBreakerConfig } from './diagnostic/circuit_breakers/timeout_circuit_breaker';

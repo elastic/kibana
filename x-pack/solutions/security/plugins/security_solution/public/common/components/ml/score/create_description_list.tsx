@@ -9,7 +9,7 @@ import { EuiText, EuiSpacer, EuiFlexGroup, EuiFlexItem, EuiLink } from '@elastic
 import React from 'react';
 import styled from 'styled-components';
 
-import type { DescriptionList } from '../../../../../common/utility_types';
+import type { utility_types_DescriptionList as DescriptionList } from '@kbn/security-solution-detection-common';
 import type { Anomaly, NarrowDateRange } from '../types';
 import { getScoreString } from './get_score_string';
 import { PreferenceFormattedDate } from '../../formatted_date';

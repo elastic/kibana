@@ -7,7 +7,8 @@
 
 import expect from 'expect';
 import { createRule, deleteAllRules } from '@kbn/detections-response-ftr-services';
-import { REVIEW_RULE_DEPRECATION_URL } from '@kbn/security-solution-plugin/common/api/detection_engine/prebuilt_rules';
+
+import { REVIEW_RULE_DEPRECATION_URL } from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {
   createPrebuiltRuleAssetSavedObjects,

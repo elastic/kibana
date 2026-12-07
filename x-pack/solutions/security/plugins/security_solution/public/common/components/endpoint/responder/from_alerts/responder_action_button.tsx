@@ -8,7 +8,8 @@
 import { EuiButton, EuiToolTip } from '@elastic/eui';
 import React, { memo } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { ResponseActionAgentType } from '../../../../../../common/endpoint/service/response_actions/constants';
+
+import type { endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType } from '@kbn/security-solution-endpoint-common';
 import { useResponderActionData } from './use_responder_action_data';
 import { useUserPrivileges } from '../../../user_privileges';
 

@@ -7,8 +7,8 @@
 
 import {
   AssetCriticalityLevelEnum,
-  type AssetCriticalityLevel,
-} from '../../../../../../common/api/entity_analytics/asset_criticality/common.gen';
+  type api_entity_analytics_asset_criticality_common_gen_AssetCriticalityLevel as AssetCriticalityLevel,
+} from '@kbn/security-solution-entity-analytics-common';
 import { BASE_SCORE_ROW_COLUMNS, STORE_PRESENCE_FIELD } from '../../calculate_esql_risk_scores';
 import { normalizeModifierEntity } from '../utils/fetch_entities_by_ids';
 import type { RiskScoreModifierEntity } from './pipeline_types';

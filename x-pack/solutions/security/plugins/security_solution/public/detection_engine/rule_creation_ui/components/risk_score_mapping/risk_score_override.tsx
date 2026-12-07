@@ -20,8 +20,9 @@ import {
 } from '@elastic/eui';
 import type { DataViewBase, DataViewFieldBase } from '@kbn/es-query';
 import { EsFieldSelector } from '@kbn/securitysolution-autocomplete';
+
+import type { RiskScoreMapping } from '@kbn/security-solution-detection-common';
 import * as i18n from './translations';
-import type { RiskScoreMapping } from '../../../../../common/api/detection_engine';
 
 const NestedContent = styled.div`
   margin-left: 24px;

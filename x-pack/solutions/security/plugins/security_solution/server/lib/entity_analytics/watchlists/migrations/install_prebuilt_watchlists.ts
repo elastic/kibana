@@ -12,15 +12,17 @@ import type {
   SavedObjectsFindResult,
   StartServicesAccessor,
 } from '@kbn/core/server';
-import type { EntityAnalyticsMigrationsParams } from '../../migrations';
-import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
-import { buildNamespacedInternalSavedObjectsClientUnsafe } from '../../utils/internal_saved_objects_client';
+
 import {
+  type api_entity_analytics_watchlists_data_source_common_gen_MonitoringEntitySource as MonitoringEntitySource,
   getPrebuiltEntitySourceSavedObjectId,
   getPrivilegedUserWatchlistSavedObjectId,
   PRIVILEGED_USER_MODIFIER,
   PRIVILEGED_USER_WATCHLIST_NAME,
-} from '../../../../../common/entity_analytics/watchlists/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import type { EntityAnalyticsMigrationsParams } from '../../migrations';
+import { buildNamespacedInternalSavedObjectsClientUnsafe } from '../../utils/internal_saved_objects_client';
+
 import type { WatchlistConfigClient } from '../management/watchlist_config';
 import { WatchlistConfigClient as WatchlistConfigClientClass } from '../management/watchlist_config';
 import {

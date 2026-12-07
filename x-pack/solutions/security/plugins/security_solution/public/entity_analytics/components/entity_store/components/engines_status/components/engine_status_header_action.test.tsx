@@ -7,14 +7,17 @@
 
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
+import {
+  entity_analytics_types_EntityType as EntityType,
+  type EngineComponentStatus,
+} from '@kbn/security-solution-entity-analytics-common';
 import { EngineStatusHeaderAction } from './engine_status_header_action';
 import { useInstallEntityStoreMutation } from '../../../hooks/use_entity_store';
 import { useEntityEnginePrivileges } from '../../../hooks/use_entity_engine_privileges';
 import { isEngineLoading } from '../helpers';
 import type { GetEntityStoreStatusResponse } from '@kbn/entity-store/common';
-import { EntityType } from '../../../../../../../common/entity_analytics/types';
+
 import { TestProviders } from '../../../../../../common/mock';
-import type { EngineComponentStatus } from '../../../../../../../common/api/entity_analytics';
 
 jest.mock('../../../hooks/use_entity_store');
 jest.mock('../../../hooks/use_entity_engine_privileges');

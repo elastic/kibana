@@ -7,14 +7,17 @@
 
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import { getFlattenedObject } from '@kbn/std';
-import { policyFactory } from '../../../../../../common/endpoint/models/policy_config';
-import { getPolicyProtectionsReference } from '../../../../../../common/endpoint/models/policy_config_helpers';
+
+import {
+  policyFactory,
+  getPolicyProtectionsReference,
+  PolicyOperatingSystem,
+  endpoint_service_policy_custom_yara_signatures_CUSTOM_YARA_SIGNATURES_ADVANCED_KEYS as CUSTOM_YARA_SIGNATURES_ADVANCED_KEYS,
+} from '@kbn/security-solution-endpoint-common';
 import {
   AdvancedPolicySchema,
   type AdvancedPolicySchemaType,
 } from '../../../../../../common/endpoint/service/policy/advanced_policy_schema';
-import { PolicyOperatingSystem } from '../../../../../../common/endpoint/types';
-import { CUSTOM_YARA_SIGNATURES_ADVANCED_KEYS } from '../../../../../../common/endpoint/service/policy/custom_yara_signatures';
 import { isDerivedPath, isExcludedPath } from './path_rules';
 import type {
   FieldRegistryEntry,

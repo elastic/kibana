@@ -22,13 +22,13 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage, useI18n } from '@kbn/i18n-react';
 
-import type { EntityType } from '../../../../../common/entity_analytics/types';
-import { useEntityAnalyticsTypes } from '../../../hooks/use_enabled_entity_types';
-
 import {
+  type entity_analytics_types_EntityType as EntityType,
   CRITICALITY_CSV_MAX_SIZE_BYTES,
   ValidCriticalityLevels,
-} from '../../../../../common/entity_analytics/asset_criticality';
+} from '@kbn/security-solution-entity-analytics-common';
+import { useEntityAnalyticsTypes } from '../../../hooks/use_enabled_entity_types';
+
 import { useFormatBytes } from '../../../../common/components/formatted_bytes';
 import { SUPPORTED_FILE_EXTENSIONS, SUPPORTED_FILE_TYPES } from '../constants';
 

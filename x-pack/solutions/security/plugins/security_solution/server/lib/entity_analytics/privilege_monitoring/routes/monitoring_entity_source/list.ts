@@ -9,16 +9,16 @@ import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
+
 import {
   API_VERSIONS,
-  APP_ID,
   MONITORING_ENTITY_LIST_SOURCES_URL,
-} from '../../../../../../common/constants';
-import type { EntityAnalyticsRoutesDeps } from '../../../types';
-import {
   ListEntitySourcesRequestQuery,
   type ListEntitySourcesResponse,
-} from '../../../../../../common/api/entity_analytics';
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../../common/constants';
+import type { EntityAnalyticsRoutesDeps } from '../../../types';
+
 import { withMinimumLicense } from '../../../utils/with_minimum_license';
 
 export const listMonitoringEntitySourceRoute = (

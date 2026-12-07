@@ -11,10 +11,7 @@ import { StateGraph, Annotation } from '@langchain/langgraph';
 import { z } from '@kbn/zod/v4';
 import { ToolResultType } from '@kbn/agent-builder-common/tools';
 
-import {
-  WorkflowInsightType,
-  type DefendInsights,
-} from '../../../../../../common/endpoint/types/workflow_insights';
+import { WorkflowInsightType, type DefendInsights } from '@kbn/security-solution-endpoint-common';
 import { securityWorkflowInsightsService } from '../../../../../endpoint/services';
 import { getDefendInsightsOutputSchema } from './schemas';
 import { getPrompts } from './prompts';

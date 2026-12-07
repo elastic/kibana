@@ -19,14 +19,14 @@ import type {
 import { CallbackIds } from '@kbn/elastic-assistant-plugin/server/types';
 import { combineLatest, firstValueFrom, ReplaySubject } from 'rxjs';
 import { cloneDeep } from 'lodash';
-import type {
-  DefendInsight,
-  WorkflowInsightType,
-  SearchParams,
-  SecurityWorkflowInsight,
-} from '../../../../common/endpoint/types/workflow_insights';
-import { WorkflowInsightActionType } from '../../../../common/endpoint/types/workflow_insights';
 
+import {
+  type DefendInsight,
+  type WorkflowInsightType,
+  type SearchParams,
+  type SecurityWorkflowInsight,
+  WorkflowInsightActionType,
+} from '@kbn/security-solution-endpoint-common';
 import { ENDPOINT_WORKFLOW_INSIGHTS_CREATED_EVENT } from '../../../lib/telemetry/event_based/events';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 import { SecurityWorkflowInsightsFailedInitialized } from './errors';

@@ -14,7 +14,8 @@ import {
   EuiSuperSelect,
 } from '@elastic/eui';
 import React from 'react';
-import type { Severity } from '../../../../../common/api/detection_engine/model/rule_schema/common_attributes.gen';
+
+import type { api_detection_engine_model_rule_schema_common_attributes_gen_Severity as Severity } from '@kbn/security-solution-detection-common';
 import { useSeverityOptions } from '../step_about_rule/data';
 import * as i18n from './translations';
 

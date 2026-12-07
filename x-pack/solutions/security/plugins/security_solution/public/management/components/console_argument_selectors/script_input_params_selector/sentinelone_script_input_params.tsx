@@ -7,10 +7,11 @@
 
 import React, { memo, useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
+
+import type { SentinelOneScript } from '@kbn/security-solution-endpoint-common';
 import { ScriptHelpContent } from './shared/script_help_content';
 import type { SentinelOneRunScriptActionParameters } from '../../endpoint_responder/command_render_components/run_script_action';
 import type { CustomScriptSelectorState } from '../custom_scripts_selector/custom_script_selector';
-import type { SentinelOneScript } from '../../../../../common/endpoint/types';
 import { TextareaInputArgument } from '../textarea_input_argument';
 import type { TextareaInputArgumentProps } from '../textarea_input_argument';
 

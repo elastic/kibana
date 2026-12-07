@@ -7,9 +7,10 @@
 import type { ReactNode } from 'react';
 import React, { useState, useMemo, useCallback, Fragment } from 'react';
 import { EuiSpacer, EuiHealth, EuiCodeBlock } from '@elastic/eui';
+
+import type { EngineComponentStatus } from '@kbn/security-solution-entity-analytics-common';
 import { BasicTable } from '../../../../../../common/components/ml/tables/basic_table';
 import { useColumns } from '../hooks/use_columns';
-import type { EngineComponentStatus } from '../../../../../../../common/api/entity_analytics';
 
 type ExpandedRowMap = Record<string, ReactNode>;
 

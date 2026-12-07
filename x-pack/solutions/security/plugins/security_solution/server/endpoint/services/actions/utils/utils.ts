@@ -12,6 +12,29 @@ import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/type
 import { keyBy, uniq } from 'lodash';
 import { escapeQuotes } from '@kbn/es-query';
 import { set } from '@kbn/safer-lodash-set';
+
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  ACTION_AGENT_FILE_DOWNLOAD_ROUTE,
+  ENDPOINT_ACTION_RESPONSES_DS,
+  ENDPOINT_ACTIONS_DS,
+  failedFleetActionErrorCode,
+  ActivityLogItemTypes,
+  type ActionDetails,
+  type ActivityLogAction,
+  type ActivityLogActionResponse,
+  type ActivityLogEntry,
+  type EndpointAction,
+  type EndpointActionDataParameterTypes,
+  type EndpointActionResponse,
+  type EndpointActionResponseDataOutput,
+  type EndpointActivityLogAction,
+  type EndpointActivityLogActionResponse,
+  type LogsEndpointAction,
+  type LogsEndpointActionResponse,
+  type WithAllKeys,
+} from '@kbn/security-solution-endpoint-common';
 import { doesActionHaveFileAccess } from '../../../routes/actions/utils';
 import { catchAndWrapError } from '../../../utils';
 import type {
@@ -19,32 +42,7 @@ import type {
   ScopedEndpointServices,
 } from '../../../endpoint_app_context_services';
 import type { FetchActionResponsesResult } from '../..';
-import type {
-  ResponseActionAgentType,
-  ResponseActionsApiCommandNames,
-} from '../../../../../common/endpoint/service/response_actions/constants';
-import {
-  ACTION_AGENT_FILE_DOWNLOAD_ROUTE,
-  ENDPOINT_ACTION_RESPONSES_DS,
-  ENDPOINT_ACTIONS_DS,
-  failedFleetActionErrorCode,
-} from '../../../../../common/endpoint/constants';
-import type {
-  ActionDetails,
-  ActivityLogAction,
-  ActivityLogActionResponse,
-  ActivityLogEntry,
-  EndpointAction,
-  EndpointActionDataParameterTypes,
-  EndpointActionResponse,
-  EndpointActionResponseDataOutput,
-  EndpointActivityLogAction,
-  EndpointActivityLogActionResponse,
-  LogsEndpointAction,
-  LogsEndpointActionResponse,
-  WithAllKeys,
-} from '../../../../../common/endpoint/types';
-import { ActivityLogItemTypes } from '../../../../../common/endpoint/types';
+
 import { getFileDownloadId } from '../../../../../common/endpoint/service/response_actions/get_file_download_id';
 
 /**

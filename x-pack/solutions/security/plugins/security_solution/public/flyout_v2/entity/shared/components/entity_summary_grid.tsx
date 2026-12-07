@@ -20,12 +20,16 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import type { Entity } from '../../../../../common/api/entity_analytics';
+
+import {
+  type Entity,
+  type CriticalityLevelWithUnassigned,
+  getWatchlistName,
+} from '@kbn/security-solution-entity-analytics-common';
 import { AssetCriticalityBadge } from '../../../../entity_analytics/components/asset_criticality/asset_criticality_badge';
 import { AssetCriticalityModal } from '../../../../entity_analytics/components/asset_criticality/asset_criticality_selector';
-import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
 import { useGetWatchlists } from '../../../../entity_analytics/api/hooks/use_get_watchlists';
-import { getWatchlistName } from '../../../../../common/entity_analytics/watchlists/constants';
+
 import { EntitySourceValue, TruncatedBadgeList } from './entity_source_value';
 import {
   getMaxCriticality,

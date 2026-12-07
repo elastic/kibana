@@ -5,16 +5,16 @@
  * 2.0.
  */
 
+import {
+  type ResolverRelatedEvents,
+  type ResolverEntityIndex,
+  type SafeResolverEvent,
+  type ResolverNode,
+  type ResolverSchema,
+  endpoint_models_event_module as eventModel,
+} from '@kbn/security-solution-endpoint-common';
 import type { DataAccessLayer, TimeRange } from '../../types';
 import { mockTreeWithNoAncestorsAndTwoChildrenAndRelatedEventsOnOrigin } from '../../mocks/resolver_tree';
-import type {
-  ResolverRelatedEvents,
-  ResolverEntityIndex,
-  SafeResolverEvent,
-  ResolverNode,
-  ResolverSchema,
-} from '../../../../common/endpoint/types';
-import * as eventModel from '../../../../common/endpoint/models/event';
 
 interface Metadata {
   /**

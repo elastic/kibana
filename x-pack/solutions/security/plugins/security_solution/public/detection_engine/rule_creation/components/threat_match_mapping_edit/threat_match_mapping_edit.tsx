@@ -7,7 +7,8 @@
 
 import React, { memo, useMemo } from 'react';
 import type { DataViewBase } from '@kbn/es-query';
-import type { ThreatMapping } from '../../../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_ThreatMapping as ThreatMapping } from '@kbn/security-solution-detection-common';
 import type { FieldConfig } from '../../../../shared_imports';
 import { UseField } from '../../../../shared_imports';
 import { threatMatchMappingValidatorFactory } from './validators/threat_match_mapping_validator_factory';

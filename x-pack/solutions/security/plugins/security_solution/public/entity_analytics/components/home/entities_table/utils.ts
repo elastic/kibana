@@ -6,7 +6,8 @@
  */
 
 import { type DataTableRecord } from '@kbn/discover-utils/types';
-import type { EntityType } from '../../../../../common/entity_analytics/types';
+
+import type { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import type { ESBoolQuery } from '../../../../../common/typed_json';
 
 interface EntitySource {

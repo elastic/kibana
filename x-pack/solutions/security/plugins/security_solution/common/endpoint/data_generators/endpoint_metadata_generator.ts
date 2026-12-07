@@ -12,15 +12,18 @@ import { merge } from 'lodash';
 import { set } from '@kbn/safer-lodash-set';
 import { gte } from 'semver';
 import type { Agent } from '@kbn/fleet-plugin/common';
-import type { EndpointCapabilities } from '../service/response_actions/constants';
+
+import {
+  type endpoint_service_response_actions_constants_EndpointCapabilities as EndpointCapabilities,
+  type HostMetadataInterface,
+  type OSFields,
+  type HostInfoInterface,
+  type UnitedAgentMetadataPersistedData,
+  EndpointStatus,
+  HostPolicyResponseActionStatus,
+  HostStatus,
+} from '@kbn/security-solution-endpoint-common';
 import { BaseDataGenerator } from './base_data_generator';
-import type {
-  HostMetadataInterface,
-  OSFields,
-  HostInfoInterface,
-  UnitedAgentMetadataPersistedData,
-} from '../types';
-import { EndpointStatus, HostPolicyResponseActionStatus, HostStatus } from '../types';
 
 export interface GetCustomEndpointMetadataGeneratorOptions {
   /** Version for agent/endpoint. Defaults to the stack version */

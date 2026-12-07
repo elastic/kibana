@@ -14,6 +14,14 @@ import type {
 import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+
+import {
+  ENDPOINT_ACTIONS_INDEX,
+  type LogsEndpointAction,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  type endpoint_service_response_actions_constants_ResponseActionType as ResponseActionType,
+} from '@kbn/security-solution-endpoint-common';
 import { buildOriginSpaceIdFilter } from './build_origin_space_id_filter';
 import { fetchOrphanActionsSpaceId } from './fetch_orphan_actions_space_id';
 import { ALLOWED_ACTION_REQUEST_TAGS } from '../constants';
@@ -25,14 +33,8 @@ import { CROWDSTRIKE_INDEX_PATTERNS_BY_INTEGRATION } from '../../../../../common
 import type { EndpointInternalFleetServicesInterface } from '../../fleet';
 import { stringify } from '../../../utils/stringify';
 import { getDateFilters } from '../..';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../../../common/endpoint/constants';
 import { catchAndWrapError } from '../../../utils';
-import type { LogsEndpointAction } from '../../../../../common/endpoint/types';
-import type {
-  ResponseActionAgentType,
-  ResponseActionsApiCommandNames,
-  ResponseActionType,
-} from '../../../../../common/endpoint/service/response_actions/constants';
+
 import { MICROSOFT_DEFENDER_INDEX_PATTERNS_BY_INTEGRATION } from '../../../../../common/endpoint/service/response_actions/microsoft_defender';
 
 export interface FetchActionRequestsOptions {

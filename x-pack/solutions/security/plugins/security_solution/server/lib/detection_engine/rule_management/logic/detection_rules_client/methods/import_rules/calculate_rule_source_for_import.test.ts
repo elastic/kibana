@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getRulesSchemaMock } from '../../../../../../../../common/api/detection_engine/model/rule_schema/rule_response_schema.mock';
+import { api_detection_engine_model_rule_schema_rule_response_schema_mock_getRulesSchemaMock as getRulesSchemaMock } from '@kbn/security-solution-detection-common';
 import { getPrebuiltRuleMock } from '../../../../../prebuilt_rules/mocks';
 import { calculateRuleSourceForImport } from './calculate_rule_source_for_import';
 

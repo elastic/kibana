@@ -19,19 +19,22 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
 import { clone, pick } from 'lodash';
+
+import {
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES as RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES,
+  EndpointError,
+  ENDPOINT_ACTIONS_INDEX,
+  type LogsEndpointAction,
+  type MicrosoftDefenderEndpointLogEsDoc,
+} from '@kbn/security-solution-endpoint-common';
 import { ALLOWED_ACTION_REQUEST_TAGS } from '../services/actions/constants';
 import { GLOBAL_ARTIFACT_TAG } from '../../../common/endpoint/service/artifacts';
 import { ensureActionRequestsIndexIsConfigured } from '../services';
 import { CROWDSTRIKE_HOST_INDEX_PATTERN } from '../../../common/endpoint/service/response_actions/crowdstrike';
 import { SENTINEL_ONE_AGENT_INDEX_PATTERN } from '../../../common/endpoint/service/response_actions/sentinel_one';
 import { MICROSOFT_DEFENDER_ENDPOINT_LOG_INDEX_PATTERN } from '../../../common/endpoint/service/response_actions/microsoft_defender';
-import type { ResponseActionAgentType } from '../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTIONS_SUPPORTED_INTEGRATION_TYPES } from '../../../common/endpoint/service/response_actions/constants';
-import { EndpointError } from '../../../common/endpoint/errors';
-import type {
-  LogsEndpointAction,
-  MicrosoftDefenderEndpointLogEsDoc,
-} from '../../../common/endpoint/types';
+
 import { createEsSearchIterable } from '../utils/create_es_search_iterable';
 import { stringify } from '../utils/stringify';
 import type { MigrationMetadata, ReferenceDataClientInterface } from '../lib/reference_data';
@@ -45,7 +48,6 @@ import { catchAndWrapError } from '../utils';
 import { QueueProcessor } from '../utils/queue_processor';
 import type { EndpointAppContextService } from '../endpoint_app_context_services';
 import type { ReferenceDataSavedObject } from '../lib/reference_data/types';
-import { ENDPOINT_ACTIONS_INDEX } from '../../../common/endpoint/constants';
 
 const LOGGER_KEY = 'migrateEndpointDataToSupportSpaces';
 export const ARTIFACTS_MIGRATION_REF_DATA_ID = REF_DATA_KEYS.spaceAwarenessArtifactMigration;

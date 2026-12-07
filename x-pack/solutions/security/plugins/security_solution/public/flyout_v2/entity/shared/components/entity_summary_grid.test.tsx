@@ -7,10 +7,10 @@
 
 import React from 'react';
 import { render, fireEvent, screen, waitFor } from '@testing-library/react';
+import type { Entity } from '@kbn/security-solution-entity-analytics-common';
 import { TestProviders } from '../../../../common/mock';
 import { EntitySummaryGrid } from './entity_summary_grid';
 import { mockEntityRecord } from '../mocks';
-import type { Entity } from '../../../../../common/api/entity_analytics';
 
 jest.mock('../../../../entity_analytics/api/hooks/use_get_watchlists', () => ({
   useGetWatchlists: jest.fn().mockReturnValue({

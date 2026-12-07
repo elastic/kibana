@@ -9,9 +9,9 @@ import { Subject } from 'rxjs';
 import type { ILicense } from '@kbn/licensing-types';
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { policyFactory } from '@kbn/security-solution-endpoint-common';
 import { validatePolicyAgainstLicense } from './validate_policy_against_license';
 import { LicenseService } from '../../../common/license';
-import { policyFactory } from '../../../common/endpoint/models/policy_config';
 
 describe('validatePolicyAgainstLicense', () => {
   const Platinum = licenseMock.createLicense({ license: { type: 'platinum', mode: 'platinum' } });

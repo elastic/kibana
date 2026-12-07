@@ -6,8 +6,9 @@
  */
 
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { createReactQueryWrapper } from '../../../common/mock/create_react_query_wrapper';
-import { EntityType } from '../../../../common/entity_analytics/types';
+
 import { useCalculateEntityRiskScore } from './use_calculate_entity_risk_score';
 
 const mockCalculateEntityRiskScoreV2 = jest.fn();

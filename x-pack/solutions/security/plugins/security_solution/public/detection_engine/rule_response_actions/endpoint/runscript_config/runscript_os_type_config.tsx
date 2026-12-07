@@ -18,6 +18,12 @@ import {
   EuiText,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+
+import type {
+  SupportedHostOsType,
+  EndpointRunScriptActionRequestParams,
+  EndpointScript,
+} from '@kbn/security-solution-endpoint-common';
 import { SelectedScriptDetails } from './selected_script_details';
 import type { ValidationState } from './types';
 import {
@@ -30,10 +36,9 @@ import {
   SCRIPT_ARGUMENTS_REQUIRED_HELP_TEXT,
   SCRIPT_ARGUMENTS_PLACEHOLDER,
 } from './translations';
-import type { SupportedHostOsType } from '../../../../../common/endpoint/constants';
-import type { EndpointRunScriptActionRequestParams } from '../../../../../common/api/endpoint';
+
 import { useTestIdGenerator } from '../../../../management/hooks/use_test_id_generator';
-import type { EndpointScript } from '../../../../../common/endpoint/types';
+
 import type { EndpointRunscriptScriptSelectorProps } from '../../../../management/components/endpoint_runscript_script_selector';
 import { EndpointRunscriptScriptSelector } from '../../../../management/components/endpoint_runscript_script_selector';
 import { OS_TITLES } from '../../../../management/common/translations';

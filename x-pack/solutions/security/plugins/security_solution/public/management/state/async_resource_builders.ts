@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Immutable } from '@kbn/security-solution-endpoint-common';
 import type {
   FailedResourceState,
   LoadedResourceState,
@@ -13,7 +14,6 @@ import type {
   UninitialisedResourceState,
 } from './async_resource_state';
 import type { ServerApiError } from '../../common/types';
-import type { Immutable } from '../../../common/endpoint/types';
 
 export const createUninitialisedResourceState = (): UninitialisedResourceState => {
   return { type: 'UninitialisedResourceState' };

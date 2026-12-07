@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import type {
-  BulkActionEditPayload,
-  BulkActionEditType,
-} from '../../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionEditTypeEnum } from '../../../../../../../common/api/detection_engine/rule_management';
-import { assertUnreachable } from '../../../../../../../common/utility_types';
+import {
+  type BulkActionEditPayload,
+  type BulkActionEditType,
+  BulkActionEditTypeEnum,
+  utility_types_assertUnreachable as assertUnreachable,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * helper utility that creates payload for _bulk_action API in dry mode
@@ -98,11 +98,4 @@ export function computeDryRunEditPayload(editAction: BulkActionEditType): BulkAc
     default:
       assertUnreachable(editAction);
   }
-
-  return [
-    {
-      type: editAction,
-      value: [],
-    },
-  ];
 }

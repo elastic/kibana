@@ -32,13 +32,14 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
+
+import type { utility_types_XOR as XOR } from '@kbn/security-solution-detection-common';
 import { useTestIdGenerator } from '../../../hooks/use_test_id_generator';
 import { useArtifactActionsDisabled, useGetArtifact } from '../../../hooks/artifacts';
 import { FormattedDate } from '../../../../common/components/formatted_date';
 import { getEmptyValue } from '../../../../common/components/empty_value';
 import { useToasts } from '../../../../common/lib/kibana';
 import type { ExceptionsListApiClient } from '../../../services/exceptions_list/exceptions_list_api_client';
-import type { XOR } from '../../../../../common/utility_types';
 import { ManagementPageLoader } from '../../management_page_loader';
 import { ARTIFACT_ENABLE_DISABLE_ACTION_LABELS } from '../hooks/use_with_artifact_enable_disable';
 import type { ArtifactViewModeComponentProps } from '../types';

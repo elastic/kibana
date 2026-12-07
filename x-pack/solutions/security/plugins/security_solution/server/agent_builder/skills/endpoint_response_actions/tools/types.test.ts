@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ActionDetails } from '@kbn/security-solution-endpoint-common';
 import {
   buildResponseActionComment,
   canonicalizeIp,
@@ -40,7 +41,7 @@ import unified from 'unified';
 import { ToolResultType } from '@kbn/agent-builder-common';
 import type { RunContext } from '@kbn/agent-builder-server';
 import type { Logger } from '@kbn/logging';
-import type { ActionDetails } from '../../../../../common/endpoint/types';
+
 import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
 import { getActionDetailsById } from '../../../../endpoint/services/actions';
 

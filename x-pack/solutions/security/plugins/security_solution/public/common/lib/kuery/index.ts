@@ -15,7 +15,8 @@ import {
 import { get, isEmpty } from 'lodash/fp';
 import memoizeOne from 'memoize-one';
 import type { DataView } from '@kbn/data-plugin/common';
-import { prepareKQLParam } from '../../../../common/utils/kql';
+
+import { utils_kql_prepareKQLParam as prepareKQLParam } from '@kbn/security-solution-detection-common';
 import type { BrowserFields } from '../../../../common/search_strategy';
 import type { DataProvider, DataProvidersAnd } from '../../../../common/types';
 import { DataProviderTypeEnum } from '../../../../common/api/timeline';

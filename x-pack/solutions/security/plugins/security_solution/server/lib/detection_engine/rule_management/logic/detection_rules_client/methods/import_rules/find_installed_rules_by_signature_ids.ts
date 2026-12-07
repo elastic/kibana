@@ -7,10 +7,8 @@
 
 import { escapeQuotes } from '@kbn/es-query';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
-import type {
-  RuleResponse,
-  RuleSignatureId,
-} from '../../../../../../../../common/api/detection_engine';
+
+import type { RuleResponse, RuleSignatureId } from '@kbn/security-solution-detection-common';
 import { withSecuritySpan } from '../../../../../../../utils/with_security_span';
 import { internalRuleToAPIResponse } from '../../converters/internal_rule_to_api_response';
 import { findRules } from '../../../search/find_rules';

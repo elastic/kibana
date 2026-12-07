@@ -15,12 +15,13 @@ import {
 } from '@elastic/eui';
 import React, { memo, useMemo } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
+
+import type { HostInfo } from '@kbn/security-solution-endpoint-common';
 import { WorkflowInsights } from './components/insights/workflow_insights';
 import { WorkflowInsightsAB } from './components/insights/workflow_insights_ab';
 import { ConfigurationTroubleshootingSunsetCallout } from './components/configuration_troubleshooting_sunset_callout';
 import { isPolicyOutOfDate } from '../../utils';
 import { AgentStatus } from '../../../../../common/components/endpoint/agents/agent_status';
-import type { HostInfo } from '../../../../../../common/endpoint/types';
 import { useEndpointSelector } from '../hooks';
 import { nonExistingPolicies, uiQueryParams } from '../../store/selectors';
 import { POLICY_STATUS_TO_BADGE_COLOR } from '../host_constants';

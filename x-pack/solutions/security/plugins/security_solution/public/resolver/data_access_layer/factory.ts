@@ -6,7 +6,7 @@
  */
 
 import type { CoreStart } from '@kbn/core/public';
-import type { DataAccessLayer, TimeRange } from '../types';
+
 import type {
   ResolverNode,
   ResolverRelatedEvents,
@@ -14,7 +14,8 @@ import type {
   ResolverPaginatedEvents,
   SafeResolverEvent,
   ResolverSchema,
-} from '../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
+import type { DataAccessLayer, TimeRange } from '../types';
 
 function getRangeFilter(timeRange: TimeRange | undefined) {
   return timeRange

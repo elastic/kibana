@@ -1,0 +1,31 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types",
+    "types": [
+      "jest",
+      "node"
+    ]
+  },
+  "include": [
+    "**/*.ts"
+  ],
+  "exclude": [
+    "target/**/*"
+  ],
+  "kbn_references": [
+    "@kbn/config-schema",
+    "@kbn/connector-schemas",
+    "@kbn/core",
+    "@kbn/elastic-assistant-common",
+    "@kbn/es-query",
+    "@kbn/files-plugin",
+    "@kbn/fleet-plugin",
+    "@kbn/i18n",
+    "@kbn/safer-lodash-set",
+    "@kbn/securitysolution-io-ts-list-types",
+    "@kbn/securitysolution-utils",
+    "@kbn/std",
+    "@kbn/zod"
+  ]
+}

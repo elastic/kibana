@@ -14,13 +14,13 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { DataStreamSpacesAdapter } from '@kbn/data-stream-adapter';
 
 import type { ExceptionListClient } from '@kbn/lists-plugin/server';
-import type {
-  SearchParams,
-  SecurityWorkflowInsight,
-} from '../../../../common/endpoint/types/workflow_insights';
-import { WorkflowInsightType } from '../../../../common/endpoint/types/workflow_insights';
-import type { SupportedHostOsType } from '../../../../common/endpoint/constants';
 
+import {
+  type SearchParams,
+  type SecurityWorkflowInsight,
+  type SupportedHostOsType,
+  WorkflowInsightType,
+} from '@kbn/security-solution-endpoint-common';
 import type { EndpointMetadataService } from '../metadata';
 import {
   COMPONENT_TEMPLATE_NAME,

@@ -9,8 +9,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { DEFEND_INSIGHTS } from '@kbn/elastic-assistant-common';
 import { INTERNAL_API_HEADERS } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import { WORKFLOW_INSIGHTS_ROUTE } from '../../../../../common/endpoint/constants';
-import type { WorkflowInsightActionType } from '../../../../../common/endpoint/types/workflow_insights';
+
+import {
+  WORKFLOW_INSIGHTS_ROUTE,
+  type WorkflowInsightActionType,
+} from '@kbn/security-solution-endpoint-common';
 import { apiTest, tags } from '../fixtures';
 
 apiTest.describe(

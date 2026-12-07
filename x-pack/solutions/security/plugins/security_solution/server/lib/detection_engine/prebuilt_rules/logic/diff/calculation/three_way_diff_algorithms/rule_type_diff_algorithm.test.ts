@@ -5,16 +5,14 @@
  * 2.0.
  */
 
-import type {
-  DiffableRuleTypes,
-  ThreeVersionsOf,
-} from '../../../../../../../../common/api/detection_engine';
 import {
+  type DiffableRuleTypes,
+  type ThreeVersionsOf,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
   MissingVersion,
   ThreeWayDiffConflict,
-} from '../../../../../../../../common/api/detection_engine';
+} from '@kbn/security-solution-detection-common';
 import { ruleTypeDiffAlgorithm } from './rule_type_diff_algorithm';
 
 describe('ruleTypeDiffAlgorithm', () => {

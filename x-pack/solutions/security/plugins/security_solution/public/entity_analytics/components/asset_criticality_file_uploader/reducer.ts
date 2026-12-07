@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { UploadAssetCriticalityRecordsResponse } from '../../../../common/api/entity_analytics';
+import type { UploadAssetCriticalityRecordsResponse } from '@kbn/security-solution-entity-analytics-common';
 import { FileUploaderSteps } from './types';
 import type { ValidatedFile } from './types';
 import { isFilePickerStep, isValidationStep } from './helpers';

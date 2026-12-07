@@ -10,12 +10,15 @@ import { unflattenObject } from '@kbn/object-utils';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { AssetCriticalityLevel, Entity, EntityRiskLevels } from '@kbn/entity-store/common';
 import { ENTITY_LATEST, getEntitiesAlias } from '@kbn/entity-store/common';
-import type { SignalCardId } from '../../../../../common/entity_analytics/home/constants';
-import { SIGNAL_CARD_IDS } from '../../../../../common/entity_analytics/home/constants';
-import type { EntityAnalyticsScope } from '../../../../../common/entity_analytics/ai_brief/scope';
-import { mergeResolutionGroupValues } from '../../../../../common/entity_analytics/entity_store/resolution_group_values';
-import { getEntityType } from '../../../../../common/entity_analytics/entity_store/sanitize_entity_record_for_upsert';
-import { getRiskLevel } from '../../../../../common/entity_analytics/risk_engine/risk_levels';
+
+import {
+  type SignalCardId,
+  type EntityAnalyticsScope,
+  SIGNAL_CARD_IDS,
+  mergeResolutionGroupValues,
+  getEntityType,
+  entity_analytics_risk_engine_risk_levels_getRiskLevel as getRiskLevel,
+} from '@kbn/security-solution-entity-analytics-common';
 import { fetchGroupMembers } from '../../../../lib/entity_analytics/entity_case_counts/fetch_group_member_ids';
 import { resolveDisplayName } from '../../../../lib/entity_analytics/lead_generation/entity_conversion';
 import { ENTITY_IDENTIFIER_TYPES } from '../entity_resolution';

@@ -7,12 +7,13 @@
 
 import type { Action } from 'redux-v4';
 import type { DataViewBase } from '@kbn/es-query';
-import type { IsolationRouteRequestBody } from '../../../../../common/api/endpoint';
+
 import type {
+  IsolationRouteRequestBody,
   GetHostPolicyResponse,
   ISOLATION_ACTIONS,
   MetadataListResponse,
-} from '../../../../../common/endpoint/types';
+} from '@kbn/security-solution-endpoint-common';
 import type { ServerApiError } from '../../../../common/types';
 import type { GetPolicyListResponse } from '../../policy/types';
 import type { EndpointState } from '../types';

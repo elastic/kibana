@@ -6,7 +6,7 @@
  */
 
 import type { Client } from '@elastic/elasticsearch';
-import { getRiskScoreTimeSeriesIndex } from '@kbn/security-solution-plugin/common/entity_analytics/risk_engine/indices';
+import { entity_analytics_risk_engine_indices_getRiskScoreTimeSeriesIndex as getRiskScoreTimeSeriesIndex } from '@kbn/security-solution-entity-analytics-common';
 
 export interface SeedRiskScoreDocOptions {
   readonly euid: string;

@@ -7,10 +7,8 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { Filter } from '@kbn/es-query';
-import type {
-  RuleFilterArray,
-  TimestampOverride,
-} from '../../../../../common/api/detection_engine/model/rule_schema';
+
+import type { RuleFilterArray, TimestampOverride } from '@kbn/security-solution-detection-common';
 import { buildTimeRangeFilter } from '../utils/build_events_query';
 import { getQueryFilter } from '../utils/get_query_filter';
 import type { ExcludedDocument } from './types';

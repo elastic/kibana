@@ -19,6 +19,12 @@ import {
   HeaderMenu,
   generateLinkedRulesMenuItems,
 } from '@kbn/securitysolution-exception-list-components';
+
+import type {
+  ExceptionListRuleReferencesInfoSchema,
+  ExceptionListRuleReferencesSchema,
+  api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import { PopoverItems } from '../../../../common/components/popover_items';
 import {
   enrichExceptionItemsWithOS,
@@ -29,13 +35,8 @@ import {
   enrichSharedExceptions,
   lowercaseHashValues,
 } from '../../utils/helpers';
-import type {
-  ExceptionListRuleReferencesInfoSchema,
-  ExceptionListRuleReferencesSchema,
-} from '../../../../../common/api/detection_engine/rule_exceptions';
 import { LinkToRuleDetails, LinkToListDetails } from '../../../../exceptions/components';
 import * as i18n from './translations';
-import type { RuleResponse } from '../../../../../common/api/detection_engine/model/rule_schema';
 
 /**
  * Adds user defined name to all new exceptionItems

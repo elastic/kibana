@@ -29,7 +29,8 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { INTEGRATIONS_PLUGIN_ID } from '@kbn/fleet-plugin/common';
 import { pagePathGetters } from '@kbn/fleet-plugin/public';
-import type { ImmutableArray, PolicyData } from '../../../common/endpoint/types';
+
+import type { ImmutableArray, PolicyData } from '@kbn/security-solution-endpoint-common';
 import { useUserPrivileges } from '../../common/components/user_privileges';
 import onboardingLogo from '../images/security_administration_onboarding.svg';
 import { useAppUrl, useKibana } from '../../common/lib/kibana';

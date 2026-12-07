@@ -5,21 +5,19 @@
  * 2.0.
  */
 
-import { isRuleCustomized } from '../../../../../../common/detection_engine/rule_management/utils';
-import type {
-  DiffableRule,
-  FullThreeWayRuleDiff,
-  ThreeWayDiff,
-  ThreeWayRuleFieldsDiff,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
 import {
-  MissingVersion,
-  ThreeWayDiffConflict,
-} from '../../../../../../common/api/detection_engine/prebuilt_rules';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model/rule_schema';
+  isRuleCustomized,
+  api_detection_engine_prebuilt_rules_MissingVersion as MissingVersion,
+  api_detection_engine_prebuilt_rules_ThreeWayDiffConflict as ThreeWayDiffConflict,
+  convertRuleToDiffable,
+  type api_detection_engine_prebuilt_rules_DiffableRule as DiffableRule,
+  type FullThreeWayRuleDiff,
+  type api_detection_engine_prebuilt_rules_ThreeWayDiff as ThreeWayDiff,
+  type api_detection_engine_prebuilt_rules_ThreeWayRuleFieldsDiff as ThreeWayRuleFieldsDiff,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+} from '@kbn/security-solution-detection-common';
 import { invariant } from '../../../../../../common/utils/invariant';
 import type { PrebuiltRuleAsset } from '../../model/rule_assets/prebuilt_rule_asset';
-import { convertRuleToDiffable } from '../../../../../../common/detection_engine/prebuilt_rules/diff/convert_rule_to_diffable';
 import { convertPrebuiltRuleAssetToRuleResponse } from '../../../rule_management/logic/detection_rules_client/converters/convert_prebuilt_rule_asset_to_rule_response';
 
 import { calculateThreeWayRuleFieldsDiff } from './calculation/calculate_three_way_rule_fields_diff';

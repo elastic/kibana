@@ -5,11 +5,11 @@
  * 2.0.
  */
 
+import type { DetectionAlertLatest } from '@kbn/security-solution-detection-common';
 import { getNumberOfSuppressedAlerts } from './get_number_of_suppressed_alerts';
 import { ALERT_SUPPRESSION_DOCS_COUNT } from '@kbn/rule-data-utils';
 import type { SuppressionFieldsLatest } from '@kbn/rule-registry-plugin/common/schemas';
 
-import type { DetectionAlertLatest } from '../../../../../common/api/detection_engine/model/alerts';
 describe('getNumberOfSuppressedAlerts', () => {
   it('should count total number of suppressed alerts in created alerts', () => {
     const createdAlerts = [

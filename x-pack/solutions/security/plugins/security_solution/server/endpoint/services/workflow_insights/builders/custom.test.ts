@@ -8,14 +8,15 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import moment from 'moment';
 
-import type { EndpointMetadataService } from '../../metadata';
-import type { BuildWorkflowInsightParams } from '.';
 import {
   WorkflowInsightCategory,
   WorkflowInsightSourceType,
   WorkflowInsightTargetType,
   WorkflowInsightActionType,
-} from '../../../../../common/endpoint/types/workflow_insights';
+} from '@kbn/security-solution-endpoint-common';
+import type { EndpointMetadataService } from '../../metadata';
+import type { BuildWorkflowInsightParams } from '.';
+
 import { createMockEndpointAppContext } from '../../../mocks';
 import { buildCustomWorkflowInsights } from './custom';
 

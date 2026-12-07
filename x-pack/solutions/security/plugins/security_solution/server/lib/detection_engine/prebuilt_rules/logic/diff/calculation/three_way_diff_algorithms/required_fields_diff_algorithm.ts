@@ -5,20 +5,18 @@
  * 2.0.
  */
 
-import { assertUnreachable } from '../../../../../../../../common/utility_types';
-import type {
-  RequiredFieldArray,
-  ThreeVersionsOf,
-  ThreeWayDiff,
-} from '../../../../../../../../common/api/detection_engine';
 import {
+  utility_types_assertUnreachable as assertUnreachable,
   determineDiffOutcome,
   determineIfValueCanUpdate,
   MissingVersion,
   ThreeWayDiffConflict,
   ThreeWayDiffOutcome,
   ThreeWayMergeOutcome,
-} from '../../../../../../../../common/api/detection_engine';
+  type RequiredFieldArray,
+  type ThreeVersionsOf,
+  type ThreeWayDiff,
+} from '@kbn/security-solution-detection-common';
 
 /**
  * Diff algorithm for `required_fields`. Versions are expected to be normalized (sorted and deduplicated)

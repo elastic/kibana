@@ -14,23 +14,22 @@ import { termsEnumSuggestions } from '@kbn/kql/server/autocomplete/terms_enum';
 import { termsAggSuggestions } from '@kbn/kql/server/autocomplete/terms_agg';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
-import type {
-  EndpointSuggestionsParams,
-  EndpointSuggestionsBody,
-} from '../../../../common/api/endpoint';
-import { EndpointSuggestionsSchema } from '../../../../common/api/endpoint';
-import type {
-  SecuritySolutionPluginRouter,
-  SecuritySolutionRequestHandlerContext,
-} from '../../../types';
-import type { EndpointAppContext } from '../../types';
+
 import {
+  type EndpointSuggestionsParams,
+  type EndpointSuggestionsBody,
+  EndpointSuggestionsSchema,
   eventsIndexPattern,
   DEVICE_EVENTS_INDEX_PATTERN,
   SUGGESTIONS_INTERNAL_ROUTE,
   METADATA_UNITED_INDEX,
   alertsIndexPattern,
-} from '../../../../common/endpoint/constants';
+} from '@kbn/security-solution-endpoint-common';
+import type {
+  SecuritySolutionPluginRouter,
+  SecuritySolutionRequestHandlerContext,
+} from '../../../types';
+import type { EndpointAppContext } from '../../types';
 import { withEndpointAuthz } from '../with_endpoint_authz';
 import { errorHandler } from '../error_handler';
 import { EndpointAuthorizationError } from '../../errors';

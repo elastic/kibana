@@ -6,7 +6,8 @@
  */
 
 import _ from 'lodash';
-import type { ResolverSchema } from '../../../../../../common/endpoint/types';
+
+import type { ResolverSchema } from '@kbn/security-solution-endpoint-common';
 import {
   CORE_SECURITY_MODULES,
   MICROSOFT_DEFENDER_MODULES,

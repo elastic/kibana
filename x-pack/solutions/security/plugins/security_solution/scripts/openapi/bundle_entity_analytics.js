@@ -13,7 +13,10 @@ const ROOT = resolve(__dirname, '../..');
 
 (async () => {
   await bundle({
-    sourceGlob: join(ROOT, 'common/api/entity_analytics/**/*.schema.yaml'),
+    sourceGlob: join(
+      resolve(__dirname, '../../../../packages/kbn-security-solution-entity-analytics-common'),
+      'common/api/entity_analytics/**/*.schema.yaml'
+    ),
     outputFilePath: join(
       ROOT,
       'docs/openapi/serverless/security_solution_entity_analytics_api_{version}.bundled.schema.yaml'
@@ -37,7 +40,10 @@ const ROOT = resolve(__dirname, '../..');
   });
 
   await bundle({
-    sourceGlob: join(ROOT, 'common/api/entity_analytics/**/*.schema.yaml'),
+    sourceGlob: join(
+      resolve(__dirname, '../../../../packages/kbn-security-solution-entity-analytics-common'),
+      'common/api/entity_analytics/**/*.schema.yaml'
+    ),
     outputFilePath: join(
       ROOT,
       'docs/openapi/ess/security_solution_entity_analytics_api_{version}.bundled.schema.yaml'

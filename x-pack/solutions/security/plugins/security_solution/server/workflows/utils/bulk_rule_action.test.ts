@@ -7,7 +7,8 @@
 
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import { ExecutionError } from '@kbn/workflows/server';
-import type { NormalizedRuleError } from '../../../common/api/detection_engine/rule_management';
+
+import type { api_detection_engine_rule_management_NormalizedRuleError as NormalizedRuleError } from '@kbn/security-solution-detection-common';
 import { handleBulkRuleActionError, toBulkRuleActionOutput } from './bulk_rule_action';
 
 const summary = (

@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import type { ResolverSchema } from '../../../../../../common/endpoint/types';
+import type { ResolverSchema } from '@kbn/security-solution-endpoint-common';
 
 /**
  * Represents a time range filter

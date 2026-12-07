@@ -7,13 +7,14 @@
 
 import expect from 'expect';
 import { sortBy } from 'lodash';
+
 import type {
-  CreateEntitySourceRequestBody,
-  ListEntitySourcesRequestQuery,
-  ListEntitySourcesResponse,
-  MonitoringEntitySource,
-  UpdateEntitySourceRequestBody,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/monitoring_entity_source/monitoring_entity_source.gen';
+  external_monitoring_entity_source_monitoring_entity_source_gen_CreateEntitySourceRequestBody as CreateEntitySourceRequestBody,
+  external_monitoring_entity_source_monitoring_entity_source_gen_ListEntitySourcesRequestQuery as ListEntitySourcesRequestQuery,
+  api_entity_analytics_monitoring_monitoring_entity_source_monitoring_entity_source_gen_ListEntitySourcesResponse as ListEntitySourcesResponse,
+  api_entity_analytics_monitoring_monitoring_entity_source_monitoring_entity_source_gen_MonitoringEntitySource as MonitoringEntitySource,
+  external_monitoring_entity_source_monitoring_entity_source_gen_UpdateEntitySourceRequestBody as UpdateEntitySourceRequestBody,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { FtrProviderContext } from '../../../../ftr_provider_context';
 import { PrivMonUtils } from './utils';
 

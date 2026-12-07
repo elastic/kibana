@@ -24,10 +24,11 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { getAbbreviatedNumber } from '@kbn/cloud-security-posture-common';
+
 import type {
   AnomalyOverviewHit,
   GetAnomalyOverviewResponse,
-} from '../../../../common/api/entity_analytics';
+} from '@kbn/security-solution-entity-analytics-common';
 import type { EntityDetailsPath } from '../../../flyout_v2/shared/components/left_panel_header';
 import { EntityDetailsLeftPanelTab } from '../../../flyout_v2/shared/components/left_panel_header';
 import { ExpandablePanel } from '../../../flyout_v2/shared/components/expandable_panel';

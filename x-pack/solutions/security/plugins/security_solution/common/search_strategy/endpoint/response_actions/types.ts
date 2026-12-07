@@ -8,7 +8,8 @@
 import type { IEsSearchRequest } from '@kbn/search-types';
 import type { estypes } from '@elastic/elasticsearch';
 import type { LogsOsqueryAction } from '@kbn/osquery-plugin/common/types/osquery_action';
-import type { LogsEndpointActionWithHosts } from '../../../endpoint/types';
+
+import type { LogsEndpointActionWithHosts } from '@kbn/security-solution-endpoint-common';
 import type { ResponseActionsQueries } from '.';
 
 export enum SortOrder {

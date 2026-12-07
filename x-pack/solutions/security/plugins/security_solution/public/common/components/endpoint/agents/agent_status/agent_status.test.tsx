@@ -7,17 +7,18 @@
 
 import React from 'react';
 
+import {
+  endpoint_service_response_actions_constants_RESPONSE_ACTION_AGENT_TYPE as RESPONSE_ACTION_AGENT_TYPE,
+  type endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  type AgentStatusInfo,
+  HostStatus,
+} from '@kbn/security-solution-endpoint-common';
 import type { AgentStatusProps } from './agent_status';
 import { AgentStatus } from './agent_status';
 import { useGetAgentStatus as _useGetAgentStatus } from '../../../../../management/hooks/agents/use_get_agent_status';
-import {
-  RESPONSE_ACTION_AGENT_TYPE,
-  type ResponseActionAgentType,
-} from '../../../../../../common/endpoint/service/response_actions/constants';
+
 import type { AppContextTestRender } from '../../../../mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../mock/endpoint';
-import type { AgentStatusInfo } from '../../../../../../common/endpoint/types';
-import { HostStatus } from '../../../../../../common/endpoint/types';
 
 jest.mock('../../../../hooks/use_experimental_features');
 jest.mock('../../../../../management/hooks/agents/use_get_agent_status');

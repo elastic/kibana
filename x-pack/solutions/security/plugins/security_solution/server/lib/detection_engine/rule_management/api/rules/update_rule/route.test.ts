@@ -5,6 +5,15 @@
  * 2.0.
  */
 import {
+  api_detection_engine_model_rule_schema_rule_response_schema_mock_getRulesSchemaMock as getRulesSchemaMock,
+  getCreateEqlRuleSchemaMock,
+  getCreateEsqlRulesSchemaMock,
+  getCreateNewTermsRulesSchemaMock,
+  getCreateRulesSchemaMock,
+  getUpdateRulesSchemaMock,
+  ResponseActionTypesEnum,
+} from '@kbn/security-solution-detection-common';
+import {
   getEmptyFindResult,
   getRuleMock,
   getUpdateRequest,
@@ -13,18 +22,10 @@ import {
   typicalMlRulePayload,
 } from '../../../../routes/__mocks__/request_responses';
 import { requestContextMock, serverMock, requestMock } from '../../../../routes/__mocks__';
-import { getRulesSchemaMock } from '../../../../../../../common/api/detection_engine/model/rule_schema/rule_response_schema.mock';
+
 import { DETECTION_ENGINE_RULES_URL } from '../../../../../../../common/constants';
 import { updateRuleRoute } from './route';
-import {
-  getCreateEqlRuleSchemaMock,
-  getCreateEsqlRulesSchemaMock,
-  getCreateNewTermsRulesSchemaMock,
-  getCreateRulesSchemaMock,
-  getUpdateRulesSchemaMock,
-} from '../../../../../../../common/api/detection_engine/model/rule_schema/mocks';
 import { getQueryRuleParams } from '../../../../rule_schema/mocks';
-import { ResponseActionTypesEnum } from '../../../../../../../common/api/detection_engine';
 import { HttpAuthzError } from '../../../../../machine_learning/validation';
 import type {
   MockClients,

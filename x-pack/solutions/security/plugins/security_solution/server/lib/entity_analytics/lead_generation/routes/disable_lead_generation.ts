@@ -9,8 +9,10 @@ import type { IKibanaResponse, Logger, StartServicesAccessor } from '@kbn/core/s
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 
-import { DISABLE_LEAD_GENERATION_URL } from '../../../../../common/entity_analytics/lead_generation/constants';
-import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
+import {
+  DISABLE_LEAD_GENERATION_URL,
+  API_VERSIONS,
+} from '@kbn/security-solution-entity-analytics-common';
 import { APP_ID } from '../../../../../common';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import type { StartPlugins } from '../../../../plugin';

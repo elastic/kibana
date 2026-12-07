@@ -7,11 +7,11 @@
 
 import { renderHook } from '@testing-library/react';
 import type { DataTableRecord } from '@kbn/discover-utils';
+import { entity_analytics_types_EntityType as EntityType } from '@kbn/security-solution-entity-analytics-common';
 import { useEntityFlyoutOverrides } from './use_entity_flyout_overrides';
 import { useEntityFlyoutApi } from '../../entity/use_entity_flyout_api';
 import { OpenFlyoutLink } from '../components/open_flyout_link';
 import { CspInsightLeftPanelSubTab } from '../components/left_panel_header';
-import { EntityType } from '../../../../common/entity_analytics/types';
 
 jest.mock('../../entity/use_entity_flyout_api');
 

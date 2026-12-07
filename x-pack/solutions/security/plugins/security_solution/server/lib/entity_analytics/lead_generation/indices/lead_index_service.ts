@@ -6,10 +6,11 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+
 import {
   getLeadsIndexName,
   getLegacyLeadsIndexNames,
-} from '../../../../../common/entity_analytics/lead_generation';
+} from '@kbn/security-solution-entity-analytics-common';
 import { createOrUpdateIndex } from '../../utils/create_or_update_index';
 import { generateLeadIndexMappings } from './mappings';
 

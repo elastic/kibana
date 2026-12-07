@@ -8,15 +8,9 @@
 import { deepFreeze } from '@kbn/std';
 import { get } from 'lodash';
 import type { KibanaRequest } from '@kbn/core/server';
-import type { MemoryDumpActionRequestBody } from '../../../../common/api/endpoint/actions/response_actions/memory_dump';
-import { CustomHttpRequestError } from '../../../utils/custom_http_request_error';
-import { isActionSupportedByAgentType } from '../../../../common/endpoint/service/response_actions/is_response_action_supported';
-import { EndpointAuthorizationError } from '../../errors';
-import { fetchActionRequestById } from '../../services/actions/utils/fetch_action_request_by_id';
-import { checkCancelPermission } from '../../../../common/endpoint/service/authz/cancel_authz_utils';
-import type { SecuritySolutionRequestHandlerContext } from '../../../types';
-import type { EndpointAppContext } from '../../types';
+
 import type {
+  MemoryDumpActionRequestBody,
   CancelActionRequestBody,
   ResponseActionsRequestBody,
   ExecuteActionRequestBody,
@@ -26,12 +20,17 @@ import type {
   UploadActionApiRequestBody,
   ScanActionRequestBody,
   RunScriptActionRequestBody,
-} from '../../../../common/api/endpoint';
-import type {
-  ResponseActionAgentType,
-  ResponseActionsApiCommandNames,
-} from '../../../../common/endpoint/service/response_actions/constants';
-import type { ActionDetails } from '../../../../common/endpoint/types';
+  endpoint_service_response_actions_constants_ResponseActionAgentType as ResponseActionAgentType,
+  endpoint_service_response_actions_constants_ResponseActionsApiCommandNames as ResponseActionsApiCommandNames,
+  ActionDetails,
+} from '@kbn/security-solution-endpoint-common';
+import { CustomHttpRequestError } from '../../../utils/custom_http_request_error';
+import { isActionSupportedByAgentType } from '../../../../common/endpoint/service/response_actions/is_response_action_supported';
+import { EndpointAuthorizationError } from '../../errors';
+import { fetchActionRequestById } from '../../services/actions/utils/fetch_action_request_by_id';
+import { checkCancelPermission } from '../../../../common/endpoint/service/authz/cancel_authz_utils';
+import type { SecuritySolutionRequestHandlerContext } from '../../../types';
+import type { EndpointAppContext } from '../../types';
 import type { ResponseActionsClient } from '../../services';
 import { responseActionsWithLegacyActionProperty } from '../../services/actions/constants';
 

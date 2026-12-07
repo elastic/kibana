@@ -6,6 +6,10 @@
  */
 
 // Extend jest with a custom matcher
+import {
+  type ResolverNode,
+  endpoint_models_node_module as nodeModel,
+} from '@kbn/security-solution-endpoint-common';
 import '../test_utilities/extend_jest';
 import type { RenderResult } from '@testing-library/react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -14,14 +18,14 @@ import { useCamera } from './use_camera';
 import { Provider } from 'react-redux-v7';
 import * as selectors from '../store/selectors';
 import type { Matrix3, ResolverStore, SideEffectors, SideEffectSimulator } from '../types';
-import type { ResolverNode } from '../../../common/endpoint/types';
+
 import { SideEffectContext } from './side_effect_context';
 import { applyMatrix3 } from '../models/vector2';
 import { sideEffectSimulatorFactory } from './side_effect_simulator_factory';
 import { mock as mockResolverTree } from '../models/resolver_tree';
 import { createStore, combineReducers } from 'redux-v4';
 import { mockTreeFetcherParameters } from '../mocks/tree_fetcher_parameters';
-import * as nodeModel from '../../../common/endpoint/models/node';
+
 import { mockResolverNode } from '../mocks/resolver_node';
 import { endpointSourceSchema } from '../mocks/tree_schema';
 import { panAnimationDuration } from '../store/camera/scaling_constants';

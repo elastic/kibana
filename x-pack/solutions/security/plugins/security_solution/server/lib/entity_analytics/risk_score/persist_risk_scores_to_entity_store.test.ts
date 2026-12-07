@@ -7,9 +7,12 @@
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
-import { EntityType } from '../../../../common/entity_analytics/types';
-import type { EntityRiskScoreRecord } from '../../../../common/api/entity_analytics/common';
-import { EntityRiskLevelsEnum } from '../../../../common/api/entity_analytics/common';
+
+import {
+  entity_analytics_types_EntityType as EntityType,
+  EntityRiskLevelsEnum,
+  type EntityRiskScoreRecord,
+} from '@kbn/security-solution-entity-analytics-common';
 import { persistRiskScoresToEntityStore } from './persist_risk_scores_to_entity_store';
 
 const createRiskScore = (): EntityRiskScoreRecord => ({

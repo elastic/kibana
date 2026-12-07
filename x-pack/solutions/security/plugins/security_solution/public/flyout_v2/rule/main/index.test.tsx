@@ -7,11 +7,12 @@
 
 import React from 'react';
 import { render } from '@testing-library/react';
+import type { RuleResponse } from '@kbn/security-solution-detection-common';
 import { TestProviders } from '../../../common/mock';
 import { RuleDetails } from '.';
 import { getStepsData } from '../../../detection_engine/common/helpers';
 import { useRuleDetails } from './hooks/use_rule_details';
-import type { RuleResponse } from '../../../../common/api/detection_engine';
+
 import { RULE_DETAILS_LOADING_TEST_ID, RULE_DETAILS_NOT_FOUND_TEST_ID } from './test_ids';
 import { FLYOUT_ERROR_TEST_ID } from '../../shared/components/test_ids';
 

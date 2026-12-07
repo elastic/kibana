@@ -10,11 +10,12 @@ import type { DefendInsightsPostRequestBodyInput } from '@kbn/elastic-assistant-
 import { DEFEND_INSIGHTS } from '@kbn/elastic-assistant-common';
 import { INTERNAL_API_HEADERS } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
+
 import {
   WORKFLOW_INSIGHTS_ROUTE,
   WORKFLOW_INSIGHTS_UPDATE_ROUTE,
-} from '../../../../../common/endpoint/constants';
-import type { WorkflowInsightActionType } from '../../../../../common/endpoint/types/workflow_insights';
+  type WorkflowInsightActionType,
+} from '@kbn/security-solution-endpoint-common';
 import { apiTest, tags } from '../fixtures';
 
 apiTest.describe(

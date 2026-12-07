@@ -10,20 +10,19 @@ import {
   ELASTIC_HTTP_VERSION_HEADER,
   X_ELASTIC_INTERNAL_ORIGIN_REQUEST,
 } from '@kbn/core-http-common';
-import {
-  ENDPOINT_PACKAGE_NAME,
-  PREBUILT_RULES_PACKAGE_NAME,
-} from '@kbn/security-solution-plugin/common/detection_engine/constants';
-import {
-  GET_PREBUILT_RULES_STATUS_URL,
-  PERFORM_RULE_INSTALLATION_URL,
-  REVIEW_RULE_INSTALLATION_URL,
-} from '@kbn/security-solution-plugin/common/api/detection_engine';
+
 import {
   INITIALIZATION_FLOW_INIT_PREBUILT_RULES,
   INITIALIZATION_FLOW_INIT_ENDPOINT_PROTECTION,
 } from '@kbn/security-solution-plugin/common/api/initialization';
 import { deleteAllRules, waitFor } from '@kbn/detections-response-ftr-services';
+import {
+  ENDPOINT_PACKAGE_NAME,
+  PREBUILT_RULES_PACKAGE_NAME,
+  GET_PREBUILT_RULES_STATUS_URL,
+  external_api_detection_engine_PERFORM_RULE_INSTALLATION_URL as PERFORM_RULE_INSTALLATION_URL,
+  external_api_detection_engine_REVIEW_RULE_INSTALLATION_URL as REVIEW_RULE_INSTALLATION_URL,
+} from '@kbn/security-solution-detection-common';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {
   deleteEndpointFleetPackage,

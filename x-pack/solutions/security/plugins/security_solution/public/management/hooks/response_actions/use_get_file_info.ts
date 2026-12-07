@@ -8,15 +8,16 @@
 import type { UseQueryOptions, UseQueryResult } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { useQuery } from '@kbn/react-query';
+
+import {
+  type ActionDetails,
+  type ActionFileInfoApiResponse,
+  type MaybeImmutable,
+  ACTION_AGENT_FILE_INFO_ROUTE,
+} from '@kbn/security-solution-endpoint-common';
 import { getFileDownloadId } from '../../../../common/endpoint/service/response_actions/get_file_download_id';
 import { resolvePathVariables } from '../../../common/utils/resolve_path_variables';
 import { useHttp } from '../../../common/lib/kibana/hooks';
-import type {
-  ActionDetails,
-  ActionFileInfoApiResponse,
-  MaybeImmutable,
-} from '../../../../common/endpoint/types';
-import { ACTION_AGENT_FILE_INFO_ROUTE } from '../../../../common/endpoint/constants';
 
 /**
  * Retrieves information about a file that was uploaded by the endpoint as a result of a `get-file` action

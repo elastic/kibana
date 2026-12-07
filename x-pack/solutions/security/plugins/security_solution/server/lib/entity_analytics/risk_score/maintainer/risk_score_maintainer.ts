@@ -10,18 +10,20 @@ import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import type { RegisterEntityMaintainerConfig } from '@kbn/entity-store/server';
 import { v4 as uuidv4 } from 'uuid';
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
+
+import {
+  type entity_analytics_types_EntityType as EntityType,
+  getEntityAnalyticsEntityTypes,
+  getAlertsIndex,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
-import type { EntityType } from '../../../../../common/entity_analytics/types';
 import type {
   EntityAnalyticsConfig,
   EntityAnalyticsRoutesDeps,
   RiskEngineConfiguration,
 } from '../../types';
 import { DEFAULT_RISK_SCORE_PAGE_SIZE } from '../../../../../common/constants';
-import {
-  getEntityAnalyticsEntityTypes,
-  getAlertsIndex,
-} from '../../../../../common/entity_analytics/utils';
+
 import type { ProductFeaturesService } from '../../../product_features_service/product_features_service';
 import { RiskScoreDataClient } from '../risk_score_data_client';
 import {

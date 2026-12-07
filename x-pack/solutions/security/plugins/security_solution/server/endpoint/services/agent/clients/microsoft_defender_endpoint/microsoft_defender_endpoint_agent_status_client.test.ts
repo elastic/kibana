@@ -5,12 +5,13 @@
  * 2.0.
  */
 
+import { HostStatus } from '@kbn/security-solution-endpoint-common';
 import { getPendingActionsSummary as _getPendingActionsSummary } from '../../..';
 import { createMockEndpointAppContextService } from '../../../../mocks';
 import { MicrosoftDefenderEndpointAgentStatusClient } from './microsoft_defender_endpoint_agent_status_client';
 import { microsoftDefenderMock } from '../../../actions/clients/microsoft/defender/endpoint/mocks';
 import type { AgentStatusClientOptions } from '../lib/base_agent_status_client';
-import { HostStatus } from '../../../../../../common/endpoint/types';
+
 import { responseActionsClientMock } from '../../../actions/clients/mocks';
 import { SUB_ACTION as MICROSOFT_DEFENDER_ENDPOINT_SUB_ACTION } from '@kbn/connector-schemas/microsoft_defender_endpoint/constants';
 import type { ActionsClientMock } from '@kbn/actions-plugin/server/mocks';

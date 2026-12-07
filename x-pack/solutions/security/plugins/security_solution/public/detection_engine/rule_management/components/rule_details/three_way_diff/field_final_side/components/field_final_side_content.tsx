@@ -8,9 +8,10 @@
 import React from 'react';
 import { EuiButtonEmpty, EuiFlexGroup } from '@elastic/eui';
 import { KibanaSectionErrorBoundary } from '@kbn/shared-ux-error-boundary';
+
+import { utility_types_assertUnreachable as assertUnreachable } from '@kbn/security-solution-detection-common';
 import { FieldFinalReadOnly } from '../../final_readonly';
 import { FieldFinalEdit } from '../../final_edit';
-import { assertUnreachable } from '../../../../../../../../common/utility_types';
 import {
   FieldFinalSideMode,
   useFieldUpgradeContext,

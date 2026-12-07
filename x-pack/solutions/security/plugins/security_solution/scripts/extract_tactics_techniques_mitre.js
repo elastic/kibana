@@ -13,6 +13,10 @@ const { camelCase, sortBy } = require('lodash');
 const { resolve } = require('path');
 
 const OUTPUT_DIRECTORY = resolve('common', 'detection_engine', 'mitre');
+const VERSION_OUTPUT_DIRECTORY = resolve(
+  __dirname,
+  '../../../packages/kbn-security-solution-detection-common/common/detection_engine/mitre'
+);
 
 // Every release we should update the version of MITRE ATT&CK content and regenerate the model in our code.
 // This version must correspond to the one used for prebuilt rules in https://github.com/elastic/detection-rules.
@@ -213,9 +217,9 @@ async function main() {
 
           import { i18n } from '@kbn/i18n';
 
-          import { MitreTactic, MitreTechnique, MitreSubTechnique } from './types';
+          import type { MitreTactic, MitreTechnique, MitreSubTechnique } from '@kbn/security-solution-detection-common';
 
-          export { MITRE_ATTACK_VERSION } from './mitre_version';
+          export { MITRE_ATTACK_VERSION } from '@kbn/security-solution-detection-common';
 
           export const tactics: MitreTactic[] =
             ${JSON.stringify(getTacticsOptions(tactics), null, 2)
@@ -259,7 +263,7 @@ async function main() {
           export const MITRE_ATTACK_VERSION = '${MITRE_ATTACK_VERSION}';
           `;
 
-      fs.writeFileSync(`${OUTPUT_DIRECTORY}/mitre_version.ts`, versionFileBody, 'utf-8');
+      fs.writeFileSync(`${VERSION_OUTPUT_DIRECTORY}/mitre_version.ts`, versionFileBody, 'utf-8');
     });
 }
 

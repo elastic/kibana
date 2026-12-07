@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import type { HostMetadata } from '@kbn/security-solution-endpoint-common';
 import { EndpointDocGenerator } from '../../../../common/endpoint/generate_data';
-import type { HostMetadata } from '../../../../common/endpoint/types';
+
 import { isEndpointHostIsolated } from './is_endpoint_host_isolated';
 
 describe('When using isEndpointHostIsolated()', () => {

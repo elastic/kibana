@@ -5,13 +5,14 @@
  * 2.0.
  */
 
+import type { api_endpoint_scripts_library_CreateScriptRequestBody as CreateScriptRequestBody } from '@kbn/security-solution-endpoint-common';
 import type { ScriptsLibraryClientInterface } from './types';
 import { createMockEndpointAppContextService } from '../../mocks';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 import { ScriptsLibraryClient } from './scripts_library_client';
 import { createEsFileClient as _createEsFileClient } from '@kbn/files-plugin/server';
 import type { createFileMock, createFileClientMock } from '@kbn/files-plugin/server/mocks';
-import type { CreateScriptRequestBody } from '../../../../common/api/endpoint/scripts_library';
+
 import { ScriptsLibraryMock } from './mocks';
 import { Readable, Transform } from 'stream';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';

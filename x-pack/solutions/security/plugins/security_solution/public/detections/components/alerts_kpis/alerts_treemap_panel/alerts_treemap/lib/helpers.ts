@@ -13,8 +13,8 @@ import type {
   WordCloudElementEvent,
   XYChartElementEvent,
 } from '@elastic/charts';
-import { firstNonNullValue } from '../../../../../../../common/endpoint/models/ecs_safety_helpers';
 
+import { firstNonNullValue } from '@kbn/security-solution-endpoint-common';
 import type { RawBucket } from '../types';
 
 export const getUpToMaxBuckets = ({

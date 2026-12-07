@@ -8,9 +8,13 @@
 import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 import type { ILicense } from '@kbn/licensing-types';
 import moment from 'moment';
-import { policyFactory } from '../../../../../../common/endpoint/models/policy_config';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import { DeviceControlAccessLevel, ProtectionModes } from '../../../../../../common/endpoint/types';
+
+import {
+  policyFactory,
+  DeviceControlAccessLevel,
+  ProtectionModes,
+  type PolicyConfig,
+} from '@kbn/security-solution-endpoint-common';
 import { buildEligibilityContext } from './build_eligibility_context';
 import { computePathEligibility } from './compute_path_eligibility';
 import type { EligibilityContext } from './policy_change_operation';

@@ -6,9 +6,11 @@
  */
 
 import type { KbnClient } from '@kbn/test';
-import { BASE_ENDPOINT_ACTION_ROUTE } from '../../../../common/endpoint/constants';
-import type { ActionListApiResponse } from '../../../../common/endpoint/types';
-import type { EndpointActionListRequestQuery } from '../../../../common/api/endpoint';
+import {
+  BASE_ENDPOINT_ACTION_ROUTE,
+  type ActionListApiResponse,
+  type EndpointActionListRequestQuery,
+} from '@kbn/security-solution-endpoint-common';
 
 export const fetchEndpointActionList = async (
   kbn: KbnClient,

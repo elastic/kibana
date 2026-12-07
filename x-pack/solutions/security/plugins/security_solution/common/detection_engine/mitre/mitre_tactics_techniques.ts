@@ -11,9 +11,13 @@
 
 import { i18n } from '@kbn/i18n';
 
-import type { MitreTactic, MitreTechnique, MitreSubTechnique } from './types';
+import type {
+  MitreTactic,
+  MitreTechnique,
+  MitreSubTechnique,
+} from '@kbn/security-solution-detection-common';
 
-export { MITRE_ATTACK_VERSION } from './mitre_version';
+export { MITRE_ATTACK_VERSION } from '@kbn/security-solution-detection-common';
 
 export const tactics: MitreTactic[] = [
   {

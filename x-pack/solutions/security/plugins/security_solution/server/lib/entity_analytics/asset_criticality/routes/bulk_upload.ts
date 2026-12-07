@@ -9,15 +9,14 @@ import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { Readable } from 'node:stream';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
+
 import {
   BulkUpsertAssetCriticalityRecordsRequestBody,
   type BulkUpsertAssetCriticalityRecordsResponse,
-} from '../../../../../common/api/entity_analytics';
-import {
   ASSET_CRITICALITY_PUBLIC_BULK_UPLOAD_URL,
-  APP_ID,
   API_VERSIONS,
-} from '../../../../../common/constants';
+} from '@kbn/security-solution-entity-analytics-common';
+import { APP_ID } from '../../../../../common/constants';
 import { checkAndInitAssetCriticalityResources } from '../check_and_init_asset_criticality_resources';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { AssetCriticalityAuditActions } from '../audit';

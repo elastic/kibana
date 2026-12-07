@@ -10,11 +10,15 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { EuiLink, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useDispatch } from 'react-redux-v7';
+
+import {
+  type ImmutableArray,
+  metadataTransformPrefix,
+} from '@kbn/security-solution-endpoint-common';
 import { useKibana } from '../../../../../common/lib/kibana';
-import type { ImmutableArray } from '../../../../../../common/endpoint/types';
 import type { TransformStats } from '../../types';
 import { WARNING_TRANSFORM_STATES } from '../../../../../../common/constants';
-import { metadataTransformPrefix } from '../../../../../../common/endpoint/constants';
+
 import { LinkToApp } from '../../../../../common/components/endpoint/link_to_app';
 import { CallOut } from '../../../../../common/components/callouts';
 import type { EndpointAction } from '../../store/action';

@@ -8,14 +8,18 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { cloneDeep } from 'lodash';
+import {
+  type PolicyConfig,
+  PolicyOperatingSystem,
+  ProtectionModes,
+} from '@kbn/security-solution-endpoint-common';
 import type { AppContextTestRender } from '../../../../../common/mock/endpoint';
 import { createAppRootMockRenderer } from '../../../../../common/mock/endpoint';
 import { useLicense as _useLicense } from '../../../../../common/hooks/use_license';
 import { licenseService as licenseServiceMocked } from '../../../../../common/hooks/__mocks__/use_license';
 import { createLicenseServiceMock } from '../../../../../../common/license/mocks';
 import { FleetPackagePolicyGenerator } from '../../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import type { PolicyConfig } from '../../../../../../common/endpoint/types';
-import { PolicyOperatingSystem, ProtectionModes } from '../../../../../../common/endpoint/types';
+
 import { ReputationService } from './reputation_service';
 import { createBehaviorProtectionPolicyAccessor } from './policy_accessor';
 

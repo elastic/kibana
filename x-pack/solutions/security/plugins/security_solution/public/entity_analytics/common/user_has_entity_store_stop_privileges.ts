@@ -6,7 +6,7 @@
  */
 
 import { ENGINE_DESCRIPTOR_CREATE_PRIVILEGE } from '@kbn/entity-store/common';
-import type { EntityAnalyticsPrivileges } from '../../../common/api/entity_analytics';
+import type { EntityAnalyticsPrivileges } from '@kbn/security-solution-entity-analytics-common';
 
 /**
  * Stop updates engine descriptors as the requesting user, so it needs SO write on

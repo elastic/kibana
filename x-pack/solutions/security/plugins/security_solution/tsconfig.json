@@ -17,6 +17,10 @@
   ],
   "exclude": ["target/**/*", "test/**/*", "**/cypress/**", "public/management/cypress.config.ts"],
   "kbn_references": [
+    "@kbn/security-solution-data-generator",
+    "@kbn/security-solution-entity-analytics-common",
+    "@kbn/security-solution-detection-common",
+    "@kbn/security-solution-endpoint-common",
     "@kbn/data-source",
     "@kbn/securitysolution-alerts-page-url",
     "@kbn/setup-node-env",

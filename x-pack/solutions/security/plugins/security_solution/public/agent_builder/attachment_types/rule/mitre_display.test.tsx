@@ -7,7 +7,8 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import type { Threat } from '../../../../common/api/detection_engine/model/rule_schema';
+
+import type { api_detection_engine_model_rule_schema_Threat as Threat } from '@kbn/security-solution-detection-common';
 import { MitreAttackDisplay } from './mitre_display';
 
 const fullThreat: Threat = {

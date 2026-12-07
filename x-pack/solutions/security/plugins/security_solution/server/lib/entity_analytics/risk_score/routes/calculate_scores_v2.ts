@@ -7,10 +7,13 @@
 
 import type { ElasticsearchClient, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
-import type { RiskScoresPreviewResponse } from '../../../../../common/api/entity_analytics';
+
+import {
+  type RiskScoresPreviewResponse,
+  getEntityAnalyticsEntityTypes,
+} from '@kbn/security-solution-entity-analytics-common';
 import type { CalculateScoresParams } from '../../types';
 import type { EntityType } from '../../../../../common/search_strategy';
-import { getEntityAnalyticsEntityTypes } from '../../../../../common/entity_analytics/utils';
 import {
   getEuidCompositeQuery,
   getBaseScoreESQL,

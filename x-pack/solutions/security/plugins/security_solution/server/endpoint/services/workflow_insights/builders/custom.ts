@@ -7,15 +7,15 @@
 
 import moment from 'moment';
 
-import type { BuildWorkflowInsightParams } from '.';
-import type { SecurityWorkflowInsight } from '../../../../../common/endpoint/types/workflow_insights';
 import {
+  type SecurityWorkflowInsight,
   WorkflowInsightType,
   WorkflowInsightActionType,
   WorkflowInsightCategory,
   WorkflowInsightSourceType,
   WorkflowInsightTargetType,
-} from '../../../../../common/endpoint/types/workflow_insights';
+} from '@kbn/security-solution-endpoint-common';
+import type { BuildWorkflowInsightParams } from '.';
 import { toExternalDocLink } from '../../../../../common/endpoint/utils/external_doc_link';
 
 const groupSeparator = ':::';

@@ -11,9 +11,13 @@ import type { AnalyticsServiceSetup, Logger, SavedObjectsClientContract } from '
 
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
 import type { ILicense } from '@kbn/licensing-types';
-import { SecurityRuleChangeTrackingAction } from '../../../../../../common/detection_engine/rule_management/rule_change_tracking';
-import type { DetectionRulesAuthz } from '../../../../../../common/detection_engine/rule_management/authz';
-import type { RuleResponse } from '../../../../../../common/api/detection_engine/model/rule_schema';
+
+import {
+  SecurityRuleChangeTrackingAction,
+  type DetectionRulesAuthz,
+  type api_detection_engine_model_rule_schema_RuleResponse as RuleResponse,
+  type RestoreRuleFromHistoryResponse,
+} from '@kbn/security-solution-detection-common';
 import { withSecuritySpan } from '../../../../../utils/with_security_span';
 import type { MlAuthz } from '../../../../machine_learning/authz';
 import type { ProductFeaturesService } from '../../../../product_features_service';
@@ -35,7 +39,6 @@ import type {
   UpgradePrebuiltRuleArgs,
   BulkCreatePrebuiltRulesArgs,
 } from './detection_rules_client_interface';
-import type { RestoreRuleFromHistoryResponse } from '../../../../../../common/api/detection_engine/rule_management';
 import { createRule } from './methods/create_rule';
 import { bulkCreatePrebuiltRules } from './methods/bulk_create_prebuilt_rules';
 import { bulkDeleteRules } from './methods/bulk_delete_rules';
