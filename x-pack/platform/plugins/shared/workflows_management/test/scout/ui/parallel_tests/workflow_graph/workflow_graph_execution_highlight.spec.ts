@@ -11,7 +11,10 @@ import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { spaceTest as test } from '../../fixtures';
 import { cleanupWorkflowsAndRules } from '../../fixtures/cleanup';
 import { graphNodeId } from '../../fixtures/page_objects/workflow_graph_authoring_page';
-import { getExecutionHighlightWorkflowYaml } from '../../fixtures/workflows';
+import {
+  getExecutionFallbackContinueWorkflowYaml,
+  getExecutionHighlightWorkflowYaml,
+} from '../../fixtures/workflows';
 
 const EXECUTION_TEST_TIMEOUT_MS = 120_000;
 
@@ -106,6 +109,53 @@ test.describe('Workflow graph execution highlighting', { tag: [...tags.stateful.
       await expect(
         page.testSubj.locator(`workflowGraphEdge-${edgeId('guarded', 'final_log')}`)
       ).toHaveAttribute('data-continued', 'false');
+    });
+  });
+
+  test('shows a step with a fallback and continue as continuing from the step, not from the fallback', async ({
+    page,
+    apiServices,
+    browserAuth,
+    pageObjects,
+  }) => {
+    test.setTimeout(EXECUTION_TEST_TIMEOUT_MS);
+    const { created } = await apiServices.workflows.bulkCreate([
+      getExecutionFallbackContinueWorkflowYaml('Graph execution fallback and continue'),
+    ]);
+    const workflowId = created[0].id;
+    const { workflowExecutionId } = await apiServices.workflows.run(workflowId, {});
+    await apiServices.workflows.waitForTermination({ workflowExecutionId });
+
+    await browserAuth.loginAsPrivilegedUser();
+    await pageObjects.workflowExecution.gotoOverview(workflowId, workflowExecutionId);
+    await expect(pageObjects.workflowEditor.graphCanvas).toBeVisible();
+
+    await test.step('the fallback that ran is lit as a side branch', async () => {
+      await expect(
+        page.testSubj.locator(`workflowGraphEdge-${edgeId('flaky_http', 'fallback_log')}`)
+      ).toHaveAttribute('data-traversed', 'true');
+      await expect(
+        page.testSubj.locator(`workflowGraphNode-${graphNodeId('fallback_log')}`)
+      ).toHaveAttribute('data-execution-status', 'completed');
+    });
+
+    await test.step('the run goes on from the failed step: that edge is the continued one', async () => {
+      const fromStep = page.testSubj.locator(
+        `workflowGraphEdge-${edgeId('flaky_http', 'after_flaky')}`
+      );
+      await expect(fromStep).toHaveAttribute('data-continued', 'true');
+      await expect(fromStep).toHaveAttribute('data-traversed', 'false');
+      await expect(
+        page.locator('[data-test-subj="workflowGraphEdgeLabel"][data-label="continued"]')
+      ).toHaveAttribute('data-continued', 'true');
+    });
+
+    await test.step('the way out of the fallback is not lit as a second route', async () => {
+      const fromFallback = page.testSubj.locator(
+        `workflowGraphEdge-${edgeId('fallback_log', 'after_flaky')}`
+      );
+      await expect(fromFallback).toHaveAttribute('data-traversed', 'false');
+      await expect(fromFallback).toHaveAttribute('data-continued', 'false');
     });
   });
 });
