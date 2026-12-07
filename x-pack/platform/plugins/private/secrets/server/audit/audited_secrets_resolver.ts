@@ -9,7 +9,7 @@ import type { AuditLogger } from '@kbn/core/server';
 import { SecretNotFoundError, SecretUndecryptableError } from '@kbn/secrets';
 import { createSecretAuditLog, toError } from './secret_audit_log';
 import type { SecretAuditWorkload } from './secret_audit_log';
-import type { SecretsResolver } from '../resolver/types';
+import type { ResolvedSecrets, SecretsResolver } from '../resolver/types';
 
 export interface CreateAuditedSecretsResolverParams {
   readonly resolver: SecretsResolver;
@@ -35,10 +35,14 @@ export const createAuditedSecretsResolver = ({
 
   return {
     resolve: async ({ names }) => {
-      const resolved = await resolver.resolve({ names }).catch((thrown) => {
-        [...new Set(names)].forEach((name) => log({ action, name, error: toError(thrown) }));
+      let resolved: ResolvedSecrets;
+      try {
+        resolved = await resolver.resolve({ names });
+      } catch (thrown) {
+        const error = toError(thrown);
+        [...new Set(names)].forEach((name) => log({ action, name, error }));
         throw thrown;
-      });
+      }
       // Only the names: this code never reads a value.
       for (const name of resolved.values.keys()) {
         log({ action, name });

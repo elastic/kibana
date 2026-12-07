@@ -300,6 +300,24 @@ describe('secrets on Elasticsearch', () => {
     expect(JSON.stringify(events())).not.toContain(NEW_VALUE);
   });
 
+  it('resolves only the secrets of the space of the request', async () => {
+    const name = 'space_resolved_token';
+    const onlyInDefault = 'default_only_resolved_token';
+    await getClient().create({ name, value: VALUE });
+    await getClient().create({ name: onlyInDefault, value: VALUE });
+    await getClient(OTHER_SPACE_ID).create({ name, value: NEW_VALUE });
+
+    const resolved = await secrets
+      .getResolver({
+        request: httpServerMock.createKibanaRequest({ spaceId: OTHER_SPACE_ID }),
+        workload: { plugin_id: 'test', type: 'workflow', id: 'workflow-1' },
+      })
+      .resolve({ names: [name, onlyInDefault] });
+
+    expect(resolved.values).toEqual(new Map([[name, NEW_VALUE]]));
+    expect(resolved.missing).toEqual([onlyInDefault]);
+  });
+
   describe('update', () => {
     const createSecret = async (name: string) => {
       const client = getClient();

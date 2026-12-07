@@ -11,7 +11,7 @@ import type { ResolvedSecrets, SecretsResolver, UnreadableSecret } from './types
 
 export interface CreateSecretsResolverParams {
   /** The secrets of one space. */
-  readonly storage: SecretsStorage;
+  readonly storage: Pick<SecretsStorage, 'get'>;
 }
 
 type Read =
@@ -52,12 +52,20 @@ export const createSecretsResolver = ({
       const missing: string[] = [];
       const unreadable: UnreadableSecret[] = [];
       for (const result of reads) {
-        if (result.kind === 'found') {
-          values.set(result.name, result.value);
-        } else if (result.kind === 'missing') {
-          missing.push(result.name);
-        } else {
-          unreadable.push({ name: result.name, message: result.message });
+        switch (result.kind) {
+          case 'found':
+            values.set(result.name, result.value);
+            break;
+          case 'missing':
+            missing.push(result.name);
+            break;
+          case 'unreadable':
+            unreadable.push({ name: result.name, message: result.message });
+            break;
+          default: {
+            const unhandled: never = result;
+            throw new Error(`Unhandled secret read: ${unhandled}`);
+          }
         }
       }
       return { values, missing, unreadable };

@@ -82,6 +82,7 @@ describe('SecretsPlugin without an encryption key', () => {
     });
 
     await expect(attempt).rejects.toThrow(SecretsUnavailableError);
+    await expect(attempt).rejects.toThrow('xpack.encryptedSavedObjects.encryptionKey');
     expect(log.mock.calls.map(([auditEvent]) => auditEvent)).toMatchObject([
       {
         event: { action: 'secret_resolve', outcome: 'failure' },

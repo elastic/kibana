@@ -21,15 +21,7 @@ const stored = (name: string, value: string): StoredSecret => ({
   version: '1',
 });
 
-const createStorage = (get: SecretsStorage['get']): SecretsStorage => ({
-  list: jest.fn(),
-  count: jest.fn(),
-  get: jest.fn(get),
-  getMetadata: jest.fn(),
-  create: jest.fn(),
-  replace: jest.fn(),
-  delete: jest.fn(),
-});
+const createStorage = (get: SecretsStorage['get']) => ({ get: jest.fn(get) });
 
 describe('createSecretsResolver', () => {
   it('returns the value of every secret that is found', async () => {
