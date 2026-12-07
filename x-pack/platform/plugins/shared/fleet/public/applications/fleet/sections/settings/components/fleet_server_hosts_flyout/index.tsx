@@ -31,7 +31,11 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 
 import { MultiRowInput } from '../multi_row_input';
 import { MAX_FLYOUT_WIDTH } from '../../../../constants';
-import { useFleetStatus, useStartServices } from '../../../../hooks';
+import {
+  useFleetStatus,
+  useIsSelfManagedFleetServerAllowed,
+  useStartServices,
+} from '../../../../hooks';
 import type { FleetServerHost, FleetProxy } from '../../../../types';
 import { TextInput } from '../form';
 import { ProxyWarning } from '../fleet_proxies_table/proxy_warning';
@@ -56,7 +60,8 @@ export const FleetServerHostsFlyout: React.FunctionComponent<FleetServerHostsFly
 }) => {
   const modalTitleId = useGeneratedHtmlId();
 
-  const { docLinks, cloud } = useStartServices();
+  const { docLinks } = useStartServices();
+  const isHostUrlsRestricted = !useIsSelfManagedFleetServerAllowed();
 
   const form = useFleetServerHostsForm(fleetServerHost, onClose, defaultFleetServerHost);
   const { inputs } = form;
@@ -190,7 +195,7 @@ export const FleetServerHostsFlyout: React.FunctionComponent<FleetServerHostsFly
             }
           >
             <>
-              {!cloud?.isServerlessEnabled && (
+              {!isHostUrlsRestricted && (
                 <>
                   <EuiText color="subdued" size="relative">
                     <FormattedMessage
@@ -226,7 +231,7 @@ export const FleetServerHostsFlyout: React.FunctionComponent<FleetServerHostsFly
                 )}
                 isUrl
                 helpText={
-                  cloud?.isServerlessEnabled && (
+                  isHostUrlsRestricted && (
                     <FormattedMessage
                       id="xpack.fleet.settings.fleetServerHostsFlyout.serverlessHostUrlsHelpText"
                       defaultMessage="Custom host URLs are not allowed in serverless."

@@ -27,7 +27,7 @@ import type { Agent, AgentPolicy } from '../../../../types';
 import { SearchBar } from '../../../../components';
 import { AGENTS_INDEX, AGENTS_PREFIX } from '../../../../constants';
 
-import { useAuthz, useStartServices } from '../../../../hooks';
+import { useAuthz, useIsSelfManagedFleetServerAllowed } from '../../../../hooks';
 
 import { AgentBulkActions } from './bulk_actions';
 import type { SelectionMode } from './types';
@@ -116,14 +116,14 @@ export const SearchAndFilterBar: React.FunctionComponent<SearchAndFilterBarProps
   const { enableOpAMP } = ExperimentalFeaturesService.get();
   const { isFirstTimeAgentUser, isLoading: isFirstTimeAgentUserLoading } =
     useIsFirstTimeAgentUserQuery();
-  const { cloud } = useStartServices();
+  const isSelfManagedFleetServerAllowed = useIsSelfManagedFleetServerAllowed();
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
 
   const closeAddMenu = useCallback(() => setIsAddMenuOpen(false), []);
 
   const addMenuItems = useMemo(() => {
     const items = [];
-    if (authz.fleet.addFleetServers && !cloud?.isServerlessEnabled) {
+    if (authz.fleet.addFleetServers && isSelfManagedFleetServerAllowed) {
       items.push(
         <EuiContextMenuItem
           key="addFleetServer"
@@ -173,7 +173,7 @@ export const SearchAndFilterBar: React.FunctionComponent<SearchAndFilterBarProps
   }, [
     authz.fleet.addAgents,
     authz.fleet.addFleetServers,
-    cloud?.isServerlessEnabled,
+    isSelfManagedFleetServerAllowed,
     closeAddMenu,
     onClickAddAgent,
     onClickAddCollector,
@@ -247,7 +247,7 @@ export const SearchAndFilterBar: React.FunctionComponent<SearchAndFilterBarProps
               </>
             ) : (
               <>
-                {authz.fleet.addFleetServers && !cloud?.isServerlessEnabled ? (
+                {authz.fleet.addFleetServers && isSelfManagedFleetServerAllowed ? (
                   <EuiFlexItem grow={false}>
                     <EuiToolTip
                       content={

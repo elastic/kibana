@@ -22,7 +22,10 @@ import type { SavedObjectError } from '@kbn/core-saved-objects-common';
 
 import { createSavedObjectClientMock } from '../mocks';
 
-import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '../../common/constants';
+import {
+  PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+  SERVERLESS_AGENTLESS_FLEET_SERVER_HOST_ID,
+} from '../../common/constants';
 
 import {
   PackagePolicyRestrictionRelatedError,
@@ -2780,6 +2783,68 @@ describe('Agent policy', () => {
           supports_agentless: true,
         })
       ).resolves.not.toThrow();
+    });
+
+    describe('fleet_server_host_id of agentless policies', () => {
+      const setupAgentlessPolicy = () => {
+        jest
+          .spyOn(appContextService, 'getConfig')
+          .mockReturnValue({ agentless: { enabled: true } } as any);
+        jest
+          .spyOn(appContextService, 'getCloud')
+          .mockReturnValue({ isServerlessEnabled: true } as any);
+
+        const soClient = getAgentPolicyCreateMock();
+        const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+        soClient.bulkGet.mockResolvedValue({
+          saved_objects: [
+            {
+              attributes: {
+                supports_agentless: true,
+                fleet_server_host_id: SERVERLESS_AGENTLESS_FLEET_SERVER_HOST_ID,
+              },
+              id: 'test-id',
+              type: 'mocked',
+              references: [],
+            },
+          ],
+        });
+        return { soClient, esClient };
+      };
+
+      it('should throw AgentPolicyInvalidError if fleet_server_host_id is changed to a non-agentless host', async () => {
+        const { soClient, esClient } = setupAgentlessPolicy();
+
+        await expect(
+          agentPolicyService.update(soClient, esClient, 'test-id', {
+            fleet_server_host_id: 'self-managed-fleet-server',
+          })
+        ).rejects.toThrow(AgentPolicyInvalidError);
+      });
+
+      it('should not throw if fleet_server_host_id is set to the agentless host', async () => {
+        const { soClient, esClient } = setupAgentlessPolicy();
+
+        await expect(
+          agentPolicyService.update(soClient, esClient, 'test-id', {
+            fleet_server_host_id: SERVERLESS_AGENTLESS_FLEET_SERVER_HOST_ID,
+          })
+        ).resolves.not.toThrow();
+      });
+
+      it('should not throw if fleet_server_host_id is changed with force', async () => {
+        const { soClient, esClient } = setupAgentlessPolicy();
+
+        await expect(
+          agentPolicyService.update(
+            soClient,
+            esClient,
+            'test-id',
+            { fleet_server_host_id: 'self-managed-fleet-server' },
+            { force: true }
+          )
+        ).resolves.not.toThrow();
+      });
     });
 
     it('should run external "agentPolicyPostUpdate" callbacks when update is successful', async () => {
