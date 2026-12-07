@@ -88,7 +88,10 @@ describe('refetchExpiredAttributeValues', () => {
       queryKey: [...ATTRIBUTE_VALUES_QUERY_KEY, { attribute: 'os.type', search: 'lin' }],
       queryFn: searchQueryFn,
     });
-    unsubscribes.push(list.subscribe(() => {}), search.subscribe(() => {}));
+    unsubscribes.push(
+      list.subscribe(() => {}),
+      search.subscribe(() => {})
+    );
     await waitFor(() => expect(list.getCurrentResult().isSuccess).toBe(true));
     await waitFor(() => expect(search.getCurrentResult().isSuccess).toBe(true));
 

@@ -92,7 +92,7 @@ export const useAttributeValues = ({
   const searched = useQuery({ ...valuesQuery(searchText), enabled: isSearchingOnServer });
 
   const active = isSearchingOnServer ? searched : base;
-  const data = isSearchingOnServer ? searched.data ?? base.data : base.data;
+  const data = isSearchingOnServer ? (searched.data ?? base.data) : base.data;
 
   const invalidSelections = useMemo(() => {
     if (

@@ -34,13 +34,7 @@ const answer = (values: string[], truncated = false): AttributeValuesResponse =>
 });
 
 // `cloud.provider` has more values than the list holds, `os.type` has them all.
-const answerByAttribute = async ({
-  attribute,
-  search,
-}: {
-  attribute: string;
-  search?: string;
-}) => {
+const answerByAttribute = async ({ attribute, search }: { attribute: string; search?: string }) => {
   if (attribute === 'cloud.provider') {
     return search ? answer(['azure']) : answer(['aws', 'azure'], true);
   }
