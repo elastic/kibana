@@ -88,6 +88,17 @@ const hostEntities: EntityIdentity[] = [
 const lineStartingWith = (esql: string, prefix: string): string | undefined =>
   esql.split('\n').find((line) => line.startsWith(prefix));
 
+const extractEsqlCommand = (esql: string, name: string): string => {
+  const command = esql.split('\n| ').find((segment) => segment.startsWith(`${name} `));
+  if (command === undefined) {
+    throw new Error(`query has no ${name} command`);
+  }
+  return command;
+};
+
+const DEPLOYMENT_ENTITIES_FILTER =
+  '(`kubernetes.namespace` == ?id_0_0 AND `kubernetes.deployment.name` == ?id_0_1) OR (`kubernetes.namespace` == ?id_1_0 AND `kubernetes.deployment.name` == ?id_1_1)';
+
 describe('generateDetailsQueries', () => {
   describe('composed identity, time-series and other indices', () => {
     const plans = planDefinition(deploymentWithMetrics, true);
@@ -121,15 +132,24 @@ describe('generateDetailsQueries', () => {
     });
 
     it.each([
-      [0, 'TS'],
-      [1, 'FROM, rate dropped'],
-      [2, 'TS, metric filter'],
-      [3, 'FROM, metric filter'],
-    ] as const)('builds query %i (%s)', (queryIndex, _description) => {
+      [0, 'TS', false],
+      [1, 'FROM, rate dropped', false],
+      [2, 'TS, metric filter', true],
+      [3, 'FROM, metric filter', true],
+    ] as const)('builds query %i (%s)', (queryIndex, _description, hasMetricFilter) => {
       const query = queries[queryIndex];
+      const { esql } = query;
 
       expect(query).toMatchSnapshot();
-      expect(Parser.parse(query.esql).errors).toEqual([]);
+      const where = extractEsqlCommand(esql, 'WHERE');
+
+      expect(where).toContain(DEPLOYMENT_ENTITIES_FILTER);
+      expect(where.includes('(k8s.container.name IS NOT NULL)')).toBe(hasMetricFilter);
+      expect(extractEsqlCommand(esql, 'STATS')).toContain(
+        'BY `bucket` = TBUCKET(100, ?from, ?to), `kubernetes.namespace`, `kubernetes.deployment.name`'
+      );
+      expect(lineStartingWith(esql, '| KEEP ')).toMatch(/`bucket`$/);
+      expect(Parser.parse(esql).errors).toEqual([]);
     });
 
     it('sends the window then the identity values as named parameters', () => {
@@ -192,6 +212,10 @@ describe('generateDetailsQueries', () => {
     expect(queries).toHaveLength(2);
     queries.forEach((query) => {
       expect(query).toMatchSnapshot();
+      expect(extractEsqlCommand(query.esql, 'WHERE')).toContain(
+        '(`host.id` == ?id_0_0 AND `host.name` == ?id_0_1) OR (`host.id` IS NULL AND `host.name` == ?id_1_1)'
+      );
+      expect(query.esql).not.toContain('?id_1_0');
       expect(query.params).toEqual([
         { from: window.from },
         { to: window.to },
@@ -224,7 +248,25 @@ describe('generateDetailsQueries', () => {
     );
 
     expect(query).toMatchSnapshot();
-    expect(Parser.parse(query.esql).errors).toEqual([]);
+
+    const { esql, params } = query;
+    const where = extractEsqlCommand(esql, 'WHERE');
+    const stats = extractEsqlCommand(esql, 'STATS');
+
+    // The WHERE filters the raw field, before the STATS rewrites entity.id into the composed id.
+    expect(where).toContain('`entity.id` == ?id_0_0');
+    expect(where).not.toContain('inventory_generic:');
+    expect(esql.indexOf('`entity.id` == ?id_0_0')).toBeLessThan(esql.indexOf('| STATS '));
+    expect(params).toContainEqual({ id_0_0: 'node-1' });
+
+    // One row per entity and bucket: the STATS groups by the bucket and the raw entity.id only.
+    expect(stats).toContain('BY `bucket` = TBUCKET(100, ?from, ?to), `entity.id`');
+    expect(stats.split('BY ')[1].trim()).toBe('`bucket` = TBUCKET(100, ?from, ?to), `entity.id`');
+
+    // The raw value is kept as its own column, and entity.id is composed only after the STATS.
+    expect(extractEsqlCommand(esql, 'EVAL')).toContain('`raw:entity.id` = `entity.id`');
+    expect(lineStartingWith(esql, '| KEEP ')).toContain('`raw:entity.id`');
+    expect(Parser.parse(esql).errors).toEqual([]);
   });
 
   it('returns no query when no plan has a computable metric', () => {
