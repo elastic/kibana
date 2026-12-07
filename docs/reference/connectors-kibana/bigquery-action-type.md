@@ -18,7 +18,7 @@ You can use this connector in **Agent Builder** and **Workflows**.
 AI agents and workflows can both call every action, including *Execute query*, unless the connector's **Actions** setting limits them. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
 :::
 :::{applies-item} stack: preview =9.5
-There is no **Actions** setting. *Execute query* is available to workflows and direct API callers only, not to AI agents.
+There is no **Actions** setting. *Execute query* is available to workflows and direct API callers only, not to AI agents. Agent Builder connector tools also require the `agentBuilder:experimentalFeatures` advanced setting to be on.
 :::
 ::::
 
@@ -41,7 +41,7 @@ Maximum bytes billed
 
 ## Test connectors [bigquery-action-configuration]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test verifies BigQuery API access by running a lightweight `SELECT 1` query in the configured project.
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` You can test connectors when you create or edit the connector in {{kib}}. The test verifies BigQuery API access by running a lightweight `SELECT 1` query in the configured project.
 
 The BigQuery connector has the following actions:
 

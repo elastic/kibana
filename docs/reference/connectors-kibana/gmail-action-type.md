@@ -13,7 +13,7 @@ The Gmail connector connects to the Gmail API and enables search, read, label, q
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-{applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` AI agents and workflows can both call the write actions *Send message* and *Reply message*, unless the connector's **Actions** setting limits them. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` AI agents and workflows can both call the write actions *Send message* and *Reply message*, unless the connector's **Actions** setting limits them. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions). Both actions require OAuth 2.0 authorization code authentication. They aren't available with Quick Connect OAuth 2.0.
 
 ## Create connectors in {{kib}} [define-gmail-ui]
 
@@ -85,25 +85,25 @@ Retrieve an attachment by message ID and attachment ID. Call `getMessage` with `
 
 ### Labels and read state
 
-#### List labels
+#### List labels {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+`
 
 List all Gmail labels (system and user-created) with their IDs and names. Call this before `modifyLabels` to resolve a label name (for example, "Quarantine") to its ID.
 
-#### Mark as read
+#### Mark as read {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+`
 
 Remove the `UNREAD` label from a message. Reversible with `markAsUnread`. Requires OAuth 2.0 authorization code auth.
 
 `messageId`
 :   (Required) Gmail message ID.
 
-#### Mark as unread
+#### Mark as unread {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+`
 
 Add the `UNREAD` label to a message. Reversible with `markAsRead`. Requires OAuth 2.0 authorization code auth.
 
 `messageId`
 :   (Required) Gmail message ID.
 
-#### Modify labels
+#### Modify labels {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+`
 
 Add or remove labels on a message. The quarantine primitive: pass the quarantine label ID in `addLabelIds` and `["INBOX"]` in `removeLabelIds` to move a message out of the inbox. Requires OAuth 2.0 authorization code auth.
 
@@ -118,14 +118,14 @@ Add or remove labels on a message. The quarantine primitive: pass the quarantine
 
 ### Quarantine and rollback
 
-#### Trash message
+#### Trash message {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+`
 
 Move a message to Trash. Reversible with `untrashMessage` within 30 days. Requires OAuth 2.0 authorization code auth.
 
 `messageId`
 :   (Required) Gmail message ID.
 
-#### Untrash message
+#### Untrash message {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+`
 
 Restore a message from Trash. Rolls back a `trashMessage` call. Only effective within 30 days of trashing. Requires OAuth 2.0 authorization code auth.
 
