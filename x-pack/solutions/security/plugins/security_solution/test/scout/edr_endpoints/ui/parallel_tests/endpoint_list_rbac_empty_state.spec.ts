@@ -8,35 +8,22 @@
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
 import type { KbnClient } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
-import { fetchEndpointMetadataList } from '../../../../../scripts/endpoint/common/endpoint_metadata_services';
 import { fetchIntegrationPolicyList } from '../../../../../scripts/endpoint/common/fleet_services';
 import { scopeKbnClientToSpace } from '../../../edr_response_actions/common/scope_kbn_client_to_space';
+import { assertNoEndpointHost } from '../fixtures/assert_no_endpoint_host';
 import { FEATURE_PRIVILEGES, getEndpointListRole } from '../fixtures/roles';
 import { spaceTest, tags } from '../fixtures';
 
-const assertNoDefendPolicyOrHost = async (kbnClient: KbnClient, spaceId: string): Promise<void> => {
-  const scopedKbnClient = scopeKbnClientToSpace(kbnClient, spaceId);
-  const [policies, hosts] = await Promise.all([
-    fetchIntegrationPolicyList(scopedKbnClient, {
-      kuery: `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name: endpoint`,
-      perPage: 100,
-    }),
-    fetchEndpointMetadataList(scopedKbnClient, { pageSize: 100 }),
-  ]);
-
-  const found: string[] = [];
+const assertNoDefendPolicy = async (kbnClient: KbnClient, spaceId: string): Promise<void> => {
+  const policies = await fetchIntegrationPolicyList(scopeKbnClientToSpace(kbnClient, spaceId), {
+    kuery: `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name: endpoint`,
+    perPage: 100,
+  });
   if (policies.total > 0) {
     const names = policies.items.map(({ id, name }) => `${name} (${id})`).join(', ');
-    found.push(`${policies.total} Endpoint package policies: ${names}`);
-  }
-  if (hosts.total > 0) {
-    const agentIds = hosts.data.map(({ metadata }) => metadata.agent.id).join(', ');
-    found.push(`${hosts.total} endpoint metadata hosts, agent ids: ${agentIds}`);
-  }
-  if (found.length > 0) {
     throw new Error(
-      `Space "${spaceId}" must hold no Defend policy and no host for the endpoint list to show ` +
-        `the policy onboarding empty state, but it has ${found.join('; ')}`
+      `Space "${spaceId}" must hold no Defend policy for the endpoint list to show the policy ` +
+        `onboarding empty state, but it has ${policies.total} Endpoint package policies: ${names}`
     );
   }
 };
@@ -52,7 +39,10 @@ spaceTest.describe(
   { tag: tags.stateful.classic },
   () => {
     spaceTest.beforeAll(async ({ kbnClient, scoutSpace }) => {
-      await assertNoDefendPolicyOrHost(kbnClient, scoutSpace.id);
+      await Promise.all([
+        assertNoDefendPolicy(kbnClient, scoutSpace.id),
+        assertNoEndpointHost(kbnClient, scoutSpace.id),
+      ]);
     });
 
     for (const fleet of FEATURE_PRIVILEGES) {

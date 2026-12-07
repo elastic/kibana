@@ -15,7 +15,7 @@ import type {
   FilterControlConfig,
   FilterGroupHandler,
 } from '@kbn/alerts-ui-shared/src/alert_filter_controls/types';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { EuiButton, EuiCallOut, EuiSpacer } from '@elastic/eui';
 import { useKibana } from '../../..';
 import { useAlertSearchBarStateContainer } from './use_alert_search_bar_state_container';
@@ -72,11 +72,10 @@ const FilterControlsErrorView = memo(({ resetFilters }: { resetFilters: () => vo
   );
 });
 
-export interface UrlSyncedAlertsSearchBarProps
-  extends Omit<
-    AlertsSearchBarProps,
-    'query' | 'rangeFrom' | 'rangeTo' | 'filters' | 'onQuerySubmit'
-  > {
+export interface UrlSyncedAlertsSearchBarProps extends Omit<
+  AlertsSearchBarProps,
+  'query' | 'rangeFrom' | 'rangeTo' | 'filters' | 'onQuerySubmit'
+> {
   showFilterControls?: boolean;
   urlStorageKey?: string;
   filterControlsStorageKey?: string;

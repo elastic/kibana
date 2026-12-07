@@ -11,7 +11,9 @@ import type {
   BoostRule,
   BoostRuleListItem,
   BoostRuleMatch,
+  FallbackTarget,
 } from '../../common/types';
+import type { TargetDetails } from './target_details';
 
 /** What `GET _boost/explain` says about an index or data stream. */
 export interface BoostExplanation {
@@ -28,7 +30,8 @@ export interface BoostExplanation {
 export const getRuleListItems = (
   rules: BoostRule[],
   profiles: BoostProfile[],
-  explanations: BoostExplanation[]
+  explanations: BoostExplanation[],
+  details: Map<string, TargetDetails> = new Map()
 ): BoostRuleListItem[] => {
   const matchesByRule = new Map(rules.map(({ name }): [string, BoostRuleMatch[]] => [name, []]));
 
@@ -37,6 +40,7 @@ export const getRuleListItems = (
     matchedRuleNames.forEach((ruleName) => {
       matchesByRule.get(ruleName)?.push({
         name,
+        ...details.get(name),
         outrankedByRuleName: ruleName === appliedRuleName ? undefined : appliedRuleName,
       });
     });
@@ -47,4 +51,37 @@ export const getRuleListItems = (
     const type = profileTypes.get(rule.boost_profile);
     return type ? [{ ...rule, type, matches: matchesByRule.get(rule.name) ?? [] }] : [];
   });
+};
+
+/**
+ * Lists, for each deleted rule, the indices and data streams it applies to, with the rule that
+ * applies to each once the deleted rules are gone: the next match by rank that isn't deleted.
+ */
+export const getFallbacks = (
+  rules: BoostRule[],
+  explanations: BoostExplanation[],
+  deletedRuleNames: readonly string[]
+): Map<string, FallbackTarget[]> => {
+  const deleted = new Set(deletedRuleNames);
+  const profileNames = new Map(rules.map(({ name, boost_profile: profile }) => [name, profile]));
+  const fallbacksByRule = new Map(
+    deletedRuleNames.map((name): [string, FallbackTarget[]] => [name, []])
+  );
+
+  explanations.forEach(({ name, matchedRuleNames }) => {
+    const [appliedRuleName] = matchedRuleNames;
+    const fallbacks =
+      appliedRuleName === undefined ? undefined : fallbacksByRule.get(appliedRuleName);
+    if (!fallbacks) {
+      return;
+    }
+    const nextRuleName = matchedRuleNames.find((ruleName) => !deleted.has(ruleName));
+    fallbacks.push({
+      name,
+      nextRuleName,
+      nextProfileName: nextRuleName === undefined ? undefined : profileNames.get(nextRuleName),
+    });
+  });
+
+  return fallbacksByRule;
 };

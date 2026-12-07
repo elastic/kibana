@@ -10,7 +10,7 @@
 import { type Observable, distinctUntilChanged, map, skip } from 'rxjs';
 import { isEqual } from 'lodash';
 import { type GlobalQueryStateFromUrl } from '@kbn/data-plugin/public';
-import { type INullableBaseStateContainer } from '@kbn/kibana-utils-plugin/public';
+import { type INullableBaseStateContainer } from '@kbn/kibana-utils-browser';
 import {
   internalStateActions,
   selectCurrentProfileStateDefinition,
