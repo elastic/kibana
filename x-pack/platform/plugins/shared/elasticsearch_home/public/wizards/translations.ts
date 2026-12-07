@@ -37,5 +37,3 @@ export const SAMPLE_APP_CLUSTER_DESCRIPTION = i18n.translate(
   'xpack.elasticsearchHome.integratedHome.wizardCards.sampleAppCluster',
   { defaultMessage: 'Connect your cluster to a working app to explore search capabilities.' }
 );
-
-
