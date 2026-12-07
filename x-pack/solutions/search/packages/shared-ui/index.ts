@@ -11,3 +11,4 @@ export * from './src/form_info_field/form_info_field';
 export * from './src/search_empty_prompt';
 export * from './src/constants';
 export type * from './src/types';
+export { WebCrawlerSetupGuide } from './src/web_crawler_setup_guide';

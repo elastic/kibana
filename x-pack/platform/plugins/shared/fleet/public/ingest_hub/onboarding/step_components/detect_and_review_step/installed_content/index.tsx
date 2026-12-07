@@ -20,7 +20,10 @@ import {
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
-import type { KibanaAssetReference, EsAssetReference } from '../../../../../../common';
+import type {
+  KibanaAssetReference,
+  EsAssetReference,
+} from '../../../../../../common/types/models/epm';
 import { useInstalledContent } from './use_installed_content';
 import { AssetCategory } from './asset_category';
 import { RequiredAssets } from './required_assets';

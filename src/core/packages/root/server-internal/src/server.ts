@@ -567,7 +567,6 @@ export class Server {
   async #start(startTransaction: apm.Transaction) {
     const injectionStart = this.injection.start();
     const analyticsStart = this.analytics.start();
-    const securityStart = this.security.start();
     const userProfileStart = this.userProfile.start();
     this.userSettingsService.start({ userProfile: userProfileStart });
     const executionContextStart = this.executionContext.start();
@@ -612,6 +611,10 @@ export class Server {
         }
       }
     );
+
+    const securityStart = this.security.start({
+      typeRegistry: savedObjectsStart.getTypeRegistry(),
+    });
 
     const userActivityStart = this.userActivity.start({
       typeRegistry: savedObjectsStart.getTypeRegistry(),
