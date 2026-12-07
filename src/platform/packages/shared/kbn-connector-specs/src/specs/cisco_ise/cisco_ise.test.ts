@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { getSchemaForAuthType } from '../../lib/get_schema_for_auth_type';
 import { CiscoIse } from './cisco_ise';
 import { encodeSegment, getBaseUrl } from './client';
 import {
@@ -38,6 +39,15 @@ describe('Cisco ISE connector', () => {
         'workflows',
       ]);
       expect(CiscoIse.auth?.types).toMatchObject([{ type: 'basic_with_tls' }]);
+    });
+
+    it('takes the CA certificate as an uploaded file, so the PEM keeps its line breaks', () => {
+      const [authType] = CiscoIse.auth?.types ?? [];
+      const { caCert } = getSchemaForAuthType(authType).schema.shape;
+      expect(caCert.meta()).toMatchObject({
+        widget: 'fileUpload',
+        widgetOptions: { accept: '.pem,.crt' },
+      });
     });
 
     it('offers the seventeen actions and keeps every state-changing one away from agents', () => {
