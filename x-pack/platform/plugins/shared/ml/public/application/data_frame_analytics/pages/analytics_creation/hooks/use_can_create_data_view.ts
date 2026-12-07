@@ -18,6 +18,7 @@ export const useCanCreateDataView = () => {
 
   return useMemo(
     () =>
+      capabilities.ml?.canManageKibanaSavedObjects === true ||
       capabilities.savedObjectsManagement?.edit === true ||
       capabilities.indexPatterns?.save === true,
     [capabilities]

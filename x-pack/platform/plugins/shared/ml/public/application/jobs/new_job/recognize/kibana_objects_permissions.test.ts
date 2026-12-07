@@ -23,12 +23,19 @@ const kibanaObjects: KibanaObjects = {
 };
 
 const createCapabilities = (
-  overrides: Partial<Record<'dashboard_v2' | 'discover_v2' | 'visualize_v2', boolean>>
+  overrides: Partial<
+    Record<
+      'dashboard_v2' | 'discover_v2' | 'visualize_v2' | 'ml' | 'savedObjectsManagement',
+      boolean
+    >
+  >
 ): Capabilities =>
   ({
     navLinks: {},
     management: {},
     catalogue: {},
+    ml: { canManageKibanaSavedObjects: overrides.ml ?? false },
+    savedObjectsManagement: { edit: overrides.savedObjectsManagement ?? false },
     dashboard_v2: { createNew: overrides.dashboard_v2 ?? false },
     discover_v2: { save: overrides.discover_v2 ?? false },
     visualize_v2: { save: overrides.visualize_v2 ?? false },
@@ -50,6 +57,16 @@ describe('getUnwritableKibanaObjectTypes', () => {
       'dashboard',
       'search',
     ]);
+  });
+
+  it('returns no types when the ML Kibana saved objects sub-feature is granted', () => {
+    const capabilities = createCapabilities({ ml: true });
+    expect(getUnwritableKibanaObjectTypes(kibanaObjects, capabilities)).toEqual([]);
+  });
+
+  it('returns no types when the user can edit in Saved Objects Management', () => {
+    const capabilities = createCapabilities({ savedObjectsManagement: true });
+    expect(getUnwritableKibanaObjectTypes(kibanaObjects, capabilities)).toEqual([]);
   });
 
   it('ignores types whose objects already exist', () => {

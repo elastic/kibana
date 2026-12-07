@@ -18,13 +18,24 @@ const getRenderHook = (services = kibanaContextMock.services) =>
     ),
   });
 
-const getServicesWithDataViewSave = (save: boolean) => ({
+const getServicesWithCapabilities = ({
+  dataViewSave = false,
+  manageKibanaSavedObjects = false,
+}: {
+  dataViewSave?: boolean;
+  manageKibanaSavedObjects?: boolean;
+}) => ({
   ...kibanaContextMock.services,
   application: {
     ...kibanaContextMock.services.application,
     capabilities: {
       ...kibanaContextMock.services.application.capabilities,
-      indexPatterns: { save },
+      indexPatterns: { save: dataViewSave },
+      savedObjectsManagement: { edit: false },
+      ml: {
+        ...kibanaContextMock.services.application.capabilities.ml,
+        canManageKibanaSavedObjects: manageKibanaSavedObjects,
+      },
     },
   },
 });
@@ -40,13 +51,21 @@ describe('useCreateAnalyticsForm()', () => {
   });
 
   test('creates the destination data view by default when the user can create data views', () => {
-    const { result } = getRenderHook(getServicesWithDataViewSave(true));
+    const { result } = getRenderHook(getServicesWithCapabilities({ dataViewSave: true }));
+
+    expect(result.current.state.form.createDataView).toBe(true);
+  });
+
+  test('creates the destination data view by default when the ML Kibana saved objects sub-feature is granted', () => {
+    const { result } = getRenderHook(
+      getServicesWithCapabilities({ manageKibanaSavedObjects: true })
+    );
 
     expect(result.current.state.form.createDataView).toBe(true);
   });
 
   test('does not create the destination data view when the user cannot create data views', () => {
-    const { result } = getRenderHook(getServicesWithDataViewSave(false));
+    const { result } = getRenderHook(getServicesWithCapabilities({}));
 
     expect(result.current.state.form.createDataView).toBe(false);
   });

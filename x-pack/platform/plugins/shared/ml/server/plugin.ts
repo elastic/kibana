@@ -163,7 +163,7 @@ export class MlServerPlugin implements Plugin<
             'xpack.ml.featureRegistry.kibanaSavedObjectsSubFeatureDescription',
             {
               defaultMessage:
-                'Create and change data views, dashboards, saved Discover sessions and visualizations, for example when setting up modules or creating data frame analytics jobs.',
+                'Create and change data views, dashboards, saved Discover sessions and visualizations, for example when creating data frame analytics jobs, or anomaly detection jobs from supplied configurations.',
             }
           ),
           privilegeGroups: [

@@ -95,10 +95,19 @@ export const adminMlCapabilities = {
   canCreateInferenceEndpoint: false,
 };
 
+// Granted by the "Kibana saved objects" sub-feature, rather than by the main ML privileges.
+export const kibanaSavedObjectsMlCapabilities = {
+  canManageKibanaSavedObjects: false,
+};
+
 export type FeatureMlCapabilities = typeof featureMlCapabilities;
 export type UserMlCapabilities = typeof userMlCapabilities;
 export type AdminMlCapabilities = typeof adminMlCapabilities;
-export type MlCapabilities = FeatureMlCapabilities & UserMlCapabilities & AdminMlCapabilities;
+export type KibanaSavedObjectsMlCapabilities = typeof kibanaSavedObjectsMlCapabilities;
+export type MlCapabilities = FeatureMlCapabilities &
+  UserMlCapabilities &
+  AdminMlCapabilities &
+  KibanaSavedObjectsMlCapabilities;
 export type MlCapabilitiesKey = keyof MlCapabilities;
 
 export const basicLicenseMlCapabilities: MlCapabilitiesKey[] = [
@@ -112,6 +121,7 @@ export function getDefaultMlCapabilities(): MlCapabilities {
     ...featureMlCapabilities,
     ...userMlCapabilities,
     ...adminMlCapabilities,
+    ...kibanaSavedObjectsMlCapabilities,
   };
 }
 
@@ -185,7 +195,7 @@ export function getPluginPrivileges() {
       all: kibanaSavedObjects,
       read: kibanaSavedObjects,
     },
-    ui: [],
+    ui: Object.keys(kibanaSavedObjectsMlCapabilities),
   };
 
   return {
@@ -197,6 +207,7 @@ export function getPluginPrivileges() {
         all: [...admin.savedObject.all, ...manageKibanaSavedObjects.savedObject.all],
         read: admin.savedObject.read,
       },
+      ui: [...admin.ui, ...manageKibanaSavedObjects.ui],
     },
     manageKibanaSavedObjects,
     user: {
