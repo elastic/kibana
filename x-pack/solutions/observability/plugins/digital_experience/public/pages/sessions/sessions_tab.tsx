@@ -51,6 +51,7 @@ import {
 import { useSessionsList } from './hooks/sessions_list_request';
 import { useSessionsListQuery } from './hooks/use_sessions_list_query';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
+import type { SessionDetailFocus } from '../../utils/session_detail_focus';
 import { pickSessionsListQuery } from '../../utils/sessions_list_query';
 
 /** The attribute EDOT Browser stamps on every span and log of a session. */
@@ -186,7 +187,8 @@ function SessionsList({
   const { sessionHref } = useApplicationLinks(serviceName, source);
   // The list's state goes along to the session, so its Sessions breadcrumb leads back to it.
   const sessionsQuery = pickSessionsListQuery(query);
-  const toSessionHref = (sessionId: string) => sessionHref(sessionId, sessionsQuery);
+  const toSessionHref = (sessionId: string, focus?: SessionDetailFocus) =>
+    sessionHref(sessionId, sessionsQuery, focus);
   const { visibleColumns, setVisibleColumns } = useVisibleColumns({
     storageKey: HIDDEN_COLUMNS_STORAGE_KEY,
     columnIds: SESSIONS_OPTIONAL_COLUMN_IDS,
@@ -278,6 +280,7 @@ function SessionsList({
             sessionsWithJsErrors={response?.kpis.sessionsWithJsErrors}
             sessionsWithFailedRequests={response?.kpis.sessionsWithFailedRequests}
             sessionsWithFrustration={response?.kpis.sessionsWithFrustration}
+            sessionsWithReplay={response?.kpis.sessionsWithReplay}
             hasActiveFilters={hasActiveFilters}
             isLoading={loading}
             formatters={formatters}

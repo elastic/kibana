@@ -1286,7 +1286,3 @@ Step "my-namespace.myCustomStep" is registered on the server but not on the clie
 - **Missing on the client:** register the public definition (`createPublicStepDefinition`) in your plugin's public `setup()`. If your plugin has no browser side, add one.
 - **Missing on the server:** register the server definition (`createServerStepDefinition` or `createPollServerStepDefinition`) in your plugin's server `setup()`.
 - **Conditional registration:** if a loader resolves with `undefined` on one side only, make both sides use the same condition.
-
-### Temporary Exceptions
-
-Steps that were registered on the server only before this check existed are listed in `test/scout/ui/fixtures/client_registration_exceptions.ts`, tracked in [#305608](https://github.com/elastic/kibana/issues/305608). **Do not add new entries** — register the public definition instead. When you register one of those steps on the client, remove it from the list in the same PR; the test fails on an exception for a step that is already registered on both sides. If the step only exists to support your managed workflows, consider setting its `exposure` to `internal` or `managed_only` in the same PR (see [Step Exposure](#step-exposure)).

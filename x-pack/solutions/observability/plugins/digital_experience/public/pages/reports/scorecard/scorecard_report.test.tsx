@@ -47,6 +47,19 @@ jest.mock('../../../hooks/use_overview_search', () => ({
     kuery: 'user_agent.name : "Chrome"',
   }),
 }));
+jest.mock('./download_scorecard_pdf_button', () => ({
+  DownloadScorecardPdfButton: ({
+    serviceName,
+    isDisabled,
+  }: {
+    serviceName: string;
+    isDisabled: boolean;
+  }) => (
+    <button data-test-subj="downloadPdf" disabled={isDisabled}>
+      {serviceName}
+    </button>
+  ),
+}));
 jest.mock('../scheduled/schedule_report_button', () => ({
   ScheduleReportButton: ({
     serviceName,
@@ -89,6 +102,7 @@ const REPORT: ScorecardReportData = {
     previous: { status: 'passed', failing: [] },
   },
   generatedAt: 4000,
+  worstPages: [],
   sections: [
     {
       id: 'traffic',
@@ -303,6 +317,41 @@ describe('ScorecardReport', () => {
     expect(screen.getByTestId('digitalExperienceOverviewPill-device')).toHaveTextContent(
       'Device: Mobile'
     );
+  });
+
+  it('offers to download the PDF once the report has loaded, even without Workflows', () => {
+    jest.mocked(useWorkflowsAvailable).mockReturnValue(false);
+    renderReport();
+
+    const button = within(screen.getByTestId('toolbar')).getByTestId('downloadPdf');
+    expect(button).toHaveTextContent('shop');
+    expect(button).toBeEnabled();
+  });
+
+  it('cannot download the PDF while the report loads or after it failed', () => {
+    useScorecardReportMock.mockReturnValue({
+      response: undefined,
+      isLoading: true,
+      error: undefined,
+      refresh,
+    });
+    const { rerender } = renderReport();
+    expect(screen.getByTestId('downloadPdf')).toBeDisabled();
+
+    useScorecardReportMock.mockReturnValue({
+      response: undefined,
+      isLoading: false,
+      error: new Error('boom'),
+      refresh,
+    });
+    rerender(
+      <I18nProvider>
+        <EuiProvider>
+          <ScorecardReport serviceName="shop" />
+        </EuiProvider>
+      </I18nProvider>
+    );
+    expect(screen.getByTestId('downloadPdf')).toBeDisabled();
   });
 
   it('hides Schedule report when the user lacks manage capability or Workflows is unavailable', () => {

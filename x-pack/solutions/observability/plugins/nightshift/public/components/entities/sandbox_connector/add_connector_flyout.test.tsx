@@ -151,11 +151,11 @@ describe('AddConnectorFlyout', () => {
 
     expect(await screen.findByTestId('addConnectorFlyoutStub')).toBeInTheDocument();
     const props = (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
-      initialConnector: { actionTypeId: string };
+      initialConnector: { actionTypeId: string; authMode?: string };
       onTestConnector: unknown;
       onConnectorCreated: (connector: { id: string; name: string }) => void;
     };
-    expect(props.initialConnector).toEqual({ actionTypeId: '.github' });
+    expect(props.initialConnector).toEqual({ actionTypeId: '.github', authMode: 'shared' });
     expect(props.onTestConnector).toEqual(expect.any(Function));
     props.onConnectorCreated({ id: 'gh', name: 'gh' });
     await waitFor(() =>

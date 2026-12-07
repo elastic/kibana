@@ -17,6 +17,7 @@ import {
 } from './utils/application_source';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
 import { overviewQueryProps } from './utils/overview_filters_query';
+import { sessionDetailFocusRt } from './utils/session_detail_focus';
 import { boundedParamRt, sessionsListQueryRt } from './utils/sessions_list_query';
 import {
   MAX_ENVIRONMENT_LENGTH,
@@ -96,6 +97,9 @@ export const createDigitalExperienceRoutes = (
                 release: boundedParamRt(MAX_RELEASE_LENGTH),
                 // Its Compare toggle: on when `true`, off when unset, so a reload or Share keeps it.
                 compare: t.literal('true'),
+                // What the Crashes tab groups: freezes, or crashes when unset. Here rather than on
+                // the tab, so the page's Discover link lists what the tab does.
+                crashKind: t.literal('freezes'),
               }),
             ]),
           }),
@@ -105,7 +109,13 @@ export const createDigitalExperienceRoutes = (
             '/{serviceName}/sessions/{sessionId}': {
               element: elements.sessionDetail,
               // The list's state too, so the Sessions breadcrumb leads back to the same list.
-              params: t.type({ path: t.type({ sessionId: t.string }), query: sessionsListQueryRt }),
+              params: t.type({
+                path: t.type({ sessionId: t.string }),
+                query: t.intersection([
+                  sessionsListQueryRt,
+                  t.partial({ focus: sessionDetailFocusRt }),
+                ]),
+              }),
             },
             '/{serviceName}/frustration': {
               element: elements.frustration,

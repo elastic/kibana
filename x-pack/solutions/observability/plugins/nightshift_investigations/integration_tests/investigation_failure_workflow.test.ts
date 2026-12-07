@@ -6,6 +6,7 @@
  */
 
 import { MockUrlService } from '@kbn/share-plugin/common/mocks';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ExecutionStatus, StepCategory } from '@kbn/workflows';
 import {
   NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
@@ -193,6 +194,21 @@ const setup = (failure?: Failure, persistenceFailures = 0, eventWriteFailure = f
   if (failure === 'handler') {
     ensureForFailure.mockRejectedValue(new Error('Failure handler unavailable'));
   }
+  const markers = new Map<string, unknown>();
+  const automationsSoClient = {
+    get: async (type: string, id: string) => {
+      if (!markers.has(id)) throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
+      return { id, type, attributes: markers.get(id), references: [], version: '1' };
+    },
+    create: async (type: string, attributes: unknown, { id }: { id: string }) => {
+      if (markers.has(id)) throw SavedObjectsErrorHelpers.createConflictError(type, id);
+      markers.set(id, attributes);
+      return { id, type, attributes, references: [] };
+    },
+    update: async () => {
+      throw new Error('Not expected');
+    },
+  };
   const lifecycleEmissions: number[] = [];
   const emitter = jest.fn(() => {
     lifecycleEmissions.push(1);
@@ -206,6 +222,7 @@ const setup = (failure?: Failure, persistenceFailures = 0, eventWriteFailure = f
       getUnsuccessfulRun: client.getUnsuccessfulRun.bind(client),
       isLatestInvestigationRun: client.isLatestInvestigationRun.bind(client),
       getInvestigationExecutionContext: client.getInvestigationExecutionContext.bind(client),
+      getNotCreatedNoticeContext: client.getNotCreatedNoticeContext.bind(client),
       getLifecycleCorrelation: client.getLifecycleCorrelation.bind(client),
       reportRunEnded: client.reportRunEnded.bind(client),
       getLifecycleSubject: async () => ({
@@ -217,6 +234,7 @@ const setup = (failure?: Failure, persistenceFailures = 0, eventWriteFailure = f
     getActions: () => ({ getActionsClientWithRequestInSpace: async () => ({ execute }) }) as never,
     getIsomerRuntime: getTestIsomerRuntime,
     getRoutingClient: async () => routing.client,
+    getAutomationsSoClient: () => automationsSoClient as never,
     getTriggerEmitter: () => emitter,
   };
   let persistenceAttempts = 0;
@@ -300,7 +318,10 @@ const setup = (failure?: Failure, persistenceFailures = 0, eventWriteFailure = f
       eventWriteFailure = fails;
     },
     persistenceAttempts: () => persistenceAttempts,
-    run: async () => {
+    run: async (
+      runContext?: Record<string, unknown>,
+      notificationDestinations: Array<Record<string, unknown>> = destinations
+    ) => {
       await engine.runWorkflow({
         workflowYaml:
           failure === 'workflow_timeout'
@@ -313,7 +334,8 @@ const setup = (failure?: Failure, persistenceFailures = 0, eventWriteFailure = f
           investigation_id: 'inv-1',
           message: 'Why is latency high?',
           subjects: [{ type: 'manual', id: 'question', summary: 'Why is latency high?' }],
-          notificationDestinations: destinations,
+          notificationDestinations,
+          ...(runContext ? { context: runContext } : {}),
         },
       });
       await fixture.driveToTerminal();
@@ -422,18 +444,23 @@ describe('managed investigation workflow failure handling', () => {
     }
   );
 
-  it('creates an early failure root when both setup and its fallback failed', async () => {
+  it('reports a failed fallback without a conversation, then the recovered investigation once', async () => {
     const context = setup('model');
     context.ensureForFailure.mockRejectedValue(new Error('Fallback unavailable'));
     await context.run();
     expect(context.execution()?.error?.message).toBe('Model unavailable');
-    expect(context.delivered).toHaveLength(0);
-    context.ensureForFailure.mockRestore();
-    await context.sweep();
-    await context.sweep();
     expect(context.delivered).toHaveLength(1);
     expect(context.delivered[0].params).toMatchObject({
       subAction: 'sendMessage',
+      subActionParams: {
+        text: expect.stringContaining('could not start an investigation: Model unavailable'),
+      },
+    });
+    context.ensureForFailure.mockRestore();
+    await context.sweep();
+    await context.sweep();
+    expect(context.delivered).toHaveLength(2);
+    expect(context.delivered[1].params).toMatchObject({
       subActionParams: { text: expect.stringContaining('Model unavailable') },
     });
     expect(context.storedConversations.get('inv-1')?.events).toEqual([
@@ -501,21 +528,89 @@ describe('managed investigation workflow failure handling', () => {
     expect(context.execution()?.error).toEqual(originalError);
   });
 
-  it('retries failed creation when notification lookup also finds no conversation', async () => {
+  it('notifies once while conversation creation fails, and links the investigation after recovery', async () => {
     const context = setup('model');
     context.ensureForFailure.mockRejectedValueOnce(new Error('Conversation creation unavailable'));
     await context.run();
     const originalError = context.execution()?.error;
+    expect(originalError?.message).toContain('Model unavailable');
+    expect(context.delivered).toHaveLength(1);
+    expect(context.delivered[0].params.subActionParams).toEqual({
+      channel: '#alerts',
+      text: expect.stringMatching(
+        /could not start an investigation: Model unavailable.*\?executionId=fake_workflow_execution_id&amp;tab=executions\|View the failed workflow execution>/
+      ),
+    });
+    expect(context.lifecycleEmissions).toHaveLength(0);
     context.ensureForFailure.mockRejectedValueOnce(new Error('Conversation creation unavailable'));
 
     await context.sweep(1);
-    expect(context.delivered).toHaveLength(0);
+    expect(context.delivered).toHaveLength(1);
     expect(context.storedConversations.has('inv-1')).toBe(false);
 
     await context.sweep();
     expect(context.storedConversations.get('inv-1')?.events).toHaveLength(1);
-    expect(context.delivered).toHaveLength(1);
+    // The recovered investigation is announced once, with the link the notice could not carry.
+    expect(context.delivered).toHaveLength(2);
+    expect(context.lifecycleEmissions).toHaveLength(1);
     expect(context.execution()?.error).toEqual(originalError);
+  });
+
+  it('notifies once for a started run whose conversation was never created', async () => {
+    // `start()` records `is_follow_up: false` before it tries to create the conversation; here
+    // neither that attempt nor the run's `_ensure` step created it.
+    const context = setup('persistence');
+    await context.run({ is_follow_up: false });
+    expect(context.execution()?.error?.message).toContain('Persistence unavailable');
+    expect(context.storedConversations.has('inv-1')).toBe(false);
+    expect(context.delivered).toHaveLength(1);
+    expect(context.delivered[0].params.subActionParams).toEqual({
+      channel: '#alerts',
+      text: expect.stringContaining('could not start an investigation: Persistence unavailable'),
+    });
+    expect(context.lifecycleEmissions).toHaveLength(0);
+
+    await context.sweep();
+    expect(context.delivered).toHaveLength(1);
+  });
+
+  it('replies in the thread of a Slack-message automation whose conversation was never created', async () => {
+    const context = setup('persistence');
+    await context.run({ is_follow_up: false }, [
+      {
+        type: 'slack',
+        connector_id: 'slack',
+        params: { channel: '#alerts', thread_ts: '1700000000.000100' },
+      },
+    ]);
+    expect(context.execution()?.error?.message).toContain('Persistence unavailable');
+    expect(context.delivered).toHaveLength(1);
+    expect(context.delivered[0].params.subActionParams).toEqual({
+      channel: '#alerts',
+      threadTs: '1700000000.000100',
+      text: expect.stringContaining('could not start an investigation: Persistence unavailable'),
+    });
+
+    await context.sweep();
+    expect(context.delivered).toHaveLength(1);
+  });
+
+  it('stays silent for a follow-up whose investigation conversation is gone', async () => {
+    const context = setup('persistence');
+    await context.run({ is_follow_up: true }, [
+      {
+        type: 'slack',
+        connector_id: 'slack',
+        params: { channel: '#alerts', thread_ts: '1700000000.000100' },
+      },
+    ]);
+    expect(context.execution()?.error?.message).toContain('Persistence unavailable');
+    expect(context.storedConversations.has('inv-1')).toBe(false);
+    expect(context.delivered).toHaveLength(0);
+    expect(context.lifecycleEmissions).toHaveLength(0);
+
+    await context.sweep();
+    expect(context.delivered).toHaveLength(0);
   });
 
   it('recovers a failed fallback through the sweep without replacing the original error', async () => {
@@ -539,7 +634,8 @@ describe('managed investigation workflow failure handling', () => {
     context.ensureForFailure.mockRestore();
     context.latestRuns.mockResolvedValue({ results: [{ id: 'newer-queued-follow-up' }] });
     await context.sweep();
-    expect(context.delivered).toHaveLength(1);
+    // The not-created notice, then the recovered investigation.
+    expect(context.delivered).toHaveLength(2);
     expect(context.storedConversations.get('inv-1')?.events).toHaveLength(1);
     expect(context.lifecycleEmissions).toHaveLength(0);
     expect(context.execution()?.error?.message).toBe('Model unavailable');
