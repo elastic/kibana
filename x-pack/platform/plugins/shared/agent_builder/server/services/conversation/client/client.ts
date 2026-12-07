@@ -2002,11 +2002,10 @@ class ConversationClientImpl implements ConversationClient {
     await this.getDocumentWithAccess({ conversationId: parentId, access: 'converse' });
 
     const response = await this.searchThreads(parentId);
-    const user = this.getUser();
 
     return {
       results: response.hits.hits.flatMap(({ _id: id, _source: source }) =>
-        id && source ? [threadSummary({ id, source, user })] : []
+        id && source ? [threadSummary({ id, source })] : []
       ),
     };
   }

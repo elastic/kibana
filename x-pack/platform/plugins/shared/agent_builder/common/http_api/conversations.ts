@@ -98,7 +98,7 @@ export type CreateThreadResponse = ConversationWithPermissions;
 /** What a parent shows of one of its threads. */
 export type ThreadSummary = Pick<
   Conversation,
-  'id' | 'title' | 'created_at' | 'updated_at' | 'user' | 'status' | 'read'
+  'id' | 'title' | 'created_at' | 'updated_at' | 'user'
 > & {
   /** The thread's first user message after `thread_started`, absent until someone writes in it. */
   user_message?: UserMessageEvent;

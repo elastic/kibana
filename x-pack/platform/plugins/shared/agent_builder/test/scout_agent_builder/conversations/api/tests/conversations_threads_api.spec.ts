@@ -222,7 +222,6 @@ apiTest.describe(
         await expect.poll(async () => (await summaryOfThread())?.message_count).toBe(2);
 
         const summary = await summaryOfThread();
-        expect(summary?.status).toBe('completed');
         expect(summary?.user_message).toMatchObject({
           type: TimelineEventType.userMessage,
           data: { message: threadInput },

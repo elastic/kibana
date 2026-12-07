@@ -11,7 +11,6 @@ import type {
   ConversationEvent,
   ConversationRound,
   ConversationWithPermissions,
-  CurrentUser,
   EventActor,
   ThreadCreatedEvent,
   ThreadCreatedEventData,
@@ -27,7 +26,6 @@ import {
 } from '@kbn/agent-builder-common';
 import type { ThreadSummary } from '../../../../common/http_api/conversations';
 import { eventsToRounds } from './events_to_rounds';
-import { isReadByUser } from './read_by';
 import type { ConversationProperties } from './storage';
 
 /** When and by whom a thread event was written. */
@@ -177,8 +175,6 @@ export const THREAD_SUMMARY_SOURCE_FIELDS = [
   'title',
   'created_at',
   'updated_at',
-  'status',
-  'read_by',
   'events.id',
   'events.type',
   'events.created_at',
@@ -195,11 +191,9 @@ const isMessage = (event: ConversationEvent): boolean =>
 export const threadSummary = ({
   id,
   source,
-  user,
 }: {
   id: string;
   source: ConversationProperties;
-  user: CurrentUser;
 }): ThreadSummary => {
   const ownEvents = ownThreadEvents(source.events ?? []);
   const firstMessage = ownEvents.find(isUserMessageEvent);
@@ -212,7 +206,5 @@ export const threadSummary = ({
     user: { id: source.user_id, username: source.user_name },
     ...(firstMessage ? { user_message: firstMessage } : {}),
     message_count: ownEvents.filter(isMessage).length,
-    ...(source.status ? { status: source.status } : {}),
-    read: isReadByUser(source.read_by, user),
   };
 };

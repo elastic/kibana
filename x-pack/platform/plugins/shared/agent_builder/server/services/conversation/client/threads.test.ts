@@ -12,11 +12,7 @@ import type {
   ConversationWithPermissions,
   TimelineEvent,
 } from '@kbn/agent-builder-common';
-import {
-  ConversationRoundStatus,
-  EventActorType,
-  TimelineEventType,
-} from '@kbn/agent-builder-common';
+import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
 import {
   activityEventFixture,
   completedRoundTimeline,
@@ -276,16 +272,12 @@ describe('threadWithoutParentHistory', () => {
 });
 
 describe('threadSummary', () => {
-  const user = { id: 'user-1', username: 'user1', isAdmin: false };
   const started = threadStartedEvent('thread-1', {
     created_at: '2026-01-01T00:02:00.000Z',
     actor: { type: EventActorType.user, id: 'user-1' },
   });
 
-  const sourceOf = (
-    events: TimelineEvent[],
-    overrides: Partial<ConversationProperties> = {}
-  ): ConversationProperties =>
+  const sourceOf = (events: TimelineEvent[]): ConversationProperties =>
     ({
       user_id: 'user-1',
       user_name: 'user1',
@@ -293,11 +285,10 @@ describe('threadSummary', () => {
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
       events,
-      ...overrides,
     }) as ConversationProperties;
 
-  const summaryOfEvents = (events: TimelineEvent[], overrides?: Partial<ConversationProperties>) =>
-    threadSummary({ id: 'thread-1', source: sourceOf(events, overrides), user });
+  const summaryOfEvents = (events: TimelineEvent[]) =>
+    threadSummary({ id: 'thread-1', source: sourceOf(events) });
 
   it('reads only the events after thread_started', () => {
     const summary = summaryOfEvents([...twoRounds, started, ...completedRoundTimeline('r3')]);
@@ -323,19 +314,14 @@ describe('threadSummary', () => {
     expect(summary.message_count).toBe(0);
   });
 
-  it('passes the status through and derives read for the caller', () => {
-    const status = ConversationRoundStatus.completed;
-
-    expect(summaryOfEvents([started], { status, read_by: [{ userId: 'user-1' }] })).toEqual({
+  it('returns the thread fields a bubble shows', () => {
+    expect(summaryOfEvents([started])).toEqual({
       id: 'thread-1',
       title: 'Side question',
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
       user: { id: 'user-1', username: 'user1' },
       message_count: 0,
-      status,
-      read: true,
     });
-    expect(summaryOfEvents([started], { read_by: [{ userId: 'other' }] }).read).toBe(false);
   });
 });

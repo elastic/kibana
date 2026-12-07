@@ -666,7 +666,6 @@ describe('ConversationClient', () => {
       const thread = createConversationDocument({
         id: 'thread-1',
         title: 'Side question',
-        readBy: [{ userId: 'user-1' }],
         events: [
           ...completedRoundTimeline('r1'),
           threadStartedEvent('thread-1', {
@@ -687,7 +686,6 @@ describe('ConversationClient', () => {
           title: 'Side question',
           user_message: expect.objectContaining({ id: 'r2::user_message' }),
           message_count: 2,
-          read: true,
         }),
       ]);
     });
