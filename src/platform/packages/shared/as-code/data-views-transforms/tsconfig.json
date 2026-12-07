@@ -13,5 +13,7 @@
     "@kbn/data-views-types",
     "@kbn/as-code-data-views-schema",
     "@kbn/utility-types",
+    "@kbn/crypto-browser",
+    "@kbn/std",
   ]
 }

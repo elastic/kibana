@@ -85,6 +85,20 @@ describe('Metric', () => {
   });
 
   describe('api transform validation', () => {
+    it.each([undefined, '@timestamp'])(
+      'round trips inline field exclusions with time field %s',
+      (timeField) => {
+        validator.metric.fromApi({
+          ...baseMetric,
+          data_source: {
+            ...baseMetric.data_source,
+            time_field: timeField,
+            field_filters: ['secret.*', 'internal.*'],
+          },
+        });
+      }
+    );
+
     it('should convert a simple metric', () => {
       validator.metric.fromApi(simpleMetricAPIAttributes);
     });

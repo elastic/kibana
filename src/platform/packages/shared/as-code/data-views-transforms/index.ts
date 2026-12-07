@@ -11,3 +11,4 @@ export * from './src/from_stored_data_view';
 export * from './src/from_stored_fields';
 export * from './src/to_stored_data_view';
 export * from './src/to_stored_fields';
+export { getInlineDataViewId } from './src/get_inline_data_view_id';

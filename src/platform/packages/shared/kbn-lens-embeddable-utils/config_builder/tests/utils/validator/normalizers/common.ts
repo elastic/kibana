@@ -36,6 +36,7 @@ import { getIndexPatternFromESQLQuery, parseTimeFieldFromESQLQuery } from '@kbn/
 import { migrateFilter } from '@kbn/es-query';
 import type { Filter, FilterMeta } from '@kbn/es-query';
 
+import { getInlineDataViewId } from '@kbn/as-code-data-views-transforms';
 import {
   LENS_FORMAT_DURATION_COMPACT_DEFAULT,
   LENS_FORMAT_DURATION_DECIMALS_DEFAULT,
@@ -50,7 +51,6 @@ import { getValues, type NormalizerConfig } from './normalize';
 import { getContinuity, getRangeValue } from '../../../../transforms/coloring';
 import { stripUndefined } from '../../../../transforms/charts/utils';
 import { generateAdHocDataViewId, getAdHocDataViewSpec } from '../../../../transforms/utils';
-import { toApiFieldSettings } from '../../../../transforms/columns/field_settings';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -201,13 +201,7 @@ function normalizeFormBasedAdHocDataViews(
     if (adHocDataView.type === 'esql') {
       continue;
     }
-    const newId = generateAdHocDataViewId({
-      index: adHocDataView.title ?? '',
-      timeFieldName: adHocDataView.timeFieldName,
-      name: adHocDataView.name,
-      allowHidden: adHocDataView.allowHidden,
-      fieldSettings: toApiFieldSettings(adHocDataView),
-    });
+    const newId = getInlineDataViewId(adHocDataView);
     idRemap.set(oldId, newId);
 
     if (oldId !== newId) {

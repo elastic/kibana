@@ -28,7 +28,7 @@ import {
 } from '@kbn/esql-utils';
 import { VariableNamePrefix } from '@kbn/esql-types';
 import { Sha256 } from '@kbn/crypto-browser';
-import { stableStringify } from '@kbn/std';
+import { getInlineDataViewId } from '@kbn/as-code-data-views-transforms';
 import type { DataViewSpec } from '@kbn/data-views-plugin/common';
 import { FILTERS, isOfAggregateQueryType, type Filter, type Query } from '@kbn/es-query';
 import type { AsCodeFilter } from '@kbn/as-code-filters-schema';
@@ -171,6 +171,7 @@ export function generateAdHocDataViewId(
     | 'name'
     | 'allowHidden'
     | 'fieldSettings'
+    | 'fieldFilters'
   >
 ): string {
   const base = `${dataView.index}${dataView.timeFieldName ? `-${dataView.timeFieldName}` : ''}`;
@@ -184,34 +185,23 @@ export function generateAdHocDataViewId(
       : base;
   }
 
-  // For form-based ad hoc data views, two over the same index+timeField can
-  // still differ in specifications (custom name, allowHidden, or runtime/scripted
-  // field settings). Always append a hash of the canonical specification fields so
-  // that identical specs map to the same id and different specs get distinct ids.
-  // Mirrors the ES|QL `base-<hash>` pattern above.
-  //
-  // `stableStringify` sorts keys and omits `undefined` values, so key order and
-  // absent/optional field settings can't perturb the hash.
-  const canonical = {
-    name: dataView.name ?? dataView.index,
-    allowHidden: dataView.allowHidden ? true : undefined, // treat false as undefined
-    fieldSettings:
-      dataView.fieldSettings && Object.keys(dataView.fieldSettings).length > 0
-        ? dataView.fieldSettings
-        : undefined,
-  };
-
-  return `${base}-${sha256Sync(stableStringify(canonical))}`;
+  return getInlineDataViewId({
+    title: dataView.index,
+    timeFieldName: dataView.timeFieldName,
+    name: dataView.name,
+    allowHidden: dataView.allowHidden,
+    sourceFilters: dataView.fieldFilters?.map((value) => ({ value })),
+    ...fromApiFieldSettings(dataView.fieldSettings),
+  });
 }
 
 export function getAdHocDataViewSpec(dataView: APIAdHocDataView) {
   return {
-    // Improve id genertation to be more predictable and hit cache more often
     id: generateAdHocDataViewId(dataView),
     title: dataView.index,
     name: dataView.name ?? dataView.index,
     timeFieldName: dataView.timeFieldName,
-    sourceFilters: [],
+    sourceFilters: dataView.fieldFilters?.map((value) => ({ value })) ?? [],
     ...fromApiFieldSettings(dataView.fieldSettings),
     allowNoIndex: false,
     ...(dataView.allowHidden !== undefined ? { allowHidden: dataView.allowHidden } : {}),
@@ -294,6 +284,9 @@ export function buildDataViewSpecDataSource(
       ? { allow_hidden_indices: dataViewSpec.allowHidden }
       : {}),
     ...(fieldSettings ? { field_settings: fieldSettings } : {}),
+    ...(dataViewSpec.sourceFilters?.length
+      ? { field_filters: dataViewSpec.sourceFilters.map(({ value }) => value) }
+      : {}),
   };
 }
 
@@ -422,12 +415,13 @@ export function getDataSourceIndex(dataSource: DataSourceType) {
     case AS_CODE_DATA_VIEW_SPEC_TYPE:
       return {
         index: dataSource.index_pattern,
-        timeFieldName: dataSource.time_field ?? timeFieldName,
+        timeFieldName: dataSource.time_field,
         ...(dataSource.name ? { name: dataSource.name } : {}),
         ...(dataSource.allow_hidden_indices !== undefined
           ? { allowHidden: dataSource.allow_hidden_indices }
           : {}),
         ...(dataSource.field_settings ? { fieldSettings: dataSource.field_settings } : {}),
+        ...(dataSource.field_filters ? { fieldFilters: dataSource.field_filters } : {}),
       };
     case 'esql':
       return {

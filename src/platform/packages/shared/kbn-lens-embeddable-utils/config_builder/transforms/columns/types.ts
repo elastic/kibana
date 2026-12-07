@@ -90,4 +90,5 @@ export interface APIAdHocDataView {
   esqlQuery?: string;
   allowHidden?: boolean;
   fieldSettings?: AsCodeDataViewSpec['field_settings'];
+  fieldFilters?: AsCodeDataViewSpec['field_filters'];
 }
