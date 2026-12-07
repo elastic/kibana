@@ -67,6 +67,36 @@ describe('a managed FlyoutTemplate', () => {
     );
   });
 
+  it('forwards the ref from the opener to the flyout element', () => {
+    const ref = React.createRef<HTMLElement>();
+
+    renderManaged(
+      managed({ props: { session: 'never', 'data-test-subj': 'managedFlyout', ref } }),
+      <Content />
+    );
+
+    expect(ref.current).toBe(screen.getByTestId('managedFlyout'));
+  });
+
+  it('ignores a ref on the element, and warns to move it to the options', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(noop);
+    const openerRef = React.createRef<HTMLElement>();
+    const elementRef = React.createRef<HTMLElement>();
+
+    renderManaged(
+      managed({ props: { session: 'never', 'data-test-subj': 'managedFlyout', ref: openerRef } }),
+      <FlyoutTemplate ref={elementRef} onClose={noop}>
+        <FlyoutTemplate.Body>body content</FlyoutTemplate.Body>
+      </FlyoutTemplate>
+    );
+
+    expect(openerRef.current).toBe(screen.getByTestId('managedFlyout'));
+    expect(elementRef.current).toBeNull();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('ignores `ref`, because the opener owns the flyout element')
+    );
+  });
+
   it('does not warn when the element carries only children', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(noop);
 

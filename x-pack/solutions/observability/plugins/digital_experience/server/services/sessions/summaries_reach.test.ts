@@ -1,0 +1,134 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import {
+  SESSIONS_LOOKBACK_DAYS,
+  SESSIONS_MAX_SESSION_MS,
+  SESSIONS_TASK_ID,
+  SESSIONS_VERSION,
+} from '../../../common/sessions';
+import { getSummariesReach } from './summaries_reach';
+
+const CHECKPOINT = '2026-11-20T15:28:00.000Z';
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+const NOW = Date.UTC(2026, 10, 20, 16);
+/** Where the summaries start with every week the lookback covers, slack included. */
+const LOOKBACK_FROM = NOW - SESSIONS_LOOKBACK_DAYS * DAY - MINUTE;
+/** Older than the lookback, so the weeks the task has cover all of it. */
+const OLDEST_WEEK = new Date(Date.UTC(2026, 9, 5)).toISOString();
+
+describe('getSummariesReach', () => {
+  let taskManager: ReturnType<typeof taskManagerMock.createStart>;
+  let logger: ReturnType<typeof loggingSystemMock.createLogger>;
+
+  const withTask = (state: Record<string, unknown>, interval = '1m') =>
+    taskManager.get.mockResolvedValue(
+      taskManagerMock.createTask({ id: SESSIONS_TASK_ID, state, schedule: { interval } })
+    );
+
+  beforeEach(() => {
+    jest.spyOn(Date, 'now').mockReturnValue(NOW);
+    taskManager = taskManagerMock.createStart();
+    logger = loggingSystemMock.createLogger();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('is the checkpoint of the browser summaries task, with the lag threshold of its schedule', async () => {
+    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, summariesFrom: OLDEST_WEEK });
+
+    expect(await getSummariesReach(taskManager, logger)).toEqual({
+      until: Date.parse(CHECKPOINT),
+      lagThresholdMs: 5 * MINUTE,
+      from: LOOKBACK_FROM,
+    });
+    expect(taskManager.get).toHaveBeenCalledWith(SESSIONS_TASK_ID);
+  });
+
+  it('allows a task that runs less often to lag further', async () => {
+    withTask(
+      { version: SESSIONS_VERSION, checkpoint: CHECKPOINT, summariesFrom: OLDEST_WEEK },
+      '5m'
+    );
+
+    // Three missed runs plus the sync delay.
+    expect(await getSummariesReach(taskManager, logger)).toEqual({
+      until: Date.parse(CHECKPOINT),
+      lagThresholdMs: 16 * MINUTE,
+      from: LOOKBACK_FROM,
+    });
+  });
+
+  // Retention drops the weeks behind it, so a range starting before the oldest one left, which
+  // holds no summaries any more, goes to the events. A session's length after it starts, as a
+  // session that long could have started in the week that has gone and ended in this one.
+  it('reaches back to the oldest week the task still has', async () => {
+    const week = Date.UTC(2026, 10, 9);
+    withTask({
+      version: SESSIONS_VERSION,
+      checkpoint: CHECKPOINT,
+      summariesFrom: new Date(week).toISOString(),
+    });
+
+    expect(await getSummariesReach(taskManager, logger)).toMatchObject({
+      from: week + SESSIONS_MAX_SESSION_MS,
+    });
+  });
+
+  it('reaches the lookback when its weeks go further back, as the task builds no more', async () => {
+    withTask({
+      version: SESSIONS_VERSION,
+      checkpoint: CHECKPOINT,
+      summariesFrom: new Date(Date.UTC(2024, 0, 1)).toISOString(),
+    });
+
+    expect(await getSummariesReach(taskManager, logger)).toMatchObject({ from: LOOKBACK_FROM });
+  });
+
+  // None written yet, or retention took the last one: either way there is nothing to read, and
+  // naming the lookback would send readers to an index that answers with no sessions at all.
+  it('is null for a task with no week of this version', async () => {
+    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, summariesFrom: null });
+
+    expect(await getSummariesReach(taskManager, logger)).toBeNull();
+  });
+
+  it('is null for summaries of another version, which the next run rebuilds', async () => {
+    withTask({ version: SESSIONS_VERSION - 1, checkpoint: CHECKPOINT });
+
+    expect(await getSummariesReach(taskManager, logger)).toBeNull();
+  });
+
+  it('is null before the first run has a checkpoint', async () => {
+    withTask({ version: SESSIONS_VERSION, checkpoint: null });
+
+    expect(await getSummariesReach(taskManager, logger)).toBeNull();
+  });
+
+  it('is null before the task is scheduled, or without Task Manager', async () => {
+    taskManager.get.mockRejectedValue(
+      SavedObjectsErrorHelpers.createGenericNotFoundError('task', SESSIONS_TASK_ID)
+    );
+
+    expect(await getSummariesReach(taskManager, logger)).toBeNull();
+    expect(await getSummariesReach(undefined, logger)).toBeNull();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('is null, with a warning, when Task Manager fails', async () => {
+    taskManager.get.mockRejectedValue(new Error('no shards available'));
+
+    expect(await getSummariesReach(taskManager, logger)).toBeNull();
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no shards available'));
+  });
+});

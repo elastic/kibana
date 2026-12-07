@@ -1,5 +1,5 @@
 {
-  "sha1": "b9764960562fd07a580246a00641e5969a371163",
+  "sha1": "ef76f3a3bdf6d4476b923f6d43217ab30183136b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -15,6 +15,19 @@
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/api_format/metric_trendline_custom_time_field.spec.ts",
         "line": 55,
         "column": 69
+      }
+    },
+    {
+      "id": "62adfc428dda212-2bd156e4cde7b8b",
+      "title": "Lens Convert to ES|QL datatable keeps row-then-metrics order and Rows/Metrics grouping after conversion",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/datatable.spec.ts",
+        "line": 35,
+        "column": 38
       }
     },
     {
