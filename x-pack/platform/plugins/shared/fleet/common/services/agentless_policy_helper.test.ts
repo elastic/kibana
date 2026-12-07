@@ -852,36 +852,57 @@ describe('agentless_policy_helper', () => {
   });
 
   describe('policyTemplateSupportsDeploymentMode', () => {
+    const template = (
+      deploymentModes?: RegistryPolicyTemplate['deployment_modes']
+    ): RegistryPolicyTemplate => ({
+      name: 'logs',
+      title: 'Logs',
+      description: 'Collect logs',
+      ...(deploymentModes ? { deployment_modes: deploymentModes } : {}),
+    });
+
     it('supports only the default mode when deployment_modes is missing', () => {
-      expect(policyTemplateSupportsDeploymentMode({}, 'default')).toBe(true);
-      expect(policyTemplateSupportsDeploymentMode({}, 'agentless')).toBe(false);
+      expect(policyTemplateSupportsDeploymentMode(template(), 'default')).toBe(true);
+      expect(policyTemplateSupportsDeploymentMode(template(), 'agentless')).toBe(false);
     });
 
     it('supports agentless only when it is enabled', () => {
       expect(
         policyTemplateSupportsDeploymentMode(
-          { deployment_modes: { agentless: { enabled: true } } },
+          template({ agentless: { enabled: true } }),
           'agentless'
         )
       ).toBe(true);
       expect(
         policyTemplateSupportsDeploymentMode(
-          { deployment_modes: { agentless: { enabled: false } } },
+          template({ agentless: { enabled: false } }),
           'agentless'
         )
       ).toBe(false);
     });
 
-    it('supports default unless it is disabled', () => {
+    it('treats a template that enables agentless without declaring default as agentless-only', () => {
+      expect(
+        policyTemplateSupportsDeploymentMode(template({ agentless: { enabled: true } }), 'default')
+      ).toBe(false);
+    });
+
+    it('supports default when it is enabled, or when agentless is not enabled', () => {
       expect(
         policyTemplateSupportsDeploymentMode(
-          { deployment_modes: { agentless: { enabled: true } } },
+          template({ agentless: { enabled: true }, default: { enabled: true } }),
           'default'
         )
       ).toBe(true);
       expect(
+        policyTemplateSupportsDeploymentMode(template({ agentless: { enabled: false } }), 'default')
+      ).toBe(true);
+    });
+
+    it('does not support default when it is disabled', () => {
+      expect(
         policyTemplateSupportsDeploymentMode(
-          { deployment_modes: { agentless: { enabled: true }, default: { enabled: false } } },
+          template({ agentless: { enabled: true }, default: { enabled: false } }),
           'default'
         )
       ).toBe(false);

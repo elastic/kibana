@@ -20,7 +20,7 @@ import {
 } from '../../../../../hooks';
 
 import { mapToCard } from '..';
-import type { PackageList, PackageListItem } from '../../../../../types';
+import type { PackageList, PackageListItem, RegistryPolicyTemplate } from '../../../../../types';
 
 import { doesPackageHaveIntegrations } from '../../../../../services';
 
@@ -40,7 +40,7 @@ import {
   isAgentlessIntegration,
   policyTemplateSupportsDeploymentMode,
 } from '../../../../../../../../common/services/agentless_policy_helper';
-import type { DeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
+import type { IntegrationDeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 
 import type { IntegrationCardItem } from '..';
 
@@ -153,30 +153,37 @@ const filterPackageListDeploymentModes = (packages: PackageList, isAgentlessEnab
 };
 
 /**
- * Keeps the policy templates that support at least one of the given deployment modes, and drops
- * packages left with none. A package without policy templates has nothing to deploy as agentless,
- * so it is kept only when `default` is allowed. Returns new package objects.
+ * Keeps the tiles that can be deployed in at least one of the given modes. It filters tiles, not
+ * the packages' policy templates, so each package keeps the tiles it has on the browse page:
+ * dropping templates first would change how many tiles a package gets, and could drop all of them.
+ * An integration's tile checks that integration's policy template; a package's tile checks all of
+ * its templates. A package without policy templates has nothing to deploy agentless, so it is kept
+ * only when `default` is allowed.
  */
-export const filterPackagesByDeploymentModes = (
+export const filterIntegrationsByDeploymentModes = (
+  integrations: PackageList,
   packages: PackageList,
-  allowedDeploymentModes: readonly DeploymentMode[]
-): PackageList =>
-  packages.reduce<PackageList>((acc, pkg) => {
-    const policyTemplates = pkg.policy_templates ?? [];
-    if (policyTemplates.length === 0) {
-      return allowedDeploymentModes.includes('default') ? [...acc, pkg] : acc;
-    }
-
-    const allowedPolicyTemplates = policyTemplates.filter((policyTemplate) =>
-      allowedDeploymentModes.some((mode) =>
-        policyTemplateSupportsDeploymentMode(policyTemplate, mode)
-      )
+  allowedDeploymentModes: readonly IntegrationDeploymentMode[]
+): PackageList => {
+  const policyTemplatesByPackage = new Map(
+    packages.map(({ name, policy_templates: policyTemplates = [] }) => [name, policyTemplates])
+  );
+  const supportsAllowedMode = (policyTemplate: RegistryPolicyTemplate) =>
+    allowedDeploymentModes.some((mode) =>
+      policyTemplateSupportsDeploymentMode(policyTemplate, mode)
     );
 
-    return allowedPolicyTemplates.length > 0
-      ? [...acc, { ...pkg, policy_templates: allowedPolicyTemplates }]
-      : acc;
-  }, []);
+  return integrations.filter(({ name, integration }) => {
+    const policyTemplates = policyTemplatesByPackage.get(name) ?? [];
+    if (integration) {
+      const policyTemplate = policyTemplates.find((template) => template.name === integration);
+      return policyTemplate !== undefined && supportsAllowedMode(policyTemplate);
+    }
+    return policyTemplates.length === 0
+      ? allowedDeploymentModes.includes('default')
+      : policyTemplates.some(supportsAllowedMode);
+  });
+};
 
 export type AvailablePackagesHookType = typeof useAvailablePackages;
 
@@ -209,10 +216,10 @@ export const useAvailablePackages = ({
    */
   enableOnboardingOverride?: boolean;
   /**
-   * Keeps only the policy templates that support at least one of these deployment modes. Pass a
-   * stable array. Omit to keep every template.
+   * Keeps only the tiles that can be deployed in at least one of these modes. Pass a stable
+   * array. Omit to keep every tile.
    */
-  allowedDeploymentModes?: readonly DeploymentMode[];
+  allowedDeploymentModes?: readonly IntegrationDeploymentMode[];
 }) => {
   const { isAgentlessEnabled } = useAgentless();
   const { applyOnboardingOverride } = useOnboardingOverride();
@@ -248,10 +255,14 @@ export const useAvailablePackages = ({
       pkg.id === 'kubernetes' ? { ...pkg, policy_templates: [] } : pkg
     );
     const filteredPackageList = filterPackageListDeploymentModes(packages, isAgentlessEnabled);
-    const allowedPackageList = allowedDeploymentModes
-      ? filterPackagesByDeploymentModes(filteredPackageList, allowedDeploymentModes)
-      : filteredPackageList;
-    return packageListToIntegrationsList(allowedPackageList);
+    const integrations = packageListToIntegrationsList(filteredPackageList);
+    return allowedDeploymentModes
+      ? filterIntegrationsByDeploymentModes(
+          integrations,
+          filteredPackageList,
+          allowedDeploymentModes
+        )
+      : integrations;
   }, [eprPackages?.items, isAgentlessEnabled, allowedDeploymentModes]);
 
   const { isInitialLoading: isLoadingAppendCustomIntegrations, data: appendCustomIntegrations } =

@@ -18,7 +18,6 @@ import {
 import { PackagePolicyValidationError } from '../errors';
 import { AgentlessDeploymentReleaseStatus } from '../types';
 import type {
-  DeploymentsModes,
   IntegrationCardReleaseLabel,
   NewPackagePolicyInput,
   PackageInfo,
@@ -148,13 +147,31 @@ export const isOnlyAgentlessPolicyTemplate = (policyTemplate: RegistryPolicyTemp
   );
 };
 
+/** Where an integration's policy template can run: on an Elastic Agent, or agentless. */
+export type IntegrationDeploymentMode = 'default' | 'agentless';
+
+/**
+ * Whether a policy template can be deployed in the given mode, by the rules the add integration
+ * form applies: agentless must be enabled explicitly, and a template that enables agentless without
+ * also declaring `default` is agentless-only. A template without `deployment_modes` is agent-only.
+ */
+export const policyTemplateSupportsDeploymentMode = (
+  policyTemplate: RegistryPolicyTemplate,
+  deploymentMode: IntegrationDeploymentMode
+): boolean => {
+  if (deploymentMode === 'agentless') {
+    return policyTemplate.deployment_modes?.agentless?.enabled === true;
+  }
+  return !isOnlyAgentlessPolicyTemplate(policyTemplate);
+};
+
 /*
  * Check if an input is allowed for a specific deployment mode based on its deployment_modes property.
  * If deployment_modes is not present, check against the input type blocklist instead.
  */
 export function isInputAllowedForDeploymentMode(
   input: Pick<NewPackagePolicyInput, 'type' | 'policy_template'>,
-  deploymentMode: DeploymentMode,
+  deploymentMode: 'default' | 'agentless',
   packageInfo?: PackageInfo
 ): boolean {
   // Always allow system package for monitoring, if this is not excluded it will be blocked
@@ -194,34 +211,22 @@ export function isInputAllowedForDeploymentMode(
   return true; // Allow all inputs for default mode when deployment_modes is not specified
 }
 
-export type DeploymentMode = 'default' | 'agentless';
-
-/**
- * Whether a policy template can be deployed in the given mode. Agentless must be enabled
- * explicitly; default is supported unless it is explicitly disabled.
- */
-export const policyTemplateSupportsDeploymentMode = (
-  policyTemplate: { deployment_modes?: DeploymentsModes },
-  deploymentMode: DeploymentMode
-): boolean => {
-  if (deploymentMode === 'agentless') {
-    return policyTemplate.deployment_modes?.agentless?.enabled === true;
-  }
-  return policyTemplate.deployment_modes?.default?.enabled !== false;
-};
-
 const integrationSupportsDeploymentMode = (
-  deploymentMode: DeploymentMode,
+  deploymentMode: string,
   packageInfo: PackageInfo,
   integrationName: string
 ) => {
-  const integration = packageInfo.policy_templates?.find(({ name }) => name === integrationName);
-
-  if (!integration) {
-    return deploymentMode !== 'agentless';
+  if (deploymentMode === 'agentless') {
+    return isAgentlessIntegration(packageInfo, integrationName);
   }
 
-  return policyTemplateSupportsDeploymentMode(integration, deploymentMode);
+  const integration = packageInfo.policy_templates?.find(({ name }) => name === integrationName);
+
+  if (integration?.deployment_modes?.default) {
+    return integration.deployment_modes?.default.enabled;
+  }
+
+  return true;
 };
 
 /*

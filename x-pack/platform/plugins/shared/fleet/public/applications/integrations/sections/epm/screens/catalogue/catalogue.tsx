@@ -24,11 +24,30 @@ import { NoEprCallout } from '../../components/no_epr_callout';
 import { useAvailablePackages } from '../home/hooks/use_available_packages';
 import type { IntegrationCardItem } from '../home';
 import type { AddIntegrationModalProps } from '../../../../add_integration_modal/types';
-import type { DeploymentMode } from '../../../../../../../common/services/agentless_policy_helper';
+import type { IntegrationDeploymentMode } from '../../../../../../../common/services/agentless_policy_helper';
 
 // Card ids are prefixed by their source (`epr:`): name the card by package and integration instead.
 const getCardTestSubj = ({ name, integration }: IntegrationCardItem): string =>
   integration ? `${name}-${integration}` : name;
+
+const isDeploymentMode = (value: string): value is IntegrationDeploymentMode =>
+  value === 'default' || value === 'agentless';
+
+const parseStrings = (json: string): string[] => {
+  const parsed: unknown = JSON.parse(json);
+  return Array.isArray(parsed)
+    ? parsed.filter((value): value is string => typeof value === 'string')
+    : [];
+};
+
+/**
+ * Hosts often pass arrays inline, so a new one on every render: return the same array until its
+ * values change, so the cards and the search index aren't rebuilt on each host render.
+ */
+const useStableStrings = (values: readonly string[] | undefined): string[] | undefined => {
+  const key = values === undefined ? undefined : JSON.stringify(values);
+  return useMemo(() => (key === undefined ? undefined : parseStrings(key)), [key]);
+};
 
 export type CatalogueProps = Pick<
   AddIntegrationModalProps,
@@ -38,31 +57,44 @@ export type CatalogueProps = Pick<
 /**
  * A searchable grid of the integrations a host can add, for the Add integration modal. Clicking a
  * card reports the selection to the host instead of navigating.
+ *
+ * Waits for Fleet settings first, as the Integrations app does, so packages are fetched once with
+ * the right prerelease setting.
  */
-export const Catalogue: React.FC<CatalogueProps> = ({
+export const Catalogue: React.FC<CatalogueProps> = (props) => {
+  const authz = useAuthz();
+  const isAuthorizedToFetchSettings = authz.fleet.readSettings;
+  const { data: settings, isFetched: isSettingsFetched } = useGetSettingsQuery({
+    enabled: isAuthorizedToFetchSettings,
+  });
+
+  if (isAuthorizedToFetchSettings && !isSettingsFetched) {
+    return <EuiSkeletonText lines={6} data-test-subj="fleetCatalogueLoading" />;
+  }
+
+  return (
+    <CatalogueContent
+      {...props}
+      prereleaseIntegrationsEnabled={settings?.item.prerelease_integrations_enabled ?? false}
+    />
+  );
+};
+
+const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnabled: boolean }> = ({
   initialSearch = '',
   presetFilters,
   allowedDeploymentModes,
   onSelect,
+  prereleaseIntegrationsEnabled,
 }) => {
   const [searchTerm, setSearchTerm] = useState(initialSearch);
 
-  const authz = useAuthz();
-  const { data: settings } = useGetSettingsQuery({ enabled: authz.fleet.readSettings });
-  const prereleaseIntegrationsEnabled = settings?.item.prerelease_integrations_enabled ?? false;
-
-  // Hosts often pass a new array on every render: rebuild it only when the modes change, so the
-  // cards aren't recomputed each time.
-  const allowedDeploymentModesKey = allowedDeploymentModes?.join(',');
+  const stableModes = useStableStrings(allowedDeploymentModes);
   const stableAllowedDeploymentModes = useMemo(
-    () =>
-      allowedDeploymentModesKey === undefined
-        ? undefined
-        : allowedDeploymentModesKey
-            .split(',')
-            .filter((mode): mode is DeploymentMode => mode === 'default' || mode === 'agentless'),
-    [allowedDeploymentModesKey]
+    () => stableModes?.filter(isDeploymentMode),
+    [stableModes]
   );
+  const presetCategories = useStableStrings(presetFilters?.categories);
 
   const { filteredCards, isLoadingAllPackages, eprPackageLoadingError } = useAvailablePackages({
     prereleaseIntegrationsEnabled,
@@ -72,25 +104,29 @@ export const Catalogue: React.FC<CatalogueProps> = ({
     allowedDeploymentModes: stableAllowedDeploymentModes,
   });
 
-  const presetCategories = presetFilters?.categories;
-  const presetCards = useMemo(
+  // Deprecated integrations and content packs are hidden, as on the Integrations browse page by
+  // default.
+  const visibleCards = useMemo(
     () =>
-      presetCategories && presetCategories.length > 0
-        ? filteredCards.filter(({ categories }) =>
-            categories.some((category) => presetCategories.includes(category))
-          )
-        : filteredCards,
+      filteredCards.filter(
+        ({ isDeprecated, type, categories }) =>
+          !isDeprecated &&
+          type !== 'content' &&
+          (!presetCategories ||
+            presetCategories.length === 0 ||
+            categories.some((category) => presetCategories.includes(category)))
+      ),
     [filteredCards, presetCategories]
   );
 
-  const localSearch = useLocalSearch(presetCards, isLoadingAllPackages);
+  const localSearch = useLocalSearch(visibleCards, isLoadingAllPackages);
   const cards = useMemo(() => {
     if (!localSearch || searchTerm.trim() === '') {
-      return presetCards;
+      return visibleCards;
     }
     const matchingIds = new Set(localSearch.search(searchTerm).map(({ id }) => id));
-    return presetCards.filter(({ id }) => matchingIds.has(id));
-  }, [localSearch, presetCards, searchTerm]);
+    return visibleCards.filter(({ id }) => matchingIds.has(id));
+  }, [localSearch, visibleCards, searchTerm]);
 
   const onCardClick = ({ name, version, integration }: IntegrationCardItem) =>
     onSelect({ pkgName: name, pkgVersion: version, ...(integration ? { integration } : {}) });

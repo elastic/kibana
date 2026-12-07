@@ -15,6 +15,8 @@ import { Catalogue } from './catalogue';
 
 const mockUseAvailablePackages = jest.fn();
 const mockUseGetSettingsQuery = jest.fn();
+const mockUseAuthz = jest.fn();
+const mockUseLocalSearch = jest.fn();
 
 jest.mock('../../components/no_epr_callout', () => ({
   NoEprCallout: ({ statusCode }: { statusCode?: number }) => (
@@ -26,11 +28,17 @@ jest.mock('../home/hooks/use_available_packages', () => ({
   useAvailablePackages: (params: unknown) => mockUseAvailablePackages(params),
 }));
 
-jest.mock('../../../../hooks', () => ({
-  ...jest.requireActual('../../../../hooks/use_local_search'),
-  useAuthz: () => ({ fleet: { readSettings: true } }),
-  useGetSettingsQuery: (options: unknown) => mockUseGetSettingsQuery(options),
-}));
+jest.mock('../../../../hooks', () => {
+  const { useLocalSearch } = jest.requireActual('../../../../hooks/use_local_search');
+  return {
+    useAuthz: () => mockUseAuthz(),
+    useGetSettingsQuery: (options: unknown) => mockUseGetSettingsQuery(options),
+    useLocalSearch: (packageList: unknown[], isInitialLoading: boolean) => {
+      mockUseLocalSearch(packageList);
+      return useLocalSearch(packageList, isInitialLoading);
+    },
+  };
+});
 
 const card = (overrides: Partial<IntegrationCardItem>): IntegrationCardItem => ({
   id: 'epr:nginx',
@@ -70,7 +78,8 @@ describe('Catalogue', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseGetSettingsQuery.mockReturnValue({ data: undefined });
+    mockUseAuthz.mockReturnValue({ fleet: { readSettings: true } });
+    mockUseGetSettingsQuery.mockReturnValue({ data: undefined, isFetched: true });
     mockUseAvailablePackages.mockReturnValue({
       filteredCards: cards,
       isLoadingAllPackages: false,
@@ -106,6 +115,7 @@ describe('Catalogue', () => {
   it('follows the prerelease setting', () => {
     mockUseGetSettingsQuery.mockReturnValue({
       data: { item: { prerelease_integrations_enabled: true } },
+      isFetched: true,
     });
 
     renderCatalogue();
@@ -114,6 +124,44 @@ describe('Catalogue', () => {
     expect(mockUseAvailablePackages).toHaveBeenCalledWith(
       expect.objectContaining({ prereleaseIntegrationsEnabled: true })
     );
+  });
+
+  it('waits for the settings before loading packages', () => {
+    mockUseGetSettingsQuery.mockReturnValue({ data: undefined, isFetched: false });
+
+    renderCatalogue();
+
+    expect(screen.getByTestId('fleetCatalogueLoading')).toBeInTheDocument();
+    expect(mockUseAvailablePackages).not.toHaveBeenCalled();
+  });
+
+  it('does not wait for settings the user cannot read', () => {
+    mockUseAuthz.mockReturnValue({ fleet: { readSettings: false } });
+    mockUseGetSettingsQuery.mockReturnValue({ data: undefined, isFetched: false });
+
+    renderCatalogue();
+
+    expect(mockUseGetSettingsQuery).toHaveBeenCalledWith({ enabled: false });
+    expect(mockUseAvailablePackages).toHaveBeenCalledWith(
+      expect.objectContaining({ prereleaseIntegrationsEnabled: false })
+    );
+    expect(shownCardIds()).toEqual(['nginx', 'aws-cloudtrail', 'mysql']);
+  });
+
+  it('hides deprecated integrations and content packs', () => {
+    mockUseAvailablePackages.mockReturnValue({
+      filteredCards: [
+        ...cards,
+        card({ id: 'epr:old', name: 'old', isDeprecated: true }),
+        card({ id: 'epr:dashboards', name: 'dashboards', type: 'content' }),
+      ],
+      isLoadingAllPackages: false,
+      eprPackageLoadingError: null,
+    });
+
+    renderCatalogue();
+
+    expect(shownCardIds()).toEqual(['nginx', 'aws-cloudtrail', 'mysql']);
   });
 
   it('starts with the initial search and filters as the user types', () => {
@@ -133,6 +181,18 @@ describe('Catalogue', () => {
     renderCatalogue({ presetFilters: { categories: ['security', 'datastore'] } });
 
     expect(shownCardIds()).toEqual(['aws-cloudtrail', 'mysql']);
+  });
+
+  it('does not rebuild the search index when the host passes the same preset categories again', () => {
+    const { rerender } = renderCatalogue({ presetFilters: { categories: ['web'] } });
+    rerender(
+      <I18nProvider>
+        <Catalogue onSelect={onSelect} presetFilters={{ categories: ['web'] }} />
+      </I18nProvider>
+    );
+
+    const [[first], [second]] = mockUseLocalSearch.mock.calls;
+    expect(second).toBe(first);
   });
 
   it('passes the allowed deployment modes to the hook, keeping the same array across renders', () => {

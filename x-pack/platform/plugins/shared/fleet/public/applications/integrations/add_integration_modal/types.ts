@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { DeploymentMode } from '../../../../common/services/agentless_policy_helper';
+import type { IntegrationDeploymentMode } from '../../../../common/services/agentless_policy_helper';
 
 /** The integration the user picked in the Add integration modal. */
 export interface AddIntegrationModalSelection {
@@ -22,9 +22,9 @@ export interface AddIntegrationModalProps {
   /** Search the catalogue starts with. */
   initialSearch?: string;
   /** Restricts the catalogue to integrations in at least one of these categories. */
-  presetFilters?: { categories?: string[] };
+  presetFilters?: { categories?: readonly string[] };
   /** Restricts the catalogue to integrations that can be deployed in at least one of these modes. */
-  allowedDeploymentModes?: DeploymentMode[];
+  allowedDeploymentModes?: readonly IntegrationDeploymentMode[];
   /** Called when the user picks an integration. The modal stays open: the host decides. */
   onSelect: (selection: AddIntegrationModalSelection) => void;
   /** Called when the user closes the modal. */

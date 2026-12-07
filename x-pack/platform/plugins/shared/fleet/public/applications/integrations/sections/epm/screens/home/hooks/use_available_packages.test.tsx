@@ -17,6 +17,17 @@ const mockUseGetCategoriesQuery = jest.fn();
 const mockUseGetAppendCustomIntegrationsQuery = jest.fn();
 const mockUseBuildIntegrationsUrl = jest.fn();
 const mockApplyOnboardingOverride = jest.fn();
+const mockDoesPackageHaveIntegrations = jest.fn();
+const mockFilterPolicyTemplatesTiles = jest.fn();
+
+// Simplified tile helpers used by most tests; the deployment mode tests switch to the real ones.
+const simplifiedDoesPackageHaveIntegrations = (pkg: any) =>
+  pkg.policy_templates && pkg.policy_templates.length > 0;
+const simplifiedFilterPolicyTemplatesTiles = (
+  _behavior: any,
+  topPackage: any,
+  integrations: any[]
+) => (integrations.length > 0 ? integrations : [topPackage]);
 
 jest.mock(
   '../../../../../../fleet/sections/agent_policy/create_package_policy_page/single_page_layout/hooks/setup_technology',
@@ -57,9 +68,7 @@ const mockExperimentalFeaturesServiceGet = jest.fn();
 const mockApplyGrouping = jest.fn();
 
 jest.mock('../../../../../services', () => ({
-  doesPackageHaveIntegrations: (pkg: any) => {
-    return pkg.policy_templates && pkg.policy_templates.length > 0;
-  },
+  doesPackageHaveIntegrations: (pkg: any) => mockDoesPackageHaveIntegrations(pkg),
   ExperimentalFeaturesService: {
     get: () => mockExperimentalFeaturesServiceGet(),
   },
@@ -71,12 +80,8 @@ jest.mock('../../../../../../../../common/services', () => ({
   shouldAddIntegrationFromCatalog: jest.requireActual(
     '../../../../../../../../common/services/package_helpers'
   ).shouldAddIntegrationFromCatalog,
-  filterPolicyTemplatesTiles: (_behavior: any, topPackage: any, integrations: any[]) => {
-    if (integrations.length > 0) {
-      return integrations;
-    }
-    return [topPackage];
-  },
+  filterPolicyTemplatesTiles: (behavior: any, topPackage: any, integrations: any[]) =>
+    mockFilterPolicyTemplatesTiles(behavior, topPackage, integrations),
 }));
 
 jest.mock('../../../../../../../../common/services/agentless_policy_helper', () => ({
@@ -185,6 +190,8 @@ describe('useAvailablePackages', () => {
 
     mockUseAuthz.mockReturnValue({ integrations: { all: true } });
     mockApplyOnboardingOverride.mockImplementation((cards: unknown[]) => cards);
+    mockDoesPackageHaveIntegrations.mockImplementation(simplifiedDoesPackageHaveIntegrations);
+    mockFilterPolicyTemplatesTiles.mockImplementation(simplifiedFilterPolicyTemplatesTiles);
 
     mockExperimentalFeaturesServiceGet.mockReturnValue({
       enableIntegrationCollectionTiles: false,
@@ -415,7 +422,7 @@ describe('useAvailablePackages', () => {
       );
     });
 
-    it('should remove Kubernetes package granularity', () => {
+    it('should remove Kubernetes package granularity without changing the cached package', () => {
       const kubernetesPackage: PackageListItem = {
         ...mockBasicPackage,
         id: 'kubernetes',
@@ -517,6 +524,18 @@ describe('useAvailablePackages', () => {
   });
 
   describe('allowedDeploymentModes', () => {
+    beforeEach(() => {
+      // Real tile helpers: how many tiles a package gets depends on its policy templates.
+      mockDoesPackageHaveIntegrations.mockImplementation(
+        jest.requireActual('../../../../../../../../common/services/packages_with_integrations')
+          .doesPackageHaveIntegrations
+      );
+      mockFilterPolicyTemplatesTiles.mockImplementation(
+        jest.requireActual('../../../../../../../../common/services/policy_template')
+          .filterPolicyTemplatesTiles
+      );
+    });
+
     const template = (name: string, deploymentModes?: object) => ({
       name,
       title: name,
@@ -525,17 +544,29 @@ describe('useAvailablePackages', () => {
       ...(deploymentModes ? { deployment_modes: deploymentModes } : {}),
     });
 
+    // Tiles: mixed, mixed-agent, mixed-both, mixed-cloud.
     const mixedPackage = {
       ...mockBasicPackage,
       id: 'mixed',
       name: 'mixed',
       policy_templates: [
         template('agent'),
-        template('both', { agentless: { enabled: true } }),
-        template('cloud', { agentless: { enabled: true }, default: { enabled: false } }),
+        template('both', { agentless: { enabled: true }, default: { enabled: true } }),
+        // Agentless without `default`: agentless-only, as in the add integration form.
+        template('cloud', { agentless: { enabled: true } }),
       ],
     } as PackageListItem;
 
+    // Tiles: individual-agent, individual-cloud (no package tile).
+    const individualPoliciesPackage = {
+      ...mockBasicPackage,
+      id: 'individual',
+      name: 'individual',
+      policy_templates_behavior: 'individual_policies',
+      policy_templates: [template('agent'), template('cloud', { agentless: { enabled: true } })],
+    } as PackageListItem;
+
+    // One policy template: a single package tile.
     const agentOnlyPackage = {
       ...mockBasicPackage,
       id: 'agent-only',
@@ -543,11 +574,13 @@ describe('useAvailablePackages', () => {
       policy_templates: [template('logs')],
     } as PackageListItem;
 
-    // `mockBasicPackage` has no policy templates.
+    // `mockBasicPackage` (nginx-1.0.0) has no policy templates.
     const renderWithModes = (allowedDeploymentModes?: Array<'default' | 'agentless'>) => {
       mockUseAgentless.mockReturnValue({ isAgentlessEnabled: true });
       mockUseGetPackagesQuery.mockReturnValue({
-        data: { items: [mockBasicPackage, mixedPackage, agentOnlyPackage] },
+        data: {
+          items: [mockBasicPackage, mixedPackage, individualPoliciesPackage, agentOnlyPackage],
+        },
         isLoading: false,
         error: null,
       });
@@ -557,9 +590,12 @@ describe('useAvailablePackages', () => {
       return result.current.filteredCards.map(({ id }) => id).sort();
     };
 
-    it('keeps every template when omitted', () => {
+    it('keeps every tile when omitted', () => {
       expect(renderWithModes()).toEqual([
-        'agent-only-logs',
+        'agent-only',
+        'individual-agent',
+        'individual-cloud',
+        'mixed',
         'mixed-agent',
         'mixed-both',
         'mixed-cloud',
@@ -567,20 +603,27 @@ describe('useAvailablePackages', () => {
       ]);
     });
 
-    it('keeps only agentless-capable templates for agentless', () => {
-      expect(renderWithModes(['agentless'])).toEqual(['mixed-both', 'mixed-cloud']);
+    it('keeps only agentless-capable tiles for agentless, without changing how packages split into tiles', () => {
+      expect(renderWithModes(['agentless'])).toEqual([
+        'individual-cloud',
+        'mixed',
+        'mixed-both',
+        'mixed-cloud',
+      ]);
     });
 
-    it('keeps templates and packages without templates that can be deployed with an agent for default', () => {
+    it('keeps tiles that can be deployed with an agent for default', () => {
       expect(renderWithModes(['default'])).toEqual([
-        'agent-only-logs',
+        'agent-only',
+        'individual-agent',
+        'mixed',
         'mixed-agent',
         'mixed-both',
         'nginx-1.0.0',
       ]);
     });
 
-    it('keeps templates that support either mode when both are allowed', () => {
+    it('keeps tiles that support either mode when both are allowed', () => {
       expect(renderWithModes(['default', 'agentless'])).toEqual(renderWithModes());
     });
 
@@ -588,6 +631,7 @@ describe('useAvailablePackages', () => {
       renderWithModes(['agentless']);
 
       expect(mixedPackage.policy_templates).toHaveLength(3);
+      expect(individualPoliciesPackage.policy_templates).toHaveLength(2);
     });
   });
 

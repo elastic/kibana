@@ -133,7 +133,10 @@ export interface FleetStart {
   ingestHub: IngestHubStart;
   /** A modal that lets the user pick an integration to add, without leaving the host app. */
   addIntegrationModal: {
-    /** Whether the modal is available. Read it when rendering: it follows a feature flag. */
+    /**
+     * Whether the modal is available: the value of its feature flag when called. It is not
+     * reactive, so a host that calls it during render won't re-render when the flag changes.
+     */
     isEnabled: () => boolean;
     /** The modal. Loaded on first render; renders nothing when `isEnabled()` is false. */
     Component: React.FC<AddIntegrationModalProps>;
