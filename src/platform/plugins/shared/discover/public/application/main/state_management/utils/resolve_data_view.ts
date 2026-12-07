@@ -11,7 +11,7 @@ import { i18n } from '@kbn/i18n';
 import type { DataView, DataViewListItem, DataViewSpec } from '@kbn/data-views-plugin/public';
 import { DATA_VIEW_SAVED_OBJECT_TYPE } from '@kbn/data-views-plugin/public';
 import type { ToastsStart } from '@kbn/core/public';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import type { DiscoverServices } from '../../../../build_services';
 import { isDataViewSource } from '../../../../../common/data_sources';
 import type { DiscoverAppState, RuntimeStateManager } from '../redux';
