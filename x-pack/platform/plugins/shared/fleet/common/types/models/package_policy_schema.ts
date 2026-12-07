@@ -11,6 +11,7 @@ import { isValidNamespace, validateNoPathTraversalIdSchema } from '../../service
 import {
   ACKNOWLEDGE_AGENT_VERSION_INCOMPATIBILITY_DESCRIPTION,
   MAX_REUSABLE_AGENT_POLICIES_PER_PACKAGE_POLICY,
+  PACKAGE_POLICY_VARIABLE_STRING_ARRAY_MAX_SIZE,
 } from '../../constants/package_policy';
 import {
   PACKAGE_POLICY_SECRET_IDS_MAX_SIZE,
@@ -465,7 +466,7 @@ export const SimplifiedVarsSchema = schema.recordOf(
       schema.boolean(),
       schema.arrayOf(
         schema.unboundedString({ reason: PACKAGE_POLICY_VARIABLE_VALUE_UNBOUNDED_REASON }),
-        { maxSize: 100 }
+        { maxSize: PACKAGE_POLICY_VARIABLE_STRING_ARRAY_MAX_SIZE }
       ),
       schema.arrayOf(schema.number(), { maxSize: 100 }),
       // Secrets
