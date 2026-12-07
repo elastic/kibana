@@ -14,6 +14,7 @@ import {
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import {
+  SESSION_CLICK_MARKERS_SIZE,
   SESSION_MARKERS_SIZE,
   SESSION_MAX_VISITS,
   SESSION_SKELETON_SIZE,
@@ -85,10 +86,15 @@ const summaryResponse = (
   },
 });
 
-const sessionSource = (times: { start_time?: string; end_time?: string }) => ({
+const sessionSource = (fields: {
+  start_time?: string;
+  end_time?: string;
+  has_replay?: boolean;
+  click_count?: number;
+}) => ({
   session: { id: 'abc', sampling_rate: 1 },
   service: { name: 'web' },
-  ...times,
+  ...fields,
 });
 
 const eventsResponse = (
@@ -618,6 +624,8 @@ describe('getSession and getSessionVisits', () => {
     /** The newest event of the session, in milliseconds. */
     latestMs?: number;
     markers?: SearchResponse;
+    /** The clicks for the replay's markers. */
+    clicks?: SearchResponse;
     pageLoads?: SearchResponse;
     rollups?: SearchResponse;
   }
@@ -628,6 +636,7 @@ describe('getSession and getSessionVisits', () => {
     skeleton = eventsResponse([]),
     latestMs,
     markers = eventsResponse([]),
+    clicks = eventsResponse([]),
     pageLoads = eventsResponse([]),
     rollups = rollupResponse([]),
   }: Responses) =>
@@ -644,6 +653,9 @@ describe('getSession and getSessionVisits', () => {
       const query = JSON.stringify(request?.query);
       if (query.includes('browser.navigation_timing')) {
         return pageLoads;
+      }
+      if (query.includes('browser.user_action.click') && !query.includes('exception')) {
+        return clicks;
       }
       return query.includes('documentLoad') ? skeleton : markers;
     });
@@ -856,6 +868,102 @@ describe('getSession and getSessionVisits', () => {
       });
 
       expect((await getSession(client, params))?.markersTruncated).toBe(true);
+    });
+
+    describe('click markers for the replay', () => {
+      const withReplay = summaryResponse(
+        sessionSource({ start_time: START, end_time: at(10_000), has_replay: true, click_count: 2 })
+      );
+      const clickEvent = (
+        offsetMs: number,
+        selector?: string,
+        xpath?: string
+      ): OtelEventFields => ({
+        '@timestamp': [at(offsetMs)],
+        event_name: ['browser.user_action.click'],
+        ...(selector ? { 'attributes.browser.css_selector': [selector] } : {}),
+        ...(xpath ? { 'attributes.target_xpath': [xpath] } : {}),
+      });
+      const clickSearches = () =>
+        client.search.mock.calls
+          .map(([request]) => request)
+          .filter((request) => request?.size === SESSION_CLICK_MARKERS_SIZE);
+
+      it('loads the clicks of a session with a replay, labelled with what was clicked', async () => {
+        answer({
+          summary: withReplay,
+          skeleton: eventsResponse(skeletonEvents),
+          clicks: eventsResponse([
+            clickEvent(2_000, 'button.add'),
+            clickEvent(3_000, undefined, '/html/body/a'),
+          ]),
+          rollups: rollupResponse([{}, {}]),
+        });
+
+        const detail = await getSession(client, params);
+
+        expect(
+          detail?.clickMarkers.map(({ kind, offsetMs, detail: label }) => [kind, offsetMs, label])
+        ).toEqual([
+          ['click', 2_000, 'button.add'],
+          ['click', 3_000, '/html/body/a'],
+        ]);
+        expect(detail?.clickMarkersTruncated).toBe(false);
+      });
+
+      it('asks for the clicks alone, with their own size and only the fields a marker needs', async () => {
+        answer({ summary: withReplay, skeleton: eventsResponse(skeletonEvents) });
+
+        await getSession(client, params);
+
+        const [request] = clickSearches();
+        expect(clickSearches()).toHaveLength(1);
+        expect(request?.track_total_hits).toBe(SESSION_CLICK_MARKERS_SIZE + 1);
+        expect(request?.fields).toEqual(
+          expect.arrayContaining(['@timestamp', 'event_name', 'attributes.browser.css_selector'])
+        );
+        expect(request?.fields).not.toContain('trace_id');
+        const query = JSON.stringify(request?.query);
+        expect(query).toContain('click');
+        expect(query).not.toContain('exception');
+        expect(query).not.toContain('rage_click');
+      });
+
+      it('flags clicks cut off at their size, and leaves the waterfall markers alone', async () => {
+        answer({
+          summary: withReplay,
+          skeleton: eventsResponse(skeletonEvents),
+          markers: eventsResponse([events[5]]),
+          clicks: eventsResponse([clickEvent(2_000, 'button.add')], SESSION_CLICK_MARKERS_SIZE + 1),
+          rollups: rollupResponse([{}, {}]),
+        });
+
+        const detail = await getSession(client, params);
+
+        expect(detail?.clickMarkersTruncated).toBe(true);
+        expect(detail?.markers.map(({ kind }) => kind)).toEqual(['error']);
+        expect(detail?.markersTruncated).toBe(false);
+      });
+
+      it.each([
+        ['has no replay', { has_replay: false, click_count: 2 }],
+        ['does not say whether it has a replay', { click_count: 2 }],
+        ['has no clicks', { has_replay: true, click_count: 0 }],
+      ])('makes no click search for a session that %s', async (_, fields) => {
+        answer({
+          summary: summaryResponse(
+            sessionSource({ start_time: START, end_time: at(10_000), ...fields })
+          ),
+          skeleton: eventsResponse(skeletonEvents),
+          clicks: eventsResponse([clickEvent(2_000, 'button.add')]),
+        });
+
+        const detail = await getSession(client, params);
+
+        expect(clickSearches()).toHaveLength(0);
+        expect(detail?.clickMarkers).toEqual([]);
+        expect(detail?.clickMarkersTruncated).toBe(false);
+      });
     });
 
     it('keeps the last page visit open until the newest raw event', async () => {

@@ -91,6 +91,8 @@ export const SESSION_MAX_VISITS = 5_000;
 export const SESSION_PAGE_LOADS_SIZE = 5_000;
 /** Max errors and frustration signals loaded for the markers of the waterfall. */
 export const SESSION_MARKERS_SIZE = 2_000;
+/** Max clicks loaded for the markers of the replay's timeline. */
+export const SESSION_CLICK_MARKERS_SIZE = 1_000;
 /** Max clicks, errors and frustration signals loaded for one page visit. */
 export const SESSION_VISIT_EVENTS_SIZE = 1_000;
 /** Max requests loaded for one page visit: resource and navigation timings, and fetch/XHR spans. */
@@ -141,6 +143,17 @@ const TIMELINE_FIELDS = [
   'trace_id',
   'span_id',
   ...TIMELINE_ATTRIBUTES.flatMap((name) => [attributeField(name), resourceAttributeField(name)]),
+];
+
+/** What a click marker needs: when it happened and what was clicked. */
+const CLICK_MARKER_FIELDS = [
+  '@timestamp',
+  OTEL_SPAN_NAME,
+  OTEL_EVENT_NAME,
+  ...[BROWSER_CSS_SELECTOR, TARGET_XPATH].flatMap((name) => [
+    attributeField(name),
+    resourceAttributeField(name),
+  ]),
 ];
 
 const eventNameOf = (event: OtelEventFields): string =>
@@ -766,7 +779,9 @@ export const getSession = async (
     return null;
   }
   const { session, filter } = summary;
-  const [skeleton, markersResponse] = await Promise.all([
+  // Only the replay draws the clicks, and the summary says whether there are any to draw.
+  const hasClickMarkers = session.hasReplay === true && session.clickCount > 0;
+  const [skeleton, markersResponse, clickMarkersResponse] = await Promise.all([
     loadSkeleton(client, summary),
     client.search({
       ...SOURCE_SEARCH,
@@ -777,6 +792,17 @@ export const getSession = async (
         fields: TIMELINE_FIELDS,
       }),
     }),
+    hasClickMarkers
+      ? client.search({
+          ...SOURCE_SEARCH,
+          ...eventsSearch({
+            filter,
+            query: [namedQuery([...CLICK_EVENTS])],
+            size: SESSION_CLICK_MARKERS_SIZE,
+            fields: CLICK_MARKER_FIELDS,
+          }),
+        })
+      : undefined,
   ]);
   const { visits, sessionStartMs } = skeleton;
   const [pageLoadsResponse, rollupsResponse] = await Promise.all([
@@ -805,6 +831,10 @@ export const getSession = async (
     pageVisitsTruncated: skeleton.truncated,
     markers: buildTimeline(fieldsOf(markersResponse), sessionStartMs),
     markersTruncated: isCutOff(markersResponse),
+    clickMarkers: clickMarkersResponse
+      ? buildTimeline(fieldsOf(clickMarkersResponse), sessionStartMs)
+      : [],
+    clickMarkersTruncated: clickMarkersResponse ? isCutOff(clickMarkersResponse) : false,
     counts: countsOf(rollupsResponse),
   };
 };

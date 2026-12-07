@@ -91,6 +91,32 @@ describe('toReplayMarkers', () => {
     ]);
   });
 
+  it('gives every marker its own id when the errors and the clicks of a session come together', () => {
+    const markers = toReplayMarkers(
+      [visit('/', 0)],
+      [
+        event('error', 1_000, 'TypeError', 'cart is undefined'),
+        event('error', 5_000, 'RangeError'),
+        event('click', 2_000, 'click', 'button#add'),
+        event('click', 3_000, 'click', '#pay'),
+      ],
+      colors
+    );
+
+    expect(markers.map(({ id }) => id)).toEqual([
+      'visit-0',
+      'error-0',
+      'error-1',
+      'click-2',
+      'click-3',
+    ]);
+    expect(new Set(markers.map(({ id }) => id)).size).toBe(markers.length);
+    expect(markers.filter(({ kind }) => kind === 'click').map(({ label }) => label)).toEqual([
+      'button#add',
+      '#pay',
+    ]);
+  });
+
   it('leaves out the events the seekbar has no marker for', () => {
     const markers = toReplayMarkers(
       [],
