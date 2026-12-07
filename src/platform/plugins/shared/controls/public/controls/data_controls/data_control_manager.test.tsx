@@ -576,6 +576,11 @@ describe('initializeDataControlManager', () => {
         queryControlState,
         { esql_query: 'FROM other-* | KEEP myFieldName' },
       ],
+      [
+        'a query with another project routing',
+        queryControlState,
+        { esql_query: 'SET project_routing = "_alias:other"; FROM logs | KEEP myFieldName' },
+      ],
     ])(
       'emits once, before the state is applied, when the editor saves %s',
       async (_, state, edit) => {
