@@ -14,13 +14,11 @@ import type { Logger, RequestHandlerContext } from '@kbn/core/server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { z, savedObjectId } from '@kbn/zod';
 import {
+  LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT,
+  LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
   VEGA_LEGACY_VISUALIZATION_API_PATH,
   VEGA_LEGACY_VISUALIZATION_API_VERSION,
 } from '../../../common/constants';
-import {
-  LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT,
-  LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
-} from '../../legacy_vega_panel_replacement/constants';
 import { getLegacyVisualization } from './get_legacy_visualization';
 
 const paramsSchema = z.object({

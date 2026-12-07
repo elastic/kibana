@@ -1,5 +1,5 @@
 {
-  "sha1": "8483659b56ba04235e4e05f06d664e4209cd4478",
+  "sha1": "44ca50a15d89193888bbf777dc29d8fcd62f3081",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -407,6 +407,71 @@
         "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/get_vega.spec.ts",
         "line": 69,
         "column": 21
+      }
+    },
+    {
+      "id": "c0412b35d8658d0-4a7e2bde9f7fbc7",
+      "title": "visualizations - legacy panel replacement for Vega should replace a Vega visualization with a legacy-referencing vega panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_panel.spec.ts",
+        "line": 82,
+        "column": 9
+      }
+    },
+    {
+      "id": "c0412b35d8658d0-7c6fa22c2eedd2e",
+      "title": "visualizations - legacy panel replacement for Vega should keep a Vega visualization over the limits",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_panel.spec.ts",
+        "line": 93,
+        "column": 7
+      }
+    },
+    {
+      "id": "c0412b35d8658d0-a9678404fa8beef",
+      "title": "visualizations - legacy panel replacement for Vega should keep a visualization that is not Vega",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_panel.spec.ts",
+        "line": 98,
+        "column": 16
+      }
+    },
+    {
+      "id": "c0412b35d8658d0-9874ae5c4d7e9b9",
+      "title": "visualizations - legacy panel replacement for Vega should return 404 for a non-existent id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_panel.spec.ts",
+        "line": 101,
+        "column": 49
+      }
+    },
+    {
+      "id": "c0412b35d8658d0-1bc8f90e9dcee9b",
+      "title": "visualizations - legacy panel replacement for Vega should keep a Vega visualization when vega.legacyPanelReplacement is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_panel.spec.ts",
+        "line": 105,
+        "column": 6
       }
     },
     {

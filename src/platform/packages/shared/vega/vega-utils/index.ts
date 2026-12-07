@@ -18,6 +18,7 @@ export {
 export {
   getLegacyVegaContent,
   getLegacyVegaReplacementPanel,
+  getLegacyVegaUnsupportedReason,
 } from './get_legacy_vega_replacement_panel';
 export type {
   LegacyVegaContent,

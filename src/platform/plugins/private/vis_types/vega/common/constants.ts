@@ -20,4 +20,8 @@ export const VEGA_LEGACY_VISUALIZATION_API_PATH = '/internal/vega/legacy_visuali
 
 export const VEGA_LEGACY_VISUALIZATION_API_VERSION = '1';
 
+/** Replaces legacy Vega panels on dashboards with `vega` panels. */
+export const LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG = 'vega.legacyPanelReplacement';
+export const LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT = false;
+
 export const VEGA_SUPPORTED_TRIGGERS = [ON_APPLY_FILTER, ON_OPEN_PANEL_MENU];

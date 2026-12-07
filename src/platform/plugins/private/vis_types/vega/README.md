@@ -32,12 +32,32 @@ changed.
 - The visualization's query and filters become the panel `query` and `filters`.
 - The panel title and description fall back to the visualization's, so the rendered title does not
   change.
-- By-reference legacy Vega panels are not replaced and stay `legacy_vis`.
+- By-reference legacy Vega panels stay `legacy_vis` when a dashboard is read. The Dashboard app
+  replaces them when it loads a dashboard, see below.
 - A working panel that a `vega` panel cannot represent stays `legacy_vis`, and Kibana logs a warning
   with the reason: an HJSON spec over 1,000,000 characters, or more than 100 filters.
 - A filter that cannot be converted, or a query stored as Elasticsearch DSL, is dropped with a
   warning log, as other panel types drop filters they cannot convert.
 - A panel with no spec cannot render, so the dashboard drops it with a `dropped_panel` warning.
+
+### By-reference legacy Vega panels
+
+With the flag on, the Dashboard app replaces each by-reference legacy Vega panel with a `vega` panel
+that references the legacy Vega visualization by `legacy_ref_id` when it loads a dashboard. The panel
+renders the visualization's content from `GET /internal/vega/legacy_visualization/{id}`.
+
+- The `legacy_vis` embeddable definition's `getReplacementPanel` asks
+  `POST /internal/visualizations/legacy_panel_replacement`, which runs the by-reference replacement
+  that Vega registers with `visualizations.registerLegacyPanelReplacement`. The panel title,
+  description, hidden title, time range and drilldowns are kept unchanged.
+- The replacement is both the loaded and the last saved state, so loading doesn't create unsaved
+  changes.
+- The same limits apply as for by-value panels, and Kibana logs each panel that stays `legacy_vis`,
+  with the reason. A visualization without a spec stays `legacy_vis` too.
+- Saving the dashboard stores the panel as it was stored, a by-reference `legacy_vis` panel, with its
+  current title, description, hidden title, time range and drilldowns, through the `vega` embeddable
+  definition's `getPanelToSave`. The legacy `uiState` isn't kept, because Vega ignores it.
+- `legacy_ref_id` exists only in the browser. The `vega` panel schema rejects a stored panel with it.
 
 Editing a `vega` panel that references a legacy Vega visualization opens the Vega library editor,
 filled in with the visualization's spec, query, filters and title, and a warning that saving creates

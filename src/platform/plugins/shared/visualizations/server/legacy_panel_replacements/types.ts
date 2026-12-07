@@ -26,4 +26,16 @@ export interface LegacyPanelReplacement {
      */
     panelConfig: VisualizeEmbeddableBaseState;
   }) => Record<string, unknown> | undefined;
+  /**
+   * Returns the target panel config for a by-reference legacy visualization panel, or `undefined`
+   * to keep it a legacy visualization panel. It runs when the browser loads a dashboard, so the
+   * replacement panel is never stored. Throwing keeps the panel too.
+   */
+  replaceByReference?: (args: {
+    /** The id of the visualization saved object the panel references. */
+    savedObjectId: string;
+    savedVis: SerializedVis;
+    /** The rest of the panel config, such as titles, time range, drilldowns and `uiState`. */
+    panelConfig: VisualizeEmbeddableBaseState & { uiState?: unknown };
+  }) => Record<string, unknown> | undefined;
 }

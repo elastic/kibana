@@ -14,9 +14,9 @@ import {
   mockGetDrilldownsSchema,
 } from '@kbn/embeddable-plugin/server/mocks';
 import type { SerializedVis } from '@kbn/visualizations-plugin/common';
-import { VEGA_EMBEDDABLE_TYPE, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
+import { VEGA_EMBEDDABLE_TYPE, VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import { VisTypeVegaPlugin } from './plugin';
-import { LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG } from './legacy_vega_panel_replacement/constants';
+import { LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG } from '../common/constants';
 
 describe('VisTypeVegaPlugin (server)', () => {
   const plugins: VisTypeVegaPlugin[] = [];
@@ -116,6 +116,7 @@ describe('VisTypeVegaPlugin (server)', () => {
       expect(visualizations.registerLegacyPanelReplacement).toHaveBeenCalledWith('vega', {
         to: VEGA_EMBEDDABLE_TYPE,
         replace: expect.any(Function),
+        replaceByReference: expect.any(Function),
       });
       return visualizations.registerLegacyPanelReplacement.mock.calls[0][1];
     };
@@ -151,6 +152,109 @@ describe('VisTypeVegaPlugin (server)', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         `Legacy Vega panel was not replaced with a vega panel, because its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`
       );
+    });
+
+    describe('by reference', () => {
+      const drilldowns = [
+        {
+          label: 'Go to discover',
+          trigger: 'on_apply_filter',
+          type: 'discover_drilldown',
+          use_filters: true,
+          use_time_range: true,
+        },
+      ];
+      const byReferenceArgs = {
+        ...args,
+        savedObjectId: 'legacy-vis',
+        panelConfig: {
+          title: 'Panel title',
+          hide_title: true,
+          time_range: { from: 'now-7d', to: 'now' },
+          drilldowns,
+          uiState: { vis: { legendOpen: false } },
+        },
+      };
+
+      test('returns a legacy-referencing vega panel with the panel settings unchanged', () => {
+        const { visualizations } = setupPlugin({ legacyVegaPanelReplacementEnabled: true });
+        const { replaceByReference } = getReplacement(visualizations);
+
+        expect(replaceByReference!(byReferenceArgs)).toEqual({
+          legacy_ref_id: 'legacy-vis',
+          title: 'Panel title',
+          hide_title: true,
+          time_range: { from: 'now-7d', to: 'now' },
+          drilldowns,
+        });
+      });
+
+      test('follows the dynamic vega.legacyPanelReplacement flag', () => {
+        const { visualizations, replacementFlag$, logger } = setupPlugin();
+        const { replaceByReference } = getReplacement(visualizations);
+
+        expect(replaceByReference!(byReferenceArgs)).toBeUndefined();
+        expect(logger.debug).toHaveBeenCalledWith(
+          'By-reference legacy Vega panel [legacy-vis] was not replaced with a vega panel, because vega.legacyPanelReplacement is off'
+        );
+
+        replacementFlag$.next(true);
+        expect(replaceByReference!(byReferenceArgs)).toEqual(
+          expect.objectContaining({ legacy_ref_id: 'legacy-vis' })
+        );
+      });
+
+      test('logs a warning and keeps a visualization over the spec length limit', () => {
+        const { visualizations, logger } = setupPlugin({ legacyVegaPanelReplacementEnabled: true });
+        const { replaceByReference } = getReplacement(visualizations);
+        const spec = `// ${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}`;
+
+        expect(
+          replaceByReference!({
+            ...byReferenceArgs,
+            savedVis: { ...args.savedVis, params: { spec } } as SerializedVis,
+          })
+        ).toBeUndefined();
+        expect(logger.warn).toHaveBeenCalledWith(
+          `By-reference legacy Vega panel [legacy-vis] was not replaced with a vega panel, because its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`
+        );
+      });
+
+      test('logs a warning and keeps a visualization over the filter limit', () => {
+        const { visualizations, logger } = setupPlugin({ legacyVegaPanelReplacementEnabled: true });
+        const { replaceByReference } = getReplacement(visualizations);
+        const filter = Array.from({ length: VEGA_MAX_FILTERS + 1 }, () => ({
+          meta: {},
+          query: { match_all: {} },
+        }));
+
+        expect(
+          replaceByReference!({
+            ...byReferenceArgs,
+            savedVis: { ...args.savedVis, data: { aggs: [], searchSource: { filter } } },
+          })
+        ).toBeUndefined();
+        expect(logger.warn).toHaveBeenCalledWith(
+          `By-reference legacy Vega panel [legacy-vis] was not replaced with a vega panel, because it has ${
+            VEGA_MAX_FILTERS + 1
+          } filters, over the limit of ${VEGA_MAX_FILTERS}`
+        );
+      });
+
+      test('logs a warning and keeps a visualization without a spec', () => {
+        const { visualizations, logger } = setupPlugin({ legacyVegaPanelReplacementEnabled: true });
+        const { replaceByReference } = getReplacement(visualizations);
+
+        expect(
+          replaceByReference!({
+            ...byReferenceArgs,
+            savedVis: { ...args.savedVis, params: {} } as SerializedVis,
+          })
+        ).toBeUndefined();
+        expect(logger.warn).toHaveBeenCalledWith(
+          'By-reference legacy Vega panel [legacy-vis] was not replaced with a vega panel, because Legacy Vega visualization is missing spec'
+        );
+      });
     });
   });
 });

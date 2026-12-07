@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { distinctUntilChanged, type Subscription } from 'rxjs';
 import type { PluginInitializerContext, CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
 import type { Plugin as ExpressionsPublicPlugin } from '@kbn/expressions-plugin/public';
 import type { DataPublicPluginSetup, DataPublicPluginStart } from '@kbn/data-plugin/public';
@@ -47,6 +48,10 @@ import type { ConfigSchema } from '../server/config';
 import { getVegaInspectorView } from './vega_inspector/vega_inspector';
 import { getServiceSettingsLazy } from './vega_view/vega_map_view/service_settings/get_service_settings_lazy';
 import { ADD_VEGA_EMBEDDABLE_ACTION_ID } from './constants';
+import {
+  LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT,
+  LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
+} from '../common/constants';
 
 /** @internal */
 export interface VegaVisualizationDependencies {
@@ -83,6 +88,8 @@ export interface VegaPluginStartDependencies {
 /** @internal */
 export class VegaPlugin implements Plugin<void, void> {
   initializerContext: PluginInitializerContext<ConfigSchema>;
+  private legacyPanelReplacementEnabled = LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT;
+  private legacyPanelReplacementSubscription?: Subscription;
 
   constructor(initializerContext: PluginInitializerContext<ConfigSchema>) {
     this.initializerContext = initializerContext;
@@ -138,6 +145,8 @@ export class VegaPlugin implements Plugin<void, void> {
       });
     });
 
+    visualizations.registerLegacyPanelReplacementGate(() => this.legacyPanelReplacementEnabled);
+
     void import('./library/register_vega_library').then(({ registerVegaLibrary }) =>
       registerVegaLibrary({ visualizations, embeddable, openLibraryEditor })
     );
@@ -152,6 +161,15 @@ export class VegaPlugin implements Plugin<void, void> {
     setMapsEms(deps.mapsEms);
     setThemeService(core.theme);
     setUsageCollectionStart(deps.usageCollection);
+    this.legacyPanelReplacementSubscription = core.featureFlags
+      .getBooleanValue$(
+        LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
+        LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT
+      )
+      .pipe(distinctUntilChanged())
+      .subscribe((enabled) => {
+        this.legacyPanelReplacementEnabled = enabled;
+      });
 
     deps.uiActions.registerActionAsync(ADD_VEGA_EMBEDDABLE_ACTION_ID, async () => {
       const { getAddVegaEmbeddableAction } =
@@ -162,5 +180,7 @@ export class VegaPlugin implements Plugin<void, void> {
     deps.uiActions.attachAction(ADD_CANVAS_ELEMENT_TRIGGER, ADD_VEGA_EMBEDDABLE_ACTION_ID);
   }
 
-  public stop() {}
+  public stop() {
+    this.legacyPanelReplacementSubscription?.unsubscribe();
+  }
 }

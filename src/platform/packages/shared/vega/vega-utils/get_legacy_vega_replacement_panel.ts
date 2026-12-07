@@ -81,6 +81,29 @@ export const getLegacyVegaContent = ({
 };
 
 /**
+ * Returns why a `vega` panel cannot represent a legacy Vega visualization (an HJSON spec over the
+ * length limit, or more filters than the limit), or `undefined` when it can. Throws when the
+ * visualization has no spec.
+ */
+export const getLegacyVegaUnsupportedReason = (
+  savedVis: Pick<LegacyVegaSavedVis, 'params' | 'data'>
+): string | undefined => {
+  const { spec } = savedVis.params;
+  if (typeof spec !== 'string') {
+    throw new Error('Legacy Vega visualization is missing spec');
+  }
+
+  if (specFromText(spec).format === 'hjson' && spec.length > VEGA_MAX_SPEC_LENGTH) {
+    return `its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`;
+  }
+
+  const storedFilterCount = savedVis.data?.searchSource?.filter?.length ?? 0;
+  if (storedFilterCount > VEGA_MAX_FILTERS) {
+    return `it has ${storedFilterCount} filters, over the limit of ${VEGA_MAX_FILTERS}`;
+  }
+};
+
+/**
  * Returns the `vega` panel config that replaces a by-value legacy Vega visualization panel, or an
  * `unsupportedReason` for a working panel that a `vega` panel cannot represent, and throws when the
  * visualization has no spec.
@@ -94,23 +117,8 @@ export const getLegacyVegaReplacementPanel = <Drilldowns = unknown>({
   panelConfig: VegaPanelSettings<Drilldowns>;
   logger?: Logger;
 }): LegacyVegaReplacementPanelResult<Drilldowns> => {
-  const { spec } = savedVis.params;
-  if (typeof spec !== 'string') {
-    throw new Error('Legacy Vega visualization is missing spec');
-  }
-
-  if (specFromText(spec).format === 'hjson' && spec.length > VEGA_MAX_SPEC_LENGTH) {
-    return {
-      unsupportedReason: `its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`,
-    };
-  }
-
-  const storedFilterCount = savedVis.data?.searchSource?.filter?.length ?? 0;
-  if (storedFilterCount > VEGA_MAX_FILTERS) {
-    return {
-      unsupportedReason: `it has ${storedFilterCount} filters, over the limit of ${VEGA_MAX_FILTERS}`,
-    };
-  }
+  const unsupportedReason = getLegacyVegaUnsupportedReason(savedVis);
+  if (unsupportedReason) return { unsupportedReason };
 
   return {
     config: {

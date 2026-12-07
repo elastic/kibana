@@ -17,7 +17,8 @@ import type {
 } from '@kbn/core/server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
-import { getLegacyVegaReplacementPanel } from '@kbn/vega-utils';
+import { getLegacyVegaReplacementPanel, getLegacyVegaUnsupportedReason } from '@kbn/vega-utils';
+import type { VegaLegacyReferenceState } from '../common/utils';
 import type {
   VisTypeVegaPluginSetupDependencies,
   VisTypeVegaPluginSetup,
@@ -30,7 +31,7 @@ import { registerRoutes } from './api/register_routes';
 import {
   LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT,
   LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
-} from './legacy_vega_panel_replacement/constants';
+} from '../common/constants';
 
 export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisTypeVegaPluginStart> {
   private readonly logger: Logger;
@@ -72,6 +73,32 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
           return;
         }
         return result.config satisfies VegaByValueState;
+      },
+      replaceByReference: ({ savedObjectId, savedVis, panelConfig }) => {
+        const keep = (reason: string, level: 'debug' | 'warn' = 'warn'): undefined => {
+          logger[level](
+            `By-reference legacy Vega panel [${savedObjectId}] was not replaced with a vega panel, because ${reason}`
+          );
+          return undefined;
+        };
+        if (!this.legacyVegaPanelReplacementEnabled) {
+          return keep(`${LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG} is off`, 'debug');
+        }
+
+        // Vega ignores the legacy `uiState`, so the legacy-referencing panel doesn't carry it.
+        const { uiState, ...panelSettings } = panelConfig;
+        // The panel loads and converts the content itself, so only the limits are checked here.
+        let unsupportedReason: string | undefined;
+        try {
+          unsupportedReason = getLegacyVegaUnsupportedReason(savedVis);
+        } catch (e) {
+          unsupportedReason = e.message;
+        }
+        if (unsupportedReason) return keep(unsupportedReason);
+        return {
+          ...panelSettings,
+          legacy_ref_id: savedObjectId,
+        } satisfies VegaLegacyReferenceState;
       },
     });
 

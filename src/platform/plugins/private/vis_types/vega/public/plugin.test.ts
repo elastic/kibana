@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { BehaviorSubject, of } from 'rxjs';
 import { waitFor } from '@testing-library/react';
 import {
   ADD_CANVAS_ELEMENT_TRIGGER,
@@ -112,6 +113,21 @@ describe('VegaPlugin', () => {
     mockOpenVegaLibraryEditor.mockReset().mockResolvedValue(undefined);
     mockGetVegaLibraryVisTypeAlias.mockClear();
     mockRegisterVegaAddFromLibrary.mockClear();
+  });
+
+  it('gates legacy panel replacement on the vega.legacyPanelReplacement flag', () => {
+    const setupResult = setup();
+    const replacementFlag$ = new BehaviorSubject(false);
+    setupResult.startCore.featureFlags.getBooleanValue$.mockImplementation((key, fallback) =>
+      key === 'vega.legacyPanelReplacement' ? replacementFlag$ : of(fallback)
+    );
+    const { plugin, visualizations } = startPlugin(setupResult);
+    const [gate] = jest.mocked(visualizations.registerLegacyPanelReplacementGate).mock.calls[0];
+
+    expect(gate()).toBe(false);
+    replacementFlag$.next(true);
+    expect(gate()).toBe(true);
+    plugin.stop();
   });
 
   it('registers the Vega embeddable definition', async () => {

@@ -15,6 +15,7 @@ import { getLastSavedState } from '../../../common/default_dashboard_state';
 import { dashboardClient } from '../../dashboard_client';
 import { getPlacementHints } from '../../panel_placement/get_placement_hints';
 import { getInitiallyAwaitingFilters } from './get_initially_awaiting_filters';
+import { getReplacementPanels } from './get_replacement_panels';
 import { getAccessControlClient } from '../../services/access_control_service';
 import {
   getDashboardBackupService,
@@ -46,7 +47,7 @@ export async function loadDashboardApi({
 }) {
   const creationOptions = await getCreationOptions?.();
 
-  const [readResult, user, isAccessControlEnabled] = savedObjectId
+  const [storedReadResult, user, isAccessControlEnabled] = savedObjectId
     ? await Promise.all([
         dashboardClient.get(savedObjectId),
         getUserAccessControlData(),
@@ -54,7 +55,8 @@ export async function loadDashboardApi({
       ])
     : [undefined, undefined, undefined];
 
-  const validationResult = readResult && creationOptions?.validateLoadedSavedObject?.(readResult);
+  const validationResult =
+    storedReadResult && creationOptions?.validateLoadedSavedObject?.(storedReadResult);
   if (validationResult === 'invalid') {
     // throw error to stop the rest of Dashboard loading and make the factory throw an Error
     throw new Error('Dashboard failed saved object result validation');
@@ -62,9 +64,16 @@ export async function loadDashboardApi({
     return;
   }
 
-  if (readResult?.warnings?.length) {
-    showWarningToast({ warnings: readResult.warnings });
+  if (storedReadResult?.warnings?.length) {
+    showWarningToast({ warnings: storedReadResult.warnings });
   }
+
+  // Panels are replaced as their embeddable definitions ask. The replacement is both the loaded and
+  // the last saved state, so it doesn't show as an unsaved change.
+  const readResult = storedReadResult && {
+    ...storedReadResult,
+    data: { ...storedReadResult.data, ...(await getReplacementPanels(storedReadResult.data)) },
+  };
 
   await initializeDashboardApiServices();
   const { changedBy: restoredChangedBy, ...unsavedChanges } =

@@ -67,12 +67,14 @@ import { deserializeState, serializeState } from './state';
 import type { VisualizeApi } from './types';
 import { initializeEditApi } from './initialize_edit_api';
 import { hasLibraryItemWithTitle } from '../utils/saved_objects_utils';
+import { getReplacementPanel } from './get_replacement_panel';
 
 export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
   VisualizeEmbeddableState,
   VisualizeApi
 > = {
   type: VISUALIZE_EMBEDDABLE_TYPE,
+  getReplacementPanel,
   buildEmbeddable: async ({
     initializeDrilldownsManager,
     initialState,

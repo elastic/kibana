@@ -1079,3 +1079,45 @@ describe('vegaEmbeddableFactory', () => {
     });
   });
 });
+
+describe('vega panel to save', () => {
+  const factory = vegaEmbeddableFactory(coreMock.createStart(), {
+    uiActions: { executeTriggerActions: jest.fn() },
+    SearchBar: (() => null) as VegaPluginStartDependencies['unifiedSearch']['ui']['SearchBar'],
+    visualizationDependencies: {
+      core: coreMock.createSetup(),
+      plugins: { data: dataPluginMock.createSetupContract() },
+      getServiceSettings: jest.fn(),
+    },
+    libraryEditorDependencies: {} as VegaPluginStartDependencies,
+  });
+  const panelSettings = {
+    title: 'Panel title',
+    description: 'Panel description',
+    hide_title: true,
+    time_range: { from: 'now-7d', to: 'now' },
+    drilldowns: [
+      {
+        label: 'Go to discover',
+        trigger: 'on_apply_filter',
+        type: 'discover_drilldown',
+        use_filters: true,
+        use_time_range: true,
+      },
+    ],
+  };
+
+  it('stores a legacy-referencing panel as the by-reference legacy visualization panel', () => {
+    expect(factory.getPanelToSave?.({ legacy_ref_id: 'legacy-vis', ...panelSettings })).toEqual({
+      type: 'legacy_vis',
+      config: { savedObjectId: 'legacy-vis', ...panelSettings },
+    });
+  });
+
+  it('stores other vega panels unchanged', () => {
+    expect(factory.getPanelToSave?.({ ref_id: 'library-item', title: 'Linked' })).toBeUndefined();
+    expect(
+      factory.getPanelToSave?.({ spec: { format: 'hjson', value: '{}' }, title: 'By value' })
+    ).toBeUndefined();
+  });
+});

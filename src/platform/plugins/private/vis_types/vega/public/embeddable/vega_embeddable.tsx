@@ -66,6 +66,7 @@ import {
   useBatchedPublishingSubjects,
 } from '@kbn/presentation-publishing';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
+import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import { getEsqlQueriesFromSpec } from '@kbn/vega-utils';
 import { VEGA_SUPPORTED_TRIGGERS } from '../../common/constants';
 import { VEGA_EVENT_APPLY_FILTER } from '../constants';
@@ -164,6 +165,12 @@ export const vegaEmbeddableFactory = (
   deps: VegaEmbeddableDependencies
 ): EmbeddablePublicDefinition<VegaPanelState, VegaEmbeddableApi> => ({
   type: VEGA_EMBEDDABLE_TYPE,
+  // A legacy-referencing panel is never stored: it is stored as the legacy panel it replaced.
+  getPanelToSave: (state) => {
+    if (!isVegaLegacyReferenceState(state)) return;
+    const { legacy_ref_id: savedObjectId, ...panelSettings } = state;
+    return { type: VISUALIZE_EMBEDDABLE_TYPE, config: { ...panelSettings, savedObjectId } };
+  },
   buildEmbeddable: async ({
     initializeDrilldownsManager,
     initialState,
