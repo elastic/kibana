@@ -42,8 +42,6 @@ export const AttachButton: React.FC<{
         multiple
         hidden
         accept={accept}
-        tabIndex={-1}
-        aria-hidden="true"
         data-test-subj="agentBuilderConversationInputAttachInput"
         onChange={(event) => {
           const files = Array.from(event.target.files ?? []);

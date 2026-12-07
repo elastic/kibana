@@ -37,6 +37,7 @@ const labels = {
   }),
 };
 
+/** Tells the user a dropped or picked file is not an image and reports telemetry. */
 export const rejectNonImageFile = ({
   file,
   addErrorToast,
