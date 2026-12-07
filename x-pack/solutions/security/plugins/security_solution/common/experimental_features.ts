@@ -126,11 +126,6 @@ export const allowedExperimentalValues = Object.freeze({
   enableRiskScoreResetToZero: true,
 
   /**
-   * Enable privmon modifier in risk scoring calculation
-   */
-  enableRiskScorePrivmonModifier: true,
-
-  /**
    * Entity Analytics: Disables the Risk Score AI Assistant tool.
    */
   riskScoreAssistantToolDisabled: false,

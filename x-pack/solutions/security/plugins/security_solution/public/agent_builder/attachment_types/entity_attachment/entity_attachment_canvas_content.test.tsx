@@ -48,7 +48,6 @@ jest.mock('./entity_card/entity_card', () => ({
 
 const experimentalFeatures = {
   entityAnalyticsWatchlistEnabled: false,
-  enableRiskScorePrivmonModifier: false,
 } as unknown as ExperimentalFeatures;
 
 const resolveSecurityCanvasContext = jest.fn(
