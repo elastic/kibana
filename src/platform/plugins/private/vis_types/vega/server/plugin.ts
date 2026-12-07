@@ -59,11 +59,11 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
     }
     registerRoutes(core.http, this.apiUsageCounter, this.logger);
 
+    const logger = this.logger.get('legacyPanelMigration');
     visualizations.registerLegacyPanelMigration(VEGA_VIS_NAME, {
       to: VEGA_EMBEDDABLE_TYPE,
       migrate: (args) => {
         if (!this.legacyVegaPanelMigrationEnabled) return;
-        const logger = this.logger.get('legacyPanelMigration');
         const result = migrateLegacyVegaPanel({ ...args, logger });
         if ('unsupportedReason' in result) {
           logger.warn(
