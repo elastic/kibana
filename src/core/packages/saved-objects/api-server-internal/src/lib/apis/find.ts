@@ -61,6 +61,7 @@ export const performFind = async <T = unknown, A = unknown>(
     serializer: serializerHelper,
     migration: migrationHelper,
     encryption: encryptionHelper,
+    ols: olsHelper,
   } = helpers;
   const { securityExtension, spacesExtension } = extensions;
   let namespaces!: string[];
@@ -190,6 +191,14 @@ export const performFind = async <T = unknown, A = unknown>(
     }
   }
 
+  // OLS applies in the query, so pages, totals, and aggregations never count objects the caller
+  // cannot view. `disableExtensions` does not skip it: a caller without the security extension
+  // still gets OLS, and a lookup that Core runs for a user, such as the shared-origin lookup, sees
+  // only the objects that user can view.
+  const olsFiltersByType = await olsHelper.getReadFilters(
+    typeToNamespacesMap ?? new Map(allowedTypes.map((allowedType) => [allowedType, namespaces]))
+  );
+
   const esOptions = {
     // If `pit` is provided, we drop the `index`, otherwise ES returns 400.
     index: pit ? undefined : commonHelper.getIndicesForTypes(allowedTypes),
@@ -214,6 +223,7 @@ export const performFind = async <T = unknown, A = unknown>(
       sort: requestedSort,
       namespaces,
       typeToNamespacesMap, // If defined, this takes precedence over the `type` and `namespaces` fields
+      olsFiltersByType: olsFiltersByType.size ? olsFiltersByType : undefined,
       hasReference,
       hasReferenceOperator,
       hasNoReference,

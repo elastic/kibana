@@ -20,6 +20,7 @@ import type {
   ExperimentTask,
   OnEvaluationComplete,
   OnExperimentStart,
+  OnExperimentComplete,
   DatasetRunResult,
   TaskOutput,
 } from '../types';
@@ -65,6 +66,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
       ) => Promise<EvaluationDataset | EvaluationDatasetWithId | null>;
       onEvaluationComplete?: OnEvaluationComplete;
       onExperimentStart?: OnExperimentStart;
+      onExperimentComplete?: OnExperimentComplete;
     }
   ) {}
 
@@ -358,7 +360,23 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
         });
       }
 
-      await Promise.all(runJobs);
+      // A failing job fails the experiment straight away. Nothing cancels the other jobs, so
+      // they keep running in the background (until the worker shuts down) and may report
+      // after the hook, which runs either way.
+      try {
+        await Promise.all(runJobs);
+      } finally {
+        if (this.options.onExperimentComplete) {
+          try {
+            await this.options.onExperimentComplete({ experimentId });
+          } catch (err) {
+            this.options.log.warning(
+              `Experiment completion hook failed for experiment "${experimentName}": ${err}`
+            );
+          }
+        }
+      }
+
       this.options.log.info(`✅ Experiment ${experimentId} completed`);
 
       const result: DatasetRunResult = {
