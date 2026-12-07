@@ -633,6 +633,19 @@ export function useWorkflowLayout({
       const label = nodeLabel(nodeById.get(nodeId));
       return (label !== undefined && continuedStepIds.has(label)) || continuedStepIds.has(nodeId);
     };
+    // A step that failed and continued carries a fallback only as a side branch: the run went on
+    // from the step itself (the continued edge), not from the end of the lane. So the edge that
+    // leaves such a lane is not a path the run took, and stays grey.
+    const leavesContinuedFallbackLane = (e: { source: string; target: string }): boolean => {
+      const source = nodeById.get(e.source);
+      if (!source || source.type === 'trigger') return false;
+      const { fallbackOf } = source.data;
+      return (
+        fallbackOf !== undefined &&
+        hasContinued(fallbackOf) &&
+        !fallbackNodesByOwner.get(fallbackOf)?.includes(e.target)
+      );
+    };
     // The continued path runs on through the joins after the step, to the next node.
     const continuedLaneIds = new Set<string>();
     for (let grew = true; grew;) {
@@ -646,6 +659,24 @@ export function useWorkflowLayout({
         }
       }
     }
+
+    // The edge out of a plain step (not a failure, branch or bypass edge) is lit once the step is
+    // done, or was skipped by its guard.
+    const isStepEdgeTraversed = (e: { source: string; target: string }): boolean => {
+      if (leavesContinuedFallbackLane(e)) return false;
+      // Trigger nodes have no persisted step execution; mirror the node's
+      // synthetic "completed" status so the trigger's outgoing edge highlights
+      // alongside it once the run has started.
+      const sourceExec =
+        getExec(e.source) ??
+        (firedTrigger(nodeById.get(e.source))
+          ? (syntheticTriggerExecution ?? undefined)
+          : undefined);
+      return (
+        sourceExec?.status === ExecutionStatus.COMPLETED ||
+        isSkippedByGuard(stepExecutionMap, nodeLabel(nodeById.get(e.source)), sourceExec)
+      );
+    };
 
     const mapped = allEdges.map((e) => {
       const isFailure = e.isFailure === true;
@@ -665,17 +696,7 @@ export function useWorkflowLayout({
       } else if (allBypassLaneIds.has(e.source)) {
         traversed = traversedBypassIds.has(e.source);
       } else {
-        // Trigger nodes have no persisted step execution; mirror the node's
-        // synthetic "completed" status so the trigger's outgoing edge highlights
-        // alongside it once the run has started.
-        const sourceExec =
-          getExec(e.source) ??
-          (firedTrigger(nodeById.get(e.source))
-            ? (syntheticTriggerExecution ?? undefined)
-            : undefined);
-        traversed =
-          sourceExec?.status === ExecutionStatus.COMPLETED ||
-          isSkippedByGuard(stepExecutionMap, nodeLabel(nodeById.get(e.source)), sourceExec);
+        traversed = isStepEdgeTraversed(e);
       }
       let sourceHandle: string | undefined;
       if (isFailure) {
