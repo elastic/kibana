@@ -62,9 +62,9 @@ import {
   getKeySaveErrorMessage,
   getProviderRemovedMessage,
   KEY_COLUMN_LABEL,
+  KEY_CONFLICT_ERROR_MESSAGE,
   KEY_MISSING_LABEL,
   KEY_MISSING_TOOLTIP,
-  KEY_SAVE_CONFLICT_ERROR_MESSAGE,
   KEY_STORED_LABEL,
   MAX_PROVIDERS_TOOLTIP,
   NAME_COLUMN_LABEL,
@@ -102,7 +102,7 @@ interface FlyoutState {
   /**
    * Set once only the key is left to save: the provider's fields were saved, or a key-only save
    * failed. The flyout's fields become read-only and the next Save only retries the key, pinned to
-   * this version.
+   * this version (the latest one after a conflict on the key save, if the provider is unchanged).
    */
   keyRetry?: {
     packagePolicyVersion: string;
@@ -280,97 +280,6 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
     [resetDialogErrors]
   );
 
-  /** Sets or replaces the storage account key of `provider` through the dedicated key route */
-  const saveProviderKey = useCallback(
-    ({ provider, accountKey, packagePolicyVersion, successMessage }: SaveProviderKeyParams) => {
-      setDialogError(undefined);
-      sendSetExportProviderKey({
-        packagePolicyId: policy.id,
-        providerId: provider.id,
-        accountKey,
-        packagePolicyVersion,
-      })
-        .then(({ item: policyItem }) => {
-          toasts.addSuccess({
-            title: successMessage,
-            'data-test-subj': 'storageProvidersSaveSuccessToast',
-          });
-          dispatch({ type: 'serverReturnedPolicyDetailsData', payload: { policyItem } });
-          closeFlyout();
-        })
-        .catch((error: IHttpFetchError) => {
-          if (!isDialogOpenRef.current) {
-            toasts.addDanger({
-              title: SAVE_ERROR_TITLE,
-              text: getServerErrorMessage(error),
-              'data-test-subj': 'storageProvidersSaveFailureToast',
-            });
-            return;
-          }
-          // The provider's fields are already saved; only the key save is retried, with the
-          // same version, never a newer one picked up silently
-          setFlyoutState((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  provider,
-                  keyRetry: {
-                    packagePolicyVersion,
-                    successMessage,
-                    errorMessage: isPolicyVersionConflict(error)
-                      ? KEY_SAVE_CONFLICT_ERROR_MESSAGE
-                      : getKeySaveErrorMessage(getServerErrorMessage(error)),
-                  },
-                }
-              : prev
-          );
-        });
-    },
-    [closeFlyout, dispatch, policy.id, sendSetExportProviderKey, toasts]
-  );
-
-  /**
-   * Saves the provider's fields first, then its new key with the version step 1 returned. A
-   * conflict on step 1 is handled like any other policy update.
-   */
-  const saveProviderFieldsThenKey = useCallback(
-    (
-      nextProviders: readonly ExportProvider[],
-      { provider, accountKey, successMessage, onConflict }: SaveProviderFieldsThenKeyParams
-    ) => {
-      saveProviders(nextProviders, {
-        errorTitle: SAVE_ERROR_TITLE,
-        onConflict,
-        onSuccess: (policyItem) => {
-          const packagePolicyVersion = policyItem.version ?? '';
-          // The fields are saved from here on, as the server stored them (it drops a key reference
-          // it doesn't accept), so a key retry compares against that provider
-          const storedProvider =
-            getExportProviders(policyItem.inputs[0].config.policy.value).find(
-              ({ id }) => id === provider.id
-            ) ?? provider;
-          setFlyoutState((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  provider: storedProvider,
-                  openedPolicyVersion: packagePolicyVersion,
-                  keyRetry: { packagePolicyVersion, successMessage },
-                }
-              : prev
-          );
-          saveProviderKey({
-            provider: storedProvider,
-            accountKey,
-            packagePolicyVersion,
-            successMessage,
-          });
-        },
-      });
-    },
-    [saveProviderKey, saveProviders]
-  );
-
   /**
    * Checks the provider the edit flyout opened with against `latestProviders`. Removed or renamed:
    * closes the flyout. Changed: the flyout shows its latest version instead of the user's edits.
@@ -424,6 +333,119 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
       return false;
     },
     [toasts]
+  );
+
+  /** Sets or replaces the storage account key of `provider` through the dedicated key route */
+  const saveProviderKey = useCallback(
+    ({ provider, accountKey, packagePolicyVersion, successMessage }: SaveProviderKeyParams) => {
+      setDialogError(undefined);
+      sendSetExportProviderKey({
+        packagePolicyId: policy.id,
+        providerId: provider.id,
+        accountKey,
+        packagePolicyVersion,
+      })
+        .then(({ item: policyItem }) => {
+          toasts.addSuccess({
+            title: successMessage,
+            'data-test-subj': 'storageProvidersSaveSuccessToast',
+          });
+          dispatch({ type: 'serverReturnedPolicyDetailsData', payload: { policyItem } });
+          closeFlyout();
+        })
+        .catch(async (error: IHttpFetchError) => {
+          // As with a policy update: without loading the latest policy, every retry would fail
+          // again. If it can't be loaded, the server's error is shown.
+          const latestPolicy = isPolicyVersionConflict(error) ? await loadLatestPolicy() : undefined;
+
+          if (!isDialogOpenRef.current) {
+            toasts.addDanger({
+              title: SAVE_ERROR_TITLE,
+              text: latestPolicy ? POLICY_CONFLICT_ERROR_MESSAGE : getServerErrorMessage(error),
+              'data-test-subj': 'storageProvidersSaveFailureToast',
+            });
+            return;
+          }
+          if (
+            latestPolicy &&
+            !checkEditedProvider(
+              provider,
+              getExportProviders(latestPolicy.inputs[0].config.policy.value),
+              latestPolicy.version ?? ''
+            )
+          ) {
+            return;
+          }
+          // The provider's fields are already saved; only the key save is retried, with the same
+          // version, or the latest one once the provider is known to be unchanged in it
+          setFlyoutState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  provider,
+                  keyRetry: {
+                    packagePolicyVersion: latestPolicy?.version ?? packagePolicyVersion,
+                    successMessage,
+                    errorMessage: latestPolicy
+                      ? KEY_CONFLICT_ERROR_MESSAGE
+                      : getKeySaveErrorMessage(getServerErrorMessage(error)),
+                  },
+                }
+              : prev
+          );
+        });
+    },
+    [
+      checkEditedProvider,
+      closeFlyout,
+      dispatch,
+      loadLatestPolicy,
+      policy.id,
+      sendSetExportProviderKey,
+      toasts,
+    ]
+  );
+
+  /**
+   * Saves the provider's fields first, then its new key with the version step 1 returned. A
+   * conflict on step 1 is handled like any other policy update.
+   */
+  const saveProviderFieldsThenKey = useCallback(
+    (
+      nextProviders: readonly ExportProvider[],
+      { provider, accountKey, successMessage, onConflict }: SaveProviderFieldsThenKeyParams
+    ) => {
+      saveProviders(nextProviders, {
+        errorTitle: SAVE_ERROR_TITLE,
+        onConflict,
+        onSuccess: (policyItem) => {
+          const packagePolicyVersion = policyItem.version ?? '';
+          // The fields are saved from here on, as the server stored them (it drops a key reference
+          // it doesn't accept), so a key retry compares against that provider
+          const storedProvider =
+            getExportProviders(policyItem.inputs[0].config.policy.value).find(
+              ({ id }) => id === provider.id
+            ) ?? provider;
+          setFlyoutState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  provider: storedProvider,
+                  openedPolicyVersion: packagePolicyVersion,
+                  keyRetry: { packagePolicyVersion, successMessage },
+                }
+              : prev
+          );
+          saveProviderKey({
+            provider: storedProvider,
+            accountKey,
+            packagePolicyVersion,
+            successMessage,
+          });
+        },
+      });
+    },
+    [saveProviderKey, saveProviders]
   );
 
   const handleFlyoutSave = useCallback(

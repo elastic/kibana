@@ -1644,24 +1644,78 @@ describe('When rendering the StorageProvidersLayout', () => {
       });
     });
 
-    it('should show the policy-changed message on a 409 and never silently retry with a newer version', async () => {
+    it('should load the latest policy when the key save conflicts, then retry only the key with its version when the provider is unchanged in it', async () => {
       const existing = createProvider('azure-1');
       await render([existing], 'policy-version-5');
-      keyApiMocks.responseProvider.setExportProviderKey.mockImplementation(() => {
+      serverPolicies.set(
+        policy.id,
+        createPolicy(policy.id, [existing, createProvider('azure-2')], 'policy-version-6')
+      );
+      keyApiMocks.responseProvider.setExportProviderKey.mockImplementationOnce(() => {
         throw Object.assign(new Error('Conflict'), { body: { statusCode: 409 } });
       });
 
       await clickRowAction('azure-1', 'storageProvidersEditAction');
       await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
       await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
-      await waitForKeyRequest();
 
+      expect(
+        await renderResult.findByTestId('storageProviderFlyout-keySaveError')
+      ).toHaveTextContent(
+        "This policy was changed elsewhere, so the key wasn't saved. This storage provider wasn't changed, so you can save the key again."
+      );
       // A key-only save: nothing else changed, so there's no Fleet update to conflict on
       expect(apiMocks.responseProvider.updateEndpointPolicy).not.toHaveBeenCalled();
-      expect(renderResult.getByTestId('storageProviderFlyout-keySaveError')).toHaveTextContent(
-        "The storage provider was saved, but the key wasn't. The policy changed in the meantime: close this flyout, reload the page and enter the key again."
+      // The latest policy is now in the store, under the open flyout
+      expect(renderResult.getByTestId('storageProvidersTableRow-azure-2')).toBeInTheDocument();
+
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+
+      await waitFor(() => {
+        expect(keyApiMocks.responseProvider.setExportProviderKey.mock.calls).toHaveLength(2);
+      });
+      const sentVersions = keyApiMocks.responseProvider.setExportProviderKey.mock.calls.map(
+        ([{ body }]) => {
+          const { package_policy_version: version }: { package_policy_version: string } =
+            JSON.parse(body as string);
+          return version;
+        }
       );
-      expect(getSentKeyRequest().packagePolicyVersion).toBe('policy-version-5');
+      expect(sentVersions).toEqual(['policy-version-5', 'policy-version-6']);
+      await waitFor(() => {
+        expect(renderResult.queryByTestId('storageProviderFlyout')).not.toBeInTheDocument();
+      });
+    });
+
+    it('should show the latest version, with no key and editable fields, when the key save conflicts on a provider changed elsewhere after its fields were saved', async () => {
+      const existing = createProvider('azure-1');
+      await render([existing], 'policy-version-5');
+      const saved = { ...existing, container: 'new-container' };
+      mockPolicyUpdateResponse([saved], 'policy-version-6');
+      // Saved elsewhere between the policy update and the key save
+      serverPolicies.set(
+        policy.id,
+        createPolicy(policy.id, [{ ...saved, container: 'changed-elsewhere' }], 'policy-version-7')
+      );
+      keyApiMocks.responseProvider.setExportProviderKey.mockImplementationOnce(() => {
+        throw Object.assign(new Error('Conflict'), { body: { statusCode: 409 } });
+      });
+
+      await clickRowAction('azure-1', 'storageProvidersEditAction');
+      await setFieldValue('storageProviderFlyout-containerInput', 'new-container');
+      await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+
+      expect(
+        await renderResult.findByTestId('storageProviderFlyout-saveError')
+      ).toHaveTextContent(PROVIDER_CHANGED_MESSAGE);
+      expect(renderResult.queryByTestId('storageProviderFlyout-keySaveError')).toBeNull();
+      const containerInput = renderResult.getByTestId('storageProviderFlyout-containerInput');
+      expect(containerInput).toHaveValue('changed-elsewhere');
+      expect(containerInput).toBeEnabled();
+      expect(renderResult.getByTestId('storageProviderFlyout-accountKeyInput')).toHaveValue('');
+      expect(renderResult.getByTestId('storageProviderFlyout-saveButton')).toBeDisabled();
+      expect(keyApiMocks.responseProvider.setExportProviderKey).toHaveBeenCalledTimes(1);
     });
   });
 

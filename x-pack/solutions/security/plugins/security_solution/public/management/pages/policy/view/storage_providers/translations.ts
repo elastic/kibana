@@ -385,11 +385,11 @@ export const getKeySaveErrorMessage = (error: string): string =>
     }
   );
 
-export const KEY_SAVE_CONFLICT_ERROR_MESSAGE = i18n.translate(
-  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.keySaveConflictErrorMessage',
+export const KEY_CONFLICT_ERROR_MESSAGE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.keyConflictErrorMessage',
   {
     defaultMessage:
-      "The storage provider was saved, but the key wasn't. The policy changed in the meantime: close this flyout, reload the page and enter the key again.",
+      "This policy was changed elsewhere, so the key wasn't saved. This storage provider wasn't changed, so you can save the key again.",
   }
 );
 
