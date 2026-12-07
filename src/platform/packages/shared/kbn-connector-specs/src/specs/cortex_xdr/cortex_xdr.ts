@@ -35,6 +35,7 @@ export const CortexXdr: ConnectorSpec = {
     // New third party connectors default to an enterprise license by policy. The floor
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
+    isTechnicalPreview: true,
     supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
   auth: {

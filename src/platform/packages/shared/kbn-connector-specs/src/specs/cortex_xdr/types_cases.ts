@@ -85,7 +85,9 @@ export const GetIssuesInputSchema = lazySchema(() =>
         .min(1)
         .max(20)
         .optional()
-        .describe('Issue detection methods (sources), for example ["XDR Agent", "XDR Analytics"]'),
+        .describe(
+          'Issue detection methods as API names (exact case, not display names), for example ["TRAPS", "MAGNIFIER", "BIOC", "IOC"]'
+        ),
       status: statusList('Issue').describe('Issue statuses: "New", "In Progress", "Resolved"'),
       insertedAfter: epochMs('Issues created at or after this time'),
       insertedBefore: epochMs('Issues created at or before this time'),

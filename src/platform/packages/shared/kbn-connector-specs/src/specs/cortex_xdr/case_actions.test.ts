@@ -155,7 +155,7 @@ describe('Cortex XDR case actions', () => {
     await runAction(ctx, 'getIssues', {
       ids: [1, 2],
       severity: ['HIGH'],
-      detectionMethod: ['XDR Agent'],
+      detectionMethod: ['TRAPS'],
       status: ['New'],
       insertedAfter: 5,
       includeEvidences: true,
@@ -169,7 +169,7 @@ describe('Cortex XDR case actions', () => {
           filters: [
             { field: 'id', operator: 'in', value: [1, 2] },
             { field: 'severity', operator: 'in', value: ['HIGH'] },
-            { field: 'detection.method', operator: 'in', value: ['XDR Agent'] },
+            { field: 'detection.method', operator: 'in', value: ['TRAPS'] },
             { field: 'status.progress', operator: 'in', value: ['New'] },
             { field: '_insert_time', operator: 'gte', value: 5 },
           ],

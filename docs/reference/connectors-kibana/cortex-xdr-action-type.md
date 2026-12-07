@@ -107,7 +107,7 @@ List actions return one page of up to `maxResults` rows (default 100, at most 10
 :   Get one case with its file and network artifacts and its issues (up to 100). For an unknown case ID, the result has `found` set to `false`. If the connector can't read the artifacts or issues, it returns the rest with an `errors` list. Parameters: `caseId` (required).
 
 `getIssues`
-:   Search issues by ID, detection method, severity, status, or creation time. To sort, set `sortField`. The action rejects `sortOrder` without `sortField`. Parameters: `ids`, `severity`, `detectionMethod`, `status`, `insertedAfter`, `insertedBefore`, `includeEvidences`, `sortField`, `sortOrder`, `searchFrom`, `maxResults`.
+:   Search issues by ID, detection method, severity, status, or creation time. `detectionMethod` takes the API names of the detection methods, such as `TRAPS`, `MAGNIFIER`, `BIOC`, or `IOC`, not their display names. To sort, set `sortField`. The action rejects `sortOrder` without `sortField`. Parameters: `ids`, `severity`, `detectionMethod`, `status`, `insertedAfter`, `insertedBefore`, `includeEvidences`, `sortField`, `sortOrder`, `searchFrom`, `maxResults`.
 
 ### XQL, indicators, audit logs, and users [cortex-xdr-investigation-actions]
 
