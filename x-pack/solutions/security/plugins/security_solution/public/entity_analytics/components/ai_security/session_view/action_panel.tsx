@@ -24,6 +24,7 @@ import { esqlRecords } from '../hooks/esql';
 import { SET_UNMAPPED_NULLIFY } from '../../home/entities_grid/queries/esql';
 import { getEndpointProcessIndex } from '../constants';
 import { describeToolReport, type ActionItem, type RecordRef } from './action_model';
+import { ObservedEvents, TargetEffect } from './action_evidence';
 import { ConversationAlert } from './conversation_alert';
 import { ConversationFinding } from './conversation_finding';
 import * as t from './action_translations';
@@ -112,9 +113,24 @@ export const ActionPanel = ({
                 : t.NO_VENDOR_RECORD,
           },
           { title: t.PROCESS_EXIT, description: processExit },
-          { title: t.TARGET_EFFECT, description: t.NOT_RECORDED },
+          {
+            title: t.TARGET_EFFECT,
+            description: (
+              <TargetEffect
+                command={item.argumentsText ?? item.title}
+                time={item.time}
+                onOpen={open}
+              />
+            ),
+          },
         ]}
       />
+      {processEvents.length > 0 && (
+        <>
+          <EuiSpacer size="s" />
+          <ObservedEvents entityIds={processEvents.map(({ entityId }) => entityId)} onOpen={open} />
+        </>
+      )}
       {item.argumentsText && (
         <>
           <EuiSpacer size="s" />

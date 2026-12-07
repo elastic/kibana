@@ -17,6 +17,14 @@ jest.mock('@kbn/fleet-plugin/public', () => ({ useGetPackagesQuery: jest.fn() })
 jest.mock('../../../../common/lib/kibana', () => ({ useKibana: jest.fn() }));
 jest.mock('../hooks/use_session_summaries', () => ({ useSessionsRead: jest.fn() }));
 jest.mock('../hooks/use_source_data', () => ({ useSourceData: jest.fn() }));
+jest.mock('../hooks/use_evidence_sources', () => ({
+  EVIDENCE_SOURCES: ['aws_cloudtrail'],
+  useEvidenceSources: () => ({
+    data: new Map([
+      ['aws_cloudtrail', { records: 5, latest: '2026-12-07T04:23:37.000Z', isMock: true }],
+    ]),
+  }),
+}));
 jest.mock('../../../../common/components/formatted_date', () => ({
   FormattedRelativePreferenceDate: ({ value }: { value: string }) => (
     <span>{`observed ${value}`}</span>
@@ -70,10 +78,29 @@ it('leads with when a source was last observed and does not call it collecting',
 
   render(<SourcesTab />);
 
-  expect(screen.getByRole('columnheader', { name: 'Last observed' })).toBeInTheDocument();
+  expect(screen.getAllByRole('columnheader', { name: 'Last observed' })[0]).toBeInTheDocument();
   expect(screen.queryByText('Collecting')).not.toBeInTheDocument();
   expect(screen.queryByText(/delayed/i)).not.toBeInTheDocument();
   const claudeCode = screen.getByTestId('aiSecuritySource-claude_code');
   expect(claudeCode).not.toHaveTextContent('No records in 30 days');
   expect(claudeCode).toHaveTextContent('observed 2026-12-03T10:00:00.000Z');
+});
+
+it('lists CloudTrail as evidence for an action, apart from the AI sources', () => {
+  jest.mocked(useKibana).mockReturnValue({
+    services: { application: { getUrlForApp: jest.fn(() => '/x') } },
+  } as unknown as ReturnType<typeof useKibana>);
+  jest.mocked(useSessionsRead).mockReturnValue({} as ReturnType<typeof useSessionsRead>);
+  jest.mocked(useSourceData).mockReturnValue({} as ReturnType<typeof useSourceData>);
+  jest.mocked(useGetPackagesQuery).mockReturnValue({
+    data: { items: [] },
+  } as unknown as ReturnType<typeof useGetPackagesQuery>);
+
+  render(<SourcesTab />);
+
+  const evidence = screen.getByTestId('aiSecurityEvidenceSource-aws_cloudtrail');
+  expect(evidence).toHaveTextContent('AWS CloudTrail');
+  expect(evidence).toHaveTextContent('Mock data');
+  expect(evidence).toHaveTextContent('5 S3 data events');
+  expect(screen.queryByTestId('aiSecuritySource-aws_cloudtrail')).not.toBeInTheDocument();
 });

@@ -10,6 +10,7 @@ import {
   EuiBasicTable,
   EuiLink,
   EuiLoadingSpinner,
+  EuiSpacer,
   EuiText,
   EuiTitle,
   EuiToolTip,
@@ -24,6 +25,12 @@ import {
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { useSessionsRead } from '../hooks/use_session_summaries';
 import { useSourceData, type SourceProbe } from '../hooks/use_source_data';
+import {
+  EVIDENCE_SOURCES,
+  useEvidenceSources,
+  type EvidenceSourceId,
+  type EvidenceSourceProbe,
+} from '../hooks/use_evidence_sources';
 
 import { useSourceIntegrationUrl } from '../hooks/use_source_packages';
 
@@ -41,6 +48,23 @@ const UNIT: Record<SourceCapabilities['unit'], string> = {
 };
 
 type Status = 'observed' | 'no_data' | 'mock';
+
+type EvidenceRow = Readonly<{
+  id: EvidenceSourceId;
+  label: string;
+  supplies: string;
+  probe?: EvidenceSourceProbe;
+}>;
+
+const EVIDENCE_LABEL: Record<EvidenceSourceId, string> = {
+  aws_cloudtrail: 'AWS CloudTrail',
+};
+const EVIDENCE_SUPPLIES: Record<EvidenceSourceId, string> = {
+  aws_cloudtrail: t(
+    'evidence.supplies.cloudtrail',
+    'S3 object requests on the bucket a command names, as a candidate by bucket and time'
+  ),
+};
 
 type SourceRow = Readonly<{
   capabilities: SourceCapabilities;
@@ -60,6 +84,7 @@ export const SourcesTab = () => {
   const integrationUrl = useSourceIntegrationUrl();
   const read = useSessionsRead();
   const probes = useSourceData();
+  const evidence = useEvidenceSources();
   const stored = read.data?.mode === 'stored';
   const rows = useMemo((): SourceRow[] => {
     const bySource = read.data?.stats?.bySource ?? {};
@@ -87,6 +112,59 @@ export const SourcesTab = () => {
     });
   }, [read.data, probes.data]);
 
+  const evidenceRows = useMemo(
+    (): EvidenceRow[] =>
+      EVIDENCE_SOURCES.map((id) => ({
+        id,
+        label: EVIDENCE_LABEL[id],
+        supplies: EVIDENCE_SUPPLIES[id],
+        probe: (
+          evidence.data as ReadonlyMap<string, EvidenceSourceProbe | undefined> | undefined
+        )?.get(id),
+      })),
+    [evidence.data]
+  );
+  const evidenceColumns: Array<EuiBasicTableColumn<EvidenceRow>> = [
+    {
+      name: t('column.source', 'Source'),
+      width: '14%',
+      render: ({ label }: EvidenceRow) => <strong>{label}</strong>,
+    },
+    {
+      name: t('column.last', 'Last observed'),
+      width: '22%',
+      render: ({ probe }: EvidenceRow) => (
+        <div data-test-subj="aiSecurityEvidenceStatus">
+          {probe?.latest ? (
+            <EuiToolTip content={new Date(probe.latest).toLocaleString()} display="block">
+              <span tabIndex={0}>
+                <FormattedRelativePreferenceDate value={probe.latest} relativeThresholdInHrs={24} />
+              </span>
+            </EuiToolTip>
+          ) : (
+            <EuiText size="s" color="subdued">
+              {t('none', 'No records in 30 days')}
+            </EuiText>
+          )}
+          {probe?.isMock && (
+            <EuiText size="xs" color="subdued">
+              {t('status.mock', 'Mock data')}
+            </EuiText>
+          )}
+        </div>
+      ),
+    },
+    {
+      name: t('column.unit', 'In 30 days'),
+      width: '12%',
+      render: ({ probe }: EvidenceRow) =>
+        `${probe?.records ?? 0} ${t('evidence.unit', 'S3 data events')}`,
+    },
+    {
+      name: t('column.supplies', 'Supplies'),
+      render: ({ supplies }: EvidenceRow) => supplies,
+    },
+  ];
   const columns: Array<EuiBasicTableColumn<SourceRow>> = [
     {
       name: t('column.source', 'Source'),
@@ -188,6 +266,22 @@ export const SourcesTab = () => {
         rowProps={({ capabilities }) => ({
           'data-test-subj': `aiSecuritySource-${capabilities.source}`,
         })}
+      />
+      <EuiSpacer size="l" />
+      <EuiTitle size="xs">
+        <h3>{t('evidence.title', 'Evidence for an action')}</h3>
+      </EuiTitle>
+      <EuiText size="xs" color="subdued">
+        {t(
+          'evidence.note',
+          'These add evidence under an action. They add no session, no asset and no row to the inventory.'
+        )}
+      </EuiText>
+      <EuiBasicTable<EvidenceRow>
+        items={evidenceRows}
+        columns={evidenceColumns}
+        tableCaption={t('evidence.title', 'Evidence for an action')}
+        rowProps={({ id }) => ({ 'data-test-subj': `aiSecurityEvidenceSource-${id}` })}
       />
     </div>
   );
