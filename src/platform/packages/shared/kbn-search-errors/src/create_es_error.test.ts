@@ -49,4 +49,15 @@ describe('createEsError', () => {
       expect(error).toHaveProperty('openInInspector', openInInspector);
     });
   });
+
+  it('returns a plain EsError for other verification problems', () => {
+    const error = createEsError(
+      verificationError('Found 1 problem\nline 1:51: Unknown column [not_a_field]'),
+      jest.fn(),
+      services
+    );
+
+    expect(error).toBeInstanceOf(EsError);
+    expect(error).not.toBeInstanceOf(UnknownIndexError);
+  });
 });
