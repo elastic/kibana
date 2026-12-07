@@ -22,6 +22,12 @@ const counts = (errors: AlertCountsError[] = []): AlertCounts => ({
   errors,
 });
 
+/** The counts of a response that has no `errors` list, which the type does not allow. */
+const withoutErrorsList = (alertCounts: AlertCounts): AlertCounts => {
+  Reflect.deleteProperty(alertCounts, 'errors');
+  return alertCounts;
+};
+
 const ROWS = [
   { 'entity.id': 'host:a', 'host.name': 'a' },
   { 'entity.id': 'host:b', 'host.name': 'b' },
@@ -50,6 +56,10 @@ describe('withAlertCounts', () => {
     expect(countsOf(counts([countError(kind)]))).toEqual([null, null]);
   });
 
+  it('adds null to every row when the counts have no errors list', () => {
+    expect(countsOf(withoutErrorsList(counts()))).toEqual([null, null]);
+  });
+
   it('adds null to a row without an entity id', () => {
     expect(withAlertCounts([{ 'entity.id': null }], counts())).toEqual([
       { 'entity.id': null, [ALERT_COUNT_COLUMN_ID]: null },
@@ -74,6 +84,10 @@ describe('areAlertCountsIncomplete', () => {
 
   it('is false when there are no counts', () => {
     expect(areAlertCountsIncomplete(undefined)).toBe(false);
+  });
+
+  it('is false when the counts have no errors list', () => {
+    expect(areAlertCountsIncomplete(withoutErrorsList(counts()))).toBe(false);
   });
 
   it.each(['failed', 'unusable'] as const)(

@@ -24,7 +24,7 @@ const UNKNOWN_COUNT_ERROR_KINDS: ReadonlySet<AlertCountsError['kind']> = new Set
 ]);
 
 const areCountsKnown = (alertCounts: AlertCounts | undefined): alertCounts is AlertCounts =>
-  alertCounts !== undefined &&
+  Array.isArray(alertCounts?.errors) &&
   !alertCounts.errors.some(({ kind }) => UNKNOWN_COUNT_ERROR_KINDS.has(kind));
 
 /** Whether the counts are shown but some may be missing: a partial result or a hit limit. */
