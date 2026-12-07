@@ -78,6 +78,8 @@ export interface ChangedPage {
 export interface ForgottenPage {
   /** The memory ids of the session memories of the AI index forgotten after the cursor. */
   memoryIds: string[];
+  /** The cursor just past each of `memoryIds`, in the same order. */
+  cursors: ChangeCursor[];
   /** Where the next run continues, when this page was full. */
   resume?: ChangeCursor;
 }
@@ -335,7 +337,7 @@ export const createMaintenanceReader = ({
     },
 
     forgottenSessionMemories: async (since, afterId) => {
-      const { ids, next } = await sessionMemoryService.readForgotten({
+      const { forgotten, next } = await sessionMemoryService.readForgotten({
         space: spaceId,
         aiIndexId,
         since,
@@ -343,7 +345,8 @@ export const createMaintenanceReader = ({
         size: FORGOTTEN_READ_SIZE,
       });
       return {
-        memoryIds: ids.map((id) => `${SESSION_MEMORY_ID_PREFIX}${id}`),
+        memoryIds: forgotten.map(({ id }) => `${SESSION_MEMORY_ID_PREFIX}${id}`),
+        cursors: forgotten.map(({ id, forgottenAt }) => ({ from: forgottenAt, afterId: id })),
         ...(next && { resume: { from: next.forgottenAt, afterId: next.id } }),
       };
     },

@@ -78,11 +78,13 @@ const fakeReader = (
     resume,
     similar = {},
     forgotten = [],
+    forgottenCursors = forgotten.map((id) => ({ from: '2026-11-01T12:00:00.000Z', afterId: id })),
     forgottenResume,
   }: Partial<Omit<ChangedPage, 'cursors'>> & {
     changed?: DreamedKi[];
     similar?: Record<string, string[]>;
     forgotten?: string[];
+    forgottenCursors?: ChangeCursor[];
     forgottenResume?: ChangeCursor;
   } = {}
 ): MaintenanceReader => {
@@ -111,6 +113,7 @@ const fakeReader = (
       new Map(items.map((ki) => [ki.id, (similar[ki.id] ?? []).map((id) => byId.get(id)!)])),
     forgottenSessionMemories: async () => ({
       memoryIds: forgotten,
+      cursors: forgottenCursors,
       ...(forgottenResume && { resume: forgottenResume }),
     }),
     sessionMemories: byIds,
@@ -359,7 +362,18 @@ describe('gatherMaintenance', () => {
     }
   );
 
-  it('resumes past every change when an item citing a forgotten session memory does not fit', async () => {
+  it.each([
+    [
+      'before the forget behind an item that does not fit',
+      { from: cursorAt(50).from, afterId: 'sm-1' },
+      cursorAt(50),
+    ],
+    [
+      'past that forget when it was the first read',
+      { from: '2026-11-01T12:00:00.000Z', afterId: 'sm-1' },
+      { from: '2026-11-01T12:00:00.000Z', afterId: 'sm-1' },
+    ],
+  ])('resumes %s', async (_name, forgetCursor, expected) => {
     const changed = Array.from({ length: 100 }, (_, index) =>
       fact(`fact-${String(index).padStart(3, '0')}`, { permissions: restrictedTo(`r${index}`) })
     );
@@ -376,14 +390,18 @@ describe('gatherMaintenance', () => {
     ];
 
     const output = await gatherMaintenance(
-      fakeReader(stored, { changed, forgotten: ['session-memory:sm-1'] }),
+      fakeReader(stored, {
+        changed,
+        forgotten: ['session-memory:sm-1'],
+        forgottenCursors: [forgetCursor],
+      }),
       options
     );
 
     expect(output.batches).toHaveLength(100);
     expect(output.counts.lost_sources).toBe(0);
-    expect(output.resume_from).toBe(cursorAt(99).from);
-    expect(output.resume_after_id).toBe(cursorAt(99).afterId);
+    expect(output.resume_from).toBe(expected.from);
+    expect(output.resume_after_id).toBe(expected.afterId);
   });
 
   it('lists for review items that lost memories but also came from traces', async () => {

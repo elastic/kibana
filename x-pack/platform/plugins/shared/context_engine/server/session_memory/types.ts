@@ -98,8 +98,8 @@ export interface ReadForgottenSessionMemoriesInput {
 }
 
 export interface ReadForgottenSessionMemoriesResult {
-  /** The ids of the memories forgotten in the window, oldest first. */
-  ids: string[];
+  /** The memories forgotten in the window, oldest first. */
+  forgotten: Array<{ id: string; forgottenAt: string }>;
   /** Where the read stopped, set only when it looked at `size` memories: more may follow. */
   next?: { forgottenAt: string; id: string };
 }

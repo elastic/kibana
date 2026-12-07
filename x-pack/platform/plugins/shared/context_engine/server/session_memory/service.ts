@@ -419,20 +419,22 @@ export const createSessionMemoryService = (
     const candidates = found.hits.hits.flatMap(({ _source }) => _source ?? []);
     const last = candidates.at(-1);
     if (!last) {
-      return { ids: [] };
+      return { forgotten: [] };
     }
     const revisions = await latestRevisionsOf(
       esClient,
       space,
       candidates.map(({ id }) => id)
     );
-    const forgotten = new Set(
+    const forgottenIds = new Set(
       revisions
         .filter((revision) => isTombstone(revision) && revision.ai_index_id.includes(aiIndexId))
         .map(({ id }) => id)
     );
     return {
-      ids: candidates.flatMap(({ id }) => (forgotten.has(id) ? [id] : [])),
+      forgotten: candidates.flatMap(({ id, '@timestamp': forgottenAt }) =>
+        forgottenIds.has(id) ? [{ id, forgottenAt }] : []
+      ),
       ...(candidates.length === size && { next: { forgottenAt: last['@timestamp'], id: last.id } }),
     };
   },

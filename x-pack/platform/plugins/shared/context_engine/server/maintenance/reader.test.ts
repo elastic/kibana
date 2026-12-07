@@ -194,13 +194,24 @@ describe('createMaintenanceReader', () => {
       deleted_at: '2026-11-09T10:00:00.000Z',
     };
 
-    it('reads the memories of the AI index forgotten since a time, as memory ids', async () => {
+    it('reads the memories of the AI index forgotten since a time, as memory ids with a cursor past each', async () => {
       const { reader, readForgotten } = setup();
-      readForgotten.mockResolvedValue({ ids: ['sm-1', 'sm-2'] });
+      readForgotten.mockResolvedValue({
+        forgotten: [
+          { id: 'sm-1', forgottenAt: '2026-11-01T01:00:00.000Z' },
+          { id: 'sm-2', forgottenAt: '2026-11-01T02:00:00.000Z' },
+        ],
+      });
 
       await expect(
         reader.forgottenSessionMemories('2026-11-01T00:00:00.000Z', undefined)
-      ).resolves.toEqual({ memoryIds: ['session-memory:sm-1', 'session-memory:sm-2'] });
+      ).resolves.toEqual({
+        memoryIds: ['session-memory:sm-1', 'session-memory:sm-2'],
+        cursors: [
+          { from: '2026-11-01T01:00:00.000Z', afterId: 'sm-1' },
+          { from: '2026-11-01T02:00:00.000Z', afterId: 'sm-2' },
+        ],
+      });
       expect(readForgotten).toHaveBeenCalledWith({
         space: 'team-a',
         aiIndexId: 'support',
@@ -212,7 +223,7 @@ describe('createMaintenanceReader', () => {
     it('continues after the cursor, and resumes after a full page', async () => {
       const { reader, readForgotten } = setup();
       readForgotten.mockResolvedValue({
-        ids: ['sm-2'],
+        forgotten: [{ id: 'sm-2', forgottenAt: '2026-11-02T00:00:00.000Z' }],
         next: { forgottenAt: '2026-11-02T00:00:00.000Z', id: 'sm-2' },
       });
 
@@ -220,6 +231,7 @@ describe('createMaintenanceReader', () => {
         reader.forgottenSessionMemories('2026-11-01T00:00:00.000Z', 'sm-1')
       ).resolves.toEqual({
         memoryIds: ['session-memory:sm-2'],
+        cursors: [{ from: '2026-11-02T00:00:00.000Z', afterId: 'sm-2' }],
         resume: { from: '2026-11-02T00:00:00.000Z', afterId: 'sm-2' },
       });
       expect(readForgotten).toHaveBeenCalledWith(
