@@ -454,7 +454,7 @@ export const buildAlertRuleData = (
       ...esqlLogConditions(filters),
     ]);
     lines.push(
-      `| STATS value = PERCENTILE(attributes.browser.web_vital.value, 75), samples = COUNT(*) BY ${formatByClause(
+      `| STATS value = PERCENTILE(TO_DOUBLE(attributes.browser.web_vital.value), 75), samples = COUNT(*) BY ${formatByClause(
         SOURCE_SERVICE_NAME_FIELD,
         groupBy
       )}`,

@@ -114,4 +114,38 @@ describe('alertsRouteRepository', () => {
 
     expect(result).toEqual({ available: false });
   });
+
+  it('lists rules when query params are omitted', async () => {
+    const handler = alertsRouteRepository[ALERT_RULES_LIST_ENDPOINT].handler as unknown as (
+      resources: unknown
+    ) => Promise<unknown>;
+
+    const result = await handler({
+      params: {},
+      request: {},
+      logger: loggingSystemMock.createLogger(),
+      context: {
+        core: Promise.resolve({
+          featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+        }),
+      },
+      getAlertsServices: jest.fn().mockResolvedValue({ alertingVTwo: undefined }),
+    });
+
+    expect(result).toEqual({ available: false, rules: [] });
+  });
+
+  it('validates ruleId path params on PATCH and DELETE routes', () => {
+    expect(
+      alertsRouteRepository[ALERT_RULE_SET_ENABLED_ENDPOINT].params.safeParse({
+        path: { ruleId: 'rule-123' },
+        body: { enabled: false },
+      }).success
+    ).toBe(true);
+    expect(
+      alertsRouteRepository[ALERT_RULE_DELETE_ENDPOINT].params.safeParse({
+        path: { ruleId: 'rule-123' },
+      }).success
+    ).toBe(true);
+  });
 });

@@ -168,7 +168,9 @@ describe('template-specific ES|QL queries', () => {
     expect(rule.query.base).toContain('resource.attributes.service.name == "otel-shop"');
     expect(rule.query.base).toContain('event_name == "browser.web_vital"');
     expect(rule.query.base).toContain(`TO_LOWER(attributes.browser.web_vital.name) == "${vital}"`);
-    expect(rule.query.base).toContain('PERCENTILE(attributes.browser.web_vital.value, 75)');
+    expect(rule.query.base).toContain(
+      'PERCENTILE(TO_DOUBLE(attributes.browser.web_vital.value), 75)'
+    );
     expect(rule.query.breach?.segment).toContain('samples >= 12');
     expect(rule.query.breach?.segment).toContain(
       `value > ${getAlertTemplateDefaults('web_vital', { vital }).threshold}`

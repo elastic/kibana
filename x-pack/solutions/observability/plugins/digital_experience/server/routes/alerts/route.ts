@@ -148,7 +148,7 @@ const createAlertRuleBody = () =>
     }),
   ]);
 
-const ruleIdPathParams = () => z.object({ id: entityIdSchema });
+const ruleIdPathParams = () => z.object({ ruleId: entityIdSchema });
 
 /** Routes for creating and managing Digital Experience Universal Alerting rules. */
 export const alertsRouteRepository = {
@@ -166,16 +166,18 @@ export const alertsRouteRepository = {
     security: READ_SECURITY,
     params: lazySchema(() =>
       z.object({
-        query: z.object({
-          serviceName: serviceNameParam().optional(),
-        }),
+        query: z
+          .object({
+            serviceName: serviceNameParam().optional(),
+          })
+          .optional(),
       })
     ),
     handler: async ({ params, request, getAlertsServices }): Promise<AlertRulesListResponse> =>
       listAlertRules({
         services: await getAlertsServices(),
         request,
-        serviceName: params.query.serviceName,
+        serviceName: params?.query?.serviceName,
       }),
   }),
 
@@ -206,7 +208,7 @@ export const alertsRouteRepository = {
       setAlertRuleEnabled({
         services: await getAlertsServices(),
         request,
-        id: params.path.id,
+        id: params.path.ruleId,
         enabled: params.body.enabled,
       }),
   }),
@@ -220,7 +222,7 @@ export const alertsRouteRepository = {
       deleteAlertRule({
         services: await getAlertsServices(),
         request,
-        id: params.path.id,
+        id: params.path.ruleId,
       }),
   }),
 };
