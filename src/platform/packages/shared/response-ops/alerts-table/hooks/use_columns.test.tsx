@@ -108,6 +108,58 @@ describe('useColumns', () => {
     });
   });
 
+  describe('nested fields', () => {
+    // ES rejects sorting on a nested field unless the sort carries `nested.path`, which the
+    // alerts table does not send, so these columns must not offer sorting.
+    const nestedAlertsFields: BrowserFields = {
+      threat: {
+        fields: {
+          'threat.enrichments.matched.type': {
+            category: 'threat',
+            name: 'threat.enrichments.matched.type',
+            type: 'string',
+            aggregatable: true,
+            subType: { nested: { path: 'threat.enrichments' } },
+          },
+          'threat.indicator.type': {
+            category: 'threat',
+            name: 'threat.indicator.type',
+            type: 'string',
+            aggregatable: true,
+          },
+        },
+      },
+    };
+
+    it('should not make columns sortable when their field is nested, but leave other aggregatable fields sortable', () => {
+      const columns: EuiDataGridColumn[] = [
+        { id: 'threat.enrichments.matched.type' },
+        { id: 'threat.indicator.type' },
+      ];
+      const visibleColumns = columns.map((col) => col.id);
+      const { result } = renderHook(
+        () =>
+          useColumns({
+            columns,
+            updateColumns: jest.fn(),
+            defaultColumns,
+            visibleColumns,
+            updateVisibleColumns: jest.fn(),
+            defaultVisibleColumns,
+            alertsFields: nestedAlertsFields,
+          }),
+        { wrapper }
+      );
+
+      expect(result.current.columnsWithFieldsData).toMatchObject([
+        { id: 'threat.enrichments.matched.type', isSortable: false },
+        { id: 'threat.indicator.type' },
+      ]);
+      // Sorting is on by default (EUI), so a non-nested column must not be switched off
+      expect(result.current.columnsWithFieldsData[1].isSortable).not.toBe(false);
+    });
+  });
+
   describe('onResetColumns', () => {
     it('should restore the columns to their default value', () => {
       let columns = [...defaultColumns];

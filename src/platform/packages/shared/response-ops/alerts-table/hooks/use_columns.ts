@@ -12,6 +12,7 @@ import { useCallback, useMemo } from 'react';
 import type { EuiDataGridColumn, EuiDataGridOnColumnResizeData } from '@elastic/eui';
 import type { BrowserField, BrowserFields } from '@kbn/alerting-types';
 import { isEmpty } from 'lodash';
+import { isDataViewFieldSubtypeNested } from '@kbn/es-query';
 import { ALERT_CASE_IDS, ALERT_MAINTENANCE_WINDOW_IDS } from '@kbn/rule-data-utils';
 import { toggleColumn, toggleVisibleColumn } from '../utils/toggle_column';
 import * as i18n from '../translations';
@@ -72,6 +73,8 @@ const euiColumnFactory = (
   const browserFieldsProps = getBrowserFieldProps(columnId, browserFields);
   return {
     ...column,
+    // Sorting on a nested field requires a `nested.path` in the sort clause, which is not supported
+    ...(isDataViewFieldSubtypeNested(browserFieldsProps) && { isSortable: false }),
     schema: fieldTypeToDataGridColumnTypeMapper(browserFieldsProps.type),
   };
 };
