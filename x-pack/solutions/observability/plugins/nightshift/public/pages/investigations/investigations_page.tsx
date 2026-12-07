@@ -38,7 +38,10 @@ import { FilterPopover } from '../../components/ui/filter_popover';
 import { BulkEditTagsModal } from '../../components/ui/bulk_edit_tags_modal';
 import { TagBadges } from '../../components/ui/tag_badges';
 import { useUpdateInvestigationTags } from '../../data/investigations/use_update_investigation_tags';
+import { ServiceLink } from '../../components/ui/service_link';
 import { TagsFilter } from '../../components/ui/tags_filter';
+import { TeamCell } from '../../components/ui/team_cell';
+import { TeamFilter } from '../../components/ui/team_filter';
 import { useFlyoutShareUrlCustomAction } from '../../components/ui/flyout_share_url_button';
 import { SeverityBadge, SIGNIFICANT_EVENT_SEVERITY } from '../../components/ui/severity_badge';
 import { NightshiftTimeRangePicker } from '../../components/ui/time_range_picker';
@@ -130,7 +133,7 @@ const INVESTIGATIONS_PAGE_FETCH_SIZE = 100;
 export function InvestigationsPage(): React.ReactElement {
   const { euiTheme } = useEuiTheme();
   const { agentBuilder } = useKibana().services;
-  const { updateTags, bulkUpdateTags } = useUpdateInvestigationTags();
+  const { updateTags, bulkUpdateTags, setTeam } = useUpdateInvestigationTags();
   const [selectedRows, setSelectedRows] = useState<InvestigationSummary[]>([]);
   const [isBulkTagsOpen, setIsBulkTagsOpen] = useState(false);
   const history = useHistory();
@@ -173,6 +176,8 @@ export function InvestigationsPage(): React.ReactElement {
     status: 'open',
     query: urlState.query || undefined,
     tags: urlState.tag,
+    teams: urlState.team,
+    services: urlState.service,
     sortField: 'updated_at',
     perPage: INVESTIGATIONS_PAGE_FETCH_SIZE,
   });
@@ -181,6 +186,8 @@ export function InvestigationsPage(): React.ReactElement {
     status: 'closed',
     query: urlState.query || undefined,
     tags: urlState.tag,
+    teams: urlState.team,
+    services: urlState.service,
     sortField: 'updated_at',
     perPage: INVESTIGATIONS_PAGE_FETCH_SIZE,
   });
@@ -189,6 +196,8 @@ export function InvestigationsPage(): React.ReactElement {
     status: 'open',
     query: urlState.query || undefined,
     tags: urlState.tag,
+    teams: urlState.team,
+    services: urlState.service,
     sortField: 'updated_at',
   });
 
@@ -333,6 +342,16 @@ export function InvestigationsPage(): React.ReactElement {
                 </EuiTextBlockTruncate>
               </EuiText>
             ) : null}
+            {investigation.metadata.services?.length ? (
+              <EuiText size="xs" data-test-subj="nightshiftInvestigationsPageServices">
+                {investigation.metadata.services.map((service, index) => (
+                  <React.Fragment key={service}>
+                    {index > 0 ? ', ' : null}
+                    <ServiceLink service={service} size="xs" />
+                  </React.Fragment>
+                ))}
+              </EuiText>
+            ) : null}
           </div>
         );
       },
@@ -359,6 +378,19 @@ export function InvestigationsPage(): React.ReactElement {
       sortable: true,
       render: (_value: unknown, investigation: InvestigationSummary) => (
         <SeverityBadge severity={investigation.metadata.severity} textSize="s" />
+      ),
+    },
+    {
+      field: 'metadata',
+      name: i18n.translate('xpack.nightshift.investigationsPage.teamColumn', {
+        defaultMessage: 'Team',
+      }),
+      width: '160px',
+      render: (_value: unknown, investigation: InvestigationSummary) => (
+        <TeamCell
+          metadata={investigation.metadata}
+          onAccept={(team) => void setTeam(investigation.id, team)}
+        />
       ),
     },
     {
@@ -459,6 +491,11 @@ export function InvestigationsPage(): React.ReactElement {
               onChange={(state) => replaceUrl({ ...urlState, state })}
               testSubject="nightshiftInvestigationsPageState"
             />
+            <TeamFilter
+              selected={urlState.team ?? []}
+              onChange={(team) => replaceUrl({ ...urlState, team })}
+              testSubject="nightshiftInvestigationsPageTeam"
+            />
             <TagsFilter
               selected={urlState.tag ?? []}
               onChange={(tag) => replaceUrl({ ...urlState, tag })}
@@ -466,6 +503,31 @@ export function InvestigationsPage(): React.ReactElement {
             />
           </EuiFilterGroup>
         </EuiFlexItem>
+        {(urlState.service ?? []).map((service) => (
+          <EuiFlexItem grow={false} key={service}>
+            <EuiBadge
+              color="hollow"
+              iconType="cross"
+              iconSide="right"
+              iconOnClick={() =>
+                replaceUrl({
+                  ...urlState,
+                  service: (urlState.service ?? []).filter((candidate) => candidate !== service),
+                })
+              }
+              iconOnClickAriaLabel={i18n.translate(
+                'xpack.nightshift.investigationsPage.removeServiceFilter',
+                { defaultMessage: 'Remove service filter {service}', values: { service } }
+              )}
+              data-test-subj={`nightshiftInvestigationsPageService-${service}`}
+            >
+              {i18n.translate('xpack.nightshift.investigationsPage.serviceFilter', {
+                defaultMessage: 'Service: {service}',
+                values: { service },
+              })}
+            </EuiBadge>
+          </EuiFlexItem>
+        ))}
         <EuiFlexItem grow={false}>
           <NightshiftTimeRangePicker
             start={urlState.rangeFrom}

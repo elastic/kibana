@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { TeamProvider } from './investigations/team_provider';
 import type { RegisterFlyoutGroupedAttachment } from '@kbn/agentic-investigations-common';
 import type { ImpactEntityTarget } from '@kbn/agentic-investigations-impact';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
@@ -56,6 +57,11 @@ export interface AgenticInvestigationsPublicPluginSetup {
    * Read when a subject is clicked, so the registration can be made, or finish, at any point.
    */
   registerAlertFlyout: (source: string, registration: AlertFlyoutRegistration) => void;
+  /**
+   * Registers who owns teams, so investigations show team names and a person can change an
+   * investigation's team or a service's owner. Read when the UI renders.
+   */
+  registerTeamProvider: (provider: TeamProvider) => void;
 }
 
 /** Opens the entity flyout for one impacted entity. Supplied by the solution that owns the flyout. */

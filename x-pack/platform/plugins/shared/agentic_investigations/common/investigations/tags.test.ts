@@ -13,40 +13,42 @@ import {
   normalizeTags,
 } from './tags';
 
+const SPACE_VOCABULARY = {
+  keys: ['team', 'service'],
+  aliases: { owner: 'team', 'service.name': 'service' },
+};
+
 describe('normalizeTag', () => {
-  it('lowercases, trims and joins whitespace', () => {
-    expect(normalizeTag(' Team: Search Platform ')).toEqual({ tag: 'team:search-platform' });
-  });
-
-  it('maps alias keys onto ours', () => {
-    expect(normalizeTag('owner:Resilience')).toEqual({ tag: 'team:resilience' });
-    expect(normalizeTag('environment:prod')).toEqual({ tag: 'env:prod' });
-    expect(normalizeTag('service.name:Shipping')).toEqual({ tag: 'service:shipping' });
-  });
-
-  it('keeps hierarchy slashes and dots', () => {
-    expect(normalizeTag('team:platform/search')).toEqual({ tag: 'team:platform/search' });
-    expect(normalizeTag('service:api.v2')).toEqual({ tag: 'service:api.v2' });
-  });
-
-  it('keeps any other tag as typed', () => {
+  it('keeps any tag as typed, trimming the ends', () => {
     expect(normalizeTag('  Payments incident  ')).toEqual({ tag: 'Payments incident' });
     expect(normalizeTag('customer:Acme')).toEqual({ tag: 'customer:Acme' });
     expect(normalizeTag('INC-1234')).toEqual({ tag: 'INC-1234' });
+    expect(normalizeTag('Team: Search Platform')).toEqual({ tag: 'Team: Search Platform' });
   });
 
-  it('rejects an empty tag, an empty convention value and a very long tag', () => {
+  it('tidies tags under the keys a space declares, including their aliases', () => {
+    expect(normalizeTag(' Team: Search Platform ', SPACE_VOCABULARY)).toEqual({
+      tag: 'team:search-platform',
+    });
+    expect(normalizeTag('owner:Resilience', SPACE_VOCABULARY)).toEqual({ tag: 'team:resilience' });
+    expect(normalizeTag('service.name:Shipping', SPACE_VOCABULARY)).toEqual({
+      tag: 'service:shipping',
+    });
+    expect(normalizeTag('customer:Acme', SPACE_VOCABULARY)).toEqual({ tag: 'customer:Acme' });
+  });
+
+  it('rejects an empty tag, an empty value under a declared key and a very long tag', () => {
     expect(normalizeTag('   ')).toHaveProperty('error');
-    expect(normalizeTag('team:  ')).toHaveProperty('error');
+    expect(normalizeTag('team:  ', SPACE_VOCABULARY)).toHaveProperty('error');
     expect(normalizeTag('x'.repeat(101))).toHaveProperty('error');
-    expect(normalizeTag(`team:${'a'.repeat(65)}`)).toHaveProperty('error');
+    expect(normalizeTag(`team:${'a'.repeat(65)}`, SPACE_VOCABULARY)).toHaveProperty('error');
   });
 });
 
 describe('normalizeTags', () => {
   it('dedupes, sorts and reports errors', () => {
-    expect(normalizeTags(['team:b', 'Team:B', 'service:a', ' '])).toEqual({
-      tags: ['service:a', 'team:b'],
+    expect(normalizeTags(['urgent', 'Urgent', 'billing', ' '])).toEqual({
+      tags: ['Urgent', 'billing', 'urgent'],
       errors: [{ input: ' ', error: expect.stringContaining('empty') }],
     });
   });

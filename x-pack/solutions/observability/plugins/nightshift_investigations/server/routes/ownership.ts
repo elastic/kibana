@@ -253,8 +253,11 @@ const applyRoute = createNightshiftInvestigationsServerRoute({
       'Visits every investigation, records its services from its alerts and findings, and sets its team where a person has not chosen one. Used once for investigations that predate ownership, and from scripts.',
   },
   security: manage,
-  params: z.object({}),
-  handler: async ({ request, reapplyOwnership }) => reapplyOwnership(request),
+  params: z.object({
+    body: z.object({ services: z.array(serviceParam).max(100).optional() }),
+  }),
+  handler: async ({ request, params, reapplyOwnership }) =>
+    reapplyOwnership(request, params.body.services),
 });
 
 export const ownershipRoutes = {

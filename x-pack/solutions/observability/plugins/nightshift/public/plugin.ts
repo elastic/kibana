@@ -72,6 +72,15 @@ export class NightshiftPlugin implements Plugin<
 
     if (pluginsSetup.agenticInvestigations) {
       this.registerSignificantEventFlyout(pluginsSetup.agenticInvestigations, startServicesPromise);
+      // Investigations show team names and change ownership through Nightshift's records.
+      const agenticInvestigations = pluginsSetup.agenticInvestigations;
+      void Promise.all([import('./team_provider'), startServicesPromise]).then(
+        ([{ registerNightshiftTeamProvider }, [coreStart]]) => {
+          if (!this.stopped) {
+            registerNightshiftTeamProvider(agenticInvestigations, coreStart);
+          }
+        }
+      );
     }
 
     coreSetup.application.register({

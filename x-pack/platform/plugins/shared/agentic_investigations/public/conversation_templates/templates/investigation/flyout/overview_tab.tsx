@@ -22,6 +22,7 @@ import { SubjectList } from '../../../../subjects/attachments/subject_view';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
 import { getInvestigationDisplayTitle } from '../to_view_model';
 import { InvestigationTagsEditor } from './tags_editor';
+import { InvestigationTeamField } from './team_field';
 
 const readMetadataString = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim().length > 0 ? value : undefined;
@@ -149,6 +150,7 @@ export const InvestigationOverview: React.FC<
 
   return (
     <>
+      <InvestigationTeamField conversationId={conversation.id} />
       <InvestigationTagsEditor conversationId={conversation.id} />
       <OverviewTab
         investigation={investigation}

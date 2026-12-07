@@ -31,7 +31,8 @@ import {
 export type WikiSidebarSelection =
   | { kind: 'home' }
   | { kind: 'activity' }
-  | { kind: 'page'; id: string };
+  | { kind: 'page'; id: string }
+  | { kind: 'service'; name: string };
 
 interface WikiSidebarProps {
   pages: WikiPageSummary[];

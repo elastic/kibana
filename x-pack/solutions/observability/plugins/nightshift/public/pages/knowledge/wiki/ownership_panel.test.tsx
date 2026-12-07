@@ -14,6 +14,9 @@ import { ServiceOwnerPanel, TeamOwnershipPanel } from './ownership_panel';
 import { useOwnershipActions, useTeams } from '../../../data/ownership/use_ownership';
 
 jest.mock('../../../data/ownership/use_ownership');
+jest.mock('../../../components/ui/service_link', () => ({
+  ServiceLink: ({ service }: { service: string }) => <span>{service}</span>,
+}));
 
 const mutate = (name: string) => {
   const fn = jest.fn();

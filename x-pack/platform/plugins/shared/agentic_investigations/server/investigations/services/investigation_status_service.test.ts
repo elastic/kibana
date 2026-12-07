@@ -563,20 +563,17 @@ describe('InvestigationStatusService tags', () => {
     return { service, client };
   };
 
-  it('adds a normalised user tag and records the change', async () => {
-    const { service, client } = makeService({
-      agent_tags: ['service:checkout'],
-      tags: ['service:checkout'],
-    });
+  it('adds a user tag as typed and records the change', async () => {
+    const { service, client } = makeService({ agent_tags: ['billing'], tags: ['billing'] });
 
-    const result = await service.updateTags(request, 'conv-1', { add: ['Owner: Search'] });
+    const result = await service.updateTags(request, 'conv-1', { add: ['Payments incident'] });
 
-    expect(result.tags).toEqual(['service:checkout', 'team:search']);
+    expect(result.tags).toEqual(['Payments incident', 'billing']);
     expect(client.patchMetadata).toHaveBeenCalledWith(
       'conv-1',
       {
-        tags: ['service:checkout', 'team:search'],
-        user_tags: ['team:search'],
+        tags: ['Payments incident', 'billing'],
+        user_tags: ['Payments incident'],
         removed_tags: [],
         suggested_tags: [],
         tag_evidence: [],
@@ -586,7 +583,10 @@ describe('InvestigationStatusService tags', () => {
     expect(client.addEvents).toHaveBeenCalledWith({
       conversationId: 'conv-1',
       events: [
-        { type: 'investigation_tags_changed', data: { added: ['team:search'], removed: [] } },
+        {
+          type: 'investigation_tags_changed',
+          data: { added: ['Payments incident'], removed: [] },
+        },
       ],
     });
   });
@@ -618,7 +618,7 @@ describe('InvestigationStatusService tags', () => {
     const { service, client } = makeService();
 
     await expect(
-      service.updateTags(request, 'conv-1', { add: ['team:search', 'team:  '] })
+      service.updateTags(request, 'conv-1', { add: ['urgent', '   '] })
     ).rejects.toBeInstanceOf(InvalidTagsError);
     expect(client.patchMetadata).not.toHaveBeenCalled();
   });

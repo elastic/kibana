@@ -14,6 +14,7 @@ import {
   INVESTIGATION_STATUS_URL,
   INVESTIGATION_SEVERITY_URL,
   INVESTIGATION_TAGS_URL,
+  INVESTIGATION_TEAM_URL,
   INVESTIGATION_CLOSE_PREVIEW_URL,
 } from '../../../common';
 import type {
@@ -23,6 +24,8 @@ import type {
   SetInvestigationStatusResponse,
   UpdateInvestigationTagsRequest,
   UpdateInvestigationTagsResponse,
+  SetInvestigationTeamRequest,
+  SetInvestigationTeamResponse,
   InvestigationClosePreviewResponse,
 } from '../../../common';
 
@@ -65,6 +68,28 @@ export const useSetInvestigationSeverity = () => {
     }): Promise<SetInvestigationSeverityResponse> =>
       services.http.put<SetInvestigationSeverityResponse>(
         INVESTIGATION_SEVERITY_URL.replace('{id}', encodeURIComponent(investigationId)),
+        {
+          version: AGENTIC_INVESTIGATIONS_API_VERSION,
+          body: JSON.stringify(body),
+        }
+      ),
+  });
+};
+
+/** Sets or clears the owning team of an investigation, or hands it back to the ownership records. */
+export const useSetInvestigationTeam = () => {
+  const { services } = useKibana<CoreStart>();
+
+  return useMutation({
+    mutationFn: ({
+      investigationId,
+      body,
+    }: {
+      investigationId: string;
+      body: SetInvestigationTeamRequest;
+    }): Promise<SetInvestigationTeamResponse> =>
+      services.http.put<SetInvestigationTeamResponse>(
+        INVESTIGATION_TEAM_URL.replace('{id}', encodeURIComponent(investigationId)),
         {
           version: AGENTIC_INVESTIGATIONS_API_VERSION,
           body: JSON.stringify(body),

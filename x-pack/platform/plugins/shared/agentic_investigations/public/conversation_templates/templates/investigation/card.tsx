@@ -20,6 +20,7 @@ import {
 import { ConversationMetaInfo, toPlainSummary } from '@kbn/agentic-investigations-common';
 import type { InvestigationSummary } from '../../../../common';
 import { GradientLabel } from './gradient_label';
+import { TeamChip } from './team_chip';
 import { InvestigatingTypingDots } from './investigating_typing_dots';
 import { getInvestigationDisplayTitle } from './to_view_model';
 import { IN_PROGRESS_LABEL, moreEntitiesLabel, updatedAgoLabel } from './translations';
@@ -257,6 +258,12 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
               </EuiText>
             </EuiFlexItem>
           )}
+
+          {investigation.metadata.team ? (
+            <EuiFlexItem grow={false}>
+              <TeamChip metadata={investigation.metadata} />
+            </EuiFlexItem>
+          ) : null}
 
           {hasEntities && (
             <EuiFlexItem

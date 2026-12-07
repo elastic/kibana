@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { registerTeamProvider } from './investigations/team_provider';
 import React from 'react';
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import { createFlyoutGroupedAttachmentsRegistry } from '@kbn/agentic-investigations-common';
@@ -78,6 +79,7 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
       registerAlertFlyout: (source, registration) => {
         this.alertFlyouts.set(source, registration);
       },
+      registerTeamProvider,
     };
   }
 

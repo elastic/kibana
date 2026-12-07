@@ -113,6 +113,19 @@ export const setNightshiftTagsParam = (params: URLSearchParams, tags: string[]):
   }
 };
 
+/** Owning team slugs, repeatable (`team=opex-team&team=none`). */
+export const NIGHTSHIFT_TEAM_QUERY_PARAM = 'team';
+
+export const getNightshiftTeamsFromSearch = (search: string): string[] =>
+  new URLSearchParams(search).getAll(NIGHTSHIFT_TEAM_QUERY_PARAM).filter(Boolean);
+
+export const setNightshiftTeamsParam = (params: URLSearchParams, teams: string[]): void => {
+  params.delete(NIGHTSHIFT_TEAM_QUERY_PARAM);
+  for (const team of teams) {
+    params.append(NIGHTSHIFT_TEAM_QUERY_PARAM, team);
+  }
+};
+
 export const getNightshiftSearchQueryFromSearch = (search: string): string | undefined =>
   new URLSearchParams(search).get(NIGHTSHIFT_SEARCH_QUERY_PARAM) ?? undefined;
 

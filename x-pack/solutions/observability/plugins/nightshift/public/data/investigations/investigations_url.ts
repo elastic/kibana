@@ -18,6 +18,10 @@ export interface InvestigationsUrlState {
   state: InvestigationsStateFilter[];
   /** `key:value` tags, any value per key and all keys. */
   tag?: string[];
+  /** Owning team slugs; `none` is investigations without a team. */
+  team?: string[];
+  /** Services the investigation concerns. */
+  service?: string[];
   rangeFrom: string;
   rangeTo: string;
 }
@@ -101,6 +105,8 @@ export const buildInvestigationsSearch = ({
   severity,
   state,
   tag = [],
+  team = [],
+  service = [],
   rangeFrom,
   rangeTo,
 }: InvestigationsUrlState): string => {
@@ -117,6 +123,12 @@ export const buildInvestigationsSearch = ({
   }
   for (const value of tag) {
     params.append('tag', value);
+  }
+  for (const value of team) {
+    params.append('team', value);
+  }
+  for (const value of service) {
+    params.append('service', value);
   }
   if (rangeFrom !== DEFAULT_INVESTIGATIONS_TIME_RANGE.from) {
     params.set('rangeFrom', rangeFrom);
@@ -159,5 +171,17 @@ export const parseInvestigationsSearch = (search: string): InvestigationsUrlStat
 
   const tag = params.getAll('tag').filter((value) => value.includes(':'));
 
-  return { query, severity, state, ...(tag.length ? { tag } : {}), rangeFrom, rangeTo };
+  const team = params.getAll('team').filter(Boolean);
+  const service = params.getAll('service').filter(Boolean);
+
+  return {
+    query,
+    severity,
+    state,
+    ...(tag.length ? { tag } : {}),
+    ...(team.length ? { team } : {}),
+    ...(service.length ? { service } : {}),
+    rangeFrom,
+    rangeTo,
+  };
 };

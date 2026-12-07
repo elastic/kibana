@@ -40,6 +40,10 @@ export interface FetchInvestigationsParams {
   sortField?: 'created_at' | 'updated_at';
   /** `key:value` tags: any value per key, all keys. */
   tags?: string[];
+  /** Owning team slugs; `none` matches investigations without a team. */
+  teams?: string[];
+  /** Services the investigation concerns (any of them). */
+  services?: string[];
   /** Overrides {@link INVESTIGATIONS_PAGE_SIZE} for non-in-progress lists. */
   perPage?: number;
   query?: string;
@@ -104,6 +108,8 @@ export const useFetchInvestigations = ({
   status = 'open',
   sortField = 'updated_at',
   tags,
+  teams,
+  services,
   perPage = INVESTIGATIONS_PAGE_SIZE,
   query,
   updatedAfter,
@@ -135,6 +141,8 @@ export const useFetchInvestigations = ({
       sortField,
       perPage,
       tags,
+      teams,
+      services,
     ],
     // The list API belongs to agenticInvestigations, an optional dependency.
     enabled: agenticInvestigations != null,
@@ -155,6 +163,8 @@ export const useFetchInvestigations = ({
           ...(severities?.length ? { severity: severities } : {}),
           ...(query ? { query } : {}),
           ...(tags?.length ? { tag: tags } : {}),
+          ...(teams?.length ? { team: teams } : {}),
+          ...(services?.length ? { service: services } : {}),
           ...(updatedAfter ? { updated_after: updatedAfter } : {}),
           ...(updatedBefore ? { updated_before: updatedBefore } : {}),
         },

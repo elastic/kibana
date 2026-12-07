@@ -12,21 +12,14 @@ import { z } from '@kbn/zod/v4';
  * by the server, the UI and the findings recorder so a tag means the same thing everywhere.
  */
 
-export const DEFAULT_TAG_KEYS = ['team', 'service', 'env', 'component'] as const;
+/**
+ * Team and service are fields on the investigation now, so there is no tag convention to tidy:
+ * every tag is kept as typed. The vocabulary is still supported (a space can declare keys and
+ * aliases to tidy), it is just empty by default.
+ */
+export const DEFAULT_TAG_KEYS = [] as const;
 
-/** Other keys customers already use, mapped onto ours when a tag is read or written. */
-export const DEFAULT_TAG_ALIASES: Record<string, string> = {
-  owner: 'team',
-  squad: 'team',
-  app: 'service',
-  svc: 'service',
-  environment: 'env',
-  stage: 'env',
-  // Kibana's own rule tags and OTel resource attributes.
-  'service.name': 'service',
-  'service.environment': 'env',
-  'deployment.environment': 'env',
-};
+export const DEFAULT_TAG_ALIASES: Record<string, string> = {};
 
 export const MAX_TAGS_PER_INVESTIGATION = 20;
 export const MAX_TAG_VALUE_LENGTH = 64;

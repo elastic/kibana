@@ -12,6 +12,7 @@ import {
   SHARED_INVESTIGATIONS_API_VERSION,
   SHARED_INVESTIGATIONS_TAGS_BULK_UPDATE_URL,
   sharedInvestigationTagsUrl,
+  sharedInvestigationTeamUrl,
 } from './shared_investigations_api';
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from './use_fetch_investigations';
 import { useKibana } from '../../hooks/use_kibana';
@@ -102,5 +103,23 @@ export const useUpdateInvestigationTags = () => {
     [http, notifications, refresh, showError]
   );
 
-  return { updateTags, bulkUpdateTags };
+  /** Sets (or with null clears) the team of one investigation; a person's choice, so confirmed. */
+  const setTeam = useCallback(
+    async (id: string, team: string | null, options: { automatic?: boolean } = {}) => {
+      try {
+        await http.put(sharedInvestigationTeamUrl(id), {
+          version: SHARED_INVESTIGATIONS_API_VERSION,
+          body: JSON.stringify({ team, ...(options.automatic ? { automatic: true } : {}) }),
+        });
+        await refresh();
+        return true;
+      } catch (error) {
+        showError(error);
+        return false;
+      }
+    },
+    [http, refresh, showError]
+  );
+
+  return { updateTags, bulkUpdateTags, setTeam };
 };

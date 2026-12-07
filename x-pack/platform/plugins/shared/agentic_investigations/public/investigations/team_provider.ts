@@ -1,0 +1,77 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { useEffect, useState } from 'react';
+
+/**
+ * What the investigation UI needs from whoever owns teams. Nightshift registers it; without a
+ * provider the UI shows team ids and cannot change a team. Plain async functions, not hooks:
+ * the investigation flyout renders outside the registering app's React tree.
+ */
+export interface TeamProvider {
+  /** The teams a person can pick, with their display names. */
+  listTeams: () => Promise<Array<{ slug: string; name: string }>>;
+  /** "Always": make `team` the confirmed owner of `service`, then apply it to its investigations. */
+  setServiceOwner: (service: string, team: string) => Promise<void>;
+  /** Sets teams from the ownership records again, for the investigations of these services. */
+  applyOwnership: (services?: string[]) => Promise<void>;
+  /** Where a service's wiki entry is. */
+  getServiceUrl?: (service: string) => string;
+}
+
+let provider: TeamProvider | undefined;
+
+export const registerTeamProvider = (next: TeamProvider): void => {
+  provider = next;
+};
+
+export const getTeamProvider = (): TeamProvider | undefined => provider;
+
+const CACHE_MS = 30_000;
+let cache: { at: number; promise: Promise<Array<{ slug: string; name: string }>> } | undefined;
+
+/** The provider's teams, fetched at most once every 30 seconds however many components ask. */
+const loadTeams = (): Promise<Array<{ slug: string; name: string }>> => {
+  if (!provider) {
+    return Promise.resolve([]);
+  }
+  if (!cache || Date.now() - cache.at > CACHE_MS) {
+    const promise = provider.listTeams().catch(() => []);
+    cache = { at: Date.now(), promise };
+  }
+  return cache.promise;
+};
+
+/** Makes the next read fetch again, after a change that may rename or add a team. */
+export const refreshTeams = (): void => {
+  cache = undefined;
+};
+
+/** Teams from the provider; empty without one. Works without any React provider around it. */
+export const useTeamList = () => {
+  const [teams, setTeams] = useState<Array<{ slug: string; name: string }>>([]);
+  const [isLoading, setIsLoading] = useState(provider !== undefined);
+  useEffect(() => {
+    let isActive = true;
+    void loadTeams().then((loaded) => {
+      if (isActive) {
+        setTeams(loaded);
+        setIsLoading(false);
+      }
+    });
+    return () => {
+      isActive = false;
+    };
+  }, []);
+  return { teams, isLoading };
+};
+
+/** A team's display name, or its id until the list is known. */
+export const useTeamName = (slug: string | undefined): string | undefined => {
+  const { teams } = useTeamList();
+  return slug ? (teams.find((team) => team.slug === slug)?.name ?? slug) : undefined;
+};
