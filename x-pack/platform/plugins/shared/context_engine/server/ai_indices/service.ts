@@ -245,7 +245,8 @@ export class AiIndexService {
    * Concurrent writes are guarded with optimistic concurrency control. A write that loses
    * is retried only while the entry differs from the one the replacement was based on by
    * its dreaming config and cursors alone, which a replacement keeps; any other concurrent
-   * change surfaces as an {@link AiIndexConflictError} so it is never overwritten. Managed
+   * change, including the entry being deleted, surfaces as an {@link AiIndexConflictError}
+   * so it is never overwritten or recreated. Managed
    * entries (registered by a plugin at startup) are immutable via this method.
    */
   async put(
@@ -259,7 +260,7 @@ export class AiIndexService {
     return pRetry(
       async () => {
         const existing = await this.findDocument(aiIndexId, spaceId);
-        if (basedOn && existing && !differOnlyInKeptFields(basedOn, existing.document)) {
+        if (basedOn && (!existing || !differOnlyInKeptFields(basedOn, existing.document))) {
           throw new pRetry.AbortError(new AiIndexConflictError(aiIndexId));
         }
         basedOn ??= existing?.document;
