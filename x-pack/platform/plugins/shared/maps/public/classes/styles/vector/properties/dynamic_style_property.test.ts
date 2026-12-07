@@ -59,20 +59,20 @@ describe('percentilesValuesToFieldMeta', () => {
 describe('getRangeFieldMeta', () => {
   test.each([
     {
-      name: 'falls back to the feature range when Elasticsearch has no values',
-      stats: { count: 0, min: null, max: null, avg: null, std_deviation: null },
+      name: 'falls back to the feature range when the request has no range for the field',
+      styleMeta: {},
       expected: { min: 10, max: 30, delta: 20 },
     },
     {
       name: 'preserves a valid zero-valued Elasticsearch range',
-      stats: { count: 2, min: 0, max: 0, avg: 0, std_deviation: 0 },
+      styleMeta: { foobar_range: { count: 2, min: 0, max: 0, avg: 0, std_deviation: 0 } },
       expected: { min: 0, max: 0, delta: 0 },
     },
-  ])('$name', ({ stats, expected }) => {
+  ])('$name', ({ styleMeta, expected }) => {
     const style = new MockStyle({ min: 10, max: 30 });
     const dataRequest = new DataRequest({
       dataId: SOURCE_META_DATA_REQUEST_ID,
-      data: { foobar_range: stats },
+      data: styleMeta,
     });
     const layer = {
       getStyle: () => style,
