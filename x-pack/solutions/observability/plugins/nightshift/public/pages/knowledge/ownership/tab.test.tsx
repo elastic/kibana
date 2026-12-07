@@ -104,9 +104,9 @@ describe('OwnershipTab', () => {
     renderTab();
 
     fireEvent.click(screen.getByTestId('nightshiftOwnershipSetOwner-shipping'));
-    fireEvent.change(screen.getByTestId('nightshiftOwnershipSetOwnerSelect'), {
-      target: { value: 'platform' },
-    });
+    // The team picker is an EUI popover list, not the browser's own select menu.
+    fireEvent.click(screen.getByTestId('nightshiftOwnershipSetOwnerSelect'));
+    fireEvent.click(screen.getByTestId('nightshiftOwnershipSetOwnerSelectOption-platform'));
     fireEvent.click(screen.getByTestId('nightshiftOwnershipSetOwnerApply'));
 
     await waitFor(() =>

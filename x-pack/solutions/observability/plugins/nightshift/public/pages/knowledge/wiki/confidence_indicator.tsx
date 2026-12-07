@@ -14,13 +14,21 @@ import type { KnowledgeNode } from './knowledge_graph';
 
 const BARS: Record<ConfidenceLevel, number> = { high: 3, medium: 2, low: 1 };
 
+/**
+ * High is green and Medium amber; Low is a neutral grey, not red: a low confidence is not a
+ * problem, it just means nobody has confirmed it yet.
+ */
+/**
+ * High is green and Medium amber; Low is a neutral grey, not red: a low confidence is not a
+ * problem, it just means nobody has confirmed it yet.
+ */
 export const useConfidenceColor = (level: ConfidenceLevel): string => {
   const { euiTheme } = useEuiTheme();
   return level === 'high'
     ? euiTheme.colors.success
     : level === 'medium'
       ? euiTheme.colors.warning
-      : euiTheme.colors.danger;
+      : euiTheme.colors.mediumShade;
 };
 
 /** Three bars, filled up to the level, like a signal meter. */

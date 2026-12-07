@@ -171,3 +171,56 @@ export const confidenceOf = (node: KnowledgeNode): Confidence => {
         }),
       };
 };
+
+/** What each level means, written from the rules in `confidenceOf`. */
+export const getConfidenceMeaning = (level: ConfidenceLevel): string => {
+  switch (level) {
+    case 'high':
+      return i18n.translate('xpack.nightshift.knowledge.confidence.meaning.high', {
+        defaultMessage:
+          'High: confirmed by a person, established or corroborated by 2+ investigations, an owner someone confirmed, or a memory with 60%+ confidence.',
+      });
+    case 'medium':
+      return i18n.translate('xpack.nightshift.knowledge.confidence.meaning.medium', {
+        defaultMessage:
+          'Medium: suggested from a source such as PagerDuty, tentative with some corroboration, or a memory with 30–59% confidence.',
+      });
+    case 'low':
+      return i18n.translate('xpack.nightshift.knowledge.confidence.meaning.low', {
+        defaultMessage:
+          'Low: not corroborated yet, no owner known, or a memory under 30% confidence.',
+      });
+  }
+};
+
+/**
+ * Whole-number shares of a total that add up to 100, however the rounding falls (largest remainder).
+ * With nothing to share, every level is 0.
+ */
+export const levelPercentages = (
+  levels: Record<ConfidenceLevel, number>
+): Record<ConfidenceLevel, number> => {
+  const total = levels.high + levels.medium + levels.low;
+  if (total <= 0) {
+    return { high: 0, medium: 0, low: 0 };
+  }
+  const exact = CONFIDENCE_LEVELS.map((level) => ({
+    level,
+    floor: Math.floor((levels[level] / total) * 100),
+    rest: ((levels[level] / total) * 100) % 1,
+  }));
+  let left = 100 - exact.reduce((sum, item) => sum + item.floor, 0);
+  for (const item of [...exact].sort((a, b) => b.rest - a.rest)) {
+    if (left <= 0) {
+      break;
+    }
+    if (levels[item.level] > 0) {
+      item.floor += 1;
+      left -= 1;
+    }
+  }
+  return Object.fromEntries(exact.map((item) => [item.level, item.floor])) as Record<
+    ConfidenceLevel,
+    number
+  >;
+};

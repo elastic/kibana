@@ -41,8 +41,6 @@ export type FilterValues = Partial<Record<FilterKey, string[]>>;
 export type Dimension = 'type' | 'team' | 'service' | 'confidence' | 'source';
 export const DIMENSIONS: readonly Dimension[] = ['type', 'team', 'service', 'confidence', 'source'];
 
-export type WikiTabId = 'all' | 'review' | 'new';
-
 export interface Breakdown {
   count: number;
   high: number;
@@ -55,12 +53,9 @@ export interface WikiScope {
   related?: string;
   /** Services that are only ownership records, with nothing written about them. */
   showEmpty: boolean;
-  /** Services that have no runbook or decision tree. */
-  gap?: 'runbook';
 }
 
 export const RUNBOOK_KINDS: ReadonlySet<KnowledgeNodeKind> = new Set(['runbook', 'decision_tree']);
-const NEW_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 const isOwnerOnly = (kind: KnowledgeNodeKind) => kind === 'team' || kind === 'service';
 
@@ -71,19 +66,6 @@ export const hasKnowledge = (graph: KnowledgeGraph, node: KnowledgeNode): boolea
   [...(graph.neighbours.get(node.id) ?? [])].some(
     (id) => !isOwnerOnly(graph.byId.get(id)?.kind ?? 'service')
   );
-
-export const hasRunbook = (graph: KnowledgeGraph, node: KnowledgeNode): boolean =>
-  [...(graph.neighbours.get(node.id) ?? [])].some((id) =>
-    RUNBOOK_KINDS.has(graph.byId.get(id)?.kind ?? 'service')
-  );
-
-/** Entries a person should look at: little confidence, or an owner nobody confirmed. */
-export const needsReview = (node: KnowledgeNode): boolean =>
-  confidenceOf(node).level === 'low' ||
-  ((node.kind === 'service' || node.kind === 'team') && node.certainty !== 'confirmed');
-
-export const isNew = (node: KnowledgeNode, now: number): boolean =>
-  node.updatedAt !== undefined && now - Date.parse(node.updatedAt) <= NEW_WINDOW_MS;
 
 /** The wiki status words people search by. */
 export const statusOf = (node: KnowledgeNode): string | undefined =>
@@ -194,11 +176,7 @@ export const createFacets = (
 ) => {
   const related = scope.related ? relatedScope(graph, scope.related) : undefined;
   const base = graph.nodes.filter(
-    (node) =>
-      (!related || related.has(node.id)) &&
-      (scope.showEmpty || hasKnowledge(graph, node)) &&
-      (!scope.gap ||
-        (node.kind === 'service' && !hasRunbook(graph, node) && hasKnowledge(graph, node)))
+    (node) => (!related || related.has(node.id)) && (scope.showEmpty || hasKnowledge(graph, node))
   );
 
   const passes = (node: KnowledgeNode, skip?: FilterKey) =>
@@ -239,19 +217,12 @@ export const createFacets = (
     base.filter((node) => passes(node, key) && matchesValue(graph, index, node, key, value)).length;
 
   /** How many entries there would be with a key's selection removed, e.g. for "All teams". */
-  const countWithout = (key: FilterKey): number => base.filter((node) => passes(node, key)).length;
+  const matchingWithout = (key: FilterKey): KnowledgeNode[] =>
+    base.filter((node) => passes(node, key));
+  const countWithout = (key: FilterKey): number => matchingWithout(key).length;
 
-  return { base, matching, breakdownFor, countsFor, countWith, countWithout };
+  return { base, matching, breakdownFor, countsFor, countWith, countWithout, matchingWithout };
 };
-
-export const tabNodes = (nodes: KnowledgeNode[], tab: WikiTabId, now: number): KnowledgeNode[] =>
-  tab === 'review'
-    ? nodes.filter(needsReview)
-    : tab === 'new'
-      ? nodes
-          .filter((node) => isNew(node, now))
-          .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
-      : nodes;
 
 /** Options with results first, by count; options that would give nothing last. */
 export const sortOptions = <Value extends string>(

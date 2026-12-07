@@ -12,7 +12,6 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import { buildKnowledgeGraph, pageNodeId, serviceNodeId } from './knowledge_graph';
 import { KnowledgeList } from './knowledge_list';
-import { FacetFilter, FILTER_POPOVER_WIDTH } from './toolbar';
 import type { WikiPageSummary } from './types';
 
 const mockConfirmService = jest.fn();
@@ -110,57 +109,5 @@ describe('KnowledgeList', () => {
     expect(onOpen).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: serviceNodeId('shipping') })
     );
-  });
-
-  it('offers Confirm on a suggested owner in Needs review', () => {
-    const quote = graph.byId.get(serviceNodeId('quote'))!;
-    wrap(
-      <KnowledgeList
-        graph={graph}
-        nodes={[quote]}
-        onOpen={jest.fn()}
-        mode="review"
-        teams={teams}
-        canManage
-        onAsk={jest.fn()}
-      />
-    );
-    fireEvent.click(screen.getByTestId(`nightshiftKnowledgeRowConfirm-${quote.id}`));
-    expect(mockConfirmService).toHaveBeenCalledWith({ team: 'sre', service: 'quote' });
-    expect(screen.getByTestId(`nightshiftKnowledgeRowAsk-${quote.id}`)).toBeInTheDocument();
-  });
-});
-
-describe('FacetFilter', () => {
-  it('is a compact popover, lists options with counts, dims and sorts empty ones last', () => {
-    const onChange = jest.fn();
-    wrap(
-      <FacetFilter<string>
-        label="Type"
-        ariaLabel="Type"
-        options={['alert', 'runbook', 'query']}
-        selected={['alert']}
-        counts={
-          new Map([
-            ['alert', 2],
-            ['runbook', 5],
-          ])
-        }
-        getLabel={(value) => value}
-        onChange={onChange}
-        testSubject="facet"
-      />
-    );
-    fireEvent.click(screen.getByTestId('facetButton'));
-
-    expect(screen.getByTestId('facetPanel')).toHaveStyle({ width: `${FILTER_POPOVER_WIDTH}px` });
-    const options = screen.getAllByRole('option').map((option) => option.textContent);
-    expect(options[0]).toContain('runbook');
-    expect(options[2]).toContain('query');
-    expect(screen.getByTestId('facetOption-query').className).toMatch(/css-/);
-    expect(screen.getByTestId('facetOption-alert')).toHaveAttribute('aria-checked', 'true');
-
-    fireEvent.click(screen.getByTestId('facetOption-runbook'));
-    expect(onChange).toHaveBeenCalledWith(['runbook', 'alert']);
   });
 });

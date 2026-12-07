@@ -20,7 +20,6 @@ import {
   EuiModalFooter,
   EuiModalHeader,
   EuiModalHeaderTitle,
-  EuiSelect,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -33,6 +32,7 @@ import { ServiceLink } from '../../../components/ui/service_link';
 import { TeamLink } from '../../../components/ui/team_link';
 import { SuggestedBadge } from '../../../components/ui/ownership_evidence';
 import { useFetchInvestigationServices } from '../../../data/investigations/use_fetch_investigation_services';
+import { PopoverSelect } from '../popover_select';
 import { useOwnershipActions, useTeams } from '../../../data/ownership/use_ownership';
 import { useKibana } from '../../../hooks/use_kibana';
 import {
@@ -106,18 +106,22 @@ const SetOwnerModal = ({
         </EuiModalHeaderTitle>
       </EuiModalHeader>
       <EuiModalBody>
-        <EuiSelect
+        <PopoverSelect<string>
           fullWidth
-          options={[
-            { value: '', text: '' },
-            ...teams.map(({ slug, name }) => ({ value: slug, text: name })),
-          ]}
-          value={team}
-          onChange={(event) => setTeam(event.target.value)}
-          aria-label={i18n.translate('xpack.nightshift.ownershipTab.team', {
+          options={teams.map(({ slug, name }) => ({ value: slug, label: name }))}
+          value={team || undefined}
+          prefix={
+            team
+              ? undefined
+              : i18n.translate('xpack.nightshift.ownershipTab.chooseTeam', {
+                  defaultMessage: 'Choose a team',
+                })
+          }
+          onChange={setTeam}
+          ariaLabel={i18n.translate('xpack.nightshift.ownershipTab.team', {
             defaultMessage: 'Team',
           })}
-          data-test-subj="nightshiftOwnershipSetOwnerSelect"
+          testSubject="nightshiftOwnershipSetOwnerSelect"
         />
       </EuiModalBody>
       <EuiModalFooter>

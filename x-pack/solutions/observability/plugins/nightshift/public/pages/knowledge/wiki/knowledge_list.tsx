@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
@@ -25,12 +24,7 @@ import { KIND_ICONS, useKindColors } from './kind_style';
 import { confidenceOf } from './confidence';
 import { ConfidenceIndicator } from './confidence_indicator';
 import { SourceLogos } from './sources';
-import { useOwnershipActions } from '../../../data/ownership/use_ownership';
-import { useInvestigationUrl } from './details_panel';
-import type { WikiTabId } from './facets';
-import type { AskIntent } from './use_ask_nightshift';
-import { nameKey } from './knowledge_graph';
-import type { Team } from '@kbn/nightshift-investigations-plugin/common';
+import { useElementWidth } from './use_element_width';
 
 const MAX_RELATED = 3;
 
@@ -89,66 +83,76 @@ export const KindLabel = ({ node, plural = false }: { node: KnowledgeNode; plura
   );
 };
 
-/** Every entry matching the filters, as a table to browse and open. */
-export const KnowledgeList = ({
-  graph,
-  nodes,
-  onOpen,
-  mode = 'all',
-  teams = [],
-  canManage = false,
-  onAsk,
-}: {
+export type ColumnKey = 'title' | 'type' | 'confidence' | 'sources' | 'updated' | 'related';
+
+export const COLUMN_WIDTH = {
+  /** The title never gets less than this; columns drop out before it shrinks. */
+  title: 280,
+  type: 140,
+  confidence: 120,
+  sources: 110,
+  updated: 130,
+  related: 170,
+};
+
+export interface ColumnLayout {
+  columns: ColumnKey[];
+  /** Type and confidence move under the title when they do not fit as columns. */
+  compact: boolean;
+}
+
+/**
+ * Which columns fit in a table `width` pixels wide. Columns are added in order of importance until
+ * the title would have less than its minimum: type and confidence, sources, then updated and
+ * related. Below that, type and confidence go under the title.
+ */
+export const columnLayout = (width: number): ColumnLayout => {
+  const columns: ColumnKey[] = ['title'];
+  let budget = width - COLUMN_WIDTH.title;
+  const add = (key: ColumnKey, size: number) => {
+    if (budget >= size) {
+      columns.push(key);
+      budget -= size;
+    }
+  };
+  const compact = !(budget >= COLUMN_WIDTH.type + COLUMN_WIDTH.confidence);
+  if (!compact) {
+    add('type', COLUMN_WIDTH.type);
+    add('confidence', COLUMN_WIDTH.confidence);
+    add('sources', COLUMN_WIDTH.sources);
+    add('updated', COLUMN_WIDTH.updated);
+    add('related', COLUMN_WIDTH.related);
+  }
+  return { columns, compact };
+};
+
+export interface KnowledgeListProps {
   graph: KnowledgeGraph;
   nodes: KnowledgeNode[];
   onOpen: (node: KnowledgeNode) => void;
-  /** Needs review adds actions to each row; New this week adds how it was learned. */
-  mode?: WikiTabId;
-  teams?: Team[];
-  canManage?: boolean;
-  onAsk?: (node: KnowledgeNode, intent?: AskIntent) => void;
-}) => {
-  const rows = useMemo(() => buildRows(graph, nodes), [graph, nodes]);
-  const { confirmService, updateTeam } = useOwnershipActions();
-  const investigationUrl = useInvestigationUrl();
+  /** Page the table; off inside an accordion, which has its own "Show more". */
+  paginated?: boolean;
+}
 
-  /** The ownership a person can confirm from the row: a suggested team, or a suggested owner. */
-  const confirmFor = (node: KnowledgeNode): (() => void) | undefined => {
-    if (!canManage) {
-      return undefined;
-    }
-    if (node.kind === 'team' && node.teamSlug && node.certainty !== 'confirmed') {
-      const slug = node.teamSlug;
-      return () => updateTeam.mutate({ slug, body: { status: 'confirmed' } });
-    }
-    if (node.kind === 'service' && node.certainty !== 'confirmed') {
-      const owner = teams.find((team) =>
-        team.services.some(
-          (owned) =>
-            owned.status === 'suggested' &&
-            nameKey(owned.name) === nameKey(node.service ?? node.label)
-        )
-      );
-      const owned = owner?.services.find(
-        (candidate) => nameKey(candidate.name) === nameKey(node.service ?? node.label)
-      );
-      return owner && owned
-        ? () => confirmService.mutate({ team: owner.slug, service: owned.name })
-        : undefined;
-    }
-    return undefined;
-  };
+/** Every entry matching the filters, as a table to browse and open. */
+export const KnowledgeList = ({ graph, nodes, onOpen, paginated = true }: KnowledgeListProps) => {
+  // Newest first; the table's own sorting only applies once someone clicks a header.
+  const rows = useMemo(() => sortByUpdated(buildRows(graph, nodes)), [graph, nodes]);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const width = useElementWidth(container);
+  const layout = columnLayout(width ?? 1200);
 
-  const columns: Array<EuiBasicTableColumn<KnowledgeRow>> = [
-    {
+  const all: Record<ColumnKey, EuiBasicTableColumn<KnowledgeRow>> = {
+    title: {
       field: 'title',
       name: i18n.translate('xpack.nightshift.knowledge.list.title', { defaultMessage: 'Title' }),
       sortable: true,
-      width: '34%',
       render: (title: string, row: KnowledgeRow) => (
         <div
           className={css`
-            min-width: 0;
+            min-inline-size: 0;
+            overflow-wrap: break-word;
+            word-break: normal;
           `}
         >
           <EuiLink
@@ -170,26 +174,70 @@ export const KnowledgeList = ({
               {row.node.description}
             </EuiText>
           ) : null}
+          {layout.compact ? (
+            // Too narrow for columns: what the columns would say sits under the title.
+            <EuiFlexGroup
+              gutterSize="s"
+              alignItems="center"
+              responsive={false}
+              wrap
+              data-test-subj="nightshiftKnowledgeListCompact"
+              className={css`
+                margin-block-start: 2px;
+              `}
+            >
+              <EuiFlexItem grow={false}>
+                <KindLabel node={row.node} />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <ConfidenceIndicator node={row.node} />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          ) : null}
         </div>
       ),
     },
-    {
+    type: {
       field: 'type',
       name: i18n.translate('xpack.nightshift.knowledge.list.type', { defaultMessage: 'Type' }),
       sortable: true,
-      width: '140px',
+      width: `${COLUMN_WIDTH.type}px`,
       render: (_type: string, row: KnowledgeRow) => <KindLabel node={row.node} />,
     },
-    {
+    confidence: {
       field: 'confidence',
       name: i18n.translate('xpack.nightshift.knowledge.list.confidence', {
         defaultMessage: 'Confidence',
       }),
       sortable: true,
-      width: '120px',
+      width: `${COLUMN_WIDTH.confidence}px`,
       render: (_confidence: number, row: KnowledgeRow) => <ConfidenceIndicator node={row.node} />,
     },
-    {
+    sources: {
+      field: 'sources',
+      name: i18n.translate('xpack.nightshift.knowledge.list.sources', {
+        defaultMessage: 'Sources',
+      }),
+      width: `${COLUMN_WIDTH.sources}px`,
+      render: (_sources: unknown, row: KnowledgeRow) => (
+        <SourceLogos sources={row.node.sources} size="s" />
+      ),
+    },
+    updated: {
+      field: 'updated',
+      name: i18n.translate('xpack.nightshift.knowledge.list.updated', {
+        defaultMessage: 'Updated',
+      }),
+      sortable: true,
+      width: `${COLUMN_WIDTH.updated}px`,
+      render: (updated: string) =>
+        updated ? (
+          <EuiText size="s" color="subdued">
+            <FormattedRelative value={updated} />
+          </EuiText>
+        ) : null,
+    },
+    related: {
       field: 'related',
       name: i18n.translate('xpack.nightshift.knowledge.list.related', {
         defaultMessage: 'Related',
@@ -222,118 +270,26 @@ export const KnowledgeList = ({
           </EuiText>
         ),
     },
-    {
-      field: 'sources',
-      name: i18n.translate('xpack.nightshift.knowledge.list.sources', {
-        defaultMessage: 'Sources',
-      }),
-      width: '110px',
-      render: (_sources: unknown, row: KnowledgeRow) => (
-        <SourceLogos sources={row.node.sources} size="s" />
-      ),
-    },
-    {
-      field: 'updated',
-      name: i18n.translate('xpack.nightshift.knowledge.list.updated', {
-        defaultMessage: 'Updated',
-      }),
-      sortable: true,
-      width: '130px',
-      render: (updated: string) =>
-        updated ? (
-          <EuiText size="s" color="subdued">
-            <FormattedRelative value={updated} />
-          </EuiText>
-        ) : null,
-    },
-  ];
-
-  if (mode === 'review') {
-    columns.push({
-      name: i18n.translate('xpack.nightshift.knowledge.list.actions', {
-        defaultMessage: 'Actions',
-      }),
-      width: '200px',
-      render: (row: KnowledgeRow) => {
-        const confirm = confirmFor(row.node);
-        return (
-          <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-            {confirm ? (
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  size="xs"
-                  iconType="check"
-                  onClick={confirm}
-                  data-test-subj={`nightshiftKnowledgeRowConfirm-${row.id}`}
-                >
-                  {i18n.translate('xpack.nightshift.knowledge.list.confirm', {
-                    defaultMessage: 'Confirm',
-                  })}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-            ) : null}
-            {onAsk ? (
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  size="xs"
-                  iconType="sparkles"
-                  onClick={() => onAsk(row.node, 'corroborate')}
-                  data-test-subj={`nightshiftKnowledgeRowAsk-${row.id}`}
-                >
-                  {i18n.translate('xpack.nightshift.knowledge.list.ask', {
-                    defaultMessage: 'Ask Nightshift',
-                  })}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-            ) : null}
-          </EuiFlexGroup>
-        );
-      },
-    });
-  }
-  if (mode === 'new') {
-    columns.splice(columns.length - 1, 0, {
-      name: i18n.translate('xpack.nightshift.knowledge.list.learned', {
-        defaultMessage: 'How it was learned',
-      }),
-      width: '170px',
-      render: (row: KnowledgeRow) =>
-        row.node.conversationId ? (
-          <EuiLink href={investigationUrl(row.node.conversationId)}>
-            {i18n.translate('xpack.nightshift.knowledge.list.inInvestigation', {
-              defaultMessage: 'In an investigation',
-            })}
-          </EuiLink>
-        ) : (
-          <EuiText size="s" color="subdued">
-            {row.node.kind === 'memory'
-              ? i18n.translate('xpack.nightshift.knowledge.list.byOptimizer', {
-                  defaultMessage: 'By the memory optimizer',
-                })
-              : (row.node.source ??
-                i18n.translate('xpack.nightshift.knowledge.list.written', {
-                  defaultMessage: 'Written to the wiki',
-                }))}
-          </EuiText>
-        ),
-    });
-  }
+  };
+  const columns = layout.columns.map((key) => all[key]);
 
   return (
-    <EuiInMemoryTable<KnowledgeRow>
-      items={rows}
-      itemId="id"
-      columns={columns}
-      tableLayout="fixed"
-      pagination={{ initialPageSize: 25, pageSizeOptions: [25, 50, 100] }}
-      sorting={{ sort: { field: 'updated', direction: 'desc' } }}
-      noItemsMessage={i18n.translate('xpack.nightshift.knowledge.list.empty', {
-        defaultMessage: 'Nothing matches these filters',
-      })}
-      tableCaption={i18n.translate('xpack.nightshift.knowledge.list.caption', {
-        defaultMessage: 'Wiki entries',
-      })}
-      data-test-subj="nightshiftKnowledgeList"
-    />
+    <div ref={setContainer} data-test-subj="nightshiftKnowledgeListContainer">
+      <EuiInMemoryTable<KnowledgeRow>
+        items={rows}
+        itemId="id"
+        columns={columns}
+        tableLayout="fixed"
+        pagination={paginated ? { initialPageSize: 25, pageSizeOptions: [25, 50, 100] } : false}
+        sorting={true}
+        noItemsMessage={i18n.translate('xpack.nightshift.knowledge.list.empty', {
+          defaultMessage: 'Nothing matches these filters',
+        })}
+        tableCaption={i18n.translate('xpack.nightshift.knowledge.list.caption', {
+          defaultMessage: 'Wiki entries',
+        })}
+        data-test-subj="nightshiftKnowledgeList"
+      />
+    </div>
   );
 };

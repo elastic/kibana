@@ -13,10 +13,10 @@ import {
   EuiFlexItem,
   EuiListGroup,
   EuiListGroupItem,
-  EuiSelect,
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
+import { PopoverSelect } from '../popover_select';
 import { i18n } from '@kbn/i18n';
 import { getDecisionTreeStatusLabel } from './labels';
 import type { DecisionTreeStatusFilter, DecisionTreeSummary, DecisionTreeStatus } from './types';
@@ -96,17 +96,16 @@ export function DecisionTreeSidebar({
         />
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiSelect
-          compressed
+        <PopoverSelect<DecisionTreeStatusFilter>
           fullWidth
-          options={statusOptions}
+          options={statusOptions.map(({ value, text }) => ({ value, label: text }))}
           value={statusFilter}
-          onChange={(event) => onStatusFilterChange(event.target.value as DecisionTreeStatusFilter)}
-          aria-label={i18n.translate(
+          onChange={onStatusFilterChange}
+          ariaLabel={i18n.translate(
             'xpack.nightshift.knowledge.decisionTrees.sidebar.statusFilterAriaLabel',
             { defaultMessage: 'Filter decision trees by status' }
           )}
-          data-test-subj="nightshiftDecisionTreeStatusFilter"
+          testSubject="nightshiftDecisionTreeStatusFilter"
         />
       </EuiFlexItem>
       <EuiFlexItem style={{ overflowY: 'auto', minHeight: 0 }}>

@@ -14,15 +14,7 @@ import {
   teamNodeId,
   teamScope,
 } from './knowledge_graph';
-import {
-  buildFacetIndex,
-  createFacets,
-  hasKnowledge,
-  isNew,
-  needsReview,
-  sortOptions,
-  tabNodes,
-} from './facets';
+import { buildFacetIndex, createFacets, hasKnowledge, sortOptions } from './facets';
 import { buildSuggestions, buildVocabulary, parseKeyPrefix } from './suggestions';
 import { decodePill, encodePill, filtersFromPills, pillsFromFilters } from './search_bar';
 import { filtersFromParams } from './tab';
@@ -134,11 +126,6 @@ describe('createFacets', () => {
     expect(breakdown).toEqual({ count: 1, high: 1, medium: 0, low: 0 });
   });
 
-  it('narrows to services with no runbook', () => {
-    const facets = createFacets(graph, index, {}, { showEmpty: false, gap: 'runbook' });
-    expect(facets.matching.map((node) => node.label).sort()).toEqual(['allocator', 'checkout', 'payment']);
-  });
-
   it('applies key/value pills: same key OR, different keys AND', () => {
     const facets = createFacets(
       graph,
@@ -150,20 +137,7 @@ describe('createFacets', () => {
   });
 });
 
-describe('tabs', () => {
-  const now = Date.parse('2026-12-10T00:00:00.000Z');
-  it('Needs review is low confidence and unconfirmed owners; New this week is the last 7 days', () => {
-    const nodes = createFacets(graph, index, {}, scope).matching;
-    expect(tabNodes(nodes, 'review', now).every(needsReview)).toBe(true);
-    expect(tabNodes(nodes, 'review', now).map((node) => node.id)).toContain(
-      serviceNodeId('allocator')
-    );
-    expect(tabNodes(nodes, 'new', now).map((node) => node.id)).toEqual([
-      pageNodeId('wiki_runbook_quote'),
-    ]);
-    expect(isNew(graph.byId.get(pageNodeId('wiki_alert_alloc'))!, now)).toBe(false);
-  });
-
+describe('options', () => {
   it('sorts options with results first and empty ones last', () => {
     expect(
       sortOptions(
@@ -174,6 +148,13 @@ describe('tabs', () => {
         ])
       )
     ).toEqual(['b', 'c', 'a']);
+  });
+
+  it('counts the confidence breakdown without its own selection', () => {
+    const facets = createFacets(graph, index, { confidence: ['high'] }, scope);
+    const levels = facets.matchingWithout('confidence');
+    expect(levels.length).toBeGreaterThan(facets.matching.length);
+    expect(facets.matching.every((node) => index.levelOf.get(node.id) === 'high')).toBe(true);
   });
 });
 

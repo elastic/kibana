@@ -55,6 +55,7 @@ import { getKindSingularLabel } from './kind_labels';
 import { RUNBOOK_KINDS } from './facets';
 import { ConfidenceIndicator } from './confidence_indicator';
 import { useInvestigationTitle } from './use_investigation_title';
+import { useWindowWidth } from './use_element_width';
 
 const percent = (value: number | undefined) =>
   value === undefined ? '—' : `${Math.round(value * 100)}%`;
@@ -94,39 +95,54 @@ interface EntryFlyoutProps {
  * Every wiki entry opens here, beside the list or map. It reads the entry from its own store
  * (wiki page, memory or decision tree) and puts it in the one layout all entries share.
  */
-export const EntryFlyout = ({ node, onClose, ...rest }: EntryFlyoutProps) => (
-  <EuiFlyout
-    type="push"
-    size="50%"
-    resizable
-    minWidth={560}
-    pushMinBreakpoint="l"
-    onClose={onClose}
-    ownFocus={false}
-    session="inherit"
-    hasAnimation={false}
-    aria-label={node?.label ?? 'Wiki'}
-    data-test-subj="nightshiftKnowledgeReader"
-    closeButtonProps={{ 'data-test-subj': 'nightshiftKnowledgeReaderClose' }}
-  >
-    {node ? (
-      <EntryContent key={node.id} node={node} onClose={onClose} {...rest} />
-    ) : (
-      <EuiFlyoutBody>
-        <EuiEmptyPrompt
-          iconType="search"
-          title={
-            <h2>
-              {i18n.translate('xpack.nightshift.knowledge.entry.notFound', {
-                defaultMessage: 'Entry not found',
-              })}
-            </h2>
-          }
-        />
-      </EuiFlyoutBody>
-    )}
-  </EuiFlyout>
-);
+/** What the list and filters beside the flyout need to stay usable. */
+export const FLYOUT_LEFT_CONTENT = 420;
+/** The page chrome (navigation and gutters) that is not content. */
+const PAGE_CHROME = 380;
+
+/** About 40% of the window, never less than 520 and never so wide the content keeps under 420. */
+export const flyoutWidths = (windowWidth: number) => {
+  const maxWidth = Math.max(440, windowWidth - PAGE_CHROME - FLYOUT_LEFT_CONTENT);
+  return { maxWidth, minWidth: Math.min(520, maxWidth), size: Math.round(windowWidth * 0.4) };
+};
+
+export const EntryFlyout = ({ node, onClose, ...rest }: EntryFlyoutProps) => {
+  const widths = flyoutWidths(useWindowWidth());
+  return (
+    <EuiFlyout
+      type="push"
+      size={Math.min(widths.size, widths.maxWidth)}
+      maxWidth={widths.maxWidth}
+      resizable
+      minWidth={widths.minWidth}
+      pushMinBreakpoint="l"
+      onClose={onClose}
+      ownFocus={false}
+      session="inherit"
+      hasAnimation={false}
+      aria-label={node?.label ?? 'Wiki'}
+      data-test-subj="nightshiftKnowledgeReader"
+      closeButtonProps={{ 'data-test-subj': 'nightshiftKnowledgeReaderClose' }}
+    >
+      {node ? (
+        <EntryContent key={node.id} node={node} onClose={onClose} {...rest} />
+      ) : (
+        <EuiFlyoutBody>
+          <EuiEmptyPrompt
+            iconType="search"
+            title={
+              <h2>
+                {i18n.translate('xpack.nightshift.knowledge.entry.notFound', {
+                  defaultMessage: 'Entry not found',
+                })}
+              </h2>
+            }
+          />
+        </EuiFlyoutBody>
+      )}
+    </EuiFlyout>
+  );
+};
 
 /** A team's entry: the services it owns, what is known about each, and what is missing. */
 const TeamBody = ({

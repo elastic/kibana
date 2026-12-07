@@ -5,10 +5,15 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   EuiBadge,
+  EuiButton,
+  EuiButtonEmpty,
   EuiButtonGroup,
+  EuiButtonIcon,
+  EuiFlyout,
+  EuiFlyoutBody,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
@@ -16,16 +21,13 @@ import {
   EuiNotificationBadge,
   EuiPanel,
   EuiSpacer,
-  EuiTab,
-  EuiTabs,
+  EuiToolTip,
   type IconType,
 } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { useHistory, useLocation } from 'react-router-dom';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
-import { useKibana } from '../../../hooks/use_kibana';
 import { useTeams } from '../../../data/ownership/use_ownership';
 import { useFetchInvestigationServices } from '../../../data/investigations/use_fetch_investigation_services';
 import { useDecisionTrees } from '../decision_trees/use_decision_trees';
@@ -47,6 +49,9 @@ import { layoutKnowledgeGraph } from './graph_layout';
 import { KnowledgeMap } from './knowledge_map';
 import { useAskNightshift, useAskNightshiftMessage } from './use_ask_nightshift';
 import { KnowledgeList } from './knowledge_list';
+import { GroupedList } from './grouped_list';
+import { GroupByControl } from './group_by_control';
+import { GROUP_OPTIONS, type GroupBy } from './grouping';
 import { EntryFlyout } from './entry_flyout';
 import { KIND_ICONS, useKindColors } from './kind_style';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
@@ -56,24 +61,25 @@ import {
   buildFacetIndex,
   createFacets,
   hasKnowledge,
-  hasRunbook,
-  isNew,
-  needsReview,
-  tabNodes,
-  type Breakdown,
+  valuesOf,
   type Dimension,
   type FilterKey,
   type FilterValues,
-  type WikiTabId,
 } from './facets';
-import { WikiFilters } from './toolbar';
-import { CompositionStrip, SummaryLine, type Tile } from './overview_bar';
+import {
+  ConfidenceBar,
+  FilterList,
+  ShowEmptySwitch,
+  type FilterOption,
+  type FilterSection,
+} from './filter_list';
+import { StatsRow, type WikiStats } from './stats_row';
+import { TreemapView, type TreemapTile } from './treemap_view';
 import { SearchPills } from './search_bar';
 import { buildVocabulary } from './suggestions';
 import { useSourceResolver } from './sources';
-import { TeamGroupedList } from './team_grouped_list';
 
-type WikiView = 'map' | 'list';
+type WikiView = 'map' | 'list' | 'treemap';
 
 const MAP_HEIGHT = 640;
 
@@ -114,6 +120,17 @@ const VIEW_OPTIONS = [
     'data-test-subj': 'nightshiftKnowledgeViewList',
   },
   {
+    id: 'treemap',
+    label: i18n.translate('xpack.nightshift.knowledge.view.treemap', {
+      defaultMessage: 'View treemap',
+    }),
+    iconType: 'grid',
+    toolTipContent: i18n.translate('xpack.nightshift.knowledge.view.treemapTooltip', {
+      defaultMessage: 'View treemap',
+    }),
+    'data-test-subj': 'nightshiftKnowledgeViewTreemap',
+  },
+  {
     id: 'map',
     label: i18n.translate('xpack.nightshift.knowledge.view.map', { defaultMessage: 'View map' }),
     iconType: 'graphApp',
@@ -152,11 +169,7 @@ export const filtersFromParams = (params: URLSearchParams): FilterValues => {
 const filterChanges = (filters: FilterValues): UrlChanges =>
   Object.fromEntries(FILTER_KEYS.map((key) => [FILTER_URL_KEYS[key], filters[key] ?? []]));
 
-const EMPTY_BREAKDOWN: Breakdown = { count: 0, high: 0, medium: 0, low: 0 };
-
 export function WikiTab() {
-  const { nightshift } = useKibana().services.application.capabilities;
-  const { canManage } = getNightshiftCapabilities(nightshift);
   const history = useHistory();
   const { search } = useLocation();
   const params = useMemo(() => new URLSearchParams(search), [search]);
@@ -168,19 +181,31 @@ export function WikiTab() {
   const selectedId = params.get('node') ?? undefined;
   const relatedTo = params.get('related') ?? undefined;
   const showEmpty = params.get('empty') === '1';
-  const gap = params.get('gap') === 'runbook' ? 'runbook' : undefined;
   const filters = useMemo(() => filtersFromParams(params), [params]);
-  const tabParam = params.get('tab');
-  const tab: WikiTabId = tabParam === 'review' || tabParam === 'new' ? tabParam : 'all';
+  const viewParam = params.get('view');
+  const view: WikiView = viewParam === 'map' || viewParam === 'treemap' ? viewParam : 'list';
+  const groupParam = params.get('group');
+  // Grouped by type unless asked otherwise; `?group=none` is the flat table.
+  const group: GroupBy = (GROUP_OPTIONS as readonly string[]).includes(groupParam ?? '')
+    ? (groupParam as GroupBy)
+    : 'type';
   const byParam = params.get('by');
-  const dimension: Dimension =
+  const groupBy: Dimension =
     byParam === 'team' || byParam === 'service' || byParam === 'confidence' || byParam === 'source'
       ? byParam
       : 'type';
-  const view: WikiView = params.get('view') === 'map' ? 'map' : 'list';
 
   const [focusKey, setFocusKey] = useState(0);
-  const [now] = useState(() => Date.now());
+  const [expandSignal, setExpandSignal] = useState<{ open: boolean; at: number }>();
+  const isNarrow = useIsNarrower(NARROW_WIDTH);
+  // `auto` follows the flyout: the filters step aside to a rail while an entry is open, until the
+  // person opens or closes them themselves.
+  const [sidebarPref, setSidebarPref] = useState<'auto' | 'open' | 'closed'>('auto');
+  const [isFilterFlyoutOpen, setIsFilterFlyoutOpen] = useState(false);
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const fillHeight = useFillHeight(root);
+  const scrollerHeight = useElementHeight(scroller);
   const colors = useKindColors();
   const resolveSource = useSourceResolver();
 
@@ -201,10 +226,10 @@ export function WikiTab() {
   );
   const index = useMemo(() => buildFacetIndex(graph, teams), [graph, teams]);
   const facets = useMemo(
-    () => createFacets(graph, index, filters, { related: relatedTo, showEmpty, gap }),
-    [graph, index, filters, relatedTo, showEmpty, gap]
+    () => createFacets(graph, index, filters, { related: relatedTo, showEmpty }),
+    [graph, index, filters, relatedTo, showEmpty]
   );
-  const results = useMemo(() => tabNodes(facets.matching, tab, now), [facets, tab, now]);
+  const results = facets.matching;
   const resultsGraph = useMemo(() => {
     const ids = new Set(results.map((node) => node.id));
     return filterGraph(graph, (node) => ids.has(node.id));
@@ -362,69 +387,181 @@ export function WikiTab() {
     }
   };
 
-  const tileValues: Record<Dimension, string[]> = {
-    type: kindOptions,
-    team: teams.map((team) => team.slug),
-    service: serviceOptions,
-    confidence: [...CONFIDENCE_LEVELS],
-    source: sourceOptions,
-  };
-  const breakdown = facets.breakdownFor(dimension);
-  const tiles: Tile[] = tileValues[dimension].map((value) => {
-    const icon = iconOf(dimension, value);
-    return {
-      value,
-      label:
-        dimension === 'type' ? getKindLabel(value as KnowledgeNodeKind) : labelOf(dimension, value),
-      icon: icon.icon,
-      iconColor: icon.color,
-      breakdown: breakdown.get(value) ?? EMPTY_BREAKDOWN,
-    };
-  });
-
-  // The summary line describes what the tab shows.
-  const levelTotals = results.reduce(
+  // The breakdown follows every filter except Confidence itself, so a level that is
+  // switched off can still be switched back on.
+  const levelTotals = facets.matchingWithout('confidence').reduce(
     (totals, node) => {
       totals[index.levelOf.get(node.id) ?? 'low'] += 1;
       return totals;
     },
     { high: 0, medium: 0, low: 0 }
   );
-  const servicesShown = results.filter((node) => node.kind === 'service');
-  const runbookGaps = servicesShown.filter(
-    (node) => !hasRunbook(graph, node) && hasKnowledge(graph, node)
-  ).length;
-  const pickedTeam =
-    filters.team?.length === 1 ? teams.find((team) => team.slug === filters.team![0]) : undefined;
+  const stats: WikiStats = {
+    entries: facets.matching.length,
+    levels: levelTotals,
+  };
+  const levels = (filters.confidence ?? []) as ConfidenceLevel[];
+  const describeGroup = (value: string) => {
+    const dimension = group === 'none' ? 'type' : group;
+    const icon = iconOf(dimension, value);
+    return {
+      label:
+        dimension === 'type' ? getKindLabel(value as KnowledgeNodeKind) : labelOf(dimension, value),
+      icon: icon.icon,
+      iconColor: icon.color,
+    };
+  };
 
-  const tabs: Array<{ id: WikiTabId; label: string; count: number }> = [
-    {
-      id: 'all',
-      label: i18n.translate('xpack.nightshift.knowledge.tabs.all', { defaultMessage: 'All' }),
-      count: facets.matching.length,
-    },
-    {
-      id: 'review',
-      label: i18n.translate('xpack.nightshift.knowledge.tabs.review', {
-        defaultMessage: 'Needs review',
+  const optionsFor = (key: Dimension, values: string[]): FilterOption[] => {
+    const counts = facets.countsFor(key);
+    return values.map((value) => {
+      const icon = iconOf(key, value);
+      return {
+        value,
+        label: key === 'type' ? getKindLabel(value as KnowledgeNodeKind) : labelOf(key, value),
+        icon: icon.icon,
+        iconColor: icon.color,
+        count: counts.get(value) ?? 0,
+      };
+    });
+  };
+  const section = (
+    id: Dimension,
+    title: string,
+    values: string[],
+    extra?: Partial<FilterSection>
+  ) => ({
+    id,
+    title,
+    options: optionsFor(id, values),
+    selected: filters[id] ?? [],
+    onToggle: (value: string) => toggleFilter(id, value),
+    onClear: () => setFilter(id, []),
+    ...extra,
+  });
+  const sections: FilterSection[] = [
+    section(
+      'type',
+      i18n.translate('xpack.nightshift.knowledge.filters.type', { defaultMessage: 'Type' }),
+      kindOptions
+    ),
+    section(
+      'team',
+      i18n.translate('xpack.nightshift.knowledge.filters.team', { defaultMessage: 'Team' }),
+      teams.map((team) => team.slug)
+    ),
+    section(
+      'service',
+      i18n.translate('xpack.nightshift.knowledge.filters.service', { defaultMessage: 'Service' }),
+      serviceOptions,
+      {
+        footer: (
+          <ShowEmptySwitch
+            checked={showEmpty}
+            onChange={(show) => navigate({ empty: show ? '1' : undefined })}
+          />
+        ),
+      }
+    ),
+    section(
+      'confidence',
+      i18n.translate('xpack.nightshift.knowledge.filters.confidence', {
+        defaultMessage: 'Confidence',
       }),
-      count: facets.matching.filter(needsReview).length,
-    },
-    {
-      id: 'new',
-      label: i18n.translate('xpack.nightshift.knowledge.tabs.new', {
-        defaultMessage: 'New this week',
-      }),
-      count: facets.matching.filter((node) => isNew(node, now)).length,
-    },
+      [...CONFIDENCE_LEVELS],
+      {
+        headerExtra: (
+          <ConfidenceBar
+            breakdown={levelTotals}
+            height={4}
+            testSubj="nightshiftKnowledgeConfidenceBar"
+          />
+        ),
+      }
+    ),
+    ...(sourceOptions.length > 0
+      ? [
+          section(
+            'source',
+            i18n.translate('xpack.nightshift.knowledge.filters.source', {
+              defaultMessage: 'Source',
+            }),
+            sourceOptions
+          ),
+        ]
+      : []),
   ];
+  const treemapBreakdown = facets.breakdownFor(groupBy);
+  const treemapValues: Record<Dimension, string[]> = {
+    type: kindOptions,
+    team: teams.map((team) => team.slug),
+    service: serviceOptions,
+    confidence: [...CONFIDENCE_LEVELS],
+    source: sourceOptions,
+  };
+  const treemapTiles: TreemapTile[] = treemapValues[groupBy].map((value) => {
+    const icon = iconOf(groupBy, value);
+    const entries = results
+      .filter((node) => valuesOf(index, node, groupBy).includes(value))
+      .slice(0, 3)
+      .map((node) => node.label);
+    return {
+      value,
+      label:
+        groupBy === 'type' ? getKindLabel(value as KnowledgeNodeKind) : labelOf(groupBy, value),
+      icon: icon.icon,
+      color: groupBy === 'type' ? colors[value as KnowledgeNodeKind] : undefined,
+      breakdown: treemapBreakdown.get(value) ?? { count: 0, high: 0, medium: 0, low: 0 },
+      top: entries,
+    };
+  });
+  const activeFilters = sections.reduce((total, item) => total + item.selected.length, 0);
+  const clearAll = () =>
+    setFilters({ ...filters, type: [], team: [], service: [], confidence: [], source: [] });
+  const filterList = <FilterList sections={sections} onClearAll={clearAll} />;
+
+  const isEntryOpen = articleNodeId !== undefined;
+  const sidebarOpen =
+    sidebarPref === 'open' ? true : sidebarPref === 'closed' ? false : !isEntryOpen;
+  const showSidebar = !isNarrow && sidebarOpen;
+  const showRail = !isNarrow && !sidebarOpen;
+  const filtersButton = (
+    <EuiButton
+      size="s"
+      color="text"
+      iconType="filter"
+      onClick={() => (isNarrow ? setIsFilterFlyoutOpen(true) : setSidebarPref('open'))}
+      data-test-subj="nightshiftKnowledgeFiltersButton"
+    >
+      {i18n.translate('xpack.nightshift.knowledge.filters.button', {
+        defaultMessage: 'Filters ({count})',
+        values: { count: activeFilters },
+      })}
+    </EuiButton>
+  );
 
   return (
-    <div data-test-subj="nightshiftWikiTab">
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+    <div
+      ref={setRoot}
+      data-test-subj="nightshiftWikiTab"
+      className={css`
+        display: flex;
+        flex-direction: column;
+        block-size: ${fillHeight ? `${fillHeight}px` : 'auto'};
+        min-block-size: 0;
+      `}
+    >
+      <EuiFlexGroup
+        gutterSize="s"
+        alignItems="center"
+        responsive={false}
+        className={css`
+          flex: none;
+        `}
+      >
         <EuiFlexItem
           className={css`
-            min-width: 320px;
+            min-width: 0;
           `}
         >
           <SearchPills
@@ -437,30 +574,6 @@ export function WikiTab() {
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <WikiFilters
-            teams={teams}
-            team={filters.team?.[0]}
-            kinds={(filters.type ?? []) as KnowledgeNodeKind[]}
-            levels={(filters.confidence ?? []) as ConfidenceLevel[]}
-            sources={filters.source ?? []}
-            services={filters.service ?? []}
-            serviceOptions={serviceOptions}
-            serviceCounts={facets.countsFor('service')}
-            kindOptions={kindOptions}
-            sourceOptions={sourceOptions}
-            teamCounts={facets.countsFor('team')}
-            kindCounts={facets.countsFor('type')}
-            levelCounts={facets.countsFor('confidence')}
-            sourceCounts={facets.countsFor('source')}
-            allTeamsCount={facets.countWithout('team')}
-            onTeamChange={(team) => setFilter('team', team ? [team] : [])}
-            onServicesChange={(next) => setFilter('service', next)}
-            onKindsChange={(next) => setFilter('type', next)}
-            onLevelsChange={(next) => setFilter('confidence', next)}
-            onSourcesChange={(next) => setFilter('source', next)}
-          />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
           <EuiButtonGroup
             isIconOnly
             buttonSize="m"
@@ -469,7 +582,7 @@ export function WikiTab() {
             })}
             idSelected={view}
             options={VIEW_OPTIONS}
-            onChange={(id) => navigate({ view: id === 'map' ? 'map' : undefined })}
+            onChange={(id) => navigate({ view: id === 'map' || id === 'treemap' ? id : undefined })}
             data-test-subj="nightshiftKnowledgeView"
           />
         </EuiFlexItem>
@@ -496,79 +609,264 @@ export function WikiTab() {
         </>
       ) : null}
       <EuiSpacer size="s" />
-      <SummaryLine
-        services={servicesShown.length}
-        entries={results.length - servicesShown.length}
-        breakdown={levelTotals}
-        runbookGaps={runbookGaps}
-        isGapActive={gap !== undefined}
-        showEmpty={showEmpty}
-        onShowGaps={() => navigate({ gap: gap ? undefined : 'runbook' })}
-        onShowEmptyChange={(show) => navigate({ empty: show ? '1' : undefined })}
-      />
-      <EuiSpacer size="s" />
-      <CompositionStrip
-        dimension={dimension}
-        tiles={tiles}
-        selected={filters[dimension] ?? []}
-        total={facets.matching.length}
-        onToggle={(value) => toggleFilter(dimension, value)}
-        onDimensionChange={(next) => navigate({ by: next === 'type' ? undefined : next })}
-      />
-      <EuiSpacer size="s" />
-      <EuiTabs size="s" bottomBorder>
-        {tabs.map((item) => (
-          <EuiTab
-            key={item.id}
-            isSelected={tab === item.id}
-            onClick={() => navigate({ tab: item.id === 'all' ? undefined : item.id })}
-            append={
-              <EuiNotificationBadge color="subdued" size="s">
-                {item.count}
-              </EuiNotificationBadge>
-            }
-            data-test-subj={`nightshiftKnowledgeTab-${item.id}`}
-          >
-            {item.label}
-          </EuiTab>
-        ))}
-      </EuiTabs>
-      <EuiSpacer size="s" />
-      {view === 'map' ? (
-        <EuiPanel hasBorder hasShadow={false} paddingSize="none">
-          <KnowledgeMap
-            // A new set of results is a new picture: fit it again from scratch.
-            key={`${tab}|${JSON.stringify(filters)}|${relatedTo ?? ''}|${showEmpty}|${gap ?? ''}`}
-            graph={resultsGraph}
-            layout={layout}
-            hidden={EMPTY}
-            selectedId={articleNode?.id ?? selected?.id}
-            focusKey={focusKey}
-            onSelect={(id) => (id ? openFromMap(id) : undefined)}
-            height={MAP_HEIGHT}
-          />
-        </EuiPanel>
-      ) : pickedTeam && tab === 'all' ? (
-        <TeamGroupedList
-          graph={graph}
-          team={pickedTeam}
-          nodes={results}
-          onOpen={open}
-          onAskMessage={askMessage}
+      <div
+        className={css`
+          flex: none;
+        `}
+      >
+        <StatsRow
+          stats={stats}
+          selectedLevels={levels}
+          onToggleLevel={(level) => toggleFilter('confidence', level)}
         />
-      ) : (
-        <EuiPanel hasBorder hasShadow={false} paddingSize="s">
-          <KnowledgeList
-            graph={graph}
-            nodes={results}
-            onOpen={open}
-            mode={tab}
-            teams={teams}
-            canManage={canManage}
-            onAsk={ask}
-          />
-        </EuiPanel>
-      )}
+      </div>
+      <EuiSpacer size="s" />
+      <EuiFlexGroup
+        gutterSize="m"
+        alignItems="stretch"
+        responsive={false}
+        className={css`
+          flex: 1 1 0;
+          min-block-size: 0;
+        `}
+      >
+        {showSidebar ? (
+          <EuiFlexItem
+            grow={false}
+            className={css`
+              inline-size: ${SIDEBAR_WIDTH}px;
+              min-block-size: 0;
+            `}
+          >
+            <EuiPanel
+              hasBorder
+              hasShadow={false}
+              paddingSize="m"
+              data-test-subj="nightshiftKnowledgeSidebar"
+              className={css`
+                block-size: 100%;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+              `}
+            >
+              <FilterList
+                sections={sections}
+                onClearAll={clearAll}
+                headerAction={
+                  <EuiButtonIcon
+                    iconType="chevronDoubleLeft"
+                    size="xs"
+                    color="text"
+                    aria-label={i18n.translate('xpack.nightshift.knowledge.filters.collapse', {
+                      defaultMessage: 'Hide filters',
+                    })}
+                    onClick={() => setSidebarPref('closed')}
+                    data-test-subj="nightshiftKnowledgeSidebarCollapse"
+                  />
+                }
+              />
+            </EuiPanel>
+          </EuiFlexItem>
+        ) : null}
+        {showRail ? (
+          <EuiFlexItem
+            grow={false}
+            className={css`
+              inline-size: 44px;
+            `}
+          >
+            <EuiPanel
+              hasBorder
+              hasShadow={false}
+              paddingSize="xs"
+              data-test-subj="nightshiftKnowledgeRail"
+              className={css`
+                block-size: 100%;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 8px;
+              `}
+            >
+              <EuiToolTip
+                content={i18n.translate('xpack.nightshift.knowledge.filters.show', {
+                  defaultMessage: 'Show filters',
+                })}
+                position="right"
+              >
+                <EuiButtonIcon
+                  iconType="filter"
+                  size="s"
+                  color="text"
+                  aria-label={i18n.translate('xpack.nightshift.knowledge.filters.show', {
+                    defaultMessage: 'Show filters',
+                  })}
+                  onClick={() => setSidebarPref('open')}
+                  data-test-subj="nightshiftKnowledgeRailExpand"
+                />
+              </EuiToolTip>
+              {activeFilters > 0 ? (
+                <EuiNotificationBadge data-test-subj="nightshiftKnowledgeRailCount">
+                  {activeFilters}
+                </EuiNotificationBadge>
+              ) : null}
+              <EuiButtonIcon
+                iconType="chevronDoubleRight"
+                size="xs"
+                color="text"
+                aria-label={i18n.translate('xpack.nightshift.knowledge.filters.expand', {
+                  defaultMessage: 'Expand filters',
+                })}
+                onClick={() => setSidebarPref('open')}
+              />
+            </EuiPanel>
+          </EuiFlexItem>
+        ) : null}
+        <EuiFlexItem
+          className={css`
+            min-width: 0;
+            min-block-size: 0;
+          `}
+        >
+          <EuiPanel
+            hasBorder
+            hasShadow={false}
+            paddingSize="s"
+            data-test-subj="nightshiftKnowledgeContent"
+            className={css`
+              block-size: 100%;
+              display: flex;
+              flex-direction: column;
+              overflow: hidden;
+            `}
+          >
+            <EuiFlexGroup
+              gutterSize="s"
+              alignItems="center"
+              responsive={false}
+              className={css`
+                flex: none;
+              `}
+            >
+              {isNarrow ? <EuiFlexItem grow={false}>{filtersButton}</EuiFlexItem> : null}
+              <EuiFlexItem />
+              {view === 'list' ? (
+                <>
+                  {group !== 'none' ? (
+                    <>
+                      <EuiFlexItem grow={false}>
+                        <EuiButtonEmpty
+                          size="xs"
+                          onClick={() => setExpandSignal({ open: true, at: Date.now() })}
+                          data-test-subj="nightshiftKnowledgeExpandAll"
+                        >
+                          {i18n.translate('xpack.nightshift.knowledge.group.expandAll', {
+                            defaultMessage: 'Expand all',
+                          })}
+                        </EuiButtonEmpty>
+                      </EuiFlexItem>
+                      <EuiFlexItem grow={false}>
+                        <EuiButtonEmpty
+                          size="xs"
+                          onClick={() => setExpandSignal({ open: false, at: Date.now() })}
+                          data-test-subj="nightshiftKnowledgeCollapseAll"
+                        >
+                          {i18n.translate('xpack.nightshift.knowledge.group.collapseAll', {
+                            defaultMessage: 'Collapse all',
+                          })}
+                        </EuiButtonEmpty>
+                      </EuiFlexItem>
+                    </>
+                  ) : null}
+                  <EuiFlexItem grow={false}>
+                    <GroupByControl group={group} />
+                  </EuiFlexItem>
+                </>
+              ) : null}
+            </EuiFlexGroup>
+            <div
+              ref={setScroller}
+              data-test-subj="nightshiftKnowledgeScroll"
+              className={css`
+                flex: 1 1 0;
+                min-block-size: 0;
+                overflow-y: auto;
+                margin-block-start: 8px;
+              `}
+            >
+              {view === 'treemap' ? (
+                <TreemapView
+                  dimension={groupBy}
+                  tiles={treemapTiles}
+                  selected={filters[groupBy] ?? []}
+                  total={facets.matching.length}
+                  height={Math.max(260, (scrollerHeight ?? 520) - 56)}
+                  onDimensionChange={(next) => navigate({ by: next === 'type' ? undefined : next })}
+                  onToggle={(value) => toggleFilter(groupBy, value)}
+                  onViewEntries={(value) =>
+                    navigate({
+                      ...filterChanges({
+                        ...filters,
+                        [groupBy]: (filters[groupBy] ?? []).includes(value)
+                          ? (filters[groupBy] ?? [])
+                          : [...(filters[groupBy] ?? []), value],
+                      }),
+                      view: undefined,
+                    })
+                  }
+                />
+              ) : view === 'map' ? (
+                <KnowledgeMap
+                  // A new set of results is a new picture: fit it again from scratch.
+                  key={`${JSON.stringify(filters)}|${relatedTo ?? ''}|${showEmpty}`}
+                  graph={resultsGraph}
+                  layout={layout}
+                  hidden={EMPTY}
+                  selectedId={articleNode?.id ?? selected?.id}
+                  focusKey={focusKey}
+                  onSelect={(id) => (id ? openFromMap(id) : undefined)}
+                  height={Math.max(320, (scrollerHeight ?? MAP_HEIGHT) - 4)}
+                />
+              ) : group !== 'none' ? (
+                <GroupedList
+                  graph={graph}
+                  nodes={results}
+                  onOpen={open}
+                  dimension={group}
+                  index={index}
+                  describe={describeGroup}
+                  expandSignal={expandSignal}
+                />
+              ) : (
+                <KnowledgeList graph={graph} nodes={results} onOpen={open} />
+              )}
+            </div>
+          </EuiPanel>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      {isNarrow && isFilterFlyoutOpen ? (
+        <EuiFlyout
+          side="left"
+          size="s"
+          ownFocus
+          onClose={() => setIsFilterFlyoutOpen(false)}
+          aria-label={i18n.translate('xpack.nightshift.knowledge.filters.title', {
+            defaultMessage: 'Filters',
+          })}
+          data-test-subj="nightshiftKnowledgeFilterFlyout"
+        >
+          <EuiFlyoutBody>
+            <div
+              className={css`
+                block-size: 100%;
+              `}
+            >
+              {filterList}
+            </div>
+          </EuiFlyoutBody>
+        </EuiFlyout>
+      ) : null}
       {articleNodeId !== undefined ? (
         <EntryFlyout
           graph={graph}
@@ -585,3 +883,66 @@ export function WikiTab() {
 }
 
 const EMPTY = new Set<string>();
+
+/** Below this width the filter list moves into a flyout so the content keeps its width. */
+export const NARROW_WIDTH = 1280;
+const SIDEBAR_WIDTH = 260;
+
+/**
+ * The height left between the top of an element and the bottom of the window, so the wiki fills
+ * the screen and only its own panels scroll; the page behind it does not.
+ */
+export const useFillHeight = (
+  element: HTMLElement | null,
+  bottomGap = 16,
+  minimum = 480
+): number | undefined => {
+  const [height, setHeight] = useState<number>();
+  useEffect(() => {
+    if (!element) {
+      return;
+    }
+    const measure = () => {
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      setHeight(Math.max(minimum, window.innerHeight - top - bottomGap));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    // The layout above the wiki settles after load, which moves its top edge.
+    const timer = window.setTimeout(measure, 600);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.clearTimeout(timer);
+    };
+  }, [element, bottomGap, minimum]);
+  return height;
+};
+
+/** The height of an element, kept up to date as it resizes. */
+export const useElementHeight = (element: HTMLElement | null): number | undefined => {
+  const [height, setHeight] = useState<number>();
+  useEffect(() => {
+    if (!element || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(([entry]) =>
+      setHeight(Math.round(entry.contentRect.height))
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return height;
+};
+
+/** True while the window is narrower than `width`. */
+export const useIsNarrower = (width: number): boolean => {
+  const [narrow, setNarrow] = useState(() =>
+    typeof window === 'undefined' ? false : window.innerWidth < width
+  );
+  useEffect(() => {
+    const update = () => setNarrow(window.innerWidth < width);
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [width]);
+  return narrow;
+};
