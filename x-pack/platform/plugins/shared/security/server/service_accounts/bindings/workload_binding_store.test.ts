@@ -530,22 +530,23 @@ describe('WorkloadBindingStore', () => {
   });
 
   describe('#findPageForSweep', () => {
-    const findResponse = (objects: Array<Partial<WorkloadBindingAttributes>>) => ({
-      saved_objects: objects.map((overrides) => ({
+    const findResponse = (sortValues: Array<Array<string | number> | undefined>) => ({
+      saved_objects: sortValues.map((sort) => ({
         id: 'id',
         type: SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
         references: [],
         score: 0,
-        attributes: attributes(overrides),
+        attributes: attributes(),
+        sort,
       })),
-      total: objects.length,
+      total: sortValues.length,
       page: 1,
-      per_page: objects.length,
+      per_page: sortValues.length,
     });
     const filterOf = () => toKqlExpression(client.find.mock.calls[0][0].filter as KueryNode);
 
     it('reads keyed bindings made before the cutoff, in binding key order, across all spaces', async () => {
-      client.find.mockResolvedValue(findResponse([{ bindingKey: 'a' }, { bindingKey: 'b' }]));
+      client.find.mockResolvedValue(findResponse([['a'], ['b']]));
 
       const { bindings, nextAfterKey } = await store.findPageForSweep({
         cutoff: '2026-10-25T00:00:00.000Z',
@@ -585,11 +586,47 @@ describe('WorkloadBindingStore', () => {
         })
       ).resolves.toEqual({ bindings: [], nextAfterKey: undefined });
 
-      expect(filterOf()).toContain('service-account-workload-binding.attributes.bindingKey > abc');
+      expect(client.find).toHaveBeenCalledWith(expect.objectContaining({ searchAfter: ['abc'] }));
+      expect(filterOf()).toBe(
+        '(service-account-workload-binding.attributes.boundAt < 2026-10-25T00\\:00\\:00.000Z AND service-account-workload-binding.attributes.bindingKey: *)'
+      );
     });
+
+    it.each([undefined, [], [42], ['b', 'extra']].map((sort) => ({ sort })))(
+      'refuses to advance a nonempty page with an invalid sort tuple: $sort',
+      async ({ sort }) => {
+        client.find.mockResolvedValue(findResponse([sort]));
+        await expect(
+          store.findPageForSweep({ cutoff: '2026-10-25T00:00:00.000Z', size: 10 })
+        ).rejects.toThrow('sort value');
+      }
+    );
   });
 
   describe('#findUnkeyedPage', () => {
+    it('returns bindings without exposing the stored canary', async () => {
+      client.find.mockResolvedValue({
+        saved_objects: [
+          {
+            id: 'id',
+            type: SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
+            references: [],
+            score: 0,
+            attributes: attributes(),
+          },
+        ],
+        total: 1,
+        page: 1,
+        per_page: 100,
+      });
+      const [binding] = await store.findUnkeyedPage({
+        cutoff: '2026-10-25T00:00:00.000Z',
+        size: 100,
+      });
+      expect(binding).toEqual(expect.objectContaining(COORDINATES));
+      expect(binding).not.toHaveProperty('canary');
+    });
+
     it('reads bindings made before the cutoff that have no binding key', async () => {
       client.find.mockResolvedValue({ saved_objects: [], total: 0, page: 1, per_page: 0 });
 

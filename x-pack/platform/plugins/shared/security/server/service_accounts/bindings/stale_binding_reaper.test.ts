@@ -579,6 +579,39 @@ describe('StaleBindingReaper', () => {
       );
     });
 
+    it('applies a longer grace period on resume without reopening the pass when it gets shorter', async () => {
+      const old = new Date(NOW - 8 * DAY).toISOString();
+      const cutoff = new Date(NOW - 7 * DAY).toISOString();
+      accounts.set('gone', { status: 'missing' });
+      store.add(
+        binding('first', { bindingKey: 'a', boundAt: old }),
+        binding('young', { bindingKey: 'b', serviceAccountId: 'gone' }),
+        binding('boundary', { bindingKey: 'c', serviceAccountId: 'gone', boundAt: cutoff }),
+        binding('last', { bindingKey: 'd', boundAt: old })
+      );
+      const runOne = (gracePeriodMs: number, state: StaleBindingReaperState) =>
+        createReaper({ gracePeriodMs, limits: { scanBudget: 1 } }).run(
+          state,
+          new AbortController().signal
+        );
+
+      const first = await runOne(DAY, EMPTY_STATE);
+      expect(first.sweep?.afterKey).toBe('a');
+      store.add(binding('legacy', { bindingKey: undefined, serviceAccountId: 'gone' }));
+      const second = await runOne(7 * DAY, first);
+      expect(store.findUnkeyedPage).toHaveBeenLastCalledWith(expect.objectContaining({ cutoff }));
+      expect(store.findPageForSweep).toHaveBeenLastCalledWith({ afterKey: 'a', cutoff, size: 1 });
+      expect(second.sweep).toEqual({ cutoff, afterKey: 'd' });
+
+      const finished = await runOne(DAY, second);
+      expect(store.findPageForSweep).toHaveBeenLastCalledWith({ afterKey: 'd', cutoff, size: 1 });
+      expect(finished.sweep).toBeUndefined();
+      expect(store.deleted).toEqual([]);
+      expect(store.setBindingKey).not.toHaveBeenCalled();
+      await run(finished);
+      expect(store.deleted.sort()).toEqual(['boundary', 'legacy', 'young']);
+    });
+
     it('keeps the cutoff of a pass in progress, and leaves bindings made since to the next pass', async () => {
       addMany(1500);
       const first = await run();

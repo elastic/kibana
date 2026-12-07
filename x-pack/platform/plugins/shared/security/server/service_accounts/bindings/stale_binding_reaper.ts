@@ -35,10 +35,9 @@ export type StaleBindingReason = ServiceAccountAuditReason;
 /**
  * What a run carries over to the next one. Task Manager stores it with the task.
  *
- * `sweep` is the pass over every binding that is in progress. Its `cutoff` is fixed when the pass
- * starts, so bindings made since then wait for the next pass instead of keeping this one from
- * ending. `afterKey` is the binding key of the last binding of the last page that was fully
- * processed.
+ * `sweep` is the pass in progress. Its `cutoff` never moves forward. A longer grace period can
+ * move it back on resume; bindings that no longer qualify wait for a later pass. `afterKey` is
+ * the binding key of the last binding of the last page that was fully processed.
  *
  * `firstSeenRetired` maps an explicitly retired workload type, as
  * `JSON.stringify([pluginId, workloadType])`, to when cleanup first found one of its bindings.
@@ -275,8 +274,12 @@ export class StaleBindingReaper {
       })
     );
 
-    let sweep = state.sweep ?? {
-      cutoff: new Date(this.now() - this.gracePeriodMs).toISOString(),
+    const ageCutoff = this.now() - this.gracePeriodMs;
+    let sweep = {
+      ...state.sweep,
+      cutoff: new Date(
+        state.sweep ? Math.min(Date.parse(state.sweep.cutoff), ageCutoff) : ageCutoff
+      ).toISOString(),
     };
 
     const deadline = timeoutSignal(this.limits.timeBudgetMs);

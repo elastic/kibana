@@ -59,6 +59,7 @@ dependsOn:
   - '@kbn/core-logging-server-mocks'
   - '@kbn/core-saved-objects-server'
   - '@kbn/core-test-helpers-model-versions'
+  - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/utility-types-jest'
   - '@kbn/es-errors'
   - '@kbn/logging'
@@ -135,6 +136,7 @@ tags:
   - group-platform
   - shared
   - jest-unit-tests
+  - jest-integration-tests
   - scout-tests
 fileGroups:
   src:

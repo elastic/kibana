@@ -13,6 +13,7 @@ import type {
   SavedObject,
   SavedObjectsClientContract,
   SavedObjectsFindOptions,
+  SavedObjectsFindResult,
 } from '@kbn/core/server';
 import { isSavedObjectErrorResult, SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ALL_NAMESPACES_STRING } from '@kbn/core-saved-objects-utils-server';
@@ -518,16 +519,27 @@ export class WorkloadBindingStore {
     const filter = nodeBuilder.and([
       nodeBuilder.range(BOUND_AT_FIELD, 'lt', cutoff),
       fromKueryExpression(`${BINDING_KEY_FIELD}: *`),
-      ...(afterKey !== undefined ? [nodeBuilder.range(BINDING_KEY_FIELD, 'gt', afterKey)] : []),
     ]);
 
-    const found = await this.findForSweep({ filter, size, sortField: 'bindingKey' });
-
-    // The stored key, not one derived from the coordinates: it is what the page was sorted on, so
-    // resuming after it always moves forward.
+    const found = await this.findForSweep({
+      filter,
+      size,
+      sortField: 'bindingKey',
+      searchAfter: afterKey === undefined ? undefined : [afterKey],
+    });
+    const lastHit = found.at(-1);
+    if (!lastHit) {
+      return { bindings: [] };
+    }
+    const { sort } = lastHit;
+    if (sort?.length !== 1 || typeof sort[0] !== 'string') {
+      throw new Error(
+        'The last workload binding in the sweep page has no valid binding key sort value.'
+      );
+    }
     return {
-      bindings: found.map(toBinding),
-      nextAfterKey: found.at(-1)?.bindingKey,
+      bindings: found.map(({ attributes }) => toBinding(attributes)),
+      nextAfterKey: sort[0],
     };
   }
 
@@ -547,7 +559,7 @@ export class WorkloadBindingStore {
       fromKueryExpression(`not ${BINDING_KEY_FIELD}: *`),
     ]);
     const found = await this.findForSweep({ filter, size, sortField: 'boundAt' });
-    return found.map(toBinding);
+    return found.map(({ attributes }) => toBinding(attributes));
   }
 
   /**
@@ -615,11 +627,13 @@ export class WorkloadBindingStore {
     filter,
     size,
     sortField,
+    searchAfter,
   }: {
     filter: SavedObjectsFindOptions['filter'];
     size: number;
     sortField: string;
-  }): Promise<WorkloadBindingAttributes[]> {
+    searchAfter?: SavedObjectsFindOptions['searchAfter'];
+  }): Promise<Array<SavedObjectsFindResult<WorkloadBindingAttributes>>> {
     const { saved_objects: savedObjects } = await this.client.find<WorkloadBindingAttributes>({
       type: SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
       perPage: size,
@@ -627,8 +641,9 @@ export class WorkloadBindingStore {
       filter,
       sortField,
       sortOrder: 'asc',
+      searchAfter,
     });
 
-    return savedObjects.map(({ attributes }) => attributes);
+    return savedObjects;
   }
 }
