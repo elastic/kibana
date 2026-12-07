@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/core/server';
 import { lazySchema, type z } from '@kbn/zod/v4';
 import type { MobileKpisResponse } from '../../../common/types/mobile';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../create_digital_experience_server_route';
 import { getMobileAppStarts } from './get_mobile_app_starts';
 import { getMobileCrashRate } from './get_mobile_crash_rate';
+import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileReleases } from './get_mobile_releases';
@@ -39,12 +41,15 @@ export const MOBILE_APP_STARTS_ENDPOINT =
 export const MOBILE_FREEZES_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/freezes';
 
+export const MOBILE_FREEZE_RATES_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/freeze_rates';
+
 type MobileSeriesHandlerResources = DigitalExperienceRouteHandlerResources & {
   params: z.infer<ReturnType<typeof mobileSeriesParams>>;
 };
 
 const mobileSeriesRoute = <TResponse>(
-  fetchSeries: (params: MobileSeriesSearch) => Promise<TResponse>
+  fetchSeries: (params: MobileSeriesSearch & { logger: Logger }) => Promise<TResponse>
 ) => ({
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
@@ -69,6 +74,7 @@ const mobileSeriesRoute = <TResponse>(
       end,
       environment,
       timeZone,
+      logger,
     });
   },
 });
@@ -91,6 +97,11 @@ const appStartsRoute = createDigitalExperienceServerRoute({
 const freezesRoute = createDigitalExperienceServerRoute({
   endpoint: MOBILE_FREEZES_ENDPOINT,
   ...mobileSeriesRoute(getMobileFreezes),
+});
+
+const freezeRatesRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_FREEZE_RATES_ENDPOINT,
+  ...mobileSeriesRoute(getMobileFreezeRates),
 });
 
 /** The KPI row of the mobile application page. */
@@ -127,4 +138,5 @@ export const mobileRouteRepository = {
   ...crashRateRoute,
   ...appStartsRoute,
   ...freezesRoute,
+  ...freezeRatesRoute,
 };

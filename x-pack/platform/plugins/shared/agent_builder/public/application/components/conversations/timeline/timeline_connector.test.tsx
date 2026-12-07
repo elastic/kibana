@@ -37,6 +37,9 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useConversation: () => ({ conversation: mockStore.useMockState().conversation }),
   useAgentId: () => 'agent-1',
 }));
+jest.mock('../../../context/threads/open_thread_context', () => ({
+  OpenThreadProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
 jest.mock('../../../hooks/agents/use_agent_by_id', () => ({
   useAgentBuilderAgentById: () => ({ agent: null }),
 }));

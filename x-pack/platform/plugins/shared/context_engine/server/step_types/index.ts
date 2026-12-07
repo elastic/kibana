@@ -28,6 +28,10 @@ import { getLoadSessionTranscriptsStepDefinition } from './load_session_transcri
 import { getGatherMaintenanceStepDefinition } from './gather_maintenance';
 import { getApplyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
 import { getRecordMaintenanceRunStepDefinition } from './record_maintenance_run';
+import {
+  getGetDreamingCursorStepDefinition,
+  getSetDreamingCursorStepDefinition,
+} from './dreaming_cursor';
 
 /** Registers the KI, feedback analysis and dreaming workflow steps. */
 export const registerStepDefinitions = ({
@@ -63,4 +67,6 @@ export const registerStepDefinitions = ({
     getApplyMaintenanceChangesStepDefinition({ ...deps, getSessionMemoryService })
   );
   workflowsExtensions.registerStepDefinition(getRecordMaintenanceRunStepDefinition(deps));
+  workflowsExtensions.registerStepDefinition(getGetDreamingCursorStepDefinition(deps));
+  workflowsExtensions.registerStepDefinition(getSetDreamingCursorStepDefinition(deps));
 };

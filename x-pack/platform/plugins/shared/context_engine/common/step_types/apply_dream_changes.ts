@@ -227,6 +227,7 @@ export const applyDreamChangesStepCommonDefinition: CommonStepDefinition<
   }),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'managed_only',
   inputSchema: applyDreamChangesInputSchema,
   outputSchema: applyDreamChangesOutputSchema,
   documentation: {
