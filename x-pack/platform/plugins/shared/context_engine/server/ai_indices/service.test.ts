@@ -316,6 +316,30 @@ describe('AiIndexService', () => {
       ).rejects.toBeInstanceOf(AiIndexConflictError);
     });
 
+    it('surfaces the conflict, without overwriting, when the entry changed beyond its cursors', async () => {
+      mockSearchHitsOnce(
+        storedHit(aiIndexDocument, { id: 'auto-gen-1', seqNo: 7, primaryTerm: 2 })
+      );
+      mockSearchHitsOnce(
+        storedHit(
+          {
+            ...aiIndexDocument,
+            automations: [
+              ...aiIndexDocument.automations,
+              { type: 'workflow', value: 'wf-concurrent' },
+            ],
+          },
+          { id: 'auto-gen-1', seqNo: 8, primaryTerm: 2 }
+        )
+      );
+      storageClient.index.mockRejectedValueOnce(createConflictError());
+
+      await expect(
+        service.put('customer_support', DEFAULT_SPACE, properties)
+      ).rejects.toBeInstanceOf(AiIndexConflictError);
+      expect(storageClient.index).toHaveBeenCalledTimes(1);
+    });
+
     it('retries a conflicting update against the entry as it now is, keeping a cursor saved meanwhile', async () => {
       const cursor = { from: '2026-11-03T00:00:00.000Z', date_saved: '2026-11-03T00:00:01.000Z' };
       mockSearchHitsOnce(

@@ -9,6 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { isResponseError } from '@kbn/es-errors';
+import { isEqual, omit } from 'lodash';
 import pRetry from 'p-retry';
 import {
   AI_INDEX_DATA_STREAM_PREFIX as DATA_STREAM_PREFIX,
@@ -145,6 +146,13 @@ const keptFields = (
   }),
 });
 
+/** Whether two reads of an entry differ only in what `keptFields` carries over a replacement. */
+const differOnlyInKeptFields = (before: AiIndexDocument, after: AiIndexDocument): boolean =>
+  isEqual(
+    omit(before, ['dreaming', 'dreaming_cursors', 'date_modified']),
+    omit(after, ['dreaming', 'dreaming_cursors', 'date_modified'])
+  );
+
 const ADD_AUTOMATION_CONFLICT_RETRIES = 2;
 
 export interface AiIndexSpendTarget {
@@ -234,10 +242,11 @@ export class AiIndexService {
 
   /**
    * Creates or fully replaces an AI index, preserving `date_created` on update.
-   * Concurrent writes are guarded with optimistic concurrency control and retried
-   * against the freshly read entry; a writer that keeps losing gets an
-   * {@link AiIndexConflictError}. Managed entries (registered
-   * by a plugin at startup) are immutable via this method.
+   * Concurrent writes are guarded with optimistic concurrency control. A write that loses
+   * is retried only while the entry differs from the one the replacement was based on by
+   * its dreaming config and cursors alone, which a replacement keeps; any other concurrent
+   * change surfaces as an {@link AiIndexConflictError} so it is never overwritten. Managed
+   * entries (registered by a plugin at startup) are immutable via this method.
    */
   async put(
     aiIndexId: string,
@@ -246,9 +255,14 @@ export class AiIndexService {
   ): Promise<'created' | 'updated'> {
     await this.assertValidDest(properties.dest);
 
+    let basedOn: AiIndexDocument | undefined;
     return pRetry(
       async () => {
         const existing = await this.findDocument(aiIndexId, spaceId);
+        if (basedOn && existing && !differOnlyInKeptFields(basedOn, existing.document)) {
+          throw new pRetry.AbortError(new AiIndexConflictError(aiIndexId));
+        }
+        basedOn ??= existing?.document;
         if (
           existing?.document.managed ||
           (!existing && this.managedBootstrap?.isManaged(aiIndexId))
