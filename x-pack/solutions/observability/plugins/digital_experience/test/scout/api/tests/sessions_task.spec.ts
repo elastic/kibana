@@ -17,7 +17,7 @@ import {
   FRUSTRATION_CLICK_COUNT,
 } from '../../../../common/otel_data';
 import {
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_PATTERN,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
   type SessionListResponse,
@@ -239,7 +239,7 @@ const runSessionsTask = (kbnClient: KbnClient) =>
 
 const getSummary = async (esClient: EsClient, sessionId: string) => {
   const { hits } = await esClient.search({
-    index: SESSIONS_INDEX,
+    index: SESSIONS_INDEX_PATTERN,
     ignore_unavailable: true,
     query: { term: { 'session.id': sessionId } },
   });

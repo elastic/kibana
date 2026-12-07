@@ -16,6 +16,7 @@ import {
   mobilePlatformRt,
 } from './utils/application_source';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
+import { MAX_SCHEDULE_ID_LENGTH } from '../common/types/scheduled_reports';
 import { overviewQueryProps } from './utils/overview_filters_query';
 import { sessionDetailFocusRt } from './utils/session_detail_focus';
 import { boundedParamRt, sessionsListQueryRt } from './utils/sessions_list_query';
@@ -136,6 +137,10 @@ export const createDigitalExperienceRoutes = (
             },
             '/{serviceName}/reports': {
               element: elements.reports,
+              // The scheduled report whose flyout is open, so the link of a report opens it.
+              params: t.type({
+                query: t.partial({ schedule: boundedParamRt(MAX_SCHEDULE_ID_LENGTH) }),
+              }),
             },
             '/{serviceName}/crashes': {
               element: elements.crashes,
