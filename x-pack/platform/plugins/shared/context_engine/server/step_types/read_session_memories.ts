@@ -21,6 +21,7 @@ export const SESSION_MEMORY_TYPE = 'memory.session';
 
 const titleOf = (content: string): string => labelOf(content) ?? '';
 
+/** A session memory shaped as the memories dreaming reads, visible in the space. */
 export const toMemory = (
   { id, sessionId, content, attributes, revisedAt }: SessionMemory,
   spaceId: string
