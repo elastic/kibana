@@ -255,10 +255,33 @@ describe('sessions settings routes', () => {
       );
     });
 
-    it('schedules nothing when retention stays off', async () => {
+    // `kibana.yml` may have deletion on, which a period of its own leaves on.
+    it('schedules it for a period changed without saying whether it deletes', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m' },
+        params: { body: { retention: { periodDays: 90 } } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.ensureScheduled).toHaveBeenCalled();
+    });
+
+    it('schedules nothing for a change that does not touch deleting', async () => {
       const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
         saved: { frequency: '1m' },
         params: { body: { frequency: '5m' } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.ensureScheduled).not.toHaveBeenCalled();
+    });
+
+    it('schedules nothing when deleting is turned off', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m', retention: { enabled: true, periodDays: 30 } },
+        params: { body: { retention: { enabled: false, periodDays: 30 } } },
       });
 
       await result;

@@ -198,10 +198,13 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
     const client = savedObjects.getClient({ includedHiddenTypes: [SESSIONS_SETTINGS_SO_TYPE] });
     // With every param optional, the route repository types them as optional too.
     const body = params?.body ?? {};
-    // Before the settings are saved, so turning deletion on either leaves a task to do it or
-    // fails saying so, rather than reporting a period that nothing acts on.
-    if (body.retention?.enabled && taskManager) {
+    // Before the settings are saved, so a change that leaves sessions being deleted either has a
+    // task to do it or fails saying so, rather than saving a period that nothing acts on. Any
+    // change but turning it off counts: `kibana.yml` may have it on, which a period on its own
+    // then leaves on, and a task that deletes nothing until someone does costs an idle hour.
+    if (taskManager && body.retention && body.retention.enabled !== false) {
       await ensureSessionsRetentionTask({ taskManager, request }).catch((error: Error) => {
+        logger.error(`Could not schedule the sessions retention task: ${describeError(error)}`);
         audit('failure', failedMessage, error);
         throw internal(RETENTION_TASK_FAILED_MESSAGE);
       });

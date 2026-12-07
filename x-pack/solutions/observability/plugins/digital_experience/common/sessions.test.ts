@@ -127,6 +127,14 @@ describe('sessionsRetentionDays', () => {
   it('does not widen with a period raised again, only as weeks are written', () => {
     expect(sessionsRetentionDays(Date.UTC(2026, 10, 30), NOW)).toBeLessThan(7);
   });
+
+  // A deployment set up this week has only the week it is in, which answers for nothing until a
+  // session of the longest kind could no longer have started before it.
+  it('is none while the only week there is has yet to reach that far', () => {
+    const monday = Date.UTC(2026, 11, 7);
+
+    expect(sessionsRetentionDays(monday, monday + 6 * 60 * 60 * 1000)).toBe(0);
+  });
 });
 
 describe('sessionsSummariesEarliest', () => {

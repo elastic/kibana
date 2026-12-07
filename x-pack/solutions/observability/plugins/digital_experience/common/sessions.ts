@@ -161,7 +161,9 @@ export const sessionsRetentionDays = (
     ? SESSIONS_LOOKBACK_DAYS
     : Math.min(
         SESSIONS_LOOKBACK_DAYS,
-        Math.floor((now - sessionsSummariesFrom(oldestWeekStart, now)) / DAY_MS)
+        // Never below none: the only week a deployment has is the one running, and the summaries
+        // answer for nothing until a session that long could no longer have started before it.
+        Math.max(0, Math.floor((now - sessionsSummariesFrom(oldestWeekStart, now)) / DAY_MS))
       );
 
 /**
