@@ -144,6 +144,8 @@ export function InvestigationsPage(): React.ReactElement {
     [search]
   );
 
+  // Each filter change is its own history entry, so Back returns to the previous query. Opening
+  // and closing the flyout replace the entry instead, so they do not crowd that history.
   const replaceUrl = useCallback(
     (next: InvestigationsUrlState) => {
       const params = new URLSearchParams(buildInvestigationsSearch(next).replace(/^\?/, ''));
@@ -151,10 +153,19 @@ export function InvestigationsPage(): React.ReactElement {
       if (selectedInvestigationId) {
         setNightshiftInvestigationIdParam(params, selectedInvestigationId);
       }
-      history.replace({ search: params.toString() });
+      const nextSearch = params.toString();
+      if (nextSearch === new URLSearchParams(history.location.search).toString()) {
+        return;
+      }
+      history.push({ search: nextSearch });
     },
     [history, selectedInvestigationId]
   );
+
+  // Back and Forward change the URL without the search box knowing.
+  useEffect(() => {
+    setDraftQuery(urlState.query);
+  }, [urlState.query]);
 
   // Newest-by-update first; severity/state/time (last update) filtered client-side for the demo.
   const openList = useFetchInvestigations({
