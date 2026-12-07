@@ -33,6 +33,7 @@ import {
   type SavedObjectsBulkResponse,
   type SavedObjectsGetOptions,
 } from '@kbn/core-saved-objects-api-server';
+import type { AclObjectDecision } from '@kbn/ols';
 import { includedFields } from '../utils';
 import { getSavedObjectFromSource, rawDocExistsInNamespaces } from './utils';
 import type { ApiExecutionContext } from './types';
@@ -173,7 +174,8 @@ export const performBulkGet = async <T>(
   }
 
   const authObjects: AuthorizeBulkGetObject[] = [];
-  const olsObjects: OlsHelperObject[] = [];
+  /** The objects found, by the space they were read from. */
+  const olsObjectsBySpace = new Map<string | undefined, OlsHelperObject[]>();
   const documents = expectedBulkGetResults.map<SavedObjectBulkResult<T>>((expectedResult) => {
     if (isLeft(expectedResult)) {
       const { type, id } = expectedResult.value;
@@ -206,8 +208,13 @@ export const performBulkGet = async <T>(
         });
 
     if (!docNotFound) {
+      // The item's own space, or the space of the call. A type with an access policy is
+      // `multiple-isolated`, so it names at most one space, and never `*`.
+      const space = SavedObjectsUtils.namespaceStringToId(namespaces[0]);
+      const olsObjects = olsObjectsBySpace.get(space) ?? [];
       // @ts-expect-error MultiGetHit._source is optional
       olsObjects.push({ type, id, source: doc._source });
+      olsObjectsBySpace.set(space, olsObjects);
     }
 
     authObjects.push({
@@ -232,8 +239,15 @@ export const performBulkGet = async <T>(
   });
 
   // RBAC decided above. An object the caller cannot view is then reported as missing, in the same
-  // place and format as any other missing object.
-  const olsDecisions = await olsHelper.authorize('view', namespace, olsObjects, auditScope);
+  // place and format as any other missing object. OLS decides each object in the space it was read
+  // from. RBAC checked each of those spaces, which also primed recovery there.
+  const olsDecisions = new Map<string, AclObjectDecision>();
+  for (const [space, olsObjects] of olsObjectsBySpace) {
+    const decisions = await olsHelper.authorize('view', space, olsObjects, auditScope);
+    for (const [key, decision] of decisions) {
+      olsDecisions.set(key, decision);
+    }
+  }
 
   const results: Array<SavedObjectBulkResult<T>> = [];
   for (const doc of documents) {

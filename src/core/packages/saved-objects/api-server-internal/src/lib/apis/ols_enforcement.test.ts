@@ -296,6 +296,45 @@ describe('object-level security in repository reads', () => {
       ]);
     });
 
+    it('decides each object in the space it was read from', async () => {
+      client.mget.mockResponseOnce({
+        docs: [
+          createRawDoc(ACL_TYPE, 'here', { acl: RUN_ONLY_ACL }),
+          createRawDoc(ACL_TYPE, 'there', { namespaces: ['b'], acl: PRIVATE_ACL }),
+        ],
+      } as estypes.MgetResponse<SavedObjectsRawDocSource>);
+
+      const { saved_objects: savedObjects } = await createRepository({
+        withSecurity: true,
+      }).bulkGet([
+        { type: ACL_TYPE, id: 'here' },
+        { type: ACL_TYPE, id: 'there', namespaces: ['b'] },
+      ]);
+
+      expect(getStatusCodes(savedObjects)).toEqual([
+        ['here', undefined],
+        ['there', 404],
+      ]);
+      // Recovery is checked per space, so OLS gets the space of each object, in one call per space.
+      expect(
+        olsExtension.authorizeObjects.mock.calls.map(([{ namespace, objects }]) => [
+          namespace,
+          objects.map(({ id }) => id),
+        ])
+      ).toEqual([
+        [undefined, ['here']],
+        ['b', ['there']],
+      ]);
+      // Both calls hold their events in the one audit scope of the call.
+      expect(events).toEqual([
+        'ols_decided:0',
+        'ols_decided:1',
+        'saved_object_get:here:success',
+        'saved_object_get:there:failure',
+        'ols_denied:there',
+      ]);
+    });
+
     it('fetches the stored ACL of an enforced type when fields limit the source', async () => {
       client.mget.mockResponseOnce({
         docs: [
