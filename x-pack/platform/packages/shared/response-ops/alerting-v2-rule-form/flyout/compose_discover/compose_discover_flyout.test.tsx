@@ -1335,7 +1335,7 @@ describe('ComposeDiscoverFlyout', () => {
       expect(committed?.breach.segment).toBe('');
     });
 
-    it('does not seed a non-threshold builder from a Discover query the threshold parser accepts', () => {
+    const registerCustomBuilder = (overrides: Partial<RuleBuilderDefinition> = {}) => {
       const ruleBuilderRegistry = new RuleBuilderRegistry();
       ruleBuilderRegistry.register({
         type: 'custom-builder',
@@ -1344,10 +1344,14 @@ describe('ComposeDiscoverFlyout', () => {
         renderStep: () => null,
         renderRecoveryStep: () => null,
         parseState: () => null,
+        ...overrides,
       });
+      return ruleBuilderRegistry;
+    };
 
+    it('does not seed a builder without seedFromQuery, even for a query threshold would accept', () => {
       renderFlyout({
-        ruleBuilderRegistry,
+        ruleBuilderRegistry: registerCustomBuilder(),
         builderType: 'custom-builder',
         initialQuery: 'FROM logs-*',
       });
@@ -1355,6 +1359,48 @@ describe('ComposeDiscoverFlyout', () => {
       const committed = readCommittedQuery?.();
       expect(committed?.base).toBe('');
       expect(committed?.breach.segment).toBe('');
+      expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(
+        '{"marker":"custom-default"}'
+      );
+    });
+
+    it('seeds a builder from the Discover query through seedFromQuery', () => {
+      renderFlyout({
+        ruleBuilderRegistry: registerCustomBuilder({
+          seedFromQuery: (query) => ({ seededFrom: query }),
+        }),
+        builderType: 'custom-builder',
+        initialQuery: 'FROM logs-* | WHERE status >= 500',
+      });
+
+      expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(
+        '{"seededFrom":"FROM logs-* | WHERE status >= 500"}'
+      );
+      expect(readCommittedQuery?.()?.base).toContain('FROM logs-*');
+    });
+
+    it('keeps falsy state returned by seedFromQuery', () => {
+      renderFlyout({
+        ruleBuilderRegistry: registerCustomBuilder({ seedFromQuery: () => 0 }),
+        builderType: 'custom-builder',
+        initialQuery: 'FROM logs-*',
+      });
+
+      expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(/^0$/);
+    });
+
+    it('ignores the Discover query when seedFromQuery returns null', () => {
+      renderFlyout({
+        ruleBuilderRegistry: registerCustomBuilder({ seedFromQuery: () => null }),
+        builderType: 'custom-builder',
+        initialQuery: 'FROM logs-* | WHERE status >= 500',
+      });
+
+      const committed = readCommittedQuery?.();
+      expect(committed?.base).toBe('');
+      expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(
+        '{"marker":"custom-default"}'
+      );
     });
 
     it('still seeds the form query for ES|QL mode (no builderType) with any valid query', () => {

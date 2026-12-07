@@ -22,7 +22,7 @@ import {
 import { getInvalidExpressionReferences } from './threshold/validate_metric_references';
 import { RuleBuilderAlertConditionStep } from './threshold/alert_condition_step';
 import { BuilderRecoveryForm } from './threshold/recovery_condition_step';
-import { parseThresholdEsql } from './threshold/parse_esql';
+import { parseDiscoverQueryForBuilder, parseThresholdEsql } from './threshold/parse_esql';
 import {
   THRESHOLD_CREATE_FLYOUT_TITLE,
   THRESHOLD_RULE_DESCRIPTION,
@@ -125,6 +125,7 @@ const thresholdDefinition = defineBuilder<ThresholdFormValues>({
     }
     return timeField ? { ...values, timeField } : values;
   },
+  seedFromQuery: parseDiscoverQueryForBuilder,
   clearRecovery: ({ recovery: _, ...rest }) => rest,
 });
 

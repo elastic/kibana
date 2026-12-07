@@ -58,7 +58,6 @@ import { SandboxSettingsMenu } from './sandbox_settings_menu';
 import { isAlertTabDisabled } from './compose_discover_tabs';
 import {
   BuilderStateProvider,
-  parseDiscoverQueryForBuilder,
   type BuilderState,
   type BuilderStateUpdateOptions,
   type RuleBuilderDefinition,
@@ -454,10 +453,14 @@ export function ComposeDiscoverFlyout({
   }, [uiState.childOpen]);
 
   const [initialParsedState] = useState<BuilderState | null>(() => {
-    if (builderType !== 'threshold' || initialBuilderState !== undefined || !inlineResult.query) {
+    if (
+      !builderDefinition?.seedFromQuery ||
+      initialBuilderState !== undefined ||
+      !inlineResult.query
+    ) {
       return null;
     }
-    return parseDiscoverQueryForBuilder(inlineResult.query);
+    return builderDefinition.seedFromQuery(inlineResult.query);
   });
 
   const builderParsedFromDiscover = initialParsedState !== null;
@@ -465,7 +468,7 @@ export function ComposeDiscoverFlyout({
   const [builderState, setBuilderState] = useState<BuilderState>(() => {
     if (!builderType) return undefined;
     if (initialBuilderState !== undefined) return initialBuilderState;
-    if (initialParsedState) return initialParsedState;
+    if (initialParsedState !== null) return initialParsedState;
     return builderDefinition ? builderDefinition.createDefaultState() : undefined;
   });
 

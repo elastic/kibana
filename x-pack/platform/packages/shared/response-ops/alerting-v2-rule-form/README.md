@@ -90,7 +90,7 @@ Registering a definition only renders the card and its steps. A builder cannot s
 1. **The step writes the query.** The rule is always saved as ES|QL, so `renderStep` must translate its state into the form's `query` field via `setValue('query', { base, breach: { segment } })`. Until it does, the Create rule action stays disabled.
 2. **`parseState` round-trips.** Editing an existing rule re-parses the stored ES|QL back into builder state. Return `null` when the query is not recognised and the flyout falls back to ES|QL mode — which is why a builder with `parseState: () => null` can be created but never reopened in builder mode.
 3. **The server knows the type.** Call `alertingVTwo.registerBuilderType({ type })` from your server plugin's `setup`, using the same string. The rules API rejects an unregistered `metadata.builder.type` with `BUILDER_TYPE_UNKNOWN`.
-4. **State stays your own shape.** `BuilderState` is `unknown`, so state may be an object, an array, or a primitive, and nothing outside the builder rewrites it. If your state carries its own recovery data, implement the optional `clearRecovery` to drop it when the user picks a non-condition recovery strategy.
+4. **State stays your own shape.** `BuilderState` is `unknown`, so state may be an object, an array, or a primitive, and nothing outside the builder rewrites it. Implement the optional `seedFromQuery` to turn the Discover query the flyout was opened from into starting state, returning `null` to ignore it, and the optional `clearRecovery` to drop the builder's own recovery data when the user picks a non-condition recovery strategy.
 
 ## Architecture
 
