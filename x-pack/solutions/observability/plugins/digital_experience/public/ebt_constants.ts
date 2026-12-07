@@ -95,6 +95,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CHANGE_PAGE: 'changePage',
   /** The user opens the flyout to schedule a report. */
   SCHEDULE_REPORT: 'scheduleReport',
+  /** The user downloads a report as a PDF. */
+  DOWNLOAD_REPORT_PDF: 'downloadReportPdf',
   /** The user opens the flyout to edit a scheduled report. */
   EDIT_SCHEDULED_REPORT: 'editScheduledReport',
   /** The user submits the schedule report form. */
@@ -190,6 +192,7 @@ export const ERRORS_EBT_ELEMENTS = {
 export const REPORTS_EBT_ELEMENTS = {
   SCORECARD_RETRY: 'reportsScorecardRetry',
   SCORECARD_SCHEDULE: 'reportsScorecardSchedule',
+  SCORECARD_DOWNLOAD_PDF: 'reportsScorecardDownloadPdf',
   SCHEDULED_REPORT_CREATE: 'reportsScheduledReportCreate',
   SCHEDULED_REPORT_EDIT: 'reportsScheduledReportEdit',
   SCHEDULED_REPORTS_RETRY: 'reportsScheduledReportsRetry',

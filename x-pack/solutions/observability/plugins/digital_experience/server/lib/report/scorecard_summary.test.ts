@@ -37,6 +37,7 @@ const report = (overrides: Partial<ScorecardReport> = {}): ScorecardReport => ({
     previous: { status: 'notAssessed', failing: [] },
   },
   generatedAt: 0,
+  worstPages: [],
   sections: [
     {
       id: 'traffic',
@@ -126,7 +127,7 @@ describe('buildScorecardSummary', () => {
           },
         })
       )
-    ).toContain('**Passes the Core Web Vitals assessment.** Previous period: failed.');
+    ).toContain('> ✅ **Passes the Core Web Vitals assessment.** Previous period: failed.');
 
     expect(
       buildScorecardSummary(
@@ -138,7 +139,7 @@ describe('buildScorecardSummary', () => {
         })
       )
     ).toContain(
-      '**Fails the Core Web Vitals assessment.** Not good at the 75th percentile: LCP, CLS. Previous period: passed.'
+      '> ❌ **Fails the Core Web Vitals assessment.** Not good at the 75th percentile: LCP, CLS. Previous period: passed.'
     );
 
     expect(buildScorecardSummary(report())).toContain(
@@ -149,8 +150,8 @@ describe('buildScorecardSummary', () => {
   it('summarizes regressions and improvements at the top when present', () => {
     const summary = buildScorecardSummary(report());
 
-    expect(summary).toContain('**Needs attention:** Failed HTTP requests: 1.23% (+0.5 pp)');
-    expect(summary).toContain('**Improved:** Page load time (p75): 1.50 s (−25.0%)');
+    expect(summary).toContain('🔴 **Needs attention:** Failed HTTP requests: 1.23% (+0.5 pp)');
+    expect(summary).toContain('🟢 **Improved:** Page load time (p75): 1.50 s (−25.0%)');
   });
 
   it('omits highlights when no measure is better or worse', () => {
@@ -175,11 +176,13 @@ describe('buildScorecardSummary', () => {
   it('renders traffic measures as a Markdown table with previous values and changes', () => {
     const summary = buildScorecardSummary(report());
 
-    expect(summary).toContain('### Traffic and errors');
-    expect(summary).toContain('| Measure | This period | Previous | Change |');
+    expect(summary).toContain('### 📈 Traffic and errors');
+    expect(summary).toContain(
+      '| Measure | This period | Previous | Change |\n| --- | --- | --- | --- |'
+    );
     expect(summary).toContain('| Page loads | 12,345 | 0 | +20.0% |');
-    expect(summary).toContain('| Page load time (p75) | 1.50 s | 0 ms | −25.0% (better) |');
-    expect(summary).toContain('| Failed HTTP requests | 1.23% | 0.00% | **+0.5 pp (worse)** |');
+    expect(summary).toContain('| Page load time (p75) | 1.50 s | 0 ms | 🟢 −25.0% (better) |');
+    expect(summary).toContain('| Failed HTTP requests | 1.23% | 0.00% | 🔴 **+0.5 pp (worse)** |');
   });
 
   it('renders Core Web Vitals with rating and good-samples share columns', () => {
@@ -229,10 +232,10 @@ describe('buildScorecardSummary', () => {
       '| Measure | This period | Rating | Good samples | Previous | Change |'
     );
     expect(summary).toContain(
-      '| Largest Contentful Paint (p75) | 2.18 s | Good | 82% | 2.30 s | −5.2% (better) |'
+      '| Largest Contentful Paint (p75) | 2.18 s | 🟢 Good | 82% | 2.30 s | 🟢 −5.2% (better) |'
     );
     expect(summary).toContain(
-      '| Interaction to Next Paint (p75) | 320 ms | Needs improvement | 64.4% | 180 ms | **+77.8% (worse)** |'
+      '| Interaction to Next Paint (p75) | 320 ms | 🟡 Needs improvement | 64.4% | 180 ms | 🔴 **+77.8% (worse)** |'
     );
     expect(summary).toContain('| Cumulative Layout Shift (p75) | – | – | – | – | – |');
   });
@@ -259,7 +262,7 @@ describe('buildScorecardSummary', () => {
     );
 
     expect(summary).toContain('**Needs attention:** JavaScript errors: 40');
-    expect(summary).toContain('| JavaScript errors | 40 | 0 | **worse** |');
+    expect(summary).toContain('| JavaScript errors | 40 | 0 | 🔴 **worse** |');
   });
 
   it('appends a Kibana link when provided and encodes parentheses in the URL', () => {
@@ -303,5 +306,59 @@ describe('buildScorecardSummary', () => {
     expect(summary).toContain(
       'Filters: NOT Browser: Safari · Device: Mobile · KQL: user_agent.name : "Chrome"'
     );
+  });
+
+  it('lists the pages that fail the Core Web Vitals, with the vitals that are not good in bold', () => {
+    const summary = buildScorecardSummary(
+      report({
+        worstPages: [
+          {
+            page: '/products/{slug}',
+            pageLoads: 12345,
+            lcpP75Ms: 4200,
+            inpP75Ms: 120,
+            clsP75: 0.02,
+            failing: ['lcp'],
+            jsErrors: 3,
+          },
+        ],
+      })
+    );
+
+    expect(summary).toContain('### 🐢 Pages failing Core Web Vitals');
+    expect(summary).toContain(
+      '| Page | Page loads | LCP | INP | CLS |\n| --- | --- | --- | --- | --- |'
+    );
+    expect(summary).toContain('| `/products/{slug}` | 12,345 | **4.20 s** | 120 ms | 0.020 |');
+  });
+
+  it('leaves the pages out without any that fail', () => {
+    expect(buildScorecardSummary(report())).not.toContain('Pages failing Core Web Vitals');
+  });
+
+  it('links a worst page to the scorecard of that page when it has a link', () => {
+    const page = {
+      pageLoads: 10,
+      lcpP75Ms: 4200,
+      inpP75Ms: 120,
+      clsP75: 0.02,
+      failing: ['lcp' as const],
+      jsErrors: null,
+    };
+    const summary = buildScorecardSummary(
+      report({
+        worstPages: [
+          { ...page, page: '/products/{slug}' },
+          { ...page, page: '/cart' },
+        ],
+      }),
+      'UTC',
+      undefined,
+      undefined,
+      new Map([['/products/{slug}', 'http://kibana/app/x?filters=a (b)']])
+    );
+
+    expect(summary).toContain('| [`/products/{slug}`](http://kibana/app/x?filters=a%20%28b%29) |');
+    expect(summary).toContain('| `/cart` |');
   });
 });

@@ -335,8 +335,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       skills,
       toolProvider,
       agentConfiguration,
-      aiIndexCatalog: resolvedConfiguration.aiIndexCatalog,
-      memoryToolsEnabled,
       capabilities: resolvedConfiguration.capabilities,
       attachmentsService: attachments,
       request,
