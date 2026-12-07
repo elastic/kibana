@@ -7,6 +7,7 @@
 
 import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
 import { isAddedDataQuery } from '@kbn/custom-content-common';
+import { omitPanelSettings } from '../panel_settings';
 import type { PanelContent } from '../resolve_panel';
 import {
   buildConfigPanelContent,
@@ -104,12 +105,18 @@ const toCreationResolutionRequest = (
   return { request: { type, nlQuery: query, index, esql, chartType } };
 };
 
-/** Builds the resolution request for request content that edits a panel of the same kind (see `getPanelEditError`). */
+/**
+ * Builds the resolution request for request content that edits a panel of the same kind (see
+ * `getPanelEditError`). The resolver gets the panel without its settings, which applying the edit
+ * carries over.
+ */
 const toEditResolutionRequest = (
   content: PanelRequestContent,
   existingPanel: AttachmentPanel
 ): ResolutionRequestResult => {
-  const base = { existingPanel };
+  const base = {
+    existingPanel: { ...existingPanel, config: omitPanelSettings(existingPanel.config) },
+  };
 
   if (content.type === 'custom_content') {
     const { type, query, dataQueries, removeAllQueries } = content;

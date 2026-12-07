@@ -1,0 +1,112 @@
+{
+  "sha1": "72a67ae330a7d64082f393389d6e3e642b10edd3",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "589c46b714999b6-931ae77bdaa043f",
+      "title": "AWS Identity Federation on the create package policy page hides the option when the release flag is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 223,
+        "column": 47
+      }
+    },
+    {
+      "id": "589c46b714999b6-9fc01a35cd1fe10",
+      "title": "AWS Identity Federation on the create package policy page uses the static package template in the shared form with the provisioner off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 233,
+        "column": 13
+      }
+    },
+    {
+      "id": "589c46b714999b6-6b516ae1d76de9b",
+      "title": "AWS Identity Federation on the create package policy page blocks Save with the provisioner on and restores Save for valid access keys",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 260,
+        "column": 81
+      }
+    },
+    {
+      "id": "589c46b714999b6-f07fa3ac0b04388",
+      "title": "AWS Identity Federation on the create package policy page opens manual setup when Kibana cannot receive the callback",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 326,
+        "column": 18
+      }
+    },
+    {
+      "id": "589c46b714999b6-d2721effe80566e",
+      "title": "AWS Identity Federation on the create package policy page creates an identity manually, then saves the policy with it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 346,
+        "column": 23
+      }
+    },
+    {
+      "id": "589c46b714999b6-dd78b69b99107cb",
+      "title": "AWS Identity Federation on the create package policy page creates an identity through the CloudFormation callback, then saves the policy with it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 379,
+        "column": 24
+      }
+    },
+    {
+      "id": "589c46b714999b6-644f26e0a752f51",
+      "title": "AWS Identity Federation on the create package policy page saves with an existing identity whose template covers the enabled inputs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 487,
+        "column": 13
+      }
+    },
+    {
+      "id": "589c46b714999b6-a4c317f023ba619",
+      "title": "AWS Identity Federation on the create package policy page holds Save for an existing identity that needs a stack update, then saves and records the template",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 530,
+        "column": 8
+      }
+    }
+  ]
+}

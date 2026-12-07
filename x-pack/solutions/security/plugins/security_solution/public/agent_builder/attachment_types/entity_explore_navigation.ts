@@ -242,13 +242,13 @@ export const getAgentBuilderLastAgentIdForSecurityOpenChat =
 /**
  * Scope shared by the Agent Builder entity surfaces (inline card, canvas flyout
  * overview, canvas action button, entity tables). Kept in sync so the Security
- * expandable flyout provider resolves the same `contextID` / `scopeId`
+ * entity flyout resolves the same `contextID` / `scopeId`
  * regardless of which surface opened it.
  */
 export const AGENT_BUILDER_ENTITY_CARD_SCOPE = 'agent-builder-entity-card';
 
 /**
- * Minimal expandable-flyout `right` panel shape accepted by the Entity Analytics
+ * Minimal legacy flyout `right` panel shape accepted by the Entity Analytics
  * home page. Kept intentionally narrow so consumers can't accidentally forward
  * unrelated panel payloads.
  */
