@@ -569,8 +569,22 @@ export class HistorySnapshotClient {
         Date.now() - Date.parse(run.phaseStartedAt),
         { namespace: this.namespace }
       );
+      await this.deleteIfEmpty(run.historySnapshotIndex);
       return this.completeCycle(run.historySnapshotIndex, toReindexResult(poll.response).total);
     }
+  }
+
+  /**
+   * Deletes a history index that holds no documents after the copy. Checks the index itself, not the
+   * copied count, because a second cycle in the same UTC hour reuses an index that may hold docs.
+   */
+  private async deleteIfEmpty(historySnapshotIndex: string): Promise<void> {
+    const { count } = await this.internalEsClient.count({ index: historySnapshotIndex });
+    if (count > 0) {
+      return;
+    }
+    this.logger.info(`Deleting empty history snapshot index ${historySnapshotIndex}`);
+    await deleteIndex(this.internalEsClient, historySnapshotIndex);
   }
 
   private async completeCycle(
