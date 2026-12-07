@@ -164,13 +164,13 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
           dataLoading$.next(isLoading);
         });
 
-      // Clear state when the source or the field changes
-      const fieldChangedSubscription = dataControlManager.internalApi.valuesSourceSelection$
-        .pipe(skip(1))
-        .subscribe(() => {
+      // Clear state when the user picks another source or field
+      const fieldChangedSubscription = dataControlManager.internalApi.valuesSourceChange$.subscribe(
+        () => {
           editorStateManager.api.setStep(DEFAULT_RANGE_SLIDER_STATE.step);
           selections.setValue(undefined);
-        });
+        }
+      );
 
       const max$ = new BehaviorSubject<number | undefined>(undefined);
       const min$ = new BehaviorSubject<number | undefined>(undefined);

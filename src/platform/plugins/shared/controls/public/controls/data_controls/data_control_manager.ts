@@ -11,6 +11,7 @@ import { isEqual, omit } from 'lodash';
 import type { Observable } from 'rxjs';
 import {
   BehaviorSubject,
+  Subject,
   combineLatest,
   distinctUntilChanged,
   filter,
@@ -47,7 +48,11 @@ import { getEsqlColumnName, haveSameVariableKeys } from './esql_column_name';
 import { getValuesSourceFetchPlan } from './values_source_fetch_plan';
 import { initializeLabelManager, defaultControlLabelComparators } from '../control_labels';
 import type { DataControlSourceState } from '../utils/control_source';
-import { isSameControlSource, resolveControlSource } from '../utils/control_source';
+import {
+  isSameControlSource,
+  isSameValuesSource,
+  resolveControlSource,
+} from '../utils/control_source';
 
 export const defaultDataControlComparators: StateComparators<DataControlState> = {
   ...defaultControlLabelComparators,
@@ -76,14 +81,10 @@ export type DataControlStateManager = Omit<StateManager<DataControlState>, 'api'
   cleanup: () => void;
   internalApi: {
     /**
-     * What the values come from: the data view or the dataset of the query, and the field. It
-     * changes when one of them really changes, not when only the text of a query does.
+     * Emits when the user picks another source or field in the editor, before the new state is
+     * applied. Restoring a saved state does not emit.
      */
-    valuesSourceSelection$: Observable<{
-      valuesSource: ControlValuesSource;
-      sourceId: string;
-      fieldName: string;
-    }>;
+    valuesSourceChange$: Observable<void>;
     onSelectionChange: () => void;
     setOutputFilter: (filter: Filter | undefined) => void;
   };
@@ -271,6 +272,7 @@ export const initializeDataControlManager = async <EditorState extends object = 
     'defaultFieldLabel'
   );
 
+  const valuesSourceChange$ = new Subject<void>();
   const onEdit = async () => {
     // open the editor to get the new state
     openDataControlEditor<DataControlState & EditorState>({
@@ -285,6 +287,11 @@ export const initializeDataControlManager = async <EditorState extends object = 
       initialDefaultPanelTitle: labelManager.api.defaultTitle$.getValue(),
       parentApi,
       onUpdate: (newState) => {
+        const currentState = {
+          ...dataControlStateManager.getLatestState(),
+          field_name: fieldName$.getValue(),
+        };
+        if (!isSameValuesSource(currentState, newState)) valuesSourceChange$.next();
         labelManager.reinitializeState(newState);
         dataControlStateManager.reinitializeState(newState);
         editorStateManager.reinitializeState(newState);
@@ -337,30 +344,6 @@ export const initializeDataControlManager = async <EditorState extends object = 
     )
     .subscribe((plan) => valuesSourceFetchPlan$.next(plan));
 
-  // A field control stores the id of its data view. A query control stores none: the dataset that
-  // its query reads is only known once the query is resolved, so editing its text changes nothing.
-  const valuesSourceSelection$ = dataControlStateManager.api.valuesSource$.pipe(
-    switchMap((valuesSource) => {
-      const isEsql = valuesSource === ControlValuesSource.ESQL;
-      const sourceId$ = isEsql
-        ? dataSources$.pipe(map((nextDataSources) => nextDataSources?.[0]?.id))
-        : dataControlStateManager.api.dataViewId$.pipe(map((dataViewId) => dataViewId ?? ''));
-      return combineLatest([sourceId$, fieldName$]).pipe(
-        // the dataset and the column of a query are not known while it runs
-        filter(
-          (selection): selection is [string, string] =>
-            selection[0] !== undefined && selection[1] !== undefined
-        ),
-        map(([sourceId, fieldName]) => ({
-          valuesSource: isEsql ? ControlValuesSource.ESQL : ControlValuesSource.FIELD,
-          sourceId,
-          fieldName,
-        }))
-      );
-    }),
-    distinctUntilChanged(isEqual)
-  );
-
   const appliedFilters$ = new BehaviorSubject<Filter[] | undefined>(
     initialFilter ? [initialFilter] : undefined
   );
@@ -396,7 +379,7 @@ export const initializeDataControlManager = async <EditorState extends object = 
       labelManager.cleanup();
     },
     internalApi: {
-      valuesSourceSelection$,
+      valuesSourceChange$,
       onSelectionChange: () => {
         filtersLoading$.next(true);
       },

@@ -31,6 +31,20 @@ jest.mock('../../../common/options_list/get_esql_single_column_values', () => {
   return { getESQLSingleColumnValues: fn };
 });
 
+interface EditorParams {
+  initialState: Partial<DataControlState>;
+  onUpdate: (state: Partial<DataControlState>) => void;
+}
+const mockOpenDataControlEditor = jest.fn<void, [EditorParams]>();
+jest.mock('./open_data_control_editor', () => ({
+  openDataControlEditor: (params: EditorParams) => mockOpenDataControlEditor(params),
+}));
+const getEditorParams = (): EditorParams => {
+  const params = mockOpenDataControlEditor.mock.lastCall?.[0];
+  if (!params) throw new Error('The editor was not opened');
+  return params;
+};
+
 const mockResolveControlSource = jest.fn();
 jest.mock('../utils/control_source', () => {
   const actual = jest.requireActual('../utils/control_source');
@@ -477,136 +491,6 @@ describe('initializeDataControlManager', () => {
       expect(getInitialFilter).not.toHaveBeenCalled();
     });
 
-    describe('valuesSourceSelection$ of a query control', () => {
-      const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-      const column = (name: string) => ({
-        values: ['US'],
-        column: { name, type: 'keyword' },
-      });
-
-      const initializeQueryControl = async () => {
-        mockGetESQLSingleColumnValues.mockResolvedValue(column('myFieldName'));
-        const { data_view_id: _dataViewId, field_name: _fieldName, ...savedState } = esqlState;
-        const dataControlManager = await initializeDataControlManager({
-          controlId: 'esqlControl',
-          controlType: 'esql',
-          state: savedState,
-          editorStateManager: initializeStateManager({}, {}),
-          parentApi: {},
-          typeDisplayName: 'ES|QL Control',
-        });
-        await flush();
-        const selections: Array<{ valuesSource: string; sourceId: string; fieldName?: string }> =
-          [];
-        const subscription = dataControlManager.internalApi.valuesSourceSelection$.subscribe(
-          (selection) => selections.push(selection)
-        );
-        return { dataControlManager, selections, subscription };
-      };
-
-      it('does not change when only the text of the query changes', async () => {
-        const { dataControlManager, selections, subscription } = await initializeQueryControl();
-        expect(selections).toEqual([
-          {
-            valuesSource: ControlValuesSource.ESQL,
-            sourceId: 'esqlDatasetId',
-            fieldName: 'myFieldName',
-          },
-        ]);
-
-        dataControlManager.api.setEsqlQuery(
-          '// the same values\nFROM logs | WHERE country == ?geo_dest | KEEP myFieldName | SORT myFieldName'
-        );
-        await flush();
-        subscription.unsubscribe();
-
-        expect(selections).toHaveLength(1);
-      });
-
-      it('changes when the query returns another column', async () => {
-        const { dataControlManager, selections, subscription } = await initializeQueryControl();
-
-        mockGetESQLSingleColumnValues.mockResolvedValue(column('otherField'));
-        dataControlManager.api.setEsqlQuery('FROM logs | KEEP otherField');
-        await flush();
-        subscription.unsubscribe();
-
-        expect(selections.map(({ fieldName }) => fieldName)).toEqual(['myFieldName', 'otherField']);
-      });
-
-      it('changes when a field control becomes a query control with the same source id and field', async () => {
-        mockGetESQLSingleColumnValues.mockResolvedValue(column('myFieldName'));
-        // the ES|QL ad hoc data view that shares its id with the dataset of the query
-        const getDataView = dataViewsService.get;
-        dataViewsService.get = async (id: string) =>
-          id === 'esqlDatasetId'
-            ? ({ ...(await getDataView('myDataViewId')), id } as DataView)
-            : getDataView(id);
-        try {
-          const dataControlManager = await initializeDataControlManager({
-            controlId: 'switchedControl',
-            controlType: 'myControlType',
-            state: { ...dataControlState, data_view_id: 'esqlDatasetId' },
-            editorStateManager: initializeStateManager({}, {}),
-            parentApi: {},
-            typeDisplayName: 'My Control Type',
-          });
-          await flush();
-          expect(dataControlManager.api.blockingError$.value).toBeUndefined();
-          expect(dataControlManager.api.dataSources$.value).toEqual([
-            expect.objectContaining({ id: 'esqlDatasetId' }),
-          ]);
-          expect(dataControlManager.api.dataSources$.value?.[0].kind).toBeUndefined();
-          const selections: Array<{ valuesSource: string; sourceId: string; fieldName?: string }> =
-            [];
-          const subscription = dataControlManager.internalApi.valuesSourceSelection$.subscribe(
-            (selection) => selections.push(selection)
-          );
-
-          dataControlManager.reinitializeState({
-            ...dataControlManager.getLatestState(),
-            values_source: ControlValuesSource.ESQL,
-            esql_query: 'FROM logs | KEEP myFieldName',
-          });
-          await flush();
-          subscription.unsubscribe();
-
-          expect(dataControlManager.api.dataSources$.value?.[0].kind).toBe('esql');
-          expect(selections).toEqual([
-            {
-              valuesSource: ControlValuesSource.FIELD,
-              sourceId: 'esqlDatasetId',
-              fieldName: 'myFieldName',
-            },
-            {
-              valuesSource: ControlValuesSource.ESQL,
-              sourceId: 'esqlDatasetId',
-              fieldName: 'myFieldName',
-            },
-          ]);
-        } finally {
-          dataViewsService.get = getDataView;
-        }
-      });
-
-      it('changes when the query reads another dataset', async () => {
-        const { dataControlManager, selections, subscription } = await initializeQueryControl();
-
-        mockForDataset.mockResolvedValueOnce({
-          kind: 'esql',
-          toFilterableSource: async () => ({ ...esqlFilterableSource, id: 'otherDatasetId' }),
-        } as unknown as EsqlSource);
-        dataControlManager.api.setEsqlQuery('FROM other-* | KEEP myFieldName');
-        await flush();
-        subscription.unsubscribe();
-
-        expect(selections.map(({ sourceId }) => sourceId)).toEqual([
-          'esqlDatasetId',
-          'otherDatasetId',
-        ]);
-      });
-    });
-
     it('keeps the error of a query whose column cannot be derived, without looking up the previous column', async () => {
       mockGetESQLSingleColumnValues.mockResolvedValue({
         values: ['US'],
@@ -630,6 +514,99 @@ describe('initializeDataControlManager', () => {
 
       expect(dataControlManager.api.fieldName$.value).toBeUndefined();
       expect(dataControlManager.api.blockingError$.value?.message).toBe('Unknown column');
+    });
+  });
+
+  describe('valuesSourceChange$', () => {
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const fieldControlState = dataControlState;
+    const queryControlState: DataControlState = {
+      ...dataControlState,
+      values_source: ControlValuesSource.ESQL,
+      esql_query: 'FROM logs | KEEP myFieldName',
+    };
+
+    const initializeControl = async (state: DataControlState) => {
+      mockGetESQLSingleColumnValues.mockResolvedValue({
+        values: ['US'],
+        column: { name: 'myFieldName', type: 'keyword' },
+      });
+      const dataControlManager = await initializeDataControlManager({
+        controlId: 'myControlId',
+        controlType: 'myControlType',
+        state,
+        editorStateManager: initializeStateManager({}, {}),
+        parentApi: {},
+        typeDisplayName: 'My Control Type',
+      });
+      await flush();
+      const fieldNamesAtChange: Array<string | undefined> = [];
+      const subscription = dataControlManager.internalApi.valuesSourceChange$.subscribe(() =>
+        fieldNamesAtChange.push(dataControlManager.api.fieldName$.value)
+      );
+      return { dataControlManager, fieldNamesAtChange, subscription };
+    };
+
+    /** Saves the editor of the control with `edit` applied to the state it was opened with. */
+    const saveEditor = async (state: DataControlState, edit: Partial<DataControlState>) => {
+      const { dataControlManager, fieldNamesAtChange, subscription } =
+        await initializeControl(state);
+      await dataControlManager.api.onEdit();
+      const { initialState, onUpdate } = getEditorParams();
+      onUpdate({ ...initialState, ...edit });
+      subscription.unsubscribe();
+      return fieldNamesAtChange;
+    };
+
+    it.each([
+      ['another field', fieldControlState, { field_name: 'otherField' }],
+      ['another data view', fieldControlState, { data_view_id: 'otherDataViewId' }],
+      [
+        'a query in place of a field',
+        fieldControlState,
+        { values_source: ControlValuesSource.ESQL, esql_query: 'FROM logs | KEEP myFieldName' },
+      ],
+      [
+        'a query that returns another column',
+        queryControlState,
+        { esql_query: 'FROM logs | KEEP otherField', field_name: 'otherField' },
+      ],
+      [
+        'a query on another FROM target',
+        queryControlState,
+        { esql_query: 'FROM other-* | KEEP myFieldName' },
+      ],
+    ])(
+      'emits once, before the state is applied, when the editor saves %s',
+      async (_, state, edit) => {
+        expect(await saveEditor(state, edit)).toEqual(['myFieldName']);
+      }
+    );
+
+    it.each([
+      ['only another title', fieldControlState, { title: 'Another title' }],
+      [
+        'only another text of the same query',
+        queryControlState,
+        { esql_query: '// the same values\nFROM logs | KEEP myFieldName | SORT myFieldName' },
+      ],
+    ])('does not emit when the editor saves %s', async (_, state, edit) => {
+      expect(await saveEditor(state, edit)).toEqual([]);
+    });
+
+    it('does not emit when a saved state with another source is restored', async () => {
+      const { dataControlManager, fieldNamesAtChange, subscription } =
+        await initializeControl(fieldControlState);
+
+      dataControlManager.reinitializeState({
+        ...fieldControlState,
+        data_view_id: 'otherDataViewId',
+        field_name: 'otherField',
+      });
+      await flush();
+      subscription.unsubscribe();
+
+      expect(fieldNamesAtChange).toEqual([]);
     });
   });
 

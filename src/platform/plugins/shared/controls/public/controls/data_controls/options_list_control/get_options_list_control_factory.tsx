@@ -8,7 +8,6 @@
  */
 
 import React, { useEffect, useMemo } from 'react';
-import { isEqual } from 'lodash';
 import {
   BehaviorSubject,
   Subject,
@@ -19,14 +18,9 @@ import {
   map,
   merge,
   of,
-  skip,
 } from 'rxjs';
 
-import {
-  ControlValuesSource,
-  OPTIONS_LIST_CONTROL,
-  DEFAULT_DSL_OPTIONS_LIST_STATE,
-} from '@kbn/controls-constants';
+import { OPTIONS_LIST_CONTROL, DEFAULT_DSL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
 import type { OptionsListSelection, OptionsListDSLControlState } from '@kbn/controls-schemas';
 import type { EmbeddablePublicDefinition } from '@kbn/embeddable-plugin/public';
 import {
@@ -132,21 +126,17 @@ export const getOptionsListControlFactory = (): EmbeddablePublicDefinition<
         );
       });
 
-      /** Clear state when the field changes */
-      const fieldChangedSubscription = dataControlManager.internalApi.valuesSourceSelection$
-        .pipe(
-          filter(({ valuesSource }) => valuesSource === ControlValuesSource.FIELD),
-          distinctUntilChanged(isEqual),
-          skip(1) // skip first, since this represents initialization
-        )
-        .subscribe(() => {
+      /** Clear state when the user picks another source or field */
+      const fieldChangedSubscription = dataControlManager.internalApi.valuesSourceChange$.subscribe(
+        () => {
           temporaryStateManager.api.setSearchString('');
           selectionsManager.api.setSelectedOptions(DEFAULT_DSL_OPTIONS_LIST_STATE.selected_options);
           selectionsManager.api.setExistsSelected(false);
           selectionsManager.api.setExclude(false);
           selectionsManager.api.setSort(DEFAULT_DSL_OPTIONS_LIST_STATE.sort);
           temporaryStateManager.api.setRequestSize(MIN_OPTIONS_LIST_REQUEST_SIZE);
-        });
+        }
+      );
 
       /** Fetch the suggestions and perform validation */
       const suggestionLoadError$ = new BehaviorSubject<Error | undefined>(undefined);
