@@ -26,7 +26,7 @@ const NO_NOTES = i18n.translate('xpack.nightshift.service.noNotes', {
 });
 
 /** The service's recent open investigations, each opening in the Investigations page. */
-const ServiceInvestigations = ({ service }: { service: string }) => {
+export const ServiceInvestigations = ({ service }: { service: string }) => {
   const { application } = useKibana().services;
   const { data: ownership } = useTeams();
   const { investigations, isInitialLoading } = useFetchInvestigations({

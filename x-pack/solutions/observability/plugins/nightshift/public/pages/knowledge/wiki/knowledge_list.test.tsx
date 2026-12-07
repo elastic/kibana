@@ -82,8 +82,8 @@ describe('KnowledgeList', () => {
       'Shipping quote failures',
     ]);
     expect(within(rows[0]).getByText('Runbook')).toBeInTheDocument();
-    expect(within(rows[0]).getByText('Confirmed')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Not confirmed')).toBeInTheDocument();
+    expect(within(rows[0]).getByTestId('nightshiftKnowledgeConfidence')).toHaveTextContent('High');
+    expect(within(rows[1]).getByTestId('nightshiftKnowledgeConfidence')).toHaveTextContent('Low');
 
     fireEvent.click(
       screen.getByTestId(`nightshiftKnowledgeListOpen-${pageNodeId('wiki_alert_quote')}`)
@@ -107,9 +107,9 @@ describe('KnowledgeFilters', () => {
       <KnowledgeFilters
         nodes={graph.nodes}
         kinds={['alert']}
-        statuses={[]}
+        levels={[]}
         onKindsChange={onKindsChange}
-        onStatusesChange={jest.fn()}
+        onLevelsChange={jest.fn()}
       />
     );
 

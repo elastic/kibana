@@ -12,6 +12,12 @@ import { i18n } from '@kbn/i18n';
 import { UNOWNED_CLUSTER, type KnowledgeGraph, type KnowledgeNode } from './knowledge_graph';
 import type { GraphLayout } from './graph_layout';
 import { useKindColors } from './kind_style';
+import {
+  CONFIDENCE_LEVELS,
+  confidenceOf,
+  getConfidenceLabel,
+  type ConfidenceLevel,
+} from './confidence';
 
 interface Transform {
   x: number;
@@ -346,24 +352,20 @@ export function KnowledgeMap({
                 return null;
               }
               const color = colors[node.kind];
-              const confirmed = node.certainty === 'confirmed';
-              const unconfirmed = node.certainty === 'unconfirmed';
+              // The map shows the same confidence as the list and the entry: solid is high,
+              // faded is medium, faded and dashed is low.
+              const level = confidenceOf(node).level;
+              const confirmed = level === 'high';
+              const low = level === 'low';
               const isRound = node.kind === 'team' || node.kind === 'service';
               const shape = {
                 fill: color,
-                fillOpacity: confirmed
-                  ? 0.95
-                  : unconfirmed
-                    ? node.kind === 'team'
-                      ? 0.7
-                      : 0.4
-                    : 0.7,
-                stroke: unconfirmed ? color : euiTheme.colors.backgroundBasePlain,
-                strokeWidth: (unconfirmed ? 1.2 : 1.5) / t.k,
+                fillOpacity: confirmed ? 0.95 : low ? 0.3 : 0.6,
+                stroke: low ? color : euiTheme.colors.backgroundBasePlain,
+                strokeWidth: (low ? 1.2 : 1.5) / t.k,
                 // Dashes on a dot a few pixels wide read as noise, so only big nodes get them.
-                strokeDasharray:
-                  !unconfirmed || position.r * t.k < 7 ? undefined : `${3 / t.k} ${2 / t.k}`,
-                strokeOpacity: unconfirmed ? 0.9 : 1,
+                strokeDasharray: !low || position.r * t.k < 7 ? undefined : `${3 / t.k} ${2 / t.k}`,
+                strokeOpacity: low ? 0.9 : 1,
               };
               const dimmed = isDimmed(node.id);
               const selected = node.id === selectedId;
@@ -487,10 +489,23 @@ export function KnowledgeMap({
   );
 }
 
-/** How to read certainty on the map: solid is confirmed, faded and dashed is not yet. */
+/** How to read the map: the same three confidence levels as the list and the entries. */
 const LegendCard = () => {
   const { euiTheme } = useEuiTheme();
   const color = euiTheme.colors.textSubdued;
+  const swatch = (level: ConfidenceLevel) => (
+    <svg width={12} height={12} aria-hidden>
+      <circle
+        cx={6}
+        cy={6}
+        r={5}
+        fill={color}
+        fillOpacity={level === 'high' ? 0.95 : level === 'medium' ? 0.6 : 0.3}
+        stroke={level === 'low' ? color : 'none'}
+        strokeDasharray={level === 'low' ? '2 1.5' : undefined}
+      />
+    </svg>
+  );
   return (
     <EuiPanel
       paddingSize="s"
@@ -502,34 +517,15 @@ const LegendCard = () => {
       `}
     >
       <EuiText size="xs" color="subdued">
-        <svg width={12} height={12} aria-hidden>
-          <circle cx={6} cy={6} r={5} fill={color} />
-        </svg>{' '}
-        {i18n.translate('xpack.nightshift.knowledge.map.legendConfirmed', {
-          defaultMessage: 'Confirmed',
+        {i18n.translate('xpack.nightshift.knowledge.map.legendTitle', {
+          defaultMessage: 'Confidence',
         })}
-        {'   '}
-        <svg width={12} height={12} aria-hidden>
-          <circle
-            cx={6}
-            cy={6}
-            r={5}
-            fill={color}
-            fillOpacity={0.3}
-            stroke={color}
-            strokeDasharray="2 1.5"
-          />
-        </svg>{' '}
-        {i18n.translate('xpack.nightshift.knowledge.map.legendUnconfirmed', {
-          defaultMessage: 'Not confirmed',
-        })}
-        {'   '}
-        <svg width={12} height={12} aria-hidden>
-          <circle cx={6} cy={6} r={5} fill={color} fillOpacity={0.7} />
-        </svg>{' '}
-        {i18n.translate('xpack.nightshift.knowledge.map.legendLearned', {
-          defaultMessage: 'Learned',
-        })}
+        {CONFIDENCE_LEVELS.map((level) => (
+          <React.Fragment key={level}>
+            {'   '}
+            {swatch(level)} {getConfidenceLabel(level)}
+          </React.Fragment>
+        ))}
       </EuiText>
     </EuiPanel>
   );

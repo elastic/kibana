@@ -36,6 +36,11 @@ export interface KnowledgeNode {
   description?: string;
   /** Everything searchable about the node beyond its label and excerpt. */
   searchText?: string;
+  /** Later runs that confirmed a wiki page. */
+  corroborations?: number;
+  /** The memory store's own scores, in [0, 1]. */
+  memoryConfidence?: number;
+  memoryUsefulness?: number;
   /** Investigations that concern the service; drives node size. */
   investigations: number;
   updatedAt?: string;
@@ -199,6 +204,7 @@ export const buildKnowledgeGraph = ({
     const established = page.status === 'established';
     const pageFacts = {
       pageId: page.id,
+      corroborations: page.corroborations,
       description: page.description,
       updatedAt: page.updated_at,
       conversationId: page.conversation_id ?? page.authored_by?.[0],
@@ -262,6 +268,8 @@ export const buildKnowledgeGraph = ({
       certainty: 'learned',
       cluster: KNOWLEDGE_CLUSTER,
       memoryId: memory.id,
+      memoryConfidence: memory.confidence,
+      memoryUsefulness: memory.usefulness,
       description: excerptOf(memory.context),
       searchText: `${memory.context ?? ''} ${(memory.tags ?? []).join(' ')}`
         .toLowerCase()

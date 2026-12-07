@@ -6,14 +6,20 @@
  */
 
 import React from 'react';
-import { EuiFilterGroup, EuiIcon } from '@elastic/eui';
+import { EuiFacetButton, EuiFilterGroup, EuiIcon, useEuiTheme } from '@elastic/eui';
+import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import { FilterPopover } from '../../../components/ui/filter_popover';
 import type { Certainty, KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
 import { getKindLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
-
-export const CERTAINTIES: readonly Certainty[] = ['confirmed', 'unconfirmed', 'learned'];
+import {
+  CONFIDENCE_LEVELS,
+  confidenceOf,
+  getConfidenceLabel,
+  type ConfidenceLevel,
+} from './confidence';
+import { ConfidenceMeter } from './confidence_indicator';
 
 export const getCertaintyLabel = (certainty: Certainty): string => {
   switch (certainty) {
@@ -44,7 +50,7 @@ export const orderKinds = (nodes: KnowledgeNode[]): KnowledgeNodeKind[] => {
   );
 };
 
-const countBy = <Value extends string>(values: Value[]): Record<Value, number> => {
+export const countBy = <Value extends string>(values: Value[]): Record<Value, number> => {
   const counts = {} as Record<Value, number>;
   for (const value of values) {
     counts[value] = (counts[value] ?? 0) + 1;
@@ -53,39 +59,43 @@ const countBy = <Value extends string>(values: Value[]): Record<Value, number> =
 };
 
 /**
- * Type and status filters. Each one counts within the other, so the numbers say what you would get
- * by ticking an option.
+ * Type and confidence filters. Each one counts within the other, so the numbers say what you would
+ * get by ticking an option.
  */
 export const KnowledgeFilters = ({
   nodes,
   kinds,
-  statuses,
+  levels,
   onKindsChange,
-  onStatusesChange,
+  onLevelsChange,
+  children,
 }: {
   nodes: KnowledgeNode[];
   kinds: KnowledgeNodeKind[];
-  statuses: Certainty[];
+  levels: ConfidenceLevel[];
   onKindsChange: (kinds: KnowledgeNodeKind[]) => void;
-  onStatusesChange: (statuses: Certainty[]) => void;
+  onLevelsChange: (levels: ConfidenceLevel[]) => void;
+  /** More filters in the same group, e.g. Team. */
+  children?: React.ReactNode;
 }) => {
   const colors = useKindColors();
-  const byStatus = statuses.length
-    ? nodes.filter((node) => statuses.includes(node.certainty))
+  const byLevel = levels.length
+    ? nodes.filter((node) => levels.includes(confidenceOf(node).level))
     : nodes;
   const byKind = kinds.length ? nodes.filter((node) => kinds.includes(node.kind)) : nodes;
   const kindOptions = orderKinds(nodes);
-  const kindCounts = countBy(byStatus.map((node) => node.kind));
-  const statusCounts = countBy(byKind.map((node) => node.certainty));
+  const kindCounts = countBy(byLevel.map((node) => node.kind));
+  const levelCounts = countBy(byKind.map((node) => confidenceOf(node).level));
   for (const kind of kindOptions) {
     kindCounts[kind] = kindCounts[kind] ?? 0;
   }
-  for (const status of CERTAINTIES) {
-    statusCounts[status] = statusCounts[status] ?? 0;
+  for (const level of CONFIDENCE_LEVELS) {
+    levelCounts[level] = levelCounts[level] ?? 0;
   }
 
   return (
     <EuiFilterGroup compressed>
+      {children}
       <FilterPopover<KnowledgeNodeKind>
         label={i18n.translate('xpack.nightshift.knowledge.filter.type', {
           defaultMessage: 'Type',
@@ -98,17 +108,71 @@ export const KnowledgeFilters = ({
         onChange={onKindsChange}
         testSubject="nightshiftKnowledgeType"
       />
-      <FilterPopover<Certainty>
-        label={i18n.translate('xpack.nightshift.knowledge.filter.status', {
-          defaultMessage: 'Status',
+      <FilterPopover<ConfidenceLevel>
+        label={i18n.translate('xpack.nightshift.knowledge.filter.confidence', {
+          defaultMessage: 'Confidence',
         })}
-        options={CERTAINTIES}
-        selected={statuses}
-        counts={statusCounts}
-        getLabel={getCertaintyLabel}
-        onChange={onStatusesChange}
-        testSubject="nightshiftKnowledgeStatus"
+        options={CONFIDENCE_LEVELS}
+        selected={levels}
+        counts={levelCounts}
+        getLabel={getConfidenceLabel}
+        getPrepend={(level) => <ConfidenceMeter level={level} />}
+        onChange={onLevelsChange}
+        testSubject="nightshiftKnowledgeConfidence"
       />
     </EuiFilterGroup>
+  );
+};
+
+/**
+ * One chip per type with how many entries of it the search and other filters leave. Clicking a
+ * chip toggles that type in the Type filter.
+ */
+export const TypeChips = ({
+  nodes,
+  kinds,
+  onToggle,
+}: {
+  nodes: KnowledgeNode[];
+  kinds: KnowledgeNodeKind[];
+  onToggle: (kind: KnowledgeNodeKind) => void;
+}) => {
+  const { euiTheme } = useEuiTheme();
+  const colors = useKindColors();
+  const counts = countBy(nodes.map((node) => node.kind));
+  const options = orderKinds(nodes);
+  for (const kind of kinds) {
+    if (!options.includes(kind)) {
+      options.push(kind);
+    }
+  }
+  return (
+    <div
+      role="group"
+      aria-label={i18n.translate('xpack.nightshift.knowledge.chips.label', {
+        defaultMessage: 'Types',
+      })}
+      data-test-subj="nightshiftKnowledgeTypeChips"
+      className={css`
+        display: flex;
+        flex-wrap: wrap;
+        gap: ${euiTheme.size.xs} ${euiTheme.size.m};
+      `}
+    >
+      {options.map((kind) => (
+        <EuiFacetButton
+          key={kind}
+          size="s"
+          quantity={counts[kind] ?? 0}
+          isSelected={kinds.includes(kind)}
+          icon={<EuiIcon type={KIND_ICONS[kind]} color={colors[kind]} aria-hidden />}
+          onClick={() => onToggle(kind)}
+          aria-pressed={kinds.includes(kind)}
+          data-test-subj={`nightshiftKnowledgeTypeChip-${kind}`}
+        >
+          {getKindLabel(kind)}
+        </EuiFacetButton>
+      ))}
+    </div>
   );
 };

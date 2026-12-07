@@ -25,15 +25,11 @@ import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useTeams } from '../../../data/ownership/use_ownership';
 import { useFetchInvestigationServices } from '../../../data/investigations/use_fetch_investigation_services';
-import { MemoryPageView } from '../memory/page_view';
-import { TreeView } from '../decision_trees/tree_view';
 import { useDecisionTrees } from '../decision_trees/use_decision_trees';
-import { WikiPageView } from './page_view';
-import { ServiceView } from './service_view';
-import { TeamView } from './team_view';
 import { useWikiPages } from './use_wiki';
 import { useAllMemoryPages } from './use_all_knowledge';
 import {
+  UNOWNED_CLUSTER,
   buildKnowledgeGraph,
   filterGraph,
   matchesQuery,
@@ -42,24 +38,23 @@ import {
   serviceNodeId,
   teamNodeId,
   treeNodeId,
-  type Certainty,
   type KnowledgeNode,
   type KnowledgeNodeKind,
 } from './knowledge_graph';
 import { layoutKnowledgeGraph } from './graph_layout';
 import { KnowledgeMap } from './knowledge_map';
-import { OverviewPanel } from './details_panel';
 import { ConfirmStrip } from './confirm_strip';
 import { RecentFeed } from './recent_feed';
 import { useAskNightshift } from './use_ask_nightshift';
-import { CERTAINTIES, KnowledgeFilters } from './knowledge_filters';
+import { KnowledgeFilters, TypeChips } from './knowledge_filters';
 import { KnowledgeList, buildRows, sortByUpdated } from './knowledge_list';
-import { ArticleFlyout } from './article_reader';
+import { EntryFlyout } from './entry_flyout';
 import { KIND_ICONS } from './kind_style';
+import { CONFIDENCE_LEVELS, confidenceOf, type ConfidenceLevel } from './confidence';
 
 type WikiView = 'map' | 'list';
 
-const MAP_HEIGHT = 620;
+const MAP_HEIGHT = 640;
 
 /** The URL keys that open one entry; only one is set at a time. */
 const ARTICLE_KEYS = ['service', 'team', 'page', 'memory', 'tree'] as const;
@@ -91,6 +86,20 @@ const VIEW_OPTIONS = [
   },
 ];
 
+/** The URL changes that open one entry. */
+export const articleChanges = (node: KnowledgeNode): UrlChanges =>
+  node.kind === 'team' && node.teamSlug
+    ? { team: node.teamSlug }
+    : node.kind === 'service'
+      ? { service: node.service ?? node.label }
+      : node.memoryId
+        ? { memory: node.memoryId }
+        : node.treeSymptom
+          ? { tree: node.treeSymptom }
+          : node.pageId
+            ? { page: node.pageId }
+            : {};
+
 export function WikiTab() {
   const { euiTheme } = useEuiTheme();
   const { nightshift } = useKibana().services.application.capabilities;
@@ -108,11 +117,13 @@ export function WikiTab() {
     () => params.getAll('type').filter((kind): kind is KnowledgeNodeKind => kind in KIND_ICONS),
     [params]
   );
-  const statuses = useMemo(
+  const levels = useMemo(
     () =>
       params
-        .getAll('status')
-        .filter((status): status is Certainty => CERTAINTIES.includes(status as Certainty)),
+        .getAll('confidence')
+        .filter((level): level is ConfidenceLevel =>
+          CONFIDENCE_LEVELS.includes(level as ConfidenceLevel)
+        ),
     [params]
   );
   // A first visit gets the map; picking a type means you are looking for entries, so the list.
@@ -137,16 +148,18 @@ export function WikiTab() {
     () => buildKnowledgeGraph({ pages, teams, serviceCounts, memories, trees }),
     [pages, teams, serviceCounts, memories, trees]
   );
-  // The facets count within the status filter so every type stays visible to pick.
-  const statusGraph = useMemo(
+  // Counts for the Type filter and chips stay within the confidence filter and the search.
+  const levelGraph = useMemo(
     () =>
-      statuses.length ? filterGraph(graph, (node) => statuses.includes(node.certainty)) : graph,
-    [graph, statuses]
+      levels.length
+        ? filterGraph(graph, (node) => levels.includes(confidenceOf(node).level))
+        : graph,
+    [graph, levels]
   );
   const filtered = useMemo(
     () =>
-      kinds.length ? filterGraph(statusGraph, (node) => kinds.includes(node.kind)) : statusGraph,
-    [statusGraph, kinds]
+      kinds.length ? filterGraph(levelGraph, (node) => kinds.includes(node.kind)) : levelGraph,
+    [levelGraph, kinds]
   );
   const layout = useMemo(() => layoutKnowledgeGraph(filtered), [filtered]);
 
@@ -168,8 +181,15 @@ export function WikiTab() {
     () => (results ? new Set(results.map((node) => node.id)) : undefined),
     [results]
   );
+  const chipNodes = useMemo(
+    () =>
+      query.trim()
+        ? levelGraph.nodes.filter((node) => matchesQuery(node, query))
+        : levelGraph.nodes,
+    [levelGraph, query]
+  );
   const listNodes = results ?? filtered.nodes;
-  // Prev/next in the reader walks the list in the order the list shows it by default.
+  // Prev/next in the flyout walks the list in the order the list shows it by default.
   const listOrder = useMemo(
     () => sortByUpdated(buildRows(graph, listNodes)).map((row) => row.node),
     [graph, listNodes]
@@ -196,55 +216,33 @@ export function WikiTab() {
   );
 
   const open = useCallback(
-    (node: KnowledgeNode) => {
-      const article: UrlChanges =
-        node.kind === 'team' && node.teamSlug
-          ? { team: node.teamSlug }
-          : node.kind === 'service'
-            ? { service: node.service ?? node.label }
-            : node.memoryId
-              ? { memory: node.memoryId }
-              : node.treeSymptom
-                ? { tree: node.treeSymptom }
-                : node.pageId
-                  ? { page: node.pageId }
-                  : {};
-      navigate({ ...CLEAR_ARTICLE, node: undefined, ...article }, true);
-    },
+    (node: KnowledgeNode) =>
+      navigate({ ...CLEAR_ARTICLE, node: undefined, ...articleChanges(node) }, true),
     [navigate]
   );
-  /** Opens the entry and, on the map, also selects and centres it under the flyout. */
+  /** Opens the entry and, on the map, also selects and centres it beside the flyout. */
   const openFromAnywhere = useCallback(
     (id: string) => {
       const node = graph.byId.get(id);
       if (!node) {
         return;
       }
-      const article: UrlChanges =
-        node.kind === 'team' && node.teamSlug
-          ? { team: node.teamSlug }
-          : node.kind === 'service'
-            ? { service: node.service ?? node.label }
-            : node.memoryId
-              ? { memory: node.memoryId }
-              : node.treeSymptom
-                ? { tree: node.treeSymptom }
-                : node.pageId
-                  ? { page: node.pageId }
-                  : {};
-      navigate({ ...CLEAR_ARTICLE, node: view === 'map' ? id : undefined, ...article }, true);
+      navigate(
+        { ...CLEAR_ARTICLE, node: view === 'map' ? id : undefined, ...articleChanges(node) },
+        true
+      );
       setFocusKey((key) => key + 1);
     },
     [graph, navigate, view]
   );
 
   const setKinds = (next: KnowledgeNodeKind[]) => navigate({ type: next }, true);
-  // Toggled from the map's side panel, so stay on the map rather than switching to the list.
   const toggleKind = (kind: KnowledgeNodeKind) =>
     navigate(
       {
         type: kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind],
-        view: 'map',
+        // The chips sit over the current view; keep it rather than switching to the list.
+        view,
       },
       true
     );
@@ -283,136 +281,85 @@ export function WikiTab() {
   }
 
   const selected = selectedId ? graph.byId.get(selectedId) : undefined;
-  // Service and team pages are reached through their own node; other pages by their page id.
-  const articleNode = articleNodeId
+  // A link to a service or team the wiki has never written about still opens an entry for it.
+  const articleNode: KnowledgeNode | undefined = articleNodeId
     ? (graph.byId.get(articleNodeId) ??
-      graph.nodes.find((node) => node.pageId !== undefined && node.pageId === pageParam))
+      graph.nodes.find((node) => node.pageId !== undefined && node.pageId === pageParam) ??
+      (serviceParam
+        ? {
+            id: articleNodeId,
+            kind: 'service',
+            label: serviceParam,
+            service: serviceParam,
+            certainty: 'unconfirmed',
+            cluster: UNOWNED_CLUSTER,
+            investigations: 0,
+          }
+        : undefined))
     : undefined;
   const articleIndex = articleNode ? listOrder.findIndex((node) => node.id === articleNode.id) : -1;
 
-  const filterBar = (
-    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-      <EuiFlexItem
-        className={css`
-          min-width: 240px;
-        `}
-      >
-        <EuiFieldSearch
-          fullWidth
-          value={query}
-          placeholder={i18n.translate('xpack.nightshift.knowledge.searchPlaceholder', {
-            defaultMessage: 'Search teams, services, alerts, runbooks…',
-          })}
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-          // Only Enter jumps to the best match; EuiFieldSearch's onSearch also fires on blur, which
-          // would override a result the user clicked.
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter') {
-              return;
-            }
-            const first = results?.[0];
-            if (first) {
-              openFromAnywhere(first.id);
-            }
-          }}
-          data-test-subj="nightshiftKnowledgeSearch"
-        />
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <KnowledgeFilters
-          nodes={graph.nodes}
-          kinds={kinds}
-          statuses={statuses}
-          onKindsChange={setKinds}
-          onStatusesChange={(next) => navigate({ status: next }, true)}
-        />
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiButtonGroup
-          isIconOnly
-          buttonSize="m"
-          legend={i18n.translate('xpack.nightshift.knowledge.view.legend', {
-            defaultMessage: 'Wiki view',
-          })}
-          idSelected={view}
-          options={VIEW_OPTIONS}
-          onChange={(id) => navigate({ view: id, ...CLEAR_ARTICLE }, true)}
-          data-test-subj="nightshiftKnowledgeView"
-        />
-      </EuiFlexItem>
-    </EuiFlexGroup>
-  );
-
-  const flyout = isArticle ? (
-    <ArticleFlyout
-      graph={graph}
-      node={articleNode}
-      previous={articleIndex > 0 ? listOrder[articleIndex - 1] : undefined}
-      next={
-        articleIndex >= 0 && articleIndex < listOrder.length - 1
-          ? listOrder[articleIndex + 1]
-          : undefined
-      }
-      onClose={() => navigate({ ...CLEAR_ARTICLE, node: undefined }, true)}
-      onOpenKind={(kind) => navigate({ ...CLEAR_ARTICLE, type: [kind], view: 'list' }, true)}
-      onOpen={open}
-      onAsk={ask}
-    >
-      {serviceParam ? (
-        <ServiceView
-          key={serviceParam}
-          service={serviceParam}
-          pages={pages}
-          canManage={canManage}
-          hideMeta
-          onSelectPage={(id) => navigate({ ...CLEAR_ARTICLE, page: id || undefined }, true)}
-        />
-      ) : teamParam ? (
-        <TeamView
-          key={teamParam}
-          slug={teamParam}
-          pages={pages}
-          canManage={canManage}
-          hideMeta
-          onSelectPage={(id) => navigate({ ...CLEAR_ARTICLE, page: id || undefined }, true)}
-        />
-      ) : memoryParam ? (
-        <MemoryPageView
-          key={memoryParam}
-          pageId={memoryParam}
-          onSelectPage={(id) => navigate({ ...CLEAR_ARTICLE, memory: id }, true)}
-          onSelectKeyword={(keyword) => {
-            setQuery(keyword);
-            navigate({ ...CLEAR_ARTICLE }, true);
-          }}
-          onDeleted={() => navigate({ ...CLEAR_ARTICLE }, true)}
-        />
-      ) : treeParam ? (
-        <TreeView key={treeParam} symptom={treeParam} />
-      ) : pageParam ? (
-        <WikiPageView
-          key={pageParam}
-          pageId={pageParam}
-          canManage={canManage}
-          hideMeta
-          onArchived={() => navigate({ ...CLEAR_ARTICLE }, true)}
-        />
-      ) : null}
-    </ArticleFlyout>
-  ) : null;
-
   return (
     <div data-test-subj="nightshiftWikiTab">
-      {filterBar}
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+        <EuiFlexItem
+          className={css`
+            min-width: 240px;
+          `}
+        >
+          <EuiFieldSearch
+            fullWidth
+            value={query}
+            placeholder={i18n.translate('xpack.nightshift.knowledge.searchPlaceholder', {
+              defaultMessage: 'Search teams, services, alerts, runbooks…',
+            })}
+            onChange={(event) => setQuery(event.target.value)}
+            // Only Enter jumps to the best match; EuiFieldSearch's onSearch also fires on blur,
+            // which would override a result the user clicked.
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') {
+                return;
+              }
+              const first = results?.[0];
+              if (first) {
+                openFromAnywhere(first.id);
+              }
+            }}
+            data-test-subj="nightshiftKnowledgeSearch"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <KnowledgeFilters
+            nodes={graph.nodes}
+            kinds={kinds}
+            levels={levels}
+            onKindsChange={setKinds}
+            onLevelsChange={(next) => navigate({ confidence: next }, true)}
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButtonGroup
+            isIconOnly
+            buttonSize="m"
+            legend={i18n.translate('xpack.nightshift.knowledge.view.legend', {
+              defaultMessage: 'Wiki view',
+            })}
+            idSelected={view}
+            options={VIEW_OPTIONS}
+            onChange={(id) => navigate({ view: id }, true)}
+            data-test-subj="nightshiftKnowledgeView"
+          />
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiSpacer size="s" />
+      <TypeChips nodes={chipNodes} kinds={kinds} onToggle={toggleKind} />
       <EuiSpacer size="m" />
       <ConfirmStrip
         graph={filtered}
         teams={teams}
         canManage={canManage}
         onSelect={openFromAnywhere}
-        onShowAll={() => navigate({ status: ['unconfirmed'] }, true)}
+        onShowAll={() => navigate({ confidence: ['low', 'medium'] }, true)}
         onAsk={ask}
       />
       <EuiSpacer size="s" />
@@ -422,54 +369,20 @@ export function WikiTab() {
         </EuiPanel>
       ) : (
         <>
-          <EuiFlexGroup gutterSize="m" alignItems="stretch" responsive>
-            <EuiFlexItem
-              className={css`
-                min-width: 0;
-              `}
-            >
-              <EuiPanel hasBorder hasShadow={false} paddingSize="none">
-                <KnowledgeMap
-                  // A new set of filters is a new picture: fit it again from scratch.
-                  key={`${kinds.join(',')}|${statuses.join(',')}`}
-                  graph={filtered}
-                  layout={layout}
-                  hidden={EMPTY}
-                  matches={matches}
-                  selectedId={articleNode?.id ?? selected?.id}
-                  focusKey={focusKey}
-                  onSelect={(id) => (id ? openFromAnywhere(id) : undefined)}
-                  height={MAP_HEIGHT}
-                />
-              </EuiPanel>
-            </EuiFlexItem>
-            <EuiFlexItem
-              grow={false}
-              className={css`
-                inline-size: 360px;
-                max-inline-size: 100%;
-              `}
-            >
-              <EuiPanel
-                hasBorder
-                hasShadow={false}
-                paddingSize="m"
-                className={css`
-                  block-size: ${MAP_HEIGHT}px;
-                  overflow-y: auto;
-                `}
-              >
-                <OverviewPanel
-                  graph={statusGraph}
-                  selectedKinds={kinds}
-                  onToggleKind={toggleKind}
-                  results={results}
-                  query={query}
-                  onSelect={openFromAnywhere}
-                />
-              </EuiPanel>
-            </EuiFlexItem>
-          </EuiFlexGroup>
+          <EuiPanel hasBorder hasShadow={false} paddingSize="none">
+            <KnowledgeMap
+              // A new set of filters is a new picture: fit it again from scratch.
+              key={`${kinds.join(',')}|${levels.join(',')}`}
+              graph={filtered}
+              layout={layout}
+              hidden={EMPTY}
+              matches={matches}
+              selectedId={articleNode?.id ?? selected?.id}
+              focusKey={focusKey}
+              onSelect={(id) => (id ? openFromAnywhere(id) : undefined)}
+              height={MAP_HEIGHT}
+            />
+          </EuiPanel>
           <EuiSpacer size="m" />
           <EuiPanel
             hasBorder
@@ -483,7 +396,24 @@ export function WikiTab() {
           </EuiPanel>
         </>
       )}
-      {flyout}
+      {isArticle ? (
+        <EntryFlyout
+          graph={graph}
+          node={articleNode}
+          previous={articleIndex > 0 ? listOrder[articleIndex - 1] : undefined}
+          next={
+            articleIndex >= 0 && articleIndex < listOrder.length - 1
+              ? listOrder[articleIndex + 1]
+              : undefined
+          }
+          onClose={() => navigate({ ...CLEAR_ARTICLE, node: undefined }, true)}
+          onOpenKind={(kind) =>
+            navigate({ ...CLEAR_ARTICLE, node: undefined, type: [kind], view: 'list' }, true)
+          }
+          onOpen={open}
+          onAsk={ask}
+        />
+      ) : null}
     </div>
   );
 }

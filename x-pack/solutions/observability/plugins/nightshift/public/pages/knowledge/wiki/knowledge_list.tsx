@@ -7,7 +7,6 @@
 
 import React, { useMemo } from 'react';
 import {
-  EuiBadge,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
@@ -22,7 +21,8 @@ import { FormattedRelative } from '@kbn/i18n-react';
 import type { KnowledgeGraph, KnowledgeNode } from './knowledge_graph';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
-import { getCertaintyLabel } from './knowledge_filters';
+import { confidenceOf } from './confidence';
+import { ConfidenceIndicator } from './confidence_indicator';
 
 const MAX_RELATED = 3;
 
@@ -31,7 +31,8 @@ export interface KnowledgeRow {
   node: KnowledgeNode;
   title: string;
   type: string;
-  status: string;
+  /** The confidence score, so the column sorts from most to least sure. */
+  confidence: number;
   /** Rows nobody wrote (services with no page) sort after everything else. */
   updated: string;
   related: KnowledgeNode[];
@@ -55,7 +56,7 @@ export const buildRows = (graph: KnowledgeGraph, nodes: KnowledgeNode[]): Knowle
     node,
     title: node.label,
     type: getKindLabel(node.kind),
-    status: getCertaintyLabel(node.certainty),
+    confidence: confidenceOf(node).score,
     updated: node.updatedAt ?? '',
     related: relatedOf(graph, node),
   }));
@@ -63,20 +64,6 @@ export const buildRows = (graph: KnowledgeGraph, nodes: KnowledgeNode[]): Knowle
 /** The order the list shows by default, which prev/next in the reader also follows. */
 export const sortByUpdated = (rows: KnowledgeRow[]): KnowledgeRow[] =>
   [...rows].sort((a, b) => b.updated.localeCompare(a.updated) || a.title.localeCompare(b.title));
-
-export const StatusBadge = ({ node }: { node: KnowledgeNode }) => (
-  <EuiBadge
-    color={
-      node.certainty === 'confirmed'
-        ? 'success'
-        : node.certainty === 'learned'
-          ? 'primary'
-          : 'hollow'
-    }
-  >
-    {getCertaintyLabel(node.certainty)}
-  </EuiBadge>
-);
 
 export const KindLabel = ({ node, plural = false }: { node: KnowledgeNode; plural?: boolean }) => {
   const colors = useKindColors();
@@ -148,11 +135,13 @@ export const KnowledgeList = ({
       render: (_type: string, row: KnowledgeRow) => <KindLabel node={row.node} />,
     },
     {
-      field: 'status',
-      name: i18n.translate('xpack.nightshift.knowledge.list.status', { defaultMessage: 'Status' }),
+      field: 'confidence',
+      name: i18n.translate('xpack.nightshift.knowledge.list.confidence', {
+        defaultMessage: 'Confidence',
+      }),
       sortable: true,
       width: '12%',
-      render: (_status: string, row: KnowledgeRow) => <StatusBadge node={row.node} />,
+      render: (_confidence: number, row: KnowledgeRow) => <ConfidenceIndicator node={row.node} />,
     },
     {
       field: 'related',
@@ -161,7 +150,14 @@ export const KnowledgeList = ({
       }),
       render: (related: KnowledgeNode[]) =>
         related.length === 0 ? null : (
-          <EuiText size="s">
+          <EuiText
+            size="s"
+            className={css`
+              overflow: hidden;
+              text-overflow: ellipsis;
+              white-space: nowrap;
+            `}
+          >
             {related.slice(0, MAX_RELATED).map((node, index) => (
               <React.Fragment key={node.id}>
                 {index > 0 ? ', ' : null}
