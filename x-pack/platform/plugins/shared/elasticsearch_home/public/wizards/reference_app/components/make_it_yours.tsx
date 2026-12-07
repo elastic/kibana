@@ -11,17 +11,17 @@ import { i18n } from '@kbn/i18n';
 
 export const MakeItYours = ({ directory }: { directory: string }) => {
   const bullets = [
-    i18n.translate('xpack.elasticsearchHome.sampleAppWizard.swapIndexDescription', {
+    i18n.translate('xpack.elasticsearchHome.referenceAppWizard.swapIndexDescription', {
       defaultMessage: 'Open {directory} and swap in your own index name.',
       values: { directory },
     }),
-    i18n.translate('xpack.elasticsearchHome.sampleAppWizard.specDescription', {
+    i18n.translate('xpack.elasticsearchHome.referenceAppWizard.specDescription', {
       defaultMessage: "Read the demo's SPEC.md for the reasoning behind its application decisions.",
     }),
-    i18n.translate('xpack.elasticsearchHome.sampleAppWizard.checkDataDescription', {
+    i18n.translate('xpack.elasticsearchHome.referenceAppWizard.checkDataDescription', {
       defaultMessage: 'Check the data the demo loaded in Index or Discover.',
     }),
-    i18n.translate('xpack.elasticsearchHome.sampleAppWizard.onboardingSkillDescription', {
+    i18n.translate('xpack.elasticsearchHome.referenceAppWizard.onboardingSkillDescription', {
       defaultMessage: 'Continue building with the Elasticsearch onboarding skill.',
     }),
   ];
@@ -29,7 +29,7 @@ export const MakeItYours = ({ directory }: { directory: string }) => {
   return (
     <EuiText size="s">
       <p>
-        {i18n.translate('xpack.elasticsearchHome.sampleAppWizard.makeItYoursDescription', {
+        {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.makeItYoursDescription', {
           defaultMessage: 'Point the demo at your own data.',
         })}
       </p>
