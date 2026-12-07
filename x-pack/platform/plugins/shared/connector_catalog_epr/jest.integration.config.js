@@ -19,4 +19,8 @@ module.exports = {
   testEnvironmentOptions: {
     url: pathToFileURL(`${dirname(require.resolve('openpgp'))}/`).href,
   },
+  // Jest runs these after the preset's setup files.
+  setupFiles: [
+    '<rootDir>/x-pack/platform/plugins/shared/connector_catalog_epr/server/integration_tests/jest_setup.js',
+  ],
 };

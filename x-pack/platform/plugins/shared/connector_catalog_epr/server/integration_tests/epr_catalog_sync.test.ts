@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import axios from 'axios';
 import { readFileSync } from 'fs';
 import { mkdtemp, rm, writeFile } from 'fs/promises';
 import type { Server } from 'http';
@@ -152,12 +151,7 @@ describe('Connector catalog synced from an EPR package', () => {
     return JSON.parse(raw).catalogVersion;
   };
 
-  // Under jsdom, axios picks its XHR adapter, which fails with "Cross origin ... forbidden" when
-  // the connector calls the mock API. The actions integration tests set the Node adapter the same way.
-  const savedAxiosAdapter = axios.defaults.adapter;
-
   beforeAll(async () => {
-    axios.defaults.adapter = 'http';
     signingKey = await generateSigningKey();
     keyDir = await mkdtemp(join(tmpdir(), 'epr-catalog-'));
     await writeFile(join(keyDir, 'GPG-KEY-elasticsearch'), signingKey.publicKey.armor());
@@ -217,7 +211,6 @@ describe('Connector catalog synced from an EPR package', () => {
     server?.listening ? new Promise((resolve) => server.close(resolve)) : undefined;
 
   afterAll(async () => {
-    axios.defaults.adapter = savedAxiosAdapter;
     await root?.shutdown().catch(() => {});
     await esServer?.stop().catch(() => {});
     await close(registry);
