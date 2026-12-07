@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getSafe } from '@kbn/std';
 import deepEqual from 'fast-deep-equal';
-import { cloneDeep, filter, map as lodashMap, max, omit, pick } from 'lodash';
+import { getSafe } from '@kbn/std';
+import { cloneDeep, omit, pick } from 'lodash';
 import {
   BehaviorSubject,
   combineLatest,
@@ -18,9 +18,8 @@ import {
   distinctUntilChanged,
   map,
   merge,
-  mergeMap,
+  of,
   skip,
-  startWith,
   tap,
   type Observable,
 } from 'rxjs';
@@ -32,13 +31,8 @@ import type {
   PinnedControlLayoutState,
   PinnedControlLayoutState as PinnedPanelLayoutState,
 } from '@kbn/controls-schemas';
-import type {
-  DefaultEmbeddableApi,
-  EmbeddablePackageState,
-  LayoutConstraints,
-} from '@kbn/embeddable-plugin/public';
+import type { DefaultEmbeddableApi, EmbeddablePackageState } from '@kbn/embeddable-plugin/public';
 import { PanelNotFoundError, PlacementStrategy } from '@kbn/embeddable-plugin/public';
-import type { GridLayoutData, GridPanelData, GridSectionData } from '@kbn/grid-layout';
 import { i18n } from '@kbn/i18n';
 import type { PanelPackage, SerializedTitles } from '@kbn/presentation-publishing';
 import {
@@ -62,11 +56,7 @@ import { dashboardClonePanelActionStrings } from '../../dashboard_actions/_dashb
 import { getPanelAddedSuccessString } from '../../dashboard_app/_dashboard_app_strings';
 import { placeClonePanel, runPanelPlacementStrategy } from '../../panel_placement';
 import { getPlacementHints } from '../../panel_placement/get_placement_hints';
-import {
-  coreServices,
-  embeddableService,
-  usageCollectionService,
-} from '../../services/kibana_services';
+import { coreServices, usageCollectionService } from '../../services/kibana_services';
 import { DASHBOARD_UI_METRIC_ID } from '../../utils/telemetry_constants';
 import type { initializeTrackPanel } from '../track_panel';
 import type { initializeViewModeManager } from '../view_mode_manager';
@@ -76,7 +66,15 @@ import {
   arePinnedPanelLayoutsEqual,
 } from '../../../common/dashboard_state/layout/are_layouts_equal';
 import { deserializeLayout } from '../../../common/dashboard_state/layout/deserialize_layout';
-import { getLayoutBottomRow, groupPanelsInSection } from './layout_utils';
+import { initializeApplyingChildState } from './applying_child_state';
+import { initializeGridLayout } from './grid_layout';
+import {
+  getLayoutBottomRow,
+  groupPanelsInSection,
+  reorderPinnedPanels,
+  unpinPanelFromLayout,
+} from './layout_utils';
+import { getClonedPanelTitle } from './panel_titles';
 import { serializeLayout } from './serialize_layout';
 import {
   isDashboardLayoutPanel,
@@ -90,12 +88,14 @@ export function initializeLayoutManager(
   viewModeManager: ReturnType<typeof initializeViewModeManager>,
   initialPanels: DashboardState['panels'],
   initialPinnedPanels: DashboardState['pinned_panels'],
-  trackPanel: ReturnType<typeof initializeTrackPanel>['api']
+  trackPanel: ReturnType<typeof initializeTrackPanel>['api'],
+  /** when `true`, the grid is replaced by an awaiting screen, so grid panels are not rendered */
+  awaitingRequiredFilters$: Observable<boolean> = of(false)
 ) {
   // --------------------------------------------------------------------------------------
   // Set up panel state manager
   // --------------------------------------------------------------------------------------
-  const childrenStateLoading$ = new BehaviorSubject<boolean>(false);
+  const { applyingChildState$, setApplyingChildStateWhile } = initializeApplyingChildState();
   const children$ = new BehaviorSubject<DashboardChildren>({});
   const { layout: initialLayout, childState: initialChildState } = deserializeLayout(
     initialPanels,
@@ -104,31 +104,7 @@ export function initializeLayoutManager(
   let currentChildState = cloneDeep(initialChildState);
 
   const layout$ = new BehaviorSubject<DashboardLayout>(initialLayout); // layout is the source of truth for which panels are in the dashboard.
-  const gridLayout$ = new BehaviorSubject(transformDashboardLayoutToGridLayout(initialLayout, {})); // source of truth for rendering
-  const panelResizeSettings$: Observable<{ [panelType: string]: LayoutConstraints }> = layout$.pipe(
-    map(({ panels }) => {
-      return [...new Set(Object.values(panels).map((panel) => panel.type))];
-    }),
-    distinctUntilChanged(deepEqual),
-    mergeMap(async (panelTypes: string[]) => {
-      const resizeConstraints: { [panelType: string]: LayoutConstraints } = {};
-      await asyncForEach(panelTypes, async (type) => {
-        const embeddableDefinition = await embeddableService.getEmbeddableDefinition(type);
-        if (embeddableDefinition && embeddableDefinition.layoutConstraints) {
-          resizeConstraints[type] = embeddableDefinition.layoutConstraints;
-        }
-      });
-      return resizeConstraints;
-    }),
-    startWith({}) // do not block rendering by waiting for these settings
-  );
-
-  /** Keep gridLayout$ in sync with layout$ + panelResizeSettings$ */
-  const gridLayoutSubscription = combineLatest([layout$, panelResizeSettings$]).subscribe(
-    ([layout, panelResizeSettings]) => {
-      gridLayout$.next(transformDashboardLayoutToGridLayout(layout, panelResizeSettings));
-    }
-  );
+  const { gridLayout$, cleanup: cleanupGridLayout } = initializeGridLayout(layout$); // source of truth for rendering
 
   const latestChildrenState$ = childrenLatestState$(children$);
   const childrenChanges$ = childrenUnsavedChanges$(children$);
@@ -138,32 +114,43 @@ export function initializeLayoutManager(
     }
   });
 
-  /** Observable that publishes `true` when all children APIs are available */
-  const childrenLoading$ = combineLatest([children$, layout$, viewModeManager.api.viewMode$]).pipe(
-    map(([children, layout, viewMode]) => {
-      const renderedPanelCount = Object.keys(layout.panels).filter((uuid) => {
-        const sectionId = layout.panels[uuid].grid.sectionId;
-        return !(sectionId && isSectionCollapsed(sectionId)); // if a panel is collapseed, it does not render
-      }).length;
-      const expectedChildCount = renderedPanelCount + Object.keys(layout.pinnedPanels).length;
-
-      const currentChildCount = Object.keys(children).filter((uuid) => {
-        const sectionId = layout.panels[uuid]?.grid.sectionId; // uuid might reference a pinned panel
-        return !(sectionId && isSectionCollapsed(sectionId)); // if a panel is collapsed, it should never trigger loading, even if the API exists
-      }).length;
-
-      return expectedChildCount !== currentChildCount;
+  /**
+   * IDs of the children that will be rendered, i.e. pinned panels + grid panels (unless collapsed or awaiting filters)
+   */
+  const visibleChildren$ = combineLatest([layout$, awaitingRequiredFilters$]).pipe(
+    map(([{ panels, pinnedPanels }, awaitingRequiredFilters]) => {
+      const pinnedPanelIds = Object.keys(pinnedPanels); // always rendered
+      const gridPanelIds = awaitingRequiredFilters
+        ? [] // the grid is replaced by the awaiting screen
+        : Object.keys(panels).filter((uuid) => !isSectionCollapsed(panels[uuid].grid.sectionId));
+      return [...pinnedPanelIds, ...gridPanelIds];
     }),
+    distinctUntilChanged<string[]>(deepEqual)
+  );
+
+  /** Publishes `true` while some rendered children's APIs haven't registered yet */
+  const childApisPending$ = combineLatest([
+    children$,
+    visibleChildren$,
+    viewModeManager.api.viewMode$,
+  ]).pipe(
+    map(([children, visibleChildren]) => visibleChildren.some((uuid) => !children[uuid])),
     distinctUntilChanged()
+  );
+
+  /**
+   * The APIs of the rendered children. An API lingers in `children$` after its panel unmounts, but its
+   * subscriptions are gone, so state it published while mounted (e.g. loading) would never be reset
+   */
+  const renderedChildren$ = combineLatest([children$, visibleChildren$]).pipe(
+    map(([children, visibleChildren]) => pick(children, visibleChildren))
   );
 
   let lastSavedLayout = initialLayout;
   let lastSavedChildState = initialChildState;
 
-  const resetLayout = async (state: DashboardState) => {
-    try {
-      childrenStateLoading$.next(true);
-
+  const resetLayout = (state: DashboardState) =>
+    setApplyingChildStateWhile(async () => {
       const { layout: layoutToApply, childState: childStateToApply } = deserializeLayout(
         state.panels,
         state.pinned_panels
@@ -182,10 +169,7 @@ export function initializeLayoutManager(
         }
       }
       await Promise.all(setStatePromises);
-    } finally {
-      childrenStateLoading$.next(false);
-    }
-  };
+    });
 
   /**
    * When panels are removed from the layout (e.g. a section with panels is deleted, layout is reset),
@@ -249,7 +233,7 @@ export function initializeLayoutManager(
     if (!embeddables?.length) return;
     const first = embeddables[0];
     if (!first.embeddableId) first.embeddableId = v4(); // give first panel an ID so we can place others around it
-    const applyStatePromises: Array<Promise<void>> = [];
+    const applyStateThunks: Array<() => MaybePromise<void>> = [];
     let anchorId: string | undefined;
 
     for (const incomingEmbeddable of embeddables) {
@@ -269,10 +253,7 @@ export function initializeLayoutManager(
       const child = children$.value[uuid];
       if (sameType && child && apiHasSerializableState(child)) {
         const stateToApply = cloneDeep(nextState);
-        // Apply state after the loop so loading is set first and a synchronous error doesn't stop the remaining panels.
-        applyStatePromises.push(
-          Promise.resolve().then(() => child.applySerializedState(stateToApply))
-        );
+        applyStateThunks.push(() => child.applySerializedState(stateToApply));
       }
 
       if (!existingPanel && existingPinnedPanel) {
@@ -317,11 +298,10 @@ export function initializeLayoutManager(
       layout$.next(updatedLayout);
     }
 
-    if (applyStatePromises.length) {
-      childrenStateLoading$.next(true);
-      void Promise.allSettled(applyStatePromises).then(() => {
-        childrenStateLoading$.next(false);
-      });
+    if (applyStateThunks.length) {
+      void setApplyingChildStateWhile(() =>
+        Promise.allSettled(applyStateThunks.map(async (applyState) => applyState()))
+      );
     }
 
     if (anchorId) {
@@ -422,9 +402,8 @@ export function initializeLayoutManager(
 
   const removePanel = (uuid: string) => removePanels([uuid]);
 
-  const replacePanel = async (idToRemove: string, panelPackage: PanelPackage) => {
-    try {
-      childrenStateLoading$.next(true);
+  const replacePanel = (idToRemove: string, panelPackage: PanelPackage) =>
+    setApplyingChildStateWhile(async () => {
       const existingGridData = layout$.value.panels[idToRemove]?.grid;
       const existingPinnedPanelData = layout$.value.pinnedPanels[idToRemove];
       if (!existingGridData && !existingPinnedPanelData) throw new PanelNotFoundError();
@@ -442,10 +421,7 @@ export function initializeLayoutManager(
         const newPanel = await addPinnedPanel(panelPackage, prevLayoutState);
         return newPanel.uuid;
       }
-    } finally {
-      childrenStateLoading$.next(false);
-    }
-  };
+    });
 
   const duplicatePanel = async (uuidToDuplicate: string) => {
     const layoutItemToDuplicate = layout$.value.panels[uuidToDuplicate];
@@ -453,7 +429,7 @@ export function initializeLayoutManager(
     if (!apiToDuplicate || !layoutItemToDuplicate) throw new PanelNotFoundError();
 
     const allTitles = await getPanelTitles();
-    const lastTitle = apiPublishesTitle(apiToDuplicate) ? getTitle(apiToDuplicate) ?? '' : '';
+    const lastTitle = apiPublishesTitle(apiToDuplicate) ? (getTitle(apiToDuplicate) ?? '') : '';
     const newTitle = getClonedPanelTitle(allTitles, lastTitle);
 
     const uuidOfDuplicate = v4();
@@ -531,8 +507,8 @@ export function initializeLayoutManager(
     const panelLayout = Object.hasOwn(panels, uuid)
       ? panels[uuid]
       : Object.hasOwn(pinnedPanels, uuid)
-      ? pinnedPanels[uuid]
-      : undefined;
+        ? pinnedPanels[uuid]
+        : undefined;
     if (!panelLayout) throw new PanelNotFoundError();
     if (children$.value[uuid]) return children$.value[uuid];
 
@@ -571,11 +547,13 @@ export function initializeLayoutManager(
         debounceTime(0), // batch state + layout updates
         map(() => undefined)
       ),
-      childrenStateLoading$,
+      applyingChildState$,
       getSerializedStateForPanel: (panelId: string) => currentChildState[panelId],
       getLastSavedStateForPanel: (panelId: string) => lastSavedChildState[panelId],
       gridLayout$,
-      childrenLoading$,
+      visibleChildren$,
+      renderedChildren$,
+      childApisPending$,
       reset: resetLayout,
       serializeLayout: () => serializeLayout(layout$.value, currentChildState),
 
@@ -676,34 +654,8 @@ export function initializeLayoutManager(
         return Object.keys(layout$.getValue().pinnedPanels).includes(uuid);
       },
       unpinPanel: (uuid: string) => {
-        const panelToUnpin = layout$.getValue().pinnedPanels[uuid];
-        if (!panelToUnpin) return;
-
-        const newPinnedPanels = { ...layout$.getValue().pinnedPanels };
-        const originalOrder = newPinnedPanels[uuid].order;
-        delete newPinnedPanels[uuid];
-        // adjust the order of the remaining pinned panels
-        for (const panelId of Object.keys(newPinnedPanels)) {
-          if (newPinnedPanels[panelId].order > originalOrder) newPinnedPanels[panelId].order--;
-        }
-        // place the new control panel in the top left corner, bumping other panels down as necessary
-        const updatedLayout = runPanelPlacementStrategy(PlacementStrategy.placeAtTop, {
-          currentLayout: layout$.value,
-          newPanel: {
-            uuid,
-            type: panelToUnpin.type,
-            grid: {
-              w: 12,
-              h: 2,
-            },
-          },
-        });
-
-        // update the layout with the pinned control removed and added as a panel
-        layout$.next({
-          ...updatedLayout,
-          pinnedPanels: newPinnedPanels,
-        });
+        const updatedLayout = unpinPanelFromLayout(layout$.getValue(), uuid);
+        if (updatedLayout) layout$.next(updatedLayout);
       },
       pinPanel: (uuid: string) => {
         const controlToPin = layout$.getValue().panels[uuid];
@@ -751,7 +703,7 @@ export function initializeLayoutManager(
     },
     cleanup: () => {
       stateChangedSubscription.unsubscribe();
-      gridLayoutSubscription.unsubscribe();
+      cleanupGridLayout();
       removeOrphanedChildrenSubscription.unsubscribe();
     },
   };
@@ -761,76 +713,3 @@ const getDefaultSectionTitle = () =>
   i18n.translate('dashboard.defaultSectionTitle', {
     defaultMessage: 'New collapsible section',
   });
-
-function getClonedPanelTitle(panelTitles: string[], rawTitle: string) {
-  if (rawTitle === '') return '';
-
-  const clonedTag = dashboardClonePanelActionStrings.getClonedTag();
-  const cloneRegex = new RegExp(`\\(${clonedTag}\\)`, 'g');
-  const cloneNumberRegex = new RegExp(`\\(${clonedTag} [0-9]+\\)`, 'g');
-  const baseTitle = rawTitle.replace(cloneNumberRegex, '').replace(cloneRegex, '').trim();
-  const similarTitles = filter(panelTitles, (title: string) => {
-    return title.startsWith(baseTitle);
-  });
-
-  const cloneNumbers = lodashMap(similarTitles, (title: string) => {
-    if (title.match(cloneRegex)) return 0;
-    const cloneTag = title.match(cloneNumberRegex);
-    return cloneTag ? parseInt(cloneTag[0].replace(/[^0-9.]/g, ''), 10) : -1;
-  });
-  const similarBaseTitlesCount = max(cloneNumbers) || 0;
-
-  return similarBaseTitlesCount < 0
-    ? baseTitle + ` (${clonedTag})`
-    : baseTitle + ` (${clonedTag} ${similarBaseTitlesCount + 1})`;
-}
-
-/** Renumbers the pinned panels' `order` from 0 so removed panels leave no gaps */
-const reorderPinnedPanels = (
-  pinnedPanels: DashboardLayout['pinnedPanels']
-): DashboardLayout['pinnedPanels'] =>
-  Object.entries(pinnedPanels)
-    .sort(([, a], [, b]) => a.order - b.order)
-    .reduce<DashboardLayout['pinnedPanels']>(
-      (result, [key, value], i) => ({ ...result, [key]: { ...value, order: i } }),
-      {}
-    );
-
-const transformDashboardLayoutToGridLayout = (
-  layout: DashboardLayout,
-  resizeSettings: { [panelType: string]: LayoutConstraints }
-) => {
-  const newLayout: GridLayoutData = {};
-  Object.keys(layout.sections).forEach((sectionId) => {
-    const section = layout.sections[sectionId];
-    newLayout[sectionId] = {
-      id: sectionId,
-      type: 'section',
-      row: section.grid.y,
-      isCollapsed: Boolean(section.collapsed),
-      title: section.title,
-      panels: {},
-    };
-  });
-  Object.keys(layout.panels).forEach((panelId) => {
-    const grid = layout.panels[panelId].grid;
-    const type = layout.panels[panelId].type;
-    const basePanel = {
-      id: panelId,
-      row: grid.y,
-      column: grid.x,
-      width: grid.w,
-      height: grid.h,
-      resizeOptions: resizeSettings[type],
-    } as GridPanelData;
-    if (grid.sectionId) {
-      (newLayout[grid.sectionId] as GridSectionData).panels[panelId] = basePanel;
-    } else {
-      newLayout[panelId] = {
-        ...basePanel,
-        type: 'panel',
-      };
-    }
-  });
-  return newLayout;
-};

@@ -30,9 +30,12 @@ const NOOP_TASK_TYPE = 'serviceAccountsTest:noop';
 /** The ID the security plugin schedules its stale binding cleanup task under. */
 const BINDING_CLEANUP_TASK_ID = 'service_account_binding_cleanup';
 
-export class ServiceAccountsTestPlugin
-  implements Plugin<void, void, SetupDependencies, StartDependencies>
-{
+export class ServiceAccountsTestPlugin implements Plugin<
+  void,
+  void,
+  SetupDependencies,
+  StartDependencies
+> {
   setup(core: CoreSetup<StartDependencies>, { security, taskManager }: SetupDependencies): void {
     // Resolves jobs by the prefix of their ID, so tests can pick what the management page and the
     // stale binding cleanup get back: a job that is gone, one that cannot be checked, a path Core
@@ -182,6 +185,51 @@ export class ServiceAccountsTestPlugin
             isFakeRequest: request.isFakeRequest,
           },
         });
+      }
+    );
+    // Changes the bindings of many jobs in one call. Unlike the route below, it does not check the
+    // caller's privileges itself: Core refuses each change on its own, and tests observe that.
+    const workloadIdSchema = schema.string({ minLength: 1, maxLength: 128 });
+    router.post(
+      {
+        path: '/internal/service_accounts_test/_bulk_update',
+        options: { access: 'internal' },
+        security: {
+          authz: {
+            enabled: false,
+            reason: 'Core authorizes each binding change, and refuses it per change.',
+          },
+        },
+        validate: {
+          body: schema.object({
+            changes: schema.arrayOf(
+              schema.oneOf([
+                schema.object({
+                  op: schema.literal('bind'),
+                  workloadId: workloadIdSchema,
+                  serviceAccountId: schema.string({ minLength: 1, maxLength: 1024 }),
+                }),
+                schema.object({ op: schema.literal('unbind'), workloadId: workloadIdSchema }),
+              ]),
+              { maxSize: 1000 }
+            ),
+          }),
+        },
+      },
+      async (_context, request, response) => {
+        const [start] = await core.getStartServices();
+        try {
+          const results = await start.security.serviceAccounts.bulkUpdateWorkloadBindings(
+            request,
+            request.body.changes.map((change) => ({ ...change, workloadType: 'job' }))
+          );
+          return response.ok({ body: { results } });
+        } catch (error) {
+          return response.customError({
+            statusCode: Boom.isBoom(error) ? error.output.statusCode : 500,
+            body: { message: 'Service account test bulk update failed.' },
+          });
+        }
       }
     );
     router.post(
@@ -383,8 +431,8 @@ export class ServiceAccountsTestPlugin
           const statusCode = Boom.isBoom(error)
             ? error.output.statusCode
             : error instanceof errors.ResponseError
-            ? error.statusCode ?? 500
-            : 500;
+              ? (error.statusCode ?? 500)
+              : 500;
           return response.customError({
             statusCode,
             body: { message: 'Service account test operation failed.' },

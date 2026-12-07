@@ -355,7 +355,7 @@ export const createExampleDataSourceProfileProvider = (): DataSourceProfileProvi
           // This example shows how to add a custom action under the Alerts submenu
           registry.registerPopoverItem(AppMenuActionId.alerts, {
             // It's also possible to override the submenu actions by using the same id
-            // as `AppMenuActionId.createRule` or `AppMenuActionId.manageRulesAndConnectors`
+            // as `AppMenuActionId.createRule`
             id: 'example-custom-action4',
             order: 101,
             label: 'Create SLO (Custom action)',
@@ -422,14 +422,12 @@ export const createExampleDataSourceProfileProvider = (): DataSourceProfileProvi
 
         return [
           ...additionalControls,
-          ...['chartBarVerticalStack', 'heart', 'inspect'].map(
-            (iconType): RowControlColumn => ({
-              id: `exampleControl_${iconType}`,
-              render: (Control, rowProps) => (
-                <ExampleRowControl Control={Control} iconType={iconType} rowProps={rowProps} />
-              ),
-            })
-          ),
+          ...['chartBarVerticalStack', 'heart', 'inspect'].map((iconType): RowControlColumn => ({
+            id: `exampleControl_${iconType}`,
+            render: (Control, rowProps) => (
+              <ExampleRowControl Control={Control} iconType={iconType} rowProps={rowProps} />
+            ),
+          })),
         ];
       },
     getDefaultAppState: () => () => ({
@@ -449,27 +447,26 @@ export const createExampleDataSourceProfileProvider = (): DataSourceProfileProvi
       ],
       rowHeight: 5,
     }),
-    getAdditionalCellActions: (prev) => () =>
-      [
-        ...prev(),
-        {
-          id: 'example-data-source-action',
-          getDisplayName: () => 'Example data source action',
-          getIconType: () => 'plus',
-          execute: () => {
-            alert('Example data source action executed');
-          },
+    getAdditionalCellActions: (prev) => () => [
+      ...prev(),
+      {
+        id: 'example-data-source-action',
+        getDisplayName: () => 'Example data source action',
+        getIconType: () => 'plus',
+        execute: () => {
+          alert('Example data source action executed');
         },
-        {
-          id: 'another-example-data-source-action',
-          getDisplayName: () => 'Another example data source action',
-          getIconType: () => 'minus',
-          execute: () => {
-            alert('Another example data source action executed');
-          },
-          isCompatible: ({ field }) => field.name !== 'message',
+      },
+      {
+        id: 'another-example-data-source-action',
+        getDisplayName: () => 'Another example data source action',
+        getIconType: () => 'minus',
+        execute: () => {
+          alert('Another example data source action executed');
         },
-      ],
+        isCompatible: ({ field }) => field.name !== 'message',
+      },
+    ],
     getPaginationConfig: (prev) => () => ({
       ...prev(),
       paginationMode: 'singlePage',

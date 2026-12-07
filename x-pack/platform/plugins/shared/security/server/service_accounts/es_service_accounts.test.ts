@@ -61,7 +61,7 @@ const clusterPrivilegesResponse = (authorized: boolean) =>
   ({
     hasAllRequested: authorized,
     privileges: { elasticsearch: { cluster: [{ privilege: 'manage_security', authorized }] } },
-  } as unknown as CheckPrivilegesResponse);
+  }) as unknown as CheckPrivilegesResponse;
 
 /** A credential document left behind by an account that is no longer there. */
 const staleCredential = () => ({
@@ -1514,6 +1514,24 @@ describe('EsServiceAccounts', () => {
           clusterClient.asInternalUser.transport.request.mockResolvedValueOnce('Unknown resource.'),
       ],
       [
+        'the answer is an array',
+        () => clusterClient.asInternalUser.transport.request.mockResolvedValueOnce([]),
+      ],
+      [
+        'the answer is an object that is not empty and leaves the account out',
+        () =>
+          clusterClient.asInternalUser.transport.request.mockResolvedValueOnce({
+            message: 'Unknown resource.',
+          }),
+      ],
+      [
+        'the answer names only a different account',
+        () =>
+          clusterClient.asInternalUser.transport.request.mockResolvedValueOnce({
+            'kibana/other': accountEntry()[ACCOUNT_ID],
+          }),
+      ],
+      [
         'the account is not reported as user-managed',
         () =>
           clusterClient.asInternalUser.transport.request.mockResolvedValueOnce(
@@ -1551,6 +1569,19 @@ describe('EsServiceAccounts', () => {
 
       await expect(
         serviceAccounts.lookupAccountAsInternalUser(ACCOUNT_ID, { signal })
+      ).resolves.toEqual({ status: 'unknown' });
+    });
+
+    it('reports unknown when the signal aborts while the credential is being read', async () => {
+      const controller = new AbortController();
+      clusterClient.asInternalUser.transport.request.mockResolvedValueOnce(accountEntry());
+      credentialStore.getDecrypted.mockImplementation(async () => {
+        controller.abort();
+        return staleCredential();
+      });
+
+      await expect(
+        serviceAccounts.lookupAccountAsInternalUser(ACCOUNT_ID, { signal: controller.signal })
       ).resolves.toEqual({ status: 'unknown' });
     });
 
@@ -1877,6 +1908,16 @@ describe('EsServiceAccounts', () => {
       await expect(serviceAccounts.getSummary(ACCOUNT_ID, BINDING)).resolves.toMatchObject({
         enabled: true,
         assumable: false,
+      });
+    });
+
+    it('takes `assumable` from the stored credential alone when there is no binding to compare', async () => {
+      clusterClient.asInternalUser.transport.request.mockResolvedValueOnce(accountEntry());
+      credentialStore.getCreatedAt.mockResolvedValue('2026-08-22T00:00:00.000Z');
+
+      await expect(serviceAccounts.getSummary(ACCOUNT_ID)).resolves.toMatchObject({
+        enabled: true,
+        assumable: true,
       });
     });
 

@@ -200,7 +200,15 @@ export const MAX_STREAMS_UNIT_STATS_COMPONENTS = 100;
  */
 export const streamsUnitStatsComponentRefSchema = lazySchema(() =>
   z.discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('destination'), id: streamsUnitIdentifierSchema }),
+    z.strictObject({
+      kind: z.literal('destination'),
+      id: streamsUnitIdentifierSchema,
+      /**
+       * Parts of the result that cost an extra query, so they are only sent when asked for.
+       * `delivery_series` adds `events.delivery.series`.
+       */
+      include: z.strictObject({ delivery_series: z.boolean().optional() }).optional(),
+    }),
     z.strictObject({ kind: z.literal('processor'), id: streamsUnitIdentifierSchema }),
     z.strictObject({ kind: z.literal('source'), id: streamsUnitIdentifierSchema }),
   ])
@@ -309,6 +317,28 @@ export const streamsUnitStatsSeriesSchema = z.object({
   points: z.array(z.object({ start: z.string(), value: z.number() })),
 });
 
+/**
+ * What was attempted and what failed in each bucket of the window, as counts in `unit` (items for
+ * Elasticsearch, upload attempts for S3), for a chart of delivery. `failed` includes the other two
+ * counts, and `total` includes `failed`, so `authentication + authorization <= failed <= total`.
+ * A bucket with no attempts has no point.
+ */
+export const streamsUnitStatsDeliverySeriesSchema = lazySchema(() =>
+  z.object({
+    bucket_ms: z.number(),
+    unit: z.string(),
+    points: z.array(
+      z.object({
+        start: z.string(),
+        total: z.number(),
+        failed: z.number(),
+        authentication: z.number(),
+        authorization: z.number(),
+      })
+    ),
+  })
+);
+
 export const streamsUnitStatsDestinationResultSchema = lazySchema(() =>
   z.object({
     error: streamsUnitStatsErrorSchema.optional(),
@@ -336,6 +366,12 @@ export const streamsUnitStatsDestinationResultSchema = lazySchema(() =>
         authentication: statsFailureRateSchema,
         authorization: statsFailureRateSchema,
       }),
+      /**
+       * Present only when the request asks for it, and then with no points when nothing was found.
+       * A destination type that has no way to report one leaves it out, and so does a destination
+       * whose series could not be read, which has an `error`. It covers `meta.window`.
+       */
+      delivery: z.object({ series: streamsUnitStatsDeliverySeriesSchema }).optional(),
     }),
   })
 );
@@ -405,6 +441,26 @@ export const streamsUnitStatsResponseSchema = lazySchema(() =>
   })
 );
 
+/**
+ * Whether a unit is up, from the heartbeat its collector reports. It is read relative to now, so it
+ * does not depend on a time range or a config hash.
+ * - `up`: the newest heartbeat is recent.
+ * - `down`: the unit is not new and its newest heartbeat is too old, and `last_seen` is that
+ *   heartbeat. It is also `down` with a null `last_seen` when the unit was first published within
+ *   the lookback and never sent a heartbeat.
+ * - `no_heartbeat`: not `down`. The unit may be new and still coming up, or may have been silent
+ *   longer than the lookback, or may never have been published.
+ */
+export const streamsUnitHealthResponseSchema = lazySchema(() =>
+  z.object({
+    liveness: z.object({
+      state: z.enum(['up', 'down', 'no_heartbeat']),
+      /** `@timestamp` of the newest heartbeat within the lookback. Null when there is none. */
+      last_seen: z.string().nullable(),
+    }),
+  })
+);
+
 export const collectUnitComponentIds = (unit: StreamsUnit.Configuration): string[] => {
   const components: ReadonlyArray<{ id?: unknown }> = [
     ...(Array.isArray(unit.sources) ? unit.sources : []),
@@ -447,12 +503,15 @@ export namespace StreamsUnit {
   export type StatsComponentRef = z.infer<typeof streamsUnitStatsComponentRefSchema>;
   export type StatsError = z.infer<typeof streamsUnitStatsErrorSchema>;
   export type StatsSeries = z.infer<typeof streamsUnitStatsSeriesSchema>;
+  export type StatsDeliverySeries = z.infer<typeof streamsUnitStatsDeliverySeriesSchema>;
   export type StatsDestinationResult = z.infer<typeof streamsUnitStatsDestinationResultSchema>;
   export type StatsProcessorInstance = z.infer<typeof streamsUnitStatsProcessorInstanceSchema>;
   export type StatsProcessorResult = z.infer<typeof streamsUnitStatsProcessorResultSchema>;
   export type StatsSourceResult = z.infer<typeof streamsUnitStatsSourceResultSchema>;
   export type StatsMeta = z.infer<typeof streamsUnitStatsMetaSchema>;
   export type StatsResponse = z.infer<typeof streamsUnitStatsResponseSchema>;
+  export type HealthResponse = z.infer<typeof streamsUnitHealthResponseSchema>;
+  export type LivenessState = HealthResponse['liveness']['state'];
   export type ComponentValidationRequest = z.infer<typeof streamsComponentValidationRequestSchema>;
   export interface ConfigurationSavedObjectAttributes {
     unit_id: Identifier;
@@ -463,6 +522,13 @@ export namespace StreamsUnit {
     metadata: UiMetadata;
   }
   export type DiagnosticSeverity = 'error' | 'warning' | 'info';
+  export type DiagnosticDetail =
+    | null
+    | boolean
+    | number
+    | string
+    | DiagnosticDetail[]
+    | { [key: string]: DiagnosticDetail };
   /**
    * A config-distributor finding, from `POST /v1/units/validate`, a rejected publish, or
    * `POST /v1/components/validate`.
@@ -473,5 +539,6 @@ export namespace StreamsUnit {
     message: string;
     path?: string;
     line?: number;
+    details?: Record<string, DiagnosticDetail>;
   }
 }
