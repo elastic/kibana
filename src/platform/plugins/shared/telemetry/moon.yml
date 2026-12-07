@@ -28,6 +28,7 @@ dependsOn:
   - '@kbn/shared-ux-utility'
   - '@kbn/i18n'
   - '@kbn/i18n-react'
+  - '@kbn/ui-callout'
   - '@kbn/config-schema'
   - '@kbn/utils'
   - '@kbn/core-saved-objects-server'
@@ -53,6 +54,7 @@ tags:
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - public/**/*
@@ -60,6 +62,4 @@ fileGroups:
     - common/**/*
     - schema/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

@@ -34,6 +34,16 @@ export interface CustomQueryRule {
   interval?: string;
   investigation_fields?: { field_names: string[] };
   response_actions?: CustomQueryRuleResponseAction[];
+  threat?: Array<{
+    framework: string;
+    tactic: { id: string; name: string; reference: string };
+    technique?: Array<{
+      id: string;
+      name: string;
+      reference: string;
+      subtechnique?: Array<{ id: string; name: string; reference: string }>;
+    }>;
+  }>;
 }
 
 export interface ThreatMatchRule {
@@ -59,6 +69,20 @@ export interface ThreatMatchRule {
 export interface EqlRule extends Omit<CustomQueryRule, 'type' | 'response_actions'> {
   type: 'eql';
   language: 'eql';
+}
+
+/** Alert suppression settings of a rule, as the detection engine API accepts them. */
+export interface RuleAlertSuppression {
+  group_by: string[];
+  duration?: { value: number; unit: 's' | 'm' | 'h' };
+  missing_fields_strategy: 'suppress' | 'doNotSuppress';
+}
+
+/** ES|QL rules read the data sources from the query, so they have no `index`. */
+export interface EsqlRule extends Omit<CustomQueryRule, 'type' | 'response_actions' | 'index'> {
+  type: 'esql';
+  language: 'esql';
+  alert_suppression?: RuleAlertSuppression;
 }
 
 export const DEFAULT_SECURITY_SOLUTION_INDEXES = [
@@ -97,5 +121,17 @@ export const EQL_RULE: EqlRule = {
   type: 'eql',
   language: 'eql',
   query: 'any where process.name == "zsh"',
+  from: '2019-01-01T00:00:00.000Z',
+};
+
+export const ESQL_RULE: Omit<EsqlRule, 'query'> = {
+  enabled: true,
+  name: 'ES|QL Alert Testing Query',
+  description: 'Tests a simple ES|QL query',
+  risk_score: 1,
+  rule_id: 'esql-rule-1',
+  severity: 'high',
+  type: 'esql',
+  language: 'esql',
   from: '2019-01-01T00:00:00.000Z',
 };

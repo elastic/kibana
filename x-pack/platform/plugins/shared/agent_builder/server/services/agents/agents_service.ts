@@ -21,7 +21,6 @@ import type {
 } from '@kbn/agent-builder-server/agents';
 import { chatAgentTypeId } from '@kbn/agent-builder-common';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import { defaultAiIndices } from './default_ai_indices';
 import { createConfigurationResolver } from './resolve_configuration';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import type {
@@ -33,6 +32,8 @@ import type {
 } from './types';
 import type { AgentsUsingSkillsResult, AgentsUsingToolsResult } from './persisted/types';
 import type { ToolsServiceStart } from '../tools';
+import { AvailabilityCache } from '../common/availability_cache';
+import type { PrincipalKeyResolver } from '../common/principal_key';
 import {
   createBuiltinAgentRegistry,
   createBuiltinProviderFn,
@@ -54,6 +55,8 @@ export interface AgentsServiceStartDeps {
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
   toolsService: ToolsServiceStart;
+  /** Identifies the caller for availability results cached per principal. */
+  getPrincipalKey: PrincipalKeyResolver;
 }
 
 export class AgentsService {
@@ -75,10 +78,7 @@ export class AgentsService {
   setup(setupDeps: AgentsServiceSetupDeps): AgentsServiceSetup {
     this.setupDeps = setupDeps;
 
-    this.typeRegistry.register({
-      id: chatAgentTypeId,
-      baseConfiguration: { ai_indices: Object.keys(defaultAiIndices) },
-    });
+    this.typeRegistry.register({ id: chatAgentTypeId, baseConfiguration: {} });
 
     return {
       register: (agent) => {
@@ -116,7 +116,15 @@ export class AgentsService {
     }
 
     const { logger } = this.setupDeps;
-    const { security, elasticsearch, spaces, toolsService, uiSettings, savedObjects } = startDeps;
+    const {
+      security,
+      elasticsearch,
+      spaces,
+      toolsService,
+      uiSettings,
+      savedObjects,
+      getPrincipalKey,
+    } = startDeps;
 
     this.validateAgentTypes();
 
@@ -125,7 +133,14 @@ export class AgentsService {
       logger,
     });
 
-    const builtinProviderFn = createBuiltinProviderFn({ registry: this.builtinRegistry });
+    // Created once per service start, so that availability results are reused across requests.
+    // Both providers share it: `ensure` rejects a persisted agent that uses a built-in agent's id.
+    const availabilityCache = new AvailabilityCache({ getPrincipalKey });
+
+    const builtinProviderFn = createBuiltinProviderFn({
+      registry: this.builtinRegistry,
+      availabilityCache,
+    });
     const persistedProviderFn = createPersistedProviderFn({
       elasticsearch,
       security,
@@ -133,6 +148,7 @@ export class AgentsService {
       logger,
       availabilityByAgentId: this.availabilityByAgentId,
       hiddenByAgentId: this.hiddenByAgentId,
+      availabilityCache,
     });
 
     const getAgentClient = async ({ request }: { request: KibanaRequest }) => {

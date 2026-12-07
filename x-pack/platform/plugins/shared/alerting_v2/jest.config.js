@@ -6,13 +6,16 @@
  */
 
 module.exports = {
-  preset: '@kbn/test',
+  preset: '@kbn/jest',
   rootDir: '../../../../..',
-  roots: ['<rootDir>/x-pack/platform/plugins/shared/alerting_v2'],
+  roots: [
+    '<rootDir>/x-pack/platform/plugins/shared/alerting_v2/common',
+    '<rootDir>/x-pack/platform/plugins/shared/alerting_v2/public',
+  ],
   coverageDirectory:
     '<rootDir>/target/kibana-coverage/jest/x-pack/platform/plugins/shared/alerting_v2',
   coverageReporters: ['text', 'html'],
   collectCoverageFrom: [
-    '<rootDir>/x-pack/platform/plugins/shared/alerting_v2/{common,public,server}/**/*.{ts,tsx}',
+    '<rootDir>/x-pack/platform/plugins/shared/alerting_v2/{common,public}/**/*.{ts,tsx}',
   ],
 };

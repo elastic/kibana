@@ -5,7 +5,12 @@
  * 2.0.
  */
 import type { CreatePackagePolicyRouteState } from '../../../../../types';
-import { PLUGIN_ID, INTEGRATIONS_PLUGIN_ID, pagePathGetters } from '../../../../../constants';
+import {
+  PLUGIN_ID,
+  INTEGRATIONS_PLUGIN_ID,
+  INTEGRATION_POLICIES_ON_SAVE_QUERY_PARAMS,
+  pagePathGetters,
+} from '../../../../../constants';
 
 interface GetInstallPkgRouteOptionsParams {
   currentPath: string;
@@ -18,7 +23,7 @@ interface GetInstallPkgRouteOptionsParams {
 
 export type InstallPkgRouteOptions = [
   string,
-  { path: string; state: CreatePackagePolicyRouteState }
+  { path: string; state: CreatePackagePolicyRouteState },
 ];
 
 /*
@@ -69,10 +74,7 @@ export const getInstallPkgRouteOptions = ({
       },
     ];
 
-    onSaveQueryParams = {
-      showAddAgentHelp: { renameKey: 'showAddAgentHelpForPolicyId', policyIdAsValue: true },
-      openEnrollmentFlyout: { renameKey: 'addAgentToPolicyId', policyIdAsValue: true },
-    };
+    onSaveQueryParams = INTEGRATION_POLICIES_ON_SAVE_QUERY_PARAMS;
   }
 
   const state: CreatePackagePolicyRouteState = {

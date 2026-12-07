@@ -10,7 +10,7 @@
 import React from 'react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock } from '@kbn/core/public/mocks';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import {
   QueryHistoryAction,
@@ -66,7 +66,7 @@ const createMockStarredQueriesService = (items: StarredQueryItem[] = []) =>
     renderStarredButton: jest.fn(() => null),
     checkIfQueryIsStarred: jest.fn(() => false),
     onDiscardModalClose: jest.fn(async () => {}),
-  } as unknown as EsqlStarredQueriesService);
+  }) as unknown as EsqlStarredQueriesService;
 
 describe('Starred and History queries components', () => {
   const defaultCore = coreMock.createStart();

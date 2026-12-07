@@ -82,6 +82,19 @@ jest.mock('../hooks/use_unified_data_table_services', () => ({
   useUnifiedDataTableServices: () => ({}),
 }));
 
+// The diagnose button's Agent Builder wiring is covered in the hook's own tests.
+let mockCanDiagnose = true;
+jest.mock('../../../hooks/use_rule_diagnose_button', () => ({
+  useRuleDiagnoseButton: () =>
+    mockCanDiagnose
+      ? (execution: { id: string }) => (
+          <button type="button" data-test-subj={`mockDiagnose-${execution.id}`}>
+            {'Diagnose'}
+          </button>
+        )
+      : null,
+}));
+
 jest.mock('../../../hooks/use_fetch_rule_executions', () => ({
   useFetchRuleExecutions: (...args: unknown[]) => mockUseFetchRuleExecutions(...args),
 }));
@@ -93,7 +106,6 @@ jest.mock('@kbn/alerting-v2-episodes-ui/hooks/use_alerting_rules_cache', () => (
 const buildItem = (overrides: Partial<RuleExecutionView> = {}): RuleExecutionView => ({
   id: 'exec-1',
   rule: { id: 'rule-1' },
-  space_id: 'default',
   started_at: '2026-05-05T10:00:00.000Z',
   ended_at: '2026-05-05T10:00:01.500Z',
   timings: { duration_ms: 1500, scheduled_delay_ms: 0 },
@@ -109,7 +121,7 @@ const mockResult = (
       total: number;
       page: number;
       per_page: number;
-      search_matches?: { rules: number; is_truncated: boolean };
+      search_matches?: { rule_count: number; is_truncated: boolean };
     };
     isFetching: boolean;
     isError: boolean;
@@ -147,6 +159,7 @@ describe('RulesTabContent', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCanReadRules = true;
+    mockCanDiagnose = true;
     mockUseAlertingRulesCache.mockReturnValue({
       rulesCache: {
         'rule-1': { id: 'rule-1', metadata: { name: 'My Rule' } },
@@ -232,6 +245,32 @@ describe('RulesTabContent', () => {
 
     expect(screen.getByText('failure')).toBeInTheDocument();
     expect(screen.getByText('Index not found')).toBeInTheDocument();
+  });
+
+  it('shows the Diagnose button only on failed executions', () => {
+    mockResult(
+      withRows([
+        buildItem({ id: 'failed-exec', outcome: 'failure', error: { message: 'Index not found' } }),
+        buildItem({ id: 'ok-exec', outcome: 'success', reason: undefined, error: undefined }),
+      ])
+    );
+    renderComponent();
+
+    expect(screen.getByTestId('mockDiagnose-failed-exec')).toBeInTheDocument();
+    expect(screen.queryByTestId('mockDiagnose-ok-exec')).not.toBeInTheDocument();
+  });
+
+  it('does not show the Diagnose button when the user cannot use Agent Builder', () => {
+    mockCanDiagnose = false;
+    mockResult(
+      withRows([
+        buildItem({ id: 'failed-exec', outcome: 'failure', error: { message: 'Index not found' } }),
+      ])
+    );
+    renderComponent();
+
+    expect(screen.getByText('failure')).toBeInTheDocument();
+    expect(screen.queryByTestId('mockDiagnose-failed-exec')).not.toBeInTheDocument();
   });
 
   it('shows "Rule executed successfully" when outcome is success and no reason or error', () => {
@@ -348,7 +387,7 @@ describe('RulesTabContent', () => {
           total: 1,
           page: 1,
           per_page: 10,
-          search_matches: { rules: 600, is_truncated: true },
+          search_matches: { rule_count: 600, is_truncated: true },
         },
       });
       renderComponent();
@@ -365,7 +404,7 @@ describe('RulesTabContent', () => {
           total: 0,
           page: 1,
           per_page: 10,
-          search_matches: { rules: 600, is_truncated: true },
+          search_matches: { rule_count: 600, is_truncated: true },
         },
       });
       renderComponent();

@@ -5,7 +5,16 @@
  * 2.0.
  */
 
-import { getSavedObjectKqlFilter, parseArrayFilters, parseMappingKey, QuerySchema } from './common';
+import { fromKueryExpression } from '@kbn/es-query';
+import {
+  getProjectIdKqlFilter,
+  getSavedObjectKqlFilter,
+  getScheduleKqlFilter,
+  parseArrayFilters,
+  parseMappingKey,
+  QuerySchema,
+  scheduleBucketLabel,
+} from './common';
 
 describe('common utils', () => {
   it('tests parseArrayFilters', () => {
@@ -33,10 +42,10 @@ describe('common utils', () => {
       monitorTypes: ['type1', 'type2'],
       projects: ['project1', 'project2'],
       monitorQueryIds: ['query1', 'query2'],
-      schedules: ['schedule1', 'schedule2'],
+      schedules: ['10s', '5'],
     });
     expect(filters.filtersStr).toMatchInlineSnapshot(
-      `"synthetics-monitor-multi-space.attributes.tags:(\\"tag1\\" OR \\"tag2\\") AND synthetics-monitor-multi-space.attributes.project_id:(\\"project1\\" OR \\"project2\\") AND synthetics-monitor-multi-space.attributes.type:(\\"type1\\" OR \\"type2\\") AND synthetics-monitor-multi-space.attributes.locations.id:(\\"loc1\\" OR \\"loc2\\") AND synthetics-monitor-multi-space.attributes.schedule.number:(\\"schedule1\\" OR \\"schedule2\\") AND synthetics-monitor-multi-space.attributes.id:(\\"query1\\" OR \\"query2\\") AND synthetics-monitor-multi-space.attributes.config_id:(\\"1\\" OR \\"2\\")"`
+      `"synthetics-monitor-multi-space.attributes.tags:(\\"tag1\\" OR \\"tag2\\") AND synthetics-monitor-multi-space.attributes.project_id:(\\"project1\\" OR \\"project2\\") AND synthetics-monitor-multi-space.attributes.type:(\\"type1\\" OR \\"type2\\") AND synthetics-monitor-multi-space.attributes.locations.id:(\\"loc1\\" OR \\"loc2\\") AND (synthetics-monitor-multi-space.attributes.schedule_interval_seconds:10 OR synthetics-monitor-multi-space.attributes.schedule_interval_seconds:300) AND synthetics-monitor-multi-space.attributes.id:(\\"query1\\" OR \\"query2\\") AND synthetics-monitor-multi-space.attributes.config_id:(\\"1\\" OR \\"2\\")"`
     );
   });
 });
@@ -108,6 +117,77 @@ describe('getSavedObjectKqlFilter', () => {
       'synthetics-monitor-multi-space.attributes.tags:("\\"apm" OR "synthetics")'
     );
   });
+
+  it('treats "All" as a literal when treatAllAsWildcard is false', () => {
+    expect(getSavedObjectKqlFilter({ field: 'journey_id', values: ['All'] })).toBeUndefined();
+    expect(
+      getSavedObjectKqlFilter({
+        field: 'journey_id',
+        values: ['All'],
+        treatAllAsWildcard: false,
+      })
+    ).toBe('synthetics-monitor-multi-space.attributes.journey_id:("All")');
+  });
+});
+
+describe('getProjectIdKqlFilter', () => {
+  it.each([
+    ['plain name', 'my-project'],
+    [
+      'quotes and KQL operators',
+      'a" or synthetics-monitor-multi-space.attributes.project_id: * or synthetics-monitor-multi-space.attributes.project_id: "b',
+    ],
+    ['backslash before quote', 'a\\" OR * OR "b'],
+    ['wildcards and special characters', "* ? (AND NOT) : \\ ` '"],
+    ['literal All', 'All'],
+    ['empty string', ''],
+  ])('parses %s as a single literal project_id equality node', (_label, projectId) => {
+    const filter = getProjectIdKqlFilter(projectId);
+    const ast = fromKueryExpression(filter);
+
+    expect(ast).toEqual({
+      type: 'function',
+      function: 'is',
+      arguments: [
+        {
+          type: 'literal',
+          value: 'synthetics-monitor-multi-space.attributes.project_id',
+          isQuoted: false,
+        },
+        { type: 'literal', value: projectId, isQuoted: true },
+      ],
+    });
+  });
+});
+
+describe('getScheduleKqlFilter', () => {
+  it('treats a bare number as minutes', () => {
+    expect(getScheduleKqlFilter('10')).toBe(
+      'synthetics-monitor-multi-space.attributes.schedule_interval_seconds:600'
+    );
+  });
+
+  it('keeps seconds and minutes as separate clauses', () => {
+    expect(getScheduleKqlFilter(['10s', '10m'])).toBe(
+      '(synthetics-monitor-multi-space.attributes.schedule_interval_seconds:10 OR synthetics-monitor-multi-space.attributes.schedule_interval_seconds:600)'
+    );
+  });
+
+  it('drops a value that is not a schedule', () => {
+    expect(getScheduleKqlFilter('schedule1')).toBe('');
+  });
+});
+
+describe('scheduleBucketLabel', () => {
+  it('labels a duration that is not a whole number of minutes in seconds', () => {
+    expect(scheduleBucketLabel(10)).toBe('10s');
+    expect(scheduleBucketLabel(30)).toBe('30s');
+  });
+
+  it('labels a whole number of minutes in minutes', () => {
+    expect(scheduleBucketLabel(180)).toBe('3m');
+    expect(scheduleBucketLabel(600)).toBe('10m');
+  });
 });
 
 describe('parseMappingKey', () => {
@@ -116,8 +196,8 @@ describe('parseMappingKey', () => {
     ['tags', 'tags'],
     ['tags.keyword', 'tags'],
     ['type', 'type.keyword'],
-    ['schedule', 'schedule.number'],
-    ['schedule.keyword', 'schedule.number'],
+    ['schedule', 'schedule_interval_seconds'],
+    ['schedule.keyword', 'schedule_interval_seconds'],
     ['project_id.keyword', 'project_id'],
     ['name.keyword', 'name.keyword'],
     ['created_at', 'created_at'],

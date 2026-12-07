@@ -49,7 +49,6 @@ dependsOn:
   - '@kbn/core-http-browser'
   - '@kbn/core-doc-links-browser'
   - '@kbn/core-ui-settings-server'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/react-field'
   - '@kbn/code-editor'
@@ -68,6 +67,9 @@ dependsOn:
   - '@kbn/core-notifications-browser-mocks'
   - '@kbn/alerting-v2-constants'
   - '@kbn/alerting-v2-utils'
+  - '@kbn/deeplinks-observability'
+  - '@kbn/cps'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
@@ -81,6 +83,4 @@ fileGroups:
     - public/**/*
     - common/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

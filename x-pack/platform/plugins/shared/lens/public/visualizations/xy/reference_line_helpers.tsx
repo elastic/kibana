@@ -360,8 +360,8 @@ export const setReferenceDimension: Visualization<XYVisualizationState>['setDime
       groupId === 'xReferenceLine'
         ? 'bottom'
         : groupId === 'yReferenceLineRight'
-        ? 'right'
-        : 'left';
+          ? 'right'
+          : 'left';
 
     newLayer.yConfig = [
       ...(newLayer.yConfig || []),
@@ -451,8 +451,10 @@ export const getReferenceConfiguration = ({
     frame.activeData
   );
   const isHorizontal = isHorizontalChart(state.layers);
-  // ES|QL charts do not expose data views: only static values are supported for reference lines
-  const staticValueOnly = isEsqlChart(frame.datasourceLayers);
+  // Static reference layers reuse the form-based datasource without exposing DSL operations.
+  const staticValueOnly =
+    isEsqlChart(frame.datasourceLayers) &&
+    !frame.datasourceLayers[layer.layerId]?.isTextBasedLanguage();
   return {
     // Each reference lines layer panel will have sections for each available axis
     // (horizontal axis, vertical axis left, vertical axis right).

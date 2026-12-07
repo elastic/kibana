@@ -17,9 +17,8 @@ import {
 } from '@elastic/eui';
 import type { DataView, FieldSpec } from '@kbn/data-views-plugin/common';
 import { i18n } from '@kbn/i18n';
-import React, { Fragment, useEffect, useState } from 'react';
-import { Controller, useFormContext } from 'react-hook-form';
-import type { Option } from '../../../helpers/create_options';
+import React, { Fragment } from 'react';
+import { Controller, useFormContext, useFormState, useWatch } from 'react-hook-form';
 import { createOptionsFromFields } from '../../../helpers/create_options';
 import type { CreateSLOForm } from '../../../types';
 import { QueryBuilder } from '../../common/query_builder';
@@ -98,15 +97,12 @@ export function HistogramIndicator({
   isLoadingIndex,
   dataView,
 }: HistogramIndicatorProps) {
-  const { control, watch, getFieldState } = useFormContext<CreateSLOForm>();
-  const [options, setOptions] = useState<Option[]>(createOptionsFromFields(histogramFields));
+  const { control, getFieldState } = useFormContext<CreateSLOForm>();
+  const formState = useFormState({ control, name: `indicator.params.${type}.field` });
+  const options = createOptionsFromFields(histogramFields);
 
-  useEffect(() => {
-    setOptions(createOptionsFromFields(histogramFields));
-  }, [histogramFields]);
-
-  const indexPattern = watch('indicator.params.index');
-  const aggregation = watch(`indicator.params.${type}.aggregation`);
+  const indexPattern = useWatch({ control, name: 'indicator.params.index' });
+  const aggregation = useWatch({ control, name: `indicator.params.${type}.aggregation` });
 
   return (
     <Fragment>
@@ -157,7 +153,7 @@ export function HistogramIndicator({
         <EuiFlexItem>
           <EuiFormRow
             fullWidth
-            isInvalid={getFieldState(`indicator.params.${type}.field`).invalid}
+            isInvalid={getFieldState(`indicator.params.${type}.field`, formState).invalid}
             label={<span>{metricLabel}</span>}
           >
             <Controller
@@ -168,7 +164,6 @@ export function HistogramIndicator({
               render={({ field: { ref, ...field }, fieldState }) => (
                 <EuiComboBox
                   {...field}
-                  async
                   fullWidth
                   singleSelection={{ asPlainText: true }}
                   placeholder={i18n.translate(
@@ -200,13 +195,6 @@ export function HistogramIndicator({
                         ]
                       : []
                   }
-                  onSearchChange={(searchValue: string) => {
-                    setOptions(
-                      createOptionsFromFields(histogramFields, ({ value }) =>
-                        value.includes(searchValue)
-                      )
-                    );
-                  }}
                   options={options}
                 />
               )}

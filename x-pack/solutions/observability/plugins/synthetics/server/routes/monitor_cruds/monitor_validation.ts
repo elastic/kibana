@@ -38,6 +38,8 @@ import {
   monitorTypeRequiresPrivateLocations,
 } from '../../../common/utils/monitor_location_support';
 import { privateLocationCoversAllMonitorSpaces } from './monitor_locations_utils';
+import { valueContainsVaultReference } from '../../synthetics_service/formatters/vault_param_formatter';
+import { SCHEDULE_INTERVAL_FIELD } from '../../../common/lib/schedule_to_time';
 import {
   APIFieldsCodec,
   BrowserFieldsCodec,
@@ -97,6 +99,42 @@ const getApiServerlessValidationError = (
 };
 
 /**
+ * Kerberos/NTLM settings that would make a running HTTP monitor send unauthenticated or invalid
+ * requests. `validateMonitor` skips these for disabled monitors; manual test runs execute a
+ * monitor even when it is disabled, so they call this directly. The messages are static, so the
+ * result is safe to return to callers who cannot read the monitor's secrets.
+ */
+export const getKerberosNtlmExecutionError = (
+  monitorFields: MonitorFields
+): Pick<ValidationResult, 'reason' | 'details'> | undefined => {
+  if (monitorFields[ConfigKey.MONITOR_TYPE] !== MonitorTypeEnum.HTTP) {
+    return undefined;
+  }
+
+  const kerberos = monitorFields[ConfigKey.KERBEROS];
+  const ntlm = monitorFields[ConfigKey.NTLM];
+
+  // TODO: Elastic managed locations run a Heartbeat that predates Kerberos/NTLM support for
+  // HTTP monitors, so it would ignore these blocks and send the request unauthenticated.
+  // Lift this check once the synthetics service ships a Heartbeat that includes
+  // elastic/beats#51223.
+  if ((kerberos?.enabled || ntlm?.enabled) && hasPublicServiceLocation(monitorFields.locations)) {
+    return {
+      reason: INVALID_AUTH_CONFIGURATION_ERROR,
+      details: KERBEROS_NTLM_PUBLIC_LOCATION_DETAILS,
+    };
+  }
+
+  // Heartbeat: `realm` is `validate:"required"` in the libbeat Kerberos config.
+  if (kerberos?.enabled && !kerberos.realm?.trim()) {
+    return {
+      reason: INVALID_AUTH_CONFIGURATION_ERROR,
+      details: INVALID_KERBEROS_REALM_DETAILS,
+    };
+  }
+};
+
+/**
  * Validates monitor fields with respect to the relevant Codec identified by object's 'type' property.
  * @param monitorFields {MonitorFields} The mixed type representing the possible monitor payload from UI.
  * @param spaceId
@@ -104,7 +142,8 @@ const getApiServerlessValidationError = (
 export function validateMonitor(
   monitorFields: MonitorFields,
   spaceId: string,
-  isServerless = false
+  isServerless = false,
+  secretConnectionsEnabled = true
 ): ValidationResult {
   const { [ConfigKey.MONITOR_TYPE]: monitorType, [ConfigKey.KIBANA_SPACES]: kSpaces } =
     monitorFields;
@@ -190,6 +229,29 @@ export function validateMonitor(
     };
   }
 
+  // Heartbeat never resolves references in scripts.
+  const hasVaultReference = valueContainsVaultReference(
+    omit(monitorFields, [ConfigKey.SOURCE_INLINE, ConfigKey.SOURCE_PROJECT_CONTENT])
+  );
+  if (hasVaultReference && !secretConnectionsEnabled) {
+    return {
+      valid: false,
+      reason: VAULT_DISABLED_ERROR,
+      details: VAULT_DISABLED_DETAILS,
+      payload: monitorFields,
+    };
+  }
+  // Only Heartbeat on a private location resolves Vault references; a managed location
+  // would run the monitor with the literal reference.
+  if (hasVaultReference && hasPublicServiceLocation(monitorFields.locations)) {
+    return {
+      valid: false,
+      reason: VAULT_PUBLIC_LOCATION_ERROR,
+      details: VAULT_PUBLIC_LOCATION_DETAILS,
+      payload: monitorFields,
+    };
+  }
+
   if (monitorType === MonitorTypeEnum.HTTP) {
     const hasBasicAuth = Boolean(
       monitorFields[ConfigKey.USERNAME] || monitorFields[ConfigKey.PASSWORD]
@@ -211,8 +273,19 @@ export function validateMonitor(
       };
     }
 
-    // Heartbeat: exactly one of config_path / krb5_conf when Kerberos is enabled.
+    // These checks only guard what a running monitor would send. A disabled monitor never runs,
+    // so it must stay saveable: otherwise monitors created before these checks existed could not
+    // be switched off through the enable toggle, which revalidates the whole monitor.
+    const executionError =
+      monitorFields[ConfigKey.ENABLED] !== false
+        ? getKerberosNtlmExecutionError(monitorFields)
+        : undefined;
+    if (executionError) {
+      return { valid: false, ...executionError, payload: monitorFields };
+    }
+
     if (kerberos?.enabled) {
+      // Heartbeat: exactly one of config_path / krb5_conf when Kerberos is enabled.
       const hasPath = Boolean(kerberos.config_path?.trim());
       const hasInline = Boolean(kerberos.krb5_conf?.trim());
       if (hasPath === hasInline) {
@@ -243,19 +316,6 @@ export function validateMonitor(
             payload: monitorFields,
           };
         }
-      }
-
-      // Host-file paths (config_path / keytab) are not provisionable on managed public locations.
-      const usesHostFile =
-        hasPath ||
-        (kerberos.auth_type === KerberosAuthType.KEYTAB && Boolean(kerberos.keytab?.trim()));
-      if (usesHostFile && hasPublicServiceLocation(monitorFields.locations)) {
-        return {
-          valid: false,
-          reason: INVALID_AUTH_CONFIGURATION_ERROR,
-          details: INVALID_KERBEROS_HOST_FILE_PUBLIC_LOCATION_DETAILS,
-          payload: monitorFields,
-        };
       }
     }
 
@@ -421,6 +481,9 @@ export const normalizeAPIConfig = (
   }
   // needed for SO AAD
   supportedKeys.push(ConfigKey.PROJECT_ID, ConfigKey.ORIGINAL_SPACE);
+
+  // Recomputed from `schedule` on write, so a client-supplied value is ignored.
+  delete rawConfig[SCHEDULE_INTERVAL_FIELD];
 
   let unsupportedKeys = Object.keys(rawConfig).filter((key) => !supportedKeys.includes(key));
 
@@ -725,11 +788,18 @@ const INVALID_KERBEROS_KEYTAB_CREDENTIALS_DETAILS = i18n.translate(
   }
 );
 
-const INVALID_KERBEROS_HOST_FILE_PUBLIC_LOCATION_DETAILS = i18n.translate(
-  'xpack.synthetics.server.monitors.invalidKerberosHostFilePublicLocationDetails',
+const INVALID_KERBEROS_REALM_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.invalidKerberosRealmDetails',
+  {
+    defaultMessage: 'Kerberos authentication requires a realm.',
+  }
+);
+
+const KERBEROS_NTLM_PUBLIC_LOCATION_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.kerberosNtlmPublicLocationDetails',
   {
     defaultMessage:
-      'Kerberos host-file settings (config_path or keytab) are only supported on private locations. Use an inline krb5_conf on public locations, or a private location for keytab auth.',
+      'Kerberos and NTLM authentication are only supported on private locations. Remove the Elastic managed locations from this monitor, or choose a different authentication method.',
   }
 );
 
@@ -805,6 +875,35 @@ export const LOCATION_REQUIRED_ERROR = i18n.translate(
   {
     defaultMessage:
       'At least one location is required, either elastic managed or private e.g locations: ["us-east"] or private_locations:["test private location"]',
+  }
+);
+
+const VAULT_DISABLED_ERROR = i18n.translate(
+  'xpack.synthetics.server.monitors.vaultDisabledErrorMessage',
+  {
+    defaultMessage: 'Vault references are not available in this deployment',
+  }
+);
+
+const VAULT_DISABLED_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.vaultDisabledDetailsErrorMessage',
+  {
+    defaultMessage: 'Remove the vault:// references from this monitor.',
+  }
+);
+
+const VAULT_PUBLIC_LOCATION_ERROR = i18n.translate(
+  'xpack.synthetics.server.monitors.vaultPublicLocationErrorMessage',
+  {
+    defaultMessage: 'Vault references cannot be used on Elastic managed locations',
+  }
+);
+
+const VAULT_PUBLIC_LOCATION_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.vaultPublicLocationDetailsErrorMessage',
+  {
+    defaultMessage:
+      'Vault references are resolved by the agent on a private location. Remove the Elastic managed locations from this monitor, or remove the vault:// references.',
   }
 );
 

@@ -133,6 +133,58 @@ describe('useColumns', () => {
     });
   });
 
+  describe('nested fields', () => {
+    // ES rejects sorting on a nested field unless the sort carries `nested.path`, which the
+    // alerts table does not send, so these columns must not offer sorting.
+    const nestedAlertsFields: BrowserFields = {
+      threat: {
+        fields: {
+          'threat.enrichments.matched.type': {
+            category: 'threat',
+            name: 'threat.enrichments.matched.type',
+            type: 'string',
+            aggregatable: true,
+            subType: { nested: { path: 'threat.enrichments' } },
+          },
+          'threat.indicator.type': {
+            category: 'threat',
+            name: 'threat.indicator.type',
+            type: 'string',
+            aggregatable: true,
+          },
+        },
+      },
+    };
+
+    it('should not make columns sortable when their field is nested, but keep other aggregatable fields sortable', async () => {
+      const columns: EuiDataGridColumn[] = [
+        { id: 'threat.enrichments.matched.type' },
+        { id: 'threat.indicator.type' },
+      ];
+      const visibleColumns = columns.map((col) => col.id);
+      const { result } = renderHook(
+        () =>
+          useColumns({
+            columns,
+            updateColumns: jest.fn(),
+            defaultColumns,
+            visibleColumns,
+            updateVisibleColumns: jest.fn(),
+            defaultVisibleColumns,
+            alertsFields: nestedAlertsFields,
+          }),
+        { wrapper }
+      );
+
+      await waitFor(() =>
+        expect(result.current.columnsWithFieldsData).toMatchObject([
+          { id: 'threat.enrichments.matched.type', isSortable: false },
+          { id: 'threat.indicator.type', isSortable: true },
+        ])
+      );
+    });
+  });
+
   describe('onResetColumns', () => {
     it('should restore the columns to their default value', () => {
       let columns = [...defaultColumns];
@@ -271,6 +323,31 @@ describe('useColumns', () => {
         initialWidth: 100,
         schema: 'datetime',
       });
+    });
+  });
+
+  describe('fields', () => {
+    it('should not request the internal _source field because ES cannot fetch values for it', () => {
+      const columns = [...defaultColumns, { id: '_id' }, { id: '_index' }, { id: '_source' }];
+      const { result } = renderHook(
+        () =>
+          useColumns({
+            columns,
+            updateColumns: jest.fn(),
+            defaultColumns,
+            visibleColumns: columns.map((col) => col.id),
+            updateVisibleColumns: jest.fn(),
+            defaultVisibleColumns,
+            alertsFields,
+          }),
+        { wrapper }
+      );
+
+      const requested = result.current.fields.map(({ field }) => field);
+      expect(requested).not.toContain('_source');
+      expect(requested).toEqual(expect.arrayContaining(['_id', '_index', '@timestamp']));
+      // the column itself stays, so the user can still remove it
+      expect(result.current.columnsWithFieldsData.map((c) => c.id)).toContain('_source');
     });
   });
 });

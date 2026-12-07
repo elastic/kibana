@@ -21,7 +21,6 @@ dependsOn:
   - '@kbn/data-views-types'
   - '@kbn/data-view-validation'
   - '@kbn/usage-collection-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/field-formats-plugin'
   - '@kbn/expressions-plugin'
   - '@kbn/core-notifications-browser'
@@ -41,19 +40,21 @@ dependsOn:
   - '@kbn/logging'
   - '@kbn/crypto-browser'
   - '@kbn/core-http-browser'
-  - '@kbn/core-http-browser-internal'
   - '@kbn/logging-mocks'
   - '@kbn/doc-links'
   - '@kbn/core-deprecations-common'
   - '@kbn/cps'
   - '@kbn/cps-utils'
   - '@kbn/as-code-data-views-schema'
+  - '@kbn/core-http-browser-mocks'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -64,6 +65,4 @@ fileGroups:
     - public/**/*.json
     - server/**/*.json
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

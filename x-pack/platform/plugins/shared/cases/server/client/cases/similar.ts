@@ -10,8 +10,11 @@ import Boom from '@hapi/boom';
 import type { ObservableType } from '../../../common/types/domain/observable/v1';
 import { OWNER_FIELD } from '../../../common/constants';
 import type { CasesSimilarResponse, SimilarCasesSearchRequest } from '../../../common/types/api';
-import { SimilarCasesSearchRequestRt, CasesSimilarResponseRt } from '../../../common/types/api';
-import { decodeWithExcessOrThrow, decodeOrThrow } from '../../common/runtime_types';
+import {
+  SimilarCasesSearchRequestSchema,
+  CasesSimilarResponseSchema,
+} from '../../../common/types/api';
+import { decodeWithExcessOrThrowZod, decodeOrThrowZod } from '../../common/runtime_types';
 
 import { createCaseError } from '../../common/error';
 import type { CasesClient, CasesClientArgs } from '..';
@@ -82,7 +85,7 @@ export const similar = async (
   }
 
   try {
-    const paramArgs = decodeWithExcessOrThrow(SimilarCasesSearchRequestRt)(params);
+    const paramArgs = decodeWithExcessOrThrowZod(SimilarCasesSearchRequestSchema)(params);
     const retrievedCase = await caseService.getCase({ id: caseId });
 
     const availableObservableTypesMap = await getAvailableObservableTypesMap(
@@ -100,20 +103,23 @@ export const similar = async (
       await authorization.getAuthorizationFilter(Operations.findCases);
 
     const similarCasesFilter = buildObservablesFieldsFilter(
-      retrievedCase.attributes.observables.reduce((observableMap, observable) => {
-        // NOTE: skip non-existent observable types
-        if (!availableObservableTypesMap.has(observable.typeKey)) {
+      retrievedCase.attributes.observables.reduce(
+        (observableMap, observable) => {
+          // NOTE: skip non-existent observable types
+          if (!availableObservableTypesMap.has(observable.typeKey)) {
+            return observableMap;
+          }
+
+          if (!observableMap[observable.typeKey]) {
+            observableMap[observable.typeKey] = [];
+          }
+
+          observableMap[observable.typeKey].push(observable.value);
+
           return observableMap;
-        }
-
-        if (!observableMap[observable.typeKey]) {
-          observableMap[observable.typeKey] = [];
-        }
-
-        observableMap[observable.typeKey].push(observable.value);
-
-        return observableMap;
-      }, {} as Record<string, string[]>)
+        },
+        {} as Record<string, string[]>
+      )
     );
 
     // NOTE: empty similar cases filter means that we are unable to show similar cases
@@ -177,7 +183,7 @@ export const similar = async (
       total: cases.total,
     };
 
-    return decodeOrThrow(CasesSimilarResponseRt)(res);
+    return decodeOrThrowZod(CasesSimilarResponseSchema)(res);
   } catch (error) {
     throw createCaseError({
       message: `Failed to find cases: ${JSON.stringify(params)}: ${error}`,

@@ -38,6 +38,7 @@ import {
 } from '../../../test_helpers/repository.test.common';
 import { savedObjectsExtensionsMock } from '../../../mocks/saved_objects_extensions.mock';
 import { apiContextMock, type ApiExecutionContextMock } from '../../../mocks';
+import { RepositoryAuditScope } from '../helpers';
 
 const VERSION_PROPS = { _seq_no: 1, _primary_term: 1 };
 const OBJ_TYPE = 'obj-type';
@@ -91,6 +92,7 @@ describe('internalBulkResolve', () => {
       incrementCounterInternal,
       objects,
       options,
+      auditScope: new RepositoryAuditScope(),
     };
   }
 
@@ -393,6 +395,21 @@ describe('internalBulkResolve', () => {
         document: 'mock-obj-for-2',
         typeMap: undefined,
       });
+    });
+
+    it('does not ask for the stored ACL', async () => {
+      const params = setup([{ type: OBJ_TYPE, id: '1' }], { namespace });
+      mockBulkResults({ found: false });
+      mockMgetResults({
+        found: true,
+        _source: { acl: { owner: { type: 'user', id: 'u_owner' } } },
+      });
+
+      await internalBulkResolve(params, apiContext);
+
+      expect(mockGetSavedObjectFromSource).toHaveBeenCalledTimes(1);
+      const [, , , , options] = mockGetSavedObjectFromSource.mock.calls[0];
+      expect(options).not.toHaveProperty('includeAcl', true);
     });
   });
 

@@ -20,6 +20,7 @@ dependsOn:
   - '@kbn/core-http-browser'
   - '@kbn/core-ui-settings-browser'
   - '@kbn/custom-content-common'
+  - '@kbn/data-plugin'
   - '@kbn/data-service'
   - '@kbn/datemath'
   - '@kbn/es-query'
@@ -27,6 +28,7 @@ dependsOn:
   - '@kbn/esql-types'
   - '@kbn/esql-utils'
   - '@kbn/i18n'
+  - '@kbn/inspector-plugin'
   - '@kbn/search-types'
   - '@kbn/shared-ux-ai-components'
   - '@kbn/ui-callout'
@@ -45,6 +47,4 @@ fileGroups:
     - '**/*.ts'
     - '**/*.tsx'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

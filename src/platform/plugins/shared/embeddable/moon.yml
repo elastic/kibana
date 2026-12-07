@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/inspector-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/utility-types'
   - '@kbn/es-query'
@@ -51,6 +50,8 @@ dependsOn:
   - '@kbn/config-schema'
   - '@kbn/zod'
   - '@kbn/esql-browser'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
@@ -65,6 +66,4 @@ fileGroups:
     - server/**/*
     - public/react_embeddable_system/embeddable_renderer_context.tsx
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

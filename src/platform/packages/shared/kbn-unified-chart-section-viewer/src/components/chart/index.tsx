@@ -9,16 +9,9 @@
 
 import { EuiFlexGroup, EuiFlexItem, EuiLoadingChart, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import type {
-  LensHeatmapConfig,
-  LensLegendConfig,
-  LensSeriesLayer,
-  LensYBoundsConfig,
-} from '@kbn/lens-embeddable-utils';
-import { useBoolean } from '@kbn/react-hooks';
 import React, { useCallback, useRef } from 'react';
 import type { EmbeddableComponentProps } from '@kbn/lens-plugin/public';
-import { useLensProps } from './hooks/use_lens_props';
+import { useLensProps, type ChartLensConfig } from './hooks/use_lens_props';
 import type { LensWrapperProps } from './lens_wrapper';
 import { LensWrapper } from './lens_wrapper';
 import type { UnifiedMetricsGridProps } from '../../types';
@@ -33,15 +26,11 @@ export type ChartProps = Pick<UnifiedMetricsGridProps, 'fetchParams'> &
   Omit<LensWrapperProps, 'lensProps' | 'abortController'> & {
     size?: ChartSize;
     discoverFetch$: UnifiedMetricsGridProps['fetch$'];
-    esqlQuery: string;
-    title: string;
-    description?: string;
-    chartLayers: LensSeriesLayer[];
-    yBounds?: LensYBoundsConfig;
-    legend?: LensLegendConfig;
-    yAxisTitle?: string;
-    /** Lens heatmap. When set, the chart is not an XY series chart. */
-    heatmapConfig?: LensHeatmapConfig;
+    lensConfig: ChartLensConfig;
+    /**
+     * When true, a click does not create a filter. Brushing still uses onBrushEnd.
+     */
+    disableClickFilter?: boolean;
     isLoading?: boolean;
     error?: Error;
     userMessages?: EmbeddableComponentProps['userMessages'];
@@ -61,16 +50,10 @@ export const Chart = ({
   discoverFetch$,
   titleHighlight,
   size = 'm',
-  esqlQuery,
-  title,
-  description,
-  chartLayers,
+  lensConfig,
+  disableClickFilter = false,
   syncCursor,
   syncTooltips,
-  yBounds,
-  legend,
-  yAxisTitle,
-  heatmapConfig,
   extraDisabledActions,
   quickActionIds,
   isLoading = false,
@@ -83,23 +66,13 @@ export const Chart = ({
   const chartRef = useRef<HTMLDivElement>(null);
   const { euiTheme } = useEuiTheme();
 
-  const [isSaveModalVisible, { toggle: toggleSaveModalVisible }] = useBoolean(false);
-  const { SaveModalComponent } = services.lens;
-
   const lensProps = useLensProps({
     chartId: id,
-    title,
-    description,
-    query: esqlQuery,
+    lensConfig,
     services,
     fetchParams,
     discoverFetch$,
     chartRef,
-    chartLayers,
-    yBounds,
-    legend,
-    yAxisTitle,
-    heatmapConfig,
     error,
     userMessages,
     profileId,
@@ -107,55 +80,43 @@ export const Chart = ({
 
   const handleFilter = useCallback<NonNullable<ChartProps['onFilter']>>(
     (event) => {
-      // A cell click would filter the histogram field by the bucket start, and ES|QL cannot
-      // compare a histogram to a number. Brushing still uses onBrushEnd.
-      if (heatmapConfig) {
+      if (disableClickFilter) {
         event.preventDefault();
         return;
       }
       onFilter?.(event);
     },
-    [heatmapConfig, onFilter]
+    [disableClickFilter, onFilter]
   );
 
   return (
     <div
       css={css`
         height: ${ChartSizes[size]}px;
-        outline: ${isSelected
-          ? `${euiTheme.border.width.thick} solid ${euiTheme.colors.vis.euiColorVis0}`
-          : `${euiTheme.border.width.thin} solid ${euiTheme.colors.lightShade}`};
+        outline: ${
+          isSelected
+            ? `${euiTheme.border.width.thick} solid ${euiTheme.colors.vis.euiColorVis0}`
+            : `${euiTheme.border.width.thin} solid ${euiTheme.colors.lightShade}`
+        };
         border-radius: ${euiTheme.border.radius.medium};
       `}
       ref={chartRef}
     >
       {lensProps && !isLoading ? (
-        <>
-          <LensWrapperMemo
-            lensProps={lensProps}
-            services={services}
-            onBrushEnd={onBrushEnd}
-            onFilter={handleFilter}
-            abortController={fetchParams.abortController}
-            onViewDetails={onViewDetails}
-            onCopyToDashboard={toggleSaveModalVisible}
-            onExploreInDiscoverTab={onExploreInDiscoverTab}
-            syncCursor={syncCursor}
-            titleHighlight={titleHighlight}
-            syncTooltips={syncTooltips}
-            extraDisabledActions={extraDisabledActions}
-            quickActionIds={quickActionIds}
-          />
-          {isSaveModalVisible && (
-            <SaveModalComponent
-              initialInput={{ attributes: lensProps.attributes }}
-              onClose={toggleSaveModalVisible}
-              // Disables saving ESQL charts to the library.
-              // it will only copy it to a dashboard
-              isSaveable={false}
-            />
-          )}
-        </>
+        <LensWrapperMemo
+          lensProps={lensProps}
+          services={services}
+          onBrushEnd={onBrushEnd}
+          onFilter={handleFilter}
+          abortController={fetchParams.abortController}
+          onViewDetails={onViewDetails}
+          onExploreInDiscoverTab={onExploreInDiscoverTab}
+          syncCursor={syncCursor}
+          titleHighlight={titleHighlight}
+          syncTooltips={syncTooltips}
+          extraDisabledActions={extraDisabledActions}
+          quickActionIds={quickActionIds}
+        />
       ) : (
         <EuiFlexGroup
           style={{ height: '100%' }}
