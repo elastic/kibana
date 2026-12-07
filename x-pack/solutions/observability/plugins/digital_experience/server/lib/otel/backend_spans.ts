@@ -6,7 +6,8 @@
  */
 
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
-import { TELEMETRY_SDK_LANGUAGE, TRACE_ID } from '@kbn/apm-types';
+import { PROCESSOR_EVENT, TELEMETRY_SDK_LANGUAGE, TRACE_ID } from '@kbn/apm-types';
+import { ProcessorEvent } from '@kbn/apm-types-shared';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { dateRangeQuery, termQuery, termsQuery } from '@kbn/es-query';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
@@ -38,9 +39,10 @@ export const getBackendTraceIndices = async (
 };
 
 /**
- * The spans of the given traces that a backend service wrote, per trace: every span of a trace in
- * the range but those of a browser SDK, which are the requests the traces start from. `trace.id` is
- * an alias in the OTel indices, so one field reads APM Server's and OTel's spans alike.
+ * The spans of the given traces that a backend service wrote, per trace: every span and transaction
+ * of a trace in the range but those of a browser SDK, which are the requests the traces start from,
+ * and not the errors and metrics APM keeps next to them. `trace.id` is an alias in the OTel
+ * indices, so one field reads APM Server's and OTel's spans alike.
  */
 export const backendSpansSearch = ({
   indices,
@@ -66,7 +68,12 @@ export const backendSpansSearch = ({
           ),
           ...termsQuery(TRACE_ID, traceIds),
         ],
-        must_not: termQuery(TELEMETRY_SDK_LANGUAGE, BROWSER_SDK_LANGUAGE),
+        must_not: [
+          ...termQuery(TELEMETRY_SDK_LANGUAGE, BROWSER_SDK_LANGUAGE),
+          // APM's legacy `apm-*` indices also hold errors, which carry a `trace.id` but are not in the
+          // waterfall. Native OTel spans have no `processor.event`, so they are not excluded.
+          ...termsQuery(PROCESSOR_EVENT, [ProcessorEvent.error, ProcessorEvent.metric]),
+        ],
       },
     },
     aggs: {

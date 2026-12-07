@@ -40,8 +40,25 @@ describe('backendSpansSearch', () => {
       },
       { terms: { 'trace.id': TRACE_IDS } },
     ]);
-    expect(request.query.bool.must_not).toEqual([{ term: { 'telemetry.sdk.language': 'webjs' } }]);
+    expect(request.query.bool.must_not).toEqual([
+      { term: { 'telemetry.sdk.language': 'webjs' } },
+      { terms: { 'processor.event': ['error', 'metric'] } },
+    ]);
     expect(request.aggs.traces.terms).toEqual({ field: 'trace.id', size: 2 });
+  });
+
+  it('leaves out the errors and metrics of APM, which the legacy apm-* indices keep next to spans', () => {
+    const { must_not: mustNot } = backendSpansSearch({
+      indices: 'traces-apm*,apm-*,traces-*.otel-*',
+      traceIds: TRACE_IDS,
+      start: 0,
+      end: 1,
+    }).query.bool;
+
+    expect(mustNot).toContainEqual({ terms: { 'processor.event': ['error', 'metric'] } });
+    // Native OTel spans have no processor.event, so a filter on the transactions and spans would drop
+    // them: only the other events are excluded.
+    expect(JSON.stringify(mustNot)).not.toMatch(/"transaction"|"span"/);
   });
 
   it('looks in whole milliseconds, as the end of a request is a start plus a fractional duration', () => {

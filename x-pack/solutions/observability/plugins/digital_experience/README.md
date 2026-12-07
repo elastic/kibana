@@ -604,11 +604,12 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
   link shows only for a request with a `trace_id`, to a user who can open APM.
   - **Backend spans:** the route counts, for those traces, the spans a service other than a browser
     SDK wrote (`server/lib/otel/backend_spans.ts`): every span of the trace in the tab's range,
-    widened by 5 minutes on both sides, except those with `telemetry.sdk.language: webjs`. It reads
-    the transaction and span indices of APM's settings (`traces-apm*,traces-*.otel-*` by default,
-    or those two patterns without the APM plugin), by `trace.id`, which the OTel indices alias, so
-    APM agents' and OTel SDKs' spans count alike. The denominator is the sample requests: at most the
-    slowest and the slowest failed request of each of the ten rows.
+    widened by 5 minutes on both sides, except those with `telemetry.sdk.language: webjs` and the
+    errors and metrics (`processor.event`) that APM's legacy `apm-*` indices keep next to spans. It
+    reads the transaction and span indices of APM's settings (`traces-apm*,traces-*.otel-*` by
+    default, or those two patterns without the APM plugin), by `trace.id`, which the OTel indices
+    alias, so APM agents' and OTel SDKs' spans count alike. The denominator is the sample requests:
+    at most the slowest and the slowest failed request of each of the ten rows.
   - **States:** a trace with backend spans links, and its label says how many. A trace with none
     shows a muted marker instead of a link, whose tooltip names the likely causes (not
     instrumented, no trace context, a cross-origin request the server's CORS settings do not allow
