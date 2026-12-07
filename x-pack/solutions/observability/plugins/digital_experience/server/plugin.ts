@@ -16,6 +16,7 @@ import type {
   PluginSetupContract as ActionsPluginSetup,
   PluginStartContract as ActionsPluginStart,
 } from '@kbn/actions-plugin/server';
+import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
 import type { EncryptedSavedObjectsPluginSetup } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
@@ -33,6 +34,7 @@ import type {
 } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { DigitalExperienceLocatorDefinition } from '../common/locator';
+import { DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE } from '../common/types/alerts';
 import type { DigitalExperienceConfig } from './config';
 import { describeError } from './lib/helpers/errors';
 import { MANAGED_WORKFLOW_OWNER } from './lib/report/scheduled_reports_service';
@@ -64,6 +66,8 @@ interface DigitalExperienceSetupDeps {
   workflowsExtensions?: WorkflowsExtensionsServerPluginSetup;
   /** Optional: manages schedule enablement and execution history. */
   workflowsManagement?: WorkflowsServerPluginSetup;
+  /** Optional: registers Digital Experience alert rules on Universal Alerting. */
+  alertingVTwo?: AlertingServerSetup;
 }
 
 interface DigitalExperienceStartDeps {
@@ -73,6 +77,7 @@ interface DigitalExperienceStartDeps {
   actions?: ActionsPluginStart;
   licensing?: LicensingPluginStart;
   workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
+  alertingVTwo?: AlertingServerStart;
 }
 
 export class Plugin implements PluginType<
@@ -98,6 +103,7 @@ export class Plugin implements PluginType<
     plugins.share.url.locators.create(new DigitalExperienceLocatorDefinition());
 
     plugins.workflowsExtensions?.registerManagedWorkflowOwner(MANAGED_WORKFLOW_OWNER);
+    plugins.alertingVTwo?.registerBuilderType({ type: DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE });
     plugins.workflowsExtensions?.registerStepDefinition(
       getScorecardReportStepDefinition(this.logger, async () => {
         const [, pluginsStart] = await core.getStartServices();
@@ -155,6 +161,12 @@ export class Plugin implements PluginType<
             // Init per call because the managed client captures license availability at init time.
             getManagedWorkflowsClient: async () =>
               workflowsExtensions?.initManagedWorkflowsClient(MANAGED_WORKFLOW_OWNER),
+          };
+        },
+        getAlertsServices: async () => {
+          const [, pluginsStart] = await core.getStartServices();
+          return {
+            alertingVTwo: pluginsStart.alertingVTwo,
           };
         },
       },

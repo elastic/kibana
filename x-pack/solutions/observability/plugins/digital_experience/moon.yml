@@ -18,6 +18,9 @@ project:
   sourceRoot: x-pack/solutions/observability/plugins/digital_experience
 dependsOn:
   - '@kbn/actions-plugin'
+  - '@kbn/alerting-v2-constants'
+  - '@kbn/alerting-v2-plugin'
+  - '@kbn/alerting-v2-schemas'
   - '@kbn/apm-data-access-plugin'
   - '@kbn/apm-types'
   - '@kbn/apm-types-shared'
