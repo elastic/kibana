@@ -22,6 +22,8 @@ const DAY = 24 * 60 * MINUTE;
 const NOW = Date.UTC(2026, 10, 20, 16);
 /** Where the summaries start with every week the lookback covers, slack included. */
 const LOOKBACK_FROM = NOW - SESSIONS_LOOKBACK_DAYS * DAY - MINUTE;
+/** Older than the lookback, so the weeks the task has cover all of it. */
+const OLDEST_WEEK = new Date(Date.UTC(2026, 9, 5)).toISOString();
 
 describe('getSummariesReach', () => {
   let taskManager: ReturnType<typeof taskManagerMock.createStart>;
@@ -43,7 +45,7 @@ describe('getSummariesReach', () => {
   });
 
   it('is the checkpoint of the browser summaries task, with the lag threshold of its schedule', async () => {
-    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT });
+    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, summariesFrom: OLDEST_WEEK });
 
     expect(await getSummariesReach(taskManager, logger)).toEqual({
       until: Date.parse(CHECKPOINT),
@@ -54,7 +56,10 @@ describe('getSummariesReach', () => {
   });
 
   it('allows a task that runs less often to lag further', async () => {
-    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT }, '5m');
+    withTask(
+      { version: SESSIONS_VERSION, checkpoint: CHECKPOINT, summariesFrom: OLDEST_WEEK },
+      '5m'
+    );
 
     // Three missed runs plus the sync delay.
     expect(await getSummariesReach(taskManager, logger)).toEqual({
@@ -88,6 +93,14 @@ describe('getSummariesReach', () => {
     });
 
     expect(await getSummariesReach(taskManager, logger)).toMatchObject({ from: LOOKBACK_FROM });
+  });
+
+  // None written yet, or retention took the last one: either way there is nothing to read, and
+  // naming the lookback would send readers to an index that answers with no sessions at all.
+  it('is null for a task with no week of this version', async () => {
+    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, summariesFrom: null });
+
+    expect(await getSummariesReach(taskManager, logger)).toBeNull();
   });
 
   it('is null for summaries of another version, which the next run rebuilds', async () => {

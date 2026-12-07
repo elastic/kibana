@@ -49,12 +49,17 @@ export const getSummariesReach = async (
     if (Number.isNaN(until)) {
       return null;
     }
+    // No week of this version means no summaries to read, whether none has been written yet or
+    // retention has taken the last one: readers go to the events rather than to an empty index.
     const oldestWeek = Date.parse(state.summariesFrom ?? '');
+    if (Number.isNaN(oldestWeek)) {
+      return null;
+    }
     return {
       until,
       lagThresholdMs: sessionsLagThresholdSeconds(task?.schedule?.interval) * 1000,
       // The task never summarizes further back than the lookback, whatever weeks it still has.
-      from: sessionsSummariesFrom(Number.isNaN(oldestWeek) ? null : oldestWeek),
+      from: sessionsSummariesFrom(oldestWeek),
     };
   } catch (error) {
     logger.warn(`Could not read how far the session summaries reach: ${describeError(error)}`);

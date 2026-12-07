@@ -239,6 +239,33 @@ describe('sessions settings routes', () => {
       );
     });
 
+    // Enabling sessions grants the retention task its key, and that no longer happens once both
+    // platform tasks are healthy, so a deployment set up before it existed has no task at all.
+    it('schedules the retention task when it is missing and retention is turned on', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m' },
+        params: { body: { retention: { enabled: true, periodDays: 90 } } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.ensureScheduled).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'digital_experience:sessions-retention' }),
+        expect.objectContaining({ regenerateApiKey: true })
+      );
+    });
+
+    it('schedules nothing when retention stays off', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m' },
+        params: { body: { frequency: '5m' } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.ensureScheduled).not.toHaveBeenCalled();
+    });
+
     // The field is not shown while it is off, so the period says nothing about what is deleted.
     it('leaves it alone when only the period of a retention that is off changed', async () => {
       const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {

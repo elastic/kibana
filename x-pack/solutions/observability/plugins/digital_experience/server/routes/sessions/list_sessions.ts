@@ -74,8 +74,6 @@ export interface ListSessionsParams {
   sortDirection: 'asc' | 'desc';
   page: number;
   perPage: number;
-  /** How many days of sessions are kept, from the retention setting, for the reader's callout. */
-  retentionDays: number;
 }
 
 /** A summary as read back; written by the summaries task, so missing fields are defensive. */
@@ -297,7 +295,7 @@ export type ListSessionsAggs = Record<FacetName, FacetAggregation> & {
 
 export const parseListSessionsResponse = (
   response: SearchResponse<StoredSessionDocument, ListSessionsAggs>,
-  { page, perPage, retentionDays }: Pick<ListSessionsParams, 'page' | 'perPage' | 'retentionDays'>
+  { page, perPage }: Pick<ListSessionsParams, 'page' | 'perPage'>
 ): SessionListResponse => {
   const aggs = response.aggregations;
   const kpis = aggs?.kpis;
@@ -316,7 +314,6 @@ export const parseListSessionsResponse = (
     total: totalHitsOf(response.hits.total),
     page,
     perPage,
-    retentionDays,
     facets: {
       browsers: bucketCounts(aggs?.browsers.values),
       os: bucketCounts(aggs?.os.values),

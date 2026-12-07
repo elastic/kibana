@@ -138,25 +138,31 @@ export const isWithinSessionsRetention = (
  * left them, so raising the period or turning retention off reaches no further than the summaries
  * do, and the weeks come back a day at a time as they are written.
  */
-export const sessionsSummariesFrom = (
-  oldestWeekStart: number | null,
-  now: number = Date.now()
-): number =>
+export const sessionsSummariesFrom = (oldestWeekStart: number, now: number = Date.now()): number =>
   Math.max(
     // A range counts every session that ends in it, which can have started a session's length
     // before it, in the week behind this one. That week is gone, so the oldest one kept answers
     // for a range only once a session that long could no longer reach back past it.
-    oldestWeekStart === null ? 0 : oldestWeekStart + SESSIONS_MAX_SESSION_MS,
+    oldestWeekStart + SESSIONS_MAX_SESSION_MS,
     now - SESSIONS_LOOKBACK_DAYS * DAY_MS - RETENTION_SLACK_MS
   );
 
 /**
- * How many days of sessions are kept: the lookback the summaries are built from, or the retention
- * period once that is shorter. What readers compare a range against to tell whether the summaries
- * still answer for it, or whether it has to go to the events.
+ * How many days of sessions are kept, for readers to compare a range against. Taken from the
+ * oldest week that is there rather than from the period that should have left it, so a period
+ * raised, or retention turned off, reaches no further than the weeks already dropped and grows
+ * back as new ones are written. Rounded down, so it never claims a day the summaries lack.
  */
-export const sessionsRetentionDays = ({ enabled, periodDays }: SessionsRetention): number =>
-  enabled ? Math.min(periodDays, SESSIONS_LOOKBACK_DAYS) : SESSIONS_LOOKBACK_DAYS;
+export const sessionsRetentionDays = (
+  oldestWeekStart: number | null,
+  now: number = Date.now()
+): number =>
+  oldestWeekStart === null
+    ? SESSIONS_LOOKBACK_DAYS
+    : Math.min(
+        SESSIONS_LOOKBACK_DAYS,
+        Math.floor((now - sessionsSummariesFrom(oldestWeekStart, now)) / DAY_MS)
+      );
 
 /**
  * The earliest event worth summarizing, on top of the lookback, or `null` while nothing is
@@ -315,7 +321,10 @@ export interface SessionsStatus {
   retentionError: SessionsRunError | null;
   /** Who last enabled sessions: the task runs with an API key granted on their behalf. */
   enabledBy: string | null;
-  /** Sessions are kept for this many days, so older time ranges have none. */
+  /**
+   * Sessions are kept for this many days, so older time ranges have none. From the weeks the task
+   * found, not from the retention period, so it never promises summaries that have been dropped.
+   */
   retentionDays: number;
   /**
    * True when sessions aren't set up, or their API key no longer works, and the current user has
@@ -454,8 +463,6 @@ export interface SessionListResponse {
   total: number;
   page: number;
   perPage: number;
-  /** Sessions are kept for this many days, so older time ranges have none. */
-  retentionDays: number;
   facets: SessionListFacets;
   kpis: SessionListKpis;
 }

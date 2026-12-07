@@ -74,10 +74,6 @@ describe('sessionsSummariesFrom', () => {
   const NOW = Date.UTC(2026, 10, 20, 16);
   const DAY = 24 * 60 * 60 * 1000;
 
-  it('is the lookback, slack included, without a week of its own', () => {
-    expect(sessionsSummariesFrom(null, NOW)).toBe(NOW - 30 * DAY - 60 * 1000);
-  });
-
   // A session of the longest kind, starting in the week behind it, would end inside this one.
   it("is a session's length after the oldest week starts, as the one behind it is gone", () => {
     const week = Date.UTC(2026, 10, 9);
@@ -109,17 +105,27 @@ describe('sameSessionsRetention', () => {
 });
 
 describe('sessionsRetentionDays', () => {
-  it('is the lookback while nothing is deleted, whatever period is saved', () => {
-    expect(sessionsRetentionDays({ enabled: false, periodDays: 7 })).toBe(30);
+  const NOW = Date.UTC(2026, 11, 3, 9);
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('is the lookback while no week has been dropped', () => {
+    expect(sessionsRetentionDays(Date.UTC(2026, 10, 2), NOW)).toBe(30);
   });
 
-  it('is the period once sessions are deleted before the lookback runs out', () => {
-    expect(sessionsRetentionDays({ enabled: true, periodDays: 7 })).toBe(7);
+  it('is the lookback when there is no week of its own to go by', () => {
+    expect(sessionsRetentionDays(null, NOW)).toBe(30);
   });
 
-  // The summaries never reach further back than the lookback, so a longer period adds nothing.
-  it('never reaches past the lookback, however long the period', () => {
-    expect(sessionsRetentionDays({ enabled: true, periodDays: 365 })).toBe(30);
+  // Rounded down, so the days never promise a session the summaries no longer hold.
+  it('follows the oldest week that is there once the ones before it have gone', () => {
+    const week = Date.UTC(2026, 10, 23);
+
+    expect(sessionsRetentionDays(week, NOW)).toBe(Math.floor((NOW - week - DAY) / DAY));
+  });
+
+  // The period going back up cannot bring back a week, so neither does what readers may ask for.
+  it('does not widen with a period raised again, only as weeks are written', () => {
+    expect(sessionsRetentionDays(Date.UTC(2026, 10, 30), NOW)).toBeLessThan(7);
   });
 });
 

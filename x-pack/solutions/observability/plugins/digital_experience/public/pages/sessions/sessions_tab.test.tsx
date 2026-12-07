@@ -109,7 +109,6 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
   total: 1,
   page: 0,
   perPage: 25,
-  retentionDays: 30,
   facets: {
     browsers: [{ key: 'Chrome', count: 8 }],
     os: [{ key: 'macOS', count: 5 }],
@@ -921,11 +920,8 @@ describe('SessionsTab', () => {
 
   it('says sessions are not kept that far back when the range starts before then', async () => {
     mockTimeRange('now-10d');
-    // The list's retention wins over the status's.
-    respondWith({
-      sessionsStatus: status({ retentionDays: 30 }),
-      list: listResponse({ retentionDays: 7 }),
-    });
+    // The status answers for how far back the summaries go, from the weeks the task found.
+    respondWith({ sessionsStatus: status({ retentionDays: 7 }) });
     renderTab();
 
     expect(await screen.findByTestId('digitalExperienceSessionsRetention')).toHaveTextContent(
@@ -939,7 +935,7 @@ describe('SessionsTab', () => {
     renderTab();
 
     expect(await screen.findByTestId('digitalExperienceSessionsError')).toBeInTheDocument();
-    // The status's retention, as the list didn't answer.
+    // The callout stands on the status, so a list that failed does not take it with it.
     expect(screen.getByTestId('digitalExperienceSessionsRetention')).toHaveTextContent(
       'Sessions are built from the last 30 days of data'
     );

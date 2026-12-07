@@ -266,7 +266,7 @@ function SessionsList({
       <EuiSpacer size="m" />
       <SessionsRetentionErrorCallout status={status} />
       <SessionsRetentionCallout
-        retentionDays={response?.retentionDays ?? status.retentionDays}
+        retentionDays={status.retentionDays}
         rangeStart={rangeStart}
         formatters={formatters}
       />

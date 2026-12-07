@@ -192,6 +192,7 @@ describe('runSessionsTask', () => {
           signal,
           now: NOW,
           checkpoint: null,
+          earliest: null,
           windowMs: INITIAL_WINDOW_MS,
           budgetMs: 45_000,
           timeLimitMs: 240_000,
@@ -243,6 +244,7 @@ describe('runSessionsTask', () => {
     it('rebuilds from the lookback when every index was deleted', async () => {
       jest.mocked(sessionsIndexTemplateExists).mockResolvedValue(false);
       jest.mocked(getSessionsIndices).mockResolvedValue([]);
+      jest.mocked(oldestSessionsWeek).mockReturnValue(null);
       jest.mocked(summarizeSessions).mockResolvedValue({ ...summarized, caughtUp: false });
 
       const { state } = await run({ ...caughtUpState, summariesFrom: WEEK_START });
@@ -263,6 +265,7 @@ describe('runSessionsTask', () => {
     // for never has one: taking that for data loss rebuilt it from the lookback on every run.
     it('carries on when a platform has no week because it has no sessions', async () => {
       jest.mocked(getSessionsIndices).mockResolvedValue([]);
+      jest.mocked(oldestSessionsWeek).mockReturnValue(null);
 
       await run({ ...caughtUpState, summariesFrom: null });
 
@@ -376,6 +379,7 @@ describe('runSessionsTask', () => {
 
     it('starts the rebuild over when the run that recreated the index fails', async () => {
       jest.mocked(getSessionsIndices).mockResolvedValue([]);
+      jest.mocked(oldestSessionsWeek).mockReturnValue(null);
       jest.mocked(summarizeSessions).mockRejectedValue(new Error('esql timed out'));
 
       const { state } = await run({ ...caughtUpState, summariesFrom: WEEK_START });

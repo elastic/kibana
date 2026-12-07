@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { forbidden } from '@hapi/boom';
+import { forbidden, internal } from '@hapi/boom';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
@@ -26,6 +26,7 @@ import { describeError } from '../../lib/helpers/errors';
 import { SESSIONS_SETTINGS_SO_TYPE, type SessionsSettingsAttributes } from '../../saved_objects';
 import { canManageSessionsInAllSpaces } from '../../services/sessions/manage_sessions_privilege';
 import { SESSIONS_PLATFORMS } from '../../services/sessions/sessions_platforms';
+import { ensureSessionsRetentionTask } from '../../services/sessions/sessions_retention_task';
 import {
   getSavedSessionsSettings,
   saveSessionsSettings,
@@ -47,6 +48,14 @@ const SETTINGS_IN_ALL_SPACES_MESSAGE = i18n.translate(
   {
     defaultMessage:
       'Reading or changing the session summaries settings requires the Manage session summaries privilege of Digital Experience in all spaces.',
+  }
+);
+
+const RETENTION_TASK_FAILED_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.sessions.api.retentionTaskFailed',
+  {
+    defaultMessage:
+      'Could not set up the task that deletes old sessions, so the settings were left as they were. Check that session summaries are set up, then try again.',
   }
 );
 
@@ -189,6 +198,14 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
     const client = savedObjects.getClient({ includedHiddenTypes: [SESSIONS_SETTINGS_SO_TYPE] });
     // With every param optional, the route repository types them as optional too.
     const body = params?.body ?? {};
+    // Before the settings are saved, so turning deletion on either leaves a task to do it or
+    // fails saying so, rather than reporting a period that nothing acts on.
+    if (body.retention?.enabled && taskManager) {
+      await ensureSessionsRetentionTask({ taskManager, request }).catch((error: Error) => {
+        audit('failure', failedMessage, error);
+        throw internal(RETENTION_TASK_FAILED_MESSAGE);
+      });
+    }
     const { before, after: settings } = await changeSettings(client, defaults, body).catch(
       (error: Error) => {
         audit('failure', failedMessage, error);

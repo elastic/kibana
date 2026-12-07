@@ -217,6 +217,25 @@ export const registerSessionsRetentionTask = ({
   });
 };
 
+/**
+ * Schedules the retention task when it is missing, leaving one that is there alone, key included.
+ * Enabling sessions is what grants its key, and that does not happen again once both platform
+ * tasks are healthy, so a deployment that set sessions up before this task existed has none: the
+ * settings route calls this before turning retention on, or nothing would ever delete.
+ */
+export const ensureSessionsRetentionTask = async ({
+  taskManager,
+  request,
+}: {
+  taskManager: TaskManagerStartContract;
+  request: KibanaRequest;
+}): Promise<void> => {
+  if (await getSessionsTask(taskManager, { taskId: SESSIONS_RETENTION_TASK_ID })) {
+    return;
+  }
+  await scheduleSessionsRetentionTask({ taskManager, request });
+};
+
 /** Schedules the retention task, with an API key granted on behalf of the requesting user. */
 export const scheduleSessionsRetentionTask = async ({
   taskManager,

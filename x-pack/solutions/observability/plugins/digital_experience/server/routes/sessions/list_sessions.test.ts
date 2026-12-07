@@ -10,7 +10,7 @@ import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-t
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { omit } from 'lodash';
 import { emptyFrustration } from '../../../common/frustration';
-import { SESSIONS_INDEX_PATTERN, SESSIONS_LOOKBACK_DAYS } from '../../../common/sessions';
+import { SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import {
   buildListSessionsRequest,
   listSessions,
@@ -29,7 +29,6 @@ const baseParams: ListSessionsParams = {
   sortDirection: 'desc',
   page: 0,
   perPage: 25,
-  retentionDays: 30,
 };
 
 const scopeFilters = [
@@ -409,14 +408,13 @@ describe('parseListSessionsResponse', () => {
       },
     });
 
-    const parsed = parseListSessionsResponse(response, { page: 2, perPage: 25, retentionDays: 30 });
+    const parsed = parseListSessionsResponse(response, { page: 2, perPage: 25 });
 
     expect(parsed).toEqual({
       sessions: [toSessionSummary(sessionDoc)],
       total: 120,
       page: 2,
       perPage: 25,
-      retentionDays: SESSIONS_LOOKBACK_DAYS,
       facets: {
         browsers: [{ key: 'Chrome', count: 80 }],
         os: [],
@@ -463,8 +461,7 @@ describe('parseListSessionsResponse', () => {
     });
 
     expect(
-      parseListSessionsResponse(response, { page: 0, perPage: 25, retentionDays: 30 }).kpis
-        .bounceRate
+      parseListSessionsResponse(response, { page: 0, perPage: 25 }).kpis.bounceRate
     ).toBeNull();
   });
 
@@ -483,7 +480,6 @@ describe('parseListSessionsResponse', () => {
     const { sessions } = parseListSessionsResponse(response, {
       page: 0,
       perPage: 25,
-      retentionDays: 30,
     });
     expect(sessions.map(({ sessionId }) => sessionId)).toEqual(['abc']);
   });
@@ -491,14 +487,11 @@ describe('parseListSessionsResponse', () => {
   it('handles an empty or missing sessions index', () => {
     const response = searchResponse({ _shards: { total: 0, successful: 0, failed: 0 } });
 
-    expect(
-      parseListSessionsResponse(response, { page: 0, perPage: 25, retentionDays: 30 })
-    ).toEqual({
+    expect(parseListSessionsResponse(response, { page: 0, perPage: 25 })).toEqual({
       sessions: [],
       total: 0,
       page: 0,
       perPage: 25,
-      retentionDays: SESSIONS_LOOKBACK_DAYS,
       facets: { browsers: [], os: [], countries: [], entryPages: [] },
       kpis: {
         totalSessions: 0,
@@ -515,9 +508,7 @@ describe('parseListSessionsResponse', () => {
 
   it('reads a total that is a plain number', () => {
     const response = searchResponse({ hits: { total: 7, hits: [] } });
-    expect(
-      parseListSessionsResponse(response, { page: 0, perPage: 25, retentionDays: 30 }).total
-    ).toBe(7);
+    expect(parseListSessionsResponse(response, { page: 0, perPage: 25 }).total).toBe(7);
   });
 });
 

@@ -103,13 +103,7 @@ export const getSessionsStatus = async ({
   now = Date.now(),
   retentionError: recordedRetentionError = null,
 }: SessionsStatusParams & { platform: SessionsPlatform }): Promise<SessionsStatus> => {
-  const missingStatus = {
-    ...missingStatusOf(platform),
-    canManage,
-    // What readers compare a range against: once retention is shorter than the lookback, the
-    // summaries stop answering for a range that starts before it and it goes to the events.
-    retentionDays: sessionsRetentionDays(settings.retention),
-  };
+  const missingStatus = { ...missingStatusOf(platform), canManage };
   const task = taskManager ? await getSessionsTask(taskManager, platform) : undefined;
   if (!task) {
     return missingStatus;
@@ -121,10 +115,14 @@ export const getSessionsStatus = async ({
     summarizedUntil === null
       ? null
       : Math.max(0, Math.round((now - Date.parse(summarizedUntil)) / 1000));
+  // What readers compare a range against, from the oldest week the task found rather than from
+  // the retention period: a period raised back reaches no further than the weeks that are there.
+  const oldestWeek = Date.parse(state.summariesFrom ?? '');
   const shared = {
     ...missingStatus,
     installed: true,
     installedVersion,
+    retentionDays: sessionsRetentionDays(Number.isNaN(oldestWeek) ? null : oldestWeek, now),
     lagSeconds,
     summarizedUntil,
     lastRunAt: state.lastRunAt ?? null,

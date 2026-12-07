@@ -838,8 +838,24 @@ the lookback: the summaries task rebuilds the expired weeks and the retention ta
 
 A platform with no sessions at all has no week either, as Elasticsearch creates one on the first
 write to it, so having none is not by itself the summaries going missing. What says they were
-dropped is having had weeks and having none now (`summariesFrom` set and nothing listed), which
-is what makes a deleted index rebuild from the lookback.
+dropped is having had weeks and having none now (`summariesFrom` set and no week of this version
+listed), which is what makes a deleted index rebuild from the lookback.
+
+One listing answers both questions. The run lists the indices once and takes the oldest week of
+this version from it (`oldestSessionsWeek`): `null` means no summaries, which both triggers the
+rebuild above and leaves readers with no reach, so they use the events rather than an index that
+would answer with nothing. The listing also returns other versions' weeks and anything else
+sharing the prefix, which is why the count of it never stands in for "no summaries".
+
+How far back readers may ask (`retentionDays` on the status, `from` on the reach) comes from that
+same week, never from `periodDays`. A period raised, or retention turned off, cannot bring a week
+back, so neither widens what readers are told; both grow back as weeks are written. `retentionDays`
+is rounded down for the same reason.
+
+Turning retention on in **Settings** schedules the task first when it is missing, which it is on a
+deployment that set sessions up before the task existed: enabling sessions is what grants its key,
+and that does not happen again once both platform tasks are healthy. The settings are saved only
+once there is a task to act on them, so a period is never reported that nothing deletes by.
 
 A deletion that fails is reported on its own (`retentionError` on the status, a callout on the
 Sessions page), never as a failing run: the summaries were built and are read as usual, and the

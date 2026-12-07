@@ -98,23 +98,32 @@ describe('getSessionsStatus', () => {
 
   // What readers compare a range against to tell whether the summaries still answer for it.
   describe('how far back the sessions are kept', () => {
-    const daysOf = async (retention: { enabled: boolean; periodDays: number }) => {
-      mockTask(healthyState);
+    const daysOf = async (summariesFrom: string | null) => {
+      mockTask({ ...healthyState, summariesFrom });
       const { retentionDays } = await getSessionsStatus({
         platform,
         taskManager,
-        settings: { ...settings, retention },
+        settings,
         now: NOW,
       });
       return retentionDays;
     };
 
-    it('is the lookback while nothing is deleted', async () => {
-      expect(await daysOf({ enabled: false, periodDays: 7 })).toBe(SESSIONS_LOOKBACK_DAYS);
+    it('is the lookback while no week has been dropped', async () => {
+      const old = new Date(NOW - 60 * 24 * 60 * 60 * 1000).toISOString();
+
+      expect(await daysOf(old)).toBe(SESSIONS_LOOKBACK_DAYS);
     });
 
-    it('follows the period once sessions are deleted before the lookback runs out', async () => {
-      expect(await daysOf({ enabled: true, periodDays: 7 })).toBe(7);
+    it('is the lookback when the task has no week to go by', async () => {
+      expect(await daysOf(null)).toBe(SESSIONS_LOOKBACK_DAYS);
+    });
+
+    // From the weeks the task found, so a period raised again reaches no further than they do.
+    it('follows the oldest week once the ones before it have gone', async () => {
+      const week = new Date(NOW - 8 * 24 * 60 * 60 * 1000).toISOString();
+
+      expect(await daysOf(week)).toBe(7);
     });
   });
 

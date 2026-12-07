@@ -252,7 +252,7 @@ export const runSessionsTask = async ({
   let rebuild = state.version !== platform.version;
   let outcome: { state: SessionsTaskState; runAt?: Date };
   let summarizingFailed = false;
-  let indices: string[] = [];
+  let oldestWeek: number | null = null;
   try {
     // Elasticsearch creates a week's index on the first write to it, so the template has to be
     // in place before any of them, or that index takes dynamic mappings and nothing repairs them
@@ -261,12 +261,16 @@ export const runSessionsTask = async ({
     if (rebuild || !(await sessionsIndexTemplateExists(internalClient, platform, signal))) {
       await putSessionsIndexTemplate(internalClient, platform, signal);
     }
-    indices = await getSessionsIndices(esClient, platform, signal);
+    const indices = await getSessionsIndices(esClient, platform, signal);
+    // The weeks of this version are the only ones holding its summaries, so the oldest of them
+    // answers both what readers may ask for and whether any are left; the listing also returns
+    // other versions' weeks and anything else sharing the prefix.
+    oldestWeek = oldestSessionsWeek(indices, platform.indexBase);
     // Elasticsearch creates a week on the first write to it, so a platform with no sessions at
     // all never has one and nothing has gone missing. Having had weeks and having none now has:
     // the checkpoint then stands for summaries that are no longer there. A single week going
     // missing is not a drop either, as retention takes weeks away by design.
-    rebuild = rebuild || (indices.length === 0 && state.summariesFrom != null);
+    rebuild = rebuild || (oldestWeek === null && state.summariesFrom != null);
     // Summarizing an event that retention would delete as soon as it was written only makes work
     // for both tasks, and the week holding it would come straight back after every drop.
     const earliest = sessionsSummariesEarliest(retention, platform.rebuildHours * HOUR_MS, now);
@@ -387,12 +391,11 @@ export const runSessionsTask = async ({
   if (summarizingFailed) {
     return outcome;
   }
-  const oldest = oldestSessionsWeek(indices, platform.indexBase);
   return {
     ...outcome,
     state: {
       ...outcome.state,
-      summariesFrom: oldest === null ? null : new Date(oldest).toISOString(),
+      summariesFrom: oldestWeek === null ? null : new Date(oldestWeek).toISOString(),
     },
   };
 };

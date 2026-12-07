@@ -28,6 +28,7 @@ import {
 import { dropSessionsIndices } from './sessions_index';
 import { BROWSER_SESSIONS_PLATFORM, MOBILE_SESSIONS_PLATFORM } from './sessions_platforms';
 import {
+  ensureSessionsRetentionTask,
   registerSessionsRetentionTask,
   runSessionsRetentionTask,
   scheduleSessionsRetentionTask,
@@ -390,5 +391,38 @@ describe('scheduleSessionsRetentionTask', () => {
       },
       { request, regenerateApiKey: true, includeRunningTasks: true }
     );
+  });
+});
+
+// Enabling sessions grants this task its key, and that no longer happens once both platform
+// tasks are healthy, so a deployment set up before the task existed would never delete.
+describe('ensureSessionsRetentionTask', () => {
+  const taskManager = taskManagerMock.createStart();
+  const request = httpServerMock.createKibanaRequest();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('schedules it when there is none', async () => {
+    jest.mocked(getSessionsTask).mockResolvedValue(undefined);
+
+    await ensureSessionsRetentionTask({ taskManager, request });
+
+    expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({ id: SESSIONS_RETENTION_TASK_ID }),
+      expect.objectContaining({ request })
+    );
+  });
+
+  // Scheduling it again would grant a new key and invalidate the one it is running with.
+  it('leaves one that is there alone', async () => {
+    jest
+      .mocked(getSessionsTask)
+      .mockResolvedValue(taskManagerMock.createTask({ id: SESSIONS_RETENTION_TASK_ID }));
+
+    await ensureSessionsRetentionTask({ taskManager, request });
+
+    expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
   });
 });
