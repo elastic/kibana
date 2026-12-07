@@ -286,11 +286,15 @@ export {
 } from './threat_intel';
 export {
   DIGITAL_EXPERIENCE_REPORT_FREQUENCIES,
+  DIGITAL_EXPERIENCE_REPORT_SLACK_CONNECTOR_TYPES,
   DIGITAL_EXPERIENCE_REPORT_WEEKDAYS,
   DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
 } from './digital_experience';
 export type {
   DigitalExperienceReportFrequency,
+  DigitalExperienceReportSlackConnectorType,
+  DigitalExperienceReportSlackDelivery,
+  DigitalExperienceReportTeamsDelivery,
   DigitalExperienceReportWeekday,
   DigitalExperienceScorecardReportTemplateValues,
 } from './digital_experience';

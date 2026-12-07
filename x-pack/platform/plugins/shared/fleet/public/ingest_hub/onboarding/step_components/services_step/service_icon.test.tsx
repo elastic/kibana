@@ -10,11 +10,13 @@ import { render } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 
-jest.mock('../../../..', () => ({
+jest.mock('../../../../hooks/use_request/epm', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/epm'),
   useGetPackageInfoByKeyQuery: jest.fn(),
 }));
 
-jest.mock('../../../../../common', () => ({
+jest.mock('../../../../../common/services/routes', () => ({
+  ...jest.requireActual('../../../../../common/services/routes'),
   epmRouteService: {
     getFilePath: (path: string) => `/api/fleet/epm${path.replace('/package', '/packages')}`,
   },
@@ -30,7 +32,7 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
   }),
 }));
 
-import { useGetPackageInfoByKeyQuery } from '../../../..';
+import { useGetPackageInfoByKeyQuery } from '../../../../hooks/use_request/epm';
 import { ServiceIcon } from './service_icon';
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 
