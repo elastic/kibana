@@ -8,10 +8,12 @@
 import type { AuthenticatedUser } from '@kbn/security-plugin-types-common';
 import type { IScopedClusterClient, Logger } from '@kbn/core/server';
 import type { SiemMigrationsClientDependencies } from '../../common/types';
+import { SiemMigrationsDataResourcesClient } from '../../common/data/siem_migrations_data_resources_client';
 import { WorkflowMigrationsDataClient } from './workflow_migrations_data_client';
 import { WorkflowMigrationsDataWorkflowsClient } from './workflow_migrations_data_workflows_client';
 
 jest.mock('./workflow_migrations_data_workflows_client');
+jest.mock('../../common/data/siem_migrations_data_resources_client');
 
 const mockedWorkflowsClient = {
   prepareDelete: jest
@@ -19,9 +21,16 @@ const mockedWorkflowsClient = {
     .mockResolvedValue([{ delete: { _id: 'workflow1', _index: '.mocked-workflows-index' } }]),
 } as unknown as jest.Mocked<WorkflowMigrationsDataWorkflowsClient>;
 
+const mockedResourcesClient = {
+  prepareDelete: jest
+    .fn()
+    .mockResolvedValue([{ delete: { _id: 'resource1', _index: '.mocked-resource-index' } }]),
+} as unknown as jest.Mocked<SiemMigrationsDataResourcesClient>;
+
 const mockIndexNameProviders = {
   migrations: jest.fn().mockResolvedValue('.mocked-migration-index'),
   workflows: jest.fn().mockResolvedValue('.mocked-workflows-index'),
+  resources: jest.fn().mockResolvedValue('.mocked-resource-index'),
 };
 
 const mockCurrentUser = {
@@ -47,6 +56,9 @@ describe('WorkflowMigrationsDataClient', () => {
     (WorkflowMigrationsDataWorkflowsClient as unknown as jest.Mock).mockImplementation(
       () => mockedWorkflowsClient
     );
+    (SiemMigrationsDataResourcesClient as unknown as jest.Mock).mockImplementation(
+      () => mockedResourcesClient
+    );
   });
 
   afterEach(() => {
@@ -65,7 +77,7 @@ describe('WorkflowMigrationsDataClient', () => {
         mockDependencies
       );
 
-    it('deletes the migration and its stored workflows', async () => {
+    it('deletes the migration, its stored workflows, and its resources', async () => {
       const dataClient = createDataClient();
 
       await dataClient.deleteMigration(migrationId);
@@ -75,6 +87,7 @@ describe('WorkflowMigrationsDataClient', () => {
         operations: [
           { delete: { _id: migrationId, _index: '.mocked-migration-index' } },
           { delete: { _id: 'workflow1', _index: '.mocked-workflows-index' } },
+          { delete: { _id: 'resource1', _index: '.mocked-resource-index' } },
         ],
       });
       expect(mockLogger.error).not.toHaveBeenCalled();

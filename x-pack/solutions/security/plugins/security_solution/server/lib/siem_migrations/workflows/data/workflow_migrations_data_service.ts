@@ -18,6 +18,7 @@ import type {
   WorkflowMigrationIndexNameProviders,
 } from '../types';
 import { SiemMigrationsBaseDataService } from '../../common/siem_migrations_base_service';
+import { migrationResourcesFieldMap } from '../../common/data/field_maps';
 import { workflowMigrationsFieldMap, workflowMigrationsWorkflowsFieldMap } from './field_maps';
 import { WorkflowMigrationsDataClient } from './workflow_migrations_data_client';
 import type { SiemMigrationsClientDependencies } from '../../common/types';
@@ -54,6 +55,10 @@ export class WorkflowMigrationsDataService extends SiemMigrationsBaseDataService
         adapterId: 'workflows',
         fieldMap: workflowMigrationsWorkflowsFieldMap,
       }),
+      resources: this.createWorkflowIndexPatternAdapter({
+        adapterId: 'resources',
+        fieldMap: migrationResourcesFieldMap,
+      }),
     };
   }
 
@@ -66,6 +71,7 @@ export class WorkflowMigrationsDataService extends SiemMigrationsBaseDataService
     await Promise.all([
       this.adapters.workflows.install({ ...params, logger: this.logger }),
       this.adapters.migrations.install({ ...params, logger: this.logger }),
+      this.adapters.resources.install({ ...params, logger: this.logger }),
     ]);
   }
 
@@ -73,6 +79,7 @@ export class WorkflowMigrationsDataService extends SiemMigrationsBaseDataService
     const indexNameProviders: WorkflowMigrationIndexNameProviders = {
       workflows: this.createIndexNameProvider(this.adapters.workflows, spaceId),
       migrations: this.createIndexNameProvider(this.adapters.migrations, spaceId),
+      resources: this.createIndexNameProvider(this.adapters.resources, spaceId),
     };
 
     return new WorkflowMigrationsDataClient(
