@@ -898,6 +898,32 @@ describe('useWorkflowLayout', () => {
           expect(continuedOf(fromFallback)).toBeFalsy();
         });
 
+        it('re-evaluates the lane exit when the marker arrives after the fallback ran', () => {
+          // A live run: the fallback has finished, and the engine writes the marker a moment later.
+          const workflow = withFallback([{ name: 'notify', type: 'console' }]);
+          const fallbackRan = [
+            stepExec('flaky', ExecutionStatus.RUNNING),
+            stepExec('flaky', ExecutionStatus.FAILED),
+            stepExec('notify', ExecutionStatus.COMPLETED),
+          ];
+          const { result, rerender } = renderHook(
+            ({ stepExecutions }) => useWorkflowLayout({ workflow, stepExecutions }),
+            { initialProps: { stepExecutions: fallbackRan } }
+          );
+          expect(traversedOf(edgeBetween(result.current.edges, 'notify', 'next'))).toBe(true);
+
+          rerender({
+            stepExecutions: [
+              stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+              stepExec('flaky', ExecutionStatus.FAILED),
+              stepExec('notify', ExecutionStatus.COMPLETED),
+            ],
+          });
+
+          expect(traversedOf(edgeBetween(result.current.edges, 'notify', 'next'))).toBe(false);
+          expect(continuedOf(edgeBetween(result.current.edges, 'flaky', 'next'))).toBe(true);
+        });
+
         it('still lights the edge into the lane for a step that did not continue', () => {
           // Without `continue` the lane has no way out in the graph: the failure ends the run.
           const workflow = withFallback([{ name: 'notify', type: 'console' }], {});
