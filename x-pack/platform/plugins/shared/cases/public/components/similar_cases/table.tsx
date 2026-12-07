@@ -6,7 +6,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { css } from '@emotion/react';
 import type { EuiBasicTableProps, Pagination } from '@elastic/eui';
 import { EuiEmptyPrompt, EuiSkeletonText, EuiBasicTable, useEuiTheme } from '@elastic/eui';
@@ -26,8 +26,11 @@ import { useGlobalInlineFields } from '../all_cases/hooks/use_global_inline_fiel
 
 import * as i18n from './translations';
 import { useSimilarCasesColumns } from './use_similar_cases_columns';
+import { SharedObservablesFlyout } from './shared_observables_flyout';
 
 export interface SimilarCasesTableProps {
+  /** The case the similar cases are similar to. */
+  sourceCaseId: string;
   cases: SimilarCaseUI[];
   isLoading: boolean;
   onChange: EuiBasicTableProps<SimilarCaseUI>['onChange'];
@@ -37,6 +40,7 @@ export interface SimilarCasesTableProps {
 }
 
 export const SimilarCasesTable: FunctionComponent<SimilarCasesTableProps> = ({
+  sourceCaseId,
   cases,
   isLoading,
   onChange,
@@ -83,11 +87,16 @@ export const SimilarCasesTable: FunctionComponent<SimilarCasesTableProps> = ({
   }, [cases, checkedFields, userPickerFields]);
   const { data: userProfiles } = useBulkGetUserProfiles({ uids: profileUids });
 
+  // The similar case whose shared observables the flyout shows, if it is open.
+  const [sharedObservablesCase, setSharedObservablesCase] = useState<SimilarCaseUI | null>(null);
+  const closeSharedObservables = useCallback(() => setSharedObservablesCase(null), []);
+
   const { columns } = useSimilarCasesColumns({
     selectedColumns,
     customFields,
     userProfiles,
     connectors,
+    onShowSharedObservables: setSharedObservablesCase,
   });
 
   const tableRowProps = useCallback(
@@ -128,6 +137,13 @@ export const SimilarCasesTable: FunctionComponent<SimilarCasesTableProps> = ({
           tableLayout="auto"
           scrollableInline
           responsiveBreakpoint={false}
+        />
+      )}
+      {sharedObservablesCase != null && (
+        <SharedObservablesFlyout
+          sourceCaseId={sourceCaseId}
+          similarCase={sharedObservablesCase}
+          onClose={closeSharedObservables}
         />
       )}
     </>
