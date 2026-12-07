@@ -226,3 +226,8 @@ export const VIEWS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.views',
   { defaultMessage: 'Conversation views' }
 );
+
+export const RUN_FAILED = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.conversation.runFailed',
+  { defaultMessage: 'This run failed' }
+);

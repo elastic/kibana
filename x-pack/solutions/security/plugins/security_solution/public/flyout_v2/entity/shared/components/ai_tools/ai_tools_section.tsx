@@ -171,6 +171,8 @@ interface ToolRow {
   readonly counts: ReturnType<typeof getKindCounts>;
   readonly last: string;
   readonly unattended: number;
+  /** The sources that saw these sessions. */
+  readonly sources: readonly string[];
 }
 
 export interface AiToolsSectionProps {
@@ -225,6 +227,7 @@ export const AiToolsSection = ({
           requester: session.requesterEmail,
           localUser: session.userName,
           last: [known?.row.last, session.start].filter(Boolean).sort().pop() as string,
+          sources: [...new Set([...(known?.row.sources ?? []), ...session.sources])],
           unattended: (known?.row.unattended ?? 0) + (isUnattended(session) ? 1 : 0),
         },
         counts: { ...known?.counts, [session.kind]: (known?.counts[session.kind] ?? 0) + 1 },
@@ -257,7 +260,11 @@ export const AiToolsSection = ({
 
   /** One panel per tool and account. A flyout is narrow, so each fact is a line and not a column. */
   const renderRow = (row: ToolRow) => {
-    const approval = getApproval({ tool: row.tool, email: row.requester }, approved.lists);
+    const approval = getApproval(
+      { tool: row.tool, email: row.requester },
+      approved.lists,
+      row.sources
+    );
     return (
       <EuiPanel hasBorder paddingSize="s" key={row.key} data-test-subj="aiToolsSectionRow">
         <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>

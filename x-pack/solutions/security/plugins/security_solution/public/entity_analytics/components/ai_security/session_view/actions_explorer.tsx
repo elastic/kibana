@@ -27,6 +27,7 @@ import { getPolicy } from '../../../../../common/entity_analytics/ai_security/po
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { useAiAgentSessionDetail } from '../hooks/use_ai_agent_sessions';
 import { usePolicyFindings } from '../hooks/use_policies';
+import { useChatGptRun } from '../hooks/use_chatgpt_run';
 import type { AgentIdentity } from '../types';
 import type { ActivityStep, AgentSessions, RunAlertRecord } from '../activity/types';
 import type { SessionRecord } from '../sessions/session_records';
@@ -174,6 +175,8 @@ export const ActionsExplorer = ({
   const [session] = sessions.sessions;
   const detail = useAiAgentSessionDetail({ agent, sessions, session });
   const findings = usePolicyFindings();
+  // A ChatGPT Enterprise run has no process and no vendor steps here: its connector calls are its actions.
+  const chatGpt = useChatGptRun(record.vendorSessionId, record.agentName === 'chatgpt_enterprise');
   const canOpenMap = useHasGraphVisualizationLicense();
   const moreAlertsId = useGeneratedHtmlId({ prefix: 'aiConversationMoreAlerts' });
   const tabsId = useGeneratedHtmlId({ prefix: 'aiConversationTabs' });
@@ -261,14 +264,25 @@ export const ActionsExplorer = ({
           originFinding,
         ]
       : currentFindings;
-    return buildActionItems({
-      steps,
-      hostId: record.hostId,
-      conversationId: record.vendorSessionId,
-      findings: matchingFindings,
-      alertsByProcess: alertSteps,
-    });
-  }, [steps, record.hostId, record.vendorSessionId, alertSteps, findings.data, originFinding]);
+    return [
+      ...buildActionItems({
+        steps,
+        hostId: record.hostId,
+        conversationId: record.vendorSessionId,
+        findings: matchingFindings,
+        alertsByProcess: alertSteps,
+      }),
+      ...(chatGpt.data?.actions ?? []),
+    ];
+  }, [
+    steps,
+    record.hostId,
+    record.vendorSessionId,
+    alertSteps,
+    findings.data,
+    originFinding,
+    chatGpt.data,
+  ]);
 
   const leadAlert = alertId ? originAlert : rankedAlerts[0];
   const observedFinding =
@@ -391,6 +405,19 @@ export const ActionsExplorer = ({
             {partialDetail && !partial && (
               <>
                 <KbnWarningCallout announceOnMount size="s" title={t.PARTIAL} />
+                <EuiSpacer size="m" />
+              </>
+            )}
+            {chatGpt.data?.failure && (
+              <>
+                <KbnDangerCallout
+                  announceOnMount
+                  size="s"
+                  title={t.RUN_FAILED}
+                  data-test-subj="aiSessionRunFailed"
+                >
+                  {chatGpt.data.failure.message}
+                </KbnDangerCallout>
                 <EuiSpacer size="m" />
               </>
             )}

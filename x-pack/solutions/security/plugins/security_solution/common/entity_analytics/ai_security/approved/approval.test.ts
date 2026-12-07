@@ -59,3 +59,30 @@ describe('getApproval', () => {
     });
   });
 });
+
+describe('getApproval with the sources that saw the sessions', () => {
+  it('flags a tool or an account only where a policy reads one of the sources', () => {
+    // Cursor's launches are seen by Elastic Defend, which the tool and domain policies read.
+    expect(getApproval({ tool: 'cursor', email: 'a@example.net' }, lists, ['endpoint'])).toEqual({
+      notApproved: true,
+      personalAccount: true,
+    });
+    // No policy reads ChatGPT Enterprise, so the lists alone don't flag it.
+    expect(
+      getApproval({ tool: 'chatgpt_enterprise', email: 'a@example.net' }, lists, [
+        'chatgpt_enterprise',
+      ])
+    ).toEqual({ notApproved: false, personalAccount: false });
+  });
+
+  it('flags a joined group when any one of its sources is read by a policy', () => {
+    expect(getApproval({ tool: 'cursor' }, lists, ['cursor', 'endpoint']).notApproved).toBe(true);
+  });
+
+  it('leaves nothing out when no sources are given', () => {
+    expect(getApproval({ tool: 'cursor', email: 'a@example.net' }, lists)).toEqual({
+      notApproved: true,
+      personalAccount: true,
+    });
+  });
+});

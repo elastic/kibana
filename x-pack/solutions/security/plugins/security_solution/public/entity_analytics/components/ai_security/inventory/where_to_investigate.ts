@@ -166,7 +166,7 @@ export const buildLeads = ({
     const [top] = open;
     const match = top && alertSessions?.[top.id];
     if (!match) return [];
-    const group = match.assetKey && groupsByKey.get(match.assetKey);
+    const group = match.assetKey ? groupsByKey.get(match.assetKey) : undefined;
     const eventRuleName = placed.find(({ id }) => id === top.id)?.eventRuleName;
     const title = eventRuleName ?? getShortRuleName(top.ruleName ?? '');
     const row: SessionListRow = {

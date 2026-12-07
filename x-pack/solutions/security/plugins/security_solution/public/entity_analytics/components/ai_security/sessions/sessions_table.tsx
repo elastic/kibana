@@ -16,6 +16,7 @@ import {
   EuiLink,
   EuiText,
   EuiToolTip,
+  type Criteria,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
@@ -402,7 +403,7 @@ export const SessionsTable = memo(
           'data-test-subj': `aiSecuritySessionsRow-${row.session.id}`,
         })}
         sorting={{ sort: { field: sort.field, direction: sort.direction } }}
-        onTableChange={({ sort: next }) => {
+        onTableChange={({ sort: next }: Criteria<SessionListRow>) => {
           if (!next) return;
           const field = next.field as ActivitySort['field'];
           // Both columns read best highest or newest first, so a column opened for the first time starts there.

@@ -22,9 +22,9 @@ export interface TileContext {
 
 /** What the approved lists say about a grouping: its tool, and the domain of its account. */
 export const getRowApproval = (
-  { toolName, accountEmail }: Pick<AgentGroupRow, 'toolName' | 'accountEmail'>,
+  { toolName, accountEmail, sources }: Pick<AgentGroupRow, 'toolName' | 'accountEmail' | 'sources'>,
   approvedLists: ApprovedLists | undefined
-) => getApproval({ tool: toolName, email: accountEmail }, approvedLists);
+) => getApproval({ tool: toolName, email: accountEmail }, approvedLists, sources);
 
 /** An open high or critical alert from the last 7 days. */
 export const hasSuspiciousActivity = ({

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { AI_POLICIES } from '../policies/policy_definitions';
 import { getEmailDomain } from '../sessions/session_summary';
 
 /** The two lists the customer keeps. A list that doesn't exist is not set up. */
@@ -36,12 +37,25 @@ const NO_FLAGS: Approval = { notApproved: false, personalAccount: false };
  */
 export const getApproval = (
   { tool, email }: { readonly tool?: string; readonly email?: string },
-  lists: ApprovedLists | undefined
+  lists: ApprovedLists | undefined,
+  sources?: readonly string[]
 ): Approval => {
   if (!lists) return NO_FLAGS;
   const domain = getEmailDomain(email);
   return {
-    notApproved: !!tool && !lists.tools.has(tool),
-    personalAccount: !!domain && !lists.domains.has(domain),
+    notApproved: !!tool && !lists.tools.has(tool) && isJudged('tool', sources),
+    personalAccount: !!domain && !lists.domains.has(domain) && isJudged('domain', sources),
   };
 };
+
+/**
+ * Whether a policy that judges this kind of value reads one of the sources. A flag the approved lists would give is only
+ * said where a policy stands behind it: a source no policy reads, such as ChatGPT Enterprise, is not called "Not approved"
+ * with nothing beside it in the Alert or policy column. With no sources given, nothing is left out.
+ */
+const isJudged = (kind: 'tool' | 'domain', sources: readonly string[] | undefined): boolean =>
+  !sources ||
+  AI_POLICIES.some(
+    (policy) =>
+      policy.valueKind === kind && policy.sources.some((source) => sources.includes(source))
+  );
