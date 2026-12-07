@@ -18,7 +18,7 @@ export const getKindLabel = (kind: KnowledgeNodeKind): string => {
       });
     case 'decision_tree':
       return i18n.translate('xpack.nightshift.knowledge.kind.decisionTreeLabel', {
-        defaultMessage: 'Runbooks / decision trees',
+        defaultMessage: 'Decision trees',
       });
     default:
       return getWikiEntityTypeLabel(kind);

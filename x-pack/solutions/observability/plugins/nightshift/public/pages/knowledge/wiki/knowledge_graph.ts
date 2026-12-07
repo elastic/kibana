@@ -355,3 +355,28 @@ export const matchesQuery = (node: KnowledgeNode, query: string): boolean => {
   } ${node.source ?? ''} ${node.searchText ?? ''}`.toLowerCase();
   return terms.every((term) => text.includes(term));
 };
+
+/** The part of the graph the filters leave: kept nodes and the edges between them. */
+export const filterGraph = (
+  graph: KnowledgeGraph,
+  keep: (node: KnowledgeNode) => boolean
+): KnowledgeGraph => {
+  const nodes = graph.nodes.filter(keep);
+  if (nodes.length === graph.nodes.length) {
+    return graph;
+  }
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const edges = graph.edges.filter((edge) => byId.has(edge.source) && byId.has(edge.target));
+  const neighbours = new Map<string, Set<string>>();
+  for (const edge of edges) {
+    for (const [from, to] of [
+      [edge.source, edge.target],
+      [edge.target, edge.source],
+    ]) {
+      const set = neighbours.get(from) ?? new Set<string>();
+      set.add(to);
+      neighbours.set(from, set);
+    }
+  }
+  return { nodes, edges, byId, neighbours };
+};

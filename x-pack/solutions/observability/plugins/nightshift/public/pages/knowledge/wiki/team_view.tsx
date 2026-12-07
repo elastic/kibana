@@ -22,11 +22,13 @@ export const TeamView = ({
   pages,
   canManage,
   onSelectPage,
+  hideMeta = false,
 }: {
   slug: string;
   pages: WikiPageSummary[];
   canManage: boolean;
   onSelectPage: (id: string) => void;
+  hideMeta?: boolean;
 }) => {
   const { data, isLoading } = useTeams();
   const page = pages.find(
@@ -39,7 +41,12 @@ export const TeamView = ({
 
   if (page) {
     return (
-      <WikiPageView pageId={page.id} canManage={canManage} onArchived={() => onSelectPage('')} />
+      <WikiPageView
+        pageId={page.id}
+        canManage={canManage}
+        hideMeta={hideMeta}
+        onArchived={() => onSelectPage('')}
+      />
     );
   }
   if (!team) {

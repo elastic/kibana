@@ -33,9 +33,16 @@ interface WikiPageViewProps {
   /** Manage privilege: archive and restore only (create/edit UI is disabled for now). */
   canManage: boolean;
   onArchived: () => void;
+  /** In the wiki reader, which already shows the type, status and age. */
+  hideMeta?: boolean;
 }
 
-export function WikiPageView({ pageId, canManage, onArchived }: WikiPageViewProps) {
+export function WikiPageView({
+  pageId,
+  canManage,
+  onArchived,
+  hideMeta = false,
+}: WikiPageViewProps) {
   const { data, isLoading, isError } = useWikiPage(pageId);
   const page = data?.page;
   const [isConfirmingArchive, setIsConfirmingArchive] = useState(false);
@@ -135,32 +142,36 @@ export function WikiPageView({ pageId, canManage, onArchived }: WikiPageViewProp
       </EuiFlexGroup>
       {ownedTeam ? null : (
         <>
-          <EuiSpacer size="s" />
-          <EuiFlexGroup gutterSize="s" alignItems="center" wrap>
-            <EuiFlexItem grow={false}>
-              <EuiBadge color="hollow">{getWikiEntityTypeLabel(page.entity_type)}</EuiBadge>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiBadge color={page.status === 'established' ? 'success' : 'hollow'}>
-                {getWikiStatusLabel(page.status)}
-              </EuiBadge>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued">
-                <FormattedMessage
-                  id="xpack.nightshift.knowledge.wiki.pageCorroborationsLabel"
-                  defaultMessage="{count, plural, one {# corroboration} other {# corroborations}}"
-                  values={{ count: page.corroborations }}
-                />
-                {' · '}
-                <FormattedMessage
-                  id="xpack.nightshift.knowledge.wiki.pageUpdatedLabel"
-                  defaultMessage="Updated {when}"
-                  values={{ when: <FormattedRelative value={page.updated_at} /> }}
-                />
-              </EuiText>
-            </EuiFlexItem>
-          </EuiFlexGroup>
+          {hideMeta ? null : (
+            <>
+              <EuiSpacer size="s" />
+              <EuiFlexGroup gutterSize="s" alignItems="center" wrap>
+                <EuiFlexItem grow={false}>
+                  <EuiBadge color="hollow">{getWikiEntityTypeLabel(page.entity_type)}</EuiBadge>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiBadge color={page.status === 'established' ? 'success' : 'hollow'}>
+                    {getWikiStatusLabel(page.status)}
+                  </EuiBadge>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiText size="xs" color="subdued">
+                    <FormattedMessage
+                      id="xpack.nightshift.knowledge.wiki.pageCorroborationsLabel"
+                      defaultMessage="{count, plural, one {# corroboration} other {# corroborations}}"
+                      values={{ count: page.corroborations }}
+                    />
+                    {' · '}
+                    <FormattedMessage
+                      id="xpack.nightshift.knowledge.wiki.pageUpdatedLabel"
+                      defaultMessage="Updated {when}"
+                      values={{ when: <FormattedRelative value={page.updated_at} /> }}
+                    />
+                  </EuiText>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </>
+          )}
           {page.description !== undefined && page.description.length > 0 && (
             <>
               <EuiSpacer size="s" />

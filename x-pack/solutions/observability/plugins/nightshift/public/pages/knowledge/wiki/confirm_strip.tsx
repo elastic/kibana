@@ -50,7 +50,8 @@ export const buildNudges = (graph: KnowledgeGraph, teams: Team[]): Nudge[] => {
   const owners: Nudge[] = [];
   for (const team of teams) {
     for (const owned of team.services) {
-      if (owned.status === 'suggested') {
+      // The strip follows the filters: only ask about services that are on screen.
+      if (owned.status === 'suggested' && graph.byId.has(serviceNodeId(owned.name))) {
         owners.push({
           key: `owner:${team.slug}:${owned.name}`,
           type: 'owner',
@@ -68,7 +69,7 @@ export const buildNudges = (graph: KnowledgeGraph, teams: Team[]): Nudge[] => {
   const busy = owners.filter((nudge) => nudge.type === 'owner' && nudge.investigations > 0);
   const quiet = owners.filter((nudge) => nudge.type === 'owner' && nudge.investigations === 0);
   const suggestedTeams: Nudge[] = teams
-    .filter((team) => team.status === 'suggested')
+    .filter((team) => team.status === 'suggested' && graph.byId.has(teamNodeId(team.slug)))
     .sort((a, b) => b.services.length - a.services.length)
     .map((team) => ({ key: `team:${team.slug}`, type: 'team', team }));
   const pages: Nudge[] = graph.nodes

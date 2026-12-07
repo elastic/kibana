@@ -35,7 +35,12 @@ const pulse = keyframes`
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 const fitTransform = (layout: GraphLayout, width: number, height: number): Transform => {
-  const { minX, minY, maxX, maxY } = layout.bounds;
+  // Labels hang below and beside their nodes, so leave room for them inside the panel.
+  const margin = 70;
+  const minX = layout.bounds.minX - margin;
+  const minY = layout.bounds.minY - margin / 2;
+  const maxX = layout.bounds.maxX + margin;
+  const maxY = layout.bounds.maxY + margin;
   const k = clamp(Math.min(width / (maxX - minX), height / (maxY - minY)) * 0.92, MIN_ZOOM, 1.4);
   return {
     k,
@@ -98,6 +103,30 @@ export function KnowledgeMap({
       fit();
     }
   }, [fit]);
+
+  // A search frames its matches, wherever the map was looking.
+  useEffect(() => {
+    if (!matches || matches.size === 0) {
+      return;
+    }
+    const points = [...matches]
+      .map((id) => layout.positions.get(id))
+      .filter((position): position is NonNullable<typeof position> => position !== undefined);
+    if (points.length === 0) {
+      return;
+    }
+    interacted.current = true;
+    const minX = Math.min(...points.map((p) => p.x - p.r)) - 90;
+    const maxX = Math.max(...points.map((p) => p.x + p.r)) + 90;
+    const minY = Math.min(...points.map((p) => p.y - p.r)) - 60;
+    const maxY = Math.max(...points.map((p) => p.y + p.r)) + 60;
+    const k = clamp(Math.min(width / (maxX - minX), height / (maxY - minY)), MIN_ZOOM, 2.5);
+    setTransform({
+      k,
+      x: width / 2 - ((minX + maxX) / 2) * k,
+      y: height / 2 - ((minY + maxY) / 2) * k,
+    });
+  }, [matches, layout, width, height]);
 
   // Follow the selection: a team fills the map with its cluster, anything else is zoomed in on.
   useEffect(() => {
@@ -170,12 +199,11 @@ export function KnowledgeMap({
   const visibleNodes = graph.nodes.filter((node) => !hidden.has(node.id));
   const teamOf = (clusterId: string) => graph.byId.get(clusterId);
 
+  // While searching, only the matches (and what you point at) are named, so they stand out.
   const showLabel = (node: KnowledgeNode) =>
-    node.kind === 'team' ||
-    t.k >= LABEL_ZOOM ||
     node.id === focusId ||
     ((focusSet?.size ?? 0) <= MAX_NEIGHBOUR_LABELS && (focusSet?.has(node.id) ?? false)) ||
-    (matches?.has(node.id) ?? false);
+    (matches ? matches.has(node.id) : node.kind === 'team' || t.k >= LABEL_ZOOM);
 
   return (
     <div
@@ -344,7 +372,7 @@ export function KnowledgeMap({
                   key={node.id}
                   data-node-id={node.id}
                   data-test-subj={`nightshiftKnowledgeMapNode-${node.id}`}
-                  opacity={dimmed ? 0.18 : 1}
+                  opacity={dimmed ? (matches && !focusSet ? 0.08 : 0.18) : 1}
                   className={css`
                     cursor: pointer;
                     transition: opacity 150ms;

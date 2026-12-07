@@ -46,6 +46,9 @@ export const buildRecent = (graph: KnowledgeGraph, teams: Team[]): RecentEntry[]
     }
   }
   for (const team of teams) {
+    if (!graph.byId.has(teamNodeId(team.slug))) {
+      continue;
+    }
     team.history.forEach((entry, index) => {
       entries.push({
         key: `history:${team.slug}:${index}`,

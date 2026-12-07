@@ -121,11 +121,13 @@ export const ServiceView = ({
   pages,
   canManage,
   onSelectPage,
+  hideMeta = false,
 }: {
   service: string;
   pages: WikiPageSummary[];
   canManage: boolean;
   onSelectPage: (id: string) => void;
+  hideMeta?: boolean;
 }) => {
   const page = pages.find(
     (candidate) =>
@@ -137,7 +139,12 @@ export const ServiceView = ({
   return (
     <div data-test-subj="nightshiftServiceView">
       {page ? (
-        <WikiPageView pageId={page.id} canManage={canManage} onArchived={() => onSelectPage('')} />
+        <WikiPageView
+          pageId={page.id}
+          canManage={canManage}
+          hideMeta={hideMeta}
+          onArchived={() => onSelectPage('')}
+        />
       ) : (
         <>
           <EuiTitle size="s">
