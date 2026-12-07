@@ -1,0 +1,111 @@
+{
+  "verdict": "pass",
+  "smoke": true,
+  "summary": "Playwright works in this sandbox with no install: Kibana's pinned playwright 1.64.1 finds its cached Chromium 156 (`~/.cache/ms-playwright/chromium-1248`) and ran headless, with and without `--no-sandbox`. Five fresh-context runs of login through the mock IdP and opening `/app/nightshift` all passed (login 2.3-3.1 s, home 4.5-4.7 s, about 11 s per run). Five agent-browser runs also all passed (login 0.8-1.3 s, home 4.8-5.2 s, about 11 s per run). Recommendation: use Playwright for scripted multi-step flows (timings, request logging, assertions) and agent-browser for quick interactive looks; both are reliable here.",
+  "approach": "Resolved and launched Playwright from the Kibana checkout, brought up the serverless observability stack with the supplied script, then ran the same login-and-open-home scenario five times in each tool, each in a fresh context or session at 1280x800, and compared timings, failures and external requests.",
+  "setup": [
+    "Housekeeping: listed 9 `nightshift-e2e/*` branches; the oldest tip (12:05:27Z) was younger than 3 hours at 15:04:56Z, so 0 branches were deleted.",
+    "Stack: `/tmp/stack-up.sh` succeeded on the first try. Steps: elasticsearch 42s, eis 6s, write config 8s, kibana 61s, connector 28s, availability 1s.",
+    "Mock IdP detail: `/login` shows the basic-auth form only; the mock IdP form (user 12345 prefilled, role combo box) is reached by opening `/`, which redirects to `/mock_idp/login`. The role must be picked from the combo box list (typing `admin` into it filtered out every option in my first attempts).",
+    "Playwright needs `selectors.setTestIdAttribute('data-test-subj')` for `getByTestId` to match Kibana's test ids.",
+    "My first Playwright attempts failed because of my own script (wrong entry URL, wrong test id attribute, typed role filter); those are not product or sandbox failures. The five counted runs used the final script."
+  ],
+  "checks": [
+    {
+      "title": "1. Availability of Playwright and browsers",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "From `/workspaces/kibana`:\n- `require.resolve('playwright')` -> `/workspaces/kibana/node_modules/playwright/index.js`, version 1.64.1\n- `require.resolve('playwright-core')` -> `/workspaces/kibana/node_modules/playwright-core/index.js`, version 1.64.1\n- `require.resolve('@playwright/test')` -> `/workspaces/kibana/node_modules/@playwright/test/index.js` (its `package.json` is not an exported subpath; version 1.64.1 read through the exports map). `package.json` pins `@playwright/test` and `playwright` at 1.64.1.\n- `~/.cache/ms-playwright`: `chromium-1248`, `chromium_headless_shell-1248`, `ffmpeg-1013`, `firefox-1555`, `webkit-2370` (chromium-1248 and chromium_headless_shell-1248 have INSTALLATION_COMPLETE).\n- `chromium.executablePath()` -> `/home/agent/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`, Chrome for Testing 156.0.8078.4.\n- `which chromium` -> `/opt/river/bin/chromium` (symlink to `/opt/river/browsers/chromium-1228/chrome-linux64/chrome`, Chrome for Testing 149.0.7827.55). `which google-chrome` and `which chromium-browser` find nothing. `PLAYWRIGHT_BROWSERS_PATH` is unset.\n- agent-browser 0.32.3 is `/usr/local/bin/agent-browser`, a wrapper that sources `/opt/river/browser.env`, which sets `AGENT_BROWSER_EXECUTABLE_PATH=/opt/river/bin/chromium` (so it uses Chrome 149, not Playwright's 156) and an idle timeout of 600000 ms.",
+      "evidence": "playwright 1.64.1\nplaywright-core 1.64.1\nAGENT_BROWSER_EXECUTABLE_PATH=/opt/river/bin/chromium"
+    },
+    {
+      "title": "2. Chromium usable by Playwright / launching with the agent-browser binary",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "No install was needed, so `npx playwright install chromium` was not run and no host was blocked. Launch test (`/tmp/launch.mjs`, headless, `about:blank`-style `setContent`):\n- default Playwright Chromium 156: OK in 1143 ms (first launch), no `--no-sandbox` needed\n- default with `--no-sandbox`: OK in 71 ms\n- `channel: 'chromium'`: OK in 1029 ms\n- `executablePath: '/opt/river/bin/chromium'` (agent-browser's Chrome 149): OK in 1074 ms; with `--no-sandbox` 247 ms.\nPlaywright 1.64.1 drove the older Chrome 149 binary without errors; a full login-and-home run with it also worked (see check 6)."
+    },
+    {
+      "title": "3. Stack up with /tmp/stack-up.sh",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "`bash /tmp/stack-up.sh` finished with `STACK READY` on the first run in about 2.5 minutes: river proxy 0s, stop default services 0s, elasticsearch 42s, eis 6s, write config 8s, kibana 61s, connector 28s, availability 1s.",
+      "evidence": "STEP OK   elasticsearch                42s\nSTEP OK   eis                           6s\nSTEP OK   write config                  8s\nSTEP OK   kibana                       61s\nSTEP OK   connector                    28s\nSTEP OK   availability                  1s\nSTACK READY: Kibana http://localhost:5601 ..."
+    },
+    {
+      "title": "4. Playwright: login and Nightshift home, 5 fresh contexts",
+      "status": "pass",
+      "via": [
+        "script",
+        "ui"
+      ],
+      "details": "`/tmp/pw.mjs` launches headless Chromium (156) once with `--no-sandbox`, and each run uses a new context at 1280x800: open `/` (redirects to the mock IdP), wait for the login button, pick role `admin` (user 12345 is prefilled), click Log in, then open `/app/nightshift`, wait for the main content, `load` and `networkidle`, and screenshot. All 5 runs succeeded, page title `nightshift - Observability - Elastic`, landing on `http://localhost:5601/app/nightshift`.\n\n| run | login form ready | login click to app | home content | total | result |\n|---|---|---|---|---|---|\n| 1 | 4056 ms | 2390 ms | 4669 ms | 11187 ms | ok |\n| 2 | 4094 ms | 2604 ms | 4645 ms | 11426 ms | ok |\n| 3 | 4111 ms | 2297 ms | 4560 ms | 11043 ms | ok |\n| 4 | 4162 ms | 2301 ms | 4502 ms | 11034 ms | ok |\n| 5 | 3973 ms | 3098 ms | 4523 ms | 11667 ms | ok |\n\n\"Home content\" includes waiting for network idle. No request took longer than 5 s. Every run logged one failed external request, `net::ERR_CERT_AUTHORITY_INVALID` for `https://play.vidyard.com/EU8nJMgSQEZUpkv6Eg9Wck.html` (the intro video iframe, expected in this sandbox), and a separate probe also saw the same error for `https://telemetry-staging.elastic.co/v3/send/kibana-browser`.",
+      "screenshots": [
+        {
+          "file": "shots/pw-home.png",
+          "caption": "Playwright, run 5: Nightshift home after login, 1280x800"
+        }
+      ]
+    },
+    {
+      "title": "5. agent-browser: login and Nightshift home, 5 fresh sessions",
+      "status": "pass",
+      "via": [
+        "script",
+        "ui"
+      ],
+      "details": "`/tmp/ab-run.sh N` uses a new named session per run (`agent-browser --session abN-PID`), `set viewport 1280 800`, `open /`, wait for the login button, click the combo box, `find role option click --name admin --exact`, click the login button, poll `get url` until it leaves the login pages (it lands on `/app/observability/landing`), `open /app/nightshift`, `wait --text 'Meet Elastic nightshift'`, `wait --load networkidle`, screenshot, `close`. All 5 runs succeeded.\n\n| run | login form ready | login click to app | home content | total | result |\n|---|---|---|---|---|---|\n| 1 | 4707 ms | 1308 ms | 5065 ms | 11438 ms | ok |\n| 2 | 4712 ms | 799 ms | 4909 ms | 10730 ms | ok |\n| 3 | 4648 ms | 804 ms | 5226 ms | 10982 ms | ok |\n| 4 | 4686 ms | 1232 ms | 4854 ms | 11068 ms | ok |\n| 5 | 4600 ms | 840 ms | 4846 ms | 10584 ms | ok |\n\nA calibration run before these waited on `[data-test-subj=kbnAppWrapper]`, which this page does not have, and timed out after 25 s; that was a wrong selector in my script. The viewport matched (1280x800). In the agent-browser screenshots the intro video tile shows a broken-frame icon, because the Vidyard iframe fails with the certificate error; in the Playwright screenshot the tile shows the poster, which is the only visible difference.",
+      "screenshots": [
+        {
+          "file": "shots/ab-home.png",
+          "caption": "agent-browser, run 5: Nightshift home after login, 1280x800"
+        }
+      ]
+    },
+    {
+      "title": "6. Comparison and how to call Playwright",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "Reliability: both tools passed 5 of 5. The only failures were mine while writing scripts (wrong URL, test id attribute, role filtering, a selector missing on the page); none came from the sandbox.\n\nSpeed: end-to-end about 11.0-11.7 s for Playwright and 10.6-11.4 s for agent-browser, so they are equal. agent-browser logs in faster after the click (0.8-1.3 s against 2.3-3.1 s), and its home wait is slightly shorter (4.5-4.7 s against 4.8-5.2 s). Each agent-browser step also costs a CLI round trip.\n\nNetwork: with a real Playwright Chromium I listed external requests. The only ones that left localhost were the Vidyard iframe and `telemetry-staging.elastic.co`, both failing with `net::ERR_CERT_AUTHORITY_INVALID` (the sandbox's outbound proxy setup; I did not investigate the certificate chain). Requests to the stack on localhost did not hang: none exceeded 5 s in any Playwright run, and the Playwright run with agent-browser's Chrome 149 listed the same two failures. I saw no different behaviour between Chrome 156 and 149.\n\nHow to call Playwright from a session:\n```js\nimport { chromium, selectors } from '/workspaces/kibana/node_modules/playwright/index.mjs';\nselectors.setTestIdAttribute('data-test-subj');\nconst browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });\nconst context = await browser.newContext({ viewport: { width: 1280, height: 800 } });\n```\nRun it with `cd /workspaces/kibana && node script.mjs` (absolute import path works from any directory; a bare `playwright` import only resolves inside the checkout). The browser comes from `~/.cache/ms-playwright/chromium-1248`; no `executablePath` is needed. `--no-sandbox` is optional here but harmless. Run long scripts with `setsid nohup ... &` and poll, and avoid `pkill -f` patterns that match your own shell command line."
+    }
+  ],
+  "findings": [
+    {
+      "kind": "note",
+      "title": "Playwright works out of the box; use the absolute import path and the data-test-subj test id attribute",
+      "details": "No browser install is needed: Kibana's pinned Playwright 1.64.1 finds the cached Chromium 156. Import from `/workspaces/kibana/node_modules/playwright/index.mjs`, call `selectors.setTestIdAttribute('data-test-subj')`, and launch headless with `--no-sandbox` (optional)."
+    },
+    {
+      "kind": "note",
+      "title": "Browser requests to external hosts fail with ERR_CERT_AUTHORITY_INVALID",
+      "details": "In both browsers, requests to `play.vidyard.com` and `telemetry-staging.elastic.co` fail with `net::ERR_CERT_AUTHORITY_INVALID` in this sandbox (cause not investigated; the environment sets HTTP proxy variables). The intro video tile therefore never loads: the Playwright screenshot shows the poster and the agent-browser one a broken-frame icon. This is a sandbox limit, not a product problem."
+    },
+    {
+      "kind": "note",
+      "title": "Mock IdP login needs the role picked from the list",
+      "details": "Open `/` (not `/login`), keep the prefilled user 12345, click the role combo box and click the `admin` option; typing `admin` into the combo box first leaves no options to click."
+    },
+    {
+      "kind": "positive",
+      "title": "Both browser tools were reliable and equally fast",
+      "details": "10 of 10 login-and-open-home runs succeeded, each in about 11 s, with identical page content."
+    }
+  ],
+  "environmentChanges": [
+    "Serverless Elasticsearch, EIS and Kibana (observability) are running from `/tmp/stack-up.sh`; the default River elasticsearch and kibana services and all Docker containers were stopped.",
+    "Scripts and scratch screenshots left in `/tmp` (`pw.mjs`, `ab-run.sh`, `launch.mjs`, `ext.mjs`, `shots/`)."
+  ],
+  "notCovered": [
+    "`npx playwright install chromium` was not run because Chromium 1248 was already cached, so its download time and any blocked host are unknown.",
+    "Video playback in the Vidyard iframe cannot load in the sandbox.",
+    "No hanging or very slow stack request occurred, so behaviour on a stalled request was not compared between the tools.",
+    "The Nightshift product itself was not tested."
+  ]
+}
