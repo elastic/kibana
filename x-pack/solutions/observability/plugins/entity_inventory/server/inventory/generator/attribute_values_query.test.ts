@@ -16,7 +16,7 @@ import { buildColumns } from './columns';
 import { resolveIdentityPlan } from './identity';
 import { assertParses } from './parse_guard';
 import { planSources } from './source_plans';
-import type { TimeWindow } from './types';
+import type { QueryPlan, TimeWindow } from './types';
 
 jest.mock('./parse_guard', () => {
   const actual = jest.requireActual('./parse_guard');
@@ -112,6 +112,65 @@ describe('buildAttributeValuesQuery', () => {
     const esql = build(3, 'cluster')?.esql;
 
     expect(esql).toContain(`    AND (${plans[3].filter})`);
+  });
+
+  describe('with metrics', () => {
+    const buildWithMetrics = (metrics: QueryPlan['metrics']) =>
+      buildAttributeValuesQuery({
+        plan: { ...plans[0], metrics },
+        identity,
+        columns,
+        attribute: 'cluster',
+        selections: {},
+        window,
+        limit: LIMIT,
+      });
+
+    it('adds no metric rule to a plan without metrics', () => {
+      expect(buildWithMetrics([])?.esql).toEqual(build(0, 'cluster')?.esql);
+    });
+
+    it('keeps the entities the list shows, which need a metric, as the list does', () => {
+      const esql = buildWithMetrics([{ name: 'cpu', field: 'k8s.cpu.usage', agg: 'last' }])?.esql;
+
+      expect(esql?.split('\n').slice(2, 5)).toEqual([
+        `| WHERE ${WINDOW_PREDICATE}`,
+        `    AND ${identity.presenceFilter}`,
+        '    AND `k8s.cpu.usage` IS NOT NULL',
+      ]);
+    });
+
+    it('accepts any of several metrics, and ignores the counts when a metric has a value', () => {
+      const esql = buildWithMetrics([
+        { name: 'cpu', field: 'k8s.cpu.usage', agg: 'last' },
+        { name: 'memory', field: 'k8s.memory.usage', agg: 'avg' },
+        { name: 'pods', field: 'k8s.pod.name', agg: 'count' },
+      ])?.esql;
+
+      expect(esql).toContain(
+        '    AND (`k8s.cpu.usage` IS NOT NULL OR `k8s.memory.usage` IS NOT NULL)'
+      );
+      expect(esql).not.toContain('`k8s.pod.name` IS NOT NULL');
+    });
+
+    it('applies together with the other selections and produces a query that parses', () => {
+      const esql = buildAttributeValuesQuery({
+        plan: {
+          ...plans[3],
+          metrics: [{ name: 'cpu', field: 'k8s.cpu.usage', agg: 'last' }],
+        },
+        identity,
+        columns,
+        attribute: 'cluster',
+        selections: { paused: ['true'] },
+        window,
+        limit: LIMIT,
+      })?.esql;
+
+      expect(esql).toContain('    AND `k8s.cpu.usage` IS NOT NULL');
+      expect(esql).toContain('MV_CONTAINS(TO_STRING(`kubernetes.deployment.paused`), ?a0v0)');
+      expect(Parser.parse(esql ?? '').errors).toEqual([]);
+    });
   });
 
   it('reads the attribute from the field of the plan source', () => {

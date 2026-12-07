@@ -13,6 +13,7 @@ import { LAST_SEEN_COLUMN, buildColumns, fieldOfColumn } from './columns';
 import { quoteIdentifier } from './esql_syntax';
 import type { IdentityPlan } from './identity';
 import { resolveIdentityPlan } from './identity';
+import { buildMetricPresenceWherePredicate } from './metrics/metrics';
 import { assertParses } from './parse_guard';
 import { CONTINUATION, INDEX_MODE, TIMESTAMP } from './constants';
 import { assertValidLimit, sourceCommandOf } from './utils';
@@ -88,13 +89,15 @@ export const buildAttributeValuesQuery = ({
     return undefined;
   }
 
-  const { engine, filter } = plan;
+  const { engine, filter, metrics } = plan;
+  const metricPresencePredicate = buildMetricPresenceWherePredicate(metrics);
   const labelled = labelSteps(plan.attributes.find(({ name }) => name === attribute)?.valueLabels);
   const predicates = [
     ...(engine === 'FROM' ? [`${INDEX_MODE} != "time_series"`] : []),
     `${TIMESTAMP} >= ?from AND ${TIMESTAMP} < ?to`,
     ...(filter !== undefined ? [`(${filter})`] : []),
     identity.presenceFilter,
+    ...(metricPresencePredicate !== undefined ? [metricPresencePredicate] : []),
     ...(attributePredicate.predicate !== undefined ? [attributePredicate.predicate] : []),
   ];
 
