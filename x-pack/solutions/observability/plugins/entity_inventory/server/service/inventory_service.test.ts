@@ -318,14 +318,21 @@ const probeColumns = (query: string): string[] => {
 };
 
 // A probe answer: one row per index mode found behind the pattern, every kept column typed
-// `keyword` (`@timestamp` `date`).
-const probeResponse = (query: string, modes: string[] = ['standard']) => {
+// `keyword` (`@timestamp` `date`) except the `nullTyped` ones.
+const probeResponse = (
+  query: string,
+  modes: string[] = ['standard'],
+  nullTyped: readonly string[] = []
+) => {
   const names = probeColumns(query);
+  const columnType = (name: string): string => {
+    if (nullTyped.includes(name)) {
+      return 'null';
+    }
+    return name === '@timestamp' ? 'date' : 'keyword';
+  };
   return {
-    columns: names.map((name) => ({
-      name,
-      type: name === '@timestamp' ? 'date' : 'keyword',
-    })),
+    columns: names.map((name) => ({ name, type: columnType(name) })),
     values: modes.map((mode, position) =>
       names.map((name) => {
         if (name === '_fork') {
@@ -347,6 +354,8 @@ interface AnswerOptions {
   timeSeriesOnly?: string[];
   /** Patterns with nothing readable behind them. */
   noData?: string[];
+  /** Patterns whose probe finds every identity field unmapped. */
+  identityUnmapped?: string[];
   probeFails?: Record<string, { throws: Error }>;
 }
 
@@ -371,14 +380,18 @@ const answerByPattern = (
   answers: Record<string, EsqlResponse | { throws: Error }>,
   options: AnswerOptions = {}
 ) => {
-  const { probeFails = {} } = options;
+  const { probeFails = {}, identityUnmapped = [] } = options;
   esClient.esql.query.mockImplementation(async ({ query }) => {
     const pattern = patternOf(query);
     if (isProbe(query)) {
       if (pattern in probeFails) {
         throw probeFails[pattern].throws;
       }
-      return probeResponse(query, modesOf(pattern, options));
+      return probeResponse(
+        query,
+        modesOf(pattern, options),
+        identityUnmapped.includes(pattern) ? IDENTITY_COLUMNS : []
+      );
     }
     const answer = answers[pattern];
     if ('throws' in answer) {
@@ -975,6 +988,28 @@ describe('InventoryService.list', () => {
     expect(response.queries.map(({ error }) => error)).toEqual([null]);
     expect(response.columns.map(({ name }) => name)).toEqual(ALL_COLUMNS);
     expect(response.rows[0]).toMatchObject({ resource_id: null, paused: false });
+  });
+
+  it('runs no query for a source whose probe finds no identity composition mapped, and reports no error', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answerByPattern(
+      esClient,
+      {
+        [STATE_PATTERN]: esqlResponse(STATE_COLUMNS, [
+          stateRow('payments', '2026-11-01T10:01:00.000Z'),
+        ]),
+        [OTEL_PATTERN]: { throws: new Error('the OpenTelemetry list query must not run') },
+      },
+      { identityUnmapped: [OTEL_PATTERN] }
+    );
+
+    const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+
+    expect(response.queries.map(({ indexPattern, error }) => ({ indexPattern, error }))).toEqual([
+      { indexPattern: STATE_PATTERN, error: null },
+    ]);
+    expect(response.probes.map(({ error }) => error)).toEqual([null, null]);
+    expect(response.rows).toHaveLength(1);
   });
 
   it('returns every column of a type whose one source has no data', async () => {

@@ -8,7 +8,7 @@
 import type { DynamicAttribute, DynamicMetric } from '@kbn/entity-store/common';
 import type { NamedParams, QueryEngine } from '../../../common';
 
-/** What the probe found behind one source's pattern; both false when it failed or found no rows. */
+/** What the probe found behind one source's pattern; no data when it failed or found no rows. */
 export interface SourceProbe {
   /** Whether a readable time-series index behind the pattern holds a document: the `TS` plan runs. */
   hasTimeSeries: boolean;
@@ -17,6 +17,8 @@ export interface SourceProbe {
    * maps `@timestamp`: the `FROM` plan runs.
    */
   hasNonTimeSeries: boolean;
+  /** The probed fields no readable index behind the pattern maps; empty when the probe failed. */
+  unmappedFields: readonly string[];
 }
 
 /**

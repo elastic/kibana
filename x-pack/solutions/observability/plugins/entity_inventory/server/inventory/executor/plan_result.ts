@@ -21,9 +21,13 @@ import type { PlanResult } from './types';
 // - `last_seen` is `MAX(@timestamp)`, so type `null` means no readable index behind the pattern
 //   maps `@timestamp`: the pattern matches nothing, or nothing the user may read. Elasticsearch
 //   gives no other signal for either; a wildcard query drops unreadable indices silently.
+//   The probe already leaves such a pattern without a plan; this covers a mapping changed since.
 // - An identity field typed `null` in every composition means no identity can be formed. This
 //   costs no scan: the presence predicate folds to false at planning and no shard is opened. A
-//   ranking with one mapped composition runs for that composition. The grouping-field columns are
+//   ranking with one mapped composition runs for that composition. Planning already drops a source
+//   whose probe found no composition mapped, but the probe types the whole pattern while a `TS`
+//   plan reads only its time-series indices, so this still catches an identity mapped only in the
+//   pattern's other indices, and a mapping changed since the probe. The grouping-field columns are
 //   read, not `entity.id`, which the id evaluation types `keyword` even then (`TO_STRING(null)`
 //   folds to a typed literal; observed on 9.6). For the same reason an identity field the
 //   evaluation overwrites, `entity.id` itself, is read from its raw column

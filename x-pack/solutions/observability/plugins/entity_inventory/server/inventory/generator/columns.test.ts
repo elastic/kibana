@@ -167,8 +167,8 @@ describe('buildColumns', () => {
       },
     };
     const plans = planSources(definition, [
-      { hasTimeSeries: false, hasNonTimeSeries: true },
-      { hasTimeSeries: false, hasNonTimeSeries: false },
+      { hasTimeSeries: false, hasNonTimeSeries: true, unmappedFields: [] },
+      { hasTimeSeries: false, hasNonTimeSeries: false, unmappedFields: [] },
     ]);
 
     expect(

@@ -79,15 +79,29 @@ type Answer =
 
 const isProbe = (query: string) => query.includes('| FORK');
 
-// A probe answer: one standard row behind the pattern, so every source runs one `FROM` plan; with
-// `hasData` false, no row and `@timestamp` typed `null`, so the source runs none.
-const probeResponse = (hasData = true) => ({
+// The definition fields a probe keeps after `@timestamp`, read from its `KEEP` line.
+const probedFields = (query: string): string[] => {
+  const keep = query.split('\n').find((line) => line.startsWith('| KEEP ')) ?? '';
+  return keep
+    .slice('| KEEP '.length)
+    .split(', ')
+    .slice(3)
+    .map((name) => name.replace(/^`|`$/g, ''));
+};
+
+// A probe answer: one standard row behind the pattern, every kept field mapped, so every source
+// runs one `FROM` plan; with `hasData` false, no row and `@timestamp` typed `null`, so the source
+// runs none.
+const probeResponse = (query: string, hasData = true) => ({
   columns: [
     { name: '_fork', type: 'keyword' },
     { name: '_index_mode', type: 'keyword' },
     { name: '@timestamp', type: hasData ? 'date' : 'null' },
+    ...probedFields(query).map((name) => ({ name, type: 'keyword' })),
   ],
-  values: hasData ? [['fork2', 'standard', '2026-11-01T10:00:00.000Z']] : [],
+  values: hasData
+    ? [['fork2', 'standard', '2026-11-01T10:00:00.000Z', ...probedFields(query).map(() => null)]]
+    : [],
   is_partial: false,
   took: 1,
   documents_found: hasData ? 1 : 0,
@@ -128,7 +142,7 @@ const answerByPattern = (
       if (failingProbes.some((pattern) => query.includes(pattern))) {
         throw new Error('probe failure');
       }
-      return probeResponse(!emptyProbes.some((pattern) => query.includes(pattern)));
+      return probeResponse(query, !emptyProbes.some((pattern) => query.includes(pattern)));
     }
     const pattern = Object.keys(answers).find((candidate) => query.includes(candidate));
     const answer = pattern === undefined ? { values: [] } : answers[pattern];

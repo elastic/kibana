@@ -113,8 +113,12 @@ const toExecution = (outcome: PromiseSettledResult<EsqlQueryResult>): ProbeExecu
 /** The plans a probe allows the sources of its pattern: none when it failed or is missing. */
 export const toSourceProbe = (probe: ProbeResult | undefined): SourceProbe =>
   probe === undefined || probe.failed
-    ? { hasTimeSeries: false, hasNonTimeSeries: false }
-    : { hasTimeSeries: probe.hasTimeSeries, hasNonTimeSeries: probe.hasNonTimeSeries };
+    ? { hasTimeSeries: false, hasNonTimeSeries: false, unmappedFields: [] }
+    : {
+        hasTimeSeries: probe.hasTimeSeries,
+        hasNonTimeSeries: probe.hasNonTimeSeries,
+        unmappedFields: probe.unmappedFields,
+      };
 
 /**
  * Runs the probe once per pattern of `fieldsByPattern`, concurrently, each keeping its definition

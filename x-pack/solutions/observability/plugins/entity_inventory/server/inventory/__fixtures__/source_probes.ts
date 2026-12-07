@@ -16,4 +16,8 @@ export const probeAllAs = (
   definition: EntityDefinitionWithoutId,
   hasTimeSeries: boolean
 ): SourceProbe[] =>
-  (definition.dynamic?.sources ?? []).map(() => ({ hasTimeSeries, hasNonTimeSeries: true }));
+  (definition.dynamic?.sources ?? []).map(() => ({
+    hasTimeSeries,
+    hasNonTimeSeries: true,
+    unmappedFields: [],
+  }));

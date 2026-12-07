@@ -281,17 +281,18 @@ describe('toSourceProbe', () => {
         failed: false,
         hasTimeSeries: true,
         hasNonTimeSeries: false,
-        unmappedFields: [],
+        unmappedFields: ['os.type'],
         query,
         execution,
       })
-    ).toEqual({ hasTimeSeries: true, hasNonTimeSeries: false });
+    ).toEqual({ hasTimeSeries: true, hasNonTimeSeries: false, unmappedFields: ['os.type'] });
   });
 
   it('allows no plan for a failed probe', () => {
     expect(toSourceProbe({ failed: true, status: 500, reason: 'x', query, execution })).toEqual({
       hasTimeSeries: false,
       hasNonTimeSeries: false,
+      unmappedFields: [],
     });
   });
 });

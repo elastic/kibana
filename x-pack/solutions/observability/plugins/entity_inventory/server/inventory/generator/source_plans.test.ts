@@ -6,7 +6,7 @@
  */
 
 import type { DynamicSource, EntityDefinitionWithoutId } from '@kbn/entity-store/common';
-import { k8sDeploymentFixture, k8sNodeFixture } from '../__fixtures__/definitions';
+import { hostLikeFixture, k8sDeploymentFixture, k8sNodeFixture } from '../__fixtures__/definitions';
 import { probeAllAs } from '../__fixtures__/source_probes';
 import { InventoryDefinitionError } from './errors';
 import { assertSafeIndexPattern } from './esql_syntax';
@@ -19,10 +19,22 @@ const withSources = (sources: DynamicSource[]): EntityDefinitionWithoutId => ({
   dynamic: { sources },
 });
 
-const TIME_SERIES: SourceProbe = { hasTimeSeries: true, hasNonTimeSeries: true };
-const NO_TIME_SERIES: SourceProbe = { hasTimeSeries: false, hasNonTimeSeries: true };
-const TIME_SERIES_ONLY: SourceProbe = { hasTimeSeries: true, hasNonTimeSeries: false };
-const NO_DATA: SourceProbe = { hasTimeSeries: false, hasNonTimeSeries: false };
+const TIME_SERIES: SourceProbe = {
+  hasTimeSeries: true,
+  hasNonTimeSeries: true,
+  unmappedFields: [],
+};
+const NO_TIME_SERIES: SourceProbe = {
+  hasTimeSeries: false,
+  hasNonTimeSeries: true,
+  unmappedFields: [],
+};
+const TIME_SERIES_ONLY: SourceProbe = {
+  hasTimeSeries: true,
+  hasNonTimeSeries: false,
+  unmappedFields: [],
+};
+const NO_DATA: SourceProbe = { hasTimeSeries: false, hasNonTimeSeries: false, unmappedFields: [] };
 
 const messageOf = (fn: () => void): string => {
   try {
@@ -86,6 +98,28 @@ describe('planSources', () => {
     const plans = planSources(withSources([{ indexPattern: 'metrics-*' }]), [probe]);
     expect(plans.map(({ engine }) => engine)).toEqual(engines);
   });
+
+  it.each([
+    ['k8s.node, its only identity field unmapped', k8sNodeFixture, ['kubernetes.node.name'], 0],
+    ['host, both identity fields unmapped', hostLikeFixture, ['host.id', 'host.name'], 0],
+    ['host, only host.name mapped', hostLikeFixture, ['host.id'], 2],
+    [
+      'k8s.deployment, one field of its two-field composition unmapped',
+      k8sDeploymentFixture,
+      ['kubernetes.deployment.name'],
+      0,
+    ],
+  ] as const)(
+    'plans a source only when the probe found a whole identity composition mapped: %s',
+    (_label, definition, unmappedFields, planCount) => {
+      const probes = probeAllAs(definition, true).map((probe, sourceIndex): SourceProbe =>
+        sourceIndex === 0 ? { ...probe, unmappedFields } : probe
+      );
+      expect(
+        planSources(definition, probes).filter(({ sourceIndex }) => sourceIndex === 0)
+      ).toHaveLength(planCount);
+    }
+  );
 
   it('numbers the plans contiguously over the plans that exist', () => {
     const plans = planSources(
