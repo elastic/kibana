@@ -23,6 +23,7 @@ import { getKindLabel, getKindSingularLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
 import { confidenceOf } from './confidence';
 import { ConfidenceIndicator } from './confidence_indicator';
+import { SourceLogos } from './sources';
 
 const MAX_RELATED = 3;
 
@@ -98,7 +99,7 @@ export const KnowledgeList = ({
       field: 'title',
       name: i18n.translate('xpack.nightshift.knowledge.list.title', { defaultMessage: 'Title' }),
       sortable: true,
-      width: '40%',
+      width: '34%',
       render: (title: string, row: KnowledgeRow) => (
         <div
           className={css`
@@ -131,7 +132,7 @@ export const KnowledgeList = ({
       field: 'type',
       name: i18n.translate('xpack.nightshift.knowledge.list.type', { defaultMessage: 'Type' }),
       sortable: true,
-      width: '14%',
+      width: '140px',
       render: (_type: string, row: KnowledgeRow) => <KindLabel node={row.node} />,
     },
     {
@@ -140,7 +141,7 @@ export const KnowledgeList = ({
         defaultMessage: 'Confidence',
       }),
       sortable: true,
-      width: '12%',
+      width: '120px',
       render: (_confidence: number, row: KnowledgeRow) => <ConfidenceIndicator node={row.node} />,
     },
     {
@@ -175,6 +176,16 @@ export const KnowledgeList = ({
             ) : null}
           </EuiText>
         ),
+    },
+    {
+      field: 'sources',
+      name: i18n.translate('xpack.nightshift.knowledge.list.sources', {
+        defaultMessage: 'Sources',
+      }),
+      width: '110px',
+      render: (_sources: unknown, row: KnowledgeRow) => (
+        <SourceLogos sources={row.node.sources} size="s" />
+      ),
     },
     {
       field: 'updated',

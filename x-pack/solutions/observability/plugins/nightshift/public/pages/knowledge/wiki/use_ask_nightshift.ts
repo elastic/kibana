@@ -46,3 +46,19 @@ export const useAskNightshift = () => {
   );
   return agentBuilder ? ask : undefined;
 };
+
+/** Opens the Nightshift agent with any drafted message, for suggestions that are not one entry. */
+export const useAskNightshiftMessage = () => {
+  const { agentBuilder } = useKibana().services;
+  const ask = useCallback(
+    (message: string) =>
+      agentBuilder?.openChat({
+        newConversation: true,
+        agentId: NIGHTSHIFT_INVESTIGATION_AGENT_ID,
+        autoSendInitialMessage: false,
+        initialMessage: message,
+      }),
+    [agentBuilder]
+  );
+  return agentBuilder ? ask : undefined;
+};

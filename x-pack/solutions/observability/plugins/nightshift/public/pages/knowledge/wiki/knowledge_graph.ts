@@ -36,6 +36,11 @@ export interface KnowledgeNode {
   description?: string;
   /** Everything searchable about the node beyond its label and excerpt. */
   searchText?: string;
+  /**
+   * Where the entry was read from: connector ids such as `elastic-pagerduty`, or `person` and
+   * `pagerduty-import`. Undefined until the store records it.
+   */
+  sources?: string[];
   /** Later runs that confirmed a wiki page. */
   corroborations?: number;
   /** The memory store's own scores, in [0, 1]. */
@@ -108,6 +113,14 @@ const excerptOf = (text: string | undefined): string | undefined => {
     return undefined;
   }
   return clean.length > EXCERPT_LENGTH ? `${clean.slice(0, EXCERPT_LENGTH - 1)}…` : clean;
+};
+
+/** Reads `sources` where a store has started to send it; older documents have none. */
+const sourcesOf = (entry: object): string[] | undefined => {
+  const sources = (entry as { sources?: unknown }).sources;
+  return Array.isArray(sources) && sources.length > 0
+    ? sources.filter((source): source is string => typeof source === 'string')
+    : undefined;
 };
 
 export const buildKnowledgeGraph = ({
@@ -205,6 +218,7 @@ export const buildKnowledgeGraph = ({
     const pageFacts = {
       pageId: page.id,
       corroborations: page.corroborations,
+      sources: sourcesOf(page),
       description: page.description,
       updatedAt: page.updated_at,
       conversationId: page.conversation_id ?? page.authored_by?.[0],
@@ -268,6 +282,7 @@ export const buildKnowledgeGraph = ({
       certainty: 'learned',
       cluster: KNOWLEDGE_CLUSTER,
       memoryId: memory.id,
+      sources: sourcesOf(memory),
       memoryConfidence: memory.confidence,
       memoryUsefulness: memory.usefulness,
       description: excerptOf(memory.context),
@@ -387,4 +402,30 @@ export const filterGraph = (
     }
   }
   return { nodes, edges, byId, neighbours };
+};
+
+/** An entry and everything one link away from it. */
+export const relatedScope = (graph: KnowledgeGraph, id: string): Set<string> =>
+  new Set([id, ...(graph.neighbours.get(id) ?? [])]);
+
+/**
+ * What a team is responsible for: the team, the services it owns, and every entry linked to the
+ * team or to those services (its runbooks, alerts, queries, memories and decision trees).
+ */
+export const teamScope = (graph: KnowledgeGraph, slug: string): Set<string> => {
+  const teamId = teamNodeId(slug);
+  const scope = new Set<string>([teamId]);
+  const owned = graph.edges
+    .filter((edge) => edge.kind === 'owns' && edge.source === teamId)
+    .map((edge) => edge.target);
+  for (const id of [teamId, ...owned]) {
+    scope.add(id);
+    for (const neighbour of graph.neighbours.get(id) ?? []) {
+      // Other teams are neighbours of shared services; they are not this team's entries.
+      if (!neighbour.startsWith('team:')) {
+        scope.add(neighbour);
+      }
+    }
+  }
+  return scope;
 };

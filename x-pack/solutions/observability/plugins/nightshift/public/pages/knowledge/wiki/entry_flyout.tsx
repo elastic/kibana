@@ -66,6 +66,7 @@ interface EntryFlyoutProps {
   onOpenKind: (kind: KnowledgeNodeKind) => void;
   onOpen: (node: KnowledgeNode) => void;
   onAsk?: (node: KnowledgeNode) => void;
+  onShowRelated?: (node: KnowledgeNode) => void;
 }
 
 /**
@@ -115,6 +116,7 @@ const EntryContent = ({
   onOpenKind,
   onOpen,
   onAsk,
+  onShowRelated,
 }: EntryFlyoutProps & { node: KnowledgeNode }) => {
   const { application, http } = useKibana().services;
   const { canManage, canManageAndConfigure } = getNightshiftCapabilities(
@@ -162,6 +164,10 @@ const EntryContent = ({
     node.conversationId,
   ]);
   const connectors = unique([node.source, memoryDetail?.page.source]);
+  // The detail is fresher than the list the graph was built from.
+  const sources = unique([
+    ...((page as { sources?: string[] } | undefined)?.sources ?? node.sources ?? []),
+  ]);
 
   const details: EntryDetail[] = [];
   if (node.kind === 'memory' && memoryDetail) {
@@ -430,6 +436,8 @@ const EntryContent = ({
         isLoading={isLoading}
         investigations={investigations}
         connectors={connectors}
+        sources={sources}
+        onShowRelated={onShowRelated}
         details={details}
         detailsExtra={detailsExtra}
         actions={actions}

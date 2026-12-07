@@ -7,6 +7,7 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  EuiBadge,
   EuiButtonGroup,
   EuiEmptyPrompt,
   EuiFieldSearch,
@@ -32,6 +33,8 @@ import {
   UNOWNED_CLUSTER,
   buildKnowledgeGraph,
   filterGraph,
+  relatedScope,
+  teamScope,
   matchesQuery,
   memoryNodeId,
   pageNodeId,
@@ -45,10 +48,11 @@ import { layoutKnowledgeGraph } from './graph_layout';
 import { KnowledgeMap } from './knowledge_map';
 import { ConfirmStrip } from './confirm_strip';
 import { RecentFeed } from './recent_feed';
-import { useAskNightshift } from './use_ask_nightshift';
+import { useAskNightshift, useAskNightshiftMessage } from './use_ask_nightshift';
 import { KnowledgeFilters, TypeChips } from './knowledge_filters';
 import { KnowledgeList, buildRows, sortByUpdated } from './knowledge_list';
 import { EntryFlyout } from './entry_flyout';
+import { SourceFilter, TeamFilter } from './sources';
 import { KIND_ICONS } from './kind_style';
 import { CONFIDENCE_LEVELS, confidenceOf, type ConfidenceLevel } from './confidence';
 
@@ -113,6 +117,10 @@ export function WikiTab() {
   const memoryParam = params.get('memory') ?? undefined;
   const treeParam = params.get('tree') ?? undefined;
   const selectedId = params.get('node') ?? undefined;
+  // `team` opens a team's entry, so the Team filter has its own key.
+  const teamFilter = useMemo(() => params.getAll('teamFilter'), [params]);
+  const sourceFilter = useMemo(() => params.getAll('source'), [params]);
+  const relatedTo = params.get('related') ?? undefined;
   const kinds = useMemo(
     () => params.getAll('type').filter((kind): kind is KnowledgeNodeKind => kind in KIND_ICONS),
     [params]
@@ -140,6 +148,7 @@ export function WikiTab() {
   const { memories } = useAllMemoryPages();
   const { data: treeData } = useDecisionTrees();
   const ask = useAskNightshift();
+  const askMessage = useAskNightshiftMessage();
 
   const teams = useMemo(() => ownership?.teams ?? [], [ownership]);
   const pages = useMemo(() => data?.pages ?? [], [data]);
@@ -149,12 +158,32 @@ export function WikiTab() {
     [pages, teams, serviceCounts, memories, trees]
   );
   // Counts for the Type filter and chips stay within the confidence filter and the search.
+  // Team, Related to and Source narrow what the wiki is about; the other filters count within it.
+  const teamCounts = useMemo(
+    () => Object.fromEntries(teams.map((team) => [team.slug, teamScope(graph, team.slug).size])),
+    [graph, teams]
+  );
+  const scopeGraph = useMemo(() => {
+    let scope: Set<string> | undefined;
+    if (teamFilter.length > 0) {
+      scope = new Set(teamFilter.flatMap((slug) => [...teamScope(graph, slug)]));
+    }
+    if (relatedTo && graph.byId.has(relatedTo)) {
+      const related = relatedScope(graph, relatedTo);
+      scope = scope ? new Set([...scope].filter((id) => related.has(id))) : related;
+    }
+    const inSource = (node: KnowledgeNode) =>
+      sourceFilter.length === 0 || (node.sources ?? []).some((id) => sourceFilter.includes(id));
+    return scope || sourceFilter.length
+      ? filterGraph(graph, (node) => (!scope || scope.has(node.id)) && inSource(node))
+      : graph;
+  }, [graph, teamFilter, relatedTo, sourceFilter]);
   const levelGraph = useMemo(
     () =>
       levels.length
-        ? filterGraph(graph, (node) => levels.includes(confidenceOf(node).level))
-        : graph,
-    [graph, levels]
+        ? filterGraph(scopeGraph, (node) => levels.includes(confidenceOf(node).level))
+        : scopeGraph,
+    [scopeGraph, levels]
   );
   const filtered = useMemo(
     () =>
@@ -189,6 +218,10 @@ export function WikiTab() {
     [levelGraph, query]
   );
   const listNodes = results ?? filtered.nodes;
+  const resultsGraph = useMemo(
+    () => (matches ? filterGraph(filtered, (node) => matches.has(node.id)) : filtered),
+    [filtered, matches]
+  );
   // Prev/next in the flyout walks the list in the order the list shows it by default.
   const listOrder = useMemo(
     () => sortByUpdated(buildRows(graph, listNodes)).map((row) => row.node),
@@ -281,6 +314,7 @@ export function WikiTab() {
   }
 
   const selected = selectedId ? graph.byId.get(selectedId) : undefined;
+  const relatedNode = relatedTo ? graph.byId.get(relatedTo) : undefined;
   // A link to a service or team the wiki has never written about still opens an entry for it.
   const articleNode: KnowledgeNode | undefined = articleNodeId
     ? (graph.byId.get(articleNodeId) ??
@@ -330,12 +364,24 @@ export function WikiTab() {
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <KnowledgeFilters
-            nodes={graph.nodes}
+            nodes={scopeGraph.nodes}
             kinds={kinds}
             levels={levels}
             onKindsChange={setKinds}
             onLevelsChange={(next) => navigate({ confidence: next }, true)}
-          />
+          >
+            <TeamFilter
+              teams={teams}
+              counts={teamCounts}
+              selected={teamFilter}
+              onChange={(next) => navigate({ teamFilter: next }, true)}
+            />
+            <SourceFilter
+              nodes={graph.nodes}
+              selected={sourceFilter}
+              onChange={(next) => navigate({ source: next }, true)}
+            />
+          </KnowledgeFilters>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiButtonGroup
@@ -352,15 +398,37 @@ export function WikiTab() {
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="s" />
+      {relatedNode ? (
+        <>
+          <EuiBadge
+            color="primary"
+            iconType="cross"
+            iconSide="right"
+            iconOnClick={() => navigate({ related: undefined }, true)}
+            iconOnClickAriaLabel={i18n.translate('xpack.nightshift.knowledge.related.remove', {
+              defaultMessage: 'Stop showing only what relates to {title}',
+              values: { title: relatedNode.label },
+            })}
+            data-test-subj="nightshiftKnowledgeRelatedChip"
+          >
+            {i18n.translate('xpack.nightshift.knowledge.related.chip', {
+              defaultMessage: 'Related to: {title}',
+              values: { title: relatedNode.label },
+            })}
+          </EuiBadge>
+          <EuiSpacer size="s" />
+        </>
+      ) : null}
       <TypeChips nodes={chipNodes} kinds={kinds} onToggle={toggleKind} />
       <EuiSpacer size="m" />
       <ConfirmStrip
-        graph={filtered}
+        graph={resultsGraph}
         teams={teams}
         canManage={canManage}
         onSelect={openFromAnywhere}
         onShowAll={() => navigate({ confidence: ['low', 'medium'] }, true)}
         onAsk={ask}
+        onAskMessage={askMessage}
       />
       <EuiSpacer size="s" />
       {view === 'list' ? (
@@ -372,7 +440,7 @@ export function WikiTab() {
           <EuiPanel hasBorder hasShadow={false} paddingSize="none">
             <KnowledgeMap
               // A new set of filters is a new picture: fit it again from scratch.
-              key={`${kinds.join(',')}|${levels.join(',')}`}
+              key={`${kinds.join(',')}|${levels.join(',')}|${teamFilter.join(',')}|${sourceFilter.join(',')}|${relatedTo ?? ''}`}
               graph={filtered}
               layout={layout}
               hidden={EMPTY}
@@ -412,6 +480,9 @@ export function WikiTab() {
           }
           onOpen={open}
           onAsk={ask}
+          onShowRelated={(node) =>
+            navigate({ related: node.id, view: view === 'map' ? 'map' : 'list' }, true)
+          }
         />
       ) : null}
     </div>

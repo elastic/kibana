@@ -40,6 +40,7 @@ import { KIND_ICONS, useKindColors } from './kind_style';
 import { ConfidenceIndicator } from './confidence_indicator';
 import { relatedOf } from './knowledge_list';
 import { useInvestigationUrl } from './details_panel';
+import { SourceBadges } from './sources';
 
 /** Items per related group before "+N more". */
 const RELATED_PER_GROUP = 8;
@@ -75,8 +76,12 @@ export interface EntryLayoutProps {
   isLoading?: boolean;
   /** Investigations the entry came from, newest first. */
   investigations: string[];
-  /** Systems it was read from, e.g. PagerDuty. */
+  /** Systems it was read from, e.g. PagerDuty, when only a name is known. */
   connectors: string[];
+  /** Source ids the store recorded: connector ids, `slack`, `pagerduty-import`, `person`. */
+  sources?: string[];
+  /** Narrows the wiki to this entry and what it links to. */
+  onShowRelated?: (node: KnowledgeNode) => void;
   details: EntryDetail[];
   /** Controls that belong to the entry's facts, such as confirming an owner. */
   detailsExtra?: React.ReactNode;
@@ -222,6 +227,8 @@ export const EntryLayout = ({
   isLoading = false,
   investigations,
   connectors,
+  sources = [],
+  onShowRelated,
   details,
   detailsExtra,
   actions,
@@ -291,10 +298,10 @@ export const EntryLayout = ({
           <EuiFlexItem grow={false}>{step(next, 'next')}</EuiFlexItem>
         </EuiFlexGroup>
         <EuiSpacer size="m" />
-        <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
+        <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false} wrap>
           <EuiFlexItem
             className={css`
-              min-width: 0;
+              min-width: min(100%, 280px);
             `}
           >
             <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
@@ -311,6 +318,20 @@ export const EntryLayout = ({
               <h2 data-test-subj="nightshiftKnowledgeEntryTitle">{node.label}</h2>
             </EuiTitle>
           </EuiFlexItem>
+          {onShowRelated ? (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="s"
+                iconType="graphApp"
+                onClick={() => onShowRelated(node)}
+                data-test-subj="nightshiftKnowledgeShowRelated"
+              >
+                {i18n.translate('xpack.nightshift.knowledge.entry.showRelated', {
+                  defaultMessage: 'Show related',
+                })}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          ) : null}
           {onAsk ? (
             <EuiFlexItem grow={false}>
               <EuiButton
@@ -460,7 +481,7 @@ export const EntryLayout = ({
           })}
           testSubj="nightshiftKnowledgeEntrySources"
         >
-          {investigations.length === 0 && connectors.length === 0 ? (
+          {investigations.length === 0 && connectors.length === 0 && sources.length === 0 ? (
             <EuiText size="s" color="subdued">
               {i18n.translate('xpack.nightshift.knowledge.entry.noSources', {
                 defaultMessage: 'None recorded',
@@ -483,6 +504,13 @@ export const EntryLayout = ({
                   </EuiBadge>
                 </EuiFlexItem>
               ))}
+              {sources.length > 0 ? (
+                <EuiFlexItem grow={false}>
+                  <EuiFlexGroup gutterSize="s" wrap responsive={false}>
+                    <SourceBadges sources={sources} />
+                  </EuiFlexGroup>
+                </EuiFlexItem>
+              ) : null}
               {connectors.map((connector) => (
                 <EuiFlexItem grow={false} key={connector}>
                   <EuiBadge color="hollow" iconType="plugs">
