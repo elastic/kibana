@@ -1157,6 +1157,8 @@ export class Plugin implements ISecuritySolutionPlugin {
       // The privilege monitoring task type is no longer registered. Remove any
       // leftover Task Manager documents so they don't linger as orphans after upgrade.
       // This does not block startup, and anything it misses is retried on the next start.
+      // Remove this call together with the legacy privilege monitoring saved object types and
+      // API keys (step 3c of https://github.com/elastic/kibana/issues/290283).
       removeRetiredPrivmonTasks({
         taskRepo: core.savedObjects.createInternalRepository(['task']),
         logger: this.logger,
