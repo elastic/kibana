@@ -8,6 +8,7 @@
 import React, { useMemo } from 'react';
 import {
   EuiBasicTable,
+  EuiHealth,
   EuiLink,
   EuiLoadingSpinner,
   EuiSpacer,
@@ -35,7 +36,12 @@ import {
 import { useSourceIntegrationUrl } from '../hooks/use_source_packages';
 
 const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.sourcesTab';
-const t = (id: string, defaultMessage: string) => i18n.translate(`${ID}.${id}`, { defaultMessage });
+
+/** A record this recent makes a source's dot green. */
+export const RECENT_SOURCE_HOURS = 24;
+const HOUR_MS = 60 * 60 * 1000;
+const t = (id: string, defaultMessage: string, values?: Record<string, string | number>) =>
+  i18n.translate(`${ID}.${id}`, { defaultMessage, values });
 
 export const SOURCES_TAB_TEST_ID = 'aiSecuritySources';
 
@@ -75,6 +81,52 @@ type SourceRow = Readonly<{
   lastRecordAt?: string;
   lastWrittenAt?: string;
 }>;
+
+/**
+ * The dot and the words with it: green for a record in the last RECENT_SOURCE_HOURS hours, amber for mock data and grey
+ * for older or none. The words say the same, so colour is never the only signal.
+ */
+const ObservedStatus = ({
+  status,
+  lastRecordAt,
+  testId,
+}: {
+  status: Status;
+  lastRecordAt?: string;
+  testId: string;
+}) => {
+  const recent =
+    !!lastRecordAt && Date.now() - Date.parse(lastRecordAt) <= RECENT_SOURCE_HOURS * HOUR_MS;
+  const color = status === 'mock' ? 'warning' : recent ? 'success' : 'subdued';
+  const words =
+    status === 'mock'
+      ? t('status.mock', 'Mock data')
+      : !lastRecordAt
+      ? t('none', 'No records in 30 days')
+      : recent
+      ? t('status.recent', 'In the last {hours} hours', { hours: RECENT_SOURCE_HOURS })
+      : t('status.older', 'Not in the last {hours} hours', { hours: RECENT_SOURCE_HOURS });
+  return (
+    <div data-test-subj={testId} data-status={color}>
+      <EuiHealth color={color}>
+        {lastRecordAt ? (
+          <EuiToolTip content={new Date(lastRecordAt).toLocaleString()} display="block">
+            <span tabIndex={0}>
+              <FormattedRelativePreferenceDate value={lastRecordAt} relativeThresholdInHrs={24} />
+            </span>
+          </EuiToolTip>
+        ) : (
+          words
+        )}
+      </EuiHealth>
+      {lastRecordAt && (
+        <EuiText size="xs" color="subdued" css={{ marginInlineStart: 16 }}>
+          {words}
+        </EuiText>
+      )}
+    </div>
+  );
+};
 
 /**
  * One row per source: whether it is collecting, the last record it sent, what it supplies and what it
@@ -134,24 +186,11 @@ export const SourcesTab = () => {
       name: t('column.last', 'Last observed'),
       width: '22%',
       render: ({ probe }: EvidenceRow) => (
-        <div data-test-subj="aiSecurityEvidenceStatus">
-          {probe?.latest ? (
-            <EuiToolTip content={new Date(probe.latest).toLocaleString()} display="block">
-              <span tabIndex={0}>
-                <FormattedRelativePreferenceDate value={probe.latest} relativeThresholdInHrs={24} />
-              </span>
-            </EuiToolTip>
-          ) : (
-            <EuiText size="s" color="subdued">
-              {t('none', 'No records in 30 days')}
-            </EuiText>
-          )}
-          {probe?.isMock && (
-            <EuiText size="xs" color="subdued">
-              {t('status.mock', 'Mock data')}
-            </EuiText>
-          )}
-        </div>
+        <ObservedStatus
+          status={probe?.isMock ? 'mock' : probe?.latest ? 'observed' : 'no_data'}
+          lastRecordAt={probe?.latest}
+          testId="aiSecurityEvidenceStatus"
+        />
       ),
     },
     {
@@ -185,24 +224,11 @@ export const SourcesTab = () => {
       name: t('column.last', 'Last observed'),
       width: '22%',
       render: ({ status, lastRecordAt }: SourceRow) => (
-        <div data-test-subj="aiSecuritySourceStatus">
-          {lastRecordAt ? (
-            <EuiToolTip content={new Date(lastRecordAt).toLocaleString()} display="block">
-              <span tabIndex={0}>
-                <FormattedRelativePreferenceDate value={lastRecordAt} relativeThresholdInHrs={24} />
-              </span>
-            </EuiToolTip>
-          ) : (
-            <EuiText size="s" color="subdued">
-              {t('none', 'No records in 30 days')}
-            </EuiText>
-          )}
-          {status === 'mock' && (
-            <EuiText size="xs" color="subdued">
-              {t('status.mock', 'Mock data')}
-            </EuiText>
-          )}
-        </div>
+        <ObservedStatus
+          status={status}
+          lastRecordAt={lastRecordAt}
+          testId="aiSecuritySourceStatus"
+        />
       ),
     },
     {

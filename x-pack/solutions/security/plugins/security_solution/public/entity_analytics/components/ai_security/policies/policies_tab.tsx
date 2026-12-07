@@ -164,6 +164,7 @@ export const PoliciesTab = () => {
       <EuiSpacer size="m" />
       <EuiPanel hasBorder paddingSize="none">
         <ul
+          role="list"
           css={{
             listStyle: 'none',
             margin: 0,

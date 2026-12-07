@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { useGetPackagesQuery } from '@kbn/fleet-plugin/public';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useSessionsRead } from '../hooks/use_session_summaries';
@@ -41,7 +41,14 @@ it('links verified catalogue integrations in the current space with no telemetry
   jest.mocked(useSessionsRead).mockReturnValue({} as ReturnType<typeof useSessionsRead>);
   jest.mocked(useSourceData).mockReturnValue({} as ReturnType<typeof useSourceData>);
   jest.mocked(useGetPackagesQuery).mockReturnValue({
-    data: { items: [{ name: 'endpoint' }, { name: 'claude_code' }, { name: 'cursor' }] },
+    data: {
+      items: [
+        { name: 'endpoint' },
+        { name: 'claude_code' },
+        { name: 'cursor' },
+        { name: 'openai_chatgpt_enterprise' },
+      ],
+    },
   } as unknown as ReturnType<typeof useGetPackagesQuery>);
 
   render(<SourcesTab />);
@@ -50,13 +57,17 @@ it('links verified catalogue integrations in the current space with no telemetry
     ['Elastic Defend', 'endpoint'],
     ['Claude Code', 'claude_code'],
     ['Cursor', 'cursor'],
+    // The source is `chatgpt_enterprise` and its package has another name.
+    ['ChatGPT Enterprise', 'openai_chatgpt_enterprise'],
   ]) {
     expect(screen.getByRole('link', { name: label })).toHaveAttribute(
       'href',
       `/s/test-space/app/integrations/detail/${packageName}/overview`
     );
   }
-  expect(screen.getAllByRole('link')).toHaveLength(3);
+  // Codex has no package in the catalogue, so it stays text.
+  expect(screen.getAllByRole('link')).toHaveLength(4);
+  expect(screen.queryByRole('link', { name: 'Codex' })).not.toBeInTheDocument();
   expect(screen.getAllByText('No records in 30 days').length).toBeGreaterThan(0);
 });
 
@@ -103,4 +114,40 @@ it('lists CloudTrail as evidence for an action, apart from the AI sources', () =
   expect(evidence).toHaveTextContent('Mock data');
   expect(evidence).toHaveTextContent('5 S3 data events');
   expect(screen.queryByTestId('aiSecuritySource-aws_cloudtrail')).not.toBeInTheDocument();
+});
+
+it('gives each source a dot with words: green within 24 hours, amber for mock data, grey for older or none', () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3600 * 1000).toISOString();
+  jest.mocked(useKibana).mockReturnValue({
+    services: { application: { getUrlForApp: jest.fn(() => '/x') } },
+  } as unknown as ReturnType<typeof useKibana>);
+  jest.mocked(useSessionsRead).mockReturnValue({
+    data: {
+      stats: {
+        bySource: {
+          claude_code: { sessions: 3, lastRecordAt: hoursAgo(3) },
+          cursor: { sessions: 0, lastRecordAt: hoursAgo(30) },
+          codex: { sessions: 2, mockOnly: true, lastRecordAt: hoursAgo(2) },
+        },
+      },
+    },
+  } as unknown as ReturnType<typeof useSessionsRead>);
+  jest.mocked(useSourceData).mockReturnValue({} as ReturnType<typeof useSourceData>);
+  jest.mocked(useGetPackagesQuery).mockReturnValue({
+    data: { items: [] },
+  } as unknown as ReturnType<typeof useGetPackagesQuery>);
+
+  render(<SourcesTab />);
+
+  const status = (source: string) =>
+    within(screen.getByTestId(`aiSecuritySource-${source}`)).getByTestId('aiSecuritySourceStatus');
+  expect(status('claude_code')).toHaveAttribute('data-status', 'success');
+  expect(status('claude_code')).toHaveTextContent('In the last 24 hours');
+  expect(status('cursor')).toHaveAttribute('data-status', 'subdued');
+  expect(status('cursor')).toHaveTextContent('Not in the last 24 hours');
+  expect(status('codex')).toHaveAttribute('data-status', 'warning');
+  expect(status('codex')).toHaveTextContent('Mock data');
+  expect(status('endpoint')).toHaveAttribute('data-status', 'subdued');
+  expect(status('endpoint')).toHaveTextContent('No records in 30 days');
+  expect(screen.queryByText(/collecting/i)).not.toBeInTheDocument();
 });
