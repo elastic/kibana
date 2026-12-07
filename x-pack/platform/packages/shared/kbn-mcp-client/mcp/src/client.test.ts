@@ -644,6 +644,19 @@ describe('McpClient', () => {
       );
     });
 
+    it('forwards _meta when provided', async () => {
+      const client = await createConnectedClient();
+      mockClient.callTool.mockResolvedValue({ isError: false, content: [] });
+
+      await client.callTool({ name: 'test-tool', arguments: {}, _meta: { user: 'alice' } });
+
+      expect(mockClient.callTool).toHaveBeenCalledWith({
+        name: 'test-tool',
+        arguments: {},
+        _meta: { user: 'alice' },
+      });
+    });
+
     it('filters out non-text content parts', async () => {
       const client = await createConnectedClient();
 

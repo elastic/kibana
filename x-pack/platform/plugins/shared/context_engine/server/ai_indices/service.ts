@@ -9,6 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { isResponseError } from '@kbn/es-errors';
+import { isEqual, omit } from 'lodash';
 import pRetry from 'p-retry';
 import {
   AI_INDEX_DATA_STREAM_PREFIX as DATA_STREAM_PREFIX,
@@ -23,6 +24,8 @@ import type {
   AiIndexProperties,
 } from '../../common/http_api/ai_indices';
 import type { AiIndexDreamingConfig } from '../../common/dreaming';
+import type { DreamingCursorSource } from '../../common/step_types/dreaming_cursor';
+import { decodeAfter } from '../dreaming/session_transcripts';
 import { isIndexPattern } from '../../common/ai_index_dest';
 import { AI_INDEX_ID_PATTERN } from '../../common/validation';
 import { createSpaceDslFilter } from '../utils/space_filter';
@@ -39,6 +42,7 @@ import type {
   AiIndexStorageClient,
   StoredAiIndexDocument,
   StoredDreamingConfig,
+  StoredDreamingCursor,
 } from './storage';
 import { buildManagedAiIndexDocId, createAiIndexStorageClient } from './storage';
 import { buildTraceQueries } from './trace_queries';
@@ -54,7 +58,7 @@ const withoutLegacyEdges = (dreaming: StoredDreamingConfig): AiIndexDreamingConf
 
 /** Resolves the identity a pre-upgrade document carries implicitly, in its `_id` and its absence of a space. */
 const toAiIndexDocument = (
-  { dreaming, ...source }: StoredAiIndexDocument,
+  { dreaming, memory_enabled: _legacyMemoryEnabled, ...source }: StoredAiIndexDocument,
   docId: string
 ): AiIndexDocument => ({
   ...source,
@@ -70,7 +74,6 @@ const toAiIndexItem = (document: AiIndexDocument): AiIndexItem => ({
     feedback_analysis: document.feedback_analysis,
   }),
   ...(document.dreaming !== undefined && { dreaming: document.dreaming }),
-  ...(document.memory_enabled !== undefined && { memory_enabled: document.memory_enabled }),
   managed: document.managed ?? false,
   dest: document.dest,
   automations: document.automations,
@@ -87,20 +90,68 @@ const mergeManagedAiIndex = (
 ): AiIndexDocument => ({
   ...document,
   dest: registration.dest,
-  memory_enabled: registration.memory_enabled,
 });
 
-const withoutIgnoredProperties = ({
-  memory_enabled: _memoryEnabled,
-  ...properties
-}: AiIndexProperties): AiIndexProperties => properties;
+/** Orders ids as Elasticsearch orders keywords: by their UTF-8 bytes, not UTF-16 code units. */
+const compareKeywords = (a: string, b: string): number =>
+  Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+
+/**
+ * Whether a tie-breaker is behind another within one time. A read with no tie-breaker skips
+ * everything saved at that time, so none is ahead of any. Memory ids are ordered as text,
+ * transcript events by session id then event id, as the readers order them. One that cannot be
+ * decoded is not taken to be behind.
+ */
+const isAfterBehind = (
+  source: DreamingCursorSource,
+  after: string | undefined,
+  other: string | undefined
+): boolean => {
+  if (!after) {
+    return false;
+  }
+  if (!other) {
+    return true;
+  }
+  if (source !== 'transcripts') {
+    return compareKeywords(after, other) < 0;
+  }
+  const position = decodeAfter(after);
+  const otherPosition = decodeAfter(other);
+  if (!position || !otherPosition) {
+    return false;
+  }
+  const bySession = compareKeywords(position.sessionId, otherPosition.sessionId);
+  return bySession !== 0
+    ? bySession < 0
+    : compareKeywords(position.eventId, otherPosition.eventId) < 0;
+};
+
+/** Whether a cursor reads from before another: by time, then by tie-breaker within a time. */
+const isCursorBehind = (
+  source: DreamingCursorSource,
+  cursor: { from: string; after?: string },
+  other: { from: string; after?: string }
+): boolean => {
+  const byTime = Date.parse(cursor.from) - Date.parse(other.from);
+  return byTime !== 0 ? byTime < 0 : isAfterBehind(source, cursor.after, other.after);
+};
 
 const keptFields = (
   existing: AiIndexDocument | undefined
-): Pick<AiIndexDocument, 'dreaming' | 'memory_enabled'> => ({
+): Pick<AiIndexDocument, 'dreaming' | 'dreaming_cursors'> => ({
   ...(existing?.dreaming !== undefined && { dreaming: existing.dreaming }),
-  ...(existing?.memory_enabled !== undefined && { memory_enabled: existing.memory_enabled }),
+  ...(existing?.dreaming_cursors !== undefined && {
+    dreaming_cursors: existing.dreaming_cursors,
+  }),
 });
+
+/** Whether two reads of an entry differ only in what `keptFields` carries over a replacement. */
+const differOnlyInKeptFields = (before: AiIndexDocument, after: AiIndexDocument): boolean =>
+  isEqual(
+    omit(before, ['dreaming', 'dreaming_cursors', 'date_modified']),
+    omit(after, ['dreaming', 'dreaming_cursors', 'date_modified'])
+  );
 
 const ADD_AUTOMATION_CONFLICT_RETRIES = 2;
 
@@ -184,16 +235,19 @@ export class AiIndexService {
     await this.writeDocument(
       aiIndexId,
       spaceId,
-      { ...withoutIgnoredProperties(properties), id: aiIndexId, space: spaceId, managed: false },
+      { ...properties, id: aiIndexId, space: spaceId, managed: false },
       undefined
     );
   }
 
   /**
    * Creates or fully replaces an AI index, preserving `date_created` on update.
-   * Concurrent writes are guarded with optimistic concurrency control; a losing
-   * writer gets an {@link AiIndexConflictError}. Managed entries (registered
-   * by a plugin at startup) are immutable via this method.
+   * Concurrent writes are guarded with optimistic concurrency control. A write that loses
+   * is retried only while the entry differs from the one the replacement was based on by
+   * its dreaming config and cursors alone, which a replacement keeps; any other concurrent
+   * change, including the entry being deleted, surfaces as an {@link AiIndexConflictError}
+   * so it is never overwritten or recreated. Managed
+   * entries (registered by a plugin at startup) are immutable via this method.
    */
   async put(
     aiIndexId: string,
@@ -202,22 +256,42 @@ export class AiIndexService {
   ): Promise<'created' | 'updated'> {
     await this.assertValidDest(properties.dest);
 
-    const existing = await this.findDocument(aiIndexId, spaceId);
-    if (existing?.document.managed || (!existing && this.managedBootstrap?.isManaged(aiIndexId))) {
-      throw new AiIndexManagedError(aiIndexId);
-    }
+    let basedOn: AiIndexDocument | undefined;
+    return pRetry(
+      async () => {
+        const existing = await this.findDocument(aiIndexId, spaceId);
+        if (basedOn && (!existing || !differOnlyInKeptFields(basedOn, existing.document))) {
+          throw new pRetry.AbortError(new AiIndexConflictError(aiIndexId));
+        }
+        basedOn ??= existing?.document;
+        if (
+          existing?.document.managed ||
+          (!existing && this.managedBootstrap?.isManaged(aiIndexId))
+        ) {
+          throw new AiIndexManagedError(aiIndexId);
+        }
 
-    return this.writeDocument(
-      aiIndexId,
-      spaceId,
-      {
-        ...withoutIgnoredProperties(properties),
-        ...keptFields(existing?.document),
-        id: aiIndexId,
-        space: spaceId,
-        managed: false,
+        return this.writeDocument(
+          aiIndexId,
+          spaceId,
+          {
+            ...properties,
+            ...keptFields(existing?.document),
+            id: aiIndexId,
+            space: spaceId,
+            managed: false,
+          },
+          existing
+        );
       },
-      existing
+      {
+        retries: ADD_AUTOMATION_CONFLICT_RETRIES,
+        onFailedAttempt: (error) => {
+          if (!(error instanceof AiIndexConflictError)) {
+            throw error;
+          }
+        },
+      }
     );
   }
 
@@ -244,7 +318,7 @@ export class AiIndexService {
       aiIndexId,
       spaceId,
       {
-        ...withoutIgnoredProperties(properties),
+        ...properties,
         ...keptFields(existing?.document),
         id: aiIndexId,
         space: spaceId,
@@ -260,13 +334,13 @@ export class AiIndexService {
     spaceId: string,
     document: Omit<AiIndexDocument, 'date_created' | 'date_modified'>,
     existing: Awaited<ReturnType<typeof this.findDocument>>,
-    options?: { docId?: string }
+    options?: { docId?: string; keepDateModified?: boolean }
   ): Promise<'created' | 'updated'> {
     const now = new Date().toISOString();
     const fullDocument: AiIndexDocument = {
       ...document,
       date_created: existing?.document.date_created ?? now,
-      date_modified: now,
+      date_modified: options?.keepDateModified && existing ? existing.document.date_modified : now,
     };
 
     try {
@@ -353,6 +427,71 @@ export class AiIndexService {
     await this.writeDocument(aiIndexId, spaceId, { ...existing.document, dreaming }, existing);
 
     return dreaming;
+  }
+
+  /** Where the last dreaming page of a source stopped, or undefined before any run saved one. */
+  async getDreamingCursor(
+    aiIndexId: string,
+    spaceId: string,
+    source: DreamingCursorSource
+  ): Promise<StoredDreamingCursor | undefined> {
+    const existing = await this.findDocument(aiIndexId, spaceId);
+    if (!existing) {
+      throw new AiIndexNotFoundError(aiIndexId);
+    }
+    return existing.document.dreaming_cursors?.[source];
+  }
+
+  /**
+   * Saves where a dreaming page of a source stopped, leaving the rest of the entry untouched.
+   * Retries on concurrent writes, so a config edit made while a run is saving is not lost. A
+   * cursor behind the one saved is not written, so the cursor never moves back, and the one that
+   * is kept comes back.
+   */
+  async setDreamingCursor(
+    aiIndexId: string,
+    spaceId: string,
+    source: DreamingCursorSource,
+    cursor: { from: string; after?: string }
+  ): Promise<{ from: string; after?: string }> {
+    return pRetry(
+      async () => {
+        const existing = await this.findDocument(aiIndexId, spaceId);
+        if (!existing) {
+          throw new AiIndexNotFoundError(aiIndexId);
+        }
+        const kept = existing.document.dreaming_cursors?.[source];
+        const next = {
+          from: cursor.from,
+          ...(cursor.after !== undefined && cursor.after !== '' && { after: cursor.after }),
+        };
+        if (kept && isCursorBehind(source, next, kept)) {
+          return { from: kept.from, ...(kept.after !== undefined && { after: kept.after }) };
+        }
+        await this.writeDocument(
+          aiIndexId,
+          spaceId,
+          {
+            ...existing.document,
+            dreaming_cursors: {
+              ...existing.document.dreaming_cursors,
+              [source]: { ...next, date_saved: new Date().toISOString() },
+            },
+          },
+          existing,
+          { keepDateModified: true }
+        );
+        return next;
+      },
+      {
+        retries: ADD_AUTOMATION_CONFLICT_RETRIES,
+        onFailedAttempt: (error) => {
+          if (!(error instanceof AiIndexConflictError)) {
+            throw error;
+          }
+        },
+      }
+    );
   }
 
   /** Every AI index in the space with the workflow ids of its automations, for spend attribution. */

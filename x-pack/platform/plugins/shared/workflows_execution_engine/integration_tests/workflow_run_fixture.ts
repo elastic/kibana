@@ -120,6 +120,8 @@ export class WorkflowRunFixture {
     workflowYaml,
     inputs,
     event,
+    isTestRun = false,
+    debug,
     workflowId = 'fake_foreach_id',
     triggeredBy = 'system',
     executionId = 'fake_workflow_execution_id',
@@ -127,6 +129,11 @@ export class WorkflowRunFixture {
     workflowYaml: string;
     inputs?: Record<string, unknown>;
     event?: Record<string, unknown>;
+    isTestRun?: boolean;
+    debug?: {
+      enabled: boolean;
+      breakpoints?: string[];
+    };
     /** The id the execution runs under, which steps read from their context. */
     workflowId?: string;
     /** How the execution was started, which steps read from their context. */
@@ -143,11 +150,12 @@ export class WorkflowRunFixture {
       id: executionId,
       spaceId: this.spaceId,
       workflowId,
-      isTestRun: false,
+      isTestRun,
       workflowDefinition,
       context: {
         inputs,
         event,
+        ...(debug ? { debug } : {}),
       },
       status: ExecutionStatus.PENDING,
       createdAt: new Date().toISOString(),

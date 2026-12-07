@@ -40,11 +40,11 @@ import {
   isColumnFormatted,
   isColumnOfType,
   resolveTimeShift,
+  getSamplingValue,
 } from '@kbn/lens-common';
 import { getLensFeatureFlags } from '../../get_feature_flags';
 import { operationDefinitionMap } from './operations';
 import { dedupeAggs } from './dedupe_aggs';
-import { getSamplingValue } from './utils';
 
 export type OriginalColumn = { id: string } & GenericIndexPatternColumn;
 

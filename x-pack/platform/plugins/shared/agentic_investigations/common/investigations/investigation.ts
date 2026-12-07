@@ -125,7 +125,7 @@ export interface InvestigationSubjectResponse {
   id: string;
   summary?: string;
   trigger_type?: InvestigationSubjectTriggerType;
-  /** What the subject triggered the investigation through, shown as "via <label>". */
+  /** What the subject triggered the investigation through (e.g. an automation); UI marks Trigger (automated). */
   via?: SubjectVia;
   snapshot?: AlertSubjectSnapshot;
   slack?: SlackThreadSubject;

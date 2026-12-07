@@ -43,6 +43,7 @@ import { EsApiKeyStrategy } from './api_key_strategy';
 import { resetInFlightTasksOwnedByThisNode } from './lib/task_reconciliation';
 import type { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service';
 import { taskExecutionControlServiceMock } from './execution_control/task_execution_control_service.mock';
+import { TaskManagerCapacityMetrics } from './otel/capacity_telemetry';
 
 const resetInFlightTasksMock = resetInFlightTasksOwnedByThisNode as jest.MockedFunction<
   typeof resetInFlightTasksOwnedByThisNode
@@ -60,6 +61,11 @@ jest.mock('./queries/task_claiming', () => {
 
 jest.mock('./constants', () => ({
   CONCURRENCY_ALLOW_LIST_BY_TASK_TYPE: ['report', 'quickReport'],
+}));
+
+jest.mock('./otel/capacity_telemetry', () => ({
+  ...jest.requireActual('./otel/capacity_telemetry'),
+  TaskManagerCapacityMetrics: jest.fn().mockImplementation(() => ({ stop: jest.fn() })),
 }));
 
 jest.mock('./lib/task_reconciliation', () => ({
@@ -99,6 +105,7 @@ describe('TaskPollingLifecycle', () => {
         interval: 10000,
       },
       execution_control: {
+        paused_task_ids: [],
         poll_interval: 5000,
       },
       kibanas_per_partition: 2,
@@ -389,6 +396,37 @@ describe('TaskPollingLifecycle', () => {
       expect(taskClaimingGetCapacity()).toEqual(80);
       expect(taskClaimingGetCapacity('report')).toEqual(10);
       expect(taskClaimingGetCapacity('quickReport')).toEqual(10);
+    });
+  });
+
+  describe('paused task ids', () => {
+    test('passes the configured task ids to TaskClaiming', () => {
+      new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        config: {
+          ...taskManagerOpts.config,
+          execution_control: {
+            ...taskManagerOpts.config.execution_control,
+            paused_task_ids: ['held-1', 'held-2'],
+          },
+        },
+        elasticsearchAndSOAvailability$: new Subject<boolean>(),
+      });
+
+      expect(
+        (TaskClaiming as jest.Mock<TaskClaimingClass>).mock.calls[0][0].excludedTaskIds
+      ).toEqual(['held-1', 'held-2']);
+    });
+
+    test('passes an empty list to TaskClaiming when no task ids are configured', () => {
+      new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        elasticsearchAndSOAvailability$: new Subject<boolean>(),
+      });
+
+      expect(
+        (TaskClaiming as jest.Mock<TaskClaimingClass>).mock.calls[0][0].excludedTaskIds
+      ).toEqual([]);
     });
   });
 
@@ -725,6 +763,45 @@ describe('TaskPollingLifecycle', () => {
           (event: TaskLifecycleEvent) => event.id === 'workerUtilization'
         );
       });
+    });
+  });
+
+  describe('capacity telemetry', () => {
+    test('creates capacity metrics whose providers follow backpressure', () => {
+      const errors$ = new Subject<Error>();
+      const store = taskStoreMock.create({});
+      (store as unknown as { errors$: Subject<Error> }).errors$ = errors$;
+      new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        taskStore: store,
+        elasticsearchAndSOAvailability$: new Subject<boolean>(),
+        startingCapacity: 20,
+      });
+      const { getConfiguredCapacity, getEffectiveCapacity } = (
+        TaskManagerCapacityMetrics as jest.Mock
+      ).mock.lastCall![0];
+
+      expect(getConfiguredCapacity()).toEqual(20);
+      expect(getEffectiveCapacity()).toEqual(20);
+
+      errors$.next(SavedObjectsErrorHelpers.createTooManyRequestsError('a', 'b'));
+      clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+      expect(getConfiguredCapacity()).toEqual(20);
+      expect(getEffectiveCapacity()).toBeLessThan(20);
+    });
+
+    test('stops its capacity metrics when stopped', () => {
+      const stop = jest.fn();
+      (TaskManagerCapacityMetrics as jest.Mock).mockImplementationOnce(() => ({ stop }));
+      const lifecycle = new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        elasticsearchAndSOAvailability$: new Subject<boolean>(),
+      });
+
+      lifecycle.stop();
+
+      expect(stop).toHaveBeenCalledTimes(1);
     });
   });
 
