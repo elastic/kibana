@@ -62,10 +62,9 @@ export class DataDrift {
   async waitForDataViewTitle(expectedTitle: string) {
     await this.dataSourceSelectorButton.waitFor({ state: 'visible' });
     // The accessible name includes the visible "Data view" label prefix.
-    await expect(this.dataSourceSelectorButton).toHaveAccessibleName(
-      `Data view ${expectedTitle}`,
-      { timeout: 5000 }
-    );
+    await expect(this.dataSourceSelectorButton).toHaveAccessibleName(`Data view ${expectedTitle}`, {
+      timeout: 5000,
+    });
   }
 
   async waitForDataViewTitleIfNeeded(dataViewName?: string) {
