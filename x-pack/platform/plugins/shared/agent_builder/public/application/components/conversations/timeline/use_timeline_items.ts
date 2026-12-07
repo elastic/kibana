@@ -18,6 +18,7 @@ import type { OptimisticAttachments } from '../../../utils/build_optimistic_atta
 import { useConversation } from '../../../hooks/use_conversation';
 import { useLiveEvents } from '../../../hooks/use_live_events';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
+import { useIsThreadsEnabled } from '../../../hooks/threads/use_is_threads_enabled';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { useStreamRecord } from '../../../context/streaming/streaming_context';
 import { buildItems } from './to_timeline_items';
@@ -75,6 +76,7 @@ export const useTimelineItems = (): TimelineItem[] => {
   const { conversation } = useConversation();
   const liveEvents = useLiveEvents();
   const { attachmentsService, conversationEventsService } = useAgentBuilderServices();
+  const isThreadsEnabled = useIsThreadsEnabled();
   const conversationAttachments = conversation?.attachments;
 
   const { pendingMessage, pendingAttachments } = useStreamRecord(conversationId);
@@ -136,7 +138,10 @@ export const useTimelineItems = (): TimelineItem[] => {
   const items = useMemo(
     () =>
       resolveTimelineItems(
-        buildItems(events, isPendingUnsaved ? pendingUserMessageId : undefined),
+        buildItems(events, {
+          pendingUserMessageId: isPendingUnsaved ? pendingUserMessageId : undefined,
+          showThreadStarted: isThreadsEnabled,
+        }),
         {
           attachments: conversationAttachments,
           attachmentsService,
@@ -147,6 +152,7 @@ export const useTimelineItems = (): TimelineItem[] => {
       events,
       isPendingUnsaved,
       pendingUserMessageId,
+      isThreadsEnabled,
       conversationAttachments,
       attachmentsService,
       conversationEventsService,

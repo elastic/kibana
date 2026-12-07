@@ -194,6 +194,7 @@ export default function ({ getService }: FtrProviderContext) {
         'contextEngine:signalGenerator',
         'dashboard_telemetry',
         'digital_experience:mobile-sessions-summaries',
+        'digital_experience:sessions-retention',
         'digital_experience:sessions-summaries',
         'endpoint:complete-external-response-actions',
         'endpoint:metadata-check-transforms-task',

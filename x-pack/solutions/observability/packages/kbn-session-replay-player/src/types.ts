@@ -172,6 +172,12 @@ export interface SessionReplayPlayerProps {
    * Defaults to `'none'`.
    */
   readonly borderRadius?: NonNullable<EuiPanelProps['borderRadius']>;
+  /**
+   * Plays and pauses when the viewer clicks the recording, and shows a translucent play or pause
+   * icon over it for one second. Playback started from the controls or the handle shows no icon.
+   * Defaults to `true`.
+   */
+  readonly togglePlaybackOnClick?: boolean;
   /** Throttled while playing; reported once for every pause, seek and end. */
   readonly onTimeUpdate?: (offsetMs: number, reason: ReplayTimeUpdateReason) => void;
   readonly 'data-test-subj'?: string;

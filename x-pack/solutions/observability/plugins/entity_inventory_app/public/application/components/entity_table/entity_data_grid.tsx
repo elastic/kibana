@@ -27,6 +27,9 @@ import {
 } from '../../../ebt_constants';
 import { useKibana } from '../../../hooks/use_kibana';
 import { ALERT_COUNT_COLUMN_ID, withAlertCounts } from '../../utils/alert_counts';
+import { getDefaultVisibleColumns } from '../../utils/get_default_visible_columns';
+import { getEntityNameFallback } from '../../utils/get_entity_name_fallback';
+import { formatCellValue } from '../../utils/format_cell_value';
 import { sortEntityRows } from '../../utils/sort_entity_rows';
 import { AlertCountCell, EntityCell } from './entity_table_cells';
 import { ALERTS_COLUMN_LABEL, RESET_TO_DEFAULT_LABEL, getTableAriaLabel } from './translations';
@@ -77,9 +80,12 @@ export interface EntityDataGridProps {
 }
 
 /**
- * One entity type's results as a data grid, with the columns of the response in response order,
- * except the entity id column, which is not shown, and the entities' active alert counts third.
- * Sorting and pagination run over the loaded rows, most alerts first until the user sorts.
+ * One entity type's results as a data grid. It shows the type's default columns in declared order,
+ * or every column of the response in response order when the type declares none, with the
+ * entities' active alert counts third; the entity id column is never shown. Headers use the type's
+ * column labels. When the type declares default columns, the first one names the entity and falls
+ * back to the first identity field with a value. Sorting and pagination run over the loaded rows,
+ * most alerts first until the user sorts.
  */
 export const EntityDataGrid = ({
   entityType,
@@ -90,21 +96,30 @@ export const EntityDataGrid = ({
   const {
     services: { uiSettings },
   } = useKibana();
-  const { type, name: typeName } = entityType;
+  const { type, name: typeName, identityFields, defaultColumns, columns: typeColumns } = entityType;
   const dateFormat: string = uiSettings.get(UI_SETTINGS.DATE_FORMAT);
 
   const shownColumns = useMemo(
     () => list.columns.filter(({ kind }) => kind !== 'id'),
     [list.columns]
   );
+  const shownColumnNames = useMemo(() => shownColumns.map(({ name }) => name), [shownColumns]);
+  // The alert counts go third among the default columns.
   const defaultVisibleColumns = useMemo(
     () =>
       withAlertColumn(
-        shownColumns.map(({ name }) => name),
+        getDefaultVisibleColumns(defaultColumns, shownColumnNames),
         ALERT_COUNT_COLUMN_ID
       ),
-    [shownColumns]
+    [defaultColumns, shownColumnNames]
   );
+  // The first declared default column names the entity, when the response has it.
+  const nameColumnId = useMemo(() => {
+    const [firstDefault] = defaultColumns ?? [];
+    return firstDefault !== undefined && shownColumnNames.includes(firstDefault)
+      ? firstDefault
+      : undefined;
+  }, [defaultColumns, shownColumnNames]);
   // The count joins the rows so it sorts like any column.
   const rows = useMemo(
     () => withAlertCounts(list.rows, list.alertCounts),
@@ -114,6 +129,11 @@ export const EntityDataGrid = ({
   const areCountsKnown = useMemo(
     () => rows.some((row) => row[ALERT_COUNT_COLUMN_ID] !== null),
     [rows]
+  );
+  // The `_list` response carries no labels; the type's columns do.
+  const columnLabels = useMemo(
+    () => new Map(typeColumns.map(({ name, label }) => [name, label])),
+    [typeColumns]
   );
   const {
     visibleColumns,
@@ -141,18 +161,21 @@ export const EntityDataGrid = ({
     () => new Map(shownColumns.map(({ name, unit }) => [name, unit])),
     [shownColumns]
   );
-  const columns = useMemo<EuiDataGridColumn[]>(
-    () =>
-      withAlertColumn(
-        shownColumns.map<EuiDataGridColumn>((column) => ({
-          id: column.name,
-          isSortable: true,
-          initialWidth: getInitialColumnWidth(column.kind),
-        })),
-        ALERT_COLUMN
-      ),
-    [shownColumns]
-  );
+  // The default columns lead so a column the user turns on is added after them, not before the
+  // name; the rest keep response order. The alert counts column goes third among them.
+  const columns = useMemo<EuiDataGridColumn[]>(() => {
+    const defaultRanks = new Map(defaultVisibleColumns.map((name, index) => [name, index]));
+    const rank = (name: string) => defaultRanks.get(name) ?? defaultRanks.size;
+    const responseColumns = [...shownColumns]
+      .sort((a, b) => rank(a.name) - rank(b.name))
+      .map<EuiDataGridColumn>(({ name, kind }) => ({
+        id: name,
+        displayAsText: columnLabels.get(name) ?? name,
+        isSortable: true,
+        initialWidth: getInitialColumnWidth(kind),
+      }));
+    return withAlertColumn(responseColumns, ALERT_COLUMN);
+  }, [defaultVisibleColumns, shownColumns, columnLabels]);
   const columnIds = useMemo(() => new Set(columns.map(({ id }) => id)), [columns]);
   // A kept choice can name a column that a later response of the type does not have.
   const knownVisibleColumns = useMemo(
@@ -179,16 +202,19 @@ export const EntityDataGrid = ({
       if (columnId === ALERT_COUNT_COLUMN_ID) {
         return <AlertCountCell value={row[columnId]} />;
       }
+      const value = row[columnId];
+      const usesNameFallback = columnId === nameColumnId && formatCellValue(value) === null;
+      // The fallback is an identity value, so it is shown as text whatever the name column's kind.
       return (
         <EntityCell
-          value={row[columnId]}
-          kind={columnKinds.get(columnId)}
-          unit={columnUnits.get(columnId)}
+          value={usesNameFallback ? getEntityNameFallback(row, identityFields) : value}
+          kind={usesNameFallback ? undefined : columnKinds.get(columnId)}
+          unit={usesNameFallback ? undefined : columnUnits.get(columnId)}
           dateFormat={dateFormat}
         />
       );
     },
-    [sortedRows, columnKinds, columnUnits, dateFormat]
+    [sortedRows, nameColumnId, identityFields, columnKinds, columnUnits, dateFormat]
   );
 
   const toolbarVisibility = useMemo<EuiDataGridToolBarVisibilityOptions>(
