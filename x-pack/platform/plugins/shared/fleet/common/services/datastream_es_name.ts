@@ -67,9 +67,10 @@ export function getComponentTemplateNameForDatastream(
     type: string;
     hidden?: boolean;
   },
-  suffix?: typeof PACKAGE_TEMPLATE_SUFFIX | typeof USER_SETTINGS_TEMPLATE_SUFFIX
+  suffix?: typeof PACKAGE_TEMPLATE_SUFFIX | typeof USER_SETTINGS_TEMPLATE_SUFFIX,
+  isOtelInputType?: boolean
 ): string {
-  return `${getRegistryDataStreamAssetBaseName(dataStream)}${suffix ?? ''}`;
+  return `${getRegistryDataStreamAssetBaseName(dataStream, isOtelInputType)}${suffix ?? ''}`;
 }
 
 /**
