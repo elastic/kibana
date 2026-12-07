@@ -9,8 +9,6 @@ import {
   asCodeMetaSchema,
   asCodePaginationResponseMetaSchema,
   getAsCodeTagsSchema,
-  MAX_DESCRIPTION_LENGTH,
-  MAX_TITLE_LENGTH,
   PAGINATION_MAX_SIZE,
 } from '@kbn/as-code-shared-schemas';
 import { MAX_SAVED_OBJECT_ID_LENGTH } from '@kbn/core-saved-objects-server';
@@ -29,11 +27,10 @@ export const searchResponseBodySchema = z
               .object({
                 description: z
                   .string()
-                  .max(MAX_DESCRIPTION_LENGTH)
                   .optional()
                   .meta({ description: 'A short description of the map.' }),
                 tags: getAsCodeTagsSchema().optional(),
-                title: z.string().max(MAX_TITLE_LENGTH).meta({ description: 'The map title.' }),
+                title: z.string().meta({ description: 'The map title.' }),
               })
               .strict(),
             meta: asCodeMetaSchema,
