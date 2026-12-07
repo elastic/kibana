@@ -155,7 +155,7 @@ Cloud recordings (including transcripts and chat logs) require a Zoom Pro plan o
 ### Server-to-Server OAuth [zoom-server-to-server]
 
 :::{note}
-:applies_to: {"stack": "preview 9.5+", "serverless": "preview"}
+:applies_to: {"serverless": "preview", "stack": "preview 9.5+"}
 **Bearer token** is not offered when you create a new Zoom connector. Use this method only for a connector that already stores a Server-to-Server OAuth access token. That connector keeps working. Tokens expire after 1 hour.
 :::
 

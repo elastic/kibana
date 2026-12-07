@@ -286,6 +286,6 @@ Create a Google OAuth 2.0 app. The connector requests `gmail.readonly`.
    - {applies_to}`stack: preview 9.4-9.5` `gmail.readonly`
 
 ::::{note}
-:applies_to: {"stack": "preview 9.6", "serverless": "preview"}
+:applies_to: {"serverless": "preview", "stack": "preview 9.6"}
 The `gmail.modify` scope covers reading, labeling, trashing, and sending email. Permanent deletion of messages is not available without the broader `https://mail.google.com/` scope, which is not requested by this connector.
 ::::

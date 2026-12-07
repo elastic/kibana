@@ -138,7 +138,7 @@ Start in **[Google Cloud Console](https://console.cloud.google.com/)**.
 ### Bearer token (manual, short-lived) [google-calendar-bearer-token]
 
 :::{note}
-:applies_to: {"stack": "preview 9.5+", "serverless": "preview"}
+:applies_to: {"serverless": "preview", "stack": "preview 9.5+"}
 **Bearer token** is not offered when you create a new Google Calendar connector. Use these steps only for a connector that already uses a bearer token. That connector keeps working.
 :::
 

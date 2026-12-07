@@ -87,7 +87,7 @@ No app registration is required. Select **Quick Connect OAuth 2.0** and follow t
 #### Bearer token (delegated auth)
 
 :::{note}
-:applies_to: {"stack": "preview 9.5", "serverless": "preview"}
+:applies_to: {"serverless": "preview", "stack": "preview 9.5"}
 **Bearer token** is not offered when you create a new Microsoft Teams connector. Use these steps only for a connector that already uses a bearer token. That connector keeps working.
 :::
 
@@ -210,7 +210,7 @@ Elastic's managed OAuth flow for Microsoft Teams. No app setup is required. Sele
 #### Bearer token (delegated auth)
 
 :::{note}
-:applies_to: {"stack": "preview 9.5", "serverless": "preview"}
+:applies_to: {"serverless": "preview", "stack": "preview 9.5"}
 Shown only when you edit a connector that already uses **Bearer token**.
 :::
 
