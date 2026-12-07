@@ -451,14 +451,19 @@ describe('NightshiftInvestigationsClient.start()', () => {
     ).rejects.toEqual(new NightshiftModelNotFoundError(NIGHTSHIFT_DEFAULT_MODELS.investigation));
   });
 
+  // Asserted before anything is installed: the failure sweep is ensured early in `start`, so a
+  // refusal further down would leave a sweep workflow behind in a space Nightshift cannot run in.
   it('refuses to start outside the default space before installing anything', async () => {
+    const ensureFailureSweep = jest.fn().mockResolvedValue(undefined);
+
     await expect(
-      startFromApi(makeClient({ spaceIdOverride: 'marketing' }), {
+      startFromApi(makeClient({ spaceIdOverride: 'marketing', ensureFailureSweep }), {
         title: 'Latency is too high',
         subject: { type: 'significant_event', id: 'event-1' },
         trigger_type: 'manual',
       })
     ).rejects.toThrow(/only available in the "default" space/);
+    expect(ensureFailureSweep).not.toHaveBeenCalled();
     expect(mockManagement.getWorkflow).not.toHaveBeenCalled();
     expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
   });

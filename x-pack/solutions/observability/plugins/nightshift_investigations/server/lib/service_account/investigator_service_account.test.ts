@@ -11,6 +11,7 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import {
   NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
+  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
@@ -18,6 +19,7 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { createAgentNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { LockManagerService } from '@kbn/lock-manager';
+import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from '../managed_workflows/constants';
 import { BOUND_WORKFLOW_IDS } from './bound_workflows';
 import { getBoundInvestigationWorkflowId } from './constants';
 import { createInvestigatorServiceAccountService } from './investigator_service_account';
@@ -372,6 +374,27 @@ describe('createInvestigatorServiceAccountService', () => {
       SPACE_ID,
       request
     );
+  });
+
+  it('removes the legacy per-space failure sweep once the bound workflows are installed', async () => {
+    const { service, managedWorkflows } = setup();
+
+    await service.enable(request, SPACE_ID, IDS);
+    expect(managedWorkflows.uninstall).toHaveBeenCalledWith(
+      NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER,
+      NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+      { spaceId: SPACE_ID, workflowIdSuffix: SPACE_ID }
+    );
+    expect(managedWorkflows.uninstall.mock.invocationCallOrder[0]).toBeGreaterThan(
+      Math.max(...managedWorkflows.install.mock.invocationCallOrder)
+    );
+  });
+
+  it('completes setup when the legacy failure sweep cannot be removed', async () => {
+    const { service, managedWorkflows } = setup();
+    managedWorkflows.uninstall.mockRejectedValueOnce(new Error('denied'));
+
+    await expect(service.enable(request, SPACE_ID, IDS)).resolves.toMatchObject({ enabled: true });
   });
 
   it('refuses callers without manage_security before writing anything', async () => {

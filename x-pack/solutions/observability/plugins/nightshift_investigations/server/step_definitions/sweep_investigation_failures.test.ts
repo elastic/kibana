@@ -10,6 +10,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
   NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
   NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import { reportUnsuccessfulInvestigation } from '../lib/report_unsuccessful_investigation';
@@ -378,6 +379,18 @@ describe('nightshift.sweepInvestigationFailures', () => {
     expect(await run(true)).toEqual({ output: { checked: 0, errors: 0, checkpoint: {} } });
     expect(management.getWorkflow).not.toHaveBeenCalled();
     expect(report).not.toHaveBeenCalled();
+  });
+
+  it('runs from the legacy per-space sweep of a space set up before the bound sweep', async () => {
+    const { management, run } = setup();
+    management.getWorkflow.mockResolvedValue({
+      originManagedWorkflowId: NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+      createdAt: '2026-10-29T00:00:00.000Z',
+    });
+    management.searchExecutionsView.mockResolvedValue({ results: [candidate('source-run')] });
+    expect(await run()).toEqual({
+      output: { checked: 1, errors: 0, checkpoint: { completed_through: expect.any(String) } },
+    });
   });
 
   it('rejects execution from an unmanaged workflow', async () => {

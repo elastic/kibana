@@ -441,6 +441,7 @@ export interface NightshiftInvestigationsClientDeps {
   uiSettings?: CoreStart['uiSettings'];
   isAvailable: (connectorId?: string) => Promise<boolean>;
   isInfrastructureAvailable: () => Promise<boolean>;
+  ensureFailureSweep?: () => Promise<void>;
   /** `xpack.security.serviceAccounts.enabled`; investigations only run as the service account. */
   isServiceAccountExecutionEnabled?: () => boolean;
 }
@@ -460,12 +461,14 @@ export class NightshiftInvestigationsClient {
   private readonly inference?: InferenceServerStart;
   private readonly savedObjects?: CoreStart['savedObjects'];
   private readonly uiSettings?: CoreStart['uiSettings'];
+  private readonly ensureFailureSweep?: () => Promise<void>;
   private readonly checkAvailability: (connectorId?: string) => Promise<boolean>;
   private readonly checkInfrastructureAvailability: () => Promise<boolean>;
   private readonly isServiceAccountExecutionEnabled: () => boolean;
 
   constructor(deps: NightshiftInvestigationsClientDeps) {
     this.request = deps.request;
+    this.ensureFailureSweep = deps.ensureFailureSweep;
     this.workflowsManagement = deps.workflowsManagement;
     this.spaces = deps.spaces;
     this.logger = deps.logger;
@@ -575,7 +578,9 @@ export class NightshiftInvestigationsClient {
       entryPoint: InvestigationEntryPoint;
     }
   ): Promise<StartInvestigationResponse> {
-    // First, so a space that cannot run an investigation is refused before anything is installed.
+    // First, before anything is installed: the failure sweep workflow is ensured below, and the
+    // agent installers further down would otherwise be what refuses, leaving a sweep workflow
+    // behind in a space that cannot run an investigation anyway.
     assertNightshiftSpace(this.getSpaceId());
     if (instructions !== undefined && instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH) {
       throw badRequest(
@@ -589,6 +594,7 @@ export class NightshiftInvestigationsClient {
       throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
     }
     const { agentBuilder, agenticInvestigations } = this.requireWriteDeps();
+    await this.ensureFailureSweep?.();
     if (!this.inference || !this.savedObjects || !this.uiSettings) {
       throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
     }
