@@ -104,6 +104,19 @@ describe('useApplicationLinks', () => {
     });
   });
 
+  it('links a session with the part of its page to bring into view', () => {
+    mockSearch('?source=otel');
+    mockRouteQuery({ source: 'otel' });
+
+    const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+    const { sessionHref } = result.current;
+
+    expect(
+      new URL(sessionHref('s-1', {}, 'replay'), 'http://localhost').searchParams.get('focus')
+    ).toBe('replay');
+    expect(sessionHref('s-1')).not.toContain('focus=');
+  });
+
   it('leaves the OS and release out of the links of a web application', () => {
     mockSearch('?source=otel&osName=iOS&release=2.0.0&compare=true');
     mockRouteQuery({ source: 'otel', osName: 'iOS', release: '2.0.0', compare: 'true' });
