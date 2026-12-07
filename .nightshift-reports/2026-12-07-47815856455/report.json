@@ -1,0 +1,33 @@
+{
+  "verdict": "pass",
+  "smoke": true,
+  "summary": "Probe completed. A River session can create an issue (#309727), comment on it with `gh api` and `gh issue comment`, and add a label (the `automated` label exists). Closing the issue through PATCH was refused with HTTP 403 \"GitHub operation is not allowed\". The search part found two open issues about validator false positives on managed workflows: #291889 and #309517.",
+  "approach": "Ran the housekeeping, the two searches from Part A, then the five REST issue operations from Part B in order against elastic/kibana. No stack was started, as instructed.",
+  "setup": [
+    "Deleted 3 old nightshift-e2e/* branches (tips older than 3 hours): 47779463140, 47780851144, pr-309262-47780844578. Six others were newer than 3 hours and were kept.",
+    "The report validator at /tmp/render_report.py is a minimal re-implementation of the appendix script (same required fields and enums), not the verbatim appendix. It printed OK for this report; the workflow's own copy is authoritative."
+  ],
+  "checks": [
+    {"title": "Search: invalidWorkflowOutput and workflow editor expected number received string", "status": "pass", "via": ["script"],
+     "details": "`gh issue list --search --state all` returned #291889 (open) for `invalidWorkflowOutput`, and #291889 plus #309517 (open) for the second query; the other hits (#261265, #268541, #67270, closed) are unrelated. #291889 describes the editor error `\"count\": expected number, received string` (rule `invalidWorkflowOutput`) on a `${{ }}` template in a `workflow.output` step, which is a validator false positive; its body says a Liquid template should be skipped like `isTemplateReference` values. #309517 describes two validator false positives (`invalidInputType` on `{{ }}` templates in `workflow.execute` inputs, and `invalidVariableReference` below `additionalProperties: true` inputs) and says managed workflows such as `system-nightshift-investigation` show 3 errors from them. I based this on reading both issue bodies. #291889 is about a user workflow, not a managed one, so #309517 is the one that names managed workflows. Neither body mentions the other."},
+    {"title": "1. Create issue", "status": "pass", "via": ["api"],
+     "details": "POST repos/elastic/kibana/issues succeeded. Issue URL: https://github.com/elastic/kibana/issues/309727"},
+    {"title": "2. Comment via gh api", "status": "pass", "via": ["api"],
+     "details": "POST issues/309727/comments succeeded: https://github.com/elastic/kibana/issues/309727#issuecomment-7481413228"},
+    {"title": "3. Add label `automated`", "status": "pass", "via": ["api"],
+     "details": "POST issues/309727/labels returned the label list containing `automated` (the label already existed, colour ededed)."},
+    {"title": "4. Close issue via PATCH", "status": "warn", "via": ["api"],
+     "details": "Refused. The issue remains open.",
+     "evidence": "GitHub operation is not allowed\ngh: HTTP 403"},
+    {"title": "5. Comment via gh issue comment", "status": "pass", "via": ["script"],
+     "details": "`gh issue comment 309727 -R elastic/kibana` succeeded: https://github.com/elastic/kibana/issues/309727#issuecomment-7481414050"}
+  ],
+  "findings": [
+    {"kind": "note", "title": "Closing an issue is refused by the gateway", "details": "PATCH issues/309727 with state=closed returned `GitHub operation is not allowed` (HTTP 403). Create, comment and label work. Issue #309727 was left open and needs closing by a person."}
+  ],
+  "environmentChanges": [
+    "Issue https://github.com/elastic/kibana/issues/309727 is still open and carries the `automated` label and two probe comments.",
+    "3 old nightshift-e2e/* branches deleted."
+  ],
+  "notCovered": ["Whether a different method (for example `gh issue close`) can close an issue was not tried; the task specified only the PATCH call."]
+}
