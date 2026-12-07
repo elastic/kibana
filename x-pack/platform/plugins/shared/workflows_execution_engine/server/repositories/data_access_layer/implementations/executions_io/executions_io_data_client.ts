@@ -163,6 +163,10 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
     await this.updateConflictingDocs(documents, writtenById, request.refresh);
     */
 
+    // The commented stream create above is the only caller. This reference keeps the
+    // helper typechecked until that create is restored.
+    void this.updateConflictingDocs;
+
     const items = documents.map(
       (document): BulkItemResponse =>
         writtenById.get(document.id) ?? {
@@ -450,16 +454,24 @@ function stepSourceIncludes(
     .filter((field) => field.length > 0);
   const includes: StepSourceIncludes = [];
   if (types.has('input')) {
-    includes.push(
-      ...(valueFields.length > 0 ? valueFields.map((field) => `input.${field}`) : ['input'])
-    );
+    includes.push(...projectionFields('input', valueFields));
   }
   if (types.has('output')) {
-    includes.push(
-      ...(valueFields.length > 0 ? valueFields.map((field) => `output.${field}`) : ['output'])
-    );
+    includes.push(...projectionFields('output', valueFields));
   }
   return includes;
+}
+
+function projectionFields(
+  base: 'input' | 'output',
+  valueFields: string[]
+): StepSourceIncludes {
+  if (valueFields.length === 0) {
+    return [base];
+  }
+  return valueFields.map(
+    (field) => `${base}.${field}` as ExecutionSourceProjectionField<EsWorkflowStepExecution>
+  );
 }
 
 type FoundMgetDoc<TSource> = estypes.GetGetResult<TSource> & {

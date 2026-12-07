@@ -201,7 +201,8 @@ describe('setupDependencies', () => {
       mockDependencies,
       mockWorkflowExecutionRepository,
       mockStepExecutionRepository,
-      { headers: {} } as KibanaRequest
+      { headers: {} } as KibanaRequest,
+      mockWorkflowsExecutionEngine
     );
 
     expect(ConnectorExecutor).toHaveBeenCalledWith(mockScopedActionsClient, {
