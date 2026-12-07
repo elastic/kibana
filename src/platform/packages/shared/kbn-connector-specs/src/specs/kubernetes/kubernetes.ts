@@ -362,7 +362,7 @@ export const KubernetesConnector: ConnectorSpec = {
               }),
               helpText: i18n.translate('connectorSpecs.kubernetes.auth.bearerWithTls.caHelpText', {
                 defaultMessage:
-                  'Paste the PEM-encoded certificate authority used to verify the API server. Leave empty to rely on the system trust store or to disable verification.',
+                  'Upload the PEM-encoded certificate authority used to verify the API server. Leave empty to rely on the system trust store or to disable verification.',
               }),
             },
             verificationMode: {
