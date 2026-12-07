@@ -23,8 +23,9 @@ import { appContextService } from '../app_context';
 import { isSpaceAwarenessEnabled } from '../spaces/helpers';
 import { retryTransientEsErrors } from '../epm/elasticsearch/retry';
 
-import { getAgentById, removeSOAttributes } from './crud';
+import { assertAgentFieldsAreMapped, getAgentById, removeSOAttributes } from './crud';
 import { buildAgentStatusRuntimeField } from './build_status_runtime_field';
+import { restrictAgentFreeTextSearch } from './free_text_kuery';
 
 interface AggregationsStatusTermsBucketKeys extends AggregationsTermsBucketBase {
   key: AgentStatus;
@@ -77,8 +78,9 @@ export async function getAgentStatusForAgentPolicy(
   }
 
   if (filterKuery) {
+    assertAgentFieldsAreMapped(undefined, filterKuery);
     const kueryAsElasticsearchQuery = toElasticsearchQuery(
-      fromKueryExpression(removeSOAttributes(filterKuery))
+      restrictAgentFreeTextSearch(fromKueryExpression(removeSOAttributes(filterKuery)))
     );
     clauses.push(kueryAsElasticsearchQuery);
   }
