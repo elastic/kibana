@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { stripZeroWidthSpaces } from '../utils';
 import type { TextMatch, ActiveCommand, CommandDefinition } from './types';
 
 /**
@@ -24,7 +25,8 @@ const INACTIVE_RESULT: TextMatch = {
   activeCommand: null,
 };
 
-const isOnlyWhitespaceOrZeroWidth = (text: string): boolean => /^[\s\u200B]*$/.test(text);
+const isOnlyWhitespaceOrZeroWidth = (text: string): boolean =>
+  stripZeroWidthSpaces(text).trim().length === 0;
 
 /**
  * Given the text preceding the cursor, finds the command whose trigger

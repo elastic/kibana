@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
+import useMountedState from 'react-use/lib/useMountedState';
 import { formatAgentBuilderErrorMessage } from '@kbn/agent-builder-browser';
 import { useIsThreadsEnabled } from '../../../../hooks/threads/use_is_threads_enabled';
 import { useToasts } from '../../../../hooks/use_toasts';
@@ -38,14 +39,7 @@ export const useSlashCommands = (): UseSlashCommandsResult => {
   const threadCommand = useThreadCommand();
   const { addErrorToast } = useToasts();
   const [isRunningSlashCommand, setIsRunningSlashCommand] = useState(false);
-
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  const isMounted = useMountedState();
 
   const commands = isThreadsEnabled ? [threadCommand] : [];
 
@@ -74,7 +68,7 @@ export const useSlashCommands = (): UseSlashCommandsResult => {
         onRestore(content);
         addErrorToast({ title: formatAgentBuilderErrorMessage(commandError) });
       } finally {
-        if (mountedRef.current) {
+        if (isMounted()) {
           setIsRunningSlashCommand(false);
         }
       }
