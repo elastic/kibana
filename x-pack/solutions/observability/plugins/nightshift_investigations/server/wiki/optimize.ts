@@ -513,6 +513,9 @@ export const applyWikiEdits = async ({
   // A run confirms a page at most once, and never one it created: promotion needs a confirmation
   // from a later run.
   const touchedIds = new Set<string>();
+  // Why edits were not applied, as counts: page names can carry customer content, so none are logged.
+  const skipReasons = new Map<string, number>();
+  const skip = (reason: string) => skipReasons.set(reason, (skipReasons.get(reason) ?? 0) + 1);
   // A fresh investigation that did not write a page can confirm it by reaching the same finding.
   const isIndependentInvestigation = (page: WikiPageSummary): boolean =>
     roundKind === 'initial' &&
@@ -543,11 +546,13 @@ export const applyWikiEdits = async ({
       // guardrails.
       if (isReinforcementOwnedSlug(slug)) {
         logger.debug(`Skipped Wiki edit targeting reinforcement-owned page ${slug}`);
+        skip('decision-tree page');
         continue;
       }
       const id = toWikiKiId(edit.entity_type, slug);
       if (edit.action === 'corroborate') {
         if (touchedIds.has(id)) {
+          skip('already corroborated this run');
           continue;
         }
         const before = await store.get(id);
@@ -557,6 +562,7 @@ export const applyWikiEdits = async ({
           logger.info(
             `Skipped corroborating ${edit.entity_type}/${slug}: this round cannot confirm it (${roundKind} round, or the conversation wrote the page)`
           );
+          skip('round cannot confirm');
           continue;
         }
         const updated = hasProvenance
@@ -575,6 +581,8 @@ export const applyWikiEdits = async ({
             after_content: updated.content,
           });
           logger.debug(`Corroborated Wiki page ${id}`);
+        } else {
+          skip('corroborate: page not found');
         }
         continue;
       }
@@ -596,6 +604,8 @@ export const applyWikiEdits = async ({
             after_content: updated.content,
           });
           logger.debug(`Archived Wiki page ${id}`);
+        } else {
+          skip('archive: page not found');
         }
         continue;
       }
@@ -632,6 +642,7 @@ export const applyWikiEdits = async ({
             ...new Set(blocking.map(({ rule, match }) => `${rule} "${match}"`)),
           ].join(', ')})`
         );
+        skip('content tied to one occurrence');
         continue;
       }
       if (violations.length > 0) {
@@ -708,8 +719,20 @@ export const applyWikiEdits = async ({
       });
       logger.debug(`Upserted Wiki page ${id}`);
     }
+  } catch (error) {
+    // The edits not reached are reported as skipped below; say why they were not reached.
+    logger.warn(
+      `Wiki edits stopped after ${applied.length} of ${edits.length}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    throw error;
   } finally {
     telemetry.reportEditsApplied(applied);
+    // Counts only: page names can carry customer content, so they stay out of info logs.
+    logger.info(
+      `Wiki edits: ${edits.length} proposed, ${applied.filter(({ action }) => action === 'upsert').length} written, ${applied.filter(({ action }) => action === 'corroborate').length} corroborated, ${applied.filter(({ action }) => action === 'archive').length} archived, ${edits.length - applied.length} skipped${skipReasons.size > 0 ? ` (${[...skipReasons].map(([reason, count]) => `${reason}: ${count}`).join(', ')})` : ''}`
+    );
   }
   return appliedWrites;
 };
