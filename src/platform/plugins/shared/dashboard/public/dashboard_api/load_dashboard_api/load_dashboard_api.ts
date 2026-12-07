@@ -26,6 +26,7 @@ import { logger } from '../../services/logger';
 import { getDashboardUserActivityService } from '../../services/user_activity_service';
 import { parseChangeSources } from '../../../common/change_sources';
 import { getDashboardApi } from '../get_dashboard_api';
+import { getPanelTypes, loadPanelToSaveGetters } from '../layout_manager/panels_to_save';
 import { DASHBOARD_DURATION_START_MARK } from '../telemetry/dashboard_duration_start_mark';
 import { startTrackingDashboardLoadTelemetry } from '../telemetry/dashboard_load_telemetry';
 import type { DashboardCreationOptions } from '../types';
@@ -113,8 +114,12 @@ export async function loadDashboardApi({
     }
   });
 
-  // resolved here due to async definition loading, so the grid is not rendered before required filters are known
-  const initiallyAwaitingFilters = await getInitiallyAwaitingFilters(initialState.pinned_panels);
+  const [initiallyAwaitingFilters, panelToSaveGetters] = await Promise.all([
+    // resolved here due to async definition loading, so the grid is not rendered before required filters are known
+    getInitiallyAwaitingFilters(initialState.pinned_panels),
+    // loaded here, so a save right after loading stores replaced panels as their types ask
+    loadPanelToSaveGetters(getPanelTypes(initialState)),
+  ]);
 
   const { api, cleanup, internalApi } = getDashboardApi({
     creationOptions,
@@ -128,6 +133,7 @@ export async function loadDashboardApi({
     changedBy: [...(creationOptions?.changedBy ?? []), ...parseChangeSources(restoredChangedBy)],
     viewMode,
     initiallyAwaitingFilters,
+    panelToSaveGetters,
   });
   const userActivityService = getDashboardUserActivityService(api);
 

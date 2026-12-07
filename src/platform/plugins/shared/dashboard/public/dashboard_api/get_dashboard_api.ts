@@ -28,7 +28,7 @@ import { initializeESQLVariablesManager } from './esql_variables_manager';
 import { initializeFiltersManager } from './filters_manager';
 import { initializeHistoryManager, type DashboardHistoryState } from './history_manager';
 import { initializeLayoutManager } from './layout_manager';
-import { initializePanelsToSave } from './layout_manager/panels_to_save';
+import { initializePanelsToSave, type PanelToSaveGetters } from './layout_manager/panels_to_save';
 import type { DashboardChildren } from './layout_manager/types';
 import { initializePauseFetchManager } from './pause_fetch_manager';
 import { initializeProjectRoutingManager } from './project_routing_manager';
@@ -69,6 +69,7 @@ export function getDashboardApi({
   changedBy,
   viewMode,
   initiallyAwaitingFilters = false,
+  panelToSaveGetters,
 }: {
   creationOptions?: DashboardCreationOptions;
   panelFlyoutType?: EuiFlyoutProps['type'];
@@ -82,6 +83,8 @@ export function getDashboardApi({
   viewMode?: ViewMode;
   /** Whether required controls are expected to await filters, resolved before any control is mounted */
   initiallyAwaitingFilters?: boolean;
+  /** The `getPanelToSave` members of the initial panel types, loaded so a save can use them at once */
+  panelToSaveGetters?: PanelToSaveGetters;
 }) {
   const fullScreenMode$ = new BehaviorSubject(creationOptions?.fullScreenMode ?? false);
   const isManaged = readResult?.meta.managed ?? false;
@@ -128,7 +131,7 @@ export function getDashboardApi({
     awaitingRequiredFilters$
   );
   childrenSubject$.next(layoutManager.api.children$);
-  const panelsToSave = initializePanelsToSave(layoutManager.api.layout$);
+  const panelsToSave = initializePanelsToSave(layoutManager.api.layout$, panelToSaveGetters);
 
   const dataLoadingManager = initializeDataLoadingManager(
     layoutManager.api.children$,
@@ -242,7 +245,12 @@ export function getDashboardApi({
     try {
       const savedChangedBy = changeSourceTracker.markSaved(latestChangeBySource);
       onSave$.next(saveEvent);
-      reportDashboardSaved({ ...saveEvent, changedBy: savedChangedBy });
+      // Reports the panels as they are stored, see `getStateToSave`.
+      reportDashboardSaved({
+        ...saveEvent,
+        dashboardState: getStateToSave(saveEvent.dashboardState),
+        changedBy: savedChangedBy,
+      });
     } catch (error) {
       // eslint-disable-next-line no-console
       console.warn('Error encountered publishing dashboard save', error);

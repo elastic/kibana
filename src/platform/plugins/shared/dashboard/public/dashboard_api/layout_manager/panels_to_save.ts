@@ -9,24 +9,55 @@
 
 import deepEqual from 'fast-deep-equal';
 import { distinctUntilChanged, map, type Observable } from 'rxjs';
-import type { DashboardPanel, DashboardState } from '@kbn/as-code-dashboard-schema';
 import type { EmbeddablePublicDefinition } from '@kbn/embeddable-plugin/public';
 import { asyncForEach } from '@kbn/std';
-import { isDashboardSection } from '../../../common';
 import { embeddableService } from '../../services/kibana_services';
+import {
+  getAllPanels,
+  replaceDashboardPanels,
+  type DashboardPanels,
+} from '../replace_dashboard_panels';
 import type { DashboardLayout } from './types';
 
-type PinnedPanel = Required<DashboardState>['pinned_panels'][number];
-type SerializedPanels = Pick<DashboardState, 'panels' | 'pinned_panels'>;
+/** The `getPanelToSave` member of each loaded panel type's embeddable definition, if it has one. */
+export type PanelToSaveGetters = Map<string, EmbeddablePublicDefinition['getPanelToSave']>;
+
+/**
+ * Loads the `getPanelToSave` members of the panel types into `getters`. Serializing is synchronous,
+ * so they are loaded ahead of time.
+ */
+export const loadPanelToSaveGetters = async (
+  panelTypes: string[],
+  getters: PanelToSaveGetters = new Map()
+): Promise<PanelToSaveGetters> => {
+  await asyncForEach([...new Set(panelTypes)], async (type) => {
+    if (getters.has(type)) return;
+    try {
+      const definition = await embeddableService.getEmbeddableDefinition(type);
+      getters.set(type, definition?.getPanelToSave);
+    } catch (e) {
+      // a type without a definition is stored unchanged
+    }
+  });
+  return getters;
+};
+
+/** The types of a dashboard's panels, including the panels in sections and the pinned panels. */
+export const getPanelTypes = (dashboard: DashboardPanels): string[] =>
+  getAllPanels(dashboard).map(({ type }) => type);
 
 /**
  * Maps serialized panels to the panels to store, using the `getPanelToSave` member of each panel
- * type's embeddable definition. Serializing is synchronous, so the members are loaded ahead of time
- * for the panel types in the layout.
+ * type's embeddable definition. The members of the loaded panels' types are loaded with the
+ * dashboard, and those of panel types added to the layout later as they appear.
  */
-export function initializePanelsToSave(layout$: Observable<DashboardLayout>) {
-  const panelToSaveGetters = new Map<string, EmbeddablePublicDefinition['getPanelToSave']>();
-
+export const initializePanelsToSave = (
+  layout$: Observable<DashboardLayout>,
+  panelToSaveGetters: PanelToSaveGetters = new Map()
+): {
+  getPanelsToSave: (dashboard: DashboardPanels) => DashboardPanels;
+  cleanup: () => void;
+} => {
   const subscription = layout$
     .pipe(
       map(({ panels, pinnedPanels }) => [
@@ -37,34 +68,14 @@ export function initializePanelsToSave(layout$: Observable<DashboardLayout>) {
       distinctUntilChanged<string[]>(deepEqual)
     )
     .subscribe((panelTypes) => {
-      void asyncForEach(panelTypes, async (type) => {
-        if (panelToSaveGetters.has(type)) return;
-        try {
-          const definition = await embeddableService.getEmbeddableDefinition(type);
-          panelToSaveGetters.set(type, definition?.getPanelToSave);
-        } catch (e) {
-          // a type without a definition is stored unchanged
-        }
-      });
+      void loadPanelToSaveGetters(panelTypes, panelToSaveGetters);
     });
 
-  const getPanelToSave = <Panel extends DashboardPanel | PinnedPanel>(panel: Panel): Panel => {
-    const panelToSave = panelToSaveGetters.get(panel.type)?.(panel.config);
-    return panelToSave ? { ...panel, type: panelToSave.type, config: panelToSave.config } : panel;
-  };
-
   return {
-    getPanelsToSave: ({
-      panels,
-      pinned_panels: pinnedPanels,
-    }: SerializedPanels): SerializedPanels => ({
-      panels: panels?.map((panel) =>
-        isDashboardSection(panel)
-          ? { ...panel, panels: panel.panels.map(getPanelToSave) }
-          : getPanelToSave(panel)
+    getPanelsToSave: (dashboard) =>
+      replaceDashboardPanels(dashboard, ({ type, config }) =>
+        panelToSaveGetters.get(type)?.(config)
       ),
-      pinned_panels: pinnedPanels?.map(getPanelToSave),
-    }),
     cleanup: () => subscription.unsubscribe(),
   };
-}
+};

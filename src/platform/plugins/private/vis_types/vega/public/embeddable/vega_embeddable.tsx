@@ -66,7 +66,6 @@ import {
   useBatchedPublishingSubjects,
 } from '@kbn/presentation-publishing';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
-import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import { getEsqlQueriesFromSpec } from '@kbn/vega-utils';
 import { VEGA_SUPPORTED_TRIGGERS } from '../../common/constants';
 import { VEGA_EVENT_APPLY_FILTER } from '../constants';
@@ -97,6 +96,7 @@ import type { VegaByReferenceState, VegaByValueState } from '../../server/embedd
 // wait on `vega_editor_flyout` before the flyout can render.
 import { VegaEditorFlyout } from './vega_editor_flyout';
 import { openVegaEditor } from './open_vega_editor';
+import { getVegaPanelToSave } from './get_vega_panel_to_save';
 
 const LazyVegaVisComponent = lazy(() =>
   import('../async_services').then(({ VegaVisComponent }) => ({ default: VegaVisComponent }))
@@ -165,12 +165,7 @@ export const vegaEmbeddableFactory = (
   deps: VegaEmbeddableDependencies
 ): EmbeddablePublicDefinition<VegaPanelState, VegaEmbeddableApi> => ({
   type: VEGA_EMBEDDABLE_TYPE,
-  // A legacy-referencing panel is never stored: it is stored as the legacy panel it replaced.
-  getPanelToSave: (state) => {
-    if (!isVegaLegacyReferenceState(state)) return;
-    const { legacy_ref_id: savedObjectId, ...panelSettings } = state;
-    return { type: VISUALIZE_EMBEDDABLE_TYPE, config: { ...panelSettings, savedObjectId } };
-  },
+  getPanelToSave: getVegaPanelToSave,
   buildEmbeddable: async ({
     initializeDrilldownsManager,
     initialState,

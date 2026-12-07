@@ -9,13 +9,19 @@
 
 import { BehaviorSubject, firstValueFrom, Subject } from 'rxjs';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
+import { httpServiceMock } from '@kbn/core/public/mocks';
 import type {
   DefaultEmbeddableApi,
   EmbeddablePublicDefinition,
 } from '@kbn/embeddable-plugin/public';
+import type { VegaPanelState } from '@kbn/vis-type-vega-plugin/common/utils';
+import { getVegaPanelToSave } from '@kbn/vis-type-vega-plugin/public/embeddable/get_vega_panel_to_save';
+import { getReplacementPanel as getLegacyVisReplacementPanel } from '@kbn/visualizations-plugin/public/embeddable/get_replacement_panel';
+import { registerLegacyPanelReplacementGate } from '@kbn/visualizations-plugin/public/legacy_panel_replacement_gates';
+import { setHttp } from '@kbn/visualizations-plugin/public/services';
 import { DEFAULT_DASHBOARD_STATE } from '../../../common/default_dashboard_state';
 import { dashboardClient } from '../../dashboard_client';
-import { embeddableService } from '../../services/kibana_services';
+import { coreServices, embeddableService } from '../../services/kibana_services';
 import { saveDashboard } from '../save_modal/save_dashboard';
 import { loadDashboardApi } from './load_dashboard_api';
 
@@ -38,56 +44,74 @@ jest.mock('../save_modal/save_dashboard', () => ({
 }));
 
 /**
- * Fake panel types: a `legacy` panel is replaced by a `modern` panel when its replacement route
- * says so, and a `modern` panel that references a legacy item is stored as the `legacy` panel.
+ * The real `legacy_vis` and `vega` panel members: a by-reference `legacy_vis` panel of a legacy Vega
+ * visualization is replaced, through the replacement route, by a legacy-referencing `vega` panel,
+ * which is stored as the `legacy_vis` panel.
  */
-const replacementRoute = jest.fn();
 const definitions: Record<string, EmbeddablePublicDefinition> = {
-  legacy: {
-    type: 'legacy',
+  legacy_vis: {
+    type: 'legacy_vis',
     buildEmbeddable: jest.fn(),
-    getReplacementPanel: (config) => replacementRoute(config),
+    getReplacementPanel: getLegacyVisReplacementPanel,
   },
-  modern: {
-    type: 'modern',
+  vega: {
+    type: 'vega',
     buildEmbeddable: jest.fn(),
-    getPanelToSave: (config) => {
-      if (!('legacy_id' in config)) return;
-      const { legacy_id: legacyId, ...panelSettings } = config;
-      return { type: 'legacy', config: { ...panelSettings, item_id: legacyId } };
-    },
+    // The embeddable registry erases each definition's state type, as this map does.
+    getPanelToSave: (config) => getVegaPanelToSave(config as VegaPanelState),
   },
+};
+registerLegacyPanelReplacementGate(() => true);
+
+/** The replacement route, which replaces the legacy Vega visualization and keeps any other. */
+const http = httpServiceMock.createStartContract();
+const replacementRoute = jest.mocked(http.post);
+const replaceLegacyVega = async (_path: string, { body }: { body: string }) => {
+  const { savedObjectId, uiState, ...panelSettings } = JSON.parse(body);
+  return savedObjectId === 'legacy-vega'
+    ? {
+        replacementPanel: {
+          type: 'vega',
+          config: { ...panelSettings, legacy_ref_id: savedObjectId },
+        },
+      }
+    : {};
 };
 
 const grid = { x: 0, y: 0, w: 12, h: 8 };
-const drilldowns = [{ label: 'Go to discover', trigger: 'on_apply_filter' }];
+const drilldowns = [{ label: 'Go to discover', trigger: 'on_apply_filter', type: 'discover' }];
 const legacyPanel = {
-  type: 'legacy',
+  type: 'legacy_vis',
   id: 'legacyPanel',
   grid,
-  config: { item_id: 'legacy-item', title: 'Panel title', drilldowns },
+  config: { savedObjectId: 'legacy-vega', title: 'Panel title', drilldowns },
 };
 const replacedPanel = {
-  type: 'modern',
+  type: 'vega',
   id: 'legacyPanel',
   grid,
-  config: { legacy_id: 'legacy-item', title: 'Panel title', drilldowns },
+  config: { legacy_ref_id: 'legacy-vega', title: 'Panel title', drilldowns },
 };
-const otherPanel = { type: 'other', id: 'otherPanel', grid, config: { title: 'Other' } };
+const keptPanel = {
+  type: 'legacy_vis',
+  id: 'keptPanel',
+  grid,
+  config: { savedObjectId: 'legacy-markdown', title: 'Markdown' },
+};
 const section = { id: 'section', title: 'Section', collapsed: false, grid: { y: 8 } };
 
 const savedDashboard = {
   ...DEFAULT_DASHBOARD_STATE,
   title: 'Legacy panels',
   panels: [
-    otherPanel,
+    keptPanel,
     legacyPanel,
     { ...section, panels: [{ ...legacyPanel, id: 'legacyInSection' }] },
   ],
 } as DashboardState;
 
 const replacedPanels = [
-  otherPanel,
+  keptPanel,
   replacedPanel,
   { ...section, panels: [{ ...replacedPanel, id: 'legacyInSection' }] },
 ];
@@ -121,13 +145,13 @@ describe('loading and saving a dashboard with replaced panels', () => {
       meta: { outcome: 'exactMatch', managed: false },
     } as unknown as Awaited<ReturnType<typeof dashboardClient.get>>);
     jest.mocked(saveDashboard).mockResolvedValue({ id: 'dashboard-id' });
-    jest
-      .spyOn(embeddableService, 'getEmbeddableDefinition')
-      .mockImplementation(async (type) => definitions[type]);
-    replacementRoute.mockImplementation(async ({ item_id: legacyId, ...panelSettings }) => ({
-      type: 'modern',
-      config: { ...panelSettings, legacy_id: legacyId },
-    }));
+    // Definitions load lazily, after a task, as their modules do.
+    jest.spyOn(embeddableService, 'getEmbeddableDefinition').mockImplementation(async (type) => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      return definitions[type];
+    });
+    replacementRoute.mockReset().mockImplementation(replaceLegacyVega as typeof http.post);
+    setHttp(http);
   });
 
   test('loads a replaced panel with its panel settings, and no unsaved changes', async () => {
@@ -140,7 +164,7 @@ describe('loading and saving a dashboard with replaced panels', () => {
     cleanup();
   });
 
-  test('saves a replaced panel as it was stored', async () => {
+  test('saves a replaced panel as it was stored, right after loading', async () => {
     const { api, cleanup } = await loadDashboard();
 
     await api.runQuickSave();
@@ -149,42 +173,62 @@ describe('loading and saving a dashboard with replaced panels', () => {
     cleanup();
   });
 
+  test('reports the stored panel types when saving', async () => {
+    const { api, cleanup } = await loadDashboard();
+
+    await api.runQuickSave();
+
+    expect(coreServices.analytics.reportEvent).toHaveBeenCalledWith(
+      'dashboard_saved',
+      expect.objectContaining({ panel_types: ['legacy_vis', 'legacy_vis', 'legacy_vis'] })
+    );
+    cleanup();
+  });
+
   test('saves the current panel settings of a replaced panel', async () => {
     const dashboard = await loadDashboard();
     const { api, cleanup } = dashboard;
+    const newDrilldowns = [{ ...drilldowns[0], label: 'Go to Discover now' }];
+    const currentConfig = {
+      ...replacedPanel.config,
+      title: 'New title',
+      drilldowns: newDrilldowns,
+    };
     api.registerChildApi({
-      type: 'modern',
+      type: 'vega',
       uuid: 'legacyPanel',
-      serializeState: () => ({ ...replacedPanel.config, title: 'New title' }),
-      latestState$: new BehaviorSubject({ ...replacedPanel.config, title: 'New title' }),
+      serializeState: () => currentConfig,
+      latestState$: new BehaviorSubject(currentConfig),
       anyStateChange$: new Subject<void>(),
       applySerializedState: jest.fn(),
     } as unknown as DefaultEmbeddableApi);
+    // The layout picks up the registered child after a task.
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     await api.runQuickSave();
 
     expect(getSavedPanels()).toContainEqual({
       ...legacyPanel,
-      config: { ...legacyPanel.config, title: 'New title' },
+      config: { ...legacyPanel.config, title: 'New title', drilldowns: newDrilldowns },
     });
     // The replaced panel stays loaded, and it is now the last saved state.
-    expect(getLoadedPanels(dashboard)).toContainEqual({
-      ...replacedPanel,
-      config: { ...replacedPanel.config, title: 'New title' },
-    });
-    expect(api.getLastSavedStateForChild('legacyPanel')).toEqual({
-      ...replacedPanel.config,
-      title: 'New title',
-    });
+    expect(getLoadedPanels(dashboard)).toContainEqual({ ...replacedPanel, config: currentConfig });
+    expect(api.getLastSavedStateForChild('legacyPanel')).toEqual(currentConfig);
     cleanup();
   });
 
   test('keeps a panel whose replacement is declined or fails', async () => {
-    replacementRoute.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Not found'));
+    replacementRoute
+      .mockImplementationOnce(replaceLegacyVega as typeof http.post)
+      .mockRejectedValueOnce(new Error('Not found'));
     const dashboard = await loadDashboard();
 
-    expect(getLoadedPanels(dashboard)).toEqual(savedDashboard.panels);
+    // The route keeps the markdown panel, and the request for the first Vega panel fails.
+    expect(getLoadedPanels(dashboard)).toEqual([
+      keptPanel,
+      legacyPanel,
+      { ...section, panels: [{ ...replacedPanel, id: 'legacyInSection' }] },
+    ]);
     dashboard.cleanup();
   });
 
