@@ -50,6 +50,7 @@ import type { ExportTypesRegistry } from '@kbn/reporting-server/export_types_reg
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import { brandSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { isNumber } from 'lodash';
+import { PDF_JOB_TYPE } from '@kbn/reporting-export-types-pdf-common';
 import { USES_HEADLESS_JOB_TYPES } from '../../../common/constants';
 import { mapToReportingError } from '../../../common/errors/map_to_reporting_error';
 import type { ReportTaskParams, ReportingTask } from '.';
@@ -70,6 +71,9 @@ import { attemptsMade, decideRenderRetry } from './render_retry';
 import { reportingTelemetry } from './reporting_telemetry';
 
 type CompletedReportOutput = Omit<ReportOutput, 'content'>;
+
+// The legacy PDF export is still available outside serverless, and renders in the browser too.
+const BROWSER_RENDERED_JOB_TYPES: string[] = [...USES_HEADLESS_JOB_TYPES, PDF_JOB_TYPE];
 
 interface PerformJobOpts {
   task: ReportTaskParams;
@@ -272,7 +276,7 @@ export abstract class RunReportTask<
    * generating one, the report likely caused it, so it is failed instead of generated again.
    */
   protected async isAbandonedWhenInterrupted(jobType: string): Promise<boolean> {
-    if (!USES_HEADLESS_JOB_TYPES.includes(jobType)) {
+    if (!BROWSER_RENDERED_JOB_TYPES.includes(jobType)) {
       return false;
     }
     const { pageRenderScreenshotting } = await this.opts.reporting.getPluginStartDeps();
@@ -856,8 +860,10 @@ export abstract class RunReportTask<
             eventLog.logError(failedToExecuteErr);
 
             // A prior attempt may have advanced the doc's seq_no before failing; refresh so the
-            // failure-status write doesn't hit a version conflict.
-            if (report) {
+            // failure-status write doesn't hit a version conflict. This run has not written to an
+            // interrupted report, so a conflict there means the earlier attempt was still running
+            // and has saved its own outcome, which must not be overwritten.
+            if (report && !isInterrupted) {
               await this.refreshReportSeqNo(report);
             }
 

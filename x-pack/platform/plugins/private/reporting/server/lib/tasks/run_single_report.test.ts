@@ -1424,10 +1424,10 @@ describe('Run Single Report Task', () => {
           (runError: Error) => runError
         );
 
-      return { store, run, runTaskFn, interruptedReport };
+      return { store, run, runTaskFn, interruptedReport, esClient };
     };
 
-    it.each([['PNGV2'], ['printable_pdf_v2']])(
+    it.each([['PNGV2'], ['printable_pdf_v2'], ['printable_pdf']])(
       'fails a %s report instead of generating it again',
       async (jobType) => {
         const { store, run, runTaskFn, interruptedReport } = await setupRerunTask({ jobType });
@@ -1455,6 +1455,19 @@ describe('Run Single Report Task', () => {
         );
       }
     );
+
+    it('does not overwrite an outcome that the earlier attempt saved in the meantime', async () => {
+      const { store, run, interruptedReport, esClient } = await setupRerunTask();
+      // the earlier attempt was still running, and has completed the report since it was read
+      (esClient.get as unknown as jest.Mock).mockResolvedValue({ _seq_no: 2, _primary_term: 1 });
+
+      await run();
+
+      // saved against the report as it was read, so that Elasticsearch rejects the write
+      expect(esClient.get).not.toHaveBeenCalled();
+      expect(store.setReportFailed).toHaveBeenCalledWith(interruptedReport, expect.anything());
+      expect(interruptedReport._seq_no).toBe(1);
+    });
 
     it('keeps the task when the failed status could not be saved', async () => {
       const { store, run, runTaskFn } = await setupRerunTask();

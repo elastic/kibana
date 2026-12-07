@@ -1225,7 +1225,7 @@ describe('Run Scheduled Report Task', () => {
           (runError: Error) => runError
         );
 
-      return { run };
+      return { run, esClient };
     };
 
     it('fails the report that run left processing, and waits for the next scheduled run', async () => {
@@ -1255,6 +1255,26 @@ describe('Run Scheduled Report Task', () => {
         expect.stringContaining('most likely because Kibana stopped unexpectedly'),
         { tags: ['interrupted-report-id'] }
       );
+    });
+
+    it('does not overwrite an outcome that the earlier run saved in the meantime', async () => {
+      const { run, esClient } = await setupRerunTask();
+      const seqNoAsRead = interruptedReport._seq_no;
+      // the earlier run was still going, and has completed the report since it was read
+      (esClient.get as unknown as jest.Mock).mockResolvedValue({
+        _seq_no: seqNoAsRead + 1,
+        _primary_term: interruptedReport._primary_term,
+      });
+
+      await run();
+
+      // saved against the report as it was read, so that Elasticsearch rejects the write
+      expect(esClient.get).not.toHaveBeenCalled();
+      expect(reportStore.setReportFailed).toHaveBeenCalledWith(
+        interruptedReport,
+        expect.anything()
+      );
+      expect(interruptedReport._seq_no).toBe(seqNoAsRead);
     });
 
     it('generates the report when no earlier run left one processing', async () => {
