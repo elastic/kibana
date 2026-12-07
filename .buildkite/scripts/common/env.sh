@@ -73,12 +73,13 @@ if [[ "$BUILDKITE_AGENT_GCP_REGION" ]]; then
 fi
 
 export GECKODRIVER_CDNURL="https://us-central1-elastic-kibana-184716.cloudfunctions.net/kibana-ci-proxy-cache$CI_PROXY_CACHE_SUFFIX"
-export SE_DRIVER_MIRROR_URL="https://us-central1-elastic-kibana-184716.cloudfunctions.net/kibana-ci-proxy-cache$CI_PROXY_CACHE_SUFFIX/chrome-for-testing"
+export TEST_CHROMEDRIVER_MIRROR_URL="https://us-central1-elastic-kibana-184716.cloudfunctions.net/kibana-ci-proxy-cache$CI_PROXY_CACHE_SUFFIX/chrome-for-testing"
 export CYPRESS_DOWNLOAD_MIRROR="https://us-central1-elastic-kibana-184716.cloudfunctions.net/kibana-ci-proxy-cache$CI_PROXY_CACHE_SUFFIX/cypress"
 
-# Selenium Manager resolves chromedriver at FTR session creation; the mirror above keeps that
-# fetch on the proxy cache. Stop it pulling its own browser so a missing Chrome on the agent
-# fails loudly instead of silently changing what we test.
+# Selenium Manager resolves chromedriver at FTR session creation. Its mirror setting applies to
+# whichever driver it resolves, so webdriver.ts passes the mirror above only for chrome sessions
+# and leaves geckodriver and msedgedriver on their defaults. Stop Selenium Manager pulling its own
+# browser so a missing Chrome on the agent fails loudly instead of silently changing what we test.
 export SE_AVOID_BROWSER_DOWNLOAD=true
 
 export NODE_OPTIONS="--max-old-space-size=4096"
