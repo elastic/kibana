@@ -11,6 +11,13 @@ import { isResponseError } from '@kbn/es-errors';
 import type { SpendSource, SpendSourceQuery, UsageRecord } from './types';
 
 export const WORKFLOW_EXECUTIONS_INDEX = '.workflows-executions';
+/**
+ * The data stream the workflows execution engine writes to with `storage.source: data_stream`
+ * (`WORKFLOWS_EXECUTIONS_DATA_STREAM` in workflows_execution_engine, not exported). Executions
+ * written before the switch stay in the plain index, so both are read.
+ */
+export const WORKFLOW_EXECUTIONS_DATA_STREAM = '.workflows-executions-data-stream';
+const WORKFLOW_EXECUTIONS_INDICES = [WORKFLOW_EXECUTIONS_INDEX, WORKFLOW_EXECUTIONS_DATA_STREAM];
 export const WORKFLOW_EXECUTIONS_SPEND_SOURCE_ID = 'workflow_executions';
 
 const UNKNOWN_CONNECTOR = '__unknown__';
@@ -239,7 +246,7 @@ export const createWorkflowExecutionsSpendSource = ({
       let response: estypes.SearchResponse<unknown, UsageAggregations>;
       try {
         response = await getEsClient().search<unknown, UsageAggregations>({
-          index: WORKFLOW_EXECUTIONS_INDEX,
+          index: WORKFLOW_EXECUTIONS_INDICES,
           size: 0,
           track_total_hits: false,
           ignore_unavailable: true,

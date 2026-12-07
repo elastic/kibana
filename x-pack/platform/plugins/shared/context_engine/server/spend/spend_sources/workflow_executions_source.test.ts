@@ -26,7 +26,8 @@ const query = {
 };
 
 interface SearchRequest {
-  index: string;
+  index: string | string[];
+  ignore_unavailable: boolean;
   allow_partial_search_results: boolean;
   query: { bool: { filter: unknown[]; must_not: unknown[] } };
   aggs: Record<string, { filters?: { filters: Record<string, unknown> } }>;
@@ -52,7 +53,8 @@ describe('createWorkflowExecutionsSpendSource', () => {
     await source.getUsage(query);
 
     const [request] = requests();
-    expect(request.index).toBe('.workflows-executions');
+    expect(request.index).toEqual(['.workflows-executions', '.workflows-executions-data-stream']);
+    expect(request.ignore_unavailable).toBe(true);
     expect(request.allow_partial_search_results).toBe(false);
     expect(request.query.bool.filter).toEqual([
       { term: { spaceId: 'default' } },
@@ -92,6 +94,22 @@ describe('createWorkflowExecutionsSpendSource', () => {
     );
     expect(sent).toEqual([10_000, 1]);
     expect(usage.map(({ workflowId }) => workflowId).sort()).toEqual(['wf-0', 'wf-10000']);
+  });
+
+  it('reads the plain index and the data stream for the partial-period searches too', async () => {
+    esClient.search.mockResolvedValue(wholeResponse([]));
+
+    await source.getUsage({
+      ...query,
+      aiIndices: [
+        {
+          id: 'tickets',
+          automations: [{ workflowId: 'wf-tickets', attachedAt: new Date('2026-10-10T00:00:00Z') }],
+        },
+      ],
+    });
+
+    expect(requests().every(({ index }) => Array.isArray(index) && index.length === 2)).toBe(true);
   });
 
   it('attributes per-connector step usage to the owning AI index and workflow', async () => {
