@@ -20,7 +20,7 @@ import { internalStateActions } from '../../state_management/redux';
 import { DiscoverToolkitTestProvider } from '../../../../__mocks__/test_provider';
 import type { DiscoverMainContentProps } from './discover_main_content';
 import { dataViewWithTimefieldMock } from '../../../../__mocks__/data_view_with_timefield';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { createContextAwarenessMocks } from '../../../../context_awareness/__mocks__';
 import { createDiscoverServicesMock } from '../../../../__mocks__/services';
 import userEvent from '@testing-library/user-event';
@@ -135,6 +135,47 @@ describe('Discover histogram layout component', () => {
       await user.click(screen.getByTestId('dscHideHistogramButton'));
       expect(screen.queryByTestId('dscPanelsToggleInHistogram')).not.toBeInTheDocument();
       expect(screen.queryByTestId('dscPanelsToggleInPage')).toBeInTheDocument();
+    });
+
+    it('should keep focus on the chart toggle when hiding and showing the visualization', async () => {
+      const user = userEvent.setup();
+      await setup();
+
+      await user.click(
+        within(await screen.findByTestId('dscPanelsToggleInHistogram')).getByTestId(
+          'dscHideHistogramButton'
+        )
+      );
+
+      await waitFor(() =>
+        expect(
+          within(screen.getByTestId('dscPanelsToggleInPage')).getByTestId('dscShowHistogramButton')
+        ).toHaveFocus()
+      );
+
+      await user.click(screen.getByTestId('dscShowHistogramButton'));
+
+      await waitFor(() =>
+        expect(
+          within(screen.getByTestId('dscPanelsToggleInHistogram')).getByTestId(
+            'dscHideHistogramButton'
+          )
+        ).toHaveFocus()
+      );
+    });
+
+    it('should keep focus on the table toggle when hiding and showing the results table', async () => {
+      const user = userEvent.setup();
+      await setup();
+
+      await user.click(await screen.findByTestId('dscHideTableButton'));
+
+      await waitFor(() => expect(screen.getByTestId('dscShowTableButton')).toHaveFocus());
+      expect(screen.queryByTestId('discoverDocumentsTable')).not.toBeInTheDocument();
+
+      await user.click(screen.getByTestId('dscShowTableButton'));
+
+      await waitFor(() => expect(screen.getByTestId('dscHideTableButton')).toHaveFocus());
     });
 
     it('should hide the main panel when the table is collapsed and chart is available', async () => {

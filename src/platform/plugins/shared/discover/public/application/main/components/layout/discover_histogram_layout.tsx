@@ -7,12 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useMemo, useRef } from 'react';
+import React from 'react';
 import { UnifiedHistogramLayout } from '@kbn/unified-histogram';
 import { type DropType, DropOverlayWrapper, Droppable } from '@kbn/dom-drag-drop';
 import { i18n } from '@kbn/i18n';
 import { OutPortal } from 'react-reverse-portal';
-import { PanelsToggle } from '../../../../components/panels_toggle';
+import { useLinkedPanelsToggles } from '../../../../components/panels_toggle';
 import { type DiscoverMainContentProps, DiscoverMainContent } from './discover_main_content';
 import {
   DEFAULT_HISTOGRAM_KEY_PREFIX,
@@ -51,17 +51,9 @@ export const DiscoverHistogramLayout = ({
   );
   const layoutProps = layoutPropsMap[localStorageKeyPrefix ?? DEFAULT_HISTOGRAM_KEY_PREFIX];
   const isMainPanelHidden = useAppStateSelector((state) => Boolean(state.hideTable));
-  // shared by the chart and table toolbar toggles so focus follows the chart button between them
-  const chartButtonFocusOnMountRef = useRef(false);
-  const panelsToggle = useMemo(
-    () => (
-      <PanelsToggle
-        dataTestSubjSuffix="InHistogram"
-        chartButtonFocusOnMountRef={chartButtonFocusOnMountRef}
-      />
-    ),
-    []
-  );
+  const { chartToolbarPanelsToggle, tableToolbarPanelsToggle } = useLinkedPanelsToggles({
+    isChartAvailable: Boolean(layoutProps?.isChartAvailable),
+  });
 
   if (!layoutProps) {
     return null;
@@ -85,7 +77,7 @@ export const DiscoverHistogramLayout = ({
               isVisible={isChartDropAllowed}
               overlayProps={CHART_DROP_OVERLAY_PROPS}
             >
-              <OutPortal node={chartPortalNode} panelsToggle={panelsToggle} />
+              <OutPortal node={chartPortalNode} panelsToggle={chartToolbarPanelsToggle} />
             </DropOverlayWrapper>
           </Droppable>
         ) : null
@@ -93,10 +85,7 @@ export const DiscoverHistogramLayout = ({
       isMainPanelHidden={isMainPanelHidden}
       {...layoutProps}
     >
-      <DiscoverMainContent
-        {...mainContentProps}
-        panelsToggleChartButtonFocusOnMountRef={chartButtonFocusOnMountRef}
-      />
+      <DiscoverMainContent {...mainContentProps} panelsToggle={tableToolbarPanelsToggle} />
     </UnifiedHistogramLayout>
   );
 };

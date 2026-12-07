@@ -7,14 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { type MutableRefObject } from 'react';
-import { screen, waitFor } from '@testing-library/react';
+import React from 'react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 import userEvent from '@testing-library/user-event';
 import { getDiscoverInternalStateMock } from '../../__mocks__/discover_state.mock';
-import { PanelsToggle, type PanelsToggleProps } from './panels_toggle';
+import { PanelsToggle, type PanelsToggleProps, useLinkedPanelsToggles } from './panels_toggle';
 import { DiscoverToolkitTestProvider } from '../../__mocks__/test_provider';
-import { internalStateActions } from '../../application/main/state_management/redux';
+import {
+  internalStateActions,
+  useAppStateSelector,
+} from '../../application/main/state_management/redux';
 
 describe('Panels toggle component', () => {
   const renderComponent = async ({
@@ -23,7 +26,6 @@ describe('Panels toggle component', () => {
     hideChart, // this tells us if the chart is currently collapsed or not
     hideTable, // this tells us if the table is currently collapsed or not
     hideSidebar, // this tells us if the sidebar is currently collapsed or not
-    chartButtonFocusOnMountRef,
   }: PanelsToggleProps & { hideChart: boolean; hideTable: boolean; hideSidebar: boolean }) => {
     const toolkit = getDiscoverInternalStateMock();
 
@@ -37,17 +39,13 @@ describe('Panels toggle component', () => {
       })
     );
 
-    const renderResult = renderWithKibanaRenderContext(
+    renderWithKibanaRenderContext(
       <DiscoverToolkitTestProvider toolkit={toolkit}>
-        <PanelsToggle
-          omitChartButton={omitChartButton}
-          omitTableButton={omitTableButton}
-          chartButtonFocusOnMountRef={chartButtonFocusOnMountRef}
-        />
+        <PanelsToggle omitChartButton={omitChartButton} omitTableButton={omitTableButton} />
       </DiscoverToolkitTestProvider>
     );
 
-    return { ...toolkit, unmount: renderResult.unmount };
+    return toolkit;
   };
 
   it('should render correctly when sidebar is visible and histogram is visible', async () => {
@@ -216,41 +214,113 @@ describe('Panels toggle component', () => {
     });
   });
 
-  it('should flag chartButtonFocusOnMountRef when the chart is toggled, and focus the chart button of the next mounted toggle', async () => {
-    const user = userEvent.setup();
-    const chartButtonFocusOnMountRef: MutableRefObject<boolean> = { current: false };
-    const { unmount } = await renderComponent({
-      hideChart: false,
-      hideTable: false,
-      hideSidebar: false,
-      chartButtonFocusOnMountRef,
+  describe('useLinkedPanelsToggles', () => {
+    // Mirrors Discover: the chart toolbar toggle is shown while the chart is visible, the table
+    // toolbar toggle while it is hidden. Custom chart sections keep their toolbar mounted.
+    const LinkedPanelsToggles = ({
+      keepChartToolbarMounted,
+    }: {
+      keepChartToolbarMounted: boolean;
+    }) => {
+      const { chartToolbarPanelsToggle, tableToolbarPanelsToggle } = useLinkedPanelsToggles({
+        isChartAvailable: true,
+      });
+      const isChartHidden = useAppStateSelector((state) => Boolean(state.hideChart));
+
+      return (
+        <>
+          {(keepChartToolbarMounted || !isChartHidden) && chartToolbarPanelsToggle}
+          {isChartHidden && tableToolbarPanelsToggle}
+        </>
+      );
+    };
+
+    const renderLinkedToggles = async ({
+      keepChartToolbarMounted,
+    }: {
+      keepChartToolbarMounted: boolean;
+    }) => {
+      const toolkit = getDiscoverInternalStateMock();
+
+      await toolkit.initializeTabs();
+      await toolkit.initializeSingleTab({ tabId: toolkit.getCurrentTab().id });
+
+      toolkit.internalState.dispatch(
+        internalStateActions.setAppState({
+          tabId: toolkit.getCurrentTab().id,
+          appState: { hideChart: false, hideTable: false, hideSidebar: false },
+        })
+      );
+
+      renderWithKibanaRenderContext(
+        <DiscoverToolkitTestProvider toolkit={toolkit}>
+          <LinkedPanelsToggles keepChartToolbarMounted={keepChartToolbarMounted} />
+        </DiscoverToolkitTestProvider>
+      );
+
+      return toolkit;
+    };
+
+    const getChartToolbarToggle = () => within(screen.getByTestId('dscPanelsToggleInHistogram'));
+    const getTableToolbarToggle = () => within(screen.getByTestId('dscPanelsToggleInPage'));
+
+    it.each([
+      ['unmounted (default chart)', false],
+      ['kept mounted (custom chart section)', true],
+    ])(
+      'should hand focus over between the chart buttons when the chart toolbar is %s while hidden',
+      async (_, keepChartToolbarMounted) => {
+        const user = userEvent.setup();
+        await renderLinkedToggles({ keepChartToolbarMounted });
+
+        await user.click(getChartToolbarToggle().getByTestId('dscHideHistogramButton'));
+
+        await waitFor(() =>
+          expect(getTableToolbarToggle().getByTestId('dscShowHistogramButton')).toHaveFocus()
+        );
+
+        await user.click(getTableToolbarToggle().getByTestId('dscShowHistogramButton'));
+
+        await waitFor(() =>
+          expect(getChartToolbarToggle().getByTestId('dscHideHistogramButton')).toHaveFocus()
+        );
+      }
+    );
+
+    it('should omit the chart and table buttons of the table toolbar toggle when the chart is not available', async () => {
+      const toolkit = getDiscoverInternalStateMock();
+
+      await toolkit.initializeTabs();
+      await toolkit.initializeSingleTab({ tabId: toolkit.getCurrentTab().id });
+
+      const TableToolbarToggle = () =>
+        useLinkedPanelsToggles({ isChartAvailable: false }).tableToolbarPanelsToggle;
+
+      renderWithKibanaRenderContext(
+        <DiscoverToolkitTestProvider toolkit={toolkit}>
+          <TableToolbarToggle />
+        </DiscoverToolkitTestProvider>
+      );
+
+      expect(await screen.findByTestId('dscPanelsToggleInPage')).toBeInTheDocument();
+      expect(screen.queryByTestId('dscShowHistogramButton')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('dscHideHistogramButton')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('dscShowTableButton')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('dscHideTableButton')).not.toBeInTheDocument();
     });
 
-    await user.click(screen.getByTestId('dscHideHistogramButton'));
+    it('should not take focus when the chart is toggled outside of the linked toggles', async () => {
+      const toolkit = await renderLinkedToggles({ keepChartToolbarMounted: false });
 
-    expect(chartButtonFocusOnMountRef.current).toBe(true);
+      toolkit.internalState.dispatch(
+        internalStateActions.updateAppState({
+          tabId: toolkit.getCurrentTab().id,
+          appState: { hideChart: true },
+        })
+      );
 
-    // the chart toolbar toggle unmounts and the table toolbar toggle mounts in its place
-    unmount();
-    await renderComponent({
-      hideChart: true,
-      hideTable: false,
-      hideSidebar: false,
-      chartButtonFocusOnMountRef,
+      expect(await screen.findByTestId('dscPanelsToggleInPage')).toBeInTheDocument();
+      expect(getTableToolbarToggle().getByTestId('dscShowHistogramButton')).not.toHaveFocus();
     });
-
-    expect(screen.getByTestId('dscShowHistogramButton')).toHaveFocus();
-    expect(chartButtonFocusOnMountRef.current).toBe(false);
-  });
-
-  it('should not take focus on mount when chartButtonFocusOnMountRef is not flagged', async () => {
-    await renderComponent({
-      hideChart: true,
-      hideTable: false,
-      hideSidebar: false,
-      chartButtonFocusOnMountRef: { current: false },
-    });
-
-    expect(screen.getByTestId('dscShowHistogramButton')).not.toHaveFocus();
   });
 });

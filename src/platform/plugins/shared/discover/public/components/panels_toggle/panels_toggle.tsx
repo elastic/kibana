@@ -7,8 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useRef, type MutableRefObject, type Ref } from 'react';
-import useMount from 'react-use/lib/useMount';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type ReactElement,
+  type Ref,
+} from 'react';
 import { i18n } from '@kbn/i18n';
 import { useIsWithinBreakpoints } from '@elastic/eui';
 import { IconButtonGroup } from '@kbn/shared-ux-button-toolbar';
@@ -32,11 +40,15 @@ export interface PanelsToggleProps {
   omitChartButton?: boolean;
   omitTableButton?: boolean;
   dataTestSubjSuffix?: string;
-  /**
-   * Shared between the toggles rendered in the chart toolbar and in the table toolbar.
-   * Toggling the chart unmounts one of them, so the one that mounts next takes over focus.
-   */
-  chartButtonFocusOnMountRef?: MutableRefObject<boolean>;
+}
+
+/**
+ * Holds the toggle that requested its chart button focus to be handed over, see `useLinkedPanelsToggles`.
+ */
+type ChartButtonFocusRequestRef = MutableRefObject<symbol | undefined>;
+
+interface LinkedPanelsToggleProps extends PanelsToggleProps {
+  chartButtonFocusRequestRef?: ChartButtonFocusRequestRef;
 }
 
 const getSidebarButton = ({
@@ -125,18 +137,11 @@ const getTableButton = ({
   };
 };
 
-/**
- * @param omitChartButton
- * @param omitTableButton
- * @param dataTestSubjSuffix
- * @param chartButtonFocusOnMountRef
- * @constructor
- */
-export const PanelsToggle: React.FC<PanelsToggleProps> = ({
+const InternalPanelsToggle: React.FC<LinkedPanelsToggleProps> = ({
   omitChartButton = false,
   omitTableButton = false,
   dataTestSubjSuffix,
-  chartButtonFocusOnMountRef,
+  chartButtonFocusRequestRef,
 }) => {
   const { storage } = useDiscoverServices();
   const dispatch = useInternalStateDispatch();
@@ -146,23 +151,35 @@ export const PanelsToggle: React.FC<PanelsToggleProps> = ({
   const isSidebarHidden = useAppStateSelector((state) => Boolean(state.hideSidebar));
   const isMobile = useIsWithinBreakpoints(['xs', 's']);
   const chartButtonRef = useRef<HTMLButtonElement>(null);
+  const [toggleId] = useState(() => Symbol('panelsToggle'));
 
   const onToggleChart = useCallback(() => {
     const hideChart = !isChartHidden;
-    if (chartButtonFocusOnMountRef) {
-      // toggling the chart moves the chart button to the other toolbar; flag it to take over focus
-      chartButtonFocusOnMountRef.current = true;
+    if (chartButtonFocusRequestRef) {
+      chartButtonFocusRequestRef.current = toggleId;
     }
     setChartHidden(storage, 'discover', hideChart);
     dispatch(updateAppState({ appState: { hideChart } }));
-  }, [chartButtonFocusOnMountRef, dispatch, isChartHidden, storage, updateAppState]);
+  }, [chartButtonFocusRequestRef, dispatch, isChartHidden, storage, toggleId, updateAppState]);
 
-  useMount(() => {
-    if (chartButtonFocusOnMountRef?.current && chartButtonRef.current) {
-      chartButtonFocusOnMountRef.current = false;
-      chartButtonRef.current.focus();
+  // Take over focus requested by the linked toggle once this one is shown, either by mounting
+  // (default chart) or by becoming visible while staying mounted (custom chart sections).
+  useEffect(() => {
+    const requestingToggleId = chartButtonFocusRequestRef?.current;
+    const chartButton = chartButtonRef.current;
+
+    if (!chartButtonFocusRequestRef || !chartButton || !requestingToggleId) {
+      return;
     }
-  });
+
+    // the requesting toggle is hidden now; the other one takes over focus
+    if (requestingToggleId === toggleId) {
+      return;
+    }
+
+    chartButtonFocusRequestRef.current = undefined;
+    chartButton.focus();
+  }, [chartButtonFocusRequestRef, isChartHidden, toggleId]);
 
   const onToggleTable = useCallback(() => {
     const hideTable = !isTableHidden;
@@ -224,5 +241,47 @@ export const PanelsToggle: React.FC<PanelsToggleProps> = ({
       buttonSize="s"
       buttons={buttons}
     />
+  );
+};
+
+/**
+ * Toggles the visibility of the Discover panels (field list, chart, results table).
+ */
+export const PanelsToggle: React.FC<PanelsToggleProps> = InternalPanelsToggle;
+
+export interface LinkedPanelsToggles {
+  chartToolbarPanelsToggle: ReactElement;
+  tableToolbarPanelsToggle: ReactElement;
+}
+
+/**
+ * Creates the chart toolbar and table toolbar panels toggles. Toggling the chart swaps which of
+ * them is shown, so they hand keyboard focus over to each other's chart button.
+ */
+export const useLinkedPanelsToggles = ({
+  isChartAvailable,
+}: {
+  isChartAvailable: boolean;
+}): LinkedPanelsToggles => {
+  const chartButtonFocusRequestRef: ChartButtonFocusRequestRef = useRef<symbol>();
+
+  return useMemo(
+    () => ({
+      chartToolbarPanelsToggle: (
+        <InternalPanelsToggle
+          dataTestSubjSuffix="InHistogram"
+          chartButtonFocusRequestRef={chartButtonFocusRequestRef}
+        />
+      ),
+      tableToolbarPanelsToggle: (
+        <InternalPanelsToggle
+          omitChartButton={!isChartAvailable}
+          omitTableButton={!isChartAvailable}
+          dataTestSubjSuffix="InPage"
+          chartButtonFocusRequestRef={chartButtonFocusRequestRef}
+        />
+      ),
+    }),
+    [isChartAvailable]
   );
 };

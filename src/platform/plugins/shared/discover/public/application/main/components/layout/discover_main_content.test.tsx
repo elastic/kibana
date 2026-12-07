@@ -50,16 +50,6 @@ jest.mock('../pattern_analysis/pattern_analysis_tab', () => ({
   PatternAnalysisTab: jest.fn(() => <div data-test-subj="patternAnalysisTabMock" />),
 }));
 
-jest.mock('../../../../components/panels_toggle', () => ({
-  PanelsToggle: jest.fn(({ omitChartButton, omitTableButton }) => (
-    <div
-      data-test-subj="panelsToggleMock"
-      data-omit-chart-button={String(omitChartButton)}
-      data-omit-table-button={String(omitTableButton)}
-    />
-  )),
-}));
-
 const dataView = dataViewWithTimefieldMock;
 
 const renderComponent = async ({
@@ -126,6 +116,7 @@ const renderComponent = async ({
     viewMode,
     onAddFilter: jest.fn(),
     isChartAvailable,
+    panelsToggle: <div data-test-subj="panelsToggleMock" />,
   };
 
   renderWithKibanaRenderContext(
@@ -179,24 +170,14 @@ describe('Discover main content component', () => {
     it('should include PanelsToggle when chart is available and hidden', async () => {
       await renderComponent({ isChartAvailable: true, hideChart: true });
 
-      expect(screen.getByTestId('panelsToggleMock')).toHaveAttribute(
-        'data-omit-chart-button',
-        'false'
-      );
+      expect(screen.getByTestId('panelsToggleMock')).toBeVisible();
       expect(screen.queryByRole('separator')).not.toBeInTheDocument();
     });
 
     it('should include PanelsToggle when chart is not available', async () => {
       await renderComponent({ isChartAvailable: false });
 
-      expect(screen.getByTestId('panelsToggleMock')).toHaveAttribute(
-        'data-omit-chart-button',
-        'true'
-      );
-      expect(screen.getByTestId('panelsToggleMock')).toHaveAttribute(
-        'data-omit-table-button',
-        'true'
-      );
+      expect(screen.getByTestId('panelsToggleMock')).toBeVisible();
       expect(screen.queryByRole('separator')).not.toBeInTheDocument();
     });
   });
