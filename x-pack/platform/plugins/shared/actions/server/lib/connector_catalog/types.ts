@@ -59,6 +59,30 @@ export interface CatalogVerifier {
   verifyAsset(entry: CatalogManifestAssetEntry, content: Buffer): Promise<void>;
 }
 
+export interface CatalogManifestVersion {
+  raw: string;
+  parsed: ParsedCatalogManifest;
+}
+
+export interface CatalogManifestUpdate {
+  /** The manifest in the index before this sync, if any. */
+  stored: CatalogManifestVersion | undefined;
+  /** The verified manifest from the source. */
+  incoming: CatalogManifestVersion;
+}
+
+/** Throws when the incoming manifest must not be stored. Nothing is written then. */
+export type CheckCatalogManifestUpdate = (update: CatalogManifestUpdate) => void;
+
+/** A catalog source that another plugin registers with the actions plugin. */
+export interface ConnectorCatalogSourceRegistration {
+  /** Names the source in logs. */
+  name: string;
+  source: CatalogSource;
+  verifier: CatalogVerifier;
+  checkManifestUpdate?: CheckCatalogManifestUpdate;
+}
+
 export interface CatalogSyncResult {
   definitionsCreated: number;
   assetsCreated: number;

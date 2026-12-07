@@ -54,6 +54,7 @@ import {
   CATALOG_START_LOAD_TIMEOUT_MS,
   CATALOG_REQUEST_WAIT_MS,
   CONNECTOR_TYPE_CATALOG_INDEX,
+  createAcceptAllCatalogVerifier,
 } from './lib/connector_catalog';
 import { loadFixture } from './lib/declarative_connectors/__fixtures__/load_fixture';
 
@@ -236,6 +237,20 @@ describe('Actions Plugin', () => {
       expect(() => setupContract.registerConnectorEventEmitter({ emit: jest.fn() })).toThrow(
         /only one emitter is supported/
       );
+    });
+
+    it('allows only one connector catalog source registration', async () => {
+      const setupContract = await plugin.setup(coreSetup, pluginsSetup);
+      const registration = {
+        name: 'first',
+        source: { getManifest: jest.fn(), getDefinition: jest.fn(), getAsset: jest.fn() },
+        verifier: createAcceptAllCatalogVerifier(),
+      };
+
+      setupContract.registerConnectorCatalogSource(registration);
+      expect(() =>
+        setupContract.registerConnectorCatalogSource({ ...registration, name: 'second' })
+      ).toThrow('A connector catalog source is already registered ("first")');
     });
 
     it('does not register connector event topics while inbound events are disabled', async () => {
@@ -876,6 +891,30 @@ describe('Actions Plugin', () => {
           expect(getEsClient().indices.putIndexTemplate).not.toHaveBeenCalled();
         });
 
+        it('syncs from a registered source before the load, and still loads stored types when the sync fails', async () => {
+          seedCatalog();
+          const setupContract = await setupPlugin();
+          const source = {
+            getManifest: jest.fn().mockRejectedValue(new Error('registry unreachable')),
+            getDefinition: jest.fn(),
+            getAsset: jest.fn(),
+          };
+          setupContract.registerConnectorCatalogSource({
+            name: 'test source',
+            source,
+            verifier: createAcceptAllCatalogVerifier(),
+          });
+
+          const pluginStart = plugin.start(coreStart, pluginsStart);
+          await pluginStart.whenCatalogReady();
+
+          expect(source.getManifest).toHaveBeenCalledTimes(1);
+          expect(context.logger.get().warn).toHaveBeenCalledWith(
+            'The connector catalog sync failed: registry unreachable'
+          );
+          expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
+        });
+
         it('resolves whenCatalogReady() when the read fails', async () => {
           seedCatalog();
           getEsClient().get.mockRejectedValue(new Error('read failed'));
@@ -1131,6 +1170,21 @@ describe('Actions Plugin', () => {
           expect(() => startServerlessPlugin()).toThrow(
             `Action type "${SPEC_TYPE_ID}" is not registered.`
           );
+        });
+
+        it('does not sync from a registered source', async () => {
+          const setupContract = await setupPlugin(undefined, { catalogEnabled: false });
+          const source = { getManifest: jest.fn(), getDefinition: jest.fn(), getAsset: jest.fn() };
+          setupContract.registerConnectorCatalogSource({
+            name: 'test source',
+            source,
+            verifier: createAcceptAllCatalogVerifier(),
+          });
+
+          const pluginStart = plugin.start(coreStart, pluginsStart);
+          await pluginStart.whenCatalogReady();
+
+          expect(source.getManifest).not.toHaveBeenCalled();
         });
 
         it('does not call Elasticsearch for the catalog index, even when the flag is on', async () => {

@@ -7,18 +7,41 @@
 
 import type { Logger } from '@kbn/core/server';
 import { getCatalogDefinitionDocId } from './constants';
+import { getErrorMessage } from './get_error_message';
 import { parseCatalogManifest } from './parse_catalog_manifest';
 import type {
+  CatalogManifestVersion,
   CatalogSource,
   CatalogSyncResult,
   CatalogVerifier,
+  CheckCatalogManifestUpdate,
   ConnectorCatalogStorage,
+  StoredCatalogManifest,
 } from './types';
+
+const parseStoredManifest = (
+  stored: StoredCatalogManifest | undefined,
+  { maxEntries, logger }: { maxEntries: number; logger: Logger }
+): CatalogManifestVersion | undefined => {
+  if (stored?.raw === undefined) {
+    return undefined;
+  }
+  try {
+    return { raw: stored.raw, parsed: parseCatalogManifest(stored.raw, { maxEntries, logger }) };
+  } catch (error) {
+    // A stored manifest that no longer parses gives the check nothing to compare with.
+    logger.warn(
+      `The stored connector catalog manifest cannot be parsed: ${getErrorMessage(error)}`
+    );
+    return undefined;
+  }
+};
 
 export const syncConnectorCatalog = async ({
   source,
   storage,
   verifier,
+  checkManifestUpdate,
   maxManifestEntries,
   logger,
   signal,
@@ -26,6 +49,8 @@ export const syncConnectorCatalog = async ({
   source: CatalogSource;
   storage: ConnectorCatalogStorage;
   verifier: CatalogVerifier;
+  /** Runs after the manifest is verified and parsed, before any lookup, download, or write. */
+  checkManifestUpdate?: CheckCatalogManifestUpdate;
   maxManifestEntries: number;
   logger: Logger;
   signal: AbortSignal;
@@ -37,9 +62,11 @@ export const syncConnectorCatalog = async ({
   signal.throwIfAborted();
   const raw = await source.getManifest(options);
   await verifier.verifyManifest(raw);
-  const { catalogVersion, definitions, assets, hasSkippedEntries } = parseCatalogManifest(raw, {
-    maxEntries: maxManifestEntries,
-    logger,
+  const parsed = parseCatalogManifest(raw, { maxEntries: maxManifestEntries, logger });
+  const { catalogVersion, definitions, assets, hasSkippedEntries } = parsed;
+  checkManifestUpdate?.({
+    stored: parseStoredManifest(storedManifest, { maxEntries: maxManifestEntries, logger }),
+    incoming: { raw, parsed },
   });
 
   signal.throwIfAborted();

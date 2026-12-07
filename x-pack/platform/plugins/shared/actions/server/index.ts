@@ -42,6 +42,16 @@ export type {
 } from './application/connector/types';
 
 export type { PluginSetupContract, PluginStartContract } from './plugin';
+export type {
+  CatalogManifestAssetEntry,
+  CatalogManifestDefinitionEntry,
+  CatalogManifestUpdate,
+  CatalogRequestOptions,
+  CatalogSource,
+  CatalogVerifier,
+  CheckCatalogManifestUpdate,
+  ConnectorCatalogSourceRegistration,
+} from './lib/connector_catalog';
 export { RelayRequestError } from './lib/relay';
 export type {
   RelayBinding,

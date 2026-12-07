@@ -20,3 +20,6 @@ export const CATALOG_START_LOAD_TIMEOUT_MS = 30_000;
 
 // Longest a request waits for the first load before it continues with in-tree types only.
 export const CATALOG_REQUEST_WAIT_MS = 10_000;
+
+// Most definitions and icons one catalog manifest can list. Same default as the remote source setting.
+export const CATALOG_MAX_MANIFEST_ENTRIES = 1000;

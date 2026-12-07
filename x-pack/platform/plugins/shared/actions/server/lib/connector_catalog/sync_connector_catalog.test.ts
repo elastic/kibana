@@ -8,7 +8,12 @@
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createAcceptAllCatalogVerifier } from './catalog_verifier';
 import { syncConnectorCatalog } from './sync_connector_catalog';
-import type { CatalogSource, ConnectorCatalogStorage, CatalogVerifier } from './types';
+import type {
+  CatalogSource,
+  CheckCatalogManifestUpdate,
+  ConnectorCatalogStorage,
+  CatalogVerifier,
+} from './types';
 
 const id = '.example';
 const version = '1.0';
@@ -34,11 +39,12 @@ describe('syncConnectorCatalog', () => {
   let controller: AbortController;
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
 
-  const run = (maxManifestEntries = 10) =>
+  const run = (maxManifestEntries = 10, checkManifestUpdate?: CheckCatalogManifestUpdate) =>
     syncConnectorCatalog({
       source,
       storage,
       verifier,
+      checkManifestUpdate,
       maxManifestEntries,
       logger,
       signal: controller.signal,
@@ -341,5 +347,48 @@ describe('syncConnectorCatalog', () => {
     });
     expect(storage.createAsset).toHaveBeenCalledTimes(1);
     expect(storage.replaceManifest).not.toHaveBeenCalled();
+  });
+
+  describe('checkManifestUpdate', () => {
+    it('gets the parsed stored and incoming manifests before any lookup', async () => {
+      storage.getManifest.mockResolvedValue(storedManifest);
+      const check = jest.fn<void, Parameters<CheckCatalogManifestUpdate>>();
+
+      await run(10, check);
+
+      expect(check).toHaveBeenCalledWith({
+        stored: { raw: manifest, parsed: expect.objectContaining({ catalogVersion }) },
+        incoming: { raw: manifest, parsed: expect.objectContaining({ catalogVersion }) },
+      });
+      expect(check.mock.invocationCallOrder[0]).toBeLessThan(
+        storage.getMissingDefinitions.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('gives no stored manifest when the index has none or it no longer parses', async () => {
+      const check = jest.fn<void, Parameters<CheckCatalogManifestUpdate>>();
+      await run(10, check);
+      expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ stored: undefined }));
+
+      storage.getManifest.mockResolvedValue({ ...storedManifest, raw: '{' });
+      await run(10, check);
+      expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ stored: undefined }));
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('The stored connector catalog manifest cannot be parsed')
+      );
+    });
+
+    it('writes nothing when the check throws', async () => {
+      await expect(
+        run(10, () => {
+          throw new Error('older catalog');
+        })
+      ).rejects.toThrow('older catalog');
+      expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
+      expect(source.getDefinition).not.toHaveBeenCalled();
+      expect(storage.createDefinition).not.toHaveBeenCalled();
+      expect(storage.createAsset).not.toHaveBeenCalled();
+      expect(storage.replaceManifest).not.toHaveBeenCalled();
+    });
   });
 });

@@ -143,10 +143,13 @@ import { getAxiosInstanceWithAuth, getCredentialWithAuth } from './lib/get_axios
 import { RelayClient, type RelayClientContract } from './lib/relay';
 import {
   buildTypeFromStoredSpec,
+  CATALOG_MAX_MANIFEST_ENTRIES,
   CATALOG_REQUEST_WAIT_MS,
   createConnectorCatalogStorage,
   startConnectorCatalog,
+  syncConnectorCatalog,
   type ConnectorCatalogHandle,
+  type ConnectorCatalogSourceRegistration,
 } from './lib/connector_catalog';
 
 export interface PluginSetupContract {
@@ -205,6 +208,12 @@ export interface PluginSetupContract {
    * Throws if an emitter is already registered (exactly one emitter is supported).
    */
   registerConnectorEventEmitter(emitter: ConnectorEventEmitter): void;
+
+  /**
+   * Registers the source that the connector catalog syncs from at start, when the catalog is enabled.
+   * Throws if a source is already registered (one source per process).
+   */
+  registerConnectorCatalogSource(registration: ConnectorCatalogSourceRegistration): void;
 }
 
 export interface PluginStartContract {
@@ -341,6 +350,7 @@ export class ActionsPlugin implements Plugin<
   private connectorUsageReportingTask: ConnectorUsageReportingTask | undefined;
   private connectorLifecycleListeners: ConnectorLifecycleListener[] = [];
   private connectorEventEmitter?: ConnectorEventEmitter;
+  private connectorCatalogSource?: ConnectorCatalogSourceRegistration;
   /** Topics registered in setup when inbound events are enabled. `start` installs the publisher only when this is set. */
   private connectorEventTopicsByEventId?: ReturnType<typeof registerConnectorEventTopics>;
   private skippedPreconfiguredConnectorIds: Set<string> = new Set();
@@ -653,6 +663,14 @@ export class ActionsPlugin implements Plugin<
           );
         }
         this.connectorEventEmitter = emitter;
+      },
+      registerConnectorCatalogSource: (registration: ConnectorCatalogSourceRegistration) => {
+        if (this.connectorCatalogSource !== undefined) {
+          throw new Error(
+            `A connector catalog source is already registered ("${this.connectorCatalogSource.name}"); only one source is supported.`
+          );
+        }
+        this.connectorCatalogSource = registration;
       },
     };
     // Kept for start(): catalog types are built with the same setup helpers that stack_connectors uses.
@@ -1251,14 +1269,41 @@ export class ActionsPlugin implements Plugin<
   };
 
   private startConnectorCatalog(core: CoreStart): ConnectorCatalogHandle {
-    const { setupContract, actionTypeRegistry, logger } = this;
+    const { setupContract, actionTypeRegistry, logger, connectorCatalogSource } = this;
     const isEnabled = this.actionsConfig.catalog.enabled;
+    const storage = createConnectorCatalogStorage({
+      esClient: core.elasticsearch.client.asInternalUser,
+      logger,
+    });
     const handle = startConnectorCatalog({
       isEnabled,
-      storage: createConnectorCatalogStorage({
-        esClient: core.elasticsearch.client.asInternalUser,
-        logger,
-      }),
+      storage,
+      sync:
+        isEnabled && connectorCatalogSource
+          ? async (signal) => {
+              const { name, source, verifier, checkManifestUpdate } = connectorCatalogSource;
+              const { definitionsCreated, assetsCreated, manifestReplaced, manifestUpdateSkipped } =
+                await syncConnectorCatalog({
+                  source,
+                  storage,
+                  verifier,
+                  checkManifestUpdate,
+                  maxManifestEntries: CATALOG_MAX_MANIFEST_ENTRIES,
+                  logger,
+                  signal,
+                });
+              if (signal.aborted || manifestUpdateSkipped) {
+                return;
+              }
+              if (manifestReplaced || definitionsCreated > 0 || assetsCreated > 0) {
+                logger.info(
+                  `Synced the connector catalog from ${name}: created ${definitionsCreated} definition(s) and ${assetsCreated} asset(s).`
+                );
+              } else {
+                logger.debug(`The connector catalog from ${name} is up to date.`);
+              }
+            }
+          : undefined,
       actionTypeRegistry: actionTypeRegistry!,
       buildType: (definition) => {
         if (!setupContract) {
