@@ -16,7 +16,7 @@ import type {
 const labels = {
   forbidden: i18n.translate('xpack.agentBuilder.executionError.connector.forbidden', {
     defaultMessage:
-      'The model provider rejected this request as unauthorized. Your organization may not be entitled to use this model. Contact your administrator to check your subscription, or select a different model.',
+      'The model provider rejected this request. Your organization may not be allowed to use this model, or the provider may be blocking the request. Contact your administrator, or select a different model.',
   }),
   unauthorized: i18n.translate('xpack.agentBuilder.executionError.connector.unauthorized', {
     defaultMessage:

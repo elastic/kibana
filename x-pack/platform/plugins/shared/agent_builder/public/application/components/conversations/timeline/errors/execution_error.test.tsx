@@ -97,7 +97,7 @@ describe('ExecutionError', () => {
     const createConnectorError = (statusCode: number, message = 'connector failed') =>
       createAgentExecutionError(message, AgentExecutionErrorCode.connectorError, { statusCode });
 
-    it('renders an actionable message instead of raw error details on a 403', () => {
+    it('renders a status-specific description above the raw provider message on a 403', () => {
       const error = createConnectorError(
         403,
         'Received an unsuccessful status code for request from inference entity id [.anthropic-claude-4.6-sonnet-chat_completion] status [403]. Error message: [Organization is not authorized to access any resource]'
@@ -108,7 +108,9 @@ describe('ExecutionError', () => {
       expect(screen.getByTestId('agentBuilderExecutionErrorConnector')).toBeInTheDocument();
       // the generic fallback must not be used for a classified connector error
       expect(screen.queryByTestId('agentBuilderGenericExecutionError')).not.toBeInTheDocument();
-      expect(screen.getByText(/organization may not be entitled/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/organization may not be allowed to use this model/i)
+      ).toBeInTheDocument();
     });
 
     it('preserves the underlying provider message for troubleshooting', () => {
@@ -125,7 +127,7 @@ describe('ExecutionError', () => {
       ).toBeInTheDocument();
     });
 
-    it('distinguishes an authentication failure from an entitlement failure', () => {
+    it('distinguishes an authentication failure from a forbidden request', () => {
       renderWithIntl(<ExecutionError error={createConnectorError(401)} />);
 
       expect(screen.getByText(/rejected the credentials/i)).toBeInTheDocument();
@@ -204,7 +206,9 @@ describe('ExecutionError', () => {
 
       expect(screen.getByTestId('agentBuilderExecutionErrorConnector')).toBeInTheDocument();
       expect(screen.queryByTestId('agentBuilderGenericExecutionError')).not.toBeInTheDocument();
-      expect(screen.getByText(/organization may not be entitled/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/organization may not be allowed to use this model/i)
+      ).toBeInTheDocument();
     });
 
     it('shows the message and the cause chain for a generic error', () => {
