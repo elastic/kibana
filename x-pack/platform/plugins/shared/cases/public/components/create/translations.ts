@@ -62,35 +62,6 @@ export const TEMPLATE_HELP_TEXT = i18n.translate('xpack.cases.create.templateHel
   defaultMessage: 'Select a template to use its default field values.',
 });
 
-export const TEMPLATE_VERSION_LABEL = i18n.translate('xpack.cases.create.templateVersionLabel', {
-  defaultMessage: 'Template version',
-});
-
-export const TEMPLATE_VERSION_LATEST = i18n.translate('xpack.cases.create.templateVersionLatest', {
-  defaultMessage: 'Latest (always use the newest version)',
-});
-
-export const TEMPLATE_VERSION_OPTION = (version: string) =>
-  i18n.translate('xpack.cases.create.templateVersionOption', {
-    defaultMessage: 'Version {version}',
-    values: { version },
-  });
-
-export const TEMPLATE_VERSION_LATEST_HELP_TEXT = i18n.translate(
-  'xpack.cases.create.templateVersionLatestHelpText',
-  {
-    defaultMessage:
-      'Cases created by this rule always use the newest version of the template, including future updates.',
-  }
-);
-
-export const TEMPLATE_VERSION_PINNED_HELP_TEXT = (pinned: string, latest: string) =>
-  i18n.translate('xpack.cases.create.templateVersionPinnedHelpText', {
-    defaultMessage:
-      'This rule is pinned to version {pinned}. Template updates are not applied; the newest version is {latest}.',
-    values: { pinned, latest },
-  });
-
 export const SOLUTION_SELECTOR_LABEL = i18n.translate('xpack.cases.create.solutionSelectorLabel', {
   defaultMessage: 'Create case under:',
 });

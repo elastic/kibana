@@ -16,7 +16,7 @@ import {
   OBSERVABILITY_PROJECT_TYPE_ID,
   SECURITY_PROJECT_TYPE_ID,
 } from '../../../common/constants';
-import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { Logger } from '@kbn/core/server';
 import { ATTACK_DISCOVERY_SCHEDULES_ALERT_TYPE_ID } from '@kbn/elastic-assistant-common';
 import { attackDiscoveryAlerts } from './attack_discovery/group_alerts.mock';
@@ -107,9 +107,6 @@ describe('getCasesConnectorType', () => {
   });
 
   describe('getCasesConnectorAdapter', () => {
-    const getTemplate = jest.fn();
-    const getCasesClient = jest.fn().mockResolvedValue({ templates: { getTemplate } });
-    const adapterDeps = { logger: mockLogger, getCasesClient, isTemplatesEnabled: true };
     const alerts = {
       all: {
         data: [
@@ -147,26 +144,26 @@ describe('getCasesConnectorType', () => {
     });
 
     it('sets the correct connectorTypeId', () => {
-      const adapter = getCasesConnectorAdapter(adapterDeps);
+      const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
       expect(adapter.connectorTypeId).toEqual('.cases');
     });
 
     describe('ruleActionParamsSchema', () => {
       it('validates getParams() correctly', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         expect(adapter.ruleActionParamsSchema.validate(getParams())).toEqual(getParams());
       });
 
       it('throws if missing getParams()', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         expect(() => adapter.ruleActionParamsSchema.validate({})).toThrow();
       });
 
       it('does not accept more than one groupingBy key', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         expect(() =>
           adapter.ruleActionParamsSchema.validate(
@@ -176,7 +173,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('should fail with not valid time window', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         expect(() =>
           adapter.ruleActionParamsSchema.validate(getParams({ timeWindow: '10d+3d' }))
@@ -184,7 +181,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('accepts maximumCasesToOpen values above the default maximum', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         expect(
           adapter.ruleActionParamsSchema.validate(getParams({ maximumCasesToOpen: 21 }))
@@ -192,7 +189,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('does not accept maximumCasesToOpen above ABSOLUTE_MAX_CASES_PER_RUN', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         expect(() =>
           adapter.ruleActionParamsSchema.validate(
@@ -202,40 +199,9 @@ describe('getCasesConnectorType', () => {
       });
     });
 
-    describe('validateRuleActionParams', () => {
-      const request = httpServerMock.createKibanaRequest();
-      const pinnedParams = getParams({ templateId: 'tmpl-1', templateVersion: '7' });
-
-      beforeEach(() => {
-        getTemplate.mockImplementation(async (_id: string, version?: string) =>
-          version === undefined
-            ? { attributes: { templateId: 'tmpl-1', templateVersion: 3 } }
-            : undefined
-        );
-      });
-
-      it('rejects a pinned template version that does not exist', async () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
-
-        await expect(
-          adapter.validateRuleActionParams?.({ params: pinnedParams, request })
-        ).rejects.toThrow('Template "tmpl-1" has no version 7');
-        expect(getCasesClient).toHaveBeenCalledWith(request);
-      });
-
-      it('skips the lookup when templates are disabled', async () => {
-        const adapter = getCasesConnectorAdapter({ ...adapterDeps, isTemplatesEnabled: false });
-
-        await expect(
-          adapter.validateRuleActionParams?.({ params: pinnedParams, request })
-        ).resolves.toBeUndefined();
-        expect(getCasesClient).not.toHaveBeenCalled();
-      });
-    });
-
     describe('buildActionParams', () => {
       it('builds the action getParams() correctly', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         expect(
           adapter.buildActionParams({
@@ -285,7 +251,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('builds the action getParams() and preserves maximumCasesToOpen', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         expect(
           adapter.buildActionParams({
@@ -335,7 +301,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('builds the action getParams() and templateId correctly', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         expect(
           adapter.buildActionParams({
@@ -385,7 +351,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('builds the action getParams() correctly without ruleUrl', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
         expect(
           adapter.buildActionParams({
             // @ts-expect-error: not all fields are needed
@@ -437,7 +403,7 @@ describe('getCasesConnectorType', () => {
         ['false', false],
         ['null', null],
       ])('forwards an extractObservables override of %s', (_, extractObservables) => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         const connectorParams = adapter.buildActionParams({
           // @ts-expect-error: not all fields are needed
@@ -451,7 +417,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('forwards extractObservables as undefined when the rule omits it', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         const connectorParams = adapter.buildActionParams({
           // @ts-expect-error: not all fields are needed
@@ -465,7 +431,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('maps observability consumers to the correct owner', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         for (const consumer of [
           AlertConsumers.OBSERVABILITY,
@@ -489,7 +455,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('maps security solution consumers to the correct owner', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         for (const consumer of [AlertConsumers.SIEM]) {
           const connectorParams = adapter.buildActionParams({
@@ -505,7 +471,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('maps stack consumers to the correct owner', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         for (const consumer of [AlertConsumers.ML, AlertConsumers.STACK_ALERTS]) {
           const connectorParams = adapter.buildActionParams({
@@ -521,7 +487,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('fallback to the cases owner if the consumer is not in the mapping', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         const connectorParams = adapter.buildActionParams({
           // @ts-expect-error: not all fields are needed
@@ -536,8 +502,8 @@ describe('getCasesConnectorType', () => {
 
       it('correctly fallsback to security owner if the project is serverless security', () => {
         const adapter = getCasesConnectorAdapter({
-          ...adapterDeps,
           serverlessProjectType: SECURITY_PROJECT_TYPE_ID,
+          logger: mockLogger,
         });
 
         for (const consumer of [AlertConsumers.ML, AlertConsumers.STACK_ALERTS]) {
@@ -554,7 +520,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('correctly returns `source` as `rule` if rule type is not attack discovery', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         for (const consumer of [AlertConsumers.SIEM]) {
           const connectorParams = adapter.buildActionParams({
@@ -570,7 +536,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('correctly returns `groupedAlerts` as `null` if rule type is not attack discovery', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         for (const consumer of [AlertConsumers.SIEM]) {
           const connectorParams = adapter.buildActionParams({
@@ -592,7 +558,7 @@ describe('getCasesConnectorType', () => {
           ongoing: { data: [], count: 0 },
           recovered: { data: [], count: 0 },
         };
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         for (const consumer of [AlertConsumers.SIEM]) {
           const connectorParams = adapter.buildActionParams({
@@ -624,7 +590,7 @@ describe('getCasesConnectorType', () => {
       };
 
       it('returns `source` set to `attack`', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         const connectorParams = adapter.buildActionParams({
           // @ts-expect-error: not all fields are needed
@@ -638,7 +604,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('returns `maximumCasesToOpen` set to `ATTACK_DISCOVERY_MAX_OPEN_CASES`', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         const connectorParams = adapter.buildActionParams({
           // @ts-expect-error: not all fields are needed
@@ -654,7 +620,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('correctly groups attack discovery alerts', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         const connectorParams = adapter.buildActionParams({
           // @ts-expect-error: not all fields are needed
@@ -710,7 +676,7 @@ describe('getCasesConnectorType', () => {
           ongoing: { data: [], count: 0 },
           recovered: { data: [], count: 0 },
         };
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         const connectorParams = adapter.buildActionParams({
           alerts: noAlerts,
@@ -724,7 +690,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('keeps attack discovery grouping when alerts count is above the default ceiling', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         const manyAttackDiscoveryAlerts = new Array<AttackDiscoveryExpandedAlert>(
           ATTACK_DISCOVERY_MAX_OPEN_CASES + 1
@@ -755,7 +721,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('correctly fallsback to general flow if alerts schema does not pass validation', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         const connectorParams = adapter.buildActionParams({
           // @ts-expect-error: not all fields are needed
@@ -776,7 +742,7 @@ describe('getCasesConnectorType', () => {
 
     describe('getKibanaPrivileges', () => {
       it('constructs the correct privileges from the consumer', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         expect(
           adapter.getKibanaPrivileges?.({
@@ -798,7 +764,7 @@ describe('getCasesConnectorType', () => {
       });
 
       it('constructs the correct privileges from the producer if the consumer is not found', () => {
-        const adapter = getCasesConnectorAdapter(adapterDeps);
+        const adapter = getCasesConnectorAdapter({ logger: mockLogger });
 
         expect(
           adapter.getKibanaPrivileges?.({
@@ -821,8 +787,8 @@ describe('getCasesConnectorType', () => {
 
       it('correctly overrides the consumer and producer if the project is serverless security', () => {
         const adapter = getCasesConnectorAdapter({
-          ...adapterDeps,
           serverlessProjectType: SECURITY_PROJECT_TYPE_ID,
+          logger: mockLogger,
         });
 
         expect(
@@ -846,8 +812,8 @@ describe('getCasesConnectorType', () => {
 
       it('correctly overrides the consumer and producer if the project is serverless observability', () => {
         const adapter = getCasesConnectorAdapter({
-          ...adapterDeps,
           serverlessProjectType: OBSERVABILITY_PROJECT_TYPE_ID,
+          logger: mockLogger,
         });
 
         expect(

@@ -6,7 +6,6 @@
  */
 
 import Boom from '@hapi/boom';
-import type { KibanaRequest } from '@kbn/core/server';
 import type { ConnectorAdapterRegistry } from './connector_adapter_registry';
 
 interface ValidateSchemaArgs {
@@ -55,44 +54,5 @@ export const bulkValidateConnectorAdapterActionParams = ({
       connectorTypeId: action.actionTypeId,
       params: action.params,
     });
-  }
-};
-
-interface BulkValidateWithLookupArgs extends BulkValidateSchemaArgs {
-  request: KibanaRequest;
-}
-
-/**
- * Runs each connector adapter's optional asynchronous params validation.
- */
-export const bulkValidateConnectorAdapterActionParamsWithLookup = async ({
-  connectorAdapterRegistry,
-  actions,
-  request,
-}: BulkValidateWithLookupArgs): Promise<void> => {
-  for (const { actionTypeId, params } of actions) {
-    if (!connectorAdapterRegistry.has(actionTypeId)) {
-      continue;
-    }
-
-    const { connectorTypeId, validateRuleActionParams } =
-      connectorAdapterRegistry.get(actionTypeId);
-
-    if (!validateRuleActionParams) {
-      continue;
-    }
-
-    try {
-      await validateRuleActionParams({ params, request });
-    } catch (error) {
-      // Only invalid params become a params error; lookup failures keep their own status.
-      if (Boom.isBoom(error) && error.output.statusCode === 400) {
-        throw Boom.badRequest(
-          `Invalid system action params. System action type: ${connectorTypeId} - ${error.message}`
-        );
-      }
-
-      throw error;
-    }
   }
 };

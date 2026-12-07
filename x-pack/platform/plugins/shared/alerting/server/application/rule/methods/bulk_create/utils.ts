@@ -56,7 +56,6 @@ export const prepareRule = async <Params extends RuleParams>({
     await validateActions(context, ruleType, data, allowMissingConnectorSecrets);
     await validateAndAuthorizeSystemActions({
       actionsClient,
-      request: context.request,
       actionsAuthorization: context.actionsAuthorization,
       connectorAdapterRegistry: context.connectorAdapterRegistry,
       systemActions: data.systemActions ?? [],
