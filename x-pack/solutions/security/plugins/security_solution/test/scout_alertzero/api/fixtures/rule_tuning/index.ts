@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-export { APPLIED_TAG, DISMISSED_TAG } from './common';
+export { ACKNOWLEDGED_TAG, APPLIED_TAG, DISMISSED_TAG } from './common';
 export {
   EXCEPTION_ENTRY,
   EXCEPTION_PROPOSAL,

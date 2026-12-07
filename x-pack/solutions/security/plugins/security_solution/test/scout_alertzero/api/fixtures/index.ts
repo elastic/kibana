@@ -43,6 +43,7 @@ export {
 export { type SupplyWorkflowKey } from './supply_workflow_ids';
 export { findStepOutput, runWorkflow, waitForExecution } from './workflow_runs';
 export {
+  ACKNOWLEDGED_TAG,
   APPLIED_TAG,
   cleanUpReviewCase,
   createWorkerServiceAccount,

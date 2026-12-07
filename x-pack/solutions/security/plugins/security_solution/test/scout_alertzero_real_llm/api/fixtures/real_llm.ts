@@ -15,6 +15,10 @@ import { findStepOutputObject } from '../../../scout_alertzero/api/fixtures/rule
 export const REAL_LLM_INFERENCE_ID =
   process.env.ALERTZERO_REAL_LLM_ENDPOINT ?? '.anthropic-claude-5.5-sonnet-chat_completion';
 
+const ENDPOINT_TIMEOUT_MS = 60_000;
+/** Time for `enableCcm`: storing the key, waiting for the endpoint, and some margin. */
+export const ENABLE_CCM_TIMEOUT_MS = ENDPOINT_TIMEOUT_MS + 60_000;
+
 /** Enables Cloud Connected Mode on Elasticsearch and waits until the endpoint to test exists. */
 export const enableCcm = async (
   esClient: EsClient,
@@ -29,11 +33,21 @@ export const enableCcm = async (
   await pollFor(
     `the EIS endpoint ${inferenceId}`,
     async () => {
-      const { endpoints } = await esClient.inference.get({ inference_id: '_all' });
-      return endpoints.some(({ inference_id: id }) => id === inferenceId) ? true : undefined;
+      // Elasticsearch can fail this read while it connects to EIS, so a failure means "not yet".
+      try {
+        const { endpoints } = await esClient.inference.get({ inference_id: '_all' });
+        return endpoints.some(({ inference_id: id }) => id === inferenceId) ? true : undefined;
+      } catch {
+        return undefined;
+      }
     },
-    { timeoutMs: 60_000, intervalMs: 3_000 }
+    { timeoutMs: ENDPOINT_TIMEOUT_MS, intervalMs: 3_000 }
   );
+};
+
+/** Disables Cloud Connected Mode, so the key does not stay on a server that other suites reuse. */
+export const disableCcm = async (esClient: EsClient): Promise<void> => {
+  await esClient.transport.request({ method: 'DELETE', path: '/_inference/_ccm' });
 };
 
 export interface Diagnosis {
