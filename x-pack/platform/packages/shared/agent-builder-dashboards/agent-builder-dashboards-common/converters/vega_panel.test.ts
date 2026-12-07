@@ -180,13 +180,31 @@ describe('Vega dashboard panel conversion', () => {
     });
   });
 
+  it('to_attachment reads a legacy-vis Vega panel with an empty spec as a native `vega` panel', () => {
+    const state = {
+      panels: [
+        {
+          type: VISUALIZE_EMBEDDABLE_TYPE,
+          id: 'p1',
+          grid,
+          config: { savedVis: buildVegaSavedVis({ spec: '' }) },
+        },
+      ],
+    } as unknown as DashboardState;
+
+    expect(dashboardStateToAttachmentData(state).panels).toEqual([
+      {
+        type: VEGA_EMBEDDABLE_TYPE,
+        id: expect.stringMatching(UUID),
+        grid,
+        config: { spec: { format: 'hjson', value: '' }, title: '', description: '' },
+      },
+    ]);
+  });
+
   it('to_attachment leaves a legacy-vis Vega panel without a spec as legacy-vis', () => {
-    const panel = {
-      type: VISUALIZE_EMBEDDABLE_TYPE,
-      id: 'p1',
-      grid,
-      config: { savedVis: { ...buildVegaSavedVis({ spec: '' }) } },
-    };
+    const savedVis = { ...buildVegaSavedVis({ spec: SPEC }), params: {} };
+    const panel = { type: VISUALIZE_EMBEDDABLE_TYPE, id: 'p1', grid, config: { savedVis } };
     const state = { panels: [panel] } as unknown as DashboardState;
 
     expect(dashboardStateToAttachmentData(state).panels).toEqual([panel]);
