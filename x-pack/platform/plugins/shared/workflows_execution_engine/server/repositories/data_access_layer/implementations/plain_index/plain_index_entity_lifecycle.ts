@@ -22,6 +22,8 @@ export interface PlainIndexEntityLifecycleDeps {
   logger: Logger;
   indexName: string;
   mappings: MappingTypeMapping;
+  /** Included in reads only. Writes stay on `indexName`. */
+  additionalIndexesToQuery?: string[];
 }
 
 /** Lifecycle for one plain-index execution entity. Index creation runs at start; setup has nothing to register. */
@@ -58,6 +60,7 @@ export class PlainIndexEntityLifecycle<TDoc extends { id: string }> implements E
       esClient: this.esClient,
       logger: this.deps.logger,
       indexName: this.deps.indexName,
+      additionalIndexesToQuery: this.deps.additionalIndexesToQuery,
     });
   }
 
