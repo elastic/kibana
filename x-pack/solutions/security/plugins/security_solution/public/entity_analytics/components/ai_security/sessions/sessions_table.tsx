@@ -403,8 +403,10 @@ export const SessionsTable = memo(
         })}
         sorting={{ sort: { field: sort.field, direction: sort.direction } }}
         onTableChange={({ sort: next }) => {
-          if (next)
-            onSort({ field: next.field as ActivitySort['field'], direction: next.direction });
+          if (!next) return;
+          const field = next.field as ActivitySort['field'];
+          // Both columns read best highest or newest first, so a column opened for the first time starts there.
+          onSort({ field, direction: field === sort.field ? next.direction : 'desc' });
         }}
         tableLayout="fixed"
         data-test-subj={SESSIONS_TABLE_TEST_ID}

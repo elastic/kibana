@@ -90,7 +90,7 @@ const LeadRow = ({
       data-test-subj="aiSecurityLead"
       css={css`
         display: grid;
-        grid-template-columns: ${ICON_SLOT}px minmax(0, 1fr) ${ACTION_WIDTH}px;
+        grid-template-columns: ${ICON_SLOT}px ${SEVERITY_WIDTH}px minmax(0, 1fr) ${ACTION_WIDTH}px;
         column-gap: ${euiTheme.size.m};
         align-items: center;
         width: 100%;
@@ -116,18 +116,19 @@ const LeadRow = ({
       `}
     >
       <EuiIcon type={getAgentIconType(lead.tool)} size="m" aria-hidden={true} />
+      {/* The severity is centred against the row's three lines, as the tool's icon is. */}
+      <div data-test-subj="aiSecurityLeadSeverity">
+        <DetectionSeverityBadge severity={lead.severity} />
+      </div>
       <div
         css={css`
           display: grid;
-          grid-template-columns: ${SEVERITY_WIDTH}px minmax(0, 1fr);
+          grid-template-columns: minmax(0, 1fr);
           row-gap: 2px;
-          align-items: center;
+          align-items: baseline;
           min-width: 0;
         `}
       >
-        <div data-test-subj="aiSecurityLeadSeverity">
-          <DetectionSeverityBadge severity={lead.severity} />
-        </div>
         <EuiFlexGroup
           gutterSize="s"
           alignItems="baseline"
@@ -158,7 +159,6 @@ const LeadRow = ({
             </EuiFlexItem>
           )}
         </EuiFlexGroup>
-        <span />
         <EuiText
           size="xs"
           color="subdued"
@@ -183,7 +183,6 @@ const LeadRow = ({
         </EuiText>
         {evidence && (
           <>
-            <span />
             <code
               title={lead.evidence?.text}
               className="eui-textTruncate"
@@ -201,7 +200,6 @@ const LeadRow = ({
         )}
         {lead.reasons.length > 1 && (
           <>
-            <span />
             <EuiText size="xs" color="subdued" data-test-subj="aiSecurityLeadAlso">
               {ALSO(
                 lead.reasons
