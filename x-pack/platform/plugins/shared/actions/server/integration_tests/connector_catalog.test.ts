@@ -116,7 +116,7 @@ describe('Connector catalog at start', () => {
           // SLO's resource installer can retry after Elasticsearch shuts down.
           slo: { enabled: false },
           actions: {
-            catalog: { enabled: true, url: `http://127.0.0.1:${port}/catalog` },
+            catalog: { enabled: true, registryUrl: `http://127.0.0.1:${port}/catalog` },
             preconfigured: {
               [CONNECTOR_ID]: {
                 name: 'Catalog spec connector',

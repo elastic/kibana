@@ -45,6 +45,7 @@ describe('config validation', () => {
           "maxResponseContentLength": ByteSizeValue {
             "valueInBytes": 10485760,
           },
+          "packageName": "kibana_connector_specs",
           "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
@@ -128,6 +129,7 @@ describe('config validation', () => {
           "maxResponseContentLength": ByteSizeValue {
             "valueInBytes": 10485760,
           },
+          "packageName": "kibana_connector_specs",
           "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
@@ -320,6 +322,7 @@ describe('config validation', () => {
           "maxResponseContentLength": ByteSizeValue {
             "valueInBytes": 10485760,
           },
+          "packageName": "kibana_connector_specs",
           "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
@@ -539,6 +542,7 @@ describe('config validation', () => {
           "maxResponseContentLength": ByteSizeValue {
             "valueInBytes": 10485760,
           },
+          "packageName": "kibana_connector_specs",
           "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
@@ -856,7 +860,7 @@ describe('config validation', () => {
 
     test('accepts true in development mode', () => {
       const result = configSchema.validate(
-        { catalog: { enabled: true, url: 'https://catalog.test' } },
+        { catalog: { enabled: true, registryUrl: 'https://catalog.test' } },
         { dev: true }
       );
       expect(result.catalog.enabled).toBe(true);
@@ -880,52 +884,76 @@ describe('config validation', () => {
     });
   });
 
-  describe('catalog.url', () => {
+  describe('catalog.registryUrl', () => {
     test('is optional when the catalog is disabled', () => {
-      expect(configSchema.validate({ catalog: { enabled: false } }).catalog.url).toBeUndefined();
+      expect(
+        configSchema.validate({ catalog: { enabled: false } }).catalog.registryUrl
+      ).toBeUndefined();
     });
 
     test('is required when the catalog is enabled', () => {
       expect(() => configSchema.validate({ catalog: { enabled: true } }, { dev: true })).toThrow(
-        'must specify [catalog.url] when [catalog.enabled] is true'
+        'must specify [catalog.registryUrl] when [catalog.enabled] is true'
       );
     });
 
     test.each(['http://catalog.test', 'https://catalog.test'])(
       'accepts %s in development mode',
-      (url) => {
+      (registryUrl) => {
         expect(
-          configSchema.validate({ catalog: { enabled: true, url } }, { dev: true }).catalog.url
-        ).toBe(url);
+          configSchema.validate({ catalog: { enabled: true, registryUrl } }, { dev: true }).catalog
+            .registryUrl
+        ).toBe(registryUrl);
       }
     );
 
     test.each(['http://catalog.test', 'https://catalog.test'])(
       'rejects %s outside development mode',
-      (url) => {
-        expect(() => configSchema.validate({ catalog: { url } }, { dev: false })).toThrow(
-          "[catalog.url]: a value wasn't expected to be present"
+      (registryUrl) => {
+        expect(() => configSchema.validate({ catalog: { registryUrl } }, { dev: false })).toThrow(
+          "[catalog.registryUrl]: a value wasn't expected to be present"
         );
       }
     );
 
     test('is optional outside development mode', () => {
-      expect(configSchema.validate({}, { dev: false }).catalog.url).toBeUndefined();
+      expect(configSchema.validate({}, { dev: false }).catalog.registryUrl).toBeUndefined();
     });
 
     test('rejects a value that is not a URL', () => {
-      expect(() => configSchema.validate({ catalog: { url: 'catalog' } }, { dev: true })).toThrow(
-        '[catalog.url]: expected URI with scheme [https|http].'
-      );
+      expect(() =>
+        configSchema.validate({ catalog: { registryUrl: 'catalog' } }, { dev: true })
+      ).toThrow('[catalog.registryUrl]: expected URI with scheme [https|http].');
     });
 
     test('rejects a URL that the URL parser cannot parse', () => {
       expect(() =>
         configSchema.validate(
-          { catalog: { url: 'http://catalog.test:65536/connectors' } },
+          { catalog: { registryUrl: 'http://catalog.test:65536/connectors' } },
           { dev: true }
         )
-      ).toThrow('[catalog.url]: must be a valid URL');
+      ).toThrow('[catalog.registryUrl]: must be a valid URL');
+    });
+  });
+
+  describe('catalog.packageName', () => {
+    test('defaults to kibana_connector_specs', () => {
+      expect(configSchema.validate({}).catalog.packageName).toBe('kibana_connector_specs');
+    });
+
+    test('accepts a custom name', () => {
+      expect(
+        configSchema.validate({ catalog: { packageName: 'my_specs' } }).catalog.packageName
+      ).toBe('my_specs');
+    });
+
+    test('rejects an empty or too long name', () => {
+      expect(() => configSchema.validate({ catalog: { packageName: '' } })).toThrow(
+        '[catalog.packageName]'
+      );
+      expect(() => configSchema.validate({ catalog: { packageName: 'a'.repeat(257) } })).toThrow(
+        '[catalog.packageName]'
+      );
     });
   });
 
