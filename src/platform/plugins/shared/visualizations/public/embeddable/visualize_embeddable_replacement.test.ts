@@ -20,7 +20,7 @@ describe('legacy_vis getReplacementPanel', () => {
   const http = httpServiceMock.createStartContract();
   let replacementEnabled = true;
   registerLegacyPanelReplacementGate(() => false);
-  registerLegacyPanelReplacementGate(async () => replacementEnabled);
+  registerLegacyPanelReplacementGate(() => replacementEnabled);
 
   const config = {
     savedObjectId: 'legacy-vis',

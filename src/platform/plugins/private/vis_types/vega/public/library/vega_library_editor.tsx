@@ -35,7 +35,6 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 import { BehaviorSubject } from 'rxjs';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import type { VegaByValueState } from '../../server';
-import type { VegaReadResponseBody } from '../../server/api/read/types';
 import {
   VegaEditorBody,
   hasTooManyFilters,
@@ -49,7 +48,7 @@ import type { VegaPluginStartDependencies } from '../plugin';
 import { getData } from '../services';
 import { PreviewTimePicker } from './preview_time_picker';
 import { saveVegaToLibrary } from './save_to_library';
-import type { VegaLibraryClient } from './vega_library_client';
+import type { VegaLibraryClient, VegaLibraryItem } from './vega_library_client';
 
 type VegaPreviewApi = DefaultEmbeddableApi<VegaByValueState> &
   HasSerializableState<VegaByValueState>;
@@ -74,11 +73,6 @@ const legacyCalloutTitle = i18n.translate('visTypeVega.libraryEditor.legacyCallo
     "Saving creates a new Vega visualization in the library. The original visualization isn't changed, and other dashboards that use it won't show your edits.",
 });
 
-interface LibraryItem {
-  id: string;
-  data: VegaReadResponseBody['data'];
-}
-
 interface VegaLibraryEditorProps {
   core: Pick<CoreStart, 'application' | 'http' | 'notifications' | 'uiSettings'>;
   client: VegaLibraryClient;
@@ -88,9 +82,9 @@ interface VegaLibraryEditorProps {
    * The library item to edit. Without an id, it's a legacy Vega visualization's content, which
    * isn't in the library: Save creates a new library item from it.
    */
-  item: { id?: string; data: VegaReadResponseBody['data'] };
+  item: Omit<VegaLibraryItem, 'id'> & { id?: string };
   /** Called with the library item that Save created from legacy content. */
-  onCreate?: (created: LibraryItem) => void;
+  onCreate?: (created: VegaLibraryItem) => void;
   defaultDataView?: DataView;
   /** Whether the user may save library items. Without it, the editor can still be used to explore. */
   canSave: boolean;
@@ -191,7 +185,7 @@ export const VegaLibraryEditor = ({
     });
 
   // A panel reloads the item once the editor closes. The library keeps the editor open.
-  const onSaved = (saved: LibraryItem, savedFrom: VegaDraft) => {
+  const onSaved = (saved: VegaLibraryItem, savedFrom: VegaDraft) => {
     core.notifications.toasts.addSuccess(savedMessage(saved.data.title));
     if (onPreview) {
       closeFlyout();

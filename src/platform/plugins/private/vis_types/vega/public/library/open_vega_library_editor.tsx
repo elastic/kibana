@@ -11,17 +11,11 @@ import React from 'react';
 import type { CoreStart } from '@kbn/core/public';
 import { openLazyFlyout, openLazySystemFlyout } from '@kbn/presentation-util';
 import { getDefaultDataView } from '../lib/get_default_data_view';
-import type { VegaReadResponseBody } from '../../server/api/read/types';
 import type { VegaEditableState } from '../lib/editable_state';
 import type { VegaPluginStartDependencies } from '../plugin';
 import { vegaTitleInWizard } from '../vega_icon';
 import { getLegacyVegaVisualization } from './legacy_vega_visualization_client';
-import { createVegaLibraryClient } from './vega_library_client';
-
-interface VegaLibraryItem {
-  id: string;
-  data: VegaReadResponseBody['data'];
-}
+import { createVegaLibraryClient, type VegaLibraryItem } from './vega_library_client';
 
 /** What the editor opens: a Vega library item, or a legacy Vega visualization's content. */
 type VegaLibraryEditorTarget =

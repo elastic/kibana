@@ -7,28 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { MaybePromise } from '@kbn/utility-types';
-
-const gates: Array<() => MaybePromise<boolean>> = [];
+const gates: Array<() => boolean> = [];
 
 /**
  * Registers a gate for replacing by-reference legacy visualization panels when a dashboard loads,
  * such as a vis type's feature flag. Panels are sent for replacement only when a gate is open.
  */
-export const registerLegacyPanelReplacementGate = (gate: () => MaybePromise<boolean>) => {
+export const registerLegacyPanelReplacementGate = (gate: () => boolean): void => {
   gates.push(gate);
 };
 
 /** Whether any registered gate for replacing by-reference legacy visualization panels is open. */
-export const isLegacyPanelReplacementEnabled = async (): Promise<boolean> => {
-  const open = await Promise.all(
-    gates.map(async (gate) => {
-      try {
-        return await gate();
-      } catch (e) {
-        return false;
-      }
-    })
-  );
-  return open.some(Boolean);
-};
+export const isLegacyPanelReplacementEnabled = (): boolean => gates.some((gate) => gate());

@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { PanelReplacement } from '@kbn/embeddable-plugin/server';
 import type { VisualizeEmbeddableState } from '../../common/embeddable/types';
 import type { LegacyPanelReplacement } from './types';
 
@@ -16,7 +17,7 @@ import type { LegacyPanelReplacement } from './types';
  */
 export const getLegacyVisReplacementPanel =
   (getLegacyPanelReplacement: (visType: string) => LegacyPanelReplacement | undefined) =>
-  (config: VisualizeEmbeddableState) => {
+  (config: VisualizeEmbeddableState): PanelReplacement | undefined => {
     if ('savedObjectId' in config && config.savedObjectId) return;
     if (!('savedVis' in config) || !config.savedVis) return;
     const { savedVis, ...state } = config;

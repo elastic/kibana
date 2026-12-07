@@ -18,7 +18,7 @@ import type React from 'react';
 import type { MaybePromise } from '@kbn/utility-types';
 import type { DefaultPresentationPanelApi } from './panel_component/types';
 import type { initializeDrilldownsManager } from '../drilldowns/drilldowns_manager';
-import type { SerializedDrilldowns } from '../../server';
+import type { PanelReplacement, SerializedDrilldowns } from '../../server';
 import type { PlacementStrategy } from './constants';
 
 /**
@@ -136,15 +136,13 @@ export interface EmbeddablePublicDefinition<
    */
   getReplacementPanel?: (
     serializedState: SerializedState
-  ) => MaybePromise<{ type: string; config: object } | undefined>;
+  ) => MaybePromise<PanelReplacement | undefined>;
 
   /**
    * Returns the panel to store in place of a panel of this type when a container saves it, or
    * `undefined` to store it unchanged. It reverses `getReplacementPanel` of the replaced type.
    */
-  getPanelToSave?: (
-    serializedState: SerializedState
-  ) => { type: string; config: object } | undefined;
+  getPanelToSave?: (serializedState: SerializedState) => PanelReplacement | undefined;
 }
 
 export type LayoutConstraints = {

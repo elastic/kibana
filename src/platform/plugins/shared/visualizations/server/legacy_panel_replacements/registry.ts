@@ -9,7 +9,14 @@
 
 import type { LegacyPanelReplacement } from './types';
 
-export const getLegacyPanelReplacementRegistry = () => {
+export interface LegacyPanelReplacementRegistry {
+  /** Registers the replacement of legacy visualization panels of `visType`, once per vis type. */
+  registerLegacyPanelReplacement: (visType: string, replacement: LegacyPanelReplacement) => void;
+  getLegacyPanelReplacement: (visType: string) => LegacyPanelReplacement | undefined;
+}
+
+/** Creates the registry of legacy visualization panel replacements, keyed by vis type. */
+export const getLegacyPanelReplacementRegistry = (): LegacyPanelReplacementRegistry => {
   const replacements = new Map<string, LegacyPanelReplacement>();
 
   return {

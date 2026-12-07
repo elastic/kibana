@@ -15,3 +15,4 @@ export { EmbeddableRendererContext } from './embeddable_renderer_context';
 export type { QuickActionIds } from './embeddable_renderer_context';
 export { PlacementStrategy } from './constants';
 export type { DefaultEmbeddableApi, EmbeddablePublicDefinition, LayoutConstraints } from './types';
+export type { PanelReplacement } from '../../server';

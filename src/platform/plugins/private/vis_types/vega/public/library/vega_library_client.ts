@@ -21,6 +21,22 @@ import type { VegaUpdateRequestBody, VegaUpdateResponseBody } from '../../server
 /** The details and spec of a library item as the API returns them, minus the tags. */
 type VegaLibraryAttributes = Omit<VegaReadResponseBody['data'], 'tags'>;
 
+/** A library item's id and its details and spec, as the API returns them. */
+export interface VegaLibraryItem {
+  id: string;
+  data: VegaReadResponseBody['data'];
+}
+
+const hasMessage = (body: unknown): body is { message: string } =>
+  typeof body === 'object' &&
+  body !== null &&
+  'message' in body &&
+  typeof body.message === 'string';
+
+/** The message of a failed request: the API's message, when the response body has one. */
+export const getRequestErrorMessage = ({ body, message }: { body?: unknown; message: string }) =>
+  hasMessage(body) ? body.message : message;
+
 const getItemPath = (id: string) => buildPath(`${VEGA_API_PATH}/{id}`, { id });
 
 export const createVegaLibraryClient = (http: HttpStart) => ({
@@ -36,7 +52,7 @@ export const createVegaLibraryClient = (http: HttpStart) => ({
         if (error.response?.status === 404) {
           throw new SavedObjectNotFound({ type: VEGA_SAVED_OBJECT_TYPE, id });
         }
-        throw new Error((error.body as { message?: string })?.message ?? error.message);
+        throw new Error(getRequestErrorMessage(error));
       }),
   update: (id: string, item: VegaUpdateRequestBody) =>
     http.put<VegaUpdateResponseBody>(getItemPath(id), {

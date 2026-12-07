@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { PanelReplacement } from '@kbn/embeddable-plugin/public';
 import {
   LEGACY_PANEL_REPLACEMENT_API_PATH,
   LEGACY_PANEL_REPLACEMENT_API_VERSION,
@@ -16,7 +17,7 @@ import { isLegacyPanelReplacementEnabled } from '../legacy_panel_replacement_gat
 import { getHttp } from '../services';
 
 interface LegacyPanelReplacementResponse {
-  replacementPanel?: { type: string; config: object };
+  replacementPanel?: PanelReplacement;
 }
 
 /**
@@ -25,9 +26,9 @@ interface LegacyPanelReplacementResponse {
  */
 export const getReplacementPanel = async (
   config: VisualizeEmbeddableState
-): Promise<LegacyPanelReplacementResponse['replacementPanel']> => {
+): Promise<PanelReplacement | undefined> => {
   if (!('savedObjectId' in config) || !config.savedObjectId) return;
-  if (!(await isLegacyPanelReplacementEnabled())) return;
+  if (!isLegacyPanelReplacementEnabled()) return;
 
   const { replacementPanel } = await getHttp().post<LegacyPanelReplacementResponse>(
     LEGACY_PANEL_REPLACEMENT_API_PATH,

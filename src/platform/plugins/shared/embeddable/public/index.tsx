@@ -47,6 +47,7 @@ export {
   type DefaultEmbeddableApi,
   type EmbeddablePublicDefinition,
   type LayoutConstraints,
+  type PanelReplacement,
   type QuickActionIds,
 } from './react_embeddable_system';
 

@@ -15,6 +15,7 @@ import {
   VEGA_LEGACY_VISUALIZATION_API_VERSION,
 } from '../../common/constants';
 import type { VegaLegacyVisualizationResponseBody } from '../../server/api/legacy_visualization/types';
+import { getRequestErrorMessage } from './vega_library_client';
 
 /**
  * Returns a legacy Vega visualization's content converted for a `vega` panel. Throws
@@ -33,5 +34,5 @@ export const getLegacyVegaVisualization = (
       if (error.response?.status === 404) {
         throw new SavedObjectNotFound({ type: 'visualization', id });
       }
-      throw new Error((error.body as { message?: string })?.message ?? error.message);
+      throw new Error(getRequestErrorMessage(error));
     });
