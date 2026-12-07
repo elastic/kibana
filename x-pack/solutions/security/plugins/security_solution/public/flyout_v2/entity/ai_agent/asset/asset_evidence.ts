@@ -21,12 +21,12 @@ export const getSessionEvidence = (
   alerts: readonly ReviewAlert[],
   findings: readonly PolicyFinding[]
 ): Map<SessionRecord, SessionEvidence> => {
-  type IndexedSession = {
+  interface IndexedSession {
     assetKey: string;
     sessionId: string;
     hostId?: string;
     evidence: SessionEvidence;
-  };
+  }
   const index = {
     byConversation: new Map<string, IndexedSession>(),
     byProcess: new Map<string, IndexedSession>(),

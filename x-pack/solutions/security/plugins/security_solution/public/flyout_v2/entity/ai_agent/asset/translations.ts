@@ -216,3 +216,7 @@ export const RISK_SCORE_UPDATED = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAsset.riskScoreUpdated',
   { defaultMessage: 'Risk score timestamp' }
 );
+export const NO_SESSIONS_THAT_DAY = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiAsset.noSessionsThatDay',
+  { defaultMessage: 'No sessions started that day.' }
+);

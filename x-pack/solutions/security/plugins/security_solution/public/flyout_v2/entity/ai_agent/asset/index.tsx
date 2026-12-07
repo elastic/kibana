@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useId, useMemo } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import {
   EuiAccordion,
   EuiBadge,
@@ -48,6 +48,8 @@ import type { SessionRecord } from '../../../../entity_analytics/components/ai_s
 import type { AgentGroupRow } from '../../../../entity_analytics/components/ai_security/types';
 import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_security/utils';
 import { useFlyoutApi } from '../../../use_flyout_api';
+import { AssetDailyBars } from './asset_daily_bars';
+import { getDailyCounts, getDayKey, getSharedKind } from './daily_counts';
 import { getSessionEvidence } from './asset_evidence';
 import { ExecutionLocations, SessionLocation } from './execution_locations';
 import { EntityRiskAndCriticality } from './entity_risk_and_criticality';
@@ -64,6 +66,7 @@ export interface AiAssetFlyoutProps {
 }
 
 const NO_SESSIONS: readonly SessionRecord[] = [];
+const DAYS_SHOWN = 30;
 
 const SessionTitle = ({ session }: { session: SessionRecord }) => {
   const title = getSessionTitle(session);
@@ -292,6 +295,22 @@ export const AiAssetFlyout = ({
       ...(finding && { actionKey: finding.actionKey, initialFinding: finding }),
     });
   const partial = data?.partial === true || isError;
+  const [selectedDay, setSelectedDay] = useState<string | undefined>();
+  const days = useMemo(
+    () =>
+      getDailyCounts(
+        sessions,
+        (session) => {
+          const evidence = evidenceBySession.get(session);
+          return (evidence?.alerts.length ?? 0) + (evidence?.findings.length ?? 0) > 0;
+        },
+        DAYS_SHOWN
+      ),
+    [sessions, evidenceBySession]
+  );
+  const shownSessions = selectedDay
+    ? sessions.filter(({ start }) => getDayKey(start) === selectedDay)
+    : sessions;
   const conversationsOnly =
     sessions.length > 0 && sessions.every(({ kind }) => kind === 'conversation');
   const heading = conversationsOnly ? i18n.CONVERSATIONS : i18n.SESSIONS;
@@ -363,15 +382,38 @@ export const AiAssetFlyout = ({
         <EuiTitle size="xs">
           <h3>
             {heading}
-            {!partial && sessions.length > 0 && <> ({sessions.length})</>}
+            {!partial && sessions.length > 0 && (
+              <>
+                {' '}
+                {selectedDay
+                  ? `(${shownSessions.length} of ${sessions.length})`
+                  : `(${sessions.length})`}
+              </>
+            )}
           </h3>
         </EuiTitle>
         <EuiSpacer size="s" />
+        {sessions.length > 0 && (
+          <>
+            <AssetDailyBars
+              days={days}
+              kind={getSharedKind(sessions)}
+              selected={selectedDay}
+              onSelect={setSelectedDay}
+            />
+            <EuiSpacer size="m" />
+          </>
+        )}
         {isLoading && <EuiSkeletonText lines={4} contentAriaLabel={i18n.SESSIONS} />}
         {data && !partial && sessions.length === 0 && <EuiText size="s">{i18n.EMPTY}</EuiText>}
-        {sessions.length > 0 && (
+        {selectedDay && shownSessions.length === 0 && (
+          <EuiText size="s" color="subdued">
+            {i18n.NO_SESSIONS_THAT_DAY}
+          </EuiText>
+        )}
+        {shownSessions.length > 0 && (
           <ul css={listStyles}>
-            {sessions.map((session) => {
+            {shownSessions.map((session) => {
               const evidence = evidenceBySession.get(session);
               const alertCount = evidence?.alerts.length ?? 0;
               const findingCount = evidence?.findings.length ?? 0;
