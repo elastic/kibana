@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import pRetry from 'p-retry';
+import pRetry, { AbortError } from 'p-retry';
 import expect from '@kbn/expect';
 import type { FtrProviderContext } from '../../../api_integration/ftr_provider_context';
 import { skipIfNoDockerRegistry } from '../../helpers';
@@ -133,7 +133,7 @@ async function validateReportingJob(
       if (_job.status === 'completed') {
         return _job;
       } else if (_job.status === 'failed' || _job.status === 'completed_with_warnings') {
-        throw new pRetry.AbortError('Reporting job failed');
+        throw new AbortError('Reporting job failed');
       } else {
         throw new Error(`Reporting job not complete: ${_job.status}`);
       }

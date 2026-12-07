@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import pRetry from 'p-retry';
+import pRetry, { AbortError } from 'p-retry';
 
 import { errors as EsErrors } from '@elastic/elasticsearch';
 import type { Logger } from '@kbn/logging';
@@ -53,7 +53,7 @@ export const retryDataStreamUpdateOnClusterEventTimeout = async <T>(
     randomize: true,
     onFailedAttempt: (err) => {
       if (!isClusterEventTimeoutError(err) && !isTooManyRequestsError(err)) {
-        throw new pRetry.AbortError(err);
+        throw new AbortError(err);
       }
       logger.warn(
         `Retrying data stream update for [${dataStreamName}] after cluster event timeout (attempt ${

@@ -9,7 +9,7 @@ import { errors as EsErrors } from '@elastic/elasticsearch';
 import { isRetryableEsClientError } from '@kbn/core-elasticsearch-server-utils';
 import type { Logger } from '@kbn/logging';
 import { isEqual } from 'lodash';
-import pRetry from 'p-retry';
+import pRetry, { AbortError, type Options } from 'p-retry';
 import {
   extractProfilesEvidence,
   extractSelectedEvidence,
@@ -87,14 +87,11 @@ const abortRetryOnUnexpectedError = async <T>(
     if (error instanceof TraceReadinessError || isRetryableSearchError(error)) {
       throw error;
     }
-    throw new pRetry.AbortError(error instanceof Error ? error : new Error(String(error)));
+    throw new AbortError(error instanceof Error ? error : new Error(String(error)));
   }
 };
 
-const retryWithLastError = async <T>(
-  operation: () => Promise<T>,
-  options: pRetry.Options
-): Promise<T> => {
+const retryWithLastError = async <T>(operation: () => Promise<T>, options: Options): Promise<T> => {
   let lastError: unknown;
   try {
     return await pRetry(

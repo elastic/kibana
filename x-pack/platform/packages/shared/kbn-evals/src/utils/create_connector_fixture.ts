@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import pRetry from 'p-retry';
+import pRetry, { AbortError } from 'p-retry';
 import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
@@ -75,7 +75,7 @@ export async function createConnectorFixture({
         } catch (error) {
           const status = getStatusCode(error);
           if (status === 400 || status === 401 || status === 403) {
-            throw new pRetry.AbortError(error instanceof Error ? error : new Error(String(error)));
+            throw new AbortError(error instanceof Error ? error : new Error(String(error)));
           }
           throw error;
         }

@@ -10,7 +10,7 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { isResponseError } from '@kbn/es-errors';
 import { isEqual, omit } from 'lodash';
-import pRetry from 'p-retry';
+import pRetry, { AbortError } from 'p-retry';
 import {
   AI_INDEX_DATA_STREAM_PREFIX as DATA_STREAM_PREFIX,
   AI_INDEX_INDEX_PREFIX as INDEX_PREFIX,
@@ -261,7 +261,7 @@ export class AiIndexService {
       async () => {
         const existing = await this.findDocument(aiIndexId, spaceId);
         if (basedOn && (!existing || !differOnlyInKeptFields(basedOn, existing.document))) {
-          throw new pRetry.AbortError(new AiIndexConflictError(aiIndexId));
+          throw new AbortError(new AiIndexConflictError(aiIndexId));
         }
         basedOn ??= existing?.document;
         if (

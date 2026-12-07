@@ -48,8 +48,8 @@ jest.mock('../../../../action_details_by_id', () => {
 });
 
 jest.mock('p-retry', () => {
-  const originalPRetry = jest.requireActual('p-retry');
-  return jest.fn().mockImplementation((fn, options) => originalPRetry(fn, options));
+  const actual = jest.requireActual<typeof import('p-retry')>('p-retry');
+  return { ...actual, __esModule: true, default: jest.fn(actual.default) };
 });
 
 const getActionDetailsByIdMock = _getActionDetailsById as jest.Mock;

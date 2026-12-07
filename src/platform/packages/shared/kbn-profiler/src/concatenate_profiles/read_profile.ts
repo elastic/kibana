@@ -8,7 +8,7 @@
  */
 
 import Fs from 'fs/promises';
-import pRetry from 'p-retry';
+import pRetry, { AbortError } from 'p-retry';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { DEFAULT_SAMPLING_INTERVAL_US } from '../default_sampling_interval';
 import type { CpuProfile } from './types';
@@ -53,7 +53,7 @@ export async function readProfile(
       lastMtimeMs = mtimeMs;
     } else if (now - lastChange > inactivityTimeout) {
       // File hasn't changed in inactivity timeout window; abort retrying
-      throw new pRetry.AbortError('Inactivity timeout exceeded');
+      throw new AbortError('Inactivity timeout exceeded');
     }
   }
 
@@ -62,13 +62,13 @@ export async function readProfile(
       const now = Date.now();
 
       if (now - start > totalTimeout) {
-        throw new pRetry.AbortError('Total timeout exceeded');
+        throw new AbortError('Total timeout exceeded');
       }
 
       return await readFile().catch(async (fileReadError) => {
         if (fileReadError instanceof RangeError) {
           // Abort immediately: profile too large to parse in memory
-          throw new pRetry.AbortError(
+          throw new AbortError(
             new Error(
               `CPU profile appears too large to parse (RangeError: ${fileReadError.message}). ` +
                 `Increase the sampling interval to reduce sample count, e.g. set KBN_PROFILER_SAMPLING_INTERVAL to a higher microsecond value (current default ${DEFAULT_SAMPLING_INTERVAL_US}).`

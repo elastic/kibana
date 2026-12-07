@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import pRetry from 'p-retry';
+import pRetry, { AbortError } from 'p-retry';
 import expect from '@kbn/expect';
 import type { CreateAgentPolicyResponse } from '@kbn/fleet-plugin/common';
 import type { FtrProviderContext } from '../../../api_integration/ftr_provider_context';
@@ -131,7 +131,7 @@ export default function (providerContext: FtrProviderContext) {
             throw new Error(`Report ${jobId} is not ready yet (503)`);
           }
           // for example a 500 when the generation of the report failed, retrying will not help
-          throw new pRetry.AbortError(
+          throw new AbortError(
             `Report ${jobId} download failed with status ${response.status}: ${
               response.text || JSON.stringify(response.body)
             }`

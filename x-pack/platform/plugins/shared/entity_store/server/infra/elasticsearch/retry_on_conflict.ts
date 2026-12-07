@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import pRetry from 'p-retry';
+import pRetry, { AbortError, type Options } from 'p-retry';
 import { errors as esErrors } from '@elastic/elasticsearch';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
-export type RetryOnConflictOptions = pRetry.Options;
+export type RetryOnConflictOptions = Options;
 
 const isConflictError = (error: unknown): boolean =>
   (error instanceof Error && SavedObjectsErrorHelpers.isConflictError(error)) ||
@@ -31,7 +31,7 @@ export const retryOnConflict = <T>(
     () =>
       fn().catch((error) => {
         if (isConflictError(error)) throw error;
-        throw new pRetry.AbortError(error as Error);
+        throw new AbortError(error as Error);
       }),
     opts
   );

@@ -6,7 +6,7 @@
  */
 
 import type { Subscription } from 'rxjs';
-import pRetry from 'p-retry';
+import pRetry, { AbortError } from 'p-retry';
 
 import type { Logger } from '@kbn/core/server';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
@@ -67,7 +67,7 @@ export class PolicyWatcher {
         await pRetry(
           async () => {
             if (this.isStopped) {
-              throw new pRetry.AbortError(STOPPED_MESSAGE);
+              throw new AbortError(STOPPED_MESSAGE);
             }
 
             const soClient =
@@ -137,7 +137,7 @@ export class PolicyWatcher {
             await pRetry(
               async () => {
                 if (this.isStopped) {
-                  throw new pRetry.AbortError(STOPPED_MESSAGE);
+                  throw new AbortError(STOPPED_MESSAGE);
                 }
 
                 await fleetServices.packagePolicy.update(
