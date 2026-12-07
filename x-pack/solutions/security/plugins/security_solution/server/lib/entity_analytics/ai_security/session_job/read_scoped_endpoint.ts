@@ -168,11 +168,14 @@ const chunks = <T>(items: readonly T[], size: number): T[][] =>
   );
 
 // Splitting capped batches preserves the original per-host limit and bounds each request's clauses.
+// A single host that still fills the limit is read again from the oldest row it returned, so a busy machine is
+// read whole. `newestFirst` is for a read sorted newest first, which can resume from its last row.
 const readHostBatches = async (
   context: ReadContext,
   hosts: readonly Host[],
-  clauses: (filter: string) => readonly string[],
-  batchSize = 100
+  clauses: (filter: string, upTo?: string) => readonly string[],
+  batchSize = 100,
+  newestFirst = false
 ): Promise<Array<Record<string, unknown>>> => {
   const read = async (batch: readonly Host[]): Promise<Array<Record<string, unknown>>> => {
     const filter = `${terms(tool, [batch[0].agentName])} AND ${terms(
@@ -180,10 +183,32 @@ const readHostBatches = async (
       batch.map(({ hostId }) => hostId)
     )}`;
     const rows = await query(context, clauses(filter));
-    if (rows.length < LIMIT || batch.length === 1) return rows;
+    if (rows.length < LIMIT) return rows;
+    if (batch.length === 1) return newestFirst ? readOlder(filter, rows) : rows;
     context.onBatchSplit?.();
     const middle = Math.ceil(batch.length / 2);
     return [...(await read(batch.slice(0, middle))), ...(await read(batch.slice(middle)))];
+  };
+  const readOlder = async (
+    filter: string,
+    first: Array<Record<string, unknown>>
+  ): Promise<Array<Record<string, unknown>>> => {
+    const seen = new Set(first.map((row) => JSON.stringify(row)));
+    const all = [...first];
+    let page = first;
+    while (page.length >= LIMIT) {
+      const oldest = firstString(page[page.length - 1]['@timestamp']);
+      if (!oldest) return all;
+      const next = await query(context, clauses(filter, oldest));
+      const fresh = next.filter((row) => !seen.has(JSON.stringify(row)));
+      // Every row of a full page shares one timestamp, so it can't be read past. That read stays partial.
+      if (fresh.length === 0) return all;
+      context.onBatchSplit?.();
+      fresh.forEach((row) => seen.add(JSON.stringify(row)));
+      all.push(...fresh);
+      page = next;
+    }
+    return all;
   };
   const rows = [];
   const byTool = new Map<string, Host[]>();
@@ -208,13 +233,16 @@ export const readDescendantLinks = async (
   const rows = await readHostBatches(
     context,
     hosts,
-    (filter) => [
+    (filter, upTo) => [
       `| WHERE ${filter} AND process.ai_agent.is_descendant == true AND ${PROCESS_START_FILTER}`,
-      `    AND ${inRange(window.from, window.to)}`,
+      `    AND ${inRange(window.from, window.to)}${
+        upTo ? ` AND @timestamp <= ${escapeStringValue(upTo)}` : ''
+      }`,
       `| KEEP @timestamp, ${tool}, ${host}, ${processId}, process.parent.entity_id, process.Ext.ancestry, event.action, process.ai_agent.is_descendant, ${sessionId}, ${email}`,
       '| SORT @timestamp DESC',
     ],
-    32
+    32,
+    true
   );
   const byHost = new Map<string, ProcessRecord[]>();
   for (const row of rows) {
