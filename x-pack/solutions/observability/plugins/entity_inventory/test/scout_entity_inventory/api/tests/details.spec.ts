@@ -20,13 +20,6 @@ interface DetailsResponse {
   }>;
 }
 
-// Every metric `k8s.deployment` declares; restarts comes from the OpenTelemetry source only.
-const DEPLOYMENT_METRICS = [
-  'k8s.container.restarts',
-  'k8s.deployment.available',
-  'k8s.deployment.desired',
-];
-
 apiTest.describe(
   'POST /internal/entity_inventory/entities/{type}/_details',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
@@ -67,36 +60,18 @@ apiTest.describe(
 
         expect(truncated).toBe(false);
         expect(queries.map(({ error }) => error)).toStrictEqual(queries.map(() => null));
-        expect(Object.keys(timeseries).sort()).toStrictEqual([
-          'k8s.deployment:checkout/cart-api',
-          'k8s.deployment:platform/ingress',
-        ]);
-        Object.values(timeseries).forEach((pointsByMetric) => {
-          expect(Object.keys(pointsByMetric).sort()).toStrictEqual(DEPLOYMENT_METRICS);
-          Object.values(pointsByMetric).forEach((points) => {
-            expect(points.length).toBeGreaterThan(0);
-            points.forEach((point) => {
-              expect(Object.keys(point).sort()).toStrictEqual(['x', 'y']);
-              expect(typeof point.y).toBe('number');
-            });
-            const bucketStarts = points.map(({ x }) => Date.parse(x));
-            expect(bucketStarts).toStrictEqual(
-              [...bucketStarts].sort((first, second) => first - second)
-            );
-          });
+        expect(timeseries).toStrictEqual({
+          'k8s.deployment:checkout/cart-api': {
+            'k8s.container.restarts': [{ x: '2026-11-01T10:00:00.000Z', y: 5 }],
+            'k8s.deployment.available': [{ x: '2026-11-01T10:00:00.000Z', y: 3 }],
+            'k8s.deployment.desired': [{ x: '2026-11-01T10:00:00.000Z', y: 3 }],
+          },
+          'k8s.deployment:platform/ingress': {
+            'k8s.container.restarts': [{ x: '2026-11-01T10:00:00.000Z', y: 0 }],
+            'k8s.deployment.available': [{ x: '2026-11-01T10:00:00.000Z', y: 1 }],
+            'k8s.deployment.desired': [{ x: '2026-11-01T10:00:00.000Z', y: 1 }],
+          },
         });
-
-        // cart-api has 3 available replicas in both samples; restarts are 4 then 5, so the last
-        // bucket's max is 5, the list's value for the same window.
-        const cartApiAvailable =
-          timeseries['k8s.deployment:checkout/cart-api']['k8s.deployment.available'];
-        expect(cartApiAvailable.map(({ y }) => y)).toStrictEqual(cartApiAvailable.map(() => 3));
-        expect(
-          timeseries['k8s.deployment:checkout/cart-api']['k8s.container.restarts'].at(-1)?.y
-        ).toBe(5);
-        expect(
-          timeseries['k8s.deployment:platform/ingress']['k8s.deployment.available'].at(-1)?.y
-        ).toBe(1);
       }
     );
 
