@@ -12,6 +12,11 @@ import type {
   CatalogSource,
 } from '@kbn/actions-plugin/server';
 import { listPackageVersions, readZipFiles, verifyZipSignature } from './epr_client';
+import {
+  PACKAGE_MANIFEST_PATH,
+  assertSupportsKibanaVersion,
+  toPackageKibanaVersion,
+} from './package_manifest';
 
 // The catalog sits in this folder of the package, in the same layout as the remote catalog.
 export const CATALOG_ROOT = 'catalog/';
@@ -69,7 +74,7 @@ export const createEprCatalogSource = ({
 
   const loadLatestPackage = async ({ signal }: CatalogRequestOptions): Promise<LoadedPackage> => {
     const [latest] = await listPackageVersions(
-      { registryUrl, packageName, kibanaVersion },
+      { registryUrl, packageName, kibanaVersion: toPackageKibanaVersion(kibanaVersion) },
       { read, signal }
     );
     if (!latest) {
@@ -106,10 +111,26 @@ export const createEprCatalogSource = ({
       );
     }
 
-    const files = await readZipFiles(zip, {
-      root: `${packageName}-${version}/${CATALOG_ROOT}`,
+    const packageLabel = `${packageName}-${version}`;
+    const packageFiles = await readZipFiles(zip, {
+      root: `${packageLabel}/`,
+      include: (path) => path === PACKAGE_MANIFEST_PATH || path.startsWith(CATALOG_ROOT),
       maxBytes: maxUnpackedBytes,
     });
+    const packageManifest = packageFiles.get(PACKAGE_MANIFEST_PATH);
+    if (!packageManifest) {
+      throw new Error(`${packageLabel} has no ${PACKAGE_MANIFEST_PATH}`);
+    }
+    assertSupportsKibanaVersion({
+      manifestYaml: packageManifest.toString('utf8'),
+      kibanaVersion,
+      packageLabel,
+    });
+    const files = new Map(
+      [...packageFiles]
+        .filter(([path]) => path.startsWith(CATALOG_ROOT))
+        .map(([path, content]) => [path.slice(CATALOG_ROOT.length), content])
+    );
     logger.info(
       `Loaded ${packageName}-${version} from ${registryUrl}: ${files.size} catalog file(s), package signed by key ${signature.keyId}`
     );

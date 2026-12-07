@@ -23,11 +23,16 @@ const KIBANA_VERSION = '9.5.0';
 const definitionYaml = 'id: .abuseipdb\nversion: "1.1"\n';
 const icon = Buffer.from('<svg/>');
 
-const buildZip = (version: string, catalogVersion = version): Promise<Buffer> =>
+const buildZip = (
+  version: string,
+  catalogVersion = version,
+  kibanaVersionRange?: string | null
+): Promise<Buffer> =>
   buildCatalogPackageZip({
     packageName: PACKAGE_NAME,
     version,
     catalogVersion,
+    kibanaVersionRange,
     definitions: [{ id: '.abuseipdb', version: '1.1', yaml: definitionYaml }],
     icons: { '.abuseipdb': icon },
   });
@@ -50,9 +55,10 @@ describe('createEprCatalogSource', () => {
     {
       catalogVersion = version,
       signer = keys,
-    }: { catalogVersion?: string; signer?: SigningKey } = {}
+      kibanaVersionRange,
+    }: { catalogVersion?: string; signer?: SigningKey; kibanaVersionRange?: string | null } = {}
   ): Promise<ServedPackage> => {
-    const zip = await buildZip(version, catalogVersion);
+    const zip = await buildZip(version, catalogVersion, kibanaVersionRange);
     const pkg = { version, zip, signature: await signZip(zip, signer) };
     served.push(pkg);
     return pkg;
@@ -185,6 +191,36 @@ describe('createEprCatalogSource', () => {
       `${PACKAGE_NAME}-1.0.0 has no signature file`
     );
     expect(readMock).not.toHaveBeenCalledWith(expect.stringMatching(/\.zip$/), expect.anything());
+  });
+
+  it('sends the Kibana version without a build suffix, as Fleet does', async () => {
+    await servePackage('1.0.0');
+
+    await createSource({ kibanaVersion: `${KIBANA_VERSION}-SNAPSHOT` }).getManifest();
+
+    const searchUrl = new URL(readMock.mock.calls[0][0]);
+    expect(searchUrl.searchParams.get('kibana.version')).toBe(KIBANA_VERSION);
+  });
+
+  it('checks the Kibana version range in the signed package again, and serves none of its files', async () => {
+    // EPR listed it, but the package manifest does not support this Kibana.
+    await servePackage('1.0.0', { kibanaVersionRange: '^9.6.0' });
+    const source = createSource();
+
+    await expect(source.getManifest()).rejects.toThrow(
+      `${PACKAGE_NAME}-1.0.0 supports Kibana ^9.6.0, not ${KIBANA_VERSION}`
+    );
+    await expect(
+      source.getAsset({ path: 'icons/abuseipdb.svg', sha256: sha256(icon) })
+    ).rejects.toThrow('Read the connector catalog manifest before its files');
+  });
+
+  it('rejects a package without a Kibana version range', async () => {
+    await servePackage('1.0.0', { kibanaVersionRange: null });
+
+    await expect(createSource().getManifest()).rejects.toThrow(
+      `${PACKAGE_NAME}-1.0.0 has no valid Kibana version range in conditions.kibana.version`
+    );
   });
 
   it('rejects a manifest whose catalogVersion is not the package version', async () => {

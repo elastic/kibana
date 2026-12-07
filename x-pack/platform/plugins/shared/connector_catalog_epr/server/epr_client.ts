@@ -89,7 +89,11 @@ export const verifyZipSignature = async ({
  */
 export const readZipFiles = (
   zip: Buffer,
-  { root, maxBytes }: { root: string; maxBytes: number }
+  {
+    root,
+    include,
+    maxBytes,
+  }: { root: string; include: (path: string) => boolean; maxBytes: number }
 ): Promise<Map<string, Buffer>> =>
   new Promise((resolve, reject) => {
     yauzl.fromBuffer(zip, { lazyEntries: true }, (openError, zipFile) => {
@@ -107,7 +111,11 @@ export const readZipFiles = (
       zipFile.on('end', () => resolve(files));
       zipFile.on('entry', (entry: yauzl.Entry) => {
         const { fileName, uncompressedSize } = entry;
-        if (fileName.endsWith('/') || !fileName.startsWith(root)) {
+        if (
+          fileName.endsWith('/') ||
+          !fileName.startsWith(root) ||
+          !include(fileName.slice(root.length))
+        ) {
           zipFile.readEntry();
           return;
         }

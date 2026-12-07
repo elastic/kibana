@@ -21,6 +21,7 @@ import {
   getSupertest,
 } from '@kbn/core-test-helpers-kbn-server';
 import type { SigningKey } from '../test_utils/signed_package';
+import { kibanaPackageJson } from '@kbn/repo-info';
 import { buildCatalogPackageZip, generateSigningKey, signZip } from '../test_utils/signed_package';
 
 const PACKAGE_NAME = 'kibana_connector_specs';
@@ -87,6 +88,8 @@ describe('Connector catalog synced from an EPR package', () => {
       packageName: PACKAGE_NAME,
       version,
       definitions: [{ id: CATALOG_TYPE_ID, version: '1.1', yaml: abuseIpdbYaml }],
+      // The source checks the running Kibana against this range in the signed package.
+      kibanaVersionRange: `^${kibanaPackageJson.version.split('-')[0]}`,
     });
     served = [{ version, zip, signature: await signZip(zip, signer) }];
   };

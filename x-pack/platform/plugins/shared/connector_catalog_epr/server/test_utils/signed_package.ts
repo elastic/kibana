@@ -24,6 +24,8 @@ export interface CatalogPackageContent {
   definitions: CatalogDefinitionFile[];
   /** Defaults to the package version. */
   catalogVersion?: string;
+  /** conditions.kibana.version of the package manifest. Null leaves it out. */
+  kibanaVersionRange?: string | null;
   icons?: Record<string, Buffer>;
 }
 
@@ -57,13 +59,18 @@ export const buildCatalogManifest = ({
 
 /** Builds an EPR package zip with the catalog under `catalog/`. */
 export const buildCatalogPackageZip = async (content: CatalogPackageContent): Promise<Buffer> => {
-  const { packageName, version, definitions, icons = {} } = content;
+  const { packageName, version, definitions, icons = {}, kibanaVersionRange = '^9.5.0' } = content;
   const manifest = buildCatalogManifest(content);
   return new Promise((resolve, reject) => {
     const root = `${packageName}-${version}`;
     const zip = new yazl.ZipFile();
     zip.addBuffer(
-      Buffer.from(`name: ${packageName}\nversion: ${version}\n`),
+      Buffer.from(
+        `name: ${packageName}\nversion: ${version}\n` +
+          (kibanaVersionRange === null
+            ? ''
+            : `conditions:\n  kibana:\n    version: "${kibanaVersionRange}"\n`)
+      ),
       `${root}/manifest.yml`
     );
     zip.addBuffer(Buffer.from(manifest), `${root}/catalog/manifest.json`);
