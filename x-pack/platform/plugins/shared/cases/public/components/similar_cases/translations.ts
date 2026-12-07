@@ -24,8 +24,53 @@ export const NO_CASES_BODY = i18n.translate('xpack.cases.similarCaseTable.noCase
 });
 
 export const SIMILARITY_REASON = i18n.translate('xpack.cases.similarCaseTable.similarities.title', {
-  defaultMessage: 'Similar observable values',
+  defaultMessage: 'Shared observables',
 });
+
+export const SHARED_OBSERVABLES_COUNT = (count: number) =>
+  i18n.translate('xpack.cases.similarCaseTable.similarities.count', {
+    values: { count },
+    defaultMessage: '{count, plural, one {# shared observable} other {# shared observables}}',
+  });
+
+export const SHARED_OBSERVABLES_FLYOUT_TITLE = i18n.translate(
+  'xpack.cases.similarCaseTable.sharedObservablesFlyout.title',
+  { defaultMessage: 'Shared observables' }
+);
+
+export const ONLY_FIRST_SHARED_LISTED = (listed: number) =>
+  i18n.translate('xpack.cases.similarCaseTable.sharedObservablesFlyout.partialList', {
+    values: { listed },
+    defaultMessage:
+      '{listed, plural, one {Only the first shared observable is listed here.} other {Only the first # shared observables are listed here.}}',
+  });
+
+export const SEARCH_SHARED_VALUES = i18n.translate(
+  'xpack.cases.similarCaseTable.sharedObservablesFlyout.searchPlaceholder',
+  { defaultMessage: 'Search values' }
+);
+
+export const NO_MATCHING_SHARED_OBSERVABLES = i18n.translate(
+  'xpack.cases.similarCaseTable.sharedObservablesFlyout.noMatches',
+  { defaultMessage: 'No shared observables match your search or type filter.' }
+);
+
+export const SHARED_OBSERVABLES_LOAD_ERROR = i18n.translate(
+  'xpack.cases.similarCaseTable.sharedObservablesFlyout.loadError',
+  { defaultMessage: 'Shared observables could not be loaded. Close the flyout and try again.' }
+);
+
+export const COPY_VALUE = i18n.translate(
+  'xpack.cases.similarCaseTable.sharedObservablesFlyout.copyValue',
+  { defaultMessage: 'Copy value' }
+);
+
+export const COPIED = i18n.translate(
+  'xpack.cases.similarCaseTable.sharedObservablesFlyout.copied',
+  {
+    defaultMessage: 'Copied',
+  }
+);
 
 export const TABLE_CAPTION = i18n.translate('xpack.cases.similarCaseTable.tableCaption', {
   defaultMessage: 'Similar cases',
