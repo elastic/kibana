@@ -130,6 +130,7 @@ function buildEuiGridColumn({
   visibleCellActions,
   dataSource,
   showColumnTokens,
+  showColumnTokenTooltips,
   headerRowHeight,
   customGridColumnsConfiguration,
   columnDisplay,
@@ -161,6 +162,7 @@ function buildEuiGridColumn({
   visibleCellActions?: number;
   dataSource?: DataSource;
   showColumnTokens?: boolean;
+  showColumnTokenTooltips?: boolean;
   headerRowHeight?: number;
   customGridColumnsConfiguration?: CustomGridColumnsConfiguration;
   columnDisplay?: string;
@@ -271,6 +273,7 @@ function buildEuiGridColumn({
           columnDisplayName={columnDisplayName}
           dataSource={dataSource}
           showColumnTokens={showColumnTokens}
+          showColumnTokenTooltips={showColumnTokenTooltips}
           headerRowHeight={headerRowHeight}
         />
       ) : undefined,
@@ -405,6 +408,7 @@ export function getEuiGridColumns({
   visibleCellActions,
   dataSource,
   showColumnTokens,
+  showColumnTokenTooltips,
   headerRowHeightLines,
   customGridColumnsConfiguration,
   onResize,
@@ -437,6 +441,7 @@ export function getEuiGridColumns({
   visibleCellActions?: number;
   dataSource?: DataSource;
   showColumnTokens?: boolean;
+  showColumnTokenTooltips?: boolean;
   headerRowHeightLines: number;
   customGridColumnsConfiguration?: CustomGridColumnsConfiguration;
   onResize: UnifiedDataTableProps['onResize'];
@@ -472,6 +477,7 @@ export function getEuiGridColumns({
       visibleCellActions,
       dataSource,
       showColumnTokens,
+      showColumnTokenTooltips,
       headerRowHeight,
       customGridColumnsConfiguration,
       columnDisplay: settings?.columns?.[column]?.display,

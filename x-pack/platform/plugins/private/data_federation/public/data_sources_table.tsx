@@ -12,41 +12,79 @@ import {
   EuiButton,
   EuiButtonIcon,
   EuiInMemoryTable,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiLink,
+  EuiLoadingSpinner,
+  EuiSwitch,
+  EuiText,
   EuiTextBlockTruncate,
   EuiToolTip,
+  useEuiTheme,
 } from '@elastic/eui';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import { ALL_DATA_SOURCE_TYPES, type DataSource } from '../common';
 import { getDataSourceTypeVerbose } from './get_data_source_type_label';
+import { DataSourceConnectionStatusHealth } from './data_source_connection_status_badge';
+import {
+  getMockDataSourceConnectionStatus,
+  type DataSourceConnectionStatus,
+} from './data_source_connection_status';
+import {
+  DISABLED_TABLE_ROW_CLASS,
+  EMPTY_DISABLED_DATA_SOURCE_NAMES,
+  getDisabledTableRowCss,
+} from './disabled_table_row_styles';
 import { mainTranslations } from './main_i18n';
 import type { DataFederationKibanaServices } from './types';
+
+/** Sorting by status groups the data sources still being checked first. */
+const CONNECTION_STATUS_SORT_ORDER: Record<DataSourceConnectionStatus | 'checking', number> = {
+  checking: 0,
+  connected: 1,
+  broken: 2,
+};
+
+const EMPTY_CHECKING_DATA_SOURCE_NAMES: ReadonlySet<string> = new Set();
+const EMPTY_CONNECTION_STATUSES: ReadonlyMap<string, DataSourceConnectionStatus> = new Map();
 
 export interface DataSourcesTableProps {
   dataSources: DataSource[];
   selectedDataSources: DataSource[];
   dataSetsCountByDataSource: ReadonlyMap<string, number>;
+  /** Checked results, which replace the mock status derived from the name. */
+  connectionStatuses?: ReadonlyMap<string, DataSourceConnectionStatus>;
+  /** Data sources whose connection check is still running. */
+  checkingDataSourceNames?: ReadonlySet<string>;
   onSelectionChange: (next: DataSource[]) => void;
   onCreate: () => void;
   onEdit: (item: DataSource) => void;
   onDelete: (item: DataSource) => void;
   onDeleteSelected: (items: readonly DataSource[]) => void;
+  disabledDataSourceNames?: ReadonlySet<string>;
+  onDataSourceEnabledChange?: (name: string, enabled: boolean) => void;
 }
 
 export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
   dataSources,
   selectedDataSources,
   dataSetsCountByDataSource,
+  connectionStatuses = EMPTY_CONNECTION_STATUSES,
+  checkingDataSourceNames = EMPTY_CHECKING_DATA_SOURCE_NAMES,
   onSelectionChange,
   onCreate,
   onEdit,
   onDelete,
   onDeleteSelected,
+  disabledDataSourceNames = EMPTY_DISABLED_DATA_SOURCE_NAMES,
+  onDataSourceEnabledChange,
 }) => {
   const {
     services: { docLinks },
   } = useKibana<DataFederationKibanaServices>();
+  const { euiTheme } = useEuiTheme();
+  const disabledRowCss = useMemo(() => getDisabledTableRowCss(euiTheme), [euiTheme]);
 
   const emptyMessage = useMemo(
     () => (
@@ -59,6 +97,21 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
     ),
     [docLinks.links.dataFederation.dataSources]
   );
+  /**
+   * A data source being checked leads the list, so a newly connected one is on the
+   * first page with its spinner in view. Sorting a column still takes precedence.
+   */
+  const orderedDataSources = useMemo(() => {
+    if (checkingDataSourceNames.size === 0) {
+      return dataSources;
+    }
+
+    return [
+      ...dataSources.filter(({ name }) => checkingDataSourceNames.has(name)),
+      ...dataSources.filter(({ name }) => !checkingDataSourceNames.has(name)),
+    ];
+  }, [checkingDataSourceNames, dataSources]);
+
   const columns = useMemo<Array<EuiBasicTableColumn<DataSource>>>(
     () => [
       {
@@ -67,6 +120,35 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
         sortable: true,
         width: '22%',
         'data-test-subj': 'dataSetsColName',
+      },
+      {
+        name: mainTranslations.columns.dataSources.status,
+        sortable: (item: DataSource) =>
+          CONNECTION_STATUS_SORT_ORDER[
+            checkingDataSourceNames.has(item.name)
+              ? 'checking'
+              : connectionStatuses.get(item.name) ?? getMockDataSourceConnectionStatus(item.name)
+          ],
+        width: '14%',
+        render: (item: DataSource) =>
+          checkingDataSourceNames.has(item.name) ? (
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiLoadingSpinner size="s" />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiText size="s" data-test-subj="dataSourceConnectionStatusChecking">
+                  {mainTranslations.columns.dataSources.connectionStatusChecking}
+                </EuiText>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          ) : (
+            <DataSourceConnectionStatusHealth
+              dataSourceName={item.name}
+              status={connectionStatuses.get(item.name)}
+            />
+          ),
+        'data-test-subj': 'dataSetsColStatus',
       },
       {
         name: mainTranslations.columns.dataSources.dataSetsCount,
@@ -92,6 +174,23 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
         ),
         sortable: true,
         'data-test-subj': 'dataSetsColDescription',
+      },
+      {
+        name: mainTranslations.columns.dataSources.enabled,
+        width: '1%',
+        render: (item: DataSource) => (
+          <EuiSwitch
+            compressed
+            showLabel={false}
+            label={mainTranslations.columns.dataSources.enabledToggleAriaLabel(item.name)}
+            checked={!disabledDataSourceNames.has(item.name)}
+            onChange={(event) => {
+              onDataSourceEnabledChange?.(item.name, event.target.checked);
+            }}
+            data-test-subj={`dataSetsEnabledSwitch-${item.name}`}
+          />
+        ),
+        'data-test-subj': 'dataSetsColEnabled',
       },
       {
         name: mainTranslations.columns.dataSources.actions,
@@ -155,15 +254,29 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
         ],
       },
     ],
-    [dataSetsCountByDataSource, onDelete, onEdit]
+    [
+      checkingDataSourceNames,
+      connectionStatuses,
+      dataSetsCountByDataSource,
+      disabledDataSourceNames,
+      onDataSourceEnabledChange,
+      onDelete,
+      onEdit,
+    ]
   );
 
   return (
     <>
       <EuiInMemoryTable<DataSource>
-        items={dataSources}
+        items={orderedDataSources}
         itemId="name"
         columns={columns}
+        css={disabledRowCss}
+        rowProps={(item) =>
+          disabledDataSourceNames.has(item.name)
+            ? { className: DISABLED_TABLE_ROW_CLASS }
+            : undefined
+        }
         search={{
           box: {
             incremental: true,

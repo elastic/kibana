@@ -42,7 +42,13 @@ const StepPreviewWithProviders = (props: Partial<StepPreviewProps>) => (
   <EuiProvider>
     <I18nProvider>
       <KibanaContextProvider services={{ data: { search: { esql }, dataViews }, http }}>
-        <StepPreview isPreviewRequested onPreviewRequest={jest.fn()} {...props} />
+        <StepPreview
+          isPreviewRequested
+          onPreviewRequest={jest.fn()}
+          isExpanded={false}
+          onToggleExpanded={jest.fn()}
+          {...props}
+        />
       </KibanaContextProvider>
     </I18nProvider>
   </EuiProvider>

@@ -44,9 +44,35 @@ export const mainTranslations = {
       dataSetsCount: i18n.translate('xpack.dataFederation.table.columnDataSetsCount', {
         defaultMessage: 'Datasets',
       }),
+      status: i18n.translate('xpack.dataFederation.table.columnStatus', {
+        defaultMessage: 'Status',
+      }),
+      connectionStatusConnected: i18n.translate(
+        'xpack.dataFederation.table.connectionStatusConnected',
+        {
+          defaultMessage: 'Connected',
+        }
+      ),
+      connectionStatusBroken: i18n.translate('xpack.dataFederation.table.connectionStatusBroken', {
+        defaultMessage: 'Disconnected',
+      }),
+      connectionStatusChecking: i18n.translate(
+        'xpack.dataFederation.table.connectionStatusChecking',
+        {
+          defaultMessage: 'Checking connection…',
+        }
+      ),
       description: i18n.translate('xpack.dataFederation.table.columnDescription', {
         defaultMessage: 'Description',
       }),
+      enabled: i18n.translate('xpack.dataFederation.table.columnEnabled', {
+        defaultMessage: 'Enabled',
+      }),
+      enabledToggleAriaLabel: (name: string) =>
+        i18n.translate('xpack.dataFederation.table.enabledToggleAriaLabel', {
+          defaultMessage: 'Enabled {name}',
+          values: { name },
+        }),
       actions: i18n.translate('xpack.dataFederation.table.columnActions', {
         defaultMessage: 'Actions',
       }),
@@ -111,6 +137,20 @@ export const mainTranslations = {
       description: i18n.translate('xpack.dataFederation.setsTable.columnDescription', {
         defaultMessage: 'Description',
       }),
+      enabled: i18n.translate('xpack.dataFederation.setsTable.columnEnabled', {
+        defaultMessage: 'Enabled',
+      }),
+      enabledToggleAriaLabel: (name: string) =>
+        i18n.translate('xpack.dataFederation.setsTable.enabledToggleAriaLabel', {
+          defaultMessage: 'Enabled {name}',
+          values: { name },
+        }),
+      enabledToggleDisabledBecauseDataSource: i18n.translate(
+        'xpack.dataFederation.setsTable.enabledToggleDisabledBecauseDataSource',
+        {
+          defaultMessage: 'The data source is disabled, so this dataset cannot be enabled.',
+        }
+      ),
       actions: i18n.translate('xpack.dataFederation.setsTable.columnActions', {
         defaultMessage: 'Actions',
       }),

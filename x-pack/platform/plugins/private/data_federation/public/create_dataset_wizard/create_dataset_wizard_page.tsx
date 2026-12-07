@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
+import { css } from '@emotion/react';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -56,6 +57,8 @@ const OPTIONAL_STEP_IDS: DatasetWizardStepId[] = ['settings', 'preview'];
 
 const MAX_WIDTH_NARROW_PX = 600;
 const MAX_WIDTH_WIDE_PX = 1024;
+// Lets the expanded preview table size itself against the page width (`cqw`).
+const pageContainerStyles = css({ containerType: 'inline-size' });
 
 interface SaveError {
   title: string;
@@ -99,6 +102,7 @@ export function CreateDatasetWizardPage({
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [stepContent, setStepContent] = useState(INITIAL_STEP_CONTENT);
   const [isPreviewRequested, setIsPreviewRequested] = useState(false);
+  const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
   const [previewGridState, setPreviewGridState] = useState<ESQLDataGridState>({});
   // Field rules only run while their step is mounted, so a step can only be skipped over once it
   // has passed validation, and its result is re-recorded whenever it is left in either direction.
@@ -227,7 +231,7 @@ export function CreateDatasetWizardPage({
       <EuiPageSection restrictWidth={false} style={{ width: '100%' }} paddingSize="none">
         <EuiSpacer size="m" />
 
-        <div data-test-subj="createDatasetWizard">
+        <div data-test-subj="createDatasetWizard" css={pageContainerStyles}>
           <FormProvider {...methods}>
             <div
               style={{
@@ -278,6 +282,8 @@ export function CreateDatasetWizardPage({
                       isPreviewRequested={isPreviewRequested}
                       onGridStateChange={setPreviewGridState}
                       onPreviewRequest={() => setIsPreviewRequested(true)}
+                      isExpanded={isPreviewExpanded}
+                      onToggleExpanded={() => setIsPreviewExpanded((expanded) => !expanded)}
                     />
                   )}
                   {activeStepId === 'review' && <StepReview dataSources={dataSources} />}

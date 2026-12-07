@@ -116,6 +116,18 @@ export const createDatasetWizardStrings = {
   previewRunButton: i18n.translate('xpack.dataFederation.createDatasetWizard.previewRunButton', {
     defaultMessage: 'Preview results',
   }),
+  previewExpandButton: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.previewExpandButton',
+    {
+      defaultMessage: 'Expand',
+    }
+  ),
+  previewCollapseButton: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.previewCollapseButton',
+    {
+      defaultMessage: 'Collapse',
+    }
+  ),
   previewRefreshButton: i18n.translate(
     'xpack.dataFederation.createDatasetWizard.previewRefreshButton',
     {

@@ -190,6 +190,11 @@ interface InternalUnifiedDataTableProps {
    */
   showColumnTokens?: boolean;
   /**
+   * Shows a tooltip with the field type when hovering the token in the column header.
+   * Only applies when `showColumnTokens` is enabled.
+   */
+  showColumnTokenTooltips?: boolean;
+  /**
    * Set to true to allow users to drag and drop columns for reordering
    */
   canDragAndDropColumns?: boolean;
@@ -433,6 +438,11 @@ interface InternalUnifiedDataTableProps {
    */
   externalAdditionalControls?: React.ReactNode;
   /**
+   * Optional controls rendered on the right side of the toolbar, next to the grid's own controls.
+   * Ignored when `renderCustomToolbar` is used.
+   */
+  externalAdditionalRightControls?: React.ReactNode;
+  /**
    * Optional list of number type values to set custom UnifiedDataTable paging options to display the records per page.
    */
   rowsPerPageOptions?: number[];
@@ -614,6 +624,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       dataSource,
       isPlainRecord,
       showColumnTokens,
+      showColumnTokenTooltips,
       canDragAndDropColumns,
       configHeaderRowHeight,
       headerRowHeightState,
@@ -673,6 +684,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       showMultiFields = true,
       maxDocFieldsDisplayed = 50,
       externalAdditionalControls,
+      externalAdditionalRightControls,
       rowsPerPageOptions,
       externalCustomRenderers,
       consumer = 'discover',
@@ -1276,6 +1288,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           visibleCellActions,
           dataSource,
           showColumnTokens,
+          showColumnTokenTooltips,
           headerRowHeightLines,
           customGridColumnsConfiguration,
           onResize,
@@ -1304,6 +1317,7 @@ const InternalUnifiedDataTable = React.forwardRef<
         onResize,
         settings,
         showColumnTokens,
+        showColumnTokenTooltips,
         toastNotifications,
         uiSettings,
         valueToStringConverter,
@@ -1385,7 +1399,10 @@ const InternalUnifiedDataTable = React.forwardRef<
     const additionalControls = useMemo(() => {
       if (
         !isInteractive ||
-        (!externalAdditionalControls && !selectedDocsCount && !inTableSearchControl)
+        (!externalAdditionalControls &&
+          !externalAdditionalRightControls &&
+          !selectedDocsCount &&
+          !inTableSearchControl)
       ) {
         return null;
       }
@@ -1418,16 +1435,26 @@ const InternalUnifiedDataTable = React.forwardRef<
         </EuiFlexGroup>
       );
 
-      if (!renderCustomToolbar && inTableSearchControl) {
+      if (!renderCustomToolbar && (inTableSearchControl || externalAdditionalRightControls)) {
         return {
           left: leftControls,
-          right: inTableSearchControl,
+          right: (
+            <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
+              {inTableSearchControl && (
+                <EuiFlexItem grow={false}>{inTableSearchControl}</EuiFlexItem>
+              )}
+              {externalAdditionalRightControls && (
+                <EuiFlexItem grow={false}>{externalAdditionalRightControls}</EuiFlexItem>
+              )}
+            </EuiFlexGroup>
+          ),
         };
       }
 
       return leftControls;
     }, [
       externalAdditionalControls,
+      externalAdditionalRightControls,
       selectedDocsCount,
       inTableSearchControl,
       dataSource,

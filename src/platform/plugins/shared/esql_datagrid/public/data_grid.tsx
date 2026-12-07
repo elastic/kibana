@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { zipObject, isEqual, isUndefined, omit, omitBy } from 'lodash';
 import type {
   UnifiedDataTableRenderCustomToolbarProps,
@@ -20,7 +20,7 @@ import {
   renderCustomToolbar,
 } from '@kbn/unified-data-table';
 import { i18n } from '@kbn/i18n';
-import { EuiLink, EuiText, EuiIcon } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiLink, EuiText, EuiIcon } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { Storage } from '@kbn/kibana-utils-plugin/public';
 import type { ESQLRow } from '@kbn/es-types';
@@ -54,6 +54,8 @@ interface ESQLDataGridProps {
   controlColumnIds?: string[];
   isApproximate: boolean;
   showColumnTokens?: boolean;
+  showColumnTokenTooltips?: boolean;
+  additionalToolbarControls?: ReactNode;
   showOpenInDiscoverLink?: boolean;
   initialState?: ESQLDataGridState;
   onStateChange?: (state: ESQLDataGridState) => void;
@@ -252,31 +254,38 @@ const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
           inTableSearchButton: customToolbarProps.gridProps.inTableSearchButton,
           inTableSearchInput: customToolbarProps.gridProps.inTableSearchInput,
           additionalControls: (
-            <EuiLink
-              href={discoverLink}
-              target="_blank"
-              color="primary"
-              css={css`
-                display: flex;
-                align-items: center;
-              `}
-              external={false}
-            >
-              <EuiIcon
-                type="discoverApp"
-                size="s"
-                color="primary"
-                aria-hidden={true}
-                css={css`
-                  margin-right: 4px;
-                `}
-              />
-              <EuiText size="xs">
-                {i18n.translate('esqlDataGrid.openInDiscoverLabel', {
-                  defaultMessage: 'Open in Discover',
-                })}
-              </EuiText>
-            </EuiLink>
+            <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiLink
+                  href={discoverLink}
+                  target="_blank"
+                  color="primary"
+                  css={css`
+                    display: flex;
+                    align-items: center;
+                  `}
+                  external={false}
+                >
+                  <EuiIcon
+                    type="discoverApp"
+                    size="s"
+                    color="primary"
+                    aria-hidden={true}
+                    css={css`
+                      margin-right: 4px;
+                    `}
+                  />
+                  <EuiText size="xs">
+                    {i18n.translate('esqlDataGrid.openInDiscoverLabel', {
+                      defaultMessage: 'Open in Discover',
+                    })}
+                  </EuiText>
+                </EuiLink>
+              </EuiFlexItem>
+              {props.additionalToolbarControls && (
+                <EuiFlexItem grow={false}>{props.additionalToolbarControls}</EuiFlexItem>
+              )}
+            </EuiFlexGroup>
           ),
         },
       });
@@ -288,6 +297,7 @@ const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
       props.dataView,
       props.query,
       props.isApproximate,
+      props.additionalToolbarControls,
     ]
   );
 
@@ -333,6 +343,8 @@ const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
       onInitialStateChange={onTableInitialStateChange}
       controlColumnIds={props.controlColumnIds}
       showColumnTokens={props.showColumnTokens}
+      showColumnTokenTooltips={props.showColumnTokenTooltips}
+      externalAdditionalRightControls={props.additionalToolbarControls}
       renderCustomToolbar={discoverLocator ? renderToolbar : undefined}
     />
   );

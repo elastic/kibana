@@ -6,9 +6,16 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
-import { EuiButton, EuiInMemoryTable, EuiTextBlockTruncate } from '@elastic/eui';
+import {
+  EuiButton,
+  EuiInMemoryTable,
+  EuiSwitch,
+  EuiTextBlockTruncate,
+  EuiToolTip,
+  useEuiTheme,
+} from '@elastic/eui';
 import { useHistory } from 'react-router-dom';
 import { reactRouterNavigate, useKibana } from '@kbn/kibana-react-plugin/public';
 
@@ -16,6 +23,11 @@ import type { DataSetWithName, DataSource } from '../common';
 import { CREATE_DATASET_PATH, getEditDatasetPath } from './app_paths';
 import { DatasetRowActions } from './dataset_row_actions';
 import { getDataSourceTypeVerbose } from './get_data_source_type_label';
+import {
+  DISABLED_TABLE_ROW_CLASS,
+  EMPTY_DISABLED_DATA_SOURCE_NAMES,
+  getDisabledTableRowCss,
+} from './disabled_table_row_styles';
 import { getDatasetEsqlQuery } from './get_dataset_esql_query';
 import { mainTranslations } from './main_i18n';
 import type { DataFederationKibanaServices } from './types';
@@ -30,7 +42,46 @@ export interface DatasetsTableProps {
   onSelectionChange: (next: DataSetListRow[]) => void;
   onDelete: (item: DataSetListRow) => void;
   onDeleteSelected: (items: DataSetListRow[]) => void;
+  disabledDataSourceNames?: ReadonlySet<string>;
 }
+
+interface DatasetEnabledSwitchProps {
+  item: DataSetListRow;
+  isEnabled: boolean;
+  isDataSourceDisabled: boolean;
+  onEnabledChange: (name: string, enabled: boolean) => void;
+}
+
+const DatasetEnabledSwitch: FunctionComponent<DatasetEnabledSwitchProps> = ({
+  item,
+  isEnabled,
+  isDataSourceDisabled,
+  onEnabledChange,
+}) => {
+  const switchControl = (
+    <EuiSwitch
+      compressed
+      showLabel={false}
+      label={mainTranslations.columns.dataSets.enabledToggleAriaLabel(item.name)}
+      checked={isEnabled}
+      disabled={isDataSourceDisabled}
+      onChange={(event) => {
+        onEnabledChange(item.name, event.target.checked);
+      }}
+      data-test-subj={`dataSetsSetsEnabledSwitch-${item.name}`}
+    />
+  );
+
+  if (!isDataSourceDisabled) {
+    return switchControl;
+  }
+
+  return (
+    <EuiToolTip content={mainTranslations.columns.dataSets.enabledToggleDisabledBecauseDataSource}>
+      <span tabIndex={0}>{switchControl}</span>
+    </EuiToolTip>
+  );
+};
 
 export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
   items,
@@ -39,10 +90,15 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
   onSelectionChange,
   onDelete,
   onDeleteSelected,
+  disabledDataSourceNames = EMPTY_DISABLED_DATA_SOURCE_NAMES,
 }) => {
   const {
     services: { discoverLocator },
   } = useKibana<DataFederationKibanaServices>();
+  const { euiTheme } = useEuiTheme();
+  const [enabledByName, setEnabledByName] = useState<Record<string, boolean>>({});
+  const disabledRowCss = useMemo(() => getDisabledTableRowCss(euiTheme), [euiTheme]);
+
   const history = useHistory();
   const createDatasetNav = reactRouterNavigate(history, CREATE_DATASET_PATH);
 
@@ -93,6 +149,23 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         'data-test-subj': 'dataSetsSetsColDescription',
       },
       {
+        name: mainTranslations.columns.dataSets.enabled,
+        width: '1%',
+        render: (item: DataSetListRow) => (
+          <DatasetEnabledSwitch
+            item={item}
+            isEnabled={
+              (enabledByName[item.name] ?? true) && !disabledDataSourceNames.has(item.data_source)
+            }
+            isDataSourceDisabled={disabledDataSourceNames.has(item.data_source)}
+            onEnabledChange={(name, enabled) => {
+              setEnabledByName((current) => ({ ...current, [name]: enabled }));
+            }}
+          />
+        ),
+        'data-test-subj': 'dataSetsSetsColEnabled',
+      },
+      {
         name: mainTranslations.columns.dataSets.actions,
         width: '8%',
         actions: [
@@ -116,7 +189,7 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
         ],
       },
     ],
-    [discoverLocator, history, onDelete]
+    [discoverLocator, history, onDelete, enabledByName, disabledDataSourceNames]
   );
 
   return (
@@ -124,6 +197,12 @@ export const DatasetsTable: FunctionComponent<DatasetsTableProps> = ({
       items={items}
       itemId="name"
       columns={columns}
+      css={disabledRowCss}
+      rowProps={(item) =>
+        (enabledByName[item.name] ?? true) && !disabledDataSourceNames.has(item.data_source)
+          ? undefined
+          : { className: DISABLED_TABLE_ROW_CLASS }
+      }
       search={{
         onChange: () => {
           onSelectionChange([]);

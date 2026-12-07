@@ -86,6 +86,32 @@ export const createDataSourceFlyoutStrings = {
       defaultMessage: 'Learn more',
     }),
 
+  testConnectionButton: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionButton', {
+      defaultMessage: 'Test connection',
+    }),
+
+  testConnectionSuccessTitle: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionSuccessTitle', {
+      defaultMessage: 'Connection successful',
+    }),
+
+  testConnectionSuccessMessage: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionSuccessMessage', {
+      defaultMessage: 'Elasticsearch can reach this data source with the current settings.',
+    }),
+
+  testConnectionErrorTitle: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionErrorTitle', {
+      defaultMessage: 'Connection failed',
+    }),
+
+  testConnectionErrorMessage: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionErrorMessage', {
+      defaultMessage:
+        'Elasticsearch could not connect to this data source. Check your settings and try again.',
+    }),
+
   connectErrorTitle: () =>
     i18n.translate('xpack.dataFederation.createFlyout.connectErrorTitle', {
       defaultMessage: 'Could not connect the data source',

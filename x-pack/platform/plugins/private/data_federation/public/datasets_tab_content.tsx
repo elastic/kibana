@@ -22,12 +22,14 @@ export interface DatasetsTabContentProps {
   dataSources: DataSource[];
   dataSets: DataSetWithName[];
   loadDataSets: () => Promise<void>;
+  disabledDataSourceNames?: ReadonlySet<string>;
 }
 
 export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
   dataSources,
   dataSets,
   loadDataSets,
+  disabledDataSourceNames,
 }) => {
   const {
     services: { datasetsClient, toasts, reportUiCounter },
@@ -148,6 +150,7 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
         onSelectionChange={setSelectedDataSets}
         onDelete={handleDeleteDataSet}
         onDeleteSelected={handleDeleteSelectedDataSets}
+        disabledDataSourceNames={disabledDataSourceNames}
       />
       {pendingDeleteDataSet ? (
         <ConfirmDeleteDataSetModal

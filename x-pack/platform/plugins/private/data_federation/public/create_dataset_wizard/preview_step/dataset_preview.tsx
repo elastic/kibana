@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { Suspense } from 'react';
+import React, { Suspense, type ReactNode } from 'react';
 import { EuiEmptyPrompt, EuiLoadingSpinner } from '@elastic/eui';
 import type { ESQLDataGridState } from '@kbn/esql-datagrid/public';
 
@@ -32,12 +32,15 @@ const LoadingPrompt = ({ dataTestSubj }: { dataTestSubj: string }) => (
 export interface DatasetPreviewProps {
   preview: DatasetPreviewState;
   gridState?: ESQLDataGridState;
+  /** Extra controls rendered in the grid toolbar. */
+  toolbarControls?: ReactNode;
   onGridStateChange?: (state: ESQLDataGridState) => void;
 }
 
 export const DatasetPreview = ({
   preview: { isLoading, error, result },
   gridState,
+  toolbarControls,
   onGridStateChange,
 }: DatasetPreviewProps) => {
   if (isLoading && !result) {
@@ -73,6 +76,7 @@ export const DatasetPreview = ({
     <div data-test-subj="createDatasetWizardPreviewGrid">
       <Suspense fallback={<LoadingPrompt dataTestSubj="createDatasetWizardPreviewGridLoading" />}>
         <LazyEsqlDataGrid
+          additionalToolbarControls={toolbarControls}
           columns={result.columns}
           controlColumnIds={['openDetails']}
           dataView={result.dataView}
@@ -84,6 +88,7 @@ export const DatasetPreview = ({
           query={result.query}
           rows={result.rows}
           showColumnTokens
+          showColumnTokenTooltips
           showOpenInDiscoverLink={false}
         />
       </Suspense>

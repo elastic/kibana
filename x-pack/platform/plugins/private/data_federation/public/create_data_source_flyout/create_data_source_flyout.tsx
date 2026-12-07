@@ -28,6 +28,7 @@ import {
   EuiTextArea,
   EuiTitle,
 } from '@elastic/eui';
+import { KbnDangerCallout, KbnSuccessCallout } from '@kbn/ui-callout';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useController, useForm } from 'react-hook-form';
 
@@ -114,6 +115,7 @@ export const CreateDataSourceFlyout: FunctionComponent<CreateDataSourceFlyoutPro
 
   const [saveError, setSaveError] = useState<string | undefined>();
   const [isSaving, setIsSaving] = useState(false);
+  const [connectionTestResult, setConnectionTestResult] = useState<'success' | 'error'>();
 
   const [dataSourceType, setDataSourceType] = useState<DataSourceType>(
     initialDataSource?.type ?? 's3'
@@ -226,6 +228,11 @@ export const CreateDataSourceFlyout: FunctionComponent<CreateDataSourceFlyoutPro
         authenticationMode
       )
     );
+
+  // Prototype: the result is random until Elasticsearch can test a connection.
+  const onTestConnection = () => {
+    setConnectionTestResult(Math.random() < 0.5 ? 'success' : 'error');
+  };
 
   const onSubmit = async (data: CreateDataSourceFlyoutFormValues) => {
     setSaveError(undefined);
@@ -372,6 +379,26 @@ export const CreateDataSourceFlyout: FunctionComponent<CreateDataSourceFlyoutPro
             data-test-subj="createDataSourceFlyoutSaveError"
           />
         ) : null}
+        {connectionTestResult === 'success' ? (
+          <>
+            <KbnSuccessCallout
+              title={createDataSourceFlyoutStrings.testConnectionSuccessTitle()}
+              text={<p>{createDataSourceFlyoutStrings.testConnectionSuccessMessage()}</p>}
+              data-test-subj="createDataSourceFlyoutTestConnectionCallout-success"
+            />
+            <EuiSpacer size="m" />
+          </>
+        ) : null}
+        {connectionTestResult === 'error' ? (
+          <>
+            <KbnDangerCallout
+              title={createDataSourceFlyoutStrings.testConnectionErrorTitle()}
+              text={<p>{createDataSourceFlyoutStrings.testConnectionErrorMessage()}</p>}
+              data-test-subj="createDataSourceFlyoutTestConnectionCallout-error"
+            />
+            <EuiSpacer size="m" />
+          </>
+        ) : null}
         <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
@@ -384,6 +411,16 @@ export const CreateDataSourceFlyout: FunctionComponent<CreateDataSourceFlyoutPro
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  type="button"
+                  data-test-subj="createDataSourceFlyoutTestConnection"
+                  onClick={onTestConnection}
+                  disabled={isSaving}
+                >
+                  {createDataSourceFlyoutStrings.testConnectionButton()}
+                </EuiButton>
+              </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiButton
                   fill

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { lazy } from 'react';
+import React, { lazy, type ReactNode } from 'react';
 import { EuiLoadingSpinner } from '@elastic/eui';
 import type { ESQLRow } from '@kbn/es-types';
 import type { AggregateQuery } from '@kbn/es-query';
@@ -36,6 +36,9 @@ interface ESQLDataGridProps {
   controlColumnIds?: string[]; // default: ['openDetails', 'select']
   isApproximate?: boolean;
   showColumnTokens?: boolean;
+  showColumnTokenTooltips?: boolean;
+  /** Extra controls rendered in the grid toolbar. */
+  additionalToolbarControls?: ReactNode;
   showOpenInDiscoverLink?: boolean; // default: true
   initialState?: ESQLDataGridState;
   onStateChange?: (state: ESQLDataGridState) => void;

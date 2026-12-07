@@ -6,29 +6,52 @@
  */
 
 import React from 'react';
-import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
+import { css } from '@emotion/react';
+import {
+  EuiButton,
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+  EuiToolTip,
+} from '@elastic/eui';
 
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { DATASET_PREVIEW_QUERY, DatasetPreview, type DatasetPreviewProps } from './dataset_preview';
 import { useDatasetPreview } from './use_dataset_preview';
 
-export interface StepPreviewProps extends Pick<
-  DatasetPreviewProps,
-  'gridState' | 'onGridStateChange'
-> {
+export interface StepPreviewProps
+  extends Pick<DatasetPreviewProps, 'gridState' | 'onGridStateChange'> {
   /** The preview only queries the dataset once the user has asked for it. */
   isPreviewRequested: boolean;
   onPreviewRequest: () => void;
+  /** Whether the table is widened beyond the wizard's content width to the full page width. */
+  isExpanded: boolean;
+  onToggleExpanded: () => void;
 }
+
+// Breaks the table out of the centered wizard column to the page container width (`cqw`), leaving
+// the stepper, header and navigation buttons untouched.
+const expandedTableStyles = css({
+  inlineSize: '100cqw',
+  marginInline: 'calc(50% - 50cqw)',
+});
 
 export function StepPreview({
   gridState,
   isPreviewRequested,
   onGridStateChange,
   onPreviewRequest,
+  isExpanded,
+  onToggleExpanded,
 }: StepPreviewProps) {
   const preview = useDatasetPreview(DATASET_PREVIEW_QUERY, isPreviewRequested);
   const { isLoading, refresh } = preview;
+  const expandLabel = isExpanded
+    ? createDatasetWizardStrings.previewCollapseButton
+    : createDatasetWizardStrings.previewExpandButton;
 
   return (
     <div data-test-subj="createDatasetWizardPreviewStep">
@@ -59,11 +82,25 @@ export function StepPreview({
       </EuiText>
       <EuiSpacer size="m" />
       {isPreviewRequested ? (
-        <DatasetPreview
-          preview={preview}
-          gridState={gridState}
-          onGridStateChange={onGridStateChange}
-        />
+        <div css={isExpanded ? expandedTableStyles : undefined}>
+          <DatasetPreview
+            preview={preview}
+            gridState={gridState}
+            onGridStateChange={onGridStateChange}
+            toolbarControls={
+              <EuiToolTip content={expandLabel} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  aria-label={expandLabel}
+                  color="text"
+                  data-test-subj="createDatasetWizardPreviewExpandButton"
+                  iconType={isExpanded ? 'minimize' : 'maximize'}
+                  onClick={onToggleExpanded}
+                  size="xs"
+                />
+              </EuiToolTip>
+            }
+          />
+        </div>
       ) : (
         <EuiButton data-test-subj="createDatasetWizardPreviewRunButton" onClick={onPreviewRequest}>
           {createDatasetWizardStrings.previewRunButton}

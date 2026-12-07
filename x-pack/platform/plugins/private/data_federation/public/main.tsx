@@ -6,7 +6,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Redirect, useHistory, useLocation } from 'react-router-dom';
 import { EuiSpacer } from '@elastic/eui';
 
@@ -52,6 +52,21 @@ export const Main: FunctionComponent = () => {
   } = useLoadList<DataSetWithName>(
     useCallback(async () => await datasetsClient.get(), [datasetsClient])
   );
+
+  const [disabledDataSourceNames, setDisabledDataSourceNames] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  const onDataSourceEnabledChange = useCallback((name: string, enabled: boolean) => {
+    setDisabledDataSourceNames((current) => {
+      const next = new Set(current);
+      if (enabled) {
+        next.delete(name);
+      } else {
+        next.add(name);
+      }
+      return next;
+    });
+  }, []);
 
   const isWizardPath = isDatasetWizardPath(pathname);
   const isUsagePath = pathname === USAGE_PATH;
@@ -166,6 +181,7 @@ export const Main: FunctionComponent = () => {
               dataSources={dataSources}
               dataSets={dataSets}
               loadDataSets={reloadDataSets}
+              disabledDataSourceNames={disabledDataSourceNames}
             />
           )}
         />
@@ -177,6 +193,8 @@ export const Main: FunctionComponent = () => {
               dataSources={dataSources}
               dataSets={dataSets}
               loadDataSources={reloadDataSources}
+              disabledDataSourceNames={disabledDataSourceNames}
+              onDataSourceEnabledChange={onDataSourceEnabledChange}
             />
           )}
         />
