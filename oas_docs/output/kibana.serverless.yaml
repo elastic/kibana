@@ -164146,6 +164146,7 @@ components:
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_ai_index_result'
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_memory_result'
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_event_result'
+          maxItems: 100
           type: array
         took_ms:
           description: How long the recall took, in milliseconds.
