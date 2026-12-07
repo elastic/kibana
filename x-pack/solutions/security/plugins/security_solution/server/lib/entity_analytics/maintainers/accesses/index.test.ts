@@ -61,6 +61,8 @@ describe('accessesFrequentlyMaintainer', () => {
           );
           telemetryCollector.relationshipTypeApplied.accesses_frequently = 5;
           telemetryCollector.relationshipTypeApplied.accesses_infrequently = 3;
+          telemetryCollector.relationshipTypeLinks.accesses_frequently = 12;
+          telemetryCollector.relationshipTypeLinks.accesses_infrequently = 3;
         }
         return {
           totalBuckets: 10,
@@ -103,8 +105,8 @@ describe('accessesFrequentlyMaintainer', () => {
     ]);
 
     expect(payload.breakdown).toEqual([
-      { name: 'accesses_frequently', count: 5 },
-      { name: 'accesses_infrequently', count: 3 },
+      { name: 'accesses_frequently', count: 5, links: 12 },
+      { name: 'accesses_infrequently', count: 3, links: 3 },
     ]);
   });
 
