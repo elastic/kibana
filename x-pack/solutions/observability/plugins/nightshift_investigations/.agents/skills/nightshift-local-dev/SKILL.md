@@ -122,16 +122,16 @@ Poll `GET /internal/investigations/investigations/<id>` with `elastic-api-versio
 
 ## Maintainers: rotate the shared credential
 
-Everyone shares the sandbox account `kibana-local-dev` on the eval cluster, separate from the
-evals' `local-eval-runner`. To rotate it you need a dev Vault login, gcloud access to
-`elastic-observability`, `kubectl` and a sandbox-service checkout:
+Everyone shares the sandbox account `kibana-local-dev` on ECP QA (`sandbox-api.zt.qa.elastic.cloud:443`),
+separate from the evals' `local-eval-runner`. To rotate it you need dev and QA Vault logins
+and a sandbox-service checkout:
 
 ```bash
 node x-pack/solutions/observability/plugins/nightshift_investigations/scripts/rotate_local_dev_sandbox_credential.js \
   --sandbox-service-dir ~/sandbox-service
 ```
 
-It runs `add-dev-credential.py eval kibana-local-dev --json`, writes the result to Vault, reads it
+It runs `add-dev-credential.py qa kibana-local-dev --json`, writes the result to dev Vault, reads it
 back and checks that sandbox-api accepts it, without printing the password. If the Vault write
 fails, the cluster already has the new password; fix the access and re-run, which rotates again.
 `--from-file <json>` uploads an already minted `{"username","password"}` file instead of rotating.

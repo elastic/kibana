@@ -166,7 +166,7 @@ the foreground of your tool calls: start them with `setsid nohup ... &` and a lo
   River maintainer.
 - **`host is not allowed` or the call hangs:** River does not list the sandbox-api address for this
   repository, or `grpc_proxy` is not set on Kibana. River's `RIVER_SANDBOX_API_ADDRESS` must be
-  exactly `eval-sandbox-api.elastic-observability-ocp.elastic.dev:9090`.
+  exactly `sandbox-api.zt.qa.elastic.cloud:443`.
 - **TLS verification fails after a resume:** River creates a new CA whenever its daemon restarts.
   Run `river proxy` again (it rewrites the bundle) and restart Kibana.
 - **`UNIMPLEMENTED` from a command:** River does not relay `RunCommandBidi`, so commands that use
