@@ -345,6 +345,11 @@ describe('alerts_service', () => {
     });
 
     expect(result.available).toBe(true);
+    expect(esClient.esql.query).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: expect.stringContaining('BY rule_id = rule.id, group_hash'),
+      })
+    );
     expect(result.countsByServiceName).toEqual({ 'otel-shop': 1 });
     expect(result.alerts).toHaveLength(1);
     expect(result.alerts[0]).toMatchObject({

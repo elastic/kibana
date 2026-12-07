@@ -42,6 +42,9 @@ import {
 } from './alert_template_meta';
 import { useCreateAlert } from './create_alert_context';
 
+const formatSessionId = (sessionId: string): string =>
+  sessionId.length <= 16 ? sessionId : `${sessionId.slice(0, 8)}…${sessionId.slice(-4)}`;
+
 const episodeStatusColor = (status: string): 'danger' | 'warning' | 'subdued' => {
   if (status === 'active') {
     return 'danger';
@@ -501,7 +504,7 @@ export function AlertsTab({
                     {alert.sampleSessions.length > 0 && (
                       <>
                         <EuiSpacer size="xs" />
-                        <EuiFlexGroup alignItems="center" gutterSize="xs" wrap responsive={false}>
+                        <EuiFlexGroup alignItems="center" gutterSize="m" wrap responsive={false}>
                           <EuiFlexItem grow={false}>
                             <EuiText size="xs" color="subdued">
                               {i18n.translate(
@@ -516,9 +519,10 @@ export function AlertsTab({
                                 <EuiFlexItem grow={false}>
                                   <EuiLink
                                     href={prependServerBasePath(sample.sessionUrl)}
+                                    title={sample.sessionId}
                                     data-test-subj="digitalExperienceAlertSampleSessionLink"
                                   >
-                                    <code>{sample.sessionId.slice(0, 12)}</code>
+                                    <code>{formatSessionId(sample.sessionId)}</code>
                                   </EuiLink>
                                 </EuiFlexItem>
                                 {sample.hasReplay && sample.replayUrl && (
