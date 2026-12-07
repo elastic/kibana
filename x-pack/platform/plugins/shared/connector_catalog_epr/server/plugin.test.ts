@@ -7,8 +7,7 @@
 
 import { coreMock } from '@kbn/core/server/mocks';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
-import { join } from 'path';
-import { REPO_ROOT } from '@kbn/repo-info';
+import type { PackageRegistryClient } from '@kbn/package-registry-plugin/server';
 import type { ConnectorCatalogEprConfig } from './config';
 import { config } from './config';
 import { checkEprManifestUpdate } from './check_manifest_update';
@@ -19,8 +18,21 @@ const setupPlugin = (rawConfig: Record<string, unknown>) => {
     config.schema.validate(rawConfig)
   );
   const actions = actionsMock.createSetup();
-  new ConnectorCatalogEprPlugin(context).setup(coreMock.createSetup(), { actions });
-  return { actions, logger: context.logger.get() };
+  const client: PackageRegistryClient = {
+    registryUrl: 'https://epr.elastic.co',
+    listVersions: jest.fn().mockResolvedValue([]),
+    getPackage: jest.fn(),
+    verifyPackageSignature: jest.fn(),
+  };
+  const packageRegistry = {
+    registryUrl: 'https://epr.elastic.co',
+    createClient: jest.fn(() => client),
+  };
+  new ConnectorCatalogEprPlugin(context).setup(coreMock.createSetup(), {
+    actions,
+    packageRegistry,
+  });
+  return { actions, packageRegistry, client };
 };
 
 describe('ConnectorCatalogEprPlugin', () => {
@@ -40,30 +52,17 @@ describe('ConnectorCatalogEprPlugin', () => {
     });
   });
 
-  it("checks the package with Fleet's Elastic GPG key by default", () => {
-    expect(config.schema.validate({}).gpgKeyPath).toBe(
-      join(REPO_ROOT, 'x-pack/platform/plugins/shared/fleet/target/keys/GPG-KEY-elasticsearch')
-    );
-  });
-
-  it('refuses the catalog when the GPG key file is missing', async () => {
-    const { actions } = setupPlugin({ enabled: true, gpgKeyPath: '/missing/GPG-KEY' });
+  it('reads the package through the package registry, with the actions reader', async () => {
+    const { actions, packageRegistry, client } = setupPlugin({ enabled: true });
     const [[{ createSource }]] = actions.registerConnectorCatalogSource.mock.calls;
-    const read = jest.fn().mockResolvedValue(
-      Buffer.from(
-        JSON.stringify([
-          {
-            name: 'kibana_connector_specs',
-            version: '1.0.0',
-            download: '/epr/kibana_connector_specs/kibana_connector_specs-1.0.0.zip',
-            signature_path: '/epr/kibana_connector_specs/kibana_connector_specs-1.0.0.zip.sig',
-          },
-        ])
-      )
-    );
+    const read = jest.fn();
 
     await expect(createSource({ read }).getManifest()).rejects.toThrow(
-      'Unable to read the GPG key that checks the EPR package signature at /missing/GPG-KEY (xpack.connectorCatalogEpr.gpgKeyPath): ENOENT'
+      'No version of kibana_connector_specs on https://epr.elastic.co supports this Kibana'
     );
+    expect(packageRegistry.createClient).toHaveBeenCalledWith({ read });
+    expect(client.listVersions).toHaveBeenCalledWith('kibana_connector_specs', {
+      signal: undefined,
+    });
   });
 });

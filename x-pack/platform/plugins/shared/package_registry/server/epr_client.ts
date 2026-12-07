@@ -7,17 +7,10 @@
 
 import semver from 'semver';
 import yauzl from 'yauzl';
-import type { CatalogFileReader } from '@kbn/actions-plugin/server';
+import type { RegistryPackageVersion, RegistryReader, SignatureCheck } from './types';
 
-// Loaded lazily, same as Fleet does: only a node with the catalog enabled pays for it.
+// Loaded lazily, same as Fleet does: only a node that reads a package pays for it.
 const loadOpenpgp = () => import('openpgp');
-
-export interface EprPackageVersion {
-  name: string;
-  version: string;
-  download: string;
-  signaturePath?: string;
-}
 
 interface EprSearchItem {
   name: string;
@@ -33,8 +26,8 @@ export const listPackageVersions = async (
     packageName,
     kibanaVersion,
   }: { registryUrl: string; packageName: string; kibanaVersion: string },
-  { read, signal }: { read: CatalogFileReader; signal?: AbortSignal }
-): Promise<EprPackageVersion[]> => {
+  { read, signal }: { read: RegistryReader; signal?: AbortSignal }
+): Promise<RegistryPackageVersion[]> => {
   const url = new URL('search', `${registryUrl.replace(/\/+$/, '')}/`);
   url.searchParams.set('package', packageName);
   url.searchParams.set('all', 'true');
@@ -62,7 +55,7 @@ export const verifyZipSignature = async ({
   zip: Buffer;
   armoredSignature: string;
   armoredPublicKey: string;
-}): Promise<{ verified: true; keyId: string } | { verified: false; error: string }> => {
+}): Promise<SignatureCheck> => {
   const openpgp = await loadOpenpgp();
   const verificationKeys = await openpgp.readKey({ armoredKey: armoredPublicKey });
   const signature = await openpgp.readSignature({ armoredSignature });

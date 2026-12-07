@@ -1042,6 +1042,7 @@
     "@kbn/osquery-plugin": "workspace:*",
     "@kbn/otel-semantic-conventions": "workspace:*",
     "@kbn/otel-telemetry-collection-plugin": "workspace:*",
+    "@kbn/package-registry-plugin": "workspace:*",
     "@kbn/paertial-results-example-plugin": "workspace:*",
     "@kbn/page-render-screenshotting-plugin": "workspace:*",
     "@kbn/painless-lab-plugin": "workspace:*",

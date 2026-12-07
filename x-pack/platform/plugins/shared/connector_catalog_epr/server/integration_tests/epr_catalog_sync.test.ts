@@ -20,9 +20,10 @@ import {
   createTestServers,
   getSupertest,
 } from '@kbn/core-test-helpers-kbn-server';
-import type { SigningKey } from '../test_utils/signed_package';
 import { kibanaPackageJson } from '@kbn/repo-info';
-import { buildCatalogPackageZip, generateSigningKey, signZip } from '../test_utils/signed_package';
+import type { SigningKey } from '@kbn/package-registry-plugin/server/test_utils';
+import { generateSigningKey, signZip } from '@kbn/package-registry-plugin/server/test_utils';
+import { buildCatalogPackageZip } from '../test_utils/catalog_package';
 
 const PACKAGE_NAME = 'kibana_connector_specs';
 const CATALOG_INDEX = '.kibana_connector_type_catalog';
@@ -69,7 +70,7 @@ describe('Connector catalog synced from an EPR package', () => {
   const proxyRequests: string[] = [];
   let keyDir: string;
   // Stands in for Elastic's GPG key: it signs the packages, and Kibana reads its public half
-  // from xpack.connectorCatalogEpr.gpgKeyPath, as Fleet reads its key.
+  // from xpack.packageRegistry.gpgKeyPath, as Fleet reads its key.
   let signingKey: SigningKey;
   let served: ServedPackage[] = [];
   const registryRequests: string[] = [];
@@ -110,11 +111,11 @@ describe('Connector catalog synced from an EPR package', () => {
               },
             },
           },
-          connectorCatalogEpr: {
-            enabled: true,
+          packageRegistry: {
             registryUrl,
             gpgKeyPath: join(keyDir, 'GPG-KEY-elasticsearch'),
           },
+          connectorCatalogEpr: { enabled: true },
         },
         // Logs go to a file, as in Fleet's multi-instance tests. Plugins of the earlier,
         // stopped instances keep retrying for a while; on the console, Jest reports those logs

@@ -6,13 +6,14 @@
   ],
   "group": "platform",
   "visibility": "private",
-  "description": "PoC: syncs the connector catalog from a signed Elastic Package Registry package with plain HTTP, without the Fleet plugin.",
+  "description": "PoC: syncs the connector catalog from a signed Elastic Package Registry package through the package registry plugin, without the Fleet plugin.",
   "plugin": {
     "id": "connectorCatalogEpr",
     "browser": false,
     "server": true,
     "requiredPlugins": [
-      "actions"
+      "actions",
+      "packageRegistry"
     ],
     "configPath": [
       "xpack",

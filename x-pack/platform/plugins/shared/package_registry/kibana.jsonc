@@ -1,0 +1,19 @@
+{
+  "type": "plugin",
+  "id": "@kbn/package-registry-plugin",
+  "owner": [
+    "@elastic/workflows-eng"
+  ],
+  "group": "platform",
+  "visibility": "shared",
+  "description": "PoC: reads signed packages from the Elastic Package Registry (EPR) for any Kibana consumer, without the Fleet plugin.",
+  "plugin": {
+    "id": "packageRegistry",
+    "browser": false,
+    "server": true,
+    "configPath": [
+      "xpack",
+      "packageRegistry"
+    ]
+  }
+}

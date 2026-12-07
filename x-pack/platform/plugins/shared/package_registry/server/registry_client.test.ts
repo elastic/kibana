@@ -1,0 +1,252 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { RegistryClientOptions } from './registry_client';
+import { createRegistryClient } from './registry_client';
+import type { ServedPackage, SigningKey } from './test_utils';
+import {
+  buildPackageZip,
+  createFakeRegistryReader,
+  generateSigningKey,
+  signZip,
+} from './test_utils';
+import type { GetPackageOptions, RegistryReader } from './types';
+
+const REGISTRY_URL = 'http://registry.test';
+const NAME = 'some_content';
+const KIBANA_VERSION = '9.5.0';
+
+describe('createRegistryClient', () => {
+  let keys: SigningKey;
+  let served: ServedPackage[];
+  let read: jest.MockedFunction<RegistryReader>;
+
+  const servePackage = async (
+    version: string,
+    {
+      signer = keys,
+      kibanaVersionRange,
+    }: { signer?: SigningKey; kibanaVersionRange?: string | null } = {}
+  ): Promise<ServedPackage> => {
+    const zip = await buildPackageZip({
+      name: NAME,
+      version,
+      kibanaVersionRange,
+      files: { 'content/a.txt': 'a', 'docs/README.md': 'docs' },
+    });
+    const pkg = { name: NAME, version, zip, signature: await signZip(zip, signer) };
+    served.push(pkg);
+    return pkg;
+  };
+
+  const createClient = (overrides: Partial<RegistryClientOptions> = {}) =>
+    createRegistryClient({
+      registryUrl: REGISTRY_URL,
+      kibanaVersion: KIBANA_VERSION,
+      isAirGapped: false,
+      read,
+      readPublicKey: async () => keys.publicKey.armor(),
+      ...overrides,
+    });
+
+  const options = (overrides: Partial<GetPackageOptions> = {}): GetPackageOptions => ({
+    include: (path) => path.startsWith('content/'),
+    maxUnpackedBytes: 1024 * 1024,
+    verification: 'required',
+    ...overrides,
+  });
+
+  const getLatest = async (
+    client = createClient(),
+    getOptions: Partial<GetPackageOptions> = {}
+  ) => {
+    const [latest] = await client.listVersions(NAME);
+    return client.getPackage(latest, options(getOptions));
+  };
+
+  beforeAll(async () => {
+    keys = await generateSigningKey();
+  });
+
+  beforeEach(() => {
+    served = [];
+    read = jest.fn(createFakeRegistryReader(served));
+  });
+
+  describe('listVersions', () => {
+    it('lists the versions highest first, filtered by the Kibana version', async () => {
+      await servePackage('1.2.0');
+      await servePackage('1.10.0');
+      await servePackage('1.9.0');
+
+      const versions = await createClient().listVersions(NAME);
+
+      expect(versions.map(({ version }) => version)).toEqual(['1.10.0', '1.9.0', '1.2.0']);
+      const searchUrl = new URL(read.mock.calls[0][0]);
+      expect(searchUrl.searchParams.get('package')).toBe(NAME);
+      expect(searchUrl.searchParams.get('kibana.version')).toBe(KIBANA_VERSION);
+    });
+
+    it('sends the Kibana version without a build suffix, as Fleet does', async () => {
+      await createClient({ kibanaVersion: `${KIBANA_VERSION}-SNAPSHOT` }).listVersions(NAME);
+
+      const searchUrl = new URL(read.mock.calls[0][0]);
+      expect(searchUrl.searchParams.get('kibana.version')).toBe(KIBANA_VERSION);
+    });
+  });
+
+  describe('getPackage', () => {
+    it('returns the manifest, the selected files and the signing key', async () => {
+      await servePackage('1.0.0');
+
+      const pkg = await getLatest();
+
+      expect(pkg.version).toBe('1.0.0');
+      expect(pkg.manifestYaml).toContain('version: "^9.5.0"');
+      expect([...pkg.files.keys()]).toEqual(['content/a.txt']);
+      expect(pkg.verification).toEqual({
+        status: 'verified',
+        keyId: keys.publicKey.getKeyID().toHex(),
+      });
+    });
+
+    it('rejects a package signed by another key, in both policies', async () => {
+      await servePackage('1.0.0', { signer: await generateSigningKey() });
+
+      await expect(getLatest()).rejects.toThrow(`The signature of ${NAME}-1.0.0 does not verify`);
+      await expect(getLatest(createClient(), { verification: 'optional' })).rejects.toThrow(
+        'does not verify'
+      );
+    });
+
+    it('rejects a package changed after signing', async () => {
+      const pkg = await servePackage('1.0.0');
+      pkg.zip = Buffer.concat([pkg.zip, Buffer.from([0])]);
+
+      await expect(getLatest()).rejects.toThrow('does not verify');
+    });
+
+    describe('when the package cannot be verified', () => {
+      it('refuses a package without a signature before downloading it, with the required policy', async () => {
+        delete (await servePackage('1.0.0')).signature;
+
+        await expect(getLatest()).rejects.toThrow(`${NAME}-1.0.0 has no signature file`);
+        expect(read).not.toHaveBeenCalledWith(expect.stringMatching(/\.zip$/), expect.anything());
+      });
+
+      it('refuses when the key cannot be read, with the required policy', async () => {
+        await servePackage('1.0.0');
+        const client = createClient({
+          readPublicKey: async () => {
+            throw new Error('Unable to read the GPG key');
+          },
+        });
+
+        await expect(getLatest(client)).rejects.toThrow('Unable to read the GPG key');
+      });
+
+      it('returns it as unknown with the optional policy, as Fleet does', async () => {
+        delete (await servePackage('1.0.0')).signature;
+
+        await expect(getLatest(createClient(), { verification: 'optional' })).resolves.toEqual(
+          expect.objectContaining({
+            verification: { status: 'unknown', reason: 'the registry has no signature for it' },
+          })
+        );
+
+        const noKey = createClient({
+          readPublicKey: async () => {
+            throw new Error('Unable to read the GPG key');
+          },
+        });
+        served.length = 0;
+        await servePackage('1.0.0');
+        await expect(getLatest(noKey, { verification: 'optional' })).resolves.toEqual(
+          expect.objectContaining({
+            verification: { status: 'unknown', reason: 'Unable to read the GPG key' },
+          })
+        );
+      });
+    });
+
+    it('checks the Kibana version range in the signed package again', async () => {
+      // EPR listed it, but the package manifest does not support this Kibana.
+      await servePackage('1.0.0', { kibanaVersionRange: '^9.6.0' });
+
+      await expect(getLatest()).rejects.toThrow(
+        `${NAME}-1.0.0 supports Kibana ^9.6.0, not ${KIBANA_VERSION}`
+      );
+    });
+
+    it('rejects a package without a Kibana version range', async () => {
+      await servePackage('1.0.0', { kibanaVersionRange: null });
+
+      await expect(getLatest()).rejects.toThrow(
+        `${NAME}-1.0.0 has no valid Kibana version range in conditions.kibana.version`
+      );
+    });
+
+    it('does not download a package from another host', async () => {
+      (await servePackage('1.0.0')).download = 'https://elsewhere.test/package.zip';
+
+      await expect(getLatest()).rejects.toThrow('is outside the registry');
+      expect(read).not.toHaveBeenCalledWith(
+        'https://elsewhere.test/package.zip',
+        expect.anything()
+      );
+    });
+
+    it('rejects a package whose selected files unpack over the size limit', async () => {
+      await servePackage('1.0.0');
+
+      await expect(getLatest(createClient(), { maxUnpackedBytes: 10 })).rejects.toThrow(
+        'The package files exceed the limit of 10 bytes'
+      );
+    });
+
+    it('passes the abort signal to every read', async () => {
+      await servePackage('1.0.0');
+      const { signal } = new AbortController();
+      const client = createClient();
+
+      const [latest] = await client.listVersions(NAME, { signal });
+      await client.getPackage(latest, options({ signal }));
+
+      expect(read.mock.calls.length).toBe(3);
+      for (const [, readOptions] of read.mock.calls) {
+        expect(readOptions).toEqual({ signal });
+      }
+    });
+  });
+
+  it('checks the signature of a zip the consumer already holds', async () => {
+    const zip = await buildPackageZip({ name: NAME, version: '1.0.0' });
+    const client = createClient();
+
+    await expect(client.verifyPackageSignature(zip, await signZip(zip, keys))).resolves.toEqual({
+      verified: true,
+      keyId: keys.publicKey.getKeyID().toHex(),
+    });
+    await expect(
+      client.verifyPackageSignature(zip, await signZip(zip, await generateSigningKey()))
+    ).resolves.toEqual(expect.objectContaining({ verified: false }));
+  });
+
+  it('sends no request when air-gapped', async () => {
+    const client = createClient({ isAirGapped: true });
+    const message = 'The package registry is not used: xpack.packageRegistry.isAirGapped is true';
+
+    await expect(client.listVersions(NAME)).rejects.toThrow(message);
+    await expect(
+      client.getPackage(
+        { name: NAME, version: '1.0.0', download: '/x.zip', signaturePath: '/x.zip.sig' },
+        options()
+      )
+    ).rejects.toThrow(message);
+    expect(read).not.toHaveBeenCalled();
+  });
+});

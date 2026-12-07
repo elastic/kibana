@@ -20,6 +20,7 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/config-schema'
   - '@kbn/actions-plugin'
+  - '@kbn/package-registry-plugin'
   - '@kbn/core-logging-server-mocks'
   - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/repo-info'
