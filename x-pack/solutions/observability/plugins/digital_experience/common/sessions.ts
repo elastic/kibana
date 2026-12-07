@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { JsonObject } from '@kbn/utility-types';
 import type { CoreWebVital } from './core_web_vitals';
 import type { FrustrationCounts } from './frustration';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
@@ -59,8 +60,8 @@ export const SESSIONS_DEFAULT_FREQUENCY = '1m';
 export const SESSIONS_MAX_FREQUENCY_SECONDS = 3600;
 export const SESSIONS_FREQUENCY_MAX_LENGTH = 8;
 /**
- * Summary queries the task runs at once by default, and at most: each holds about 50 MB of Kibana
- * memory, and four is the most Task Manager's largest task cost budgets for.
+ * Summary queries the task runs at once by default, and at most: each holds up to about 20 MB of
+ * Kibana memory, so two keep the task an ordinary Task Manager task, and four a large one.
  */
 export const SESSIONS_DEFAULT_CONCURRENCY = 2;
 export const SESSIONS_MAX_CONCURRENCY = 4;
@@ -331,6 +332,7 @@ export interface SessionListKpis {
   sessionsWithJsErrors: number;
   sessionsWithFailedRequests: number;
   sessionsWithFrustration: number;
+  sessionsWithReplay: number;
   webVitals: SessionWebVitals;
 }
 
@@ -502,6 +504,16 @@ export interface SessionVisitDetail {
   eventsTruncated: boolean;
   requests: SessionRequest[];
   requestsTruncated: boolean;
+}
+
+/**
+ * One page of the recording of a session, as the rrweb events it is made of, in recording order.
+ * The events are the parsed JSON of what the browser recorded.
+ */
+export interface SessionReplayEventsResponse {
+  events: JsonObject[];
+  /** Passed back to read the page after this one; absent after the last page. */
+  nextCursor?: string;
 }
 
 export interface SessionVisitsResponse {

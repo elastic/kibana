@@ -69,6 +69,8 @@ export interface ResumeExecutionModalProps {
   onClose: () => void;
   /** When true, renders the submit button as a "Run" button (success color, play icon) instead of "Resume" */
   useRunButton?: boolean;
+  title?: string;
+  submitLabel?: string;
 }
 
 export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
@@ -77,6 +79,8 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
   onSubmit,
   onClose,
   useRunButton = false,
+  title,
+  submitLabel,
 }) => {
   const { euiTheme, colorMode, modifications, highContrastMode } = useEuiTheme();
   const modalTitleId = useGeneratedHtmlId();
@@ -177,10 +181,12 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
         <EuiModalHeaderTitle id={modalTitleId}>
           <EuiFlexGroup direction="column" gutterSize="xs">
             <EuiFlexItem>
-              <FormattedMessage
-                id="workflowsUi.resumeExecutionModal.title"
-                defaultMessage="Provide action"
-              />
+              {title ?? (
+                <FormattedMessage
+                  id="workflowsUi.resumeExecutionModal.title"
+                  defaultMessage="Provide action"
+                />
+              )}
             </EuiFlexItem>
             <EuiFlexItem css={descriptionStyle}>
               {resumeMessage ?? (
@@ -230,19 +236,21 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
         <EuiButton
           onClick={handleSubmit}
           disabled={!isResumePayloadValid}
-          color={useRunButton ? 'success' : 'warning'}
+          color={useRunButton ? 'success' : 'primary'}
+          fill={!useRunButton}
           iconType={useRunButton ? 'play' : 'check'}
           size="s"
           data-test-subj="workflowSubmitResume"
         >
-          {useRunButton ? (
-            <FormattedMessage id="workflowsUi.resumeExecutionModal.runBtn" defaultMessage="Run" />
-          ) : (
-            <FormattedMessage
-              id="workflowsUi.resumeExecutionModal.resumeBtn"
-              defaultMessage="Resume"
-            />
-          )}
+          {submitLabel ??
+            (useRunButton ? (
+              <FormattedMessage id="workflowsUi.resumeExecutionModal.runBtn" defaultMessage="Run" />
+            ) : (
+              <FormattedMessage
+                id="workflowsUi.resumeExecutionModal.resumeBtn"
+                defaultMessage="Resume"
+              />
+            ))}
         </EuiButton>
       </EuiModalFooter>
     </EuiModal>

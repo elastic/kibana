@@ -1,5 +1,5 @@
 {
-  "sha1": "f3a6d78facf70c20534f2b727a2e159c3a47b3c8",
+  "sha1": "4137fb51f2ef97064636eb284c45d5613f02bcf3",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -306,6 +306,54 @@
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/fixture_isolation.spec.ts",
         "line": 22,
         "column": 7
+      }
+    },
+    {
+      "id": "dcb5449b9484e46-298d08c9a6d27fa",
+      "title": "POST /internal/entity_inventory/entities/{type}/_list with includeAlertCounts counts only the active alerts of the request's space for an entity whose identity they reproduce",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/list_alert_counts.spec.ts",
+        "line": 63,
+        "column": 27
+      }
+    },
+    {
+      "id": "dcb5449b9484e46-a3dc2aef05f855b",
+      "title": "POST /internal/entity_inventory/entities/{type}/_list with includeAlertCounts counts the alerts of the default space when it is the request space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/list_alert_counts.spec.ts",
+        "line": 72,
+        "column": 9
+      }
+    },
+    {
+      "id": "dcb5449b9484e46-d6c85c040a9e291",
+      "title": "POST /internal/entity_inventory/entities/{type}/_list with includeAlertCounts returns no alert counts without includeAlertCounts",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/list_alert_counts.spec.ts",
+        "line": 83,
+        "column": 17
       }
     },
     {
@@ -816,8 +864,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 64,
-        "column": 29
+        "line": 56,
+        "column": 63
       }
     },
     {
@@ -832,13 +880,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 76,
-        "column": 63
+        "line": 72,
+        "column": 74
       }
     },
     {
-      "id": "ae4e9e8902d076f-7579f40658b8e87",
-      "title": "GET /internal/entity_inventory/types returns the suggested filters of the built-in host",
+      "id": "ae4e9e8902d076f-b86e01356818779",
+      "title": "GET /internal/entity_inventory/types returns the default columns of k8s.deployment",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -848,24 +896,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 94,
-        "column": 92
-      }
-    },
-    {
-      "id": "ae4e9e8902d076f-eed46816f00a561",
-      "title": "GET /internal/entity_inventory/types returns the default columns of k8s.deployment and the built-in host",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 102,
-        "column": 13
+        "line": 86,
+        "column": 20
       }
     },
     {
@@ -880,8 +912,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 116,
-        "column": 15
+        "line": 94,
+        "column": 63
       }
     },
     {
@@ -896,8 +928,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 125,
-        "column": 13
+        "line": 106,
+        "column": 65
       }
     },
     {
@@ -912,8 +944,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/entity_inventory/test/scout_entity_inventory/api/tests/types.spec.ts",
-        "line": 137,
-        "column": 71
+        "line": 118,
+        "column": 87
       }
     }
   ]
