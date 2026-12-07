@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { lazySchema, z } from '@kbn/zod/v4';
+import type { z } from '@kbn/zod/v4';
 import type { WorkflowExecutionListDto, WorkflowExecutionListItemDto } from '@kbn/workflows';
 import { ExecutionStatus, ExecutionType } from '@kbn/workflows';
 import {
@@ -13,6 +13,14 @@ import {
   NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
   NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
+import type {
+  sweepInvestigationFailuresCheckpointSchema,
+  sweepInvestigationFailuresRetrySchema,
+} from '../../common/workflows/steps/sweep_investigation_failures';
+import {
+  MAX_BLOCKING_ATTEMPTS,
+  sweepInvestigationFailuresStepOutputSchema,
+} from '../../common/workflows/steps/sweep_investigation_failures';
 import type { GetTriggerEmitter } from '../types';
 import type { GetWorkflowsManagement } from '../routes/types';
 import { InvestigationNotFoundError } from '../client/errors';
@@ -23,41 +31,20 @@ import type {
 } from './notifications/send_investigation_notifications';
 import { isInvestigationWorkflowExecution } from './managed_workflows/is_investigation_workflow_execution';
 import { reportUnsuccessfulInvestigation } from './report_unsuccessful_investigation';
+import type { NotCreatedNoticeDeps } from './notifications/notify_investigation_not_created';
 
 export const FAILURE_SWEEP_BATCH_SIZE = 100;
-const MAX_BLOCKING_ATTEMPTS = 3;
 // Overlap the five-minute schedule to tolerate scheduling and persistence delays.
 const RECENT_FAILURE_LOOKBACK_MS = 10 * 60_000;
-const retrySchema = lazySchema(() =>
-  z.object({
-    execution_id: z.string().min(1).max(500),
-    attempts: z.number().int().min(1).max(MAX_BLOCKING_ATTEMPTS),
-  })
-);
-const checkpointSchema = lazySchema(() =>
-  z.object({
-    completed_through: z.iso.datetime().optional(),
-    through: z.iso.datetime().optional(),
-    after_id: z.string().min(1).max(500).optional(),
-    retry: retrySchema.optional(),
-  })
-);
-export const investigationFailureSweepOutputSchema = lazySchema(() =>
-  z.object({
-    checked: z.number(),
-    errors: z.number(),
-    checkpoint: checkpointSchema,
-  })
-);
-
-type Checkpoint = z.infer<typeof checkpointSchema>;
-type ReportingRetry = z.infer<typeof retrySchema>;
-type SweepResult = z.infer<typeof investigationFailureSweepOutputSchema>;
+type Checkpoint = z.infer<typeof sweepInvestigationFailuresCheckpointSchema>;
+type ReportingRetry = z.infer<typeof sweepInvestigationFailuresRetrySchema>;
+type SweepResult = z.infer<typeof sweepInvestigationFailuresStepOutputSchema>;
 type SweepContext = Omit<InvestigationNotificationSource, 'executionId'> & { workflowId: string };
-export type InvestigationFailureSweepDeps = InvestigationNotificationDeps & {
-  getTriggerEmitter: GetTriggerEmitter;
-  getWorkflowsManagement: GetWorkflowsManagement;
-};
+export type InvestigationFailureSweepDeps = InvestigationNotificationDeps &
+  NotCreatedNoticeDeps & {
+    getTriggerEmitter: GetTriggerEmitter;
+    getWorkflowsManagement: GetWorkflowsManagement;
+  };
 interface SweepScope {
   management: NonNullable<ReturnType<GetWorkflowsManagement>>['management'];
   request: SweepContext['request'];
@@ -125,7 +112,7 @@ const loadCheckpoint = async ({
     includeOutput: true,
     omitStepExecutions: true,
   });
-  const output = investigationFailureSweepOutputSchema.safeParse(lastRun?.context?.output);
+  const output = sweepInvestigationFailuresStepOutputSchema.safeParse(lastRun?.context?.output);
   return output.success ? output.data.checkpoint : {};
 };
 

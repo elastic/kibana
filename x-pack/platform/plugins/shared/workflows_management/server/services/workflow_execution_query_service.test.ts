@@ -1868,6 +1868,21 @@ describe('WorkflowExecutionQueryService', () => {
       );
     });
 
+    it('forces a refresh when the caller asks to refresh immediately', async () => {
+      mockStepDataClient.bulk.mockResolvedValueOnce({
+        errors: false,
+        items: [{ id: 'step-exec-1', index: '.workflows-step-executions', result: 'updated' }],
+      });
+
+      await service.markStepAsResponded('step-exec-1', 'run-1', audit, 'default', {
+        refreshImmediately: true,
+      });
+
+      expect(mockStepDataClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: true })
+      );
+    });
+
     it('scopes the claim to the given execution so a step of another run is not stamped', async () => {
       mockStepDataClient.bulk.mockResolvedValueOnce({
         errors: false,
