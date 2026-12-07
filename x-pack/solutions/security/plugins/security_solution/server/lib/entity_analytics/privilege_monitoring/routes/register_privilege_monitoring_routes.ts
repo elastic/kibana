@@ -21,8 +21,6 @@ import {
   uploadUsersCSVRoute,
 } from './users';
 
-import { padInstallRoute } from './privileged_access_detection/pad_install';
-import { padGetStatusRoute } from './privileged_access_detection/pad_get_installation_status';
 import { disablePrivilegeMonitoringEngineRoute } from './disable';
 import { privilegesCheckPrivilegeMonitoringRoute } from './privileges';
 import { deletePrivilegeMonitoringEngineRoute } from './delete';
@@ -34,8 +32,6 @@ export const registerPrivilegeMonitoringRoutes = ({
   docLinks,
   getStartServices,
 }: EntityAnalyticsRoutesDeps) => {
-  padInstallRoute(router, logger, config);
-  padGetStatusRoute(router, logger, config);
   initPrivilegeMonitoringEngineRoute(router, logger, config, docLinks);
   scheduleNowMonitoringEngineRoute(router, logger, config, docLinks);
   deletePrivilegeMonitoringEngineRoute(router, logger, config, docLinks);

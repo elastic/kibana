@@ -460,21 +460,6 @@ Get an entity source configuration by ID.
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
-   * Returns the installation and ML module setup status of the privileged access detection package, along with the state of each associated ML job.
-   */
-  getPrivilegedAccessDetectionPackageStatus(kibanaSpace: string = 'default') {
-    return supertest
-      .get(
-        getRouteUrlForSpace(
-          '/api/entity_analytics/privileged_user_monitoring/pad/status',
-          kibanaSpace
-        )
-      )
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
    * Returns time-ordered historical risk score entries from the risk score time-series index for a given entity.
    */
   getRiskScoreHistory(props: GetRiskScoreHistoryProps, kibanaSpace: string = 'default') {
@@ -521,21 +506,6 @@ Get an entity source configuration by ID.
   initMonitoringEngine(kibanaSpace: string = 'default') {
     return supertest
       .post(getRouteUrlForSpace('/api/entity_analytics/monitoring/engine/init', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
-   * Installs the privileged access detection integration package and sets up the associated ML modules required for the Entity Analytics privileged user monitoring experience.
-   */
-  installPrivilegedAccessDetectionPackage(kibanaSpace: string = 'default') {
-    return supertest
-      .post(
-        getRouteUrlForSpace(
-          '/api/entity_analytics/privileged_user_monitoring/pad/install',
-          kibanaSpace
-        )
-      )
       .set('kbn-xsrf', 'true')
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
