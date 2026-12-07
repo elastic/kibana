@@ -550,4 +550,9 @@ export const ConnectorIconsMap: Map<
     '.onelogin',
     lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
   ],
+
+  [
+    '.netskope',
+    lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
+  ],
 ]);
