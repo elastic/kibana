@@ -155,6 +155,40 @@ describe('ESGeoGridSource', () => {
     jest.resetAllMocks();
   });
 
+  test('loadStylePropsMeta drops empty extended stats and keeps other aggregations', async () => {
+    const zeroRange = { count: 2, min: 0, max: 0, avg: 0, std_deviation: 0 };
+    const categories = { buckets: [], sum_other_doc_count: 0 };
+    const percentiles = { values: { '25.0': null } };
+    const search = jest.spyOn(geogridSource, '_runEsQuery').mockResolvedValueOnce({
+      aggregations: {
+        depth_range: { count: 0, min: null, max: null, avg: null, std_deviation: null },
+        zero_range: zeroRange,
+        category_terms: categories,
+        depth_percentiles: percentiles,
+      },
+    });
+
+    try {
+      const { styleMeta } = await geogridSource.loadStylePropsMeta({
+        applyGlobalTime: false,
+        dynamicStyleProps: [],
+        executionContext: { name: APP_ID },
+        inspectorAdapters: {},
+        layerName: 'hexagons',
+        registerCancelCallback: jest.fn(),
+        timeFilters: { from: 'now-15m', to: 'now' },
+      });
+
+      expect(styleMeta).toEqual({
+        zero_range: zeroRange,
+        category_terms: categories,
+        depth_percentiles: percentiles,
+      });
+    } finally {
+      search.mockRestore();
+    }
+  });
+
   const extent: MapExtent = {
     minLon: -160,
     minLat: -80,
