@@ -20,7 +20,11 @@ import {
 } from '@kbn/core-saved-objects-api-server';
 import { LEGACY_URL_ALIAS_TYPE } from '@kbn/core-saved-objects-base-server-internal';
 import type { LegacyUrlAliasTarget } from '@kbn/core-saved-objects-common';
-import { errorContent, SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
+import {
+  errorContent,
+  getOlsObjectKey,
+  SavedObjectsErrorHelpers,
+} from '@kbn/core-saved-objects-server';
 import type {
   AuthorizationTypeEntry,
   AuthorizationTypeMap,
@@ -47,6 +51,7 @@ import type {
   ISavedObjectTypeRegistry,
   RedactNamespacesParams,
   SavedObject,
+  SavedObjectsAuditScope,
   WithAuditName,
 } from '@kbn/core-saved-objects-server';
 import type {
@@ -65,6 +70,7 @@ import type {
 
 import { AccessControlService, MANAGE_ACCESS_CONTROL_ACTION } from './access_control_service';
 import { isAuthorizedInAllSpaces } from './authorization_utils';
+import { OlsDeniedError } from './ols_denied_error';
 import { SecurityAction } from './types';
 import { ALL_SPACES_ID, UNKNOWN_SPACE } from '../../common/constants';
 import { savedObjectEvent } from '../audit';
@@ -256,6 +262,11 @@ interface AuditHelperParams {
   unauthorizedTypes?: string[];
   /** Error information produced by the action */
   error?: Error;
+  /**
+   * The audit scope of the repository call. When it is set, the events of an allowed action are
+   * held in it, see {@link SavedObjectsSecurityExtension.holdAuditEvents}.
+   */
+  auditScope?: SavedObjectsAuditScope;
 }
 
 /**
@@ -278,6 +289,11 @@ interface AuditOptions {
   addToSpaces?: string[];
   /** An array of spaces from which to remove the objects (used in updateObjectsSpaces) */
   deleteFromSpaces?: string[];
+  /**
+   * The audit scope of the repository call. The events of an allowed action are held in it. A
+   * denial is still logged at once, because the call ends with it.
+   */
+  auditScope?: SavedObjectsAuditScope;
 }
 
 /**
@@ -574,25 +590,64 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
       deleteFromSpaces,
       unauthorizedSpaces,
       unauthorizedTypes,
+      auditScope,
     } = params;
 
     // If there are no objects, we at least want to add a single audit log for the action
     const toAudit = !!objects && objects?.length > 0 ? objects : ([undefined] as undefined[]);
 
-    for (const obj of toAudit) {
-      this.addAuditEvent({
-        action,
-        ...(!!obj && { savedObject: { type: obj.type, id: obj.id, name: obj.name } }),
-        error,
-        // By default, if authorization was a success the outcome is 'unknown' because the operation has not occurred yet
-        // The GET action is one of the few exceptions to this, and hence it passes true to useSuccessOutcome
-        ...(!error && { outcome: useSuccessOutcome ? 'success' : 'unknown' }),
-        addToSpaces,
-        deleteFromSpaces,
-        unauthorizedSpaces,
-        unauthorizedTypes,
-      });
+    const events = toAudit.map<AddAuditEventParams>((obj) => ({
+      action,
+      ...(!!obj && { savedObject: { type: obj.type, id: obj.id, name: obj.name } }),
+      error,
+      // By default, if authorization was a success the outcome is 'unknown' because the operation has not occurred yet
+      // The GET action is one of the few exceptions to this, and hence it passes true to useSuccessOutcome
+      ...(!error && { outcome: useSuccessOutcome ? 'success' : 'unknown' }),
+      addToSpaces,
+      deleteFromSpaces,
+      unauthorizedSpaces,
+      unauthorizedTypes,
+    }));
+
+    if (auditScope && !error) {
+      this.holdAuditEvents(auditScope, events);
+    } else {
+      events.forEach((event) => this.addAuditEvent(event));
     }
+  }
+
+  /**
+   * Holds the events of an allowed action in the audit scope of a repository call, and logs them
+   * when the repository commits the scope with the outcome of the call ("decide, then commit").
+   * Each event then records the combined RBAC and object-level security (OLS) decision:
+   * - an event for an object that OLS denied is logged as a failure, with an
+   *   {@link OlsDeniedError} as the reason;
+   * - an event for an object that the repository left out of the result for another reason is
+   *   dropped, because the caller never learns about that object;
+   * - every other event is logged as it is.
+   *
+   * @param auditScope The audit scope of the repository call.
+   * @param events The events to hold.
+   */
+  private holdAuditEvents(auditScope: SavedObjectsAuditScope, events: AddAuditEventParams[]) {
+    auditScope.defer(({ olsDenied, omitted }) => {
+      for (const event of events) {
+        const key = event.savedObject
+          ? getOlsObjectKey(event.savedObject.type, event.savedObject.id)
+          : undefined;
+        const denial = key === undefined ? undefined : olsDenied.get(key);
+        if (key !== undefined && omitted.has(key)) {
+          continue;
+        }
+
+        if (denial) {
+          const { outcome, ...deniedEvent } = event;
+          this.addAuditEvent({ ...deniedEvent, error: new OlsDeniedError(denial.status) });
+        } else {
+          this.addAuditEvent(event);
+        }
+      }
+    });
   }
 
   private allAccessControlObjectsAreInaccessible(
@@ -644,6 +699,7 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
       useSuccessOutcome,
       addToSpaces,
       deleteFromSpaces,
+      auditScope,
     } = (auditOptions as AuditOptions) ?? {};
 
     const { authzAction, auditAction } = this.decodeSecurityAction(action);
@@ -727,6 +783,7 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
         useSuccessOutcome,
         addToSpaces,
         deleteFromSpaces,
+        auditScope,
       });
     }
 
@@ -865,6 +922,7 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
     return this.internalAuthorizeCreate({
       namespace: params.namespace,
       objects: [params.object],
+      auditScope: params.auditScope,
     });
   }
 
@@ -918,7 +976,7 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
       spaces: spacesToAuthorize,
       enforceMap,
       options: { allowGlobalResource: true },
-      auditOptions: { objects },
+      auditOptions: { objects, auditScope: params.auditScope },
     });
 
     return authorizationResult;
@@ -930,6 +988,7 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
     return this.internalAuthorizeUpdate({
       namespace: params.namespace,
       objects: [params.object],
+      auditScope: params.auditScope,
     });
   }
 
@@ -979,7 +1038,7 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
       types: new Set(enforceMap.keys()),
       spaces: spacesToAuthorize,
       enforceMap,
-      auditOptions: { objects },
+      auditOptions: { objects, auditScope: params.auditScope },
     });
 
     return authorizationResult;
@@ -994,6 +1053,7 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
       // occurs prior to the preflight check. This is ok because we are
       // only concerned with enforcing the current space.
       objects: [{ ...params.object, existingNamespaces: [] }],
+      auditScope: params.auditScope,
     });
   }
 
@@ -1035,6 +1095,7 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
       enforceMap,
       auditOptions: {
         objects,
+        auditScope: params.auditScope,
       },
     });
   }
@@ -1051,7 +1112,12 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
       types: new Set([object.type]),
       spaces: new Set([...spacesToEnforce, ...existingNamespaces]), // existing namespaces are included so we can later redact if necessary
       enforceMap: new Map([[object.type, spacesToEnforce]]),
-      auditOptions: { objects: [object], bypass: objectNotFound ? 'on_success' : 'never' }, // Do not audit on success if the object was not found
+      // Do not audit on success if the object was not found
+      auditOptions: {
+        objects: [object],
+        bypass: objectNotFound ? 'on_success' : 'never',
+        auditScope: params.auditScope,
+      },
     });
   }
 
@@ -1108,6 +1174,7 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
         action: auditAction,
         objects: successAuditObjects.length ? successAuditObjects : undefined,
         useSuccessOutcome: true,
+        auditScope: params.auditScope,
       });
     }
 
@@ -1395,10 +1462,15 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
         if (spaces.length) {
           // Only generate success audit records for "non-empty results" with 1+ spaces
           // ("empty result" means the object was a non-multi-namespace type, or hidden type, or not found)
-          this.addAuditEvent({
+          const event = {
             action: AuditAction.COLLECT_MULTINAMESPACE_REFERENCES,
             savedObject: { type, id, name },
-          });
+          };
+          if (params.auditScope) {
+            this.holdAuditEvents(params.auditScope, [event]);
+          } else {
+            this.addAuditEvent(event);
+          }
         }
         filteredObjectsMap.set(objKey, obj);
       } else if (!isAuthorizedForObject && isAuthorizedForGraph) {
@@ -1531,7 +1603,11 @@ export class SavedObjectsSecurityExtension implements ISavedObjectsSecurityExten
       types: new Set(typesAndSpaces.keys()),
       spaces: spacesToAuthorize,
       enforceMap: typesAndSpaces,
-      auditOptions: { objects: auditableObjects, useSuccessOutcome: true },
+      auditOptions: {
+        objects: auditableObjects,
+        useSuccessOutcome: true,
+        auditScope: params.auditScope,
+      },
     });
 
     return objects.map((result) => {
