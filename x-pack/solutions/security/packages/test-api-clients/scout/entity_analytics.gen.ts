@@ -885,7 +885,7 @@ Get an entity source configuration by ID.
     });
   },
   /**
-   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine.
+   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired:** the engine no longer runs, so this API responds with 410.
    */
   async initMonitoringEngine<TResponseType extends ScoutResponseType = 'json'>(
     options: ScoutApiRequestOptions<TResponseType> = {}
@@ -1192,7 +1192,7 @@ Check if the current user has all required permissions for Privilege Monitoring.
     );
   },
   /**
-   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle.
+   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired:** the engine no longer runs, so this API responds with 410.
    */
   async scheduleMonitoringEngine<TResponseType extends ScoutResponseType = 'json'>(
     options: ScoutApiRequestOptions<TResponseType> = {}

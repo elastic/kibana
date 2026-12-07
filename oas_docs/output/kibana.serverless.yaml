@@ -37637,7 +37637,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine.
+        **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired:** the engine no longer runs, so this API responds with 410.
       operationId: InitMonitoringEngine
       responses:
         '200':
@@ -37651,6 +37651,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/Security_Entity_Analytics_API_MonitoringEngineDescriptor'
           description: Successful response
+        '410':
+          content:
+            application/json:
+              examples:
+                InitMonitoringEngineRetired:
+                  summary: The engine is retired
+                  value:
+                    message: The privilege monitoring engine has been retired, so this API no longer does anything. Use Watchlists instead.
+                    status_code: 410
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: number
+          description: Gone - the privilege monitoring engine has been retired
         '500':
           content:
             application/json:
@@ -37680,7 +37697,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle.
+        **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired:** the engine no longer runs, so this API responds with 410.
       operationId: ScheduleMonitoringEngine
       responses:
         '200':
@@ -37713,6 +37730,23 @@ paths:
                     description: Error message indicating the engine is already running
                     type: string
           description: Conflict - Monitoring engine is already running
+        '410':
+          content:
+            application/json:
+              examples:
+                ScheduleMonitoringEngineRetired:
+                  summary: The engine is retired
+                  value:
+                    message: The privilege monitoring engine has been retired, so this API no longer does anything. Use Watchlists instead.
+                    status_code: 410
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: number
+          description: Gone - the privilege monitoring engine has been retired
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
