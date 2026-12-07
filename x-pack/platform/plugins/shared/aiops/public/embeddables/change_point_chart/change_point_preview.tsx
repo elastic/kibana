@@ -12,6 +12,7 @@ import { apiPublishesESQLVariables } from '@kbn/esql-types';
 import { i18n } from '@kbn/i18n';
 import {
   apiCanCancelRequests,
+  apiHasSections,
   apiPublishesBlockingError,
   apiPublishesDataLoading,
   apiPublishesReload,
@@ -37,12 +38,21 @@ export interface ChangePointPreviewStateUpdate {
 /**
  * Builds a transient parent API for EmbeddableRenderer so the preview receives its serialized
  * state and dashboard search context without registering a child or dirtying the dashboard.
+ * When editing a panel, the preview resolves to that panel's section so section-scoped filters
+ * and ES|QL variables apply.
  */
 export const createPreviewParentApi = <SerializedState extends object>(
   dashboardParentApi: unknown,
-  serializedState: SerializedState
+  serializedState: SerializedState,
+  editedPanelId?: string
 ): HasSerializedChildState<SerializedState> => ({
   getSerializedStateForChild: () => serializedState,
+  ...(editedPanelId && apiHasSections(dashboardParentApi)
+    ? {
+        getPanelSection: () => dashboardParentApi.getPanelSection(editedPanelId),
+        panelSection$: () => dashboardParentApi.panelSection$(editedPanelId),
+      }
+    : {}),
   ...(apiPublishesTimeRange(dashboardParentApi)
     ? {
         timeRange$: dashboardParentApi.timeRange$,
@@ -72,6 +82,7 @@ export interface ChangePointPanelPreviewProps {
   readonly previewKey: string | undefined;
   readonly structuralError?: string;
   readonly dashboardParentApi: unknown;
+  readonly editedPanelId?: string;
   readonly debounceMs?: number;
   readonly onStatusChange: (update: ChangePointPreviewStateUpdate) => void;
 }
@@ -81,6 +92,7 @@ export const ChangePointPanelPreview: FC<ChangePointPanelPreviewProps> = ({
   previewKey,
   structuralError,
   dashboardParentApi,
+  editedPanelId,
   debounceMs = DEFAULT_PREVIEW_DEBOUNCE_MS,
   onStatusChange,
 }) => {
@@ -233,6 +245,7 @@ export const ChangePointPanelPreview: FC<ChangePointPanelPreviewProps> = ({
           generationKey={debouncedTarget.key}
           panelPackage={debouncedTarget.panelPackage}
           dashboardParentApi={dashboardParentApi}
+          editedPanelId={editedPanelId}
           onGenerationStatus={(generationKey, status, api, subscription) => {
             if (latestDebouncedKeyRef.current !== generationKey) {
               subscription.unsubscribe();
@@ -255,13 +268,14 @@ const PreviewEmbeddableInstance: FC<{
   readonly generationKey: string;
   readonly panelPackage: PanelPackage;
   readonly dashboardParentApi: unknown;
+  readonly editedPanelId?: string;
   readonly onGenerationStatus: (
     generationKey: string,
     status: ChangePointPreviewStatus,
     api: unknown,
     subscription: Subscription
   ) => void;
-}> = ({ generationKey, panelPackage, dashboardParentApi, onGenerationStatus }) => {
+}> = ({ generationKey, panelPackage, dashboardParentApi, editedPanelId, onGenerationStatus }) => {
   const isMountedRef = useRef(true);
 
   useEffect(() => {
@@ -272,8 +286,9 @@ const PreviewEmbeddableInstance: FC<{
   }, []);
 
   const getParentApi = useCallback(
-    () => createPreviewParentApi(dashboardParentApi, panelPackage.serializedState ?? {}),
-    [dashboardParentApi, panelPackage.serializedState]
+    () =>
+      createPreviewParentApi(dashboardParentApi, panelPackage.serializedState ?? {}, editedPanelId),
+    [dashboardParentApi, editedPanelId, panelPackage.serializedState]
   );
 
   const handleApiAvailable = useCallback(

@@ -85,6 +85,33 @@ describe('ChangePointPanelPreview', () => {
     expect(previewParent.addNewPanel).toBeUndefined();
     expect(previewParent.children$).toBeUndefined();
     expect(previewParent.fetchOnlyVisible$).toBeUndefined();
+    expect(previewParent.getPanelSection).toBeUndefined();
+    expect(previewParent.panelSection$).toBeUndefined();
+  });
+
+  it("resolves the preview's section from the edited panel", () => {
+    const section$ = new BehaviorSubject<string | undefined>('section-1');
+    const dashboardApi = {
+      getPanelSection: jest.fn(() => 'section-1'),
+      panelSection$: jest.fn(() => section$),
+    };
+
+    const previewParent = createPreviewParentApi(dashboardApi, {}, 'panel-1') as unknown as {
+      getPanelSection: (uuid: string) => string | undefined;
+      panelSection$: (uuid: string) => unknown;
+    };
+
+    expect(previewParent.getPanelSection('transient-id')).toBe('section-1');
+    expect(previewParent.panelSection$('transient-id')).toBe(section$);
+    expect(dashboardApi.getPanelSection).toHaveBeenCalledWith('panel-1');
+    expect(dashboardApi.panelSection$).toHaveBeenCalledWith('panel-1');
+
+    const addFlowParent = createPreviewParentApi(dashboardApi, {}) as unknown as Record<
+      string,
+      unknown
+    >;
+    expect(addFlowParent.getPanelSection).toBeUndefined();
+    expect(addFlowParent.panelSection$).toBeUndefined();
   });
 
   it('shows structural errors immediately without mounting EmbeddableRenderer', () => {
@@ -353,5 +380,45 @@ describe('ChangePointPanelPreview', () => {
     expect(cancelRequests).not.toHaveBeenCalled();
     expect(embeddableMountCount).toBe(1);
     expect(statuses.at(-1)).toEqual({ key: 'charts:::q1', status: 'ready' });
+  });
+
+  it('remounts the same panel package when a retry changes the preview key', () => {
+    const statuses: ChangePointPreviewStateUpdate[] = [];
+    const panelPackage = { panelType: 'change_point_grid', serializedState: { esql: 'q1' } };
+    const renderPreview = (previewKey: string) => (
+      <EuiProvider>
+        <ChangePointPanelPreview
+          panelPackage={panelPackage}
+          previewKey={previewKey}
+          dashboardParentApi={{}}
+          editedPanelId="panel-1"
+          debounceMs={0}
+          onStatusChange={(update) => statuses.push(update)}
+        />
+      </EuiProvider>
+    );
+
+    const { rerender } = render(renderPreview('charts:::0:q1'));
+    act(() => {
+      jest.advanceTimersByTime(0);
+    });
+    const cancelRequests = jest.fn();
+    act(() => {
+      mockEmbeddableRenderer.mock.calls[0][0].onApiAvailable?.({
+        dataLoading$: new BehaviorSubject(false),
+        blockingError$: new BehaviorSubject(new Error('timeout')),
+        cancelRequests,
+      } as never);
+    });
+    expect(statuses.at(-1)).toEqual({ key: 'charts:::0:q1', status: 'error' });
+
+    rerender(renderPreview('charts:::1:q1'));
+    expect(statuses.at(-1)).toEqual({ key: 'charts:::1:q1', status: 'loading' });
+    act(() => {
+      jest.advanceTimersByTime(0);
+    });
+
+    expect(cancelRequests).toHaveBeenCalledTimes(1);
+    expect(embeddableMountCount).toBe(2);
   });
 });

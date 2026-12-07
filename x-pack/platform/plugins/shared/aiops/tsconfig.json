@@ -89,6 +89,8 @@
     "@kbn/licensing-types",
     "@kbn/unified-data-table",
     "@kbn/as-code-discover-schema",
+    "@kbn/as-code-filters-schema",
+    "@kbn/as-code-shared-schemas",
     "@kbn/discover-utils",
     "@kbn/esql",
     "@kbn/esql-types",

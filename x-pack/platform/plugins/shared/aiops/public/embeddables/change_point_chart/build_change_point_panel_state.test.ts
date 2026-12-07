@@ -82,7 +82,30 @@ describe('build_change_point_panel_state', () => {
     });
   });
 
-  it('builds a Discover session Table panel package with default and aliased CHANGE_POINT output columns', () => {
+  it('preserves the static query context in a Charts preview package', () => {
+    const previewTimeRange = { from: 'now-7d', to: 'now' };
+    const dashboardContext = {
+      apply_dashboard_context: false,
+      static_context: { query: { language: 'kql' as const, expression: 'host.name: web-1' } },
+    };
+
+    expect(
+      buildChangePointPanelPackage(
+        { mode: 'esql', viewType: CHANGE_POINT_DETECTION_VIEW_TYPE.CHARTS, esql: baseEsql },
+        { dashboardContext, previewTimeRange }
+      )
+    ).toEqual({
+      panelType: CHANGE_POINT_GRID_EMBEDDABLE_TYPE,
+      serializedState: {
+        ...dashboardContext,
+        esql: baseEsql,
+        time_range: previewTimeRange,
+        configuration: { mode: 'esql' },
+      },
+    });
+  });
+
+  it('builds a Discover session Table panel package with split and CHANGE_POINT output columns', () => {
     const formTable = buildChangePointPanelPackage({
       mode: 'form',
       viewType: CHANGE_POINT_DETECTION_VIEW_TYPE.TABLE,
@@ -104,7 +127,7 @@ describe('build_change_point_panel_state', () => {
               query: baseEsql,
             },
             sort: [],
-            column_order: ['type', SOURCE_COLUMN, 'pvalue'],
+            column_order: ['host.name', 'type', SOURCE_COLUMN, 'pvalue'],
             row_height: 3,
           },
         ],
@@ -135,12 +158,43 @@ describe('build_change_point_panel_state', () => {
               query: aliasedEsql,
             },
             sort: [],
-            column_order: ['change_point_type', SOURCE_COLUMN, 'change_point_pvalue'],
+            column_order: ['type', 'change_point_type', SOURCE_COLUMN, 'change_point_pvalue'],
             row_height: 3,
           },
         ],
       },
     });
+
+    const renamedEsql = `${baseEsql}\n| RENAME type AS change_type, pvalue AS p, \`host.name\` AS host`;
+    const renamedTable = buildChangePointPanelPackage({
+      mode: 'esql',
+      viewType: CHANGE_POINT_DETECTION_VIEW_TYPE.TABLE,
+      esql: renamedEsql,
+    });
+    expect(renamedTable.serializedState).toEqual(
+      expect.objectContaining({
+        tabs: [
+          expect.objectContaining({
+            column_order: ['host', 'change_type', SOURCE_COLUMN, 'p'],
+          }),
+        ],
+      })
+    );
+
+    const collidingTable = buildChangePointPanelPackage({
+      mode: 'esql',
+      viewType: CHANGE_POINT_DETECTION_VIEW_TYPE.TABLE,
+      esql: `${baseEsql}\n| RENAME type AS pvalue`,
+    });
+    expect(collidingTable.serializedState).toEqual(
+      expect.objectContaining({
+        tabs: [
+          expect.objectContaining({
+            column_order: ['host.name', 'pvalue', SOURCE_COLUMN],
+          }),
+        ],
+      })
+    );
 
     const filteredSplitTable = buildChangePointPanelPackage({
       mode: 'form',
@@ -155,7 +209,7 @@ describe('build_change_point_panel_state', () => {
       expect.objectContaining({
         tabs: [
           expect.objectContaining({
-            column_order: ['type', SOURCE_COLUMN, 'pvalue'],
+            column_order: ['host.name', 'type', SOURCE_COLUMN, 'pvalue'],
           }),
         ],
       })

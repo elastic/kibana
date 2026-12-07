@@ -8,6 +8,7 @@
 import {
   getChangePointOutputColumnNames,
   getChangePointSeriesColumns,
+  getIndexPatternFromESQLQuery,
   hasChangePointCommand,
 } from '@kbn/esql-utils';
 import { buildChangePointEsql } from './build_change_point_esql';
@@ -197,7 +198,7 @@ describe('buildChangePointEsql', () => {
     );
   });
 
-  it('leaves comma-separated, wildcard, and cross-cluster index patterns unquoted', () => {
+  it('trims comma-separated sources and quotes a cross-cluster source', () => {
     const query = buildChangePointEsql({
       indexPattern: '  logs-*, cluster_one:metrics-*  ',
       timeField: '@timestamp',
@@ -205,7 +206,8 @@ describe('buildChangePointEsql', () => {
       metricField: 'system.cpu.pct',
     });
 
-    expect(query?.startsWith('FROM logs-*, cluster_one:metrics-*\n')).toBe(true);
+    expect(query?.startsWith('FROM logs-*, "cluster_one:metrics-*"\n')).toBe(true);
+    expect(getIndexPatternFromESQLQuery(query)).toBe('logs-*,cluster_one:metrics-*');
   });
 
   it('avoids column collisions with generated metric, bucket, type, and pvalue columns', () => {
@@ -289,5 +291,34 @@ describe('buildChangePointEsql', () => {
       typeColumn: 'change_point_type',
       pvalueColumn: 'change_point_pvalue',
     });
+  });
+
+  it('quotes only data view sources that ES|QL cannot read unquoted', () => {
+    const buildFrom = (indexPattern: string) =>
+      buildChangePointEsql({
+        indexPattern,
+        timeField: '@timestamp',
+        aggregationFunction: 'avg',
+        metricField: 'bytes',
+      });
+
+    const plain = buildFrom('logs-*');
+    const commaSeparated = buildFrom('logs-*,metrics-*');
+    const spacedSources = buildFrom('logs-*, metrics-*');
+    const spacedName = buildFrom('my index');
+    const dateMath = buildFrom('<logs-{now/d}>');
+
+    expect(plain).toContain('FROM logs-*');
+    expect(commaSeparated).toContain('FROM logs-*, metrics-*');
+    expect(spacedSources).toContain('FROM logs-*, metrics-*');
+    expect(spacedSources).not.toContain('" metrics-*"');
+    expect(spacedName).toContain('FROM "my index"');
+    expect(dateMath).toContain('FROM "<logs-{now/d}>"');
+
+    expect(getIndexPatternFromESQLQuery(plain)).toBe('logs-*');
+    expect(getIndexPatternFromESQLQuery(commaSeparated)).toBe('logs-*,metrics-*');
+    expect(getIndexPatternFromESQLQuery(spacedSources)).toBe('logs-*,metrics-*');
+    expect(getIndexPatternFromESQLQuery(spacedName)).toBe('my index');
+    expect(getIndexPatternFromESQLQuery(dateMath)).toBe('<logs-{now/d}>');
   });
 });

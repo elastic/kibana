@@ -33,7 +33,7 @@ import { apiPublishesESQLVariables, type ESQLControlVariable } from '@kbn/esql-t
 import { getChangePointSeriesColumns, hasChangePointCommand } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { KbnWarningCallout } from '@kbn/ui-callout';
+import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import React, { type FC, useCallback, useEffect, useMemo, useState } from 'react';
 import useObservable from 'react-use/lib/useObservable';
 import { of } from 'rxjs';
@@ -50,6 +50,7 @@ import { buildChangePointEsql } from './build_change_point_esql';
 import {
   buildChangePointPanelPackage,
   type ChangePointEsqlFormSubmission,
+  type ChangePointGridDashboardContext,
 } from './build_change_point_panel_state';
 import { FormControls, type FormControlsProps } from './change_point_chart_initializer';
 import {
@@ -57,7 +58,38 @@ import {
   type ChangePointPreviewStateUpdate,
 } from './change_point_preview';
 
+// Must match the persisted change_point_grid panel limits, or Dashboard rejects the save.
 const MAX_ESQL_QUERY_LENGTH = 10_000;
+const MAX_PARTITIONS = 100;
+const MAX_PARTITION_VALUE_LENGTH = 2_048;
+
+const validatePartitions = (partitions?: readonly string[]): string | undefined => {
+  if (!partitions?.length) {
+    return undefined;
+  }
+  if (partitions.length > MAX_PARTITIONS) {
+    return i18n.translate('xpack.aiops.embeddableChangePointChart.maxPartitionsErrorMessage', {
+      defaultMessage: 'Select {maxPartitions} or fewer partitions.',
+      values: { maxPartitions: MAX_PARTITIONS },
+    });
+  }
+  if (partitions.some((partition) => partition.length > MAX_PARTITION_VALUE_LENGTH)) {
+    return i18n.translate('xpack.aiops.embeddableChangePointChart.maxPartitionLengthErrorMessage', {
+      defaultMessage: 'Partition values must be {maxLength} characters or fewer.',
+      values: { maxLength: MAX_PARTITION_VALUE_LENGTH },
+    });
+  }
+  return undefined;
+};
+
+const validateGeneratedEsqlLength = (esql: string): string | undefined => {
+  if (esql.length <= MAX_ESQL_QUERY_LENGTH) {
+    return undefined;
+  }
+  return i18n.translate('xpack.aiops.embeddableChangePointChart.maxGeneratedQueryErrorMessage', {
+    defaultMessage: 'The generated query is too long. Select fewer or shorter partitions.',
+  });
+};
 
 const getInitialFormControls = (
   initialFormConfiguration?: ChangePointGridFormConfiguration
@@ -156,24 +188,28 @@ const ResolvedDataViewControls: FC<{
 
 export interface ChangePointEsqlInitializerProps {
   readonly dashboardParentApi: unknown;
+  readonly editedPanelId?: string;
   readonly showTableOption?: boolean;
   readonly isEditing?: boolean;
   readonly initialMode?: 'form' | 'esql';
   readonly initialFormConfiguration?: ChangePointGridFormConfiguration;
   readonly initialEsql?: string;
   readonly previewTimeRange?: TimeRange;
+  readonly dashboardContext?: ChangePointGridDashboardContext;
   readonly onConfirm: (submission: ChangePointEsqlFormSubmission) => void;
   readonly onCancel: () => void;
 }
 
 export const ChangePointEsqlInitializer: FC<ChangePointEsqlInitializerProps> = ({
   dashboardParentApi,
+  editedPanelId,
   showTableOption = true,
   isEditing = false,
   initialMode = 'form',
   initialFormConfiguration,
   initialEsql = '',
   previewTimeRange,
+  dashboardContext,
   onConfirm,
   onCancel,
 }) => {
@@ -185,13 +221,14 @@ export const ChangePointEsqlInitializer: FC<ChangePointEsqlInitializerProps> = (
     },
   } = appContextValue;
 
-  const esqlVariables$ = useMemo(
-    () =>
-      apiPublishesESQLVariables(dashboardParentApi)
-        ? dashboardParentApi.esqlVariables$
-        : of<ESQLControlVariable[] | undefined>(undefined),
-    [dashboardParentApi]
-  );
+  const esqlVariables$ = useMemo(() => {
+    if (dashboardContext?.apply_dashboard_context === false) {
+      return of(dashboardContext.static_context?.esql_variables ?? []);
+    }
+    return apiPublishesESQLVariables(dashboardParentApi)
+      ? dashboardParentApi.esqlVariables$
+      : of<ESQLControlVariable[] | undefined>(undefined);
+  }, [dashboardContext, dashboardParentApi]);
   const esqlVariables = useObservable(esqlVariables$, undefined);
 
   const [viewType, setViewType] = useState<ChangePointDetectionViewType>(
@@ -202,7 +239,7 @@ export const ChangePointEsqlInitializer: FC<ChangePointEsqlInitializerProps> = (
   const [formInput, setFormInput] = useState<FormControlsProps | undefined>(() =>
     getInitialFormControls(initialFormConfiguration)
   );
-  const [onlyChangePoints, setOnlyChangePoints] = useState(false);
+  const [onlyChangePoints, setOnlyChangePoints] = useState(true);
   const [resolvedDataView, setResolvedDataView] = useState<ResolvedDataViewSnapshot | undefined>(
     undefined
   );
@@ -210,6 +247,7 @@ export const ChangePointEsqlInitializer: FC<ChangePointEsqlInitializerProps> = (
   const [directEsql, setDirectEsql] = useState(() => (initialMode === 'esql' ? initialEsql : ''));
   const [seededEsql, setSeededEsql] = useState<string | undefined>(undefined);
   const [submittedEsql, setSubmittedEsql] = useState<string | undefined>(undefined);
+  const [runCount, setRunCount] = useState(0);
 
   const [previewState, setPreviewState] = useState<ChangePointPreviewStateUpdate>({
     key: undefined,
@@ -280,20 +318,32 @@ export const ChangePointEsqlInitializer: FC<ChangePointEsqlInitializerProps> = (
   }, [dataViewId, directEsql, formInput, generatedEsql, isQueryMode, structuralError, viewType]);
 
   const previewPackage = useMemo(
-    () => (submission ? buildChangePointPanelPackage(submission, { previewTimeRange }) : undefined),
-    [previewTimeRange, submission]
+    () =>
+      submission
+        ? buildChangePointPanelPackage(submission, { dashboardContext, previewTimeRange })
+        : undefined,
+    [dashboardContext, previewTimeRange, submission]
   );
   const currentPreviewKey = submission
     ? `${submission.viewType}:${previewTimeRange?.from ?? ''}:${previewTimeRange?.to ?? ''}:${
-        submission.esql
-      }`
+        isQueryMode ? `${runCount}:` : ''
+      }${submission.esql}`
     : undefined;
   const previewDebounceMs =
     isQueryMode && submittedEsql !== undefined && submittedEsql === directEsql ? 0 : undefined;
 
+  const partitionsError =
+    submission?.mode === 'form' && submission.viewType === CHANGE_POINT_DETECTION_VIEW_TYPE.CHARTS
+      ? validatePartitions(submission.partitions)
+      : undefined;
+  const generatedQueryLengthError =
+    submission?.mode === 'form' ? validateGeneratedEsqlLength(submission.esql) : undefined;
+  const formError = partitionsError ?? generatedQueryLengthError;
+
   const canConfirm = Boolean(
     submission &&
     !structuralError &&
+    !formError &&
     currentPreviewKey &&
     previewState.key === currentPreviewKey &&
     previewState.status === 'ready'
@@ -322,6 +372,7 @@ export const ChangePointEsqlInitializer: FC<ChangePointEsqlInitializerProps> = (
         setDirectEsql(nextQuery.esql);
       }
       setSubmittedEsql(submittedQuery);
+      setRunCount((count) => count + 1);
     },
     [directEsql]
   );
@@ -432,6 +483,16 @@ export const ChangePointEsqlInitializer: FC<ChangePointEsqlInitializerProps> = (
                   />
                 </ChangePointDetectionControlsContextProvider>
               </DataSourceContextProvider>
+              {formError ? (
+                <>
+                  <EuiSpacer size="m" />
+                  <KbnDangerCallout
+                    size="s"
+                    data-test-subj="aiopsChangePointFormError"
+                    title={formError}
+                  />
+                </>
+              ) : null}
               {isTableView ? (
                 <>
                   <EuiSpacer size="m" />
@@ -489,6 +550,7 @@ export const ChangePointEsqlInitializer: FC<ChangePointEsqlInitializerProps> = (
             previewKey={currentPreviewKey}
             structuralError={structuralError}
             dashboardParentApi={dashboardParentApi}
+            editedPanelId={editedPanelId}
             debounceMs={previewDebounceMs}
             onStatusChange={setPreviewState}
           />

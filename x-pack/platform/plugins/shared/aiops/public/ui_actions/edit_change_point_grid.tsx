@@ -28,6 +28,7 @@ import {
   type CanAccessViewMode,
   type EmbeddableApiContext,
   type HasParentApi,
+  type HasSerializableState,
   type HasType,
   type HasUniqueId,
   type PublishesEsql,
@@ -40,7 +41,7 @@ import {
   IncompatibleActionError,
   type UiActionsActionDefinition,
 } from '@kbn/ui-actions-plugin/public';
-import { map, merge } from 'rxjs';
+import { map } from 'rxjs';
 import { canUseAiops } from '../capabilities';
 import {
   isChangePointMetricField,
@@ -48,6 +49,7 @@ import {
   isEsqlCompatibleField,
 } from '../components/change_point_detection/change_point_field_utils';
 import type { AiopsCoreSetup } from '../types';
+import type { ChangePointGridDashboardContext } from '../embeddables/change_point_chart/build_change_point_panel_state';
 
 export const EDIT_CHANGE_POINT_GRID_ACTION_ID = 'edit-change-point-grid';
 
@@ -55,6 +57,7 @@ export type EditableChangePointGridApi = HasType &
   CanAccessViewMode &
   PublishesEsql &
   PublishesWritableTitle &
+  Pick<HasSerializableState<ChangePointGridDashboardContext>, 'serializeState'> &
   Partial<HasUniqueId & HasParentApi & PublishesTimeRange> & {
     configuration$: PublishingSubject<ChangePointGridConfiguration | undefined>;
     updateChangePointQuery: (update: {
@@ -91,6 +94,7 @@ export const isEditableChangePointGridApi = (api: unknown): api is EditableChang
   const candidate = api as Partial<EditableChangePointGridApi>;
   return (
     isPublishingConfigurationSubject(candidate.configuration$) &&
+    typeof candidate.serializeState === 'function' &&
     typeof candidate.updateChangePointQuery === 'function'
   );
 };
@@ -178,11 +182,7 @@ const getEditChangePointGridContext = async (
   embeddable: unknown,
   getStartServices: AiopsCoreSetup['getStartServices']
 ) => {
-  if (
-    !isEditableChangePointGridApi(embeddable) ||
-    !embeddable.configuration$.getValue() ||
-    getInheritedViewMode(embeddable) !== 'edit'
-  ) {
+  if (!isEditableChangePointGridApi(embeddable) || getInheritedViewMode(embeddable) !== 'edit') {
     return undefined;
   }
 
@@ -194,7 +194,7 @@ const getEditChangePointGridContext = async (
   return { embeddable, coreStart, pluginStart };
 };
 
-/** Creates the Dashboard panel-menu action for editing AIOps-configured change_point_grid panels. */
+/** Creates the Dashboard panel-menu action for editing change_point_grid panels. */
 export const createEditChangePointGridAction = (
   getStartServices: AiopsCoreSetup['getStartServices']
 ): UiActionsActionDefinition<EmbeddableApiContext> => ({
@@ -214,9 +214,7 @@ export const createEditChangePointGridAction = (
       return undefined;
     }
     const viewMode$ = getViewModeSubject(embeddable);
-    return (
-      viewMode$ ? merge(viewMode$, embeddable.configuration$) : embeddable.configuration$
-    ).pipe(map(() => undefined));
+    return viewMode$?.pipe(map(() => undefined));
   },
   async isCompatible({ embeddable }: EmbeddableApiContext) {
     return Boolean(await getEditChangePointGridContext(embeddable, getStartServices));
@@ -241,10 +239,8 @@ export const createEditChangePointGridAction = (
         focusedPanelId,
       },
       loadContent: async ({ closeFlyout }) => {
-        const currentConfiguration = embeddable.configuration$.getValue();
-        if (!currentConfiguration) {
-          return null;
-        }
+        const currentConfiguration = embeddable.configuration$.getValue() ?? { mode: 'esql' };
+        const { apply_dashboard_context, static_context } = embeddable.serializeState();
         const currentEsql = embeddable.esql$.getValue()[0]?.esql ?? '';
         const previewTimeRange = apiPublishesTimeRange(embeddable)
           ? embeddable.timeRange$.getValue()
@@ -275,12 +271,14 @@ export const createEditChangePointGridAction = (
             coreStart={coreStart}
             pluginStart={pluginStart}
             dashboardParentApi={dashboardParentApi}
+            editedPanelId={focusedPanelId}
             showTableOption={showTableOption}
             isEditing={true}
             initialMode={resolvedState.initialMode}
             initialFormConfiguration={resolvedState.initialFormConfiguration}
             initialEsql={resolvedState.initialEsql}
             previewTimeRange={previewTimeRange}
+            dashboardContext={{ apply_dashboard_context, static_context }}
             onConfirm={(submission) => {
               embeddable.updateChangePointQuery({
                 esql: submission.esql,

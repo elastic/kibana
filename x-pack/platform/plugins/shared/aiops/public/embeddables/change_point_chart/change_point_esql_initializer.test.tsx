@@ -8,10 +8,12 @@
 import { EuiProvider } from '@elastic/eui';
 import { CHANGE_POINT_DETECTION_VIEW_TYPE } from '@kbn/aiops-change-point-detection/constants';
 import type { DataViewField } from '@kbn/data-views-plugin/public';
+import { ESQLVariableType, type ESQLControlVariable } from '@kbn/esql-types';
 import { ES_FIELD_TYPES } from '@kbn/field-types';
 import { I18nProvider } from '@kbn/i18n-react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+import { BehaviorSubject } from 'rxjs';
 import { AiopsAppContext } from '../../hooks/use_aiops_app_context';
 import { ViewTypeSelector } from '../../components/change_point_detection/view_type_selector';
 import { buildChangePointEsql, type BuildChangePointEsqlParams } from './build_change_point_esql';
@@ -19,12 +21,13 @@ import {
   ChangePointEsqlInitializer,
   type ChangePointEsqlInitializerProps,
 } from './change_point_esql_initializer';
-import type { ChangePointPreviewStateUpdate } from './change_point_preview';
+import type { ChangePointPanelPreviewProps } from './change_point_preview';
 
 interface MockEsqlEditorProps {
   query: { esql: string };
   isDisabled?: boolean;
   hideRunQueryButton?: boolean;
+  esqlVariables?: ESQLControlVariable[];
   onTextLangQueryChange: (q: { esql: string }) => void;
   onTextLangQuerySubmit: (q?: { esql: string }) => Promise<void>;
 }
@@ -36,6 +39,7 @@ jest.mock('@kbn/esql/public', () => ({
         data-test-subj="aiopsChangePointEsqlEditor"
         disabled={props.isDisabled}
         value={props.query.esql}
+        data-esql-variables={JSON.stringify(props.esqlVariables)}
         onChange={(e) => props.onTextLangQueryChange({ esql: e.target.value })}
       />
       {!props.hideRunQueryButton ? (
@@ -53,12 +57,7 @@ jest.mock('@kbn/esql/public', () => ({
   ),
 }));
 
-let latestPreviewProps: {
-  previewKey: string | undefined;
-  structuralError?: string;
-  debounceMs?: number;
-  onStatusChange: (update: ChangePointPreviewStateUpdate) => void;
-};
+let latestPreviewProps: ChangePointPanelPreviewProps;
 
 jest.mock('./change_point_preview', () => ({
   ChangePointPanelPreview: (props: typeof latestPreviewProps) => {
@@ -232,6 +231,54 @@ const renderInitializer = (
 };
 
 describe('ChangePointEsqlInitializer', () => {
+  it('uses the saved context in the editor and preview for a panel that does not follow the dashboard', () => {
+    const savedVariable = { key: 'host', value: 'web-1', type: ESQLVariableType.VALUES };
+    const dashboardVariable = { key: 'other', value: 'web-2', type: ESQLVariableType.VALUES };
+    const esql = buildLogsEsql().replace('| STATS', '| WHERE `host.name` == ?host\n| STATS');
+    const previewTimeRange = { from: 'now-7d', to: 'now' };
+    const dashboardContext = {
+      apply_dashboard_context: false,
+      static_context: { esql_variables: [savedVariable] },
+    };
+
+    renderInitializer({
+      initialMode: 'esql',
+      initialEsql: esql,
+      isEditing: true,
+      previewTimeRange,
+      dashboardContext,
+      dashboardParentApi: { esqlVariables$: new BehaviorSubject([dashboardVariable]) },
+    });
+
+    expect(getEsqlEditor()).toHaveAttribute('data-esql-variables', JSON.stringify([savedVariable]));
+    expect(latestPreviewProps.panelPackage?.serializedState).toMatchObject({
+      ...dashboardContext,
+      esql,
+      time_range: previewTimeRange,
+    });
+  });
+
+  it.each([
+    { applyDashboardContext: true, expectedKeys: ['host'] },
+    { applyDashboardContext: false, expectedKeys: [] },
+  ])(
+    'uses dashboard variables only when following the dashboard ($applyDashboardContext)',
+    ({ applyDashboardContext, expectedKeys }) => {
+      const variables = [{ key: 'host', value: 'web-1', type: ESQLVariableType.VALUES }];
+      renderInitializer({
+        initialMode: 'esql',
+        initialEsql: buildLogsEsql(),
+        dashboardContext: { apply_dashboard_context: applyDashboardContext },
+        dashboardParentApi: { esqlVariables$: new BehaviorSubject(variables) },
+      });
+
+      expect(getEsqlEditor()).toHaveAttribute(
+        'data-esql-variables',
+        JSON.stringify(variables.filter(({ key }) => expectedKeys.includes(key)))
+      );
+    }
+  );
+
   it('starts in form mode without rendering the editor, hides max series, filters incompatible fields, and gates Confirm on preview readiness', async () => {
     const { onConfirm } = renderInitializer();
 
@@ -347,6 +394,123 @@ describe('ChangePointEsqlInitializer', () => {
       viewType: CHANGE_POINT_DETECTION_VIEW_TYPE.CHARTS,
       esql: updatedCustomQuery,
     });
+  });
+
+  it('reruns an unchanged query on each Run and waits for the new preview before enabling Confirm', () => {
+    renderInitializer({
+      initialMode: 'esql',
+      initialEsql: buildLogsEsql(),
+      editedPanelId: 'panel-1',
+    });
+
+    expect(latestPreviewProps.editedPanelId).toBe('panel-1');
+    const confirmButton = screen.getByTestId('aiopsChangePointChartsInitializerConfirmButton');
+    const initialKey = latestPreviewProps.previewKey;
+
+    act(() => {
+      latestPreviewProps.onStatusChange({ key: initialKey, status: 'error' });
+    });
+    expect(confirmButton).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('mockRunEsqlQueryButton'));
+    const retryKey = latestPreviewProps.previewKey;
+    expect(retryKey).not.toBe(initialKey);
+    expect(retryKey).toContain(buildLogsEsql());
+    expect(latestPreviewProps.debounceMs).toBe(0);
+    expect(confirmButton).toBeDisabled();
+
+    act(() => {
+      latestPreviewProps.onStatusChange({ key: retryKey, status: 'ready' });
+    });
+    expect(confirmButton).toBeEnabled();
+
+    fireEvent.click(screen.getByTestId('mockRunEsqlQueryButton'));
+    expect(latestPreviewProps.previewKey).not.toBe(retryKey);
+    expect(confirmButton).toBeDisabled();
+  });
+
+  it('blocks Confirm for Charts form partitions over the persisted limits but not for Table', async () => {
+    renderInitializer({
+      initialMode: 'form',
+      initialFormConfiguration: {
+        ...LOGS_FORM_CONFIGURATION,
+        split_field: 'host.name',
+        partitions: Array.from({ length: 101 }, (_, index) => `web-${index}`),
+      },
+    });
+
+    await waitFor(() => {
+      expect(latestPreviewProps.previewKey).toContain('FROM logs-*');
+    });
+    act(() => {
+      latestPreviewProps.onStatusChange({ key: latestPreviewProps.previewKey, status: 'ready' });
+    });
+
+    const confirmButton = screen.getByTestId('aiopsChangePointChartsInitializerConfirmButton');
+    expect(screen.getByTestId('aiopsChangePointFormError')).toHaveTextContent(
+      'Select 100 or fewer partitions.'
+    );
+    expect(confirmButton).toBeDisabled();
+
+    fireEvent.click(screen.getByText('Table'));
+    act(() => {
+      latestPreviewProps.onStatusChange({ key: latestPreviewProps.previewKey, status: 'ready' });
+    });
+    expect(screen.queryByTestId('aiopsChangePointFormError')).toBeNull();
+    expect(confirmButton).toBeEnabled();
+  });
+
+  it('blocks Confirm for a Charts form partition value over the persisted length limit', async () => {
+    renderInitializer({
+      initialMode: 'form',
+      initialFormConfiguration: {
+        ...LOGS_FORM_CONFIGURATION,
+        split_field: 'host.name',
+        partitions: ['x'.repeat(2_049)],
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('aiopsChangePointFormError')).toHaveTextContent(
+        'Partition values must be 2048 characters or fewer.'
+      );
+    });
+    act(() => {
+      latestPreviewProps.onStatusChange({ key: latestPreviewProps.previewKey, status: 'ready' });
+    });
+    expect(screen.getByTestId('aiopsChangePointChartsInitializerConfirmButton')).toBeDisabled();
+  });
+
+  it('blocks Confirm when the generated form query exceeds the persisted length limit', async () => {
+    renderInitializer({
+      initialMode: 'form',
+      initialFormConfiguration: {
+        ...LOGS_FORM_CONFIGURATION,
+        split_field: 'host.name',
+        partitions: Array.from({ length: 100 }, (_, index) => `web-${index}-${'x'.repeat(100)}`),
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('aiopsChangePointFormError')).toHaveTextContent(
+        'The generated query is too long. Select fewer or shorter partitions.'
+      );
+    });
+    act(() => {
+      latestPreviewProps.onStatusChange({ key: latestPreviewProps.previewKey, status: 'ready' });
+    });
+
+    const confirmButton = screen.getByTestId('aiopsChangePointChartsInitializerConfirmButton');
+    expect(confirmButton).toBeDisabled();
+
+    fireEvent.click(screen.getByText('Table'));
+    expect(screen.getByTestId('aiopsChangePointFormError')).toHaveTextContent(
+      'The generated query is too long. Select fewer or shorter partitions.'
+    );
+    act(() => {
+      latestPreviewProps.onStatusChange({ key: latestPreviewProps.previewKey, status: 'ready' });
+    });
+    expect(confirmButton).toBeDisabled();
   });
 
   it('opens esql panels in query mode with initialEsql, and seeds query mode from current form edits on form panels', async () => {
@@ -517,15 +681,22 @@ describe('ChangePointEsqlInitializer', () => {
     });
     expect(screen.queryByTestId('aiopsChangePointOnlyDetectedSwitch')).toBeNull();
 
-    // Switch to Table -> switch appears, defaulting to off
+    // Switch to Table -> switch appears, defaulting to on with | WHERE `type` IS NOT NULL
     fireEvent.click(screen.getByText('Table'));
     const onlyDetectedSwitch = screen.getByTestId('aiopsChangePointOnlyDetectedSwitch');
+    expect(onlyDetectedSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(latestPreviewProps.previewKey).toBe(
+      `${CHANGE_POINT_DETECTION_VIEW_TYPE.TABLE}:::${filteredEsql}`
+    );
+
+    // Disable the filter -> Table preview drops the WHERE clause
+    fireEvent.click(onlyDetectedSwitch);
     expect(onlyDetectedSwitch).toHaveAttribute('aria-checked', 'false');
     expect(latestPreviewProps.previewKey).toBe(
       `${CHANGE_POINT_DETECTION_VIEW_TYPE.TABLE}:::${unfilteredEsql}`
     );
 
-    // Enable the filter -> Table preview updates with | WHERE `type` IS NOT NULL
+    // Re-enable the filter -> Table preview is filtered again
     fireEvent.click(onlyDetectedSwitch);
     expect(onlyDetectedSwitch).toHaveAttribute('aria-checked', 'true');
     expect(latestPreviewProps.previewKey).toBe(
@@ -598,7 +769,6 @@ describe('ChangePointEsqlInitializer', () => {
     // Return to the form, change a query-producing input, and switch back -> untouched query refreshes
     fireEvent.click(screen.getByText('Build with form'));
     fireEvent.click(screen.getByText('Table'));
-    fireEvent.click(screen.getByTestId('aiopsChangePointOnlyDetectedSwitch'));
 
     fireEvent.click(screen.getByText('Write a query'));
     const refreshedEditor = getEsqlEditor();

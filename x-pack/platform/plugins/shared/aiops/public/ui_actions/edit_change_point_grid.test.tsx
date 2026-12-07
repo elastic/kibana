@@ -20,6 +20,7 @@ import React from 'react';
 import { BehaviorSubject } from 'rxjs';
 import { canUseAiops } from '../capabilities';
 import { buildChangePointEsql } from '../embeddables/change_point_chart/build_change_point_esql';
+import type { ChangePointGridDashboardContext } from '../embeddables/change_point_chart/build_change_point_panel_state';
 import { EmbeddableChangePointEsqlUserInput } from '../embeddables/change_point_chart/change_point_esql_config_input';
 import type { AiopsCoreSetup } from '../types';
 import {
@@ -97,6 +98,7 @@ const createMockGridApi = (
     viewMode?: ViewMode;
     timeRange?: TimeRange;
     title?: string;
+    dashboardContext?: ChangePointGridDashboardContext;
   } = {}
 ) => {
   const configuration = 'configuration' in options ? options.configuration : savedFormConfig;
@@ -133,6 +135,7 @@ const createMockGridApi = (
     timeRange$,
     setTitle,
     setTimeRange,
+    serializeState: () => options.dashboardContext ?? { apply_dashboard_context: true },
     updateChangePointQuery,
   };
 };
@@ -178,6 +181,7 @@ describe('edit_change_point_grid', () => {
 
     expect(isEditableChangePointGridApi({ ...validApi, type: 'discover_session' })).toBe(false);
     expect(isEditableChangePointGridApi({ ...validApi, configuration$: undefined })).toBe(false);
+    expect(isEditableChangePointGridApi({ ...validApi, serializeState: undefined })).toBe(false);
     expect(isEditableChangePointGridApi({ ...validApi, updateChangePointQuery: undefined })).toBe(
       false
     );
@@ -190,7 +194,7 @@ describe('edit_change_point_grid', () => {
     ).toBe(false);
   });
 
-  it('is compatible only with configured grid panels in edit mode when enableESQL and canUseAiops are true', async () => {
+  it('is compatible with grid panels with or without configuration in edit mode when ES|QL and AIOps are available', async () => {
     const configuredApi = createMockGridApi();
     const discoverCreatedApi = createMockGridApi({ configuration: undefined });
     const viewModeApi = createMockGridApi({ viewMode: 'view' });
@@ -198,7 +202,7 @@ describe('edit_change_point_grid', () => {
     const action = createEditChangePointGridAction(createGetStartServices({ enableEsql: true }));
 
     expect(await action.isCompatible!({ embeddable: configuredApi as never })).toBe(true);
-    expect(await action.isCompatible!({ embeddable: discoverCreatedApi as never })).toBe(false);
+    expect(await action.isCompatible!({ embeddable: discoverCreatedApi as never })).toBe(true);
     expect(await action.isCompatible!({ embeddable: viewModeApi as never })).toBe(false);
 
     const actionEsqlOff = createEditChangePointGridAction(
@@ -209,7 +213,7 @@ describe('edit_change_point_grid', () => {
     mockCanUseAiops.mockReturnValue(false);
     expect(await action.isCompatible!({ embeddable: configuredApi as never })).toBe(false);
 
-    // Emits compatibility change notifications when viewMode$ or configuration$ changes
+    // Compatibility only changes with the view mode; configuration is no longer required.
     const emissions = jest.fn();
     const sub = action.getCompatibilityChangesSubject!({
       embeddable: configuredApi as never,
@@ -218,8 +222,47 @@ describe('edit_change_point_grid', () => {
 
     configuredApi.viewMode$.next('view');
     configuredApi.configuration$.next({ mode: 'esql' });
-    expect(emissions).toHaveBeenCalledTimes(2);
+    expect(emissions).toHaveBeenCalledTimes(1);
     sub.unsubscribe();
+  });
+
+  it('opens a Discover-created grid in query mode and updates it without changing its context', async () => {
+    const dashboardContext = {
+      apply_dashboard_context: false,
+      static_context: { query: { language: 'kql', expression: 'host.name: web-1' } },
+    } satisfies ChangePointGridDashboardContext;
+    const timeRange = { from: 'now-7d', to: 'now' };
+    const embeddable = createMockGridApi({ configuration: undefined, dashboardContext, timeRange });
+    const action = createEditChangePointGridAction(createGetStartServices());
+
+    await action.execute({ embeddable: embeddable as never });
+    const closeFlyout = jest.fn();
+    const element = (await mockOpenLazyFlyout.mock.calls[0][0].loadContent({
+      ariaLabelledBy: 'changePointConfig',
+      closeFlyout,
+    })) as React.ReactElement<React.ComponentProps<typeof EmbeddableChangePointEsqlUserInput>>;
+
+    expect(element.props).toMatchObject({
+      isEditing: true,
+      initialMode: 'esql',
+      initialEsql: matchingFormEsql,
+      dashboardContext,
+      previewTimeRange: timeRange,
+    });
+    const esql = `${matchingFormEsql}\n| LIMIT 25`;
+    element.props.onConfirm({
+      mode: 'esql',
+      viewType: CHANGE_POINT_DETECTION_VIEW_TYPE.CHARTS,
+      esql,
+    });
+
+    expect(embeddable.updateChangePointQuery).toHaveBeenCalledWith({
+      esql,
+      configuration: { mode: 'esql' },
+    });
+    expect(embeddable.setTitle).not.toHaveBeenCalled();
+    expect(embeddable.setTimeRange).not.toHaveBeenCalled();
+    expect(closeFlyout).toHaveBeenCalledTimes(1);
   });
 
   it('reopens in form mode when saved fields regenerate the saved query, locks view type, previews panel time range, and updates in place on Confirm or leaves unchanged on Cancel', async () => {
@@ -246,6 +289,7 @@ describe('edit_change_point_grid', () => {
     expect(element.props.initialEsql).toBe(matchingFormEsql);
     expect(element.props.previewTimeRange).toEqual(panelTimeRange);
     expect(element.props.dashboardParentApi).toBe(embeddable.parentApi);
+    expect(element.props.editedPanelId).toBe('panel-1');
 
     // Cancel changes nothing
     element.props.onCancel();

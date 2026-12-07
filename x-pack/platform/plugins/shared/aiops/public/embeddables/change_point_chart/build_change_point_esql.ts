@@ -6,7 +6,7 @@
  */
 
 import type { ChangePointAggregationFunction } from '@kbn/aiops-server-schemas/embeddables/change_point_chart';
-import { escapeStringValue, sanitazeESQLInput } from '@kbn/esql-utils';
+import { escapeStringValue, formatEsqlSources, sanitazeESQLInput } from '@kbn/esql-utils';
 
 const CHANGE_POINT_ESQL_BUCKET_COUNT = 75;
 
@@ -30,6 +30,15 @@ export interface BuildChangePointEsqlParams {
 const quoteIdentifier = (identifier: string): string =>
   sanitazeESQLInput(identifier) ?? `\`${identifier.replace(/`/g, '``')}\``;
 
+const formatChangePointSources = (indexPattern: string): string =>
+  formatEsqlSources(
+    indexPattern
+      .split(',')
+      .map((source) => source.trim())
+      .filter((source) => source.length > 0)
+      .join(',')
+  );
+
 /** Builds a CHANGE_POINT ES|QL query from the dashboard form selections, or undefined if incomplete. */
 export const buildChangePointEsql = ({
   indexPattern,
@@ -41,7 +50,8 @@ export const buildChangePointEsql = ({
   onlyChangePoints = false,
 }: BuildChangePointEsqlParams): string | undefined => {
   const trimmedIndexPattern = indexPattern?.trim();
-  if (!trimmedIndexPattern || !timeField || !metricField) {
+  const fromSources = trimmedIndexPattern ? formatChangePointSources(trimmedIndexPattern) : '';
+  if (!fromSources || !timeField || !metricField) {
     return undefined;
   }
 
@@ -69,7 +79,7 @@ export const buildChangePointEsql = ({
   const changePointByClause = escapedSplit ? ` BY ${escapedSplit}` : '';
 
   const lines = [
-    `FROM ${trimmedIndexPattern}`,
+    `FROM ${fromSources}`,
     `| WHERE ${escapedTime} >= ?_tstart AND ${escapedTime} <= ?_tend${partitionClause}`,
     `| STATS ${metricAlias} = ${esqlFn}(${escapedMetric}) BY ${statsByPrefix}${bucketColumn} = BUCKET(${escapedTime}, ${CHANGE_POINT_ESQL_BUCKET_COUNT}, ?_tstart, ?_tend)`,
     `| CHANGE_POINT ${metricAlias} ON ${bucketColumn}${asClause}${changePointByClause}`,

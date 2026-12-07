@@ -32,7 +32,7 @@ spaceTest.describe('ES|QL change point panels on dashboard', { tag: tags.statefu
 
   spaceTest(
     'previews and adds Charts and Table panels from Dashboard, then edits the chart panel in place',
-    async ({ page, pageObjects, scoutSpace }) => {
+    async ({ pageObjects, scoutSpace }) => {
       const dashboardTitle = `ESQL change point ${scoutSpace.id} ${Date.now()}`;
       const initialChartTitle = 'Change point: avg(products.discount_amount)';
       const tableTitle = 'Change point: avg(products.taxful_price)';
@@ -81,7 +81,12 @@ spaceTest.describe('ES|QL change point panels on dashboard', { tag: tags.statefu
         await expect(
           pageObjects.dashboard.getPanelTitlesLocator().filter({ hasText: tableTitle })
         ).toBeVisible();
-        await expect(page.testSubj.locator('embeddedSavedSearchDocTable')).toBeVisible({
+        const tablePanel = pageObjects.dashboard.getPanelHoverActionsLocator(tableTitle);
+        await expect(tablePanel.getByTestId('embeddedSavedSearchDocTable')).toBeVisible({
+          timeout: PANEL_RENDER_TIMEOUT,
+        });
+        // The data grid only renders headers when the change point query returns rows.
+        await expect(tablePanel.getByTestId('dataGridHeaderCell-pvalue')).toBeVisible({
           timeout: PANEL_RENDER_TIMEOUT,
         });
         await pageObjects.dashboard.expectPanelCount(2);
@@ -117,6 +122,14 @@ spaceTest.describe('ES|QL change point panels on dashboard', { tag: tags.statefu
           await expect(
             pageObjects.dashboard.getPanelTitlesLocator().filter({ hasText: editedChartTitle })
           ).toBeVisible();
+          // Cards without a split use the "Change point series N" fallback title.
+          const firstEditedCard = pageObjects.dashboard
+            .getPanelHoverActionsLocator(editedChartTitle)
+            .getByTestId('changePointLensChart-0');
+          await expect(firstEditedCard).toBeVisible({ timeout: PANEL_RENDER_TIMEOUT });
+          const firstEditedCardTitle = firstEditedCard.locator('p[title]');
+          await expect(firstEditedCardTitle).toHaveAttribute('title', /\S/);
+          await expect(firstEditedCardTitle).not.toHaveAttribute('title', /^Change point series/);
           await expect(
             pageObjects.dashboard.getPanelTitlesLocator().filter({ hasText: tableTitle })
           ).toBeVisible();

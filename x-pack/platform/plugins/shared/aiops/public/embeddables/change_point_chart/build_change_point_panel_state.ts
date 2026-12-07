@@ -11,13 +11,16 @@ import {
 } from '@kbn/aiops-change-point-detection/constants';
 import type { ChangePointAggregationFunction } from '@kbn/aiops-server-schemas/embeddables/change_point_chart';
 import type { DiscoverSessionApiEmbeddableByValueConfig } from '@kbn/as-code-discover-schema';
+import type { AsCodeFilter } from '@kbn/as-code-filters-schema';
+import type { AsCodeQuery } from '@kbn/as-code-shared-schemas';
 import {
   CHANGE_POINT_GRID_EMBEDDABLE_TYPE,
   SEARCH_EMBEDDABLE_TYPE,
   type ChangePointGridConfiguration,
 } from '@kbn/discover-utils';
 import type { TimeRange } from '@kbn/es-query';
-import { getChangePointOutputColumnNames } from '@kbn/esql-utils';
+import type { ESQLControlVariable } from '@kbn/esql-types';
+import { getChangePointTableColumns } from '@kbn/esql-utils';
 import type {
   PanelPackage,
   SerializedTimeRange,
@@ -47,9 +50,19 @@ export type ChangePointEsqlFormSubmission =
 
 export interface ChangePointGridPanelSerializedState extends SerializedTitles, SerializedTimeRange {
   esql: string;
-  apply_dashboard_context: true;
+  apply_dashboard_context: boolean;
+  static_context?: {
+    filters?: AsCodeFilter[];
+    query?: AsCodeQuery;
+    esql_variables?: ESQLControlVariable[];
+  };
   configuration: ChangePointGridConfiguration;
 }
+
+export type ChangePointGridDashboardContext = Pick<
+  ChangePointGridPanelSerializedState,
+  'apply_dashboard_context' | 'static_context'
+>;
 
 export type ChangePointTablePanelSerializedState = DiscoverSessionApiEmbeddableByValueConfig &
   SerializedTitles &
@@ -110,16 +123,15 @@ export const getChangePointConfigurationTitle = (
 /** Builds the Dashboard PanelPackage for either the Charts grid or Discover ES|QL table. */
 export const buildChangePointPanelPackage = (
   submission: ChangePointEsqlFormSubmission,
-  options?: { readonly previewTimeRange?: TimeRange }
+  options?: {
+    readonly previewTimeRange?: TimeRange;
+    readonly dashboardContext?: ChangePointGridDashboardContext;
+  }
 ): PanelPackage<ChangePointGridPanelSerializedState | ChangePointTablePanelSerializedState> => {
   const title = getChangePointSubmissionTitle(submission);
-  const previewTimeRange = options?.previewTimeRange;
+  const { previewTimeRange, dashboardContext } = options ?? {};
 
   if (submission.viewType === CHANGE_POINT_DETECTION_VIEW_TYPE.TABLE) {
-    const { typeColumn, pvalueColumn } = getChangePointOutputColumnNames(submission.esql) ?? {
-      typeColumn: 'type',
-      pvalueColumn: 'pvalue',
-    };
     const serializedState: ChangePointTablePanelSerializedState = {
       ...(title ? { title } : {}),
       ...(previewTimeRange ? { time_range: previewTimeRange } : {}),
@@ -131,7 +143,7 @@ export const buildChangePointPanelPackage = (
             query: submission.esql,
           },
           sort: [],
-          column_order: [typeColumn, SOURCE_COLUMN, pvalueColumn],
+          column_order: getChangePointTableColumns(submission.esql, SOURCE_COLUMN),
           row_height: CHANGE_POINT_TABLE_ROW_HEIGHT,
         },
       ],
@@ -145,7 +157,7 @@ export const buildChangePointPanelPackage = (
 
   const serializedState: ChangePointGridPanelSerializedState = {
     esql: submission.esql,
-    apply_dashboard_context: true,
+    ...(dashboardContext ?? { apply_dashboard_context: true }),
     configuration: toChangePointGridConfiguration(submission),
     ...(title ? { title } : {}),
     ...(previewTimeRange ? { time_range: previewTimeRange } : {}),
