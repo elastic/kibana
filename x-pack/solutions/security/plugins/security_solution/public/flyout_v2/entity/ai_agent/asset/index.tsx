@@ -32,7 +32,10 @@ import {
   MockBadge,
   PolicyFindingBadge,
 } from '../../../../entity_analytics/components/ai_security/components/agent_status_badges';
-import { getRecordedAccount } from '../../../../entity_analytics/components/ai_security/components/ai_agents_table';
+import {
+  getGroupSubtitle,
+  getRecordedAccount,
+} from '../../../../entity_analytics/components/ai_security/components/ai_agents_table';
 import { DetectionSeverityBadge } from '../../../../entity_analytics/components/ai_security/components/detection_badge';
 import { AgentSources } from '../../../../entity_analytics/components/ai_security/components/seen_by_cell';
 import {
@@ -124,6 +127,9 @@ const AssetHeader = ({
   const { openUserFlyoutAsChild } = useFlyoutApi();
   const { person, personRisk, accountEntityId } = row;
   const recordedAccount = row.kind === 'install' ? row.userName : getRecordedAccount(row);
+  // Where the account block below already says the same thing, the title needs no second copy of it.
+  const groupSubtitle = getGroupSubtitle(row);
+  const subtitle = groupSubtitle === recordedAccount ? undefined : groupSubtitle;
   const accountLabel = {
     account: i18n.RECORDED_ACCOUNT,
     hosted: i18n.AGENT_ID,
@@ -148,6 +154,11 @@ const AssetHeader = ({
           <EuiTitle size="s">
             <h2>{getAgentDisplayName(row.toolName)}</h2>
           </EuiTitle>
+          {subtitle && (
+            <EuiText size="s" css={{ overflowWrap: 'anywhere' }} data-test-subj="aiAssetSubtitle">
+              {subtitle}
+            </EuiText>
+          )}
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiLink onClick={onViewActivity} data-test-subj="aiAssetViewActivity">

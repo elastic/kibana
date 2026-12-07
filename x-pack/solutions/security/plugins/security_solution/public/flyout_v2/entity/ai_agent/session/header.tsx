@@ -33,6 +33,7 @@ import {
 import { usePolicyFindings } from '../../../../entity_analytics/components/ai_security/hooks/use_policies';
 import type { ReviewAlert } from '../../../../entity_analytics/components/ai_security/sessions/build_session_list';
 import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
+import { getAgentFlyoutTitle } from '../../../../entity_analytics/components/ai_security/components/ai_agents_table';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { FlyoutHeaderBlock } from '../../../shared/components/flyout_header_block';
 import type {
@@ -120,7 +121,7 @@ export const ConversationHeader = ({
     returnToTrigger(
       openAiAssetFlyout({
         row: { ...row, person, personRisk: account?.personRisk, accountEntityId },
-        title: agentName2,
+        title: getAgentFlyoutTitle({ ...row, person }),
         storeInstalled: people.data?.installed === true,
         alertsUnavailable: findings.isError,
         alerts: (alerts ?? []) as readonly ReviewAlert[],

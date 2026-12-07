@@ -17,6 +17,7 @@ import {
   EuiToolTip,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { AI_SECURITY_SCOPE_ID } from '../constants';
@@ -76,6 +77,25 @@ export const getGroupLabel = (row: AgentGroupRow): string =>
     : row.kind === 'account'
     ? row.person?.name ?? row.accountEmail ?? ''
     : `${row.userName ?? ''}@${row.hostName ?? row.hostId ?? ''}`;
+
+const SUBTITLE_ON = ` ${i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.agentsTable.subtitleOn',
+  { defaultMessage: 'on' }
+)} `;
+
+/**
+ * What tells this agent from the same tool elsewhere, as words: the user on a machine for an install, the person or
+ * account for an account, the vendor's agent ID for a hosted agent.
+ */
+export const getGroupSubtitle = (row: AgentGroupRow): string => {
+  if (row.kind !== 'install') return getGroupLabel(row);
+  const machine = row.hostName ?? row.hostId;
+  return [row.userName, machine].filter(Boolean).join(SUBTITLE_ON);
+};
+
+/** The title every flyout for an agent has, in its menu and its header: the tool and what tells it apart. */
+export const getAgentFlyoutTitle = (row: AgentGroupRow): string =>
+  [getAgentDisplayName(row.toolName), getGroupSubtitle(row)].filter(Boolean).join(' · ');
 
 export interface AiAgentsTableProps {
   readonly rows: readonly AgentGroupRow[];

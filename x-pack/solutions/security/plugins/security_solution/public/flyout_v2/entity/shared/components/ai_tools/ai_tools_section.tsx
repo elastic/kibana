@@ -72,6 +72,7 @@ import {
   PersonalAccountBadge,
   UnattendedBadge,
 } from '../../../../../entity_analytics/components/ai_security/components/agent_status_badges';
+import { getAgentFlyoutTitle } from '../../../../../entity_analytics/components/ai_security/components/ai_agents_table';
 import { returnToTrigger } from '../../../../../entity_analytics/components/ai_security/session_view/return_to_trigger';
 import { AI_SECURITY_SCOPE_ID } from '../../../../../entity_analytics/components/ai_security/constants';
 
@@ -316,7 +317,7 @@ export const AiToolsSection = ({
           personRisk: account?.personRisk,
           accountEntityId: account?.accountEntityId,
         },
-        title: getAgentDisplayName(row.tool),
+        title: getAgentFlyoutTitle({ ...latest, person: account?.person }),
         storeInstalled: people.data?.installed === true,
         alertsUnavailable: policyFindings.isError,
         alerts: (alerts.data ?? []) as readonly ReviewAlert[],

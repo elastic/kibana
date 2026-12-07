@@ -42,7 +42,10 @@ import { PolicyFindingFlyout } from '../components/ai_security/policies/finding_
 import type { PolicyFinding } from '../../../common/entity_analytics/ai_security/policies/policy_types';
 import { TAB_POLICIES } from '../components/ai_security/policies/tab_label';
 import { TAB_SOURCES } from '../components/ai_security/sources/tab_label';
-import { AiAgentsTable, getGroupLabel } from '../components/ai_security/components/ai_agents_table';
+import {
+  AiAgentsTable,
+  getAgentFlyoutTitle,
+} from '../components/ai_security/components/ai_agents_table';
 import { IntegrationCards } from '../components/ai_security/components/integration_cards';
 import { HuntAiAgentsButton } from '../components/ai_security/components/hunt_ai_agents_button';
 import { SessionsTable } from '../components/ai_security/sessions/sessions_table';
@@ -197,7 +200,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
     (row: AgentGroupRow) => {
       const asset = openAiAssetFlyout({
         row,
-        title: [getAgentDisplayName(row.toolName), getGroupLabel(row)].filter(Boolean).join(' · '),
+        title: getAgentFlyoutTitle(row),
         storeInstalled,
         alertsUnavailable: inventory.alertsUnavailable || policyFindings.isError,
         alerts: sessionAlerts.data ?? [],

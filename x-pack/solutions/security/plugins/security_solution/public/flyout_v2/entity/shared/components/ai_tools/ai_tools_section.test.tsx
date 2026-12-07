@@ -153,7 +153,7 @@ it('opens the agent a row is about from its name', () => {
   expect(openAiAssetFlyout).toHaveBeenCalledTimes(1);
   expect(openAiAssetFlyout).toHaveBeenLastCalledWith(
     expect.objectContaining({
-      title: 'Claude Code',
+      title: 'Claude Code · avery@example.org',
       storeInstalled: true,
       row: expect.objectContaining({ toolName: 'claude_code', accountEmail: 'avery@example.org' }),
     })

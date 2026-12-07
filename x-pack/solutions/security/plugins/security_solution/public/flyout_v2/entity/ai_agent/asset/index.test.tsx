@@ -14,6 +14,7 @@ import { useAssetSessions } from '../../../../entity_analytics/components/ai_sec
 import type { ReviewAlert } from '../../../../entity_analytics/components/ai_security/sessions/build_session_list';
 import type { SessionRecord } from '../../../../entity_analytics/components/ai_security/sessions/session_records';
 import type { AgentGroupRow } from '../../../../entity_analytics/components/ai_security/types';
+import { getAgentFlyoutTitle } from '../../../../entity_analytics/components/ai_security/components/ai_agents_table';
 import { AiAssetFlyout } from '.';
 
 const openAiAgentSessionFlyoutAsChild = jest.fn();
@@ -354,4 +355,37 @@ it('filters the list by the text a row says and says how many are shown', () => 
   fireEvent.change(search, { target: { value: 'zzz-nothing' } });
   expect(screen.queryAllByTestId('aiAssetSessionRow')).toHaveLength(0);
   expect(screen.getByTestId('aiAssetSessionNoMatch')).toBeInTheDocument();
+});
+
+it('says under the title which agent it is when the account block would not', () => {
+  renderAsset({
+    row: {
+      ...row,
+      kind: 'install',
+      key: 'install|claude_code|machine-id|aquinn',
+      accountEmail: undefined,
+      hostId: 'machine-id',
+      hostName: 'dev-aquinn-01',
+      userName: 'aquinn',
+    },
+  });
+  expect(screen.getByTestId('aiAssetSubtitle')).toHaveTextContent('aquinn on dev-aquinn-01');
+});
+
+it('adds no second copy of the account under the title', () => {
+  renderAsset();
+  expect(screen.queryByTestId('aiAssetSubtitle')).not.toBeInTheDocument();
+});
+
+it('titles every flyout for an agent with the tool and what tells it apart', () => {
+  expect(getAgentFlyoutTitle(row)).toBe('Claude Code · avery@example.org');
+  expect(getAgentFlyoutTitle({ ...row, person: { name: 'Avery Quinn' } as never })).toBe(
+    'Claude Code · Avery Quinn'
+  );
+  expect(
+    getAgentFlyoutTitle({ ...row, kind: 'install', userName: 'aquinn', hostName: 'dev-aquinn-01' })
+  ).toBe('Claude Code · aquinn on dev-aquinn-01');
+  expect(getAgentFlyoutTitle({ ...row, kind: 'hosted', agentId: 'agent_8f2c' })).toBe(
+    'Claude Code · agent_8f2c'
+  );
 });
