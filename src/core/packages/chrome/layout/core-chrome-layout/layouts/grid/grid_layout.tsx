@@ -36,27 +36,9 @@ import { AppWrapper } from '../../app_containers';
 import { APP_FIXED_VIEWPORT_ID } from '../../app_fixed_viewport';
 import { KibanaGridLayoutGlobalStyles } from './kibana_grid_global_styles';
 
-const PROJECT_APPLICATION_MARGIN = 8;
-
-const projectLayoutConfig: ChromeLayoutConfig = {
-  appearance: 'framed',
-  headerHeight: 48,
-  bannerHeight: 32,
-  /** Start at 0; ChromeAppHeaderRenderer measures and updates this when the slot is used. */
-  applicationTopBarHeight: 0,
-  applicationMarginTop: 0,
-  applicationMarginLeft: 0,
-  applicationMarginRight: PROJECT_APPLICATION_MARGIN,
-  applicationMarginBottom: PROJECT_APPLICATION_MARGIN,
-  sidebarWidth: 0,
-  footerHeight: 0,
-  navigationWidth: 0,
-};
-
 const layoutConfigs: {
   classic: ChromeLayoutConfig;
   project: ChromeLayoutConfig;
-  projectChromeless: ChromeLayoutConfig;
 } = {
   classic: {
     appearance: 'plain',
@@ -66,12 +48,16 @@ const layoutConfigs: {
     footerHeight: 0,
     navigationWidth: 0,
   },
-  project: projectLayoutConfig,
-  /** Without the header and side navigation, the framed application needs a margin on every side. */
-  projectChromeless: {
-    ...projectLayoutConfig,
-    applicationMarginTop: PROJECT_APPLICATION_MARGIN,
-    applicationMarginLeft: PROJECT_APPLICATION_MARGIN,
+  project: {
+    appearance: 'framed',
+    headerHeight: 48,
+    bannerHeight: 32,
+    /** Start at 0; ChromeAppHeaderRenderer measures and updates this when the slot is used. */
+    applicationTopBarHeight: 0,
+    applicationMargin: 8,
+    sidebarWidth: 0,
+    footerHeight: 0,
+    navigationWidth: 0,
   },
 };
 
@@ -108,8 +94,7 @@ export class GridLayout implements LayoutService {
       const sidebarWidth = useSidebarWidth();
       const navigationWidth = useSideNavWidth();
 
-      const layoutConfigKey =
-        chromeStyle === 'classic' ? 'classic' : chromeVisible ? 'project' : 'projectChromeless';
+      const layoutConfigKey = chromeStyle === 'classic' ? 'classic' : 'project';
 
       const layoutConfig = {
         ...layoutConfigs[layoutConfigKey],

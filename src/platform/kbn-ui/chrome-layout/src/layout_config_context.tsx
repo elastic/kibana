@@ -31,6 +31,11 @@ export type LayoutConfig = Pick<
   | 'applicationMarginRight'
 > & {
   appearance?: LayoutAppearance;
+  /**
+   * Margin around the application on every side not taken by the header (top) or the
+   * navigation (left). A per-side `applicationMargin*` option overrides it for that side.
+   */
+  applicationMargin?: number;
 };
 
 /** Update function type for layout config */

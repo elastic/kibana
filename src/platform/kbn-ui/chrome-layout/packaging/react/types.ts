@@ -65,10 +65,14 @@ export interface ChromeLayoutConfig {
   applicationBottomBarHeight?: number;
   applicationMarginTop?: number;
   applicationMarginBottom?: number;
-  /** Reserved for layouts with no navigation. Otherwise keep at 0. */
   applicationMarginLeft?: number;
   applicationMarginRight?: number;
   appearance?: LayoutAppearance;
+  /**
+   * Margin around the application on every side not taken by the header (top) or the
+   * navigation (left). A per-side `applicationMargin*` option overrides it for that side.
+   */
+  applicationMargin?: number;
 }
 
 /** Props for the ChromeLayoutConfigProvider component. */

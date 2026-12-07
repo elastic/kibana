@@ -45,6 +45,7 @@ export const LayoutStateProvider = ({ children, ...props }: LayoutStateProps) =>
   const hasNavigation = !!slots.Navigation;
   const hasApplicationTopBar = !!slots.ApplicationTopBar;
   const hasApplicationBottomBar = !!slots.ApplicationBottomBar;
+  const applicationMargin = layoutConfig.applicationMargin ?? 0;
 
   const layoutState: LayoutState = {
     hasBanner,
@@ -63,10 +64,11 @@ export const LayoutStateProvider = ({ children, ...props }: LayoutStateProps) =>
     applicationBottomBarHeight: hasApplicationBottomBar
       ? (layoutConfig.applicationBottomBarHeight ?? 0)
       : 0,
-    applicationMarginTop: layoutConfig.applicationMarginTop ?? 0,
-    applicationMarginLeft: layoutConfig.applicationMarginLeft ?? 0,
-    applicationMarginRight: layoutConfig.applicationMarginRight ?? 0,
-    applicationMarginBottom: layoutConfig.applicationMarginBottom ?? 0,
+    applicationMarginTop: layoutConfig.applicationMarginTop ?? (hasHeader ? 0 : applicationMargin),
+    applicationMarginLeft:
+      layoutConfig.applicationMarginLeft ?? (hasNavigation ? 0 : applicationMargin),
+    applicationMarginRight: layoutConfig.applicationMarginRight ?? applicationMargin,
+    applicationMarginBottom: layoutConfig.applicationMarginBottom ?? applicationMargin,
   };
 
   return <LayoutStateContext.Provider value={layoutState}>{children}</LayoutStateContext.Provider>;

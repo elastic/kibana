@@ -25,7 +25,6 @@ export interface LayoutDimensions {
   applicationBottomBarHeight: number;
   applicationMarginTop: number;
   applicationMarginBottom: number;
-  /** Reserved for layouts with no navigation. Otherwise keep at 0. */
   applicationMarginLeft: number;
   applicationMarginRight: number;
 }

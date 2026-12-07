@@ -33,10 +33,11 @@ interface StoryArgs {
   sidebarWidth: number;
   applicationTopBarHeight: number;
   applicationBottomBarHeight: number;
-  applicationMarginTop: number;
-  applicationMarginBottom: number;
-  applicationMarginLeft: number;
-  applicationMarginRight: number;
+  applicationMargin: number;
+  applicationMarginTop?: number;
+  applicationMarginBottom?: number;
+  applicationMarginLeft?: number;
+  applicationMarginRight?: number;
   includeSidebar: boolean;
   includeBanner: boolean;
   includeFooter: boolean;
@@ -178,10 +179,7 @@ export const Layout: StoryObj<PropsAndArgs> = {
     sidebarWidth: 48,
     applicationTopBarHeight: 48,
     applicationBottomBarHeight: 48,
-    applicationMarginTop: 0,
-    applicationMarginBottom: 0,
-    applicationMarginLeft: 0,
-    applicationMarginRight: 0,
+    applicationMargin: 0,
   },
   argTypes: {
     debug: {
@@ -229,22 +227,26 @@ export const Layout: StoryObj<PropsAndArgs> = {
       control: 'number',
       description: 'Height of the application bottom bar (bottombar)',
     },
+    applicationMargin: {
+      control: 'number',
+      description:
+        'Margin of the application area on every side not taken by the header (top) or the navigation (left)',
+    },
     applicationMarginTop: {
       control: 'number',
-      description: 'Top margin of the application area',
+      description: 'Top margin of the application area; overrides applicationMargin',
     },
     applicationMarginBottom: {
       control: 'number',
-      description: 'Bottom margin of the application area',
+      description: 'Bottom margin of the application area; overrides applicationMargin',
     },
     applicationMarginLeft: {
       control: 'number',
-      description:
-        'Left margin of the application area. Reserved for layouts with no navigation. Otherwise keep at 0.',
+      description: 'Left margin of the application area; overrides applicationMargin',
     },
     applicationMarginRight: {
       control: 'number',
-      description: 'Right margin of the application area',
+      description: 'Right margin of the application area; overrides applicationMargin',
     },
   },
   render: (args) => <LayoutExample {...args} />,
