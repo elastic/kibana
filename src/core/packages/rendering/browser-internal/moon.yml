@@ -50,6 +50,7 @@ dependsOn:
   - '@kbn/core-custom-branding-browser-mocks'
   - '@kbn/core-notifications-browser'
   - '@kbn/core-notifications-browser-mocks'
+  - '@kbn/core-feature-flags-browser'
 tags:
   - shared-browser
   - package
