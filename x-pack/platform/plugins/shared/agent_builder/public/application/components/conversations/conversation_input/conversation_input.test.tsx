@@ -135,6 +135,17 @@ jest.mock('./use_image_upload', () => {
     }),
   };
 });
+let mockFileDropParams: { onDropFiles: (files: File[]) => void; disabled?: boolean } | undefined;
+jest.mock('./file_drop/use_file_drop', () => {
+  const actual = jest.requireActual('./file_drop/use_file_drop');
+  return {
+    ...actual,
+    useFileDrop: (params: NonNullable<typeof mockFileDropParams>) => {
+      mockFileDropParams = params;
+      return actual.useFileDrop(params);
+    },
+  };
+});
 jest.mock('./input_actions/connector_selector', () => ({
   ConnectorSelector: () => <div data-test-subj="mockConnectorSelector" />,
 }));
@@ -259,6 +270,7 @@ const editorController = {
   getPlaceholderNames: jest.fn((): string[] => []),
   removePlaceholderByName: jest.fn(),
   insertText: jest.fn(),
+  insertImagePlaceholder: jest.fn(),
 };
 
 const renderInput = (ui: React.ReactElement) => render(ui, { wrapper: EuiProvider });
@@ -1135,6 +1147,63 @@ describe('ConversationInput', () => {
         'aria-disabled',
         'true'
       );
+    });
+  });
+
+  describe('dropping images', () => {
+    const image = (name: string) => new File([''], name, { type: 'image/png' });
+
+    afterEach(() => {
+      mockHandlePasteFile.mockReset();
+    });
+
+    it('uploads each dropped image and puts a placeholder for it in the editor', () => {
+      mockHandlePasteFile.mockImplementation((file: File) => file.name);
+      renderInput(<ConversationInput />);
+
+      act(() => {
+        mockFileDropParams?.onDropFiles([image('a.png'), image('b.png')]);
+      });
+
+      expect(editorController.insertImagePlaceholder.mock.calls).toEqual([['a.png'], ['b.png']]);
+    });
+
+    it('tells the user when a dropped file is not an image', () => {
+      renderInput(<ConversationInput />);
+
+      act(() => {
+        mockFileDropParams?.onDropFiles([
+          new File([''], 'report.pdf', { type: 'application/pdf' }),
+        ]);
+      });
+
+      expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses dropped images while the agent responds', () => {
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading: true,
+        canCancel: false,
+      } as never);
+      renderInput(<ConversationInput />);
+
+      act(() => {
+        mockFileDropParams?.onDropFiles([image('a.png')]);
+      });
+
+      expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      expect(editorController.insertImagePlaceholder).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not take drops while the input is disabled', () => {
+      mockedUseIsAwaitingPrompt.mockReturnValue(true);
+      renderInput(<ConversationInput />);
+
+      expect(mockFileDropParams?.disabled).toBe(true);
     });
   });
 

@@ -57,6 +57,9 @@ import { InputActions } from './input_actions';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { AttachmentPillsRow } from './attachment_pills_row';
 import { useImageUpload } from './use_image_upload';
+import { INVALID_IMAGE_TYPE_MESSAGE } from './upload_image';
+import { FileDropZone } from './file_drop/file_drop_zone';
+import { attachImages } from './message_editor/attach_images';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -212,7 +215,7 @@ const imagePasteWhileRunningMessage = i18n.translate(
   'xpack.agentBuilder.conversationInput.steer.imagePasteRefused',
   {
     defaultMessage:
-      "Images can't be sent to a running agent. Wait for it to finish, then paste the image again.",
+      "Images can't be sent to a running agent. Wait for it to finish, then attach the image again.",
   }
 );
 
@@ -527,6 +530,17 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     };
   }, [conversationId, messageEditorController, isAwaitingPrompt, isConversationReadOnly]);
 
+  const handleFiles = (files: File[]) => {
+    if (!onPasteFile) return;
+    attachImages({
+      files,
+      onPasteFile,
+      onUnsupportedFile: () => addErrorToast({ title: INVALID_IMAGE_TYPE_MESSAGE }),
+      insertPlaceholder: messageEditorController.insertImagePlaceholder,
+    });
+    handleAfterInput();
+  };
+
   const handleMentionClick = useCallback(
     () => messageEditorController.insertText('@'),
     [messageEditorController]
@@ -645,6 +659,11 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       isCollapsed={shouldCollapseInput}
       triggerMode={triggerMode}
     >
+      <FileDropZone
+        disabled={!upsertAttachments || isInputDisabled}
+        isRefused={shouldRefuseImages}
+        onDropFiles={handleFiles}
+      />
       {(visibleAttachments.length > 0 || uploadingNames.size > 0) && (
         <EuiFlexItem grow={false}>
           <AttachmentPillsRow

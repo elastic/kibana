@@ -37,6 +37,8 @@ const labels = {
   }),
 };
 
+export const INVALID_IMAGE_TYPE_MESSAGE = labels.invalidType;
+
 /** Returns a name that is not already in `existingNames`. Appends ` 2`, ` 3`, ... as needed. */
 export const getUniqueName = (originalName: string, existingNames: Set<string>): string => {
   if (!existingNames.has(originalName)) return originalName;
