@@ -10,6 +10,8 @@ import type { ComponentProps } from 'react';
 import { screen } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import { EuiFlexItem } from '@elastic/eui';
+import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
+import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { Router } from '@kbn/shared-ux-router';
 import { HOME_PATHS } from '../../common/constants';
 import { renderWithHomeContext } from '../test_utils';
@@ -38,8 +40,23 @@ describe('WizardPage', () => {
     renderPage();
 
     expect(screen.getByTestId('elasticsearchHomeTestWizardWizard')).toBeInTheDocument();
-    expect(screen.getByTestId('elasticsearchHomeTestWizardTitle')).toHaveTextContent('Test wizard');
+    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('Test wizard');
+    expect(screen.getByRole('heading', { level: 1, name: 'Test wizard' })).toBeInTheDocument();
     expect(screen.getByText('Intro content')).toBeInTheDocument();
+  });
+
+  it('registers the wizard title with chrome for the page announcer', () => {
+    const chrome = chromeServiceMock.createStartContract();
+    const createStartContract = jest
+      .spyOn(chromeServiceMock, 'createStartContract')
+      .mockReturnValue(chrome);
+
+    try {
+      renderPage();
+      expect(chrome.inlineAppHeader.register).toHaveBeenCalledWith('Test wizard');
+    } finally {
+      createStartContract.mockRestore();
+    }
   });
 
   it('renders the steps as headings in order', () => {
@@ -55,7 +72,10 @@ describe('WizardPage', () => {
   it('links back to home from the header and the footer', () => {
     renderPage();
 
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', HOME_PATHS.home);
+    expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute(
+      'href',
+      HOME_PATHS.home
+    );
     expect(screen.getByTestId('elasticsearchHomeTestWizardReturnHomeButton')).toHaveAttribute(
       'href',
       HOME_PATHS.home

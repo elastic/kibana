@@ -5,11 +5,10 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import {
   EuiButton,
-  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexGrid,
   EuiFlexItem,
@@ -22,6 +21,7 @@ import {
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
+import { AppHeader, type AppHeaderBack } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { upperFirst } from 'lodash';
@@ -97,8 +97,10 @@ const WizardDocumentation = ({ entries }: { entries: readonly WizardDocumentatio
 };
 
 /**
- * Shared page chrome for Elasticsearch home wizards: back link, heading, intro, steps,
- * documentation, and a footer with "Return to home".
+ * Shared page chrome for Elasticsearch home wizards: app header (title and Home back link),
+ * intro, steps, documentation, and a footer with "Return to home".
+ *
+ * `AppHeader` registers the wizard title with project chrome so the page announcer reads it.
  */
 export const WizardPage = ({
   wizardId,
@@ -113,6 +115,15 @@ export const WizardPage = ({
   const getTelemetryId = useTelemetryId();
   const homeHref = getAppHref(HOME_PATHS.home);
   const testSubjPrefix = `elasticsearchHome${upperFirst(wizardId)}`;
+  const back = useMemo<AppHeaderBack>(
+    () => ({
+      href: homeHref,
+      label: i18n.translate('xpack.elasticsearchHome.wizards.header.backLabel', {
+        defaultMessage: 'Home',
+      }),
+    }),
+    [homeHref]
+  );
 
   return (
     <KibanaPageTemplate
@@ -120,17 +131,8 @@ export const WizardPage = ({
       solutionNav={solutionNav}
       data-test-subj={`${testSubjPrefix}Wizard`}
     >
+      <AppHeader title={title} back={back} />
       <KibanaPageTemplate.Section paddingSize="xl" grow={false} restrictWidth>
-        <EuiButtonEmpty iconType="chevronSingleLeft" href={homeHref} flush="both">
-          {i18n.translate('xpack.elasticsearchHome.wizards.header.backLabel', {
-            defaultMessage: 'Home',
-          })}
-        </EuiButtonEmpty>
-        <EuiSpacer size="m" />
-        <EuiTitle size="m">
-          <h1 data-test-subj={`${testSubjPrefix}Title`}>{title}</h1>
-        </EuiTitle>
-        <EuiSpacer size="m" />
         {intro}
         <EuiSpacer size="xl" />
         <EuiSteps headingElement="h2" titleSize="xs" steps={steps} />
