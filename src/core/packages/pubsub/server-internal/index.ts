@@ -8,4 +8,11 @@
  */
 
 export { PubSubService } from './src/pubsub_service';
-export type { InternalPubSubSetup, InternalPubSubStart } from './src/internal_contracts';
+export type { PubSubServiceOptions } from './src/pubsub_service';
+export type {
+  InternalPubSubSetup,
+  InternalPubSubStart,
+  InternalPubSubTopicOptions,
+  PubSubStartDeps,
+} from './src/internal_contracts';
+export { EVENTS_INDEX } from './src/durable/events_index';

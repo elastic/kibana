@@ -18,21 +18,40 @@ import {
   type PubSubSubscription,
   type Topic,
 } from '@kbn/core-pubsub-server';
+import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { scopeConsumerName } from './consumer_name';
+import { createEventStore, type EventStore } from './durable/event_store';
 import { findJsonRoundTripMismatch } from './json_round_trip';
 import { runWithoutRequestContext } from './run_without_request_context';
-import type { InternalPubSubSetup, InternalPubSubStart } from './internal_contracts';
+import type {
+  InternalPubSubSetup,
+  InternalPubSubStart,
+  InternalPubSubTopicOptions,
+  PubSubStartDeps,
+} from './internal_contracts';
 
 type Phase = 'created' | 'setup' | 'started' | 'stopped';
 
 type SubscriptionHandler = (event: PubSubEvent<unknown>) => void | Promise<void>;
 
+interface RegisteredTopic {
+  /** The plugin that registered the topic. Kept for diagnostics; it does not restrict publishing. */
+  readonly pluginId: string;
+  readonly durable: boolean;
+}
+
 /** An accepted event as queued: the data stays serialized until each consumer gets its own copy. */
 interface AcceptedEvent {
   readonly id: string;
   readonly topic: string;
+  readonly publisher: string;
   readonly acceptedAt: string;
   readonly serializedData: string;
+}
+
+/** @internal */
+export interface PubSubServiceOptions {
+  readonly createEventStore?: (client: ElasticsearchClient) => EventStore;
 }
 
 interface Subscription {
@@ -55,16 +74,19 @@ export const PUBSUB_MAX_DATA_BYTES = 256 * 1024;
 /** @internal */
 export class PubSubService implements CoreService<InternalPubSubSetup, InternalPubSubStart> {
   private readonly logger: Logger;
-  /** Topic name to the plugin that registered it. Kept for diagnostics; it does not restrict publishing. */
-  private readonly topics = new Map<string, string>();
+  private readonly topics = new Map<string, RegisteredTopic>();
   private readonly subscriptions: Subscription[] = [];
   /** In dev mode, data that does not survive the JSON round trip is rejected instead of delivered mangled. */
   private readonly checkJsonRoundTrip: boolean;
+  private readonly createEventStore: (client: ElasticsearchClient) => EventStore;
+  /** Only set when a durable topic is registered. */
+  private eventStore?: EventStore;
   private phase: Phase = 'created';
 
-  constructor(coreContext: CoreContext) {
+  constructor(coreContext: CoreContext, options: PubSubServiceOptions = {}) {
     this.logger = coreContext.logger.get('pubsub');
     this.checkJsonRoundTrip = coreContext.env.mode.dev;
+    this.createEventStore = options.createEventStore ?? createEventStore;
   }
 
   public setup(): InternalPubSubSetup {
@@ -76,8 +98,8 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     this.logger.debug('Setting up pubsub service');
 
     return {
-      registerTopic: (pluginId, topic) => {
-        this.registerTopic(pluginId, topic);
+      registerTopic: (pluginId, topic, options) => {
+        this.registerTopic(pluginId, topic, options);
       },
       subscribe: (pluginId, topic, subscription) => {
         this.subscribe(pluginId, topic, subscription);
@@ -85,9 +107,16 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     };
   }
 
-  public start(): InternalPubSubStart {
+  public async start({ elasticsearchClient }: PubSubStartDeps): Promise<InternalPubSubStart> {
     if (this.phase !== 'setup') {
       throw new Error('Pubsub cannot start before setup.');
+    }
+
+    const hasDurableTopics = [...this.topics.values()].some(({ durable }) => durable);
+    if (hasDurableTopics) {
+      const eventStore = this.createEventStore(elasticsearchClient);
+      await eventStore.ensureIndex();
+      this.eventStore = eventStore;
     }
 
     this.subscriptions
@@ -118,7 +147,8 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       throw new Error('Pubsub publish is only available after start.');
     }
 
-    if (!this.topics.has(topic.name)) {
+    const registered = this.topics.get(topic.name);
+    if (!registered) {
       throw new Error(`Topic "${topic.name}" is not registered.`);
     }
 
@@ -128,19 +158,24 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       this.assertJsonRoundTrip(topic.name, init.data, serializedData);
     }
 
-    if (this.phase === 'stopped') {
-      this.logger.debug(
-        `Dropping pubsub event "${init.id}" on topic "${topic.name}" from plugin "${pluginId}" because Kibana is stopping.`
-      );
-      return { id: init.id, acceptedAt: new Date().toISOString() };
-    }
-
-    const event: AcceptedEvent = {
+    const accepted: AcceptedEvent = {
       id: init.id,
       topic: topic.name,
+      publisher: pluginId,
       acceptedAt: new Date().toISOString(),
       serializedData,
     };
+    // Stored first: if the write fails, publish rejects and no consumer gets the event.
+    const event = registered.durable ? await this.store(accepted) : accepted;
+
+    if (this.phase === 'stopped') {
+      this.logger.debug(
+        `${registered.durable ? 'Not queueing stored' : 'Dropping'} pubsub event "${
+          event.id
+        }" on topic "${topic.name}" from plugin "${pluginId}" because Kibana is stopping.`
+      );
+      return { id: event.id, acceptedAt: event.acceptedAt };
+    }
 
     this.logger.trace(
       `Plugin "${pluginId}" published event "${event.id}" on topic "${topic.name}".`
@@ -150,7 +185,21 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     return { id: event.id, acceptedAt: event.acceptedAt };
   }
 
-  private registerTopic<TData>(pluginId: string, topic: Topic<TData>): void {
+  /** A duplicate resolves with the `acceptedAt` of the event stored first. */
+  private async store(accepted: AcceptedEvent): Promise<AcceptedEvent> {
+    if (!this.eventStore) {
+      throw new Error(`Pubsub cannot store events on topic "${accepted.topic}" before start.`);
+    }
+
+    const { acceptedAt } = await this.eventStore.append(accepted);
+    return { ...accepted, acceptedAt };
+  }
+
+  private registerTopic<TData>(
+    pluginId: string,
+    topic: Topic<TData>,
+    { durable = false }: InternalPubSubTopicOptions = {}
+  ): void {
     if (this.phase !== 'setup') {
       throw new Error(`Cannot register topic "${topic.name}" outside of setup.`);
     }
@@ -158,12 +207,12 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     // A cast can still skip `defineTopic`. Re-check the name here.
     assertTopicName(topic.name);
 
-    const registeredBy = this.topics.get(topic.name);
-    if (registeredBy) {
-      throw new Error(`Topic "${topic.name}" is already registered by "${registeredBy}".`);
+    const registered = this.topics.get(topic.name);
+    if (registered) {
+      throw new Error(`Topic "${topic.name}" is already registered by "${registered.pluginId}".`);
     }
 
-    this.topics.set(topic.name, pluginId);
+    this.topics.set(topic.name, { pluginId, durable });
   }
 
   private subscribe<TData>(
@@ -280,10 +329,11 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   private deliverable({
     id,
     topic,
+    publisher,
     acceptedAt,
     serializedData,
   }: AcceptedEvent): PubSubEvent<unknown> {
-    return Object.freeze({ id, topic, acceptedAt, data: JSON.parse(serializedData) });
+    return Object.freeze({ id, topic, publisher, acceptedAt, data: JSON.parse(serializedData) });
   }
 
   private assertEventId(id: string): void {
