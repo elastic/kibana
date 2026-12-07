@@ -57,4 +57,7 @@ export {
   getMultipleAssignsInterleaved,
   getCaptureUsedBeforeAndAfter,
 } from './variable_validation_workflows';
-export { getExecutionHighlightWorkflowYaml } from './execution_highlight_workflows';
+export {
+  getExecutionFallbackContinueWorkflowYaml,
+  getExecutionHighlightWorkflowYaml,
+} from './execution_highlight_workflows';
