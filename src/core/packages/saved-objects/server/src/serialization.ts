@@ -9,7 +9,7 @@
 
 import type { SavedObjectsMigrationVersion } from '@kbn/core-saved-objects-common';
 import type { SavedObjectAccessControl } from '@kbn/core-saved-objects-api-server';
-import type { StoredAcl } from '@kbn/ols';
+import type { Acl, StoredAcl } from '@kbn/ols';
 import type { SavedObjectReference, SavedObjectsRawDocSource } from '..';
 
 /**
@@ -99,10 +99,11 @@ export interface SavedObjectDoc<T = unknown> {
   managed?: boolean;
   accessControl?: SavedObjectAccessControl;
   /**
-   * The object's stored ACL for object-level security (OLS). Repository APIs leave it out of their
-   * results unless the caller asks for it.
+   * The object's ACL for object-level security (OLS): the stored ACL that a read returned, or a new
+   * ACL that a write stores. Repository APIs leave it out of their results unless the caller asks
+   * for it.
    */
-  acl?: StoredAcl;
+  acl?: StoredAcl | Acl;
 }
 
 /**

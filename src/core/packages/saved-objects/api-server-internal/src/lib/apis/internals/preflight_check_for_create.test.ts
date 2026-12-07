@@ -259,8 +259,23 @@ describe('preflightCheckForCreate', () => {
         id: obj9.id,
         error: { type: 'unresolvableConflict', metadata: { isNotOverwritable: true } },
       },
-      { type: obj10.type, id: obj10.id, error: { type: 'conflict' } },
-      { type: obj11.type, id: obj11.id, error: { type: 'conflict' } },
+      // A regular conflict returns the document that occupies the ID, for object-level security.
+      {
+        type: obj10.type,
+        id: obj10.id,
+        error: {
+          type: 'conflict',
+          conflictingDocument: expect.objectContaining({ _id: `${obj10.type}:${obj10.id}` }),
+        },
+      },
+      {
+        type: obj11.type,
+        id: obj11.id,
+        error: {
+          type: 'conflict',
+          conflictingDocument: expect.objectContaining({ _id: `${obj11.type}:${obj11.id}` }),
+        },
+      },
     ]);
   });
 });

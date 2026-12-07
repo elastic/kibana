@@ -1215,6 +1215,7 @@ describe('#bulkCreate', () => {
                 },
               },
             ],
+            auditScope: expect.anything(),
           });
         });
 
@@ -1284,6 +1285,7 @@ describe('#bulkCreate', () => {
                 },
               },
             ],
+            auditScope: expect.anything(),
           });
         });
 

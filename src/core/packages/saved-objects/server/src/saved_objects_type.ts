@@ -223,6 +223,8 @@ export interface SavedObjectsType<Attributes = any> {
    * Repositories and clients without the OLS extension do not apply the policy:
    * `getUnsafeInternalClient`, `createInternalRepository`, and `createScopedRepository` without
    * `extensions`. A caller that serves a user through one of them checks that user's access itself.
+   * They still keep an object's stored ACL when they rewrite the object, and that write fails with a
+   * conflict when the object changed after they read it, so that it never restores revoked access.
    */
   accessPolicy?: AccessPolicy;
 

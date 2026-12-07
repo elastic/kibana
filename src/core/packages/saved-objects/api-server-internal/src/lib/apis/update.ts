@@ -26,7 +26,13 @@ import { isNotFoundFromUnsupportedServer } from '@kbn/core-elasticsearch-server-
 import type { CreateRequest, IndexRequest } from '@elastic/elasticsearch/lib/api/types';
 import { DEFAULT_REFRESH_SETTING, DEFAULT_RETRY_COUNT } from '../constants';
 import { isValidRequest } from '../utils';
-import { getCurrentTime, getSavedObjectFromSource, mergeForUpdate } from './utils';
+import {
+  createStaleWriteConflictError,
+  getCurrentTime,
+  getSavedObjectFromSource,
+  mergeForUpdate,
+} from './utils';
+import { runInAuditScope, type RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 import { setAccessControl } from './utils/internal_utils';
 
@@ -57,7 +63,10 @@ export const performUpdate = async <T>(
   let response: SavedObjectsUpdateResponse<T>;
   for (let currentAttempt = 1; currentAttempt <= maxAttempts; currentAttempt++) {
     try {
-      response = await executeUpdate(updateParams, apiContext, { namespace });
+      // Each attempt reads and authorizes the object again, so it gets its own audit scope.
+      response = await runInAuditScope(apiContext.logger, (auditScope) =>
+        executeUpdate(updateParams, apiContext, { namespace, auditScope })
+      );
       break;
     } catch (e) {
       if (
@@ -77,7 +86,14 @@ export const performUpdate = async <T>(
 export const executeUpdate = async <T>(
   { id, type, attributes, options }: PerformUpdateParams<T>,
   { registry, helpers, client, serializer, extensions = {}, logger }: ApiExecutionContext,
-  { namespace }: { namespace: string | undefined }
+  {
+    namespace,
+    auditScope,
+  }: {
+    namespace: string | undefined;
+    /** The audit scope of the attempt, which holds the extensions' events. */
+    auditScope: RepositoryAuditScope;
+  }
 ): Promise<SavedObjectsUpdateResponse<T>> => {
   const {
     common: commonHelper,
@@ -87,6 +103,7 @@ export const executeUpdate = async <T>(
     validation: validationHelper,
     user: userHelper,
     serializer: serializerHelper,
+    ols: olsHelper,
   } = helpers;
   const { securityExtension } = extensions;
   const typeDefinition = registry.getType(type)!;
@@ -128,6 +145,7 @@ export const executeUpdate = async <T>(
         attributes: { ...(preflightDocResult.rawDocSource?._source?.[type] ?? {}), ...attributes },
       }),
     },
+    auditScope,
   });
 
   // validate if an update (directly update or create the object instead) can be done, based on if the doc exists or not
@@ -139,6 +157,20 @@ export const executeUpdate = async <T>(
   // doc not in namespace, or doc not found but we're not upserting => throw 404
   if (docOutsideNamespace || (docNotFound && !upsert)) {
     throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
+  }
+
+  if (!docNotFound) {
+    // RBAC decided above. An object the caller cannot view is then reported as missing.
+    const olsDecisions = await olsHelper.authorize(
+      'edit',
+      namespace,
+      [{ type, id, source: preflightDocResult.rawDocSource?._source }],
+      auditScope
+    );
+    const olsError = olsHelper.getError(olsDecisions, { type, id });
+    if (olsError) {
+      throw olsError;
+    }
   }
 
   if (upsert && preflightDocNSResult?.checkResult === 'not_found') {
@@ -198,6 +230,9 @@ export const executeUpdate = async <T>(
       });
     }
 
+    // An upsert that creates the object gets the initial ACL that a create would store.
+    const aclToWrite = await olsHelper.getInitialAcl(type, id, namespace);
+
     // ignore attributes if creating a new doc: only use the upsert attributes
     // don't include upsert if the object already exists; ES doesn't allow upsert in combination with version properties
     const migratedUpsert = migrationHelper.migrateInputDocument({
@@ -213,6 +248,7 @@ export const executeUpdate = async <T>(
       ...(updatedBy && { created_by: updatedBy, updated_by: updatedBy }),
       ...(Array.isArray(references) && { references }),
       ...(accessControlToWrite && { accessControl: accessControlToWrite }),
+      ...(aclToWrite && { acl: aclToWrite }),
     }) as SavedObjectSanitizedDoc<T>;
     validationHelper.validateObjectForCreate(type, migratedUpsert);
     const rawUpsert = serializer.savedObjectToRaw(migratedUpsert);
@@ -225,6 +261,9 @@ export const executeUpdate = async <T>(
       ...(version ? decodeRequestVersion(version) : {}),
       require_alias: true,
     };
+
+    // Every decision is made, so the held audit events are written before the write runs.
+    auditScope.commit();
 
     const {
       body: createDocResponseBody,
@@ -324,6 +363,16 @@ export const executeUpdate = async <T>(
       migratedUpdatedSavedObjectDoc as SavedObjectSanitizedDoc
     );
 
+    // With OLS, or when the update keeps a stored ACL, the update is bound to the document it read,
+    // so that it never writes back access that was changed in between.
+    const { versionProperties, isBound } = olsHelper.getWriteVersion({
+      type,
+      id,
+      document: preflightDocResult.rawDocSource,
+      version,
+      keepsAcl: true,
+    });
+
     // implement creating the call params
     const indexRequestParams: IndexRequest = {
       id: docToSend._id,
@@ -331,9 +380,12 @@ export const executeUpdate = async <T>(
       refresh,
       document: docToSend._source,
       // using version from the source doc if not provided as option to avoid erasing changes in case of concurrent calls
-      ...decodeRequestVersion(version || migrated!.version),
+      ...(isBound ? versionProperties : decodeRequestVersion(version || migrated!.version)),
       require_alias: true,
     };
+
+    // Every decision is made, so the held audit events are written before the write runs.
+    auditScope.commit();
 
     const {
       body: indexDocResponseBody,
@@ -348,8 +400,10 @@ export const executeUpdate = async <T>(
         throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
       }
       if (SavedObjectsErrorHelpers.isConflictError(err)) {
+        // A bound update conflicts when the document changed after it was read.
+        const conflictError = isBound ? createStaleWriteConflictError(type, id) : err;
         // flag the error as being caused by an update conflict
-        err.retryableConflict = true;
+        throw Object.assign(conflictError, { retryableConflict: true });
       }
       throw err;
     });

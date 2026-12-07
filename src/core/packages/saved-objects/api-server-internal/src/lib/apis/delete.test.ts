@@ -434,6 +434,7 @@ describe('#delete', () => {
         expect(securityExtension.authorizeDelete).toHaveBeenLastCalledWith({
           namespace,
           object: { type: 'index-pattern', id, name: 'foo_name' },
+          auditScope: expect.anything(),
         });
       });
 
@@ -451,6 +452,7 @@ describe('#delete', () => {
         expect(securityExtension.authorizeDelete).toHaveBeenLastCalledWith({
           namespace,
           object: { type: 'index-pattern', id, name: undefined },
+          auditScope: expect.anything(),
         });
       });
     });
