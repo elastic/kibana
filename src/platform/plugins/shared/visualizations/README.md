@@ -26,7 +26,69 @@ visualizations.registerLegacyPanelReplacement('my_vis_type', {
 
 The Visualizations plugin sets `getReplacementPanel` on its `legacy_vis` embeddable server
 definition and passes each by-value panel to the handler for its `savedVis.type`. By-reference
-panels (`savedObjectId`) are not replaced and stay `legacy_vis`.
+panels (`savedObjectId`) are not replaced when a dashboard is read; the Dashboard app replaces them
+when it loads a dashboard, see below.
 
 Vega (`vega` → `vega`) is the first handler. Markdown and the legacy Maps vis types (`tile_map`,
 `region_map`) are expected to follow.
+
+## By-reference legacy panel replacements
+
+A handler can also replace by-reference `legacy_vis` panels with `replaceByReference`:
+
+```ts
+visualizations.registerLegacyPanelReplacement('my_vis_type', {
+  to: 'my_panel_type',
+  replace: ({ savedVis, panelConfig }) => toMyPanelConfig(savedVis, panelConfig),
+  replaceByReference: ({ savedObjectId, savedVis, panelConfig }) =>
+    toMyLegacyReferencingPanelConfig(savedObjectId, savedVis, panelConfig),
+});
+```
+
+- `savedObjectId` is the id of the visualization the panel references, and `savedVis` is that
+  visualization, read with the user's permissions.
+- `panelConfig` holds the panel-level `title`, `description`, `hide_title`, `hide_border`,
+  `time_range`, `drilldowns` and `uiState`.
+- Return the config for the `to` panel type, or `undefined` to keep the panel `legacy_vis`.
+  Throwing keeps the panel too, with a warning log.
+- The replacement panel is never stored, so the `to` panel type's public embeddable definition must
+  store it as the original `legacy_vis` panel with `getPanelToSave` (see the Embeddable README).
+
+When the Dashboard app loads a dashboard, the `legacy_vis` public embeddable definition's
+`getReplacementPanel` sends each by-reference panel's config to
+`POST /internal/visualizations/legacy_panel_replacement`. The route reads the visualization, runs
+the `replaceByReference` handler for its vis type, and responds with `{ replacementPanel: { type,
+config } }`, or `{}` to keep the panel. It logs a panel it keeps because no `replaceByReference`
+handler is registered for the vis type at debug level, through the `legacyPanelReplacement` logger.
+
+The browser sends panels to the route only while a replacement gate is open. A vis type plugin
+registers its gate, such as its feature flag, in its public `setup`:
+
+```ts
+visualizations.registerLegacyPanelReplacementGate(() => this.isMyReplacementEnabled);
+```
+
+A gate is a synchronous predicate. Panels are sent when any gate returns `true`.
+
+## Listing legacy visualizations with a newer type
+
+A vis type alias can list `visualization` saved objects of some vis types as legacy entries of its
+own type in the Visualize library, with the `legacy` member of its `visualizations` app extension:
+
+```ts
+appExtensions: {
+  visualizations: {
+    // ...
+    legacy: {
+      visTypes: ['my_vis_type'],
+      toListItem: (savedObject) => ({ ...myListItem(savedObject), isLegacy: true }),
+    },
+  },
+},
+```
+
+- `toListItem` returns the list item, or `undefined` to list the saved object as a regular
+  visualization, for example while a feature flag is off.
+- `isLegacy: true` shows a "Legacy" badge next to the type.
+- Keep `savedObjectType: 'visualization'`, so editing details and deleting act on the legacy saved
+  object. An `editor: { onEdit }` opens the newer editor; the listing reloads when `onEdit` resolves.

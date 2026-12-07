@@ -52,8 +52,10 @@ renders the visualization's content from `GET /internal/vega/legacy_visualizatio
   description, hidden title, time range and drilldowns are kept unchanged.
 - The replacement is both the loaded and the last saved state, so loading doesn't create unsaved
   changes.
-- The same limits apply as for by-value panels, and Kibana logs each panel that stays `legacy_vis`,
-  with the reason. A visualization without a spec stays `legacy_vis` too.
+- The same limits apply as for by-value panels. A visualization without a spec stays `legacy_vis`
+  too. Kibana logs each decision through the `legacyPanelReplacement` loggers: a replaced panel at
+  debug level, and a panel that stays `legacy_vis` with the reason. The conversion warnings of
+  `GET /internal/vega/legacy_visualization/{id}` use the same logger.
 - Saving the dashboard stores the panel as it was stored, a by-reference `legacy_vis` panel, with its
   current title, description, hidden title, time range and drilldowns, through the `vega` embeddable
   definition's `getPanelToSave`. The legacy `uiState` isn't kept, because Vega ignores it.

@@ -11,6 +11,7 @@
   - [Server](#server)
     - [REST APIs](#rest-apis-considerations)
     - [Transforms](#transforms)
+    - [Panel replacements on load and save](#panel-replacements-on-load-and-save-public)
 
 
 ## Embeddable overview
@@ -373,3 +374,25 @@ read**. The stored saved object is not changed until it is saved with the migrat
   again. Migrate directly to the final type instead of registering a chain (`A → B` and `B → C`).
 - **Lookup**: containers get `getReplacementPanel` from `embeddableStart.getTransforms(type)`, with the
   type's other transforms.
+
+### Panel replacements on load and save (public)
+
+A public embeddable definition can replace a panel when the Dashboard app loads a dashboard, and store
+a panel differently from how it was loaded. Use this when the replacement needs the browser, such as a
+request made with the user's permissions, or when the replacement panel must never be stored.
+
+- **`getReplacementPanel(serializedState)`** on the source type's public definition returns a
+  `PanelReplacement` (`{ type, config }`), or a promise of one, to replace the panel, or `undefined`
+  to keep it. The Dashboard app calls it for each panel, after the dashboard is read and before the
+  panels are built. The replacement is both the loaded and the last saved state, so it doesn't show
+  as an unsaved change. If it throws or rejects, the panel is kept.
+- **`getPanelToSave(serializedState)`** on the target type's public definition returns the
+  `PanelReplacement` to store in place of a panel of this type, or `undefined` to store it unchanged.
+  It is synchronous and reverses `getReplacementPanel`, for example by storing a replacement panel
+  as the original panel with its current title and drilldowns. The Dashboard app uses it for saves,
+  for the serialized state, and for the `dashboard_saved` telemetry. The members of the loaded panel
+  types are loaded with the dashboard, so they apply from the first save.
+- The panel id and grid stay the same in both directions.
+
+The `legacy_vis` type uses this to replace by-reference legacy Vega panels, see the Visualizations
+README.
