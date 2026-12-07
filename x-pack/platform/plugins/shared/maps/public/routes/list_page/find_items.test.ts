@@ -46,6 +46,12 @@ describe('findItems', () => {
     expect(search).toHaveBeenCalledWith(expect.objectContaining({ query: 'roads*', per_page: 25 }));
   });
 
+  it('clamps the listing limit to the route maximum', async () => {
+    await findItems('', { listingLimit: 5000 });
+
+    expect(search).toHaveBeenCalledWith(expect.objectContaining({ per_page: 1000 }));
+  });
+
   it('maps search results to content list items', async () => {
     search.mockResolvedValue({
       data: [

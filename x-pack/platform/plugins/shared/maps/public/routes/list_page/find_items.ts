@@ -7,6 +7,7 @@
 
 import type { UserContentCommonSchema } from '@kbn/content-management-table-list-view-common';
 import type { TableListViewFindItemsFn } from '@kbn/content-list-provider-client';
+import { PAGINATION_MAX_SIZE } from '@kbn/as-code-shared-schemas';
 import { toStoredTags } from '@kbn/as-code-shared-transforms';
 import type { MapSearchResponseBody } from '../../../server/api/search';
 
@@ -35,7 +36,7 @@ const toContentListItem = (item: MapSearchResponseBody['data'][number]): MapUser
 
 export const findItems: TableListViewFindItemsFn = async (
   searchTerm,
-  { listingLimit: limit, references, referencesToExclude } = {}
+  { listingLimit: limit = PAGINATION_MAX_SIZE, references, referencesToExclude } = {}
 ) => {
   const included = references?.map(({ id }) => id);
   const excluded = referencesToExclude?.map(({ id }) => id);
@@ -43,7 +44,8 @@ export const findItems: TableListViewFindItemsFn = async (
   try {
     const { data, meta } = await mapsLibraryClient.search({
       ...(searchTerm ? { query: `${searchTerm}*` } : {}),
-      per_page: limit,
+      // the route rejects per_page above PAGINATION_MAX_SIZE, but the listing limit setting is unbounded
+      per_page: Math.min(limit, PAGINATION_MAX_SIZE),
       ...(included?.length ? { tags: included } : {}),
       ...(excluded?.length ? { excluded_tags: excluded } : {}),
     });
