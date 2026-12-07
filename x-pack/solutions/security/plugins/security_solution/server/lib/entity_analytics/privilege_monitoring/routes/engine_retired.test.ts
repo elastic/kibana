@@ -9,17 +9,17 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import { engineRetiredResponse, PRIVILEGE_MONITORING_ENGINE_RETIRED_ERROR } from './engine_retired';
 
 describe('engineRetiredResponse', () => {
-  it('answers with a 400 and the retirement message instead of a server error', () => {
+  it('answers with a 410 and the retirement message instead of a server error', () => {
     const response = httpServerMock.createResponseFactory();
 
     engineRetiredResponse(response);
 
     expect(response.custom).toHaveBeenCalledTimes(1);
     const [{ statusCode, body }] = response.custom.mock.calls[0];
-    expect(statusCode).toBe(400);
+    expect(statusCode).toBe(410);
     expect(JSON.parse((body as Buffer).toString())).toEqual({
       message: PRIVILEGE_MONITORING_ENGINE_RETIRED_ERROR,
-      status_code: 400,
+      status_code: 410,
     });
   });
 

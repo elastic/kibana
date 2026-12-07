@@ -19,10 +19,11 @@ export const PRIVILEGE_MONITORING_ENGINE_RETIRED_ERROR = i18n.translate(
 
 /**
  * The legacy engine routes that need the privilege monitoring task answer with this instead of
- * failing with a server error, now that the task is no longer registered.
+ * failing with a server error, now that the task is no longer registered. 410 Gone: the request
+ * is valid, but the engine it asks for has been retired.
  */
 export const engineRetiredResponse = (response: KibanaResponseFactory): IKibanaResponse =>
   buildSiemResponse(response).error({
-    statusCode: 400,
+    statusCode: 410,
     body: PRIVILEGE_MONITORING_ENGINE_RETIRED_ERROR,
   });
