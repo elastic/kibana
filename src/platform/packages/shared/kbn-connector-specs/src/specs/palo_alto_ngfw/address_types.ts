@@ -66,7 +66,9 @@ export const BlockIpInputSchema = lazySchema(() =>
   z
     .object({
       ip: blockTargetField('IPv4 or IPv6 address or CIDR to block, for example 192.0.2.10'),
-      groupName: nameField('Existing static address group used by a deny rule'),
+      groupName: nameField(
+        'Static address group used by a deny rule; created as a static group when it does not exist'
+      ),
       objectName: optionalNameField(
         'Address object name. Default: blk- plus the address, with / and : replaced by _ (192.0.2.10 -> blk-192.0.2.10)'
       ),
@@ -84,10 +86,6 @@ export const UnblockIpInputSchema = lazySchema(() =>
       objectName: optionalNameField(
         'Address object name; default derived from ip the same way blockIp derives it'
       ),
-      deleteObject: z
-        .boolean()
-        .optional()
-        .describe('true: also delete the address object after removing it from the group'),
       shared: sharedField(),
     })
     .strict()
@@ -120,8 +118,10 @@ export const EditAddressGroupInputSchema = lazySchema(() =>
   z
     .object({
       name: nameField('Static address group name'),
-      add: nameListField('Members to add (address object or group names)').optional(),
-      remove: nameListField('Members to remove').optional(),
+      add: nameListField(
+        'Members to add (address object or group names); not with remove'
+      ).optional(),
+      remove: optionalNameField('One member to remove; not with add'),
       shared: sharedField(),
     })
     .strict()

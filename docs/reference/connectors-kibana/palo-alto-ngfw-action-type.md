@@ -24,7 +24,7 @@ PAN-OS is an on-premises product, so the management interface of the Panorama or
 The connector doesn't create the groups, categories, and rules that blocking relies on. Before you block anything:
 
 * For tag-based blocking, create a dynamic address group (or dynamic user group) whose filter matches the tag, and a deny rule that uses it.
-* For `blockIp`, create a static address group and a deny rule that uses it.
+* For `blockIp`, create a deny rule that uses the static block group. `blockIp` creates the group when it does not exist.
 * For `blockUrl`, create a rule that denies the custom URL category. `blockUrl` creates the category when it does not exist.
 * For `registerUserTag`, the user needs an existing User-ID mapping on the firewall.
 * For `createAddress` with `tags`, the tag objects must exist in the same location (device group, virtual system, or shared).
@@ -62,7 +62,7 @@ Template
 :   Panorama mode, optional: the template or template stack of the device group. When set, `pushToDeviceGroup` includes it unless `includeTemplate` is `false`.
 
 Virtual system
-:   Firewall mode only: the virtual system whose objects and rules the actions use. If you leave it out, the connector uses `vsys1`.
+:   Firewall mode only: the virtual system whose objects and rules the actions use. If you leave it out, the connector uses `vsys1`. The tag, registration list, external dynamic list, and policy match requests run in this virtual system, and `queryTrafficLogs` returns only its logs.
 
 Managed firewall serial
 :   Panorama mode, optional: the serial number of a managed firewall. Tag actions, `refreshEdl`, `getEdlEntries`, `getUrlCategory`, and `securityPolicyMatch` run on this firewall through Panorama. `getUrlCategory` and `securityPolicyMatch` need it on a Panorama connection.
@@ -84,9 +84,9 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 
 The connector has the following actions.
 
-Agents in Agent Builder can use only the read actions. The actions that change the configuration, register or unregister tags, commit, or push (`registerIpTag`, `unregisterIpTag`, `registerUserTag`, `unregisterUserTag`, `createAddress`, `deleteAddress`, `createAddressGroup`, `editAddressGroup`, `deleteAddressGroup`, `blockIp`, `unblockIp`, `blockUrl`, `unblockUrl`, `commit`, `pushToDeviceGroup`, `createEdl`, `editEdl`, `refreshEdl`, `deleteEdl`, `createRule`, `customBlockRule`, `editRule`, `deleteRule`, `moveRule`, and `blockApplication`) aren't available to agents. You can run them as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+Agents in Agent Builder can use only the read actions. The actions that change the configuration, register or unregister tags, commit, or push (`registerIpTag`, `unregisterIpTag`, `registerUserTag`, `unregisterUserTag`, `createAddress`, `deleteAddress`, `createAddressGroup`, `editAddressGroup`, `deleteAddressGroup`, `blockIp`, `unblockIp`, `blockUrl`, `unblockUrl`, `commit`, `pushToDeviceGroup`, `createEdl`, `editEdl`, `refreshEdl`, `deleteEdl`, `createRule`, `editRule`, `deleteRule`, `moveRule`, and `blockApplication`) aren't available to agents. You can run them as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
-This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action of the connector. The XML API role of the administrator sets what the API key can do. The **Configuration** privilege covers both the reads and the changes of objects, groups, URL categories, external dynamic lists, and rules, and the connector test needs it. A role without **Commit** can't run `commit` or `pushToDeviceGroup`, and a role without **User-ID Agent** can't register or unregister tags.
+This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action of the connector. The XML API role of the administrator sets what the API key can do. The **Configuration** privilege covers both the reads and the changes of objects, groups, URL categories, external dynamic lists, and rules, and the connector test needs it.
 
 Changes to objects, groups, URL categories, external dynamic lists, and rules go to the candidate configuration. They take effect after `commit` on a firewall, and after `commit` and `pushToDeviceGroup` on Panorama. Tag registrations take effect at once.
 
@@ -125,7 +125,7 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 :   Create a static address group with members, or a dynamic address group with a tag filter.
 
 `editAddressGroup`
-:   Add members to and remove members from a static address group. Returns `added`, `removed`, and `notFound`. If the call only removes members and none of them is a member, the action fails and names them.
+:   Add members to a static address group, or remove one member, in one call. Send `add` or `remove`, not both. Adding returns `added`; removing returns `outcome` `removed` or `notFound`.
 
 `getAddressGroup`
 :   Read one address group. Returns `entry`, or no `entry` when the group does not exist.
@@ -137,14 +137,12 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 :   Delete an address group. Returns `outcome` `deleted` or `notFound`.
 
 `blockIp`
-:   Create an `ip-netmask` address object for an IP address or CIDR and add it to an existing static block group.
+:   Create an `ip-netmask` address object for an IP address or CIDR and add it to a static block group, in one request. Both changes are made together or not at all. A group that does not exist is created as a static group with this member.
 
     The object is named `blk-<address>` unless you give `objectName`, with `/` and `:` replaced by `_`, for example `blk-192.0.2.0_24`. An existing address object with that name is overwritten.
 
-    The group is read first: when it does not exist, the action fails and changes nothing. If adding the object to the group fails, the error says that the object was created but not added.
-
 `unblockIp`
-:   Remove the address object from the block group, and with `deleteObject` also delete the object. Returns `outcome` `removed` or `notFound`, and `objectDeleted`.
+:   Remove the address object from the block group. Returns `outcome` `removed` or `notFound`. The address object stays: delete it with `deleteAddress`.
 
 ### URL categories
 
@@ -166,7 +164,7 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 :   Create an external dynamic list of type `ip`, `domain`, or `url` with an `https` source URL (at most 255 characters), or of type `predefined-ip` with the name of a predefined IP list as the source URL (at most 31 characters, for example `panw-highrisk-ip-list`), and a refresh interval, `five-minute` or `hourly` (default).
 
 `editEdl`
-:   Replace the settings of an external dynamic list. Send the source URL and every value to keep.
+:   Replace the type and settings of an external dynamic list. Send the list type, the source URL, and every value to keep. Like `createEdl`, a name that does not exist creates the list.
 
 `refreshEdl`
 :   Re-import an external dynamic list from its source URL now. No commit is needed for the refresh, but the list must be in the running configuration. A list that is not there fails with a PAN-OS error. Returns the device `status`. A refresh of the same list while one is running fails with the device message.
@@ -188,12 +186,9 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 `createRule`
 :   Create a security rule. Match fields you don't set are `any`, and the service is `application-default`. Zones must exist on the device.
 
-    A rule with the same name is replaced: the connector reads the rule first and sends the whole rule.
+    A rule with the same name is replaced, so any field you don't set goes back to its default.
 
-    The rule is added at the bottom of the rulebase. On Panorama, `rulebase` selects the `pre` (default) or `post` rulebase.
-
-`customBlockRule`
-:   Create a deny rule for a block address group or list as source or destination, or for a custom URL category, and place it at the top (default) or bottom. If the move fails, the error says that the rule was created but not moved.
+    The rule is added at the bottom of the rulebase. To place a deny rule above the allow rules, run `moveRule` next. On Panorama, `rulebase` selects the `pre` (default) or `post` rulebase.
 
 `editRule`
 :   Change one field of an existing rule. When the rule does not exist, the action fails and sends no change. A list field (`source`, `destination`, `application`, `service`, `category`, `from`, or `to`) is replaced by the values you send. `disabled` takes `yes` or `no`, `action` one rule action, and `description` one text.
@@ -211,7 +206,7 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 :   Read one rule. Returns `entry`, or no `entry` when the rule does not exist.
 
 `blockApplication`
-:   Create a deny rule for one application, added at the bottom of the rulebase. A rule with the same name is replaced.
+:   Create a deny rule for one application on every port (service `any`), added at the bottom of the rulebase. A rule with the same name is replaced.
 
 ### Commit and push
 
@@ -240,6 +235,9 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 
 ## Usage notes [palo-alto-ngfw-usage-notes]
 
-* **Long lists.** `listRules`, `listAddressGroups`, `listEdls`, `getEdlEntries`, `listRegisteredIps`, and `listRegisteredUsers` return at most `limit` entries (1 to 1000, default 25) starting at `offset`, with `total` and `truncated`. To read the next entries, send `offset` plus `limit` as the new `offset`.
+* **Long lists.** `listRules`, `listAddressGroups`, `listEdls`, `getEdlEntries`, `listRegisteredIps`, and `listRegisteredUsers` return at most `limit` entries (1 to 1000, default 25) starting at `offset`, with `truncated` when more follow. `listRules`, `listAddressGroups`, and `listEdls` read only that part of the list from the device. The other three read the whole list and also return `total`. To read the next entries, send `offset` plus `limit` as the new `offset`.
 * **Asynchronous jobs.** `commit`, `pushToDeviceGroup`, and `queryTrafficLogs` return a job ID at once. Read `commitStatus`, `pushStatus`, or `queryTrafficLogs` with the `jobId` until the job is `FIN`. Commits wait in a queue on the device, so a commit can stay `PEND` for minutes.
-* **Repeating a change.** Blocking an address or URL that is already blocked, and deleting or unregistering something that is not there change nothing and report what they found. Registering a tag again fails with the device message and changes nothing. `createRule` and `blockApplication` with an existing rule name replace that rule. `customBlockRule` with an existing rule name adds its values to the lists of that rule, and the device refuses a list that then holds `any` next to another value, so give `customBlockRule` a new name.
+* **Repeating a change.** Some actions change nothing when you repeat them, and others replace what is there:
+  * Blocking an address or URL that is already blocked, and deleting or unregistering something that is not there, change nothing and report what they found.
+  * Registering a tag again fails with the device message and changes nothing.
+  * `createRule` and `blockApplication` with an existing rule name replace that rule.

@@ -13,8 +13,7 @@ import {
   deleteNode,
   entryXpath,
   getEntry,
-  listEntries,
-  listWindow,
+  listConfigWindow,
   membersXml,
   objectXpath,
   writeResult,
@@ -72,53 +71,40 @@ export const groupActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Edit a static address group in the candidate configuration: add members (one call) and/or remove members (one call each). Returns added, removed and notFound. Takes effect after commit.',
+      'Edit a static address group in the candidate configuration, one call: add members, or remove one member. Send add or remove, not both. Returns added, or outcome removed or notFound for the member to remove. Takes effect after commit.',
     input: EditAddressGroupInputSchema,
     handler: async (ctx, input: EditAddressGroupInput) => {
-      const add = input.add ?? [];
-      const remove = input.remove ?? [];
-      if (add.length === 0 && remove.length === 0) {
+      if ((input.add === undefined) === (input.remove === undefined) || input.add?.length === 0) {
         throw new Error(
-          'editAddressGroup needs add or remove (at least one); no request was sent.'
+          'editAddressGroup needs add (at least one member) or remove (one member), not both; no request was sent.'
         );
       }
       const groupXpath = `${entryXpath(
         `${objectXpath(ctx, 'editAddressGroup', input.shared)}/address-group`,
         input.name
       )}/static`;
-      let last;
-      if (add.length > 0) {
-        last = await configRequest(ctx, 'editAddressGroup', 'set', {
-          xpath: groupXpath,
-          element: add.map((member) => `<member>${xmlEscape(member)}</member>`).join(''),
-        });
-      }
-      const removed: string[] = [];
-      const notFound: string[] = [];
-      for (const member of remove) {
+      if (input.remove !== undefined) {
         const response = await configRequest(
           ctx,
           'editAddressGroup',
           'delete',
-          { xpath: `${groupXpath}/member[text()=${xpathLiteral(member)}]` },
+          {
+            xpath: `${groupXpath}/member[text()=${xpathLiteral(input.remove)}]`,
+          },
           true
         );
-        last = response;
-        (response.notFound ? notFound : removed).push(member);
+        return {
+          ...writeResult(response),
+          outcome: response.notFound ? ('notFound' as const) : ('removed' as const),
+          removed: input.remove,
+        };
       }
-      if (add.length === 0 && removed.length === 0) {
-        throw new Error(
-          `editAddressGroup found none of the members to remove in ${input.name}: ${notFound.join(
-            ', '
-          )}`
-        );
-      }
-      return {
-        ...(last ? writeResult(last) : {}),
-        added: add,
-        removed,
-        notFound,
-      };
+      const add = input.add ?? [];
+      const response = await configRequest(ctx, 'editAddressGroup', 'set', {
+        xpath: groupXpath,
+        element: add.map((member) => `<member>${xmlEscape(member)}</member>`).join(''),
+      });
+      return { ...writeResult(response), added: add };
     },
   },
 
@@ -142,16 +128,13 @@ export const groupActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List the address groups (candidate configuration) of the connection (or shared). Returns total, truncated and entry[]: at most limit entries (default 25) from offset.',
+      'List the address groups (candidate configuration) of the connection (or shared). Returns truncated and entry[]: at most limit entries (default 25) from offset; truncated is true when more groups follow.',
     input: SharedOnlyInputSchema,
     handler: async (ctx, input: SharedOnlyInput) =>
-      listWindow(
-        await listEntries(
-          ctx,
-          'listAddressGroups',
-          `${objectXpath(ctx, 'listAddressGroups', input.shared)}/address-group`,
-          'address-group'
-        ),
+      listConfigWindow(
+        ctx,
+        'listAddressGroups',
+        `${objectXpath(ctx, 'listAddressGroups', input.shared)}/address-group`,
         input
       ),
   },

@@ -41,12 +41,19 @@ describe('registerIpTag', () => {
         },
       }),
     ]);
-    expect(result).toEqual({ status: 'success', code: '20', message: 'command succeeded' });
+    expect(result).toEqual({
+      status: 'success',
+      code: '20',
+      message: 'command succeeded',
+    });
   });
 
   it('sends no timeout attribute without timeoutSeconds and the target serial on Panorama', async () => {
     const ctx = mockCtx([ok()], { ...PANORAMA_CONFIG, targetSerial: '0079' });
-    await runAction('registerIpTag', ctx, { ip: '2001:db8::1', tags: ['bad-ip'] });
+    await runAction('registerIpTag', ctx, {
+      ip: '2001:db8::1',
+      tags: ['bad-ip'],
+    });
     expect(sent(ctx)[0].form).toEqual({
       cmd: uid(
         '<register><entry ip="2001:db8::1"><tag><member>bad-ip</member></tag></entry></register>'
@@ -74,7 +81,10 @@ describe('registerIpTag', () => {
 describe('unregisterIpTag', () => {
   it('sends the unregister and reports unregistered', async () => {
     const ctx = mockCtx([ok()], FIREWALL_CONFIG);
-    const result = await runAction('unregisterIpTag', ctx, { ip: '192.0.2.10', tags: ['bad-ip'] });
+    const result = await runAction('unregisterIpTag', ctx, {
+      ip: '192.0.2.10',
+      tags: ['bad-ip'],
+    });
     expect(sent(ctx)[0].form.cmd).toBe(
       uid(
         '<unregister><entry ip="192.0.2.10"><tag><member>bad-ip</member></tag></entry></unregister>'
@@ -101,8 +111,14 @@ describe('unregisterIpTag', () => {
 describe('registerUserTag and unregisterUserTag', () => {
   it('escapes the user name in the attribute', async () => {
     const ctx = mockCtx([ok(), ok()], FIREWALL_CONFIG);
-    await runAction('registerUserTag', ctx, { user: 'example\\jdoe"x', tags: ['risky'] });
-    await runAction('unregisterUserTag', ctx, { user: 'example\\jdoe', tags: ['risky'] });
+    await runAction('registerUserTag', ctx, {
+      user: 'example\\jdoe"x',
+      tags: ['risky'],
+    });
+    await runAction('unregisterUserTag', ctx, {
+      user: 'example\\jdoe',
+      tags: ['risky'],
+    });
     expect(sent(ctx).map((request) => request.form.cmd)).toEqual([
       uid(
         '<register-user><entry user="example\\jdoe&quot;x"><tag><member>risky</member></tag></entry></register-user>'
@@ -143,7 +159,10 @@ describe('listRegisteredIps and listRegisteredUsers', () => {
 
   it('filters by tag on the device and by ip in the connector', async () => {
     const ctx = mockCtx([ips], { ...PANORAMA_CONFIG, targetSerial: '0079' });
-    const result = await runAction('listRegisteredIps', ctx, { tag: 'bad-ip', ip: '192.0.2.11' });
+    const result = await runAction('listRegisteredIps', ctx, {
+      tag: 'bad-ip',
+      ip: '192.0.2.11',
+    });
     expect(sent(ctx)[0]).toMatchObject({
       query: { type: 'op' },
       form: {
@@ -167,8 +186,13 @@ describe('listRegisteredIps and listRegisteredUsers', () => {
       ],
       FIREWALL_CONFIG
     );
-    const result = await runAction('listRegisteredIps', ctx, { ip: '2001:DB8::101' });
-    expect(result).toMatchObject({ total: 1, entry: [{ ip: '2001:db8:0:0:0:0:0:101' }] });
+    const result = await runAction('listRegisteredIps', ctx, {
+      ip: '2001:DB8::101',
+    });
+    expect(result).toMatchObject({
+      total: 1,
+      entry: [{ ip: '2001:db8:0:0:0:0:0:101' }],
+    });
   });
 
   it('lists every registration without filters', async () => {
@@ -176,6 +200,7 @@ describe('listRegisteredIps and listRegisteredUsers', () => {
     const result = await runAction('listRegisteredIps', ctx, {});
     expect(sent(ctx)[0].form).toEqual({
       cmd: '<show><object><registered-ip><all/></registered-ip></object></show>',
+      vsys: 'vsys1',
     });
     expect((result.entry as unknown[]).length).toBe(2);
   });

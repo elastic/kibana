@@ -29,15 +29,27 @@ describe('blockUrl and unblockUrl', () => {
       notFound(),
       panosError('7', 'No object to delete in delete handler'),
     ]);
-    await runAction('blockUrl', ctx, { url: '*.example.com/a&b', categoryName: 'blocked' });
+    await runAction('blockUrl', ctx, {
+      url: '*.example.com/a&b',
+      categoryName: 'blocked',
+    });
     await expect(
-      runAction('unblockUrl', ctx, { url: '*.example.com/a&b', categoryName: 'blocked' })
+      runAction('unblockUrl', ctx, {
+        url: '*.example.com/a&b',
+        categoryName: 'blocked',
+      })
     ).resolves.toMatchObject({ outcome: 'deleted' });
     await expect(
-      runAction('unblockUrl', ctx, { url: 'other.example.com', categoryName: 'blocked' })
+      runAction('unblockUrl', ctx, {
+        url: 'other.example.com',
+        categoryName: 'blocked',
+      })
     ).resolves.toMatchObject({ outcome: 'notFound' });
     await expect(
-      runAction('unblockUrl', ctx, { url: 'other.example.com', categoryName: 'missing' })
+      runAction('unblockUrl', ctx, {
+        url: 'other.example.com',
+        categoryName: 'missing',
+      })
     ).resolves.toMatchObject({ outcome: 'notFound' });
     expect(sent(ctx).map(({ query, form }) => ({ query, form }))).toEqual([
       {
@@ -83,7 +95,11 @@ describe('getCustomUrlCategory', () => {
       ),
     ]);
     await expect(runAction('getCustomUrlCategory', ctx, { name: 'blocked' })).resolves.toEqual({
-      entry: { name: 'blocked', list: { member: ['example.com'] }, type: 'URL List' },
+      entry: {
+        name: 'blocked',
+        list: { member: ['example.com'] },
+        type: 'URL List',
+      },
     });
     expect(sent(ctx)[0].form.xpath).toBe(CATEGORY);
   });

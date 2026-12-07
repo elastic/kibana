@@ -41,7 +41,10 @@ describe('createAddressGroup', () => {
 
   it('refuses a static group without members and a dynamic group without filter', async () => {
     await expect(
-      runAction('createAddressGroup', mockCtx([]), { name: 'g', groupType: 'static' })
+      runAction('createAddressGroup', mockCtx([]), {
+        name: 'g',
+        groupType: 'static',
+      })
     ).rejects.toThrow('createAddressGroup: a static group needs members');
     await expect(
       runAction('createAddressGroup', mockCtx([]), {
@@ -61,41 +64,68 @@ describe('createAddressGroup', () => {
 });
 
 describe('editAddressGroup', () => {
-  it('adds in one call and removes one member per call', async () => {
-    const ctx = mockCtx([ok(), ok(), notFound()]);
+  it('adds members in one call', async () => {
+    const ctx = mockCtx([ok()]);
     const result = await runAction('editAddressGroup', ctx, {
       name: 'g',
       add: ['n1', 'n2'],
-      remove: ['old', 'gone'],
     });
     expect(sent(ctx).map(({ query, form }) => ({ query, form }))).toEqual([
       {
         query: { type: 'config', action: 'set' },
-        form: { xpath: `${GROUP}/static`, element: '<member>n1</member><member>n2</member>' },
+        form: {
+          xpath: `${GROUP}/static`,
+          element: '<member>n1</member><member>n2</member>',
+        },
       },
+    ]);
+    expect(result).toMatchObject({ added: ['n1', 'n2'] });
+  });
+
+  it('removes one member in one call and reports removed or notFound', async () => {
+    const ctx = mockCtx([ok(), notFound()]);
+    await expect(
+      runAction('editAddressGroup', ctx, { name: 'g', remove: 'old' })
+    ).resolves.toMatchObject({ outcome: 'removed', removed: 'old' });
+    await expect(
+      runAction('editAddressGroup', ctx, { name: 'g', remove: "o'brien" })
+    ).resolves.toMatchObject({ outcome: 'notFound', removed: "o'brien" });
+    expect(sent(ctx).map(({ query, form }) => ({ query, form }))).toEqual([
       {
         query: { type: 'config', action: 'delete' },
         form: { xpath: `${GROUP}/static/member[text()='old']` },
       },
       {
         query: { type: 'config', action: 'delete' },
-        form: { xpath: `${GROUP}/static/member[text()='gone']` },
+        form: { xpath: `${GROUP}/static/member[text()="o'brien"]` },
       },
     ]);
-    expect(result).toMatchObject({ added: ['n1', 'n2'], removed: ['old'], notFound: ['gone'] });
   });
 
-  it('fails when every member to remove is unknown and nothing is added', async () => {
-    const ctx = mockCtx([notFound()]);
-    await expect(runAction('editAddressGroup', ctx, { name: 'g', remove: ['x'] })).rejects.toThrow(
-      'editAddressGroup found none of the members to remove in g: x'
-    );
+  it.each([[{}], [{ add: [] }], [{ add: ['a'], remove: 'b' }]])(
+    'refuses %j before sending',
+    async (input) => {
+      const ctx = mockCtx([]);
+      await expect(runAction('editAddressGroup', ctx, { name: 'g', ...input })).rejects.toThrow(
+        'editAddressGroup needs add (at least one member) or remove (one member), not both'
+      );
+      expect(ctx.client.request).not.toHaveBeenCalled();
+    }
+  );
+
+  it('refuses a name it cannot address before sending', async () => {
+    const ctx = mockCtx([]);
+    await expect(
+      runAction('editAddressGroup', ctx, { name: 'g', remove: `a'b"c` })
+    ).rejects.toThrow('cannot be used in an XPath; no request was sent.');
+    expect(ctx.client.request).not.toHaveBeenCalled();
   });
 
-  it('refuses a call with neither add nor remove', async () => {
-    await expect(runAction('editAddressGroup', mockCtx([]), { name: 'g' })).rejects.toThrow(
-      'editAddressGroup needs add or remove'
-    );
+  it('takes one member to remove', () => {
+    expectInputs('editAddressGroup', [
+      [{ name: 'g', remove: 'a' }, true],
+      [{ name: 'g', remove: ['a'] }, false],
+    ]);
   });
 });
 
@@ -103,14 +133,13 @@ describe('getAddressGroup, listAddressGroups and deleteAddressGroup', () => {
   it('reads one group, lists groups and deletes', async () => {
     const ctx = mockCtx([
       ok('<result><entry name="g"><static><member>a</member></static></entry></result>'),
-      ok('<result><address-group><entry name="g"/><entry name="h"/></address-group></result>'),
+      ok('<result total-count="2" count="2"><entry name="g"/><entry name="h"/></result>'),
       ok(),
     ]);
     await expect(runAction('getAddressGroup', ctx, { name: 'g' })).resolves.toEqual({
       entry: { name: 'g', static: { member: ['a'] } },
     });
     await expect(runAction('listAddressGroups', ctx, {})).resolves.toEqual({
-      total: 2,
       truncated: false,
       entry: [{ name: 'g' }, { name: 'h' }],
     });
@@ -119,7 +148,7 @@ describe('getAddressGroup, listAddressGroups and deleteAddressGroup', () => {
     });
     expect(sent(ctx).map((request) => request.form.xpath)).toEqual([
       GROUP,
-      `${DG_XPATH}/address-group`,
+      `${DG_XPATH}/address-group/entry[position() > 0 and position() <= 26]`,
       GROUP,
     ]);
   });
@@ -127,11 +156,12 @@ describe('getAddressGroup, listAddressGroups and deleteAddressGroup', () => {
   it('lists an empty location as no entries', async () => {
     const ctx = mockCtx([ok('<result total-count="0" count="0"/>')]);
     await expect(runAction('listAddressGroups', ctx, { shared: true })).resolves.toEqual({
-      total: 0,
       truncated: false,
       entry: [],
     });
-    expect(sent(ctx)[0].form.xpath).toBe('/config/shared/address-group');
+    expect(sent(ctx)[0].form.xpath).toBe(
+      '/config/shared/address-group/entry[position() > 0 and position() <= 26]'
+    );
   });
 
   it('checks the inputs', () => {

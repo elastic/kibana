@@ -28,18 +28,9 @@ export interface PanosConfig {
   targetSerial?: string;
 }
 
-/** The connector config, with the defaults the config schema declares. */
-export const getPanosConfig = (ctx: ActionContext): PanosConfig => {
-  const config = (ctx.config ?? {}) as Partial<PanosConfig>;
-  return {
-    url: typeof config.url === 'string' ? config.url : '',
-    connectionMode: config.connectionMode === 'firewall' ? 'firewall' : 'panorama',
-    deviceGroup: config.deviceGroup?.trim() || undefined,
-    template: config.template?.trim() || undefined,
-    vsys: config.vsys?.trim() || undefined,
-    targetSerial: config.targetSerial?.trim() || undefined,
-  };
-};
+/** The connector config; the config schema sets the defaults. */
+export const getPanosConfig = (ctx: ActionContext): PanosConfig =>
+  ctx.config as unknown as PanosConfig;
 
 /** Returns `<origin>/api/` for the configured management URL. */
 export const getApiUrl = (ctx: ActionContext): string =>
@@ -110,6 +101,21 @@ export const targetParam = (ctx: ActionContext): { target?: string } => {
     ? { target: config.targetSerial }
     : {};
 };
+
+/** `vsys=<vsys>` on a firewall connection, for the requests that run in one virtual system. */
+export const vsysParam = (ctx: ActionContext): { vsys?: string } => {
+  const config = getPanosConfig(ctx);
+  return config.connectionMode === 'firewall' ? { vsys: config.vsys ?? DEFAULT_VSYS } : {};
+};
+
+/**
+ * Where an operational or User-ID request runs: the managed firewall named by the target serial on
+ * Panorama, the virtual system of the connection on a firewall.
+ */
+export const scopeParams = (ctx: ActionContext): { target?: string; vsys?: string } => ({
+  ...targetParam(ctx),
+  ...vsysParam(ctx),
+});
 
 /** Refuses an operational command that only a firewall can answer when no firewall is named. */
 export const requireFirewallTarget = (ctx: ActionContext, action: string): void => {
@@ -288,9 +294,9 @@ export const panosRequest = async (
     return { ...parsed, notFound: false };
   }
   throw new Error(
-    `${action} failed: PAN-OS ${parsed.code ? `code ${parsed.code}` : 'error'}: ${
-      parsed.message ?? 'the device gave no message'
-    }`
+    `${action} failed: PAN-OS ${
+      parsed.code ? `code ${parsed.code}` : 'error'
+    }: ${parsed.message ?? 'the device gave no message'}`
   );
 };
 
@@ -331,22 +337,36 @@ export const getEntry = async (
   return entry === undefined ? undefined : asObject(entry);
 };
 
-/** Reads the entries below a list node (address-group, external-list, rules). */
-export const listEntries = async (
+/**
+ * One window of a configuration list (address groups, external dynamic lists, rules), cut on the
+ * device with a position() predicate, so a large list stays below the response limit of the
+ * actions client. One entry more than the window is asked for, to tell whether more follow.
+ */
+export const listConfigWindow = async (
   ctx: ActionContext,
   action: string,
   xpath: string,
-  node: string
-): Promise<unknown[]> => {
-  const response = await configRequest(ctx, action, 'get', { xpath }, true);
-  if (response.notFound) return [];
-  const result = asObject(response.result);
-  return asArray(asObject(result[node]).entry ?? result.entry);
+  window: { limit?: number; offset?: number },
+  defaultLimit: number = DEFAULT_LIST_LIMIT
+) => {
+  const offset = window.offset ?? 0;
+  const limit = window.limit ?? defaultLimit;
+  const response = await configRequest(
+    ctx,
+    action,
+    'get',
+    {
+      xpath: `${xpath}/entry[position() > ${offset} and position() <= ${offset + limit + 1}]`,
+    },
+    true
+  );
+  const entries = response.notFound ? [] : asArray(asObject(response.result).entry);
+  return { truncated: entries.length > limit, entry: entries.slice(0, limit) };
 };
 
 /**
- * One window of a list the device answered whole (the XML API does not page configuration or
- * registration lists): total and truncated come before the entries.
+ * One window of a list the device answers whole (the registration and external dynamic list
+ * entry commands do not page): total and truncated come before the entries.
  */
 export const listWindow = (entries: unknown[], window: { limit?: number; offset?: number }) => {
   const offset = window.offset ?? 0;
@@ -375,7 +395,12 @@ export const opRequest = (
   extra: Record<string, string | undefined> = {},
   allowNotFound = false
 ): Promise<PanosResponse> =>
-  panosRequest(ctx, { action, query: { type: 'op' }, form: { cmd, ...extra }, allowNotFound });
+  panosRequest(ctx, {
+    action,
+    query: { type: 'op' },
+    form: { cmd, ...extra },
+    allowNotFound,
+  });
 
 /** The job id of an asynchronous answer (`<result><job>N</job></result>`), when there is one. */
 export const jobIdOf = (response: PanosResponse): string | undefined => {
@@ -402,16 +427,13 @@ export const userIdRequest = (
   action: string,
   payload: string,
   allowNotFound = false
-): Promise<PanosResponse> => {
-  const config = getPanosConfig(ctx);
-  return panosRequest(ctx, {
+): Promise<PanosResponse> =>
+  panosRequest(ctx, {
     action,
     query: { type: 'user-id' },
     form: {
       cmd: `<uid-message><version>1.0</version><type>update</type><payload>${payload}</payload></uid-message>`,
-      ...(config.connectionMode === 'firewall' ? { vsys: config.vsys ?? DEFAULT_VSYS } : {}),
-      ...targetParam(ctx),
+      ...scopeParams(ctx),
     },
     allowNotFound,
   });
-};

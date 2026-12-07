@@ -40,7 +40,7 @@ export const urlActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Add a URL or domain pattern (no scheme) to a custom URL category of type URL List in the candidate configuration; the category is created when it does not exist, and an existing category is set to type URL List. A deny rule must use the category (customBlockRule urlCategory). Takes effect after commit. Reverse with unblockUrl.',
+      'Add a URL or domain pattern (no scheme) to a custom URL category of type URL List in the candidate configuration; the category is created when it does not exist, and an existing category is set to type URL List. A deny rule must use the category (createRule urlCategories). Takes effect after commit. Reverse with unblockUrl.',
     input: UrlListChangeInputSchema,
     handler: async (ctx, input: UrlListChangeInput) => {
       // PAN-OS 9 and later refuse a custom URL category without a type.

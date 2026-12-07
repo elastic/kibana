@@ -25,6 +25,8 @@ import {
   ok,
   runAction,
   sent,
+  VSYS_XPATH,
+  xml,
 } from './test_helpers';
 
 const TOOLS = [
@@ -56,14 +58,17 @@ describe('Palo Alto Next-Gen Firewall connector', () => {
       supportedFeatureIds: ['workflows', 'agentBuilder'],
     });
     expect(PaloAltoNgfw.auth?.types).toEqual([
-      expect.objectContaining({ type: 'api_key_header', defaults: { headerField: 'X-PAN-KEY' } }),
+      expect.objectContaining({
+        type: 'api_key_header',
+        defaults: { headerField: 'X-PAN-KEY' },
+      }),
     ]);
     expect(PaloAltoNgfw.test?.enabled).toBe(true);
   });
 
-  it('exposes 42 actions; only the reads are agent tools', () => {
+  it('exposes 41 actions; only the reads are agent tools', () => {
     const actions = Object.entries(PaloAltoNgfw.actions);
-    expect(actions).toHaveLength(42);
+    expect(actions).toHaveLength(41);
     expect(
       actions
         .filter(([, action]) => action.isTool)
@@ -78,14 +83,22 @@ describe('Palo Alto Next-Gen Firewall connector', () => {
   it('accepts only an https management URL and the two connection modes', () => {
     const schema = PanosConfigSchema;
     expect(
-      schema.safeParse({ url: 'https://panorama.example.com', deviceGroup: 'dg' }).success
+      schema.safeParse({
+        url: 'https://panorama.example.com',
+        deviceGroup: 'dg',
+      }).success
     ).toBe(true);
     expect(schema.safeParse({ url: 'http://panorama.example.com' }).success).toBe(false);
     expect(
-      schema.safeParse({ url: 'https://fw.example.com', connectionMode: 'cluster' }).success
+      schema.safeParse({
+        url: 'https://fw.example.com',
+        connectionMode: 'cluster',
+      }).success
     ).toBe(false);
     expect(schema.parse({ url: 'https://fw.example.com' }).connectionMode).toBe('panorama');
-    expect(schema.shape.url.meta()).toMatchObject({ validate: { allowedHosts: true } });
+    expect(schema.shape.url.meta()).toMatchObject({
+      validate: { allowedHosts: true },
+    });
   });
 
   it('has no option to skip certificate verification', () => {
@@ -120,33 +133,26 @@ describe('Palo Alto Next-Gen Firewall connector', () => {
       'createAddressGroup',
       'createEdl',
       'createRule',
-      'customBlockRule',
       'blockApplication',
       'blockIp',
       'blockUrl',
     ]) {
-      expect({ name, scope: PaloAltoNgfw.actions[name].scope }).toEqual({ name, scope: 'destroy' });
+      expect({ name, scope: PaloAltoNgfw.actions[name].scope }).toEqual({
+        name,
+        scope: 'destroy',
+      });
     }
   });
 });
 
 describe('list actions return one window of the list', () => {
   const three = (entries: string) => ok(`<result>${entries}</result>`);
-  const names = '<entry name="a"/><entry name="b"/><entry name="c"/>';
+  const configLists: Array<[string, string]> = [
+    ['listRules', '/rulebase/security/rules'],
+    ['listAddressGroups', '/address-group'],
+    ['listEdls', '/external-list'],
+  ];
   const cases: Array<[string, Record<string, unknown>, string, unknown[]]> = [
-    ['listRules', {}, `<rules>${names}</rules>`, [{ name: 'a' }, { name: 'b' }, { name: 'c' }]],
-    [
-      'listAddressGroups',
-      {},
-      `<address-group>${names}</address-group>`,
-      [{ name: 'a' }, { name: 'b' }, { name: 'c' }],
-    ],
-    [
-      'listEdls',
-      {},
-      `<external-list>${names}</external-list>`,
-      [{ name: 'a' }, { name: 'b' }, { name: 'c' }],
-    ],
     [
       'getEdlEntries',
       { name: 'feed', listType: 'ip' },
@@ -166,6 +172,37 @@ describe('list actions return one window of the list', () => {
       [{ user: 'a' }, { user: 'b' }, { user: 'c' }],
     ],
   ];
+
+  it.each(configLists)(
+    '%s asks the device for the window and one more entry, and reports truncated',
+    async (name, node) => {
+      const ctx = mockCtx(
+        [
+          three('<entry name="c"/><entry name="d"/><entry name="e"/>'),
+          three('<entry name="e"/>'),
+          xml('<result/>', 'success', '7'),
+        ],
+        FIREWALL_CONFIG
+      );
+      await expect(runAction(name, ctx, { limit: 2, offset: 2 })).resolves.toEqual({
+        truncated: true,
+        entry: [{ name: 'c' }, { name: 'd' }],
+      });
+      await expect(runAction(name, ctx, { limit: 2, offset: 4 })).resolves.toEqual({
+        truncated: false,
+        entry: [{ name: 'e' }],
+      });
+      await expect(runAction(name, ctx, {})).resolves.toEqual({
+        truncated: false,
+        entry: [],
+      });
+      expect(sent(ctx).map((request) => request.form.xpath)).toEqual([
+        `${VSYS_XPATH}${node}/entry[position() > 2 and position() <= 5]`,
+        `${VSYS_XPATH}${node}/entry[position() > 4 and position() <= 7]`,
+        `${VSYS_XPATH}${node}/entry[position() > 0 and position() <= 26]`,
+      ]);
+    }
+  );
 
   it.each(cases)(
     '%s returns limit entries from offset with total and truncated',
@@ -189,32 +226,27 @@ describe('list actions return one window of the list', () => {
     }
   );
 
-  it.each(cases.map(([name, input]) => [name, input] as const))(
-    '%s bounds limit and offset',
-    (name, input) => {
-      expectInputs(name, [
-        [{ ...input, limit: 1, offset: 0 }, true],
-        [{ ...input, limit: 1000 }, true],
-        [{ ...input, limit: 1001 }, false],
-        [{ ...input, limit: 0 }, false],
-        [{ ...input, offset: -1 }, false],
-      ]);
-    }
-  );
+  it.each([
+    ...configLists.map(([name]) => [name, {}] as const),
+    ...cases.map(([name, input]) => [name, input] as const),
+  ])('%s bounds limit and offset', (name, input) => {
+    expectInputs(name, [
+      [{ ...input, limit: 1, offset: 0 }, true],
+      [{ ...input, limit: 1000 }, true],
+      [{ ...input, limit: 1001 }, false],
+      [{ ...input, limit: 0 }, false],
+      [{ ...input, offset: -1 }, false],
+    ]);
+  });
 
   it('returns 25 entries by default', async () => {
     const entries = Array.from({ length: 26 }, (_, i) => `<entry name="r${i}"/>`).join('');
-    const ctx = mockCtx([three(`<rules>${entries}</rules>`)], FIREWALL_CONFIG);
+    const ctx = mockCtx([three(entries)], FIREWALL_CONFIG);
     const result = await runAction('listRules', ctx, {});
     expect({
-      total: result.total,
       truncated: result.truncated,
       returned: (result.entry as unknown[]).length,
-    }).toEqual({
-      total: 26,
-      truncated: true,
-      returned: 25,
-    });
+    }).toEqual({ truncated: true, returned: 25 });
   });
 
   it('getEdlEntries returns an empty window for a list without valid members', async () => {
@@ -253,10 +285,11 @@ describe('repeat calls of the state-changing actions', () => {
     ['createAddress', { name: 'a', type: 'ip-netmask', value: '192.0.2.10' }],
     ['deleteAddress', { name: 'a' }],
     ['createAddressGroup', { name: 'g', groupType: 'dynamic', filter: "'bad-ip'" }],
-    ['editAddressGroup', { name: 'g', add: ['a'], remove: ['b'] }],
+    ['editAddressGroup', { name: 'g', add: ['a'] }],
+    ['editAddressGroup', { name: 'g', remove: 'b' }],
     ['deleteAddressGroup', { name: 'g' }],
     ['blockIp', { ip: '192.0.2.10', groupName: 'g' }],
-    ['unblockIp', { ip: '192.0.2.10', groupName: 'g', deleteObject: true }],
+    ['unblockIp', { ip: '192.0.2.10', groupName: 'g' }],
     ['blockUrl', { url: 'example.com', categoryName: 'c' }],
     ['unblockUrl', { url: 'example.com', categoryName: 'c' }],
     ['commit', { description: 'd' }],
@@ -266,7 +299,6 @@ describe('repeat calls of the state-changing actions', () => {
     ['refreshEdl', { name: 'f', listType: 'ip' }],
     ['deleteEdl', { name: 'f' }],
     ['createRule', { name: 'r', action: 'deny' }],
-    ['customBlockRule', { name: 'r', sourceGroup: 'g' }],
     ['editRule', { name: 'r', field: 'action', value: ['deny'] }],
     ['deleteRule', { name: 'r' }],
     ['moveRule', { name: 'r', where: 'top' }],
@@ -276,9 +308,8 @@ describe('repeat calls of the state-changing actions', () => {
   it.each(cases)(
     '%s sends the identical request again and returns the same result',
     async (name, input) => {
-      // editRule reads the rule and blockIp the group before the change: that answer carries it.
-      const answer =
-        name === 'editRule' || name === 'blockIp' ? ok('<result><entry name="r"/></result>') : ok();
+      // editRule reads the rule before the change: that answer carries it.
+      const answer = name === 'editRule' ? ok('<result><entry name="r"/></result>') : ok();
       const ctx = mockCtx(
         Array.from({ length: 8 }, () => answer),
         panorama
@@ -304,7 +335,9 @@ describe('already in the target state', () => {
         url: 'https://fw.example.com',
         connectionMode: 'firewall',
       });
-      await expect(runAction(name, ctx, input)).resolves.toMatchObject({ [key]: value });
+      await expect(runAction(name, ctx, input)).resolves.toMatchObject({
+        [key]: value,
+      });
       expect(ctx.client.request).toHaveBeenCalledTimes(1);
     }
   );

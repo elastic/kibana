@@ -15,11 +15,11 @@ import {
   entryXpath,
   getEntry,
   asArray,
-  listEntries,
+  listConfigWindow,
   listWindow,
   objectXpath,
   opRequest,
-  targetParam,
+  scopeParams,
   writeResult,
   xmlEscape,
 } from './client';
@@ -53,9 +53,11 @@ const typeXml = (input: CreateEdlInput | EditEdlInput): string =>
 
 /** `<request><system><external-list><VERB><type><TYPE><name>N</name></TYPE></type>...` */
 const edlOpCmd = (verb: 'refresh' | 'show', input: EdlOpInput): string =>
-  `<request><system><external-list><${verb}><type><${input.listType}><name>${xmlEscape(
-    input.name
-  )}</name></${input.listType}></type></${verb}></external-list></system></request>`;
+  `<request><system><external-list><${verb}><type><${
+    input.listType
+  }><name>${xmlEscape(input.name)}</name></${
+    input.listType
+  }></type></${verb}></external-list></system></request>`;
 
 export const edlActions: ConnectorSpec['actions'] = {
   createEdl: {
@@ -77,14 +79,13 @@ export const edlActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Edit an existing external dynamic list in the candidate configuration. Replaces the list settings: send sourceUrl and every value to keep. Takes effect after commit.',
+      'Edit an external dynamic list in the candidate configuration, one call. Replaces the type and settings of the list: send listType, sourceUrl and every value to keep. Like createEdl, a name that does not exist creates the list. Takes effect after commit.',
     input: EditEdlInputSchema,
     handler: async (ctx, input: EditEdlInput) => {
+      // The edit replaces the whole type node, so a new listType does not leave the old one beside it.
       const response = await configRequest(ctx, 'editEdl', 'edit', {
-        xpath: `${entryXpath(listXpath(ctx, 'editEdl', input.shared), input.name)}/type/${
-          input.listType
-        }`,
-        element: typeXml(input),
+        xpath: `${entryXpath(listXpath(ctx, 'editEdl', input.shared), input.name)}/type`,
+        element: `<type>${typeXml(input)}</type>`,
       });
       return writeResult(response);
     },
@@ -94,28 +95,20 @@ export const edlActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'write',
     description:
-      'Re-import an external dynamic list from its source URL now (no commit; the list must be in the running configuration). On Panorama it runs on the managed firewall named by the connection. Returns the device status and message. A refresh of the same list while one is running fails with the device error.',
+      'Re-import an external dynamic list from its source URL now (no commit; the list must be in the running configuration). On Panorama it runs on the managed firewall named by the connection; on a firewall in the virtual system of the connection. Returns the device status and message. A refresh of the same list while one is running fails with the device error.',
     input: EdlOpInputSchema,
     handler: async (ctx, input: EdlOpInput) =>
-      writeResult(await opRequest(ctx, 'refreshEdl', edlOpCmd('refresh', input), targetParam(ctx))),
+      writeResult(await opRequest(ctx, 'refreshEdl', edlOpCmd('refresh', input), scopeParams(ctx))),
   },
 
   listEdls: {
     isTool: true,
     scope: 'read',
     description:
-      'List the external dynamic lists (candidate configuration) of the connection (or shared). Returns total, truncated and entry[]: at most limit entries (default 25) from offset.',
+      'List the external dynamic lists (candidate configuration) of the connection (or shared). Returns truncated and entry[]: at most limit entries (default 25) from offset; truncated is true when more lists follow.',
     input: SharedOnlyInputSchema,
     handler: async (ctx, input: SharedOnlyInput) =>
-      listWindow(
-        await listEntries(
-          ctx,
-          'listEdls',
-          listXpath(ctx, 'listEdls', input.shared),
-          'external-list'
-        ),
-        input
-      ),
+      listConfigWindow(ctx, 'listEdls', listXpath(ctx, 'listEdls', input.shared), input),
   },
 
   getEdl: {
@@ -152,20 +145,23 @@ export const edlActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Show the entries the firewall last downloaded for an external dynamic list (running configuration). On Panorama it runs on the managed firewall named by the connection. Returns name, total-valid, total-ignored and total-invalid as the device reports them, and the valid entries as total, truncated and entry[]: at most limit entries (default 25) from offset.',
+      'Show the entries the firewall last downloaded for an external dynamic list (running configuration). On Panorama it runs on the managed firewall named by the connection; on a firewall in the virtual system of the connection. Returns name, total-valid, total-ignored and total-invalid as the device reports them, and the valid entries as total, truncated and entry[]: at most limit entries (default 25) from offset.',
     input: EdlEntriesInputSchema,
     handler: async (ctx, input: EdlEntriesInput) => {
       const response = await opRequest(
         ctx,
         'getEdlEntries',
         edlOpCmd('show', input),
-        targetParam(ctx)
+        scopeParams(ctx)
       );
       // <external-list><name/><total-valid/>...<valid-members><member/>...</valid-members></external-list>
       const { 'valid-members': validMembers, ...list } = asObject(
         asObject(response.result)['external-list']
       );
-      return { ...list, ...listWindow(asArray(asObject(validMembers).member), input) };
+      return {
+        ...list,
+        ...listWindow(asArray(asObject(validMembers).member), input),
+      };
     },
   },
 };

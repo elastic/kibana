@@ -50,27 +50,6 @@ export const CreateRuleInputSchema = lazySchema(() =>
 );
 export type CreateRuleInput = z.infer<typeof CreateRuleInputSchema>;
 
-export const CustomBlockRuleInputSchema = lazySchema(() =>
-  z
-    .object({
-      name: ruleName(),
-      rulebase: rulebaseField(),
-      sourceGroup: optionalNameField(
-        'Block address group or external dynamic list matched as source'
-      ),
-      destinationGroup: optionalNameField(
-        'Block address group or external dynamic list matched as destination'
-      ),
-      urlCategory: optionalNameField('Custom URL category to deny'),
-      position: z
-        .enum(['top', 'bottom'])
-        .optional()
-        .describe('Where to place the rule: top (default) or bottom'),
-    })
-    .strict()
-);
-export type CustomBlockRuleInput = z.infer<typeof CustomBlockRuleInputSchema>;
-
 export const EditRuleInputSchema = lazySchema(() =>
   z
     .object({

@@ -56,7 +56,11 @@ describe('securityPolicyMatch', () => {
   });
 
   it('checks the inputs', () => {
-    const flow = { source: '192.0.2.10', destination: '198.51.100.1', protocol: 17 };
+    const flow = {
+      source: '192.0.2.10',
+      destination: '198.51.100.1',
+      protocol: 17,
+    };
     expectInputs('securityPolicyMatch', [
       [{ ...flow, destinationPort: 65535 }, true],
       [{ ...flow, destinationPort: 65536 }, false],
@@ -64,6 +68,43 @@ describe('securityPolicyMatch', () => {
       [{ ...flow }, false],
       [{ ...flow, destinationPort: 53, source: 'host' }, false],
     ]);
+  });
+});
+
+describe('the virtual system of a firewall connection', () => {
+  const vsys2 = { ...FIREWALL_CONFIG, vsys: 'vsys2' };
+
+  it('sends vsys with securityPolicyMatch', async () => {
+    const ctx = mockCtx([ok('<result><rules/></result>')], vsys2);
+    await runAction('securityPolicyMatch', ctx, {
+      source: '192.0.2.10',
+      destination: '198.51.100.1',
+      protocol: 6,
+      destinationPort: 443,
+    });
+    expect(sent(ctx)[0].form).toMatchObject({ vsys: 'vsys2' });
+    expect(sent(ctx)[0].form.target).toBeUndefined();
+  });
+
+  it('limits the traffic log filter to the virtual system', async () => {
+    const ctx = mockCtx(
+      [ok('<result><job>7</job></result>'), ok('<result><job>8</job></result>')],
+      vsys2
+    );
+    await runAction('queryTrafficLogs', ctx, {
+      query: '(addr.src in 192.0.2.10)',
+    });
+    await runAction('queryTrafficLogs', ctx, {});
+    expect(sent(ctx).map((request) => request.form.query)).toEqual([
+      '(vsys eq vsys2) and ((addr.src in 192.0.2.10))',
+      '(vsys eq vsys2)',
+    ]);
+  });
+
+  it('sends the traffic log filter as it is on Panorama', async () => {
+    const ctx = mockCtx([ok('<result><job>7</job></result>')], PANORAMA_CONFIG);
+    await runAction('queryTrafficLogs', ctx, {});
+    expect(sent(ctx)[0].form.query).toBeUndefined();
   });
 });
 
@@ -128,10 +169,17 @@ describe('queryTrafficLogs', () => {
     const ctx = mockCtx([
       ok('<result><msg><line>query job enqueued with jobid 7</line></msg><job>7</job></result>'),
     ]);
-    const result = await runAction('queryTrafficLogs', ctx, { query: '(addr.src in 192.0.2.10)' });
+    const result = await runAction('queryTrafficLogs', ctx, {
+      query: '(addr.src in 192.0.2.10)',
+    });
     expect(sent(ctx)[0]).toMatchObject({
       query: { type: 'log', 'log-type': 'traffic' },
-      form: { query: '(addr.src in 192.0.2.10)', nlogs: '10', skip: '0', dir: 'backward' },
+      form: {
+        query: '(addr.src in 192.0.2.10)',
+        nlogs: '10',
+        skip: '0',
+        dir: 'backward',
+      },
     });
     expect(result).toMatchObject({ jobId: '7' });
   });
@@ -145,7 +193,13 @@ describe('queryTrafficLogs', () => {
     await expect(runAction('queryTrafficLogs', ctx, { jobId: '7' })).resolves.toEqual({
       jobId: '7',
       job: { status: 'FIN' },
-      log: { logs: { count: '1', progress: '100', entry: [{ logid: '1', src: '192.0.2.10' }] } },
+      log: {
+        logs: {
+          count: '1',
+          progress: '100',
+          entry: [{ logid: '1', src: '192.0.2.10' }],
+        },
+      },
     });
     expect(sent(ctx)[0]).toMatchObject({
       query: { type: 'log', action: 'get' },

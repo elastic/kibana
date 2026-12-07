@@ -13,8 +13,7 @@ import {
   deleteNode,
   entryXpath,
   getEntry,
-  listEntries,
-  listWindow,
+  listConfigWindow,
   membersXml,
   panosRequest,
   rulesXpath,
@@ -25,7 +24,6 @@ import { NOT_POSSIBLE_CODE, RULE_ACTIONS, RULE_LIST_FIELDS } from './constants';
 import {
   BlockApplicationInputSchema,
   CreateRuleInputSchema,
-  CustomBlockRuleInputSchema,
   EditRuleInputSchema,
   ListRulesInputSchema,
   MoveRuleInputSchema,
@@ -34,7 +32,6 @@ import {
 import type {
   BlockApplicationInput,
   CreateRuleInput,
-  CustomBlockRuleInput,
   EditRuleInput,
   ListRulesInput,
   MoveRuleInput,
@@ -72,24 +69,20 @@ export const ruleElement = (rule: RuleMatch): string =>
   (rule.disabled ? '<disabled>yes</disabled>' : '');
 
 /**
- * Writes a whole rule. A set would merge the member lists into an existing rule of that name, so
- * the rule is read first: an existing rule is replaced with an edit of its entry, a new one is set.
+ * Writes a whole rule in one call: an edit of the entry creates the rule, or replaces an existing
+ * rule of that name (a set would merge the member lists into it).
  */
-const putRule = async (
+const putRule = (
   ctx: ActionContext,
   action: string,
   xpath: string,
   name: string,
   element: string
-) => {
-  if ((await getEntry(ctx, action, xpath)) === undefined) {
-    return configRequest(ctx, action, 'set', { xpath, element });
-  }
-  return configRequest(ctx, action, 'edit', {
+) =>
+  configRequest(ctx, action, 'edit', {
     xpath,
     element: `<entry name="${xmlEscape(name)}">${element}</entry>`,
   });
-};
 
 /** The element editRule sends for one field, after checking the value fits the field. */
 const editElement = (input: EditRuleInput): string => {
@@ -137,43 +130,6 @@ export const ruleActions: ConnectorSpec['actions'] = {
         })
       );
       return { ...writeResult(response), name: input.name };
-    },
-  },
-
-  customBlockRule: {
-    isTool: false,
-    scope: 'destroy',
-    description:
-      'Create a deny rule for a source block group or list, a destination block group or list and/or a custom URL category (everything else any), placed at the top (default) or bottom. Takes effect after commit.',
-    input: CustomBlockRuleInputSchema,
-    handler: async (ctx, input: CustomBlockRuleInput) => {
-      if (!input.sourceGroup && !input.destinationGroup && !input.urlCategory) {
-        throw new Error(
-          'customBlockRule needs sourceGroup, destinationGroup or urlCategory (at least one); no request was sent.'
-        );
-      }
-      const xpath = entryXpath(rulesXpath(ctx, 'customBlockRule', input.rulebase), input.name);
-      const position = input.position ?? 'top';
-      const created = await configRequest(ctx, 'customBlockRule', 'set', {
-        xpath,
-        element: ruleElement({
-          source: input.sourceGroup ? [input.sourceGroup] : undefined,
-          destination: input.destinationGroup ? [input.destinationGroup] : undefined,
-          category: input.urlCategory ? [input.urlCategory] : undefined,
-          action: 'deny',
-        }),
-      });
-      if (position === 'bottom') return { ...writeResult(created), name: input.name, position };
-      try {
-        const moved = await configRequest(ctx, 'customBlockRule', 'move', { xpath, where: 'top' });
-        return { ...writeResult(moved), name: input.name, position };
-      } catch (error) {
-        throw new Error(
-          `customBlockRule created the rule ${input.name} but did not move it to the top: ${
-            (error as Error).message
-          }`
-        );
-      }
     },
   },
 
@@ -245,13 +201,10 @@ export const ruleActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List the security rules of the rulebase (candidate configuration) in evaluation order (firewall: the vsys rulebase; Panorama: pre or post). Returns total, truncated and entry[]: at most limit entries (default 25) from offset.',
+      'List the security rules of the rulebase (candidate configuration) in evaluation order (firewall: the vsys rulebase; Panorama: pre or post). Returns truncated and entry[]: at most limit entries (default 25) from offset; truncated is true when more rules follow.',
     input: ListRulesInputSchema,
     handler: async (ctx, input: ListRulesInput) =>
-      listWindow(
-        await listEntries(ctx, 'listRules', rulesXpath(ctx, 'listRules', input.rulebase), 'rules'),
-        input
-      ),
+      listConfigWindow(ctx, 'listRules', rulesXpath(ctx, 'listRules', input.rulebase), input),
   },
 
   getRule: {
@@ -274,7 +227,7 @@ export const ruleActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Create a deny rule (candidate configuration) for one App-ID application, everything else any, placed at the bottom like createRule. A rule with the same name is replaced. Takes effect after commit.',
+      'Create a deny rule (candidate configuration) for one App-ID application on every port (service any), everything else any, placed at the bottom like createRule. A rule with the same name is replaced. Takes effect after commit.',
     input: BlockApplicationInputSchema,
     handler: async (ctx, input: BlockApplicationInput) => {
       const response = await putRule(
@@ -282,7 +235,12 @@ export const ruleActions: ConnectorSpec['actions'] = {
         'blockApplication',
         entryXpath(rulesXpath(ctx, 'blockApplication', input.rulebase), input.name),
         input.name,
-        ruleElement({ application: [input.application], action: 'deny' })
+        // service any: application-default would deny the application on its default ports only.
+        ruleElement({
+          application: [input.application],
+          service: ['any'],
+          action: 'deny',
+        })
       );
       return { ...writeResult(response), name: input.name };
     },

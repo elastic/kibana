@@ -22,7 +22,10 @@ export const PANORAMA_CONFIG = {
   connectionMode: 'panorama',
   deviceGroup: 'dg-lab',
 };
-export const FIREWALL_CONFIG = { url: PANORAMA_URL, connectionMode: 'firewall' };
+export const FIREWALL_CONFIG = {
+  url: PANORAMA_URL,
+  connectionMode: 'firewall',
+};
 
 /** An HTTP 200 PAN-OS answer with the given XML inside <response>. */
 export const xml = (inner: string, status = 'success', code?: string) => ({
@@ -50,7 +53,12 @@ export const mockCtx = (
     client: { request },
     config,
     secrets: { authType: 'api_key_header', 'X-PAN-KEY': 'test-key' },
-    log: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
+    log: {
+      debug: jest.fn(),
+      info: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+    },
   } as unknown as TestContext;
 };
 
@@ -79,6 +87,9 @@ export const runAction = async (
 export const expectInputs = (name: string, cases: Array<[Record<string, unknown>, boolean]>) => {
   const schema = PaloAltoNgfw.actions[name].input;
   for (const [input, accepted] of cases) {
-    expect({ input, accepted: schema.safeParse(input).success }).toEqual({ input, accepted });
+    expect({ input, accepted: schema.safeParse(input).success }).toEqual({
+      input,
+      accepted,
+    });
   }
 };

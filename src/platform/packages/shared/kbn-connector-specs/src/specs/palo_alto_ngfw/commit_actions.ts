@@ -44,9 +44,9 @@ export const commitActions: ConnectorSpec['actions'] = {
         action: 'commit',
         query: partial ? { type: 'commit', action: 'partial' } : { type: 'commit' },
         form: {
-          cmd: `<commit>${input.force ? '<force/>' : ''}${partial}${descriptionXml(
-            input.description
-          )}</commit>`,
+          cmd: `<commit>${
+            input.force ? '<force/>' : ''
+          }${partial}${descriptionXml(input.description)}</commit>`,
         },
       });
       return jobStart(response);

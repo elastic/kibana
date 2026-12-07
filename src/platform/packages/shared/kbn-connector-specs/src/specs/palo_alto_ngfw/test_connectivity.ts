@@ -23,5 +23,7 @@ export const runTestConnectivity = async (ctx: ActionContext) => {
       `Connected, but the ${scope} does not exist on this ${config.connectionMode}. Check the connector settings.`
     );
   }
-  return { message: `Connected to the PAN-OS ${config.connectionMode}: ${scope} found.` };
+  return {
+    message: `Connected to the PAN-OS ${config.connectionMode}: ${scope} found.`,
+  };
 };

@@ -7,17 +7,18 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorSpec } from '../../connector_spec';
+import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import {
   asObject,
   entryXpath,
   getEntry,
   jobIdOf,
-  listEntries,
+  listConfigWindow,
   opRequest,
   panosRequest,
   requireFirewallTarget,
-  targetParam,
+  scopeParams,
+  vsysParam,
   writeResult,
   xmlEscape,
 } from './client';
@@ -33,6 +34,17 @@ import type {
   SecurityPolicyMatchInput,
 } from './job_types';
 
+/**
+ * The traffic log filter of a firewall connection, limited to its virtual system: the caller
+ * filter, when there is one, is joined with (vsys eq <vsys>). On Panorama the caller filter is sent
+ * as it is.
+ */
+const scopedLogQuery = (ctx: ActionContext, query?: string): string | undefined => {
+  const { vsys } = vsysParam(ctx);
+  if (vsys === undefined) return query;
+  return query === undefined ? `(vsys eq ${vsys})` : `(vsys eq ${vsys}) and (${query})`;
+};
+
 const optionalXml = (tag: string, value?: string): string =>
   value === undefined ? '' : `<${tag}>${xmlEscape(value)}</${tag}>`;
 
@@ -41,7 +53,7 @@ export const lookupActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Test which security rule(s) a flow matches on the running configuration (after commit and push). source, destination, protocol and destinationPort are required. On Panorama it runs on the managed firewall named by the connection. Returns rules as the device answers.',
+      'Test which security rule(s) a flow matches on the running configuration (after commit and push). source, destination, protocol and destinationPort are required. On Panorama it runs on the managed firewall named by the connection; on a firewall in the virtual system of the connection. Returns rules as the device answers.',
     input: SecurityPolicyMatchInputSchema,
     handler: async (ctx, input: SecurityPolicyMatchInput) => {
       requireFirewallTarget(ctx, 'securityPolicyMatch');
@@ -58,7 +70,7 @@ export const lookupActions: ConnectorSpec['actions'] = {
         optionalXml('to', input.toZone) +
         (input.showAll ? '<show-all>yes</show-all>' : '') +
         '</security-policy-match></test>';
-      const response = await opRequest(ctx, 'securityPolicyMatch', cmd, targetParam(ctx));
+      const response = await opRequest(ctx, 'securityPolicyMatch', cmd, scopeParams(ctx));
       const result = asObject(response.result);
       return { rules: result.rules ?? null };
     },
@@ -79,19 +91,14 @@ export const lookupActions: ConnectorSpec['actions'] = {
         );
         return { entry: entry ? [entry] : [] };
       }
-      // The whole list is larger than the response limit: the device returns only the window,
-      // plus one entry that tells whether more follow.
-      const offset = input.offset ?? 0;
-      const limit = input.limit ?? DEFAULT_APPLICATIONS;
-      const entries = await listEntries(
+      // The whole list is larger than the response limit: the device returns only the window.
+      return listConfigWindow(
         ctx,
         'listApplications',
-        `${PREDEFINED_APPLICATION_XPATH}/entry[position() > ${offset} and position() <= ${
-          offset + limit + 1
-        }]`,
-        'application'
+        PREDEFINED_APPLICATION_XPATH,
+        input,
+        DEFAULT_APPLICATIONS
       );
-      return { truncated: entries.length > limit, entry: entries.slice(0, limit) };
     },
   },
 
@@ -99,7 +106,7 @@ export const lookupActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Query traffic logs in two calls: without jobId it starts a query and returns jobId; with jobId it returns job.status and, when FIN, log.logs.entry[]. query is a PAN-OS filter, for example (addr.src in 192.0.2.10); nlogs 1-50 (default 10); skip for the next batch.',
+      'Query traffic logs in two calls: without jobId it starts a query and returns jobId; with jobId it returns job.status and, when FIN, log.logs.entry[]. query is a PAN-OS filter, for example (addr.src in 192.0.2.10); on a firewall connection the connector limits it to the virtual system of the connection; nlogs 1-50 (default 10); skip for the next batch.',
     input: QueryTrafficLogsInputSchema,
     handler: async (ctx, input: QueryTrafficLogsInput) => {
       if (input.jobId !== undefined) {
@@ -119,13 +126,17 @@ export const lookupActions: ConnectorSpec['actions'] = {
           form: { 'job-id': input.jobId },
         });
         const result = asObject(response.result);
-        return { jobId: input.jobId, job: asObject(result.job), log: asObject(result.log) };
+        return {
+          jobId: input.jobId,
+          job: asObject(result.job),
+          log: asObject(result.log),
+        };
       }
       const response = await panosRequest(ctx, {
         action: 'queryTrafficLogs',
         query: { type: 'log', 'log-type': 'traffic' },
         form: {
-          query: input.query,
+          query: scopedLogQuery(ctx, input.query),
           nlogs: String(input.nlogs ?? DEFAULT_NLOGS),
           skip: String(input.skip ?? 0),
           dir: input.dir ?? 'backward',

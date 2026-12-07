@@ -17,7 +17,11 @@ describe('PAN-OS client', () => {
     await panosRequest(ctx, {
       action: 'createAddress',
       query: { type: 'config', action: 'set' },
-      form: { xpath: '/config/shared/address', element: '<entry name="a"/>', skipped: undefined },
+      form: {
+        xpath: '/config/shared/address',
+        element: '<entry name="a"/>',
+        skipped: undefined,
+      },
     });
     const [config] = ctx.client.request.mock.calls[0];
     expect(config).toEqual({
@@ -33,7 +37,10 @@ describe('PAN-OS client', () => {
   it('throws status="error" with the action, the code and the device message', async () => {
     const ctx = mockCtx([panosError('12', 'Invalid object')]);
     await expect(
-      panosRequest(ctx, { action: 'createRule', query: { type: 'config', action: 'set' } })
+      panosRequest(ctx, {
+        action: 'createRule',
+        query: { type: 'config', action: 'set' },
+      })
     ).rejects.toThrow('createRule failed: PAN-OS code 12: Invalid object');
   });
 
@@ -43,7 +50,11 @@ describe('PAN-OS client', () => {
       query: { type: 'config', action: 'get' },
       allowNotFound: true,
     });
-    expect(allowed).toMatchObject({ status: 'error', code: '7', notFound: true });
+    expect(allowed).toMatchObject({
+      status: 'error',
+      code: '7',
+      notFound: true,
+    });
     await expect(
       panosRequest(mockCtx([panosError('13', 'not found')]), {
         action: 'commitStatus',
@@ -58,13 +69,20 @@ describe('PAN-OS client', () => {
       query: { type: 'config', action: 'move' },
       acceptCodes: ['14'],
     });
-    expect(response).toMatchObject({ code: '14', message: 'already at top', notFound: false });
+    expect(response).toMatchObject({
+      code: '14',
+      message: 'already at top',
+      notFound: false,
+    });
   });
 
   it('refuses an HTML page answered with HTTP 200', async () => {
     const ctx = mockCtx([{ status: 200, headers: {}, data: '<html><body>Login</body></html>' }]);
     await expect(
-      panosRequest(ctx, { action: 'getAddress', query: { type: 'config', action: 'get' } })
+      panosRequest(ctx, {
+        action: 'getAddress',
+        query: { type: 'config', action: 'get' },
+      })
     ).rejects.toThrow('getAddress: the answer (HTTP 200) is not a PAN-OS XML API response');
   });
 
@@ -75,7 +93,10 @@ describe('PAN-OS client', () => {
     });
     ctx.client.request.mockRejectedValueOnce(platformError);
     await expect(
-      panosRequest(ctx, { action: 'listRules', query: { type: 'config', action: 'get' } })
+      panosRequest(ctx, {
+        action: 'listRules',
+        query: { type: 'config', action: 'get' },
+      })
     ).rejects.toBe(platformError);
     expect(ctx.client.request).toHaveBeenCalledTimes(1);
   });
@@ -89,8 +110,14 @@ describe('PAN-OS client', () => {
 
   it('normalises entry, member and line to arrays and members to strings', () => {
     expect(
-      normalizeXml({ entry: { name: 'a', static: { member: 'x' } }, msg: { line: 'one' } })
-    ).toEqual({ entry: [{ name: 'a', static: { member: ['x'] } }], msg: { line: ['one'] } });
+      normalizeXml({
+        entry: { name: 'a', static: { member: 'x' } },
+        msg: { line: 'one' },
+      })
+    ).toEqual({
+      entry: [{ name: 'a', static: { member: ['x'] } }],
+      msg: { line: ['one'] },
+    });
     expect(normalizeXml({ member: [{ _: 'tag1', timeout: '60' }, 'tag2'] }, undefined)).toEqual({
       member: ['tag1', 'tag2'],
     });
@@ -157,7 +184,10 @@ describe('test connectivity', () => {
   });
 
   it('refuses a Panorama connection without a device group before sending', async () => {
-    const ctx = mockCtx([], { url: 'https://panorama.example.com', connectionMode: 'panorama' });
+    const ctx = mockCtx([], {
+      url: 'https://panorama.example.com',
+      connectionMode: 'panorama',
+    });
     await expect(runTestConnectivity(ctx)).rejects.toThrow('has no device group');
     expect(ctx.client.request).not.toHaveBeenCalled();
   });

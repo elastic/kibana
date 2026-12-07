@@ -13,7 +13,7 @@ import {
   asObject,
   listWindow,
   opRequest,
-  targetParam,
+  scopeParams,
   userIdRequest,
   writeResult,
   xmlEscape,
@@ -66,7 +66,7 @@ export const canonicalIp = (ip: unknown): string => {
 
 /** The registrations an op `show object registered-*` command returns, as entries. */
 const registrations = async (ctx: ActionContext, action: string, cmd: string) => {
-  const response = await opRequest(ctx, action, cmd, targetParam(ctx));
+  const response = await opRequest(ctx, action, cmd, scopeParams(ctx));
   return asArray(asObject(response.result).entry).map(asObject);
 };
 

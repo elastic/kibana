@@ -63,7 +63,14 @@ describe('createAddress', () => {
       [{ name: 'a', type: 'ip-range', value: '192.0.2.1-192.0.2.9' }, true],
       [{ name: 'a', type: 'host', value: 'x' }, false],
       [{ name: '', type: 'fqdn', value: 'x' }, false],
-      [{ name: 'a', type: 'fqdn', value: `${'a'.repeat(63)}.`.repeat(4).slice(0, 255) }, true],
+      [
+        {
+          name: 'a',
+          type: 'fqdn',
+          value: `${'a'.repeat(63)}.`.repeat(4).slice(0, 255),
+        },
+        true,
+      ],
       [{ name: 'a', type: 'fqdn', value: 'x'.repeat(256) }, false],
       [{ name: 'a', type: 'fqdn' }, false],
     ]);
@@ -115,59 +122,62 @@ describe('getAddress and deleteAddress', () => {
 });
 
 describe('blockIp', () => {
-  const GROUP = ok('<result><entry name="g"><static/></entry></result>');
-
-  it('reads the group, creates the object with the derived name and adds it to the group', async () => {
-    const ctx = mockCtx([
-      ok('<result><entry name="blk-group"><static/></entry></result>'),
-      ok(),
-      ok(),
-    ]);
+  it('writes the object with the derived name and the group member in one set', async () => {
+    const ctx = mockCtx([ok()]);
     const result = await runAction('blockIp', ctx, {
       ip: '2001:db8::/64',
       groupName: 'blk-group',
     });
-    expect(sent(ctx).map((request) => request.form)).toEqual([
-      { xpath: `${DG_XPATH}/address-group/entry[@name='blk-group']` },
+    expect(sent(ctx).map(({ query, form }) => ({ query, form }))).toEqual([
       {
-        xpath: `${DG_XPATH}/address`,
-        element: '<entry name="blk-2001_db8___64"><ip-netmask>2001:db8::/64</ip-netmask></entry>',
-      },
-      {
-        xpath: `${DG_XPATH}/address-group/entry[@name='blk-group']/static`,
-        element: '<member>blk-2001_db8___64</member>',
+        query: { type: 'config', action: 'set' },
+        form: {
+          xpath: DG_XPATH,
+          element:
+            '<address><entry name="blk-2001_db8___64"><ip-netmask>2001:db8::/64</ip-netmask></entry></address>' +
+            '<address-group><entry name="blk-group"><static><member>blk-2001_db8___64</member></static></entry></address-group>',
+        },
       },
     ]);
-    expect(result).toMatchObject({ objectName: 'blk-2001_db8___64', groupName: 'blk-group' });
+    expect(result).toMatchObject({
+      objectName: 'blk-2001_db8___64',
+      groupName: 'blk-group',
+    });
   });
 
-  it('names the step reached when adding to the group fails', async () => {
-    const ctx = mockCtx([GROUP, ok(), panosError('12', 'Invalid group')]);
-    await expect(
-      runAction('blockIp', ctx, { ip: '192.0.2.10', groupName: 'g', objectName: 'obj' })
-    ).rejects.toThrow('blockIp created the address object obj but did not add it to the group g');
+  it('uses objectName and the shared location, escaping the names', async () => {
+    const ctx = mockCtx([ok()], FIREWALL_CONFIG);
+    await runAction('blockIp', ctx, {
+      ip: '192.0.2.10',
+      groupName: 'g&1',
+      objectName: 'o<1>',
+    });
+    expect(sent(ctx)[0].form).toEqual({
+      xpath: VSYS_XPATH,
+      element:
+        '<address><entry name="o&lt;1&gt;"><ip-netmask>192.0.2.10</ip-netmask></entry></address>' +
+        '<address-group><entry name="g&amp;1"><static><member>o&lt;1&gt;</member></static></entry></address-group>',
+    });
   });
 
-  it('stops when creating the object fails', async () => {
-    const ctx = mockCtx([GROUP, panosError('12', 'bad')]);
+  it('fails with the device message', async () => {
+    const ctx = mockCtx([panosError('12', 'bad')]);
     await expect(runAction('blockIp', ctx, { ip: '192.0.2.10', groupName: 'g' })).rejects.toThrow(
       'blockIp failed: PAN-OS code 12: bad'
     );
-    expect(ctx.client.request).toHaveBeenCalledTimes(2);
-  });
-
-  it('fails without a change when the group does not exist', async () => {
-    const ctx = mockCtx([notFound()]);
-    await expect(runAction('blockIp', ctx, { ip: '192.0.2.10', groupName: 'g' })).rejects.toThrow(
-      'blockIp: the address group g does not exist; no change was sent.'
-    );
-    expect(sent(ctx).map(({ query }) => query)).toEqual([{ type: 'config', action: 'get' }]);
+    expect(ctx.client.request).toHaveBeenCalledTimes(1);
   });
 
   it('checks the inputs', () => {
     expectInputs('blockIp', [
       [{ ip: '192.0.2.0/24', groupName: 'g' }, true],
-      [{ ip: '0000:0000:0000:0000:0000:ffff:255.255.255.255/128', groupName: 'g' }, true],
+      [
+        {
+          ip: '0000:0000:0000:0000:0000:ffff:255.255.255.255/128',
+          groupName: 'g',
+        },
+        true,
+      ],
       [{ ip: 'host.example.com', groupName: 'g' }, false],
       [{ ip: '192.0.2.10' }, false],
     ]);
@@ -175,39 +185,40 @@ describe('blockIp', () => {
 });
 
 describe('unblockIp', () => {
-  it('removes the member and deletes the object with deleteObject', async () => {
-    const ctx = mockCtx([ok(), ok()]);
+  it('removes the member in one call and keeps the object', async () => {
+    const ctx = mockCtx([ok()]);
     const result = await runAction('unblockIp', ctx, {
       ip: '192.0.2.10',
       groupName: 'g',
-      deleteObject: true,
     });
-    expect(sent(ctx).map((request) => request.form.xpath)).toEqual([
-      `${DG_XPATH}/address-group/entry[@name='g']/static/member[text()='blk-192.0.2.10']`,
-      `${DG_XPATH}/address/entry[@name='blk-192.0.2.10']`,
+    expect(sent(ctx).map(({ query, form }) => ({ query, form }))).toEqual([
+      {
+        query: { type: 'config', action: 'delete' },
+        form: {
+          xpath: `${DG_XPATH}/address-group/entry[@name='g']/static/member[text()='blk-192.0.2.10']`,
+        },
+      },
     ]);
-    expect(result).toMatchObject({ outcome: 'removed', objectDeleted: true });
+    expect(result).toMatchObject({
+      outcome: 'removed',
+      objectName: 'blk-192.0.2.10',
+    });
   });
 
-  it('reports notFound and sends nothing else without deleteObject', async () => {
-    const ctx = mockCtx([notFound()]);
+  it('reports notFound for code 7, as a success or an error answer', async () => {
+    const ctx = mockCtx([notFound(), panosError('7', 'Object not present')]);
     await expect(
       runAction('unblockIp', ctx, { ip: '192.0.2.10', groupName: 'g' })
-    ).resolves.toMatchObject({ outcome: 'notFound', objectDeleted: false });
-    expect(ctx.client.request).toHaveBeenCalledTimes(1);
-  });
-
-  it('reports notFound when the device answers the removal with error code 7', async () => {
-    const ctx = mockCtx([panosError('7', 'Object not present')]);
+    ).resolves.toMatchObject({ outcome: 'notFound' });
     await expect(
       runAction('unblockIp', ctx, { ip: '192.0.2.10', groupName: 'g' })
-    ).resolves.toMatchObject({ outcome: 'notFound', objectDeleted: false });
+    ).resolves.toMatchObject({ outcome: 'notFound' });
   });
 
-  it('names the step reached when deleting the object fails', async () => {
-    const ctx = mockCtx([ok(), panosError('10', 'in use')]);
-    await expect(
-      runAction('unblockIp', ctx, { ip: '192.0.2.10', groupName: 'g', deleteObject: true })
-    ).rejects.toThrow('unblockIp removed blk-192.0.2.10 from the group g but did not delete');
+  it('refuses deleteObject, which belongs to deleteAddress', () => {
+    expectInputs('unblockIp', [
+      [{ ip: '192.0.2.10', groupName: 'g' }, true],
+      [{ ip: '192.0.2.10', groupName: 'g', deleteObject: true }, false],
+    ]);
   });
 });

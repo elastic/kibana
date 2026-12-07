@@ -25,7 +25,11 @@ const SOURCE = 'https://lists.example.com/block.txt?a=1&b=2';
 describe('createEdl and editEdl', () => {
   it('sets the type node with the default hourly interval', async () => {
     const ctx = mockCtx([ok()]);
-    await runAction('createEdl', ctx, { name: 'feed', listType: 'ip', sourceUrl: SOURCE });
+    await runAction('createEdl', ctx, {
+      name: 'feed',
+      listType: 'ip',
+      sourceUrl: SOURCE,
+    });
     expect(sent(ctx)[0]).toMatchObject({
       query: { type: 'config', action: 'set' },
       form: {
@@ -36,7 +40,7 @@ describe('createEdl and editEdl', () => {
     });
   });
 
-  it('edits the type node with every value', async () => {
+  it('replaces the whole type node with every value', async () => {
     const ctx = mockCtx([ok()]);
     await runAction('editEdl', ctx, {
       name: 'feed',
@@ -48,9 +52,9 @@ describe('createEdl and editEdl', () => {
     expect(sent(ctx)[0]).toMatchObject({
       query: { type: 'config', action: 'edit' },
       form: {
-        xpath: `${EDL}/type/domain`,
+        xpath: `${EDL}/type`,
         element:
-          '<domain><url>https://lists.example.com/d.txt</url><recurring><five-minute/></recurring><description>d</description></domain>',
+          '<type><domain><url>https://lists.example.com/d.txt</url><recurring><five-minute/></recurring><description>d</description></domain></type>',
       },
     });
   });
@@ -70,7 +74,12 @@ describe('createEdl and editEdl', () => {
         true,
       ],
       [
-        { name: 'f', listType: 'ip', sourceUrl: 'https://x.example.com/l', recurring: 'daily' },
+        {
+          name: 'f',
+          listType: 'ip',
+          sourceUrl: 'https://x.example.com/l',
+          recurring: 'daily',
+        },
         false,
       ],
     ]);
@@ -80,16 +89,37 @@ describe('createEdl and editEdl', () => {
   it('takes a predefined list name for predefined-ip and an https URL of at most 255 characters otherwise', () => {
     const url = (length: number) => `https://x.example.com/${'a'.repeat(length - 22)}`;
     expectInputs('createEdl', [
-      [{ name: 'f', listType: 'predefined-ip', sourceUrl: 'panw-highrisk-ip-list' }, true],
+      [
+        {
+          name: 'f',
+          listType: 'predefined-ip',
+          sourceUrl: 'panw-highrisk-ip-list',
+        },
+        true,
+      ],
       [{ name: 'f', listType: 'predefined-ip', sourceUrl: 'p'.repeat(31) }, true],
       [{ name: 'f', listType: 'predefined-ip', sourceUrl: 'p'.repeat(32) }, false],
-      [{ name: 'f', listType: 'predefined-ip', sourceUrl: 'https://a.example/p.txt' }, false],
+      [
+        {
+          name: 'f',
+          listType: 'predefined-ip',
+          sourceUrl: 'https://a.example/p.txt',
+        },
+        false,
+      ],
       [{ name: 'f', listType: 'ip', sourceUrl: 'panw-highrisk-ip-list' }, false],
       [{ name: 'f', listType: 'ip', sourceUrl: url(255) }, true],
       [{ name: 'f', listType: 'ip', sourceUrl: url(256) }, false],
     ]);
     expectInputs('editEdl', [
-      [{ name: 'f', listType: 'predefined-ip', sourceUrl: 'panw-known-ip-list' }, true],
+      [
+        {
+          name: 'f',
+          listType: 'predefined-ip',
+          sourceUrl: 'panw-known-ip-list',
+        },
+        true,
+      ],
       [{ name: 'f', listType: 'domain', sourceUrl: 'panw-known-ip-list' }, false],
     ]);
   });
@@ -110,7 +140,11 @@ describe('refreshEdl and getEdlEntries', () => {
       status: 'success',
     });
     await expect(
-      runAction('getEdlEntries', ctx, { name: 'feed', listType: 'ip', limit: 1 })
+      runAction('getEdlEntries', ctx, {
+        name: 'feed',
+        listType: 'ip',
+        limit: 1,
+      })
     ).resolves.toEqual({
       vsys: '(null)',
       name: 'feed',
@@ -134,6 +168,19 @@ describe('refreshEdl and getEdlEntries', () => {
   });
 });
 
+describe('refreshEdl and getEdlEntries on a firewall', () => {
+  it('send the virtual system of the connection', async () => {
+    const ctx = mockCtx([ok(), ok('<result><external-list/></result>')], {
+      url: 'https://fw.example.com',
+      connectionMode: 'firewall',
+      vsys: 'vsys2',
+    });
+    await runAction('refreshEdl', ctx, { name: 'feed', listType: 'ip' });
+    await runAction('getEdlEntries', ctx, { name: 'feed', listType: 'ip' });
+    expect(sent(ctx).map((request) => request.form.vsys)).toEqual(['vsys2', 'vsys2']);
+  });
+});
+
 describe('refreshEdl while a refresh of the same list runs', () => {
   it('fails with the device message', async () => {
     const ctx = mockCtx([
@@ -151,14 +198,13 @@ describe('refreshEdl while a refresh of the same list runs', () => {
 describe('listEdls, getEdl and deleteEdl', () => {
   it('lists, reads and deletes in the configured location', async () => {
     const ctx = mockCtx([
-      ok('<result><external-list><entry name="feed"/></external-list></result>'),
+      ok('<result total-count="1" count="1"><entry name="feed"/></result>'),
       ok(
         '<result><entry name="feed"><type><ip><url>https://l.example.com</url></ip></type></entry></result>'
       ),
       notFound(),
     ]);
     await expect(runAction('listEdls', ctx, {})).resolves.toEqual({
-      total: 1,
       truncated: false,
       entry: [{ name: 'feed' }],
     });
@@ -169,7 +215,7 @@ describe('listEdls, getEdl and deleteEdl', () => {
       outcome: 'notFound',
     });
     expect(sent(ctx).map((request) => request.form.xpath)).toEqual([
-      `${DG_XPATH}/external-list`,
+      `${DG_XPATH}/external-list/entry[position() > 0 and position() <= 26]`,
       EDL,
       EDL,
     ]);

@@ -100,7 +100,7 @@ export const PanosConfigSchema = lazySchema(() =>
         }),
         helpText: i18n.translate('connectorSpecs.paloAltoNgfw.config.vsys.helpText', {
           defaultMessage:
-            'Firewall mode only: the virtual system whose objects and rules the actions read and change. If you leave it out, the connector uses vsys1. It is also sent with the IP and user tag requests.',
+            'Firewall mode only: the virtual system whose objects and rules the actions read and change. If you leave it out, the connector uses vsys1. The tag, registration list, external dynamic list and policy match requests run in it, and traffic log queries return only its logs.',
         }),
       }),
     targetSerial: z

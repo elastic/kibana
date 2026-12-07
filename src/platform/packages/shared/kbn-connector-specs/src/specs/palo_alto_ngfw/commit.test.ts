@@ -27,12 +27,20 @@ const enqueued = (job: string) =>
 describe('commit', () => {
   it('starts a commit and returns the job id', async () => {
     const ctx = mockCtx([enqueued('42')], FIREWALL_CONFIG);
-    const result = await runAction('commit', ctx, { description: 'kbn <test>', force: true });
+    const result = await runAction('commit', ctx, {
+      description: 'kbn <test>',
+      force: true,
+    });
     expect(sent(ctx)[0]).toMatchObject({
       query: { type: 'commit' },
-      form: { cmd: '<commit><force/><description>kbn &lt;test&gt;</description></commit>' },
+      form: {
+        cmd: '<commit><force/><description>kbn &lt;test&gt;</description></commit>',
+      },
     });
-    expect(result).toMatchObject({ jobId: '42', message: 'Commit job enqueued with jobid 42' });
+    expect(result).toMatchObject({
+      jobId: '42',
+      message: 'Commit job enqueued with jobid 42',
+    });
   });
 
   it('sends a partial commit for the named administrators', async () => {
@@ -112,7 +120,10 @@ describe('commitStatus and pushStatus', () => {
 
 describe('pushToDeviceGroup', () => {
   it('pushes the connection device group with its template', async () => {
-    const ctx = mockCtx([enqueued('50')], { ...PANORAMA_CONFIG, template: 'tpl' });
+    const ctx = mockCtx([enqueued('50')], {
+      ...PANORAMA_CONFIG,
+      template: 'tpl',
+    });
     const result = await runAction('pushToDeviceGroup', ctx, {
       serials: ['0079'],
       validateOnly: true,
@@ -128,8 +139,14 @@ describe('pushToDeviceGroup', () => {
   });
 
   it('sends include-template no without a template, or when includeTemplate is false', async () => {
-    const ctx = mockCtx([enqueued('51'), enqueued('52')], { ...PANORAMA_CONFIG, template: 'tpl' });
-    await runAction('pushToDeviceGroup', ctx, { includeTemplate: false, deviceGroup: 'other' });
+    const ctx = mockCtx([enqueued('51'), enqueued('52')], {
+      ...PANORAMA_CONFIG,
+      template: 'tpl',
+    });
+    await runAction('pushToDeviceGroup', ctx, {
+      includeTemplate: false,
+      deviceGroup: 'other',
+    });
     const plain = mockCtx([enqueued('53')]);
     await runAction('pushToDeviceGroup', plain, {});
     expect(sent(ctx)[0].form.cmd).toContain(
