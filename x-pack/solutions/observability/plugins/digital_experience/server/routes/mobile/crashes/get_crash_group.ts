@@ -9,7 +9,7 @@ import { sumBy } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
   CRASH_BREAKDOWN_TOP,
-  CRASH_DELAY_MS,
+  crashScanEnd,
   crashEvents,
   withCrashBreakdown,
   withCrashFingerprint,
@@ -19,6 +19,7 @@ import {
   withStoredCrashGroup,
   type CrashBreakdownName,
   type CrashBreakdownRow,
+  type CrashGroupKind,
   type LatestCrashRow,
 } from '../../../../common/mobile/crash_groups';
 import { canBeComputedFingerprint } from '../../../../common/mobile/crash_fingerprint';
@@ -46,6 +47,8 @@ export interface GetCrashGroupParams {
   start: number;
   end: number;
   environment?: string;
+  /** Crashes by default. */
+  kind?: CrashGroupKind;
 }
 
 /**
@@ -82,6 +85,9 @@ const toCrash = (row: LatestCrashRow): MobileCrash => ({
   osVersion: row[RESULT_COLUMNS.osVersion] ?? null,
   deviceModel: row[RESULT_COLUMNS.deviceModel] ?? null,
   sessionId: row[RESULT_COLUMNS.sessionId] ?? null,
+  durationMs: row[RESULT_COLUMNS.durationMs] ?? null,
+  thresholdMs: row[RESULT_COLUMNS.threshold] ?? null,
+  fatal: row[RESULT_COLUMNS.fatal] ?? null,
 });
 
 /** A session event as the browser's timeline has it, offset from the first one listed. */
@@ -139,12 +145,13 @@ export const getCrashGroup = async ({
   start,
   end,
   environment,
+  kind,
 }: GetCrashGroupParams): Promise<Omit<MobileCrashGroupDetailResponse, 'isPartial'>> => {
   // A key SHA256 can't print is only ever stored, so its group has no computed crash to look for.
   const storedOnly = !canBeComputedFingerprint(fingerprint);
   // `pipe` appends to the query it's called on, so each query starts from its own.
   const groupCrashes = (types?: ReadonlyArray<string | null>) => {
-    const crashes = crashEvents({ ...filters, start, end });
+    const crashes = crashEvents({ ...filters, start, end }, { kind });
     if (storedOnly) {
       return withStoredCrashGroup(crashes, fingerprint);
     }
@@ -153,7 +160,7 @@ export const getCrashGroup = async ({
       fingerprint
     );
   };
-  const filter = timeFilter(start, end + CRASH_DELAY_MS, environment);
+  const filter = timeFilter(start, crashScanEnd(end, kind), environment);
   const latestOf = async (types?: ReadonlyArray<string | null>) => {
     const [row] = await runEsql<LatestCrashRow>(
       esClient,

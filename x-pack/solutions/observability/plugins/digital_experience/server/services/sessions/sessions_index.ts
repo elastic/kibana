@@ -10,12 +10,17 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
 import {
+  SESSIONS_BUCKET_DAYS,
   SESSIONS_INDEX_PATTERN,
   SESSIONS_INDEX_TEMPLATE_NAME,
   SESSIONS_MANAGED_BY,
   SESSIONS_MAX_KEYWORD_LENGTH,
   SESSIONS_VERSION,
+  sessionsIndexFor,
+  type SessionsRetention,
 } from '../../../common/sessions';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // `managed` makes the Index Management UI warn before editing or deleting these.
 export const sessionsMetaOf = (version: number) => ({
@@ -24,6 +29,16 @@ export const sessionsMetaOf = (version: number) => ({
   version,
 });
 export const SESSIONS_META = sessionsMetaOf(SESSIONS_VERSION);
+
+/**
+ * A session's samples of one metric as an Elasticsearch `histogram`: each bucket's value, in
+ * ascending order, and how many samples fell in it. Percentile aggregations merge these across
+ * sessions, which the per-session p75s can't.
+ */
+export interface SessionHistogram {
+  values: number[];
+  counts: number[];
+}
 
 export interface WebVitalSamples {
   count: number;
@@ -34,7 +49,14 @@ export interface WebVitalSamples {
 
 /** One session's summary, as the summaries task writes it. */
 export interface SessionDocument {
-  session: { id: string };
+  session: {
+    id: string;
+    /**
+     * The share of sessions EDOT Browser records (`session.sampling_rate`), 1 when it reports none:
+     * each recorded session stands for `1 / sampling_rate` sessions in the counts over sessions.
+     */
+    sampling_rate: number;
+  };
   /** The application, and the version its latest event reports. */
   service: { name: string; version?: string | null };
   start_time: string;
@@ -52,10 +74,20 @@ export interface SessionDocument {
    * The p75 of the page loads' load event end in milliseconds, and how many page loads reported
    * one, as the Overview's load time reads them.
    */
-  load_time: { p75: number | null; count: number };
+  load_time: {
+    p75: number | null;
+    count: number;
+    /** The load times as a histogram, absent when no page load reported one. */
+    histogram?: SessionHistogram;
+  };
   /** HTTP requests the browser made with a known outcome, and the failed ones. */
   http_request_count: number;
   http_failed_request_count: number;
+  /**
+   * The total duration in milliseconds of the HTTP requests that report one, and how many did, so
+   * that the average latency adds up across sessions.
+   */
+  http_request_duration: { sum_ms: number; count: number };
   bounced: boolean;
   /**
    * Whether the session has a recorded replay: at least one `elastic.replay.start` record, which
@@ -98,6 +130,8 @@ export interface SessionDocument {
   web_vitals: Record<CoreWebVital, number | null>;
   /** The samples of each vital by rating, which add up across sessions, unlike the p75. */
   web_vital_samples: Record<CoreWebVital, WebVitalSamples>;
+  /** Each vital's samples as a histogram, like `load_time.histogram`; a vital without any has none. */
+  web_vital_histograms: Partial<Record<CoreWebVital, SessionHistogram>>;
   /** Lowercased values the list's search matches anywhere in. */
   search: string[];
 }
@@ -109,6 +143,7 @@ export interface SessionDocument {
  */
 export const keyword = { type: 'keyword', ignore_above: SESSIONS_MAX_KEYWORD_LENGTH } as const;
 export const count = { type: 'long' } as const;
+const histogram = { type: 'histogram' } as const;
 
 const frustrationMappings = {
   rage_click_count: count,
@@ -122,7 +157,7 @@ const frustrationMappings = {
 export const sessionsIndexMappings = {
   dynamic: false,
   properties: {
-    session: { properties: { id: keyword } },
+    session: { properties: { id: keyword, sampling_rate: { type: 'double' } } },
     service: { properties: { name: keyword, version: keyword } },
     start_time: { type: 'date' },
     end_time: { type: 'date' },
@@ -132,9 +167,10 @@ export const sessionsIndexMappings = {
     page_load_count: count,
     click_count: count,
     js_error_count: count,
-    load_time: { properties: { p75: { type: 'double' }, count } },
+    load_time: { properties: { p75: { type: 'double' }, count, histogram } },
     http_request_count: count,
     http_failed_request_count: count,
+    http_request_duration: { properties: { sum_ms: { type: 'double' }, count } },
     bounced: { type: 'boolean' },
     has_replay: { type: 'boolean' },
     ...frustrationMappings,
@@ -151,6 +187,9 @@ export const sessionsIndexMappings = {
       properties: Object.fromEntries(
         CORE_WEB_VITALS.map((name) => [name, { type: 'double' as const }])
       ),
+    },
+    web_vital_histograms: {
+      properties: Object.fromEntries(CORE_WEB_VITALS.map((name) => [name, histogram])),
     },
     web_vital_samples: {
       properties: Object.fromEntries(
@@ -179,9 +218,10 @@ export const sessionsIndexTemplate: IndicesPutIndexTemplateRequest = {
   },
 };
 
-/** A platform's sessions index of this version, and the template it is created from. */
+/** A platform's sessions indices of this version, and the template they are created from. */
 export interface SessionsIndex {
-  index: string;
+  /** This version's indices are `<indexBase>-<week>`, one per week of session starts. */
+  indexBase: string;
   indexTemplate: IndicesPutIndexTemplateRequest;
 }
 
@@ -194,21 +234,30 @@ export const putSessionsIndexTemplate = async (
   await internalClient.indices.putIndexTemplate(indexTemplate, { signal });
 };
 
-/** Whether the sessions index of this version exists. */
-export const sessionsIndexExists = async (
-  client: ElasticsearchClient,
-  { index }: SessionsIndex,
+/**
+ * Whether the template a week's index is created from is in place. It has to be before anything is
+ * written: Elasticsearch creates the index on the first write, and without the template that index
+ * would take dynamic mappings, which nothing repairs until the next version.
+ */
+export const sessionsIndexTemplateExists = async (
+  internalClient: ElasticsearchClient,
+  { indexTemplate }: SessionsIndex,
   signal?: AbortSignal
-): Promise<boolean> => client.indices.exists({ index }, { signal });
+): Promise<boolean> =>
+  internalClient.indices.existsIndexTemplate({ name: indexTemplate.name }, { signal });
 
-/** Creates the sessions index of this version unless it exists; true when it was created. */
+/**
+ * Creates the week's index that a summary starting now would go in, unless it exists. Writing
+ * creates a week's index on its own; enabling does it up front so the index is there at once.
+ */
 export const createSessionsIndex = async (
   client: ElasticsearchClient,
-  { index }: SessionsIndex,
+  { indexBase }: SessionsIndex,
+  now: number = Date.now(),
   signal?: AbortSignal
 ): Promise<boolean> => {
   try {
-    await client.indices.create({ index }, { signal });
+    await client.indices.create({ index: sessionsIndexFor(indexBase, now) }, { signal });
     return true;
   } catch (error) {
     if (isResponseError(error) && error.body?.error?.type === 'resource_already_exists_exception') {
@@ -216,4 +265,132 @@ export const createSessionsIndex = async (
     }
     throw error;
   }
+};
+
+/** Splits `indexBase` into the platform's name and its version. */
+const INDEX_BASE = /^(.+)-(\d+)$/;
+/** Splits a week's index into the platform's name, its version and the week it starts. */
+const BUCKET_INDEX = /^(.+)-(\d+)-(\d{4})\.(\d{2})\.(\d{2})$/;
+
+/** Every sessions index of this platform, whatever its version. */
+export const getSessionsIndices = async (
+  client: ElasticsearchClient,
+  { indexBase }: SessionsIndex,
+  signal?: AbortSignal
+): Promise<string[]> => {
+  const current = INDEX_BASE.exec(indexBase);
+  if (!current) {
+    return [];
+  }
+  const indices = await client.indices.get(
+    { index: `${current[1]}-*`, allow_no_indices: true, expand_wildcards: ['open', 'closed'] },
+    { signal }
+  );
+  return Object.keys(indices);
+};
+
+/**
+ * When the oldest of these weeks starts, in milliseconds since the epoch, or `null` when none of
+ * them holds this version's summaries. Retention moves it forward as it drops the weeks behind it.
+ */
+export const oldestSessionsWeek = (
+  indices: readonly string[],
+  indexBase: string
+): number | null => {
+  const current = INDEX_BASE.exec(indexBase);
+  if (!current) {
+    return null;
+  }
+  const [, name, version] = current;
+  let oldest: number | null = null;
+  for (const index of indices) {
+    const match = BUCKET_INDEX.exec(index);
+    if (!match || match[1] !== name || Number(match[2]) !== Number(version)) {
+      continue;
+    }
+    const [, , , year, month, day] = match;
+    const start = Date.UTC(Number(year), Number(month) - 1, Number(day));
+    if (oldest === null || start < oldest) {
+      oldest = start;
+    }
+  }
+  return oldest;
+};
+
+interface PlanParams {
+  indices: readonly string[];
+  indexBase: string;
+  now: number;
+  retention: SessionsRetention;
+  /** How long after its week a bucket can still be written to, so it is dropped no sooner. */
+  marginMs: number;
+}
+
+/**
+ * Which of a platform's sessions indices can go: every index of an older version, whose summaries
+ * readers would otherwise count twice, and, once retention is on, every week whose sessions have
+ * all expired. A newer version's indices are left alone, as during a rolling upgrade, or a
+ * rollback, a node of this version runs beside one that writes them.
+ */
+export const planSessionsIndexDrops = ({
+  indices,
+  indexBase,
+  now,
+  retention,
+  marginMs,
+}: PlanParams): string[] => {
+  const current = INDEX_BASE.exec(indexBase);
+  if (!current) {
+    return [];
+  }
+  const [, name, version] = current;
+  // A week holds the sessions that started in it, which end up to `marginMs` after it, so the
+  // whole week has expired only once that much more has passed.
+  const cutoff = retention.enabled ? now - retention.periodDays * DAY_MS - marginMs : undefined;
+
+  return indices.filter((index) => {
+    const match = BUCKET_INDEX.exec(index);
+    if (!match) {
+      // Not a week of summaries: the task only ever makes those, and dropping one is by name and
+      // final, so anything else sharing the prefix is left where a deployment put it.
+      return false;
+    }
+    if (match[1] !== name) {
+      return false;
+    }
+    const [, , indexVersion, year, month, day] = match;
+    if (Number(indexVersion) !== Number(version)) {
+      return Number(indexVersion) < Number(version);
+    }
+    if (cutoff === undefined) {
+      return false;
+    }
+    const weekEnd =
+      Date.UTC(Number(year), Number(month) - 1, Number(day)) + SESSIONS_BUCKET_DAYS * DAY_MS;
+    return weekEnd <= cutoff;
+  });
+};
+
+/**
+ * Drops the sessions indices that can go, by name, as Elasticsearch refuses wildcard deletes by
+ * default. Dropping a week costs the same whatever it holds, so retention never scans documents.
+ */
+export const dropSessionsIndices = async (
+  client: ElasticsearchClient,
+  sessionsIndex: SessionsIndex,
+  { now, retention, marginMs }: Omit<PlanParams, 'indices' | 'indexBase'>,
+  signal?: AbortSignal
+): Promise<string[]> => {
+  const indices = await getSessionsIndices(client, sessionsIndex, signal);
+  const drops = planSessionsIndexDrops({
+    indices,
+    indexBase: sessionsIndex.indexBase,
+    now,
+    retention,
+    marginMs,
+  });
+  if (drops.length > 0) {
+    await client.indices.delete({ index: drops, ignore_unavailable: true }, { signal });
+  }
+  return drops;
 };

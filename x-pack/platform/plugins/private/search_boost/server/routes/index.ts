@@ -6,18 +6,15 @@
  */
 
 import type { IRouter, Logger } from '@kbn/core/server';
-import { AuthzDisabled } from '@kbn/core-security-server';
 import { handleEsError } from '@kbn/es-ui-shared-plugin/server';
 import { PROFILES_API_PATH, RULES_API_PATH } from '../../common/constants';
 import type { GetBoostProfilesResponse, GetBoostRulesResponse } from '../../common/types';
-import { getBoostProfiles, getBoostRules } from '../lib/boost_client';
+import { getBoostProfiles } from '../lib/boost_client';
 import { getRuleListItems } from '../lib/coverage';
-import { getDataStreams } from '../lib/data_streams';
+import { loadCoverage } from '../lib/load_coverage';
 import { getStorageSizes, getTargetDetails } from '../lib/target_details';
-// Temporary until Elasticsearch can explain every index and data stream (see `local_explain.ts`).
-import { explainTargets, getBoostTargets, resolveIndices } from '../lib/local_explain';
-
-const SECURITY = { authz: AuthzDisabled.delegateToESClient };
+import { registerDeleteRoutes } from './delete_routes';
+import { SECURITY } from './shared';
 
 export const registerRoutes = (router: IRouter, logger: Logger) => {
   router.get(
@@ -40,14 +37,10 @@ export const registerRoutes = (router: IRouter, logger: Logger) => {
     async (context, _request, response) => {
       const { client } = (await context.core).elasticsearch;
       try {
-        const [rules, profiles, indices, dataStreams, storageSizes] = await Promise.all([
-          getBoostRules(client.asCurrentUser),
-          getBoostProfiles(client.asCurrentUser),
-          resolveIndices(client),
-          getDataStreams(client),
+        const [{ rules, profiles, explanations, dataStreams }, storageSizes] = await Promise.all([
+          loadCoverage(client),
           getStorageSizes(client, logger),
         ]);
-        const explanations = explainTargets(rules, profiles, getBoostTargets(indices, dataStreams));
         const details = getTargetDetails(storageSizes, dataStreams);
         const body: GetBoostRulesResponse = {
           rules: getRuleListItems(rules, profiles, explanations, details),
@@ -58,4 +51,6 @@ export const registerRoutes = (router: IRouter, logger: Logger) => {
       }
     }
   );
+
+  registerDeleteRoutes(router);
 };
