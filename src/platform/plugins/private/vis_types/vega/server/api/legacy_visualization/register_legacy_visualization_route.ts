@@ -33,7 +33,7 @@ export const registerLegacyVisualizationRoute = (
   router: VersionedRouter<RequestHandlerContext>,
   usageCounter: UsageCounter | undefined,
   logger: Logger
-) => {
+): void => {
   router
     .get({
       path: `${VEGA_LEGACY_VISUALIZATION_API_PATH}/{id}`,
@@ -68,11 +68,11 @@ export const registerLegacyVisualizationRoute = (
             });
             return res.ok({ body });
           } catch (e) {
-            if (e.isBoom && e.output.statusCode === 404) {
-              return res.notFound({ body: { message: e.message } });
-            }
-            if (e.isBoom && e.output.statusCode === 400) {
-              return res.badRequest({ body: { message: e.message } });
+            if (e.isBoom) {
+              return res.customError({
+                statusCode: e.output.statusCode,
+                body: { message: e.message },
+              });
             }
             return writeErrorHandler(e, res, logger, req);
           }

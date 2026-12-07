@@ -58,9 +58,10 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
     if (usageCollection) {
       this.apiUsageCounter = usageCollection.createUsageCounter('vega_api');
     }
-    registerRoutes(core.http, this.apiUsageCounter, this.logger);
-
+    // Logs every legacy panel replacement decision, and the conversion warnings of legacy content.
     const logger = this.logger.get('legacyPanelReplacement');
+    registerRoutes(core.http, this.apiUsageCounter, this.logger, logger);
+
     visualizations.registerLegacyPanelReplacement(VEGA_VIS_NAME, {
       to: VEGA_EMBEDDABLE_TYPE,
       replace: (args) => {
@@ -75,14 +76,14 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
         return result.config satisfies VegaByValueState;
       },
       replaceByReference: ({ savedObjectId, savedVis, panelConfig }) => {
-        const keep = (reason: string, level: 'debug' | 'warn' = 'warn'): undefined => {
+        const keepLegacyPanel = (reason: string, level: 'debug' | 'warn' = 'warn'): undefined => {
           logger[level](
             `By-reference legacy Vega panel [${savedObjectId}] was not replaced with a vega panel, because ${reason}`
           );
           return undefined;
         };
         if (!this.legacyVegaPanelReplacementEnabled) {
-          return keep(`${LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG} is off`, 'debug');
+          return keepLegacyPanel(`${LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG} is off`, 'debug');
         }
 
         // Vega ignores the legacy `uiState`, so the legacy-referencing panel doesn't carry it.
@@ -94,7 +95,11 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
         } catch (e) {
           unsupportedReason = e.message;
         }
-        if (unsupportedReason) return keep(unsupportedReason);
+        if (unsupportedReason) return keepLegacyPanel(unsupportedReason);
+
+        logger.debug(
+          `By-reference legacy Vega panel [${savedObjectId}] was replaced with a vega panel`
+        );
         return {
           ...panelSettings,
           legacy_ref_id: savedObjectId,

@@ -8,7 +8,8 @@
  */
 
 import { BehaviorSubject, of } from 'rxjs';
-import { coreMock } from '@kbn/core/server/mocks';
+import type { RequestHandlerContext } from '@kbn/core/server';
+import { coreMock, httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import {
   createEmbeddableSetupMock,
   mockGetDrilldownsSchema,
@@ -16,7 +17,10 @@ import {
 import type { SerializedVis } from '@kbn/visualizations-plugin/common';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import { VisTypeVegaPlugin } from './plugin';
-import { LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG } from '../common/constants';
+import {
+  LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
+  VEGA_LEGACY_VISUALIZATION_API_PATH,
+} from '../common/constants';
 
 describe('VisTypeVegaPlugin (server)', () => {
   const plugins: VisTypeVegaPlugin[] = [];
@@ -37,16 +41,24 @@ describe('VisTypeVegaPlugin (server)', () => {
     };
 
     const initializerContext = coreMock.createPluginInitializerContext();
+    const rootLogger = loggingSystemMock.createLogger();
+    const legacyPanelReplacementLogger = loggingSystemMock.createLogger();
+    rootLogger.get.mockImplementation((context) =>
+      context === 'legacyPanelReplacement' ? legacyPanelReplacementLogger : rootLogger
+    );
+    jest.mocked(initializerContext.logger.get).mockReturnValue(rootLogger);
     const plugin = new VisTypeVegaPlugin(initializerContext);
     plugins.push(plugin);
     plugin.setup(coreSetup, { embeddable, visualizations });
     plugin.start(coreStart);
 
     return {
+      coreSetup,
       embeddable,
       visualizations,
       replacementFlag$,
-      logger: initializerContext.logger.get(),
+      /** The `legacyPanelReplacement` logger, which logs every legacy panel replacement decision. */
+      logger: legacyPanelReplacementLogger,
     };
   };
 
@@ -189,6 +201,17 @@ describe('VisTypeVegaPlugin (server)', () => {
         });
       });
 
+      test('logs a by-reference panel it replaces', () => {
+        const { visualizations, logger } = setupPlugin({ legacyVegaPanelReplacementEnabled: true });
+        const { replaceByReference } = getReplacement(visualizations);
+
+        replaceByReference!(byReferenceArgs);
+
+        expect(logger.debug).toHaveBeenCalledWith(
+          'By-reference legacy Vega panel [legacy-vis] was replaced with a vega panel'
+        );
+      });
+
       test('follows the dynamic vega.legacyPanelReplacement flag', () => {
         const { visualizations, replacementFlag$, logger } = setupPlugin();
         const { replaceByReference } = getReplacement(visualizations);
@@ -255,6 +278,43 @@ describe('VisTypeVegaPlugin (server)', () => {
           'By-reference legacy Vega panel [legacy-vis] was not replaced with a vega panel, because Legacy Vega visualization is missing spec'
         );
       });
+    });
+    test('logs the legacy visualization route conversion warnings with the replacement decisions', async () => {
+      const { coreSetup, logger } = setupPlugin({ legacyVegaPanelReplacementEnabled: true });
+      const versionedGet = jest.mocked(coreSetup.http.createRouter).mock.results[0].value.versioned
+        .get as jest.Mock;
+      const routeIndex = versionedGet.mock.calls.findIndex(([{ path }]) =>
+        path.startsWith(VEGA_LEGACY_VISUALIZATION_API_PATH)
+      );
+      const [, handler] = versionedGet.mock.results[routeIndex].value.addVersion.mock.calls[0];
+      const coreContext = coreMock.createRequestHandlerContext();
+      coreContext.featureFlags.getBooleanValue.mockResolvedValue(true);
+      coreContext.savedObjects.client.get.mockResolvedValue({
+        id: 'legacy-vis',
+        type: 'visualization',
+        attributes: {
+          title: 'Legacy',
+          visState: JSON.stringify({ type: 'vega', params: { spec: '{ mark: bar }' } }),
+          kibanaSavedObjectMeta: {
+            searchSourceJSON: JSON.stringify({
+              query: { language: 'lucene', query: { match_all: {} } },
+            }),
+          },
+        },
+        references: [],
+      });
+
+      await handler(
+        {
+          resolve: jest.fn(async () => ({ core: coreContext })),
+        } as unknown as RequestHandlerContext,
+        httpServerMock.createKibanaRequest({ params: { id: 'legacy-vis' } }),
+        httpServerMock.createResponseFactory()
+      );
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Dropped a legacy Vega panel query stored as Elasticsearch DSL'
+      );
     });
   });
 });

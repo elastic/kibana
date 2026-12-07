@@ -20,13 +20,15 @@ import { registerUpdateRoute } from './update/register_update_route';
 export const registerRoutes = (
   http: HttpServiceSetup,
   usageCounter: UsageCounter | undefined,
-  logger: Logger
-) => {
+  logger: Logger,
+  /** Logs the conversion warnings of legacy Vega visualizations, with the replacement decisions. */
+  legacyPanelReplacementLogger: Logger
+): void => {
   const { versioned: versionedRouter } = http.createRouter<RequestHandlerContext>();
   registerCreateRoute(versionedRouter, usageCounter, logger);
   registerReadRoute(versionedRouter, usageCounter, logger);
   registerUpdateRoute(versionedRouter, usageCounter, logger);
   registerDeleteRoute(versionedRouter, usageCounter, logger);
   registerSearchRoute(versionedRouter, usageCounter, logger);
-  registerLegacyVisualizationRoute(versionedRouter, usageCounter, logger);
+  registerLegacyVisualizationRoute(versionedRouter, usageCounter, legacyPanelReplacementLogger);
 };

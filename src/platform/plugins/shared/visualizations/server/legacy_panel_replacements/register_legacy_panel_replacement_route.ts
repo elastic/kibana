@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { schema, savedObjectId } from '@kbn/config-schema';
+import { boundedString, description, schema, savedObjectId } from '@kbn/config-schema';
 import type { HttpServiceSetup, Logger } from '@kbn/core/server';
 import { VISUALIZE_SAVED_OBJECT_TYPE } from '@kbn/visualizations-common';
 import type { VisualizationSavedObjectAttributes } from '../../common/content_management/v1/types';
@@ -18,9 +18,43 @@ import {
 import { toSerializedVis } from '../saved_objects/to_serialized_vis';
 import type { LegacyPanelReplacement } from './types';
 
-// The by-reference `legacy_vis` panel config: the visualization id and the panel settings, such as
-// titles, time range and drilldowns, which the replacement passes through.
-const bodySchema = schema.object({ savedObjectId: savedObjectId() }, { unknowns: 'allow' });
+// The by-reference `legacy_vis` panel config: the visualization id and the panel settings that the
+// replacement passes through. Other keys are dropped.
+const bodySchema = schema.object(
+  {
+    savedObjectId: savedObjectId(),
+    title: schema.maybe(boundedString({ maxLength: 1024 })),
+    description: schema.maybe(description()),
+    hide_title: schema.maybe(schema.boolean()),
+    hide_border: schema.maybe(schema.boolean()),
+    time_range: schema.maybe(
+      schema.object({
+        from: boundedString({ maxLength: 256 }),
+        to: boundedString({ maxLength: 256 }),
+        mode: schema.maybe(schema.oneOf([schema.literal('absolute'), schema.literal('relative')])),
+      })
+    ),
+    drilldowns: schema.maybe(
+      schema.arrayOf(
+        schema.object(
+          {
+            label: boundedString({ maxLength: 1024 }),
+            trigger: boundedString({ maxLength: 256 }),
+            type: boundedString({ maxLength: 256 }),
+          },
+          // Each drilldown type registers the schema of its other keys, which the dashboard
+          // validates when it is saved. The route passes them through, and the payload limit
+          // bounds them.
+          { unknowns: 'allow' }
+        ),
+        { maxSize: 100 }
+      )
+    ),
+    // The legacy vis type's own UI state, such as legend settings, passed through to its replacement.
+    uiState: schema.maybe(schema.object({}, { unknowns: 'allow' })),
+  },
+  { unknowns: 'ignore' }
+);
 
 /**
  * Registers the internal route that replaces a by-reference legacy visualization panel, using the
@@ -31,7 +65,7 @@ export const registerLegacyPanelReplacementRoute = (
   http: HttpServiceSetup,
   getLegacyPanelReplacement: (visType: string) => LegacyPanelReplacement | undefined,
   logger: Logger
-) => {
+): void => {
   http
     .createRouter()
     .versioned.post({
@@ -73,7 +107,12 @@ export const registerLegacyPanelReplacementRoute = (
         }
 
         const replacement = getLegacyPanelReplacement(savedVis.type);
-        if (!replacement?.replaceByReference) return res.ok({ body: {} });
+        if (!replacement?.replaceByReference) {
+          logger.debug(
+            `By-reference legacy ${savedVis.type} panel [${id}] was not replaced, because no by-reference replacement is registered for its vis type`
+          );
+          return res.ok({ body: {} });
+        }
 
         try {
           const config = replacement.replaceByReference({
