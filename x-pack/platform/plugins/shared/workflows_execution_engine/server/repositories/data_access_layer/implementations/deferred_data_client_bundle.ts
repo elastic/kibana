@@ -45,7 +45,8 @@ export class DeferredDataClientBundle implements DataClientBundle {
     this.source = deps.source;
     this.io = new ExecutionsIoEntityLifecycle({
       ...deps,
-      // Temporary. After this branch is in serverless, remove this injection.
+      // Reads step input and output from the configured step store. bulkCreate also
+      // upserts them here until the next serverless release.
       stepExecutionsDataClient: () => this.createStepDataClient(),
     });
     this.dataClientBundle = this.createDataClientBundle(deps.source);
