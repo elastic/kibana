@@ -6,7 +6,15 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { EuiButton, EuiFlexGroup, EuiFormRow, EuiLink, EuiSelect } from '@elastic/eui';
+import {
+  EuiButton,
+  EuiFlexGroup,
+  EuiFormRow,
+  EuiIcon,
+  EuiLink,
+  EuiSuperSelect,
+  EuiTextColor,
+} from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { ActionConnector } from '@kbn/triggers-actions-ui-plugin/public';
@@ -328,21 +336,28 @@ export function DeliveryConnectorField({
   const connectorExists = sortedConnectors.some(({ id }) => id === value);
   const missingSavedConnector = !isLoading && Boolean(value) && !connectorExists;
 
+  // A super select, not a native one: a native select that is closed fires `onChange` on every arrow
+  // key in Chrome, so a keyboard user passing the create entries would open the create flyout.
   const options = useMemo(() => {
     const connectorOptions = sortedConnectors.map((connector) => ({
       value: connector.id,
-      text: describeConnector(channel, connector),
+      inputDisplay: describeConnector(channel, connector),
+      'data-test-subj': `${subjects.select}-option-${connector.id}`,
     }));
     const createOptions = creatableTypeIds.map((typeId) => ({
       value: `${CREATE_VALUE_PREFIX}${typeId}`,
-      text: CREATE_CONNECTOR_LABELS[typeId],
+      inputDisplay: CREATE_CONNECTOR_LABELS[typeId],
+      dropdownDisplay: (
+        <EuiTextColor color="accent">
+          <EuiIcon type="plusCircle" size="s" aria-hidden={true} />
+          {' '}
+          {CREATE_CONNECTOR_LABELS[typeId]}
+        </EuiTextColor>
+      ),
+      'data-test-subj': `${subjects.select}-create-${typeId}`,
     }));
-    return [
-      ...(!value || missingSavedConnector ? [{ value: '', text: text.placeholder }] : []),
-      ...connectorOptions,
-      ...createOptions,
-    ];
-  }, [channel, sortedConnectors, value, missingSavedConnector, text.placeholder, creatableTypeIds]);
+    return [...connectorOptions, ...createOptions];
+  }, [channel, sortedConnectors, creatableTypeIds, subjects.select]);
 
   const error = missingSavedConnector
     ? text.missing
@@ -444,15 +459,15 @@ export function DeliveryConnectorField({
         error={error}
         fullWidth
       >
-        <EuiSelect
+        <EuiSuperSelect
           fullWidth
           isLoading={isLoading}
           disabled={isLoading}
           options={options}
-          value={connectorExists ? value : ''}
+          valueOfSelected={connectorExists ? value : undefined}
+          placeholder={text.placeholder}
           isInvalid={Boolean(error)}
-          onChange={(event) => {
-            const selected = event.target.value;
+          onChange={(selected) => {
             if (selected.startsWith(CREATE_VALUE_PREFIX)) {
               setCreatingTypeId(selected.slice(CREATE_VALUE_PREFIX.length));
               return;

@@ -126,6 +126,31 @@ const flyoutElement = (props: Partial<ScheduleReportFlyoutProps> = {}) => (
 const renderFlyout = (props: Partial<ScheduleReportFlyoutProps> = {}) =>
   render(flyoutElement(props));
 
+// A connector select is a super select: its control opens a list, whose options carry the test
+// subject of the control and a suffix, `option-<connector id>` or `create-<connector type>`.
+// The list closes after the pick, which the helpers wait for so the popover settles inside the test.
+const chooseConnector = async (selectTestSubj: string, optionSuffix: string) => {
+  const optionTestSubj = `${selectTestSubj}-${optionSuffix}`;
+  fireEvent.click(screen.getByTestId(selectTestSubj));
+  fireEvent.click(await screen.findByTestId(optionTestSubj));
+  await waitFor(() => expect(screen.queryByTestId(optionTestSubj)).toBeNull());
+};
+
+/** What a connector select shows as chosen: its connector, or the prompt to pick one. */
+const chosenConnectorLabel = (selectTestSubj: string) =>
+  screen.getByTestId(selectTestSubj).textContent;
+
+/** The labels of the options of a connector select, read from its open list. */
+const connectorOptionLabels = async (selectTestSubj: string) => {
+  const optionTestSubjs = new RegExp(`^${selectTestSubj}-(option|create)-`);
+  fireEvent.click(screen.getByTestId(selectTestSubj));
+  const options = await screen.findAllByTestId(optionTestSubjs);
+  const labels = options.map(({ textContent }) => (textContent ?? '').replace(/ /g, ' ').trim());
+  fireEvent.click(screen.getByTestId(selectTestSubj));
+  await waitFor(() => expect(screen.queryAllByTestId(optionTestSubjs)).toHaveLength(0));
+  return labels;
+};
+
 describe('ScheduleReportFlyout', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -381,7 +406,7 @@ describe('ScheduleReportFlyout', () => {
     expect(screen.getByText('Add at least one recipient email address.')).toBeInTheDocument();
   });
 
-  it('sorts deprecated connectors last, marks them, and auto-selects a non-deprecated one', () => {
+  it('sorts deprecated connectors last, marks them, and auto-selects a non-deprecated one', async () => {
     mockConnectors({
       channels: {
         email: {
@@ -397,11 +422,8 @@ describe('ScheduleReportFlyout', () => {
 
     renderFlyout();
 
-    const select = screen.getByTestId(
-      'digitalExperienceScheduleReportConnector'
-    ) as HTMLSelectElement;
-    expect(select.value).toBe('new-1');
-    expect(Array.from(select.options).map((option) => option.text)).toEqual([
+    expect(chosenConnectorLabel('digitalExperienceScheduleReportConnector')).toBe('Active SMTP');
+    expect(await connectorOptionLabels('digitalExperienceScheduleReportConnector')).toEqual([
       'Active SMTP',
       'Legacy SMTP (deprecated)',
     ]);
@@ -640,9 +662,7 @@ describe('ScheduleReportFlyout', () => {
       fireEvent.click(channelButton('email'));
       fireEvent.click(channelButton('slack'));
 
-      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackConnector'), {
-        target: { value: 'slack-api-1' },
-      });
+      await chooseConnector('digitalExperienceScheduleReportSlackConnector', 'option-slack-api-1');
 
       expect(screen.getByText(/This connector cannot attach the PDF/)).toBeInTheDocument();
       fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
@@ -663,9 +683,7 @@ describe('ScheduleReportFlyout', () => {
       fireEvent.click(channelButton('email'));
       fireEvent.click(channelButton('slack'));
 
-      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackConnector'), {
-        target: { value: 'slack-1' },
-      });
+      await chooseConnector('digitalExperienceScheduleReportSlackConnector', 'option-slack-1');
 
       expect(screen.queryByTestId('digitalExperienceScheduleReportSlackChannel')).toBeNull();
       expect(screen.getByTestId('digitalExperienceScheduleReportSlackWebhook')).toBeVisible();
@@ -695,23 +713,21 @@ describe('ScheduleReportFlyout', () => {
           },
         });
 
-      it('is labelled, and says it cannot attach the PDF', () => {
+      it('is labelled, and says it cannot attach the PDF', async () => {
         withAppConnector();
         renderFlyout();
         fireEvent.click(channelButton('email'));
         fireEvent.click(channelButton('slack'));
 
-        const select = screen.getByTestId('digitalExperienceScheduleReportSlackConnector');
-        expect(Array.from((select as HTMLSelectElement).options).map(({ text }) => text)).toEqual([
-          'Workspace app (Slack v2, Elastic Slack app)',
-          'Slack workspace (Slack v2)',
-        ]);
+        expect(
+          await connectorOptionLabels('digitalExperienceScheduleReportSlackConnector')
+        ).toEqual(['Workspace app (Slack v2, Elastic Slack app)', 'Slack workspace (Slack v2)']);
         expect(
           screen.getByText(/uses the Elastic Slack app cannot attach the PDF/)
         ).toBeInTheDocument();
 
         // A Slack (v2) connector with a token of its own still attaches it.
-        fireEvent.change(select, { target: { value: 'slack2-1' } });
+        await chooseConnector('digitalExperienceScheduleReportSlackConnector', 'option-slack2-1');
         expect(screen.getByText('Posts the summary and attaches the PDF.')).toBeInTheDocument();
       });
 
@@ -776,9 +792,7 @@ describe('ScheduleReportFlyout', () => {
       renderFlyout();
       fireEvent.click(channelButton('email'));
       fireEvent.click(channelButton('slack'));
-      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackConnector'), {
-        target: { value: 'slack-api-1' },
-      });
+      await chooseConnector('digitalExperienceScheduleReportSlackConnector', 'option-slack-api-1');
 
       fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
         target: { value: 'web-performance' },
@@ -949,27 +963,22 @@ describe('ScheduleReportFlyout', () => {
       } as never);
     };
 
-    const optionLabels = (testSubj: string) =>
-      Array.from((screen.getByTestId(testSubj) as HTMLSelectElement).options).map(
-        (option) => option.text
-      );
-
     beforeEach(() => {
       getAddConnectorFlyout.mockReset();
       mockServices();
     });
 
-    it('offers to create a connector of each enabled type after the existing ones', () => {
+    it('offers to create a connector of each enabled type after the existing ones', async () => {
       renderFlyout();
       fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportChannel-slack'));
       fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportChannel-teams'));
 
-      expect(optionLabels('digitalExperienceScheduleReportConnector')).toEqual([
+      expect(await connectorOptionLabels('digitalExperienceScheduleReportConnector')).toEqual([
         'SMTP Primary',
         'SMTP Backup',
         'Create a new email connector',
       ]);
-      expect(optionLabels('digitalExperienceScheduleReportSlackConnector')).toEqual([
+      expect(await connectorOptionLabels('digitalExperienceScheduleReportSlackConnector')).toEqual([
         'Slack workspace (Slack v2)',
         'Slack bot (Slack API)',
         'Slack hook (Slack webhook)',
@@ -977,7 +986,7 @@ describe('ScheduleReportFlyout', () => {
         'Create a new Slack API connector',
         'Create a new Slack webhook connector',
       ]);
-      expect(optionLabels('digitalExperienceScheduleReportTeamsConnector')).toEqual([
+      expect(await connectorOptionLabels('digitalExperienceScheduleReportTeamsConnector')).toEqual([
         'Ops Teams',
         'Create a new Microsoft Teams connector',
       ]);
@@ -1008,38 +1017,38 @@ describe('ScheduleReportFlyout', () => {
       consoleError.mockRestore();
     });
 
-    it('creates an email connector in a flyout and selects it without leaving the form', () => {
+    it('creates an email connector in a flyout and selects it without leaving the form', async () => {
       mockCreateFlyout({ id: 'email-new', name: 'New SMTP', actionTypeId: '.email' });
       renderFlyout();
-      const select = screen.getByTestId('digitalExperienceScheduleReportConnector');
+      const select = 'digitalExperienceScheduleReportConnector';
 
-      fireEvent.change(select, { target: { value: '__create-connector__.email' } });
+      await chooseConnector(select, 'create-.email');
 
       expect(getAddConnectorFlyout).toHaveBeenCalledWith(
         expect.objectContaining({ initialConnector: { actionTypeId: '.email' } })
       );
       expect(screen.getByTestId('mockCreateConnectorFlyout')).toBeInTheDocument();
       // Picking the entry does not select it as the connector.
-      expect(select).toHaveValue('email-1');
+      expect(chosenConnectorLabel(select)).toBe('SMTP Primary');
 
       fireEvent.click(screen.getByTestId('mockCreateConnectorSubmit'));
 
       expect(screen.queryByTestId('mockCreateConnectorFlyout')).toBeNull();
-      expect(select).toHaveValue('email-new');
-      expect(optionLabels('digitalExperienceScheduleReportConnector')).toContain('New SMTP');
+      expect(chosenConnectorLabel(select)).toBe('New SMTP');
+      expect(await connectorOptionLabels(select)).toContain('New SMTP');
       expect(refreshConnectors).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps the selection when the flyout is closed without creating anything', () => {
+    it('keeps the selection when the flyout is closed without creating anything', async () => {
       mockCreateFlyout({ id: 'email-new', name: 'New SMTP', actionTypeId: '.email' });
       renderFlyout();
-      const select = screen.getByTestId('digitalExperienceScheduleReportConnector');
+      const select = 'digitalExperienceScheduleReportConnector';
 
-      fireEvent.change(select, { target: { value: '__create-connector__.email' } });
+      await chooseConnector(select, 'create-.email');
       fireEvent.click(screen.getByTestId('mockCreateConnectorClose'));
 
       expect(screen.queryByTestId('mockCreateConnectorFlyout')).toBeNull();
-      expect(select).toHaveValue('email-1');
+      expect(chosenConnectorLabel(select)).toBe('SMTP Primary');
       expect(refreshConnectors).not.toHaveBeenCalled();
     });
 
@@ -1070,8 +1079,8 @@ describe('ScheduleReportFlyout', () => {
       );
       fireEvent.click(screen.getByTestId('mockCreateConnectorSubmit'));
 
-      expect(screen.getByTestId('digitalExperienceScheduleReportSlackConnector')).toHaveValue(
-        'slack2-new'
+      expect(chosenConnectorLabel('digitalExperienceScheduleReportSlackConnector')).toBe(
+        'New Slack (Slack v2)'
       );
       // The type of the new connector decides the form: a Slack (v2) connector takes a channel ID.
       fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
@@ -1103,11 +1112,11 @@ describe('ScheduleReportFlyout', () => {
       ).toBeNull();
     });
 
-    it('does not offer to create a connector in the list when it cannot', () => {
+    it('does not offer to create a connector in the list when it cannot', async () => {
       mockServices({ canCreate: false });
       renderFlyout();
 
-      expect(optionLabels('digitalExperienceScheduleReportConnector')).toEqual([
+      expect(await connectorOptionLabels('digitalExperienceScheduleReportConnector')).toEqual([
         'SMTP Primary',
         'SMTP Backup',
       ]);
