@@ -179,7 +179,7 @@ export const InvestigationTagsEditor: React.FC<{ conversationId: string }> = ({
               panelPaddingSize="s"
               button={
                 <EuiButtonIcon
-                  iconType="plusInCircle"
+                  iconType="plusCircle"
                   size="xs"
                   aria-label={i18n.translate('xpack.agenticInvestigations.tags.add', {
                     defaultMessage: 'Add tag',

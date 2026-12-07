@@ -308,7 +308,7 @@ export const OwnershipTab = () => {
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty
                 size="s"
-                iconType="checkInCircleFilled"
+                iconType="checkCircleFill"
                 onClick={async () => {
                   for (const entry of acceptable) {
                     await confirmService.mutateAsync({

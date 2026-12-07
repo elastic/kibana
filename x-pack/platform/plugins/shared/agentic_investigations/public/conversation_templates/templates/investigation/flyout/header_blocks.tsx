@@ -93,7 +93,7 @@ const TeamEvidence = ({
   const lines: Array<{ key: string; icon: string; text: string }> = [
     ...owned.map((service) => ({
       key: `owns-${service.name}`,
-      icon: service.status === 'confirmed' ? 'checkInCircleFilled' : 'questionInCircle',
+      icon: service.status === 'confirmed' ? 'checkCircleFill' : 'question',
       text:
         service.status === 'confirmed'
           ? i18n.translate('xpack.agenticInvestigations.teams.evidence.ownsConfirmed', {
@@ -228,7 +228,7 @@ const AddTeamButton = ({
       panelPaddingSize="none"
       button={
         <EuiButtonIcon
-          iconType="plusInCircle"
+          iconType="plusCircle"
           size="xs"
           aria-label={i18n.translate('xpack.agenticInvestigations.teams.addButton', {
             defaultMessage: 'Add a team',

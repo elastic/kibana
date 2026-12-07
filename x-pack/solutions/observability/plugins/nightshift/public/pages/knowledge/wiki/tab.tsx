@@ -261,7 +261,7 @@ export function WikiTab() {
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
-              iconType="arrowLeft"
+              iconType="sortLeft"
               size="s"
               onClick={backToMap}
               data-test-subj="nightshiftKnowledgeBack"
