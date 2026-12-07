@@ -7,7 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { CoreSecurityDelegateContract } from '@kbn/core-security-server';
+import type {
+  CoreOlsService,
+  CoreScopedOlsService,
+  CoreSecurityDelegateContract,
+} from '@kbn/core-security-server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { convertSecurityApi } from './convert_security_api';
 import { createAuditLoggerMock } from '../test_helpers/create_audit_logger.mock';
@@ -16,9 +20,11 @@ import { WorkloadTypeRegistry } from '../workload_type_registry';
 describe('convertSecurityApi', () => {
   let source: CoreSecurityDelegateContract;
   let workloadTypes: WorkloadTypeRegistry;
+  let failClosedOls: jest.Mocked<CoreOlsService>;
 
   beforeEach(() => {
     workloadTypes = new WorkloadTypeRegistry();
+    failClosedOls = { asScoped: jest.fn() };
     source = {
       authc: {
         getCurrentUser: jest.fn(),
@@ -50,6 +56,7 @@ describe('convertSecurityApi', () => {
           canViewBillingDetails: jest.fn(),
           canInviteOrganizationMembers: jest.fn(),
         },
+        ols: { asScoped: jest.fn() },
       },
       audit: {
         asScoped: jest.fn().mockReturnValue(createAuditLoggerMock.create()),
@@ -70,13 +77,47 @@ describe('convertSecurityApi', () => {
     };
   });
 
-  it('passes through delegate apiKeys, authz, audit, and getRedactedSessionId', () => {
-    const output = convertSecurityApi(source, workloadTypes);
+  it('passes through delegate apiKeys, uiam, audit, and getRedactedSessionId', () => {
+    const output = convertSecurityApi(source, workloadTypes, failClosedOls);
+    expect(output.authz.uiam).toBe(source.authz.uiam);
     expect(output.authc.apiKeys).toBe(source.authc.apiKeys);
-    expect(output.authz).toBe(source.authz);
     expect(output.authc.getRedactedSessionId).toBe(source.authc.getRedactedSessionId);
     expect(output.audit.asScoped).toBe(source.audit.asScoped);
     expect(output.audit.withoutRequest).toBe(source.audit.withoutRequest);
+  });
+
+  describe('authz.ols', () => {
+    const scoped = { enabled: true } as CoreScopedOlsService;
+    const failClosedScoped = { enabled: true } as CoreScopedOlsService;
+
+    it('returns the scoped service of the delegate', () => {
+      const asScoped = jest.fn().mockReturnValue(scoped);
+      source.authz.ols = { asScoped };
+      const request = httpServerMock.createKibanaRequest();
+
+      const output = convertSecurityApi(source, workloadTypes, failClosedOls);
+
+      expect(output.authz.ols?.asScoped(request)).toBe(scoped);
+      expect(asScoped).toHaveBeenCalledWith(request);
+      expect(failClosedOls.asScoped).not.toHaveBeenCalled();
+    });
+
+    it('fails closed when the delegate cannot enforce OLS for the request', () => {
+      source.authz.ols = { asScoped: jest.fn().mockReturnValue(undefined) };
+      failClosedOls.asScoped.mockReturnValue(failClosedScoped);
+      const request = httpServerMock.createKibanaRequest();
+
+      const output = convertSecurityApi(source, workloadTypes, failClosedOls);
+
+      expect(output.authz.ols?.asScoped(request)).toBe(failClosedScoped);
+      expect(failClosedOls.asScoped).toHaveBeenCalledWith(request);
+    });
+
+    it('stays `null` when the delegate reports OLS as disabled in configuration', () => {
+      source.authz.ols = null;
+
+      expect(convertSecurityApi(source, workloadTypes, failClosedOls).authz.ols).toBeNull();
+    });
   });
 
   describe('serviceAccounts', () => {
@@ -84,14 +125,14 @@ describe('convertSecurityApi', () => {
     // would let any plugin address any other plugin's bindings. Only the plugin-scoped view is
     // handed out, and the plugin context is what names the plugin.
     it('exposes only the plugin-scoped accessor', () => {
-      const output = convertSecurityApi(source, workloadTypes);
+      const output = convertSecurityApi(source, workloadTypes, failClosedOls);
 
       expect(Object.keys(output.serviceAccounts)).toEqual(['asScopedToPlugin']);
     });
 
     it('scopes the start contract to the given plugin', async () => {
       workloadTypes.register('alerting', { type: 'rule', name: 'Alerting rule' });
-      const output = convertSecurityApi(source, workloadTypes);
+      const output = convertSecurityApi(source, workloadTypes, failClosedOls);
 
       const scoped = output.serviceAccounts.asScopedToPlugin('alerting');
       expect(scoped.isEnabled).toBe(source.serviceAccounts.isEnabled);
@@ -105,7 +146,7 @@ describe('convertSecurityApi', () => {
 
   describe('getCurrentUser', () => {
     it('delegates directly to the source for real requests', () => {
-      const output = convertSecurityApi(source, workloadTypes);
+      const output = convertSecurityApi(source, workloadTypes, failClosedOls);
       const request = httpServerMock.createKibanaRequest();
 
       output.authc.getCurrentUser(request);
@@ -115,7 +156,7 @@ describe('convertSecurityApi', () => {
     });
 
     it('delegates directly to the source for fake requests (delegate owns the enrichment override)', () => {
-      const output = convertSecurityApi(source, workloadTypes);
+      const output = convertSecurityApi(source, workloadTypes, failClosedOls);
       const request = httpServerMock.createFakeKibanaRequest({});
 
       output.authc.getCurrentUser(request);
@@ -127,7 +168,7 @@ describe('convertSecurityApi', () => {
 
   describe('getPrincipal', () => {
     it('delegates directly to the source', () => {
-      const output = convertSecurityApi(source, workloadTypes);
+      const output = convertSecurityApi(source, workloadTypes, failClosedOls);
       const request = httpServerMock.createKibanaRequest();
 
       output.authc.getPrincipal(request);

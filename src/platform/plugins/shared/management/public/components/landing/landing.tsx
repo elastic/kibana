@@ -89,8 +89,16 @@ export const ManagementLandingPage = ({
 
   if (!chromeStyle) return null;
 
-  if (chromeStyle === 'project') {
-    return <SolutionEmptyPrompt kibanaVersion={kibanaVersion} coreStart={coreStart} />;
+  const isSolutionView = chromeStyle === 'project';
+  const emptyPrompt = isSolutionView ? (
+    <SolutionEmptyPrompt kibanaVersion={kibanaVersion} coreStart={coreStart} />
+  ) : (
+    <ClassicEmptyPrompt kibanaVersion={kibanaVersion} />
+  );
+
+  // Without a callout, the solution view keeps its original full-page empty prompt layout.
+  if (isSolutionView && !shouldShowAutoOpsPromotion && !shouldShowAutoOpsEnabledBanner) {
+    return emptyPrompt;
   }
 
   /* Matches the max-width of the KibanaPageTemplate.EmptyPrompt below */
@@ -124,7 +132,7 @@ export const ManagementLandingPage = ({
               />
             </div>
           )}
-          <ClassicEmptyPrompt kibanaVersion={kibanaVersion} />
+          {emptyPrompt}
         </EuiFlexItem>
       </EuiFlexGroup>
     </EuiPageBody>
