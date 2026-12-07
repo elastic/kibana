@@ -18,6 +18,7 @@ import type { ILicense } from '@kbn/licensing-types';
 import type { ProductFeaturesService } from '../../../product_features_service';
 import type {
   GapAutoFillScheduler,
+  PatchGapAutoFillSchedulerRequestBody,
   UpsertGapAutoFillSchedulerRequestBody,
 } from '../../../../../common/api/detection_engine/rule_gaps';
 import {
@@ -41,6 +42,9 @@ export const GAP_AUTO_FILL_SCHEDULER_LICENSE_ERROR_MESSAGE =
 
 export const GAP_AUTO_FILL_SCHEDULER_PRODUCT_FEATURE_ERROR_MESSAGE =
   'Gap auto fill scheduler is not available in this product tier';
+
+export const GAP_AUTO_FILL_SCHEDULER_EMPTY_PATCH_MESSAGE =
+  'The request body must set at least one parameter';
 
 export const GAP_AUTO_FILL_SCHEDULER_CONCURRENT_WRITE_MESSAGE =
   'The gap auto fill scheduler was modified by a concurrent request. Retrieve it and retry.';
@@ -93,16 +97,15 @@ type StoredGapAutoFillScheduler = Pick<
 >;
 
 /**
- * `PUT` is a partial update: every field the request omits keeps its stored value when the
- * scheduler exists, and takes its Security default when the scheduler is being created. So
- * `{ "enabled": false }` disables a customized scheduler without resetting it.
+ * Every field the request omits takes its stored value when `existing` is given (`PATCH`) and
+ * its Security default otherwise (`PUT`, which creates or replaces the scheduler).
  */
 export const buildGapAutoFillSchedulerAttributes = (
-  body: UpsertGapAutoFillSchedulerRequestBody,
+  body: PatchGapAutoFillSchedulerRequestBody,
   existing?: StoredGapAutoFillScheduler
 ): SecurityGapAutoFillSchedulerAttributes => ({
   name: DEFAULT_GAP_AUTO_FILL_SCHEDULER_NAME,
-  enabled: body.enabled,
+  enabled: body.enabled ?? existing?.enabled ?? false,
   schedule: {
     interval:
       body.schedule?.interval ??
@@ -134,11 +137,12 @@ export const buildGapAutoFillSchedulerAttributes = (
  * would look back zero seconds) and the interval cannot exceed the lookback window. Throws a
  * 400 otherwise.
  *
- * On an existing scheduler only the values the request sets are checked, except when the
- * request re-enables a disabled scheduler, which checks everything: a stored value was accepted
- * when it was written (possibly by the internal API, which has fewer bounds), and rejecting it
- * on every write would leave a scheduler that can no longer be disabled through this API,
- * while re-enabling it is the moment an invalid schedule would start doing harm.
+ * `PUT` sends the complete configuration, so everything is checked. A `PATCH` checks only the
+ * values the request sets, except when it re-enables a disabled scheduler, which checks
+ * everything: a stored value was accepted when it was written (possibly by the internal API,
+ * which has fewer bounds), and rejecting it on every write would leave a scheduler that can no
+ * longer be disabled through this API, while re-enabling it is the moment an invalid schedule
+ * would start doing harm.
  */
 export const validateGapAutoFillSchedulerAttributes = ({
   attributes,
@@ -146,10 +150,11 @@ export const validateGapAutoFillSchedulerAttributes = ({
   existing,
 }: {
   attributes: Pick<SecurityGapAutoFillSchedulerAttributes, 'schedule' | 'gapFillRange' | 'ruleTypes'>;
-  body: Pick<UpsertGapAutoFillSchedulerRequestBody, 'enabled' | 'schedule' | 'gap_fill_range'>;
+  body: Pick<PatchGapAutoFillSchedulerRequestBody, 'enabled' | 'schedule' | 'gap_fill_range'>;
+  /** The scheduler a `PATCH` applies to; omitted for a `PUT`, which checks everything */
   existing?: Pick<GapAutoFillSchedulerResponse, 'enabled'>;
 }): void => {
-  const checksEverything = existing === undefined || (!existing.enabled && body.enabled);
+  const checksEverything = existing === undefined || (!existing.enabled && body.enabled === true);
   const interval = checksEverything || body.schedule?.interval !== undefined;
   const range = checksEverything || body.gap_fill_range !== undefined;
   if (!interval && !range) {
@@ -246,7 +251,8 @@ const serializeSpaceWrite = async <T>(spaceId: string, write: () => Promise<T>):
 };
 
 /**
- * Creates the space's scheduler if it does not exist and otherwise updates it. Both go through
+ * `PUT`: creates the space's scheduler if it does not exist and otherwise replaces its whole
+ * configuration, so every field the request omits takes its Security default. Both go through
  * alerting's rules client, which owns the scheduler task: it keeps an unchanged task's schedule,
  * refreshes the task's API key to the caller's, removes the task on disable and refuses to
  * enable over a task owned by a scheduler in another space.
@@ -266,25 +272,15 @@ export const upsertGapAutoFillScheduler = async ({
   request: KibanaRequest;
   body: UpsertGapAutoFillSchedulerRequestBody;
 }): Promise<GapAutoFillSchedulerResponse> =>
-  serializeSpaceWrite(spaceId, () => writeGapAutoFillScheduler({ rulesClient, spaceId, request, body }));
+  serializeSpaceWrite(spaceId, async () => {
+    const id = getGapAutoFillSchedulerId(spaceId);
+    const existing = await findGapAutoFillScheduler({ rulesClient, spaceId });
+    const attributes = buildGapAutoFillSchedulerAttributes(body);
+    validateGapAutoFillSchedulerAttributes({ attributes, body });
 
-const writeGapAutoFillScheduler = async ({
-  rulesClient,
-  spaceId,
-  request,
-  body,
-}: {
-  rulesClient: RulesClient;
-  spaceId: string;
-  request: KibanaRequest;
-  body: UpsertGapAutoFillSchedulerRequestBody;
-}): Promise<GapAutoFillSchedulerResponse> => {
-  const id = getGapAutoFillSchedulerId(spaceId);
-  const existing = await findGapAutoFillScheduler({ rulesClient, spaceId });
-  const attributes = buildGapAutoFillSchedulerAttributes(body, existing);
-  validateGapAutoFillSchedulerAttributes({ attributes, body, existing });
-
-  if (!existing) {
+    if (existing) {
+      return updateExistingGapAutoFillScheduler({ rulesClient, spaceId, id, attributes, request });
+    }
     try {
       return await rulesClient.createGapAutoFillScheduler({ id, ...attributes, request });
     } catch (err) {
@@ -302,8 +298,66 @@ const writeGapAutoFillScheduler = async ({
       }
       throw err;
     }
-  }
+  });
 
+/**
+ * `PATCH`: changes the fields the request sets on the space's existing scheduler and keeps the
+ * rest, so `{ "enabled": false }` disables a customized scheduler without resetting it. Returns
+ * `undefined` when the space has no scheduler. A body that sets nothing is rejected with a 400
+ * rather than rewritten as a no-op, which would still rotate `updated_at` and the task's API key.
+ */
+export const patchGapAutoFillScheduler = async ({
+  rulesClient,
+  spaceId,
+  request,
+  body,
+}: {
+  rulesClient: RulesClient;
+  spaceId: string;
+  request: KibanaRequest;
+  body: PatchGapAutoFillSchedulerRequestBody;
+}): Promise<GapAutoFillSchedulerResponse | undefined> => {
+  if (!setsAnyGapAutoFillSchedulerField(body)) {
+    throw Boom.badRequest(GAP_AUTO_FILL_SCHEDULER_EMPTY_PATCH_MESSAGE);
+  }
+  return serializeSpaceWrite(spaceId, async () => {
+    const existing = await findGapAutoFillScheduler({ rulesClient, spaceId });
+    if (!existing) {
+      return undefined;
+    }
+    const attributes = buildGapAutoFillSchedulerAttributes(body, existing);
+    validateGapAutoFillSchedulerAttributes({ attributes, body, existing });
+    return updateExistingGapAutoFillScheduler({
+      rulesClient,
+      spaceId,
+      id: existing.id,
+      attributes,
+      request,
+    });
+  });
+};
+
+const setsAnyGapAutoFillSchedulerField = (body: PatchGapAutoFillSchedulerRequestBody): boolean =>
+  body.enabled !== undefined ||
+  body.schedule?.interval !== undefined ||
+  body.gap_fill_range !== undefined ||
+  body.max_backfills !== undefined ||
+  body.num_retries !== undefined ||
+  body.excluded_reasons !== undefined;
+
+const updateExistingGapAutoFillScheduler = async ({
+  rulesClient,
+  spaceId,
+  id,
+  attributes,
+  request,
+}: {
+  rulesClient: RulesClient;
+  spaceId: string;
+  id: string;
+  attributes: SecurityGapAutoFillSchedulerAttributes;
+  request: KibanaRequest;
+}): Promise<GapAutoFillSchedulerResponse> => {
   let updated: GapAutoFillSchedulerResponse;
   try {
     updated = await rulesClient.updateGapAutoFillScheduler({ id, ...attributes, request });

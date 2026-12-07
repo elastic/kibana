@@ -39,6 +39,8 @@ import type { DeleteAlertsIndexResponse } from '@kbn/security-solution-plugin/co
 import type {
   DeleteGapAutoFillSchedulerResponse,
   GetGapAutoFillSchedulerResponse,
+  PatchGapAutoFillSchedulerRequestBodyInput,
+  PatchGapAutoFillSchedulerResponse,
   UpsertGapAutoFillSchedulerRequestBodyInput,
   UpsertGapAutoFillSchedulerResponse,
 } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_gaps/gap_auto_fill_scheduler/gap_auto_fill_scheduler_route.gen';
@@ -642,6 +644,49 @@ providing you with the most current and effective threat detection capabilities.
       body: options.body,
       responseType: options.responseType ?? 'json',
     });
+  },
+  /**
+      * Update the settings sent in the request body and keep every other setting of the gap auto
+fill scheduler of the current Kibana space as it is. So `{ "enabled": false }` disables a
+customized scheduler without resetting it, and a request that sets one parameter changes
+only that parameter. At least one parameter must be sent. The scheduler must already
+exist: create it with `PUT`.
+
+The scheduler's id, name, scope and rule types are managed by the Security Solution: they
+cannot be set and are written back to their Security Solution values on every request. A
+request that sends only those fields sets no parameter and is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+      */
+  async patchGapAutoFillScheduler<TResponseType extends ScoutResponseType = 'json'>(
+    props: PatchGapAutoFillSchedulerProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, PatchGapAutoFillSchedulerResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}/api/detection_engine/gap_auto_fill_scheduler`;
+
+    return apiClient.patch<ScoutResponseBody<TResponseType, PatchGapAutoFillSchedulerResponse>>(
+      path,
+      {
+        headers: {
+          'kbn-xsrf': 'true',
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+          [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+          ...options.headers,
+        },
+        body: props.body,
+        responseType: options.responseType ?? 'json',
+      }
+    );
   },
   /**
       * Update specific fields of an existing detection rule using the `rule_id` or `id` field.
@@ -1383,18 +1428,20 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
     });
   },
   /**
-      * Create the gap auto fill scheduler of the current Kibana space, or update it if it already exists.
+      * Create the gap auto fill scheduler of the current Kibana space, or replace it if it already exists.
+
+The request body is the scheduler's complete configuration: every omitted parameter takes its
+Security Solution default, whether the scheduler is being created or already exists, so
+`{ "enabled": false }` disables the scheduler and resets its other settings to the defaults.
+To change some settings of an existing scheduler and keep the rest, use `PATCH`. Only
+`enabled` is required.
 
 The scheduler's id, name, scope and rule types are managed by the Security Solution: they
 cannot be set, are ignored when sent, and are written back to their Security Solution values on
-every request. Only `enabled` is required. When the scheduler already exists, every omitted parameter
-keeps its current value, so `{ "enabled": false }` disables a customized scheduler without
-resetting it and a request that sets one parameter changes only that parameter. When the
-scheduler is being created, every omitted parameter takes its Security Solution default.
+every request.
 
-Two requests that write the scheduler at the same time are not serialized. A request whose
-write is overtaken by another returns `409` instead of the other request's state; retrieve
-the scheduler and retry.
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
 
 Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
 Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
@@ -1455,6 +1502,9 @@ export interface FindRulesProps {
 }
 export interface ImportRulesProps {
   query: ImportRulesRequestQueryInput;
+}
+export interface PatchGapAutoFillSchedulerProps {
+  body: PatchGapAutoFillSchedulerRequestBodyInput;
 }
 export interface PatchRuleProps {
   body: PatchRuleRequestBodyInput;

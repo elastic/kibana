@@ -22,7 +22,7 @@ const SCHEMA_PATH = join(
 describe('gap_auto_fill_scheduler_route.schema.yaml examples', () => {
   const schema = parse(readFileSync(SCHEMA_PATH, 'utf8'));
   const path = schema.paths['/api/detection_engine/gap_auto_fill_scheduler'];
-  const responseExamples = (['get', 'put', 'delete'] as const).map(
+  const responseExamples = (['get', 'put', 'patch', 'delete'] as const).map(
     (method) => [method, path[method].responses[200].content['application/json'].examples] as const
   );
 

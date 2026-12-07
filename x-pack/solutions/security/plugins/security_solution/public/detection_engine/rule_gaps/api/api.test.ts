@@ -16,6 +16,7 @@ import {
   deleteGapAutoFillScheduler,
   getGapAutoFillScheduler,
   scheduleRuleRun,
+  patchGapAutoFillScheduler,
   upsertGapAutoFillScheduler,
 } from './api';
 
@@ -71,6 +72,16 @@ describe('Detections Rule Gaps API', () => {
         method: 'PUT',
         version: '2023-10-31',
         body: JSON.stringify({ enabled: true, excluded_reasons: [] }),
+      });
+    });
+
+    test('patchGapAutoFillScheduler sends the body to the public Security route', async () => {
+      await patchGapAutoFillScheduler({ enabled: false });
+
+      expect(fetchMock).toHaveBeenCalledWith(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL, {
+        method: 'PATCH',
+        version: '2023-10-31',
+        body: JSON.stringify({ enabled: false }),
       });
     });
 

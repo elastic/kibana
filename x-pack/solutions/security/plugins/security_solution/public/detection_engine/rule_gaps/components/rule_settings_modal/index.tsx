@@ -25,13 +25,17 @@ import {
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { gapReasonType } from '@kbn/alerting-plugin/common';
+import { isHttpFetchError } from '@kbn/core-http-browser';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
 import { EXCLUDED_GAP_REASONS_KEY } from '../../../../../common/constants';
 import type { GapReason } from '../../../../../common/api/detection_engine/rule_gaps';
 import { GapReasonEnum } from '../../../../../common/api/detection_engine/rule_gaps';
-import { useUpsertGapAutoFillScheduler } from '../../api/hooks/use_gap_auto_fill_scheduler';
+import {
+  usePatchGapAutoFillScheduler,
+  useUpsertGapAutoFillScheduler,
+} from '../../api/hooks/use_gap_auto_fill_scheduler';
 import * as i18n from '../../translations';
 import { useGapAutoFillSchedulerContext } from '../../context/gap_auto_fill_scheduler_context';
 import { GapAutoFillLogsFlyout } from '../gap_auto_fill_logs';
@@ -48,6 +52,9 @@ const isGapReason = (reason: string): reason is GapReason =>
  * This modal only edits the `rule_disabled` exclusion. Every other stored reason, such as
  * `rule_did_not_run` configured through the API or advanced settings, is carried over as is.
  */
+const isNotFoundError = (error: unknown): boolean =>
+  isHttpFetchError(error) && error.response?.status === 404;
+
 const buildExcludedReasons = <T extends string>(
   current: readonly T[] | undefined,
   includeDisabledGaps: boolean
@@ -73,6 +80,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
 
   const [isModalOpen, setIsModalOpen] = useState<boolean>(isOpen);
   const upsertMutation = useUpsertGapAutoFillScheduler();
+  const patchMutation = usePatchGapAutoFillScheduler();
   const { addSuccess, addError } = useAppToasts();
 
   const [enabled, setEnabled] = useState<boolean>(false);
@@ -95,28 +103,41 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     setIncludeDisabledGaps(!excludedReasons.includes(gapReasonType.RULE_DISABLED));
   }, [isOpen, gapAutoFillScheduler, services.uiSettings]);
 
-  const isSaving = upsertMutation.isLoading;
+  const isSaving = upsertMutation.isLoading || patchMutation.isLoading;
 
   const onSave = async () => {
     try {
-      // Only write the scheduler when its current state is known: after a failed fetch an
-      // upsert would silently replace an existing scheduler with defaults.
+      // Only write the scheduler when its current state is known: after a failed fetch a
+      // create would silently replace an existing scheduler with defaults.
       if (canAccessGapAutoFill && canEditGapAutoFill && !hasSchedulerFetchError) {
-        if (gapAutoFillScheduler) {
-          // PUT is a partial update: omitted settings keep their stored values
-          await upsertMutation.mutateAsync({
-            enabled,
-            excluded_reasons: buildExcludedReasons(
-              gapAutoFillScheduler.excludedReasons.filter(isGapReason),
-              includeDisabledGaps
-            ),
-          });
-        } else if (enabled) {
-          // No scheduler yet: the server fills in the Security Solution defaults
-          await upsertMutation.mutateAsync({
+        const create = () =>
+          // No scheduler: the server fills in the Security Solution defaults
+          upsertMutation.mutateAsync({
             enabled,
             excluded_reasons: buildExcludedReasons([], includeDisabledGaps),
           });
+        if (gapAutoFillScheduler) {
+          try {
+            // PATCH changes only the settings the modal edits; the rest keep their stored values
+            await patchMutation.mutateAsync({
+              enabled,
+              excluded_reasons: buildExcludedReasons(
+                gapAutoFillScheduler.excludedReasons.filter(isGapReason),
+                includeDisabledGaps
+              ),
+            });
+          } catch (err) {
+            // The scheduler was deleted since it was fetched (e.g. through the API): the modal
+            // still expresses the wanted state, so create it when that state is enabled
+            if (!isNotFoundError(err)) {
+              throw err;
+            }
+            if (enabled) {
+              await create();
+            }
+          }
+        } else if (enabled) {
+          await create();
         }
       }
 

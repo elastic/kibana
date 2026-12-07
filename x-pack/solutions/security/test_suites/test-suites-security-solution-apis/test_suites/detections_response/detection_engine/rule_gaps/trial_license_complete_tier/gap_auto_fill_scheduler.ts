@@ -49,6 +49,17 @@ export default ({ getService }: FtrProviderContext) => {
       .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION)
       .send(body);
 
+  const patchScheduler = (
+    body: Record<string, unknown>,
+    agent: SuperTest.Agent = supertest,
+    path: string = DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL
+  ) =>
+    agent
+      .patch(path)
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION)
+      .send(body);
+
   const deleteScheduler = (agent: SuperTest.Agent = supertest, path: string = DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL) =>
     agent.delete(path).set('kbn-xsrf', 'true').set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
 
@@ -160,10 +171,30 @@ export default ({ getService }: FtrProviderContext) => {
       );
     });
 
-    it('disables a customized scheduler with only `enabled` and keeps every other setting', async () => {
+    it('PUT replaces a customized scheduler, resetting every omitted setting to its default', async () => {
       await upsertScheduler({ enabled: true, ...customSettings }).expect(200);
 
       const { body } = await upsertScheduler({ enabled: false }).expect(200);
+
+      expect(body).toEqual(
+        expect.objectContaining({
+          enabled: false,
+          schedule: { interval: '2m' },
+          gap_fill_range: 'now-90d',
+          max_backfills: 100,
+          num_retries: 3,
+          excluded_reasons: ['rule_disabled'],
+        })
+      );
+      expect(await getSchedulerTask()).toBeUndefined();
+      const { body: fetched } = await getScheduler().expect(200);
+      expect(fetched).toEqual(body);
+    });
+
+    it('PATCH disables a customized scheduler with only `enabled` and keeps every other setting', async () => {
+      await upsertScheduler({ enabled: true, ...customSettings }).expect(200);
+
+      const { body } = await patchScheduler({ enabled: false }).expect(200);
 
       expect(body).toEqual(expect.objectContaining({ enabled: false, ...customSettings }));
       expect(await getSchedulerTask()).toBeUndefined();
@@ -171,17 +202,49 @@ export default ({ getService }: FtrProviderContext) => {
       expect(fetched).toEqual(expect.objectContaining({ enabled: false, ...customSettings }));
     });
 
-    it('changes only the setting the request sets', async () => {
+    it('PATCH changes only the setting the request sets and leaves the scheduler enabled', async () => {
       await upsertScheduler({ enabled: true, ...customSettings }).expect(200);
 
-      const { body } = await upsertScheduler({
-        enabled: true,
-        schedule: { interval: '30m' },
-      }).expect(200);
+      const { body } = await patchScheduler({ schedule: { interval: '30m' } }).expect(200);
 
       expect(body).toEqual(
         expect.objectContaining({ ...customSettings, enabled: true, schedule: { interval: '30m' } })
       );
+      const task = await getSchedulerTask();
+      expect(task?.schedule?.interval).toEqual('30m');
+    });
+
+    it('PATCH returns 404 and creates nothing when the space has no scheduler', async () => {
+      const { body } = await patchScheduler({ enabled: true }).expect(404);
+
+      expect(body).toEqual({ message: 'Gap auto fill scheduler not found', status_code: 404 });
+      await getScheduler().expect(404);
+      expect(await getSchedulerTask()).toBeUndefined();
+    });
+
+    it('PATCH rejects a body that sets nothing, so an accidental no-op does not rewrite the scheduler', async () => {
+      const { body: created } = await upsertScheduler({ enabled: true }).expect(200);
+
+      for (const body of [{}, { id: 'custom-id', name: 'custom name' }]) {
+        const { body: error } = await patchScheduler(body).expect(400);
+        expect(error.message).toEqual('The request body must set at least one parameter');
+      }
+      const { body: fetched } = await getScheduler().expect(200);
+      expect(fetched.updated_at).toEqual(created.updated_at);
+    });
+
+    it('PATCH validates the values it sets and re-validates the stored ones on re-enable', async () => {
+      await upsertScheduler({ enabled: true, ...customSettings }).expect(200);
+
+      const { body: interval } = await patchScheduler({ schedule: { interval: '30s' } }).expect(400);
+      expect(interval.message).toEqual('schedule.interval must be at least 1 minute');
+      const { body: range } = await patchScheduler({ gap_fill_range: 'now' }).expect(400);
+      expect(range.message).toEqual('gap_fill_range must be in the past');
+      await patchScheduler({ max_backfills: 0 }).expect(400);
+      await patchScheduler({ excluded_reasons: ['unknown'] }).expect(400);
+
+      const { body: fetched } = await getScheduler().expect(200);
+      expect(fetched).toEqual(expect.objectContaining({ enabled: true, ...customSettings }));
     });
 
     it('answers a request overtaken by a concurrent write with 409 and leaves the task matching the stored state', async () => {
@@ -195,7 +258,12 @@ export default ({ getService }: FtrProviderContext) => {
           { enabled: true, schedule: { interval: '3m' } },
           { enabled: false },
         ];
-        const responses = await Promise.all(sent.map((body) => upsertScheduler(body)));
+        // PUT and PATCH share the write path, so mix both verbs
+        const responses = await Promise.all(
+          sent.map((body, index) =>
+            index % 2 === 0 ? upsertScheduler(body) : patchScheduler(body)
+          )
+        );
 
         responses.forEach((response, index) => {
           if (response.status === 200) {
@@ -393,8 +461,8 @@ export default ({ getService }: FtrProviderContext) => {
         await upsertScheduler({ enabled: true, schedule: { interval: '10m' } }, supertest, urlA).expect(200);
         await upsertScheduler({ enabled: true, schedule: { interval: '5m' } }, supertest, urlB).expect(200);
 
-        // Disabling A leaves B running
-        await upsertScheduler({ enabled: false }, supertest, urlA).expect(200);
+        // Disabling A through PATCH leaves B running and keeps A's interval
+        await patchScheduler({ enabled: false }, supertest, urlA).expect(200);
         expect(await getSchedulerTaskById(schedulerIdFor(spaceA))).toBeUndefined();
         expect(await getSchedulerTaskById(schedulerIdFor(spaceB))).toBeDefined();
         const { body: schedulerB } = await getScheduler(supertest, urlB).expect(200);
@@ -429,12 +497,13 @@ export default ({ getService }: FtrProviderContext) => {
         await deleteUserAndRole(getService, noRulesReadRole);
       });
 
-      it('rejects GET, PUT and DELETE for a user without rules read', async () => {
+      it('rejects GET, PUT, PATCH and DELETE for a user without rules read', async () => {
         await upsertScheduler({ enabled: true }).expect(200);
         const noRulesApi = detectionsApi.withUser({ username: noRulesReadRole });
 
         await noRulesApi.getGapAutoFillScheduler().expect(403);
         await noRulesApi.upsertGapAutoFillScheduler({ body: { enabled: false } }).expect(403);
+        await noRulesApi.patchGapAutoFillScheduler({ body: { enabled: false } }).expect(403);
         await noRulesApi.deleteGapAutoFillScheduler().expect(403);
 
         // Nothing changed
@@ -442,7 +511,7 @@ export default ({ getService }: FtrProviderContext) => {
         expect(body.enabled).toBe(true);
       });
 
-      it('rejects PUT and DELETE without the rule management settings privilege', async () => {
+      it('rejects PUT, PATCH and DELETE without the rule management settings privilege', async () => {
         await upsertScheduler({ enabled: true }).expect(200);
         const restrictedApi = detectionsApi.withUser({ username: noSettingsRole });
 
@@ -450,6 +519,10 @@ export default ({ getService }: FtrProviderContext) => {
           .upsertGapAutoFillScheduler({ body: { enabled: false } })
           .expect(403);
         expect(putBody.message).toContain('rules-management-settings-privilege');
+        const { body: patchBody } = await restrictedApi
+          .patchGapAutoFillScheduler({ body: { enabled: false } })
+          .expect(403);
+        expect(patchBody.message).toContain('rules-management-settings-privilege');
 
         await restrictedApi.deleteGapAutoFillScheduler().expect(403);
 
@@ -458,7 +531,7 @@ export default ({ getService }: FtrProviderContext) => {
         expect(body.enabled).toBe(true);
       });
 
-      it('allows GET, PUT and DELETE with rules read plus the rule management settings privilege', async () => {
+      it('allows GET, PUT, PATCH and DELETE with rules read plus the rule management settings privilege', async () => {
         const settingsApi = detectionsApi.withUser({ username: readPlusSettingsRole });
 
         const { body: created } = await settingsApi
@@ -467,6 +540,7 @@ export default ({ getService }: FtrProviderContext) => {
         expect(created.id).toEqual(EXPECTED_SCHEDULER_ID);
 
         await settingsApi.getGapAutoFillScheduler().expect(200);
+        await settingsApi.patchGapAutoFillScheduler({ body: { enabled: false } }).expect(200);
         await settingsApi.deleteGapAutoFillScheduler().expect(200);
       });
     });

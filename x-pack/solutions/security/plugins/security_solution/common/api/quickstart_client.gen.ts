@@ -61,6 +61,8 @@ import type {
 import type {
   DeleteGapAutoFillSchedulerResponse,
   GetGapAutoFillSchedulerResponse,
+  PatchGapAutoFillSchedulerRequestBodyInput,
+  PatchGapAutoFillSchedulerResponse,
   UpsertGapAutoFillSchedulerRequestBodyInput,
   UpsertGapAutoFillSchedulerResponse,
 } from './detection_engine/rule_gaps/gap_auto_fill_scheduler/gap_auto_fill_scheduler_route.gen';
@@ -2753,6 +2755,38 @@ Returns a list of all privileged users currently being monitored. Supports optio
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Update the settings sent in the request body and keep every other setting of the gap auto
+fill scheduler of the current Kibana space as it is. So `{ "enabled": false }` disables a
+customized scheduler without resetting it, and a request that sets one parameter changes
+only that parameter. At least one parameter must be sent. The scheduler must already
+exist: create it with `PUT`.
+
+The scheduler's id, name, scope and rule types are managed by the Security Solution: they
+cannot be set and are written back to their Security Solution values on every request. A
+request that sends only those fields sets no parameter and is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async patchGapAutoFillScheduler(props: PatchGapAutoFillSchedulerProps) {
+    this.log.info(`${new Date().toISOString()} Calling API PatchGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<PatchGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'PATCH',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
     * Update specific fields of an existing detection rule using the `rule_id` or `id` field.
 
 The difference between the `id` and `rule_id` is that the `id` is a unique rule identifier that is randomly generated when a rule is created and cannot be set, whereas `rule_id` is a stable rule identifier that can be assigned during rule creation.
@@ -3963,18 +3997,20 @@ Each row will match up to 10,000 entities.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-    * Create the gap auto fill scheduler of the current Kibana space, or update it if it already exists.
+    * Create the gap auto fill scheduler of the current Kibana space, or replace it if it already exists.
+
+The request body is the scheduler's complete configuration: every omitted parameter takes its
+Security Solution default, whether the scheduler is being created or already exists, so
+`{ "enabled": false }` disables the scheduler and resets its other settings to the defaults.
+To change some settings of an existing scheduler and keep the rest, use `PATCH`. Only
+`enabled` is required.
 
 The scheduler's id, name, scope and rule types are managed by the Security Solution: they
 cannot be set, are ignored when sent, and are written back to their Security Solution values on
-every request. Only `enabled` is required. When the scheduler already exists, every omitted parameter
-keeps its current value, so `{ "enabled": false }` disables a customized scheduler without
-resetting it and a request that sets one parameter changes only that parameter. When the
-scheduler is being created, every omitted parameter takes its Security Solution default.
+every request.
 
-Two requests that write the scheduler at the same time are not serialized. A request whose
-write is overtaken by another returns `409` instead of the other request's state; retrieve
-the scheduler and retry.
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
 
 Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
 Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
@@ -4327,6 +4363,9 @@ export interface ListPrivMonUsersProps {
 export interface ListWatchlistEntitySourcesProps {
   query: ListWatchlistEntitySourcesRequestQueryInput;
   params: ListWatchlistEntitySourcesRequestParamsInput;
+}
+export interface PatchGapAutoFillSchedulerProps {
+  body: PatchGapAutoFillSchedulerRequestBodyInput;
 }
 export interface PatchRuleProps {
   body: PatchRuleRequestBodyInput;

@@ -29,6 +29,8 @@ import { DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL } from '../../../../common
 import type {
   DeleteGapAutoFillSchedulerResponse,
   GetGapAutoFillSchedulerResponse,
+  PatchGapAutoFillSchedulerRequestBodyInput,
+  PatchGapAutoFillSchedulerResponse,
   UpsertGapAutoFillSchedulerRequestBodyInput,
   UpsertGapAutoFillSchedulerResponse,
 } from '../../../../common/api/detection_engine/rule_gaps';
@@ -307,7 +309,7 @@ export const getGapAutoFillScheduler = async ({
   );
 
 /**
- * Create or update the gap auto fill scheduler of the current space.
+ * Create or replace the gap auto fill scheduler of the current space.
  * Omitted optional fields take the Security Solution defaults on the server.
  */
 export const upsertGapAutoFillScheduler = async (
@@ -317,6 +319,22 @@ export const upsertGapAutoFillScheduler = async (
     DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL,
     {
       method: 'PUT',
+      version: '2023-10-31',
+      body: JSON.stringify(body),
+    }
+  );
+
+/**
+ * Change the given settings of the existing gap auto fill scheduler of the current space and
+ * keep the rest.
+ */
+export const patchGapAutoFillScheduler = async (
+  body: PatchGapAutoFillSchedulerRequestBodyInput
+): Promise<PatchGapAutoFillSchedulerResponse> =>
+  KibanaServices.get().http.fetch<PatchGapAutoFillSchedulerResponse>(
+    DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL,
+    {
+      method: 'PATCH',
       version: '2023-10-31',
       body: JSON.stringify(body),
     }

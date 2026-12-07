@@ -9,12 +9,14 @@ import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { DEFAULT_SPACE_ID } from '../../../../../common/constants';
 import type {
   GapAutoFillScheduler,
+  PatchGapAutoFillSchedulerRequestBodyInput,
   UpsertGapAutoFillSchedulerRequestBodyInput,
 } from '../../../../../common/api/detection_engine/rule_gaps';
 import { getGapAutoFillSchedulerId } from '../../../../../common/detection_engine/rule_gaps/constants';
 import {
   getGapAutoFillScheduler,
   findGapAutoFillSchedulerLogs,
+  patchGapAutoFillScheduler,
   upsertGapAutoFillScheduler,
 } from '../api';
 import type { GapAutoFillSchedulerResponse } from '../../types';
@@ -64,7 +66,7 @@ export const useGetGapAutoFillScheduler = (options?: { enabled?: boolean }) => {
 };
 
 /**
- * Creates or updates the gap auto fill scheduler of the current space. The server derives
+ * Creates or replaces the gap auto fill scheduler of the current space. The server derives
  * the scheduler id, name, scope and rule types and defaults every omitted field.
  */
 export const useUpsertGapAutoFillScheduler = () => {
@@ -77,6 +79,27 @@ export const useUpsertGapAutoFillScheduler = () => {
     },
     {
       mutationKey: ['PUT', 'gap_auto_fill_scheduler'],
+      onSettled: () => {
+        queryClient.invalidateQueries(GET_GAP_AUTO_FILL_SCHEDULER_QUERY_KEY);
+      },
+    }
+  );
+};
+
+/**
+ * Changes the given settings of the existing gap auto fill scheduler of the current space and
+ * keeps the rest.
+ */
+export const usePatchGapAutoFillScheduler = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation(
+    async (body: PatchGapAutoFillSchedulerRequestBodyInput) => {
+      const response = await patchGapAutoFillScheduler(body);
+      return transformGapAutoFillScheduler(response);
+    },
+    {
+      mutationKey: ['PATCH', 'gap_auto_fill_scheduler'],
       onSettled: () => {
         queryClient.invalidateQueries(GET_GAP_AUTO_FILL_SCHEDULER_QUERY_KEY);
       },

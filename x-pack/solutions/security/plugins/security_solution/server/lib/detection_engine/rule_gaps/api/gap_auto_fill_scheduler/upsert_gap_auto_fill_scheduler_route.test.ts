@@ -156,7 +156,7 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     });
   });
 
-  it('disables a customized scheduler with only `enabled`, keeping every stored setting', async () => {
+  it('replaces a customized scheduler with the Security defaults for every omitted field', async () => {
     clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
       getGapAutoFillSchedulerMock({ enabled: true, ...customized })
     );
@@ -171,91 +171,22 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith({
       id: 'security-solution-gap-auto-fill-scheduler-default',
       ...expectedDefaults,
-      ...customized,
       enabled: false,
       request: expect.anything(),
     });
     expect(response.body).toEqual(
       expect.objectContaining({
         enabled: false,
-        schedule: { interval: '10m' },
-        gap_fill_range: 'now-7d',
-        max_backfills: 25,
-        num_retries: 5,
-        excluded_reasons: [],
+        schedule: { interval: '2m' },
+        gap_fill_range: 'now-90d',
+        max_backfills: 100,
+        num_retries: 3,
+        excluded_reasons: ['rule_disabled'],
       })
     );
   });
 
-  it('changes only the fields the request sets on an existing scheduler', async () => {
-    clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
-      getGapAutoFillSchedulerMock({ enabled: true, ...customized })
-    );
-
-    await server.inject(
-      getRequest({ enabled: true, schedule: { interval: '30m' }, excluded_reasons: ['rule_disabled'] }),
-      requestContextMock.convertContext(context)
-    );
-
-    expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith({
-      id: 'security-solution-gap-auto-fill-scheduler-default',
-      ...expectedDefaults,
-      ...customized,
-      schedule: { interval: '30m' },
-      excludedReasons: ['rule_disabled'],
-      request: expect.anything(),
-    });
-  });
-
-  it('sends an unchanged state through alerting, which keeps the task and refreshes its API key', async () => {
-    clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(getGapAutoFillSchedulerMock());
-
-    const response = await server.inject(getRequest(), requestContextMock.convertContext(context));
-
-    expect(response.status).toEqual(200);
-    expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith({
-      id: 'security-solution-gap-auto-fill-scheduler-default',
-      ...expectedDefaults,
-      request: expect.anything(),
-    });
-  });
-
-  it('keeps a stored interval or range outside the bounds when the request does not set it', async () => {
-    clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
-      getGapAutoFillSchedulerMock({ schedule: { interval: '91d' }, gapFillRange: 'now+1d' })
-    );
-
-    const response = await server.inject(
-      getRequest({ enabled: false }),
-      requestContextMock.convertContext(context)
-    );
-
-    expect(response.status).toEqual(200);
-    expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith(
-      expect.objectContaining({
-        enabled: false,
-        schedule: { interval: '91d' },
-        gapFillRange: 'now+1d',
-      })
-    );
-  });
-
-  it('re-validates stored values when re-enabling a disabled scheduler', async () => {
-    clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
-      getGapAutoFillSchedulerMock({ enabled: false, gapFillRange: 'now+1d' })
-    );
-
-    const response = await server.inject(
-      getRequest({ enabled: true }),
-      requestContextMock.convertContext(context)
-    );
-
-    expect(response.status).toEqual(400);
-    expect(response.body.message).toEqual('gap_fill_range must be in the past');
-    expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
-  });
-
-  it('rejects an out-of-bounds value when the request sets it on an existing scheduler', async () => {
+  it('validates the whole body against an existing scheduler, since every field is replaced', async () => {
     clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
       getGapAutoFillSchedulerMock({ schedule: { interval: '91d' } })
     );
@@ -268,6 +199,18 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     expect(response.status).toEqual(400);
     expect(response.body.message).toEqual('schedule.interval cannot exceed 90 days');
     expect(clients.rulesClient.updateGapAutoFillScheduler).not.toHaveBeenCalled();
+  });
+  it('sends an unchanged state through alerting, which keeps the task and refreshes its API key', async () => {
+    clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(getGapAutoFillSchedulerMock());
+
+    const response = await server.inject(getRequest(), requestContextMock.convertContext(context));
+
+    expect(response.status).toEqual(200);
+    expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith({
+      id: 'security-solution-gap-auto-fill-scheduler-default',
+      ...expectedDefaults,
+      request: expect.anything(),
+    });
   });
 
   it('returns 409 with recovery guidance when another scheduler in the space covers Security rule types', async () => {

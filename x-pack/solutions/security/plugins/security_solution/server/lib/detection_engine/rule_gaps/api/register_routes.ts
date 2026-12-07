@@ -8,11 +8,13 @@
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import { deleteGapAutoFillSchedulerRoute } from './gap_auto_fill_scheduler/delete_gap_auto_fill_scheduler_route';
 import { getGapAutoFillSchedulerRoute } from './gap_auto_fill_scheduler/get_gap_auto_fill_scheduler_route';
+import { patchGapAutoFillSchedulerRoute } from './gap_auto_fill_scheduler/patch_gap_auto_fill_scheduler_route';
 import { upsertGapAutoFillSchedulerRoute } from './gap_auto_fill_scheduler/upsert_gap_auto_fill_scheduler_route';
 
 export const registerRuleGapsRoutes = (router: SecuritySolutionPluginRouter) => {
   // Gap auto fill scheduler API: one scheduler per Kibana space
   getGapAutoFillSchedulerRoute(router);
   upsertGapAutoFillSchedulerRoute(router);
+  patchGapAutoFillSchedulerRoute(router);
   deleteGapAutoFillSchedulerRoute(router);
 };
