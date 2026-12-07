@@ -47,11 +47,21 @@ describe('getEsqlUnknownIndexNames', () => {
       ['pm-missing-view-source'],
     ],
     [
+      'a missing index behind several views',
+      'Unknown index [pm-missing-view-source] referenced by views [my_view], [other_view]',
+      ['pm-missing-view-source'],
+    ],
+    [
       'an async result read after it failed',
       'verification_exception: Unknown index [pm-missing-a,pm-missing-b]',
       ['pm-missing-a', 'pm-missing-b'],
     ],
     ['a SQL query', 'Found 1 problem\nline 1:15: Unknown index [pm-missing-a]', ['pm-missing-a']],
+    [
+      'a name with a bracket next to another source',
+      'Unknown index [logs]x,pm-missing-b]',
+      ['logs]x', 'pm-missing-b'],
+    ],
   ])('returns the names for %s', (_, reason, expectedNames) => {
     expect(getEsqlUnknownIndexNames(verificationError(reason))).toEqual(expectedNames);
   });

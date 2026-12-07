@@ -12,8 +12,10 @@ import type { IEsError } from './types';
 // Elasticsearch only names the missing data sources in the text of the reason, with every source of
 // one FROM in a single bracket, for example "Unknown index [logs-a,logs-b]". Sources missing from
 // other commands, such as LOOKUP JOIN, are listed one problem per line, for example
-// "Found 1 problem\nline 1:44: Unknown index [lookup-hosts]".
-const UNKNOWN_INDEX_PATTERN = /Unknown index \[([^\]]+)\]/g;
+// "Found 1 problem\nline 1:44: Unknown index [lookup-hosts]". Names can contain "]", which
+// Elasticsearch doesn't escape, so the list ends at the "]" followed by the end of the line, the ";"
+// between clusters, or " referenced by view [" / " referenced by views [".
+const UNKNOWN_INDEX_PATTERN = /Unknown index \[(.+?)\](?=$|;| referenced by views? \[)/gm;
 
 /** Returns the data sources named in an ES|QL or SQL "Unknown index" error, or an empty list for any other error. */
 export const getEsqlUnknownIndexNames = (err: IEsError): readonly string[] => {
