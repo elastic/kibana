@@ -280,6 +280,20 @@ describe('InvestigationStatusService.setStatus — dismiss reason requirement', 
     );
   });
 
+  it('dismisses pending proposals without the fast resume', async () => {
+    const { service, proposalsService } = makeService([
+      { id: 'p-1', skipDiscardReason: true },
+      { id: 'p-2', skipDiscardReason: true },
+    ]);
+
+    await service.setStatus(request, 'conv-1', { status: 'closed' });
+
+    expect(proposalsService.releaseGate).toHaveBeenCalledTimes(2);
+    for (const [, params] of proposalsService.releaseGate.mock.calls) {
+      expect(params).not.toHaveProperty('fastResume');
+    }
+  });
+
   it('still requires a reason when a to-do and an action proposal are pending together', async () => {
     const { service } = makeService([{ id: 'p-1', skipDiscardReason: true }, { id: 'p-2' }]);
     await expect(service.setStatus(request, 'conv-1', { status: 'closed' })).rejects.toBeInstanceOf(

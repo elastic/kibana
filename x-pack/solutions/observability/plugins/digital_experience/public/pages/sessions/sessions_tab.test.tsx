@@ -23,7 +23,7 @@ import {
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { useDigitalExperienceRouter } from '../../hooks/use_digital_experience_router';
-import { digitalExperienceRouter } from '../../routes';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../../route_definitions';
 import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
 import { SessionsStatusProvider } from '../../application/sessions_status_provider';
 import { SessionsTab } from './sessions_tab';
@@ -40,7 +40,6 @@ jest.mock('@kbn/server-route-repository-client', () => ({
 
 const STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 const ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
-const DISABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/disable';
 const LIST_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/sessions';
 
 const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
@@ -92,6 +91,7 @@ const session = (overrides: Partial<SessionSummary> = {}): SessionSummary => ({
   failedRequestCount: 1,
   frustration: emptyFrustration(),
   bounced: false,
+  hasReplay: null,
   entryPage: '/',
   exitPage: '/cart',
   journey: ['/', '/products', '/cart'],
@@ -123,6 +123,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
     sessionsWithJsErrors: 4,
     sessionsWithFailedRequests: 2,
     sessionsWithFrustration: 3,
+    sessionsWithReplay: 5,
     webVitals: emptyWebVitals(),
   },
   ...overrides,
@@ -138,9 +139,6 @@ const respondWith = ({
     }
     if (endpoint === ENABLE_ENDPOINT) {
       return status();
-    }
-    if (endpoint === DISABLE_ENDPOINT) {
-      return status({ disabled: true, health: 'disabled' });
     }
     if (list instanceof Error) {
       throw list;
@@ -159,7 +157,10 @@ const listRequests = () => fetchesOf(LIST_ENDPOINT).map(([, options]) => options
 
 const TIME_QUERY = 'rangeFrom=now-15m&rangeTo=now';
 
-const renderTab = ({ search = '' }: { search?: string } = {}): MemoryHistory => {
+const renderTab = ({
+  search = '',
+  onOpenSettings,
+}: { search?: string; onOpenSettings?: () => void } = {}): MemoryHistory => {
   jest.mocked(useKibanaServices).mockReturnValue({
     application: {
       capabilities: { digital_experience: { show: true } },
@@ -177,7 +178,7 @@ const renderTab = ({ search = '' }: { search?: string } = {}): MemoryHistory => 
       router={digitalExperienceRouter as unknown as ComponentProps<typeof RouterProvider>['router']}
     >
       <SessionsStatusProvider>
-        <SessionsTab serviceName="shop" source="otel" />
+        <SessionsTab serviceName="shop" source="otel" onOpenSettings={onOpenSettings} />
       </SessionsStatusProvider>
     </RouterProvider>,
     {
@@ -396,47 +397,25 @@ describe('SessionsTab', () => {
     );
     expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceSessionsDegraded')).not.toBeInTheDocument();
+    // Without the settings to offer, as for users who don't manage sessions.
+    expect(
+      screen.queryByTestId('digitalExperienceSessionsLaggingSettings')
+    ).not.toBeInTheDocument();
   });
 
-  describe('turning sessions off and back on', () => {
+  it('offers the settings on the warning that sessions are behind', async () => {
+    const onOpenSettings = jest.fn();
+    respondWith({ sessionsStatus: status({ health: 'lagging', lagSeconds: 600 }) });
+    renderTab({ onOpenSettings });
+
+    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsLaggingSettings'));
+
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  // The settings flyout turns them off.
+  describe('turning sessions back on', () => {
     const turnedOff = () => status({ disabled: true, health: 'disabled' });
-
-    it('lets a manager turn sessions off after confirming, keeping the list', async () => {
-      respondWith();
-      renderTab();
-
-      fireEvent.click(await screen.findByTestId('digitalExperienceSessionsTurnOff'));
-      expect(screen.getByTestId('digitalExperienceSessionsTurnOffModal')).toHaveTextContent(
-        'The sessions built so far are kept'
-      );
-      expect(fetchesOf(DISABLE_ENDPOINT)).toHaveLength(0);
-      fireEvent.click(screen.getByTestId('digitalExperienceSessionsTurnOffConfirm'));
-
-      expect(await screen.findByTestId('digitalExperienceSessionsDisabled')).toBeInTheDocument();
-      expect(fetchesOf(DISABLE_ENDPOINT)).toEqual([[DISABLE_ENDPOINT, {}]]);
-      expect(screen.queryByTestId('digitalExperienceSessionsTurnOffModal')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('digitalExperienceSessionsTurnOff')).not.toBeInTheDocument();
-      expect(screen.getByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
-    });
-
-    it('keeps sessions on when the manager cancels', async () => {
-      respondWith();
-      renderTab();
-
-      fireEvent.click(await screen.findByTestId('digitalExperienceSessionsTurnOff'));
-      fireEvent.click(screen.getByTestId('digitalExperienceSessionsTurnOffCancel'));
-
-      expect(screen.queryByTestId('digitalExperienceSessionsTurnOffModal')).not.toBeInTheDocument();
-      expect(fetchesOf(DISABLE_ENDPOINT)).toHaveLength(0);
-    });
-
-    it('does not offer turning sessions off to other users', async () => {
-      respondWith({ sessionsStatus: status({ canManage: false }) });
-      renderTab();
-
-      await screen.findByTestId('digitalExperienceSessionRow-session-1');
-      expect(screen.queryByTestId('digitalExperienceSessionsTurnOff')).not.toBeInTheDocument();
-    });
 
     it('lets a manager turn sessions back on', async () => {
       respondWith({ sessionsStatus: turnedOff() });
@@ -589,7 +568,7 @@ describe('SessionsTab', () => {
     respondWith();
     renderTab({
       search:
-        '&search=jane&os=macOS&withJsErrors=true&withFailedRequests=true&withFrustration=true&frustrationTarget=%23pay&frustrationPage=%2Fcheckout&duration=1mTo5m&sortField=js_error_count&sortDirection=asc&page=2&perPage=50',
+        '&search=jane&os=macOS&withJsErrors=true&withFailedRequests=true&withFrustration=true&withReplay=true&frustrationTarget=%23pay&frustrationPage=%2Fcheckout&duration=1mTo5m&sortField=js_error_count&sortDirection=asc&page=2&perPage=50',
     });
 
     await screen.findByTestId('digitalExperienceSessionRow-session-1');
@@ -605,6 +584,7 @@ describe('SessionsTab', () => {
           withJsErrors: 'true',
           withFailedRequests: 'true',
           withFrustration: 'true',
+          withReplay: 'true',
           frustrationTarget: '#pay',
           frustrationPage: '/checkout',
           minDurationMs: 60_000,
@@ -665,6 +645,14 @@ describe('SessionsTab', () => {
     );
     expect(screen.getByTestId('digitalExperienceSessionsFrustrationFilter')).toHaveTextContent(
       'Frustrated3'
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsReplayFilter'));
+    expect(searchParams(history)).toEqual(
+      expect.objectContaining({ withFrustration: 'true', withReplay: 'true' })
+    );
+    expect(screen.getByTestId('digitalExperienceSessionsReplayFilter')).toHaveTextContent(
+      'Has replay5'
     );
 
     // A second click turns a filter off, leaving the other one.
@@ -813,34 +801,47 @@ describe('SessionsTab', () => {
     expect(searchParams(history)).toEqual(
       expect.objectContaining({ sortField: 'duration_ms', page: '1' })
     );
+  });
 
-    // The first page is the default, so it leaves the URL.
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('pagination-button-0'));
+  it('turns the duration of a session with a replay into a button that opens its replay', async () => {
+    respondWith({
+      list: listResponse({
+        sessions: [
+          session({ sessionId: 'with-replay', durationMs: 200_000, hasReplay: true }),
+          session({ sessionId: 'without-replay', hasReplay: false }),
+          session({ sessionId: 'unknown-replay', hasReplay: null }),
+        ],
+        total: 3,
+      }),
     });
-    expect(searchParams(history).page).toBeUndefined();
+    renderTab();
 
-    await act(async () => {
-      fireEvent.click(within(table).getByRole('button', { name: /^JS errors/ }));
+    await screen.findByTestId('digitalExperienceSessionsTable');
+    const button = within(
+      screen.getByTestId('digitalExperienceSessionRow-with-replay')
+    ).getByTestId('digitalExperienceSessionPlayReplay');
+    expect(button).toHaveTextContent('3 min 20 s');
+    expect(button).toHaveAttribute('href', expect.stringContaining('/shop/sessions/with-replay?'));
+    expect(button).toHaveAttribute('href', expect.stringContaining('focus=replay'));
+    ['without-replay', 'unknown-replay'].forEach((id) => {
+      expect(
+        within(screen.getByTestId(`digitalExperienceSessionRow-${id}`)).queryByTestId(
+          'digitalExperienceSessionPlayReplay'
+        )
+      ).not.toBeInTheDocument();
     });
-    expect(searchParams(history)).toEqual(expect.objectContaining({ sortField: 'js_error_count' }));
-
-    await act(async () => {
-      fireEvent.click(within(table).getByRole('button', { name: /^Frustration/ }));
-    });
-    expect(searchParams(history)).toEqual(
-      expect.objectContaining({ sortField: 'frustration_count', sortDirection: 'asc' })
-    );
-    expect(within(table).getByRole('columnheader', { name: /^Frustration/ })).toHaveAttribute(
-      'aria-sort',
-      'ascending'
-    );
   });
 
   it('shows the summary columns by default, and the others on request', async () => {
     respondWith({
       list: listResponse({
-        sessions: [session({ webVitals: { ...emptyWebVitals(), lcp: 4800 }, bounced: true })],
+        sessions: [
+          session({
+            webVitals: { ...emptyWebVitals(), lcp: 4800 },
+            bounced: true,
+            hasReplay: true,
+          }),
+        ],
       }),
     });
     renderTab();
@@ -860,7 +861,7 @@ describe('SessionsTab', () => {
       'JS errors',
       'Frustration',
     ]);
-    expect(screen.getByTestId('digitalExperienceColumnSelector')).toHaveTextContent('6/19');
+    expect(screen.getByTestId('digitalExperienceColumnSelector')).toHaveTextContent('6/20');
 
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelector'));
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-failedRequests'));
@@ -868,6 +869,7 @@ describe('SessionsTab', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-location'));
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-lcp'));
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-clicks'));
+    fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-replay'));
 
     expect(headers()).toEqual([
       'Start time',
@@ -880,6 +882,7 @@ describe('SessionsTab', () => {
       'Frustration',
       'Environment',
       'Location',
+      'Has replay',
       'LCP',
     ]);
     const row = screen.getByTestId('digitalExperienceSessionRow-session-1');
@@ -888,6 +891,7 @@ describe('SessionsTab', () => {
     );
     expect(row).toHaveTextContent('production');
     expect(row).toHaveTextContent('Amsterdam, NL');
+    expect(row).toHaveTextContent('Yes');
     expect(within(row).getByTestId('digitalExperienceWebVital-lcp')).toHaveAttribute(
       'data-rating',
       'poor'

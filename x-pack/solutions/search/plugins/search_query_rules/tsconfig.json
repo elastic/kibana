@@ -3,7 +3,7 @@
   "compilerOptions": {
     "outDir": "target/types"
   },
-  "include": ["__mocks__/**/*", "common/**/*", "public/**/*", "server/**/*"],
+  "include": ["__mocks__/**/*", "common/**/*", "public/**/*", "server/**/*", "test/scout/**/*"],
   "kbn_references": [
     "@kbn/config-schema",
     "@kbn/core",
@@ -17,7 +17,6 @@
     "@kbn/search-navigation",
     "@kbn/doc-links",
     "@kbn/core-http-server",
-    "@kbn/kibana-utils-plugin",
     "@kbn/logging",
     "@kbn/shared-ux-page-kibana-template",
     "@kbn/try-in-console",
@@ -32,7 +31,9 @@
     "@kbn/core-chrome-browser",
     "@kbn/app-header",
     "@kbn/core-chrome-browser-context-mocks",
-    "@kbn/ui-callout"
+    "@kbn/ui-callout",
+    "@kbn/kibana-utils-common",
+    "@kbn/scout-search"
   ],
   "exclude": ["target/**/*"]
 }

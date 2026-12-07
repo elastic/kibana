@@ -19,12 +19,10 @@ import type { ContentListItemConfig } from '@kbn/content-list-provider';
 import { useColumns } from './use_columns';
 import { Column, NameColumn } from '../column';
 
-const mockFindItems = jest.fn(
-  async (_params: FindItemsParams): Promise<FindItemsResult> => ({
-    items: [],
-    total: 0,
-  })
-);
+const mockFindItems = jest.fn(async (_params: FindItemsParams): Promise<FindItemsResult> => ({
+  items: [],
+  total: 0,
+}));
 
 const createWrapper =
   (options?: {
@@ -32,18 +30,17 @@ const createWrapper =
     getHref?: (item: { id: string }) => string;
     item?: ContentListItemConfig;
   }) =>
-  ({ children }: { children: React.ReactNode }) =>
-    (
-      <ContentListProvider
-        id="test-list"
-        labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
-        dataSource={{ findItems: mockFindItems }}
-        isReadOnly={options?.isReadOnly}
-        item={options?.item ?? (options?.getHref ? { getHref: options.getHref } : undefined)}
-      >
-        {children}
-      </ContentListProvider>
-    );
+  ({ children }: { children: React.ReactNode }) => (
+    <ContentListProvider
+      id="test-list"
+      labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
+      dataSource={{ findItems: mockFindItems }}
+      isReadOnly={options?.isReadOnly}
+      item={options?.item ?? (options?.getHref ? { getHref: options.getHref } : undefined)}
+    >
+      {children}
+    </ContentListProvider>
+  );
 
 describe('useColumns', () => {
   beforeEach(() => {
@@ -187,19 +184,30 @@ describe('useColumns', () => {
       expect(result.current[0].column).toMatchObject({
         field: 'title',
         name: 'Dashboard Name',
-        width: '32em',
+        width: 'var(--content-list-wide-name-width, 32em)',
         minWidth: '24em',
-        maxWidth: '64em',
+        maxWidth: 'var(--content-list-wide-name-width, 64em)',
         truncateText: { lines: 4 },
         sortable: true,
       });
     });
 
-    it('respects `sortable={false}` on the Name preset', () => {
-      const children = <NameColumn sortable={false} />;
+    it('keeps the Name header unsortable when only one direction is registered', () => {
+      const Wrapper = ({ children }: { children: React.ReactNode }) => (
+        <ContentListProvider
+          id="test-list"
+          labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
+          dataSource={{ findItems: mockFindItems }}
+          features={{
+            sorting: { fields: [{ field: 'title', name: 'Name', allowedDirections: ['asc'] }] },
+          }}
+        >
+          {children}
+        </ContentListProvider>
+      );
 
-      const { result } = renderHook(() => useColumns(children), {
-        wrapper: createWrapper(),
+      const { result } = renderHook(() => useColumns(<NameColumn />), {
+        wrapper: Wrapper,
       });
 
       expect(result.current[0].column).toMatchObject({ sortable: false });
@@ -309,7 +317,7 @@ describe('useColumns', () => {
       const children = (
         <>
           <NameColumn />
-          <Column id="status" name="Status" sortable render={render} />
+          <Column id="status" name="Status" render={render} />
         </>
       );
 
