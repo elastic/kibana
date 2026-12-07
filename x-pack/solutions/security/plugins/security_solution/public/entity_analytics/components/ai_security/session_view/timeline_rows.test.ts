@@ -28,7 +28,7 @@ const process = (
     commandLine: `${name} --x`,
     ancestry: [],
     unorderedArgs: [],
-  },
+  } as unknown as ProcessStep['process'],
   isAgentProcess: false,
   isSetup: false,
   ...extra,

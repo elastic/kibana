@@ -27,15 +27,6 @@ jest.mock('../../../../common/components/formatted_date', () => ({
   FormattedRelativePreferenceDate: ({ value }: { value: string }) => <span>{value}</span>,
 }));
 
-const renderWithClient = (ui: React.ReactElement) =>
-  render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
-      {ui}
-    </QueryClientProvider>
-  );
-
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     {children}

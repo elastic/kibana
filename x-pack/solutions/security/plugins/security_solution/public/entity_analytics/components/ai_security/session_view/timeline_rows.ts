@@ -135,22 +135,25 @@ export const buildTimelineEntries = ({
     pending = [];
   };
   buildActivityRows(steps).forEach((row, index) => {
-    const { step } = row;
     if (row.kind === 'tool_call') {
+      const call = row.step;
       flush();
       entries.push({
         kind: 'tool_call',
-        key: `tool-${index}-${step.timestamp}`,
-        time: step.timestamp,
+        key: `tool-${index}-${call.timestamp}`,
+        time: call.timestamp,
         actionKey: toolCallKey(
-          { ...step, conversationId: step.conversationId ?? conversationId },
+          { ...call, conversationId: call.conversationId ?? conversationId },
           hostId
         ),
-        step,
+        step: call,
         children: row.children,
         shell: row.shell,
       });
-    } else if (step.kind === 'process') {
+      return;
+    }
+    const { step } = row;
+    if (step.kind === 'process') {
       const alerts = alertSteps.get(step.process.entityId) ?? [];
       if (step.isAgentProcess || alerts.length > 0) {
         flush();

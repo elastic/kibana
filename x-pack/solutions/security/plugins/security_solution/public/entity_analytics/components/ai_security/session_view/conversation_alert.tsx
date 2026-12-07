@@ -71,6 +71,7 @@ export const ConversationAlert = ({
           {ruleName && (
             <>
               {' · '}
+              {t.RULE_LABEL}{' '}
               {ruleHref ? (
                 <EuiLink
                   href={ruleHref}

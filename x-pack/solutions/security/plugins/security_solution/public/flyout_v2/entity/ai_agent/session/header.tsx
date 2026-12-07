@@ -6,9 +6,21 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiLink, EuiSpacer, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
+import {
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLink,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+  EuiToolTip,
+  useEuiTheme,
+} from '@elastic/eui';
 import { SecurityPageName } from '@kbn/security-solution-navigation';
 import { buildDataTableRecord } from '@kbn/discover-utils';
+import { SESSION_KIND_COUNT } from '../../../../entity_analytics/components/ai_security/translations';
+import type { AgentContext } from './agent_context';
 import { useKibana } from '../../../../common/lib/kibana';
 import {
   buildAgentGroups,
@@ -23,7 +35,10 @@ import type { ReviewAlert } from '../../../../entity_analytics/components/ai_sec
 import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { FlyoutHeaderBlock } from '../../../shared/components/flyout_header_block';
-import type { AgentSession } from '../../../../entity_analytics/components/ai_security/activity/types';
+import type {
+  AgentSession,
+  RunAlertRecord,
+} from '../../../../entity_analytics/components/ai_security/activity/types';
 import {
   getRequesterKey,
   useRequesterPeople,
@@ -44,14 +59,20 @@ export const ConversationHeader = ({
   scopeId,
   alerts,
   fromAsset,
+  context,
+  onStep,
 }: {
   record: SessionRecord;
   session: AgentSession;
   scopeId: string;
   /** The alerts the session read returned, for the asset the Agent block opens. */
-  alerts?: readonly ReviewAlert[];
+  alerts?: readonly RunAlertRecord[];
   /** Set when the asset flyout opened this conversation: the Agent block then goes back to it. */
   fromAsset?: { readonly key: string; readonly goBack: () => void };
+  /** Step to another of the agent's sessions. It replaces the conversation shown and adds nothing to Back. */
+  onStep?: (sessionId: string) => void;
+  /** Where this session sits among the agent's sessions. The flyout reads it once and keeps it as the person steps. */
+  context?: AgentContext;
 }) => {
   const {
     id,
@@ -102,7 +123,7 @@ export const ConversationHeader = ({
         title: agentName2,
         storeInstalled: people.data?.installed === true,
         alertsUnavailable: findings.isError,
-        alerts: alerts ?? [],
+        alerts: (alerts ?? []) as readonly ReviewAlert[],
         findings: findings.data?.findings ?? [],
         onViewActivity: () =>
           application.navigateToApp('securitySolutionUI', {
@@ -256,6 +277,55 @@ export const ConversationHeader = ({
             </FlyoutHeaderBlock>
           ))}
         </div>
+        {context && (
+          <EuiFlexGroup
+            gutterSize="s"
+            alignItems="center"
+            responsive={false}
+            css={{ marginBlockStart: euiTheme.size.s }}
+            data-test-subj="aiConversationAgentContext"
+          >
+            <EuiFlexItem grow={false}>
+              <EuiToolTip content={t.PREVIOUS_SESSION} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  iconType="chevronSingleLeft"
+                  size="s"
+                  aria-label={t.PREVIOUS_SESSION}
+                  isDisabled={!context.previousId || !onStep}
+                  onClick={() => context.previousId && onStep?.(context.previousId)}
+                  data-test-subj="aiConversationPrevious"
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiToolTip content={t.NEXT_SESSION} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  iconType="chevronSingleRight"
+                  size="s"
+                  aria-label={t.NEXT_SESSION}
+                  isDisabled={!context.nextId || !onStep}
+                  onClick={() => context.nextId && onStep?.(context.nextId)}
+                  data-test-subj="aiConversationNext"
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+            <EuiFlexItem css={{ minWidth: 0 }}>
+              <EuiText size="xs" color="subdued" data-test-subj="aiConversationAgentPosition">
+                {getAgentDisplayName(agentName)}
+                {' · '}
+                {t.AGENT_POSITION(
+                  context.position,
+                  context.kind
+                    ? SESSION_KIND_COUNT(context.kind, context.total)
+                    : `${context.total}`
+                )}
+                {', '}
+                {t.AGENT_EVIDENCE_COUNT(context.withEvidence, context.hereHasEvidence)}
+                {context.partial && ` · ${t.AGENT_PARTIAL}`}
+              </EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        )}
       </div>
     </>
   );

@@ -29,6 +29,9 @@ import { ConversationAlert } from '../../../../entity_analytics/components/ai_se
 import { ConversationFinding } from '../../../../entity_analytics/components/ai_security/session_view/conversation_finding';
 import { FindingEvidence } from '../../../../entity_analytics/components/ai_security/policies/finding_flyout';
 import * as t from '../../../../entity_analytics/components/ai_security/session_view/conversation_translations';
+import { usePolicyFindings } from '../../../../entity_analytics/components/ai_security/hooks/use_policies';
+import type { ReviewAlert } from '../../../../entity_analytics/components/ai_security/sessions/build_session_list';
+import { useAgentContext } from './agent_context';
 import { ConversationHeader } from './header';
 
 export const AI_AGENT_SESSION_TEST_IDS = {
@@ -109,7 +112,20 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
   fromAsset,
   scopeId,
 }) {
-  const { data, record, state, notFound, partial } = useAiAgentSession(sessionId);
+  // Stepping to another of the agent's sessions replaces what is shown here. It is not a new flyout, so Back is as it was.
+  const [steppedTo, setSteppedTo] = useState<string>();
+  const currentId = steppedTo ?? sessionId;
+  const isOrigin = currentId === sessionId;
+  const { data, record, state, notFound, partial } = useAiAgentSession(currentId);
+  const findings = usePolicyFindings();
+  // The agent stepped through is the one of the session the flyout opened on, whichever session is shown.
+  const origin = useAiAgentSession(sessionId).record;
+  const context = useAgentContext(
+    origin,
+    currentId,
+    (data?.alerts ?? []) as readonly ReviewAlert[],
+    findings.data?.findings ?? []
+  );
   if (state === 'loading') {
     return (
       <EuiFlyoutBody>
@@ -161,27 +177,29 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
               scopeId={scopeId}
               alerts={data.alerts}
               fromAsset={fromAsset}
+              context={context}
+              onStep={setSteppedTo}
             />
           </div>
           {tabs}
         </EuiFlyoutHeader>
       )}
       key={JSON.stringify([
-        sessionId,
-        actionKey,
-        initialFinding?.policyId,
-        initialFinding?.actionKey,
-        initialAlert?.id ?? alertId,
+        currentId,
+        isOrigin ? actionKey : undefined,
+        isOrigin ? initialFinding?.policyId : undefined,
+        isOrigin ? initialFinding?.actionKey : undefined,
+        isOrigin ? initialAlert?.id ?? alertId : undefined,
       ])}
       agent={identity}
       sessions={data}
       record={record}
       partial={partial}
       scopeId={scopeId}
-      requestedActionKey={actionKey}
-      initialAlertId={alertId}
-      initialAlert={initialAlert}
-      initialFinding={initialFinding}
+      requestedActionKey={isOrigin ? actionKey : undefined}
+      initialAlertId={isOrigin ? alertId : undefined}
+      initialAlert={isOrigin ? initialAlert : undefined}
+      initialFinding={isOrigin ? initialFinding : undefined}
       overviewIntro={
         <>
           {partial && (
