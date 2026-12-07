@@ -260,10 +260,11 @@ const applyRoute = createNightshiftInvestigationsServerRoute({
   },
   security: manage,
   params: z.object({
-    body: z.object({ services: z.array(serviceParam).max(100).optional() }),
+    body: z.object({ services: z.array(serviceParam).max(100).optional() }).optional(),
   }),
+  // An empty body ("every investigation") arrives as no body at all.
   handler: async ({ request, params, reapplyOwnership }) =>
-    reapplyOwnership(request, params.body.services),
+    reapplyOwnership(request, params?.body?.services),
 });
 
 export const ownershipRoutes = {
