@@ -7,117 +7,212 @@
 
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 
+import type { EsAssetReference } from '../../../../../types';
 import { ElasticsearchAssetType } from '../../../../../types';
+import {
+  PackageAssetsMissingDuringInstallError,
+  PackageAssetsVerificationError,
+} from '../../../../../errors';
+import { appContextService } from '../../../../app_context';
 import { verifyEsAssetsExist } from '../../verify_es_assets';
 
 import { stepVerifyAssets } from './step_verify_assets';
 
-jest.mock('../../verify_es_assets');
+jest.mock('../../verify_es_assets', () => ({
+  ...jest.requireActual('../../verify_es_assets'),
+  verifyEsAssetsExist: jest.fn(),
+}));
 jest.mock('../../utils', () => ({
   withPackageSpan: (_label: string, fn: () => unknown) => fn(),
+}));
+jest.mock('../../../../app_context', () => ({
+  appContextService: { getConfig: jest.fn() },
 }));
 
 const mockVerifyEsAssetsExist = verifyEsAssetsExist as jest.MockedFunction<
   typeof verifyEsAssetsExist
 >;
+const mockGetConfig = appContextService.getConfig as jest.Mock;
+
+const pipeline = (id: string): EsAssetReference => ({
+  type: ElasticsearchAssetType.ingestPipeline,
+  id,
+});
+const key = (ref: EsAssetReference) => `${ref.type}:${ref.id}`;
 
 describe('stepVerifyAssets', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.createLogger();
 
-  const esReferences = [
-    { type: ElasticsearchAssetType.ingestPipeline, id: 'my-pipeline' },
-    { type: ElasticsearchAssetType.indexTemplate, id: 'my-template' },
+  const currentRefs = [
+    pipeline('logs-endpoint.actions-9.6.1'),
+    pipeline('logs-endpoint.file-9.6.1'),
   ];
+  const staleRefs = [
+    pipeline('logs-endpoint.actions-9.3.1'),
+    pipeline('logs-endpoint.file-9.3.1'),
+    pipeline('logs-endpoint.actions-9.4.0'),
+  ];
+
+  // Simulates which assets do not exist in ES
+  const mockMissingInEs = (missing: EsAssetReference[]) => {
+    const missingKeys = new Set(missing.map(key));
+    mockVerifyEsAssetsExist.mockImplementation(async (_es, refs) =>
+      refs.filter((ref) => missingKeys.has(key(ref)))
+    );
+  };
+
+  const baseContext = (overrides: Record<string, unknown> = {}) =>
+    ({
+      esClient,
+      logger,
+      installType: 'update',
+      esReferences: [...currentRefs, ...staleRefs],
+      preInstallMissingEsRefs: new Set(staleRefs.map(key)),
+      ...overrides,
+    }) as any;
 
   beforeEach(() => {
     jest.resetAllMocks();
+    mockGetConfig.mockReturnValue({ internal: {} });
   });
 
-  it('completes without throwing when all assets are present', async () => {
-    mockVerifyEsAssetsExist.mockResolvedValue([]);
+  it('completes when all assets are present', async () => {
+    mockMissingInEs([]);
 
-    await expect(
-      stepVerifyAssets({ esClient, logger, esReferences } as any)
-    ).resolves.not.toThrow();
+    await expect(stepVerifyAssets(baseContext())).resolves.toBeUndefined();
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it('does not throw and logs a warning when assets are missing', async () => {
-    const missing = [{ type: ElasticsearchAssetType.ingestPipeline, id: 'my-pipeline' }];
-    mockVerifyEsAssetsExist.mockResolvedValue(missing as any);
+  it('defaults to enforce and fails for an asset that went missing during the install', async () => {
+    mockMissingInEs([currentRefs[0]]);
+
+    await expect(stepVerifyAssets(baseContext())).rejects.toThrow(
+      PackageAssetsMissingDuringInstallError
+    );
+    await expect(stepVerifyAssets(baseContext())).rejects.toThrow(PackageAssetsVerificationError);
+    await expect(stepVerifyAssets(baseContext())).rejects.toMatchObject({
+      meta: [currentRefs[0]],
+    });
+  });
+
+  it('only warns for stale references of several older versions missing before the install', async () => {
+    mockMissingInEs(staleRefs);
+
+    await expect(stepVerifyAssets(baseContext())).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('3 ES asset(s) were already missing before the installation')
+    );
+  });
+
+  it('re-checks refs missing before the install only once, and the others with retries', async () => {
+    mockMissingInEs(staleRefs);
+
+    await stepVerifyAssets(baseContext());
+
+    expect(mockVerifyEsAssetsExist).toHaveBeenCalledWith(esClient, currentRefs, logger);
+    expect(mockVerifyEsAssetsExist).toHaveBeenCalledWith(esClient, staleRefs, logger, {
+      maxAttempts: 1,
+    });
+  });
+
+  it('fails for a new ref that was not in installed_es before the install', async () => {
+    const newRef = pipeline('logs-endpoint.new-9.6.1');
+    mockMissingInEs([...staleRefs, newRef]);
 
     await expect(
-      stepVerifyAssets({ esClient, logger, esReferences } as any)
+      stepVerifyAssets(baseContext({ esReferences: [...currentRefs, ...staleRefs, newRef] }))
+    ).rejects.toMatchObject({ meta: [newRef] });
+  });
+
+  it('fails a fresh install (empty baseline) with a missing asset', async () => {
+    mockMissingInEs([currentRefs[1]]);
+
+    await expect(
+      stepVerifyAssets(
+        baseContext({
+          installType: 'install',
+          esReferences: currentRefs,
+          preInstallMissingEsRefs: new Set(),
+        })
+      )
+    ).rejects.toThrow(PackageAssetsVerificationError);
+  });
+
+  it('only warns when there is no pre-install baseline (resume at verify_assets or pre-check error)', async () => {
+    mockMissingInEs([currentRefs[0], ...staleRefs]);
+
+    await expect(
+      stepVerifyAssets(baseContext({ preInstallMissingEsRefs: undefined }))
     ).resolves.toBeUndefined();
-
     expect(logger.warn).toHaveBeenCalledWith(
-      'stepVerifyAssets: 1 ES asset(s) missing after installation: ingest_pipeline/my-pipeline'
+      expect.stringContaining('4 ES asset(s) missing after installation')
     );
   });
 
-  it('lists every missing asset in the warning', async () => {
-    const missing = [
-      { type: ElasticsearchAssetType.ingestPipeline, id: 'my-pipeline' },
-      { type: ElasticsearchAssetType.indexTemplate, id: 'my-template' },
-    ];
-    mockVerifyEsAssetsExist.mockResolvedValue(missing as any);
+  it('only warns for a rollback', async () => {
+    mockMissingInEs([currentRefs[0]]);
 
-    await stepVerifyAssets({ esClient, logger, esReferences } as any);
-
+    await expect(
+      stepVerifyAssets(baseContext({ installType: 'rollback' }))
+    ).resolves.toBeUndefined();
     expect(logger.warn).toHaveBeenCalledWith(
-      'stepVerifyAssets: 2 ES asset(s) missing after installation: ingest_pipeline/my-pipeline, index_template/my-template'
+      'stepVerifyAssets: 1 ES asset(s) missing after installation: ingest_pipeline/logs-endpoint.actions-9.6.1'
     );
   });
 
-  it('does not fail on stale references to assets of several older package versions', async () => {
-    const staleRefs = [
-      { type: ElasticsearchAssetType.ingestPipeline, id: 'logs-endpoint.actions-9.3.1' },
-      { type: ElasticsearchAssetType.ingestPipeline, id: 'logs-endpoint.events.file-9.3.1' },
-      { type: ElasticsearchAssetType.ingestPipeline, id: 'logs-endpoint.actions-9.4.0' },
-    ];
-    const currentRefs = [
-      { type: ElasticsearchAssetType.ingestPipeline, id: 'logs-endpoint.actions-9.6.1' },
-    ];
-    mockVerifyEsAssetsExist.mockResolvedValue(staleRefs as any);
+  it('only warns when skipAssetVerification is set', async () => {
+    mockMissingInEs([currentRefs[0]]);
 
-    const result = await stepVerifyAssets({
-      esClient,
-      logger,
-      esReferences: [...currentRefs, ...staleRefs],
-    } as any);
-
-    expect(result).toBeUndefined();
-    expect(logger.warn).toHaveBeenCalledTimes(1);
+    await expect(
+      stepVerifyAssets(baseContext({ skipAssetVerification: true }))
+    ).resolves.toBeUndefined();
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('3 ES asset(s) missing after installation')
+      expect.stringContaining('1 ES asset(s) missing after installation')
     );
   });
 
-  it('does not modify installed_es references when assets are missing', async () => {
-    mockVerifyEsAssetsExist.mockResolvedValue([
-      { type: ElasticsearchAssetType.ingestPipeline, id: 'my-pipeline' },
-    ] as any);
-    const context = { esClient, logger, esReferences: [...esReferences] } as any;
+  it('only warns when xpack.fleet.internal.assetVerification is warn', async () => {
+    mockGetConfig.mockReturnValue({ internal: { assetVerification: 'warn' } });
+    mockMissingInEs([currentRefs[0]]);
+
+    await expect(stepVerifyAssets(baseContext())).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('skips verification when xpack.fleet.internal.assetVerification is off', async () => {
+    mockGetConfig.mockReturnValue({ internal: { assetVerification: 'off' } });
+
+    await expect(stepVerifyAssets(baseContext())).resolves.toBeUndefined();
+    expect(mockVerifyEsAssetsExist).not.toHaveBeenCalled();
+  });
+
+  it('does not modify the esReferences', async () => {
+    mockMissingInEs(staleRefs);
+    const context = baseContext();
+    const before = [...context.esReferences];
 
     await stepVerifyAssets(context);
 
-    expect(context.esReferences).toEqual(esReferences);
+    expect(context.esReferences).toEqual(before);
   });
 
   it('reads esReferences from context.installedPkg when context.esReferences is absent', async () => {
-    mockVerifyEsAssetsExist.mockResolvedValue([]);
+    mockMissingInEs([]);
 
-    const installedPkg = {
-      attributes: { installed_es: esReferences },
-    };
+    await stepVerifyAssets(
+      baseContext({
+        esReferences: undefined,
+        preInstallMissingEsRefs: new Set(),
+        installedPkg: { attributes: { installed_es: currentRefs } },
+      })
+    );
 
-    await stepVerifyAssets({ esClient, logger, installedPkg } as any);
-
-    expect(mockVerifyEsAssetsExist).toHaveBeenCalledWith(esClient, esReferences, logger);
+    expect(mockVerifyEsAssetsExist).toHaveBeenCalledWith(esClient, currentRefs, logger);
   });
 
-  it('skips verification and does not call verifyEsAssetsExist when there are no refs', async () => {
-    await stepVerifyAssets({ esClient, logger, esReferences: [] } as any);
+  it('skips verification when there are no refs', async () => {
+    await stepVerifyAssets(baseContext({ esReferences: [] }));
 
     expect(mockVerifyEsAssetsExist).not.toHaveBeenCalled();
   });

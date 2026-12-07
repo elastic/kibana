@@ -10,7 +10,9 @@ import { setTimeout as delay } from 'timers/promises';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import pMap from 'p-map';
 
-import type { EsAssetReference } from '../../../types';
+import type { AssetVerificationMode } from '../../../../common/types';
+import type { EsAssetReference, InstallType } from '../../../types';
+import { appContextService } from '../../app_context';
 import { ElasticsearchAssetType } from '../../../types';
 import { isUserSettingsTemplate } from '../elasticsearch/template/utils';
 
@@ -76,6 +78,32 @@ async function esAssetExists(
       // index, esqlView, knowledgeBase — not verifiable here; treat as present to avoid false failures
       return true;
   }
+}
+
+export const getEsAssetRefKey = ({ type, id }: Pick<EsAssetReference, 'type' | 'id'>) =>
+  `${type}:${id}`;
+
+/**
+ * Resolves how the post-install asset verification behaves for one install.
+ * The `xpack.fleet.internal.assetVerification` setting applies to every install, including the ones
+ * run by Fleet setup. `skipAssetVerification` (install API) and rollbacks only downgrade it to warn.
+ */
+export function resolveAssetVerificationMode({
+  skipAssetVerification,
+  installType,
+}: {
+  skipAssetVerification?: boolean;
+  installType?: InstallType;
+}): AssetVerificationMode {
+  const configuredMode = appContextService.getConfig()?.internal?.assetVerification ?? 'enforce';
+  if (configuredMode === 'off') {
+    return 'off';
+  }
+  // A rollback restores a version that was installed before, it must never fail on verification.
+  if (skipAssetVerification || installType === 'rollback') {
+    return 'warn';
+  }
+  return configuredMode;
 }
 
 /**
