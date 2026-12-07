@@ -55,6 +55,13 @@ export const NO_MATCHING_SHARED_OBSERVABLES = i18n.translate(
   { defaultMessage: 'No shared observables match your search or type filter.' }
 );
 
+export const NO_MATCHING_LISTED_SHARED_OBSERVABLES = (listed: number) =>
+  i18n.translate('xpack.cases.similarCaseTable.sharedObservablesFlyout.noListedMatches', {
+    values: { listed },
+    defaultMessage:
+      '{listed, plural, one {The listed shared observable does not match your search or type filter.} other {None of the first # shared observables match your search or type filter.}}',
+  });
+
 export const SHARED_OBSERVABLES_LOAD_ERROR = i18n.translate(
   'xpack.cases.similarCaseTable.sharedObservablesFlyout.loadError',
   { defaultMessage: 'Shared observables could not be loaded. Close the flyout and try again.' }
