@@ -6,10 +6,7 @@
  */
 
 import { httpServerMock } from '@kbn/core/server/mocks';
-import {
-  engineRetiredResponse,
-  PRIVILEGE_MONITORING_ENGINE_RETIRED_ERROR,
-} from './engine_retired';
+import { engineRetiredResponse, PRIVILEGE_MONITORING_ENGINE_RETIRED_ERROR } from './engine_retired';
 
 describe('engineRetiredResponse', () => {
   it('answers with a 400 and the retirement message instead of a server error', () => {
