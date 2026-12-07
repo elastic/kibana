@@ -87,6 +87,12 @@ export class ChangePointChartPage {
   }
 
   async selectMetricField(fieldName: string): Promise<void> {
+    // The form fills a default metric after the field list loads. The field can't be
+    // cleared, so selecting before the default lands makes the combo box helper fail.
+    await this.page.testSubj
+      .locator('aiopsChangePointMetricField')
+      .locator('[data-test-subj="comboBoxSearchInput"][value]:not([value=""])')
+      .waitFor({ state: 'visible' });
     await this.page.components
       .comboBox('aiopsChangePointMetricField')
       .setSelectedOptions([fieldName]);

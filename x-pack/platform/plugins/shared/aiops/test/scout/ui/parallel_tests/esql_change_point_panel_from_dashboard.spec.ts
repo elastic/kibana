@@ -123,9 +123,7 @@ spaceTest.describe('ES|QL change point panels on dashboard', { tag: tags.statefu
             pageObjects.dashboard.getPanelTitlesLocator().filter({ hasText: editedChartTitle })
           ).toBeVisible();
           // Cards without a split use the "Change point series N" fallback title.
-          const firstEditedCard = pageObjects.dashboard
-            .getPanelHoverActionsLocator(editedChartTitle)
-            .getByTestId('changePointLensChart-0');
+          const firstEditedCard = pageObjects.changePointChart.changePointGridRendered;
           await expect(firstEditedCard).toBeVisible({ timeout: PANEL_RENDER_TIMEOUT });
           const firstEditedCardTitle = firstEditedCard.locator('p[title]');
           await expect(firstEditedCardTitle).toHaveAttribute('title', /\S/);
