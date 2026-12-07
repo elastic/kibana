@@ -12,22 +12,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 /** Ids the device assigns (policies, rules, objects, groups, interfaces, deployment jobs). */
 const deviceId = (description: string) => z.guid().max(36).describe(description);
 
-/** A name that is also used in a `name:<value>` device filter; the device refuses ':' in names. */
-const filterSafeName = (description: string) =>
-  z
-    .string()
-    .trim()
-    .min(1)
-    .max(128)
-    .refine((value) => !/[;:]/.test(value), 'Must not contain ";" or ":"')
-    .describe(description);
-
-const IpAddress = () =>
-  z
-    .union([z.ipv4().max(15), z.ipv6().max(45)])
-    .describe('One IPv4 or IPv6 address, without a mask or range');
-
-const paging = {
+const paging = () => ({
   offset: z
     .number()
     .int()
@@ -42,7 +27,7 @@ const paging = {
     .max(1000)
     .optional()
     .describe('Items per page, 1 to 1000 (device default 10)'),
-};
+});
 
 const filter = (keys: string) =>
   z
@@ -67,14 +52,14 @@ const networkReference = () =>
     .strict();
 
 export const ListAccessPoliciesInputSchema = lazySchema(() =>
-  z.object({ ...paging, filter: filter('name') }).strict()
+  z.object({ ...paging(), filter: filter('name') }).strict()
 );
 
 export const ListAccessRulesInputSchema = lazySchema(() =>
   z
     .object({
       parentId: deviceId('Access policy id from listAccessPolicies'),
-      ...paging,
+      ...paging(),
       filter: filter('name, fetchZeroHitCount, urlcategory'),
       includeHitCounts: z.boolean().optional().describe('Include rule hit counts (default false)'),
     })
@@ -82,11 +67,11 @@ export const ListAccessRulesInputSchema = lazySchema(() =>
 );
 
 export const ListNetworkObjectsInputSchema = lazySchema(() =>
-  z.object({ ...paging, filter: filter('name, subType') }).strict()
+  z.object({ ...paging(), filter: filter('name, subType') }).strict()
 );
 
 export const ListNetworkGroupsInputSchema = lazySchema(() =>
-  z.object({ ...paging, filter: filter('name') }).strict()
+  z.object({ ...paging(), filter: filter('name') }).strict()
 );
 
 export const INTERFACE_TYPES = ['physical', 'subinterface', 'bridgegroup'] as const;
@@ -103,7 +88,7 @@ export const ListInterfacesInputSchema = lazySchema(() =>
       parentInterfaceId: deviceId(
         'Physical interface id (items[].id of type physical); required with type subinterface only'
       ).optional(),
-      ...paging,
+      ...paging(),
       filter: filter('name, present for physical interfaces'),
     })
     .strict()
@@ -115,30 +100,6 @@ export const ListInterfacesInputSchema = lazySchema(() =>
       }
     )
 );
-
-const blockTarget = {
-  ip: IpAddress(),
-  parentId: deviceId(
-    'Access policy id from listAccessPolicies; default the first access policy of the device'
-  ).optional(),
-  ruleName: filterSafeName(
-    'Name of the network object and the rule, up to 128 characters, without ":"; default block-<ip>, an IPv6 address with "-" for ":"'
-  ).optional(),
-};
-
-export const BlockIpInputSchema = lazySchema(() =>
-  z
-    .object({
-      ...blockTarget,
-      direction: z
-        .enum(['source', 'destination'])
-        .default('source')
-        .describe('Block traffic from the IP (source, default) or to it (destination)'),
-    })
-    .strict()
-);
-
-export const UnblockIpInputSchema = lazySchema(() => z.object(blockTarget).strict());
 
 export const GetDeploymentStatusInputSchema = lazySchema(() =>
   z.object({ deploymentId: deviceId('Deployment job id returned by deploy') }).strict()
@@ -269,8 +230,6 @@ export type ListAccessRulesInput = z.infer<typeof ListAccessRulesInputSchema>;
 export type ListNetworkObjectsInput = z.infer<typeof ListNetworkObjectsInputSchema>;
 export type ListNetworkGroupsInput = z.infer<typeof ListNetworkGroupsInputSchema>;
 export type ListInterfacesInput = z.infer<typeof ListInterfacesInputSchema>;
-export type BlockIpInput = z.infer<typeof BlockIpInputSchema>;
-export type UnblockIpInput = z.infer<typeof UnblockIpInputSchema>;
 export type GetDeploymentStatusInput = z.infer<typeof GetDeploymentStatusInputSchema>;
 export type CreateAccessRuleInput = z.infer<typeof CreateAccessRuleInputSchema>;
 export type DeleteAccessRuleInput = z.infer<typeof DeleteAccessRuleInputSchema>;

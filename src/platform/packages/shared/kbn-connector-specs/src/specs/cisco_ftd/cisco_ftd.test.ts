@@ -25,7 +25,6 @@ describe('Cisco FTD connector spec', () => {
         .map(([name]) => name)
         .sort()
     ).toEqual([
-      'blockIp',
       'createNetworkGroup',
       'createNetworkObject',
       'getDeploymentStatus',
@@ -35,7 +34,7 @@ describe('Cisco FTD connector spec', () => {
       'listNetworkGroups',
       'listNetworkObjects',
     ]);
-    expect(Object.keys(actions)).toHaveLength(17);
+    expect(Object.keys(actions)).toHaveLength(15);
     expect(CiscoFtd.metadata.supportedFeatureIds).toEqual(['agentBuilder', 'workflows']);
   });
 

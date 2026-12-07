@@ -209,14 +209,3 @@ export interface FtdPage<T = Record<string, unknown>> {
   items?: T[];
   paging?: { next?: string[]; prev?: string[]; limit?: number; offset?: number; count?: number };
 }
-
-/** Query parameters of a list call; unset values are left out. */
-export const listParams = (input: {
-  offset?: number;
-  limit?: number;
-  filter?: string;
-}): Record<string, string | number | undefined> => ({
-  offset: input.offset,
-  limit: input.limit,
-  filter: input.filter,
-});

@@ -64,7 +64,7 @@ You can test a connector when you create or edit it in {{kib}}. The test signs i
 
 ## Connector actions [cisco-ftd-connector-actions]
 
-Agents in Agent Builder can use the read actions, `blockIp`, `createNetworkObject`, and `createNetworkGroup`. The other actions aren't available to agents. You can run them from Workflows and with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+Agents in Agent Builder can use the read actions, `createNetworkObject`, and `createNetworkGroup`. The other actions aren't available to agents. You can run them from Workflows and with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change the device configuration. A workflow can also run them, including a workflow that an agent starts.
@@ -93,18 +93,6 @@ To keep these actions from running, enable only the read actions on the connecto
 :   Gets one deployment job by the ID that `deploy` returned. Required input: `deploymentId`. The `state` is returned as the device reports it: `QUEUED` or `DEPLOYING` means the job is still running, and `DEPLOYED`, `DEPLOY_FAILED`, or `DEPLOY_TIMEOUT` means it has finished.
 
 ### Change actions [cisco-ftd-change-actions]
-
-`blockIp`
-:   Blocks one IPv4 or IPv6 address. Creates a `HOST` network object and a `DENY` access rule that uses it as source (or destination, with `direction`) at the top of the access policy.
-
-    Required input: `ip`. Optional inputs: `parentId` (default: the first access policy), `direction` (`source` by default), and `ruleName` (default `block-<ip>`, used for the object and the rule).
-
-    The device refuses `:` in names, so an IPv6 address is written with `-`, for example, `block-2001-db8--7`. When the object and the rule already exist, nothing is created and `alreadyBlocked` is `true`. The action fails before it creates anything when a `DENY` rule of that name doesn't block the address in the requested direction. The action fails before it creates anything when `parentId` doesn't exist.
-
-    The rule sits above every other rule, so don't block the addresses of key services, such as management or Security Information and Event Management (SIEM) systems.
-
-`unblockIp`
-:   Reverses `blockIp`. Deletes the `DENY` rule named `ruleName` (default: the `blockIp` default name) and then the network object of that name. Required input: `ip`. Optional inputs: `parentId` and `ruleName`. `notFound` lists what the action didn't find. The action fails before it deletes anything when `parentId` doesn't exist. The action also fails before it deletes anything when the object of that name holds another address, or when the rule doesn't use that object. Not available to agents.
 
 `createAccessRule`
 :   Creates a `PERMIT`, `TRUST`, or `DENY` access rule from network object or group references. Required inputs: `parentId`, `name` (up to 128 characters), `ruleAction`, and `sourceNetworks` or `destinationNetworks` (up to 50 references each). Optional inputs: `eventLogAction` and `at`. With `at` set to `0`, the rule goes first. Without `at`, the rule goes last. Not available to agents.

@@ -22,7 +22,6 @@ import type { ConnectorSpec } from '../../connector_spec';
 import { UISchemas } from '../../connector_spec';
 import { ftdRequest } from './client';
 import type { FtdPage } from './client';
-import { blockActions } from './block_actions';
 import { objectActions } from './object_actions';
 import { readActions } from './read_actions';
 import { ruleActions } from './rule_actions';
@@ -114,14 +113,13 @@ export const CiscoFtd: ConnectorSpec = {
     '',
     'Use this connector to look up and contain threats on a Cisco FTD firewall managed by Firewall Device Manager.',
     '',
-    '### Block an address',
-    '1. Call `blockIp` with the IP. It creates a host object and a DENY rule at the top of the first access policy, or reuses them (alreadyBlocked).',
-    '2. The change is staged: it is enforced only after a person or a workflow deploys the pending changes. Say so in the answer.',
-    '3. Never block a management, SIEM or other key-service address: the rule sits above every other rule.',
+    '### Changes',
+    '- `createNetworkObject` and `createNetworkGroup` stage objects that rules can use. Access rules and deployments are made by a workflow or a person, not by an agent.',
+    '- Every change is staged: it is enforced only after a deployment. Say so in the answer.',
     '',
     '### Look things up',
     '- `listAccessPolicies` returns the policy id that `listAccessRules` takes as parentId.',
-    '- `listNetworkObjects` with filter name:block-<ip> shows whether an address is already modelled.',
+    '- `listNetworkObjects` with a name filter (name:<object name>) shows whether an object already exists.',
     '- `listNetworkGroups`, `listInterfaces` and `getDeploymentStatus` read groups, interfaces and a deployment job.',
     '',
     '### Paging',
@@ -130,7 +128,6 @@ export const CiscoFtd: ConnectorSpec = {
 
   actions: {
     ...readActions,
-    ...blockActions,
     ...ruleActions,
     ...objectActions,
   },

@@ -8,7 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import { ftdRequest, listParams } from './client';
+import { ftdRequest } from './client';
 import type { FtdPage } from './client';
 import {
   GetDeploymentStatusInputSchema,
@@ -43,13 +43,13 @@ export const readActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List the access policies of the device (Device Manager normally has one). Returns items (id, name, defaultAction) and paging. Use an id as parentId for listAccessRules, blockIp and the other access rule actions.',
+      'List the access policies of the device (Device Manager normally has one). Returns items (id, name, defaultAction) and paging. Use an id as parentId for listAccessRules and the other access rule actions.',
     input: ListAccessPoliciesInputSchema,
     handler: async (ctx, input: ListAccessPoliciesInput) =>
       ftdRequest<FtdPage>(ctx, {
         method: 'GET',
         path: '/policy/accesspolicies',
-        params: listParams(input),
+        params: { offset: input.offset, limit: input.limit, filter: input.filter },
       }),
   },
 
@@ -63,7 +63,12 @@ export const readActions: ConnectorSpec['actions'] = {
       ftdRequest<FtdPage>(ctx, {
         method: 'GET',
         path: `/policy/accesspolicies/${encodeURIComponent(input.parentId)}/accessrules`,
-        params: { ...listParams(input), includeHitCounts: input.includeHitCounts },
+        params: {
+          offset: input.offset,
+          limit: input.limit,
+          filter: input.filter,
+          includeHitCounts: input.includeHitCounts,
+        },
       }),
   },
 
@@ -77,7 +82,7 @@ export const readActions: ConnectorSpec['actions'] = {
       ftdRequest<FtdPage>(ctx, {
         method: 'GET',
         path: '/object/networks',
-        params: listParams(input),
+        params: { offset: input.offset, limit: input.limit, filter: input.filter },
       }),
   },
 
@@ -91,7 +96,7 @@ export const readActions: ConnectorSpec['actions'] = {
       ftdRequest<FtdPage>(ctx, {
         method: 'GET',
         path: '/object/networkgroups',
-        params: listParams(input),
+        params: { offset: input.offset, limit: input.limit, filter: input.filter },
       }),
   },
 
@@ -105,7 +110,7 @@ export const readActions: ConnectorSpec['actions'] = {
       ftdRequest<FtdPage>(ctx, {
         method: 'GET',
         path: interfacePath(input),
-        params: listParams(input),
+        params: { offset: input.offset, limit: input.limit, filter: input.filter },
       }),
   },
 
