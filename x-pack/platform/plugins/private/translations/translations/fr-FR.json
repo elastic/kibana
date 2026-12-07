@@ -58527,8 +58527,6 @@
     "xpack.securitySolution.entityAnalytics.missingStopPrivilegesCallOut.title": "Privilèges insuffisants pour désactiver l’analytique des entités",
     "xpack.securitySolution.entityAnalytics.moduleTurnedOff": "L'analyse des entités a été désactivée",
     "xpack.securitySolution.entityAnalytics.moduleTurnedOn": "L'analyse des entités a été activée",
-    "xpack.securitySolution.entityAnalytics.monitoring.privilegedUsers.csvUpload.expectedColumnsError": "1 ou 2 colonnes attendues, {rowLength}reçues",
-    "xpack.securitySolution.entityAnalytics.monitoring.privilegedUsers.csvUpload.missingUserNameError": "Nom d'utilisateur manquant",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.emptyState.illustrationAlt": "Aucun résultat",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.jobIdLinkAriaLabel": "Ouvrir la tâche de détection des anomalies {jobId}",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.noResultsTitle": "Aucun résultat d'anomalie ne correspond à vos critères de recherche",

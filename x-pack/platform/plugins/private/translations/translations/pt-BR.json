@@ -58885,8 +58885,6 @@
     "xpack.securitySolution.entityAnalytics.missingStopPrivilegesCallOut.title": "Privilégios insuficientes para desativar a Analítica de entidades",
     "xpack.securitySolution.entityAnalytics.moduleTurnedOff": "A análise de entidades foi desativada",
     "xpack.securitySolution.entityAnalytics.moduleTurnedOn": "A análise de entidades foi ativada",
-    "xpack.securitySolution.entityAnalytics.monitoring.privilegedUsers.csvUpload.expectedColumnsError": "Esperada 1 ou 2 colunas, obtida {rowLength}",
-    "xpack.securitySolution.entityAnalytics.monitoring.privilegedUsers.csvUpload.missingUserNameError": "Nome de usuário ausente",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.emptyState.illustrationAlt": "Nenhum resultado",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.jobIdLinkAriaLabel": "Abrir trabalho de detecção de anomalia {jobId}",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.noResultsTitle": "Nenhum resultado de anomalia corresponde aos seus critérios de busca",

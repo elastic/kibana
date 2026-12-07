@@ -58877,8 +58877,6 @@
     "xpack.securitySolution.entityAnalytics.missingStopPrivilegesCallOut.title": "エンティティ分析を無効にする十分な権限がありません",
     "xpack.securitySolution.entityAnalytics.moduleTurnedOff": "エンティティ分析がオフになりました",
     "xpack.securitySolution.entityAnalytics.moduleTurnedOn": "エンティティ分析がオンになりました",
-    "xpack.securitySolution.entityAnalytics.monitoring.privilegedUsers.csvUpload.expectedColumnsError": "1列または2列でなければなりませんが、{rowLength}列でした",
-    "xpack.securitySolution.entityAnalytics.monitoring.privilegedUsers.csvUpload.missingUserNameError": "ユーザー名がありません",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.emptyState.illustrationAlt": "結果なし",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.jobIdLinkAriaLabel": "異常検知ジョブ {jobId} を開く",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.noResultsTitle": "検索条件に一致する異常結果は見つかりませんでした",

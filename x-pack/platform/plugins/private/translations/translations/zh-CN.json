@@ -58862,8 +58862,6 @@
     "xpack.securitySolution.entityAnalytics.missingStopPrivilegesCallOut.title": "权限不足，无法关闭实体分析",
     "xpack.securitySolution.entityAnalytics.moduleTurnedOff": "实体分析已关闭",
     "xpack.securitySolution.entityAnalytics.moduleTurnedOn": "实体分析已开启",
-    "xpack.securitySolution.entityAnalytics.monitoring.privilegedUsers.csvUpload.expectedColumnsError": "应为 1 或 2 列，但得到 {rowLength}",
-    "xpack.securitySolution.entityAnalytics.monitoring.privilegedUsers.csvUpload.missingUserNameError": "缺少用户名",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.emptyState.illustrationAlt": "无结果",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.jobIdLinkAriaLabel": "打开异常检测作业 {jobId}",
     "xpack.securitySolution.entityAnalytics.recentAnomalies.noResultsTitle": "没有与您的搜索条件匹配的异常结果",
