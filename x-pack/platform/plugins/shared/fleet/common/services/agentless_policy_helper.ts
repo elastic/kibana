@@ -18,6 +18,7 @@ import {
 import { PackagePolicyValidationError } from '../errors';
 import { AgentlessDeploymentReleaseStatus } from '../types';
 import type {
+  DeploymentsModes,
   IntegrationCardReleaseLabel,
   NewPackagePolicyInput,
   PackageInfo,
@@ -153,7 +154,7 @@ export const isOnlyAgentlessPolicyTemplate = (policyTemplate: RegistryPolicyTemp
  */
 export function isInputAllowedForDeploymentMode(
   input: Pick<NewPackagePolicyInput, 'type' | 'policy_template'>,
-  deploymentMode: 'default' | 'agentless',
+  deploymentMode: DeploymentMode,
   packageInfo?: PackageInfo
 ): boolean {
   // Always allow system package for monitoring, if this is not excluded it will be blocked
@@ -193,22 +194,34 @@ export function isInputAllowedForDeploymentMode(
   return true; // Allow all inputs for default mode when deployment_modes is not specified
 }
 
+export type DeploymentMode = 'default' | 'agentless';
+
+/**
+ * Whether a policy template can be deployed in the given mode. Agentless must be enabled
+ * explicitly; default is supported unless it is explicitly disabled.
+ */
+export const policyTemplateSupportsDeploymentMode = (
+  policyTemplate: { deployment_modes?: DeploymentsModes },
+  deploymentMode: DeploymentMode
+): boolean => {
+  if (deploymentMode === 'agentless') {
+    return policyTemplate.deployment_modes?.agentless?.enabled === true;
+  }
+  return policyTemplate.deployment_modes?.default?.enabled !== false;
+};
+
 const integrationSupportsDeploymentMode = (
-  deploymentMode: string,
+  deploymentMode: DeploymentMode,
   packageInfo: PackageInfo,
   integrationName: string
 ) => {
-  if (deploymentMode === 'agentless') {
-    return isAgentlessIntegration(packageInfo, integrationName);
-  }
-
   const integration = packageInfo.policy_templates?.find(({ name }) => name === integrationName);
 
-  if (integration?.deployment_modes?.default) {
-    return integration.deployment_modes?.default.enabled;
+  if (!integration) {
+    return deploymentMode !== 'agentless';
   }
 
-  return true;
+  return policyTemplateSupportsDeploymentMode(integration, deploymentMode);
 };
 
 /*

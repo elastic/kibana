@@ -38,7 +38,9 @@ import {
   isOnlyAgentlessPolicyTemplate,
   isOnlyAgentlessIntegration,
   isAgentlessIntegration,
+  policyTemplateSupportsDeploymentMode,
 } from '../../../../../../../../common/services/agentless_policy_helper';
+import type { DeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 
 import type { IntegrationCardItem } from '..';
 
@@ -134,6 +136,7 @@ const packageListToIntegrationsList = (packages: PackageList): PackageList => {
 
 // Return filtered packages based on deployment mode,
 // Currently filters out agentless only packages and policy templates if agentless is not available
+// Returns new package objects: the list comes from the shared query cache, which must not change.
 const filterPackageListDeploymentModes = (packages: PackageList, isAgentlessEnabled: boolean) => {
   return isAgentlessEnabled
     ? packages
@@ -141,19 +144,48 @@ const filterPackageListDeploymentModes = (packages: PackageList, isAgentlessEnab
         .filter((pkg) => {
           return !isOnlyAgentlessIntegration(pkg);
         })
-        .map((pkg) => {
-          pkg.policy_templates = (pkg.policy_templates || []).filter((policyTemplate) => {
+        .map((pkg) => ({
+          ...pkg,
+          policy_templates: (pkg.policy_templates || []).filter((policyTemplate) => {
             return !isOnlyAgentlessPolicyTemplate(policyTemplate);
-          });
-          return pkg;
-        });
+          }),
+        }));
 };
+
+/**
+ * Keeps the policy templates that support at least one of the given deployment modes, and drops
+ * packages left with none. A package without policy templates has nothing to deploy as agentless,
+ * so it is kept only when `default` is allowed. Returns new package objects.
+ */
+export const filterPackagesByDeploymentModes = (
+  packages: PackageList,
+  allowedDeploymentModes: readonly DeploymentMode[]
+): PackageList =>
+  packages.reduce<PackageList>((acc, pkg) => {
+    const policyTemplates = pkg.policy_templates ?? [];
+    if (policyTemplates.length === 0) {
+      return allowedDeploymentModes.includes('default') ? [...acc, pkg] : acc;
+    }
+
+    const allowedPolicyTemplates = policyTemplates.filter((policyTemplate) =>
+      allowedDeploymentModes.some((mode) =>
+        policyTemplateSupportsDeploymentMode(policyTemplate, mode)
+      )
+    );
+
+    return allowedPolicyTemplates.length > 0
+      ? [...acc, { ...pkg, policy_templates: allowedPolicyTemplates }]
+      : acc;
+  }, []);
 
 export type AvailablePackagesHookType = typeof useAvailablePackages;
 
 export const useAvailablePackages = ({
   prereleaseIntegrationsEnabled,
   enableCollectionGrouping = false,
+  includeCustomIntegrations = true,
+  enableOnboardingOverride = true,
+  allowedDeploymentModes,
 }: {
   prereleaseIntegrationsEnabled: boolean;
   /**
@@ -166,6 +198,21 @@ export const useAvailablePackages = ({
    * click on a collection tile has nowhere to go.
    */
   enableCollectionGrouping?: boolean;
+  /**
+   * When false, only Fleet packages are returned: custom integrations (language clients, sample
+   * data and other UI links) are neither fetched nor shown. Defaults to true.
+   */
+  includeCustomIntegrations?: boolean;
+  /**
+   * When false, AWS packages are shown as ordinary cards instead of behind the onboarding tile,
+   * which navigates to another app. Defaults to true.
+   */
+  enableOnboardingOverride?: boolean;
+  /**
+   * Keeps only the policy templates that support at least one of these deployment modes. Pass a
+   * stable array. Omit to keep every template.
+   */
+  allowedDeploymentModes?: readonly DeploymentMode[];
 }) => {
   const { isAgentlessEnabled } = useAgentless();
   const { applyOnboardingOverride } = useOnboardingOverride();
@@ -195,24 +242,20 @@ export const useAvailablePackages = ({
     error: eprPackageLoadingError,
   } = useGetPackagesQuery({ prerelease: prereleaseIntegrationsEnabled });
 
-  // Remove Kubernetes package granularity
-  if (eprPackages?.items) {
-    eprPackages.items.forEach(function (element) {
-      if (element.id === 'kubernetes') {
-        element.policy_templates = [];
-      }
-    });
-  }
-
   const eprIntegrationList = useMemo(() => {
-    const filteredPackageList =
-      filterPackageListDeploymentModes(eprPackages?.items || [], isAgentlessEnabled) || [];
-    const integrations = packageListToIntegrationsList(filteredPackageList);
-    return integrations;
-  }, [eprPackages?.items, isAgentlessEnabled]);
+    // Remove Kubernetes package granularity, without changing the cached package.
+    const packages = (eprPackages?.items || []).map((pkg) =>
+      pkg.id === 'kubernetes' ? { ...pkg, policy_templates: [] } : pkg
+    );
+    const filteredPackageList = filterPackageListDeploymentModes(packages, isAgentlessEnabled);
+    const allowedPackageList = allowedDeploymentModes
+      ? filterPackagesByDeploymentModes(filteredPackageList, allowedDeploymentModes)
+      : filteredPackageList;
+    return packageListToIntegrationsList(allowedPackageList);
+  }, [eprPackages?.items, isAgentlessEnabled, allowedDeploymentModes]);
 
   const { isInitialLoading: isLoadingAppendCustomIntegrations, data: appendCustomIntegrations } =
-    useGetAppendCustomIntegrationsQuery();
+    useGetAppendCustomIntegrationsQuery({ enabled: includeCustomIntegrations });
 
   // The APM EPR package is never shown in the catalog, APM has special handling.
   const eprPackagesWithoutApm = useMemo(
@@ -228,7 +271,10 @@ export const useAvailablePackages = ({
   // All cards before the category filter.
   // Used by useBrowseIntegrationHook which applies its own filters from the live URL.
   const allCards: IntegrationCardItem[] = useMemo(() => {
-    const eprAndCustomPackages = [...eprPackagesWithoutApm, ...(appendCustomIntegrations || [])];
+    const eprAndCustomPackages = [
+      ...eprPackagesWithoutApm,
+      ...(includeCustomIntegrations ? appendCustomIntegrations || [] : []),
+    ];
 
     let itemsToMap: Array<PackageListItem | CustomIntegration>;
     let extraCards: IntegrationCardItem[] = [];
@@ -262,10 +308,12 @@ export const useAvailablePackages = ({
       ),
     ].sort((a, b) => a.title.localeCompare(b.title));
 
-    return applyOnboardingOverride(mapped);
+    return enableOnboardingOverride ? applyOnboardingOverride(mapped) : mapped;
   }, [
     addBasePath,
     appendCustomIntegrations,
+    enableOnboardingOverride,
+    includeCustomIntegrations,
     canAddIntegration,
     applyOnboardingOverride,
     enableCollectionGrouping,

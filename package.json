@@ -801,6 +801,7 @@
     "@kbn/files-example-plugin": "workspace:*",
     "@kbn/files-management-plugin": "workspace:*",
     "@kbn/files-plugin": "workspace:*",
+    "@kbn/fleet-add-integration-modal-host-plugin": "workspace:*",
     "@kbn/fleet-plugin": "workspace:*",
     "@kbn/flot-charts": "workspace:*",
     "@kbn/flyout-info-blocks": "workspace:*",

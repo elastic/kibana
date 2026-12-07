@@ -14,6 +14,7 @@ import {
   isOnlyAgentlessIntegration,
   isOnlyAgentlessPolicyTemplate,
   isInputAllowedForDeploymentMode,
+  policyTemplateSupportsDeploymentMode,
   validateDeploymentModesForInputs,
   getAgentlessRelease,
   AGENTLESS_DEPLOYMENT_RELEASE_DEFAULT,
@@ -847,6 +848,43 @@ describe('agentless_policy_helper', () => {
       expect(() =>
         validateDeploymentModesForInputs(inputs, 'agentless', packageInfo)
       ).not.toThrow();
+    });
+  });
+
+  describe('policyTemplateSupportsDeploymentMode', () => {
+    it('supports only the default mode when deployment_modes is missing', () => {
+      expect(policyTemplateSupportsDeploymentMode({}, 'default')).toBe(true);
+      expect(policyTemplateSupportsDeploymentMode({}, 'agentless')).toBe(false);
+    });
+
+    it('supports agentless only when it is enabled', () => {
+      expect(
+        policyTemplateSupportsDeploymentMode(
+          { deployment_modes: { agentless: { enabled: true } } },
+          'agentless'
+        )
+      ).toBe(true);
+      expect(
+        policyTemplateSupportsDeploymentMode(
+          { deployment_modes: { agentless: { enabled: false } } },
+          'agentless'
+        )
+      ).toBe(false);
+    });
+
+    it('supports default unless it is disabled', () => {
+      expect(
+        policyTemplateSupportsDeploymentMode(
+          { deployment_modes: { agentless: { enabled: true } } },
+          'default'
+        )
+      ).toBe(true);
+      expect(
+        policyTemplateSupportsDeploymentMode(
+          { deployment_modes: { agentless: { enabled: true }, default: { enabled: false } } },
+          'default'
+        )
+      ).toBe(false);
     });
   });
 });

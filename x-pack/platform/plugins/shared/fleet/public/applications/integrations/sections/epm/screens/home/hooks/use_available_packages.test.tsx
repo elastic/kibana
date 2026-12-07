@@ -16,6 +16,7 @@ const mockUseGetPackagesQuery = jest.fn();
 const mockUseGetCategoriesQuery = jest.fn();
 const mockUseGetAppendCustomIntegrationsQuery = jest.fn();
 const mockUseBuildIntegrationsUrl = jest.fn();
+const mockApplyOnboardingOverride = jest.fn();
 
 jest.mock(
   '../../../../../../fleet/sections/agent_policy/create_package_policy_page/single_page_layout/hooks/setup_technology',
@@ -28,7 +29,8 @@ jest.mock('../../../../../hooks', () => ({
   useAuthz: () => mockUseAuthz(),
   useGetPackagesQuery: (params: any) => mockUseGetPackagesQuery(params),
   useGetCategoriesQuery: (params: any) => mockUseGetCategoriesQuery(params),
-  useGetAppendCustomIntegrationsQuery: () => mockUseGetAppendCustomIntegrationsQuery(),
+  useGetAppendCustomIntegrationsQuery: (options: any) =>
+    mockUseGetAppendCustomIntegrationsQuery(options),
   useGetPackageVerificationKeyId: () => mockUseGetPackageVerificationKeyId(),
   useStartServices: () => ({
     featureFlags: { useBooleanValue: jest.fn().mockReturnValue(false) },
@@ -41,6 +43,10 @@ jest.mock('../../../../../hooks', () => ({
 
 jest.mock('./use_build_integrations_url', () => ({
   useBuildIntegrationsUrl: () => mockUseBuildIntegrationsUrl(),
+}));
+
+jest.mock('./use_onboarding_override', () => ({
+  useOnboardingOverride: () => ({ applyOnboardingOverride: mockApplyOnboardingOverride }),
 }));
 
 jest.mock('./apply_grouping', () => ({
@@ -93,6 +99,9 @@ jest.mock('../../../../../../../../common/services/agentless_policy_helper', () 
     const template = pkg.policy_templates?.find((t: any) => t.name === integration);
     return template?.deployment_modes?.agentless?.enabled === true;
   },
+  policyTemplateSupportsDeploymentMode: jest.requireActual(
+    '../../../../../../../../common/services/agentless_policy_helper'
+  ).policyTemplateSupportsDeploymentMode,
 }));
 
 jest.mock('../category_facets', () => ({
@@ -175,6 +184,7 @@ describe('useAvailablePackages', () => {
     jest.clearAllMocks();
 
     mockUseAuthz.mockReturnValue({ integrations: { all: true } });
+    mockApplyOnboardingOverride.mockImplementation((cards: unknown[]) => cards);
 
     mockExperimentalFeaturesServiceGet.mockReturnValue({
       enableIntegrationCollectionTiles: false,
@@ -434,6 +444,8 @@ describe('useAvailablePackages', () => {
       // Should show kubernetes as a single package, not split into integrations
       expect(result.current.filteredCards).toHaveLength(1);
       expect(result.current.filteredCards[0].title).toBe('Kubernetes');
+      // The cached package keeps its policy templates
+      expect(kubernetesPackage.policy_templates).toHaveLength(1);
     });
   });
 
@@ -470,6 +482,180 @@ describe('useAvailablePackages', () => {
       );
 
       expect(result.current.filteredCards).toHaveLength(2);
+    });
+
+    it('should not change the cached packages when removing agentless-only templates', () => {
+      const mixedPackage: PackageListItem = {
+        ...mockBasicPackage,
+        id: 'mixed',
+        name: 'mixed',
+        policy_templates: [
+          { name: 'agent', title: 'Agent', description: '', type: 'integration' },
+          {
+            name: 'cloud',
+            title: 'Cloud',
+            description: '',
+            type: 'integration',
+            deployment_modes: { agentless: { enabled: true }, default: { enabled: false } },
+          },
+        ],
+      };
+      mockUseAgentless.mockReturnValue({ isAgentlessEnabled: false });
+      mockUseGetPackagesQuery.mockReturnValue({
+        data: { items: [mixedPackage] },
+        isLoading: false,
+        error: null,
+      });
+
+      const { result } = renderHook(() =>
+        useAvailablePackages({ prereleaseIntegrationsEnabled: false })
+      );
+
+      expect(result.current.filteredCards.map(({ id }) => id)).toEqual(['mixed-agent']);
+      expect(mixedPackage.policy_templates).toHaveLength(2);
+    });
+  });
+
+  describe('allowedDeploymentModes', () => {
+    const template = (name: string, deploymentModes?: object) => ({
+      name,
+      title: name,
+      description: '',
+      type: 'integration',
+      ...(deploymentModes ? { deployment_modes: deploymentModes } : {}),
+    });
+
+    const mixedPackage = {
+      ...mockBasicPackage,
+      id: 'mixed',
+      name: 'mixed',
+      policy_templates: [
+        template('agent'),
+        template('both', { agentless: { enabled: true } }),
+        template('cloud', { agentless: { enabled: true }, default: { enabled: false } }),
+      ],
+    } as PackageListItem;
+
+    const agentOnlyPackage = {
+      ...mockBasicPackage,
+      id: 'agent-only',
+      name: 'agent-only',
+      policy_templates: [template('logs')],
+    } as PackageListItem;
+
+    // `mockBasicPackage` has no policy templates.
+    const renderWithModes = (allowedDeploymentModes?: Array<'default' | 'agentless'>) => {
+      mockUseAgentless.mockReturnValue({ isAgentlessEnabled: true });
+      mockUseGetPackagesQuery.mockReturnValue({
+        data: { items: [mockBasicPackage, mixedPackage, agentOnlyPackage] },
+        isLoading: false,
+        error: null,
+      });
+      const { result } = renderHook(() =>
+        useAvailablePackages({ prereleaseIntegrationsEnabled: false, allowedDeploymentModes })
+      );
+      return result.current.filteredCards.map(({ id }) => id).sort();
+    };
+
+    it('keeps every template when omitted', () => {
+      expect(renderWithModes()).toEqual([
+        'agent-only-logs',
+        'mixed-agent',
+        'mixed-both',
+        'mixed-cloud',
+        'nginx-1.0.0',
+      ]);
+    });
+
+    it('keeps only agentless-capable templates for agentless', () => {
+      expect(renderWithModes(['agentless'])).toEqual(['mixed-both', 'mixed-cloud']);
+    });
+
+    it('keeps templates and packages without templates that can be deployed with an agent for default', () => {
+      expect(renderWithModes(['default'])).toEqual([
+        'agent-only-logs',
+        'mixed-agent',
+        'mixed-both',
+        'nginx-1.0.0',
+      ]);
+    });
+
+    it('keeps templates that support either mode when both are allowed', () => {
+      expect(renderWithModes(['default', 'agentless'])).toEqual(renderWithModes());
+    });
+
+    it('does not change the cached packages', () => {
+      renderWithModes(['agentless']);
+
+      expect(mixedPackage.policy_templates).toHaveLength(3);
+    });
+  });
+
+  describe('includeCustomIntegrations', () => {
+    const customIntegration = {
+      id: 'language_client.python',
+      title: 'Python client',
+      description: '',
+      type: 'ui_link',
+      uiInternalPath: '/app/python',
+      isBeta: false,
+      icons: [],
+      categories: ['language_client'],
+      shipper: 'language_clients',
+    };
+
+    beforeEach(() => {
+      mockUseGetAppendCustomIntegrationsQuery.mockReturnValue({
+        data: [customIntegration],
+        isInitialLoading: false,
+      });
+    });
+
+    it('includes custom integrations by default', () => {
+      const { result } = renderHook(() =>
+        useAvailablePackages({ prereleaseIntegrationsEnabled: false })
+      );
+
+      expect(mockUseGetAppendCustomIntegrationsQuery).toHaveBeenCalledWith({ enabled: true });
+      expect(result.current.allCards.map(({ id }) => id)).toContain('language_client.python');
+    });
+
+    it('neither fetches nor shows custom integrations when false', () => {
+      const { result } = renderHook(() =>
+        useAvailablePackages({
+          prereleaseIntegrationsEnabled: false,
+          includeCustomIntegrations: false,
+        })
+      );
+
+      expect(mockUseGetAppendCustomIntegrationsQuery).toHaveBeenCalledWith({ enabled: false });
+      expect(result.current.allCards.map(({ id }) => id)).toEqual(['nginx-1.0.0']);
+    });
+  });
+
+  describe('enableOnboardingOverride', () => {
+    beforeEach(() => {
+      mockApplyOnboardingOverride.mockImplementation(() => []);
+    });
+
+    it('applies the onboarding override by default', () => {
+      const { result } = renderHook(() =>
+        useAvailablePackages({ prereleaseIntegrationsEnabled: false })
+      );
+
+      expect(result.current.allCards).toEqual([]);
+    });
+
+    it('does not apply the onboarding override when false', () => {
+      const { result } = renderHook(() =>
+        useAvailablePackages({
+          prereleaseIntegrationsEnabled: false,
+          enableOnboardingOverride: false,
+        })
+      );
+
+      expect(mockApplyOnboardingOverride).not.toHaveBeenCalled();
+      expect(result.current.allCards.map(({ id }) => id)).toEqual(['nginx-1.0.0']);
     });
   });
 
