@@ -12,12 +12,14 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import { vegaByValuePanelSchema } from '@kbn/vega-schemas';
 import {
-  migrateLegacyVegaPanel as migrateLegacyVegaPanelResult,
+  getLegacyVegaReplacementPanel as getLegacyVegaReplacementPanelResult,
   type LegacyVegaSavedVis,
-} from './migrate_legacy_vega_panel';
+} from './get_legacy_vega_replacement_panel';
 
-const migrateLegacyVegaPanel = (...args: Parameters<typeof migrateLegacyVegaPanelResult>) => {
-  const result = migrateLegacyVegaPanelResult(...args);
+const getLegacyVegaReplacementPanel = (
+  ...args: Parameters<typeof getLegacyVegaReplacementPanelResult>
+) => {
+  const result = getLegacyVegaReplacementPanelResult(...args);
   if (!('config' in result)) {
     throw new Error(`Expected a vega panel config, got: ${result.unsupportedReason}`);
   }
@@ -25,7 +27,7 @@ const migrateLegacyVegaPanel = (...args: Parameters<typeof migrateLegacyVegaPane
 };
 
 const getUnsupportedReason = (savedVis: LegacyVegaSavedVis) => {
-  const result = migrateLegacyVegaPanelResult({ savedVis, panelConfig: {} });
+  const result = getLegacyVegaReplacementPanelResult({ savedVis, panelConfig: {} });
   return 'unsupportedReason' in result ? result.unsupportedReason : undefined;
 };
 
@@ -52,10 +54,10 @@ const filter: Filter = {
   query: { match_phrase: { 'host.name': 'web-1' } },
 };
 
-describe('migrateLegacyVegaPanel', () => {
+describe('getLegacyVegaReplacementPanel', () => {
   test('keeps panel settings and an HJSON spec as text', () => {
     expect(
-      migrateLegacyVegaPanel({
+      getLegacyVegaReplacementPanel({
         savedVis: getSavedVis(),
         panelConfig: {
           title: 'Panel title',
@@ -78,7 +80,7 @@ describe('migrateLegacyVegaPanel', () => {
   });
 
   test('falls back to the visualization title and description', () => {
-    expect(migrateLegacyVegaPanel({ savedVis: getSavedVis(), panelConfig: {} })).toEqual({
+    expect(getLegacyVegaReplacementPanel({ savedVis: getSavedVis(), panelConfig: {} })).toEqual({
       title: 'Legacy Vega',
       description: 'Legacy description',
       spec: { format: 'hjson', value: '{ mark: point }' },
@@ -87,7 +89,7 @@ describe('migrateLegacyVegaPanel', () => {
 
   test('converts a strict JSON object spec to a JSON spec', () => {
     expect(
-      migrateLegacyVegaPanel({
+      getLegacyVegaReplacementPanel({
         savedVis: getSavedVis({ spec: '{"mark":"point"}' }),
         panelConfig: {},
       }).spec
@@ -96,12 +98,13 @@ describe('migrateLegacyVegaPanel', () => {
 
   test('keeps a JSON spec that is not an object as HJSON', () => {
     expect(
-      migrateLegacyVegaPanel({ savedVis: getSavedVis({ spec: '[1, 2]' }), panelConfig: {} }).spec
+      getLegacyVegaReplacementPanel({ savedVis: getSavedVis({ spec: '[1, 2]' }), panelConfig: {} })
+        .spec
     ).toEqual({ format: 'hjson', value: '[1, 2]' });
   });
 
   test('converts the visualization query and filters', () => {
-    const { query, filters } = migrateLegacyVegaPanel({
+    const { query, filters } = getLegacyVegaReplacementPanel({
       savedVis: getSavedVis({
         searchSource: { query: { query: 'status:200', language: 'lucene' }, filter: [filter] },
       }),
@@ -114,7 +117,7 @@ describe('migrateLegacyVegaPanel', () => {
   });
 
   test('omits an empty query, empty filters, and ES|QL queries', () => {
-    const state = migrateLegacyVegaPanel({
+    const state = getLegacyVegaReplacementPanel({
       savedVis: getSavedVis({
         searchSource: { query: { query: '', language: 'kuery' }, filter: [] },
       }),
@@ -124,7 +127,7 @@ describe('migrateLegacyVegaPanel', () => {
     expect(state).not.toHaveProperty('filters');
 
     expect(
-      migrateLegacyVegaPanel({
+      getLegacyVegaReplacementPanel({
         savedVis: getSavedVis({ searchSource: { query: { esql: 'FROM logs' } } }),
         panelConfig: {},
       })
@@ -133,7 +136,7 @@ describe('migrateLegacyVegaPanel', () => {
 
   test('returns state that the vega panel schema accepts unchanged', () => {
     const states = [
-      migrateLegacyVegaPanel({
+      getLegacyVegaReplacementPanel({
         savedVis: getSavedVis(),
         panelConfig: {
           hide_title: true,
@@ -141,11 +144,11 @@ describe('migrateLegacyVegaPanel', () => {
           time_range: { from: 'now-15m', to: 'now' },
         },
       }),
-      migrateLegacyVegaPanel({
+      getLegacyVegaReplacementPanel({
         savedVis: getSavedVis({ spec: '{"mark":"point"}' }),
         panelConfig: {},
       }),
-      migrateLegacyVegaPanel({
+      getLegacyVegaReplacementPanel({
         savedVis: getSavedVis({
           searchSource: { query: { query: 'status:200', language: 'kuery' }, filter: [filter] },
         }),
@@ -158,7 +161,7 @@ describe('migrateLegacyVegaPanel', () => {
 
   test('legacy panel keys are stripped by the vega panel schema', () => {
     const legacyPanelConfig = { title: 'Panel title', uiState: {}, enhancements: {} };
-    const state = migrateLegacyVegaPanel({
+    const state = getLegacyVegaReplacementPanel({
       savedVis: getSavedVis(),
       panelConfig: legacyPanelConfig,
     });
@@ -172,7 +175,7 @@ describe('migrateLegacyVegaPanel', () => {
 
   test('drops a filter that cannot be converted and logs a warning', () => {
     const logger = loggerMock.create();
-    const { filters } = migrateLegacyVegaPanel({
+    const { filters } = getLegacyVegaReplacementPanel({
       savedVis: getSavedVis({
         searchSource: { filter: [filter, null as unknown as Filter] },
       }),
@@ -188,7 +191,7 @@ describe('migrateLegacyVegaPanel', () => {
 
   test('drops a query stored as Elasticsearch DSL and logs a warning', () => {
     const logger = loggerMock.create();
-    const state = migrateLegacyVegaPanel({
+    const state = getLegacyVegaReplacementPanel({
       savedVis: getSavedVis({
         searchSource: { query: { query: { match_all: {} }, language: 'lucene' }, filter: [filter] },
       }),
@@ -221,12 +224,15 @@ describe('migrateLegacyVegaPanel', () => {
 
   test('throws when the visualization has no spec', () => {
     expect(() =>
-      migrateLegacyVegaPanelResult({ savedVis: { ...getSavedVis(), params: {} }, panelConfig: {} })
+      getLegacyVegaReplacementPanelResult({
+        savedVis: { ...getSavedVis(), params: {} },
+        panelConfig: {},
+      })
     ).toThrow('By-value Vega visualization is missing spec');
   });
 
-  test('migrates an empty spec so the vega panel shows the spec error in place', () => {
-    const config = migrateLegacyVegaPanel({
+  test('replaces a panel with an empty spec so the vega panel shows the spec error in place', () => {
+    const config = getLegacyVegaReplacementPanel({
       savedVis: { ...getSavedVis(), params: { spec: '' } },
       panelConfig: {},
     });

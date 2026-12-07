@@ -14,16 +14,16 @@ import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import { VisualizationsPlugin } from './plugin';
 
 describe('VisualizationsPlugin', () => {
-  test('registers a legacy_vis getReplacementPanel that runs the registered vis type migrations', () => {
+  test('registers a legacy_vis getReplacementPanel that runs the registered vis type replacements', () => {
     const embeddable = createEmbeddableSetupMock();
-    const { registerLegacyPanelMigration } = new VisualizationsPlugin(
+    const { registerLegacyPanelReplacement } = new VisualizationsPlugin(
       coreMock.createPluginInitializerContext()
     ).setup(coreMock.createSetup(), {
       embeddable,
       data: dataPluginMock.createSetupContract() as never,
       contentManagement: { register: jest.fn() } as never,
     });
-    registerLegacyPanelMigration('vega', { to: 'vega', migrate: () => ({ spec: 'migrated' }) });
+    registerLegacyPanelReplacement('vega', { to: 'vega', replace: () => ({ spec: 'replaced' }) });
 
     const [, definition] =
       embeddable.registerEmbeddableServerDefinition.mock.calls.find(
@@ -33,6 +33,6 @@ describe('VisualizationsPlugin', () => {
       definition?.getReplacementPanel?.({
         savedVis: { title: 'Vega', type: 'vega', params: {}, data: { aggs: [], searchSource: {} } },
       })
-    ).toEqual({ type: 'vega', config: { spec: 'migrated' } });
+    ).toEqual({ type: 'vega', config: { spec: 'replaced' } });
   });
 });

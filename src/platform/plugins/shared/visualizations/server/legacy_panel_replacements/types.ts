@@ -10,19 +10,19 @@
 import type { SerializedVis } from '../../common';
 import type { VisualizeEmbeddableBaseState } from '../../common/embeddable/types';
 
-export interface LegacyPanelMigration {
-  /** Panel type that migrated panels are returned as. */
+export interface LegacyPanelReplacement {
+  /** Panel type that replaced panels are returned as. */
   to: string;
   /**
    * Returns the target panel config for a by-value legacy visualization panel, or `undefined` to
    * leave the panel unchanged. Throwing drops the panel with a warning.
    */
-  migrate: (args: {
+  replace: (args: {
     savedVis: SerializedVis;
     /**
      * The rest of the panel config, such as titles, time range and drilldowns. It can include
      * legacy keys that the target panel schema does not accept; the container strips or rejects
-     * them when it validates the migrated config.
+     * them when it validates the replacement config.
      */
     panelConfig: VisualizeEmbeddableBaseState;
   }) => Record<string, unknown> | undefined;

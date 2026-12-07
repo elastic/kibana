@@ -8,22 +8,22 @@
  */
 
 import type { VisualizeEmbeddableState } from '../../common/embeddable/types';
-import type { LegacyPanelMigration } from './types';
+import type { LegacyPanelReplacement } from './types';
 
 /**
  * The legacy visualization panel's `getReplacementPanel`: replaces a by-value panel using the
- * migration registered for its vis type. By-reference panels are left unchanged.
+ * replacement registered for its vis type. By-reference panels are left unchanged.
  */
 export const getLegacyVisReplacementPanel =
-  (getLegacyPanelMigration: (visType: string) => LegacyPanelMigration | undefined) =>
+  (getLegacyPanelReplacement: (visType: string) => LegacyPanelReplacement | undefined) =>
   (config: VisualizeEmbeddableState) => {
     if ('savedObjectId' in config && config.savedObjectId) return;
     if (!('savedVis' in config) || !config.savedVis) return;
     const { savedVis, ...state } = config;
 
-    const migration = getLegacyPanelMigration(savedVis.type);
-    if (!migration) return;
+    const replacement = getLegacyPanelReplacement(savedVis.type);
+    if (!replacement) return;
 
-    const migratedConfig = migration.migrate({ savedVis, panelConfig: state });
-    return migratedConfig && { type: migration.to, config: migratedConfig };
+    const replacementConfig = replacement.replace({ savedVis, panelConfig: state });
+    return replacementConfig && { type: replacement.to, config: replacementConfig };
   };
