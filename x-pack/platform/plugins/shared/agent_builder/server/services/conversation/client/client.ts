@@ -163,6 +163,7 @@ import { currentUserActor } from './rounds_to_events';
 import {
   copyForThread,
   threadAccessControlError,
+  threadMetadataError,
   threadCreatedEvent,
   threadStartedEvent,
   threadWithoutParentHistory,
@@ -1132,6 +1133,7 @@ class ConversationClientImpl implements ConversationClient {
       : undefined;
 
     const { createdAt, events, leadingEvents } = this.creationTimeline(conversation, {
+      id,
       accessControl: normalizedAccessControl,
       templateId: resolvedTemplateId,
       activity,
@@ -1605,6 +1607,9 @@ class ConversationClientImpl implements ConversationClient {
 
     try {
       const { result } = await this.storage.getClient().delete({ id: conversationId });
+      if (result === 'deleted') {
+        await this.eventEmitter?.emitConversationDeleted({ conversationId, spaceId: this.space });
+      }
       return result === 'deleted';
     } catch (err) {
       if (err?.statusCode === 404) {
@@ -1791,6 +1796,10 @@ class ConversationClientImpl implements ConversationClient {
       access: 'owner',
       source,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadMetadataError(current.id);
+        }
+
         // Reject switching to a different template — one template per conversation.
         // Re-applying the same template is the explicit version-migration action.
         if (current.template_id && current.template_id !== templateId) {
@@ -1859,6 +1868,10 @@ class ConversationClientImpl implements ConversationClient {
       source,
       refresh,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadMetadataError(current.id);
+        }
+
         if (!current.template_id) {
           throw createBadRequestError(
             `Conversation "${conversationId}" has no template — apply a template before writing metadata`
@@ -2283,10 +2296,12 @@ class ConversationClientImpl implements ConversationClient {
   private creationTimeline(
     conversation: ConversationCreateRequest,
     {
+      id,
       accessControl,
       templateId,
       activity,
     }: {
+      id: string;
       accessControl: ConversationAccessControl | undefined;
       templateId: string | undefined;
       activity: ActivityContext | undefined;
@@ -2299,7 +2314,7 @@ class ConversationClientImpl implements ConversationClient {
     const now = new Date().toISOString();
 
     if (isThread(conversation)) {
-      const threadStarted = threadStartedEvent({
+      const threadStarted = threadStartedEvent(id, {
         created_at: now,
         actor: currentUserActor(this.getUser()),
       });

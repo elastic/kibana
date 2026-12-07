@@ -504,6 +504,11 @@ export const ConnectorIconsMap: Map<
   ],
 
   [
+    '.oracle',
+    lazy(() => import(/* webpackChunkName: "connectorIconOracle" */ './specs/oracle/icon')),
+  ],
+
+  [
     '.sentinelone2',
     lazy(
       () => import(/* webpackChunkName: "connectorIconSentinelone2" */ './specs/sentinelone/icon')
@@ -532,6 +537,10 @@ export const ConnectorIconsMap: Map<
     '.cisco_duo',
     lazy(() => import(/* webpackChunkName: "connectorIconCiscoDuo" */ './specs/cisco_duo/icon')),
   ],
+  [
+    '.cisco_ise',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoIse" */ './specs/cisco_ise/icon')),
+  ],
 
   [
     '.pingone',
@@ -540,5 +549,18 @@ export const ConnectorIconsMap: Map<
   [
     '.fortigate',
     lazy(() => import(/* webpackChunkName: "connectorIconFortigate" */ './specs/fortigate/icon')),
+  ],
+  [
+    '.onelogin',
+    lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
+  ],
+  [
+    '.microsoft_entra_id',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconMicrosoftEntraId" */ './specs/microsoft_entra_id/icon'
+        )
+    ),
   ],
 ]);

@@ -35,7 +35,7 @@ export enum WidgetType {
 }
 
 export interface BaseMetadata {
-  widget?: WidgetType | string;
+  widget?: `${WidgetType}`;
   label?: string;
   placeholder?: string;
   helpText?: string;
@@ -104,38 +104,6 @@ export const UISchemas = {
       sensitive: true,
       widget: 'password',
       placeholder,
-    }),
-
-  /**
-   * Multi-line text field
-   * USED BY: Webhook, Slack (message body), Teams (message text)
-   * @example message: UISchemas.textarea({ rows: 5 }).describe("Message body")
-   */
-  textarea: (options?: { rows?: number }) =>
-    z.string().meta({
-      widget: 'textarea',
-      widgetOptions: options,
-    }),
-
-  /**
-   * JSON editor field with syntax highlighting
-   * USED BY: Webhook (body), OpenAI (functions), Slack (blocks)
-   * @example config: UISchemas.json().describe("Configuration object")
-   */
-  json: () =>
-    z.string().meta({
-      widget: 'json',
-    }),
-
-  /**
-   * Code editor field
-   * USED BY: Tines (custom scripts), TheHive (case templates)
-   * @example script: UISchemas.code("javascript").describe("Custom script")
-   */
-  code: (language: 'javascript' | 'typescript' | 'python') =>
-    z.string().meta({
-      widget: 'code',
-      widgetOptions: { language },
     }),
 
   /**

@@ -37,13 +37,7 @@ export const IngestPipeline: FC<Props> = ({
 
   useDebounce(
     () => {
-      if (setPipeline && pipeline !== undefined) {
-        const pOriginal = JSON.stringify(pipeline);
-        const pLocal = JSON.stringify(JSON.parse(localPipeline));
-        if (pOriginal !== pLocal) {
-          setPipeline(localPipeline);
-        }
-      }
+      setPipeline?.(localPipeline);
     },
     500,
     [localPipeline]
@@ -59,7 +53,7 @@ export const IngestPipeline: FC<Props> = ({
       hasShadow={false}
       hasBorder={showBorder}
       paddingSize="none"
-      data-test-subj="dvMappingsEditor"
+      data-test-subj="dvPipelineEditor"
       css={css}
     >
       <JsonEditor

@@ -1212,6 +1212,60 @@ export class NightshiftInvestigationsClient {
   }
 
   /**
+   * What a notice needs for a failed run that has no investigation conversation to report through.
+   * Resolves to undefined when the conversation exists, or for a follow-up round (including alert
+   * recovery), which only runs on an existing investigation: if its conversation is gone, it was
+   * deleted, and the run stays silent rather than claiming an investigation could not start. A new
+   * investigation's `is_follow_up: false` is set before the start tries to create the conversation,
+   * so it does not show that one was created. A failed lookup counts as no conversation, because it
+   * usually fails for the same reason creation did.
+   */
+  async getNotCreatedNoticeContext(
+    investigationId: string,
+    executionId: string
+  ): Promise<
+    | {
+        workflowId: string;
+        notificationDestinations: InvestigationNotificationDestination[];
+      }
+    | undefined
+  > {
+    const { agentBuilder } = this.requireWriteDeps();
+    const { execution, inputs } = await this.readInvestigationExecution(
+      investigationId,
+      executionId
+    );
+    if (
+      isAlertRecoveredFollowUp(inputs) ||
+      (isPlainObject(inputs?.context) && inputs.context.is_follow_up === true)
+    ) {
+      return undefined;
+    }
+    const exists = await agentBuilder.conversations
+      .getScopedClient({ request: this.request })
+      .then((conversations) => findInvestigationConversation(conversations, investigationId))
+      .then((found) => found !== undefined)
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `Could not look up investigation "${investigationId}": ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        return false;
+      });
+    if (exists) return undefined;
+    const notificationDestinations =
+      investigationNotificationDestinationsSchema
+        .optional()
+        .parse(inputs?.notificationDestinations) ?? [];
+    notificationDestinations.forEach(validateNotificationDestination);
+    return {
+      workflowId: execution.workflowId ?? NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+      notificationDestinations,
+    };
+  }
+
+  /**
    * Reads a persisted unsuccessful investigation run under this request's space and permissions.
    * A space's entry point and the shared investigation it ran are one run, reported once, through
    * the entry point, under the shared investigation. Resolves to undefined when there is nothing

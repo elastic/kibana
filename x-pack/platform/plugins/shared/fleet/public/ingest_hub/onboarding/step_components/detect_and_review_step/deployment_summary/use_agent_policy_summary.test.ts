@@ -9,18 +9,23 @@ import { renderHook } from '@testing-library/react';
 
 jest.mock('react-use/lib/useSessionStorage', () => jest.fn());
 
-jest.mock('../../../../..', () => ({
+jest.mock('../../../../../hooks/use_request/enrollment_api_keys', () => ({
+  ...jest.requireActual('../../../../../hooks/use_request/enrollment_api_keys'),
   useGetEnrollmentAPIKeysQuery: jest.fn(),
+}));
+jest.mock('../../../../../hooks/use_request/agents', () => ({
+  ...jest.requireActual('../../../../../hooks/use_request/agents'),
   useGetAgentStatusQuery: jest.fn(),
+}));
+jest.mock('../../../../../hooks/use_request/agent_policy', () => ({
+  ...jest.requireActual('../../../../../hooks/use_request/agent_policy'),
   useBulkGetAgentPoliciesQuery: jest.fn(),
 }));
 
 import useSessionStorage from 'react-use/lib/useSessionStorage';
-import {
-  useGetEnrollmentAPIKeysQuery,
-  useGetAgentStatusQuery,
-  useBulkGetAgentPoliciesQuery,
-} from '../../../../..';
+import { useGetEnrollmentAPIKeysQuery } from '../../../../../hooks/use_request/enrollment_api_keys';
+import { useGetAgentStatusQuery } from '../../../../../hooks/use_request/agents';
+import { useBulkGetAgentPoliciesQuery } from '../../../../../hooks/use_request/agent_policy';
 import { useAgentPolicySummary } from './use_agent_policy_summary';
 
 const mockUseSessionStorage = useSessionStorage as jest.Mock;
