@@ -14,6 +14,8 @@ export const SIGNIFICANT_EVENTS_KI_FEATURES_IDENTIFICATION_WORKFLOW_ID =
   'system-streams-ki-features-identification';
 export const SIGNIFICANT_EVENTS_KI_QUERIES_GENERATION_WORKFLOW_ID =
   'system-streams-ki-queries-generation';
+export const SIGNIFICANT_EVENTS_KI_VISUALIZATIONS_GENERATION_WORKFLOW_ID =
+  'system-streams-ki-visualizations-generation';
 export const SIGNIFICANT_EVENTS_KI_ONBOARDING_WORKFLOW_ID = 'system-streams-ki-onboarding';
 export const SIGNIFICANT_EVENTS_KI_CONTINUOUS_ONBOARDING_WORKFLOW_ID =
   'system-streams-ki-continuous-onboarding';
@@ -62,10 +64,21 @@ export const SIGNIFICANT_EVENTS_KI_QUERIES_GENERATION_WORKFLOW = {
   management: SIGNIFICANT_EVENTS_KI_WORKFLOW_MANAGEMENT,
 } as const satisfies ManagedWorkflowDefinition;
 
+export const SIGNIFICANT_EVENTS_KI_VISUALIZATIONS_GENERATION_WORKFLOW = {
+  id: SIGNIFICANT_EVENTS_KI_VISUALIZATIONS_GENERATION_WORKFLOW_ID,
+  pluginId: 'significantEvents',
+  version: 1,
+  billable: false,
+  get yaml() {
+    return readManagedWorkflowYaml(__dirname, 'visualizations_generation.yaml');
+  },
+  management: SIGNIFICANT_EVENTS_KI_WORKFLOW_MANAGEMENT,
+} as const satisfies ManagedWorkflowDefinition;
+
 export const SIGNIFICANT_EVENTS_KI_ONBOARDING_WORKFLOW = {
   id: SIGNIFICANT_EVENTS_KI_ONBOARDING_WORKFLOW_ID,
   pluginId: 'significantEvents',
-  version: 12,
+  version: 13,
   billable: false,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'onboarding.yaml');

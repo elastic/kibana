@@ -20,6 +20,7 @@ import { internalKIKeepAliveRoutes } from './internal/knowledge_indicators/keep_
 import { internalKIOnboardingRoutes } from './internal/knowledge_indicators/onboarding/route';
 import { internalKIQueriesRoutes } from './internal/knowledge_indicators/queries/route';
 import { internalKIQueryOccurrencesRoutes } from './internal/knowledge_indicators/query_occurrences/route';
+import { internalKIVisualizationsRoutes } from './internal/knowledge_indicators/visualizations/route';
 import { internalMaintenanceRoutes } from './internal/maintenance/route';
 import { internalRunQuotaRoutes } from './internal/run_quotas/route';
 import { internalCostRoutes } from './internal/cost/route';
@@ -45,6 +46,7 @@ export const significantEventsRouteRepository = {
   ...internalKIOnboardingRoutes,
   ...internalKIQueriesRoutes,
   ...internalKIQueryOccurrencesRoutes,
+  ...internalKIVisualizationsRoutes,
   ...internalMaintenanceRoutes,
   ...internalRunQuotaRoutes,
   ...internalCostRoutes,

@@ -80,13 +80,30 @@ describe('KI onboarding workflow metrics branch', () => {
       'run_features',
       'check_should_generate_queries',
       'run_queries',
+      'run_visualizations',
     ]);
     expect(
       collectStepsByType(steps, 'workflow.execute').map((step) => step.with?.['workflow-id'])
     ).toEqual([
       'system-streams-ki-features-identification',
       'system-streams-ki-queries-generation',
+      'system-streams-ki-visualizations-generation',
     ]);
+  });
+
+  it('skips visualizations with queries when no new features were found, and never fails the run on them', () => {
+    const steps = sourceSteps(false);
+    const skipGate = steps.find(({ name }) => name === 'check_should_generate_queries');
+
+    expect(skipGate?.steps?.find(({ name }) => name === 'set_skip_queries')?.with).toEqual({
+      skipQueries: true,
+      skipVisualizations: true,
+    });
+    expect(
+      steps
+        .find(({ name }) => name === 'run_visualizations')
+        ?.steps?.find(({ name }) => name === 'generate_visualizations')
+    ).toMatchObject({ 'on-failure': { continue: true } });
   });
 
   it('skips the features and queries path when metrics entities are handled', () => {
