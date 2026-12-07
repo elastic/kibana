@@ -40,7 +40,7 @@ interface ExemplarFlyoutProps {
 }
 
 /** Ad hoc data view over the exemplar data streams, so the Table tab shows the mapped field types. */
-const useExemplarsDataView = (dataViews: DataViewsPublicPluginStart) =>
+const useAdHocExemplarsDataView = (dataViews: DataViewsPublicPluginStart) =>
   useAsync(
     () =>
       dataViews.create(
@@ -86,7 +86,7 @@ const ExemplarDocViewer = ({ exemplar, indexes, dataViews }: ExemplarFlyoutProps
     () => spanReference && withTraceOverviewTab(indexes, spanReference),
     [indexes, spanReference]
   );
-  const { value: dataView, error } = useExemplarsDataView(dataViews);
+  const { value: dataView, error } = useAdHocExemplarsDataView(dataViews);
 
   if (error) {
     return (
