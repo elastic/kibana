@@ -224,8 +224,7 @@ export const InvestigationCardActions = ({
               <EuiContextMenuItem
                 key="open"
                 icon="refresh"
-                onClick={(event) => {
-                  event.stopPropagation();
+                onClick={() => {
                   setIsMenuOpen(false);
                   void handleReopen();
                 }}
@@ -241,8 +240,7 @@ export const InvestigationCardActions = ({
               <EuiContextMenuItem
                 key="close"
                 icon="check"
-                onClick={(event) => {
-                  event.stopPropagation();
+                onClick={() => {
                   setIsMenuOpen(false);
                   setIsCloseModalOpen(true);
                 }}
@@ -351,15 +349,12 @@ export const InvestigationCardActions = ({
           <EuiContextMenuPanel items={menuItems} />
         </EuiPopover>
         {isCloseModalOpen && (
-          // React events bubble through the modal's portal to the clickable card behind it.
-          <div onClick={(event) => event.stopPropagation()} role="presentation">
-            <EscalationModalBoundary inline>
-              <LazyConnectedCloseInvestigationModal
-                investigation={toCloseModalInvestigation(investigation)}
-                onClose={handleCloseModalDismiss}
-              />
-            </EscalationModalBoundary>
-          </div>
+          <EscalationModalBoundary inline>
+            <LazyConnectedCloseInvestigationModal
+              investigation={toCloseModalInvestigation(investigation)}
+              onClose={handleCloseModalDismiss}
+            />
+          </EscalationModalBoundary>
         )}
         {isDeleteConfirmOpen && (
           // React events bubble through the modal's portal to the clickable card behind it.
