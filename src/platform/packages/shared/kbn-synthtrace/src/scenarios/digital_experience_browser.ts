@@ -38,6 +38,7 @@
  * - media-portal-web: slow, poor LCP from large images and render-blocking CSS
  * - support-center-web: critical, poor INP/CLS and high error rate
  * - docs-web: healthy, low traffic, desktop-heavy, no environment
+ * - elastic-co-web: healthy, synthetic Elastic demo site with 6 multi-page session replay snapshots
  *
  * Environment (`deployment.environment.name`): `Synthtrace: digital_experience_browser` for all
  * apps but docs-web, which has none. With `environments=true`, every app is spread over its own:
@@ -45,7 +46,7 @@
  *   that don't happen in production) and `preview`, which has page loads but reports no
  *   exceptions and no resource timings
  * - media-portal-web: `production` and `preview`
- * - support-center-web: `production` and `staging`
+ * - support-center-web and elastic-co-web: `production` and `staging`
  * - docs-web: `production` and traffic with no environment
  *
  * Edge cases (`edgeCases=true`) add what is far from the usual, modelled on what real sites send:
