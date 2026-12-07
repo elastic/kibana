@@ -2118,7 +2118,10 @@ class AgentPolicyService {
             .bulk({
               index: AGENT_POLICY_INDEX,
               operations: fleetServerPoliciesBulkBody,
-              refresh: 'wait_for',
+              // fleet-server finds new revisions by global checkpoint (_fleet/_fleet_search with
+              // wait_for_checkpoints), so it doesn't need this write to be searchable when the
+              // save returns.
+              refresh: false,
             })
             .catch(catchAndSetErrorStackTrace.withMessage('ES bulk operation failed'));
 
@@ -2178,21 +2181,26 @@ class AgentPolicyService {
             fleetServerPolicies.map((fsp) => fsp.policy_id).filter((id) => !hasVersionSuffix(id))
           ),
         ];
-        const latestRevisionByPolicyId = await this.getLatestFleetPolicyRevisions(
-          esClient,
-          deployedPolicyIds
-        );
-        for (const policyId of deployedPolicyIds) {
-          const latestRevisionIdx = latestRevisionByPolicyId.get(policyId);
-          const soRevision = policiesMap[policyId]?.revision;
-          if (latestRevisionIdx !== undefined && soRevision && latestRevisionIdx !== soRevision) {
-            logger.warn(
-              `Policy [${policyId}] has mismatched revisions after deploy: ` +
-                `.kibana_ingest revision [${soRevision}], ` +
-                `.fleet-policies revision_idx [${latestRevisionIdx}]`
-            );
-          }
-        }
+        // The write above doesn't wait for a refresh, so this search can still see the previous
+        // revision. Only a newer revision than the saved object is a real mismatch. Failed writes
+        // are reported from the bulk response. Runs without blocking the save.
+        this.getLatestFleetPolicyRevisions(esClient, deployedPolicyIds)
+          .then((latestRevisionByPolicyId) => {
+            for (const policyId of deployedPolicyIds) {
+              const latestRevisionIdx = latestRevisionByPolicyId.get(policyId);
+              const soRevision = policiesMap[policyId]?.revision;
+              if (latestRevisionIdx !== undefined && soRevision && latestRevisionIdx > soRevision) {
+                logger.warn(
+                  `Policy [${policyId}] has mismatched revisions after deploy: ` +
+                    `.kibana_ingest revision [${soRevision}], ` +
+                    `.fleet-policies revision_idx [${latestRevisionIdx}]`
+                );
+              }
+            }
+          })
+          .catch((error) =>
+            logger.debug(`Could not check deployed revisions: ${error?.message ?? error}`)
+          );
 
         for (const agentPolicy of policies) {
           if (!agentPolicy.supports_agentless) {

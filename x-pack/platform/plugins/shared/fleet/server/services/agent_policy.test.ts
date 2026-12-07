@@ -3426,7 +3426,7 @@ describe('Agent policy', () => {
               namespaces: ['mySpace'],
             }),
           ],
-          refresh: 'wait_for',
+          refresh: false,
         })
       );
 
@@ -3604,7 +3604,56 @@ describe('Agent policy', () => {
       ).rejects.toThrow('createAgentlessAgent error');
     });
 
-    it('should log a warning when .fleet-policies revision does not match .kibana_ingest revision after deploy', async () => {
+    it('should log a warning when .fleet-policies has a newer revision than .kibana_ingest after deploy', async () => {
+      const soClient = createSavedObjectClientMock();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      mockedAppContextService.getInternalUserESClient.mockReturnValue(esClient);
+      mockedOutputService.getDefaultDataOutputId.mockResolvedValue('default-output');
+      mockedGetFullAgentPolicy.mockResolvedValue({
+        id: 'policy123',
+        revision: 2,
+        namespaces: ['default'],
+        inputs: [{ id: 'input-1' }],
+      } as FullAgentPolicy);
+
+      soClient.bulkGet.mockResolvedValue({
+        saved_objects: [
+          { attributes: { revision: 2 }, id: 'policy123', type: 'mocked', references: [] },
+        ],
+      });
+      soClient.find.mockResolvedValue({
+        saved_objects: [],
+        page: 0,
+        per_page: 0,
+        total: 0,
+      });
+
+      esClient.search.mockResolvedValue({
+        hits: {
+          total: 1,
+          hits: [{ _source: { policy_id: 'policy123', revision_idx: 3 } }],
+        },
+        aggregations: {
+          policies: { buckets: [{ key: 'policy123', latest_revision: { value: 3 } }] },
+        },
+      } as any);
+
+      await agentPolicyService.deployPolicy(soClient, 'policy123');
+      // The check runs without blocking the deploy
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(mockedLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Policy [policy123] has mismatched revisions after deploy')
+      );
+      expect(mockedLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('.kibana_ingest revision [2]')
+      );
+      expect(mockedLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('.fleet-policies revision_idx [3]')
+      );
+    });
+
+    it('should not log a warning when .fleet-policies search still sees the previous revision after deploy', async () => {
       const soClient = createSavedObjectClientMock();
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
       mockedAppContextService.getInternalUserESClient.mockReturnValue(esClient);
@@ -3639,15 +3688,10 @@ describe('Agent policy', () => {
       } as any);
 
       await agentPolicyService.deployPolicy(soClient, 'policy123');
+      await new Promise((resolve) => setImmediate(resolve));
 
-      expect(mockedLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('Policy [policy123] has mismatched revisions after deploy')
-      );
-      expect(mockedLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('.kibana_ingest revision [2]')
-      );
-      expect(mockedLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('.fleet-policies revision_idx [1]')
+      expect(mockedLogger.warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('has mismatched revisions after deploy')
       );
     });
 
