@@ -5,40 +5,35 @@
  * 2.0.
  */
 
-import { assertSupportsKibanaVersion, toPackageKibanaVersion } from './package_manifest';
-
-const manifestWithRange = (range: string) =>
-  `name: pkg\nversion: 1.0.0\nconditions:\n  kibana:\n    version: "${range}"\n`;
+import { assertSupportsKibanaVersion, toPackageKibanaVersion } from './kibana_version';
 
 const check =
-  (manifestYaml: string, kibanaVersion = '9.6.0') =>
+  (range: unknown, kibanaVersion = '9.6.0') =>
   () =>
-    assertSupportsKibanaVersion({ manifestYaml, kibanaVersion, packageLabel: 'pkg-1.0.0' });
+    assertSupportsKibanaVersion({ range, kibanaVersion, packageLabel: 'pkg-1.0.0' });
 
 describe('assertSupportsKibanaVersion', () => {
   it.each(['^9.5.0', '>=9.5.0 <10.0.0', '^9.5.0 || ^10.0.0'])(
     'accepts a Kibana version in %s',
     (range) => {
-      expect(check(manifestWithRange(range))).not.toThrow();
+      expect(check(range)).not.toThrow();
     }
   );
 
   it('accepts a snapshot build of a supported version', () => {
-    expect(check(manifestWithRange('^9.6.0'), '9.6.0-SNAPSHOT')).not.toThrow();
+    expect(check('^9.6.0', '9.6.0-SNAPSHOT')).not.toThrow();
   });
 
   it('rejects a Kibana version outside the range', () => {
-    expect(check(manifestWithRange('^9.7.0'))).toThrow(
-      'pkg-1.0.0 supports Kibana ^9.7.0, not 9.6.0'
-    );
+    expect(check('^9.7.0')).toThrow('pkg-1.0.0 supports Kibana ^9.7.0, not 9.6.0');
   });
 
   it.each([
-    ['no conditions', 'name: pkg\nversion: 1.0.0\n'],
-    ['no Kibana condition', 'name: pkg\nconditions:\n  elastic:\n    subscription: basic\n'],
-    ['an invalid range', manifestWithRange('nine')],
-  ])('rejects a manifest with %s', (_, manifestYaml) => {
-    expect(check(manifestYaml)).toThrow(
+    ['no range', undefined],
+    ['a range that is not a string', 9],
+    ['an invalid range', 'nine'],
+  ])('rejects %s', (_, range) => {
+    expect(check(range)).toThrow(
       'pkg-1.0.0 has no valid Kibana version range in conditions.kibana.version'
     );
   });

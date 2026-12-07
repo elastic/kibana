@@ -5,40 +5,36 @@
  * 2.0.
  */
 
-import { listPackageVersions, readZipFiles, verifyZipSignature } from './epr_client';
-import {
-  PACKAGE_MANIFEST_PATH,
-  assertSupportsKibanaVersion,
-  toPackageKibanaVersion,
-} from './package_manifest';
+import { assertSupportsKibanaVersion } from './kibana_version';
+import { verifyDetachedSignature } from './signature';
 import type {
-  GetPackageOptions,
+  OpenedPackage,
   PackageRegistryClient,
-  PackageVerification,
-  RegistryPackageVersion,
-  RegistryReader,
+  RegistryBackend,
   RegistryRequestOptions,
 } from './types';
+import { PackageSizeLimitError } from './types';
 
 export interface RegistryClientOptions {
+  backend: RegistryBackend;
   registryUrl: string;
   kibanaVersion: string;
   isAirGapped: boolean;
-  read: RegistryReader;
   /** Reads Elastic's armored OpenPGP public key. */
   readPublicKey: () => Promise<string>;
 }
 
-/** Talks to one registry for one Kibana version. Holds no state between calls. */
+/**
+ * Applies the rules every backend shares: no request when air-gapped, the verification policy,
+ * the Kibana version range the package declares, and the size limit on the files read.
+ */
 export const createRegistryClient = ({
+  backend,
   registryUrl,
   kibanaVersion,
   isAirGapped,
-  read,
   readPublicKey,
 }: RegistryClientOptions): PackageRegistryClient => {
-  const registryRoot = `${registryUrl.replace(/\/+$/, '')}/`;
-
   const assertReachable = () => {
     if (isAirGapped) {
       throw new Error(
@@ -47,50 +43,41 @@ export const createRegistryClient = ({
     }
   };
 
-  // Paths from the registry are resolved against it, never against another host.
-  const toRegistryUrl = (path: string): string => {
-    const url = new URL(path.replace(/^\/+/, ''), registryRoot);
-    if (!url.href.startsWith(registryRoot)) {
-      throw new Error(`Package path "${path}" is outside the registry`);
+  const openPackage: PackageRegistryClient['openPackage'] = async (pkg, options) => {
+    assertReachable();
+    const { verification: policy, maxUnpackedBytes, signal } = options;
+    const label = `${pkg.name}-${pkg.version}`;
+    const opened = await backend.open(pkg, { verification: policy, signal });
+    const { verification } = opened;
+    if (policy === 'required' && verification.status !== 'verified') {
+      throw new Error(`${label} cannot be verified: ${verification.reason}`);
     }
-    return url.href;
-  };
+    assertSupportsKibanaVersion({
+      range: opened.kibanaVersionRange,
+      kibanaVersion,
+      packageLabel: label,
+    });
 
-  const verifyPackageSignature: PackageRegistryClient['verifyPackageSignature'] = async (
-    zip,
-    armoredSignature
-  ) => verifyZipSignature({ zip, armoredSignature, armoredPublicKey: await readPublicKey() });
-
-  const verify = async (
-    { name, version, signaturePath }: RegistryPackageVersion,
-    zip: Buffer,
-    { verification: policy, signal }: GetPackageOptions
-  ): Promise<PackageVerification> => {
-    const label = `${name}-${version}`;
-    if (!signaturePath) {
-      if (policy === 'required') {
-        throw new Error(`${label} has no signature file`);
-      }
-      return { status: 'unknown', reason: 'the registry has no signature for it' };
-    }
-    let armoredPublicKey: string;
-    try {
-      armoredPublicKey = await readPublicKey();
-    } catch (error) {
-      if (policy === 'required') {
-        throw error;
-      }
-      return { status: 'unknown', reason: error.message };
-    }
-    const armoredSignature = (await read(toRegistryUrl(signaturePath), { signal })).toString(
-      'utf8'
-    );
-    const signature = await verifyZipSignature({ zip, armoredSignature, armoredPublicKey });
-    // Refused in both policies, as Fleet refuses an "unverified" package.
-    if (!signature.verified) {
-      throw new Error(`The signature of ${label} does not verify: ${signature.error}`);
-    }
-    return { status: 'verified', keyId: signature.keyId };
+    let bytesRead = 0;
+    const result: OpenedPackage = {
+      name: pkg.name,
+      version: pkg.version,
+      verification,
+      listFiles: () => opened.listFiles(),
+      readFile: async (path) => {
+        try {
+          const content = await opened.readFile(path, maxUnpackedBytes - bytesRead);
+          bytesRead += content.length;
+          return content;
+        } catch (error) {
+          if (error instanceof PackageSizeLimitError) {
+            throw new Error(`The package files exceed the limit of ${maxUnpackedBytes} bytes`);
+          }
+          throw error;
+        }
+      },
+    };
+    return result;
   };
 
   return {
@@ -98,41 +85,30 @@ export const createRegistryClient = ({
 
     listVersions: async (name: string, { signal }: RegistryRequestOptions = {}) => {
       assertReachable();
-      return listPackageVersions(
-        { registryUrl, packageName: name, kibanaVersion: toPackageKibanaVersion(kibanaVersion) },
-        { read, signal }
-      );
+      return backend.listVersions(name, { signal });
     },
 
-    getPackage: async (pkg, options) => {
-      assertReachable();
-      const { name, version, download, signaturePath } = pkg;
-      const { include, maxUnpackedBytes, verification: policy, signal } = options;
-      const label = `${name}-${version}`;
-      // Refuse before downloading the zip when it can never pass.
-      if (policy === 'required' && !signaturePath) {
-        throw new Error(`${label} has no signature file`);
-      }
-      const zip = await read(toRegistryUrl(download), { signal });
-      // Checked before anything is unpacked.
-      const verification = await verify(pkg, zip, options);
+    openPackage,
 
-      const unpacked = await readZipFiles(zip, {
-        root: `${label}/`,
-        include: (path) => path === PACKAGE_MANIFEST_PATH || include(path),
-        maxBytes: maxUnpackedBytes,
-      });
-      const manifest = unpacked.get(PACKAGE_MANIFEST_PATH);
-      if (!manifest) {
-        throw new Error(`${label} has no ${PACKAGE_MANIFEST_PATH}`);
+    getPackage: async (pkg, { include, ...options }) => {
+      const opened = await openPackage(pkg, options);
+      const files = new Map<string, Buffer>();
+      for (const path of opened.listFiles().filter(include)) {
+        files.set(path, await opened.readFile(path));
       }
-      const manifestYaml = manifest.toString('utf8');
-      assertSupportsKibanaVersion({ manifestYaml, kibanaVersion, packageLabel: label });
-
-      const files = new Map([...unpacked].filter(([path]) => include(path)));
-      return { name, version, manifestYaml, files, verification };
+      return {
+        name: opened.name,
+        version: opened.version,
+        files,
+        verification: opened.verification,
+      };
     },
 
-    verifyPackageSignature,
+    verifyPackageSignature: async (content, armoredSignature) =>
+      verifyDetachedSignature({
+        content,
+        armoredSignature,
+        armoredPublicKey: await readPublicKey(),
+      }),
   };
 };

@@ -2,24 +2,43 @@
 
 Proof of concept. Reads signed packages from the Elastic Package Registry (EPR) for any Kibana consumer, without the Fleet plugin. It owns how Kibana talks to EPR; each consumer decides what a package's files mean. The connector catalog (`connector_catalog_epr`) is the first consumer.
 
+## Architecture
+
+The plugin has a generic client and one backend per kind of registry.
+
+- **Backend** (`server/backends`): speaks the API of one kind of registry. It lists the versions of a package, fetches a version, checks its signature, and reads its files. EPR is the only backend today. Another one, such as the Workflows library CDN or a local folder for air-gapped installs, is a new `RegistryBackendFactory` in `REGISTRY_BACKENDS`.
+- **Client** (`registry_client.ts`): applies the rules every backend shares:
+  - no request when air-gapped;
+  - the verification policy;
+  - the Kibana version range the package declares;
+  - the total size of the files read.
+
 ## API
 
 The setup and start contracts are the same: `registryUrl` and `createClient({ read? })`. A client has:
 
-- `listVersions(name)`: the versions that support this Kibana, highest first. The Kibana version is sent without a build suffix such as `-SNAPSHOT`, as Fleet does.
-- `getPackage(version, { include, maxUnpackedBytes, verification })`: downloads the zip and checks its signature before unpacking anything. Then it checks this Kibana against `conditions.kibana.version` in the package's `manifest.yml`, and unpacks the files `include` selects.
-  - `verification: 'required'` refuses a package without a signature, or when the key cannot be read.
+- `listVersions(name)`: the versions that support this Kibana, highest first.
+- `openPackage(version, { verification, maxUnpackedBytes })`: fetches the version and checks its signature before anything is unpacked, then checks this Kibana against the package's range. Files are read on demand with `listFiles()` and `readFile(path)`, within `maxUnpackedBytes` in total.
+  - `verification: 'required'` refuses a package that cannot be verified: no signature, or no key.
   - `verification: 'optional'` returns such a package with `status: 'unknown'`, as Fleet does.
   - A signature that does not verify is refused in both.
-- `verifyPackageSignature(zip, signature)`: checks a zip the consumer already holds, for example an upload.
+- `getPackage(version, { include, ... })`: `openPackage`, then reads the files `include` selects.
+- `verifyPackageSignature(content, signature)`: checks content the consumer already holds, for example an upload.
 
-Registry paths are resolved against the registry, never against another host.
+### The EPR backend
+
+- `listVersions` calls `/search` with the Kibana version, without a build suffix such as `-SNAPSHOT`, as Fleet does.
+- A version is a zip with a detached OpenPGP signature (`.zip.sig`). With the `required` policy, a version without a signature is refused before the zip is downloaded.
+- The Kibana range is `conditions.kibana.version` in the package's `manifest.yml`.
+- Files are unpacked one at a time, when read.
+- Registry paths are resolved against the registry, never against another host.
 
 ## Settings
 
 Independent of Fleet's settings for now. Each mirrors a Fleet setting.
 
 ```yaml
+xpack.packageRegistry.backend: epr                          # the kind of registry; only epr for now
 xpack.packageRegistry.registryUrl: https://epr.elastic.co   # xpack.fleet.registryUrl
 xpack.packageRegistry.proxyUrl: http://proxy.internal:3128  # xpack.fleet.registryProxyUrl
 xpack.packageRegistry.gpgKeyPath: /path/to/GPG-KEY-elasticsearch   # xpack.fleet.packageVerification.gpgKeyPath

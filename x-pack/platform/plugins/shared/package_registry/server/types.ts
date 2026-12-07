@@ -12,14 +12,12 @@ export interface RegistryRequestOptions {
 /** Reads one file from the registry. Rejects on any status other than 200. */
 export type RegistryReader = (url: string, options?: RegistryRequestOptions) => Promise<Buffer>;
 
-/** A package version listed by the registry search. */
+/** A package version that a backend listed. */
 export interface RegistryPackageVersion {
   name: string;
   version: string;
-  /** Registry path of the zip. */
-  download: string;
-  /** Registry path of the detached signature of the zip, when the registry has one. */
-  signaturePath?: string;
+  /** Where the backend that listed it finds it. Only that backend reads it. */
+  locator: Readonly<Record<string, string>>;
 }
 
 /**
@@ -35,19 +33,30 @@ export type PackageVerification =
 
 export type SignatureCheck = { verified: true; keyId: string } | { verified: false; error: string };
 
-export interface GetPackageOptions extends RegistryRequestOptions {
-  /** Selects the files to unpack, by path relative to the package root. */
-  include: (path: string) => boolean;
-  /** Bounds the unpacked size of the selected files. */
-  maxUnpackedBytes: number;
+export interface OpenPackageOptions extends RegistryRequestOptions {
   verification: PackageVerificationPolicy;
+  /** Bounds the total size of the files read from the package. */
+  maxUnpackedBytes: number;
+}
+
+/** A verified package, supported by this Kibana, whose files are read on demand. */
+export interface OpenedPackage {
+  name: string;
+  version: string;
+  verification: PackageVerification;
+  /** Paths relative to the package root. */
+  listFiles(): string[];
+  readFile(path: string): Promise<Buffer>;
+}
+
+export interface GetPackageOptions extends OpenPackageOptions {
+  /** Selects the files to read, by path relative to the package root. */
+  include: (path: string) => boolean;
 }
 
 export interface RegistryPackage {
   name: string;
   version: string;
-  /** The package's manifest.yml. */
-  manifestYaml: string;
   /** The selected files, keyed by path relative to the package root. */
   files: Map<string, Buffer>;
   verification: PackageVerification;
@@ -58,13 +67,14 @@ export interface PackageRegistryClient {
   /** The versions that support this Kibana, highest first. */
   listVersions(name: string, options?: RegistryRequestOptions): Promise<RegistryPackageVersion[]>;
   /**
-   * Downloads a listed version, checks its signature by the given policy before unpacking
-   * anything, checks this Kibana against its `conditions.kibana.version`, then unpacks the
-   * selected files.
+   * Fetches a listed version and checks its signature by the given policy, then checks this
+   * Kibana against the range the package declares. Files are read on demand.
    */
+  openPackage(pkg: RegistryPackageVersion, options: OpenPackageOptions): Promise<OpenedPackage>;
+  /** `openPackage`, then reads the files `include` selects. */
   getPackage(pkg: RegistryPackageVersion, options: GetPackageOptions): Promise<RegistryPackage>;
-  /** Checks a detached signature of a zip the consumer already holds, against Elastic's key. */
-  verifyPackageSignature(zip: Buffer, armoredSignature: string): Promise<SignatureCheck>;
+  /** Checks a detached signature of content the consumer already holds, against Elastic's key. */
+  verifyPackageSignature(content: Buffer, armoredSignature: string): Promise<SignatureCheck>;
 }
 
 export interface CreateClientOptions {
@@ -81,3 +91,43 @@ export interface PackageRegistryPluginSetup {
 }
 
 export type PackageRegistryPluginStart = PackageRegistryPluginSetup;
+
+/**
+ * What a backend gives the client for an opened package. The client applies the rules every
+ * backend shares: the verification policy, the Kibana version range and the size limit.
+ */
+export interface BackendPackage {
+  verification: PackageVerification;
+  /** The `conditions.kibana.version` range the package declares, unchecked. */
+  kibanaVersionRange: unknown;
+  listFiles(): string[];
+  /** Throws `PackageSizeLimitError` when the file is larger than `maxBytes`. */
+  readFile(path: string, maxBytes: number): Promise<Buffer>;
+}
+
+/** Speaks the API of one kind of registry. */
+export interface RegistryBackend {
+  listVersions(name: string, options: RegistryRequestOptions): Promise<RegistryPackageVersion[]>;
+  /**
+   * Fetches a version and checks its signature before anything is unpacked. With the `required`
+   * policy, a backend may refuse a package early, before downloading what cannot pass.
+   */
+  open(
+    pkg: RegistryPackageVersion,
+    options: RegistryRequestOptions & { verification: PackageVerificationPolicy }
+  ): Promise<BackendPackage>;
+}
+
+export interface RegistryBackendContext {
+  registryUrl: string;
+  /** The running Kibana version, possibly with a build suffix such as -SNAPSHOT. */
+  kibanaVersion: string;
+  read: RegistryReader;
+  /** Reads Elastic's armored OpenPGP public key. Rejects when it cannot be read. */
+  readPublicKey: () => Promise<string>;
+}
+
+export type RegistryBackendFactory = (context: RegistryBackendContext) => RegistryBackend;
+
+/** Thrown by a backend when a file is larger than the size left to read. */
+export class PackageSizeLimitError extends Error {}

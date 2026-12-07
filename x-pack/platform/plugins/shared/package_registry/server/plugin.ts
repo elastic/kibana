@@ -7,6 +7,7 @@
 
 import { readFile } from 'fs/promises';
 import type { Plugin, PluginInitializerContext } from '@kbn/core/server';
+import { REGISTRY_BACKENDS } from './backends';
 import type { PackageRegistryConfig } from './config';
 import { createHttpReader } from './http_reader';
 import { createRegistryClient } from './registry_client';
@@ -32,7 +33,9 @@ export class PackageRegistryPlugin implements Plugin<
   private readonly contract: PackageRegistryPluginSetup;
 
   constructor(initializerContext: PluginInitializerContext<PackageRegistryConfig>) {
-    const { registryUrl, proxyUrl, gpgKeyPath, isAirGapped } = initializerContext.config.get();
+    const { backend, registryUrl, proxyUrl, gpgKeyPath, isAirGapped } =
+      initializerContext.config.get();
+    const createBackend = REGISTRY_BACKENDS[backend];
     const kibanaVersion = initializerContext.env.packageInfo.version;
     const defaultRead = createHttpReader({
       proxyUrl,
@@ -41,14 +44,16 @@ export class PackageRegistryPlugin implements Plugin<
     });
     this.contract = {
       registryUrl,
-      createClient: ({ read = defaultRead } = {}) =>
-        createRegistryClient({
+      createClient: ({ read = defaultRead } = {}) => {
+        const readPublicKey = () => readGpgKey(gpgKeyPath);
+        return createRegistryClient({
+          backend: createBackend({ registryUrl, kibanaVersion, read, readPublicKey }),
           registryUrl,
           kibanaVersion,
           isAirGapped,
-          read,
-          readPublicKey: () => readGpgKey(gpgKeyPath),
-        }),
+          readPublicKey,
+        });
+      },
     };
   }
 

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createEprBackend } from './backends/epr/epr_backend';
 import type { RegistryClientOptions } from './registry_client';
 import { createRegistryClient } from './registry_client';
 import type { ServedPackage, SigningKey } from './test_utils';
@@ -14,7 +15,8 @@ import {
   generateSigningKey,
   signZip,
 } from './test_utils';
-import type { GetPackageOptions, RegistryReader } from './types';
+import type { BackendPackage, GetPackageOptions, RegistryBackend, RegistryReader } from './types';
+import { PackageSizeLimitError } from './types';
 
 const REGISTRY_URL = 'http://registry.test';
 const NAME = 'some_content';
@@ -36,22 +38,24 @@ describe('createRegistryClient', () => {
       name: NAME,
       version,
       kibanaVersionRange,
-      files: { 'content/a.txt': 'a', 'docs/README.md': 'docs' },
+      files: { 'content/a.txt': 'abcdefghijklmnopqrstuvwxyz', 'docs/README.md': 'docs' },
     });
     const pkg = { name: NAME, version, zip, signature: await signZip(zip, signer) };
     served.push(pkg);
     return pkg;
   };
 
-  const createClient = (overrides: Partial<RegistryClientOptions> = {}) =>
-    createRegistryClient({
+  // The client over the EPR backend, as the plugin builds it.
+  const createClient = (overrides: Partial<Omit<RegistryClientOptions, 'backend'>> = {}) => {
+    const options = {
       registryUrl: REGISTRY_URL,
       kibanaVersion: KIBANA_VERSION,
       isAirGapped: false,
-      read,
       readPublicKey: async () => keys.publicKey.armor(),
       ...overrides,
-    });
+    };
+    return createRegistryClient({ ...options, backend: createEprBackend({ ...options, read }) });
+  };
 
   const options = (overrides: Partial<GetPackageOptions> = {}): GetPackageOptions => ({
     include: (path) => path.startsWith('content/'),
@@ -106,7 +110,6 @@ describe('createRegistryClient', () => {
       const pkg = await getLatest();
 
       expect(pkg.version).toBe('1.0.0');
-      expect(pkg.manifestYaml).toContain('version: "^9.5.0"');
       expect([...pkg.files.keys()]).toEqual(['content/a.txt']);
       expect(pkg.verification).toEqual({
         status: 'verified',
@@ -243,10 +246,83 @@ describe('createRegistryClient', () => {
     await expect(client.listVersions(NAME)).rejects.toThrow(message);
     await expect(
       client.getPackage(
-        { name: NAME, version: '1.0.0', download: '/x.zip', signaturePath: '/x.zip.sig' },
+        {
+          name: NAME,
+          version: '1.0.0',
+          locator: { download: '/x.zip', signaturePath: '/x.zip.sig' },
+        },
         options()
       )
     ).rejects.toThrow(message);
     expect(read).not.toHaveBeenCalled();
+  });
+
+  describe('with any backend', () => {
+    const backendPackage = (overrides: Partial<BackendPackage> = {}): BackendPackage => {
+      const files = new Map([
+        ['a.txt', Buffer.from('12345')],
+        ['b.txt', Buffer.from('67890')],
+      ]);
+      return {
+        verification: { status: 'verified', keyId: 'abc' },
+        kibanaVersionRange: '^9.5.0',
+        listFiles: () => [...files.keys()],
+        readFile: async (path, maxBytes) => {
+          const content = files.get(path) ?? Buffer.from('');
+          if (content.length > maxBytes) {
+            throw new PackageSizeLimitError();
+          }
+          return content;
+        },
+        ...overrides,
+      };
+    };
+    const stubClient = (opened: BackendPackage) => {
+      const backend: RegistryBackend = {
+        listVersions: async () => [],
+        open: jest.fn(async () => opened),
+      };
+      return createRegistryClient({
+        backend,
+        registryUrl: REGISTRY_URL,
+        kibanaVersion: KIBANA_VERSION,
+        isAirGapped: false,
+        readPublicKey: async () => '',
+      });
+    };
+    const pkg = { name: NAME, version: '1.0.0', locator: {} };
+
+    it('refuses an unverified package with the required policy, whatever the backend says', async () => {
+      const client = stubClient(
+        backendPackage({ verification: { status: 'unknown', reason: 'not signed' } })
+      );
+
+      await expect(client.openPackage(pkg, options())).rejects.toThrow(
+        `${NAME}-1.0.0 cannot be verified: not signed`
+      );
+      await expect(client.openPackage(pkg, options({ verification: 'optional' }))).resolves.toEqual(
+        expect.objectContaining({ verification: expect.anything() })
+      );
+    });
+
+    it('checks the Kibana version range the backend reports', async () => {
+      const client = stubClient(backendPackage({ kibanaVersionRange: '^10.0.0' }));
+
+      await expect(client.openPackage(pkg, options())).rejects.toThrow(
+        `${NAME}-1.0.0 supports Kibana ^10.0.0, not ${KIBANA_VERSION}`
+      );
+    });
+
+    it('bounds the total size of the files read, across reads', async () => {
+      const opened = await stubClient(backendPackage()).openPackage(
+        pkg,
+        options({ maxUnpackedBytes: 8 })
+      );
+
+      await expect(opened.readFile('a.txt')).resolves.toEqual(Buffer.from('12345'));
+      await expect(opened.readFile('b.txt')).rejects.toThrow(
+        'The package files exceed the limit of 8 bytes'
+      );
+    });
   });
 });

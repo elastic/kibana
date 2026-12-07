@@ -21,6 +21,8 @@ const DEFAULT_GPG_KEY_PATH = join(
 
 // Independent of Fleet's settings for now; each mirrors the Fleet setting named in its comment.
 const configSchema = schema.object({
+  // The kind of registry at registryUrl. Only EPR for now.
+  backend: schema.oneOf([schema.literal('epr')], { defaultValue: 'epr' }),
   // xpack.fleet.registryUrl
   registryUrl: schema.uri({ scheme: ['http', 'https'], defaultValue: DEFAULT_REGISTRY_URL }),
   // xpack.fleet.registryProxyUrl. Used by the default reader; a consumer can pass its own.

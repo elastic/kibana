@@ -5,10 +5,11 @@
  * 2.0.
  */
 
+import { createEprBackend } from '../backends/epr/epr_backend';
 import { createRegistryClient } from '../registry_client';
 import type { PackageRegistryClient, RegistryReader } from '../types';
 
-/** The plugin's client, reading through `read` and trusting `armoredPublicKey`. */
+/** The plugin's client for EPR, reading through `read` and trusting `armoredPublicKey`. */
 export const createTestRegistryClient = ({
   read,
   armoredPublicKey,
@@ -19,11 +20,13 @@ export const createTestRegistryClient = ({
   armoredPublicKey: string;
   registryUrl?: string;
   kibanaVersion?: string;
-}): PackageRegistryClient =>
-  createRegistryClient({
+}): PackageRegistryClient => {
+  const readPublicKey = async () => armoredPublicKey;
+  return createRegistryClient({
+    backend: createEprBackend({ registryUrl, kibanaVersion, read, readPublicKey }),
     registryUrl,
     kibanaVersion,
     isAirGapped: false,
-    read,
-    readPublicKey: async () => armoredPublicKey,
+    readPublicKey,
   });
+};

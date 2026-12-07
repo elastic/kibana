@@ -10,14 +10,20 @@ import type { PackageRegistryConfig } from './config';
 
 export { config } from './config';
 export type {
+  BackendPackage,
   CreateClientOptions,
   GetPackageOptions,
+  OpenedPackage,
+  OpenPackageOptions,
   PackageRegistryClient,
   PackageRegistryPluginSetup,
   PackageRegistryPluginStart,
   PackageVerification,
   PackageVerificationPolicy,
   RegistryPackage,
+  RegistryBackend,
+  RegistryBackendContext,
+  RegistryBackendFactory,
   RegistryPackageVersion,
   RegistryReader,
   RegistryRequestOptions,

@@ -21,6 +21,7 @@ const setupPlugin = (rawConfig: Record<string, unknown>) => {
   const client: PackageRegistryClient = {
     registryUrl: 'https://epr.elastic.co',
     listVersions: jest.fn().mockResolvedValue([]),
+    openPackage: jest.fn(),
     getPackage: jest.fn(),
     verifyPackageSignature: jest.fn(),
   };

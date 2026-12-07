@@ -7,7 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { CatalogSource } from '@kbn/actions-plugin/server';
-import type { PackageRegistryClient } from '@kbn/package-registry-plugin/server';
+import type { OpenedPackage, PackageRegistryClient } from '@kbn/package-registry-plugin/server';
 
 // The catalog sits in this folder of the package, in the same layout as the remote catalog.
 export const CATALOG_ROOT = 'catalog/';
@@ -23,7 +23,9 @@ export interface EprCatalogSourceOptions {
 
 interface LoadedCatalog {
   version: string;
-  files: Map<string, Buffer>;
+  opened: OpenedPackage;
+  /** Paths relative to the catalog folder. */
+  paths: Set<string>;
 }
 
 const readManifestCatalogVersion = (raw: string): unknown => {
@@ -58,32 +60,36 @@ export const createEprCatalogSource = ({
     if (!latest) {
       throw new Error(`No version of ${packageName} on ${registryUrl} supports this Kibana`);
     }
-    const { version, files, verification } = await client.getPackage(latest, {
-      include: (path) => path.startsWith(CATALOG_ROOT),
-      maxUnpackedBytes,
+    const opened = await client.openPackage(latest, {
       // Unlike Fleet, a package that cannot be verified is refused, not used as "unknown".
       verification: 'required',
+      // Bounds the total size of the catalog files read from the package.
+      maxUnpackedBytes,
       signal,
     });
-    const catalogFiles = new Map(
-      [...files].map(([path, content]) => [path.slice(CATALOG_ROOT.length), content])
+    const { version, verification } = opened;
+    const paths = new Set(
+      opened
+        .listFiles()
+        .filter((path) => path.startsWith(CATALOG_ROOT))
+        .map((path) => path.slice(CATALOG_ROOT.length))
     );
     const signedBy = verification.status === 'verified' ? verification.keyId : 'unknown';
     logger.info(
-      `Loaded ${packageName}-${version} from ${registryUrl}: ${catalogFiles.size} catalog file(s), package signed by key ${signedBy}`
+      `Loaded ${packageName}-${version} from ${registryUrl}: ${paths.size} catalog file(s), package signed by key ${signedBy}`
     );
-    return { version, files: catalogFiles };
+    return { version, opened, paths };
   };
 
-  const readFile = (path: string): Buffer => {
+  // Files are read on demand, from the package of the last manifest only.
+  const readFile = async (path: string): Promise<Buffer> => {
     if (!current) {
       throw new Error('Read the connector catalog manifest before its files');
     }
-    const file = current.files.get(path);
-    if (!file) {
+    if (!current.paths.has(path)) {
       throw new Error(`${packageName}-${current.version} has no catalog file "${path}"`);
     }
-    return file;
+    return current.opened.readFile(`${CATALOG_ROOT}${path}`);
   };
 
   return {
@@ -91,7 +97,7 @@ export const createEprCatalogSource = ({
       current = undefined;
       const loaded = await loadLatestCatalog(signal);
       current = loaded;
-      const raw = readFile(CATALOG_MANIFEST_PATH).toString('utf8');
+      const raw = (await readFile(CATALOG_MANIFEST_PATH)).toString('utf8');
       // Binds the signed package version to the catalog, so a newer package is always a newer catalog.
       const catalogVersion = readManifestCatalogVersion(raw);
       if (catalogVersion !== loaded.version) {
@@ -101,7 +107,7 @@ export const createEprCatalogSource = ({
       }
       return raw;
     },
-    getDefinition: async ({ path }) => readFile(path).toString('utf8'),
+    getDefinition: async ({ path }) => (await readFile(path)).toString('utf8'),
     getAsset: async ({ path }) => readFile(path),
   };
 };
