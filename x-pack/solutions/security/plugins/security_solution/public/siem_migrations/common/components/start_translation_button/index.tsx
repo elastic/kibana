@@ -11,7 +11,7 @@ import * as i18n from './translations';
 import type { MigrationStats } from '../../types';
 
 export interface StartTranslationButtonProps<
-  T extends Pick<MigrationStats, 'id'> = MigrationStats
+  T extends Pick<MigrationStats, 'id'> = MigrationStats,
 > {
   migrationStats: T;
   isStopped: boolean;

@@ -39,7 +39,7 @@ const getWorkflow = (overrides: Partial<WorkflowMigrationWorkflow> = {}) =>
     status: 'completed',
     translation_result: 'full',
     ...overrides,
-  } as WorkflowMigrationWorkflow);
+  }) as WorkflowMigrationWorkflow;
 
 const renderFlyout = (
   props: Partial<React.ComponentProps<typeof WorkflowMigrationDetailsFlyout>> = {}

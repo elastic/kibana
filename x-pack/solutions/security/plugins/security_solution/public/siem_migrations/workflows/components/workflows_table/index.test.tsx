@@ -45,7 +45,7 @@ const getWorkflow = (overrides: Partial<WorkflowMigrationWorkflow> = {}) =>
     translation_result: 'full',
     updated_at: '2024-06-01T12:30:00Z',
     ...overrides,
-  } as WorkflowMigrationWorkflow);
+  }) as WorkflowMigrationWorkflow;
 
 const mockTranslationStats = (total: number) =>
   mockedApi.getWorkflowMigrationTranslationStats.mockResolvedValue(
