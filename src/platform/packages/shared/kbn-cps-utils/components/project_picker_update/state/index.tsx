@@ -18,7 +18,7 @@ import React, {
   useCallback,
 } from 'react';
 import type { ProjectRouting } from '@kbn/es-query';
-import { useCreateStore, type ActionsFromReducers } from './store';
+import { useCreateStore, type ActionsFromReducers } from '@kbn/shared-ux-utility';
 import { createStoreReducers } from './reducers';
 import { type ProjectPickerState } from './reducers';
 import { projectPickerDerivatives } from './derivatives';
@@ -44,8 +44,10 @@ interface ProjectPickerContext {
   fetchProjectsByRouting: (projectRouting?: ProjectRouting) => Promise<ProjectsData | null>;
 }
 
-export interface ProjectPickerStateProviderProps
-  extends Pick<ProjectPickerState, 'originProjectId'> {
+export interface ProjectPickerStateProviderProps extends Pick<
+  ProjectPickerState,
+  'originProjectId'
+> {
   children: React.ReactNode;
   /**
    * Controls if the control button for toggling the project routing picker.

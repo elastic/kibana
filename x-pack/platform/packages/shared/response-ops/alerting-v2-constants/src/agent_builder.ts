@@ -35,6 +35,14 @@ export const ALERTING_API_IDS = {
 
 export const RULE_AUTHORING_SKILL_ID = 'rule-authoring';
 export const ACTION_POLICY_AUTHORING_SKILL_ID = 'action-policy-authoring';
+export const UNIVERSAL_ALERTING_FAILURE_DIAGNOSIS_SKILL_ID = 'universal-alerting-failure-diagnosis';
+
+/**
+ * Markdown skill badge that invokes the `universal-alerting-failure-diagnosis` skill. The Agent Builder chat
+ * renders it as a skill chip and the model treats it as an explicit request to load the skill.
+ */
+export const getUniversalAlertingFailureDiagnosisSkillBadge = (): string =>
+  `[/${UNIVERSAL_ALERTING_FAILURE_DIAGNOSIS_SKILL_ID}](skill://${UNIVERSAL_ALERTING_FAILURE_DIAGNOSIS_SKILL_ID})`;
 
 /**
  * Initial message sent to the Agent Builder when the user clicks "Create with
@@ -42,6 +50,13 @@ export const ACTION_POLICY_AUTHORING_SKILL_ID = 'action-policy-authoring';
  */
 export const CREATE_WITH_AGENT_INITIAL_PROMPT =
   'Load the rule-authoring skill and help me create a new alerting v2 rule. Ask me what I want to monitor and guide me through the setup.';
+
+/**
+ * Initial message sent to the Agent Builder when the user sends their text from the
+ * create rule search. It embeds the user's request instead of asking what to monitor.
+ */
+export const getCreateRuleWithAgentPrompt = (request: string): string =>
+  `Load the rule-authoring skill and help me create a new alerting v2 rule. This is what I want to monitor: ${request}`;
 
 /**
  * Initial message sent to the Agent Builder when the user clicks "Create with

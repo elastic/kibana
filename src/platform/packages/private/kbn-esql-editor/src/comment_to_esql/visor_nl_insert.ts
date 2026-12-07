@@ -9,7 +9,7 @@
 import { findChangedRegion } from '../suggest_fix/utils';
 import type { ReviewState } from './use_replace_review';
 
-export interface VisorNlInsertPlan {
+interface VisorNlInsertPlan {
   review: ReviewState;
   // Null when the generated query only deletes original lines.
   insert: { isLastLine: boolean; text: string } | null;

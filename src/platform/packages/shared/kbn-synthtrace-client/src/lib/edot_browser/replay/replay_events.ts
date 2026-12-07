@@ -9,7 +9,11 @@
 
 import { deflateSync } from 'zlib';
 import { between, pick, pickWeighted } from '../../edot_shared/random';
-import { REPLAY_PAGE_SNAPSHOTS, type ReplayPageName } from './replay_page_snapshots';
+import {
+  REPLAY_PAGE_SNAPSHOTS,
+  type ReplayPageName,
+  type ReplayPageSnapshot,
+} from './replay_page_snapshots';
 
 /** rrweb's `EventType`. */
 export const RRWEB_EVENT_TYPE = {
@@ -151,6 +155,7 @@ const fillerCard = (firstId: number, index: number): SnapshotNode => ({
   ],
 });
 const FILLER_CARD_NODES = 5;
+const FILLER_CONTAINER_STYLE = 'padding: 16px 24px; box-sizing: border-box; width: 100%;';
 
 const snapshotCache = new Map<string, PageSnapshot>();
 
@@ -195,15 +200,27 @@ const getPageSnapshot = (page: ReplayPageName, targetBytes: number): PageSnapsho
   const cardBytes = JSON.stringify(fillerCard(maxId + 1, 0)).length + 40;
   const cardCount = Math.max(0, Math.ceil((targetBytes - snapshotJson.length) / cardBytes));
   const [body] = bodies;
-  if (body?.childNodes) {
-    for (let i = 0; i < cardCount; i++) {
-      body.childNodes.push(fillerCard(maxId + 1 + i * FILLER_CARD_NODES, i));
-    }
+  let paddedMaxId = maxId;
+  const padded = Boolean(body?.childNodes && cardCount > 0);
+  if (padded && body?.childNodes) {
+    // Filler cards are appended directly to `<body>` where most fixtures reset body margins and
+    // lack `.card` spacing, so wrap them in a padded container to keep text off viewport edges.
+    const containerId = maxId + 1;
+    body.childNodes.push({
+      type: 2,
+      id: containerId,
+      tagName: 'section',
+      attributes: { style: FILLER_CONTAINER_STYLE },
+      childNodes: Array.from({ length: cardCount }, (_, i) =>
+        fillerCard(containerId + 1 + i * FILLER_CARD_NODES, i)
+      ),
+    });
+    paddedMaxId = containerId + cardCount * FILLER_CARD_NODES;
   }
 
   const snapshot: PageSnapshot = {
-    dataJson: cardCount > 0 ? JSON.stringify(data) : snapshotJson,
-    maxId: maxId + cardCount * FILLER_CARD_NODES,
+    dataJson: padded ? JSON.stringify(data) : snapshotJson,
+    maxId: paddedMaxId,
     targetIds,
     containerIds,
     inputIds,
@@ -229,6 +246,8 @@ export interface ReplaySegmentPlan {
   /** Makes the first FullSnapshot at least this big. */
   minSnapshotBytes?: number;
   clickTimes?: readonly number[];
+  /** The clicks of `clickTimes` that land on the element of the click before them. */
+  repeatedClickTimes?: readonly number[];
   exceptionTimes?: readonly number[];
 }
 
@@ -261,7 +280,10 @@ const incrementalEvent = (timestamp: number, data: Record<string, unknown>): Rep
 });
 
 type Slot =
-  | { time: number; kind: 'mousemove' | 'scroll' | 'mutation' | 'input' | 'resize' | 'click' }
+  | {
+      time: number;
+      kind: 'mousemove' | 'scroll' | 'mutation' | 'input' | 'resize' | 'click' | 'repeatedClick';
+    }
   | { time: number; kind: 'checkout' }
   | { time: number; kind: 'exception' };
 
@@ -291,13 +313,18 @@ export const buildSegmentEvents = ({
   checkoutAt,
   minSnapshotBytes = 0,
   clickTimes = [],
+  repeatedClickTimes = [],
   exceptionTimes = [],
 }: ReplaySegmentPlan): ReplayRrwebEvent[] => {
   const profile = SIZE_PROFILES[size];
   const [minBytes, maxBytes] = profile.snapshotBytes;
   const variant = Math.floor(random() * SNAPSHOT_VARIANTS);
+  const pageSnapshot: ReplayPageSnapshot = REPLAY_PAGE_SNAPSHOTS[page];
+  // `minSnapshotBytes` still applies when a broken-chunk segment needs a snapshot large enough to split.
   const targetBytes = Math.max(
-    Math.round(minBytes + ((maxBytes - minBytes) * variant) / (SNAPSHOT_VARIANTS - 1)),
+    pageSnapshot.skipFillerPadding
+      ? 0
+      : Math.round(minBytes + ((maxBytes - minBytes) * variant) / (SNAPSHOT_VARIANTS - 1)),
     minSnapshotBytes
   );
   const snapshot = getPageSnapshot(page, targetBytes);
@@ -319,7 +346,10 @@ export const buildSegmentEvents = ({
       )[0];
       return { time: inRange(between(random, start, end)), kind } as Slot;
     }),
-    ...clickTimes.map((time): Slot => ({ time: inRange(time), kind: 'click' })),
+    ...clickTimes.map((time): Slot => ({
+      time: inRange(time),
+      kind: repeatedClickTimes.includes(time) ? 'repeatedClick' : 'click',
+    })),
     ...exceptionTimes.map((time): Slot => ({ time: inRange(time), kind: 'exception' })),
   ];
   for (let time = start + checkoutIntervalMs; time < end; time += checkoutIntervalMs) {
@@ -340,6 +370,7 @@ export const buildSegmentEvents = ({
   let scrollY = 0;
   let pointer = { x: Math.round(viewport.width / 2), y: Math.round(viewport.height / 3) };
   const targetId = () => pick(random, snapshot.targetIds);
+  let lastClick: { id: number; x: number; y: number } | undefined;
 
   slots.forEach((slot) => {
     const { time } = slot;
@@ -373,9 +404,14 @@ export const buildSegmentEvents = ({
           incrementalEvent(time, { source: SOURCE_SCROLL, id: DOCUMENT_NODE_ID, x: 0, y: scrollY })
         );
         break;
-      case 'click': {
-        const id = targetId();
-        const { x, y } = pointer;
+      case 'click':
+      case 'repeatedClick': {
+        // A segment can start in the middle of a burst, without the click it repeats
+        const { id, x, y } =
+          slot.kind === 'repeatedClick' && lastClick
+            ? lastClick
+            : { id: targetId(), x: pointer.x, y: pointer.y };
+        lastClick = { id, x, y };
         events.push(
           incrementalEvent(time, { source: SOURCE_MOUSE_INTERACTION, type: MOUSE_DOWN, id, x, y }),
           incrementalEvent(time + 1, {

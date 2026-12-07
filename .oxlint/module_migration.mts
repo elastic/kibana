@@ -146,7 +146,7 @@ export const moduleMigrationRule: DummyRule = [
     },
     {
       from: '@kbn/kibana-utils-plugin',
-      to: '@kbn/kibana-utils-plugin/common',
+      to: '@kbn/kibana-utils-common',
       exact: true,
     },
     {
@@ -178,6 +178,15 @@ export const moduleMigrationRule: DummyRule = [
       to: false,
       disallowedMessage:
         "Use the `yaml` package instead of js-yaml (e.g. `import yaml from 'yaml'`).",
+    },
+    // EUI will drop CommonJS in the future: https://github.com/elastic/eui/pull/9751
+    {
+      from: '@elastic/eui/lib',
+      to: '@elastic/eui/es',
+    },
+    {
+      from: '@elastic/eui/optimize/lib',
+      to: '@elastic/eui/es',
     },
   ],
 ];

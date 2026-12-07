@@ -9,6 +9,7 @@ import { serverUnavailable } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { ExecutionStatus } from '@kbn/workflows';
+import { getWorkflowsManagementUnavailableMessage } from '../error_messages';
 import { mapRunStatus } from './map_run_status';
 import type { AutomationRunStatus } from './map_run_status';
 import { getSkippedRunIds } from './count_skipped_runs';
@@ -45,7 +46,7 @@ export const getAutomationsRunCountsRoute = createNightshiftInvestigationsServer
   handler: async ({ request, params, getAutomationsSoClient, getWorkflowsManagement, context }) => {
     const workflowsManagement = getWorkflowsManagement();
     if (!workflowsManagement) {
-      throw serverUnavailable('Workflows management is not available');
+      throw serverUnavailable(getWorkflowsManagementUnavailableMessage());
     }
 
     const { ids, startedAfter, startedBefore } = params.body;

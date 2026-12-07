@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { StubBrowserStorage } from '@kbn/test-jest-helpers';
 import { sort } from './sort';
 import { getAlphabeticalComparable } from './dataview_list';

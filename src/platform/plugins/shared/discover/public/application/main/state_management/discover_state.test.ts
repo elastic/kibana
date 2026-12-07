@@ -45,12 +45,8 @@ import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import { waitFor } from '@testing-library/react';
 import { FetchStatus } from '../../types';
 import { dataViewAdHoc, dataViewComplexMock } from '../../../__mocks__/data_view_complex';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import {
-  createKbnUrlStateStorage,
-  setStateToKbnUrl,
-  Storage,
-} from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import { createKbnUrlStateStorage, setStateToKbnUrl, Storage } from '@kbn/kibana-utils-browser';
 import { scopedHistoryMock } from '@kbn/core/public/mocks';
 import { mockCustomizationContext } from '../../../customizations/__mocks__/customization_context';
 import { createDataViewDataSource, createEsqlDataSource } from '../../../../common/data_sources';
@@ -831,12 +827,9 @@ describe('Discover state', () => {
           respondToSave(data)
         ),
         get: jest.fn(async (_id: string) => ({ ...cloneDeep(savedResponse), resolve: {} })),
+        delete: jest.fn(),
       };
-      const discoverSessionService = createDiscoverSessionService({
-        apiClient,
-        legacyClient: services.savedSearch,
-        useHttpApi: true,
-      });
+      const discoverSessionService = createDiscoverSessionService({ apiClient });
       jest
         .spyOn(services.discoverSessionService, 'save')
         .mockImplementation(discoverSessionService.save);
