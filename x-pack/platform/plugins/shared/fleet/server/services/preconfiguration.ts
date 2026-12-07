@@ -283,9 +283,11 @@ export async function ensurePreconfiguredPackagesAndPolicies(
             savedObjectsClient: defaultSoClient,
             pkgName: pkg.name,
           });
-          if (!installedPackage) {
-            const rejectedPackage = rejectedPackages.find((rp) => rp.package?.name === pkg.name);
-
+          const rejectedPackage = rejectedPackages.find((rp) => rp.package?.name === pkg.name);
+          // A failed fresh install can be kept as install_failed (e.g. after an asset verification
+          // failure), don't add policies for it.
+          const isFailedInstall = installedPackage?.install_status === 'install_failed';
+          if (!installedPackage || (isFailedInstall && rejectedPackage)) {
             if (rejectedPackage) {
               throw new FleetError(
                 i18n.translate('xpack.fleet.preconfiguration.packageRejectedError', {

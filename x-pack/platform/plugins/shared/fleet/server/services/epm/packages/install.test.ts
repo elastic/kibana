@@ -1943,7 +1943,7 @@ describe('handleInstallPackageFailure', () => {
         },
       }) as any;
 
-    it('should keep a failed fresh install instead of uninstalling it', async () => {
+    it('should keep a failed fresh install from the registry instead of uninstalling it', async () => {
       await handleInstallPackageFailure({
         savedObjectsClient,
         error: verificationError,
@@ -1952,6 +1952,7 @@ describe('handleInstallPackageFailure', () => {
         pkgName,
         pkgVersion: '2.0.0',
         spaceId: 'default',
+        installSource: 'registry',
       });
 
       expect(mockedLogger.error).toHaveBeenCalledWith(
@@ -1961,6 +1962,21 @@ describe('handleInstallPackageFailure', () => {
       expect(mockedLogger.error).not.toHaveBeenCalledWith(
         expect.stringMatching(/Failed to uninstall or rollback/)
       );
+    });
+
+    it('should uninstall a failed fresh install of an uploaded package', async () => {
+      await handleInstallPackageFailure({
+        savedObjectsClient,
+        error: verificationError,
+        esClient: {} as ElasticsearchClient,
+        installedPkg: undefined,
+        pkgName,
+        pkgVersion: '2.0.0',
+        spaceId: 'default',
+        installSource: 'upload',
+      });
+
+      expect(mockedLogger.error).toHaveBeenCalledWith(expect.stringMatching(/^Uninstalling/));
     });
 
     it('should not retry a reinstall from the last state', async () => {

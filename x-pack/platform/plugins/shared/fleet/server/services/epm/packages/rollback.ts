@@ -404,6 +404,8 @@ export async function rollbackInstallation(options: {
       pkgkey: `${pkgName}-${previousVersion}`,
       spaceId,
       force: true,
+      // Restoring the previous version must not fail on asset verification.
+      skipAssetVerification: true,
     });
     if (res.error) {
       await packagePolicyService.restoreRollback(savedObjectsClient, rollbackResult);

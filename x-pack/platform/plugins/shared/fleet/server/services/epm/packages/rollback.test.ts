@@ -394,6 +394,7 @@ describe('rollbackInstallation', () => {
       pkgkey: `${pkgName}-${oldPkgVersion}`,
       spaceId,
       force: true,
+      skipAssetVerification: true,
     });
     expect(packagePolicyServiceMock.restoreRollback).toHaveBeenCalled();
     expect(packagePolicyServiceMock.cleanupRollbackSavedObjects).not.toHaveBeenCalled();
@@ -467,6 +468,7 @@ describe('rollbackInstallation', () => {
       pkgkey: `${pkgName}-${oldPkgVersion}`,
       spaceId,
       force: true,
+      skipAssetVerification: true,
     });
     expect(packagePolicyServiceMock.restoreRollback).not.toHaveBeenCalled();
     expect(packagePolicyServiceMock.cleanupRollbackSavedObjects).toHaveBeenCalled();

@@ -360,7 +360,7 @@ describe('_stateMachineInstallPackage', () => {
         esClient,
         [presentRef, ...staleRefs],
         expect.anything(),
-        { maxAttempts: 1 }
+        { maxAttempts: 1, treatErrorsAsMissing: true }
       );
       expect(getHandleStateContext().preInstallMissingEsRefs).toEqual(
         new Set(['ingest_pipeline:logs-xyz-1.0.0', 'ingest_pipeline:logs-xyz-2.0.0'])

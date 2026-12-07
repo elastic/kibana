@@ -285,6 +285,7 @@ export async function handleInstallPackageFailure({
   request,
   keepFailedInstallation,
   skipAssetVerification,
+  installSource,
 }: {
   savedObjectsClient: SavedObjectsClientContract;
   error: FleetError | Boom.Boom | Error;
@@ -296,6 +297,7 @@ export async function handleInstallPackageFailure({
   request?: KibanaRequest;
   keepFailedInstallation?: boolean;
   skipAssetVerification?: boolean;
+  installSource?: InstallSource;
 }) {
   if (error instanceof ConcurrentInstallOperationError) {
     return;
@@ -332,7 +334,11 @@ export async function handleInstallPackageFailure({
     if (installType === 'install') {
       // Keep a fresh install that failed asset verification as install_failed, so the missing assets
       // stay visible and Fleet setup can back off from retrying it (see bulkInstallPackages).
-      if (keepFailedInstallation || isAssetsVerificationError) {
+      // Only for registry and bundled packages: their package info can still be read while the
+      // installation is not `installed`, unlike uploaded and custom packages.
+      const keepFailedVerification =
+        isAssetsVerificationError && (installSource === 'registry' || installSource === 'bundled');
+      if (keepFailedInstallation || keepFailedVerification) {
         logger.error(
           `Error installing ${pkgkey}: [${error.toString()}] with install type: ${installType}, keeping the failed installation`
         );
@@ -933,6 +939,7 @@ export async function installPackageWithStateMachine(options: {
           request,
           keepFailedInstallation,
           skipAssetVerification,
+          installSource,
         });
         sendEventWithLatestState(
           telemetryEvent,

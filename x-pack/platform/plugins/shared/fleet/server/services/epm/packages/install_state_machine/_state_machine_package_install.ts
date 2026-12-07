@@ -342,7 +342,10 @@ async function getPreInstallMissingEsRefs(
 
   try {
     const alreadyMissing = await withPackageSpan('Check ES assets before install', () =>
-      verifyEsAssetsExist(esClient, installedEsRefs, logger, { maxAttempts: 1 })
+      verifyEsAssetsExist(esClient, installedEsRefs, logger, {
+        maxAttempts: 1,
+        treatErrorsAsMissing: true,
+      })
     );
     if (alreadyMissing.length > 0) {
       logger.warn(

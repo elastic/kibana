@@ -178,11 +178,22 @@ describe('Install error helpers', () => {
       ).toBe(latestMs + 4 * HOUR);
     });
 
-    it('should cap the back-off at 24h', () => {
+    it('should top out at 16h, as only 5 failed attempts are kept', () => {
       const latest = '2026-01-01T00:00:00.000Z';
-      const attempts = Array.from({ length: 10 }, () => attempt('2.0.0', latest));
+      const error = new Error('missing assets');
+      error.name = 'PackageAssetsMissingDuringInstallError';
+      let attempts: InstallFailedAttempt[] = [];
+      for (let i = 0; i < 10; i++) {
+        attempts = addErrorToLatestFailedAttempts({
+          error,
+          createdAt: latest,
+          targetVersion: '2.0.0',
+          latestAttempts: attempts,
+        });
+      }
+      expect(attempts).toHaveLength(5);
       expect(getAssetVerificationBackoffUntil('2.0.0', attempts)?.getTime()).toBe(
-        Date.parse(latest) + 24 * HOUR
+        Date.parse(latest) + 16 * HOUR
       );
     });
   });

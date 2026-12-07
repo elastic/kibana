@@ -23,13 +23,13 @@ import { getInstallationObject } from './get';
 const MAX_ATTEMPTS_TO_KEEP = 5;
 
 const ASSET_VERIFICATION_BACKOFF_BASE_MS = 60 * 60 * 1000; // 1h
-const ASSET_VERIFICATION_BACKOFF_MAX_MS = 24 * 60 * 60 * 1000; // 24h
 
 /**
  * Returns the time until which automatic installs of `targetVersion` should not be retried, because
  * the latest attempts to install it lost ES assets during the install. Failures recorded by 9.6.0
- * (PackageAssetsVerificationError, which also failed on stale references) are not counted. The back-off doubles with each
- * consecutive failure, up to 24h. Returns undefined when there is no such failure.
+ * (PackageAssetsVerificationError, which also failed on stale references) are not counted.
+ * The back-off is 1h and doubles with each consecutive failure. At most MAX_ATTEMPTS_TO_KEEP (5)
+ * attempts are kept, so it tops out at 16h. Returns undefined when there is no such failure.
  */
 export function getAssetVerificationBackoffUntil(
   targetVersion: string,
@@ -53,10 +53,7 @@ export function getAssetVerificationBackoffUntil(
   if (Number.isNaN(latestFailureAt)) {
     return undefined;
   }
-  const backoffMs = Math.min(
-    ASSET_VERIFICATION_BACKOFF_BASE_MS * 2 ** (consecutiveFailures - 1),
-    ASSET_VERIFICATION_BACKOFF_MAX_MS
-  );
+  const backoffMs = ASSET_VERIFICATION_BACKOFF_BASE_MS * 2 ** (consecutiveFailures - 1);
   return new Date(latestFailureAt + backoffMs);
 }
 
