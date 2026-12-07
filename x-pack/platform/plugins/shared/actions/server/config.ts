@@ -402,12 +402,12 @@ export const configSchema = schema.object({
       schema.boolean({ defaultValue: false }),
       schema.oneOf([schema.literal(false)], { defaultValue: false })
     ),
-    // Ed25519 public keys (PEM) that sign test catalogs. Accepted in dev mode only, next to the
+    // Armored OpenPGP public keys that sign test catalogs. Accepted in dev mode only, next to the
     // production keys in the build.
     devPublicKeys: schema.conditional(
       schema.contextRef('dev'),
       true,
-      schema.maybe(schema.arrayOf(schema.string({ maxLength: 4096 }), { maxSize: 4 })),
+      schema.maybe(schema.arrayOf(schema.string({ maxLength: 16384 }), { maxSize: 4 })),
       schema.never()
     ),
   }),

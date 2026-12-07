@@ -46,7 +46,7 @@ export interface ParsedCatalogManifest {
 
 export interface CatalogSource {
   getManifest(options?: CatalogRequestOptions): Promise<string>;
-  /** The base64 Ed25519 signature of the manifest last returned by `getManifest`. */
+  /** The armored detached OpenPGP signature of the manifest last returned by `getManifest`. */
   getManifestSignature?(options?: CatalogRequestOptions): Promise<string | undefined>;
   getDefinition(
     entry: CatalogManifestDefinitionEntry,
@@ -94,7 +94,7 @@ export interface CatalogSyncResult {
 export interface StoredCatalogManifest {
   /** Manifest JSON text as given. */
   raw: string | undefined;
-  /** The base64 Ed25519 signature of `raw`, checked again when the catalog is loaded. */
+  /** The armored detached OpenPGP signature of `raw`, checked again when the catalog is loaded. */
   signature?: string;
   seqNo: number;
   primaryTerm: number;

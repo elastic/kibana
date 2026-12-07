@@ -5,49 +5,102 @@
  * 2.0.
  */
 
-import type { KeyObject } from 'crypto';
-import { createHash, createPublicKey, verify } from 'crypto';
+import { createHash } from 'crypto';
+import type { Key } from 'openpgp';
 import type { CatalogVerifier } from './types';
+
+// Loaded lazily, same as Fleet does: only a node with the catalog enabled pays for it.
+const loadOpenpgp = () => import('openpgp');
 
 const SHA256_PREFIX = 'sha256:';
 
-// Production Ed25519 public keys (PEM) for the catalog manifest. 2 keys can be listed during a
-// rotation. The production key is produced outside this plan, so the list is empty for now.
+// Production armored OpenPGP public keys for the catalog manifest, the same signing setup as
+// Elastic's other packages. 2 keys can be listed during a rotation. The production key is
+// produced outside this plan, so the list is empty for now.
 export const CATALOG_PUBLIC_KEYS: readonly string[] = [];
 
 const sha256 = (content: string | Buffer): string =>
   createHash('sha256').update(content).digest('hex');
 
-const toEd25519Key = (pem: string, index: number): KeyObject => {
-  const key = createPublicKey(pem);
-  if (key.asymmetricKeyType !== 'ed25519') {
-    throw new Error(`Connector catalog public key ${index + 1} is not an Ed25519 key`);
-  }
-  return key;
+const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const readPublicKeys = async (armoredKeys: readonly string[]): Promise<Key[]> => {
+  const openpgp = await loadOpenpgp();
+  return Promise.all(
+    armoredKeys.map(async (armoredKey, index) => {
+      let key: Key;
+      try {
+        key = await openpgp.readKey({ armoredKey });
+      } catch (error) {
+        throw new Error(
+          `Connector catalog public key ${index + 1} is not an armored OpenPGP key: ${errorMessage(
+            error
+          )}`
+        );
+      }
+      if (key.isPrivate()) {
+        throw new Error(`Connector catalog public key ${index + 1} is a private key`);
+      }
+      return key;
+    })
+  );
 };
 
 /**
- * Checks the manifest signature against the trusted public keys, then each definition and asset
- * against its sha256 in the manifest. Used for every source, and again when the stored catalog is loaded.
+ * Checks the detached OpenPGP signature of the manifest against the trusted public keys, then
+ * each definition and asset against its sha256 in the manifest. Used for every source, and again
+ * when the stored catalog is loaded.
  */
 export const createSignedCatalogVerifier = ({
   publicKeys,
 }: {
   publicKeys: readonly string[];
 }): CatalogVerifier => {
-  const keys = publicKeys.map(toEd25519Key);
+  let keys: Promise<Key[]> | undefined;
 
   return {
     verifyManifest: async (raw, signature) => {
-      if (keys.length === 0) {
+      if (publicKeys.length === 0) {
         throw new Error('No public key is configured to check the connector catalog manifest');
       }
       if (!signature) {
         throw new Error('The connector catalog manifest has no signature');
       }
-      const message = Buffer.from(raw, 'utf8');
-      const signatureBytes = Buffer.from(signature.trim(), 'base64');
-      if (!keys.some((key) => verify(null, message, key, signatureBytes))) {
+      const openpgp = await loadOpenpgp();
+      keys ??= readPublicKeys(publicKeys);
+      const verificationKeys = await keys;
+
+      let detachedSignature;
+      try {
+        detachedSignature = await openpgp.readSignature({ armoredSignature: signature });
+      } catch (error) {
+        throw new Error(
+          `The connector catalog manifest signature is not an armored OpenPGP signature: ${errorMessage(
+            error
+          )}`
+        );
+      }
+      // Signed as binary, so the bytes are checked exactly as stored. A plain Uint8Array, not a
+      // Buffer: openpgp checks `instanceof Uint8Array`, which fails for a Buffer from another realm
+      // (as in Kibana's jsdom integration tests).
+      const message = await openpgp.createMessage({
+        binary: Uint8Array.from(Buffer.from(raw, 'utf8')),
+      });
+      const { signatures } = await openpgp.verify({
+        message,
+        signature: detachedSignature,
+        verificationKeys,
+      });
+      const results = await Promise.all(
+        signatures.map(({ verified }) =>
+          verified.then(
+            () => true,
+            () => false
+          )
+        )
+      );
+      if (!results.includes(true)) {
         throw new Error('The connector catalog manifest signature does not verify');
       }
     },

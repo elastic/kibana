@@ -5,81 +5,101 @@
  * 2.0.
  */
 
-import { createHash, generateKeyPairSync, sign } from 'crypto';
+import { createHash } from 'crypto';
+import * as openpgp from 'openpgp';
+import type { CatalogSigningKeyMock } from './catalog_signing_key.mock';
+import { createCatalogSigningKey } from './catalog_signing_key.mock';
 import { createSignedCatalogVerifier } from './signed_catalog_verifier';
-
-const generateKey = () => {
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-  return { privateKey, pem: publicKey.export({ type: 'spki', format: 'pem' }).toString() };
-};
 
 const sha256 = (content: string | Buffer) => createHash('sha256').update(content).digest('hex');
 
 describe('createSignedCatalogVerifier', () => {
-  const current = generateKey();
-  const next = generateKey();
   const raw = JSON.stringify({ catalogVersion: '1.0.0', connectors: [] });
-  const signWith = ({ privateKey }: ReturnType<typeof generateKey>, message = raw) =>
-    sign(null, Buffer.from(message), privateKey).toString('base64');
+  let current: CatalogSigningKeyMock;
+  let next: CatalogSigningKeyMock;
+
+  beforeAll(async () => {
+    [current, next] = await Promise.all([createCatalogSigningKey(), createCatalogSigningKey()]);
+  });
 
   describe('verifyManifest', () => {
     it('accepts a manifest signed by a trusted key', async () => {
-      const verifier = createSignedCatalogVerifier({ publicKeys: [current.pem] });
+      const verifier = createSignedCatalogVerifier({ publicKeys: [current.armoredPublicKey] });
 
-      await expect(verifier.verifyManifest(raw, signWith(current))).resolves.toBeUndefined();
+      await expect(verifier.verifyManifest(raw, await current.sign(raw))).resolves.toBeUndefined();
     });
 
     it('accepts either key during a rotation', async () => {
-      const verifier = createSignedCatalogVerifier({ publicKeys: [current.pem, next.pem] });
+      const verifier = createSignedCatalogVerifier({
+        publicKeys: [current.armoredPublicKey, next.armoredPublicKey],
+      });
 
-      await expect(verifier.verifyManifest(raw, signWith(current))).resolves.toBeUndefined();
-      await expect(verifier.verifyManifest(raw, signWith(next))).resolves.toBeUndefined();
+      await expect(verifier.verifyManifest(raw, await current.sign(raw))).resolves.toBeUndefined();
+      await expect(verifier.verifyManifest(raw, await next.sign(raw))).resolves.toBeUndefined();
     });
 
     it('rejects a manifest signed by another key', async () => {
-      const verifier = createSignedCatalogVerifier({ publicKeys: [current.pem] });
+      const verifier = createSignedCatalogVerifier({ publicKeys: [current.armoredPublicKey] });
 
-      await expect(verifier.verifyManifest(raw, signWith(next))).rejects.toThrow(
+      await expect(verifier.verifyManifest(raw, await next.sign(raw))).rejects.toThrow(
         'The connector catalog manifest signature does not verify'
       );
     });
 
     it('rejects a manifest changed after signing', async () => {
-      const verifier = createSignedCatalogVerifier({ publicKeys: [current.pem] });
+      const verifier = createSignedCatalogVerifier({ publicKeys: [current.armoredPublicKey] });
 
       await expect(
-        verifier.verifyManifest(raw.replace('1.0.0', '2.0.0'), signWith(current))
+        verifier.verifyManifest(raw.replace('1.0.0', '2.0.0'), await current.sign(raw))
       ).rejects.toThrow('The connector catalog manifest signature does not verify');
     });
 
     it('rejects a manifest without a signature', async () => {
-      const verifier = createSignedCatalogVerifier({ publicKeys: [current.pem] });
+      const verifier = createSignedCatalogVerifier({ publicKeys: [current.armoredPublicKey] });
 
       await expect(verifier.verifyManifest(raw, undefined)).rejects.toThrow(
         'The connector catalog manifest has no signature'
       );
     });
 
+    it('rejects a signature that is not armored OpenPGP', async () => {
+      const verifier = createSignedCatalogVerifier({ publicKeys: [current.armoredPublicKey] });
+
+      await expect(verifier.verifyManifest(raw, 'bm90IGEgc2lnbmF0dXJl')).rejects.toThrow(
+        'The connector catalog manifest signature is not an armored OpenPGP signature'
+      );
+    });
+
     it('rejects every manifest when no key is configured', async () => {
       const verifier = createSignedCatalogVerifier({ publicKeys: [] });
 
-      await expect(verifier.verifyManifest(raw, signWith(current))).rejects.toThrow(
+      await expect(verifier.verifyManifest(raw, await current.sign(raw))).rejects.toThrow(
         'No public key is configured to check the connector catalog manifest'
       );
     });
 
-    it('refuses a key that is not Ed25519', () => {
-      const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-      const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    it('refuses a configured key that is not an OpenPGP public key', async () => {
+      const { privateKey } = await openpgp.generateKey({
+        type: 'curve25519',
+        userIDs: [{ name: 'private' }],
+      });
 
-      expect(() => createSignedCatalogVerifier({ publicKeys: [pem] })).toThrow(
-        'Connector catalog public key 1 is not an Ed25519 key'
-      );
+      await expect(
+        createSignedCatalogVerifier({ publicKeys: ['not a key'] }).verifyManifest(
+          raw,
+          await current.sign(raw)
+        )
+      ).rejects.toThrow('Connector catalog public key 1 is not an armored OpenPGP key');
+      await expect(
+        createSignedCatalogVerifier({ publicKeys: [privateKey] }).verifyManifest(
+          raw,
+          await current.sign(raw)
+        )
+      ).rejects.toThrow('Connector catalog public key 1 is a private key');
     });
   });
 
   describe('content hashes', () => {
-    const verifier = createSignedCatalogVerifier({ publicKeys: [current.pem] });
     const yaml = 'id: .a\n';
     const entry = {
       id: '.a',
@@ -87,6 +107,7 @@ describe('createSignedCatalogVerifier', () => {
       path: 'a.yaml',
       contentHash: `sha256:${sha256(yaml)}`,
     };
+    const verifier = createSignedCatalogVerifier({ publicKeys: [] });
 
     it('accepts a definition that matches its hash, in any case', async () => {
       await expect(verifier.verifyDefinition(entry, yaml)).resolves.toBeUndefined();

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createHash, generateKeyPairSync, sign } from 'crypto';
+import { createHash } from 'crypto';
 import type { IncomingHttpHeaders, Server } from 'http';
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
@@ -20,6 +20,8 @@ import {
   createConnectorCatalogStorage,
 } from '../lib/connector_catalog';
 import { loadFixture } from '../lib/declarative_connectors/__fixtures__/load_fixture';
+import type { CatalogSigningKeyMock } from '../lib/connector_catalog/catalog_signing_key.mock';
+import { createCatalogSigningKey } from '../lib/connector_catalog/catalog_signing_key.mock';
 import { retry, setupTestServers } from './lib';
 
 const mockCaptured: { start?: PluginStartContract } = {};
@@ -53,8 +55,7 @@ const CATALOG_MANIFEST = JSON.stringify({
     },
   ],
 });
-// The load checks the stored manifest against the catalog keys. Dev mode accepts this test key.
-const catalogKeys = generateKeyPairSync('ed25519');
+
 const CONNECTOR_ID = 'catalog-spec-connector';
 const EVENT_LOG_INDEX = '.kibana-event-log-*';
 
@@ -110,6 +111,9 @@ describe('Connector catalog at start', () => {
   };
 
   beforeAll(async () => {
+    // The load checks the stored manifest against the catalog keys. Dev mode accepts this test key.
+    const catalogKey: CatalogSigningKeyMock = await createCatalogSigningKey();
+
     // needed to prevent the dreaded Error: Cross origin http://localhost forbidden
     // see: https://github.com/axios/axios/issues/1754#issuecomment-572778305
     savedAxiosDefaultsAdapter = axios.defaults.adapter;
@@ -130,9 +134,7 @@ describe('Connector catalog at start', () => {
           actions: {
             catalog: {
               enabled: true,
-              devPublicKeys: [
-                catalogKeys.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
-              ],
+              devPublicKeys: [catalogKey.armoredPublicKey],
             },
             preconfigured: {
               [CONNECTOR_ID]: {
@@ -162,9 +164,7 @@ describe('Connector catalog at start', () => {
           });
           await storage.replaceManifest({
             raw: CATALOG_MANIFEST,
-            signature: sign(null, Buffer.from(CATALOG_MANIFEST), catalogKeys.privateKey).toString(
-              'base64'
-            ),
+            signature: await catalogKey.sign(CATALOG_MANIFEST),
           });
           await esClient.indices.refresh({ index: CONNECTOR_TYPE_CATALOG_INDEX });
         },

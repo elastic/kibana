@@ -111,7 +111,9 @@ export const verifyZipSignature = async ({
   const openpgp = await loadOpenpgp();
   const verificationKeys = await openpgp.readKey({ armoredKey: armoredPublicKey });
   const signature = await openpgp.readSignature({ armoredSignature });
-  const message = await openpgp.createMessage({ binary: zip });
+  // A plain Uint8Array: openpgp checks `instanceof Uint8Array`, which a Buffer from another realm
+  // fails (as in Kibana's jsdom integration tests).
+  const message = await openpgp.createMessage({ binary: Uint8Array.from(zip) });
   const {
     signatures: [first],
   } = await openpgp.verify({ message, signature, verificationKeys });

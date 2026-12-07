@@ -858,7 +858,8 @@ describe('config validation', () => {
   });
 
   describe('catalog.devPublicKeys', () => {
-    const pem = '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA\n-----END PUBLIC KEY-----\n';
+    const pem =
+      '-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nxjMEZ\n-----END PGP PUBLIC KEY BLOCK-----\n';
 
     test('is not set by default', () => {
       expect(configSchema.validate({}, { dev: true }).catalog.devPublicKeys).toBeUndefined();

@@ -5,14 +5,13 @@
  * 2.0.
  */
 
-import { verify } from 'crypto';
+import * as openpgp from 'openpgp';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { EprCatalogSourceOptions } from './epr_catalog_source';
 import { createEprCatalogSource } from './epr_catalog_source';
 import type { SigningKey } from './test_utils/signed_package';
 import {
   buildCatalogPackageZip,
-  generateManifestSigningKey,
   generateSigningKey,
   sha256,
   signZip,
@@ -24,7 +23,8 @@ const KIBANA_VERSION = '9.5.0';
 
 const definitionYaml = 'id: .abuseipdb\nversion: "1.1"\n';
 const icon = Buffer.from('<svg/>');
-const manifestKey = generateManifestSigningKey();
+// Signs the catalog manifest. Separate from the EPR package key, as in production.
+let manifestKey: SigningKey;
 
 const buildZip = (version: string, catalogVersion = version): Promise<Buffer> =>
   buildCatalogPackageZip({
@@ -33,7 +33,7 @@ const buildZip = (version: string, catalogVersion = version): Promise<Buffer> =>
     catalogVersion,
     definitions: [{ id: '.abuseipdb', version: '1.1', yaml: definitionYaml }],
     icons: { '.abuseipdb': icon },
-    manifestSigningKey: manifestKey.privateKey,
+    manifestSigningKey: manifestKey,
   });
 
 interface ServedPackage {
@@ -75,7 +75,7 @@ describe('createEprCatalogSource', () => {
     });
 
   beforeAll(async () => {
-    keys = await generateSigningKey();
+    [keys, manifestKey] = await Promise.all([generateSigningKey(), generateSigningKey()]);
   });
 
   beforeEach(() => {
@@ -146,14 +146,14 @@ describe('createEprCatalogSource', () => {
     const asset = await source.getAsset({ path: 'icons/abuseipdb.svg', sha256: sha256(icon) });
 
     expect(signature).toBeDefined();
-    expect(
-      verify(
-        null,
-        Buffer.from(raw),
-        manifestKey.publicKeyPem,
-        Buffer.from(signature ?? '', 'base64')
-      )
-    ).toBe(true);
+    const {
+      signatures: [manifestSignature],
+    } = await openpgp.verify({
+      message: await openpgp.createMessage({ binary: Uint8Array.from(Buffer.from(raw)) }),
+      signature: await openpgp.readSignature({ armoredSignature: signature ?? '' }),
+      verificationKeys: manifestKey.publicKey,
+    });
+    await expect(manifestSignature.verified).resolves.toBe(true);
     expect(contentHash).toBe(`sha256:${sha256(definitionYaml)}`);
     expect(yaml).toBe(definitionYaml);
     expect(asset.equals(icon)).toBe(true);

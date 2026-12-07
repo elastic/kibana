@@ -7,7 +7,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { createHash, generateKeyPairSync, sign } from 'crypto';
+import { createHash } from 'crypto';
 import { errors } from '@elastic/elasticsearch';
 import moment from 'moment';
 import { BehaviorSubject, of } from 'rxjs';
@@ -56,6 +56,7 @@ import {
   CATALOG_REQUEST_WAIT_MS,
   CONNECTOR_TYPE_CATALOG_INDEX,
 } from './lib/connector_catalog';
+import { createCatalogSigningKey } from './lib/connector_catalog/catalog_signing_key.mock';
 import { loadFixture } from './lib/declarative_connectors/__fixtures__/load_fixture';
 
 function getConfig(overrides = {}) {
@@ -785,8 +786,8 @@ describe('Actions Plugin', () => {
 
       const specYaml = loadFixture('abuseipdb-1.1.yaml');
       const contentHash = `sha256:${createHash('sha256').update(specYaml).digest('hex')}`;
-      const signingKeys = generateKeyPairSync('ed25519');
-      const devPublicKey = signingKeys.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+      // Set in beforeAll: the test key signs the seeded manifest, and dev mode trusts it.
+      let devPublicKey = '';
       const manifestRaw = JSON.stringify({
         catalogVersion: '2026.11.1',
         connectors: [
@@ -807,11 +808,15 @@ describe('Actions Plugin', () => {
         _source: {
           type: 'manifest',
           raw: manifestRaw,
-          signature: sign(null, Buffer.from(manifestRaw), signingKeys.privateKey).toString(
-            'base64'
-          ),
+          signature: '',
         },
       };
+
+      beforeAll(async () => {
+        const signingKey = await createCatalogSigningKey();
+        devPublicKey = signingKey.armoredPublicKey;
+        manifestDoc._source.signature = await signingKey.sign(manifestRaw);
+      });
 
       const getEsClient = () => coreStart.elasticsearch.client.asInternalUser as jest.Mocked<any>;
 
@@ -1192,6 +1197,8 @@ describe('Actions Plugin', () => {
           expect(request.settled).toBe(false);
 
           catalogRead.resolve(manifestDoc);
+          // The signature check takes a few async steps, all far below the 10 s cap.
+          await pluginStart.whenCatalogReady();
           await jest.advanceTimersByTimeAsync(0);
 
           expect(request.settled).toBe(true);
