@@ -144,6 +144,30 @@ export function ObservabilityLogsExplorerPageObject({
         .set('kbn-xsrf', 'xxxx');
     },
 
+    /**
+     * The title Fleet reports for a package, which is the one the UI renders.
+     *
+     * It comes from the newest version in the registry, not from the installed version, so a
+     * package renamed upstream changes it even when the test pins an older version. Read it at
+     * run time instead of hardcoding it.
+     */
+    async getPackageTitle(name: string): Promise<string> {
+      const response = await supertest
+        .get('/api/fleet/epm/packages')
+        .set('kbn-xsrf', 'xxxx')
+        .expect(200);
+
+      const pkg = response.body.items.find(
+        (item: { name: string; title?: string }) => item.name === name
+      );
+
+      if (!pkg?.title) {
+        throw new Error(`Package "${name}" is not listed by Fleet, so it has no title to match`);
+      }
+
+      return pkg.title;
+    },
+
     async removeInstalledPackages(): Promise<IntegrationPackage[]> {
       const response = await this.getInstalledPackages();
 
