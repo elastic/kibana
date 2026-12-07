@@ -216,6 +216,9 @@ export type LiquidSettings = z.infer<typeof LiquidSettingsSchema>;
 export const DEPRECATED_SETTINGS_TIMEZONE_MESSAGE =
   'The "settings.timezone" setting is deprecated and has no effect. Please remove this setting. To schedule in a timezone, set `tzid` on the scheduled trigger\'s `rrule` (for example `tzid: Europe/Rome`). To format a date in a timezone, pass it to the `date` filter: `{{ "now" | date: "%Y-%m-%d %H:%M", "Europe/Rome" }}`.';
 
+/** Keys of the workflow `settings` that still validate but have no effect. */
+export const DEPRECATED_WORKFLOW_SETTINGS_KEYS: ReadonlySet<string> = new Set(['timezone']);
+
 const SETTINGS_TIMEZONE_SCHEMA_DESCRIPTION =
   'Deprecated and has no effect. Set `tzid` on the scheduled trigger `rrule`, or pass a timezone to the Liquid `date` filter (`{{ "now" | date: "%H:%M", "Europe/Rome" }}`).';
 
