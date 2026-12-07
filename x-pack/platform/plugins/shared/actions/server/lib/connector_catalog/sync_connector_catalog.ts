@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import semver from 'semver';
 import type { Logger } from '@kbn/core/server';
 import { getCatalogDefinitionDocId } from './constants';
 import { parseCatalogManifest } from './parse_catalog_manifest';
@@ -14,6 +15,18 @@ import type {
   CatalogVerifier,
   ConnectorCatalogStorage,
 } from './types';
+
+const getStoredCatalogVersion = (raw: string | undefined): string | undefined => {
+  if (raw === undefined) {
+    return undefined;
+  }
+  try {
+    const { catalogVersion } = JSON.parse(raw) as { catalogVersion?: unknown };
+    return typeof catalogVersion === 'string' && catalogVersion !== '' ? catalogVersion : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 export const syncConnectorCatalog = async ({
   source,
@@ -35,12 +48,40 @@ export const syncConnectorCatalog = async ({
   // Use the version observed before the download to detect another publisher during this sync.
   const storedManifest = await storage.getManifest(options);
   signal.throwIfAborted();
+  const latestVersion = await source.getLatestVersion(options);
+  signal.throwIfAborted();
+  const storedVersion = getStoredCatalogVersion(storedManifest?.raw);
+  if (
+    storedVersion !== undefined &&
+    semver.valid(storedVersion) !== null &&
+    semver.valid(latestVersion) !== null &&
+    semver.lte(latestVersion, storedVersion)
+  ) {
+    if (semver.eq(latestVersion, storedVersion)) {
+      logger.debug(`The connector catalog is up to date at version ${storedVersion}.`);
+    } else {
+      logger.warn(
+        `Ignored connector catalog version ${latestVersion} because version ${storedVersion} is already stored.`
+      );
+    }
+    return {
+      definitionsCreated: 0,
+      assetsCreated: 0,
+      manifestReplaced: false,
+      manifestUpdateSkipped: false,
+    };
+  }
   const raw = await source.getManifest(options);
   await verifier.verifyManifest(raw);
   const { catalogVersion, definitions, assets, hasSkippedEntries } = parseCatalogManifest(raw, {
     maxEntries: maxManifestEntries,
     logger,
   });
+  if (catalogVersion !== latestVersion) {
+    throw new Error(
+      `The connector catalog manifest version "${catalogVersion}" does not match the source version "${latestVersion}"`
+    );
+  }
 
   signal.throwIfAborted();
   const missingDefinitions = await storage.getMissingDefinitions(

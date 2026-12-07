@@ -17,7 +17,7 @@ import { createCatalogZip } from '../lib/connector_catalog/__fixtures__/create_c
 import { createEprCatalogSource } from '../lib/connector_catalog/epr_catalog_source';
 
 const host = '127.0.0.1';
-const manifest = '{"catalogVersion":"1","connectors":[]}';
+const manifest = '{"catalogVersion":"0.1.0","connectors":[]}';
 const yaml = 'description: café';
 const icon = Buffer.from([0, 0xff]);
 const sha256 = 'a'.repeat(64);

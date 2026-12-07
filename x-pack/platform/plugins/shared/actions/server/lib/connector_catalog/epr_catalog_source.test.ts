@@ -75,6 +75,29 @@ describe('createEprCatalogSource', () => {
     expect(logger.debug).toHaveBeenCalledTimes(1);
   });
 
+  it('returns the latest version from the search', async () => {
+    await expect(getSource().getLatestVersion()).resolves.toBe('0.1.0');
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('searches only once when the package is read after the version', async () => {
+    const source = getSource();
+
+    await source.getLatestVersion();
+    await source.getManifest();
+
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(get.mock.calls.filter(([url]) => url.pathname === '/search')).toHaveLength(1);
+  });
+
+  it('retries a failed search', async () => {
+    const source = getSource();
+    get.mockRejectedValueOnce(new Error('network down'));
+
+    await expect(source.getLatestVersion()).rejects.toThrow('network down');
+    await expect(source.getLatestVersion()).resolves.toBe('0.1.0');
+  });
+
   it('shares one load between concurrent first calls', async () => {
     const source = getSource();
 

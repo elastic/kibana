@@ -25,7 +25,10 @@ const manifest = JSON.stringify({
   typeMetadata: { [id]: { icon: { path: iconPath, contentHash } } },
 });
 
-const storedManifest = { raw: manifest, seqNo: 0, primaryTerm: 1 };
+const olderCatalogVersion = '2026.11.0';
+const manifestAt = (manifestVersion: string) =>
+  JSON.stringify({ ...JSON.parse(manifest), catalogVersion: manifestVersion });
+const storedManifest = { raw: manifestAt(olderCatalogVersion), seqNo: 0, primaryTerm: 1 };
 
 describe('syncConnectorCatalog', () => {
   let source: jest.Mocked<CatalogSource>;
@@ -48,6 +51,7 @@ describe('syncConnectorCatalog', () => {
     controller = new AbortController();
     logger = loggingSystemMock.createLogger();
     source = {
+      getLatestVersion: jest.fn().mockResolvedValue(catalogVersion),
       getManifest: jest.fn().mockResolvedValue(manifest),
       getDefinition: jest.fn().mockResolvedValue(yaml),
       getAsset: jest.fn().mockResolvedValue(icon),
@@ -100,6 +104,7 @@ describe('syncConnectorCatalog', () => {
 
     const callOrder = [
       storage.getManifest,
+      source.getLatestVersion,
       source.getManifest,
       verifier.verifyManifest,
       storage.getMissingDefinitions,
@@ -115,7 +120,7 @@ describe('syncConnectorCatalog', () => {
     expect(callOrder).toEqual([...callOrder].sort((first, second) => first - second));
   });
 
-  it('only downloads the manifest when all of the current catalog is stored', async () => {
+  it('only downloads the manifest when all of the new catalog is stored', async () => {
     storage.getManifest.mockResolvedValue(storedManifest);
     storage.getMissingDefinitions.mockResolvedValue([]);
     storage.getMissingAssets.mockResolvedValue([]);
@@ -123,7 +128,7 @@ describe('syncConnectorCatalog', () => {
     await expect(run()).resolves.toEqual({
       definitionsCreated: 0,
       assetsCreated: 0,
-      manifestReplaced: false,
+      manifestReplaced: true,
       manifestUpdateSkipped: false,
     });
     expect(source.getManifest).toHaveBeenCalledTimes(1);
@@ -131,7 +136,7 @@ describe('syncConnectorCatalog', () => {
     expect(source.getAsset).not.toHaveBeenCalled();
     expect(storage.createDefinition).not.toHaveBeenCalled();
     expect(storage.createAsset).not.toHaveBeenCalled();
-    expect(storage.replaceManifest).not.toHaveBeenCalled();
+    expect(storage.replaceManifest).toHaveBeenCalledWith({ raw: manifest }, storedManifest);
   });
 
   it('only downloads and creates the new version of an existing id', async () => {
@@ -329,17 +334,114 @@ describe('syncConnectorCatalog', () => {
     expect(storage.replaceManifest).not.toHaveBeenCalled();
   });
 
-  it('repairs a missing document without replacing the identical manifest', async () => {
+  it('repairs a missing document of a newer catalog and replaces the manifest', async () => {
     storage.getManifest.mockResolvedValue(storedManifest);
     storage.getMissingDefinitions.mockResolvedValue([]);
 
     await expect(run()).resolves.toEqual({
       definitionsCreated: 0,
       assetsCreated: 1,
-      manifestReplaced: false,
+      manifestReplaced: true,
       manifestUpdateSkipped: false,
     });
     expect(storage.createAsset).toHaveBeenCalledTimes(1);
-    expect(storage.replaceManifest).not.toHaveBeenCalled();
+    expect(storage.replaceManifest).toHaveBeenCalledWith({ raw: manifest }, storedManifest);
+  });
+
+  describe('catalog version check', () => {
+    const skipResult = {
+      definitionsCreated: 0,
+      assetsCreated: 0,
+      manifestReplaced: false,
+      manifestUpdateSkipped: false,
+    };
+    const expectNoDownloadOrWrite = () => {
+      expect(source.getManifest).not.toHaveBeenCalled();
+      expect(source.getDefinition).not.toHaveBeenCalled();
+      expect(source.getAsset).not.toHaveBeenCalled();
+      expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
+      expect(storage.createDefinition).not.toHaveBeenCalled();
+      expect(storage.createAsset).not.toHaveBeenCalled();
+      expect(storage.replaceManifest).not.toHaveBeenCalled();
+    };
+
+    it('skips when the stored version equals the latest version', async () => {
+      storage.getManifest.mockResolvedValue({ ...storedManifest, raw: manifest });
+
+      await expect(run()).resolves.toEqual(skipResult);
+      expectNoDownloadOrWrite();
+      expect(logger.debug).toHaveBeenCalledWith(
+        `The connector catalog is up to date at version ${catalogVersion}.`
+      );
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('skips and warns when the latest version is lower than the stored version', async () => {
+      storage.getManifest.mockResolvedValue({ ...storedManifest, raw: manifest });
+      source.getLatestVersion.mockResolvedValue(olderCatalogVersion);
+
+      await expect(run()).resolves.toEqual(skipResult);
+      expectNoDownloadOrWrite();
+      expect(logger.warn).toHaveBeenCalledWith(
+        `Ignored connector catalog version ${olderCatalogVersion} because version ${catalogVersion} is already stored.`
+      );
+    });
+
+    it('runs the full sync when the latest version is higher', async () => {
+      storage.getManifest.mockResolvedValue(storedManifest);
+
+      await expect(run()).resolves.toMatchObject({ manifestReplaced: true });
+      expect(source.getManifest).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs the full sync when no manifest is stored', async () => {
+      await expect(run()).resolves.toMatchObject({ manifestReplaced: true });
+      expect(source.getManifest).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['has no catalog version', '{}'],
+      ['is not JSON', 'not json'],
+      ['has an empty catalog version', manifestAt('')],
+      ['has a catalog version that is not semver', manifestAt('latest')],
+    ])('runs the full sync when the stored manifest %s', async (_name, raw) => {
+      storage.getManifest.mockResolvedValue({ ...storedManifest, raw });
+
+      await expect(run()).resolves.toMatchObject({ manifestReplaced: true });
+      expect(source.getManifest).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs the full sync when the latest version is not semver', async () => {
+      storage.getManifest.mockResolvedValue({ ...storedManifest, raw: manifest });
+      source.getLatestVersion.mockResolvedValue(catalogVersion.replace('.1', '.x'));
+      source.getManifest.mockResolvedValue(manifestAt(catalogVersion.replace('.1', '.x')));
+
+      await run();
+
+      expect(source.getManifest).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects a manifest whose version differs from the source version before any write', async () => {
+      source.getLatestVersion.mockResolvedValue('2026.12.0');
+
+      await expect(run()).rejects.toThrow(
+        `The connector catalog manifest version "${catalogVersion}" does not match the source version "2026.12.0"`
+      );
+      expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
+      expect(storage.createDefinition).not.toHaveBeenCalled();
+      expect(storage.createAsset).not.toHaveBeenCalled();
+      expect(storage.replaceManifest).not.toHaveBeenCalled();
+    });
+
+    it('stops when aborted while reading the latest version', async () => {
+      source.getLatestVersion.mockImplementation(async () => {
+        controller.abort();
+        return catalogVersion;
+      });
+
+      await expect(run()).rejects.toThrow(/aborted/i);
+      expect(source.getManifest).not.toHaveBeenCalled();
+      expect(storage.replaceManifest).not.toHaveBeenCalled();
+    });
   });
 });
