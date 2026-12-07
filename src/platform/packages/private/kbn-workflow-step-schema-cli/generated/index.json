@@ -10,6 +10,7 @@
     ".azure-blob",
     ".bedrock",
     ".bigquery",
+    ".bitdefender_gravityzone",
     ".box",
     ".brave-search",
     ".buildkite",
@@ -173,6 +174,21 @@
     "bigquery.getQueryResults",
     "bigquery.listDatasets",
     "bigquery.runQuery",
+    "bitdefender_gravityzone.addToBlocklist",
+    "bitdefender_gravityzone.deleteQuarantineItem",
+    "bitdefender_gravityzone.getBlocklistItems",
+    "bitdefender_gravityzone.getEndpoint",
+    "bitdefender_gravityzone.getTask",
+    "bitdefender_gravityzone.isolateEndpoint",
+    "bitdefender_gravityzone.listGroups",
+    "bitdefender_gravityzone.listPolicies",
+    "bitdefender_gravityzone.listQuarantineItems",
+    "bitdefender_gravityzone.quarantineFile",
+    "bitdefender_gravityzone.removeFromBlocklist",
+    "bitdefender_gravityzone.restoreEndpointFromIsolation",
+    "bitdefender_gravityzone.restoreQuarantineItem",
+    "bitdefender_gravityzone.scanEndpoint",
+    "bitdefender_gravityzone.searchEndpoints",
     "box.aiExtractFreeform",
     "box.aiExtractStructuredFromMetadataTemplate",
     "box.aiQaHub",
@@ -1117,11 +1133,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "9db26873d597517a156ecef57313981d86e12d3fed5dc33f013aea7ca015e3c2"
+      "sha256": "b7d8a88e497082b23649041a077f86c3f79cf76fce3f4a33c95928828111a75f"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "c980d804b4720d2f87116ef5e002c4f43151bea753575866ee483b213b80f702"
+      "sha256": "70e4449b9cf8fbbb2863693177a03db6cb82a413bacce8acdacef4fe0d0d2368"
     }
   }
 }

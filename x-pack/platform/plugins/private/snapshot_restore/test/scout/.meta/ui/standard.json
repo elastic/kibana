@@ -1,5 +1,5 @@
 {
-  "sha1": "04fc3902170859b958c61d748bc8c396d0084499",
+  "sha1": "b49f1f24a9556fe44c49dd7c1cb0250dcec1de52",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -28,7 +28,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y.spec.ts",
-        "line": 77,
+        "line": 76,
         "column": 13
       }
     },
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y.spec.ts",
-        "line": 97,
-        "column": 24
+        "line": 95,
+        "column": 44
       }
     },
     {

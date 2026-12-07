@@ -1,5 +1,5 @@
 {
-  "sha1": "ea9e39b1dc398a6fd1d1bde096947580b2d32f04",
+  "sha1": "3d916add1e10904d5ef5669396873fd98417c689",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -25,6 +25,20 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/agent_policy_tamper_protection_complete.spec.ts",
+        "line": 15,
+        "column": 15
+      }
+    },
+    {
+      "id": "01301501e0f7473-a6f27bc3cbef268",
+      "title": "Agent policy settings tamper protection on Security Essentials shows the tamper protection upsell instead of the controls",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/agent_policy_tamper_protection_essentials.spec.ts",
         "line": 15,
         "column": 15
       }

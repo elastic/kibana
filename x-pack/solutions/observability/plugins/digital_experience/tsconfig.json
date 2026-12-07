@@ -5,6 +5,7 @@
   },
   "include": ["common/**/*", "public/**/*", "server/**/*", "test/scout/**/*"],
   "kbn_references": [
+    "@kbn/actions-plugin",
     "@kbn/apm-data-access-plugin",
     "@kbn/apm-types",
     "@kbn/apm-types-shared",
@@ -39,6 +40,7 @@
     "@kbn/lens-plugin",
     "@kbn/lens-common",
     "@kbn/lens-embeddable-utils",
+    "@kbn/licensing-plugin",
     "@kbn/as-code-dashboard-schema",
     "@kbn/dashboard-markdown-schemas",
     "@kbn/observability-plugin",
@@ -64,6 +66,7 @@
     "@kbn/visualization-utils",
     "@kbn/workflows",
     "@kbn/workflows-extensions",
+    "@kbn/workflows-management-plugin",
     "@kbn/zod",
     "@kbn/core-test-helpers-deprecations-getters",
   ],

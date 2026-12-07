@@ -28,7 +28,10 @@ export const teamOverrides: OxlintOverride[] = [
     },
   },
   {
-    files: ['src/platform/plugins/shared/kibana_utils/**/*.{js,mjs,ts,tsx}'],
+    files: [
+      'src/platform/packages/shared/kbn-kibana-utils-browser/**/*.{js,mjs,ts,tsx}',
+      'src/platform/plugins/shared/kibana_utils/**/*.{js,mjs,ts,tsx}',
+    ],
     rules: { 'react-hooks/exhaustive-deps': 'off' },
   },
   /**
@@ -1094,6 +1097,7 @@ export const teamOverrides: OxlintOverride[] = [
       'src/platform/packages/shared/kbn-jest/src/setup/mocks.eui.js',
       'src/platform/packages/shared/kbn-jest/src/setup/mocks.kbn_i18n_react.js',
       'src/platform/packages/shared/kbn-jest/src/setup/mocks.moment_timezone.js',
+      'src/platform/packages/shared/kbn-jest/src/setup/mocks.pdfmake.js',
       'src/platform/packages/shared/kbn-jest/src/setup/mocks.vega.js',
       'src/platform/packages/shared/kbn-jest/src/setup/react_testing_library.js',
       'x-pack/platform/plugins/private/monitoring/public/components/sparkline/__mocks__/plugins/xpack_main/jquery_flot.js',
@@ -1138,6 +1142,9 @@ export const teamOverrides: OxlintOverride[] = [
 export const nestedConfigOverrides: OxlintOverride[] = [
   {
     files: [
+      'src/platform/packages/shared/kbn-kibana-utils-browser/**/*',
+      'src/platform/packages/shared/kbn-kibana-utils-common/**/*',
+      'src/platform/packages/shared/kbn-kibana-utils-server/**/*',
       'src/platform/plugins/shared/embeddable/**/*',
       'src/platform/plugins/shared/expressions/**/*',
       'src/platform/plugins/shared/kibana_utils/**/*',
