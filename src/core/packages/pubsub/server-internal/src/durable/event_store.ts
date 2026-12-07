@@ -10,6 +10,8 @@
 import { createHash } from 'crypto';
 import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
+import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
+import type { Logger } from '@kbn/logging';
 import { hashCanonicalJson } from './canonical_json';
 import {
   EVENT_SCHEMA_VERSION,
@@ -31,7 +33,10 @@ export interface EventToStore {
 
 /** Stores the events of durable topics. */
 export interface EventStore {
-  /** Creates the events index if missing, and fails if it can not keep events in order. */
+  /**
+   * Creates the events index if missing, and fails if it can not keep events in order. Transient
+   * Elasticsearch errors are retried a few times.
+   */
   ensureIndex(): Promise<void>;
   /**
    * Stores the event once per `(topic, publisher, id)`. Storing the same event again resolves with
@@ -52,7 +57,7 @@ const isConflict = (error: Error): boolean => isResponseError(error) && error.st
 const isAlreadyExists = (error: Error): boolean =>
   isResponseError(error) && error.body?.error?.type === 'resource_already_exists_exception';
 
-export const createEventStore = (client: ElasticsearchClient): EventStore => {
+export const createEventStore = (client: ElasticsearchClient, logger: Logger): EventStore => {
   const createIndex = async (): Promise<boolean> => {
     try {
       await client.indices.create({
@@ -87,7 +92,7 @@ export const createEventStore = (client: ElasticsearchClient): EventStore => {
     }
   };
 
-  const ensureIndex = async (): Promise<void> => {
+  const prepareIndex = async (): Promise<void> => {
     const created = await createIndex();
     if (created) {
       return;
@@ -95,6 +100,9 @@ export const createEventStore = (client: ElasticsearchClient): EventStore => {
     await assertSingleShard();
     await updateOlderMappings();
   };
+
+  const ensureIndex = (): Promise<void> =>
+    retryTransientEsErrors(prepareIndex, { logger, operation: `Preparing index ${EVENTS_INDEX}` });
 
   const append = async (event: EventToStore): Promise<{ readonly acceptedAt: string }> => {
     const id = documentId(event);
