@@ -46,6 +46,7 @@ apiTest.describe(
 
     /** Latest revision of every `.fleet-policies` doc of the policy, by `policy_id`. */
     const getPolicyDocs = async (esClient: EsClient) => {
+      await esClient.indices.refresh({ index: '.fleet-policies' });
       const response = await esClient.search<{
         policy_id: string;
         revision_idx: number;

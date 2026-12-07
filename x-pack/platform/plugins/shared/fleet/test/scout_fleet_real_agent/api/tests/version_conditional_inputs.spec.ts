@@ -167,6 +167,7 @@ for (const testCase of CASES) {
 
       /** Latest `.fleet-policies` doc of every version specific policy of the agent policy. */
       const getVariantPolicyDocs = async (esClient: EsClient) => {
+        await esClient.indices.refresh({ index: '.fleet-policies' });
         const response = await esClient.search<FleetPolicyDoc>({
           index: '.fleet-policies',
           size: 100,

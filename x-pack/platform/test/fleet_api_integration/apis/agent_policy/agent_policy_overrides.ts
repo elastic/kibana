@@ -176,6 +176,7 @@ export default function (providerContext: FtrProviderContext) {
       let staleRevision: number;
 
       async function getLatestDeployedPolicy(agentPolicyId: string) {
+        await es.indices.refresh({ index: AGENT_POLICY_INDEX });
         const res = await es.search({
           index: AGENT_POLICY_INDEX,
           query: { term: { policy_id: agentPolicyId } },
