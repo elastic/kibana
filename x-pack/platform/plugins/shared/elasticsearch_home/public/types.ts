@@ -11,12 +11,20 @@ import type { IconType } from '@elastic/eui';
 import type { ChromeBreadcrumb, CoreStart } from '@kbn/core/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/public';
 import type { CloudStart } from '@kbn/cloud-plugin/public';
+import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
+import type { FileUploadPluginStart } from '@kbn/file-upload-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { KibanaPageTemplateProps } from '@kbn/shared-ux-page-kibana-template';
+import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 
 export interface ElasticsearchHomeStartDependencies {
   agentBuilder?: AgentBuilderPluginStart;
+  data: DataPublicPluginStart;
+  fieldFormats: FieldFormatsStart;
+  fileUpload: FileUploadPluginStart;
   share: SharePluginStart;
+  uiActions: UiActionsStart;
   cloud?: CloudStart;
 }
 
