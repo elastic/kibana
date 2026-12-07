@@ -18,6 +18,7 @@ import type {
   KiDocumentReference,
   KiReferenceTarget,
 } from '../../common/http_api/knowledge_indicators';
+import { isVisibleInSpace } from '../dreaming/permissions';
 import { kiIdQuery, pickCurrentRevision, REVISION_TIE_WINDOW } from './ki_get';
 
 /** A found KI with the title that labels references to it. */
@@ -25,20 +26,33 @@ export interface FoundKiReferenceTarget extends KiReferenceTarget {
   title?: string;
 }
 
-const TARGET_SOURCE = ['id', 'title', 'expires_at', 'governance.lifecycle.status'];
+const TARGET_SOURCE = ['id', 'title', 'expires_at', 'governance.lifecycle.status', 'permissions'];
 
 type TargetHit = estypes.SearchHit<KiDocument>;
+
+/** Documents written before `id` existed are only known by `_id`. */
+const withoutIdFieldQuery = (kiIds: string[]): estypes.QueryDslQueryContainer => ({
+  bool: { filter: [{ ids: { values: kiIds } }], must_not: [{ exists: { field: 'id' } }] },
+});
 
 /** Matches KIs by `id`, or by `_id` for documents written before `id` existed. */
 const kiIdsQuery = (kiIds: string[]): estypes.QueryDslQueryContainer => ({
   bool: {
-    should: [
-      { terms: { id: kiIds } },
-      { bool: { filter: [{ ids: { values: kiIds } }], must_not: [{ exists: { field: 'id' } }] } },
-    ],
+    should: [{ terms: { id: kiIds } }, withoutIdFieldQuery(kiIds)],
     minimum_should_match: 1,
   },
 });
+
+const hitKiId = ({ _id, _source: document }: TargetHit): string | undefined =>
+  typeof document?.id === 'string' ? document.id : _id;
+
+const isVisible = (document: KiDocument | undefined, spaceId: string): boolean => {
+  const privileges = document?.permissions?.kibana?.privileges;
+  return isVisibleInSpace(
+    { kibana: { privileges: privileges === undefined ? undefined : [privileges].flat() } },
+    spaceId
+  );
+};
 
 const NEWEST_FIRST: estypes.Sort = [{ '@timestamp': { order: 'desc', unmapped_type: 'date' } }];
 
@@ -50,7 +64,6 @@ const searchCollapsed = async (
   esClient: ElasticsearchClient,
   dest: AiIndexDest,
   kiIds: string[],
-  spaceId: string,
   abortSignal?: AbortSignal
 ): Promise<TargetHit[]> => {
   const response = await esClient.search<KiDocument>(
@@ -60,7 +73,7 @@ const searchCollapsed = async (
       allow_no_indices: true,
       size: kiIds.length,
       _source: false,
-      query: { bool: { filter: [{ terms: { id: kiIds } }, buildAiIndexSpaceFilter(spaceId)] } },
+      query: { terms: { id: kiIds } },
       collapse: {
         field: 'id',
         inner_hits: {
@@ -85,7 +98,6 @@ const searchEach = async (
   esClient: ElasticsearchClient,
   dest: AiIndexDest,
   kiIds: string[],
-  spaceId: string,
   abortSignal?: AbortSignal
 ): Promise<TargetHit[]> => {
   const { responses } = await esClient.msearch<KiDocument>(
@@ -96,7 +108,7 @@ const searchEach = async (
           size: REVISION_TIE_WINDOW,
           sort: NEWEST_FIRST,
           _source: TARGET_SOURCE,
-          query: { bool: { filter: [kiIdQuery(kiId), buildAiIndexSpaceFilter(spaceId)] } },
+          query: kiIdQuery(kiId),
         },
       ]),
     },
@@ -118,22 +130,52 @@ const searchEach = async (
   });
 };
 
-/** Data streams whose `id` field cannot be collapsed on reject the search with a 400. */
+/** Data stream KIs without an `id` field: each is one document, so there is no revision to pick. */
+const searchWithoutIdField = async (
+  esClient: ElasticsearchClient,
+  dest: AiIndexDest,
+  kiIds: string[],
+  abortSignal?: AbortSignal
+): Promise<TargetHit[]> => {
+  const response = await esClient.search<KiDocument>(
+    {
+      index: dest.value,
+      ignore_unavailable: true,
+      allow_no_indices: true,
+      size: kiIds.length,
+      _source: TARGET_SOURCE,
+      query: withoutIdFieldQuery(kiIds),
+    },
+    { signal: abortSignal }
+  );
+  return response.hits.hits;
+};
+
+/**
+ * Not filtered by space: a KI is hidden when its current revision is, so that is checked after.
+ * Data streams whose `id` field cannot be collapsed on reject the search with a 400.
+ */
 const searchDataStream = async (
   esClient: ElasticsearchClient,
   dest: AiIndexDest,
   kiIds: string[],
-  spaceId: string,
   abortSignal?: AbortSignal
 ): Promise<TargetHit[]> => {
-  try {
-    return await searchCollapsed(esClient, dest, kiIds, spaceId, abortSignal);
-  } catch (error) {
+  const collapsed = await searchCollapsed(esClient, dest, kiIds, abortSignal).catch((error) => {
     if (isResponseError(error) && error.statusCode === 400) {
-      return searchEach(esClient, dest, kiIds, spaceId, abortSignal);
+      return undefined;
     }
     throw error;
+  });
+  if (collapsed === undefined) {
+    return searchEach(esClient, dest, kiIds, abortSignal);
   }
+  const found = new Set(collapsed.map(hitKiId));
+  const missing = kiIds.filter((kiId) => !found.has(kiId));
+  if (missing.length === 0) {
+    return collapsed;
+  }
+  return [...collapsed, ...(await searchWithoutIdField(esClient, dest, missing, abortSignal))];
 };
 
 /** Not collapsed: each KI of an index is one document. Hits in `preferredIndex` rank first. */
@@ -187,7 +229,7 @@ export const findReferenceTargets = async (
 ): Promise<Record<string, FoundKiReferenceTarget>> => {
   const kiIds = [
     ...new Set(
-      (references ?? []).flatMap((reference) => {
+      (Array.isArray(references) ? references : []).flatMap((reference) => {
         const kiId = typeof reference?.uri === 'string' ? kiIdFromUri(reference.uri) : undefined;
         return kiId !== undefined ? [kiId] : [];
       })
@@ -199,16 +241,17 @@ export const findReferenceTargets = async (
 
   const hits =
     dest.type === 'data_stream'
-      ? await searchDataStream(esClient, dest, kiIds, spaceId, abortSignal)
+      ? await searchDataStream(esClient, dest, kiIds, abortSignal)
       : await searchIndex(esClient, dest, kiIds, spaceId, preferredIndex, abortSignal);
   const targets: Record<string, FoundKiReferenceTarget> = {};
   const preferredFirst = [
     ...hits.filter(({ _index }) => _index === preferredIndex),
     ...hits.filter(({ _index }) => _index !== preferredIndex),
   ];
-  for (const { _id, _index, _source: document } of preferredFirst) {
-    const id = typeof document?.id === 'string' ? document.id : _id;
-    if (id === undefined || !kiIds.includes(id)) {
+  for (const hit of preferredFirst) {
+    const { _index, _source: document } = hit;
+    const id = hitKiId(hit);
+    if (id === undefined || !kiIds.includes(id) || !isVisible(document, spaceId)) {
       continue;
     }
     const uri = kiUri(id);

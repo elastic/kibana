@@ -11,6 +11,7 @@ import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { buildAiIndexSpaceFilter } from '../../common/space_filter';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
+import type { KiDocumentReference } from '../../common/http_api/knowledge_indicators';
 import { kiIdQuery } from './ki_get';
 import { findReferenceTargets } from './ki_reference_targets';
 
@@ -237,14 +238,7 @@ describe('findReferenceTargets', () => {
 
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        query: {
-          bool: {
-            filter: [
-              { terms: { id: ['entity-a', 'entity-b'] } },
-              buildAiIndexSpaceFilter('default'),
-            ],
-          },
-        },
+        query: { terms: { id: ['entity-a', 'entity-b'] } },
         collapse: expect.objectContaining({
           field: 'id',
           inner_hits: expect.objectContaining({ name: 'revisions', size: 10 }),
@@ -252,6 +246,7 @@ describe('findReferenceTargets', () => {
       }),
       expect.anything()
     );
+    expect(esClient.search).toHaveBeenCalledTimes(1);
     expect(esClient.msearch).not.toHaveBeenCalled();
     expect(targets).toEqual({
       'ki://entity-a': {
@@ -319,9 +314,7 @@ describe('findReferenceTargets', () => {
     expect(searches[1]).toEqual(
       expect.objectContaining({
         size: 10,
-        query: {
-          bool: { filter: [kiIdQuery('entity-a'), buildAiIndexSpaceFilter('default')] },
-        },
+        query: kiIdQuery('entity-a'),
       })
     );
     expect(targets).toEqual({
@@ -357,6 +350,174 @@ describe('findReferenceTargets', () => {
         references: [{ uri: 'ki://entity-a', relation: 'relates_to' }],
       })
     ).rejects.toThrow('Could not look up referenced KIs (429): rejected execution');
+  });
+
+  it('leaves out a data stream KI whose current revision is hidden in the space', async () => {
+    esClient.search.mockResolvedValue(
+      searchResponse([
+        {
+          _id: 'collapsed-a',
+          _index: '.ds-ai-index-ds-sample-000002',
+          inner_hits: {
+            revisions: {
+              hits: {
+                hits: [
+                  {
+                    _id: 'rev-new',
+                    _index: '.ds-ai-index-ds-sample-000002',
+                    sort: [200],
+                    _source: {
+                      id: 'entity-a',
+                      title: 'Moved away',
+                      permissions: { kibana: { privileges: [{ space: 'other-space' }] } },
+                    },
+                  },
+                  {
+                    _id: 'rev-old',
+                    _index: '.ds-ai-index-ds-sample-000001',
+                    sort: [100],
+                    _source: { id: 'entity-a', title: 'Old title' },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      ])
+    );
+
+    const targets = await findReferenceTargets(esClient, {
+      dest: DATA_STREAM_DEST,
+      spaceId: 'default',
+      references: [{ uri: 'ki://entity-a', relation: 'relates_to' }],
+    });
+
+    expect(targets).toEqual({});
+    expect(esClient.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks up data stream KIs the collapsed search did not find by _id', async () => {
+    esClient.search
+      .mockResolvedValueOnce(
+        searchResponse([
+          {
+            _id: 'collapsed-a',
+            _index: '.ds-ai-index-ds-sample-000001',
+            inner_hits: {
+              revisions: {
+                hits: {
+                  hits: [
+                    {
+                      _id: 'rev-a',
+                      _index: '.ds-ai-index-ds-sample-000001',
+                      sort: [100],
+                      _source: { id: 'entity-a', title: 'Entity A' },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        ])
+      )
+      .mockResolvedValueOnce(
+        searchResponse([
+          {
+            _id: 'legacy-b',
+            _index: '.ds-ai-index-ds-sample-000001',
+            _source: { title: 'Legacy B' },
+          },
+        ])
+      );
+
+    const targets = await findReferenceTargets(esClient, {
+      dest: DATA_STREAM_DEST,
+      spaceId: 'default',
+      references: [
+        { uri: 'ki://entity-a', relation: 'relates_to' },
+        { uri: 'ki://legacy-b', relation: 'relates_to' },
+      ],
+    });
+
+    expect(esClient.search).toHaveBeenCalledTimes(2);
+    expect(esClient.search).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        size: 1,
+        query: {
+          bool: {
+            filter: [{ ids: { values: ['legacy-b'] } }],
+            must_not: [{ exists: { field: 'id' } }],
+          },
+        },
+      }),
+      expect.anything()
+    );
+    expect(targets).toEqual({
+      'ki://entity-a': {
+        index: '.ds-ai-index-ds-sample-000001',
+        status: 'active',
+        title: 'Entity A',
+      },
+      'ki://legacy-b': {
+        index: '.ds-ai-index-ds-sample-000001',
+        status: 'active',
+        title: 'Legacy B',
+      },
+    });
+  });
+
+  it('reads privileges stored as a single object', async () => {
+    esClient.search.mockResolvedValue(
+      searchResponse([
+        {
+          _id: 'fact-1',
+          _index: 'ai-index-idx-a',
+          _source: {
+            id: 'fact-1',
+            title: 'Here',
+            permissions: { kibana: { privileges: { space: 'default' } } },
+          },
+        },
+        {
+          _id: 'fact-2',
+          _index: 'ai-index-idx-a',
+          _source: {
+            id: 'fact-2',
+            title: 'Elsewhere',
+            permissions: { kibana: { privileges: { space: 'other-space' } } },
+          },
+        },
+      ])
+    );
+
+    const targets = await findReferenceTargets(esClient, {
+      dest: INDEX_DEST,
+      spaceId: 'default',
+      references: [
+        { uri: 'ki://fact-1', relation: 'relates_to' },
+        { uri: 'ki://fact-2', relation: 'relates_to' },
+      ],
+    });
+
+    expect(targets).toEqual({
+      'ki://fact-1': { index: 'ai-index-idx-a', status: 'active', title: 'Here' },
+    });
+  });
+
+  it('does not search when references are stored as a single object', async () => {
+    const references = {
+      uri: 'ki://fact-1',
+      relation: 'relates_to',
+    } as unknown as Array<KiDocumentReference | null>;
+
+    const targets = await findReferenceTargets(esClient, {
+      dest: INDEX_DEST,
+      spaceId: 'default',
+      references,
+    });
+
+    expect(targets).toEqual({});
+    expect(esClient.search).not.toHaveBeenCalled();
   });
 
   it('fails on other errors', async () => {

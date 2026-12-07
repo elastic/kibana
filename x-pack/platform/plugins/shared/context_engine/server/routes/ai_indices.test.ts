@@ -63,7 +63,6 @@ import {
 } from '../../common/constants';
 import { aiIndicesIndexName } from '../ai_indices/storage';
 import { kiIdQuery } from '../ai_indices/ki_get';
-import { buildAiIndexSpaceFilter } from '../../common/space_filter';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 import { apiPrivileges } from '../../common/features';
 import type {
@@ -2025,7 +2024,11 @@ describe('ai indices routes', () => {
                           _id: 'revision-1',
                           _index: 'other-backing-index',
                           sort: [1],
-                          _source: { id: 'entity-a', title: 'Team Search' },
+                          _source: {
+                            id: 'entity-a',
+                            title: 'Team Search',
+                            permissions: { kibana: { privileges: [{ space: defaultSpaceId }] } },
+                          },
                         },
                       ],
                     },
@@ -2042,13 +2045,7 @@ describe('ai indices routes', () => {
       });
 
       expect(esSearch).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          query: {
-            bool: {
-              filter: [{ terms: { id: ['entity-a'] } }, buildAiIndexSpaceFilter(defaultSpaceId)],
-            },
-          },
-        }),
+        expect.objectContaining({ query: { terms: { id: ['entity-a'] } } }),
         { signal: undefined }
       );
       expect(response.ok).toHaveBeenCalledWith({
