@@ -397,6 +397,7 @@ export const TakeActionButton = memo(
           closePopover={closePopoverHandler}
           panelPaddingSize="none"
           anchorPosition="downLeft"
+          panelStyle={{ maxHeight: 'calc(100vh - 80px)', overflowY: 'auto' }}
           repositionOnScroll
         >
           <EuiContextMenu initialPanelId={0} panels={panels} data-test-subj="takeActionPanelMenu" />
