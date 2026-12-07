@@ -8,7 +8,7 @@ A `context_engine` usage collector (`usage_collector.ts`) reports a daily snapsh
 
 - KI free text is never reported. No `title`, `description`, `content`, `tags`, or `attributes` values appear in any payload.
 
-- Memory events carry outcomes, durations, and counts only. Memory content, attributes, event text, and user, session, memory, and AI index ids stay out of every payload.
+- Memory events carry outcomes, the operation, error types, durations, and counts only. Memory content, attributes, event text, and user, session, memory, and AI index ids stay out of every payload.
 
 - Verifier failure `reason` strings echo query text and user data, so they appear only in the step output. Verifier ids are reported verbatim.
 
@@ -22,7 +22,9 @@ A `context_engine` usage collector (`usage_collector.ts`) reports a daily snapsh
 
 All event reporting is gated on the `contextEngine:enabled` advanced setting. KI workflow steps fail before any write happens, so no event fires when the setting is off.
 
-Memory calls report nothing while `contextEngine:enabled` is off, and `remember` and `save_event` report nothing while `contextEngine:memoryEnabled` is off. A call rejected after those checks reports a `failure`.
+Memory calls report nothing while `contextEngine:enabled` is off, and `remember` and `save_event` report nothing while `contextEngine:memoryEnabled` is off. A call that fails while reading those settings also reports nothing. A call rejected after those checks reports a `failure`.
+
+Kibana stops analytics before it stops plugins, so a `remember` write that finishes during the shutdown drain, and a call rejected during it, report nothing. At most 50 writes are in flight per Kibana instance.
 
 The usage collector runs regardless of the setting.
 
@@ -69,7 +71,7 @@ A cancelled workflow run reports `outcome: aborted` instead of `failure`, keyed 
 
 ### Memory events
 
-The session memory client (`session_memory_client/client.ts`) reports one event per call, so the public `_remember`, `_save_event`, and `_forget` routes and the in-process Agent Builder tools and hooks are all counted.
+The session memory client (`session_memory_client/client.ts`) reports one event per call that passes those checks, so the public `_remember`, `_save_event`, and `_forget` routes and the in-process Agent Builder tools and hooks are all counted.
 
 All three events carry:
 

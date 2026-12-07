@@ -897,6 +897,14 @@ describe('session memory client', () => {
         ]);
       });
 
+      it('reports nothing while memory is turned off', async () => {
+        settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+
+        await expect(remember()).rejects.toThrow(MemoryDisabledError);
+
+        expect(analyticsService.reportRemember).not.toHaveBeenCalled();
+      });
+
       it('reports a call rejected at the in-flight limit', async () => {
         backgroundWrites = new BackgroundWriteTracker({ maxInFlight: 0, logger });
 
@@ -1085,6 +1093,25 @@ describe('session memory client', () => {
         expect(analyticsService.reportForget.mock.calls).toEqual([
           [{ outcome: 'failure', totalMs: expect.any(Number), errorType: 'Error' }],
         ]);
+      });
+
+      it('reports nothing while Context Engine is turned off', async () => {
+        settings[CONTEXT_ENGINE_ENABLED_SETTING_ID] = false;
+
+        await expect(forget({ ids: ['a'] })).rejects.toThrow(ContextEngineDisabledError);
+
+        expect(analyticsService.reportForget).not.toHaveBeenCalled();
+      });
+
+      it('still reports while memory is turned off', async () => {
+        settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+        sessionMemory.forget.mockResolvedValue([{ id: 'a', outcome: 'forgotten' }]);
+
+        await forget({ ids: ['a'] });
+
+        expect(analyticsService.reportForget).toHaveBeenCalledWith(
+          expect.objectContaining({ outcome: 'success', memoriesForgotten: 1 })
+        );
       });
     });
   });
