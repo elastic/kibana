@@ -96,4 +96,28 @@ describe('KnowledgeDocumentsPanel', () => {
     expect(screen.queryByTestId('mockDiscoveryGraphPanel')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextListKiList')).toBeInTheDocument();
   });
+
+  it('keeps the mode in the URL', async () => {
+    const { history } = renderListKiWithProviders(
+      <KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />
+    );
+
+    fireEvent.click(screen.getByTestId('contextListKiViewMode-graph'));
+
+    expect(await screen.findByTestId('mockDiscoveryGraphPanel')).toBeInTheDocument();
+    expect(history.location.search).toBe('?mode=graph');
+
+    fireEvent.click(screen.getByTestId('contextListKiViewMode-list'));
+
+    expect(history.location.search).not.toContain('mode=graph');
+  });
+
+  it('opens the graph from a ?mode=graph link', async () => {
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />, {
+      initialPath: '/ai_index/sample-ki/knowledge_documents?mode=graph',
+    });
+
+    expect(await screen.findByTestId('mockDiscoveryGraphPanel')).toBeInTheDocument();
+    expect(screen.queryByTestId('contextListKiList')).not.toBeInTheDocument();
+  });
 });

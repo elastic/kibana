@@ -6,10 +6,10 @@
  */
 
 import { EuiPanel } from '@elastic/eui';
-import React, { useState } from 'react';
+import React from 'react';
 import type { GetAiIndexResponse } from '../../../../common/http_api/ai_indices';
+import { useKiViewMode } from '../../hooks/use_ki_view_mode';
 import { DiscoveryGraphPanelLazy } from '../discovery_graph/panel/discovery_graph_panel_lazy';
-import type { KiViewMode } from './ki_view_mode_toggle';
 import { useListKiPanelStyles } from './list/list_ki_panel_styles';
 import { ListKiView } from './list/list_ki_view';
 
@@ -24,7 +24,7 @@ export const KnowledgeDocumentsPanel = ({
   discoverHref,
 }: KnowledgeDocumentsPanelProps): React.ReactElement => {
   const styles = useListKiPanelStyles();
-  const [viewMode, setViewMode] = useState<KiViewMode>('list');
+  const { viewMode, setViewMode } = useKiViewMode();
 
   return (
     <EuiPanel hasBorder paddingSize="l" css={styles.panel} data-test-subj="contextListKiPanel">

@@ -21,13 +21,16 @@ interface UseDiscoveryFocusResult {
 export const useDiscoveryFocus = (layout: DiscoveryLayout): UseDiscoveryFocusResult => {
   const [focus, setFocus] = useState<DiscoveryFocus>();
   const { flyToFocus } = useDiscoveryCamera();
-  const focusTimeoutRef = useRef<number>();
+  // Where the user last sent the camera. `focus` lags behind it while zooming out.
+  const destinationRef = useRef<DiscoveryFocus>();
+  const zoomOutTimeoutRef = useRef<number>();
 
-  useEffect(() => () => window.clearTimeout(focusTimeoutRef.current), []);
+  useEffect(() => () => window.clearTimeout(zoomOutTimeoutRef.current), []);
 
   useEffect(() => {
     if (focus !== undefined && !layout.byId.has(focus)) {
-      window.clearTimeout(focusTimeoutRef.current);
+      window.clearTimeout(zoomOutTimeoutRef.current);
+      destinationRef.current = undefined;
       setFocus(undefined);
       flyToFocus(undefined);
     }
@@ -35,26 +38,29 @@ export const useDiscoveryFocus = (layout: DiscoveryLayout): UseDiscoveryFocusRes
 
   const goToFocus = useCallback(
     (next: DiscoveryFocus) => {
-      window.clearTimeout(focusTimeoutRef.current);
+      const isZoomOut = isZoomingOut(layout, destinationRef.current, next);
+      destinationRef.current = next;
+      window.clearTimeout(zoomOutTimeoutRef.current);
       flyToFocus(next);
 
-      if (isZoomingOut(layout, focus, next)) {
-        // Circles on the focus path hide their label. Dropping the focus before the camera
-        // arrives would show those labels at the current, much larger, zoom.
-        focusTimeoutRef.current = window.setTimeout(() => setFocus(next), CAMERA_DURATION_MS);
-      } else {
+      if (!isZoomOut) {
         setFocus(next);
+        return;
       }
+      // Circles on the focus path hide their label. Dropping the focus before the camera
+      // arrives would show those labels at the current, much larger, zoom.
+      zoomOutTimeoutRef.current = window.setTimeout(() => setFocus(next), CAMERA_DURATION_MS);
     },
-    [flyToFocus, focus, layout]
+    [flyToFocus, layout]
   );
 
   const focusUp = useCallback(() => {
-    if (focus === undefined) {
+    const destination = destinationRef.current;
+    if (destination === undefined) {
       return;
     }
-    goToFocus(layout.byId.get(focus)?.parentId);
-  }, [focus, goToFocus, layout]);
+    goToFocus(layout.byId.get(destination)?.parentId);
+  }, [goToFocus, layout]);
 
   return { focus, goToFocus, focusUp };
 };

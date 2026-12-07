@@ -109,6 +109,36 @@ describe('useDiscoveryFocus', () => {
     expect(result.current.focus).toBe(factPolicyTypeId);
   });
 
+  it('keeps going up on repeated focusUp during zoom-out and stops at the root', () => {
+    const { result } = renderFocusHook();
+
+    act(() => {
+      result.current.goToFocus(factQueryTypeId);
+    });
+
+    mockFlyToFocus.mockClear();
+
+    act(() => {
+      result.current.focusUp();
+    });
+    act(() => {
+      result.current.focusUp();
+    });
+    act(() => {
+      result.current.focusUp();
+    });
+
+    expect(mockFlyToFocus).toHaveBeenCalledTimes(2);
+    expect(mockFlyToFocus).toHaveBeenLastCalledWith(undefined);
+    expect(result.current.focus).toBe(factQueryTypeId);
+
+    act(() => {
+      jest.advanceTimersByTime(CAMERA_DURATION_MS);
+    });
+
+    expect(result.current.focus).toBeUndefined();
+  });
+
   it('moves focus up to the parent and is a no-op at the root', () => {
     const { result } = renderFocusHook();
 
