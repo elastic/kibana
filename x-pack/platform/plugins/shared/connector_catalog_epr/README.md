@@ -51,7 +51,7 @@ xpack.packageRegistry.gpgKeyPath: /path/to/GPG-KEY-elasticsearch
 xpack.actions.proxyUrl: http://proxy.internal:3128
 ```
 
-`xpack.packageRegistry.gpgKeyPath` defaults to the key file that the Kibana build downloads into the package registry plugin; see the package registry README.
+`xpack.packageRegistry.gpgKeyPath` defaults to Elastic's public key, committed with the package registry plugin; see its README.
 
 ## Tests
 

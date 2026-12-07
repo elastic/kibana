@@ -2558,6 +2558,7 @@ packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-securi
 /src/platform/packages/shared/kbn-std/src/parse_next_url.test.ts @elastic/kibana-core @elastic/kibana-security
 /src/platform/packages/shared/kbn-std/src/parse_next_url.ts @elastic/kibana-core @elastic/kibana-security
 /src/platform/packages/shared/kbn-ols/src/acl/acl_mapping.ts @elastic/kibana-security @elastic/kibana-core
+/x-pack/platform/plugins/shared/package_registry/server/keys/ @elastic/workflows-eng @elastic/kibana-security # The key that package signatures are checked against
 /src/platform/packages/shared/kbn-ols/src/acl/acl_source.ts @elastic/kibana-security @elastic/kibana-core
 /src/platform/packages/shared/kbn-ols/src/acl/types.ts @elastic/kibana-security @elastic/kibana-core
 /src/platform/test/plugin_functional/plugins/hardening @elastic/kibana-security

@@ -23,7 +23,6 @@ import type { Task } from '../lib';
 import { deleteAll, scanCopy, write } from '../lib';
 import type { Record } from '../lib/fs_records';
 import { fleetBuildTasks } from './fleet';
-import { downloadElasticGpgKey } from './fleet/download_elastic_gpg_key';
 
 const distPerms = (rec: Record) => (rec.type === 'file' ? 0o644 : 0o755);
 
@@ -295,11 +294,6 @@ export const BuildPackages: Task = {
         if (pkg.manifest.id === '@kbn/fleet-plugin') {
           // run fleet-specific build tasks
           await fleetBuildTasks(pkgDistPath, log, config);
-        }
-
-        if (pkg.manifest.id === '@kbn/package-registry-plugin') {
-          // The key that checks package signatures, as for Fleet
-          await downloadElasticGpgKey(pkgDistPath, log);
         }
 
         log.info(`Copied`, pkg.manifest.id, 'into build');

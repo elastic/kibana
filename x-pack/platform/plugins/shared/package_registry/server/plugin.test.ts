@@ -20,14 +20,14 @@ const createPlugin = (rawConfig: Record<string, unknown> = {}) =>
   );
 
 describe('PackageRegistryPlugin', () => {
-  it('defaults to the public registry and to the GPG key the build downloads for this plugin', () => {
+  it('defaults to the public registry and to the GPG key committed with this plugin', () => {
     const { registryUrl, gpgKeyPath, isAirGapped } = config.schema.validate({});
 
     expect(registryUrl).toBe('https://epr.elastic.co');
     expect(gpgKeyPath).toBe(
       join(
         REPO_ROOT,
-        'x-pack/platform/plugins/shared/package_registry/target/keys/GPG-KEY-elasticsearch'
+        'x-pack/platform/plugins/shared/package_registry/server/keys/GPG-KEY-elasticsearch'
       )
     );
     expect(isAirGapped).toBe(false);
