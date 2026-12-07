@@ -45,6 +45,7 @@ import { TAB_SOURCES } from '../components/ai_security/sources/tab_label';
 import {
   AiAgentsTable,
   getAgentFlyoutTitle,
+  getGroupLabel,
 } from '../components/ai_security/components/ai_agents_table';
 import { IntegrationCards } from '../components/ai_security/components/integration_cards';
 import { HuntAiAgentsButton } from '../components/ai_security/components/hunt_ai_agents_button';
