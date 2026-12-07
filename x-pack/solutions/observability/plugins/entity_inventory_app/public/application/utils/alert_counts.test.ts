@@ -44,9 +44,12 @@ describe('withAlertCounts', () => {
     ]);
   });
 
-  it('keeps the counts when they may be incomplete', () => {
-    expect(countsOf(counts([countError('partial'), countError('limitReached')]))).toEqual([3, 0]);
-  });
+  it.each(['partial', 'limitReached'] as const)(
+    'keeps the counts and adds null for an entity the counts leave out when they are %s',
+    (kind) => {
+      expect(countsOf(counts([countError(kind)]))).toEqual([3, null]);
+    }
+  );
 
   it('adds null to every row when there are no counts', () => {
     expect(countsOf(undefined)).toEqual([null, null]);

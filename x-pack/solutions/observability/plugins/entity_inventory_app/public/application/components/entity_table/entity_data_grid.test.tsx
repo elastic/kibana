@@ -674,18 +674,21 @@ describe('EntityDataGrid', () => {
       expect(getCell(0, ALERT_COUNT_COLUMN_ID)).not.toHaveClass('euiDataGridRowCell--numeric');
     });
 
-    it('shows the counts when they may be incomplete', () => {
-      renderWidgetTable(
-        SERVER_ORDER,
-        listWithCounts(
-          alertCounts(COUNTS.byEntityId, [countError('partial'), countError('limitReached')])
-        )
-      );
+    it.each(['partial', 'limitReached'] as const)(
+      'shows the counts, and unknown for an entity the counts leave out, when they are %s',
+      (kind) => {
+        renderWidgetTable(
+          SERVER_ORDER,
+          listWithCounts(alertCounts(COUNTS.byEntityId, [countError(kind)]))
+        );
 
-      expect(getAlertCountCells(3).map((cell) => cell.textContent)).toEqual(
-        [0, 10, 2].map(getActiveAlertsBadgeLabel)
-      );
-    });
+        const [sprocket, gear, cog] = getAlertCountCells(3);
+        expect(sprocket).toHaveTextContent(UNKNOWN_ALERT_COUNT_PLACEHOLDER);
+        expect(within(sprocket as HTMLElement).getByText(ALERT_COUNT_UNKNOWN_LABEL)).toBeTruthy();
+        expect(gear).toHaveTextContent(getActiveAlertsBadgeLabel(10));
+        expect(cog).toHaveTextContent(getActiveAlertsBadgeLabel(2));
+      }
+    );
 
     it('shows the count as unknown on every row when the response has no counts', () => {
       renderWidgetTable(NO_PREFERENCES, listWithCounts(undefined));

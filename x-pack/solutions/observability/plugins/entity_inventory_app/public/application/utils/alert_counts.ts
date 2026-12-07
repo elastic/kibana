@@ -33,7 +33,8 @@ export const areAlertCountsIncomplete = (alertCounts: AlertCounts | undefined): 
 
 /**
  * The rows with their active alert count under `ALERT_COUNT_COLUMN_ID`, so the count sorts like any
- * column: 0 for an entity the counts leave out, and null on every row when the counts are unknown.
+ * column. An entity the counts leave out gets 0 when the counts are complete, and null when they may
+ * be incomplete, as it may have alerts; every row gets null when the counts are unknown.
  */
 export const withAlertCounts = (
   rows: readonly InventoryRow[],
@@ -43,12 +44,13 @@ export const withAlertCounts = (
     return rows.map((row) => ({ ...row, [ALERT_COUNT_COLUMN_ID]: null }));
   }
   const { byEntityId } = alertCounts;
+  const missingCount = areAlertCountsIncomplete(alertCounts) ? null : 0;
   return rows.map((row) => {
     const entityId = row['entity.id'];
     if (typeof entityId !== 'string') {
       return { ...row, [ALERT_COUNT_COLUMN_ID]: null };
     }
-    const count = Object.hasOwn(byEntityId, entityId) ? byEntityId[entityId] : 0;
+    const count = Object.hasOwn(byEntityId, entityId) ? byEntityId[entityId] : missingCount;
     return { ...row, [ALERT_COUNT_COLUMN_ID]: count };
   });
 };

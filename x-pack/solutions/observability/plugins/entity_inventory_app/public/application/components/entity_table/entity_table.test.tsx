@@ -17,7 +17,9 @@ import { EntityTablePreferencesProvider } from '../../context/entity_table_prefe
 import type { EntityListResult } from '../../hooks/use_entity_list';
 import { INITIAL_LIST_RESPONSE } from '../../hooks/use_entity_list';
 import { EntityTable } from './entity_table';
-import { ALERT_COUNTS_INCOMPLETE_TITLE } from './translations';
+import { ALERT_COUNT_COLUMN_ID } from '../../utils/alert_counts';
+import { UNKNOWN_ALERT_COUNT_PLACEHOLDER } from './entity_table_cells';
+import { ALERT_COUNTS_INCOMPLETE_TITLE, getActiveAlertsBadgeLabel } from './translations';
 
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
 jest.setTimeout(30_000);
@@ -51,6 +53,12 @@ const renderTable = (listResult: Partial<EntityListResult>) => {
       rerender(buildTable(nextListResult)),
   };
 };
+
+// The rows sort by the count, most first, so the counted entity comes first.
+const getAlertCountCell = (rowIndex: number) =>
+  document.querySelector(
+    `[data-gridcell-row-index="${rowIndex}"][data-gridcell-column-id="${ALERT_COUNT_COLUMN_ID}"]`
+  );
 
 describe('EntityTable', () => {
   it('shows a skeleton while the first list loads', () => {
@@ -123,6 +131,25 @@ describe('EntityTable', () => {
         expect(order).toEqual([CALLOUT_TEST_SUBJ, 'entityInventoryTable']);
       }
     );
+
+    it('shows an entity the limited counts leave out as unknown, under the warning', () => {
+      const list = withCountErrors(['limitReached']);
+      const [counted] = list.rows;
+      const countedId = String(counted['entity.id']);
+      renderTable({
+        data: {
+          ...list,
+          alertCounts: list.alertCounts && {
+            ...list.alertCounts,
+            byEntityId: { [countedId]: 4 },
+          },
+        },
+      });
+
+      expect(screen.getByTestId(CALLOUT_TEST_SUBJ)).toBeInTheDocument();
+      expect(getAlertCountCell(0)).toHaveTextContent(getActiveAlertsBadgeLabel(4));
+      expect(getAlertCountCell(1)).toHaveTextContent(UNKNOWN_ALERT_COUNT_PLACEHOLDER);
+    });
 
     it('warns once when the counts are both partial and limited', () => {
       renderTable({ data: withCountErrors(['partial', 'limitReached']) });
