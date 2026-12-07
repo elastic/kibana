@@ -151,6 +151,12 @@ export interface InvestigationMetadata {
   handover_team?: string;
   /** Services the investigation concerns, the alerted one first, in lowercase. */
   services?: string[];
+  /** Every team a person added the investigation to; `team` is the first of them. */
+  teams?: string[];
+  /** Teams owning the impacted services, suggested and not yet added. */
+  team_suggestions?: string[];
+  /** Suggested teams a person dismissed. */
+  removed_teams?: string[];
   /** One line per tag, `"<tag> <- <source>"`, saying where Nightshift got it. */
   tag_evidence?: string[];
 }

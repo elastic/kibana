@@ -205,6 +205,7 @@ export type {
 } from './investigations/tags_change';
 export {
   INVESTIGATION_TEAM_CHANGED_EVENT_TYPE,
+  investigationTeams,
   normalizeServiceName,
   setInvestigationTeamRequestSchema,
 } from './investigations/team_change';

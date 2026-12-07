@@ -64,7 +64,6 @@ describe('InvestigationTagsEditor', () => {
   it('shows applied tags and suggested ones separately', () => {
     renderEditor();
 
-    expect(screen.getByText('Tags')).toBeInTheDocument();
     expect(screen.getByTestId('investigationTag-service:eis-serve')).toBeInTheDocument();
     expect(screen.getByTestId('investigationSuggestedTag-team:streams')).toBeInTheDocument();
   });
@@ -124,12 +123,13 @@ describe('InvestigationTagsEditor', () => {
     );
   });
 
-  it('renders nothing for a reader when there are no tags', () => {
+  it('shows a dash for a reader when there are no tags', () => {
     mockCanManage.mockReturnValue(false);
     mockUseInvestigation.mockReturnValue({ data: { metadata: {} } });
 
-    const { container } = renderEditor();
+    renderEditor();
 
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.queryByTestId('investigationTagsAdd')).not.toBeInTheDocument();
   });
 });

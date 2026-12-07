@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { MetadataFieldValue } from '@kbn/agent-builder-common';
 import type { Team } from '../../common/ownership';
-import { normalizeService, resolveTeam } from './resolve_team';
+import { normalizeService, resolveTeam, suggestTeams } from './resolve_team';
 
 /** The part of Agent Builder's conversation client this needs. */
 export interface OwnershipConversations {
@@ -80,6 +80,19 @@ export const applyOwnership = async ({
       patch.team_status = 'suggested';
       patch.team_source = '';
     }
+  }
+
+  // Every owning team is offered, minus the ones already added or dismissed by a person.
+  // The main team is shown on its own, so it is not suggested as well.
+  const mainTeam = typeof patch.team === 'string' ? patch.team : metadata.team;
+  const excluded = new Set([
+    ...asList(metadata.teams),
+    ...asList(metadata.removed_teams),
+    ...(typeof mainTeam === 'string' && mainTeam ? [mainTeam] : []),
+  ]);
+  const suggestions = suggestTeams({ services, teams }).filter((slug) => !excluded.has(slug));
+  if (suggestions.join('\n') !== asList(metadata.team_suggestions).join('\n')) {
+    patch.team_suggestions = suggestions;
   }
 
   if (Object.keys(patch).length === 0) {

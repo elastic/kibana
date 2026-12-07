@@ -473,7 +473,7 @@ export class InvestigationStatusService {
   async setTeam(
     request: KibanaRequest,
     conversationId: string,
-    { team, automatic }: SetInvestigationTeamRequest
+    { team, automatic, teams, removed_teams: removedTeams }: SetInvestigationTeamRequest
   ): Promise<SetInvestigationTeamResponse> {
     const client = await this.getConversationClient(request);
     const conversation = await client.get(conversationId);
@@ -482,7 +482,8 @@ export class InvestigationStatusService {
     }
     const previous =
       typeof conversation.metadata?.team === 'string' ? conversation.metadata.team : undefined;
-    const next = team ?? undefined;
+    const allTeams = teams ? [...new Set(teams)] : undefined;
+    const next = allTeams ? allTeams[0] : (team ?? undefined);
 
     if (automatic) {
       // Forget the person's choice; the ownership records decide again on the next application.
@@ -509,6 +510,14 @@ export class InvestigationStatusService {
         team_source: 'person',
         team_set_by_person: true,
         handover_team: '',
+        ...(allTeams && {
+          teams: allTeams,
+          // An added team is no longer a suggestion.
+          team_suggestions: asTextList(conversation.metadata?.team_suggestions).filter(
+            (slug) => !allTeams.includes(slug)
+          ),
+        }),
+        ...(removedTeams && { removed_teams: [...new Set(removedTeams)] }),
       },
       { access: 'converse', refresh: 'wait_for' }
     );
@@ -744,3 +753,6 @@ export class InvestigationStatusService {
     };
   }
 }
+
+const asTextList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];

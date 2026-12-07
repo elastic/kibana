@@ -20,7 +20,6 @@ import { InvestigationOverview } from './overview_tab';
 jest.mock('../../../../investigations/hooks/use_investigation');
 // The tags editor has its own test and needs the Kibana services these tests do not provide.
 jest.mock('./tags_editor', () => ({ InvestigationTagsEditor: () => null }));
-jest.mock('./team_field', () => ({ InvestigationTeamField: () => null }));
 jest.mock('../../../../evidence/evidence_view', () => ({
   EvidenceView: () => <div data-test-subj="evidenceView" />,
 }));

@@ -790,4 +790,26 @@ describe('InvestigationStatusService.setTeam', () => {
 
     expect(client.addEvents).not.toHaveBeenCalled();
   });
+
+  it('keeps several teams, the first as the main one, and stops suggesting the added ones', async () => {
+    const { service, client } = makeService({ team_suggestions: ['sre', 'ops'] });
+
+    await service.setTeam(request, 'conv-1', {
+      team: null,
+      teams: ['cloud', 'sre'],
+      removed_teams: ['ops'],
+    });
+
+    expect(client.patchMetadata).toHaveBeenCalledWith(
+      'conv-1',
+      expect.objectContaining({
+        team: 'cloud',
+        teams: ['cloud', 'sre'],
+        team_suggestions: ['ops'],
+        removed_teams: ['ops'],
+        team_set_by_person: true,
+      }),
+      expect.anything()
+    );
+  });
 });

@@ -30,6 +30,16 @@ const INVESTIGATION_TEMPLATE_NAME = i18n.translate(
   { defaultMessage: 'Investigation' }
 );
 
+const TEAMS_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.teams', {
+  defaultMessage: 'Teams',
+});
+const SERVICES_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.services', {
+  defaultMessage: 'Impacted services',
+});
+const TAGS_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.tags', {
+  defaultMessage: 'Tags',
+});
+
 const OVERVIEW_LOADING_LABEL = i18n.translate(
   'xpack.agenticInvestigations.detailsFlyout.overview.loading',
   { defaultMessage: 'Loading investigation…' }
@@ -140,6 +150,31 @@ export const investigationTemplate: TemplateDefinition = {
       return ConnectedSeverityPicker;
     });
 
+    type HeaderBlockKind = 'teams' | 'services' | 'tags';
+    const LazyHeaderBlock = makeLazyWithSharedClient<{
+      conversationId: string;
+      kind: HeaderBlockKind;
+    }>(async () => {
+      const [{ InvestigationTeamsBlock, InvestigationServicesBlock }, { InvestigationTagsEditor }] =
+        await Promise.all([import('./flyout/header_blocks'), import('./flyout/tags_editor')]);
+      const blocks = {
+        teams: InvestigationTeamsBlock,
+        services: InvestigationServicesBlock,
+        tags: InvestigationTagsEditor,
+      };
+      const HeaderBlock: React.FC<{ conversationId: string; kind: HeaderBlockKind }> = ({
+        conversationId,
+        kind,
+      }) => React.createElement(blocks[kind], { conversationId });
+      return HeaderBlock;
+    });
+    const headerBlock = (conversationId: string, kind: HeaderBlockKind) =>
+      React.createElement(
+        React.Suspense,
+        { fallback: null },
+        React.createElement(LazyHeaderBlock, { conversationId, kind })
+      );
+
     const LazyInvestigationBriefCard =
       makeLazyWithSharedClient<ConversationTemplateBriefCardRenderProps>(async () => {
         const [{ InvestigationBriefCard }, { createInvestigationCardsLoader }] = await Promise.all([
@@ -190,6 +225,11 @@ export const investigationTemplate: TemplateDefinition = {
           { fallback: null },
           React.createElement(LazyInvestigationLiveState, props)
         ),
+      renderExtraBlocks: ({ conversationId }) => [
+        { id: 'teams', title: TEAMS_TITLE, value: headerBlock(conversationId, 'teams') },
+        { id: 'services', title: SERVICES_TITLE, value: headerBlock(conversationId, 'services') },
+        { id: 'tags', title: TAGS_TITLE, value: headerBlock(conversationId, 'tags') },
+      ],
       briefCard: InvestigationBriefCardWithFallback,
       // The flyout's Copy link button confirms success itself; only a failure needs a toast.
       onCopyLink: (url) => copyLink(core.notifications.toasts, url),

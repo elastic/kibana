@@ -8,18 +8,18 @@
 import React, { useCallback, useState } from 'react';
 import {
   EuiBadge,
-  EuiButtonEmpty,
+  EuiButtonIcon,
   EuiComboBox,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormErrorText,
-  EuiSpacer,
+  EuiPopover,
   EuiText,
-  EuiTitle,
   EuiToolTip,
   type EuiComboBoxOptionOption,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { ActionBadge } from './action_badge';
 import { i18n } from '@kbn/i18n';
 import { useQuery, useQueryClient } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -34,10 +34,6 @@ import { useInvestigation } from '../../../../investigations/hooks/use_investiga
 import { useUpdateInvestigationTags } from '../../../../investigations/hooks/use_investigations_api';
 import { useCanManageInvestigations } from '../../../../investigations/hooks/use_can_manage_investigations';
 import { investigationQueryKeys } from '../../../../investigations/query_keys';
-
-const TAGS_TITLE = i18n.translate('xpack.agenticInvestigations.tags.title', {
-  defaultMessage: 'Tags',
-});
 
 const evidenceFor = (tag: string, evidence: string[] | undefined): string | undefined =>
   evidence?.find((line) => line.startsWith(`${tag} <- `))?.slice(tag.length + 4);
@@ -109,21 +105,8 @@ export const InvestigationTagsEditor: React.FC<{ conversationId: string }> = ({
     }
   };
 
-  if (!canManage && tags.length === 0) {
-    return null;
-  }
-
   return (
-    <div
-      data-test-subj="investigationTagsEditor"
-      css={css`
-        margin-bottom: 24px;
-      `}
-    >
-      <EuiTitle size="xxs">
-        <h3>{TAGS_TITLE}</h3>
-      </EuiTitle>
-      <EuiSpacer size="s" />
+    <div data-test-subj="investigationTagsEditor">
       <EuiFlexGroup gutterSize="xs" wrap responsive={false} alignItems="center">
         {tags.map((tag) => {
           const source = evidenceFor(tag, evidence);
@@ -154,107 +137,93 @@ export const InvestigationTagsEditor: React.FC<{ conversationId: string }> = ({
             </EuiFlexItem>
           );
         })}
-        {canManage && !isAdding ? (
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty
-              size="xs"
-              iconType="plus"
-              onClick={() => setIsAdding(true)}
-              data-test-subj="investigationTagsAdd"
+        {suggested.map((tag) => (
+          <EuiFlexItem grow={false} key={`suggested-${tag}`}>
+            <EuiToolTip
+              content={[
+                i18n.translate('xpack.agenticInvestigations.tags.suggested', {
+                  defaultMessage: 'Suggested tag',
+                }),
+                evidenceFor(tag, evidence),
+              ]
+                .filter(Boolean)
+                .join(': ')}
             >
-              {i18n.translate('xpack.agenticInvestigations.tags.add', {
-                defaultMessage: 'Add tag',
-              })}
-            </EuiButtonEmpty>
+              <ActionBadge
+                dashed
+                testSubj={`investigationSuggestedTag-${tag}`}
+                onClick={canManage ? () => void change({ add: [tag] }) : undefined}
+                onClickAriaLabel={i18n.translate('xpack.agenticInvestigations.tags.confirmAria', {
+                  defaultMessage: 'Add suggested tag {tag}',
+                  values: { tag },
+                })}
+                onRemove={canManage ? () => void change({ remove: [tag] }) : undefined}
+                removeAriaLabel={i18n.translate('xpack.agenticInvestigations.tags.dismissAria', {
+                  defaultMessage: 'Dismiss suggested tag {tag}',
+                  values: { tag },
+                })}
+              >
+                {tag}
+              </ActionBadge>
+            </EuiToolTip>
           </EuiFlexItem>
-        ) : null}
-        {!canManage && tags.length === 0 ? (
-          <EuiText size="s" color="subdued">
-            {i18n.translate('xpack.agenticInvestigations.tags.none', {
-              defaultMessage: 'No tags',
-            })}
-          </EuiText>
+        ))}
+        {canManage ? (
+          <EuiFlexItem grow={false}>
+            <EuiPopover
+              isOpen={isAdding}
+              closePopover={() => {
+                setIsAdding(false);
+                setError(undefined);
+              }}
+              panelPaddingSize="s"
+              button={
+                <EuiButtonIcon
+                  iconType="plusInCircle"
+                  size="xs"
+                  aria-label={i18n.translate('xpack.agenticInvestigations.tags.add', {
+                    defaultMessage: 'Add tag',
+                  })}
+                  onClick={() => setIsAdding((current) => !current)}
+                  data-test-subj="investigationTagsAdd"
+                />
+              }
+            >
+              <div
+                css={css`
+                  inline-size: 240px;
+                `}
+              >
+                <EuiComboBox<string>
+                  autoFocus
+                  fullWidth
+                  compressed
+                  isLoading={isLoading}
+                  singleSelection={{ asPlainText: true }}
+                  aria-label={i18n.translate('xpack.agenticInvestigations.tags.inputAria', {
+                    defaultMessage: 'New tag',
+                  })}
+                  placeholder={i18n.translate('xpack.agenticInvestigations.tags.placeholder', {
+                    defaultMessage: 'Add a tag',
+                  })}
+                  options={options}
+                  selectedOptions={[]}
+                  onChange={([chosen]) => chosen && void add(chosen.label)}
+                  onCreateOption={(input) => void add(input)}
+                  customOptionText={i18n.translate('xpack.agenticInvestigations.tags.addOption', {
+                    defaultMessage: 'Add tag {searchValue}',
+                    values: { searchValue: '{searchValue}' },
+                  })}
+                  data-test-subj="investigationTagsInput"
+                />
+                {error ? <EuiFormErrorText>{error}</EuiFormErrorText> : null}
+              </div>
+            </EuiPopover>
+          </EuiFlexItem>
+        ) : tags.length === 0 && suggested.length === 0 ? (
+          <EuiText size="s">—</EuiText>
         ) : null}
       </EuiFlexGroup>
-
-      {isAdding ? (
-        <>
-          <EuiSpacer size="s" />
-          <EuiComboBox<string>
-            autoFocus
-            fullWidth
-            compressed
-            isLoading={isLoading}
-            singleSelection={{ asPlainText: true }}
-            aria-label={i18n.translate('xpack.agenticInvestigations.tags.inputAria', {
-              defaultMessage: 'New tag',
-            })}
-            placeholder={i18n.translate('xpack.agenticInvestigations.tags.placeholder', {
-              defaultMessage: 'Add a tag',
-            })}
-            options={options}
-            selectedOptions={[]}
-            onChange={([chosen]) => chosen && void add(chosen.label)}
-            onCreateOption={(input) => void add(input)}
-            onBlur={() => {
-              setIsAdding(false);
-              setError(undefined);
-            }}
-            customOptionText={i18n.translate('xpack.agenticInvestigations.tags.addOption', {
-              defaultMessage: 'Add tag {searchValue}',
-              values: { searchValue: '{searchValue}' },
-            })}
-            data-test-subj="investigationTagsInput"
-          />
-          {error ? <EuiFormErrorText>{error}</EuiFormErrorText> : null}
-        </>
-      ) : null}
-
-      {suggested.length > 0 ? (
-        <>
-          <EuiSpacer size="s" />
-          <EuiFlexGroup gutterSize="xs" wrap responsive={false} alignItems="center">
-            <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued">
-                {i18n.translate('xpack.agenticInvestigations.tags.suggested', {
-                  defaultMessage: 'Suggested tags',
-                })}
-              </EuiText>
-            </EuiFlexItem>
-            {suggested.map((tag) => (
-              <EuiFlexItem grow={false} key={tag}>
-                <EuiToolTip content={evidenceFor(tag, evidence)}>
-                  <EuiBadge
-                    color="hollow"
-                    css={css`
-                      border-style: dashed;
-                    `}
-                    data-test-subj={`investigationSuggestedTag-${tag}`}
-                    onClick={() => {
-                      void change({ add: [tag] });
-                    }}
-                    onClickAriaLabel={i18n.translate(
-                      'xpack.agenticInvestigations.tags.confirmAria',
-                      { defaultMessage: 'Add suggested tag {tag}', values: { tag } }
-                    )}
-                    iconType="cross"
-                    iconSide="right"
-                    iconOnClick={() => {
-                      void change({ remove: [tag] });
-                    }}
-                    iconOnClickAriaLabel={i18n.translate(
-                      'xpack.agenticInvestigations.tags.dismissAria',
-                      { defaultMessage: 'Dismiss suggested tag {tag}', values: { tag } }
-                    )}
-                  >
-                    {tag}
-                  </EuiBadge>
-                </EuiToolTip>
-              </EuiFlexItem>
-            ))}
-          </EuiFlexGroup>
-        </>
-      ) : null}
     </div>
   );
 };

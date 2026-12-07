@@ -26,6 +26,7 @@ import type {
   RenderOverview,
   RenderLiveState,
 } from './types';
+import type { InvestigationDetailsFlyoutOptions } from './details_flyout';
 
 /**
  * The slot contents are loaded on demand: registration runs during every consuming plugin's
@@ -102,6 +103,8 @@ export interface RegisterAgenticInvestigationTemplateUIOptions {
    * next to its age. See `RenderLiveState`.
    */
   renderLiveState?: RenderLiveState;
+  /** Extra header blocks after status, severity and assignees (teams, services, tags). */
+  renderExtraBlocks?: InvestigationDetailsFlyoutOptions['renderExtraBlocks'];
   /**
    * Card Agent Builder renders for conversations on this template. Must be self-contained; see
    * `ConversationTemplateUIDefinition.briefCard`.
@@ -137,6 +140,7 @@ export const registerAgenticInvestigationTemplateUI = ({
   renderSeverity,
   renderOverview,
   renderLiveState,
+  renderExtraBlocks,
   briefCard,
   onCopyLink,
 }: RegisterAgenticInvestigationTemplateUIOptions): void => {
@@ -188,6 +192,7 @@ export const registerAgenticInvestigationTemplateUI = ({
             renderStatus,
             renderSeverity,
             renderLiveState,
+            renderExtraBlocks,
             // The chat is the investigation's own record, so it opens full screen, with the
             // conversation list collapsed to give it the width.
             onOpenChat: ({ conversationId, agentId }) =>

@@ -9,7 +9,7 @@ import type { ConversationTemplate } from '@kbn/agent-builder-common';
 
 export const investigationTemplate: ConversationTemplate = {
   id: 'investigation',
-  version: 7,
+  version: 8,
   name: 'Investigation',
   description: 'Use for investigations',
   fields: {
@@ -90,6 +90,21 @@ export const investigationTemplate: ConversationTemplate = {
       input_type: 'TEXT_ARRAY',
       required: false,
       description: 'Services the investigation concerns, the alerted service first, in lowercase.',
+    },
+    teams: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description: 'Every team the investigation was added to by a person (team slugs).',
+    },
+    team_suggestions: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description: 'Teams that own the impacted services and are suggested, not yet added (slugs).',
+    },
+    removed_teams: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description: 'Suggested teams a person dismissed, so they are not suggested again (slugs).',
     },
     tags: {
       input_type: 'TEXT_ARRAY',

@@ -7,7 +7,7 @@
 
 import type { Team } from '../../common/ownership';
 import { applyOwnership } from './apply_ownership';
-import { resolveTeam } from './resolve_team';
+import { resolveTeam, suggestTeams } from './resolve_team';
 
 const team = (
   slug: string,
@@ -66,6 +66,22 @@ describe('resolveTeam', () => {
   });
 });
 
+describe('suggestTeams', () => {
+  it('offers every owning team, confirmed owners first, then in service order', () => {
+    expect(
+      suggestTeams({
+        services: ['checkout', 'shipping', 'cart'],
+        teams: [
+          team('cart-team', [['cart', 'suggested']]),
+          team('logistics', [['shipping', 'confirmed']]),
+          team('payments', [['checkout', 'suggested']]),
+          team('unrelated', [['email', 'confirmed']]),
+        ],
+      })
+    ).toEqual(['logistics', 'payments', 'cart-team']);
+  });
+});
+
 describe('applyOwnership', () => {
   const makeConversations = (metadata: Record<string, unknown>) => ({
     get: jest.fn().mockResolvedValue({ metadata }),
@@ -103,7 +119,30 @@ describe('applyOwnership', () => {
     });
 
     expect(result).toMatchObject({ changed: true, skippedPersonSet: true });
-    expect(conversations.patchMetadata).toHaveBeenCalledWith('c1', { services: ['checkout'] });
+    expect(conversations.patchMetadata).toHaveBeenCalledWith('c1', {
+      services: ['checkout'],
+      team_suggestions: ['payments'],
+    });
+  });
+
+  it('suggests every other owning team, but not the main team or dismissed ones', async () => {
+    const conversations = makeConversations({ removed_teams: ['cart-team'] });
+
+    await applyOwnership({
+      conversations,
+      conversationId: 'c1',
+      services: ['checkout', 'shipping', 'cart'],
+      teams: [
+        ...teams,
+        team('logistics', [['shipping', 'suggested']]),
+        team('cart-team', [['cart', 'suggested']]),
+      ],
+    });
+
+    expect(conversations.patchMetadata).toHaveBeenCalledWith(
+      'c1',
+      expect.objectContaining({ team: 'payments', team_suggestions: ['logistics'] })
+    );
   });
 
   it('keeps the alerted service first and does nothing when nothing changed', async () => {

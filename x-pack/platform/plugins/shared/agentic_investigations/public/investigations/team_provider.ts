@@ -17,6 +17,12 @@ export interface TeamSummary {
   name: string;
   /** The services the team owns, in lowercase. */
   services?: string[];
+  /** Each owned service with how sure the records are, for showing why a team is suggested. */
+  owned?: Array<{ name: string; status: 'suggested' | 'confirmed'; source?: string }>;
+  /** Where the team itself came from, e.g. "PagerDuty". */
+  source?: string;
+  /** What other tools call the team. */
+  aliases?: string[];
 }
 
 export interface TeamProvider {

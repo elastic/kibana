@@ -46,7 +46,10 @@ import type {
 import { countPendingProposals } from './count_pending_proposals';
 import { isInvestigationSeverity } from '../../../common/investigations/severity';
 import { groupTagsByKey, matchesTagFilter, tagKey } from '../../../common/investigations/tags';
-import { normalizeServiceName } from '../../../common/investigations/team_change';
+import {
+  investigationTeams,
+  normalizeServiceName,
+} from '../../../common/investigations/team_change';
 import { isInvestigationTitlePending } from '../../../common/investigations/title';
 import type {
   InvestigationSubject,
@@ -253,10 +256,11 @@ export class InvestigationsQueryService {
     const counts = new Map<string, number>();
     let none = 0;
     for (const conversation of candidates) {
-      const { team } = toMetadata(conversation.metadata);
-      if (team) {
+      const teams = investigationTeams(toMetadata(conversation.metadata));
+      for (const team of teams) {
         counts.set(team, (counts.get(team) ?? 0) + 1);
-      } else {
+      }
+      if (teams.length === 0) {
         none += 1;
       }
     }
@@ -718,7 +722,10 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
   if (filters.team && !filters.team.includes(INVESTIGATION_TEAM_NONE)) {
     clauses.push(
       nodeBuilder.or(
-        [...new Set(filters.team)].map((team) => nodeBuilder.is('metadata.team', team))
+        [...new Set(filters.team)].flatMap((team) => [
+          nodeBuilder.is('metadata.team', team),
+          nodeBuilder.is('metadata.teams', team),
+        ])
       )
     );
   }
@@ -767,8 +774,14 @@ const matchesFilters = (
   ) {
     return false;
   }
-  if (filters.team && !filters.team.includes(metadata.team ?? INVESTIGATION_TEAM_NONE)) {
-    return false;
+  if (filters.team) {
+    const teams = investigationTeams(metadata);
+    const wanted = new Set(filters.team);
+    if (
+      !(teams.length === 0 ? wanted.has(INVESTIGATION_TEAM_NONE) : teams.some((t) => wanted.has(t)))
+    ) {
+      return false;
+    }
   }
   if (filters.service) {
     const wanted = new Set(filters.service.map(normalizeServiceName));
@@ -861,6 +874,9 @@ export const toMetadata = (
   const teamSource = optionalText(metadata?.team_source);
   const handoverTeam = optionalText(metadata?.handover_team);
   const services = optionalTextList(metadata?.services);
+  const teams = optionalTextList(metadata?.teams);
+  const teamSuggestions = optionalTextList(metadata?.team_suggestions);
+  const removedTeams = optionalTextList(metadata?.removed_teams);
   const tagEvidence = optionalTextList(metadata?.tag_evidence);
   return {
     status: metadata?.status === 'closed' ? 'closed' : 'open',
@@ -882,6 +898,9 @@ export const toMetadata = (
     ...(metadata?.team_set_by_person === true && { team_set_by_person: true }),
     ...(handoverTeam !== undefined && { handover_team: handoverTeam }),
     ...(services !== undefined && { services }),
+    ...(teams !== undefined && { teams }),
+    ...(teamSuggestions !== undefined && { team_suggestions: teamSuggestions }),
+    ...(removedTeams !== undefined && { removed_teams: removedTeams }),
     ...(tagEvidence !== undefined && { tag_evidence: tagEvidence }),
   };
 };

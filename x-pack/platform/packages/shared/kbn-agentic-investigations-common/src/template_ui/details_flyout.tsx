@@ -141,6 +141,13 @@ export interface InvestigationDetailsFlyoutOptions {
   renderStatus?: RenderStatus;
   renderSeverity?: RenderSeverity;
   renderLiveState?: RenderLiveState;
+  /**
+   * Extra header blocks after status, severity and assignees, such as the owning teams, impacted
+   * services and tags a solution keeps on the investigation.
+   */
+  renderExtraBlocks?: (props: {
+    conversationId: string;
+  }) => Array<{ id: string; title: string; value: React.ReactNode }>;
   /** Opens the investigation's chat; offered only when the flyout was opened outside it. */
   onOpenChat: (props: { conversationId: string; agentId: string }) => void;
   /** When provided, the footer offers "Open an escalation", if the user may open one. */
@@ -160,6 +167,7 @@ export const useInvestigationDetailsFlyout = (
     renderStatus,
     renderSeverity,
     renderLiveState,
+    renderExtraBlocks,
     onOpenChat,
     context,
   }: InvestigationDetailsFlyoutOptions
@@ -210,13 +218,20 @@ export const useInvestigationDetailsFlyout = (
         liveStateNode === undefined && severityNode === undefined
           ? getSeverityBadges(investigation.severity)
           : [],
-      infoBlocks: toInfoBlocks({
-        status: investigation.status,
-        statusNode,
-        severityNode,
-        assigneesNode,
-        assigneeUids: investigation.assignees,
-      }),
+      infoBlocks: [
+        ...toInfoBlocks({
+          status: investigation.status,
+          statusNode,
+          severityNode,
+          assigneesNode,
+          assigneeUids: investigation.assignees,
+        }),
+        ...(renderExtraBlocks?.({ conversationId }) ?? []).map(({ id, title, value }) => ({
+          id,
+          title,
+          children: value,
+        })),
+      ],
     },
     footer: {
       ...(!isOpenedFromChat && {

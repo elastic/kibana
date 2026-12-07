@@ -63,3 +63,33 @@ export const resolveTeam = ({
   }
   return suggested;
 };
+
+/**
+ * Every team that owns one of the services, confirmed owners first, then in service order. These
+ * are the teams an investigation may belong to; one investigation can concern several teams.
+ */
+export const suggestTeams = ({
+  services,
+  teams,
+}: {
+  services: readonly string[];
+  teams: readonly Team[];
+}): string[] => {
+  const wanted = services.map(normalizeService);
+  const ranked: Array<{ slug: string; rank: number }> = [];
+  for (const team of teams) {
+    let best: number | undefined;
+    for (const owned of team.services) {
+      const index = wanted.indexOf(normalizeService(owned.name));
+      if (index >= 0) {
+        // Confirmed ownership outranks any suggested one.
+        const rank = index + (owned.status === 'confirmed' ? 0 : 1000);
+        best = best === undefined ? rank : Math.min(best, rank);
+      }
+    }
+    if (best !== undefined) {
+      ranked.push({ slug: team.slug, rank: best });
+    }
+  }
+  return ranked.sort((a, b) => a.rank - b.rank).map(({ slug }) => slug);
+};
