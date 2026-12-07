@@ -6,8 +6,6 @@
  */
 
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
-import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
-import { transformError } from '@kbn/securitysolution-es-utils';
 import type { ScheduleMonitoringEngineResponse } from '../../../../../common/api/entity_analytics';
 import {
   API_VERSIONS,
@@ -15,10 +13,8 @@ import {
   MONITORING_ENGINE_SCHEDULE_NOW_URL,
 } from '../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
-import { createEngineStatusService } from '../engine/status_service';
-import { PrivilegeMonitoringApiKeyType } from '../auth/saved_object';
-import { monitoringEntitySourceType } from '../saved_objects';
 import { withMinimumLicense } from '../../utils/with_minimum_license';
+import { engineRetiredResponse } from './engine_retired';
 
 export const scheduleNowMonitoringEngineRoute = (
   router: EntityAnalyticsRoutesDeps['router'],
@@ -54,38 +50,12 @@ export const scheduleNowMonitoringEngineRoute = (
       },
       withMinimumLicense(
         async (
-          context,
-          request,
+          _context,
+          _request,
           response
         ): Promise<IKibanaResponse<ScheduleMonitoringEngineResponse>> => {
-          const siemResponse = buildSiemResponse(response);
-          const secSol = await context.securitySolution;
-
-          const dataClient = secSol.getPrivilegeMonitoringDataClient();
-          const soClient = dataClient.getScopedSoClient(request, {
-            includedHiddenTypes: [
-              PrivilegeMonitoringApiKeyType.name,
-              monitoringEntitySourceType.name,
-            ],
-          });
-          const service = createEngineStatusService(dataClient, soClient);
-
-          try {
-            const result = await service.scheduleNow();
-            logger.debug(`Privilege monitoring engine scheduled: ${result}`);
-            return response.ok({
-              body: {
-                success: true,
-              },
-            });
-          } catch (e) {
-            const error = transformError(e);
-            logger.error(`Error scheduling privilege monitoring engine: ${error.message}`);
-            return siemResponse.error({
-              statusCode: error.statusCode,
-              body: error.message,
-            });
-          }
+          logger.debug('Privilege monitoring engine schedule requested, but the engine is retired');
+          return engineRetiredResponse(response);
         },
         'platinum'
       )
