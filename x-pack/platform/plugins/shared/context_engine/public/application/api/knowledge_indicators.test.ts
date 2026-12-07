@@ -170,7 +170,7 @@ describe('getKi', () => {
     const response: GetKiResponse = {
       id: 'ki-1',
       document: { type: 'playbook', title: 'Example' },
-      references: [],
+      resolved_references: [],
     };
     http.get.mockResolvedValue(response);
 

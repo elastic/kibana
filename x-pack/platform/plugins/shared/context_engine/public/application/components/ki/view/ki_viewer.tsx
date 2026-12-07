@@ -272,7 +272,7 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
         <ViewKiMetadataPanel
           kiId={ki?.id ?? kiId}
           document={document}
-          references={ki?.references}
+          references={ki?.resolved_references}
           isLoading={isLoading}
         />
       </EuiAccordion>

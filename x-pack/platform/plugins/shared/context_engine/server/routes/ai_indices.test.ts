@@ -1938,7 +1938,7 @@ describe('ai indices routes', () => {
             type: 'playbook',
             governance: { lifecycle: { status: 'deleted' } },
           },
-          references: [],
+          resolved_references: [],
         },
       });
     });
@@ -1985,7 +1985,7 @@ describe('ai indices routes', () => {
             title: 'Refund playbook',
             content: 'Verify the order first.',
           },
-          references: [],
+          resolved_references: [],
         },
       });
     });
@@ -2053,7 +2053,7 @@ describe('ai indices routes', () => {
       );
       expect(response.ok).toHaveBeenCalledWith({
         body: expect.objectContaining({
-          references: [
+          resolved_references: [
             {
               uri: 'ki://entity-a',
               relation: 'relates_to',
@@ -2119,7 +2119,7 @@ describe('ai indices routes', () => {
       expect(response.ok).toHaveBeenCalledWith({
         body: expect.objectContaining({
           id: 'relationship-1',
-          references: [
+          resolved_references: [
             {
               uri: 'ki://entity-a',
               relation: 'relates_to',
@@ -2164,7 +2164,7 @@ describe('ai indices routes', () => {
             type: 'playbook',
             governance: { lifecycle: { status: 'deleted' } },
           },
-          references: [],
+          resolved_references: [],
         },
       });
     });

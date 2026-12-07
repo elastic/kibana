@@ -150,7 +150,7 @@ export interface GetKiResponse {
   /** The KI as stored. */
   document: KiDocument;
   /** The document's references, in stored order, ready to show. */
-  references: KiReferenceView[];
+  resolved_references: KiReferenceView[];
 }
 
 export interface UpdateKiBody {

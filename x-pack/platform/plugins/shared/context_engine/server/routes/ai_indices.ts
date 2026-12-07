@@ -1014,7 +1014,7 @@ export const registerAiIndexRoutes = ({
           });
           const body: GetKiResponse = {
             ...ki,
-            references: toKiReferenceViews(references, targets),
+            resolved_references: toKiReferenceViews(references, targets),
           };
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));
           return response.ok({ body });
