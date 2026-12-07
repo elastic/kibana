@@ -334,7 +334,7 @@ describe('useEsqlDataCascadeRowActionHelpers', () => {
       return openInNewTab;
     };
 
-    it('opens a new tab with a match phrase for the values displayed when the field requires one', async () => {
+    it('opens a new tab with MV_INTERSECTS for the values displayed when the field is a text field that is not aggregatable', async () => {
       mockDataViewFields({ esTypes: ['text'], aggregatable: false });
 
       const openInNewTab = await openInNewTabForTsQuery();
@@ -342,13 +342,13 @@ describe('useEsqlDataCascadeRowActionHelpers', () => {
       expect(openInNewTab).toHaveBeenCalledWith({
         appState: {
           query: {
-            esql: 'FROM logstash-* | WHERE clientip == "192.168.1.1" AND MATCH_PHRASE(tags, "info")',
+            esql: 'FROM logstash-* | WHERE clientip == "192.168.1.1" AND MV_INTERSECTS(tags, ["info"])',
           },
         },
       });
     });
 
-    it('opens a new tab with the IN operator for the values displayed when the field does not require a match phrase', async () => {
+    it('opens a new tab with MV_INTERSECTS for the values displayed when the field is an aggregatable keyword field', async () => {
       mockDataViewFields({});
 
       const openInNewTab = await openInNewTabForTsQuery();
@@ -356,7 +356,7 @@ describe('useEsqlDataCascadeRowActionHelpers', () => {
       expect(openInNewTab).toHaveBeenCalledWith({
         appState: {
           query: {
-            esql: 'FROM logstash-* | WHERE clientip == "192.168.1.1" AND (tags IN ("info"))',
+            esql: 'FROM logstash-* | WHERE clientip == "192.168.1.1" AND MV_INTERSECTS(tags, ["info"])',
           },
         },
       });

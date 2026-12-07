@@ -24,7 +24,7 @@ import type {
   ESQLColumn,
   ESQLLiteral,
 } from '@elastic/esql/types';
-import { type FieldSummary, matchesWildcardPattern } from '@kbn/esql-language';
+import { type FieldSummary, inlineCastsMapping, matchesWildcardPattern } from '@kbn/esql-language';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { getFieldDefinitionFromArg, getFieldTerminals, type Terminal } from '../esql_fields_utils';
 import {
@@ -41,6 +41,46 @@ export type SupportedStatsFunction = (typeof SUPPORTED_STATS_COMMAND_OPTION_FUNC
 
 export const isSupportedStatsFunction = (fnName: string): fnName is SupportedStatsFunction =>
   SUPPORTED_STATS_COMMAND_OPTION_FUNCTIONS.includes(fnName as SupportedStatsFunction);
+
+
+/**
+ * ES field types ES|QL reads as another type, so the cast has to target the latter.
+ */
+const ES_TYPE_TO_ESQL_TYPE: Record<string, string> = {
+  float: 'double',
+  half_float: 'double',
+  scaled_float: 'double',
+  short: 'integer',
+  byte: 'integer',
+  constant_keyword: 'keyword',
+  wildcard: 'keyword',
+  match_only_text: 'text',
+};
+
+/**
+ * ES|QL types whose values are plain strings, the values displayed for them are already of the right type.
+ */
+const ESQL_STRING_TYPES = ['keyword', 'text'];
+
+/**
+ * ES|QL types MV_INTERSECTS accepts, other than the string types, that a field can be mapped as.
+ * Each is a key of the inline cast mapping, which is what turns the displayed values into the type of the field.
+ */
+const ESQL_CASTABLE_TYPES = [
+  'boolean',
+  'date',
+  'date_nanos',
+  'double',
+  'integer',
+  'long',
+  'unsigned_long',
+  'ip',
+  'version',
+  'geo_point',
+  'geo_shape',
+  'cartesian_point',
+  'cartesian_shape',
+];
 
 export type SupportedFieldTypes = Exclude<
   keyof typeof Builder.expression.literal,
@@ -286,43 +326,52 @@ const AGGREGATE_FILTERING_FUNCTIONS = [
 export const isAggregateFilteringFunction = (functionName: string | undefined): boolean =>
   Boolean(functionName) && AGGREGATE_FILTERING_FUNCTIONS.includes(functionName!.toLowerCase());
 
-/**
- * Remaining Kibana field types supported by the currently supported aggregate filtering functions, that the IN operator can target,
- * spatial types are intentionally absent.
- */
-const MATCH_FIELD_TYPES = ['boolean', 'date', 'date_nanos', 'ip', 'number', 'string', 'version'];
+interface AggregateValueFilterCast {
+  /**
+   * the type the values need to be cast to for the field to accept them,
+   * undefined when the field takes the values as they are
+   */
+  castType?: string;
+}
 
 /**
- * Returns the full text function that can be used to filter documents on the provided field,
- * or undefined when no document level predicate can be expressed for the field.
+ * Returns how the values displayed for the provided field are to be expressed in the predicate that
+ * filters documents on them, or undefined when no document level predicate can be expressed for the field.
+ *
+ * MV_INTERSECTS is the predicate for every kind of field, because it holds up for fields storing several
+ * values per document, which comparison operators (including IN) do not.
  */
-const getAggregateValueMatchFunction = (
+const getAggregateValueFilterCast = (
   fieldName: string,
   dataViewFields: DataView['fields']
-): 'match_phrase' | 'match' | undefined => {
-  let dataViewField: DataViewField | undefined = dataViewFields.getByName(fieldName);
+): AggregateValueFilterCast | undefined => {
+  const dataViewField: DataViewField | undefined = dataViewFields.getByName(fieldName);
 
-  // full text functions require the field to be searchable,
-  // so when we can't resolve the field or it isn't searchable we don't attempt to filter on it
+  // when we can't resolve the field or it isn't searchable we don't attempt to filter on it
   if (!dataViewField || dataViewField.searchable === false) {
     return undefined;
   }
 
-  // requiresMatchPhrase resolves multi fields to their parent on its own, so it is the only
-  // place that decides this, and it has to be asked for every field and not only for multi fields
-  if (requiresMatchPhrase(fieldName, dataViewFields)) {
-    return 'match_phrase';
+  // a field the data view reports no ES type for can still be told apart as a string,
+  // which needs no cast, any other kind of field has no type to cast the values to
+  if (!dataViewField.esTypes?.length) {
+    return dataViewField.type === 'string' ? {} : undefined;
   }
 
-  const multiSubtype = getDataViewFieldSubtypeMulti(dataViewField);
-
-  if (multiSubtype) {
-    // the parent field holds the type information we care about for multi fields
-    dataViewField = dataViewFields.getByName(multiSubtype.multi.parent) ?? dataViewField;
+  // a field mapped differently across the indices queried has no single type to cast the values to
+  if (dataViewField.esTypes.length !== 1) {
+    return undefined;
   }
 
-  if (MATCH_FIELD_TYPES.includes(dataViewField.type)) {
-    return 'match';
+  const [esType] = dataViewField.esTypes;
+  const esqlType = ES_TYPE_TO_ESQL_TYPE[esType] ?? esType;
+
+  if (ESQL_STRING_TYPES.includes(esqlType)) {
+    return {};
+  }
+
+  if (ESQL_CASTABLE_TYPES.includes(esqlType) && Object.hasOwn(inlineCastsMapping, esqlType)) {
+    return { castType: esqlType };
   }
 
   return undefined;
@@ -445,66 +494,30 @@ export const buildValuesAggregateFilterExpressions = ({
         return filters;
       }
 
-      const matchFunction = getAggregateValueMatchFunction(aggregatedColumnName, dataViewFields);
+      const valueFilterCast = getAggregateValueFilterCast(aggregatedColumnName, dataViewFields);
 
-      if (!matchFunction) {
+      if (!valueFilterCast) {
         return filters;
       }
 
-      const valueExpressions: ESQLAstExpression[] = [];
-
-      switch (matchFunction) {
-        case 'match': {
-          valueExpressions.push(
-            Builder.expression.func.binary('in', [
-              Builder.expression.column({
-                args: [Builder.identifier({ name: aggregatedColumnName })],
-              }),
-              Builder.expression.list.tuple({
-                values: aggregateValues.map(buildAggregateValueLiteral),
-              }),
-            ])
-          );
-
-          break;
-        }
-        case 'match_phrase': {
-          aggregateValues.forEach((value) => {
-            if (value === '') {
-              valueExpressions.push(
-                Builder.expression.func.binary('==', [
-                  Builder.expression.func.call('length', [
-                    Builder.expression.func.call('mv_min', [
-                      Builder.expression.column({
-                        args: [Builder.identifier({ name: aggregatedColumnName })],
-                      }),
-                    ]),
-                  ]),
-                  Builder.expression.literal.integer(0),
-                ])
-              );
-            } else {
-              valueExpressions.push(
-                Builder.expression.func.call(matchFunction, [
-                  Builder.identifier({ name: aggregatedColumnName }),
-                  buildAggregateValueLiteral(value),
-                ])
-              );
-            }
-          });
-
-          break;
-        }
-        default: {
-          break;
-        }
-      }
+      // the row displays every value the aggregate holds, a document only needs to share one of them,
+      // which is what MV_INTERSECTS tells, and the cast applies to the list as a whole
+      const displayedValuesList = Builder.expression.list.literal({
+        values: aggregateValues.map(buildAggregateValueLiteral),
+      });
 
       filters.push(
-        // the row displays every value the aggregate holds, a document only needs to match one of them
-        valueExpressions.reduce((left, right) =>
-          Builder.expression.func.binary('or', [left, right])
-        )
+        Builder.expression.func.call('mv_intersects', [
+          Builder.expression.column({
+            args: [Builder.identifier({ name: aggregatedColumnName })],
+          }),
+          valueFilterCast.castType
+            ? Builder.expression.inlineCast({
+                value: displayedValuesList,
+                castType: valueFilterCast.castType,
+              })
+            : displayedValuesList,
+        ])
       );
 
       return filters;
@@ -538,3 +551,10 @@ export const hasForkCommand = (esqlQuery: EsqlQuery): boolean => {
 export const isUnsupportedTimeseriesCascadeQuery = (esqlQuery: EsqlQuery): boolean =>
   isTimeseriesSourceQuery(esqlQuery) &&
   esqlQuery.ast.commands.filter((cmd) => cmd.name === 'stats').length > 1;
+
+export const constructMatchPhraseExpression = (fieldName: string, value: string) => {
+    return Builder.expression.func.call('match_phrase', [
+      Builder.identifier({ name: removeBackticks(fieldName) }),
+      Builder.expression.literal.string(value),
+    ]);
+  };

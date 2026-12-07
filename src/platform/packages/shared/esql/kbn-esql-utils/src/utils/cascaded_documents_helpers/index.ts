@@ -63,6 +63,7 @@ import {
   isUnsupportedTimeseriesCascadeQuery,
   requiresMatchPhrase,
   isCategorizeFunctionWithFunctionArgument,
+  constructMatchPhraseExpression,
 } from './utils';
 import { GROUP_NOT_SET_VALUE } from '../../../constants';
 
@@ -353,8 +354,10 @@ export interface CascadeQueryArgs {
   nodeAggregatedValues?: NodeAggregatedValues;
 }
 
-interface LeafOperationArgs
-  extends Pick<CascadeQueryArgs, 'esqlVariables' | 'nodeAggregatedValues'> {
+interface LeafOperationArgs extends Pick<
+  CascadeQueryArgs,
+  'esqlVariables' | 'nodeAggregatedValues'
+> {
   editorQuery: EsqlQuery;
   dataViewFields: DataView['fields'];
   operatingStatsCommandIndex: number;
@@ -370,8 +373,7 @@ interface StatsByColumnLeafOperationArgs extends LeafOperationArgs {
 }
 
 interface StatsByCategorizeLeafOperationArgs
-  extends Omit<LeafOperationArgs, 'nodeAggregatedValues'>,
-    Pick<CascadeQueryArgs, 'nodePathMap'> {
+  extends Omit<LeafOperationArgs, 'nodeAggregatedValues'>, Pick<CascadeQueryArgs, 'nodePathMap'> {
   categorizeCommandNode: FieldSummary;
 }
 
@@ -543,7 +545,7 @@ function handleStatsByColumnLeafOperation({
     // INLINE STATS is not supported for TS queries, and computing the aggregates of a TS query
     // with FROM semantics yields values that contradict what the cascade row displays,
     // so for such queries we omit the STATS command entirely, the same way we do when a match phrase is required
-    (shouldUseMatchPhrase || isTimeseriesSourceQuery(editorQuery))
+    shouldUseMatchPhrase || isTimeseriesSourceQuery(editorQuery)
   );
 
   let omittedStatsCommand = false;
@@ -594,19 +596,19 @@ function handleStatsByColumnLeafOperation({
           Builder.identifier({ name: operationColumnName }),
         ])
       : shouldUseMatchPhrase
-      ? Builder.expression.func.call('match_phrase', [
-          Builder.identifier({ name: operationColumnName }),
-          Builder.expression.literal.string(operationValue as string),
-        ])
-      : Builder.expression.func.binary('==', [
-          Builder.expression.column({
-            args: [Builder.identifier({ name: operationColumnName })],
-          }),
-          Number.isNaN(Number(operationValue)) ||
-          dataViewFields.getByName(operationColumnName)?.type === 'string'
-            ? Builder.expression.literal.string(operationValue as string)
-            : Builder.expression.literal.integer(Number(operationValue)),
-        ]);
+        ? Builder.expression.func.call('match_phrase', [
+            Builder.identifier({ name: operationColumnName }),
+            Builder.expression.literal.string(operationValue as string),
+          ])
+        : Builder.expression.func.binary('==', [
+            Builder.expression.column({
+              args: [Builder.identifier({ name: operationColumnName })],
+            }),
+            Number.isNaN(Number(operationValue)) ||
+            dataViewFields.getByName(operationColumnName)?.type === 'string'
+              ? Builder.expression.literal.string(operationValue as string)
+              : Builder.expression.literal.integer(Number(operationValue)),
+          ]);
 
   // build a where command with match expressions for the selected column
   const filterCommand = Builder.command({
@@ -916,25 +918,29 @@ export const appendFilteringWhereClauseForCascadeLayout = <
   // if the value being filtered on is not "aggregatable" and is either a text or keyword field, we opt to use match phrase for the where command
   const shouldUseMatchPhrase = requiresMatchPhrase(normalizedFieldName, dataView.fields);
 
-  if (shouldUseMatchPhrase) {
-    const matchPhraseExpression = Builder.expression.func.call('match_phrase', [
-      Builder.identifier({ name: removeBackticks(normalizedFieldName) }),
-      Builder.expression.literal.string(value as string),
-    ]);
-
-    computedFilteringExpression =
-      expressionType === 'postfix-unary'
-        ? Builder.expression.func.postfix(operator, [matchPhraseExpression])
-        : operator === '!='
-          ? Builder.expression.func.unary('not', [matchPhraseExpression])
-          : matchPhraseExpression;
-  } else {
-    computedFilteringExpression =
-      expressionType === 'postfix-unary'
-        ? Builder.expression.func.postfix(operator, [
-            Builder.identifier({ name: removeBackticks(normalizedFieldName) }),
-          ])
-        : Builder.expression.func.binary(operator as BinaryExpressionComparisonOperator, [
+  switch (expressionType) {
+    case 'postfix-unary': {
+      computedFilteringExpression = Builder.expression.func.postfix(operator, [
+        value && shouldUseMatchPhrase
+          ? constructMatchPhraseExpression(normalizedFieldName, value as string)
+          : Builder.identifier({ name: removeBackticks(normalizedFieldName) }),
+      ]);
+      break;
+    }
+    case 'binary': {
+      if (shouldUseMatchPhrase) {
+        const matchPhraseExpression = constructMatchPhraseExpression(
+          normalizedFieldName,
+          value as string
+        );
+        computedFilteringExpression =
+          operator === '!='
+            ? Builder.expression.func.unary('not', [matchPhraseExpression])
+            : matchPhraseExpression;
+      } else {
+        computedFilteringExpression = Builder.expression.func.binary(
+          operator as BinaryExpressionComparisonOperator,
+          [
             Builder.identifier({ name: removeBackticks(normalizedFieldName) }),
             fieldType && isSupportedFieldType(fieldType)
               ? fieldType === 'boolean'
@@ -946,7 +952,11 @@ export const appendFilteringWhereClauseForCascadeLayout = <
                 Number.isNaN(Number(value))
                 ? Builder.expression.literal.string(value as string)
                 : Builder.expression.literal.integer(value as number),
-          ]);
+          ]
+        );
+      }
+      break;
+    }
   }
 
   const insertionAnchorCommandIndex = ESQLQuery.ast.commands.findIndex(
