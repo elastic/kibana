@@ -127,7 +127,7 @@ export const ReferenceAppWizard = () => {
           </EuiText>
           <EuiSpacer size="m" />
           <DemoCards selectedId={selectedDemo.id} onSelect={setSelectedDemo} />
-          <EuiSpacer size="m" />
+          <EuiSpacer size="xl" />
           <Commands
             description={selectedDemo.setupDescription}
             testSubj="elasticsearchHomeReferenceAppSetupCommands"
@@ -136,16 +136,20 @@ export const ReferenceAppWizard = () => {
               '\n'
             )}
           </Commands>
-          <EuiSpacer size="l" />
-          <ThingsToTry items={selectedDemo.thingsToTry} />
         </>
       ),
     },
     {
-      title: i18n.translate('xpack.elasticsearchHome.referenceAppWizard.makeItYoursTitle', {
-        defaultMessage: 'Make it yours',
+      title: i18n.translate('xpack.elasticsearchHome.referenceAppWizard.exploreTheAppTitle', {
+        defaultMessage: 'Explore the app',
       }),
-      children: <MakeItYours directory={selectedDemo.directory} />,
+      children: (
+        <>
+          <ThingsToTry items={selectedDemo.thingsToTry} />
+          <EuiSpacer size="l" />
+          <MakeItYours directory={selectedDemo.directory} />
+        </>
+      ),
     },
   ];
 
