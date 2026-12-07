@@ -158,7 +158,14 @@ export const APPLICATION_TAB_LABELS: Record<ApplicationTabId, string> = {
   crashes: i18n.translate('xpack.digitalExperience.application.tabs.crashes', {
     defaultMessage: 'Crashes',
   }),
+  alerts: i18n.translate('xpack.digitalExperience.application.tabs.alerts', {
+    defaultMessage: 'Alerts',
+  }),
 };
+
+export const CREATE_ALERT_LABEL = i18n.translate('xpack.digitalExperience.alerts.createAction', {
+  defaultMessage: 'Create alert',
+});
 
 /** The header action that opens a page's events in Discover. */
 export const OPEN_IN_DISCOVER_LABEL = i18n.translate(

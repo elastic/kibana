@@ -23,8 +23,10 @@ import {
 import { environmentParam, serviceNameParam } from '../../../common/param_schemas';
 import {
   ALERT_GROUP_BY_FIELDS,
+  ALERT_RULES_ACTIVE_ENDPOINT,
   ALERT_RULES_CREATE_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
+  ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
   ALERT_RULE_DELETE_ENDPOINT,
   ALERT_RULE_SET_ENABLED_ENDPOINT,
@@ -32,6 +34,8 @@ import {
   MAX_ALERT_GROUPS,
   MOBILE_FREEZE_KINDS,
   TRAFFIC_DROP_METRICS,
+  type ActiveAlertsResponse,
+  type AlertRulePreviewResponse,
   type AlertRuleSummary,
   type AlertRulesListResponse,
   type AlertRulesStatusResponse,
@@ -41,14 +45,18 @@ import {
   createAlertRule,
   deleteAlertRule,
   getAlertRulesStatus,
+  listActiveAlerts,
   listAlertRules,
+  previewAlertRule,
   setAlertRuleEnabled,
 } from '../../services/alerts/alerts_service';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 
 export {
+  ALERT_RULES_ACTIVE_ENDPOINT,
   ALERT_RULES_CREATE_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
+  ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
   ALERT_RULE_DELETE_ENDPOINT,
   ALERT_RULE_SET_ENABLED_ENDPOINT,
@@ -179,6 +187,50 @@ export const alertsRouteRepository = {
         request,
         serviceName: params?.query?.serviceName,
       }),
+  }),
+
+  ...createDigitalExperienceServerRoute({
+    endpoint: ALERT_RULES_ACTIVE_ENDPOINT,
+    options: OPTIONS,
+    security: READ_SECURITY,
+    params: lazySchema(() =>
+      z.object({
+        query: z
+          .object({
+            serviceName: serviceNameParam().optional(),
+          })
+          .optional(),
+      })
+    ),
+    handler: async ({
+      params,
+      request,
+      context,
+      getAlertsServices,
+    }): Promise<ActiveAlertsResponse> => {
+      const { elasticsearch } = await context.core;
+      return listActiveAlerts({
+        services: await getAlertsServices(),
+        esClient: elasticsearch.client.asCurrentUser,
+        request,
+        serviceName: params?.query?.serviceName,
+      });
+    },
+  }),
+
+  ...createDigitalExperienceServerRoute({
+    endpoint: ALERT_RULES_PREVIEW_ENDPOINT,
+    options: OPTIONS,
+    security: READ_SECURITY,
+    params: lazySchema(() => z.object({ body: createAlertRuleBody() })),
+    handler: async ({ params, request, context }): Promise<AlertRulePreviewResponse> => {
+      const { elasticsearch } = await context.core;
+      return previewAlertRule({
+        esClient: elasticsearch.client.asCurrentUser,
+        request,
+        input: params.body,
+      });
+    },
   }),
 
   ...createDigitalExperienceServerRoute({

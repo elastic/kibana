@@ -1,0 +1,120 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
+import type { OverviewFilters } from '../../../common/overview_filters';
+import type {
+  AlertGroupByField,
+  AlertTemplateId,
+  AlertWebVital,
+  MobileFreezeKind,
+  TrafficDropMetric,
+} from '../../../common/types/alerts';
+import { useApiClient } from '../../hooks/use_api_client';
+import { CreateAlertFlyout } from './create_alert_flyout';
+
+export interface CreateAlertPrefill {
+  serviceName: string;
+  isMobile?: boolean;
+  templateId?: AlertTemplateId;
+  vital?: AlertWebVital;
+  metric?: TrafficDropMetric;
+  freezeKind?: MobileFreezeKind;
+  errorType?: string;
+  errorStacktrace?: string;
+  environment?: string;
+  osName?: string;
+  filters?: OverviewFilters;
+  groupBy?: readonly AlertGroupByField[];
+  threshold?: number;
+  name?: string;
+}
+
+interface CreateAlertContextValue {
+  available: boolean;
+  isStatusLoading: boolean;
+  openCreateAlert: (prefill: CreateAlertPrefill) => void;
+  rulesRevision: number;
+}
+
+const DEFAULT_CONTEXT: CreateAlertContextValue = {
+  available: false,
+  isStatusLoading: false,
+  openCreateAlert: () => {},
+  rulesRevision: 0,
+};
+
+const CreateAlertContext = createContext<CreateAlertContextValue>(DEFAULT_CONTEXT);
+
+/**
+ * Provides Universal Alerting availability and a single shared Create Alert flyout that any
+ * Digital Experience view can open with its current application, filter, and metric context.
+ */
+export function CreateAlertProvider({ children }: { children: ReactNode }) {
+  const apiClient = useApiClient();
+  const [available, setAvailable] = useState(false);
+  const [isStatusLoading, setIsStatusLoading] = useState(true);
+  const [prefill, setPrefill] = useState<CreateAlertPrefill | null>(null);
+  const [rulesRevision, setRulesRevision] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiClient
+      .fetch('GET /internal/digital_experience/alerts/status', { signal: controller.signal })
+      .then((response) => {
+        if (!controller.signal.aborted) {
+          setAvailable(response.available);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setAvailable(false);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsStatusLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [apiClient]);
+
+  const openCreateAlert = useCallback((nextPrefill: CreateAlertPrefill) => {
+    setPrefill(nextPrefill);
+  }, []);
+
+  const handleClose = useCallback(() => {
+    setPrefill(null);
+  }, []);
+
+  const handleCreated = useCallback(() => {
+    setRulesRevision((current) => current + 1);
+    setPrefill(null);
+  }, []);
+
+  const value = useMemo<CreateAlertContextValue>(
+    () => ({
+      available,
+      isStatusLoading,
+      openCreateAlert,
+      rulesRevision,
+    }),
+    [available, isStatusLoading, openCreateAlert, rulesRevision]
+  );
+
+  return (
+    <CreateAlertContext.Provider value={value}>
+      {children}
+      {prefill && (
+        <CreateAlertFlyout prefill={prefill} onClose={handleClose} onCreated={handleCreated} />
+      )}
+    </CreateAlertContext.Provider>
+  );
+}
+
+export const useCreateAlert = (): CreateAlertContextValue => useContext(CreateAlertContext);

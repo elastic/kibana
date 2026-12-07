@@ -31,6 +31,7 @@ import { useShareAction } from '../../hooks/use_share_action';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../../labels';
+import { AlertsTab } from '../alerts/alerts_tab';
 import { ErrorsTab } from '../errors/errors_tab';
 import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
@@ -199,6 +200,7 @@ function WebApplicationPage({
     errorsHref,
     networkHref,
     reportsHref,
+    alertsHref,
     scorecardReportHref,
     sessionsHref,
   } = useApplicationLinks(serviceName, source);
@@ -223,6 +225,7 @@ function WebApplicationPage({
     network: networkHref,
     reports: reportsHref,
     sessions: sessionsHref(),
+    alerts: alertsHref,
   };
 
   const reportTitle = REPORT_TEMPLATES.find(({ id }) => id === report)?.title;
@@ -275,6 +278,8 @@ function WebApplicationPage({
             <ReportsTab serviceName={serviceName} hrefs={{ scorecard: scorecardReportHref }} />
           )
         );
+      case 'alerts':
+        return withPagePadding(<AlertsTab serviceName={serviceName} />);
       default:
         return renderOverview();
     }

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import qs from 'query-string';
 import { MAX_TAG_LENGTH } from '@kbn/alerting-v2-constants';
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -20,6 +21,7 @@ import { escapeStringValue } from '@kbn/esql-utils';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
 import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
+import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
 import { buildDigitalExperienceAppPath } from './locator';
 import { ANR_RATE_THRESHOLD, MIN_RANGE_USERS } from './mobile/freezes';
 import {
@@ -62,7 +64,7 @@ import {
   esqlFilterEvals,
   esqlLogConditions,
 } from './overview_filters_esql';
-import { encodeOverviewFilters } from './overview_filters_param';
+import { encodeOverviewFilters, readOverviewFilters } from './overview_filters_param';
 import {
   ALERT_GROUP_BY_FIELDS,
   ALERT_TEMPLATE_IDS,
@@ -74,9 +76,11 @@ import {
   DIGITAL_EXPERIENCE_ALERT_TAG,
   DIGITAL_EXPERIENCE_ALERT_TEMPLATE_TAG_PREFIX,
   MAX_ALERT_GROUPS,
+  MAX_ALERT_SAMPLE_SESSIONS,
   TRAFFIC_DROP_DEFAULT_LOOKBACK,
   type AlertGroupByField,
   type AlertTemplateId,
+  type AlertThresholdComparison,
   type AlertWebVital,
   type CreateAlertRuleInput,
   type MobileFreezeKind,
@@ -261,15 +265,20 @@ const mobileAndroidCondition = (): string =>
 const mobileNormalizedSessionExpr = (): string =>
   `TO_LOWER(CASE(${MOBILE_FIELDS.sessionId} != "", ${MOBILE_FIELDS.sessionId}, null))`;
 
-const isMobileTemplate = (templateId: AlertTemplateId): boolean =>
+export const isMobileAlertTemplate = (templateId: AlertTemplateId): boolean =>
   templateId === 'mobile_crash_free_sessions' || templateId === 'mobile_freeze_rate';
+
+export const getAlertTemplateComparison = (
+  templateId: AlertTemplateId
+): AlertThresholdComparison =>
+  templateId === 'traffic_drop' || templateId === 'mobile_crash_free_sessions' ? 'lt' : 'gt';
 
 /** Builds the space-aware link to the Digital Experience view for an alert's context. */
 export const buildAlertViewUrl = (
   input: CreateAlertRuleInput,
   options?: { spaceId?: string }
 ): string => {
-  const isMobile = isMobileTemplate(input.templateId);
+  const isMobile = isMobileAlertTemplate(input.templateId);
   const encodedFilters =
     'filters' in input && input.filters ? encodeOverviewFilters(input.filters) : undefined;
   const appPath = buildDigitalExperienceAppPath({
@@ -284,6 +293,118 @@ export const buildAlertViewUrl = (
     ...(encodedFilters ? { filters: encodedFilters } : {}),
   });
   return addSpaceIdToPath('', options?.spaceId, appPath);
+};
+
+/**
+ * Builds a locator-backed Digital Experience URL for a firing alert, preserving the rule's
+ * filters while narrowing to the firing group and the alert's time window.
+ */
+export const buildAlertGroupViewUrl = ({
+  serviceName,
+  templateId,
+  baseViewUrl,
+  groupValues,
+  rangeFrom,
+  rangeTo,
+  spaceId,
+}: {
+  serviceName: string;
+  templateId: AlertTemplateId | null;
+  baseViewUrl?: string;
+  groupValues?: Record<string, string>;
+  rangeFrom?: string;
+  rangeTo?: string;
+  spaceId?: string;
+}): string => {
+  const parsedQuery = baseViewUrl?.includes('?')
+    ? qs.parse(baseViewUrl.slice(baseViewUrl.indexOf('?') + 1))
+    : {};
+  const isMobile =
+    (templateId !== null && isMobileAlertTemplate(templateId)) ||
+    parsedQuery.applicationType === 'mobile';
+  const baseFilters =
+    typeof parsedQuery.filters === 'string' ? readOverviewFilters(parsedQuery.filters) : {};
+  const mergedFilters = { ...baseFilters };
+  if (!isMobile && groupValues?.page) {
+    mergedFilters.pageUrl = [{ value: groupValues.page, exclude: false }];
+  }
+  if (!isMobile && groupValues?.version) {
+    mergedFilters.appVersion = [{ value: groupValues.version, exclude: false }];
+  }
+  const encodedFilters = isMobile ? undefined : encodeOverviewFilters(mergedFilters);
+  const environment =
+    groupValues?.environment ||
+    (typeof parsedQuery.environment === 'string' ? parsedQuery.environment : undefined);
+  const osName = typeof parsedQuery.osName === 'string' ? parsedQuery.osName : undefined;
+  const release =
+    (isMobile ? groupValues?.version : undefined) ||
+    (typeof parsedQuery.release === 'string' ? parsedQuery.release : undefined);
+
+  const appPath = buildDigitalExperienceAppPath({
+    serviceName,
+    source: 'otel',
+    tab: templateId === 'error_group_spike' ? 'errors' : 'overview',
+    ...(isMobile ? { applicationType: 'mobile' } : {}),
+    ...(environment && environment !== ENVIRONMENT_ALL_VALUE ? { environment } : {}),
+    ...(osName ? { osName } : {}),
+    ...(release ? { release } : {}),
+    ...(encodedFilters ? { filters: encodedFilters } : {}),
+    ...(rangeFrom ? { rangeFrom } : {}),
+    ...(rangeTo ? { rangeTo } : {}),
+  });
+  return addSpaceIdToPath('', spaceId, appPath);
+};
+
+/** Builds a space-aware link to a sample session's details page, optionally focused on its replay. */
+export const buildAlertSessionUrl = ({
+  serviceName,
+  sessionId,
+  rangeFrom,
+  rangeTo,
+  environment,
+  focusReplay,
+  spaceId,
+}: {
+  serviceName: string;
+  sessionId: string;
+  rangeFrom?: string;
+  rangeTo?: string;
+  environment?: string;
+  focusReplay?: boolean;
+  spaceId?: string;
+}): string => {
+  const query = qs.stringify({
+    source: 'otel',
+    ...(environment && environment !== ENVIRONMENT_ALL_VALUE ? { environment } : {}),
+    ...(rangeFrom ? { rangeFrom } : {}),
+    ...(rangeTo ? { rangeTo } : {}),
+    ...(focusReplay ? { focus: 'replay' } : {}),
+  });
+  const appPath = `/app/${DIGITAL_EXPERIENCE_FEATURE_ID}/${encodeURIComponent(
+    serviceName
+  )}/sessions/${encodeURIComponent(sessionId)}?${query}`;
+  return addSpaceIdToPath('', spaceId, appPath);
+};
+
+const buildViewUrlEsqlExpr = (
+  baseViewUrl: string,
+  groupBy: readonly AlertGroupByField[],
+  isMobile: boolean
+): string => {
+  const separator = baseViewUrl.includes('?') ? '&' : '?';
+  const parts: string[] = [
+    escapeStringValue(`${baseViewUrl}${separator}rangeFrom=`),
+    'TO_STRING(?_tstart)',
+    escapeStringValue('&rangeTo='),
+    'TO_STRING(?_tend)',
+  ];
+  if (groupBy.includes('environment')) {
+    parts.push(escapeStringValue('&environment='), 'environment');
+  }
+  if (isMobile && groupBy.includes('version')) {
+    parts.push(escapeStringValue('&release='), 'version');
+  }
+  return `CONCAT(${parts.join(', ')})`;
 };
 
 /** Tags attached to every Digital Experience rule so the app can list and classify its own rules. */
@@ -422,7 +543,13 @@ export const buildAlertRuleData = (
   const groupBy = normalizeGroupBy(input.groupBy);
   const maxGroups = clampMaxGroups(input.maxGroups);
   const viewUrl = buildAlertViewUrl(input, options);
-  const contextEval = `| EVAL threshold = ${threshold}, view_url = ${escapeStringValue(viewUrl)}`;
+  const viewUrlExpr = buildViewUrlEsqlExpr(
+    viewUrl,
+    groupBy,
+    isMobileAlertTemplate(input.templateId)
+  );
+  const contextFields = `threshold = ${threshold}, range_from = TO_STRING(?_tstart), range_to = TO_STRING(?_tend), view_url = ${viewUrlExpr}, sample_sessions = MV_SLICE(sample_sessions, 0, ${MAX_ALERT_SAMPLE_SESSIONS})`;
+  const contextEval = `| EVAL ${contextFields}`;
 
   const routingTags =
     input.routingTags && input.routingTags.length > 0
@@ -449,12 +576,15 @@ export const buildAlertRuleData = (
         environment: input.environment,
       }).join(' AND ')}`,
     ];
-    appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, esqlFilterEvals(filters), [
-      ...esqlDocumentConditions(filters),
-      ...esqlLogConditions(filters),
-    ]);
+    appendGroupEvalAndWhere(
+      lines,
+      groupBy,
+      browserGroupExpr,
+      [`session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`, ...esqlFilterEvals(filters)],
+      [...esqlDocumentConditions(filters), ...esqlLogConditions(filters)]
+    );
     lines.push(
-      `| STATS value = PERCENTILE(TO_DOUBLE(attributes.browser.web_vital.value), 75), samples = COUNT(*) BY ${formatByClause(
+      `| STATS value = PERCENTILE(TO_DOUBLE(attributes.browser.web_vital.value), 75), samples = COUNT(*), sample_sessions = VALUES(session_id) WHERE TO_DOUBLE(attributes.browser.web_vital.value) > ${threshold} BY ${formatByClause(
         SOURCE_SERVICE_NAME_FIELD,
         groupBy
       )}`,
@@ -480,10 +610,13 @@ export const buildAlertRuleData = (
       `FROM ${OTEL_TELEMETRY_LOGS_INDEX}`,
       `| WHERE ${[...appConditions, eventFilter].join(' AND ')}`,
     ];
-    appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, esqlFilterEvals(filters), [
-      ...esqlDocumentConditions(filters),
-      ...esqlLogConditions(filters),
-    ]);
+    appendGroupEvalAndWhere(
+      lines,
+      groupBy,
+      browserGroupExpr,
+      [`session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`, ...esqlFilterEvals(filters)],
+      [...esqlDocumentConditions(filters), ...esqlLogConditions(filters)]
+    );
     lines.push(
       `| STATS errors = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
         EVENT_EXCEPTION
@@ -491,11 +624,11 @@ export const buildAlertRuleData = (
         EVENT_NAVIGATION
       )}, load_views = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
         EVENT_NAVIGATION_TIMING
+      )}, sample_sessions = VALUES(session_id) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
+        EVENT_EXCEPTION
       )} BY ${formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy)}`,
       `| EVAL samples = CASE(nav_views > 0, nav_views, load_views)`,
-      `| EVAL value = CASE(samples > 0, TO_DOUBLE(errors) / samples, null), threshold = ${threshold}, view_url = ${escapeStringValue(
-        viewUrl
-      )}`,
+      `| EVAL value = CASE(samples > 0, TO_DOUBLE(errors) / samples, null), ${contextFields}`,
       `| DROP nav_views, load_views`
     );
     baseQuery = lines.join('\n');
@@ -518,6 +651,7 @@ export const buildAlertRuleData = (
     ];
     // Matches the Errors tab identity (elastic/rum-dev#49): missing and empty stack traces share one group per type.
     const errorEvals = [
+      `session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`,
       `exception_type = COALESCE(TO_STRING(${SOURCE_EXCEPTION_TYPE_FIELD}), "")`,
       `exception_stacktrace = COALESCE(TO_STRING(${EXCEPTION_STACKTRACE_FIELD}), "")`,
       ...esqlFilterEvals(filters),
@@ -535,7 +669,7 @@ export const buildAlertRuleData = (
     appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, errorEvals, errorConditions);
     lines.push(
       `| EVAL error_group = SHA256(CONCAT(exception_type, "|", exception_stacktrace))`,
-      `| STATS value = COUNT(*), samples = COUNT(*), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp) BY ${formatByClause(
+      `| STATS value = COUNT(*), samples = COUNT(*), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp), sample_sessions = VALUES(session_id) BY ${formatByClause(
         SOURCE_SERVICE_NAME_FIELD,
         groupBy,
         ['error_group', 'exception_type']
@@ -580,9 +714,7 @@ export const buildAlertRuleData = (
       'DATE_DIFF("millisecond", TO_DATETIME(?_tstart), @timestamp) * 2 >= DATE_DIFF("millisecond", TO_DATETIME(?_tstart), TO_DATETIME(?_tend))';
     const extraEvals = [
       `is_current_half = ${isCurrentHalfExpr}`,
-      ...(resolvedMetric === 'sessions'
-        ? [`session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`]
-        : []),
+      `session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`,
       ...esqlFilterEvals(filters),
     ];
     const logConditions = esqlLogConditions(filters);
@@ -597,8 +729,8 @@ export const buildAlertRuleData = (
     appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, extraEvals, extraConditions);
     const statsClause =
       resolvedMetric === 'sessions'
-        ? 'value = COUNT_DISTINCT(session_id) WHERE is_current_half, samples = COUNT_DISTINCT(session_id) WHERE NOT is_current_half'
-        : 'value = COUNT(*) WHERE is_current_half, samples = COUNT(*) WHERE NOT is_current_half';
+        ? 'value = COUNT_DISTINCT(session_id) WHERE is_current_half, samples = COUNT_DISTINCT(session_id) WHERE NOT is_current_half, sample_sessions = VALUES(session_id) WHERE is_current_half'
+        : 'value = COUNT(*) WHERE is_current_half, samples = COUNT(*) WHERE NOT is_current_half, sample_sessions = VALUES(session_id) WHERE is_current_half';
     lines.push(
       `| STATS ${statsClause} BY ${formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy)}`,
       // Keep groups only when prior traffic was high enough to judge or current traffic is healthy;
@@ -635,13 +767,11 @@ export const buildAlertRuleData = (
       `is_native_crash = ${isNativeCrash}`,
     ]);
     lines.push(
-      `| STATS samples = COUNT_DISTINCT(session_id), crashed_sessions = COUNT_DISTINCT(session_id) WHERE is_native_crash BY ${formatByClause(
+      `| STATS samples = COUNT_DISTINCT(session_id), crashed_sessions = COUNT_DISTINCT(session_id) WHERE is_native_crash, sample_sessions = VALUES(session_id) WHERE is_native_crash BY ${formatByClause(
         MOBILE_FIELDS.serviceName,
         groupBy
       )}`,
-      `| EVAL value = CASE(samples > 0, GREATEST(0.0, 1.0 - TO_DOUBLE(crashed_sessions) / samples), null), threshold = ${threshold}, view_url = ${escapeStringValue(
-        viewUrl
-      )}`
+      `| EVAL value = CASE(samples > 0, GREATEST(0.0, 1.0 - TO_DOUBLE(crashed_sessions) / samples), null), ${contextFields}`
     );
     baseQuery = lines.join('\n');
     breachSegment = `WHERE samples >= ${minSamples} AND value < ${threshold} | SORT value ASC | LIMIT ${maxGroups}`;
@@ -673,17 +803,16 @@ export const buildAlertRuleData = (
         : `TO_STRING(${MOBILE_FIELDS.errorKind}) == ${escapeStringValue(FREEZE_KINDS.hang)}`;
     const installationExpr = `CASE(${MOBILE_FIELDS.installationId} != "", ${MOBILE_FIELDS.installationId}, null)`;
     appendGroupEvalAndWhere(lines, groupBy, mobileGroupExpr, [
+      `session_id = ${mobileNormalizedSessionExpr()}`,
       `entity_id = COALESCE(${installationExpr}, ${mobileNormalizedSessionExpr()})`,
       `is_freeze = ${isFreezeExpr}`,
     ]);
     lines.push(
-      `| STATS samples = COUNT_DISTINCT(entity_id), affected = COUNT_DISTINCT(entity_id) WHERE is_freeze BY ${formatByClause(
+      `| STATS samples = COUNT_DISTINCT(entity_id), affected = COUNT_DISTINCT(entity_id) WHERE is_freeze, sample_sessions = VALUES(session_id) WHERE is_freeze BY ${formatByClause(
         MOBILE_FIELDS.serviceName,
         groupBy
       )}`,
-      `| EVAL value = CASE(samples > 0, LEAST(TO_DOUBLE(affected) / samples, 1.0), null), threshold = ${threshold}, view_url = ${escapeStringValue(
-        viewUrl
-      )}`
+      `| EVAL value = CASE(samples > 0, LEAST(TO_DOUBLE(affected) / samples, 1.0), null), ${contextFields}`
     );
     baseQuery = lines.join('\n');
     breachSegment = `WHERE samples >= ${minSamples} AND value > ${threshold} | SORT value DESC | LIMIT ${maxGroups}`;

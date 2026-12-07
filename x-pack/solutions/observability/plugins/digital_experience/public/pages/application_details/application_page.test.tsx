@@ -141,6 +141,7 @@ const LINKS: ReturnType<typeof useApplicationLinks> = {
   reportsHref: '/reports-href',
   frustrationHref: '/frustration-href',
   crashesHref: '/crashes-href',
+  alertsHref: '/alerts-href',
   scorecardReportHref: '/scorecard-href',
   sessionsHref: () => '/sessions-href',
   sessionHref: () => '/session-href',
@@ -354,6 +355,7 @@ describe('ApplicationPage', () => {
       'digitalExperienceTab-errors',
       'digitalExperienceTab-network',
       'digitalExperienceTab-reports',
+      'digitalExperienceTab-alerts',
     ]);
     expect(
       tabs.map((tab) => {
@@ -365,6 +367,7 @@ describe('ApplicationPage', () => {
       '/errors-href',
       '/network-href',
       '/reports-href',
+      '/alerts-href',
     ]);
   });
 

@@ -9,8 +9,10 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { MAX_ALERT_GROUPS } from '../../../common/types/alerts';
 import {
+  ALERT_RULES_ACTIVE_ENDPOINT,
   ALERT_RULES_CREATE_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
+  ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
   ALERT_RULE_DELETE_ENDPOINT,
   ALERT_RULE_SET_ENABLED_ENDPOINT,
@@ -18,8 +20,13 @@ import {
 } from './route';
 
 describe('alertsRouteRepository', () => {
-  it('requires read privilege for status/list and manage privilege for mutations', () => {
-    for (const endpoint of [ALERT_RULES_STATUS_ENDPOINT, ALERT_RULES_LIST_ENDPOINT] as const) {
+  it('requires read privilege for status/list/active/preview and manage privilege for mutations', () => {
+    for (const endpoint of [
+      ALERT_RULES_STATUS_ENDPOINT,
+      ALERT_RULES_LIST_ENDPOINT,
+      ALERT_RULES_ACTIVE_ENDPOINT,
+      ALERT_RULES_PREVIEW_ENDPOINT,
+    ] as const) {
       expect(alertsRouteRepository[endpoint].security).toEqual({
         authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] },
       });

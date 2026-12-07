@@ -7,7 +7,7 @@
 
 import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { RuleResponse } from '@kbn/alerting-v2-schemas';
-import type { KibanaRequest } from '@kbn/core/server';
+import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import { buildAlertRuleData } from '../../../common/alert_templates';
 import {
   DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE,
@@ -17,7 +17,9 @@ import {
   createAlertRule,
   deleteAlertRule,
   getAlertRulesStatus,
+  listActiveAlerts,
   listAlertRules,
+  previewAlertRule,
   setAlertRuleEnabled,
   type AlertsServices,
 } from './alerts_service';
@@ -205,5 +207,197 @@ describe('alerts_service', () => {
 
     expect(disableRule).not.toHaveBeenCalled();
     expect(deleteRule).not.toHaveBeenCalled();
+  });
+
+  it('previews recent group values against threshold and flags breaching groups', async () => {
+    const esClient = {
+      esql: {
+        query: jest.fn().mockResolvedValue({
+          columns: [
+            { name: 'application' },
+            { name: 'page' },
+            { name: 'value' },
+            { name: 'samples' },
+            { name: 'sample_sessions' },
+          ],
+          values: [
+            ['otel-shop', '/checkout', 5200, 12, ['sess-1', 'sess-2']],
+            ['otel-shop', '/home', 1800, 30, null],
+            ['otel-shop', '/beta', 6000, 2, 'sess-3'],
+          ],
+        }),
+      },
+    } as unknown as ElasticsearchClient;
+
+    const preview = await previewAlertRule({
+      esClient,
+      request: makeRequest('obs'),
+      input: {
+        templateId: 'web_vital',
+        serviceName: 'otel-shop',
+        vital: 'lcp',
+        threshold: 4000,
+        minSamples: 5,
+        groupBy: ['page'],
+      },
+      now: new Date('2026-12-07T12:15:00.000Z'),
+    });
+
+    expect(preview.comparison).toBe('gt');
+    expect(preview.rangeFrom).toBe('2026-12-07T12:00:00.000Z');
+    expect(preview.rangeTo).toBe('2026-12-07T12:15:00.000Z');
+    expect(preview.query).toContain('WHERE samples >= 5 AND value > 4000');
+    expect(preview.rows).toEqual([
+      {
+        application: 'otel-shop',
+        groupValues: { page: '/checkout' },
+        value: 5200,
+        samples: 12,
+        breaching: true,
+        sampleSessionIds: ['sess-1', 'sess-2'],
+      },
+      {
+        application: 'otel-shop',
+        groupValues: { page: '/home' },
+        value: 1800,
+        samples: 30,
+        breaching: false,
+        sampleSessionIds: [],
+      },
+      {
+        application: 'otel-shop',
+        groupValues: { page: '/beta' },
+        value: 6000,
+        samples: 2,
+        breaching: false,
+        sampleSessionIds: ['sess-3'],
+      },
+    ]);
+  });
+
+  it('lists active alerts with group-scoped view URLs, sample sessions, replay flags, and per-app counts', async () => {
+    const shopRule = makeRuleResponse('rule-shop', {
+      ...buildAlertRuleData({
+        templateId: 'web_vital',
+        serviceName: 'otel-shop',
+        vital: 'lcp',
+        groupBy: ['page'],
+      }),
+    });
+    const findRules = jest.fn().mockResolvedValue({
+      items: [shopRule],
+      total: 1,
+      page: 1,
+      per_page: 100,
+    });
+    const esClient = {
+      esql: {
+        query: jest.fn().mockResolvedValue({
+          columns: [
+            { name: 'group_hash' },
+            { name: 'last_timestamp' },
+            { name: 'first_timestamp' },
+            { name: 'episode_id' },
+            { name: 'episode_status' },
+            { name: 'severity' },
+            { name: 'reason' },
+            { name: 'data_json' },
+            { name: 'rule_id' },
+          ],
+          values: [
+            [
+              'hash-1',
+              '2026-12-07T12:15:00.000Z',
+              '2026-12-07T12:05:00.000Z',
+              'ep-1',
+              'active',
+              'high',
+              'p75 LCP on otel-shop (page=/checkout) is 5200',
+              JSON.stringify({
+                application: 'otel-shop',
+                page: '/checkout',
+                value: 5200,
+                threshold: 4000,
+                samples: 12,
+                range_from: '2026-12-07T12:00:00.000Z',
+                range_to: '2026-12-07T12:15:00.000Z',
+                view_url: '/s/obs/app/digital_experience/otel-shop?source=otel',
+                sample_sessions: ['sess-replay', 'sess-plain'],
+              }),
+              'rule-shop',
+            ],
+          ],
+        }),
+      },
+      search: jest.fn().mockResolvedValue({
+        aggregations: {
+          sessions: {
+            buckets: [{ key: 'sess-replay' }],
+          },
+        },
+      }),
+    } as unknown as ElasticsearchClient;
+
+    const result = await listActiveAlerts({
+      services: makeServices({ findRules }),
+      esClient,
+      request: makeRequest('obs'),
+    });
+
+    expect(result.available).toBe(true);
+    expect(result.countsByServiceName).toEqual({ 'otel-shop': 1 });
+    expect(result.alerts).toHaveLength(1);
+    expect(result.alerts[0]).toMatchObject({
+      episodeId: 'ep-1',
+      ruleId: 'rule-shop',
+      serviceName: 'otel-shop',
+      episodeStatus: 'active',
+      value: 5200,
+      threshold: 4000,
+      groupValues: { page: '/checkout' },
+      rangeFrom: '2026-12-07T12:00:00.000Z',
+      rangeTo: '2026-12-07T12:15:00.000Z',
+    });
+    expect(result.alerts[0].viewUrl).toContain('/s/obs/app/digital_experience/otel-shop?');
+    expect(result.alerts[0].viewUrl).toContain('pageUrl');
+    expect(result.alerts[0].viewUrl).toContain('rangeFrom=2026-12-07T12%3A00%3A00.000Z');
+    expect(result.alerts[0].sampleSessions).toEqual([
+      expect.objectContaining({
+        sessionId: 'sess-replay',
+        hasReplay: true,
+        replayUrl: expect.stringContaining('focus=replay'),
+      }),
+      expect.objectContaining({
+        sessionId: 'sess-plain',
+        hasReplay: false,
+      }),
+    ]);
+    expect(result.alerts[0].sampleSessions[1].replayUrl).toBeUndefined();
+  });
+
+  it('returns empty active alerts when .rule-events index does not exist yet', async () => {
+    const findRules = jest.fn().mockResolvedValue({
+      items: [makeRuleResponse('rule-shop')],
+      total: 1,
+      page: 1,
+      per_page: 100,
+    });
+    const esClient = {
+      esql: {
+        query: jest.fn().mockRejectedValue({
+          statusCode: 404,
+          message: 'index_not_found_exception',
+        }),
+      },
+      search: jest.fn(),
+    } as unknown as ElasticsearchClient;
+
+    await expect(
+      listActiveAlerts({
+        services: makeServices({ findRules }),
+        esClient,
+        request: makeRequest(),
+      })
+    ).resolves.toEqual({ available: true, alerts: [], countsByServiceName: {} });
   });
 });

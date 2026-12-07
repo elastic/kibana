@@ -28,6 +28,7 @@ import {
   OPEN_IN_DISCOVER_LABEL,
   PLATFORM_LABELS,
 } from '../../../labels';
+import { AlertsTab } from '../../alerts/alerts_tab';
 import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
 import { MobileOverview } from './mobile_overview';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
@@ -61,10 +62,14 @@ export function MobileApplicationPage({
 }) {
   const history = useHistory();
   const applicationsHref = useApplicationsHref();
-  const { overviewHref, overviewPath, crashesHref } = useApplicationLinks(serviceName, SOURCE);
+  const { overviewHref, overviewPath, crashesHref, alertsHref } = useApplicationLinks(
+    serviceName,
+    SOURCE
+  );
   const tabHrefs: Record<MobileApplicationTabId, string> = {
     overview: overviewHref,
     crashes: crashesHref,
+    alerts: alertsHref,
   };
   // A web application's tab isn't one of this page's: its URL is replaced by the Overview's.
   const tab: MobileApplicationTabId = isMobileTab(selectedTab) ? selectedTab : 'overview';
@@ -119,6 +124,8 @@ export function MobileApplicationPage({
         <EuiPageSection paddingSize="m" restrictWidth={false}>
           {tab === 'crashes' ? (
             <MobileCrashesTab serviceName={serviceName} kpisState={kpisState} />
+          ) : tab === 'alerts' ? (
+            <AlertsTab serviceName={serviceName} isMobile />
           ) : (
             <MobileOverview serviceName={serviceName} kpisState={kpisState} />
           )}

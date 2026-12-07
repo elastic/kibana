@@ -15,8 +15,10 @@ import {
   alertServiceNameFromQuery,
   alertServiceNameFromTags,
   alertTemplateIdFromTags,
+  buildAlertGroupViewUrl,
   buildAlertRuleData,
   buildAlertRuleTags,
+  buildAlertSessionUrl,
   buildAlertViewUrl,
   getAlertTemplateDefaults,
 } from './alert_templates';
@@ -50,19 +52,25 @@ const sampleInputFor = (
   templateId: (typeof ALERT_TEMPLATE_IDS)[number],
   groupBy: readonly AlertGroupByField[] = []
 ): CreateAlertRuleInput => {
+  const mutableGroupBy = [...groupBy];
   switch (templateId) {
     case 'web_vital':
-      return { templateId, serviceName: 'otel-shop', vital: 'lcp', groupBy };
+      return { templateId, serviceName: 'otel-shop', vital: 'lcp', groupBy: mutableGroupBy };
     case 'js_error_rate':
-      return { templateId, serviceName: 'otel-shop', groupBy };
+      return { templateId, serviceName: 'otel-shop', groupBy: mutableGroupBy };
     case 'error_group_spike':
-      return { templateId, serviceName: 'otel-shop', errorType: 'TypeError', groupBy };
+      return {
+        templateId,
+        serviceName: 'otel-shop',
+        errorType: 'TypeError',
+        groupBy: mutableGroupBy,
+      };
     case 'traffic_drop':
-      return { templateId, serviceName: 'otel-shop', metric: 'sessions', groupBy };
+      return { templateId, serviceName: 'otel-shop', metric: 'sessions', groupBy: mutableGroupBy };
     case 'mobile_crash_free_sessions':
-      return { templateId, serviceName: 'shop-mobile', groupBy };
+      return { templateId, serviceName: 'shop-mobile', groupBy: mutableGroupBy };
     case 'mobile_freeze_rate':
-      return { templateId, serviceName: 'shop-mobile', freezeKind: 'anr', groupBy };
+      return { templateId, serviceName: 'shop-mobile', freezeKind: 'anr', groupBy: mutableGroupBy };
   }
 };
 
@@ -377,5 +385,50 @@ describe('grouping cap, view links, tags, and escaping', () => {
     });
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
     expect(alertServiceNameFromQuery(rule.query.base)).toBe('shop "v2" \\ prod');
+  });
+
+  it('includes up to 5 sample_sessions and time range params in every template query', () => {
+    for (const templateId of ALERT_TEMPLATE_IDS) {
+      const rule = buildAlertRuleData(sampleInputFor(templateId));
+      expect(rule.query.base).toContain('sample_sessions = VALUES(session_id)');
+      expect(rule.query.base).toContain('MV_SLICE(sample_sessions, 0, 5)');
+      expect(rule.query.base).toContain('range_from = TO_STRING(?_tstart)');
+      expect(rule.query.base).toContain('range_to = TO_STRING(?_tend)');
+    }
+  });
+
+  it('builds group-scoped locator URLs and sample session/replay URLs', () => {
+    const baseViewUrl = buildAlertViewUrl(
+      {
+        templateId: 'web_vital',
+        serviceName: 'otel-shop',
+        filters: { browser: [{ value: 'Chrome', exclude: false }] },
+      },
+      { spaceId: 'obs' }
+    );
+    const groupUrl = buildAlertGroupViewUrl({
+      serviceName: 'otel-shop',
+      templateId: 'web_vital',
+      baseViewUrl,
+      groupValues: { page: '/checkout', version: '2.1.0', environment: 'production' },
+      rangeFrom: '2026-12-07T12:00:00.000Z',
+      rangeTo: '2026-12-07T12:15:00.000Z',
+      spaceId: 'obs',
+    });
+    expect(groupUrl).toContain('/s/obs/app/digital_experience/otel-shop?');
+    expect(groupUrl).toContain('environment=production');
+    expect(groupUrl).toContain('rangeFrom=2026-12-07T12%3A00%3A00.000Z');
+    expect(groupUrl).toContain('rangeTo=2026-12-07T12%3A15%3A00.000Z');
+    expect(groupUrl).toContain('pageUrl');
+    expect(groupUrl).toContain('Chrome');
+
+    expect(
+      buildAlertSessionUrl({
+        serviceName: 'otel-shop',
+        sessionId: 'sess-123',
+        focusReplay: true,
+        spaceId: 'obs',
+      })
+    ).toBe('/s/obs/app/digital_experience/otel-shop/sessions/sess-123?focus=replay&source=otel');
   });
 });

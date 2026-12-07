@@ -58,6 +58,7 @@ const digitalExperienceRoutes = createDigitalExperienceRoutes({
   reportsScorecard: <ApplicationRoute tab="reports" report="scorecard" />,
   reports: <ApplicationRoute tab="reports" />,
   crashes: <ApplicationRoute tab="crashes" />,
+  alerts: <ApplicationRoute tab="alerts" />,
   overview: <ApplicationRoute tab="overview" />,
   applicationsList: <ApplicationsListPage />,
 });

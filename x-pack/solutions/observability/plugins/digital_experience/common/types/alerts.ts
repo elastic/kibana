@@ -25,6 +25,10 @@ export const ALERT_RULES_STATUS_ENDPOINT =
   'GET /internal/digital_experience/alerts/status' as const;
 export const ALERT_RULES_LIST_ENDPOINT = 'GET /internal/digital_experience/alerts' as const;
 export const ALERT_RULES_CREATE_ENDPOINT = 'POST /internal/digital_experience/alerts' as const;
+export const ALERT_RULES_PREVIEW_ENDPOINT =
+  'POST /internal/digital_experience/alerts/preview' as const;
+export const ALERT_RULES_ACTIVE_ENDPOINT =
+  'GET /internal/digital_experience/alerts/active' as const;
 export const ALERT_RULE_SET_ENABLED_ENDPOINT =
   'PATCH /internal/digital_experience/alerts/{ruleId}' as const;
 export const ALERT_RULE_DELETE_ENDPOINT =
@@ -62,6 +66,7 @@ export const TRAFFIC_DROP_DEFAULT_LOOKBACK = '30m' as const;
 
 export const DEFAULT_ALERT_MAX_GROUPS = 50;
 export const MAX_ALERT_GROUPS = 100;
+export const MAX_ALERT_SAMPLE_SESSIONS = 5;
 
 export const MAX_ALERT_ERROR_TYPE_LENGTH = 1024;
 export const MAX_ALERT_ERROR_STACKTRACE_LENGTH = 4096;
@@ -77,7 +82,7 @@ interface BaseAlertRuleInput {
   /** Minimum sample count required before alerting; template default is used when omitted. */
   minSamples?: number;
   /** Additional grouping dimensions beyond `application`. */
-  groupBy?: readonly AlertGroupByField[];
+  groupBy?: AlertGroupByField[];
   /** Maximum groups returned per rule run (default 50, max 100). */
   maxGroups?: number;
   /** Evaluation interval (default `5m`). */
@@ -85,7 +90,7 @@ interface BaseAlertRuleInput {
   /** Lookback window (default `15m`, or `30m` for `traffic_drop`). */
   lookback?: string;
   /** Optional Universal Alerting routing tags; defaults to `[DIGITAL_EXPERIENCE_ALERT_TAG]`. */
-  routingTags?: readonly string[];
+  routingTags?: string[];
   /** Whether the created rule starts enabled (default `true`). */
   enabled?: boolean;
 }
@@ -163,4 +168,61 @@ export interface AlertRulesListResponse {
 
 export interface DeleteAlertRuleResponse {
   id: string;
+}
+
+export type AlertThresholdComparison = 'gt' | 'lt';
+
+export interface AlertPreviewRow {
+  application: string;
+  groupValues: Record<string, string>;
+  value: number | null;
+  samples: number;
+  breaching: boolean;
+  sampleSessionIds: string[];
+}
+
+export interface AlertRulePreviewResponse {
+  query: string;
+  threshold: number;
+  minSamples: number;
+  lookback: string;
+  rangeFrom: string;
+  rangeTo: string;
+  comparison: AlertThresholdComparison;
+  rows: AlertPreviewRow[];
+}
+
+export interface AlertSampleSession {
+  sessionId: string;
+  hasReplay: boolean;
+  sessionUrl: string;
+  replayUrl?: string;
+}
+
+export interface ActiveAlertSummary {
+  id: string;
+  episodeId: string;
+  ruleId: string;
+  ruleName: string;
+  templateId: AlertTemplateId | null;
+  serviceName: string;
+  isMobile: boolean;
+  episodeStatus: string;
+  severity: string | null;
+  reason: string;
+  timestamp: string;
+  value: number | null;
+  threshold: number | null;
+  samples: number | null;
+  groupValues: Record<string, string>;
+  rangeFrom: string;
+  rangeTo: string;
+  viewUrl: string;
+  sampleSessions: AlertSampleSession[];
+}
+
+export interface ActiveAlertsResponse {
+  available: boolean;
+  alerts: ActiveAlertSummary[];
+  countsByServiceName: Record<string, number>;
 }
