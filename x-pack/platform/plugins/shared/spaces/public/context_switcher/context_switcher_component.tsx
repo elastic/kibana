@@ -75,7 +75,7 @@ const ContextSwitcherInner = ({
     application: core.application,
     cloud,
     isServerless,
-    activeSpaceSolution: activeSpaceItem?.solution as Space['solution'],
+    activeSpaceSolution: spaces?.find((space) => space.id === activeSpaceId)?.solution as Space['solution'],
   });
 
   const managementActions = useManagementActions({
