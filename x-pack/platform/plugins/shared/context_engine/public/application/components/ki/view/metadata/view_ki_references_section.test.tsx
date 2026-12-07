@@ -20,7 +20,11 @@ import { useSelectedKi } from '../../../../hooks/use_selected_ki';
 import { groupKiReferences } from './view_ki_document_helpers';
 import { ViewKiReferencesSection } from './view_ki_references_section';
 
-const mockSelectKi = jest.fn();
+const mockOpenKi = jest.fn();
+const mockGetKiLinkProps = jest.fn(({ id, index }: { id: string; index: string }) => ({
+  href: `/kd/${index}?doc=${id}`,
+  onClick: mockOpenKi,
+}));
 
 jest.mock('../../../../hooks/use_selected_ki', () => ({
   useSelectedKi: jest.fn(),
@@ -68,10 +72,11 @@ const renderSection = (references: KiReferenceView[]) => {
 
 describe('ViewKiReferencesSection', () => {
   beforeEach(() => {
-    mockSelectKi.mockReset();
+    mockOpenKi.mockReset();
     mockUseSelectedKi.mockReturnValue({
       selectedKi: { kiId: 'current', index: 'my-index' },
-      selectKi: mockSelectKi,
+      selectKi: jest.fn(),
+      getKiLinkProps: mockGetKiLinkProps,
       clearSelectedKi: jest.fn(),
     });
   });
@@ -88,8 +93,10 @@ describe('ViewKiReferencesSection', () => {
     expect(within(list).getByText('t1')).toBeInTheDocument();
     expect(screen.getAllByTestId('contextViewKiReferenceLink')).toHaveLength(1);
 
-    fireEvent.click(within(list).getByTestId('contextViewKiReferenceLink'));
-    expect(mockSelectKi).toHaveBeenCalledWith({ id: 'm1', index: 'my-index' });
+    const link = within(list).getByTestId('contextViewKiReferenceLink');
+    expect(link).toHaveAttribute('href', '/kd/my-index?doc=m1');
+    fireEvent.click(link);
+    expect(mockOpenKi).toHaveBeenCalledTimes(1);
   });
 
   it('links an Agent Builder conversation source to the conversation', () => {
@@ -170,8 +177,7 @@ describe('ViewKiReferencesSection', () => {
     const link = screen.getByTestId('contextViewKiReferenceLink');
     expect(within(link).getByText('New name')).toBeInTheDocument();
     expect(screen.queryByTestId('contextViewKiReferenceStatus')).not.toBeInTheDocument();
-    fireEvent.click(link);
-    expect(mockSelectKi).toHaveBeenCalledWith({ id: 'target-ki', index: 'other-backing-index' });
+    expect(link).toHaveAttribute('href', '/kd/other-backing-index?doc=target-ki');
   });
 
   it('links a deleted KI and marks it deleted', () => {
@@ -185,8 +191,7 @@ describe('ViewKiReferencesSection', () => {
     const link = screen.getByTestId('contextViewKiReferenceLink');
     expect(within(link).getByText('Gone fact')).toBeInTheDocument();
     expect(screen.getByTestId('contextViewKiReferenceStatus')).toHaveTextContent('deleted');
-    fireEvent.click(link);
-    expect(mockSelectKi).toHaveBeenCalledWith({ id: 'gone', index: 'my-index' });
+    expect(link).toHaveAttribute('href', '/kd/my-index?doc=gone');
   });
 
   it('renders a KI that was not found as plain text', () => {

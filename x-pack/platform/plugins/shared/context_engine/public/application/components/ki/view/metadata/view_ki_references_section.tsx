@@ -51,18 +51,18 @@ const groupTitle = ({ relation }: KiReferenceGroup): string => {
   }
 };
 
-type KiReferenceSelectHandler = (ki: { id: string; index: string }) => void;
+type KiLinkPropsGetter = ReturnType<typeof useSelectedKi>['getKiLinkProps'];
 
 interface KiReferenceItemContentProps {
   item: KiReferenceView;
-  onSelectKi: KiReferenceSelectHandler;
+  getKiLinkProps: KiLinkPropsGetter;
   conversationHref?: string;
   uriHref?: string;
 }
 
 const KiReferenceItemContent = ({
   item,
-  onSelectKi,
+  getKiLinkProps,
   conversationHref,
   uriHref,
 }: KiReferenceItemContentProps) => {
@@ -80,7 +80,7 @@ const KiReferenceItemContent = ({
     }
     const link = (
       <EuiLink
-        onClick={() => onSelectKi({ id, index: target.index })}
+        {...getKiLinkProps({ id, index: target.index })}
         data-test-subj="contextViewKiReferenceLink"
       >
         {text}
@@ -157,11 +157,15 @@ const COLLAPSED_ITEMS_COUNT = 3;
 
 interface KiReferenceGroupItemsProps {
   group: KiReferenceGroup;
-  onSelectKi: KiReferenceSelectHandler;
+  getKiLinkProps: KiLinkPropsGetter;
   getUrlForApp: KiGetUrlForApp;
 }
 
-const KiReferenceGroupItems = ({ group, onSelectKi, getUrlForApp }: KiReferenceGroupItemsProps) => {
+const KiReferenceGroupItems = ({
+  group,
+  getKiLinkProps,
+  getUrlForApp,
+}: KiReferenceGroupItemsProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
   const { relation, items } = group;
   const collapsedHiddenCount = items.length - COLLAPSED_ITEMS_COUNT;
@@ -174,7 +178,7 @@ const KiReferenceGroupItems = ({ group, onSelectKi, getUrlForApp }: KiReferenceG
           {index > 0 ? <EuiSpacer size="s" /> : null}
           <KiReferenceItemContent
             item={item}
-            onSelectKi={onSelectKi}
+            getKiLinkProps={getKiLinkProps}
             conversationHref={
               item.kind === 'conversation'
                 ? getKiConversationHref(getUrlForApp, item.id)
@@ -209,7 +213,7 @@ const KiReferenceGroupItems = ({ group, onSelectKi, getUrlForApp }: KiReferenceG
 };
 
 export const ViewKiReferencesSection = ({ groups }: ViewKiReferencesSectionProps) => {
-  const { selectKi } = useSelectedKi();
+  const { getKiLinkProps } = useSelectedKi();
   const {
     services: { application },
   } = useKibana();
@@ -220,10 +224,14 @@ export const ViewKiReferencesSection = ({ groups }: ViewKiReferencesSectionProps
       groups.map((group) => ({
         title: groupTitle(group),
         description: (
-          <KiReferenceGroupItems group={group} onSelectKi={selectKi} getUrlForApp={getUrlForApp} />
+          <KiReferenceGroupItems
+            group={group}
+            getKiLinkProps={getKiLinkProps}
+            getUrlForApp={getUrlForApp}
+          />
         ),
       })),
-    [groups, selectKi, getUrlForApp]
+    [groups, getKiLinkProps, getUrlForApp]
   );
 
   if (listItems.length === 0) {
