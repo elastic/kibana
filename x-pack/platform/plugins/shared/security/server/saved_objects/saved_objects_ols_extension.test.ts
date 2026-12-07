@@ -176,13 +176,16 @@ describe('SavedObjectsOlsExtension', () => {
         type: 'widget',
         id: '1',
         namespace: 'space-a',
+        name: 'Widget one',
         current: undefined,
         change,
       });
 
+      // The name goes on the change's audit events.
       expect(olsService.authorizeChange).toHaveBeenCalledWith({
         type: 'widget',
         id: '1',
+        name: 'Widget one',
         spaceId: 'space-a',
         acl: undefined,
         change,

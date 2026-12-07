@@ -109,6 +109,7 @@ export class SavedObjectsOlsExtension implements ISavedObjectsOlsExtension {
     type,
     id,
     namespace,
+    name,
     current,
     change,
   }: OlsExtensionParams<'authorizeAclChange'>) {
@@ -117,6 +118,7 @@ export class SavedObjectsOlsExtension implements ISavedObjectsOlsExtension {
       authorized = await this.olsService.authorizeChange({
         type,
         id,
+        name,
         spaceId: SavedObjectsUtils.namespaceIdToString(namespace),
         acl: current,
         change,
