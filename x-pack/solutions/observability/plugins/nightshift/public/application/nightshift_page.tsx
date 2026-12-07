@@ -29,7 +29,6 @@ import {
   SETTINGS_PAGE_TITLE,
   SOURCES_PAGE_TITLE,
 } from '../components/app_header';
-import { useIntroBannerDismissal } from '../components/use_intro_banner_dismissal';
 import { useSignificantEventsAvailability } from '../data/availability/use_significant_events_availability';
 import {
   isNightshiftSetUp,
@@ -275,7 +274,6 @@ export function NightshiftPage(): React.ReactElement | null {
   const onboardingFinishedThisLoad =
     onboardingFinishedSpace === spaceBasePath ||
     onboardingFinishedSpacesThisLoad.has(spaceBasePath);
-  const introBannerDismissal = useIntroBannerDismissal();
   // All five onboarding steps replace the usual header actions, including First automation.
   const hidesHeaderActions = isOnboarding || onboarding.isLoading;
 
@@ -391,10 +389,7 @@ export function NightshiftPage(): React.ReactElement | null {
               <EuiLoadingSpinner size="xl" />
             </EuiFlexGroup>
           ) : (
-            <SetupNightshiftOnboarding
-              onFinish={finishOnboarding}
-              introBannerDismissal={introBannerDismissal}
-            />
+            <SetupNightshiftOnboarding onFinish={finishOnboarding} />
           )}
         </EuiPageTemplate.Section>
       </ObservabilityPageTemplate>
@@ -538,7 +533,6 @@ export function NightshiftPage(): React.ReactElement | null {
                 latestInvestigation={onboarding.latestInvestigation}
                 automationsHref={canUseAutomations ? automationsHref : undefined}
                 onFinish={finishOnboarding}
-                introBannerDismissal={introBannerDismissal}
               />
             ) : onboarding.isLoading ? (
               <EuiFlexGroup justifyContent="center" data-test-subj="nightshiftOnboardingLoading">

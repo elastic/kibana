@@ -5,10 +5,13 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import type { RecallRequest } from '@kbn/context-engine-common';
 import type { AiIndexSearchResult } from '../ai_indices/data_read_service';
 import type { SessionEventSearchResult, SessionEventsService } from '../session_events/types';
 import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
+import type { RecallReranker } from './reranker';
 import { createRecallService, type RecallContext } from './service';
 
 const USER_ID = 'user-1';
@@ -44,12 +47,14 @@ describe('createRecallService', () => {
   let search: jest.MockedFunction<RecallContext['aiIndexDataReadService']['search']>;
   let searchSessionMemories: jest.MockedFunction<SessionMemoryService['search']>;
   let searchSessionEvents: jest.MockedFunction<SessionEventsService['search']>;
+  let rerank: jest.MockedFunction<RecallReranker['rerank']>;
   let getNow: jest.Mock<number, []>;
 
   const recall = (overrides: Partial<RecallRequest> = {}, spaceId = SPACE_ID) =>
     createRecallService({
       sessionMemoryService: { search: searchSessionMemories },
       sessionEventsService: { search: searchSessionEvents },
+      reranker: { rerank },
       getNow,
     }).recall(
       { aiIndexDataReadService: { search }, spaceId },
@@ -63,6 +68,8 @@ describe('createRecallService', () => {
     searchSessionMemories.mockResolvedValue([]);
     searchSessionEvents = jest.fn();
     searchSessionEvents.mockResolvedValue([]);
+    rerank = jest.fn();
+    rerank.mockImplementation(async ({ candidates }) => [...candidates]);
     getNow = jest.fn<number, []>().mockReturnValue(1_000);
   });
 
@@ -94,7 +101,7 @@ describe('createRecallService', () => {
       await recall({ include: ['session_events', 'ai_index:*', 'ai_index:ops'] });
 
       expect(search).toHaveBeenCalledTimes(1);
-      expect(search).toHaveBeenCalledWith({ query: QUERY, userId: USER_ID, size: 100 });
+      expect(search).toHaveBeenCalledWith({ query: QUERY, userId: USER_ID, size: 67 });
     });
 
     it('searches only the named AI indices for ai_index:<id>', async () => {
@@ -133,11 +140,11 @@ describe('createRecallService', () => {
 
       expect(searchSessionMemories).toHaveBeenCalledWith(
         { space: SPACE_ID, userId: USER_ID },
-        { query: QUERY, size: 100 }
+        { query: QUERY, size: 50 }
       );
       expect(searchSessionEvents).toHaveBeenCalledWith(
         { space: SPACE_ID, userId: USER_ID },
-        { query: QUERY, size: 100 }
+        { query: QUERY, size: 50 }
       );
       expect(search).not.toHaveBeenCalled();
     });
@@ -147,9 +154,9 @@ describe('createRecallService', () => {
 
       expect(searchSessionMemories).toHaveBeenCalledWith(
         { space: SPACE_ID, userId: USER_ID },
-        { query: QUERY, sessionIds: ['s1', 's2'], size: 100 }
+        { query: QUERY, sessionIds: ['s1', 's2'], size: 33 }
       );
-      expect(search).toHaveBeenCalledWith({ query: QUERY, userId: USER_ID, size: 100 });
+      expect(search).toHaveBeenCalledWith({ query: QUERY, userId: USER_ID, size: 67 });
       expect(searchSessionEvents).not.toHaveBeenCalled();
     });
 
@@ -214,13 +221,13 @@ describe('createRecallService', () => {
 
       expect(searchSessionEvents).toHaveBeenCalledWith(
         { space: SPACE_ID, userId: USER_ID },
-        { query: QUERY, sessionIds: ['s1', 's2'], size: 100 }
+        { query: QUERY, sessionIds: ['s1', 's2'], size: 25 }
       );
       expect(searchSessionMemories).toHaveBeenCalledWith(
         { space: SPACE_ID, userId: USER_ID },
-        { query: QUERY, sessionIds: ['s1', 's2'], size: 100 }
+        { query: QUERY, sessionIds: ['s1', 's2'], size: 25 }
       );
-      expect(search).toHaveBeenCalledWith({ query: QUERY, userId: USER_ID, size: 100 });
+      expect(search).toHaveBeenCalledWith({ query: QUERY, userId: USER_ID, size: 50 });
     });
 
     it('maps user and assistant events to session_events results without attributes', async () => {
@@ -259,7 +266,7 @@ describe('createRecallService', () => {
       expect(results[1]).not.toHaveProperty('attributes');
     });
 
-    it('searches AI indices, session memory, and session events concurrently and returns results in order', async () => {
+    it('searches AI indices, session memory, and session events concurrently', async () => {
       let resolveAiIndices: (results: AiIndexSearchResult[]) => void = () => {};
       let resolveMemories: (results: SessionMemory[]) => void = () => {};
       let resolveEvents: (results: SessionEventSearchResult[]) => void = () => {};
@@ -279,11 +286,14 @@ describe('createRecallService', () => {
       resolveAiIndices([{ id: 'ki-1', aiIndexId: 'ops', content: 'Deployments need a ticket' }]);
       const { results } = await pending;
 
-      expect(results.map(({ id, source }) => [id, source])).toEqual([
-        ['ki-1', 'ai_index:ops'],
-        ['memory-1', 'session_memory'],
-        ['event-1', 'session_events'],
-      ]);
+      expect(results).toHaveLength(3);
+      expect(results.map(({ id, source }) => [id, source])).toEqual(
+        expect.arrayContaining([
+          ['ki-1', 'ai_index:ops'],
+          ['memory-1', 'session_memory'],
+          ['event-1', 'session_events'],
+        ])
+      );
     });
 
     it('propagates session events search errors', async () => {
@@ -340,6 +350,7 @@ describe('createRecallService', () => {
       const response = await createRecallService({
         sessionMemoryService: { search: searchSessionMemories },
         sessionEventsService: { search: searchSessionEvents },
+        reranker: { rerank },
       }).recall(
         { aiIndexDataReadService: { search }, spaceId: SPACE_ID },
         { query: QUERY, user_id: USER_ID, include: ['ai_index:*'] }
@@ -354,5 +365,93 @@ describe('createRecallService', () => {
     search.mockRejectedValue(failure);
 
     await expect(recall()).rejects.toBe(failure);
+  });
+
+  describe('candidate pool', () => {
+    it.each<[RecallRequest['include'], { events: number[]; memory: number[]; ai: number[] }]>([
+      [['session_events'], { events: [100], memory: [], ai: [] }],
+      [['session_memory'], { events: [], memory: [100], ai: [] }],
+      [['ai_index:*'], { events: [], memory: [], ai: [100] }],
+      [['session_events', 'session_memory'], { events: [50], memory: [50], ai: [] }],
+      [['session_events', 'ai_index:ops', 'ai_index:docs'], { events: [33], memory: [], ai: [67] }],
+      [['session_memory', 'ai_index:*'], { events: [], memory: [33], ai: [67] }],
+      [
+        ['session_events', 'session_memory', 'ai_index:ops', 'ai_index:docs'],
+        { events: [25], memory: [25], ai: [50] },
+      ],
+    ])('splits 100 candidates for include %j', async (include, expected) => {
+      await recall({ include });
+
+      expect({
+        events: searchSessionEvents.mock.calls.map(([, { size }]) => size),
+        memory: searchSessionMemories.mock.calls.map(([, { size }]) => size),
+        ai: search.mock.calls.map(([{ size }]) => size),
+      }).toEqual(expected);
+    });
+  });
+
+  describe('reranking', () => {
+    const crossStoreCandidates = () => {
+      search.mockResolvedValue([
+        { id: 'ki-1', aiIndexId: 'ops', content: 'Deployments need a ticket' },
+      ]);
+      searchSessionMemories.mockResolvedValue([memory()]);
+      searchSessionEvents.mockResolvedValue([sessionEvent()]);
+    };
+    const allStores: RecallRequest['include'] = ['session_events', 'session_memory', 'ai_index:*'];
+
+    it('reranks the candidates of every store together and returns them in the reranked order', async () => {
+      crossStoreCandidates();
+      const rankedIds = ['event-1', 'ki-1', 'memory-1'];
+      rerank.mockImplementation(async ({ candidates }) =>
+        [...candidates].sort((a, b) => rankedIds.indexOf(a.id) - rankedIds.indexOf(b.id))
+      );
+
+      const { results } = await recall({ include: allStores });
+
+      expect(rerank).toHaveBeenCalledTimes(1);
+      const [[{ query, candidates }]] = rerank.mock.calls;
+      expect(query).toBe(QUERY);
+      expect(candidates.map(({ id }) => id).sort()).toEqual(['event-1', 'ki-1', 'memory-1']);
+      expect(results.map(({ id, source }) => [id, source])).toEqual([
+        ['event-1', 'session_events'],
+        ['ki-1', 'ai_index:ops'],
+        ['memory-1', 'session_memory'],
+      ]);
+    });
+
+    it.each([
+      ['a generic error', new Error('no rerank endpoint')],
+      [
+        'an Elasticsearch 429',
+        new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({
+            statusCode: 429,
+            body: { error: { type: 'es_rejected_execution_exception', reason: 'too many' } },
+          })
+        ),
+      ],
+    ])('propagates %s from the reranker', async (_name, failure) => {
+      crossStoreCandidates();
+      rerank.mockRejectedValue(failure);
+
+      await expect(recall({ include: allStores })).rejects.toBe(failure);
+    });
+
+    it('measures took_ms across the searches and the reranking', async () => {
+      let now = 1_000;
+      getNow.mockImplementation(() => now);
+      crossStoreCandidates();
+      searchSessionEvents.mockImplementation(async () => {
+        now += 100;
+        return [sessionEvent()];
+      });
+      rerank.mockImplementation(async ({ candidates }) => {
+        now += 250;
+        return [...candidates];
+      });
+
+      await expect(recall({ include: allStores })).resolves.toMatchObject({ took_ms: 350 });
+    });
   });
 });

@@ -25,7 +25,6 @@ export { registerESQLEditorAnalyticsEvents } from './src/telemetry/events_regist
 export { ESQLEditorTelemetryService } from './src/telemetry/telemetry_service';
 
 export { reportEsqlError } from './src/report_error';
-export type { ReportEsqlErrorOptions } from './src/report_error';
 
 // React.lazy support
 // eslint-disable-next-line import/no-default-export

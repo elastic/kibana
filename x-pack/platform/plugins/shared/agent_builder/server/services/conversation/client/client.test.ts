@@ -404,7 +404,7 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       const thread = await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r2::user_message' },
+        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
         { source: 'http_api' }
       );
 
@@ -422,6 +422,7 @@ describe('ConversationClient', () => {
         completedRoundTimeline('r1')
       );
       expect(types?.at(-1)).toBe(TimelineEventType.threadStarted);
+      expect(document?.events?.at(-1)?.id).toBe(`thread_started::${THREAD_ID}`);
       expect(types).not.toContain(ConversationActivityEventType.conversationCreated);
       expect(document?.events?.at(-1)?.created_at).toBe(document?.created_at);
       expect(new Date(document?.created_at ?? 0).getTime()).toBeGreaterThan(
@@ -471,7 +472,7 @@ describe('ConversationClient', () => {
       const threadCreated = indexedDocument(PARENT_ID)?.events?.at(-1);
 
       expect(threadCreated).toMatchObject({
-        id: `thread_created-${THREAD_ID}`,
+        id: `thread_created::${THREAD_ID}`,
         type: TimelineEventType.threadCreated,
       });
       expect(threadCreated?.data).toEqual({
@@ -483,11 +484,11 @@ describe('ConversationClient', () => {
       );
     });
 
-    it('records the last copied event as the cut of a thread cut before a message', async () => {
+    it('records the given agent response as the cut', async () => {
       serveParentAndIndexed(parentDocument());
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r2::user_message' },
+        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
         { source: 'http_api' }
       );
 
@@ -2491,6 +2492,90 @@ describe('ConversationClient', () => {
         [{ id: 'conversation-1' }],
       ]);
     });
+
+    describe('emitConversationDeleted via event emitter', () => {
+      const buildEventEmitter = () => ({
+        emitMetadataPatched: jest.fn(),
+        emitAttachmentEvents: jest.fn(),
+        emitConversationUpdated: jest.fn(),
+        emitConversationDeleted: jest.fn(),
+      });
+
+      const createClientWithEmitter = (eventEmitter: ReturnType<typeof buildEventEmitter>) =>
+        createClient({
+          space: testSpace,
+          logger: loggerMock.create(),
+          esClient: mockRawEsClient as unknown as ElasticsearchClient,
+          executionClient: mockExecutionClient as unknown as AgentExecutionClient,
+          agentRegistry: agentRegistry as unknown as AgentRegistry,
+          conversationEvents: mockConversationEvents,
+          user: { id: 'user-1', username: 'test-user', isAdmin: false },
+          eventEmitter,
+        });
+
+      beforeEach(() => {
+        mockGetDocumentResponse(createConversationDocument());
+        mockEsClient.search.mockResolvedValue({ hits: { hits: [] } });
+      });
+
+      it('emits { conversationId, spaceId } when the storage result is "deleted"', async () => {
+        const eventEmitter = buildEventEmitter();
+        mockEsClient.delete.mockResolvedValue({ result: 'deleted' });
+
+        await expect(createClientWithEmitter(eventEmitter).delete('conversation-1')).resolves.toBe(
+          true
+        );
+
+        expect(eventEmitter.emitConversationDeleted).toHaveBeenCalledTimes(1);
+        expect(eventEmitter.emitConversationDeleted).toHaveBeenCalledWith({
+          conversationId: 'conversation-1',
+          spaceId: testSpace,
+        });
+      });
+
+      it('does not emit when the storage result is not "deleted"', async () => {
+        const eventEmitter = buildEventEmitter();
+        mockEsClient.delete.mockResolvedValue({ result: 'not_found' });
+
+        await expect(createClientWithEmitter(eventEmitter).delete('conversation-1')).resolves.toBe(
+          false
+        );
+
+        expect(eventEmitter.emitConversationDeleted).not.toHaveBeenCalled();
+      });
+
+      it('does not emit when the delete call returns a 404', async () => {
+        const eventEmitter = buildEventEmitter();
+        mockEsClient.delete.mockRejectedValue(
+          Object.assign(new Error('not found'), { statusCode: 404 })
+        );
+
+        await expect(createClientWithEmitter(eventEmitter).delete('conversation-1')).resolves.toBe(
+          true
+        );
+
+        expect(eventEmitter.emitConversationDeleted).not.toHaveBeenCalled();
+      });
+
+      it('emits once per cascaded child conversation', async () => {
+        const eventEmitter = buildEventEmitter();
+        mockEsClient.search
+          .mockResolvedValueOnce({ hits: { hits: [{ _id: 'child-1' }, { _id: 'child-2' }] } })
+          .mockResolvedValue({ hits: { hits: [] } });
+        mockEsClient.delete.mockResolvedValue({ result: 'deleted' });
+
+        await createClientWithEmitter(eventEmitter).delete('conversation-1');
+
+        expect(eventEmitter.emitConversationDeleted).toHaveBeenCalledTimes(3);
+        const emittedIds = eventEmitter.emitConversationDeleted.mock.calls
+          .map(([payload]) => payload.conversationId)
+          .sort();
+        expect(emittedIds).toEqual(['child-1', 'child-2', 'conversation-1']);
+        eventEmitter.emitConversationDeleted.mock.calls.forEach(([payload]) =>
+          expect(payload.spaceId).toBe(testSpace)
+        );
+      });
+    });
   });
 
   // ---------------------------------------------------------------------------
@@ -2588,6 +2673,20 @@ describe('ConversationClient', () => {
     beforeEach(() => {
       jest.clearAllMocks();
       mockEsClient.index.mockResolvedValue({});
+    });
+
+    it('refuses a thread, whose template follows its parent', async () => {
+      getTemplateMock.mockReturnValue(makeTemplate('tmpl-a', {}));
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.applyTemplate('conversation-1', 'tmpl-a', { source: 'http_api' })
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
     });
 
     it('throws a bad-request error when the template id is unknown', async () => {
@@ -2790,6 +2889,19 @@ describe('ConversationClient', () => {
     beforeEach(() => {
       jest.clearAllMocks();
       mockEsClient.index.mockResolvedValue({ _seq_no: 2, _primary_term: 1 });
+    });
+
+    it('refuses a thread, whose metadata follows its parent', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.patchMetadata('conversation-1', { severity: 'high' }, { source: 'http_api' })
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
     });
 
     it('throws when the conversation has no template', async () => {
@@ -3048,6 +3160,7 @@ describe('ConversationClient', () => {
         emitMetadataPatched: jest.fn(),
         emitAttachmentEvents: jest.fn(),
         emitConversationUpdated: jest.fn(),
+        emitConversationDeleted: jest.fn(),
       });
 
       it('emits emitMetadataPatched with changed fields after a successful write', async () => {
@@ -4507,6 +4620,7 @@ describe('ConversationClient', () => {
           emitMetadataPatched: jest.fn(),
           emitAttachmentEvents,
           emitConversationUpdated: jest.fn(),
+          emitConversationDeleted: jest.fn(),
         },
       });
       mockEsClient.index.mockResolvedValue({ _seq_no: 2, _primary_term: 1 });
@@ -4699,6 +4813,7 @@ describe('ConversationClient', () => {
           emitMetadataPatched: jest.fn(),
           emitAttachmentEvents: jest.fn(),
           emitConversationUpdated,
+          emitConversationDeleted: jest.fn(),
         },
       });
       mockEsClient.index.mockResolvedValue({ _seq_no: 2, _primary_term: 1 });
@@ -5495,6 +5610,7 @@ describe('ConversationClient', () => {
             emitMetadataPatched: jest.fn(),
             emitAttachmentEvents: onAttachmentEvents,
             emitConversationUpdated: jest.fn(),
+            emitConversationDeleted: jest.fn(),
           },
         });
         mockGetDocumentResponse(

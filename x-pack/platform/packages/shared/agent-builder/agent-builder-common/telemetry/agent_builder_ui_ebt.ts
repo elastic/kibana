@@ -175,6 +175,7 @@ const ebtAction = {
     OPEN_CONNECTOR_SELECTOR: 'open_connector_selector',
     MANAGE_CONNECTORS: 'manage_connectors',
     COPY_RESPONSE: 'copy_response',
+    CREATE_THREAD: 'create_thread',
     REGENERATE: 'regenerate',
     THINKING_TOGGLE: 'thinking_toggle',
     VIEW_JSON: 'view_json',
