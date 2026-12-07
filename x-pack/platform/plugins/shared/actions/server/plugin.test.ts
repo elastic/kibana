@@ -838,12 +838,18 @@ describe('Actions Plugin', () => {
 
       const setupPlugin = async (
         enabledActionTypes?: string[],
-        { catalogEnabled = true }: { catalogEnabled?: boolean } = {}
+        {
+          catalogEnabled = true,
+          devMode = false,
+        }: { catalogEnabled?: boolean; devMode?: boolean } = {}
       ) => {
         context = coreMock.createPluginInitializerContext<ActionsConfig>({
           ...getConfig({ catalog: { enabled: catalogEnabled } }),
           ...(enabledActionTypes && { enabledActionTypes }),
         });
+        context.env.mode = devMode
+          ? { name: 'development', dev: true, prod: false }
+          : { name: 'production', dev: false, prod: true };
         plugin = new ActionsPlugin(context);
         return plugin.setup(coreSetup, {
           ...pluginsSetup,
@@ -907,8 +913,45 @@ describe('Actions Plugin', () => {
           expect(getEsClient().indices.putIndexTemplate).not.toHaveBeenCalled();
         });
 
-        it('syncs from a registered source before the load, and still loads stored types when the sync fails', async () => {
+        it('makes no request at start when a catalog manifest is stored', async () => {
           seedCatalog();
+          const setupContract = await setupPlugin();
+          const createSource = jest.fn();
+          setupContract.registerConnectorCatalogSource({ name: 'test source', createSource });
+
+          const pluginStart = plugin.start(coreStart, pluginsStart);
+          await pluginStart.whenCatalogReady();
+
+          expect(createSource).not.toHaveBeenCalled();
+          expect(context.logger.get().debug).toHaveBeenCalledWith(
+            'A connector catalog manifest is stored. Skipping the catalog sync at start.'
+          );
+          expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
+        });
+
+        it('syncs at every start in dev mode, even when a catalog manifest is stored', async () => {
+          seedCatalog();
+          const setupContract = await setupPlugin(undefined, { devMode: true });
+          const source = {
+            getManifest: jest.fn().mockRejectedValue(new Error('registry unreachable')),
+            getDefinition: jest.fn(),
+            getAsset: jest.fn(),
+          };
+          setupContract.registerConnectorCatalogSource({
+            name: 'test source',
+            createSource: () => source,
+          });
+
+          const pluginStart = plugin.start(coreStart, pluginsStart);
+          await pluginStart.whenCatalogReady();
+
+          expect(source.getManifest).toHaveBeenCalledTimes(1);
+          expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
+        });
+
+        it('syncs from a registered source before the load when no manifest is stored, and still loads stored types when the sync fails', async () => {
+          seedCatalog();
+          getEsClient().get.mockResolvedValueOnce({ ...manifestDoc, found: false });
           const setupContract = await setupPlugin();
           const source = {
             getManifest: jest.fn().mockRejectedValue(new Error('registry unreachable')),

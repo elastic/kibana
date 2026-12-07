@@ -336,6 +336,7 @@ export class ActionsPlugin implements Plugin<
 > {
   private readonly logger: Logger;
   private readonly actionsConfig: ActionsConfig;
+  private readonly isDevMode: boolean;
   private taskRunnerFactory?: TaskRunnerFactory;
   private actionTypeRegistry?: ActionTypeRegistry;
   private authTypeRegistry?: AuthTypeRegistry;
@@ -379,6 +380,7 @@ export class ActionsPlugin implements Plugin<
       this.logger,
       resolveCustomHosts(this.logger, initContext.config.get<ActionsConfig>())
     );
+    this.isDevMode = initContext.env.mode.dev;
     this.telemetryLogger = initContext.logger.get('usage');
     this.inMemoryConnectors = [];
     this.inMemoryMetrics = new InMemoryMetrics(initContext.logger.get('in_memory_metrics'));
@@ -1273,7 +1275,7 @@ export class ActionsPlugin implements Plugin<
   };
 
   private startConnectorCatalog(core: CoreStart): ConnectorCatalogHandle {
-    const { setupContract, actionTypeRegistry, logger, connectorCatalogSource } = this;
+    const { setupContract, actionTypeRegistry, logger, connectorCatalogSource, isDevMode } = this;
     const isEnabled = this.actionsConfig.catalog.enabled;
     // The source vouches for the manifest; every definition and icon is checked against its hash.
     const verifier = createContentHashVerifier();
@@ -1287,6 +1289,16 @@ export class ActionsPlugin implements Plugin<
       sync:
         isEnabled && connectorCatalogSource
           ? async (signal) => {
+              // A stored manifest is the last known working state: start sends no request, and
+              // later updates come from the refresh task. In dev mode every start syncs, so a
+              // rebuilt dev catalog package is picked up on restart.
+              const stored = isDevMode ? undefined : await storage.getManifest({ signal });
+              if (stored?.raw !== undefined) {
+                logger.debug(
+                  'A connector catalog manifest is stored. Skipping the catalog sync at start.'
+                );
+                return;
+              }
               const { name, createSource, checkManifestUpdate } = connectorCatalogSource;
               const source = createSource({
                 read: createCatalogFileReader({

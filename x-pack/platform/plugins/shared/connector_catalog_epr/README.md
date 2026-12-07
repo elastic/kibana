@@ -4,7 +4,7 @@ Proof of concept. Syncs the connector catalog from an Elastic Package Registry (
 
 ## How it works
 
-1. At start, the actions plugin runs the catalog sync with the source this plugin registers.
+1. At start, when no catalog is stored, the actions plugin runs the catalog sync with the source this plugin registers. A stored catalog is the last known working state, so start then sends no request; updates are left to the refresh task. In dev mode, every start syncs.
 2. The source asks the package registry for the versions of the package that support this Kibana version, and takes the highest. Each package declares the Kibana versions it supports as a semver range in `conditions.kibana.version` of its `manifest.yml`, for example `^9.5.0 || ^10.0.0`. As in Fleet, a build suffix such as `-SNAPSHOT` is dropped from the Kibana version first. The package registry reads through the actions plugin's catalog reader, so the actions network settings apply, not `xpack.packageRegistry.proxyUrl`: `xpack.actions.proxyUrl` (with `proxyBypassHosts` / `proxyOnlyHosts`), `xpack.actions.ssl`, `xpack.actions.customHosts` and `xpack.actions.allowedHosts`. With a restricted `allowedHosts`, add the registry host. Each request has a 30 s timeout and a 10 MB limit, and follows no redirect.
 3. The package registry downloads the zip and its `.zip.sig`, and checks the signature against Elastic's GPG key before unpacking anything. This is Fleet's check (`package_verification.ts`), with the same key file by default. The source asks for the `required` policy: unlike Fleet, which installs a package it cannot verify as "unknown", it refuses the catalog when the package has no signature, the signature does not verify, or the key cannot be read.
 4. The package registry checks the Kibana version against that range again in the signed package, and refuses a package without a valid range. It does not rely on EPR's filtering alone.
@@ -34,7 +34,7 @@ node scripts/build_connector_catalog_package --specs <folder of declarative conn
 - Every YAML file with `schemaVersion` under `--specs` is a spec. Each is checked with the parser the actions plugin uses, and its `metadata.icon.path` is read next to it.
 - The package goes to `data/connector_catalog/packages`, with a new version on every build (`1.0.0-dev.<timestamp>`), so the sync takes it as an update.
 - The dev key is created once, in `data/connector_catalog/dev_key`. Only a Kibana whose `gpgKeyPath` points to it trusts it.
-- The script prints the settings to put in `config/kibana.dev.yml`: the folder backend, the folder and the dev key. The sync runs at start, so restart Kibana after each build.
+- The script prints the settings to put in `config/kibana.dev.yml`: the folder backend, the folder and the dev key. In dev mode every start syncs, so restart Kibana after each build.
 - A published `id@version` never changes, also in dev: after changing a spec, raise its `version`, or start from a clean Elasticsearch so no catalog is stored.
 
 ## Settings
