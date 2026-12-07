@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { timeoutSignal } from '@kbn/std';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { BuildkiteClient } from '../buildkite/client.ts';
@@ -16,7 +17,6 @@ import type { Job } from '../buildkite/types/job.ts';
 import { loadTestFailures, type TestFailure } from '../test-failures/annotate.ts';
 import {
   collectSummary,
-  LOG_FETCH_BUDGET_MS,
   LOG_TAIL_LINES,
   MAX_LOG_BYTES,
   selectLogTailJobs,
@@ -36,9 +36,17 @@ import {
 const ACTIVATE_SA = '.buildkite/scripts/common/activate_service_account.sh';
 const DOWNLOAD_ARTIFACT = '.buildkite/scripts/common/download_artifact.sh';
 const TEST_FAILURE_ARTIFACT_RE = /^target\/test_failures\/.*\.json$/;
-const MAX_SINGLE_LOG_TIMEOUT_MS = 60 * 1000;
-// Post-Build has a 10 minute step timeout: 2 min download + 4 min logs + 5 x 30 s publish.
-const DOWNLOAD_TIMEOUT_MS = 2 * 60 * 1000;
+// Post-Build has a 10 minute step timeout and runs other scripts before this one. Collection
+// (API reads, downloads, log fetches, log tail upload) stops at COLLECT_BUDGET_MS: the paged
+// artifact listing is aborted at the deadline and every other request has a 30 s HTTP timeout,
+// so only the single-page tail lookup can run past it. Publishing then takes at most
+// ACTIVATE_TIMEOUT_MS plus five PUBLISH_COMMAND_TIMEOUT_MS: under 8 minutes in total.
+const COLLECT_BUDGET_MS = 2.5 * 60 * 1000;
+const MAX_DOWNLOAD_TIMEOUT_MS = 90 * 1000;
+const MAX_UPLOAD_TIMEOUT_MS = 60 * 1000;
+const MAX_SINGLE_LOG_TIMEOUT_MS = 30 * 1000;
+/** activate_service_account.sh retries quota errors 5 times with up to ~90 s of total backoff. */
+const ACTIVATE_TIMEOUT_MS = 2 * 60 * 1000;
 const PUBLISH_COMMAND_TIMEOUT_MS = 30 * 1000;
 /** Only this pipeline writes the per-PR pointer; child pipelines (e.g. evals) share the PR number. */
 const PR_POINTER_PIPELINE = 'kibana-pull-request';
@@ -64,20 +72,43 @@ export interface BuildSummaryResult {
   url: string;
 }
 
-const downloadTestFailures = (
-  deps: Required<Pick<BuildSummaryDeps, 'run' | 'log'>>,
-  artifacts: Artifact[],
-  dir: string
-): { failures: TestFailure[]; ok: boolean } => {
+const downloadTestFailures = async (
+  deps: Required<Pick<BuildSummaryDeps, 'client' | 'run' | 'now' | 'log'>>,
+  build: Build,
+  dir: string,
+  deadline: number
+): Promise<{ failures: TestFailure[]; ok: boolean }> => {
+  const listRemaining = deadline - deps.now().getTime();
+  if (listRemaining <= 0) {
+    deps.log('Collection budget exhausted; test failure artifacts were not looked up');
+    return { failures: [], ok: false };
+  }
+  let artifacts: Artifact[];
+  try {
+    const deadline2 = timeoutSignal(listRemaining);
+    try {
+      artifacts = await deps.client.getArtifacts(build.pipeline.slug, build.number, deadline2);
+    } finally {
+      deadline2.dispose();
+    }
+  } catch (ex) {
+    deps.log(`Could not list build artifacts: ${(ex as Error).message}`);
+    return { failures: [], ok: false };
+  }
   if (!artifacts.some((artifact) => TEST_FAILURE_ARTIFACT_RE.test(artifact.path))) {
     return { failures: [], ok: true };
+  }
+  const downloadRemaining = deadline - deps.now().getTime();
+  if (downloadRemaining <= 0) {
+    deps.log('Collection budget exhausted; test failure artifacts were not downloaded');
+    return { failures: [], ok: false };
   }
   mkdirSync(dir, { recursive: true });
   try {
     deps.run(
       DOWNLOAD_ARTIFACT,
       ['--include-retried-jobs', 'target/test_failures/*.json', dir],
-      DOWNLOAD_TIMEOUT_MS
+      Math.min(downloadRemaining, MAX_DOWNLOAD_TIMEOUT_MS)
     );
   } catch (ex) {
     deps.log(`Test failure artifacts exist but could not be downloaded: ${(ex as Error).message}`);
@@ -90,17 +121,17 @@ const fetchLogTails = async (
   deps: Required<Pick<BuildSummaryDeps, 'client' | 'now' | 'log'>>,
   build: Build,
   jobs: Job[],
-  logsDir: string
+  logsDir: string,
+  deadline: number
 ): Promise<{ logs: Map<string, JobLogInfo>; ok: boolean }> => {
   const logs = new Map<string, JobLogInfo>();
   let ok = true;
-  const deadline = deps.now().getTime() + LOG_FETCH_BUDGET_MS;
   mkdirSync(logsDir, { recursive: true });
 
   for (const job of jobs) {
     const remaining = deadline - deps.now().getTime();
     if (remaining <= 0) {
-      deps.log(`Log fetch budget exhausted; skipping ${job.name} and later jobs`);
+      deps.log(`Collection budget exhausted; skipping log of ${job.name} and later jobs`);
       ok = false;
       break;
     }
@@ -122,19 +153,34 @@ const fetchLogTails = async (
 };
 
 const resolveLogTailUrls = async (
-  client: BuildkiteClient,
+  { client, run }: Pick<BuildSummaryDeps, 'client' | 'run'>,
   build: Build,
   currentJobId: string | undefined,
   logsDir: string,
-  logs: Map<string, JobLogInfo>
+  logs: Map<string, JobLogInfo>,
+  remainingMs: number
 ): Promise<void> => {
   if (logs.size === 0) {
     return;
   }
-  client.uploadArtifacts(`${logsDir}/*.txt`);
+  if (remainingMs <= 0) {
+    throw new Error('collection budget exhausted before the upload');
+  }
+  run(
+    'buildkite-agent',
+    ['artifact', 'upload', `${logsDir}/*.txt`],
+    Math.min(remainingMs, MAX_UPLOAD_TIMEOUT_MS)
+  );
 
-  for (const artifact of await client.getArtifacts(build.pipeline.slug, build.number)) {
-    if (artifact.job_id !== currentJobId || !artifact.path.startsWith(`${logsDir}/`)) {
+  if (!currentJobId) {
+    throw new Error('BUILDKITE_JOB_ID is not set');
+  }
+  for (const artifact of await client.getJobArtifacts(
+    build.pipeline.slug,
+    build.number,
+    currentJobId
+  )) {
+    if (!artifact.path.startsWith(`${logsDir}/`)) {
       continue;
     }
     const info = logs.get(artifact.filename.replace(/\.txt$/, ''));
@@ -155,7 +201,7 @@ const publish = (
   const copy = (args: string[]) =>
     run('gcloud', ['storage', 'cp', ...args], PUBLISH_COMMAND_TIMEOUT_MS);
 
-  run(ACTIVATE_SA, [`gs://${CI_SUMMARY_BUCKET}`], PUBLISH_COMMAND_TIMEOUT_MS);
+  run(ACTIVATE_SA, [`gs://${CI_SUMMARY_BUCKET}`], ACTIVATE_TIMEOUT_MS);
   try {
     copy(['--no-user-output-enabled', summaryPath, `${root}/build/${build.id}.json`]);
     if (build.pipeline.slug === SCHEMA_PIPELINE && build.branch === SCHEMA_BRANCH) {
@@ -181,6 +227,7 @@ const publish = (
 /** Builds, uploads and publishes the CI summary for the current build. */
 export const runBuildSummary = async (deps: BuildSummaryDeps): Promise<BuildSummaryResult> => {
   const { client, run, env, now, schemaPath } = deps;
+  const deadline = now().getTime() + COLLECT_BUDGET_MS;
   const outDir = deps.outDir ?? 'target/ci-summary';
   const log = deps.log ?? console.log;
   const logsDir = join(outDir, 'logs');
@@ -193,21 +240,34 @@ export const runBuildSummary = async (deps: BuildSummaryDeps): Promise<BuildSumm
   }
   const build = await client.getBuild(slug, number, true);
   const { success } = client.getBuildStatus(build);
-  const existingArtifacts = await client.getArtifacts(slug, number);
 
-  const testFailures = downloadTestFailures(
-    { run, log },
-    existingArtifacts,
-    join(outDir, 'test_failures')
+  const testFailures = await downloadTestFailures(
+    { client, run, now, log },
+    build,
+    join(outDir, 'test_failures'),
+    deadline
   );
   const selection = selectLogTailJobs(build.jobs);
   if (selection.skipped > 0) {
     log(`${selection.skipped} failed job(s) beyond the log tail cap; their logs were not fetched`);
   }
-  const fetched = await fetchLogTails({ client, now, log }, build, selection.jobs, logsDir);
+  const fetched = await fetchLogTails(
+    { client, now, log },
+    build,
+    selection.jobs,
+    logsDir,
+    deadline
+  );
   let logTailUrlsOk = true;
   try {
-    await resolveLogTailUrls(client, build, env.BUILDKITE_JOB_ID, logsDir, fetched.logs);
+    await resolveLogTailUrls(
+      { client, run },
+      build,
+      env.BUILDKITE_JOB_ID,
+      logsDir,
+      fetched.logs,
+      deadline - now().getTime()
+    );
   } catch (ex) {
     logTailUrlsOk = false;
     log(`Could not upload or locate log tail artifacts: ${(ex as Error).message}`);
@@ -232,9 +292,15 @@ export const runBuildSummary = async (deps: BuildSummaryDeps): Promise<BuildSumm
   publish(run, summaryPath, schemaPath, build, prPointer);
 
   if (prPointer !== null) {
-    client.setMetadata(
-      'pr_comment:ci_summary:head',
-      `* [CI Summary](${getCiSummaryPrUrl(prPointer)})`
+    run(
+      'buildkite-agent',
+      [
+        'meta-data',
+        'set',
+        'pr_comment:ci_summary:head',
+        `* [CI Summary](${getCiSummaryPrUrl(prPointer)})`,
+      ],
+      PUBLISH_COMMAND_TIMEOUT_MS
     );
   }
 

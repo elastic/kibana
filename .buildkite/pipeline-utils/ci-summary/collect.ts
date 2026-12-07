@@ -25,8 +25,6 @@ export const MAX_MANIFEST_BYTES = 200 * 1024;
 export const MAX_LOG_TAIL_JOBS = 15;
 /** Logs larger than this are skipped instead of read into memory. */
 export const MAX_LOG_BYTES = 50 * 1024 * 1024;
-/** Wall-clock budget for all log fetches; Post-Build has a 10 minute step timeout. */
-export const LOG_FETCH_BUDGET_MS = 4 * 60 * 1000;
 export const LOG_TAIL_LINES = 500;
 
 const HARD_FAILURE_STATES: Partial<Record<Job['state'], true>> = {

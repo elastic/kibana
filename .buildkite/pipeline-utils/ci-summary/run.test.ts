@@ -7,19 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { execFileSync } from 'child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import nock from 'nock';
 import { BuildkiteClient } from '../buildkite/client.ts';
 import { runBuildSummary } from './run.ts';
-
-jest.mock('child_process', () => ({
-  ...jest.requireActual('child_process'),
-  execFileSync: jest.fn(),
-}));
-
-const execFileSyncMock = execFileSync as jest.MockedFunction<typeof execFileSync>;
 
 const BASE_URL = 'https://api.buildkite.com';
 const PIPELINE = 'kibana-pull-request';
@@ -104,16 +96,13 @@ interface RunCall {
 describe('runBuildSummary', () => {
   let client: BuildkiteClient;
   let calls: RunCall[];
-  let exec: jest.Mock;
 
   beforeAll(() => nock.disableNetConnect());
   afterAll(() => nock.enableNetConnect());
 
   beforeEach(() => {
     calls = [];
-    exec = jest.fn();
-    execFileSyncMock.mockReset();
-    client = new BuildkiteClient({ baseUrl: BASE_URL, token: 'token', exec });
+    client = new BuildkiteClient({ baseUrl: BASE_URL, token: 'token' });
     rmSync(OUT_DIR, { recursive: true, force: true });
 
     nock(BASE_URL).get(BUILD_PATH).query({ include_retried_jobs: 'true' }).reply(200, build);
@@ -144,14 +133,10 @@ describe('runBuildSummary', () => {
       filename: 'types.txt',
     },
     { id: 'log-ftr', job_id: 'post-build', path: `${OUT_DIR}/logs/ftr.txt`, filename: 'ftr.txt' },
-    // Same filename from another job must not be picked up.
-    {
-      id: 'other',
-      job_id: 'someone-else',
-      path: `${OUT_DIR}/logs/types.txt`,
-      filename: 'types.txt',
-    },
+    // Another artifact of the Post-Build job outside the logs directory must not be picked up.
+    { id: 'summary', job_id: 'post-build', path: `${OUT_DIR}/types.txt`, filename: 'types.txt' },
   ];
+  const JOB_ARTIFACTS_PATH = `${BUILD_PATH}/jobs/post-build/artifacts`;
 
   const run = (file: string, args: string[], timeoutMs: number) => {
     calls.push({ file, args, timeoutMs });
@@ -174,7 +159,7 @@ describe('runBuildSummary', () => {
       .get(`${BUILD_PATH}/artifacts`)
       .query({ per_page: 100 })
       .reply(200, artifactsReply())
-      .get(`${BUILD_PATH}/artifacts`)
+      .get(JOB_ARTIFACTS_PATH)
       .query({ per_page: 100 })
       .reply(200, artifactsReply(logArtifacts()));
 
@@ -209,17 +194,18 @@ describe('runBuildSummary', () => {
     );
     expect(JSON.parse(readFileSync(join(OUT_DIR, 'summary.json'), 'utf8'))).toEqual(manifest);
 
-    expect(exec).toHaveBeenCalledWith(
-      `buildkite-agent artifact upload '${OUT_DIR}/logs/*.txt'`,
-      expect.anything()
-    );
     expect(calls.every((c) => c.timeoutMs > 0)).toBe(true);
+    // Activation retries quota errors with up to ~90 s of backoff; a shorter timeout fails falsely.
+    expect(
+      calls.find((c) => c.file.endsWith('activate_service_account.sh'))?.timeoutMs
+    ).toBeGreaterThan(90 * 1000);
     // kibana-pull-request writes the PR pointer but never the shared schema.
     expect(calls.map(({ file, args }) => ({ file, args }))).toEqual([
       {
         file: '.buildkite/scripts/common/download_artifact.sh',
         args: ['--include-retried-jobs', 'target/test_failures/*.json', `${OUT_DIR}/test_failures`],
       },
+      { file: 'buildkite-agent', args: ['artifact', 'upload', `${OUT_DIR}/logs/*.txt`] },
       {
         file: '.buildkite/scripts/common/activate_service_account.sh',
         args: ['gs://ci-artifacts.kibana.dev'],
@@ -249,14 +235,16 @@ describe('runBuildSummary', () => {
         file: '.buildkite/scripts/common/activate_service_account.sh',
         args: ['--unset-impersonation'],
       },
+      {
+        file: 'buildkite-agent',
+        args: [
+          'meta-data',
+          'set',
+          'pr_comment:ci_summary:head',
+          '* [CI Summary](https://ci-artifacts.kibana.dev/ci-summary/pr/4242/latest.json)',
+        ],
+      },
     ]);
-    expect(execFileSyncMock).toHaveBeenCalledWith(
-      'buildkite-agent',
-      ['meta-data', 'set', 'pr_comment:ci_summary:head'],
-      expect.objectContaining({
-        input: '* [CI Summary](https://ci-artifacts.kibana.dev/ci-summary/pr/4242/latest.json)',
-      })
-    );
   });
 
   it('marks the manifest incomplete when test failure artifacts exist but cannot be downloaded', async () => {
@@ -264,7 +252,7 @@ describe('runBuildSummary', () => {
       .get(`${BUILD_PATH}/artifacts`)
       .query({ per_page: 100 })
       .reply(200, artifactsReply())
-      .get(`${BUILD_PATH}/artifacts`)
+      .get(JOB_ARTIFACTS_PATH)
       .query({ per_page: 100 })
       .reply(200, artifactsReply(logArtifacts()));
 
@@ -295,7 +283,7 @@ describe('runBuildSummary', () => {
       .get(`${BUILD_PATH}/artifacts`)
       .query({ per_page: 100 })
       .reply(200, [])
-      .get(`${BUILD_PATH}/artifacts`)
+      .get(JOB_ARTIFACTS_PATH)
       .query({ per_page: 100 })
       .reply(200, logArtifacts());
 
@@ -323,7 +311,7 @@ describe('runBuildSummary', () => {
       .get(`${BUILD_PATH}/artifacts`)
       .query({ per_page: 100 })
       .reply(200, [])
-      .get(`${BUILD_PATH}/artifacts`)
+      .get(JOB_ARTIFACTS_PATH)
       .query({ per_page: 100 })
       .reply(200, logArtifacts());
 
@@ -349,7 +337,7 @@ describe('runBuildSummary', () => {
       .get(`${BUILD_PATH}/artifacts`)
       .query({ per_page: 100 })
       .reply(200, [])
-      .get(`${BUILD_PATH}/artifacts`)
+      .get(JOB_ARTIFACTS_PATH)
       .query({ per_page: 100 })
       .reply(500);
 
@@ -367,6 +355,35 @@ describe('runBuildSummary', () => {
     const byId = Object.fromEntries(manifest.jobs.map((j) => [j.id, j]));
     expect(byId.types).toMatchObject({ failingSection: '--- Check Types' });
     expect(byId.types.logTailUrl).toBeUndefined();
+    expect(calls.map((c) => c.args[c.args.length - 1])).toContain(
+      'gs://ci-artifacts.kibana.dev/ci-summary/build/build-uuid.json'
+    );
+  });
+
+  it('still publishes, without test failures, when the build artifacts cannot be listed', async () => {
+    nock(BASE_URL)
+      .get(`${BUILD_PATH}/artifacts`)
+      .query({ per_page: 100 })
+      .reply(500)
+      .get(JOB_ARTIFACTS_PATH)
+      .query({ per_page: 100 })
+      .reply(200, logArtifacts());
+
+    const { manifest } = await runBuildSummary({
+      client,
+      run,
+      env: ENV,
+      now: () => NOW,
+      schemaPath: SCHEMA_PATH,
+      outDir: OUT_DIR,
+      log: () => {},
+    });
+
+    expect(manifest.complete).toBe(false);
+    expect(manifest.jobs.find((j) => j.id === 'ftr')?.testFailures).toBeUndefined();
+    expect(calls.map((c) => c.file)).not.toContain(
+      '.buildkite/scripts/common/download_artifact.sh'
+    );
     expect(calls.map((c) => c.args[c.args.length - 1])).toContain(
       'gs://ci-artifacts.kibana.dev/ci-summary/build/build-uuid.json'
     );
@@ -417,6 +434,39 @@ describe('runBuildSummary', () => {
           c.args[c.args.length - 1].replace('gs://ci-artifacts.kibana.dev/ci-summary/', '')
         )
     ).toEqual(destinations);
-    expect(execFileSyncMock).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.args.includes('meta-data'))).toBe(false);
+  });
+
+  it('stops collecting once the budget is spent and still publishes an incomplete manifest', async () => {
+    nock(BASE_URL)
+      .get(`${BUILD_PATH}/artifacts`)
+      .query({ per_page: 100 })
+      .reply(200, artifactsReply());
+    let clock = NOW.getTime();
+
+    const { manifest } = await runBuildSummary({
+      client,
+      run,
+      env: ENV,
+      // Every read after the first lands well past the collection budget.
+      now: () => {
+        const current = new Date(clock);
+        clock += 10 * 60 * 1000;
+        return current;
+      },
+      schemaPath: SCHEMA_PATH,
+      outDir: OUT_DIR,
+      log: () => {},
+    });
+
+    expect(manifest.complete).toBe(false);
+    expect(manifest.jobs.every((j) => j.logTailUrl === undefined)).toBe(true);
+    expect(calls.map((c) => c.file)).not.toContain(
+      '.buildkite/scripts/common/download_artifact.sh'
+    );
+    expect(calls.some((c) => c.args.includes('upload'))).toBe(false);
+    expect(calls.map((c) => c.args[c.args.length - 1])).toContain(
+      'gs://ci-artifacts.kibana.dev/ci-summary/build/build-uuid.json'
+    );
   });
 });
