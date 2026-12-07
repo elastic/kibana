@@ -23,6 +23,20 @@ A catalog update must never change a saved connector. Elastic does not upgrade a
 
 Together, these rules mean a connector cannot move to a new version until each connector runs its pinned version (elastic/kibana#302078). Until then, a package can only add connector ids.
 
+## Local development
+
+To try catalog content before it is published, build a package from local spec files and sign it with a dev key:
+
+```
+node scripts/build_connector_catalog_package --specs <folder of declarative connector spec YAML>
+```
+
+- Every YAML file with `schemaVersion` under `--specs` is a spec. Each is checked with the parser the actions plugin uses, and its `metadata.icon.path` is read next to it.
+- The package goes to `data/connector_catalog/packages`, with a new version on every build (`1.0.0-dev.<timestamp>`), so the sync takes it as an update.
+- The dev key is created once, in `data/connector_catalog/dev_key`. Only a Kibana whose `gpgKeyPath` points to it trusts it.
+- The script prints the settings to put in `config/kibana.dev.yml`: the folder backend, the folder and the dev key. The sync runs at start, so restart Kibana after each build.
+- A published `id@version` never changes, also in dev: after changing a spec, raise its `version`, or start from a clean Elasticsearch so no catalog is stored.
+
 ## Settings
 
 ```yaml

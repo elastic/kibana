@@ -24,6 +24,9 @@ dependsOn:
   - '@kbn/core-logging-server-mocks'
   - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/repo-info'
+  - '@kbn/dev-cli-runner'
+  - '@kbn/dev-cli-errors'
+  - '@kbn/tooling-log'
 tags:
   - plugin
   - prod
@@ -34,5 +37,6 @@ tags:
 fileGroups:
   src:
     - server/**/*
+    - scripts/**/*
     - '!target/**/*'
 tasks: {}

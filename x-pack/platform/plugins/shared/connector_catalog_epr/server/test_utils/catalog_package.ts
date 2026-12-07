@@ -49,25 +49,32 @@ export const buildCatalogManifest = ({
     ),
   });
 
+/** The package files of a catalog, under `catalog/`, by path relative to the package root. */
+export const buildCatalogFiles = (
+  content: CatalogPackageContent
+): Record<string, string | Buffer> => {
+  const { definitions, icons = {} } = content;
+  return {
+    'catalog/manifest.json': buildCatalogManifest(content),
+    ...Object.fromEntries(
+      definitions.map(({ id, version: specVersion, yaml }) => [
+        `catalog/definitions/${fileName(id)}/${specVersion}.yaml`,
+        yaml,
+      ])
+    ),
+    ...Object.fromEntries(
+      Object.entries(icons).map(([id, icon]) => [`catalog/icons/${fileName(id)}.svg`, icon])
+    ),
+  };
+};
+
 /** Builds an EPR package zip with the catalog under `catalog/`, and a file outside it. */
 export const buildCatalogPackageZip = (content: CatalogPackageContent): Promise<Buffer> => {
-  const { packageName, version, definitions, icons = {}, kibanaVersionRange } = content;
+  const { packageName, version, kibanaVersionRange } = content;
   return buildPackageZip({
     name: packageName,
     version,
     kibanaVersionRange,
-    files: {
-      'catalog/manifest.json': buildCatalogManifest(content),
-      ...Object.fromEntries(
-        definitions.map(({ id, version: specVersion, yaml }) => [
-          `catalog/definitions/${fileName(id)}/${specVersion}.yaml`,
-          yaml,
-        ])
-      ),
-      ...Object.fromEntries(
-        Object.entries(icons).map(([id, icon]) => [`catalog/icons/${fileName(id)}.svg`, icon])
-      ),
-      'docs/README.md': 'Outside the catalog folder.',
-    },
+    files: { ...buildCatalogFiles(content), 'docs/README.md': 'Outside the catalog folder.' },
   });
 };
