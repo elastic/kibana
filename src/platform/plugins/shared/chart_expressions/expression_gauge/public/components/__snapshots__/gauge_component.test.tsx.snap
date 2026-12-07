@@ -241,10 +241,10 @@ exports[`GaugeComponent renders the chart 1`] = `
           "top": 0,
         },
         "colors": Object {
-          "defaultVizColor": "#16C5C0",
+          "defaultVizColor": "#00BDA0",
           "vizColors": Array [
-            "#16C5C0",
-            "#A6EDEA",
+            "#00BDA0",
+            "#93F0D9",
             "#61A2FF",
             "#BFDBFF",
             "#EE72A6",

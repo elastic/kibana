@@ -120,7 +120,7 @@ export const registerOptimizeQueryRoute = (
         },
       },
     },
-    async (requestHandlerContext, request, response) => {
+    async (_requestHandlerContext, request, response) => {
       const logger = context.logger.get();
       // Subscribed before anything is awaited, so an abort while a connector is looked up is not missed.
       const signal = getRequestAbortedSignal(request.events.aborted$);

@@ -9,7 +9,7 @@ import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { IRouter } from '@kbn/core/server';
 import type { ILicenseState } from '../lib';
-import { CONNECTOR_ID_MAX_LENGTH, INTERNAL_BASE_ACTION_API_PATH } from '../../common';
+import { INTERNAL_BASE_ACTION_API_PATH } from '../../common';
 import type { ActionsRequestHandlerContext } from '../types';
 import { verifyAccessAndContext } from './verify_access_and_context';
 import type { ActionsConfigurationUtilities } from '../actions_config';
@@ -44,37 +44,13 @@ const oauthClientCredentialsBodySchema = schema.object({
 
 export type OAuthClientCredentialsParams = TypeOf<typeof oauthClientCredentialsBodySchema>;
 
-const oauthAuthorizationCodeBodySchema = schema.object({
-  connectorId: schema.string({ maxLength: CONNECTOR_ID_MAX_LENGTH }),
-  tokenUrl: schema.string({ maxLength: 2048 }),
-  scope: schema.maybe(schema.string({ maxLength: 1024 })),
-  config: schema.object({
-    clientId: schema.string({ maxLength: 256 }),
-    tokenUrl: schema.string({ maxLength: 2048 }),
-  }),
-  secrets: schema.object({
-    clientSecret: schema.string({ maxLength: 4096 }),
-  }),
-});
-
-export type OAuthAuthorizationCodeParams = TypeOf<typeof oauthAuthorizationCodeBodySchema>;
-
 const bodySchema = schema.object({
-  type: schema.oneOf([
-    schema.literal('jwt'),
-    schema.literal('client'),
-    schema.literal('authorization_code'),
-  ]),
+  type: schema.oneOf([schema.literal('jwt'), schema.literal('client')]),
   options: schema.conditional(
     schema.siblingRef('type'),
     schema.literal('jwt'),
     oauthJwtBodySchema,
-    schema.conditional(
-      schema.siblingRef('type'),
-      schema.literal('client'),
-      oauthClientCredentialsBodySchema,
-      oauthAuthorizationCodeBodySchema
-    )
+    oauthClientCredentialsBodySchema
   ),
 });
 
