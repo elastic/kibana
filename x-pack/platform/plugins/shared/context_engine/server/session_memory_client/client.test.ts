@@ -1109,9 +1109,18 @@ describe('session memory client', () => {
 
         await forget({ ids: ['a'] });
 
-        expect(analyticsService.reportForget).toHaveBeenCalledWith(
-          expect.objectContaining({ outcome: 'success', memoriesForgotten: 1 })
-        );
+        expect(analyticsService.reportForget.mock.calls).toEqual([
+          [
+            {
+              outcome: 'success',
+              totalMs: expect.any(Number),
+              memoriesForgotten: 1,
+              memoriesAlreadyForgotten: 0,
+              memoriesNotFound: 0,
+              memoriesFailed: 0,
+            },
+          ],
+        ]);
       });
     });
   });

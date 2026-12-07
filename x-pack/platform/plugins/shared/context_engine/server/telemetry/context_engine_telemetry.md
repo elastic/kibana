@@ -24,7 +24,7 @@ All event reporting is gated on the `contextEngine:enabled` advanced setting. KI
 
 Memory calls report nothing while `contextEngine:enabled` is off, and `remember` and `save_event` report nothing while `contextEngine:memoryEnabled` is off. A call that fails while reading those settings also reports nothing. A call rejected after those checks reports a `failure`.
 
-Kibana stops analytics before it stops plugins, so a `remember` write that finishes during the shutdown drain, and a call rejected during it, report nothing. At most 50 writes are in flight per Kibana instance.
+Kibana stops analytics first when it shuts down, so a memory call or `remember` write that finishes after shutdown begins reports nothing. At most 50 writes are in flight per Kibana instance.
 
 The usage collector runs regardless of the setting.
 
