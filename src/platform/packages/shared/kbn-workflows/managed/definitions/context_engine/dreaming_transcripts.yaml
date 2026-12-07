@@ -129,6 +129,7 @@ steps:
           size: 1000
           max_tokens: 600000
           batch_tokens: '${{ consts.batch_tokens }}'
+          settle_minutes: __SETTLE_MINUTES__
 
       - name: page
         type: data.set
