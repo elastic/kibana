@@ -6,7 +6,7 @@
  */
 
 import { join } from 'path';
-import { schema, type TypeOf } from '@kbn/config-schema';
+import { offeringBasedSchema, schema, type TypeOf } from '@kbn/config-schema';
 import type { PluginConfigDescriptor } from '@kbn/core/server';
 
 export const DEFAULT_REGISTRY_URL = 'https://epr.elastic.co';
@@ -18,9 +18,12 @@ const DEFAULT_GPG_KEY_PATH = join(__dirname, 'keys/GPG-KEY-elasticsearch');
 // Independent of Fleet's settings for now; each mirrors the Fleet setting named in its comment.
 const configSchema = schema.object(
   {
-    // Where packages come from: EPR at registryUrl, or a folder at packagesPath.
-    backend: schema.oneOf([schema.literal('epr'), schema.literal('folder')], {
-      defaultValue: 'epr',
+    // Where packages come from: EPR at registryUrl, or a folder at packagesPath. Serverless
+    // projects always read EPR: they are never air-gapped and have no folder of their own.
+    backend: offeringBasedSchema<'epr' | 'folder'>({
+      traditional: schema.oneOf([schema.literal('epr'), schema.literal('folder')]),
+      serverless: schema.literal('epr'),
+      options: { defaultValue: 'epr' },
     }),
     // xpack.fleet.registryUrl
     registryUrl: schema.uri({ scheme: ['http', 'https'], defaultValue: DEFAULT_REGISTRY_URL }),
@@ -29,9 +32,16 @@ const configSchema = schema.object(
     // xpack.fleet.packageVerification.gpgKeyPath: Elastic's armored OpenPGP public key.
     gpgKeyPath: schema.string({ defaultValue: DEFAULT_GPG_KEY_PATH, maxLength: 4096 }),
     // xpack.fleet.isAirGapped: no network request is sent. The folder backend still works.
-    isAirGapped: schema.boolean({ defaultValue: false }),
+    // Not available on serverless.
+    isAirGapped: offeringBasedSchema({
+      traditional: schema.boolean(),
+      options: { defaultValue: false },
+    }),
     // For the folder backend: a folder of <name>-<version>.zip files and their .zip.sig signatures.
-    packagesPath: schema.maybe(schema.string({ minLength: 1, maxLength: 4096 })),
+    // Not available on serverless.
+    packagesPath: offeringBasedSchema({
+      traditional: schema.maybe(schema.string({ minLength: 1, maxLength: 4096 })),
+    }),
   },
   {
     validate: ({ backend, packagesPath }) =>

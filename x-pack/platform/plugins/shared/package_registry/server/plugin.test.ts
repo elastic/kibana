@@ -72,6 +72,23 @@ describe('PackageRegistryPlugin', () => {
     expect(plugin.setup().location).toBe('/packages');
   });
 
+  it('allows only the EPR backend on serverless, without air-gapped or folder settings', () => {
+    const serverless = { serverless: true };
+
+    expect(config.schema.validate({}, serverless)).toEqual(
+      expect.objectContaining({ backend: 'epr', isAirGapped: false })
+    );
+    expect(() =>
+      config.schema.validate({ backend: 'folder', packagesPath: '/packages' }, serverless)
+    ).toThrow('[backend]');
+    expect(() => config.schema.validate({ packagesPath: '/packages' }, serverless)).toThrow(
+      '[packagesPath]'
+    );
+    expect(() => config.schema.validate({ isAirGapped: true }, serverless)).toThrow(
+      '[isAirGapped]'
+    );
+  });
+
   it('needs packagesPath for the folder backend', () => {
     expect(() => config.schema.validate({ backend: 'folder' })).toThrow(
       'packagesPath is required when backend is "folder"'
