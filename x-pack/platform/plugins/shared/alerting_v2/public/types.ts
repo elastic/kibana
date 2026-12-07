@@ -16,6 +16,11 @@ export type { CreateRuleOptionsFlyoutLegacyItem } from './create_rule_options_fl
 export type { AlertingV2PageProps } from './application/composable_pages';
 export type { AlertingV2AlertsProviderProps } from './application/alerts_provider';
 export type { PrivilegeCheck } from './application/privilege_check_context';
+export type {
+  AlertDiscoverLinkResolver,
+  AlertDiscoverLinkResolvers,
+  AlertDiscoverTarget,
+} from '@kbn/alerting-v2-episodes-ui/utils/discover_href_for_alert';
 
 export interface AlertingV2PublicSetup {
   registerRuleBuilder<TState>(definition: RuleBuilderDefinition<TState>): void;

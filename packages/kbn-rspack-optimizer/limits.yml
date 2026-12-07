@@ -56,7 +56,7 @@ pageLoadAssetSize:
   devTools: 4281
   digitalExperience: 10586
   discover: 21958
-  discoverEnhanced: 1359
+  discoverEnhanced: 5265
   discoveries: 31528
   discoverShared: 1070
   elasticAssistant: 136070
@@ -130,6 +130,7 @@ pageLoadAssetSize:
   maps: 1201
   mapsEms: 3256
   metricsDataAccess: 2418
+  metricsExemplars: 6000
   mitreAttack: 2022
   ml: 950
   monitoring: 22416
@@ -160,7 +161,7 @@ pageLoadAssetSize:
   queryActivity: 1149
   reindexService: 1964
   remoteClusters: 5794
-  reporting: 27953
+  reporting: 30868
   rollup: 8005
   runtimeFields: 569
   sampleDataIngest: 1353
@@ -173,7 +174,7 @@ pageLoadAssetSize:
   screenshotMode: 979
   screenshotting: 1655
   searchAssistant: 1887
-  searchBoost: 1331
+  searchBoost: 1580
   searchGettingStarted: 2697
   searchHomepage: 4290
   searchInferenceEndpoints: 4743
@@ -238,4 +239,4 @@ pageLoadAssetSize:
   visualizations: 1147
   watcher: 5497
   workflowsExtensions: 38186
-  workflowsManagement: 41727
+  workflowsManagement: 41800

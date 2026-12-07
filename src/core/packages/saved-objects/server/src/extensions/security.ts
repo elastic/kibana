@@ -18,6 +18,7 @@ import type { LegacyUrlAliasTarget } from '@kbn/core-saved-objects-common';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
 import type { Payload } from '@hapi/boom';
 import type { SavedObject, BulkResolveError } from '../..';
+import type { SavedObjectsAuditScope } from './audit_scope';
 
 /**
  * The AuthorizationTypeEntry interface contains space-related details
@@ -131,6 +132,12 @@ export interface AuthorizeParams {
    * in which case the default space will be used.
    */
   namespace: string | undefined;
+  /**
+   * The audit scope of the repository call, when the repository passes one. The extension holds
+   * the events of an allowed operation in it, so that the repository can commit them with the OLS
+   * decision. It still writes an RBAC denial at once, before it throws.
+   */
+  auditScope?: SavedObjectsAuditScope;
 }
 
 /**
