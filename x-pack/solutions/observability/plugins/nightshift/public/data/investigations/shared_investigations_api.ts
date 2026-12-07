@@ -12,6 +12,7 @@
 export const SHARED_INVESTIGATIONS_URL = '/internal/investigations/investigations';
 export const SHARED_INVESTIGATIONS_SEVERITY_COUNTS_URL =
   '/internal/investigations/investigations/_severity_counts';
+export const SHARED_INVESTIGATIONS_TAGS_URL = '/internal/investigations/investigations/_tags';
 export const SHARED_INVESTIGATIONS_API_VERSION = '1';
 
 /** The list API reaches at most this many investigations per filter. */

@@ -7,6 +7,7 @@
 
 import {
   buildInvestigationsPath,
+  buildInvestigationsSearch,
   DEFAULT_HOMEPAGE_TIME_RANGE,
   DEFAULT_INVESTIGATIONS_TIME_RANGE,
   parseInvestigationsSearch,
@@ -55,5 +56,18 @@ describe('investigations_url', () => {
       rangeFrom: DEFAULT_INVESTIGATIONS_TIME_RANGE.from,
       rangeTo: DEFAULT_INVESTIGATIONS_TIME_RANGE.to,
     });
+  });
+
+  it('round-trips repeatable tag filters', () => {
+    const search = buildInvestigationsSearch({
+      query: '',
+      severity: [],
+      state: [],
+      tag: ['team:search', 'service:checkout'],
+      rangeFrom: DEFAULT_INVESTIGATIONS_TIME_RANGE.from,
+      rangeTo: DEFAULT_INVESTIGATIONS_TIME_RANGE.to,
+    });
+    expect(search).toBe('?tag=team%3Asearch&tag=service%3Acheckout');
+    expect(parseInvestigationsSearch(search).tag).toEqual(['team:search', 'service:checkout']);
   });
 });

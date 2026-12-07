@@ -102,17 +102,20 @@ const toSectionState = ({
 
 export const useInvestigationSections = ({
   query,
+  tags,
   updatedAfter,
   updatedBefore,
 }: {
   query?: string;
+  /** `key:value` tags: any value per key, all keys. */
+  tags?: string[];
   /** Only investigations last modified within this window (ISO 8601). */
   updatedAfter?: string;
   updatedBefore?: string;
 } = {}): InvestigationSectionsResult => {
   const updatedWindow = { updatedAfter, updatedBefore };
   // Changing any filter starts a different list, so it is not a finished investigation.
-  const filterKey = JSON.stringify([query, updatedAfter, updatedBefore]);
+  const filterKey = JSON.stringify([query, tags, updatedAfter, updatedBefore]);
   const { http, agenticInvestigations } = useKibana().services;
 
   // A running investigation's `updated_at` does not move with tool calls, so a window ending at
@@ -122,6 +125,7 @@ export const useInvestigationSections = ({
   const inProgress = useFetchInvestigations({
     inProgress: true,
     query,
+    tags,
     ...inProgressWindow,
     refetchInterval: IN_PROGRESS_REFETCH_INTERVAL_MS,
   });
@@ -130,14 +134,25 @@ export const useInvestigationSections = ({
   const activeInvestigationCount = inProgress.matchTotal;
   const hasActiveInvestigations = activeInvestigationCount > 0;
 
-  const critical = useFetchInvestigations({ ...tierSection('critical'), query, ...updatedWindow });
-  const high = useFetchInvestigations({ ...tierSection('high'), query, ...updatedWindow });
-  const medium = useFetchInvestigations({ ...tierSection('medium'), query, ...updatedWindow });
-  const low = useFetchInvestigations({ ...tierSection('low'), query, ...updatedWindow });
+  const critical = useFetchInvestigations({
+    ...tierSection('critical'),
+    query,
+    tags,
+    ...updatedWindow,
+  });
+  const high = useFetchInvestigations({ ...tierSection('high'), query, tags, ...updatedWindow });
+  const medium = useFetchInvestigations({
+    ...tierSection('medium'),
+    query,
+    tags,
+    ...updatedWindow,
+  });
+  const low = useFetchInvestigations({ ...tierSection('low'), query, tags, ...updatedWindow });
   const notRated = useFetchInvestigations({
     inProgress: false,
     severities: ['none'],
     query,
+    tags,
     ...updatedWindow,
   });
 
@@ -145,6 +160,7 @@ export const useInvestigationSections = ({
     inProgress: false,
     status: 'closed',
     query,
+    tags,
     ...updatedWindow,
   });
 
@@ -162,6 +178,7 @@ export const useInvestigationSections = ({
       ...NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY,
       'severityCounts',
       query,
+      tags,
       updatedAfter,
       updatedBefore,
     ],
@@ -173,6 +190,7 @@ export const useInvestigationSections = ({
           in_progress: false,
           status: 'open',
           ...(query ? { query } : {}),
+          ...(tags?.length ? { tag: tags } : {}),
           ...severityCountsTimeQuery,
         },
         signal,

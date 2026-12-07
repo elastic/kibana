@@ -12,6 +12,7 @@ import {
   EuiButton,
   EuiCallOut,
   EuiFieldSearch,
+  EuiFilterGroup,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
@@ -44,6 +45,7 @@ import {
 import { isInvestigationSectionVisible } from '../../components/entities/investigation/investigation_section';
 import { InvestigationSeverityTiles } from '../../components/entities/investigation/investigation_severity_tiles';
 import { NightshiftTimeRangePicker } from '../../components/ui/time_range_picker';
+import { TagsFilter } from '../../components/ui/tags_filter';
 import { useFlyoutShareUrlCustomAction } from '../../components/ui/flyout_share_url_button';
 import {
   buildNightshiftInvestigationFlyoutShareUrl,
@@ -51,9 +53,11 @@ import {
   getNightshiftInvestigationIdFromSearch,
   getNightshiftSearchQueryFromSearch,
   getNightshiftSeverityFromSearch,
+  getNightshiftTagsFromSearch,
   setNightshiftInvestigationIdParam,
   setNightshiftSearchQueryParam,
   setNightshiftSeverityParam,
+  setNightshiftTagsParam,
 } from '../../common/url_params';
 import { DetectionSetupBanner } from './detection_setup_banner';
 import { NightshiftHeader } from './header';
@@ -127,6 +131,8 @@ export function NightshiftApp({
     INVESTIGATIONS_SEARCH_DEBOUNCE_MS
   );
   const rawSeverity = useMemo(() => getNightshiftSeverityFromSearch(search), [search]);
+  const tagsParam = useMemo(() => getNightshiftTagsFromSearch(search).join('\n'), [search]);
+  const selectedTags = useMemo(() => (tagsParam ? tagsParam.split('\n') : []), [tagsParam]);
   const activeSeverity: Severity | undefined = useMemo(
     () => (isSeverity(rawSeverity) ? rawSeverity : undefined),
     [rawSeverity]
@@ -152,6 +158,7 @@ export function NightshiftApp({
     refetchAll,
   } = useInvestigationSections({
     query: debouncedSearchQuery,
+    tags: selectedTags.length ? selectedTags : undefined,
     updatedAfter: updatedWindow.updatedAfter,
     updatedBefore: updatedWindow.updatedBefore,
   });
@@ -269,6 +276,15 @@ export function NightshiftApp({
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const params = new URLSearchParams(history.location.search);
       setNightshiftSearchQueryParam(params, truncateInvestigationsSearch(e.target.value));
+      history.replace({ search: params.toString() });
+    },
+    [history]
+  );
+
+  const handleTagsChange = useCallback(
+    (tags: string[]) => {
+      const params = new URLSearchParams(history.location.search);
+      setNightshiftTagsParam(params, tags);
       history.replace({ search: params.toString() });
     },
     [history]
@@ -491,6 +507,15 @@ export function NightshiftApp({
             fullWidth
             compressed
           />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiFilterGroup compressed>
+            <TagsFilter
+              selected={selectedTags}
+              onChange={handleTagsChange}
+              testSubject="nightshiftHomeTags"
+            />
+          </EuiFilterGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <NightshiftTimeRangePicker

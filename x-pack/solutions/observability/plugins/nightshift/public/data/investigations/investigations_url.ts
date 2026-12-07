@@ -16,6 +16,8 @@ export interface InvestigationsUrlState {
   query: string;
   severity: InvestigationsSeverityFilter[];
   state: InvestigationsStateFilter[];
+  /** `key:value` tags, any value per key and all keys. */
+  tag?: string[];
   rangeFrom: string;
   rangeTo: string;
 }
@@ -98,6 +100,7 @@ export const buildInvestigationsSearch = ({
   query,
   severity,
   state,
+  tag = [],
   rangeFrom,
   rangeTo,
 }: InvestigationsUrlState): string => {
@@ -111,6 +114,9 @@ export const buildInvestigationsSearch = ({
   }
   for (const value of state) {
     params.append('state', value);
+  }
+  for (const value of tag) {
+    params.append('tag', value);
   }
   if (rangeFrom !== DEFAULT_INVESTIGATIONS_TIME_RANGE.from) {
     params.set('rangeFrom', rangeFrom);
@@ -151,5 +157,7 @@ export const parseInvestigationsSearch = (search: string): InvestigationsUrlStat
   const rangeFrom = params.get('rangeFrom') ?? DEFAULT_INVESTIGATIONS_TIME_RANGE.from;
   const rangeTo = params.get('rangeTo') ?? DEFAULT_INVESTIGATIONS_TIME_RANGE.to;
 
-  return { query, severity, state, rangeFrom, rangeTo };
+  const tag = params.getAll('tag').filter((value) => value.includes(':'));
+
+  return { query, severity, state, ...(tag.length ? { tag } : {}), rangeFrom, rangeTo };
 };

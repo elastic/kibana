@@ -38,6 +38,8 @@ export interface FetchInvestigationsParams {
   status?: 'open' | 'closed';
   /** Which timestamp the API sorts by. */
   sortField?: 'created_at' | 'updated_at';
+  /** `key:value` tags: any value per key, all keys. */
+  tags?: string[];
   /** Overrides {@link INVESTIGATIONS_PAGE_SIZE} for non-in-progress lists. */
   perPage?: number;
   query?: string;
@@ -101,6 +103,7 @@ export const useFetchInvestigations = ({
   severities,
   status = 'open',
   sortField = 'updated_at',
+  tags,
   perPage = INVESTIGATIONS_PAGE_SIZE,
   query,
   updatedAfter,
@@ -131,6 +134,7 @@ export const useFetchInvestigations = ({
       updatedBefore,
       sortField,
       perPage,
+      tags,
     ],
     // The list API belongs to agenticInvestigations, an optional dependency.
     enabled: agenticInvestigations != null,
@@ -150,6 +154,7 @@ export const useFetchInvestigations = ({
               }),
           ...(severities?.length ? { severity: severities } : {}),
           ...(query ? { query } : {}),
+          ...(tags?.length ? { tag: tags } : {}),
           ...(updatedAfter ? { updated_after: updatedAfter } : {}),
           ...(updatedBefore ? { updated_before: updatedBefore } : {}),
         },

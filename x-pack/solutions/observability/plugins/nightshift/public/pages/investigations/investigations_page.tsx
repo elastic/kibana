@@ -34,6 +34,8 @@ import {
 } from '../../common/url_params';
 import { InvestigationCardActions } from '../../components/entities/investigation/investigation_card_actions';
 import { FilterPopover } from '../../components/ui/filter_popover';
+import { TagBadges } from '../../components/ui/tag_badges';
+import { TagsFilter } from '../../components/ui/tags_filter';
 import { useFlyoutShareUrlCustomAction } from '../../components/ui/flyout_share_url_button';
 import { SeverityBadge, SIGNIFICANT_EVENT_SEVERITY } from '../../components/ui/severity_badge';
 import { NightshiftTimeRangePicker } from '../../components/ui/time_range_picker';
@@ -151,6 +153,7 @@ export function InvestigationsPage(): React.ReactElement {
     inProgress: false,
     status: 'open',
     query: urlState.query || undefined,
+    tags: urlState.tag,
     sortField: 'updated_at',
     perPage: INVESTIGATIONS_PAGE_FETCH_SIZE,
   });
@@ -158,6 +161,7 @@ export function InvestigationsPage(): React.ReactElement {
     inProgress: false,
     status: 'closed',
     query: urlState.query || undefined,
+    tags: urlState.tag,
     sortField: 'updated_at',
     perPage: INVESTIGATIONS_PAGE_FETCH_SIZE,
   });
@@ -165,6 +169,7 @@ export function InvestigationsPage(): React.ReactElement {
     inProgress: true,
     status: 'open',
     query: urlState.query || undefined,
+    tags: urlState.tag,
     sortField: 'updated_at',
   });
 
@@ -327,6 +332,16 @@ export function InvestigationsPage(): React.ReactElement {
       ),
     },
     {
+      field: 'metadata',
+      name: i18n.translate('xpack.nightshift.investigationsPage.tagsColumn', {
+        defaultMessage: 'Tags',
+      }),
+      width: '240px',
+      render: (_value: unknown, investigation: InvestigationSummary) => (
+        <TagBadges tags={investigation.metadata.tags} />
+      ),
+    },
+    {
       field: 'updated_at',
       name: i18n.translate('xpack.nightshift.investigationsPage.updatedColumn', {
         defaultMessage: 'Last updated',
@@ -407,6 +422,11 @@ export function InvestigationsPage(): React.ReactElement {
               getPrepend={(value) => <EuiBadge color={stateLabel(value).color} aria-hidden />}
               onChange={(state) => replaceUrl({ ...urlState, state })}
               testSubject="nightshiftInvestigationsPageState"
+            />
+            <TagsFilter
+              selected={urlState.tag ?? []}
+              onChange={(tag) => replaceUrl({ ...urlState, tag })}
+              testSubject="nightshiftInvestigationsPageTags"
             />
           </EuiFilterGroup>
         </EuiFlexItem>
