@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import moment from 'moment-timezone';
 import { ENVIRONMENT_ALL_VALUE, getEnvironmentLabel } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
 import type { VitalRating } from '../../../common/core_web_vitals';
@@ -14,33 +13,25 @@ import type { OverviewFilters } from '../../../common/overview_filters';
 import type {
   AssessedCoreWebVital,
   CoreWebVitalsAssessment,
-  MeasureUnit,
   ScorecardMeasure,
-  ScorecardPeriod,
   ScorecardReport,
   ScorecardSection,
   ScorecardVerdict,
+  ScorecardWorstPage,
 } from '../../../common/types/scorecard';
+import {
+  escapeMarkdown,
+  escapeTableCell,
+  markdownCallout,
+  markdownCode,
+  markdownHeading,
+  markdownLink,
+  markdownTable,
+  TONE_MARKERS,
+} from './markdown';
+import { formatMeasureValue, formatReportPeriod, formatSignedDelta, noValue } from './format';
 
-const NO_VALUE = '–';
-
-const formatValue = (value: number | null, unit: MeasureUnit): string => {
-  if (value === null) {
-    return NO_VALUE;
-  }
-  switch (unit) {
-    case 'count':
-      return value.toLocaleString('en-US');
-    case 'ms':
-      return value >= 1000 ? `${(value / 1000).toFixed(2)} s` : `${Math.round(value)} ms`;
-    case 'score':
-      return value.toFixed(3);
-    case 'rate':
-      return value.toFixed(1);
-    case 'ratio':
-      return `${(value * 100).toFixed(2)}%`;
-  }
-};
+const NO_VALUE = noValue();
 
 const formatGoodShare = (share: number): string => {
   const rounded = (share * 100).toFixed(1);
@@ -60,6 +51,27 @@ const DIRECTION_LABELS: Record<ScorecardVerdict, string> = {
   neutral: '',
   unknown: '',
 };
+
+// Status markers read in the HTML the email connector renders and in the plain-text part alike.
+const VERDICT_MARKERS: Partial<Record<ScorecardVerdict, string>> = {
+  better: TONE_MARKERS.good,
+  worse: TONE_MARKERS.poor,
+};
+
+const RATING_MARKERS: Record<VitalRating, string> = TONE_MARKERS;
+
+const ASSESSMENT_MARKERS: Record<CoreWebVitalsAssessment['status'], string> = {
+  passed: '✅',
+  failed: '❌',
+  notAssessed: '⚪',
+};
+
+const SECTION_MARKERS: Record<ScorecardSection['id'], string> = {
+  traffic: '📈',
+  webVitals: '⚡',
+};
+
+const WORST_PAGES_MARKER = '🐢';
 
 const RATING_LABELS: Record<VitalRating, string> = {
   good: i18n.translate('xpack.digitalExperience.report.summary.ratingGood', {
@@ -134,10 +146,20 @@ const COLUMN_LABELS = {
   }),
 };
 
-const formatSignedDelta = (change: number, changeUnit: ScorecardMeasure['changeUnit']): string => {
-  const suffix = changeUnit === 'percentagePoints' ? ' pp' : '%';
-  const amount = Math.abs(change * 100).toFixed(1);
-  return Number(amount) === 0 ? `0.0${suffix}` : `${change > 0 ? '+' : '−'}${amount}${suffix}`;
+const WORST_PAGES_TITLE = i18n.translate('xpack.digitalExperience.report.summary.worstPagesTitle', {
+  defaultMessage: 'Pages failing Core Web Vitals',
+});
+
+const WORST_PAGES_COLUMNS = {
+  page: i18n.translate('xpack.digitalExperience.report.summary.pageColumn', {
+    defaultMessage: 'Page',
+  }),
+  pageLoads: i18n.translate('xpack.digitalExperience.report.summary.pageLoadsColumn', {
+    defaultMessage: 'Page loads',
+  }),
+  lcp: ASSESSED_VITAL_LABELS.lcp,
+  inp: ASSESSED_VITAL_LABELS.inp,
+  cls: ASSESSED_VITAL_LABELS.cls,
 };
 
 const formatChangeCell = ({ change, changeUnit, direction }: ScorecardMeasure): string => {
@@ -150,40 +172,21 @@ const formatChangeCell = ({ change, changeUnit, direction }: ScorecardMeasure): 
     const signed = formatSignedDelta(change, changeUnit);
     text = label ? `${signed} (${label})` : signed;
   }
-  return direction === 'worse' && text !== NO_VALUE ? `**${text}**` : text;
+  if (text === NO_VALUE) {
+    return text;
+  }
+  const marker = VERDICT_MARKERS[direction];
+  const emphasized = direction === 'worse' ? `**${text}**` : text;
+  return marker ? `${marker} ${emphasized}` : emphasized;
 };
 
-const formatDay = (timestamp: number, timeZone: string): string =>
-  moment.tz(timestamp, timeZone).format('YYYY-MM-DD');
-
-const formatPeriod = ({ start, end }: ScorecardPeriod, timeZone: string): string => {
-  const startDay = formatDay(start, timeZone);
-  // Periods are half-open `[start, end)`, so step back 1 ms to display the inclusive last day.
-  const endDay = formatDay(Math.max(start, end - 1), timeZone);
-  return startDay === endDay ? startDay : `${startDay} – ${endDay}`;
-};
-
-// Intraword underscores (e.g. `checkout_web`) aren't emphasis in GFM, so leave them unescaped for
-// the email connector's plain-text part. Escape `|` as well so table cells stay intact.
-const MARKDOWN_SPECIAL_CHARS = /[\\*~`[\]()!<>|]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu;
-
-const escapeMarkdown = (value: string): string =>
-  value.replace(/[\r\n]+/g, ' ').replace(MARKDOWN_SPECIAL_CHARS, '\\$&');
-
-// Trusted i18n labels (like "Page load time (p75)") keep parentheses unescaped for plain-text
-// email readability, while still stripping line breaks and escaping table column separators.
-const escapeTableCell = (value: string): string =>
-  value
-    .replace(/[\r\n]+/g, ' ')
-    .replace(/\\/g, '\\\\')
-    .replace(/\|/g, '\\|');
-
-// Parentheses and whitespace break Markdown `[text](url)` syntax even when percent-encoded earlier.
-const escapeMarkdownUrl = (url: string): string =>
-  url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20');
-
-const formatAssessment = ({ current, previous }: ScorecardReport['coreWebVitals']): string => {
-  const details = [
+/** The assessment as a title and its details: the vitals that fail and the previous period's result. */
+export const describeCoreWebVitalsAssessment = ({
+  current,
+  previous,
+}: ScorecardReport['coreWebVitals']): { title: string; details: string } => ({
+  title: ASSESSMENT_TITLES[current.status],
+  details: [
     ...(current.failing.length > 0
       ? [
           i18n.translate('xpack.digitalExperience.report.summary.assessmentFailing', {
@@ -198,13 +201,20 @@ const formatAssessment = ({ current, previous }: ScorecardReport['coreWebVitals'
       defaultMessage: 'Previous period: {result}.',
       values: { result: ASSESSMENT_RESULTS[previous.status] },
     }),
-  ].join(' ');
+  ].join(' '),
+});
 
-  return `**${ASSESSMENT_TITLES[current.status]}** ${details}`;
+const formatAssessment = (coreWebVitals: ScorecardReport['coreWebVitals']): string => {
+  const { title, details } = describeCoreWebVitalsAssessment(coreWebVitals);
+  return markdownCallout({
+    marker: ASSESSMENT_MARKERS[coreWebVitals.current.status],
+    title,
+    details,
+  });
 };
 
 const formatHighlightItem = (measure: ScorecardMeasure): string => {
-  const value = formatValue(measure.value, measure.unit);
+  const value = formatMeasureValue(measure.unit, measure.value);
   const label = measure.label.replace(/[\r\n]+/g, ' ');
   if (measure.change === null) {
     return `${label}: ${value}`;
@@ -222,18 +232,20 @@ const formatHighlights = (sections: ScorecardSection[]): string | undefined => {
     const label = i18n.translate('xpack.digitalExperience.report.summary.needsAttentionLabel', {
       defaultMessage: 'Needs attention:',
     });
-    lines.push(`**${label}** ${worse.map(formatHighlightItem).join(' · ')}`);
+    lines.push(
+      `${VERDICT_MARKERS.worse} **${label}** ${worse.map(formatHighlightItem).join(' · ')}`
+    );
   }
   if (better.length > 0) {
     const label = i18n.translate('xpack.digitalExperience.report.summary.improvedLabel', {
       defaultMessage: 'Improved:',
     });
-    lines.push(`**${label}** ${better.map(formatHighlightItem).join(' · ')}`);
+    lines.push(
+      `${VERDICT_MARKERS.better} **${label}** ${better.map(formatHighlightItem).join(' · ')}`
+    );
   }
   return lines.length > 0 ? lines.join('\n\n') : undefined;
 };
-
-const formatRow = (cells: string[]): string => `| ${cells.join(' | ')} |`;
 
 const formatSectionTable = ({ id, title, measures }: ScorecardSection): string => {
   const isWebVitals = id === 'webVitals';
@@ -249,40 +261,77 @@ const formatSectionTable = ({ id, title, measures }: ScorecardSection): string =
     : [COLUMN_LABELS.measure, COLUMN_LABELS.value, COLUMN_LABELS.previous, COLUMN_LABELS.change];
 
   const rows = measures.map((measure) =>
-    formatRow(
-      isWebVitals
-        ? [
-            escapeTableCell(measure.label),
-            formatValue(measure.value, measure.unit),
-            measure.rating ? RATING_LABELS[measure.rating] : NO_VALUE,
-            measure.ratings ? formatGoodShare(measure.ratings.good) : NO_VALUE,
-            formatValue(measure.previous, measure.unit),
-            formatChangeCell(measure),
-          ]
-        : [
-            escapeTableCell(measure.label),
-            formatValue(measure.value, measure.unit),
-            formatValue(measure.previous, measure.unit),
-            formatChangeCell(measure),
-          ]
-    )
+    isWebVitals
+      ? [
+          escapeTableCell(measure.label),
+          formatMeasureValue(measure.unit, measure.value),
+          measure.rating
+            ? `${RATING_MARKERS[measure.rating]} ${RATING_LABELS[measure.rating]}`
+            : NO_VALUE,
+          measure.ratings ? formatGoodShare(measure.ratings.good) : NO_VALUE,
+          formatMeasureValue(measure.unit, measure.previous),
+          formatChangeCell(measure),
+        ]
+      : [
+          escapeTableCell(measure.label),
+          formatMeasureValue(measure.unit, measure.value),
+          formatMeasureValue(measure.unit, measure.previous),
+          formatChangeCell(measure),
+        ]
   );
 
+  return [markdownHeading(3, title, SECTION_MARKERS[id]), '', markdownTable(headers, rows)].join(
+    '\n'
+  );
+};
+
+const formatWorstPagesTable = (
+  worstPages: ScorecardWorstPage[],
+  pageLinks?: ReadonlyMap<string, string>
+): string => {
+  const headers = Object.values(WORST_PAGES_COLUMNS);
+  // The vitals that are not good stand out, so what to fix on a page is visible at a glance.
+  const vitalCell = (page: ScorecardWorstPage, vital: ScorecardWorstPage['failing'][number]) => {
+    const value =
+      vital === 'lcp'
+        ? formatMeasureValue('ms', page.lcpP75Ms)
+        : vital === 'inp'
+          ? formatMeasureValue('ms', page.inpP75Ms)
+          : formatMeasureValue('score', page.clsP75);
+    return page.failing.includes(vital) ? `**${value}**` : value;
+  };
+  const rows = worstPages.map((page) => [
+    pageLinks?.has(page.page)
+      ? markdownLink(markdownCode(page.page), pageLinks.get(page.page) ?? '')
+      : markdownCode(page.page),
+    page.pageLoads.toLocaleString('en-US'),
+    vitalCell(page, 'lcp'),
+    vitalCell(page, 'inp'),
+    vitalCell(page, 'cls'),
+  ]);
   return [
-    `### ${title.replace(/[\r\n]+/g, ' ')}`,
+    markdownHeading(3, WORST_PAGES_TITLE, WORST_PAGES_MARKER),
     '',
-    formatRow(headers),
-    formatRow(headers.map(() => '---')),
-    ...rows,
+    markdownTable(headers, rows),
   ].join('\n');
 };
 
 /** The scorecard as email Markdown: CWV verdict, highlights, tables, and optional Kibana link. */
 export const buildScorecardSummary = (
-  { serviceName, environment, period, previousPeriod, coreWebVitals, sections }: ScorecardReport,
+  {
+    serviceName,
+    environment,
+    period,
+    previousPeriod,
+    coreWebVitals,
+    sections,
+    worstPages,
+  }: ScorecardReport,
   timeZone = 'UTC',
   scorecardUrl?: string,
-  scope?: { filters?: OverviewFilters; kuery?: string }
+  scope?: { filters?: OverviewFilters; kuery?: string },
+  /** The scorecard of each worst page, by page, which its row links to. */
+  pageLinks?: ReadonlyMap<string, string>
 ): string => {
   const safeServiceName = escapeMarkdown(serviceName);
   const environmentLabel =
@@ -301,8 +350,8 @@ export const buildScorecardSummary = (
   const periods = i18n.translate('xpack.digitalExperience.report.summary.periods', {
     defaultMessage: '{period}, compared with {previousPeriod}',
     values: {
-      period: formatPeriod(period, timeZone),
-      previousPeriod: formatPeriod(previousPeriod, timeZone),
+      period: formatReportPeriod(period, timeZone),
+      previousPeriod: formatReportPeriod(previousPeriod, timeZone),
     },
   });
 
@@ -317,18 +366,22 @@ export const buildScorecardSummary = (
 
   const highlights = formatHighlights(sections);
   const viewLink = scorecardUrl
-    ? `[${i18n.translate('xpack.digitalExperience.report.summary.viewInKibana', {
-        defaultMessage: 'View full scorecard in Kibana',
-      })}](${escapeMarkdownUrl(scorecardUrl)})`
+    ? markdownLink(
+        i18n.translate('xpack.digitalExperience.report.summary.viewInKibana', {
+          defaultMessage: 'View full scorecard in Kibana',
+        }),
+        scorecardUrl
+      )
     : undefined;
 
   return [
-    `## ${title}`,
+    markdownHeading(2, title),
     periods,
     ...(filtersLine ? [filtersLine] : []),
     formatAssessment(coreWebVitals),
     ...(highlights ? [highlights] : []),
     ...sections.map(formatSectionTable),
+    ...(worstPages.length > 0 ? [formatWorstPagesTable(worstPages, pageLinks)] : []),
     ...(viewLink ? [viewLink] : []),
   ].join('\n\n');
 };

@@ -15,7 +15,11 @@ import {
 } from '../../common/ki_lifecycle_status';
 import { DEFAULT_KI_LIST_SORT, type KiListSort } from '../../common/ki_list_sort';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
-import { KI_HISTOGRAM_DAYS, MAX_KI_TYPE_FILTER_LENGTH } from '../../common/constants';
+import {
+  KI_HISTOGRAM_DAYS,
+  MAX_KI_TYPE_COUNTS,
+  MAX_KI_TYPE_FILTER_LENGTH,
+} from '../../common/constants';
 import { MAX_KI_TYPE_FILTER_COUNT, takeTopKiTypeCounts } from '../../common/ki_type_counts';
 import type {
   KiGroup,
@@ -23,6 +27,7 @@ import type {
   KiHistogramResponse,
   KiListItem,
   ListKiGroupsResponse,
+  ListKiTypeCountsResponse,
   ListKisResponse,
 } from '../../common/http_api/knowledge_indicators';
 
@@ -75,6 +80,13 @@ export interface GetKiGroupsOptions {
 
 const EMPTY: ListKisResponse = { kis: [], total: 0, summary: { total: 0, counts_by_type: [] } };
 const EMPTY_GROUPS: ListKiGroupsResponse = { total: 0, total_other: 0, groups: [] };
+const EMPTY_TYPE_COUNTS: ListKiTypeCountsResponse = { types: [], truncated: false };
+
+export interface GetKiTypeCountsOptions {
+  dest: AiIndexDest;
+  /** Types to count. `*` matches any characters, so `entity.*` matches every `entity.` type. */
+  types?: string[];
+}
 
 const KEEP_FIELDS = [
   '_index',
@@ -95,6 +107,13 @@ const GROUPABLE_TYPE_CONDITION = `type IS NOT NULL AND BYTE_LENGTH(type) <= ${MA
 
 const excludeTypeParam = (i: number): string => `excludeType${i}`;
 const groupTypeParam = (i: number): string => `groupType${i}`;
+const typePatternParam = (i: number): string => `typePattern${i}`;
+
+const matchingTypesCondition = (patterns: string[]): string =>
+  `type LIKE (${patterns.map((_, i) => `?${typePatternParam(i)}`).join(', ')})`;
+
+const matchingTypesParams = (patterns: string[]): Array<Record<string, string>> =>
+  patterns.map((pattern, i) => ({ [typePatternParam(i)]: pattern }));
 
 /**
  * KIs outside the given types. `IS NULL` keeps KIs without a type: `NOT IN` on null is null.
@@ -448,6 +467,40 @@ export const getKis = async (
     total,
     summary: { total: totalAll, counts_by_type: countsByType },
   };
+};
+
+/** Counts of the types in the current KI set, limited to the `types` patterns when given. */
+export const getKiTypeCounts = async (
+  esClient: ElasticsearchClient,
+  { dest, types: patterns = [] }: GetKiTypeCountsOptions
+): Promise<ListKiTypeCountsResponse> => {
+  const context = await prepareCurrentKis(esClient, dest);
+  if (context === undefined) {
+    return EMPTY_TYPE_COUNTS;
+  }
+  const { base } = context;
+  const hasPatterns = patterns.length > 0;
+  const typeCountsQuery = [
+    base,
+    `WHERE ${GROUPABLE_TYPE_CONDITION}`,
+    ...(hasPatterns ? [`WHERE ${matchingTypesCondition(patterns)}`] : []),
+    'STATS count = COUNT(*) BY type',
+    'SORT count DESC, type ASC',
+    `LIMIT ${MAX_KI_TYPE_COUNTS + 1}`,
+  ].join('\n| ');
+  const response = await esClient.esql.query({
+    query: typeCountsQuery,
+    ...(hasPatterns ? { params: matchingTypesParams(patterns) } : {}),
+    allow_partial_results: false,
+  });
+  const rows = toRecords(response as unknown as ESQLSearchResponse);
+  const truncated = rows.length > MAX_KI_TYPE_COUNTS;
+  const types = rows
+    .slice(0, MAX_KI_TYPE_COUNTS)
+    .flatMap(({ type, count }) =>
+      typeof type === 'string' && typeof count === 'number' ? [{ type, count }] : []
+    );
+  return { types, truncated };
 };
 
 /**

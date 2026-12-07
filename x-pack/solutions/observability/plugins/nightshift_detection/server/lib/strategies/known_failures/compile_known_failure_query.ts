@@ -10,7 +10,8 @@ import { Parser, Walker } from '@elastic/esql';
 import type { ESQLCommand } from '@elastic/esql/types';
 import { withAllProjectsRouting } from '@kbn/cps-server-utils';
 import { MAX_TEXT_LENGTH } from '../../../../common/detection_signal';
-import { KNOWN_FAILURES_SETTINGS, MAD_SCALE } from './constants';
+import { MAD_SCALE } from '../../../utils/stats_utils';
+import { KNOWN_FAILURES_SETTINGS } from './constants';
 
 /** Commands that decide which lines a knowledge indicator matches. */
 const FILTER_COMMANDS = new Set(['from', 'where']);
@@ -299,6 +300,7 @@ export function compileEvidenceQuery({ esql, from, to, cpsEnabled }: EvidenceRan
 /**
  * The knowledge indicator's matches per `bucketMinutes` over `[from, to)`, with literal timestamps,
  * so the judge sees how far a rise stands above the level before it without reading every line.
+ * Newest minutes first: the reader holds only the first rows, so they are the ones that include the rise.
  *
  * @throws Error when the indicator cannot be counted, as {@link compileKnownFailureQuery} does.
  */
@@ -315,7 +317,7 @@ export function compileCountEvidenceQuery({
       `STATS matches = COUNT(*) BY period = BUCKET(@timestamp, ${bucketMinutes} minutes, "${toIso(
         range.from
       )}", "${toIso(range.to)}", {"include_empty_buckets": true})`,
-      'SORT period',
+      'SORT period DESC',
     ].join('\n| '),
     cpsEnabled: range.cpsEnabled,
   });

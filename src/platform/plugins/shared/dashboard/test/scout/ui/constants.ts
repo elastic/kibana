@@ -79,6 +79,17 @@ export const LENS_BASIC_TIME_RANGE = {
   to: 'Sep 23, 2015 @ 00:00:00.000',
 };
 
+export const LENS_REPORTING_KIBANA_ARCHIVE =
+  'x-pack/platform/test/functional/fixtures/kbn_archives/lens/reporting.json';
+export const LENS_REPORTING_DASHBOARD_TITLE = 'Lens reportz';
+export const LENS_REPORTING_XY_PANEL_TITLE = 'Barbar';
+// Serverless side nav items set aria-posinset/aria-setsize on links (appex-sharedux-owned)
+export const SIDE_NAV_A11Y_EXCLUDE = '[data-test-subj="kbnChromeNav-primaryNavigation"]';
+// EuiDataGrid in datatable and saved search panels violates aria-required-children (EUI-owned)
+export const DASHBOARD_A11Y_EXCLUDE = [SIDE_NAV_A11Y_EXCLUDE, '[data-test-subj="euiDataGridBody"]'];
+// Elastic Charts renders its legend as a scrollable region with no keyboard access (#308633)
+export const CHARTS_LEGEND_A11Y_EXCLUDE = '.echLegendListContainer';
+
 export const DASHBOARD_SAVED_SEARCH_ARCHIVE =
   'src/platform/test/functional/fixtures/kbn_archiver/dashboard/current/kibana';
 export const DASHBOARD_DEFAULT_INDEX_TITLE = 'logstash-*';
