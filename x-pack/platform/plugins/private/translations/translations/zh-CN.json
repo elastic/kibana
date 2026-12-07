@@ -17087,7 +17087,6 @@
     "xpack.agenticInvestigations.subjects.nestedAlertTriggerLabel": "触发器 · 告警 · {start}",
     "xpack.agenticInvestigations.subjects.opensInNewTab": "在新选项卡中打开",
     "xpack.agenticInvestigations.subjects.slackChannel": "#{channel}",
-    "xpack.agenticInvestigations.subjects.trigger": "触发",
     "xpack.agenticInvestigations.subjects.triggerLabel": "触发器 · {type}",
     "xpack.agenticInvestigations.subjects.type.alert": "告警",
     "xpack.agenticInvestigations.subjects.type.manual": "问题",

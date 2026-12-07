@@ -17094,7 +17094,6 @@
     "xpack.agenticInvestigations.subjects.nestedAlertTriggerLabel": "トリガー · アラート · {start}",
     "xpack.agenticInvestigations.subjects.opensInNewTab": "新しいタブで開きます",
     "xpack.agenticInvestigations.subjects.slackChannel": "#{channel}",
-    "xpack.agenticInvestigations.subjects.trigger": "トリガー",
     "xpack.agenticInvestigations.subjects.triggerLabel": "トリガー · {type}",
     "xpack.agenticInvestigations.subjects.type.alert": "アラート",
     "xpack.agenticInvestigations.subjects.type.manual": "質問",
