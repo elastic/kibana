@@ -88,7 +88,20 @@ export const findingsOutputSchema = lazySchema(() => {
     verdict: z.string().optional(),
     severity: z.enum(FINDINGS_SEVERITIES).optional(),
     // `key:value` tags the agent's answer supports. Only the final pass records them.
-    tags: z.array(z.string().min(1)).max(10).optional(),
+    // A plain string is a tag the agent is sure of. An object says how sure and where it came from.
+    tags: z
+      .array(
+        z.union([
+          z.string().min(1),
+          z.object({
+            tag: z.string().min(1),
+            status: z.enum(['applied', 'suggested']).optional(),
+            evidence: z.string().optional(),
+          }),
+        ])
+      )
+      .max(10)
+      .optional(),
     impact_summary: z.string().min(1).optional(),
     // `null` retracts the stored impact evidence; omitting the field keeps it.
     impact_evidence: evidenceSchema.nullable().optional(),
@@ -430,9 +443,25 @@ export const FINDINGS_JSON_SCHEMA = {
     },
     tags: {
       type: 'array',
-      items: { type: 'string' },
+      items: {
+        type: 'object',
+        properties: {
+          tag: { type: 'string', description: 'key:value, for example team:search.' },
+          status: {
+            type: 'string',
+            enum: ['applied', 'suggested'],
+            description: "As on the agent's Tags line: applied or suggested.",
+          },
+          evidence: {
+            type: 'string',
+            description:
+              'Where the tag came from, copied from the Tags line. At most 160 characters.',
+          },
+        },
+        required: ['tag'],
+      },
       description:
-        "Only when the agent has given its final answer: `key:value` tags its answer supports, for example team:search or service:checkout. Keys: team, service, env, component. Copy the ones on the agent's final 'Tags:' line; add none the agent did not support. Omit when it gave none.",
+        "Only when the agent has given its final answer: the tags on its final 'Tags:' list, with status and evidence. Keys: team, service, env, component. Add none the agent did not list, and never turn a suggested tag into an applied one. Omit when it gave none.",
     },
     impact_summary: {
       type: 'string',

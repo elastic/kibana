@@ -765,6 +765,8 @@ export const toMetadata = (
   const agentTags = optionalTextList(metadata?.agent_tags);
   const userTags = optionalTextList(metadata?.user_tags);
   const removedTags = optionalTextList(metadata?.removed_tags);
+  const suggestedTags = optionalTextList(metadata?.suggested_tags);
+  const tagEvidence = optionalTextList(metadata?.tag_evidence);
   return {
     status: metadata?.status === 'closed' ? 'closed' : 'open',
     ...(isInvestigationSeverity(severity) && { severity }),
@@ -775,6 +777,8 @@ export const toMetadata = (
     ...(agentTags !== undefined && { agent_tags: agentTags }),
     ...(userTags !== undefined && { user_tags: userTags }),
     ...(removedTags !== undefined && { removed_tags: removedTags }),
+    ...(suggestedTags !== undefined && { suggested_tags: suggestedTags }),
+    ...(tagEvidence !== undefined && { tag_evidence: tagEvidence }),
   };
 };
 

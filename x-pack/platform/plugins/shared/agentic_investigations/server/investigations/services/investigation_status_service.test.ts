@@ -578,6 +578,8 @@ describe('InvestigationStatusService tags', () => {
         tags: ['service:checkout', 'team:search'],
         user_tags: ['team:search'],
         removed_tags: [],
+        suggested_tags: [],
+        tag_evidence: [],
       },
       { access: 'converse', refresh: 'wait_for' }
     );
@@ -660,9 +662,49 @@ describe('InvestigationStatusService tags', () => {
         agent_tags: ['team:search'],
         user_tags: ['team:search', 'env:prod'],
         removed_tags: [],
+        suggested_tags: [],
+        tag_evidence: [],
         tags: ['env:prod', 'team:search'],
       },
       { access: 'converse', refresh: 'wait_for' }
     );
+  });
+  it('confirms a suggestion by adding it, and records the change', async () => {
+    const { service, client } = makeService({
+      suggested_tags: ['team:streams'],
+      tag_evidence: ['team:streams <- github fleet-server catalog owner'],
+      tags: [],
+    });
+
+    const result = await service.updateTags(request, 'conv-1', { add: ['team:streams'] });
+
+    expect(result.tags).toEqual(['team:streams']);
+    expect(client.patchMetadata).toHaveBeenCalledWith(
+      'conv-1',
+      expect.objectContaining({
+        suggested_tags: [],
+        tag_evidence: ['team:streams <- github fleet-server catalog owner'],
+      }),
+      expect.anything()
+    );
+  });
+
+  it('dismisses a suggestion so it is not suggested again', async () => {
+    const { service, client } = makeService({
+      suggested_tags: ['team:streams'],
+      tag_evidence: ['team:streams <- github'],
+      tags: [],
+    });
+
+    const result = await service.updateTags(request, 'conv-1', { remove: ['team:streams'] });
+
+    expect(result.removed_tags).toEqual(['team:streams']);
+    expect(client.patchMetadata).toHaveBeenCalledWith(
+      'conv-1',
+      expect.objectContaining({ suggested_tags: [], tag_evidence: [] }),
+      expect.anything()
+    );
+    // Nothing the user sees changed in their effective tags, so no timeline note is written.
+    expect(client.addEvents).not.toHaveBeenCalled();
   });
 });

@@ -431,12 +431,18 @@ export class InvestigationStatusService {
         const agentTags = swap(asStringList(metadata.agent_tags));
         const userTags = swap(asStringList(metadata.user_tags));
         const removedTags = swap(asStringList(metadata.removed_tags));
+        const suggestedTags = swap(asStringList(metadata.suggested_tags));
+        const evidence = asStringList(metadata.tag_evidence).map((line) =>
+          line.startsWith(`${source} <- `) ? `${target}${line.slice(source.length)}` : line
+        );
         await client.patchMetadata(
           id,
           {
             agent_tags: [...new Set(agentTags)],
             user_tags: [...new Set(userTags)],
             removed_tags: [...new Set(removedTags)],
+            suggested_tags: [...new Set(suggestedTags)],
+            tag_evidence: evidence,
             tags: computeEffectiveTags({ agentTags, userTags, removedTags }),
           },
           { access: 'converse', refresh: 'wait_for' }
@@ -484,53 +490,70 @@ export class InvestigationStatusService {
     const agentTags = asStringList(metadata?.agent_tags);
     const previousUserTags = asStringList(metadata?.user_tags);
     const previousRemovedTags = asStringList(metadata?.removed_tags);
+    const previousSuggested = asStringList(metadata?.suggested_tags);
 
     const userTags = [...new Set([...previousUserTags, ...add])].filter(
       (tag) => !remove.includes(tag)
     );
-    // Removing a tag the agent inferred keeps it out even if the agent infers it again.
+    // Removing a tag the agent inferred or suggested keeps it out even if the agent finds it again.
     const removedTags = [
-      ...new Set([...previousRemovedTags, ...remove.filter((tag) => agentTags.includes(tag))]),
+      ...new Set([
+        ...previousRemovedTags,
+        ...remove.filter((tag) => agentTags.includes(tag) || previousSuggested.includes(tag)),
+      ]),
     ].filter((tag) => !add.includes(tag));
+    // Confirming a suggestion (adding it) or dismissing it (removing it) settles it.
+    const suggestedTags = previousSuggested.filter(
+      (tag) => !add.includes(tag) && !remove.includes(tag)
+    );
     const tags = computeEffectiveTags({ agentTags, userTags, removedTags });
+    const evidence = asStringList(metadata?.tag_evidence).filter((line) => {
+      const tag = line.split(' <- ')[0];
+      return tags.includes(tag) || suggestedTags.includes(tag);
+    });
 
     const previousTags = asStringList(metadata?.tags);
     const added = tags.filter((tag) => !previousTags.includes(tag));
     const removed = previousTags.filter((tag) => !tags.includes(tag));
-    if (added.length === 0 && removed.length === 0) {
-      return {
-        conversation_id: conversationId,
-        tags,
-        user_tags: userTags,
-        removed_tags: removedTags,
-      };
-    }
-
-    await client.patchMetadata(
-      conversationId,
-      { tags, user_tags: userTags, removed_tags: removedTags },
-      { access: 'converse', refresh: 'wait_for' }
-    );
-    const data: InvestigationTagsChangedEventData = { added, removed };
-    // Best-effort, like the severity note: the tags are already written.
-    try {
-      await client.addEvents({
-        conversationId,
-        events: [{ type: INVESTIGATION_TAGS_CHANGED_EVENT_TYPE, data }],
-      });
-    } catch (error) {
-      this.logger.warn(
-        `Failed to record the tag change of investigation ${conversationId}: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-    }
-    return {
+    const suggestionsChanged = suggestedTags.length !== previousSuggested.length;
+    const result = {
       conversation_id: conversationId,
       tags,
       user_tags: userTags,
       removed_tags: removedTags,
     };
+    if (added.length === 0 && removed.length === 0 && !suggestionsChanged) {
+      return result;
+    }
+
+    await client.patchMetadata(
+      conversationId,
+      {
+        tags,
+        user_tags: userTags,
+        removed_tags: removedTags,
+        suggested_tags: suggestedTags,
+        tag_evidence: evidence,
+      },
+      { access: 'converse', refresh: 'wait_for' }
+    );
+    if (added.length > 0 || removed.length > 0) {
+      const data: InvestigationTagsChangedEventData = { added, removed };
+      // Best-effort, like the severity note: the tags are already written.
+      try {
+        await client.addEvents({
+          conversationId,
+          events: [{ type: INVESTIGATION_TAGS_CHANGED_EVENT_TYPE, data }],
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Failed to record the tag change of investigation ${conversationId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
+    }
+    return result;
   }
 
   async setStatus(

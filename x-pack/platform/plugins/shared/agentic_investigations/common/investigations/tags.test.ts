@@ -21,6 +21,7 @@ describe('normalizeTag', () => {
   it('maps alias keys onto ours', () => {
     expect(normalizeTag('owner:Resilience')).toEqual({ tag: 'team:resilience' });
     expect(normalizeTag('environment:prod')).toEqual({ tag: 'env:prod' });
+    expect(normalizeTag('service.name:Shipping')).toEqual({ tag: 'service:shipping' });
   });
 
   it('keeps hierarchy slashes and dots', () => {

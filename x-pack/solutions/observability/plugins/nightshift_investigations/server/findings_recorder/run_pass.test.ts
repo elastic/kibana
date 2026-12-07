@@ -345,6 +345,30 @@ describe('runFindingsPass', () => {
     expect(writer.setHypotheses).toHaveBeenCalled();
   });
 
+  it('adds the service tag of the alert that started the investigation', async () => {
+    const { deps, patchMetadata, memory } = setup();
+    deps.getAgenticInvestigations = () =>
+      ({
+        getFindingsWriter: () => ({
+          getFindings: jest.fn().mockResolvedValue(undefined),
+          setHypotheses: jest.fn().mockResolvedValue(undefined),
+          setImpact: jest.fn().mockResolvedValue(undefined),
+        }),
+        getSubjectsClient: () => ({
+          listByConversationIds: jest
+            .fn()
+            .mockResolvedValue([{ snapshot: { rule_tags: ['apm', 'service.name:shipping'] } }]),
+        }),
+      }) as never;
+
+    await run(deps, memory, { answer: 'Root cause: bad deploy' });
+
+    expect(patchMetadata).toHaveBeenCalledWith(
+      'c1',
+      expect.objectContaining({ tags: ['service:checkout', 'service:shipping'] })
+    );
+  });
+
   it('writes the tags the final answer supports next to the service tags', async () => {
     const { deps, patchMetadata, memory } = setup({
       answers: [answerWith({ ...output, tags: ['Owner: Search', 'env:prod'] })] as unknown[],
@@ -382,6 +406,8 @@ describe('runFindingsPass', () => {
       verdict: output.verdict,
       // The one impacted entity becomes a service tag.
       agent_tags: ['service:checkout'],
+      suggested_tags: [],
+      tag_evidence: ['service:checkout <- affected service'],
       tags: ['service:checkout'],
     });
     expect(writer.setHypotheses).toHaveBeenCalledWith({

@@ -42,7 +42,7 @@ import {
 } from './output_schema';
 import { buildRecorderSystemPrompt } from './prompt';
 import { RECORDER_MAX_TOOL_CALLS, RECORDER_MAX_TOOL_ROUNDS } from './constants';
-import { buildTagMetadata } from './tags';
+import { buildTagMetadata, serviceNamesFromSubjects } from './tags';
 import {
   RECORDER_READ_FILE_SCHEMA,
   RECORDER_READ_FILE_TOOL,
@@ -938,13 +938,31 @@ const runTrackedFindingsPass = async (
     : undefined;
 
   // Tags are written once, from the final pass. People's edits are read fresh, like the severity.
+  // The alert's own service tag; a missing subjects client or a failed read just means no tag.
+  const alertServices = final
+    ? await (async () => {
+        try {
+          return serviceNamesFromSubjects(
+            await agenticInvestigations
+              .getSubjectsClient(request)
+              .listByConversationIds([conversationId])
+          );
+        } catch {
+          return [];
+        }
+      })()
+    : [];
   const tagMetadata = final
     ? buildTagMetadata({
         modelTags: record?.tags,
-        serviceNames:
-          record?.impact_entities?.map(({ name }) => name) ??
-          stored?.impactEntities?.map(({ id, name }) => name ?? id) ??
-          [],
+        serviceNames: [
+          ...new Set([
+            ...alertServices,
+            ...(record?.impact_entities?.map(({ name }) => name) ??
+              stored?.impactEntities?.map(({ id, name }) => name ?? id) ??
+              []),
+          ]),
+        ],
         metadata: freshConversation.metadata,
       })
     : undefined;

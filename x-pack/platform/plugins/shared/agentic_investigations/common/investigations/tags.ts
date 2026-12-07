@@ -22,6 +22,10 @@ export const DEFAULT_TAG_ALIASES: Record<string, string> = {
   svc: 'service',
   environment: 'env',
   stage: 'env',
+  // Kibana's own rule tags and OTel resource attributes.
+  'service.name': 'service',
+  'service.environment': 'env',
+  'deployment.environment': 'env',
 };
 
 export const MAX_TAGS_PER_INVESTIGATION = 20;

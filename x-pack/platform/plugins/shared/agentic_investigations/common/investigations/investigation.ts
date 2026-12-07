@@ -133,6 +133,10 @@ export interface InvestigationMetadata {
   user_tags?: string[];
   /** Tags a person removed; the agent must not re-add them. */
   removed_tags?: string[];
+  /** Tags Nightshift is not sure of. Shown for a person to confirm or dismiss; never filtered on. */
+  suggested_tags?: string[];
+  /** One line per tag, `"<tag> <- <source>"`, saying where Nightshift got it. */
+  tag_evidence?: string[];
 }
 
 /** What the investigation is about, one entry per subject. */
