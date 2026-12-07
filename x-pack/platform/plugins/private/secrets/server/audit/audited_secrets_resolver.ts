@@ -6,7 +6,7 @@
  */
 
 import type { AuditLogger } from '@kbn/core/server';
-import { SecretNotFoundError, SecretUndecryptableError } from '@kbn/secrets';
+import { isValidSecretName, SecretNotFoundError, SecretUndecryptableError } from '@kbn/secrets';
 import { createSecretAuditLog, toError } from './secret_audit_log';
 import type { SecretAuditWorkload } from './secret_audit_log';
 import type { ResolvedSecrets, SecretsResolver } from '../resolver/types';
@@ -40,10 +40,12 @@ export const createAuditedSecretsResolver = ({
         resolved = await resolver.resolve({ names });
       } catch (thrown) {
         const error = toError(thrown);
-        [...new Set(names)].forEach((name) => log({ action, name, error }));
+        [...new Set(names)]
+          .filter(isValidSecretName)
+          .forEach((name) => log({ action, name, error }));
         throw thrown;
       }
-      // Only the names: this code never reads a value.
+      // Only the names: this code never reads a value. Invalid names are not recorded.
       for (const name of resolved.values.keys()) {
         log({ action, name });
       }

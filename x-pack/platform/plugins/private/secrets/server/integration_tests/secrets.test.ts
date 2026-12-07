@@ -282,6 +282,7 @@ describe('secrets on Elasticsearch', () => {
       values: new Map([[readable, VALUE]]),
       missing: [missing],
       unreadable: [{ name: broken, message: expect.any(String) }],
+      invalid: [],
     });
     expect(
       events().map((auditEvent) => [

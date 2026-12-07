@@ -36,6 +36,7 @@ describe('createSecretsResolver', () => {
       ]),
       missing: [],
       unreadable: [],
+      invalid: [],
     });
   });
 
@@ -63,14 +64,15 @@ describe('createSecretsResolver', () => {
     ]);
   });
 
-  it('reports a name that cannot be a secret name as missing, without reading storage', async () => {
+  it('reports a name that cannot be a secret name as invalid, without reading storage', async () => {
     const storage = createStorage(async () => undefined);
 
     const resolved = await createSecretsResolver({ storage }).resolve({
       names: ['not a valid name!', '../x'],
     });
 
-    expect(resolved.missing).toEqual(['not a valid name!', '../x']);
+    expect(resolved.invalid).toEqual(['not a valid name!', '../x']);
+    expect(resolved.missing).toEqual([]);
     expect(storage.get).not.toHaveBeenCalled();
   });
 

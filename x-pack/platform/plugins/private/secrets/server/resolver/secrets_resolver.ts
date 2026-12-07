@@ -21,6 +21,7 @@ export interface CreateSecretsResolverParams {
 type Read =
   | { readonly kind: 'found'; readonly name: string; readonly value: string }
   | { readonly kind: 'missing'; readonly name: string }
+  | { readonly kind: 'invalid'; readonly name: string }
   | {
       readonly kind: 'unreadable';
       readonly name: string;
@@ -32,9 +33,8 @@ export const createSecretsResolver = ({
   storage,
 }: CreateSecretsResolverParams): SecretsResolver => {
   const read = async (name: string): Promise<Read> => {
-    // A name that cannot be a secret's does not reach storage.
     if (!isValidSecretName(name)) {
-      return { kind: 'missing', name };
+      return { kind: 'invalid', name };
     }
     try {
       const stored = await storage.get({ name });
@@ -55,6 +55,7 @@ export const createSecretsResolver = ({
       const values = new Map<string, string>();
       const missing: string[] = [];
       const unreadable: UnreadableSecret[] = [];
+      const invalid: string[] = [];
       for (const result of reads) {
         switch (result.kind) {
           case 'found':
@@ -66,13 +67,16 @@ export const createSecretsResolver = ({
           case 'unreadable':
             unreadable.push({ name: result.name, message: result.message });
             break;
+          case 'invalid':
+            invalid.push(result.name);
+            break;
           default: {
             const unhandled: never = result;
             throw new Error(`Unhandled secret read: ${unhandled}`);
           }
         }
       }
-      return { values, missing, unreadable };
+      return { values, missing, unreadable, invalid };
     },
   };
 };
