@@ -7,10 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { CoreStart } from '@kbn/core/public';
 import type { FilesClient, FilesSetup, FilesStart } from '@kbn/files-plugin/public';
 import type { ManagementSetup } from '@kbn/management-plugin/public';
 
 export interface AppContext {
+  core: CoreStart;
   filesClient: FilesClient;
   getFileKindDefinition: FilesStart['getFileKindDefinition'];
   getAllFindKindDefinitions: FilesStart['getAllFindKindDefinitions'];

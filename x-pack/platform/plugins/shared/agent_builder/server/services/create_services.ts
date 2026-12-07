@@ -190,6 +190,7 @@ export class ServiceManager {
       uiSettings,
       savedObjects,
       actions,
+      security,
       securityPlugin,
       getPrincipalKey,
     });
