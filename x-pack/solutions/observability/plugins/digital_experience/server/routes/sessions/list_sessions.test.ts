@@ -155,6 +155,35 @@ describe('buildListSessionsRequest', () => {
     ]);
   });
 
+  it.each(['anonymous', ' Anonymous '])(
+    'also lists the sessions without a user when searching for %j',
+    (query) => {
+      const request = buildListSessionsRequest({ ...baseParams, query });
+      expect(request.query?.bool?.filter).toEqual([
+        ...scopeFilters,
+        { match_all: {} },
+        {
+          bool: {
+            should: [
+              { wildcard: { search: { value: '*anonymous*' } } },
+              { bool: { must_not: { exists: { field: 'user.key' } } } },
+            ],
+            minimum_should_match: 1,
+          },
+        },
+      ]);
+    }
+  );
+
+  it('does not widen a search that only contains the anonymous term', () => {
+    const request = buildListSessionsRequest({ ...baseParams, query: 'anonymous-user' });
+    expect(request.query?.bool?.filter).toEqual([
+      ...scopeFilters,
+      { match_all: {} },
+      { wildcard: { search: { value: '*anonymous-user*' } } },
+    ]);
+  });
+
   it.each(['', '   '])('does not search for %j', (query) => {
     expect(buildListSessionsRequest({ ...baseParams, query }).query?.bool?.filter).toHaveLength(4);
   });
@@ -231,6 +260,14 @@ describe('buildListSessionsRequest', () => {
     const request = buildListSessionsRequest({ ...baseParams, filters: { withFrustration: true } });
     expect(request.post_filter).toEqual({
       bool: { filter: expect.arrayContaining([{ range: { frustration_count: { gte: 1 } } }]) },
+    });
+    expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
+  });
+
+  it('filters to the sessions without a user', () => {
+    const request = buildListSessionsRequest({ ...baseParams, filters: { withoutUser: true } });
+    expect(request.post_filter).toEqual({
+      bool: { filter: [{ bool: { must_not: { exists: { field: 'user.key' } } } }] },
     });
     expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
   });
