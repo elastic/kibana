@@ -26,7 +26,7 @@ const query = {
 };
 
 interface SearchRequest {
-  index: string | string[];
+  index: string;
   ignore_unavailable: boolean;
   allow_partial_search_results: boolean;
   query: { bool: { filter: unknown[]; must_not: unknown[] } };
@@ -47,13 +47,21 @@ describe('createWorkflowExecutionsSpendSource', () => {
     jest.clearAllMocks();
   });
 
+  /** Answers the plain index with the response and the data stream, which holds nothing, with none. */
+  const mockPlainIndex = (response: unknown) =>
+    esClient.search.mockImplementation((async (request: { index: string }) =>
+      request.index === '.workflows-executions' ? response : { aggregations: undefined }) as never);
+
   it('queries the executions of attached workflows in the space and period', async () => {
-    esClient.search.mockResolvedValue(wholeResponse([]));
+    mockPlainIndex(wholeResponse([]));
 
     await source.getUsage(query);
 
     const [request] = requests();
-    expect(request.index).toEqual(['.workflows-executions', '.workflows-executions-data-stream']);
+    expect(requests().map(({ index }) => index)).toEqual([
+      '.workflows-executions',
+      '.workflows-executions-data-stream',
+    ]);
     expect(request.ignore_unavailable).toBe(true);
     expect(request.allow_partial_search_results).toBe(false);
     expect(request.query.bool.filter).toEqual([
@@ -77,9 +85,11 @@ describe('createWorkflowExecutionsSpendSource', () => {
       cached: sum(0),
       steps: emptySteps,
     });
-    esClient.search
-      .mockResolvedValueOnce(wholeResponse([bucket('wf-0')]))
-      .mockResolvedValueOnce(wholeResponse([bucket('wf-10000')]));
+    const responses = [wholeResponse([bucket('wf-0')]), wholeResponse([bucket('wf-10000')])];
+    esClient.search.mockImplementation((async (request: SearchRequest) =>
+      request.index === '.workflows-executions'
+        ? responses.shift()
+        : { aggregations: undefined }) as never);
 
     const usage = await source.getUsage({
       ...query,
@@ -92,12 +102,12 @@ describe('createWorkflowExecutionsSpendSource', () => {
       ({ query: { bool } }) =>
         (bool.filter[1] as { terms: { workflowId: string[] } }).terms.workflowId.length
     );
-    expect(sent).toEqual([10_000, 1]);
+    expect(sent).toEqual([10_000, 10_000, 1, 1]);
     expect(usage.map(({ workflowId }) => workflowId).sort()).toEqual(['wf-0', 'wf-10000']);
   });
 
   it('reads the plain index and the data stream for the partial-period searches too', async () => {
-    esClient.search.mockResolvedValue(wholeResponse([]));
+    mockPlainIndex({ aggregations: { partial: { buckets: {} } } });
 
     await source.getUsage({
       ...query,
@@ -109,11 +119,14 @@ describe('createWorkflowExecutionsSpendSource', () => {
       ],
     });
 
-    expect(requests().every(({ index }) => Array.isArray(index) && index.length === 2)).toBe(true);
+    expect(requests().map(({ index }) => index)).toEqual([
+      '.workflows-executions',
+      '.workflows-executions-data-stream',
+    ]);
   });
 
   it('attributes per-connector step usage to the owning AI index and workflow', async () => {
-    esClient.search.mockResolvedValue(
+    mockPlainIndex(
       wholeResponse([
         {
           key: 'wf-docs-b',
@@ -157,7 +170,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
   });
 
   it('keeps execution usage that no step itemized as unpriced', async () => {
-    esClient.search.mockResolvedValue(
+    mockPlainIndex(
       wholeResponse([
         {
           key: 'wf-tickets',
@@ -181,7 +194,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
   });
 
   it('counts a workflow shared by two AI indices on each, with one query', async () => {
-    esClient.search.mockResolvedValue(
+    mockPlainIndex(
       wholeResponse([
         { key: 'wf-shared', input: sum(10), output: sum(5), cached: sum(0), steps: emptySteps },
       ])
@@ -195,7 +208,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
       ],
     });
 
-    expect(esClient.search).toHaveBeenCalledTimes(1);
+    expect(esClient.search).toHaveBeenCalledTimes(2);
     expect(records.map(({ aiIndexId, inputTokens }) => [aiIndexId, inputTokens])).toEqual([
       ['a', 10],
       ['b', 10],
@@ -204,7 +217,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
   });
 
   it('counts a legacy automation without a start or an end for the whole window', async () => {
-    esClient.search.mockResolvedValue(wholeResponse([]));
+    mockPlainIndex(wholeResponse([]));
 
     await source.getUsage({
       ...query,
@@ -225,7 +238,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
     });
 
     it('bounds the runs of a workflow removed mid-window to the time it was attached', async () => {
-      esClient.search.mockResolvedValue({
+      mockPlainIndex({
         aggregations: { partial: { buckets: { p0: bucket(40) } } },
       } as never);
 
@@ -241,7 +254,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
         ],
       });
 
-      expect(esClient.search).toHaveBeenCalledTimes(1);
+      expect(esClient.search).toHaveBeenCalledTimes(2);
       const [request] = requests();
       expect(request.aggs.partial.filters?.filters).toEqual({
         p0: {
@@ -272,7 +285,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
     });
 
     it('keeps the periods of a re-attached workflow apart', async () => {
-      esClient.search.mockResolvedValue({
+      mockPlainIndex({
         aggregations: { partial: { buckets: { p0: bucket(1), p1: bucket(2) } } },
       } as never);
 
@@ -296,7 +309,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
     });
 
     it('clips periods to the window and drops those outside it', async () => {
-      esClient.search.mockResolvedValue(wholeResponse([]));
+      mockPlainIndex(wholeResponse([]));
 
       await source.getUsage({
         ...query,
@@ -319,7 +332,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
     });
 
     it('shares a bucket between AI indices attached over the same period', async () => {
-      esClient.search.mockResolvedValue({
+      mockPlainIndex({
         aggregations: { partial: { buckets: { p0: bucket(7) } } },
       } as never);
       const attachedAt = new Date('2026-10-05T00:00:00.000Z');
@@ -336,7 +349,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
     });
 
     it('cuts overlapping periods of one workflow across AI indices into slices queried once', async () => {
-      esClient.search.mockResolvedValue({
+      mockPlainIndex({
         aggregations: { partial: { buckets: { p0: bucket(1), p1: bucket(2), p2: bucket(4) } } },
       } as never);
 
@@ -377,7 +390,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
       for (let i = 0; i < 20; i++) {
         buckets[`p${i}`] = bucket(1);
       }
-      esClient.search.mockResolvedValue({ aggregations: { partial: { buckets } } } as never);
+      mockPlainIndex({ aggregations: { partial: { buckets } } } as never);
 
       // Twenty AI indices attached one day apart to the same workflow: 20 slices.
       const records = await source.getUsage({
@@ -403,7 +416,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
         cached: sum(cached),
         steps: emptySteps,
       });
-      esClient.search.mockResolvedValue({
+      mockPlainIndex({
         aggregations: { partial: { buckets: { p0: slice(100, 500), p1: slice(1000, 0) } } },
       } as never);
 
@@ -447,7 +460,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
     });
 
     it('splits many partial periods across searches', async () => {
-      esClient.search.mockResolvedValue({ aggregations: { partial: { buckets: {} } } } as never);
+      mockPlainIndex({ aggregations: { partial: { buckets: {} } } } as never);
 
       await source.getUsage({
         ...query,
@@ -462,8 +475,97 @@ describe('createWorkflowExecutionsSpendSource', () => {
         ],
       });
 
-      expect(esClient.search).toHaveBeenCalledTimes(3);
+      expect(esClient.search).toHaveBeenCalledTimes(6);
     });
+  });
+
+  it('sums the data stream steps per connector, from the document source, and adds them to the plain index', async () => {
+    esClient.search.mockImplementation((async (request: SearchRequest) =>
+      request.index === '.workflows-executions'
+        ? wholeResponse([
+            {
+              key: 'wf-tickets',
+              input: sum(100),
+              output: sum(10),
+              cached: sum(0),
+              steps: {
+                by_connector: {
+                  buckets: [{ key: 'haiku', input: sum(100), output: sum(10), cached: sum(0) }],
+                },
+              },
+            },
+          ])
+        : wholeResponse([
+            {
+              key: 'wf-tickets',
+              input: sum(210),
+              output: sum(23),
+              cached: sum(5),
+              steps: {
+                value: { haiku: [10, 1, 0], sonnet: [200, 20, 5], __unknown__: [0, 2, 0] },
+              },
+            },
+          ])) as never);
+
+    const usage = await source.getUsage({
+      ...query,
+      aiIndices: [{ id: 'tickets', automations: [{ workflowId: 'wf-tickets' }] }],
+    });
+
+    expect(usage).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ connectorId: 'haiku', inputTokens: 110, outputTokens: 11 }),
+        expect.objectContaining({ connectorId: 'sonnet', inputTokens: 200, cachedTokens: 5 }),
+        expect.objectContaining({ outputTokens: 2 }),
+      ])
+    );
+    expect(usage.find(({ connectorId }) => connectorId === undefined)).not.toHaveProperty(
+      'connectorId'
+    );
+    expect(usage.reduce((total, { inputTokens }) => total + inputTokens, 0)).toBe(310);
+  });
+
+  it('aggregates step usage nested on the plain index and as an object on the data stream', async () => {
+    mockPlainIndex(wholeResponse([]));
+
+    await source.getUsage(query);
+
+    const [plain, stream] = esClient.search.mock.calls.map(
+      ([request]) =>
+        (
+          request as unknown as {
+            aggs: { whole: { aggs: { by_workflow: { aggs: { steps: object } } } } };
+          }
+        ).aggs.whole.aggs.by_workflow.aggs.steps
+    );
+    expect(plain).toHaveProperty('nested.path', 'stepUsage');
+    expect(stream).toHaveProperty('scripted_metric');
+    expect(stream).not.toHaveProperty('nested');
+  });
+
+  it('keeps the usage of one target when the other does not exist', async () => {
+    const notFound = new errors.ResponseError({
+      statusCode: 404,
+      body: {},
+      headers: {},
+      warnings: [],
+      meta: {} as never,
+    });
+    esClient.search.mockImplementation((async (request: SearchRequest) => {
+      if (request.index !== '.workflows-executions') {
+        throw notFound;
+      }
+      return wholeResponse([
+        { key: 'wf-tickets', input: sum(7), output: sum(1), cached: sum(0), steps: emptySteps },
+      ]);
+    }) as never);
+
+    const usage = await source.getUsage({
+      ...query,
+      aiIndices: [{ id: 'tickets', automations: [{ workflowId: 'wf-tickets' }] }],
+    });
+
+    expect(usage).toEqual([expect.objectContaining({ inputTokens: 7 })]);
   });
 
   it('skips the query when no AI index has automations', async () => {
@@ -474,7 +576,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
   });
 
   it('fails instead of reporting usage from a timed out search', async () => {
-    esClient.search.mockResolvedValue({
+    mockPlainIndex({
       timed_out: true,
       aggregations: { whole: { by_workflow: { buckets: [] } } },
     } as never);

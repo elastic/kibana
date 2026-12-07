@@ -17,7 +17,19 @@ export const WORKFLOW_EXECUTIONS_INDEX = '.workflows-executions';
  * written before the switch stay in the plain index, so both are read.
  */
 export const WORKFLOW_EXECUTIONS_DATA_STREAM = '.workflows-executions-data-stream';
-const WORKFLOW_EXECUTIONS_INDICES = [WORKFLOW_EXECUTIONS_INDEX, WORKFLOW_EXECUTIONS_DATA_STREAM];
+
+/**
+ * The two places executions are stored. The plain index maps `stepUsage` as `nested`; the data
+ * stream maps it as a plain object, which a nested aggregation matches no step of and which
+ * cannot be grouped by connector with a terms aggregation (the steps of a run are flattened). Each
+ * is therefore searched on its own, with the aggregation that fits its mapping.
+ */
+type StorageTarget = 'plain_index' | 'data_stream';
+const TARGETS: StorageTarget[] = ['plain_index', 'data_stream'];
+const STORAGE_TARGETS: Record<StorageTarget, string> = {
+  plain_index: WORKFLOW_EXECUTIONS_INDEX,
+  data_stream: WORKFLOW_EXECUTIONS_DATA_STREAM,
+};
 export const WORKFLOW_EXECUTIONS_SPEND_SOURCE_ID = 'workflow_executions';
 
 const UNKNOWN_CONNECTOR = '__unknown__';
@@ -38,11 +50,16 @@ interface ConnectorBucket {
   cached: SumAgg;
 }
 
+/** Step usage per connector as `[input, output, cached]`, from a scripted metric. */
+interface StepUsageByConnector {
+  value: Record<string, number[]> | null;
+}
+
 interface UsageBucket {
   input: SumAgg;
   output: SumAgg;
   cached: SumAgg;
-  steps: { by_connector: { buckets: ConnectorBucket[] } };
+  steps: { by_connector: { buckets: ConnectorBucket[] } } | StepUsageByConnector;
 }
 
 interface WorkflowBucket extends UsageBucket {
@@ -68,8 +85,47 @@ const sumAggs = (prefix: string): Record<string, estypes.AggregationsAggregation
   cached: { sum: { field: `${prefix}cachedTokens` } },
 });
 
-const usageAggs = (): Record<string, estypes.AggregationsAggregationContainer> => ({
+/** Sums the steps of each run by connector, reading the step usage from the document source. */
+const OBJECT_STEP_USAGE_AGG: estypes.AggregationsAggregationContainer = {
+  scripted_metric: {
+    init_script: 'state.byConnector = new HashMap()',
+    map_script: `
+      def steps = params._source.stepUsage;
+      if (steps == null) { return; }
+      def list = steps instanceof List ? steps : [steps];
+      for (def step : list) {
+        def key = step.connectorId == null ? '${UNKNOWN_CONNECTOR}' : step.connectorId;
+        def sums = state.byConnector.computeIfAbsent(key, k -> new long[3]);
+        sums[0] += step.inputTokens == null ? 0 : step.inputTokens;
+        sums[1] += step.outputTokens == null ? 0 : step.outputTokens;
+        sums[2] += step.cachedTokens == null ? 0 : step.cachedTokens;
+      }
+    `,
+    combine_script: 'return state.byConnector',
+    reduce_script: `
+      def total = new HashMap();
+      for (state in states) {
+        if (state == null) { continue; }
+        for (entry in state.entrySet()) {
+          def sums = total.computeIfAbsent(entry.getKey(), k -> new long[3]);
+          sums[0] += entry.getValue()[0];
+          sums[1] += entry.getValue()[1];
+          sums[2] += entry.getValue()[2];
+        }
+      }
+      return total;
+    `,
+  },
+};
+
+const usageAggs = (
+  target: StorageTarget
+): Record<string, estypes.AggregationsAggregationContainer> => ({
   ...sumAggs('usage.'),
+  ...(target === 'data_stream' ? { steps: OBJECT_STEP_USAGE_AGG } : nestedStepUsageAggs()),
+});
+
+const nestedStepUsageAggs = (): Record<string, estypes.AggregationsAggregationContainer> => ({
   steps: {
     nested: { path: 'stepUsage' },
     aggs: {
@@ -85,6 +141,16 @@ const usageAggs = (): Record<string, estypes.AggregationsAggregationContainer> =
   },
 });
 
+const toConnectorBuckets = ({ steps }: UsageBucket): ConnectorBucket[] =>
+  'by_connector' in steps
+    ? steps.by_connector.buckets
+    : Object.entries(steps.value ?? {}).map(([key, [input, output, cached]]) => ({
+        key,
+        input: { value: input },
+        output: { value: output },
+        cached: { value: cached },
+      }));
+
 const toTokens = (bucket: Pick<ConnectorBucket, 'input' | 'output' | 'cached'>) => ({
   inputTokens: bucket.input.value ?? 0,
   outputTokens: bucket.output.value ?? 0,
@@ -98,7 +164,7 @@ const toRecords = (
 ): UsageRecord[] => {
   const perAiIndex: Array<Omit<UsageRecord, 'aiIndexId'>> = [];
   const stepTotals = { inputTokens: 0, outputTokens: 0, cachedTokens: 0 };
-  for (const connectorBucket of bucket.steps.by_connector.buckets) {
+  for (const connectorBucket of toConnectorBuckets(bucket)) {
     const tokens = toTokens(connectorBucket);
     stepTotals.inputTokens += tokens.inputTokens;
     stepTotals.outputTokens += tokens.outputTokens;
@@ -240,13 +306,14 @@ export const createWorkflowExecutionsSpendSource = ({
     const { whole, partial } = planPeriods(query);
 
     const search = async (
+      target: StorageTarget,
       workflowIds: string[],
       aggs: Record<string, estypes.AggregationsAggregationContainer>
     ): Promise<UsageAggregations | undefined> => {
       let response: estypes.SearchResponse<unknown, UsageAggregations>;
       try {
         response = await getEsClient().search<unknown, UsageAggregations>({
-          index: WORKFLOW_EXECUTIONS_INDICES,
+          index: STORAGE_TARGETS[target],
           size: 0,
           track_total_hits: false,
           ignore_unavailable: true,
@@ -279,22 +346,24 @@ export const createWorkflowExecutionsSpendSource = ({
       const chunks = chunk([...whole.keys()], MAX_WORKFLOW_BUCKETS);
       const results: UsageRecord[][] = [];
       for (const workflowIds of chunks) {
-        const aggregations = await search(workflowIds, {
-          whole: {
-            filter: { terms: { workflowId: workflowIds } },
-            aggs: {
-              by_workflow: {
-                terms: { field: 'workflowId', size: MAX_WORKFLOW_BUCKETS },
-                aggs: usageAggs(),
+        for (const target of TARGETS) {
+          const aggregations = await search(target, workflowIds, {
+            whole: {
+              filter: { terms: { workflowId: workflowIds } },
+              aggs: {
+                by_workflow: {
+                  terms: { field: 'workflowId', size: MAX_WORKFLOW_BUCKETS },
+                  aggs: usageAggs(target),
+                },
               },
             },
-          },
-        });
-        results.push(
-          (aggregations?.whole?.by_workflow.buckets ?? []).flatMap((bucket) =>
-            toRecords(bucket, bucket.key, whole.get(bucket.key) ?? [])
-          )
-        );
+          });
+          results.push(
+            (aggregations?.whole?.by_workflow.buckets ?? []).flatMap((bucket) =>
+              toRecords(bucket, bucket.key, whole.get(bucket.key) ?? [])
+            )
+          );
+        }
       }
       return results.flat();
     };
@@ -311,14 +380,20 @@ export const createWorkflowExecutionsSpendSource = ({
           },
         };
       });
-      const aggregations = await search([...new Set(periods.map((p) => p.workflowId))], {
-        partial: { filters: { filters }, aggs: usageAggs() },
-      });
-      const buckets = aggregations?.partial?.buckets ?? {};
-      return periods.flatMap(({ workflowId, aiIndexIds }, index) => {
-        const bucket = buckets[`p${index}`];
-        return bucket ? toRecords(bucket, workflowId, aiIndexIds) : [];
-      });
+      const records: UsageRecord[] = [];
+      for (const target of TARGETS) {
+        const aggregations = await search(target, [...new Set(periods.map((p) => p.workflowId))], {
+          partial: { filters: { filters }, aggs: usageAggs(target) },
+        });
+        const buckets = aggregations?.partial?.buckets ?? {};
+        periods.forEach(({ workflowId, aiIndexIds }, index) => {
+          const bucket = buckets[`p${index}`];
+          if (bucket) {
+            records.push(...toRecords(bucket, workflowId, aiIndexIds));
+          }
+        });
+      }
+      return records;
     };
 
     const batches = chunk(partial, MAX_PARTIAL_PERIODS_PER_SEARCH);
