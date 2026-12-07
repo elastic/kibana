@@ -172,7 +172,9 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
     });
 
     expect(response).toHaveStatusCode(400);
-    expect(response.body.message).toMatch(/^\[request body\.max_boost\]: Enter a value from /);
+    const causes =
+      (response.body as { attributes?: { causes?: string[] } }).attributes?.causes ?? [];
+    expect(causes.join('\n')).toContain('is not within valid range');
   });
 
   apiTest('rejects an edit of a profile that does not exist', async ({ apiClient }) => {

@@ -24,7 +24,6 @@ import {
   validateName,
   validatePriority,
 } from '../../common/validation';
-import { getBoostLimits } from '../lib/boost_limits';
 import {
   createBoostRule,
   hasBoostProfile,
@@ -33,10 +32,9 @@ import {
   putBoostRule,
 } from '../lib/boost_client';
 import { toSaveError } from '../lib/es_errors';
-import { getProfileInputError } from '../lib/profile_input_error';
 import { NAME_PARAMS, SECURITY, profileNotFound, ruleNotFound } from './shared';
 
-// Such as "3650d". The value is checked along with the boosts, as the profile form checks it.
+// Such as "3650d". Elasticsearch checks the age; this only bounds the string.
 const MAX_AGE_MAX_LENGTH = 16;
 
 const newNameSchema = schema.string({
@@ -111,19 +109,12 @@ const saved = (response: KibanaResponseFactory, name: string): IKibanaResponse =
   return response.ok({ body });
 };
 
-// Checks the boosts against the limits Elasticsearch enforces, so the response says which field.
 const saveProfile = async (
   client: IScopedClusterClient,
   profile: BoostProfileInput,
   isNew: boolean,
   response: KibanaResponseFactory
 ): Promise<IKibanaResponse> => {
-  const inputError = getProfileInputError(profile, await getBoostLimits(client.asInternalUser));
-  if (inputError) {
-    return response.badRequest({
-      body: { message: `[request body.${inputError.field}]: ${inputError.message}` },
-    });
-  }
   // PUT creates a profile when the name is new, so create and edit both check first.
   const profileExists = await hasBoostProfile(client.asCurrentUser, profile.name);
   if (isNew && profileExists) {
