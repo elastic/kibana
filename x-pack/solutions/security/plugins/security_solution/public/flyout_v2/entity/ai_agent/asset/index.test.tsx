@@ -200,7 +200,7 @@ it('orders sessions by start, shows their machine and evidence, and opens a sess
     expect.objectContaining({ entityId: 'host:machine-id' }),
     { useMainHistory: true }
   );
-  expect(screen.getByText('1 alert')).toBeInTheDocument();
+  expect(screen.getByTestId('aiAssetSessionAlertBadge')).toHaveTextContent('1 alert · Critical');
   expect(screen.getByText('Policy finding · 1')).toBeInTheDocument();
   fireEvent.click(newest);
   expect(openAiAgentSessionFlyoutAsChild).toHaveBeenCalledWith(
@@ -340,4 +340,18 @@ it('shows explicit hosted execution and host metadata while keeping other locati
   expect(screen.queryByText('User asset criticality')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '1 more location' }));
   expect(header).toHaveTextContent('Hosted service · release-agent');
+});
+
+it('filters the list by the text a row says and says how many are shown', () => {
+  setRead({ data: { records: [conversation, launch], partial: false, took: 1 } });
+  renderAsset({ alerts: [alert], findings: [finding] });
+  expect(screen.getAllByTestId('aiAssetSessionRow')).toHaveLength(2);
+  const search = screen.getByTestId('aiAssetSessionSearch');
+  fireEvent.change(search, { target: { value: 'suspicious process' } });
+  // The rule name of an alert on a conversation is searchable.
+  expect(screen.getAllByTestId('aiAssetSessionRow')).toHaveLength(1);
+  expect(screen.getByText('Showing 1 of 2')).toBeInTheDocument();
+  fireEvent.change(search, { target: { value: 'zzz-nothing' } });
+  expect(screen.queryAllByTestId('aiAssetSessionRow')).toHaveLength(0);
+  expect(screen.getByTestId('aiAssetSessionNoMatch')).toBeInTheDocument();
 });

@@ -216,6 +216,19 @@ export const RISK_SCORE_UPDATED = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAsset.riskScoreUpdated',
   { defaultMessage: 'Risk score timestamp' }
 );
+export const SEARCH_PLACEHOLDER = (what: string): string =>
+  i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.searchPlaceholder', {
+    defaultMessage: 'Search {what}',
+    values: { what: what.toLowerCase() },
+  });
+export const SHOWING = (shown: number, total: number): string =>
+  i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.showing', {
+    defaultMessage: 'Showing {shown} of {total}',
+    values: { shown, total },
+  });
+export const NO_MATCH = i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.noMatch', {
+  defaultMessage: 'Nothing matches that search.',
+});
 export const NO_SESSIONS_THAT_DAY = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAsset.noSessionsThatDay',
   { defaultMessage: 'No sessions started that day.' }

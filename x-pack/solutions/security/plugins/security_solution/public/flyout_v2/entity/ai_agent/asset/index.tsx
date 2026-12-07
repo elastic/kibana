@@ -10,10 +10,12 @@ import {
   EuiAccordion,
   EuiBadge,
   EuiFlexGroup,
+  EuiFieldSearch,
   EuiFlexItem,
   EuiFlyoutBody,
   EuiFlyoutHeader,
   EuiLink,
+  EuiPanel,
   EuiSkeletonText,
   EuiSpacer,
   EuiText,
@@ -22,6 +24,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { upperFirst } from 'lodash/fp';
 import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { PreferenceFormattedDateFromPrimitive } from '../../../../common/components/formatted_date';
@@ -37,6 +40,7 @@ import {
   SOURCE_CONFIG,
 } from '../../../../entity_analytics/components/ai_security/components/source_badge_config';
 import { AI_SECURITY_SCOPE_ID } from '../../../../entity_analytics/components/ai_security/constants';
+import { useRiskSeverityColors } from '../../../../common/utils/risk_color_palette';
 import { useAssetEntityContext } from '../../../../entity_analytics/components/ai_security/hooks/use_asset_entity_context';
 import { useAssetSessions } from '../../../../entity_analytics/components/ai_security/hooks/use_asset_sessions';
 import { getSessionKindTitle } from '../../../../entity_analytics/components/ai_security/session_view/session_kind_labels';
@@ -67,6 +71,26 @@ export interface AiAssetFlyoutProps {
 
 const NO_SESSIONS: readonly SessionRecord[] = [];
 const DAYS_SHOWN = 30;
+
+/**
+ * A conversation's alerts as a badge in the colour of the worst one, so they stand out from a list of quiet rows.
+ * The same colours the severity dots use.
+ */
+const SessionAlertBadge = ({ alerts }: { alerts: readonly ReviewAlert[] }) => {
+  const colors = useRiskSeverityColors();
+  const worst = [...alerts].sort((a, b) => severityRank(b.severity) - severityRank(a.severity))[0];
+  const key = worst?.severity?.toLowerCase() as keyof typeof colors | undefined;
+  return (
+    <EuiBadge
+      color={(key && colors[key]) || 'hollow'}
+      iconType="warning"
+      data-test-subj="aiAssetSessionAlertBadge"
+    >
+      {i18n.ALERT_COUNT(alerts.length)}
+      {worst?.severity ? ` · ${upperFirst(worst.severity)}` : ''}
+    </EuiBadge>
+  );
+};
 
 const SessionTitle = ({ session }: { session: SessionRecord }) => {
   const title = getSessionTitle(session);
@@ -322,9 +346,26 @@ export const AiAssetFlyout = ({
       ),
     [sessions, evidenceBySession]
   );
-  const shownSessions = selectedDay
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const onDay = selectedDay
     ? sessions.filter(({ start }) => getDayKey(start) === selectedDay)
     : sessions;
+  // The text is looked for in what a row says: its title, the machine, the user and the sources.
+  const shownSessions = query
+    ? onDay.filter((session) =>
+        [
+          getSessionTitle(session) ?? getSessionKindTitle(session.kind),
+          session.hostName,
+          session.userName,
+          ...session.sources,
+          ...(evidenceBySession.get(session)?.alerts ?? []).map(({ ruleName }) => ruleName),
+        ]
+          .join('\n')
+          .toLowerCase()
+          .includes(query)
+      )
+    : onDay;
   const conversationsOnly =
     sessions.length > 0 && sessions.every(({ kind }) => kind === 'conversation');
   const heading = conversationsOnly ? i18n.CONVERSATIONS : i18n.SESSIONS;
@@ -425,6 +466,31 @@ export const AiAssetFlyout = ({
             {i18n.NO_SESSIONS_THAT_DAY}
           </EuiText>
         )}
+        {sessions.length > 0 && (
+          <>
+            <EuiFieldSearch
+              compressed
+              fullWidth
+              value={search}
+              onChange={({ target }) => setSearch(target.value)}
+              placeholder={i18n.SEARCH_PLACEHOLDER(heading)}
+              aria-label={i18n.SEARCH_PLACEHOLDER(heading)}
+              isClearable
+              data-test-subj="aiAssetSessionSearch"
+            />
+            {(query || selectedDay) && (
+              <EuiText size="xs" color="subdued" css={{ marginTop: euiTheme.size.xs }}>
+                {i18n.SHOWING(shownSessions.length, sessions.length)}
+              </EuiText>
+            )}
+            <EuiSpacer size="s" />
+          </>
+        )}
+        {query && shownSessions.length === 0 && onDay.length > 0 && (
+          <EuiText size="s" color="subdued" data-test-subj="aiAssetSessionNoMatch">
+            {i18n.NO_MATCH}
+          </EuiText>
+        )}
         {shownSessions.length > 0 && (
           <ul css={listStyles}>
             {shownSessions.map((session) => {
@@ -437,38 +503,74 @@ export const AiAssetFlyout = ({
                 return key ? SOURCE_CONFIG[key].name : source;
               });
               return (
-                <li key={session.id} css={{ paddingBlock: euiTheme.size.s }}>
-                  <EuiFlexGroup gutterSize="s" responsive={false} wrap alignItems="center">
-                    <EuiLink
-                      onClick={() => openSession(session)}
-                      data-test-subj="aiAssetSession"
-                      css={{ minWidth: 0, overflowWrap: 'anywhere' }}
+                <li key={session.id} css={{ marginBlockEnd: euiTheme.size.s }}>
+                  <EuiPanel hasBorder paddingSize="s" data-test-subj="aiAssetSessionRow">
+                    <EuiFlexGroup
+                      gutterSize="s"
+                      responsive={false}
+                      alignItems="flexStart"
+                      justifyContent="spaceBetween"
                     >
-                      <strong>
-                        <SessionTitle session={session} />
-                      </strong>
-                    </EuiLink>
-                    {alertCount > 0 && (
-                      <EuiBadge color="hollow">{i18n.ALERT_COUNT(alertCount)}</EuiBadge>
-                    )}
-                    {findingCount > 0 && <PolicyFindingBadge count={findingCount} />}
-                    {!row.mockOnly && session.isMock && <MockBadge />}
-                  </EuiFlexGroup>
-                  <EuiText size="xs" color="subdued" css={{ overflowWrap: 'anywhere' }}>
-                    {title && (
-                      <>
-                        <PreferenceFormattedDateFromPrimitive value={session.start} />
-                        {' · '}
-                      </>
-                    )}
-                    <SessionLocation session={session} hosts={hosts} />
-                    {sources.length > 0 && (
-                      <>
-                        {' · '}
-                        {[...new Set(sources)].join(' · ')}
-                      </>
-                    )}
-                  </EuiText>
+                      <EuiFlexItem css={{ minWidth: 0 }}>
+                        <EuiLink
+                          onClick={() => openSession(session)}
+                          data-test-subj="aiAssetSession"
+                          css={{ overflowWrap: 'anywhere' }}
+                        >
+                          <strong>
+                            <SessionTitle session={session} />
+                          </strong>
+                        </EuiLink>
+                        <EuiText
+                          size="xs"
+                          color="subdued"
+                          css={{ overflowWrap: 'anywhere', marginBlockStart: euiTheme.size.xxs }}
+                        >
+                          {title && (
+                            <>
+                              <PreferenceFormattedDateFromPrimitive value={session.start} />
+                              {' · '}
+                            </>
+                          )}
+                          <SessionLocation session={session} hosts={hosts} />
+                          {sources.length > 0 && (
+                            <>
+                              {' · '}
+                              {[...new Set(sources)].join(' · ')}
+                            </>
+                          )}
+                        </EuiText>
+                      </EuiFlexItem>
+                      {(alertCount > 0 ||
+                        findingCount > 0 ||
+                        (!row.mockOnly && session.isMock)) && (
+                        <EuiFlexItem grow={false}>
+                          <EuiFlexGroup
+                            gutterSize="xs"
+                            responsive={false}
+                            wrap
+                            justifyContent="flexEnd"
+                          >
+                            {alertCount > 0 && (
+                              <EuiFlexItem grow={false}>
+                                <SessionAlertBadge alerts={evidence?.alerts ?? []} />
+                              </EuiFlexItem>
+                            )}
+                            {findingCount > 0 && (
+                              <EuiFlexItem grow={false}>
+                                <PolicyFindingBadge count={findingCount} />
+                              </EuiFlexItem>
+                            )}
+                            {!row.mockOnly && session.isMock && (
+                              <EuiFlexItem grow={false}>
+                                <MockBadge />
+                              </EuiFlexItem>
+                            )}
+                          </EuiFlexGroup>
+                        </EuiFlexItem>
+                      )}
+                    </EuiFlexGroup>
+                  </EuiPanel>
                 </li>
               );
             })}

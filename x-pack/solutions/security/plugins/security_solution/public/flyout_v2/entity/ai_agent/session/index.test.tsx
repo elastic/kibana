@@ -12,6 +12,11 @@ import { AiAgentSession, AI_AGENT_SESSION_TEST_IDS } from '.';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 
 jest.mock('../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions');
+jest.mock('../../../../entity_analytics/components/ai_security/hooks/use_policies', () => ({
+  usePolicyFindings: () => ({ data: { findings: [], ruleEvents: 0 }, isError: false }),
+}));
+// Where this conversation sits among its agent's is covered by agent_context.test.ts.
+jest.mock('./agent_context', () => ({ useAgentContext: () => undefined }));
 jest.mock('./header', () => ({
   ConversationHeader: () => <h2>Conversation · Claude Code</h2>,
 }));
