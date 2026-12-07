@@ -6,14 +6,7 @@
  */
 
 import { css } from '@emotion/react';
-import {
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiPanel,
-  EuiText,
-  EuiToolTip,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
 import { SIGNIFICANT_EVENT_SEVERITY } from '../../components/ui/severity_badge';
@@ -47,14 +40,14 @@ interface InvestigationsHeatmapProps {
   onSelect: (selection: HeatmapSelection | undefined) => void;
 }
 
-const severityLabel = (severity: HeatmapSeverity): string =>
+export const severityLabel = (severity: HeatmapSeverity): string =>
   severity === 'none'
     ? i18n.translate('xpack.nightshift.investigationsHeatmap.severityNone', {
         defaultMessage: 'None',
       })
     : SIGNIFICANT_EVENT_SEVERITY[severity].label;
 
-const formatBucket = (start: number, end: number, bucketMs: number): string => {
+export const formatBucket = (start: number, end: number, bucketMs: number): string => {
   const day = new Intl.DateTimeFormat(undefined, {
     weekday: 'short',
     day: 'numeric',
@@ -213,19 +206,7 @@ export const InvestigationsHeatmap = ({
   const columns = `${ROW_LABEL_WIDTH}px repeat(${series.buckets.length}, minmax(0, 1fr))`;
 
   return (
-    <EuiPanel hasBorder paddingSize="m" data-test-subj="nightshiftInvestigationsHeatmap">
-      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="m" wrap>
-        <EuiFlexItem grow={false}>
-          <EuiText size="s">
-            <strong>
-              {i18n.translate('xpack.nightshift.investigationsHeatmap.title', {
-                defaultMessage: 'New investigations',
-              })}
-            </strong>
-          </EuiText>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-
+    <div data-test-subj="nightshiftInvestigationsHeatmap">
       {series.rows.length === 0 || series.total === 0 ? (
         <EuiText size="s" color="subdued" css={{ padding: euiTheme.size.l, textAlign: 'center' }}>
           {i18n.translate('xpack.nightshift.investigationsHeatmap.empty', {
@@ -336,6 +317,6 @@ export const InvestigationsHeatmap = ({
             : null}
         </EuiText>
       ) : null}
-    </EuiPanel>
+    </div>
   );
 };

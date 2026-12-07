@@ -12,7 +12,6 @@ import {
   EuiBadge,
   EuiBasicTable,
   EuiButton,
-  EuiButtonGroup,
   EuiFieldSearch,
   EuiFilterGroup,
   EuiFlexGroup,
@@ -55,9 +54,14 @@ import {
 } from '../../data/investigations/investigations_url';
 import { useFetchInvestigations } from '../../data/investigations/use_fetch_investigations';
 import { useKibana } from '../../hooks/use_kibana';
-import { InvestigationsHeatmap, type HeatmapSelection } from './investigations_heatmap';
+import { InvestigationsActivity, useActivityView } from './investigations_activity';
+import {
+  InvestigationsHeatmap,
+  formatBucket,
+  severityLabel,
+  type HeatmapSelection,
+} from './investigations_heatmap';
 import { InvestigationsHistogram } from './investigations_histogram';
-import { type InvestigationsHistogramBreakdown } from './investigations_histogram_series';
 import { buildHeatmapSeries, matchesHeatmapCell } from './investigations_heatmap_series';
 import {
   DEFAULT_INVESTIGATIONS_TABLE_SORT,
@@ -138,8 +142,7 @@ export function InvestigationsPage(): React.ReactElement {
   const { search } = useLocation();
   const urlState = useMemo(() => parseInvestigationsSearch(search), [search]);
   const [draftQuery, setDraftQuery] = useState(urlState.query);
-  const [chartType, setChartType] = useState<'heatmap' | 'bar'>('heatmap');
-  const [breakdown, setBreakdown] = useState<InvestigationsHistogramBreakdown>('severity');
+  const [chartType, setChartTypeState] = useActivityView();
   const [heatmapSelection, setHeatmapSelection] = useState<HeatmapSelection>();
   const [sort, setSort] = useState<InvestigationsTableSort>(DEFAULT_INVESTIGATIONS_TABLE_SORT);
   const selectedInvestigationId = useMemo(
@@ -492,61 +495,44 @@ export function InvestigationsPage(): React.ReactElement {
 
       <EuiSpacer size="s" />
 
-      <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiButtonGroup
-            isIconOnly
-            buttonSize="compressed"
-            legend={i18n.translate('xpack.nightshift.investigationsPage.chartTypeLegend', {
-              defaultMessage: 'Chart type',
-            })}
-            idSelected={chartType}
-            options={[
-              {
-                id: 'heatmap',
-                label: i18n.translate('xpack.nightshift.investigationsPage.chartHeatmap', {
-                  defaultMessage: 'Heatmap',
-                }),
-                iconType: 'chartHeatmap',
-                'data-test-subj': 'nightshiftInvestigationsChartHeatmap',
-              },
-              {
-                id: 'bar',
-                label: i18n.translate('xpack.nightshift.investigationsPage.chartBar', {
-                  defaultMessage: 'Bar chart',
-                }),
-                iconType: 'chartBarVerticalStack',
-                'data-test-subj': 'nightshiftInvestigationsChartBar',
-              },
-            ]}
-            onChange={(id) => {
-              setChartType(id as 'heatmap' | 'bar');
-              setHeatmapSelection(undefined);
-            }}
+      <InvestigationsActivity
+        view={chartType}
+        onViewChange={(next) => {
+          setChartTypeState(next);
+          setHeatmapSelection(undefined);
+        }}
+        selectionLabel={
+          heatmapSelection
+            ? `${severityLabel(heatmapSelection.rowKey as never)} · ${formatBucket(
+                heatmapSelection.start,
+                heatmapSelection.end,
+                heatmapSeries.bucketMs
+              )}`
+            : undefined
+        }
+        onClearSelection={() => setHeatmapSelection(undefined)}
+        heatmap={
+          <InvestigationsHeatmap
+            series={heatmapSeries}
+            selected={heatmapSelection}
+            onSelect={setHeatmapSelection}
           />
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {chartType === 'heatmap' ? (
-        <InvestigationsHeatmap
-          series={heatmapSeries}
-          selected={heatmapSelection}
-          onSelect={setHeatmapSelection}
-        />
-      ) : (
-        <InvestigationsHistogram
-          investigations={filteredByAttributes}
-          rangeFrom={urlState.rangeFrom}
-          rangeTo={urlState.rangeTo}
-          breakdown={breakdown}
-          onBreakdownChange={setBreakdown}
-          onTimeRangeChange={({ from, to }) =>
-            replaceUrl({ ...urlState, rangeFrom: from, rangeTo: to })
-          }
-          onSeverityFilter={(severity) => replaceUrl({ ...urlState, severity: [severity] })}
-          onStateFilter={(state) => replaceUrl({ ...urlState, state: [state] })}
-          stateOf={stateOf}
-        />
-      )}
+        }
+        bar={
+          <InvestigationsHistogram
+            investigations={filteredByAttributes}
+            rangeFrom={urlState.rangeFrom}
+            rangeTo={urlState.rangeTo}
+            breakdown="severity"
+            onTimeRangeChange={({ from, to }) =>
+              replaceUrl({ ...urlState, rangeFrom: from, rangeTo: to })
+            }
+            onSeverityFilter={(severity) => replaceUrl({ ...urlState, severity: [severity] })}
+            onStateFilter={(state) => replaceUrl({ ...urlState, state: [state] })}
+            stateOf={stateOf}
+          />
+        }
+      />
 
       <EuiSpacer size="s" />
 

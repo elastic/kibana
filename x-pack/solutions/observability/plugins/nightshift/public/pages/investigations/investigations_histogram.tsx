@@ -19,17 +19,10 @@ import {
   type BrushEndListener,
   type ElementClickListener,
 } from '@elastic/charts';
-import { EuiFlexGroup, EuiFlexItem, EuiPanel, EuiText, useEuiTheme } from '@elastic/eui';
+import { EuiText, useEuiTheme } from '@elastic/eui';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import dateMath from '@kbn/datemath';
-import { FieldIcon } from '@kbn/field-utils';
 import { i18n } from '@kbn/i18n';
-import { FormattedMessage } from '@kbn/i18n-react';
-import {
-  EMPTY_OPTION,
-  ToolbarSelector,
-  type SelectableEntry,
-} from '@kbn/shared-ux-toolbar-selector';
 import { SIGNIFICANT_EVENT_SEVERITY } from '../../components/ui/severity_badge';
 import type {
   InvestigationsSeverityFilter,
@@ -42,27 +35,6 @@ import {
   type InvestigationsHistogramBreakdown,
 } from './investigations_histogram_series';
 
-const NO_BREAKDOWN_LABEL = i18n.translate(
-  'xpack.nightshift.investigationsPage.histogramNoBreakdown',
-  { defaultMessage: 'No breakdown' }
-);
-
-const SEVERITY_BREAKDOWN_LABEL = i18n.translate(
-  'xpack.nightshift.investigationsPage.histogramSeverityBreakdown',
-  { defaultMessage: 'Severity' }
-);
-
-const STATE_BREAKDOWN_LABEL = i18n.translate(
-  'xpack.nightshift.investigationsPage.histogramStateBreakdown',
-  { defaultMessage: 'State' }
-);
-
-const fieldIconCss = css`
-  .euiToken {
-    vertical-align: middle;
-  }
-`;
-
 const STATE_COLORS: Record<InvestigationsStateFilter, string> = {
   open: 'primary',
   closed: 'success',
@@ -73,7 +45,6 @@ export interface InvestigationsHistogramProps {
   rangeFrom: string;
   rangeTo: string;
   breakdown: InvestigationsHistogramBreakdown;
-  onBreakdownChange: (breakdown: InvestigationsHistogramBreakdown) => void;
   onTimeRangeChange: (range: { from: string; to: string }) => void;
   onSeverityFilter: (severity: InvestigationsSeverityFilter) => void;
   onStateFilter: (state: InvestigationsStateFilter) => void;
@@ -85,7 +56,6 @@ export function InvestigationsHistogram({
   rangeFrom,
   rangeTo,
   breakdown,
-  onBreakdownChange,
   onTimeRangeChange,
   onSeverityFilter,
   onStateFilter,
@@ -186,92 +156,14 @@ export function InvestigationsHistogram({
     [breakdown, onSeverityFilter, onStateFilter]
   );
 
-  const breakdownOptions: SelectableEntry[] = useMemo(
-    () => [
-      {
-        key: EMPTY_OPTION,
-        value: EMPTY_OPTION,
-        label: NO_BREAKDOWN_LABEL,
-        checked: breakdown === 'none' ? 'on' : undefined,
-      },
-      {
-        key: 'severity',
-        value: 'severity',
-        label: SEVERITY_BREAKDOWN_LABEL,
-        checked: breakdown === 'severity' ? 'on' : undefined,
-        prepend: (
-          <span css={fieldIconCss}>
-            <FieldIcon type="string" />
-          </span>
-        ),
-      },
-      {
-        key: 'state',
-        value: 'state',
-        label: STATE_BREAKDOWN_LABEL,
-        checked: breakdown === 'state' ? 'on' : undefined,
-        prepend: (
-          <span css={fieldIconCss}>
-            <FieldIcon type="string" />
-          </span>
-        ),
-      },
-    ],
-    [breakdown]
-  );
-
-  const breakdownButtonLabel =
-    breakdown === 'severity' ? (
-      <FormattedMessage
-        id="xpack.nightshift.investigationsPage.histogramBreakdownBySeverity"
-        defaultMessage="Breakdown by {fieldName}"
-        values={{ fieldName: SEVERITY_BREAKDOWN_LABEL }}
-      />
-    ) : breakdown === 'state' ? (
-      <FormattedMessage
-        id="xpack.nightshift.investigationsPage.histogramBreakdownByState"
-        defaultMessage="Breakdown by {fieldName}"
-        values={{ fieldName: STATE_BREAKDOWN_LABEL }}
-      />
-    ) : (
-      NO_BREAKDOWN_LABEL
-    );
-
   return (
-    <EuiPanel
-      hasBorder
-      paddingSize="m"
+    <div
       data-test-subj="nightshiftInvestigationsHistogram"
       css={css`
         width: 100%;
         min-width: 0;
       `}
     >
-      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <ToolbarSelector
-            data-test-subj="nightshiftInvestigationsHistogramBreakdown"
-            data-selected-value={breakdown === 'none' ? undefined : breakdown}
-            searchable
-            buttonLabel={breakdownButtonLabel}
-            popoverTitle={i18n.translate(
-              'xpack.nightshift.investigationsPage.histogramBreakdownTitle',
-              { defaultMessage: 'Select breakdown field' }
-            )}
-            options={breakdownOptions}
-            onChange={(chosen) => {
-              const value = chosen?.value;
-              if (!value || value === EMPTY_OPTION) {
-                onBreakdownChange('none');
-                return;
-              }
-              if (value === 'severity' || value === 'state') {
-                onBreakdownChange(value);
-              }
-            }}
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
       <div
         css={css`
           height: 120px;
@@ -328,6 +220,6 @@ export function InvestigationsHistogram({
       >
         {formatTime(fromMs)} — {formatTime(toMs)}
       </EuiText>
-    </EuiPanel>
+    </div>
   );
 }
