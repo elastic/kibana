@@ -32,6 +32,7 @@ import {
 import {
   auditAlertUpdateFailure,
   auditAlertUpdateIntent,
+  type AuditAlertUpdateTarget,
   auditAlertUpdateResponseFailure,
   auditAlertUpdatePreOperationFailure,
   auditAlertWorkflowStatusChange,
@@ -327,7 +328,7 @@ const updateSignalsStatusByQuery = async (
     ...(hasRuntimeMappings ? { runtime_mappings: runtimeMappings } : {}),
   };
 
-  const target = { query };
+  const target: AuditAlertUpdateTarget = { query, operation: 'workflow status' };
   auditAlertUpdateIntent(auditLogger, target);
 
   try {

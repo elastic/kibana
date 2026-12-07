@@ -62,10 +62,10 @@ describe('auditAlertUpdates', () => {
       });
     });
 
-    it('logs one bulk alert_update event with the stringified query in the message', () => {
+    it('logs bulk updating workflow status with the stringified query in the message', () => {
       const auditLogger = auditLoggerMock.create();
 
-      auditAlertUpdateIntent(auditLogger, { query });
+      auditAlertUpdateIntent(auditLogger, { query, operation: 'workflow status' });
 
       expect(auditLogger.log).toHaveBeenCalledTimes(1);
       expect(auditLogger.log).toHaveBeenCalledWith({
@@ -80,6 +80,21 @@ describe('auditAlertUpdates', () => {
         },
         error: undefined,
       });
+    });
+
+    it('logs bulk updating assignees with the stringified query in the message', () => {
+      const auditLogger = auditLoggerMock.create();
+
+      // Encoding WHY: an assignee update must not be logged as a status change.
+      auditAlertUpdateIntent(auditLogger, { query, operation: 'assignees' });
+
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: `User is updating alerts. Bulk updating assignees for alerts matching query: ${JSON.stringify(
+            query
+          )}`,
+        })
+      );
     });
 
     it('does not throw when the audit logger is undefined', () => {
@@ -127,7 +142,7 @@ describe('auditAlertUpdates', () => {
     it('logs one bulk failure event with the stringified query in the message', () => {
       const auditLogger = auditLoggerMock.create();
 
-      auditAlertUpdateFailure(auditLogger, { query }, error);
+      auditAlertUpdateFailure(auditLogger, { query, operation: 'workflow status' }, error);
 
       expect(auditLogger.log).toHaveBeenCalledTimes(1);
       expect(auditLogger.log).toHaveBeenCalledWith({

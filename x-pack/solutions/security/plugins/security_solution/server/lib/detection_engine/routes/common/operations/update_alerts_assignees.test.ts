@@ -158,7 +158,10 @@ describe('updateAlertsAssignees', () => {
       expect(auditLogger?.log).toHaveBeenCalledTimes(1);
       expect(auditLogger?.log).toHaveBeenCalledWith(
         expect.objectContaining({
-          message: expect.stringContaining('User is updating alerts'),
+          // Encoding WHY: the audit record must name assignees, not the status it used to say.
+          message: `User is updating alerts. Bulk updating assignees for alerts matching query: ${JSON.stringify(
+            query
+          )}`,
           event: expect.objectContaining({ action: 'alert_update', outcome: 'unknown' }),
         })
       );

@@ -31,7 +31,8 @@ export const updateAlertsAssignees = async (args: UpdateAlertsAssigneesArgs) => 
   const { context, index, assignees } = args;
   const esClient = (await context.core).elasticsearch.client.asCurrentUser;
   const auditLogger = (await context.securitySolution).getAuditLogger();
-  const target: AuditAlertUpdateTarget = 'ids' in args ? { ids: args.ids } : { query: args.query };
+  const target: AuditAlertUpdateTarget =
+    'ids' in args ? { ids: args.ids } : { query: args.query, operation: 'assignees' };
   const filter = 'ids' in args ? { terms: { _id: args.ids } } : args.query;
 
   auditAlertUpdateIntent(auditLogger, target);
