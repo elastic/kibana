@@ -25,7 +25,7 @@ export interface RegistryPackageVersion {
 /**
  * `required` refuses a package that cannot be verified. `optional` is Fleet's behaviour: a
  * package without a signature, or with no key to check it, is returned as `unknown`. In both,
- * a signature that does not verify is refused.
+ * a signature that does not verify is refused. Outside dev mode, `optional` acts as `required`.
  */
 export type PackageVerificationPolicy = 'required' | 'optional';
 

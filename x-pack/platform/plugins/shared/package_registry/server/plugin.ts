@@ -46,6 +46,7 @@ export class PackageRegistryPlugin implements Plugin<
     const { backend, proxyUrl, gpgKeyPath, isAirGapped } = config;
     const createBackend = REGISTRY_BACKENDS[backend];
     const kibanaVersion = initializerContext.env.packageInfo.version;
+    const allowUnverified = initializerContext.env.mode.dev;
     const defaultRead = createHttpReader({
       proxyUrl,
       timeoutMs: REQUEST_TIMEOUT_MS,
@@ -63,6 +64,7 @@ export class PackageRegistryPlugin implements Plugin<
         }),
         kibanaVersion,
         readPublicKey,
+        allowUnverified,
       });
     this.contract = { location: createClient().location, createClient };
   }

@@ -11,13 +11,18 @@ import { REPO_ROOT } from '@kbn/repo-info';
 import type { PackageRegistryConfig } from './config';
 import { config } from './config';
 import { PackageRegistryPlugin } from './plugin';
+import { buildPackageZip, createFakeRegistryReader } from './test_utils';
 
-const createPlugin = (rawConfig: Record<string, unknown> = {}) =>
-  new PackageRegistryPlugin(
-    coreMock.createPluginInitializerContext<PackageRegistryConfig>(
-      config.schema.validate(rawConfig)
-    )
+const createPlugin = (rawConfig: Record<string, unknown> = {}, { devMode = false } = {}) => {
+  const context = coreMock.createPluginInitializerContext<PackageRegistryConfig>(
+    config.schema.validate(rawConfig)
   );
+  context.env.mode = devMode
+    ? { name: 'development', dev: true, prod: false }
+    : { name: 'production', dev: false, prod: true };
+  context.env.packageInfo = { ...context.env.packageInfo, version: '9.5.0' };
+  return new PackageRegistryPlugin(context);
+};
 
 describe('PackageRegistryPlugin', () => {
   it('defaults to the public registry and to the GPG key committed with this plugin', () => {
@@ -83,6 +88,26 @@ describe('PackageRegistryPlugin', () => {
     expect(read).toHaveBeenCalledWith(expect.stringMatching(/^http:\/\/registry\.test\/search\?/), {
       signal: undefined,
     });
+  });
+
+  it('accepts an unsigned package with the optional policy in dev mode only', async () => {
+    const pkg = { name: 'some_content', version: '1.0.0' };
+    const read = createFakeRegistryReader([{ ...pkg, zip: await buildPackageZip(pkg) }]);
+    const open = async (devMode: boolean) => {
+      const client = createPlugin({ registryUrl: 'http://registry.test' }, { devMode })
+        .setup()
+        .createClient({ read });
+      const [latest] = await client.listVersions(pkg.name);
+      return client.openPackage(latest, {
+        verification: 'optional',
+        maxUnpackedBytes: 1024 * 1024,
+      });
+    };
+
+    await expect(open(true)).resolves.toEqual(
+      expect.objectContaining({ verification: expect.objectContaining({ status: 'unknown' }) })
+    );
+    await expect(open(false)).rejects.toThrow('some_content-1.0.0 has no signature file');
   });
 
   it('names the setting when the GPG key file is missing', async () => {

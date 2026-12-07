@@ -20,6 +20,8 @@ export interface RegistryClientOptions {
   kibanaVersion: string;
   /** Reads Elastic's armored OpenPGP public key. */
   readPublicKey: () => Promise<string>;
+  /** With false, the `optional` policy is applied as `required`. True in dev mode only. */
+  allowUnverified: boolean;
 }
 
 /**
@@ -30,9 +32,12 @@ export const createRegistryClient = ({
   backend,
   kibanaVersion,
   readPublicKey,
+  allowUnverified,
 }: RegistryClientOptions): PackageRegistryClient => {
   const openPackage: PackageRegistryClient['openPackage'] = async (pkg, options) => {
-    const { verification: policy, maxUnpackedBytes, signal } = options;
+    const { verification: requested, maxUnpackedBytes, signal } = options;
+    // Outside dev mode every package must verify, whatever the consumer asks for.
+    const policy = allowUnverified ? requested : 'required';
     const label = `${pkg.name}-${pkg.version}`;
     const opened = await backend.open(pkg, { verification: policy, signal });
     const { verification } = opened;

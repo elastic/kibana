@@ -55,6 +55,7 @@ describe('createFolderBackend', () => {
     return createRegistryClient({
       kibanaVersion: KIBANA_VERSION,
       readPublicKey,
+      allowUnverified: true,
       backend: createFolderBackend(config.schema.validate({ backend: 'folder', packagesPath }), {
         kibanaVersion: KIBANA_VERSION,
         read,

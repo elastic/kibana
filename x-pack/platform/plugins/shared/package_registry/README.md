@@ -19,7 +19,7 @@ The setup and start contracts are the same: `location` (the registry URL without
 - `listVersions(name)`: the versions that support this Kibana, highest first.
 - `openPackage(version, { verification, maxUnpackedBytes })`: fetches the version and checks its signature before anything is unpacked, then checks this Kibana against the package's range. Files are read on demand with `listFiles()` and `readFile(path)`, within `maxUnpackedBytes` in total.
   - `verification: 'required'` refuses a package that cannot be verified: no signature, or no key.
-  - `verification: 'optional'` returns such a package with `status: 'unknown'`, as Fleet does.
+  - `verification: 'optional'` returns such a package with `status: 'unknown'`, as Fleet does, in dev mode only. Outside dev mode it acts as `required`, so a production Kibana only uses packages that verify.
   - A signature that does not verify is refused in both.
 - `getPackage(version, { include, ... })`: `openPackage`, then reads the files `include` selects.
 - `verifyPackageSignature(content, signature)`: checks content the consumer already holds, for example an upload.
@@ -73,7 +73,7 @@ When Elastic rotates its key, update both the file and Fleet's pinned hash.
 
 ## Moving Fleet onto it (not in this PoC)
 
-1. Signature checks: Fleet's `package_verification.ts` calls `verifyPackageSignature`, and keeps its `unknown` handling.
+1. Signature checks: Fleet's `package_verification.ts` calls `verifyPackageSignature`, and keeps its `unknown` handling. Fleet installs unverified packages in production when the user forces it, so the dev-mode-only `optional` policy would need an explicit, per-call way to accept them.
 2. Search and download: `fetchList`, `fetchFindLatestPackage`, `fetchInfo` and `fetchArchiveBuffer` call the client. Fleet keeps its archive cache and bundled packages.
 3. Settings: Fleet's `registryUrl`, `registryProxyUrl`, `isAirGapped` and `packageVerification.gpgKeyPath` become deprecated aliases of these.
 

@@ -16,11 +16,14 @@ export const createTestRegistryClient = ({
   armoredPublicKey,
   registryUrl = 'http://registry.test',
   kibanaVersion = '9.5.0',
+  allowUnverified = true,
 }: {
   read: RegistryReader;
   armoredPublicKey: string;
   registryUrl?: string;
   kibanaVersion?: string;
+  /** As in dev mode by default, so tests can use the `optional` policy. */
+  allowUnverified?: boolean;
 }): PackageRegistryClient => {
   const readPublicKey = async () => armoredPublicKey;
   return createRegistryClient({
@@ -32,5 +35,6 @@ export const createTestRegistryClient = ({
     }),
     kibanaVersion,
     readPublicKey,
+    allowUnverified,
   });
 };

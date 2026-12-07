@@ -52,14 +52,17 @@ describe('createRegistryClient', () => {
     registryUrl = REGISTRY_URL,
     kibanaVersion = KIBANA_VERSION,
     readPublicKey = async () => keys.publicKey.armor(),
+    allowUnverified = true,
   }: {
     registryUrl?: string;
     kibanaVersion?: string;
     readPublicKey?: () => Promise<string>;
+    allowUnverified?: boolean;
   } = {}) =>
     createRegistryClient({
       kibanaVersion,
       readPublicKey,
+      allowUnverified,
       backend: createEprBackend(config.schema.validate({ registryUrl }), {
         kibanaVersion,
         read,
@@ -198,6 +201,16 @@ describe('createRegistryClient', () => {
           })
         );
       });
+
+      it('refuses it with the optional policy outside dev mode', async () => {
+        delete (await servePackage('1.0.0')).signature;
+        const production = createClient({ allowUnverified: false });
+
+        await expect(getLatest(production, { verification: 'optional' })).rejects.toThrow(
+          `${NAME}-1.0.0 has no signature file`
+        );
+        expect(read).not.toHaveBeenCalledWith(expect.stringMatching(/\.zip$/), expect.anything());
+      });
     });
 
     it('checks the Kibana version range in the signed package again', async () => {
@@ -321,6 +334,7 @@ describe('createRegistryClient', () => {
         backend,
         kibanaVersion: KIBANA_VERSION,
         readPublicKey: async () => '',
+        allowUnverified: true,
       });
     };
     const pkg = { name: NAME, version: '1.0.0', locator: {} };
@@ -335,6 +349,30 @@ describe('createRegistryClient', () => {
       );
       await expect(client.openPackage(pkg, options({ verification: 'optional' }))).resolves.toEqual(
         expect.objectContaining({ verification: expect.anything() })
+      );
+    });
+
+    it('applies the optional policy as required outside dev mode', async () => {
+      const backend: RegistryBackend = {
+        location: 'stub',
+        listVersions: async () => [],
+        open: jest.fn(async () =>
+          backendPackage({ verification: { status: 'unknown', reason: 'not signed' } })
+        ),
+      };
+      const client = createRegistryClient({
+        backend,
+        kibanaVersion: KIBANA_VERSION,
+        readPublicKey: async () => '',
+        allowUnverified: false,
+      });
+
+      await expect(client.openPackage(pkg, options({ verification: 'optional' }))).rejects.toThrow(
+        `${NAME}-1.0.0 cannot be verified: not signed`
+      );
+      expect(backend.open).toHaveBeenCalledWith(
+        pkg,
+        expect.objectContaining({ verification: 'required' })
       );
     });
 
