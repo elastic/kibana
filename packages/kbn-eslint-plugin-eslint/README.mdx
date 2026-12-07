@@ -108,6 +108,10 @@ const enabled = await firstValueFrom(featureFlags.getBooleanValue$('flag', false
 
 `allow` is a temporary list of existing files so the rule can land before those calls are updated. Delete a path in the PR that subscribes or adds the line disable. Test files are ignored. The list lives in `.oxlint/feature_flag_snapshot_allowlist.mts`. Tracked in https://github.com/elastic/kibana/issues/293566.
 
+## no_dynamic_liquidjs_imports
+
+Reports `import('liquidjs')`, `require('liquidjs')`, `jest.requireActual('liquidjs')` and `import x = require('liquidjs')`, including `liquidjs/*` subpaths. These are the forms `security_imports_restriction` cannot see. A separate rule, so overrides of other rules do not drop it. Kibana configures it in `.oxlint/security_imports.mts`, and only `@kbn/liquid-engine` may load liquidjs this way.
+
 ## no_export_all
 
 Disables the usage of `export *`. The autofix lists the names exported by the re-exported module, which the rule reads by parsing that module (and any modules it re-exports with `export *`) with TypeScript.

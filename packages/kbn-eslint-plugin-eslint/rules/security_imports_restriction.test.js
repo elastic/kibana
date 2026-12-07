@@ -19,6 +19,19 @@ const LODASH_OPTIONS = [
   { name: 'lodash/set', message: 'Use @kbn/safer-lodash-set/set instead' },
 ];
 const AXIOS_OPTIONS = [{ paths: [{ name: 'axios', message: 'Use fetch instead' }] }];
+const LIQUIDJS_OPTIONS = [
+  {
+    paths: [
+      {
+        name: 'liquidjs',
+        importNames: ['Liquid'],
+        allowTypeImports: true,
+        message: 'Use @kbn/liquid-engine',
+      },
+    ],
+    patterns: [{ group: ['liquidjs/*'], message: 'Use @kbn/liquid-engine' }],
+  },
+];
 
 const tsRuleTester = new RuleTester({
   parser: require.resolve('@typescript-eslint/parser'),
@@ -59,8 +72,53 @@ tsRuleTester.run('@kbn/eslint/security_imports_restriction', rule, {
       code: "const axios = require('axios');\nimport('axios');",
       options: AXIOS_OPTIONS,
     },
+    {
+      code: "import type { Liquid } from 'liquidjs';",
+      options: LIQUIDJS_OPTIONS,
+    },
+    {
+      code: "import { toValue } from 'liquidjs';",
+      options: LIQUIDJS_OPTIONS,
+    },
+    {
+      // dynamic forms are reported by no_dynamic_liquidjs_imports
+      code: "await import('liquidjs');\nrequire('liquidjs');",
+      options: LIQUIDJS_OPTIONS,
+    },
   ],
   invalid: [
+    {
+      code: "import { Liquid } from 'liquidjs';",
+      options: LIQUIDJS_OPTIONS,
+      errors: [
+        { message: /'Liquid' import from 'liquidjs' is restricted. Use @kbn\/liquid-engine/u },
+      ],
+    },
+    {
+      code: "import * as L from 'liquidjs';",
+      options: LIQUIDJS_OPTIONS,
+      errors: [{ message: /\* import is invalid because 'Liquid' from 'liquidjs' is restricted/u }],
+    },
+    {
+      code: "export { Liquid } from 'liquidjs';",
+      options: LIQUIDJS_OPTIONS,
+      errors: [{ message: /'Liquid' import from 'liquidjs' is restricted/u }],
+    },
+    {
+      code: "import { Liquid } from 'liquidjs/dist/liquid.browser.mjs';",
+      options: LIQUIDJS_OPTIONS,
+      errors: [
+        {
+          message:
+            /'liquidjs\/dist\/liquid.browser.mjs' import is restricted .*Use @kbn\/liquid-engine/u,
+        },
+      ],
+    },
+    {
+      code: "import { toValue } from 'liquidjs/dist/liquid.node.js';",
+      options: LIQUIDJS_OPTIONS,
+      errors: [{ message: /Use @kbn\/liquid-engine/u }],
+    },
     {
       code: "import set from 'lodash/set';",
       options: LODASH_OPTIONS,
