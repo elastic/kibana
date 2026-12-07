@@ -230,7 +230,15 @@ const editQuarantine = (
     );
     if (!next) {
       const outcome: Outcome = 'alreadyInState';
-      return { outcome, userId, ruleId, userCount: current.length, revisionId: null };
+      return {
+        outcome,
+        userId,
+        ruleId,
+        userCount: current.length,
+        revisionId: null,
+        publishRequired: false,
+        policiesToPublish: [],
+      };
     }
     const update = {
       ...toSourceUpdate(source),
@@ -238,7 +246,15 @@ const editQuarantine = (
     };
     const revisionId = await writeRuleSource(ctx, action, policy, ruleId, update);
     const outcome: Outcome = 'applied';
-    return { outcome, userId, ruleId, userCount: next.length, revisionId };
+    return {
+      outcome,
+      userId,
+      ruleId,
+      userCount: next.length,
+      revisionId,
+      publishRequired: true,
+      policiesToPublish: [policy],
+    };
   });
 
 const editIsolation = (
@@ -286,8 +302,10 @@ const editIsolation = (
           ip: plan.next,
         });
       } catch (error) {
-        const applied = Object.values(results).some(({ outcome }) => outcome === 'applied');
-        if (!applied) throw error;
+        const changed = Object.entries(results)
+          .filter(([, { outcome }]) => outcome === 'applied')
+          .map(([policy]) => policy);
+        if (changed.length === 0) throw error;
         const done = Object.entries(results)
           .map(([policy, result]) => `${policy} rule ${result.ruleId} ${result.outcome}`)
           .join(', ');
@@ -295,17 +313,23 @@ const editIsolation = (
         throw new Error(
           `${action}: partial result: ${done}; ${plan.policy} rule ${plan.ruleId} failed: ${
             (error as Error).message
-          }. Run ${action} again to finish or ${opposite} to reverse.`
+          }. Run ${action} again to finish or ${opposite} to reverse, then publish ${changed.join(
+            ' and '
+          )} with publishPolicy.`
         );
       }
       results[plan.policy] = { ruleId: plan.ruleId, outcome: 'applied' };
     }
-    const applied = Object.values(results).some(({ outcome }) => outcome === 'applied');
+    const policiesToPublish = plans
+      .filter(({ policy }) => results[policy].outcome === 'applied')
+      .map(({ policy }) => policy);
     return {
-      outcome: applied ? 'applied' : 'alreadyInState',
+      outcome: policiesToPublish.length > 0 ? 'applied' : 'alreadyInState',
       ip,
       internetFirewall: results.internetFirewall,
       wanFirewall: results.wanFirewall,
+      publishRequired: policiesToPublish.length > 0,
+      policiesToPublish,
     };
   });
 
@@ -314,7 +338,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Quarantine a Cato user: add the numeric user id to the source users of the given Client Connectivity block rule (the admin creates that rule once, with a placeholder user). A user already on the rule returns outcome alreadyInState without a change. Refuses without a change when the rule has no source entry at all (it then matches every user) or the rule action is not BLOCK. Returns outcome, ruleId and userCount. Reverse with unquarantineUser.',
+      'Quarantine a Cato user: add the numeric user id to the source users of the given Client Connectivity block rule (the admin creates that rule once, with a placeholder user). A user already on the rule returns outcome alreadyInState without a change. Refuses without a change when the rule has no source entry at all (it then matches every user) or the rule action is not BLOCK. The rule change stays pending until the policy is published: after a change it returns publishRequired true and policiesToPublish [clientConnectivity], so run publishPolicy next. Returns outcome, ruleId, userCount, publishRequired and policiesToPublish. Reverse with unquarantineUser.',
     input: QuarantineUserInputSchema,
     handler: async (ctx, input: QuarantineUserInput) =>
       editQuarantine(ctx, 'quarantineUser', input),
@@ -324,7 +348,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Release a Cato user from quarantine: remove the user id from the source users of the given Client Connectivity block rule. Refuses without a change when the user is the last source entry of the rule (users, user groups and every other source; an empty source blocks every user) or the rule action is not BLOCK. A user not on the rule returns outcome alreadyInState.',
+      'Release a Cato user from quarantine: remove the user id from the source users of the given Client Connectivity block rule. Refuses without a change when the user is the last source entry of the rule (users, user groups and every other source; an empty source blocks every user) or the rule action is not BLOCK. A user not on the rule returns outcome alreadyInState. After a change it returns publishRequired true and policiesToPublish [clientConnectivity]: the change stays pending until publishPolicy runs for that policy.',
     input: QuarantineUserInputSchema,
     handler: async (ctx, input: QuarantineUserInput) =>
       editQuarantine(ctx, 'unquarantineUser', input),
@@ -334,7 +358,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Isolate a host: add its IPv4 address to the source IPs of the given Internet Firewall rule and WAN Firewall rule (Internet first, then WAN). A rule that already has the address is left unchanged (alreadyInState). Refuses before any change when a rule has no source entry at all or its action is not BLOCK. If the WAN change fails after the Internet change, the error names both rules; run the action again to finish. Reverse with releaseHost.',
+      'Isolate a host: add its IPv4 address to the source IPs of the given Internet Firewall rule and WAN Firewall rule (Internet first, then WAN). A rule that already has the address is left unchanged (alreadyInState). Refuses before any change when a rule has no source entry at all or its action is not BLOCK. If the WAN change fails after the Internet change, the error names both rules; run the action again to finish. Rule changes stay pending until the policy is published: the result lists the changed policies in policiesToPublish (publishRequired true), so run publishPolicy for each next. Reverse with releaseHost.',
     input: IsolateHostInputSchema,
     handler: async (ctx, input: IsolateHostInput) => editIsolation(ctx, 'isolateHost', input),
   },
@@ -343,7 +367,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Release an isolated host: remove its IPv4 address from the source IPs of the given Internet Firewall and WAN Firewall rules. Refuses before any change when the address is the last source entry (IPs, ranges, subnets and every other source) on either rule, or when the action of either rule is not BLOCK. A rule without the address returns alreadyInState.',
+      'Release an isolated host: remove its IPv4 address from the source IPs of the given Internet Firewall and WAN Firewall rules. Refuses before any change when the address is the last source entry (IPs, ranges, subnets and every other source) on either rule, or when the action of either rule is not BLOCK. A rule without the address returns alreadyInState. Rule changes stay pending until the policy is published: run publishPolicy for each policy in policiesToPublish (publishRequired true).',
     input: IsolateHostInputSchema,
     handler: async (ctx, input: IsolateHostInput) => editIsolation(ctx, 'releaseHost', input),
   },
@@ -352,7 +376,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Publish the pending revision of one Cato policy (internetFirewall, wanFirewall or clientConnectivity). This puts every pending change of that policy live, including changes other admins made. Returns status and the published revision.',
+      'Publish the pending revision of one Cato policy (internetFirewall, wanFirewall or clientConnectivity). This puts every pending change of that policy live, including changes other admins made. Rule changes by quarantineUser, unquarantineUser, isolateHost and releaseHost take effect only after this publish. Returns the publish status (Cato returns no revision details after a publish).',
     input: PublishPolicyInputSchema,
     handler: async (ctx, input: PublishPolicyInput) => {
       const action = 'publishPolicy';

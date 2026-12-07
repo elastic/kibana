@@ -91,7 +91,7 @@ export const investigationActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Sign out up to 100 Cato users by ending their active sessions (numeric user ids from lookupUser). All or nothing: when one session cannot be revoked, Cato cancels the whole request. Users must sign in again; it cannot be undone. Returns status and the user ids sent.',
+      'Sign out up to 100 Cato users by ending their active sessions (numeric user ids from lookupUser). Only users with Cato Client remote access can be revoked; Cato refuses other users. All or nothing: when one session cannot be revoked, Cato cancels the whole request. Users must sign in again; it cannot be undone. Returns status and the user ids sent.',
     input: RevokeUserSessionInputSchema,
     handler: async (ctx, input: RevokeUserSessionInput) => {
       const action = 'revokeUserSession';

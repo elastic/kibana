@@ -327,7 +327,9 @@ export const AddStoryCommentInputSchema = lazySchema(() =>
         .trim()
         .max(128)
         .optional()
-        .describe('Optional author name shown with the comment.'),
+        .describe(
+          'Optional author name sent with the comment. Cato can return author null for comments added with an API key.'
+        ),
     })
     .strict()
 );

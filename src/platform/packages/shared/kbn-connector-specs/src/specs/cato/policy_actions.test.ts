@@ -16,6 +16,7 @@ import {
   run,
   sent,
 } from './test_helpers';
+import { Cato } from './cato';
 
 const policyRead = (
   policy: string,
@@ -94,6 +95,8 @@ describe('Cato Networks policy actions', () => {
         ruleId: 'cc-1',
         userCount: 2,
         revisionId: 'rev-1',
+        publishRequired: true,
+        policiesToPublish: ['clientConnectivity'],
       });
       expect(sent(0).variables).toEqual({ accountId: ACCOUNT_ID, revisionType: 'PRIVATE' });
       expect(sent(1).query).toContain('$input: ClientConnectivityUpdateRuleInput!');
@@ -117,6 +120,8 @@ describe('Cato Networks policy actions', () => {
         outcome: 'alreadyInState',
         userCount: 2,
         revisionId: null,
+        publishRequired: false,
+        policiesToPublish: [],
       });
       expect(post).toHaveBeenCalledTimes(1);
     });
@@ -155,6 +160,8 @@ describe('Cato Networks policy actions', () => {
       await expect(run('unquarantineUser', quarantine)).resolves.toMatchObject({
         outcome: 'applied',
         userCount: 1,
+        publishRequired: true,
+        policiesToPublish: ['clientConnectivity'],
       });
       expect(sent(1).variables.input.rule.source.user).toEqual([{ by: 'ID', input: '1' }]);
     });
@@ -197,6 +204,8 @@ describe('Cato Networks policy actions', () => {
         ip: '192.0.2.10',
         internetFirewall: { ruleId: 'if-1', outcome: 'applied' },
         wanFirewall: { ruleId: 'wan-1', outcome: 'applied' },
+        publishRequired: true,
+        policiesToPublish: ['internetFirewall', 'wanFirewall'],
       });
       expect(sent(2).query).toContain('$input: InternetFirewallUpdateRuleInput!');
       expect(sent(3).query).toContain('$input: WanFirewallUpdateRuleInput!');
@@ -223,11 +232,18 @@ describe('Cato Networks policy actions', () => {
       );
       post.mockResolvedValueOnce(policyRead('wanFirewall', [fwRule('wan-1', ['10.0.0.1'])]));
       post.mockResolvedValueOnce(updated('wanFirewall'));
-      await expect(run('isolateHost', isolation)).resolves.toMatchObject({
+      const result = await run('isolateHost', isolation);
+      expect(result).toMatchObject({
         internetFirewall: { outcome: 'alreadyInState' },
         wanFirewall: { outcome: 'applied' },
+        publishRequired: true,
+        policiesToPublish: ['wanFirewall'],
       });
       expect(post).toHaveBeenCalledTimes(3);
+      // The next workflow step passes each listed policy to publishPolicy.
+      for (const policy of result.policiesToPublish) {
+        expect(Cato.actions.publishPolicy.input.parse({ policy })).toEqual({ policy });
+      }
       expect(sent(2).query).toContain('wanFirewall');
     });
 
@@ -237,7 +253,7 @@ describe('Cato Networks policy actions', () => {
       post.mockResolvedValueOnce(updated('internetFirewall'));
       post.mockResolvedValueOnce(gqlError('Access denied', 'Code116'));
       await expect(run('isolateHost', isolation)).rejects.toThrow(
-        'isolateHost: partial result: internetFirewall rule if-1 applied; wanFirewall rule wan-1 failed: isolateHost: Access denied (Code116). Run isolateHost again to finish or releaseHost to reverse.'
+        'isolateHost: partial result: internetFirewall rule if-1 applied; wanFirewall rule wan-1 failed: isolateHost: Access denied (Code116). Run isolateHost again to finish or releaseHost to reverse, then publish internetFirewall with publishPolicy.'
       );
     });
 
@@ -246,6 +262,8 @@ describe('Cato Networks policy actions', () => {
       post.mockResolvedValueOnce(policyRead('wanFirewall', [fwRule('wan-1', ['192.0.2.10'])]));
       await expect(run('isolateHost', isolation)).resolves.toMatchObject({
         outcome: 'alreadyInState',
+        publishRequired: false,
+        policiesToPublish: [],
       });
       expect(post).toHaveBeenCalledTimes(2);
     });
@@ -320,7 +338,7 @@ describe('Cato Networks policy actions', () => {
         ])
       );
       await expect(run('releaseHost', isolation)).rejects.toThrow(
-        'releaseHost: partial result: internetFirewall rule if-1 applied; wanFirewall rule wan-1 failed: releaseHost: ruleLocked: Rule is locked. Run releaseHost again to finish or isolateHost to reverse.'
+        'releaseHost: partial result: internetFirewall rule if-1 applied; wanFirewall rule wan-1 failed: releaseHost: ruleLocked: Rule is locked. Run releaseHost again to finish or isolateHost to reverse, then publish internetFirewall with publishPolicy.'
       );
     });
   });
@@ -343,12 +361,12 @@ describe('Cato Networks policy actions', () => {
       post.mockResolvedValueOnce(
         published(
           'FAILURE',
-          [{ errorCode: 'NO_CHANGES', errorMessage: 'no pending revision' }],
+          [{ errorCode: 'PolicyRevisionNotFound', errorMessage: 'Revision was not found' }],
           null
         )
       );
       await expect(run('publishPolicy', { policy: 'wanFirewall' })).rejects.toThrow(
-        'publishPolicy: NO_CHANGES: no pending revision'
+        'publishPolicy: PolicyRevisionNotFound: Revision was not found'
       );
     });
   });

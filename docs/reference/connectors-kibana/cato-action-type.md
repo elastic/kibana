@@ -61,7 +61,9 @@ Do this once, in the Cato Management Application:
 
 Keep the placeholder entries. A block rule with an empty source matches every user or every address, so the connector never empties the source of a rule.
 
-The Cato remediation guide says that container and rule changes made through the API take effect without a policy publish, so the connector's actions don't publish. If `listFirewallRules` still shows a change in `unpublishedRevisions`, publish it with `publishPolicy`.
+Keep these rules and their policies enabled. The containment actions change the rule's source list and don't check whether the rule or its policy is enabled, so a disabled rule blocks nothing.
+
+Container changes made by `addDestination` and `removeDestination` take effect without a policy publish. Rule changes made by `quarantineUser`, `unquarantineUser`, `isolateHost` and `releaseHost` stay pending in the policy's working copy until the policy is published, and the connector's actions don't publish. After such an action changes a rule, run `publishPolicy` for each policy in its `policiesToPublish` output (in a workflow, as the next step). Publishing applies every pending change of that policy, including changes that other administrators made.
 
 ### Connector configuration [cato-connector-configuration]
 
@@ -111,13 +113,13 @@ Cato reports most failures, such as an unknown API key, a missing permission or 
 :   Finds users by exact `email`, or by `searchTerm` (name, user principal name or email). Without either, it lists all users. Returns `items` with the numeric user `id` that `quarantineUser` and `revokeUserSession` take, plus `total`.
 
 `revokeUserSession`
-:   Ends the active sessions of 1 to 100 users (`userIds`), who must sign in again. Cato cancels the whole request when one session can't be revoked. Cato has no query that shows active sessions, so the action returns only the `status` and the `userIds` it sent.
+:   Ends the active sessions of 1 to 100 users (`userIds`), who must sign in again. Only users with Cato Client remote access can be revoked; Cato refuses the request for other users. Cato cancels the whole request when one session can't be revoked. Cato has no query that shows active sessions, so the action returns only the `status` and the `userIds` it sent.
 
 `quarantineUser`
-:   Adds a user ID to the source users of the Client Connectivity block rule given in `ruleId`. A user that is already on the rule returns `outcome: alreadyInState` without a change. Fails without a change when the rule's source is empty, with no user, user group or other source entry. The rule must be a `BLOCK` rule, or the action fails without a change.
+:   Adds a user ID to the source users of the Client Connectivity block rule given in `ruleId`. A user that is already on the rule returns `outcome: alreadyInState` without a change. Fails without a change when the rule's source is empty, with no user, user group or other source entry. The rule must be a `BLOCK` rule, or the action fails without a change. After a change, the action returns `publishRequired: true` and `policiesToPublish: [clientConnectivity]`. The user is blocked only after you run `publishPolicy` for that policy.
 
 `unquarantineUser`
-:   Removes a user ID from the source users of the rule given in `ruleId`. The rule must be a `BLOCK` rule, or the action fails without a change. Fails without a change when the user is the last source entry of the rule. A user that isn't on the rule, or a rule with an empty source, returns `outcome: alreadyInState`.
+:   Removes a user ID from the source users of the rule given in `ruleId`. The rule must be a `BLOCK` rule, or the action fails without a change. Fails without a change when the user is the last source entry of the rule. A user that isn't on the rule, or a rule with an empty source, returns `outcome: alreadyInState`. After a change, the action returns `publishRequired: true` and `policiesToPublish: [clientConnectivity]`. The change takes effect only after you run `publishPolicy` for that policy.
 
 ### Host isolation [cato-host-isolation]
 
@@ -126,8 +128,10 @@ Cato reports most failures, such as an unknown API key, a missing permission or 
 
     The action changes the Internet Firewall rule first and the WAN Firewall rule second, in two requests. If the second request fails, the error names the rule that changed. Run the action again to finish it.
 
+    After a change, the action returns `publishRequired: true` and the changed policies in `policiesToPublish`. The host is isolated only after you run `publishPolicy` for each of those policies.
+
 `releaseHost`
-:   Removes an IPv4 address from the source IP addresses of both rules. Both rules must be `BLOCK` rules, or the action fails before any change. Fails before any change when the address is the last source entry (IP address, range, subnet or other source) on either rule. A rule without the address returns `outcome: alreadyInState`.
+:   Removes an IPv4 address from the source IP addresses of both rules. Both rules must be `BLOCK` rules, or the action fails before any change. Fails before any change when the address is the last source entry (IP address, range, subnet or other source) on either rule. A rule without the address returns `outcome: alreadyInState`. After a change, the action returns `publishRequired: true` and the changed policies in `policiesToPublish`. The change takes effect only after you run `publishPolicy` for each of those policies.
 
 ### Policies [cato-policies]
 
@@ -135,7 +139,7 @@ Cato reports most failures, such as an unknown API key, a missing permission or 
 :   Reads all rules of one policy (`internetFirewall`, `wanFirewall` or `clientConnectivity`) in one response, with their ID, name, position, state, action and source lists, plus `unpublishedRevisions`. Optional inputs: `ruleId` returns one rule (it fails when the rule isn't in the policy), and `revisionType` selects `PRIVATE` (the default, the working copy) or `PUBLIC` (the published policy).
 
 `publishPolicy`
-:   Publishes the pending revision of one policy. This puts every pending change of that policy live, including changes that other administrators made. Optional inputs: `name` and `description` of the revision.
+:   Publishes the pending revision of one policy. This puts every pending change of that policy live, including changes that other administrators made. Run it after `quarantineUser`, `unquarantineUser`, `isolateHost` or `releaseHost` for each policy in their `policiesToPublish` output. Optional inputs: `name` and `description` of the revision.
 
 ### XDR stories [cato-stories]
 
@@ -148,7 +152,7 @@ The story actions need the Cato XDR license.
 :   Gets one story by `storyId`, with its timeline and the latest user and managed comments. An unknown ID fails with a not found error.
 
 `addStoryComment`
-:   Adds a comment to a story. Required inputs: `storyId` and `text`. Optional input: `author`. Each call adds a new comment.
+:   Adds a comment to a story. Required inputs: `storyId` and `text`. Optional input: `author`. Cato can return `author` as `null` for comments added with an API key. Each call adds a new comment.
 
 ### Events and sites [cato-events-sites]
 
