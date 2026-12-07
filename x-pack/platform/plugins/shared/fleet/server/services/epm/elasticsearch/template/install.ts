@@ -49,7 +49,7 @@ import { appContextService } from '../../../app_context';
 import type { AssetsMap, PackageInstallContext } from '../../../../../common/types';
 
 import { OTEL_TEMPLATE_SUFFIX } from '../../../../../common/constants';
-import { dataStreamUsesOtelInput } from '../../../../../common/services';
+import { isOtelDataStream } from '../../packages/namespace_template_utils';
 
 import {
   generateMappings,
@@ -151,10 +151,20 @@ export async function prepareDataStreamTemplates(
   const ilmMigrationStatusMap = await getILMMigrationStatus();
 
   const templates = dataStreams.map((dataStream) => {
-    const experimentalDataStreamFeature = experimentalDataStreamFeatures.find(
-      (datastreamFeature) =>
-        datastreamFeature.data_stream === getRegistryDataStreamAssetBaseName(dataStream)
-    );
+    // OTel data streams are keyed by their suffixed template name. The unsuffixed name stays
+    // accepted as a fallback for features saved before the template rename.
+    const isOtelInputType = isOtelDataStream(dataStream, packageInstallContext.packageInfo);
+    const featureKeys = [
+      getRegistryDataStreamAssetBaseName(dataStream, isOtelInputType),
+      getRegistryDataStreamAssetBaseName(dataStream),
+    ];
+    const experimentalDataStreamFeature =
+      experimentalDataStreamFeatures.find(
+        (datastreamFeature) => datastreamFeature.data_stream === featureKeys[0]
+      ) ??
+      experimentalDataStreamFeatures.find(
+        (datastreamFeature) => datastreamFeature.data_stream === featureKeys[1]
+      );
 
     const { componentTemplates, indexTemplate } = prepareTemplate({
       packageInstallContext,
@@ -641,10 +651,7 @@ export function prepareTemplate({
     fieldAssetsMap,
     dataStream.path
   );
-  const experimentalFeature = appContextService.getExperimentalFeatures();
-  const isOtelInputType =
-    experimentalFeature.enableOtelIntegrations &&
-    dataStreamUsesOtelInput(packageInstallContext.packageInfo, dataStream);
+  const isOtelInputType = isOtelDataStream(dataStream, packageInstallContext.packageInfo);
   // OTel metrics default to TSDS (parity with ES native metrics-*.otel-* templates and
   // input-package applyTimeSeriesIndexMode). Integration packages never go through that
   // input-package path, so the default must be applied here during template install.
@@ -656,7 +663,7 @@ export function prepareTemplate({
   const validFields = processFields(fields);
 
   const mappings = generateMappings(validFields, isIndexModeTimeSeries);
-  const templateName = generateTemplateName(dataStream);
+  const templateName = generateTemplateName(dataStream, isOtelInputType);
   const templateIndexPattern = generateTemplateIndexPattern(dataStream, isOtelInputType);
   const templatePriority = getTemplatePriority(dataStream);
 
