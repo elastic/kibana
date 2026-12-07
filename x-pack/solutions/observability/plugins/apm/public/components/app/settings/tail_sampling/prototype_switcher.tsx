@@ -34,7 +34,7 @@ import React, { useCallback, useState } from 'react';
  * Prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.07';
+export const PROTOTYPE_VERSION = '1.08';
 
 export type SamplingScenario = 'empty' | 'policies' | 'active';
 
@@ -138,6 +138,12 @@ const PROTOTYPE_CHANGELOG: ReadonlyArray<{
   summary: string;
   details?: string;
 }> = [
+  {
+    date: '2026-12-07',
+    summary: 'Make the empty-state diagram easier to read. Bump to v1.08.',
+    details:
+      'The labels in the empty-state picture are slightly larger. Dropped is no longer struck through.',
+  },
   {
     date: '2026-12-07',
     summary: 'Policy changes wait while sampling is updated. Bump to v1.07.',
