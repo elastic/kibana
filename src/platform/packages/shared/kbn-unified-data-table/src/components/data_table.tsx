@@ -20,7 +20,7 @@ import React, {
 import classnames from 'classnames';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { Global, css } from '@emotion/react';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type {
   EuiDataGridSorting,
   EuiDataGridRefProps,
@@ -932,7 +932,7 @@ const InternalUnifiedDataTable = React.forwardRef<
             pageIndex: currentPageIndex,
             pageSize: currentPageSize,
             pageSizeOptions: isInteractive
-              ? rowsPerPageOptions ?? getRowsPerPageOptions(currentPageSize)
+              ? (rowsPerPageOptions ?? getRowsPerPageOptions(currentPageSize))
               : [],
           }
         : undefined;

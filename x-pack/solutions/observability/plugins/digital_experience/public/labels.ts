@@ -24,6 +24,35 @@ export const PAGE_LOADS_LABEL = i18n.translate('xpack.digitalExperience.pageLoad
   defaultMessage: 'Page loads',
 });
 
+export const INGEST_LABEL = i18n.translate('xpack.digitalExperience.ingest.label', {
+  defaultMessage: 'Ingest',
+});
+
+/** How ingest is estimated, wherever it is shown. */
+export const INGEST_DESCRIPTION = i18n.translate('xpack.digitalExperience.ingest.description', {
+  defaultMessage:
+    "Estimated RUM telemetry stored in the time range, not the application's own network traffic: its documents in each data stream times that data stream's average stored document size, without replicas.",
+});
+
+/** Why some applications have no ingest estimate: their indices' sizes can't be read. */
+export const INGEST_MISSING_PRIVILEGES_LABEL = i18n.translate(
+  'xpack.digitalExperience.ingest.missingPrivileges',
+  {
+    defaultMessage:
+      'Some applications have no estimate: it needs the monitor privilege on their indices.',
+  }
+);
+
+/** Why some estimates may be low: remote clusters' sizes can't be read. */
+export const INGEST_REMOTE_LABEL = i18n.translate('xpack.digitalExperience.ingest.remote', {
+  defaultMessage: 'Data in remote clusters is not counted, so some estimates may be low.',
+});
+
+/** Why some applications have no ingest estimate: a search failed. */
+export const INGEST_FAILED_LABEL = i18n.translate('xpack.digitalExperience.ingest.failed', {
+  defaultMessage: 'Some applications have no estimate: their data could not be read.',
+});
+
 /** What the sessions of the applications are counted from, for where they can't be shown. */
 export const SESSIONS_UNAVAILABLE_LABEL = i18n.translate(
   'xpack.digitalExperience.sessions.unavailable',
@@ -69,6 +98,21 @@ export const SESSIONS_LABEL = i18n.translate('xpack.digitalExperience.sessions.l
   defaultMessage: 'Sessions',
 });
 
+export const USERS_LABEL = i18n.translate('xpack.digitalExperience.users.label', {
+  defaultMessage: 'Users',
+});
+
+export const EVENTS_LABEL = i18n.translate('xpack.digitalExperience.events.label', {
+  defaultMessage: 'Events',
+});
+
+/** The badge of a crash group only the newest release had, e.g. "New in 4.2.0". */
+export const newInReleaseLabel = (release: string): string =>
+  i18n.translate('xpack.digitalExperience.mobile.crashes.newInRelease', {
+    defaultMessage: 'New in {release}',
+    values: { release },
+  });
+
 export const SOURCE_LABELS: Record<ApplicationSource, string> = {
   otel: i18n.translate('xpack.digitalExperience.applications.source.otel', {
     defaultMessage: 'EDOT Browser',
@@ -111,12 +155,42 @@ export const APPLICATION_TAB_LABELS: Record<ApplicationTabId, string> = {
   reports: i18n.translate('xpack.digitalExperience.application.tabs.reports', {
     defaultMessage: 'Reports',
   }),
+  crashes: i18n.translate('xpack.digitalExperience.application.tabs.crashes', {
+    defaultMessage: 'Crashes',
+  }),
 };
 
 /** The header action that opens a page's events in Discover. */
 export const OPEN_IN_DISCOVER_LABEL = i18n.translate(
   'xpack.digitalExperience.sessionDetail.openInDiscoverLabel',
   { defaultMessage: 'Open in Discover' }
+);
+
+/** What a mobile crash rate counts: crashed sessions over sessions, excluding ANRs and hangs. */
+export const MOBILE_CRASH_RATE_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.crashRateDescription',
+  {
+    defaultMessage:
+      'Share of distinct sessions (session.id) with a native crash reported by EDOT Android or EDOT iOS in the time range. ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes.',
+  }
+);
+
+/** What crash-free sessions count: sessions without a crash, excluding ANRs and hangs. */
+export const MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.crashFreeSessionsDescription',
+  {
+    defaultMessage:
+      'Share of distinct sessions (session.id) without a native crash reported by EDOT Android or EDOT iOS in the time range. ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes.',
+  }
+);
+
+/** What crash-free users count: installations without a crash, excluding ANRs and hangs. */
+export const MOBILE_CRASH_FREE_USERS_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.crashFreeUsersDescription',
+  {
+    defaultMessage:
+      'Share of distinct app installations (app.installation.id) without a native crash reported by EDOT Android or EDOT iOS in the time range. Users are installations rather than signed-in accounts, so a reinstall or another device of the same person counts as a new one. ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes.',
+  }
 );
 
 /** What a mobile error rate counts: a ratio, so it can exceed 1, unlike the crash-free share. */
