@@ -794,6 +794,7 @@ describe('score_base_entities', () => {
           crudClient,
           logger,
           writer: buildWriter(),
+          idBasedRiskScoringEnabled: true,
           createMissingEntities: true,
           ...baseParams,
         });
