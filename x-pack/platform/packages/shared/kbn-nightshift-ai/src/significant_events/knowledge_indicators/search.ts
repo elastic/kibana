@@ -11,16 +11,22 @@ import {
   type AggregatedFeature,
   type Feature,
   type QueryLink,
+  type VisualizationLink,
 } from '@kbn/significant-events-schema';
 import type {
-  KnowledgeIndicator,
   KnowledgeIndicatorFeature,
   KnowledgeIndicatorQuery,
+  KnowledgeIndicatorVisualization,
+  SearchKnowledgeIndicator,
   SearchKnowledgeIndicatorsInput,
   SearchKnowledgeIndicatorsOutput,
   TopologySeedResolution,
 } from './types';
-import { featureToKnowledgeIndicatorFeature, queryLinkToKnowledgeIndicatorQuery } from './mappers';
+import {
+  featureToKnowledgeIndicatorFeature,
+  queryLinkToKnowledgeIndicatorQuery,
+  visualizationLinkToKnowledgeIndicatorVisualization,
+} from './mappers';
 
 export const DEFAULT_SEARCH_KNOWLEDGE_INDICATORS_PER_PAGE = 50;
 const FEATURE_ID_FETCH_BATCH_SIZE = 5_000;
@@ -31,19 +37,31 @@ interface NormalizedParams {
   perPage: number;
   includeFeatures: boolean;
   includeQueries: boolean;
+  includeVisualizations: boolean;
 }
 
-const isFeatureIndicator = (ki: KnowledgeIndicator): ki is KnowledgeIndicatorFeature =>
+const isFeatureIndicator = (ki: SearchKnowledgeIndicator): ki is KnowledgeIndicatorFeature =>
   ki.kind === 'feature';
 
-const isQueryIndicator = (ki: KnowledgeIndicator): ki is KnowledgeIndicatorQuery =>
+const isQueryIndicator = (ki: SearchKnowledgeIndicator): ki is KnowledgeIndicatorQuery =>
   ki.kind === 'query';
+
+const isVisualizationIndicator = (
+  ki: SearchKnowledgeIndicator
+): ki is KnowledgeIndicatorVisualization => ki.kind === 'visualization';
+
+/** Features first, then queries, then visualizations. */
+const KIND_ORDER: Record<SearchKnowledgeIndicator['kind'], number> = {
+  feature: 0,
+  query: 1,
+  visualization: 2,
+};
 
 // Collects all source/target endpoints of dependency features that reference any of the seed IDs.
 // Called once per filter pass so entity expansion doesn't re-scan the indicator list per indicator.
 // Copies folded into one row may disagree on endpoints, so every instance is inspected.
 function buildConnectedEndpoints(
-  indicators: KnowledgeIndicator[],
+  indicators: SearchKnowledgeIndicator[],
   featureIds: Set<string>
 ): Set<string> {
   const endpoints = new Set<string>();
@@ -141,6 +159,15 @@ const compareQueries = (
   return byId !== 0 ? byId : current.rule.id.localeCompare(next.rule.id);
 };
 
+const compareVisualizations = (
+  current: KnowledgeIndicatorVisualization,
+  next: KnowledgeIndicatorVisualization,
+  sourceSortKey: SourceSortKey
+): number => {
+  const bySource = sourceSortKey(current.source_id).localeCompare(sourceSortKey(next.source_id));
+  return bySource !== 0 ? bySource : current.visualization.id.localeCompare(next.visualization.id);
+};
+
 function normalizeParams(params: SearchKnowledgeIndicatorsInput): NormalizedParams {
   const searchText = params.search_text ? params.search_text.trim() : undefined;
   const page = typeof params.page === 'number' && params.page > 0 ? Math.floor(params.page) : 1;
@@ -157,6 +184,8 @@ function normalizeParams(params: SearchKnowledgeIndicatorsInput): NormalizedPara
     perPage,
     includeFeatures: !kinds || kinds.includes('feature'),
     includeQueries: !kinds || kinds.includes('query'),
+    // Only on request: callers that omit `kind` predate visualization KIs.
+    includeVisualizations: Boolean(kinds?.includes('visualization')),
   };
 }
 
@@ -260,7 +289,7 @@ type FeatureIdMatcher =
   | { mode: 'in_memory'; featureIds: Set<string>; connectedEndpoints: Set<string> };
 
 function buildFeatureIdMatcher(
-  indicators: KnowledgeIndicator[],
+  indicators: SearchKnowledgeIndicator[],
   params: SearchKnowledgeIndicatorsInput,
   expandedFeatureIds: string[] | undefined
 ): FeatureIdMatcher | undefined {
@@ -285,10 +314,10 @@ function featureMatchesIds(indicator: KnowledgeIndicatorFeature, matcher: Featur
 }
 
 function filterIndicators(
-  indicators: KnowledgeIndicator[],
+  indicators: SearchKnowledgeIndicator[],
   params: SearchKnowledgeIndicatorsInput,
   expandedFeatureIds: string[] | undefined
-): KnowledgeIndicator[] {
+): SearchKnowledgeIndicator[] {
   const matcher = buildFeatureIdMatcher(indicators, params, expandedFeatureIds);
 
   return indicators.filter((indicator) => {
@@ -296,6 +325,13 @@ function filterIndicators(
       return (
         (!params.feature_types?.length || params.feature_types.includes(indicator.feature.type)) &&
         (!matcher || featureMatchesIds(indicator, matcher))
+      );
+    }
+
+    if (isVisualizationIndicator(indicator)) {
+      return (
+        !params.visualization_ids?.length ||
+        params.visualization_ids.includes(indicator.visualization.id)
       );
     }
 
@@ -309,13 +345,16 @@ function filterIndicators(
 }
 
 function sortIndicators(
-  indicators: KnowledgeIndicator[],
+  indicators: SearchKnowledgeIndicator[],
   sourceSortKey: SourceSortKey
-): KnowledgeIndicator[] {
+): SearchKnowledgeIndicator[] {
   return [...indicators].sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === 'feature' ? -1 : 1;
+    if (a.kind !== b.kind) return KIND_ORDER[a.kind] - KIND_ORDER[b.kind];
     if (isFeatureIndicator(a) && isFeatureIndicator(b)) return compareFeatures(a, b, sourceSortKey);
     if (isQueryIndicator(a) && isQueryIndicator(b)) return compareQueries(a, b, sourceSortKey);
+    if (isVisualizationIndicator(a) && isVisualizationIndicator(b)) {
+      return compareVisualizations(a, b, sourceSortKey);
+    }
     return 0;
   });
 }
@@ -325,6 +364,7 @@ export async function searchKnowledgeIndicators({
   getSourceSlug,
   getFeatures,
   getQueries,
+  getVisualizations,
   resolveTopologySeeds,
   onFeatureFetchError,
   params,
@@ -354,6 +394,11 @@ export async function searchKnowledgeIndicators({
       ruleBacked?: boolean;
     }
   ): Promise<QueryLink[]>;
+  /** Visualization KIs of the sources. A caller without them returns none for `kind: ['visualization']`. */
+  getVisualizations?(
+    sourceIds: string[],
+    options: { searchText?: string; visualizationIds?: string[] }
+  ): Promise<VisualizationLink[]>;
   onFeatureFetchError?: (sourceId: string, error: unknown) => void;
   params: SearchKnowledgeIndicatorsInput;
 }): Promise<SearchKnowledgeIndicatorsOutput> {
@@ -409,8 +454,18 @@ export async function searchKnowledgeIndicators({
       )
     : [];
 
+  const visualizations =
+    normalized.includeVisualizations && getVisualizations
+      ? (
+          await getVisualizations(sourceIds, {
+            searchText: normalized.searchText,
+            visualizationIds: params.visualization_ids,
+          })
+        ).map(visualizationLinkToKnowledgeIndicatorVisualization)
+      : [];
+
   const sorted = sortIndicators(
-    filterIndicators([...features, ...queries], params, expandedFeatureIds),
+    filterIndicators([...features, ...queries, ...visualizations], params, expandedFeatureIds),
     (sourceId) => getSourceSlug?.(sourceId) ?? sourceId
   );
   const offset = (normalized.page - 1) * normalized.perPage;

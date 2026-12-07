@@ -6,9 +6,13 @@
  */
 
 import { esql, type ComposerSortShorthand } from '@elastic/esql';
-import type { Feature, QueryLink } from '@kbn/significant-events-schema';
+import type { Feature, QueryLink, VisualizationLink } from '@kbn/significant-events-schema';
 import { QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
-import { isStoredFeatureKnowledgeIndicator, isStoredQueryKnowledgeIndicator } from '../data_stream';
+import {
+  isStoredFeatureKnowledgeIndicator,
+  isStoredQueryKnowledgeIndicator,
+  isStoredVisualizationKnowledgeIndicator,
+} from '../data_stream';
 import {
   combineWhere,
   inPredicate,
@@ -24,6 +28,7 @@ import {
   ID,
   KI_TYPE_FEATURE,
   KI_TYPE_QUERY,
+  KI_TYPE_VISUALIZATION,
   QUERY_RULE_ID,
   QUERY_RULE_BACKED,
   QUERY_TYPE,
@@ -31,7 +36,7 @@ import {
   TYPE,
   type KnowledgeIndicatorType,
 } from '../fields';
-import { fromStoredFeature, fromStoredQuery } from './serializers';
+import { fromStoredFeature, fromStoredQuery, fromStoredVisualization } from './serializers';
 import { StatusError } from '../../errors/status_error';
 import type { LatestRevisionCursor, RevisionReader } from './revision_reader';
 import type { LatestSourceWhereCondition } from '../../significant_events/latest_source_query';
@@ -354,6 +359,28 @@ export class IndicatorReader {
 
     const docs = await this.revisionReader.fetchLatestRevisions(where, postGroupingWhere);
     return docs.filter(isStoredQueryKnowledgeIndicator).map(fromStoredQuery);
+  }
+
+  /** The live visualization KIs of the given sources. No sources gives none. */
+  async getVisualizationLinks(
+    sourceIds: string[],
+    filters?: { visualizationIds?: string[]; includeExpired?: boolean }
+  ): Promise<VisualizationLink[]> {
+    if (sourceIds.length === 0) {
+      return [];
+    }
+    const where = combineWhere(
+      inPredicate(TYPE, [KI_TYPE_VISUALIZATION]),
+      inPredicate(SOURCE_ID, sourceIds),
+      inPredicate(ID, filters?.visualizationIds ?? [])
+    );
+    const postGroupingWhere = combineWhere(
+      IS_NOT_DELETED,
+      filters?.includeExpired ? undefined : IS_NOT_EXPIRED
+    );
+
+    const docs = await this.revisionReader.fetchLatestRevisions(where, postGroupingWhere);
+    return docs.filter(isStoredVisualizationKnowledgeIndicator).map(fromStoredVisualization);
   }
 
   async getSourceToQueryLinksMap(

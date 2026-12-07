@@ -34,9 +34,18 @@ export const QUERY_TYPE = 'query.query_type';
 export const QUERY_RULE_BACKED = 'query.rule_backed';
 export const QUERY_RULE_ID = 'query.rule_id';
 
+// ===== Visualization-specific fields =====
+
+export const VISUALIZATION_ESQL = 'visualization.esql';
+export const VISUALIZATION_CHART_TYPE = 'visualization.chart_type';
+
 // ===== Discriminator values =====
 
 export const KI_TYPE_FEATURE = 'feature' as const;
 export const KI_TYPE_QUERY = 'query' as const;
+export const KI_TYPE_VISUALIZATION = 'visualization' as const;
 
-export type KnowledgeIndicatorType = typeof KI_TYPE_FEATURE | typeof KI_TYPE_QUERY;
+export type KnowledgeIndicatorType =
+  | typeof KI_TYPE_FEATURE
+  | typeof KI_TYPE_QUERY
+  | typeof KI_TYPE_VISUALIZATION;

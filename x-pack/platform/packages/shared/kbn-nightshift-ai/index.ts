@@ -94,8 +94,10 @@ export {
 export {
   featureToKnowledgeIndicatorFeature,
   queryLinkToKnowledgeIndicatorQuery,
+  visualizationLinkToKnowledgeIndicatorVisualization,
 } from './src/significant_events/knowledge_indicators/mappers';
 export type {
+  SearchKnowledgeIndicator,
   SearchKnowledgeIndicatorsInput,
   SearchKnowledgeIndicatorsKind,
   SearchKnowledgeIndicatorsOutput,
@@ -103,4 +105,5 @@ export type {
   KnowledgeIndicator,
   KnowledgeIndicatorFeature,
   KnowledgeIndicatorQuery,
+  KnowledgeIndicatorVisualization,
 } from './src/significant_events/knowledge_indicators/types';

@@ -12,6 +12,7 @@ import { isConditionComplete } from '@kbn/streamlang';
 import {
   isStoredFeatureKnowledgeIndicator,
   isStoredQueryKnowledgeIndicator,
+  isStoredVisualizationKnowledgeIndicator,
   type StoredFeatureKnowledgeIndicator,
   type StoredKnowledgeIndicator,
 } from '../data_stream';
@@ -27,8 +28,10 @@ import {
   computeExpiresAt,
   fromStoredFeature,
   fromStoredQuery,
+  fromStoredVisualization,
   toStoredFeature,
   toStoredQuery,
+  toStoredVisualization,
   toTombstone,
 } from './serializers';
 import {
@@ -334,7 +337,7 @@ export class IndicatorWriter {
               expiresAt: op.index.feature.expires_at,
             })
           );
-        } else {
+        } else if ('query' in op.index) {
           docs.push(
             toStoredQuery({
               space: this.space,
@@ -342,6 +345,15 @@ export class IndicatorWriter {
               query: op.index.query,
               includeEmbedding,
               expiresAt: op.index.query.expires_at,
+            })
+          );
+        } else {
+          docs.push(
+            toStoredVisualization({
+              sourceId,
+              visualization: op.index.visualization,
+              includeEmbedding,
+              expiresAt: op.index.visualization.expires_at,
             })
           );
         }
@@ -428,6 +440,15 @@ export class IndicatorWriter {
               space: this.space,
               sourceId,
               query: { ...link.query, rule_backed: link.rule_backed, rule_id: link.rule_id },
+              includeEmbedding,
+              expiresAt: rollExpiresAt(doc.expires_at),
+            })
+          );
+        } else if (isStoredVisualizationKnowledgeIndicator(doc)) {
+          docs.push(
+            toStoredVisualization({
+              sourceId,
+              visualization: fromStoredVisualization(doc).visualization,
               includeEmbedding,
               expiresAt: rollExpiresAt(doc.expires_at),
             })

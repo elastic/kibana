@@ -9,8 +9,18 @@ import type { DataStreamDefinition } from '@kbn/core-data-streams-server';
 import type { Condition } from '@kbn/streamlang';
 import type { MappingsDefinition } from '@kbn/es-mappings';
 import { mappings } from '@kbn/es-mappings';
-import type { QueryFeature, QueryType, SignificantEventType } from '@kbn/significant-events-schema';
-import { KI_TYPE_FEATURE, KI_TYPE_QUERY, type KnowledgeIndicatorType } from './fields';
+import type {
+  QueryFeature,
+  QueryType,
+  SignificantEventType,
+  VisualizationChartType,
+} from '@kbn/significant-events-schema';
+import {
+  KI_TYPE_FEATURE,
+  KI_TYPE_QUERY,
+  KI_TYPE_VISUALIZATION,
+  type KnowledgeIndicatorType,
+} from './fields';
 
 export const KNOWLEDGE_INDICATORS_DATA_STREAM = '.significant_events-knowledge_indicators';
 
@@ -21,6 +31,7 @@ export const KNOWLEDGE_INDICATORS_DATA_STREAM = '.significant_events-knowledge_i
  *  - Root-level shared KI fields (`id`, `type`, `title`, `description`, …).
  *  - `feature.*` payload populated when `type === 'feature'`.
  *  - `query.*` payload populated when `type === 'query'`.
+ *  - `visualization.*` payload populated when `type === 'visualization'`.
  */
 export const knowledgeIndicatorsMappings = {
   dynamic: false,
@@ -63,6 +74,21 @@ export const knowledgeIndicatorsMappings = {
         severity_score: mappings.long(),
         rule_backed: mappings.boolean(),
         rule_id: mappings.keyword(),
+        features: mappings.object({
+          properties: {
+            id: mappings.keyword(),
+            run_id: mappings.keyword(),
+          },
+        }),
+      },
+    }),
+    visualization: mappings.object({
+      properties: {
+        esql: mappings.matchOnlyText(),
+        chart_type: mappings.keyword(),
+        x: mappings.keyword(),
+        y: mappings.keyword(),
+        breakdown: mappings.keyword(),
         features: mappings.object({
           properties: {
             id: mappings.keyword(),
@@ -133,6 +159,26 @@ export interface StoredQueryKnowledgeIndicator extends StoredKiRevisionIdentity 
   query: StoredQuery;
 }
 
+export interface StoredVisualization {
+  esql: string;
+  chart_type: VisualizationChartType;
+  x?: string;
+  y: string[];
+  breakdown?: string;
+  features: QueryFeature[];
+}
+
+export interface StoredVisualizationKnowledgeIndicator extends StoredKiRevisionIdentity {
+  type: typeof KI_TYPE_VISUALIZATION;
+  title: string;
+  description: string;
+  evidence?: string[];
+  excluded?: boolean;
+  expires_at?: string;
+  search_embedding?: string;
+  visualization: StoredVisualization;
+}
+
 export interface StoredTombstone extends StoredKiRevisionIdentity {
   type: KnowledgeIndicatorType;
   deleted: true;
@@ -140,12 +186,13 @@ export interface StoredTombstone extends StoredKiRevisionIdentity {
 
 /**
  * Server-side stored shape of a single revision in the knowledge indicators
- * data stream. Feature and query payloads are mutually exclusive; tombstones
- * carry only identity fields plus `deleted: true`.
+ * data stream. Feature, query and visualization payloads are mutually exclusive;
+ * tombstones carry only identity fields plus `deleted: true`.
  */
 export type StoredKnowledgeIndicator =
   | StoredFeatureKnowledgeIndicator
   | StoredQueryKnowledgeIndicator
+  | StoredVisualizationKnowledgeIndicator
   | StoredTombstone;
 
 export function isStoredFeatureKnowledgeIndicator(
@@ -160,19 +207,27 @@ export function isStoredQueryKnowledgeIndicator(
   return doc.type === KI_TYPE_QUERY && 'query' in doc;
 }
 
+export function isStoredVisualizationKnowledgeIndicator(
+  doc: StoredKnowledgeIndicator
+): doc is StoredVisualizationKnowledgeIndicator {
+  return doc.type === KI_TYPE_VISUALIZATION && 'visualization' in doc;
+}
+
 /**
  * Data stream definition consumed by `DataStreamClient`. We keep the typed
- * document shape opt-in via `as` so that `feature.*` / `query.*` can stay
- * mutually exclusive even though the mapping expresses both as `object`.
+ * document shape opt-in via `as` so that `feature.*` / `query.*` /
+ * `visualization.*` can stay mutually exclusive even though the mapping
+ * expresses each as `object`.
  */
 export const knowledgeIndicatorsDataStream: DataStreamDefinition<
   typeof knowledgeIndicatorsMappings,
-  // Cast: the mapping describes both feature.* and query.*; the doc shape is
-  // discriminated by `type`. EnsureSubsetOf can't express that natively.
+  // Cast: the mapping describes every payload; the doc shape is discriminated
+  // by `type`. EnsureSubsetOf can't express that natively.
   StoredKnowledgeIndicator & Record<string, unknown>
 > = {
   name: KNOWLEDGE_INDICATORS_DATA_STREAM,
-  version: 5,
+  // 6: `visualization.*` mapping.
+  version: 6,
   hidden: true,
   template: {
     priority: 500,
