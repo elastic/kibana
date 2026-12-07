@@ -16,7 +16,7 @@ import {
   getQueryParams,
   removeQueryParam,
   url,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import queryString from 'query-string';
 import { SEARCH_SESSION_ID_QUERY_PARAM } from '../../../constants';
 

@@ -17,14 +17,17 @@ import type {
 import {
   MOBILE_SESSIONS_RECONCILE_HOURS,
   MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES,
+  sessionsSummariesEarliest,
+  type SessionsRetention,
   type SessionsSettings,
 } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import { esqlMaxRows } from './esql_max_rows';
 import {
-  createSessionsIndex,
+  getSessionsIndices,
+  oldestSessionsWeek,
   putSessionsIndexTemplate,
-  sessionsIndexExists,
+  sessionsIndexTemplateExists,
 } from './sessions_index';
 import type { SessionsPlatform } from './sessions_platforms';
 import {
@@ -32,6 +35,8 @@ import {
   summarizeSessions,
   type SummarizeSessionsResult,
 } from './summarize_sessions';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /** No window starts after this much of a run, so it ends well before its timeout. */
 const RUN_BUDGET_MS = 45 * 1000;
@@ -41,6 +46,8 @@ const RUN_BUDGET_MS = 45 * 1000;
  * window without end.
  */
 const RUN_TIME_LIMIT_MS = 4 * 60 * 1000;
+
+/** The expired summaries are deleted at most this often, not on every run. */
 
 export const RECONCILE_INTERVAL_MS = MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES * 60 * 1000;
 export const RECONCILE_MS = MOBILE_SESSIONS_RECONCILE_HOURS * 60 * 60 * 1000;
@@ -69,6 +76,11 @@ const stateSchemaV1 = schema.object({
    * by enabling sessions again isn't taken for invalid while a run of the old one finishes.
    */
   failedApiKeyId: schema.maybe(schema.nullable(schema.string())),
+  /**
+   * When the oldest week the run still has starts, or `null` before any is written. Readers bound
+   * the range the summaries can answer by it, leaving what the weeks no longer hold to the events.
+   */
+  summariesFrom: schema.maybe(schema.nullable(schema.string())),
 });
 
 /** The state of a platform's task that rebuilds its recent sessions, as the mobile one does. */
@@ -100,6 +112,8 @@ export interface RunSessionsTaskParams {
   logger: Logger;
   now: number;
   concurrency: number;
+  /** Bounds how far back the run summarizes: retention deletes whatever is older. */
+  retention: SessionsRetention;
 }
 
 const API_KEY_ID = /^[\w-]{1,128}$/;
@@ -211,6 +225,7 @@ export const runSessionsTask = async ({
   logger,
   now,
   concurrency,
+  retention,
 }: RunSessionsTaskParams): Promise<{ state: SessionsTaskState; runAt?: Date }> => {
   const at = new Date(now).toISOString();
   if (!esClient) {
@@ -235,15 +250,30 @@ export const runSessionsTask = async ({
   const started = Date.now();
   // A deleted index, or a new version, is rebuilt from the lookback, also after a failed run.
   let rebuild = state.version !== platform.version;
+  let outcome: { state: SessionsTaskState; runAt?: Date };
+  let summarizingFailed = false;
+  let oldestWeek: number | null = null;
   try {
-    // The template has to be in place before the index is created, or the index gets dynamic
-    // mappings and nothing repairs it until the next version. Put it while rebuilding, and
-    // whenever the index is missing, which covers a template that was deleted by hand.
-    if (rebuild || !(await sessionsIndexExists(esClient, platform, signal))) {
+    // Elasticsearch creates a week's index on the first write to it, so the template has to be
+    // in place before any of them, or that index takes dynamic mappings and nothing repairs them
+    // until the next version. Put it while rebuilding, and whenever it is missing, which covers
+    // one deleted by hand.
+    if (rebuild || !(await sessionsIndexTemplateExists(internalClient, platform, signal))) {
       await putSessionsIndexTemplate(internalClient, platform, signal);
     }
-    const created = await createSessionsIndex(esClient, platform, signal);
-    rebuild = rebuild || created;
+    const indices = await getSessionsIndices(esClient, platform, signal);
+    // The weeks of this version are the only ones holding its summaries, so the oldest of them
+    // answers both what readers may ask for and whether any are left; the listing also returns
+    // other versions' weeks and anything else sharing the prefix.
+    oldestWeek = oldestSessionsWeek(indices, platform.indexBase);
+    // Elasticsearch creates a week on the first write to it, so a platform with no sessions at
+    // all never has one and nothing has gone missing. Having had weeks and having none now has:
+    // the checkpoint then stands for summaries that are no longer there. A single week going
+    // missing is not a drop either, as retention takes weeks away by design.
+    rebuild = rebuild || (oldestWeek === null && state.summariesFrom != null);
+    // Summarizing an event that retention would delete as soon as it was written only makes work
+    // for both tasks, and the week holding it would come straight back after every drop.
+    const earliest = sessionsSummariesEarliest(retention, platform.rebuildHours * HOUR_MS, now);
     // Once a run: the setting only changes with the cluster, and every query of the run is
     // split against it.
     const maxRows = await esqlMaxRows(internalClient, signal);
@@ -253,6 +283,7 @@ export const runSessionsTask = async ({
       signal,
       now,
       checkpoint: rebuild ? null : (state.checkpoint ?? null),
+      earliest,
       windowMs: rebuild ? INITIAL_WINDOW_MS : (state.windowMs ?? INITIAL_WINDOW_MS),
       budgetMs: RUN_BUDGET_MS,
       timeLimitMs: RUN_TIME_LIMIT_MS,
@@ -291,6 +322,7 @@ export const runSessionsTask = async ({
               signal,
               now,
               checkpoint: pass.from,
+              earliest,
               until: Date.parse(pass.until),
               rebuildUntil: Date.parse(result.checkpoint),
               windowMs: pass.windowMs,
@@ -317,7 +349,7 @@ export const runSessionsTask = async ({
     if (state.lastError && !reconcileError) {
       logger.info(`Summarizing ${platform.label} works again.`);
     }
-    return {
+    outcome = {
       state: {
         version: platform.version,
         checkpoint: result.checkpoint,
@@ -334,10 +366,11 @@ export const runSessionsTask = async ({
       ...(result.caughtUp ? {} : { runAt: new Date() }),
     };
   } catch (error) {
+    summarizingFailed = true;
     const message = describeError(error);
     const unauthorized = isResponseError(error) && error.statusCode === 401;
     logErrorChange(logger, platform, state, message);
-    return {
+    outcome = {
       state: {
         ...state,
         // A rebuild that failed starts over: the next run finds the index it created.
@@ -349,6 +382,22 @@ export const runSessionsTask = async ({
       },
     };
   }
+
+  // What readers can ask the summaries for follows the weeks that are there, not the period that
+  // should have left them: a period raised, or retention turned off, reaches no further than the
+  // weeks already dropped, and grows back as new ones are written. A run that failed keeps what
+  // the last one recorded, as it may not have listed the indices at all. The retention task runs
+  // this one as soon as it drops a week, so the bound never names one that has gone.
+  if (summarizingFailed) {
+    return outcome;
+  }
+  return {
+    ...outcome,
+    state: {
+      ...outcome.state,
+      summariesFrom: oldestWeek === null ? null : new Date(oldestWeek).toISOString(),
+    },
+  };
 };
 
 /**
@@ -430,7 +479,7 @@ export const registerSessionsTask = ({
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {
           const [coreStart] = await core.getStartServices();
-          const { frequency, concurrency } = await getSettings();
+          const { frequency, concurrency, retention } = await getSettings();
           const result = await runSessionsTask({
             platform,
             state: taskInstance.state,
@@ -443,6 +492,7 @@ export const registerSessionsTask = ({
             logger,
             now: Date.now(),
             concurrency,
+            retention,
           });
           return withConfiguredInterval(result, taskInstance.schedule?.interval, frequency);
         },
