@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { createPrivateKey, X509Certificate } from 'crypto';
 import { readFileSync } from 'fs';
+import type { Logger } from '@kbn/core/server';
 import type { SandboxSslConfig } from './config';
 
 export interface SandboxTlsCredentials {
@@ -45,4 +47,53 @@ export const readTlsCredentials = ({
     clientCertPem: readPemFile('certificate', certificate),
     clientKeyPem: readPemFile('key', key),
   };
+};
+
+const EDDSA_KEY_TYPES = new Set(['ed25519', 'ed448']);
+
+const detectEdDsaCert = (pem: Buffer): string | undefined => {
+  const blocks =
+    pem.toString('utf8').match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ??
+    [];
+  for (const block of blocks) {
+    try {
+      const keyType = new X509Certificate(block).publicKey.asymmetricKeyType;
+      if (keyType && EDDSA_KEY_TYPES.has(keyType)) {
+        return keyType;
+      }
+    } catch {
+      // Ignore malformed PEM; gRPC/OpenSSL will surface parse errors.
+    }
+  }
+  return undefined;
+};
+
+const detectEdDsaKey = (pem: Buffer): string | undefined => {
+  try {
+    const keyType = createPrivateKey(pem).asymmetricKeyType;
+    return keyType && EDDSA_KEY_TYPES.has(keyType) ? keyType : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+export const warnIfEdDsaCredentials = (
+  { rootCertPem, clientCertPem, clientKeyPem }: SandboxTlsCredentials,
+  logger: Logger
+): void => {
+  const clientKeyType =
+    (clientCertPem && detectEdDsaCert(clientCertPem)) ??
+    (clientKeyPem && detectEdDsaKey(clientKeyPem));
+  if (clientKeyType) {
+    logger.warn(
+      `xpack.sandbox.ssl client credentials use ${clientKeyType}; use ECDSA P-384 (secp384r1) instead`
+    );
+  }
+
+  const caKeyType = rootCertPem && detectEdDsaCert(rootCertPem);
+  if (caKeyType) {
+    logger.warn(
+      `xpack.sandbox.ssl.certificate_authorities contains a ${caKeyType} CA certificate; use ECDSA P-384 (secp384r1) instead`
+    );
+  }
 };

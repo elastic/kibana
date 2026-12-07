@@ -27,6 +27,8 @@
  *
  * `certificate` and `key` must be set together. Without them, Kibana connects
  * without a client certificate and relies on `api_key` alone.
+ * Prefer ECDSA P-384 (`secp384r1`) certificates; Ed25519/Ed448 credentials log
+ * a startup warning.
  * When `enabled` is `true`, Kibana fails to start if a configured file cannot
  * be read.
  *
