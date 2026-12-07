@@ -1,0 +1,212 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { RJSFSchema, UiSchema, Widget } from '@rjsf/utils';
+import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
+import { i18n } from '@kbn/i18n';
+import type {
+  PageInputs,
+  PageUi,
+  PageUiWidget,
+} from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
+import {
+  CheckboxesWidget,
+  CheckboxWidget,
+  EmailWidget,
+  HiddenWidget,
+  RadioWidget,
+  SelectWidget,
+  TextareaWidget,
+  TextWidget,
+  ToggleWidget,
+  UpDownWidget,
+} from './page_widgets';
+
+type FieldSchemas = Record<string, JSONSchema7>;
+
+/** The component for each `ui:widget` name a page YAML can use. */
+const WIDGETS_BY_NAME: Record<PageUiWidget, Widget> = {
+  text: TextWidget,
+  textarea: TextareaWidget,
+  email: EmailWidget,
+  updown: UpDownWidget,
+  radio: RadioWidget,
+  select: SelectWidget,
+  checkbox: CheckboxWidget,
+  checkboxes: CheckboxesWidget,
+  toggle: ToggleWidget,
+  hidden: HiddenWidget,
+};
+
+const isSchemaObject = (schema: JSONSchema7Definition | undefined): schema is JSONSchema7 =>
+  typeof schema === 'object' && schema !== null;
+
+const toFieldSchemas = (properties: unknown): FieldSchemas =>
+  typeof properties === 'object' && properties !== null ? (properties as FieldSchemas) : {};
+
+const isChoice = (schema: JSONSchema7): boolean =>
+  Boolean(schema.enum?.length) ||
+  Boolean(
+    schema.oneOf?.length &&
+    schema.oneOf.every((option) => isSchemaObject(option) && 'const' in option)
+  );
+
+const isChoiceList = (schema: JSONSchema7): boolean =>
+  schema.type === 'array' &&
+  isSchemaObject(schema.items as JSONSchema7Definition) &&
+  isChoice(schema.items as JSONSchema7);
+
+const defaultWidgetFor = (schema: JSONSchema7): Widget | undefined => {
+  if (isChoice(schema)) {
+    return SelectWidget;
+  }
+  switch (schema.type) {
+    case 'boolean':
+      return CheckboxWidget;
+    case 'number':
+    case 'integer':
+      return UpDownWidget;
+    case 'string':
+      return schema.format === 'email' ? EmailWidget : TextWidget;
+    default:
+      return undefined;
+  }
+};
+
+/** Turns a field name such as `bug_count` or `bugCount` into a label such as "Bug count". */
+export const toSentenceCase = (name: string): string => {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[\s_.-]+/)
+    .filter(Boolean)
+    // Keep an all-caps word such as `URL` or `ID` as it is.
+    .map((word) => (word === word.toUpperCase() ? word : word.toLowerCase()));
+  const text = words.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+/** Drops `format` from a field and the fields inside it. */
+const toFormField = (field: JSONSchema7): JSONSchema7 => {
+  const { format, ...rest } = field;
+  const { items, properties } = rest;
+  return {
+    ...rest,
+    ...(properties ? { properties: toFormFields(properties) } : {}),
+    ...(isSchemaObject(items as JSONSchema7Definition) && !Array.isArray(items)
+      ? { items: toFormField(items as JSONSchema7) }
+      : {}),
+  };
+};
+
+const toFormFields = (properties: unknown): FieldSchemas =>
+  Object.fromEntries(
+    Object.entries(toFieldSchemas(properties)).map(([name, field]) => [
+      name,
+      // Without a `title`, RJSF shows the raw field name as the label.
+      isSchemaObject(field) ? { title: toSentenceCase(name), ...toFormField(field) } : field,
+    ])
+  );
+
+/**
+ * The schema RJSF renders. The page draws the title and description, so the root drops them.
+ * Every field drops `format`: RJSF looks up a widget by the format name, and the validator
+ * keeps the full schema anyway. A field without a `title` gets its name in sentence case.
+ */
+export const toFormSchema = (inputs: PageInputs | undefined): RJSFSchema => {
+  const { title, description, properties, allOf, ...rest } = inputs ?? {};
+  return {
+    ...rest,
+    type: 'object',
+    properties: toFormFields(properties),
+    ...(allOf
+      ? {
+          allOf: allOf.map((rule) => ({
+            ...rule,
+            ...(rule.then
+              ? { then: { ...rule.then, properties: toFormFields(rule.then.properties) } }
+              : {}),
+            ...(rule.else
+              ? { else: { ...rule.else, properties: toFormFields(rule.else.properties) } }
+              : {}),
+          })),
+        }
+      : {}),
+  } as RJSFSchema;
+};
+
+/** Every root field, also the fields that only a conditional branch declares. */
+const collectFields = (inputs: PageInputs | undefined): FieldSchemas => {
+  const fields: FieldSchemas = { ...toFieldSchemas(inputs?.properties) };
+  for (const rule of inputs?.allOf ?? []) {
+    for (const branch of [rule.then, rule.else]) {
+      for (const [name, field] of Object.entries(toFieldSchemas(branch?.properties))) {
+        fields[name] = { ...(fields[name] ?? {}), ...field };
+      }
+    }
+  }
+  return fields;
+};
+
+/** Resolves the widget component of one field, and of the fields in an object or a list item. */
+const withFieldWidgets = (field: JSONSchema7, fieldUi: UiSchema): UiSchema => {
+  const named = fieldUi['ui:widget'] as PageUiWidget | undefined;
+  if (named) {
+    return { ...fieldUi, 'ui:widget': WIDGETS_BY_NAME[named] };
+  }
+  if (isChoiceList(field)) {
+    return { ...fieldUi, 'ui:widget': CheckboxesWidget };
+  }
+  if (field.type === 'object' && field.properties) {
+    const nested: UiSchema = { ...fieldUi };
+    for (const [name, child] of Object.entries(field.properties)) {
+      if (isSchemaObject(child)) {
+        nested[name] = withFieldWidgets(child, (fieldUi[name] ?? {}) as UiSchema);
+      }
+    }
+    return nested;
+  }
+  const { items } = field;
+  if (
+    field.type === 'array' &&
+    isSchemaObject(items as JSONSchema7Definition) &&
+    !Array.isArray(items)
+  ) {
+    return {
+      ...fieldUi,
+      items: withFieldWidgets(items as JSONSchema7, (fieldUi.items ?? {}) as UiSchema),
+    };
+  }
+  const widget = defaultWidgetFor(field);
+  return widget ? { ...fieldUi, 'ui:widget': widget } : fieldUi;
+};
+
+/**
+ * The `uiSchema` RJSF renders. Every field gets a widget component, not a widget name: RJSF
+ * resolves a name with `react-is`, and a component skips that lookup.
+ *
+ * RJSF rejects a `ui:order` that names a field the current values hide, so the order keeps only
+ * the `activeFields`. It also gets `*`, so a field missing from the order still shows.
+ */
+export const toFormUiSchema = (
+  inputs: PageInputs | undefined,
+  ui: PageUi | undefined,
+  activeFields: ReadonlySet<string>
+): UiSchema => {
+  const order = ui?.['ui:order']?.filter((name) => name === '*' || activeFields.has(name));
+  const resolved: UiSchema = {
+    ...ui,
+    ...(order ? { 'ui:order': order.includes('*') ? order : [...order, '*'] } : {}),
+    'ui:submitButtonOptions': {
+      submitText: i18n.translate('workflowsPages.form.submit', { defaultMessage: 'Submit' }),
+      ...ui?.['ui:submitButtonOptions'],
+    },
+  };
+  for (const [name, field] of Object.entries(collectFields(inputs))) {
+    resolved[name] = withFieldWidgets(field, (ui?.[name] ?? {}) as UiSchema);
+  }
+  return resolved;
+};

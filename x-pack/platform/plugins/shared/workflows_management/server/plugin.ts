@@ -147,6 +147,7 @@ export class WorkflowsPlugin implements Plugin<
 
     defineRoutes({
       router,
+      httpResources: core.http.resources,
       config: this.config,
       logger: this.logger,
       api,

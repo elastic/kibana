@@ -1,0 +1,288 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  EuiButton,
+  EuiButtonEmpty,
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiFormRow,
+  EuiPanel,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+  EuiToolTip,
+} from '@elastic/eui';
+import type {
+  ArrayFieldItemTemplateProps,
+  ArrayFieldTemplateProps,
+  FieldTemplateProps,
+  IconButtonProps,
+  ObjectFieldTemplateProps,
+  SubmitButtonProps,
+  TemplatesType,
+} from '@rjsf/utils';
+import { getSubmitButtonOptions } from '@rjsf/utils';
+import React from 'react';
+import { i18n } from '@kbn/i18n';
+import { CheckboxesWidget, RadioWidget } from './page_widgets';
+
+const moveUpLabel = i18n.translate('workflowsPages.form.array.moveUp', {
+  defaultMessage: 'Move up',
+});
+const moveDownLabel = i18n.translate('workflowsPages.form.array.moveDown', {
+  defaultMessage: 'Move down',
+});
+const copyLabel = i18n.translate('workflowsPages.form.array.copy', {
+  defaultMessage: 'Copy item',
+});
+const removeLabel = i18n.translate('workflowsPages.form.array.remove', {
+  defaultMessage: 'Remove item',
+});
+const addLabel = i18n.translate('workflowsPages.form.array.add', { defaultMessage: 'Add item' });
+const clearLabel = i18n.translate('workflowsPages.form.clear', { defaultMessage: 'Clear' });
+
+const ROOT_ID = 'root';
+
+/**
+ * One field in an EUI form row. Every author text (label, description, help) renders as plain
+ * text, so markdown and HTML in the YAML stay text.
+ */
+const FieldTemplate = ({
+  id,
+  label,
+  displayLabel,
+  rawDescription,
+  rawHelp,
+  rawErrors,
+  required,
+  hidden,
+  schema,
+  uiSchema,
+  children,
+}: FieldTemplateProps) => {
+  if (hidden) {
+    return <div hidden>{children}</div>;
+  }
+  // An object lays out its own fields. Only a leaf field or a list gets a form row.
+  if (schema.type === 'object') {
+    return children;
+  }
+  const helpText = [rawDescription, rawHelp].filter(Boolean).join(' ');
+  // RJSF hides the label of a list, but the list needs its name above it.
+  const showLabel = displayLabel || schema.type === 'array';
+  // A group of controls is named by a legend. A single control by a label for its id.
+  const widget = uiSchema?.['ui:widget'];
+  const isGroup = schema.type === 'array' || widget === RadioWidget || widget === CheckboxesWidget;
+  return (
+    <EuiFormRow
+      id={id}
+      labelType={isGroup ? 'legend' : 'label'}
+      label={showLabel ? label : undefined}
+      labelAppend={
+        showLabel && required ? (
+          <EuiText size="xs" color="subdued">
+            {i18n.translate('workflowsPages.form.required', { defaultMessage: 'Required' })}
+          </EuiText>
+        ) : undefined
+      }
+      helpText={helpText || undefined}
+      isInvalid={Boolean(rawErrors?.length)}
+      error={rawErrors}
+      fullWidth
+    >
+      {children}
+    </EuiFormRow>
+  );
+};
+
+/** The root object draws only its fields: the page draws the heading. A nested object gets a titled group. */
+const ObjectFieldTemplate = ({
+  properties,
+  title,
+  description,
+  fieldPathId,
+}: ObjectFieldTemplateProps) => {
+  const fields = (
+    <EuiFlexGroup direction="column" gutterSize="m">
+      {properties
+        .filter((property) => !property.hidden)
+        .map((property) => (
+          <div key={property.name}>{property.content}</div>
+        ))}
+    </EuiFlexGroup>
+  );
+  if (fieldPathId.$id === ROOT_ID) {
+    return fields;
+  }
+  return (
+    <EuiPanel hasBorder paddingSize="m">
+      {title && (
+        <EuiTitle size="xxs">
+          <h3>{title}</h3>
+        </EuiTitle>
+      )}
+      {typeof description === 'string' && description && (
+        <EuiText size="xs" color="subdued">
+          <p>{description}</p>
+        </EuiText>
+      )}
+      {(title || description) && <EuiSpacer size="s" />}
+      {fields}
+    </EuiPanel>
+  );
+};
+
+interface IconActionProps {
+  iconType: string;
+  label: string;
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
+  isDisabled?: boolean;
+  color?: 'danger';
+}
+
+/** An icon button with its label as a tooltip and an `aria-label`. */
+const IconAction = ({ iconType, label, onClick, isDisabled, color }: IconActionProps) => (
+  <EuiToolTip content={label} disableScreenReaderOutput>
+    <EuiButtonIcon
+      iconType={iconType}
+      aria-label={label}
+      color={color}
+      isDisabled={isDisabled}
+      onClick={onClick}
+    />
+  </EuiToolTip>
+);
+
+/** One list item with its move, copy, and remove buttons. */
+const ArrayFieldItemTemplate = ({
+  children,
+  buttonsProps,
+  hasToolbar,
+  disabled,
+  readonly,
+}: ArrayFieldItemTemplateProps) => {
+  const { hasMoveUp, hasMoveDown, hasCopy, hasRemove } = buttonsProps;
+  const isLocked = Boolean(disabled || readonly);
+  return (
+    <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
+      <EuiFlexItem>{children}</EuiFlexItem>
+      {hasToolbar && (
+        <EuiFlexItem grow={false}>
+          <EuiFlexGroup gutterSize="xs" responsive={false}>
+            {(hasMoveUp || hasMoveDown) && (
+              <>
+                <IconAction
+                  iconType="chevronSingleUp"
+                  label={moveUpLabel}
+                  isDisabled={isLocked || !hasMoveUp}
+                  onClick={buttonsProps.onMoveUpItem}
+                />
+                <IconAction
+                  iconType="chevronSingleDown"
+                  label={moveDownLabel}
+                  isDisabled={isLocked || !hasMoveDown}
+                  onClick={buttonsProps.onMoveDownItem}
+                />
+              </>
+            )}
+            {hasCopy && (
+              <IconAction
+                iconType="copy"
+                label={copyLabel}
+                isDisabled={isLocked}
+                onClick={buttonsProps.onCopyItem}
+              />
+            )}
+            {hasRemove && (
+              <IconAction
+                iconType="trash"
+                color="danger"
+                label={removeLabel}
+                isDisabled={isLocked}
+                onClick={buttonsProps.onRemoveItem}
+              />
+            )}
+          </EuiFlexGroup>
+        </EuiFlexItem>
+      )}
+    </EuiFlexGroup>
+  );
+};
+
+/** A list: the items, then an Add button. The form row around it shows the label and errors. */
+const ArrayFieldTemplate = ({
+  items,
+  canAdd,
+  onAddClick,
+  disabled,
+  readonly,
+}: ArrayFieldTemplateProps) => (
+  <EuiFlexGroup direction="column" gutterSize="s">
+    {items}
+    {canAdd && (
+      <div>
+        <EuiButtonEmpty
+          iconType="plus"
+          size="s"
+          flush="left"
+          onClick={onAddClick}
+          isDisabled={disabled || readonly}
+          data-test-subj="workflowPageArrayAdd"
+        >
+          {addLabel}
+        </EuiButtonEmpty>
+      </div>
+    )}
+  </EuiFlexGroup>
+);
+
+/** EUI icon buttons for the places RJSF draws a button outside a list item. */
+const iconButton =
+  (iconType: string, label: string) =>
+  ({ onClick, disabled }: IconButtonProps) => (
+    <IconAction
+      iconType={iconType}
+      label={label}
+      isDisabled={disabled}
+      onClick={onClick as React.MouseEventHandler<HTMLButtonElement> | undefined}
+    />
+  );
+
+const SubmitButton = ({ uiSchema }: SubmitButtonProps) => {
+  const { norender, submitText } = getSubmitButtonOptions(uiSchema);
+  if (norender) {
+    return null;
+  }
+  return (
+    <>
+      <EuiSpacer size="l" />
+      <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
+        <EuiButton type="submit" fill data-test-subj="workflowPageSubmit">
+          {submitText}
+        </EuiButton>
+      </EuiFlexGroup>
+    </>
+  );
+};
+
+export const pageTemplates: Partial<TemplatesType> = {
+  FieldTemplate,
+  ObjectFieldTemplate,
+  ArrayFieldTemplate,
+  ArrayFieldItemTemplate,
+  ButtonTemplates: {
+    SubmitButton,
+    AddButton: iconButton('plus', addLabel),
+    RemoveButton: iconButton('trash', removeLabel),
+    MoveUpButton: iconButton('chevronSingleUp', moveUpLabel),
+    MoveDownButton: iconButton('chevronSingleDown', moveDownLabel),
+    CopyButton: iconButton('copy', copyLabel),
+    ClearButton: iconButton('cross', clearLabel),
+  },
+};
