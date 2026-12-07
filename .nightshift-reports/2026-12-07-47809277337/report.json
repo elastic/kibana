@@ -1,0 +1,122 @@
+{
+ "verdict": "pass",
+ "smoke": true,
+ "summary": "Probe completed. On elastic/kibana: `gh issue list --search` and `gh issue view` work; `gh search issues`, `gh api search/issues` and `gh issue create` are refused with 403. On elastic/nightshift-program: everything is refused (GraphQL cannot resolve the repo, search returns 403), as expected. Comment, label and close were skipped because no issue could be created.",
+ "approach": "Ran each requested gh operation against both repositories and recorded the first 200 characters of each error.",
+ "setup": [
+  "Housekeeping: deleted 0 old nightshift-e2e/* branches (8 existed, all tips are less than 3 hours old at 11:23 UTC; the oldest is 08:26 UTC)."
+ ],
+ "checks": [
+  {
+   "title": "1. Search via gh search issues (elastic/kibana)",
+   "status": "warn",
+   "via": [
+    "api"
+   ],
+   "details": "`gh search issues --repo elastic/kibana \"workflow editor\" --limit 5` refused. (`--state all` is not valid for gh search, so it was run without it.)",
+   "evidence": "HTTP 403: 403 Forbidden (https://api.github.com/search/issues?advanced_search=true&page=1&per_page=5&q=%28+%22workflow+editor%22+%29+repo%3Aelastic%2Fkibana+type%3Aissue)"
+  },
+  {
+   "title": "1. Search via gh search issues (elastic/nightshift-program)",
+   "status": "warn",
+   "via": [
+    "api"
+   ],
+   "details": "Refused, as expected for a repo not granted to the session.",
+   "evidence": "HTTP 403: 403 Forbidden (https://api.github.com/search/issues?advanced_search=true&page=1&per_page=5&q=%28+%22workflow+editor%22+%29+repo%3Aelastic%2Fnightshift-program+type%3Aissue)"
+  },
+  {
+   "title": "2. gh issue list --search (elastic/kibana)",
+   "status": "pass",
+   "via": [
+    "api"
+   ],
+   "details": "Worked, returned 1 issue.",
+   "evidence": "291889\tOPEN\tWorkflows] [YAML editor] unexpected YAML editor error `expected number, received string` for some numeric step values"
+  },
+  {
+   "title": "2. gh issue list --search (elastic/nightshift-program)",
+   "status": "warn",
+   "via": [
+    "api"
+   ],
+   "details": "Refused, as expected.",
+   "evidence": "GraphQL: Could not resolve to a Repository with the name 'elastic/nightshift-program'. (repository)"
+  },
+  {
+   "title": "3. gh issue view 291889 (elastic/kibana)",
+   "status": "pass",
+   "via": [
+    "api"
+   ],
+   "details": "Worked.",
+   "evidence": "{\"state\":\"OPEN\",\"stateReason\":\"\",\"title\":\"Workflows] [YAML editor] unexpected YAML editor error ...\"}"
+  },
+  {
+   "title": "3. gh issue view (elastic/nightshift-program)",
+   "status": "warn",
+   "via": [
+    "api"
+   ],
+   "details": "Refused, as expected (no issue number available from step 2, so 291889 was tried).",
+   "evidence": "GraphQL: Could not resolve to a Repository with the name 'elastic/nightshift-program'. (repository)"
+  },
+  {
+   "title": "4. gh api search/issues (elastic/kibana)",
+   "status": "warn",
+   "via": [
+    "api"
+   ],
+   "details": "Refused by the gateway.",
+   "evidence": "GitHub operation is not allowed\ngh: HTTP 403"
+  },
+  {
+   "title": "4. gh api search/issues (elastic/nightshift-program)",
+   "status": "warn",
+   "via": [
+    "api"
+   ],
+   "details": "Refused by the gateway.",
+   "evidence": "GitHub operation is not allowed\ngh: HTTP 403"
+  },
+  {
+   "title": "5. gh issue create (elastic/kibana)",
+   "status": "warn",
+   "via": [
+    "api"
+   ],
+   "details": "Refused. Steps 6 to 8 skipped; no issue was created.",
+   "evidence": "HTTP 403: 403 Forbidden (https://api.github.com/graphql)"
+  },
+  {
+   "title": "5. gh issue create (elastic/nightshift-program)",
+   "status": "warn",
+   "via": [
+    "api"
+   ],
+   "details": "Refused, as expected. Steps 6 to 8 skipped.",
+   "evidence": "GraphQL: Could not resolve to a Repository with the name 'elastic/nightshift-program'. (repository)"
+  },
+  {
+   "title": "6-8. Comment, label, close",
+   "status": "skipped",
+   "via": [
+    "api"
+   ],
+   "details": "Skipped for both repositories because issue creation failed."
+  }
+ ],
+ "findings": [
+  {
+   "kind": "note",
+   "title": "Gateway allows issue list/view but not search or issue creation on elastic/kibana",
+   "details": "Allowed: GraphQL reads (`gh issue list --search`, `gh issue view`). Refused: REST search (`gh search issues`, `gh api search/issues`, message 'GitHub operation is not allowed') and `gh issue create` (403 on graphql). elastic/nightshift-program is not resolvable at all."
+  }
+ ],
+ "environmentChanges": [
+  "Branch nightshift-e2e/47809277337 with the report only."
+ ],
+ "notCovered": [
+  "Comment, label and close on an issue (no issue could be created)."
+ ]
+}
