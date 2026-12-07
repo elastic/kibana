@@ -24,7 +24,6 @@ dependsOn:
   - '@kbn/data-views-plugin'
   - '@kbn/data-view-editor-plugin'
   - '@kbn/usage-collection-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/field-formats-plugin'
   - '@kbn/es-query'
@@ -41,6 +40,7 @@ dependsOn:
   - '@kbn/field-types'
   - '@kbn/react-field'
   - '@kbn/ui-theme'
+  - '@kbn/ui-callout'
   - '@kbn/saved-objects-management-plugin'
   - '@kbn/esql'
   - '@kbn/esql-editor'
@@ -64,6 +64,8 @@ dependsOn:
   - '@kbn/esql-utils'
   - '@kbn/licensing-plugin'
   - '@kbn/field-formats-common'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-plugin'
 tags:
   - plugin
   - prod

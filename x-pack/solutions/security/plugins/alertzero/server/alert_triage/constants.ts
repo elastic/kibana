@@ -110,12 +110,6 @@ export const GROUPED_PROPOSAL_LOOKUP_IDS_PER_KEY =
 export const GROUPED_PROPOSAL_LIST_HEADS_TERMS = 10_000;
 
 export type DecisionAutoCloseMode = 'off' | 'shadow' | 'on';
-/**
- * The mode from the `alertzero.triageDecisionAutoClose` flag. Only `shadow` and `on` turn decisions
- * on; any other value, and a missing flag provider, read as `off`.
- */
-export const toDecisionAutoCloseMode = (value: string): DecisionAutoCloseMode =>
-  value === 'shadow' || value === 'on' ? value : 'off';
 export const TRIAGE_WOULD_CLOSE_TAG_PREFIX = 'az:would_close:';
 export const TRIAGE_WOULD_SKIP_TAG_PREFIX = 'az:would_skip:';
 /** Added before an alert is closed by a decision, so revoke can find exactly those alerts. */

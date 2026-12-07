@@ -582,7 +582,7 @@ export class WorkflowExecutionQueryService {
     const total =
       typeof response.hits.total === 'number'
         ? response.hits.total
-        : response.hits.total?.value ?? 0;
+        : (response.hits.total?.value ?? 0);
 
     const allResults = response.hits.hits
       .map((hit) => hit._source)
@@ -700,7 +700,7 @@ export class WorkflowExecutionQueryService {
     const total =
       typeof response.hits.total === 'number'
         ? response.hits.total
-        : response.hits.total?.value ?? 0;
+        : (response.hits.total?.value ?? 0);
 
     const allResults = response.hits.hits
       .map((hit) => hit._source)
@@ -956,14 +956,26 @@ export class WorkflowExecutionQueryService {
       if (execution.stepExecutionIds?.length) {
         const { items: steps } = await this.deps.stepExecutionsDataClient.getByIds(
           execution.stepExecutionIds,
-          { sourceIncludes: ['id', 'spaceId', 'workflowRunId', 'stepType', 'status', 'finishedAt'] }
+          {
+            sourceIncludes: [
+              'id',
+              'spaceId',
+              'workflowRunId',
+              'stepType',
+              'status',
+              'finishedAt',
+              'state',
+            ],
+          }
         );
         return (
           steps.findLast(
             ({ document: step }) =>
               step.spaceId === spaceId &&
               step.workflowRunId === executionId &&
-              (step.stepType === 'waitForInput' || step.stepType === 'waitForApproval') &&
+              (step.stepType === 'waitForInput' ||
+                step.stepType === 'waitForApproval' ||
+                step.state?.breakpointPaused === true) &&
               step.status === 'waiting_for_input' &&
               !step.finishedAt
           )?.document.id ?? null
@@ -1036,20 +1048,22 @@ export class WorkflowExecutionQueryService {
    * missing, belongs to another space or to an execution other than
    * `executionId`, is not a HITL wait step, has already settled (terminal
    * status or `finishedAt` set), or was already claimed. Unexpected ES
-   * failures are rethrown.
+   * failures are rethrown. `refreshImmediately` forces a refresh instead of
+   * waiting for the next scheduled one (5s on Serverless).
    */
   async markStepAsResponded(
     stepExecutionId: string,
     executionId: string,
     audit: { respondedBy: string; respondedAt: string; channel?: string },
-    spaceId: string
+    spaceId: string,
+    { refreshImmediately = false }: { refreshImmediately?: boolean } = {}
   ): Promise<HitlStepClaim | null> {
     const claimUpdater = createMarkStepAsRespondedUpdater(audit, spaceId, executionId);
     // The bulk helper re-runs the updater after a version conflict and only the last patch can land.
     let claimedSource: MarkStepAsRespondedCurrent | undefined;
     try {
       const { items } = await this.deps.stepExecutionsDataClient.bulk({
-        refresh: 'wait_for',
+        refresh: refreshImmediately ? true : 'wait_for',
         items: [
           bulkUpdaterItem<
             EsWorkflowStepExecution,

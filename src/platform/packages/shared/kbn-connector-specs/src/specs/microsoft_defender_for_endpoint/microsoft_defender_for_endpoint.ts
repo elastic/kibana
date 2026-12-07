@@ -81,9 +81,7 @@ export const MicrosoftDefenderForEndpoint: ConnectorSpec = {
       'https://www.elastic.co/docs/reference/kibana/connectors-kibana/microsoft-defender-for-endpoint-action-type',
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // A new connector type ships for Agent Builder only, so that no node runs a workflow step for
-    // a type it does not have yet. 'workflows' is added in a follow-up once the type is everywhere.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: mdeAuth,

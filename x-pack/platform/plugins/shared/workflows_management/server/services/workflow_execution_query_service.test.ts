@@ -1510,7 +1510,7 @@ describe('WorkflowExecutionQueryService', () => {
           channel: { buckets: channelBuckets },
           respondedBy: { buckets: respondedByBuckets },
         },
-      } as any);
+      }) as any;
 
     it('issues a size:0 aggregation with the listing baseline scope and NO user filters', async () => {
       mockEsClient.search.mockResolvedValueOnce(aggResponse([], []));
@@ -1622,7 +1622,7 @@ describe('WorkflowExecutionQueryService', () => {
         spaceId,
         workflowId: 'workflow-1',
         status: ExecutionStatus.CANCELLED,
-      } as EsWorkflowExecution);
+      }) as EsWorkflowExecution;
 
     it('should read each execution once in a single projected multi-get', async () => {
       mockWorkflowDataClient.getByIds.mockResolvedValue(
@@ -1865,6 +1865,21 @@ describe('WorkflowExecutionQueryService', () => {
             }),
           ],
         })
+      );
+    });
+
+    it('forces a refresh when the caller asks to refresh immediately', async () => {
+      mockStepDataClient.bulk.mockResolvedValueOnce({
+        errors: false,
+        items: [{ id: 'step-exec-1', index: '.workflows-step-executions', result: 'updated' }],
+      });
+
+      await service.markStepAsResponded('step-exec-1', 'run-1', audit, 'default', {
+        refreshImmediately: true,
+      });
+
+      expect(mockStepDataClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: true })
       );
     });
 

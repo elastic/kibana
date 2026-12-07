@@ -46,12 +46,10 @@ const statsWithRate = (eventsRate: number | null): DestinationStatsView =>
 
 const renderFooter = (
   entry: StatsEntry<DestinationStatsView> | undefined,
-  { hasSavedSource = true, ...props }: { indexCount?: number; hasSavedSource?: boolean } = {}
+  { hasSavedSource = true }: { hasSavedSource?: boolean } = {}
 ) => {
   mockUseDestinationStats.mockReturnValue(entry);
-  return render(
-    <DestinationNodeStats destinationId="es-prod" hasSavedSource={hasSavedSource} {...props} />
-  );
+  return render(<DestinationNodeStats destinationId="es-prod" hasSavedSource={hasSavedSource} />);
 };
 
 const text = (testId: string) => screen.getByTestId(testId).textContent;
@@ -92,12 +90,6 @@ describe('DestinationNodeStats', () => {
 
       expect(text('streamsCanvasDestinationNotFlowing')).toBe('Data not flowing in');
       expect(isShown('streamsCanvasDestinationRate')).toBe(false);
-    });
-
-    it('still shows the index count', () => {
-      renderFooter(undefined, { hasSavedSource: false, indexCount: 3 });
-
-      expect(text('streamsCanvasDestinationIndexCount')).toBe('3 indices');
     });
 
     it('reads the stats again once a source feeds it', () => {
@@ -373,37 +365,6 @@ describe('DestinationNodeStats', () => {
       renderFooter({ status: 'ready', stats: statsWithRate(3700) });
 
       expect(isShown('streamsCanvasDestinationPartial')).toBe(false);
-    });
-  });
-
-  describe('the index count', () => {
-    it.each<[number, string]>([
-      [1, '1 index'],
-      [3, '3 indices'],
-    ])('shows %i as "%s"', (indexCount, expected) => {
-      renderFooter({ status: 'ready', stats: statsWithRate(3700) }, { indexCount });
-
-      expect(text('streamsCanvasDestinationIndexCount')).toBe(expected);
-    });
-
-    it.each<[string, StatsEntry<DestinationStatsView> | undefined]>([
-      ['ready', { status: 'ready', stats: statsWithRate(3700) }],
-      ['no data', { status: 'noData', stats: statsWithRate(null) }],
-      ['loading', { status: 'loading' }],
-      ['missing', undefined],
-    ])('shows it when the entry is %s', (_status, entry) => {
-      renderFooter(entry, { indexCount: 2 });
-
-      expect(text('streamsCanvasDestinationIndexCount')).toBe('2 indices');
-    });
-
-    it.each<[string, number | undefined]>([
-      ['missing', undefined],
-      ['0', 0],
-    ])('is not shown when it is %s', (_description, indexCount) => {
-      renderFooter({ status: 'ready', stats: statsWithRate(3700) }, { indexCount });
-
-      expect(isShown('streamsCanvasDestinationIndexCount')).toBe(false);
     });
   });
 });

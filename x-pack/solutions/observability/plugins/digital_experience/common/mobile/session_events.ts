@@ -40,14 +40,57 @@ const KIND = {
 } as const satisfies Record<MobileSessionEventKind, MobileSessionEventKind>;
 
 /**
+ * `severity_text` of a warning or worse, uppercased, for a log without a `severity_number`
+ * (`SEVERE` in `java.util.logging`, `FAULT` in Apple `OSLog`).
+ */
+const WARNING_OR_WORSE_TEXTS = [
+  'WARN',
+  'WARN2',
+  'WARN3',
+  'WARN4',
+  'WARNING',
+  'ERR',
+  'ERROR',
+  'ERROR2',
+  'ERROR3',
+  'ERROR4',
+  'SEVERE',
+  'FAULT',
+  'FATAL',
+  'FATAL2',
+  'FATAL3',
+  'FATAL4',
+  'CRITICAL',
+] as const;
+
+/**
+ * Whether a log is a warning or worse: by its `severity_number` when set, as 0 is unspecified,
+ * else by its `severity_text`.
+ */
+const isWarningOrWorse = () => {
+  const severityNumber = mobileColumn('severityNumber');
+  const isWarningText = Builder.expression.func.binary('in', [
+    esql.exp`TO_UPPER(${mobileColumn('severity')})`,
+    Builder.expression.list.tuple({
+      values: WARNING_OR_WORSE_TEXTS.map((text) => Builder.expression.literal.string(text)),
+    }),
+  ]);
+  return esql.exp`CASE(
+    ${severityNumber} > 0,
+    ${severityNumber} >= ${OTEL_SEVERITY_WARN},
+    ${isWarningText}
+  )`;
+};
+
+/**
  * The kind of a mobile event, or `null` for one a session timeline doesn't list. Logs are listed
  * from warnings up, so chatty debug and info logs can't push the screens, taps and requests out.
  */
 const eventKind = () =>
   esql.exp`CASE(
     ${mobileColumn('spanKind')} == ${SPAN_KIND_CLIENT} AND ${mobileColumn(
-    'httpMethod'
-  )} IS NOT NULL,
+      'httpMethod'
+    )} IS NOT NULL,
     ${KIND.request},
     ${mobileColumn('scopeName')} == ${VIEW_CONTROLLER_SCOPE}
       OR ${mobileColumn('spanName')} == ${SCREEN_LOAD_SPAN},
@@ -56,9 +99,7 @@ const eventKind = () =>
     ${KIND.tap},
     ${mobileColumn('eventName')} == ${EVENT_EXCEPTION},
     ${KIND.error},
-    ${mobileColumn('eventName')} IS NULL AND ${mobileColumn(
-    'severityNumber'
-  )} >= ${OTEL_SEVERITY_WARN},
+    ${mobileColumn('eventName')} IS NULL AND ${isWarningOrWorse()},
     ${KIND.log},
     NULL
   )`;
@@ -88,6 +129,8 @@ const SPAN_KINDS: readonly MobileSessionEventKind[] = ['request', 'screen'];
  * The latest events of a mobile session before a time, newest first: requests, screens, taps,
  * handled errors and logs. A span sent twice is listed once, before the limit is applied: the
  * copy whose index and document id come first, as a document id is only unique within an index.
+ * Only the spans need that, so the other events are a `FORK` branch of their own, sorted and cut
+ * without grouping the session's documents first.
  */
 export const sessionEventsBefore = ({
   serviceName,
@@ -113,32 +156,36 @@ export const sessionEventsBefore = ({
   ).pipe`WHERE @timestamp < TO_DATETIME(${{
     before,
   }})`.pipe`EVAL ${eventKindColumn} = ${eventKind()}`.pipe`WHERE ${eventKindColumn} IS NOT NULL`
-    .pipe`EVAL ${documentKey} = CONCAT(_index, "/", _id)`
-    .pipe`INLINE STATS ${keptKey} = MIN(${documentKey}) BY ${traceId}, ${spanId}, ${eventKindColumn}`
-    .pipe`WHERE NOT ${isSpan} OR ${traceId} IS NULL OR ${spanId} IS NULL OR ${documentKey} == ${keptKey}`
-    .pipe`SORT @timestamp DESC`.pipe`LIMIT ${limit}`.pipe`EVAL
+    .pipe`FORK
+      (WHERE NOT ${isSpan} | SORT @timestamp DESC | LIMIT ${limit})
+      (WHERE ${isSpan}
+        | EVAL ${documentKey} = CONCAT(_index, "/", _id)
+        | INLINE STATS ${keptKey} = MIN(${documentKey}) BY ${traceId}, ${spanId}, ${eventKindColumn}
+        | WHERE ${traceId} IS NULL OR ${spanId} IS NULL OR ${documentKey} == ${keptKey}
+        | SORT @timestamp DESC
+        | LIMIT ${limit})`.pipe`SORT @timestamp DESC`.pipe`LIMIT ${limit}`.pipe`EVAL
       ${resultColumn('name')} = COALESCE(CASE(
         ${is(KIND.request)}, ${mobileColumn('httpMethod')},
         ${is(KIND.error)}, ${mobileColumn('exceptionType')},
         ${is(KIND.log)}, ${mobileColumn('severity')},
         ${is(KIND.screen)}, COALESCE(${mobileColumn('screenName')}, ${mobileColumn('spanName')}),
         COALESCE(${mobileColumn('widgetName')}, ${mobileColumn('widgetId')}, ${mobileColumn(
-    'screenName'
-  )})
+          'screenName'
+        )})
       ), ${eventKindColumn}),
       ${resultColumn('detail')} = CASE(
         ${is(KIND.request)}, ${mobileColumn('urlFull')},
         COALESCE(${mobileColumn('exceptionMessage')}, ${mobileColumn('logBody')})
       ),
       ${resultColumn('stacktrace')} = CASE(${is(KIND.error)}, ${mobileColumn(
-    'exceptionStacktrace'
-  )}, NULL),
+        'exceptionStacktrace'
+      )}, NULL),
       ${resultColumn('statusCode')} = CASE(${is(KIND.request)}, ${mobileColumn(
-    'httpStatusCode'
-  )}, NULL),
+        'httpStatusCode'
+      )}, NULL),
       ${resultColumn('durationMs')} = CASE(${is(KIND.request)}, ${mobileColumn(
-    'spanDuration'
-  )} / 1000000.0, NULL),
+        'spanDuration'
+      )} / 1000000.0, NULL),
       ${resultColumn('page')} = ${mobileColumn('screenName')}`.pipe`KEEP @timestamp, ${[
     eventKindColumn,
     resultColumn('name'),
