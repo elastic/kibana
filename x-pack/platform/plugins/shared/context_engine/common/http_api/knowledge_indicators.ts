@@ -60,6 +60,13 @@ export interface KiHistogramResponse {
   buckets: KiHistogramBucket[];
 }
 
+export interface ListKiTypeCountsResponse {
+  /** Matching types, `count` descending, then `type` ascending. */
+  types: KiTypeCount[];
+  /** More types exist than `MAX_KI_TYPE_COUNTS`. */
+  truncated: boolean;
+}
+
 export interface KiDocumentProvenanceWriter {
   uri?: string;
   metadata?: Record<string, KiJsonValue>;
