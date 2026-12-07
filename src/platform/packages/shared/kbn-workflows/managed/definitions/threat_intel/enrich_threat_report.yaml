@@ -19,6 +19,8 @@ version: "1"
 # the internal user and uses the request's space to reject an id from another
 # space. Space-blind *selection* with space-pinned *writes* is deliberate --
 # dropping those prefixes would break enrichment outside the default space.
+# The related-reports search is the one read that is scoped to the report's space: it matches
+# only that space's reports and global ones.
 name: Enrich threat report
 description: Extract IOCs, taxonomy, severity, and Diamond from pending reports
 tags:
@@ -281,7 +283,11 @@ steps:
           query:
             bool:
               minimum_should_match: 1
-              # Space-blind: relatedness is content-based, not space-scoped.
+              filter:
+                # A report's related list is readable in its own space, so it may only name reports that
+                # space can read: its own and global ones. A global report lists global reports only.
+                - terms:
+                    space_id: ["{{ foreach.item._source.space_id | default: '*' }}", "*"]
               must_not:
                 - ids:
                     values:

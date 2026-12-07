@@ -192,6 +192,26 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     );
   });
 
+  it('scopes related reports to the report space plus global without changing scoring', () => {
+    const step = findStepByName(workflow.steps, 'find_related_reports') as {
+      with?: {
+        size?: number;
+        min_score?: number;
+        query?: { bool?: Record<string, unknown> };
+      };
+    };
+    const bool = step.with?.query?.bool ?? {};
+    expect(bool.filter).toEqual([
+      { terms: { space_id: ["{{ foreach.item._source.space_id | default: '*' }}", '*'] } },
+    ]);
+    // With a filter present the default becomes 0, so the explicit 1 is load-bearing.
+    expect(bool.minimum_should_match).toBe(1);
+    expect(step.with?.size).toBe(15);
+    expect(step.with?.min_score).toBe(4);
+    expect(bool.must_not).toHaveLength(3);
+    expect(bool.should).toHaveLength(2);
+  });
+
   it('writes the version-independent rejected extraction method', () => {
     const step = findStepByName(workflow.steps, 'persist_gate_rejection') as {
       with?: { body?: { doc?: { lineage?: { extraction_method?: string } } } };
@@ -316,8 +336,9 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     );
   });
 
-  // The write path reads `_source.space_id`, so the driver has to fetch it.
-  it('fetches space_id on the driver query so the persist steps can address the report', () => {
+  // The persist paths address the report through its own space and find_related_reports filters
+  // on it, so the driver has to fetch it.
+  it('fetches space_id on the driver query for the persist steps and the related-reports filter', () => {
     const load = findStepByName(workflow.steps, 'load_pending_reports') as {
       with?: { _source?: string[] };
     };
