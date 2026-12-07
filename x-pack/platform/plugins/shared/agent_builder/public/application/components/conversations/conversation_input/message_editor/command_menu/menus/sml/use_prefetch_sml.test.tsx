@@ -6,12 +6,13 @@
  */
 
 import { act, renderHook } from '@testing-library/react';
+import { SmlSearchFilterType } from '@kbn/agent-builder-sml-plugin/public';
 import { SML_SEARCH_DEFAULT_SIZE } from '../../../../../../../../services/sml/constants';
 import { queryKeys } from '../../../../../../../query_keys';
 import { usePrefetchSml } from './use_prefetch_sml';
 
 const mockPrefetchQuery = jest.fn();
-const mockSearch = jest.fn();
+const mockAutocomplete = jest.fn();
 
 jest.mock('@kbn/react-query', () => ({
   useQueryClient: () => ({
@@ -21,22 +22,16 @@ jest.mock('@kbn/react-query', () => ({
 
 jest.mock('../../../../../../../hooks/use_agent_builder_service', () => ({
   useAgentBuilderServices: () => ({
-    smlService: { search: mockSearch },
+    smlService: { autocomplete: mockAutocomplete },
   }),
-}));
-
-let mockExperimentalEnabled = true;
-jest.mock('../../../../../../../hooks/use_experimental_features', () => ({
-  useExperimentalFeatures: () => mockExperimentalEnabled,
 }));
 
 describe('usePrefetchSml', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockExperimentalEnabled = true;
   });
 
-  it('prefetches wildcard SML search when experimental features are enabled', () => {
+  it('prefetches wildcard SML autocomplete', () => {
     const { result } = renderHook(() => usePrefetchSml());
 
     act(() => {
@@ -45,26 +40,36 @@ describe('usePrefetchSml', () => {
 
     expect(mockPrefetchQuery).toHaveBeenCalledTimes(1);
     expect(mockPrefetchQuery).toHaveBeenCalledWith({
-      queryKey: queryKeys.sml.search('*', true),
+      queryKey: queryKeys.sml.autocomplete('*'),
       queryFn: expect.any(Function),
     });
     const queryFn = mockPrefetchQuery.mock.calls[0][0].queryFn as () => Promise<unknown>;
     void queryFn();
-    expect(mockSearch).toHaveBeenCalledWith({
+    expect(mockAutocomplete).toHaveBeenCalledWith({
       query: '*',
       size: SML_SEARCH_DEFAULT_SIZE,
-      skipContent: true,
+      constraints: undefined,
     });
   });
 
-  it('does not prefetch when experimental features are disabled', () => {
-    mockExperimentalEnabled = false;
-    const { result } = renderHook(() => usePrefetchSml());
+  it('threads agent-derived constraints into the prefetch call and query key', () => {
+    const constraints = { [SmlSearchFilterType.connector]: { ids: ['gh-1'] } };
+    const { result } = renderHook(() => usePrefetchSml(constraints));
 
     act(() => {
       result.current();
     });
 
-    expect(mockPrefetchQuery).not.toHaveBeenCalled();
+    expect(mockPrefetchQuery).toHaveBeenCalledWith({
+      queryKey: queryKeys.sml.autocomplete('*', constraints),
+      queryFn: expect.any(Function),
+    });
+    const queryFn = mockPrefetchQuery.mock.calls[0][0].queryFn as () => Promise<unknown>;
+    void queryFn();
+    expect(mockAutocomplete).toHaveBeenCalledWith({
+      query: '*',
+      size: SML_SEARCH_DEFAULT_SIZE,
+      constraints,
+    });
   });
 });

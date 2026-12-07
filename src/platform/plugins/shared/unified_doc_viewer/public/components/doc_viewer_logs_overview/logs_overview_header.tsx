@@ -22,14 +22,13 @@ export const contentLabel = i18n.translate('unifiedDocViewer.docView.logsOvervie
   defaultMessage: 'Content breakdown',
 });
 
-interface LogsOverviewHeaderProps
-  extends Pick<
-    DocViewRenderProps,
-    'filter' | 'onAddColumn' | 'onRemoveColumn' | 'hit' | 'dataView'
-  > {
+interface LogsOverviewHeaderProps extends Pick<
+  DocViewRenderProps,
+  'filter' | 'onAddColumn' | 'onRemoveColumn' | 'hit' | 'dataView'
+> {
   formattedDoc: LogDocumentOverview;
   renderFlyoutStreamProcessingLink?: ObservabilityStreamsFeature['renderFlyoutStreamProcessingLink'];
-  renderCpsWarning?: boolean;
+  cpsHasLinkedProjects?: boolean;
 }
 
 export function LogsOverviewHeader({
@@ -40,7 +39,7 @@ export function LogsOverviewHeader({
   onAddColumn,
   onRemoveColumn,
   renderFlyoutStreamProcessingLink,
-  renderCpsWarning,
+  cpsHasLinkedProjects,
 }: LogsOverviewHeaderProps) {
   const accordionId = useGeneratedHtmlId({
     prefix: contentLabel,
@@ -59,7 +58,7 @@ export function LogsOverviewHeader({
         formattedDoc={formattedDoc}
         hit={hit}
         renderFlyoutStreamProcessingLink={renderFlyoutStreamProcessingLink}
-        renderCpsWarning={renderCpsWarning}
+        cpsHasLinkedProjects={cpsHasLinkedProjects}
       />
 
       <LogsOverviewHighlights

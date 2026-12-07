@@ -37,10 +37,30 @@ export type { SNProductsConfigValue, SNProductsConfig } from '../../../../common
 export type ServiceNowExecutorResultData =
   | PushToServiceResponse
   | GetCommonFieldsResponse
-  | GetChoicesResponse;
+  | GetChoicesResponse
+  | ServiceNowIncident;
+
+export type ServiceNowEndpoint = 'table' | 'import_set' | 'oauth' | 'jwt' | 'event' | 'other';
 
 export interface CreateCommentRequest {
   [key: string]: string;
+}
+
+export interface RequestContext {
+  endpoint: string;
+  method?: 'get' | 'post' | 'patch';
+}
+
+export class ServiceNowApiError extends Error {
+  readonly status: number;
+  readonly body?: unknown;
+
+  constructor(message: string, options: { status: number; body?: unknown }) {
+    super(message);
+    this.name = 'ServiceNowApiError';
+    this.status = options.status;
+    this.body = options.body;
+  }
 }
 
 export type ExecutorParams =
@@ -197,6 +217,15 @@ export interface ServiceNowError {
 
 export type ResponseError = AxiosError<ServiceNowError>;
 
+/**
+ * The errors `addServiceMessageToError` accepts: an axios error, a `ServiceNowApiError`,
+ * or a plain `Error`.
+ */
+export interface ServiceError extends Error {
+  code?: string;
+  response?: AxiosResponse<ServiceNowError>;
+}
+
 export interface ErrorMessageFormat {
   error: string;
   reason: string;
@@ -291,8 +320,7 @@ export interface AddEventApiHandlerArgs extends ExternalServiceApiHandlerArgs<Ex
   params: ExecutorSubActionAddEventParams;
 }
 
-export interface GetCommonFieldsHandlerArgsITOM
-  extends ExternalServiceApiHandlerArgs<ExternalServiceITOM> {
+export interface GetCommonFieldsHandlerArgsITOM extends ExternalServiceApiHandlerArgs<ExternalServiceITOM> {
   params: ExecutorSubActionGetChoicesParams;
 }
 

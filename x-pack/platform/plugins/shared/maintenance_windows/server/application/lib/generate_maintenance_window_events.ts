@@ -8,10 +8,12 @@
 import _ from 'lodash';
 import moment from 'moment-timezone';
 import { RRule } from '@kbn/rrule';
+import {
+  transformCustomScheduleToRRule,
+  getDurationInMilliseconds,
+} from '@kbn/response-ops-schedule-schema';
 import type { DateRange } from '../../../common';
 import type { MaintenanceWindow, Schedule } from '../types';
-import { transformCustomScheduleToRRule } from '../../lib/transforms/custom_to_rrule/latest';
-import { getDurationInMilliseconds } from '../../lib/transforms/custom_to_rrule/util';
 
 export interface GenerateMaintenanceWindowEventsParams {
   schedule: Schedule;
@@ -33,6 +35,9 @@ export const generateMaintenanceWindowEvents = ({
 
   const rRuleOptions = {
     ...rest,
+    // A schedule without freq is a one-time window. @kbn/rrule defaults freq to YEARLY,
+    // which would create a new event every year, so limit it to a single occurrence.
+    ...(rest.freq == null ? { count: 1 } : {}),
     dtstart: rRuleStartDate,
     until: until ? new Date(until) : null,
     wkst: null,

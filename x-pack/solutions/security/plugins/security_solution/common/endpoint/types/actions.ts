@@ -29,10 +29,28 @@ export type ISOLATION_ACTIONS = 'isolate' | 'unisolate';
 
 /** The output provided by some of the Endpoint responses */
 export interface ActionResponseOutput<
-  TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput
+  TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
 > {
   type: 'json' | 'text';
-  content: TOutputContent;
+  content: {
+    /**
+     * If action was canceled, this property would include a static value of `manual` or `action`.
+     * `manual`: the action was canceled by a user directly on the host using the `elastic-defend` executable.
+     * `action`: the action was canceled by a `cancel` action
+     */
+    canceled_by?: string;
+    /**
+     * If action was canceled by an `action`, this property MAY have the cancel's action id. For 3rd party EDR
+     * this value may not be available and thus will be empty string in those cases
+     */
+    canceled_id?: string;
+
+    /**
+     * The UUID of the duplicate action that was already queued or running on the endpoint when this most
+     * recent one arrived on the host
+     */
+    duplicate_of_id?: string;
+  } & TOutputContent;
 }
 
 export interface ProcessesEntry {
@@ -59,12 +77,41 @@ export interface SuspendProcessActionOutputContent {
   entity_id?: string;
 }
 
+/** A single killed process descendant. Only for Endpoint starting with v9.6 */
+export interface KilledProcessDescendant {
+  code?: string;
+  pid?: number;
+  parent_pid?: number;
+  entity_id?: string;
+  parent_entity_id?: string;
+  process_name?: string;
+  command?: string;
+  error?: string;
+}
+
 export interface KillProcessActionOutputContent {
   code: string;
   command?: string;
   pid?: number;
   entity_id?: string;
+  /** Process Name is currently a SentinelOne only property */
   process_name?: string;
+  /** Killed process descendants. Only for Endpoint starting with v9.6 */
+  descendants?: KilledProcessDescendant[];
+}
+
+/** Where Endpoint uploaded the file of an action sent with `parameters.export`. Endpoint sends it only on success. */
+export interface ResponseActionExportedOutput {
+  /** The provider id from the request's `parameters.export` */
+  export: string;
+  /** The provider `type`, e.g. `azure_blob`. A plain string: newer Endpoints may report types this Kibana doesn't know */
+  service: string;
+  /** Storage account name */
+  account: string;
+  /** Container name */
+  container: string;
+  /** Blob name inside the container, e.g. `<action id>/upload.zip` */
+  path: string;
 }
 
 export interface ResponseActionGetFileOutputContent {
@@ -79,9 +126,25 @@ export interface ResponseActionGetFileOutputContent {
     type: string;
   }>;
   /**
+   * `true` when `contents` does not list every file in the zip (the list is capped when the
+   * response action retrieves many files). Only for Endpoint that support `get_file_multi_path`
+   */
+  contents_truncated?: boolean;
+  /**
+   * A summary of all the files processed. Only for Endpoint that support `get_file_multi_path`
+   */
+  totals?: {
+    files: number;
+    bytes: number;
+    /** The number of files by status */
+    counts: Record<string, number>;
+  };
+  /**
    * The relative API path to download the output file for this response action
    */
   downloadUri?: string;
+  /** Set when the file was uploaded to an export provider instead of to Fleet */
+  exported?: ResponseActionExportedOutput;
 }
 
 export interface ResponseActionExecuteOutputContent {
@@ -138,7 +201,7 @@ export const ActivityLogItemTypes = {
 
 interface EndpointActionFields<
   TParameters extends EndpointActionDataParameterTypes = EndpointActionDataParameterTypes,
-  TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput
+  TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
 > {
   action_id: string;
   data: EndpointActionData<TParameters, TOutputContent>;
@@ -162,7 +225,7 @@ interface ActionResponseFields {
 export interface LogsEndpointAction<
   TParameters extends EndpointActionDataParameterTypes = EndpointActionDataParameterTypes,
   TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
-  TMeta extends {} = {}
+  TMeta extends {} = {},
 > {
   '@timestamp': string;
   /**
@@ -226,7 +289,7 @@ export interface LogsEndpointActionWithHosts extends LogsEndpointAction {
  */
 export interface LogsEndpointActionResponse<
   TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
-  TMeta extends {} = {}
+  TMeta extends {} = {},
 > {
   '@timestamp': string;
   agent: {
@@ -247,12 +310,16 @@ export interface ResponseActionParametersWithPid {
   pid: number;
   entity_id?: never;
   process_name?: never;
+  /** Also terminate the descendent (child) processes. Valid for `endpoint` agent type only. */
+  kill_descendants?: boolean;
 }
 
 export interface ResponseActionParametersWithEntityId {
   pid?: never;
   process_name?: never;
   entity_id: string;
+  /** Also terminate the descendent (child) processes. Valid for `endpoint` agent type only. */
+  kill_descendants?: boolean;
 }
 
 export interface ResponseActionParametersWithProcessName {
@@ -267,7 +334,20 @@ export type ResponseActionParametersWithProcessData =
   | ResponseActionParametersWithProcessName;
 
 export interface ResponseActionGetFileParameters {
-  path: string;
+  /** The path of the file to retrieve. Mutually exclusive with `paths` */
+  path?: string;
+  /**
+   * The list of paths to retrieve. Mutually exclusive with `path`.
+   * Only for Endpoint that support the `get_file_multi_path` capability
+   */
+  paths?: string[];
+  /**
+   * Read a file that the OS has locked from a snapshot of its volume. Valid for `endpoint` agent
+   * type only, and supported on Windows only (requires the `get_file_force` capability).
+   */
+  force?: boolean;
+  /** Id of an export provider in the host's Elastic Defend policy. Endpoint uploads the file there instead of to Fleet */
+  export?: string;
 }
 
 export interface ResponseActionsExecuteParameters {
@@ -295,6 +375,31 @@ export interface ResponseActionMemoryDumpOutputContent {
   path: string;
   /** The remaining free disk space in bytes (after creating memory dump) */
   disk_free_space: number;
+  /** Returned for `raw` memory dump. The size of the dump's memory */
+  total_memory_size?: number;
+  /** Returned for `raw` memory dump. The amount of bytes captured by the dump */
+  total_bytes_captured?: number;
+  /**
+   * Returned for `raw` memory dump.
+   * Calculated as `total_bytes_captured `/ (double) `total_memory_size` - tells the percentage
+   * of RAM successfully captured into a dump
+   */
+  success_ratio?: number;
+  /**
+   * Returned for `kernel` memory dump.
+   * If true, the dump was executed from the driver, which means it doesn't have the same restrictions
+   * as a dump executed from user mode (e.g. it will work on older systems and will contain user mode memory)
+   */
+  dump_executed_from_driver?: boolean;
+  /**
+   * Returned for `kernel` memory dump.
+   * Indicates if the user space memory was included in the dump
+   */
+  user_space_included?: boolean;
+  /** Set when the dump was uploaded to an export provider instead of to Fleet */
+  exported?: ResponseActionExportedOutput;
+  /** The dump file name. Only for Endpoint starting with v9.7 */
+  file_name?: string;
 }
 
 export type EndpointActionDataParameterTypes =
@@ -319,14 +424,15 @@ export type EndpointActionResponseDataOutput =
   | KillProcessActionOutputContent
   | ResponseActionScanOutputContent
   | ResponseActionRunScriptOutputContent
-  | ResponseActionCancelOutputContent;
+  | ResponseActionCancelOutputContent
+  | ResponseActionMemoryDumpOutputContent;
 
 /**
  * The data stored with each Response Action under `EndpointActions.data` property
  */
 export interface EndpointActionData<
   TParameters extends EndpointActionDataParameterTypes = EndpointActionDataParameterTypes,
-  TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput
+  TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
 > {
   command: ResponseActionsApiCommandNames;
   comment?: string;
@@ -396,7 +502,7 @@ export interface EndpointActivityLogAction {
 }
 
 export interface EndpointActivityLogActionResponse<
-  TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput
+  TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
 > {
   type: typeof ActivityLogItemTypes.RESPONSE;
   item: {
@@ -451,7 +557,7 @@ export interface HostIsolationResponse {
 }
 
 export interface ResponseActionApiResponse<
-  TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput
+  TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
 > {
   action?: string;
   data: ActionDetails<TOutputContent>;
@@ -475,13 +581,14 @@ export type PendingActionsRequestQuery = TypeOf<typeof ActionStatusRequestSchema
 export interface ActionDetailsAgentState {
   isCompleted: boolean;
   wasSuccessful: boolean;
+  wasCanceled: boolean;
   errors: undefined | string[];
   completedAt: string | undefined;
 }
 
 export interface ActionDetails<
   TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
-  TParameters extends EndpointActionDataParameterTypes = EndpointActionDataParameterTypes
+  TParameters extends EndpointActionDataParameterTypes = EndpointActionDataParameterTypes,
 > {
   /**
    * The action ID. This is a legacy property action and should no longer be used. Only here for
@@ -517,6 +624,8 @@ export interface ActionDetails<
   isCompleted: boolean;
   /** If the action was successful */
   wasSuccessful: boolean;
+  /** If the action was canceled */
+  wasCanceled: boolean;
   /** Any errors encountered if `wasSuccessful` is `false` */
   errors: undefined | string[];
   /** The date when the initial action request was submitted */
@@ -547,7 +656,7 @@ export interface ActionDetails<
 
 export interface ActionDetailsApiResponse<
   TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
-  TParameters extends EndpointActionDataParameterTypes = EndpointActionDataParameterTypes
+  TParameters extends EndpointActionDataParameterTypes = EndpointActionDataParameterTypes,
 > {
   data: ActionDetails<TOutputContent, TParameters>;
 }

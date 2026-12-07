@@ -8,12 +8,14 @@
 jest.mock('../get_oauth_authorization_code_access_token');
 
 import type { AxiosInstance } from 'axios';
-import type { GetTokenOpts, OAuthGetTokenOpts } from '@kbn/connector-specs';
+import { authTypeSpecs } from '@kbn/connector-specs';
+import type { AuthContext, GetTokenOpts, OAuthGetTokenOpts } from '@kbn/connector-specs';
 import { loggerMock } from '@kbn/logging-mocks';
 import { actionsConfigMock } from '../../actions_config.mock';
 import { connectorTokenClientMock } from '../connector_token_client.mock';
 import { getOAuthAuthorizationCodeAccessToken } from '../get_oauth_authorization_code_access_token';
 import { OAuthAuthCodeStrategy } from './oauth_auth_code_strategy';
+import { connectorAuthCounter } from '../connector_metrics';
 import type { AuthStrategyDeps } from './types';
 
 const mockGetOAuthAuthorizationCodeAccessToken =
@@ -60,6 +62,7 @@ describe('OAuthAuthCodeStrategy', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.spyOn(connectorAuthCounter, 'add').mockImplementation(() => {});
     strategy = new OAuthAuthCodeStrategy();
   });
 
@@ -119,7 +122,10 @@ describe('OAuthAuthCodeStrategy', () => {
 
     it('refreshes token on 401 and retries the request', async () => {
       const { instance, mockRequest } = createMockAxiosInstance();
-      strategy.installResponseInterceptor(instance, baseDeps);
+      strategy.installResponseInterceptor(instance, {
+        ...baseDeps,
+        connectorTypeId: '.test_connector',
+      });
       const onRejected = getOnRejected(instance);
 
       mockGetOAuthAuthorizationCodeAccessToken.mockResolvedValue('Bearer refreshed');
@@ -137,11 +143,20 @@ describe('OAuthAuthCodeStrategy', () => {
       );
       expect(error.config.headers.Authorization).toBe('Bearer refreshed');
       expect(mockRequest).toHaveBeenCalledWith(error.config);
+      expect(connectorAuthCounter.add).toHaveBeenCalledWith(1, {
+        'auth.phase': 'token',
+        'connector.auth_type': 'oauth_authorization_code',
+        'connector.type': '.test_connector',
+        success: true,
+      });
     });
 
     it('rejects with message when token refresh returns null', async () => {
       const { instance } = createMockAxiosInstance();
-      strategy.installResponseInterceptor(instance, baseDeps);
+      strategy.installResponseInterceptor(instance, {
+        ...baseDeps,
+        connectorTypeId: '.test_connector',
+      });
       const onRejected = getOnRejected(instance);
 
       mockGetOAuthAuthorizationCodeAccessToken.mockResolvedValue(null);
@@ -155,6 +170,13 @@ describe('OAuthAuthCodeStrategy', () => {
       expect((error as { message: string }).message).toContain(
         'Unable to refresh access token. Please re-authorize'
       );
+      expect(connectorAuthCounter.add).toHaveBeenCalledWith(1, {
+        'auth.phase': 'token',
+        'connector.auth_type': 'oauth_authorization_code',
+        'connector.type': '.test_connector',
+        success: false,
+        'error.type': 'token_request_failed',
+      });
     });
 
     it('passes credentials to getOAuthAuthorizationCodeAccessToken with correct shape', async () => {
@@ -186,6 +208,55 @@ describe('OAuthAuthCodeStrategy', () => {
         })
       );
     });
+  });
+
+  describe('configure (bearer normalization)', () => {
+    it.each([
+      ['bearer initial-token', 'Bearer initial-token'],
+      ['Bearer initial-token', 'Bearer initial-token'],
+    ])(
+      'sets Authorization header with title-case Bearer scheme at setup time (%s -> %s)',
+      async (input, expected) => {
+        const ctx = {
+          getToken: jest.fn().mockResolvedValue(input),
+        } as unknown as AuthContext;
+        const { instance } = createMockAxiosInstance();
+
+        await authTypeSpecs.OAuthAuthorizationCode.configure(ctx, instance, {
+          authorizationUrl: 'https://provider.example.com/authorize',
+          tokenUrl: 'https://provider.example.com/token',
+          clientId: 'my-client-id',
+          clientSecret: 'my-client-secret',
+        });
+
+        expect(instance.defaults.headers.common.Authorization).toBe(expected);
+      }
+    );
+
+    it.each([
+      ['bearer refreshed-token', 'Bearer refreshed-token'],
+      ['Bearer refreshed-token', 'Bearer refreshed-token'],
+    ])(
+      'sets Authorization header with title-case Bearer scheme at refresh time (%s -> %s)',
+      async (input, expected) => {
+        const { instance, mockRequest } = createMockAxiosInstance();
+        strategy.installResponseInterceptor(instance, baseDeps);
+        const onRejected = getOnRejected(instance);
+
+        mockGetOAuthAuthorizationCodeAccessToken.mockResolvedValue(input);
+        mockRequest.mockResolvedValue({ status: 200 });
+
+        const error = {
+          config: { _retry: false, headers: {} as Record<string, string> },
+          response: { status: 401 },
+          message: 'Unauthorized',
+        };
+        await onRejected(error);
+
+        expect(error.config.headers.Authorization).toBe(expected);
+        expect(instance.defaults.headers.common.Authorization).toBe(expected);
+      }
+    );
   });
 
   describe('getToken', () => {

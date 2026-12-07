@@ -11,7 +11,7 @@ import type { FC } from 'react';
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { debounce } from 'lodash';
 import type { EuiRangeTick, EuiDualRangeProps } from '@elastic/eui';
-import { EuiDualRange, EuiToken, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import { EuiDualRange, EuiScreenReaderOnly, EuiToken, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import type { RangeSliderControlState, RangeSliderValue } from '@kbn/controls-schemas';
 import { MIN_POPOVER_WIDTH } from '../../../constants';
 import { RangeSliderStrings } from '../range_slider_strings';
@@ -32,8 +32,10 @@ export interface Props {
   fieldFormatter?: (value: string) => string;
   onChange: (value: RangeSliderValue | undefined) => void;
   isEdit: boolean;
+  isInteractive?: boolean;
   isPinned: boolean;
   label?: string;
+  required?: boolean;
 }
 
 export const RangeSliderControl: FC<Props> = ({
@@ -50,8 +52,10 @@ export const RangeSliderControl: FC<Props> = ({
   fieldFormatter,
   onChange,
   isEdit,
+  isInteractive = true,
   isPinned,
   label,
+  required,
 }: Props) => {
   const rangeSliderRef = useRef<EuiDualRangeProps | null>(null);
 
@@ -140,6 +144,8 @@ export const RangeSliderControl: FC<Props> = ({
   const euiTheme = useEuiTheme();
   const styles = rangeSliderControlStyles(euiTheme);
 
+  const requiredDescriptionId = `controls-range-slider-${uuid}-required-description`;
+
   const getCommonInputProps = useCallback(
     ({
       inputValue,
@@ -168,10 +174,12 @@ export const RangeSliderControl: FC<Props> = ({
         'data-test-subj': `rangeSlider__${testSubj}`,
         'aria-label': ariaLabel,
         'aria-labelledby': `control-title-${id}`,
+        // only one selection is needed for `required`, so describe that instead of marking each input `aria-required`
+        'aria-describedby': required ? requiredDescriptionId : undefined,
         id: `controls-range-slider-${id}`,
       };
     },
-    [isInvalid, step, styles]
+    [isInvalid, step, styles, required, requiredDescriptionId]
   );
 
   const minInputProps = useMemo(() => {
@@ -197,12 +205,18 @@ export const RangeSliderControl: FC<Props> = ({
   return (
     <ConditionalLabelWrapper label={label} isPinned={isPinned}>
       <span
-        data-shared-item
         css={[styles.rangeSliderControl, isInvalid && styles.invalid, isEdit && styles.editMode]}
         className="rangeSliderAnchor__button kbnGridLayout--hideDragHandle"
         data-test-subj={`range-slider-control-${uuid}`}
         data-control-id={uuid}
       >
+        {required && (
+          <EuiScreenReaderOnly>
+            <span id={requiredDescriptionId}>
+              {RangeSliderStrings.control.getRequiredDescription()}
+            </span>
+          </EuiScreenReaderOnly>
+        )}
         <EuiDualRange
           ref={rangeSliderRef}
           id={uuid}
@@ -214,6 +228,7 @@ export const RangeSliderControl: FC<Props> = ({
           min={displayedMin}
           max={displayedMax}
           isLoading={isLoading}
+          disabled={!isInteractive}
           compressed={compressed}
           inputPopoverProps={{
             className: controlPanelClassName,
@@ -228,7 +243,6 @@ export const RangeSliderControl: FC<Props> = ({
                 <EuiToolTip
                   position="top"
                   content={RangeSliderStrings.control.getInvalidSelectionWarningLabel()}
-                  delay="long"
                 >
                   <EuiToken
                     tabIndex={0}

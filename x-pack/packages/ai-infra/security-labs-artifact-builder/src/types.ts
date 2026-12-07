@@ -9,7 +9,7 @@
  * Configuration for the Security Labs artifact builder.
  */
 export interface TaskConfig {
-  /** Date-based version in YYYY.MM.DD format */
+  /** Artifact version (`YYYY.MM.DD-HHMMSS` UTC; legacy `YYYY.MM.DD` still accepted) */
   version: string;
   /** Folder for temporary build files */
   buildFolder: string;
@@ -21,12 +21,22 @@ export interface TaskConfig {
   embeddingClusterUsername: string;
   /** Password for the embedding cluster */
   embeddingClusterPassword: string;
-  /** GitHub repository URL for Security Labs content (stub: SECURITY_LABS_REPO) */
-  githubRepoUrl: string;
-  /** GitHub token for accessing the repository */
-  githubToken?: string;
-  /** Local path to Security Labs content (alternative to GitHub fetch) */
+  /** Contentstack Content Delivery API host for the Security Labs stack (e.g. `cdn.contentstack.io`). */
+  contentstackHost: string;
+  /** API key of the Contentstack stack that hosts Security Labs (required unless `localContentPath` is set). */
+  contentstackApiKey?: string;
+  /** Read-only Contentstack delivery token (required unless `localContentPath` is set). */
+  contentstackDeliveryToken?: string;
+  /** Contentstack publishing environment to read published entries from. */
+  contentstackEnvironment: string;
+  /** Contentstack locale to read entries in. */
+  contentstackLocale: string;
+  /** Contentstack content type UIDs whose published entries are indexed. */
+  contentstackContentTypes: string[];
+  /** Local path to Security Labs markdown content (alternative to the Contentstack fetch) */
   localContentPath?: string;
+  /** Inference endpoint used to generate the semantic_text embeddings. */
+  inferenceId: string;
 }
 
 /**

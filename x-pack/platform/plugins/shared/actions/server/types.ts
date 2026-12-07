@@ -19,7 +19,8 @@ import type { AxiosHeaderValue } from 'axios';
 import type { LicenseType } from '@kbn/licensing-types';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type * as z4 from '@kbn/zod/v4';
-import type { AuthMode } from '@kbn/connector-specs';
+import type { AuthMode, ConnectorSpec } from '@kbn/connector-specs';
+import type { SpaceId } from '@kbn/core-spaces-common';
 import type { ConnectorTokenClient } from './lib/connector_token_client';
 import type { ActionTypeExecutorResult, SubFeature, ActionTypeSource } from '../common';
 import type { ActionTypeRegistry } from './action_type_registry';
@@ -67,6 +68,7 @@ export interface ActionsApiRequestHandlerContext {
   getActionsClient: () => ActionsClient;
   listTypes(featureId?: string): ReturnType<ActionTypeRegistry['list']>;
   getSkippedPreconfiguredConnectorIds: () => Set<string>;
+  isCatalogFeatureFlagEnabled: () => boolean;
 }
 
 export type ActionsRequestHandlerContext = CustomRequestHandlerContext<{
@@ -82,7 +84,7 @@ export interface ActionsPlugin {
 export interface ActionTypeExecutorOptions<
   Config extends Record<string, unknown>,
   Secrets extends Record<string, unknown>,
-  Params
+  Params,
 > {
   actionId: string;
   services: Services | UnsecuredServices;
@@ -100,18 +102,25 @@ export interface ActionTypeExecutorOptions<
   signal?: AbortSignal;
   authMode?: AuthMode;
   profileUid?: string;
+  connectorVersion?: string;
+  /** Exact spec version this execution runs. Only set for types with `specVersions`. */
+  specVersion?: string;
 }
 
 export type ActionResult = Connector;
 
 export interface InMemoryConnector<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > extends ActionResult {
   secrets: Secrets;
   config: Config;
   exposeConfig?: boolean;
   isDynamic?: boolean;
+  /**
+   * Events are on for this in-memory connector. GET reports it for a dual type.
+   */
+  isInboundEventsEnabled?: boolean;
 }
 
 export type FindActionResult = ConnectorWithExtraFindData;
@@ -121,7 +130,7 @@ export type ExecutorType<
   Config extends Record<string, unknown>,
   Secrets extends Record<string, unknown>,
   Params,
-  ResultData
+  ResultData,
 > = (
   options: ActionTypeExecutorOptions<Config, Secrets, Params>
 ) => Promise<ActionTypeExecutorResult<ResultData>>;
@@ -129,11 +138,22 @@ export type ExecutorType<
 type Validator<T> = Pick<z4.ZodType, 'parse'>;
 export interface ValidatorType<T> {
   schema: Validator<T>;
+  /** Returns the schema for this call. Used instead of `schema` when present. */
+  resolveSchema?: (validatorServices: ValidatorServices) => Validator<T>;
   customValidator?: (value: T, validatorServices: ValidatorServices) => void;
 }
 
 export interface ValidatorServices {
   configurationUtilities: ActionsConfigurationUtilities;
+  /** Exact spec version to validate against. Only set for types with `specVersions`. */
+  specVersion?: string;
+}
+
+export interface SpecVersionsContract {
+  /** Latest accepted exact version per major, for example { '1': '1.3', '2': '2.0' }. */
+  getLatestVersions(): Record<string, string>;
+  /** Exact version a connector executes: the pin, or the newest accepted 1.y without a pin. Throws when it cannot be served. */
+  resolveExecutionVersion(pin?: string): string;
 }
 
 export interface ActionValidationService {
@@ -151,7 +171,7 @@ export type RenderParameterTemplates<Params extends ActionTypeParams> = (
 
 export interface PreSaveConnectorHookParams<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > {
   connectorId: string;
   config: Config;
@@ -164,7 +184,7 @@ export interface PreSaveConnectorHookParams<
 
 export interface PostSaveConnectorHookParams<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > {
   connectorId: string;
   config: Config;
@@ -178,7 +198,7 @@ export interface PostSaveConnectorHookParams<
 
 export interface PostDeleteConnectorHookParams<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > {
   connectorId: string;
   config: Config;
@@ -216,7 +236,7 @@ export type ActionType<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
   Params extends ActionTypeParams = ActionTypeParams,
-  ExecutorResultData = void
+  ExecutorResultData = void,
 > =
   | ClassicActionType<Config, Secrets, Params, ExecutorResultData>
   | WorkflowActionType<Config, Secrets, Params, ExecutorResultData>;
@@ -224,7 +244,7 @@ export type ActionType<
 export interface ActionTypeCoreFields<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
-  Params extends ActionTypeParams = ActionTypeParams
+  Params extends ActionTypeParams = ActionTypeParams,
 > {
   id: string;
   name: string;
@@ -233,6 +253,16 @@ export interface ActionTypeCoreFields<
   supportedFeatureIds: string[];
   isSystemActionType?: boolean;
   source?: ActionTypeSource;
+  /**
+   * Spec this type was generated from; only set for spec-backed types
+   */
+  spec?: ConnectorSpec;
+  specs?: Map<string, ConnectorSpec>; // <specVersion, full spec>
+  /**
+   * Set by types that serve several spec versions of one id. The executor asks it which
+   * version a connector runs and passes that version to the validators and the executor.
+   */
+  specVersions?: SpecVersionsContract;
   subFeature?: SubFeature;
   isDeprecated?: boolean;
   /**
@@ -242,6 +272,49 @@ export interface ActionTypeCoreFields<
    * Only applies to system actions (isSystemActionType: true).
    */
   allowMultipleSystemActions?: boolean;
+  /**
+   * Description of this connector type.
+   */
+  description?: string;
+  /**
+   * When true, the connector type supports testing.
+   */
+  isTestable?: boolean;
+  /**
+   * When true, the connector type is shown as technical preview in the UI.
+   */
+  isExperimental?: boolean;
+  /**
+   * Auth type ids from the connector spec that opted into sandbox credential injection.
+   * Populated for spec-backed connectors via createConnectorTypeFromSpec.
+   */
+  sandboxSupportedAuthTypes?: readonly string[];
+  /**
+   * Per-instance check for stack connectors that are not driven by sandboxSupportedAuthTypes.
+   * Also called when listing connectors, where secrets are not decrypted and are passed as an
+   * empty object, so implementations should decide from config alone when possible.
+   */
+  isSandboxCapable?: (args: {
+    config: Record<string, unknown>;
+    secrets: Record<string, unknown>;
+  }) => boolean;
+  /**
+   * Builds auth headers for sandbox credential injection from the decrypted secrets of a
+   * stack connector. Headers from secretHeaders take precedence over these.
+   */
+  getSandboxAuthHeaders?: (args: {
+    config: Record<string, unknown>;
+    secrets: Record<string, unknown>;
+    connectorId: string;
+    connectorTokenClient?: ConnectorTokenClientContract;
+    configurationUtilities: ActionsConfigurationUtilities;
+    logger: Logger;
+  }) => Record<string, string> | Promise<Record<string, string>>;
+  /**
+   * Hosts a sandbox command may send this connector's auth headers to. Spec-backed types derive
+   * them from spec.sandbox; stack connectors implement it from their own config.
+   */
+  getSandboxHosts?: (args: { config: Record<string, unknown> }) => readonly string[];
   /**
    * Additional Kibana privileges to be checked by the actions framework.
    * Use it if you want to perform extra authorization checks based on a Kibana feature.
@@ -270,7 +343,7 @@ export type WorkflowActionType<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
   Params extends ActionTypeParams = ActionTypeParams,
-  ExecutorResultData = void
+  ExecutorResultData = void,
 > = ActionTypeCoreFields<Config, Secrets, Params> & {
   executor?: ExecutorType<Config, Secrets, Params, ExecutorResultData>;
   validate: {
@@ -285,7 +358,7 @@ export type ClassicActionType<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
   Params extends ActionTypeParams = ActionTypeParams,
-  ExecutorResultData = void
+  ExecutorResultData = void,
 > = ActionTypeCoreFields<Config, Secrets, Params> & {
   executor: ExecutorType<Config, Secrets, Params, ExecutorResultData>;
   validate: {
@@ -297,12 +370,17 @@ export type ClassicActionType<
 };
 
 export interface RawAction extends Record<string, unknown> {
+  specVersion?: string;
   actionTypeId: string;
   name: string;
   isMissingSecrets: boolean;
   config: Record<string, unknown>;
   secrets: Record<string, unknown>;
   authMode?: AuthMode;
+  apiKey?: string | null;
+  uiamApiKey?: string | null;
+  uiamApiKeyExternal?: boolean;
+  hasInboundEventIdentity?: boolean;
 }
 
 export interface ActionTaskParams extends SavedObjectAttributes {
@@ -312,13 +390,24 @@ export interface ActionTaskParams extends SavedObjectAttributes {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   params: Record<string, any>;
   apiKey?: string;
+  /**
+   * Id of the UIAM API key in `apiKey`. Unencrypted and mapped so the alerting API key
+   * invalidation task can see this pending execution still needs the key.
+   */
+  uiamApiKeyId?: string;
+  /**
+   * True when `apiKey` is an external (user-created Cloud) UIAM API key. Marks the execution
+   * fake request so the Elasticsearch cluster client does not attach the UIAM shared secret,
+   * which UIAM rejects for external keys.
+   */
+  uiamApiKeyExternal?: boolean;
   executionId?: string;
   consumer?: string;
   source?: string;
 }
 
 export interface ActionTaskExecutorParams {
-  spaceId: string;
+  spaceId: SpaceId;
   actionTaskParamsId: string;
 }
 

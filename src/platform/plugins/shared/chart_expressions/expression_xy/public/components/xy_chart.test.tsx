@@ -17,6 +17,7 @@ import type {
   PointStyle,
   AreaSeriesStyle,
   LineSeriesStyle,
+  PartialTheme,
 } from '@elastic/charts';
 import {
   AreaSeries,
@@ -38,15 +39,17 @@ import {
   Tooltip,
   LegendValue,
 } from '@elastic/charts';
-import type { Datatable, DatatableColumn } from '@kbn/expressions-plugin/common';
+import type { Datatable, DatatableColumn, DatatableRow } from '@kbn/expressions-plugin/common';
 import { EmptyPlaceholder } from '@kbn/charts-plugin/public';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { ESQL_TABLE_TYPE, getAggsFormats } from '@kbn/data-plugin/common';
 import { eventAnnotationServiceMock } from '@kbn/event-annotation-plugin/public/mocks';
 import type { EventAnnotationOutput } from '@kbn/event-annotation-plugin/common';
-import type { DataLayerConfig } from '../../common';
+import { BehaviorSubject } from 'rxjs';
+import type { DataLayerConfig, XYOverlay } from '../../common';
 import { LayerTypes } from '../../common/constants';
 import { XyEndzones } from './x_domain';
+import { getOverlaySpecId } from './overlay_points';
 import {
   chartsActiveCursorService,
   chartsThemeService,
@@ -75,6 +78,7 @@ import { SplitChart } from './split_chart';
 import { LegendSize } from '@kbn/chart-expressions-common';
 import type { LayerCellValueActions } from '../types';
 import { EuiThemeProvider } from '@elastic/eui';
+import { getResolvedAnnotationColor } from '@kbn/event-annotation-common';
 import { getFieldFormatsRegistry } from '@kbn/field-formats-plugin/public/mocks';
 import type { CoreSetup } from '@kbn/core/public';
 import type { SerializedFieldFormat } from '@kbn/field-formats-plugin/common';
@@ -84,6 +88,7 @@ const onClickValue = jest.fn();
 const onClickMultiValue = jest.fn();
 const layerCellValueActions: LayerCellValueActions = [];
 const onSelectRange = jest.fn();
+const onAnnotationClick = jest.fn();
 
 describe('XYChart component', () => {
   let formatFactorySpy: jest.Mock;
@@ -154,9 +159,9 @@ describe('XYChart component', () => {
 
     formatFactorySpy = jest.fn((mapping?: SerializedFieldFormat) => {
       const fieldFormat = fieldFormatsRegistry.deserialize(mapping);
-      const originalConvert = fieldFormat.convert?.bind(fieldFormat) ?? ((v: unknown) => v);
+      const originalConvert = fieldFormat.convertToText?.bind(fieldFormat) ?? ((v: unknown) => v);
       convertSpy = jest.fn((value) => originalConvert(value));
-      fieldFormat.convert = convertSpy as typeof fieldFormat.convert;
+      fieldFormat.convertToText = convertSpy as typeof fieldFormat.convertToText;
       return fieldFormat;
     });
 
@@ -175,6 +180,7 @@ describe('XYChart component', () => {
       onClickMultiValue,
       layerCellValueActions,
       onSelectRange,
+      onAnnotationClick,
       syncColors: false,
       syncTooltips: false,
       syncCursor: true,
@@ -237,7 +243,7 @@ describe('XYChart component', () => {
                   source: 'esaggs',
                   sourceParams: {
                     type: 'date_histogram',
-                    params: {},
+                    params: { used_interval: '1d' },
                     appliedTimeRange: {
                       from: '2019-01-02T05:00:00.000Z',
                       to: '2019-01-03T05:00:00.000Z',
@@ -451,7 +457,7 @@ describe('XYChart component', () => {
                   source: 'esaggs',
                   sourceParams: {
                     type: 'date_histogram',
-                    params: {},
+                    params: { used_interval: '1d' },
                     appliedTimeRange: {
                       from: '2021-04-22T12:00:00.000Z',
                       to: '2021-04-24T12:00:00.000Z',
@@ -939,6 +945,63 @@ describe('XYChart component', () => {
     });
   });
 
+  describe('area fill in area chart', () => {
+    const getAreaStyle = ({
+      areaFill,
+      fillOpacity,
+      isStacked = false,
+    }: {
+      areaFill?: 'solid' | 'gradient';
+      fillOpacity?: number;
+      isStacked?: boolean;
+    }) => {
+      const { args } = sampleArgs();
+      const component = shallow(
+        <XYChart
+          {...defaultProps}
+          args={{
+            ...args,
+            areaFill,
+            fillOpacity,
+            layers: [{ ...(args.layers[0] as DataLayerConfig), seriesType: 'area', isStacked }],
+          }}
+        />
+      );
+      const areaSeries = component.find(DataLayers).dive().find(AreaSeries).at(0);
+      return (areaSeries.prop('areaSeriesStyle') as AreaSeriesStyle).area;
+    };
+
+    test('applies gradient fill when areaFill is gradient', () => {
+      const areaStyle = getAreaStyle({ areaFill: 'gradient', fillOpacity: 0.5 });
+
+      expect(areaStyle?.gradient).toEqual(
+        expect.objectContaining({
+          type: 'linear',
+          stops: expect.any(Array),
+        })
+      );
+      expect(areaStyle?.opacity).toBe(0.5);
+    });
+
+    test('does not apply gradient when areaFill is solid', () => {
+      const areaStyle = getAreaStyle({ areaFill: 'solid', fillOpacity: 0.5 });
+
+      expect(areaStyle?.gradient).toBeUndefined();
+      expect(areaStyle?.opacity).toBe(0.5);
+    });
+
+    test('applies fill opacity', () => {
+      const areaStyle = getAreaStyle({ fillOpacity: 0.5 });
+      expect(areaStyle?.gradient).toBeUndefined();
+      expect(areaStyle?.opacity).toBe(0.5);
+    });
+
+    test('does not apply area styling when both areaFill and fillOpacity are omitted', () => {
+      const areaStyle = getAreaStyle({});
+      expect(areaStyle).toBeUndefined();
+    });
+  });
+
   test('applies point radius to the chart', () => {
     const pointsRadius = 10;
     const { args } = sampleArgs();
@@ -1047,6 +1110,54 @@ describe('XYChart component', () => {
     expect(barSeries.at(0).prop('yAccessors')).toEqual(['a']);
     expect(barSeries.at(1).prop('yAccessors')).toEqual(['b']);
     expect(component.find(Settings).prop('rotation')).toEqual(90);
+  });
+
+  describe('adds bar width safeguard on sparse categorical charts', () => {
+    const getBarRectStyle = (rows: DatatableRow[], xScaleType: 'ordinal' | 'time' = 'ordinal') => {
+      const component = shallow(
+        <XYChart
+          {...defaultProps}
+          args={createArgsWithLayers({
+            ...sampleLayer,
+            seriesType: 'bar',
+            xAccessor: 'b',
+            xScaleType,
+            table: createSampleDatatableWithRows(rows),
+          })}
+        />
+      );
+      const [themeOverrides] = component.find(Settings).prop('theme') as PartialTheme[];
+      return themeOverrides.barSeriesStyle?.rect;
+    };
+
+    test('caps bar width at 50% of the band for a single category', () => {
+      const rect = getBarRectStyle([{ v: 1, b: 'A' }]);
+      expect(rect?.widthPixel).toBe(400);
+      expect(rect?.widthRatio).toBe(0.5);
+    });
+
+    test('caps bar width at 90% of the band for two categories', () => {
+      const rect = getBarRectStyle([
+        { v: 1, b: 'A' },
+        { v: 2, b: 'B' },
+      ]);
+      expect(rect?.widthPixel).toBe(400);
+      expect(rect?.widthRatio).toBe(0.9);
+    });
+
+    test('only caps the pixel width for three or more categories', () => {
+      const rect = getBarRectStyle([
+        { v: 1, b: 'A' },
+        { v: 2, b: 'B' },
+        { v: 3, b: 'C' },
+      ]);
+      expect(rect).toEqual({ widthPixel: 400 });
+    });
+
+    test('does not cap bar width on non-categorical x axes', () => {
+      const rect = getBarRectStyle([{ v: 1, d: 1652034840000 }], 'time');
+      expect(rect).toBeUndefined();
+    });
   });
 
   test('it renders regular bar empty placeholder for no results', () => {
@@ -1183,6 +1294,63 @@ describe('XYChart component', () => {
     });
   });
 
+  test('onBrushEnd does not select a range for ES|QL number histogram data', () => {
+    const { args } = sampleArgs();
+
+    const esqlNumberHistogramData: Datatable = {
+      type: 'datatable',
+      meta: { type: ESQL_TABLE_TYPE },
+      rows: [
+        { xAccessorId: 0, yAccessorId: 1 },
+        { xAccessorId: 1000, yAccessorId: 3 },
+      ],
+      columns: [
+        {
+          id: 'xAccessorId',
+          name: 'b',
+          meta: { type: 'number', esMeta: { bucket: { interval: 1000 } } },
+        },
+        {
+          id: 'yAccessorId',
+          name: 'count',
+          meta: { type: 'number' },
+        },
+      ],
+    };
+
+    const esqlNumberLayer: DataLayerConfig = {
+      layerId: 'esqlNumberLayer',
+      type: 'dataLayer',
+      layerType: LayerTypes.DATA,
+      simpleView: false,
+      showLines: true,
+      xAccessor: 'xAccessorId',
+      xScaleType: 'linear',
+      isHistogram: true,
+      isHorizontal: false,
+      isStacked: true,
+      seriesType: 'bar',
+      isPercentage: false,
+      accessors: ['yAccessorId'],
+      palette: mockPaletteOutput,
+      table: esqlNumberHistogramData,
+    };
+
+    const wrapper = mountWithIntl(
+      <XYChart
+        {...defaultProps}
+        args={{
+          ...args,
+          layers: [esqlNumberLayer],
+        }}
+      />
+    );
+
+    wrapper.find(Settings).first().prop('onBrushEnd')!({ x: [0, 2000] });
+
+    expect(onSelectRange).not.toHaveBeenCalled();
+  });
+
   test('onBrushEnd is not set on non-interactive mode', () => {
     const { args } = sampleArgs();
 
@@ -1300,6 +1468,86 @@ describe('XYChart component', () => {
           table: data,
           value: 2,
         },
+      ],
+    });
+  });
+
+  test('onElementClick builds the filter from the regular series hit when a non-clickable overlay point is hit first', () => {
+    const geometry: GeometryValue = { x: 5, y: 1, accessor: 'y1', mark: null, datum: {} };
+    const series = {
+      key: 'spec{d}yAccessor{d}splitAccessors{b-2}',
+      specId: 'd',
+      yAccessor: 'd',
+      splitAccessors: new Map().set('b', 2),
+      seriesKeys: [2, 'd'],
+    };
+    const overlay: XYOverlay = {
+      type: 'points',
+      id: 'test.overlay',
+      layerId: 'first',
+      title: 'Overlay',
+      data: [{ x: 999, d: 1 }],
+      xAccessor: 'x',
+      yAccessor: 'd',
+      clickable: false,
+    };
+    const overlayGeometry: GeometryValue = {
+      x: 999,
+      y: 1,
+      accessor: 'y1',
+      mark: null,
+      datum: overlay.data[0],
+    };
+    const overlaySeries = {
+      key: getOverlaySpecId(overlay),
+      specId: getOverlaySpecId(overlay),
+      yAccessor: 'd',
+      splitAccessors: new Map(),
+      seriesKeys: ['d'],
+    };
+
+    const { args, data } = sampleArgs();
+
+    const wrapper = mountWithIntl(
+      <XYChart
+        {...defaultProps}
+        overlays$={new BehaviorSubject<readonly XYOverlay[]>([overlay])}
+        args={{
+          ...args,
+          layers: [
+            {
+              layerId: 'first',
+              type: 'dataLayer',
+              layerType: LayerTypes.DATA,
+              isHistogram: true,
+              seriesType: 'bar',
+              isStacked: true,
+              isHorizontal: false,
+              isPercentage: false,
+              showLines: true,
+              xAccessor: 'b',
+              xScaleType: 'time',
+              splitAccessors: ['b'],
+              accessors: ['d'],
+              columnToLabel: '{"a": "Label A", "b": "Label B", "d": "Label D"}',
+              palette: mockPaletteOutput,
+              table: data,
+            },
+          ],
+        }}
+      />
+    );
+    wrapper.update();
+
+    wrapper.find(Settings).first().prop('onElementClick')!([
+      [overlayGeometry, overlaySeries as XYChartSeriesIdentifier],
+      [geometry, series as XYChartSeriesIdentifier],
+    ]);
+
+    expect(onClickValue).toHaveBeenCalledWith({
+      data: [
+        { column: 1, row: 1, table: data, value: 5 },
+        { column: 1, row: 0, table: data, value: 2 },
       ],
     });
   });
@@ -2008,6 +2256,78 @@ describe('XYChart component', () => {
     });
   });
 
+  describe('axis decimal precision', () => {
+    test('applies y axis maximumFractionDigits from number formatter params', () => {
+      const { data, args } = sampleArgs();
+      const yAxisFormatData: Datatable = {
+        ...data,
+        columns: data.columns.map((column) =>
+          column.id === 'a'
+            ? {
+                ...column,
+                meta: {
+                  ...column.meta,
+                  params: {
+                    id: 'number',
+                    params: {
+                      pattern: '0,0.00',
+                      decimals: 2,
+                    },
+                  },
+                },
+              }
+            : column
+        ),
+      };
+
+      const component = shallow(
+        <XYChart
+          {...defaultProps}
+          args={{
+            ...args,
+            layers: args.layers.map((layer) => ({
+              ...layer,
+              accessors: ['a'],
+              splitAccessors: undefined,
+              table: yAxisFormatData,
+            })),
+          }}
+        />
+      );
+
+      const yAxis = component
+        .find(Axis)
+        .filterWhere((axis) => axis.prop('id') !== 'x')
+        .first();
+
+      expect(yAxis.prop('maximumFractionDigits')).toEqual(2);
+    });
+
+    test('does not set maximumFractionDigits when formatter does not include decimals', () => {
+      const { args } = sampleArgs();
+      const component = shallow(
+        <XYChart
+          {...defaultProps}
+          args={{
+            ...args,
+            layers: args.layers.map((layer) => ({
+              ...layer,
+              accessors: ['a'],
+              splitAccessors: undefined,
+            })),
+          }}
+        />
+      );
+
+      const yAxis = component
+        .find(Axis)
+        .filterWhere((axis) => axis.prop('id') !== 'x')
+        .first();
+
+      expect(yAxis.prop('maximumFractionDigits')).toBeUndefined();
+    });
+  });
+
   describe('y series coloring', () => {
     const args = createArgsWithLayers();
     const layer = args.layers[0] as DataLayerConfig;
@@ -2189,7 +2509,10 @@ describe('XYChart component', () => {
   test('it should pass the formatter function to the axis', () => {
     const localConvertSpy = jest.fn((x) => x);
     const getFormatSpy = jest.fn();
-    getFormatSpy.mockReturnValue({ convert: localConvertSpy });
+    getFormatSpy.mockReturnValue({
+      convertToText: localConvertSpy,
+      params: jest.fn(() => ({})),
+    });
 
     const { args } = sampleArgs();
 
@@ -2985,7 +3308,10 @@ describe('XYChart component', () => {
     const args = createArgsWithLayers([timeSampleLayer]);
 
     const getCustomFormatSpy = jest.fn();
-    getCustomFormatSpy.mockReturnValue({ convert: jest.fn((x) => Boolean(x)) });
+    getCustomFormatSpy.mockReturnValue({
+      convertToText: jest.fn((x) => Boolean(x)),
+      params: jest.fn(() => ({})),
+    });
 
     const component = shallow(
       <XYChart {...defaultProps} formatFactory={getCustomFormatSpy} args={{ ...args }} />
@@ -3030,7 +3356,7 @@ describe('XYChart component', () => {
       label: 'Event range',
       type: 'manual_range_event_annotation' as const,
     };
-    const configToRowHelper = (config: EventAnnotationOutput) => {
+    const configToRowHelper = (config: EventAnnotationOutput): DatatableRow => {
       return {
         ...config,
         timebucket: 1647591917100,
@@ -3150,6 +3476,99 @@ describe('XYChart component', () => {
       expect(groupedAnnotation.length).toEqual(1);
       // styles are default because they are different for both annotations
       expect(groupedAnnotation).toMatchSnapshot();
+    });
+
+    test('should render annotation defaults for dark mode', () => {
+      const { args } = sampleArgsWithAnnotations([
+        createLayerWithAnnotations([defaultLineStaticAnnotation, defaultRangeStaticAnnotation]),
+      ]);
+      const component = mount(
+        <EuiThemeProvider colorMode="dark">
+          <XYChart {...defaultProps} args={args} />
+        </EuiThemeProvider>
+      );
+
+      expect(component.find(LineAnnotation).prop('style')).toEqual({
+        line: {
+          dash: undefined,
+          opacity: 1,
+          stroke: getResolvedAnnotationColor({ color: undefined, isDarkMode: true }),
+          strokeWidth: 1,
+        },
+      });
+      expect(component.find(RectAnnotation).last().prop('style')).toEqual({
+        fill: getResolvedAnnotationColor({ color: undefined, isDarkMode: true, isRange: true }),
+        opacity: 1,
+      });
+    });
+
+    test('onAnnotationClick returns original annotation ids for line and range markers', () => {
+      const { args } = sampleArgsWithAnnotations([
+        createLayerWithAnnotations([defaultLineStaticAnnotation, defaultRangeStaticAnnotation]),
+      ]);
+      const wrapper = mount(<XYChart {...defaultProps} args={args} />);
+      const lineId = wrapper.find(LineAnnotation).first().prop('id') as string;
+      const rangeId = wrapper.find(RectAnnotation).last().prop('id') as string;
+
+      wrapper.find(Settings).first().prop('onAnnotationClick')!({
+        lines: [{ id: lineId, datum: { dataValue: defaultLineStaticAnnotation.time } }],
+        rects: [
+          {
+            id: rangeId,
+            datum: { coordinates: { x0: 1, x1: 2, y0: null, y1: null } },
+          },
+        ],
+      });
+
+      expect(onAnnotationClick).toHaveBeenCalledWith({
+        annotations: [
+          {
+            id: 'annotation',
+            type: 'point',
+            time: defaultLineStaticAnnotation.time,
+            label: 'Annotation',
+          },
+          {
+            id: 'range_annotation',
+            type: 'range',
+            time: defaultRangeStaticAnnotation.time,
+            endTime: defaultRangeStaticAnnotation.endTime,
+            label: 'Event range',
+          },
+        ],
+      });
+    });
+
+    test('onAnnotationClick includes query extra fields', () => {
+      const { args } = sampleArgsWithAnnotations();
+      args.annotations.datatable.rows = [
+        {
+          ...configToRowHelper(defaultLineStaticAnnotation),
+          'field:kibana.alert.uuid': 'alert-1',
+        },
+      ];
+      const wrapper = mount(<XYChart {...defaultProps} args={args} />);
+      const lineId = wrapper.find(LineAnnotation).first().prop('id') as string;
+
+      wrapper.find(Settings).first().prop('onAnnotationClick')!({
+        lines: [{ id: lineId, datum: { dataValue: defaultLineStaticAnnotation.time } }],
+        rects: [],
+      });
+
+      expect(onAnnotationClick).toHaveBeenCalledWith({
+        annotations: [
+          expect.objectContaining({
+            id: 'annotation',
+            extras: { 'kibana.alert.uuid': 'alert-1' },
+          }),
+        ],
+      });
+    });
+
+    test('onAnnotationClick is not set on non-interactive mode', () => {
+      const { args } = sampleArgsWithAnnotations();
+      const wrapper = mount(<XYChart {...defaultProps} interactive={false} args={args} />);
+      expect(wrapper.find(Settings).first().prop('onAnnotationClick')).toBeUndefined();
     });
   });
 

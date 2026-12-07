@@ -21,13 +21,19 @@ jest.mock('@kbn/apm-config-loader', () => {
 
   return {
     ...originalPkg,
+    getConfiguration: jest.fn(),
     loadConfiguration: jest.fn(),
   };
 });
 
+jest.mock('@opentelemetry/resources', () => {
+  const actual = jest.requireActual('@opentelemetry/resources');
+  return { ...actual, resourceFromAttributes: jest.fn(actual.resourceFromAttributes) };
+});
+
 import { REPO_ROOT, PKG_JSON } from '@kbn/repo-info';
 import { ApmConfiguration } from '@kbn/apm-config-loader/src/config';
-import { resources } from '@elastic/opentelemetry-node/sdk';
+import { resourceFromAttributes } from '@opentelemetry/resources';
 import { initTelemetry } from '..';
 
 describe('initTelemetry', () => {
@@ -36,7 +42,7 @@ describe('initTelemetry', () => {
   });
 
   describe('APM and OTel conflict detection', () => {
-    test('throws when APM is active (default) and OTel tracing is enabled', () => {
+    test('does not throw when APM uses the OTel-derived default and OTel tracing is enabled', () => {
       const apmConfig = new ApmConfiguration(
         REPO_ROOT,
         { telemetry: { tracing: { enabled: true, sample_rate: 1, exporters: [] } } },
@@ -46,9 +52,17 @@ describe('initTelemetry', () => {
       const { loadConfiguration } = jest.requireMock('@kbn/apm-config-loader');
       loadConfiguration.mockImplementationOnce(() => apmConfig);
 
-      expect(() => initTelemetry([], REPO_ROOT, false, 'test-service')).toThrow(
-        'Elastic APM and OpenTelemetry tracing cannot be enabled simultaneously.'
-      );
+      const originalElasticApmActive = process.env.ELASTIC_APM_ACTIVE;
+      delete process.env.ELASTIC_APM_ACTIVE;
+      try {
+        expect(() => initTelemetry([], REPO_ROOT, false, 'test-service')).not.toThrow();
+      } finally {
+        if (originalElasticApmActive === undefined) {
+          delete process.env.ELASTIC_APM_ACTIVE;
+        } else {
+          process.env.ELASTIC_APM_ACTIVE = originalElasticApmActive;
+        }
+      }
     });
 
     test('throws when APM is explicitly active and OTel tracing is enabled', () => {
@@ -104,27 +118,80 @@ describe('initTelemetry', () => {
     test('ensure naming consistency', () => {
       const apmConfig = new ApmConfiguration(
         REPO_ROOT,
-        { elastic: { apm: { environment: 'test-environment' } } },
+        {
+          elastic: { apm: { environment: 'test-environment' } },
+          server: { uuid: 'test-kibana-uuid' },
+        },
         false
       );
 
-      const { loadConfiguration } = jest.requireMock('@kbn/apm-config-loader');
+      const { loadConfiguration, getConfiguration } = jest.requireMock('@kbn/apm-config-loader');
       loadConfiguration.mockImplementationOnce(() => apmConfig);
+      getConfiguration.mockImplementationOnce(() => apmConfig.getConfig('test-service'));
 
-      const resourceFromAttributesSpy = jest.spyOn(resources, 'resourceFromAttributes');
+      const resourceFromAttributesSpy = jest.mocked(resourceFromAttributes);
 
       initTelemetry([], REPO_ROOT, false, 'test-service');
 
+      expect(getConfiguration).toHaveBeenCalledWith('test-service');
       expect(resourceFromAttributesSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           // Using expect.objectContaining to ignore other attributes introduced by CI adding apmConfig.globalLabels
           'service.name': 'test-service',
           'service.version': PKG_JSON.version,
-          'service.instance.id': undefined,
+          'service.instance.id': expect.any(String),
           'deployment.environment.name': apmConfig.getConfig('test-service').environment, // using this reference because CI overrides the config via environment vars
           git_rev: expect.any(String),
+          'telemetry.sdk.language': 'nodejs',
         })
       );
+    });
+
+    test('uses the provided serviceName (not a hardcoded "kibana") to look up APM config', () => {
+      const { loadConfiguration, getConfiguration } = jest.requireMock('@kbn/apm-config-loader');
+      loadConfiguration.mockImplementationOnce(() => new ApmConfiguration(REPO_ROOT, {}, false));
+      getConfiguration.mockImplementationOnce(() => ({
+        serviceName: 'my-worker',
+        serviceVersion: '1.2.3',
+        environment: 'staging',
+      }));
+
+      const resourceFromAttributesSpy = jest.mocked(resourceFromAttributes);
+
+      initTelemetry([], REPO_ROOT, false, 'my-worker');
+
+      expect(getConfiguration).toHaveBeenCalledWith('my-worker');
+      expect(resourceFromAttributesSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          'service.name': 'my-worker',
+          'service.version': '1.2.3',
+          'deployment.environment.name': 'staging',
+        })
+      );
+    });
+
+    test('does not emit literal "null" or "undefined" strings for nullish globalLabels entries', () => {
+      const { loadConfiguration, getConfiguration } = jest.requireMock('@kbn/apm-config-loader');
+      loadConfiguration.mockImplementationOnce(() => new ApmConfiguration(REPO_ROOT, {}, false));
+      getConfiguration.mockImplementationOnce(() => ({
+        serviceName: 'test-service',
+        globalLabels: {
+          validLabel: 'ok',
+          nullLabel: null,
+          undefinedLabel: undefined,
+        },
+      }));
+
+      const resourceFromAttributesSpy = jest.mocked(resourceFromAttributes);
+
+      initTelemetry([], REPO_ROOT, false, 'test-service');
+
+      const capturedAttrs = resourceFromAttributesSpy.mock.calls[0][0];
+      expect(capturedAttrs).toMatchObject({ validLabel: 'ok', 'labels.validLabel': 'ok' });
+      expect(capturedAttrs).not.toMatchObject({ nullLabel: 'null' });
+      expect(capturedAttrs).not.toMatchObject({ 'labels.nullLabel': 'null' });
+      expect(capturedAttrs).not.toMatchObject({ undefinedLabel: 'undefined' });
+      expect(capturedAttrs).not.toMatchObject({ 'labels.undefinedLabel': 'undefined' });
     });
   });
 });

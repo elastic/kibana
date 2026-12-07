@@ -24,7 +24,6 @@ import type { BrowserShortUrlClient } from './url_service/short_urls/short_url_c
 import type { AnonymousAccessServiceContract } from '../common';
 import { LegacyShortUrlLocatorDefinition } from '../common/url_service/locators/legacy_short_url_locator';
 import { ShortUrlRedirectLocatorDefinition } from '../common/url_service/locators/short_url_redirect_locator';
-import { registrations } from './lib/registrations';
 import type { BrowserUrlService } from './types';
 
 /** @public */
@@ -71,15 +70,12 @@ export interface SharePublicSetupDependencies {}
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface SharePublicStartDependencies {}
 
-export class SharePlugin
-  implements
-    Plugin<
-      SharePublicSetup,
-      SharePublicStart,
-      SharePublicSetupDependencies,
-      SharePublicStartDependencies
-    >
-{
+export class SharePlugin implements Plugin<
+  SharePublicSetup,
+  SharePublicStart,
+  SharePublicSetupDependencies,
+  SharePublicStartDependencies
+> {
   private readonly shareRegistry = new ShareRegistry();
   private readonly shareContextMenu = new ShareMenuManager();
   private redirectManager?: RedirectManager;
@@ -90,7 +86,7 @@ export class SharePlugin
   constructor(private readonly initializerContext: PluginInitializerContext) {}
 
   public setup(core: CoreSetup): SharePublicSetup {
-    const { analytics, http } = core;
+    const { http } = core;
     const { basePath } = http;
 
     this.url = new UrlService<BrowserShortUrlClientFactoryCreateParams, BrowserShortUrlClient>({
@@ -127,8 +123,6 @@ export class SharePlugin
     });
     this.redirectManager.registerLocatorRedirectApp(core);
     this.redirectManager.registerLegacyShortUrlRedirectApp(core);
-
-    registrations.setup({ analytics });
 
     return {
       ...this.shareRegistry.setup(),

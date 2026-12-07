@@ -17,7 +17,11 @@ project:
   owner: '@elastic/response-ops'
   sourceRoot: x-pack/platform/plugins/shared/actions
 dependsOn:
+  - '@kbn/agent-builder-elastic-ai-index-ki-types'
   - '@kbn/core'
+  - '@kbn/crypto'
+  - '@kbn/human-readable-id'
+  - '@kbn/inbound-rate-limiter'
   - '@kbn/spaces-plugin'
   - '@kbn/security-plugin'
   - '@kbn/licensing-plugin'
@@ -50,28 +54,34 @@ dependsOn:
   - '@kbn/serverless'
   - '@kbn/actions-types'
   - '@kbn/core-http-server'
+  - '@kbn/core-spaces-common'
   - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/security-plugin-types-server'
   - '@kbn/core-application-common'
   - '@kbn/cloud-plugin'
   - '@kbn/core-http-server-utils'
   - '@kbn/es-errors'
-  - '@kbn/kibana-utils-plugin'
+  - '@kbn/storage-adapter'
   - '@kbn/licensing-types'
   - '@kbn/lazy-object'
   - '@kbn/zod'
   - '@kbn/connector-schemas'
   - '@kbn/connector-specs'
+  - '@kbn/connector-topics'
   - '@kbn/actions-utils'
   - '@kbn/encrypted-saved-objects-shared'
   - '@kbn/usage-api-plugin'
+  - '@kbn/core-security-common'
   - '@kbn/core-security-server'
+  - '@kbn/core-test-helpers-model-versions'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - jest-integration-tests
 fileGroups:
   src:
     - server/**/*
@@ -79,6 +89,4 @@ fileGroups:
     - public/**/*
     - common/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

@@ -8,4 +8,7 @@
  */
 
 export { ControlsRenderer } from './src/controls_renderer';
-export type { ControlsRendererParentApi, ControlsLayout } from './src/types';
+export { ControlLabelTooltip } from './src/components/control_label_tooltip';
+export type { ControlsRendererParentApi, ControlsLayout, PublishesRequired } from './src/types';
+export { apiPublishesRequired } from './src/utils';
+export { useIndicateRelatedPanelsSelector } from './src/hooks';

@@ -32,7 +32,7 @@ export const SyncJobDocumentsPanel: React.FC<SyncJobDocumentsPanelProps> = (sync
           content={
             <FormattedMessage
               id="searchConnectors.index.syncJobs.documents.upserted.tooltip"
-              defaultMessage="Number of {index} operations the connector sent to the Elasticsearch _bulk API, including updates to existing documents. Note that the number of documents upserted and the number of documents in the index may differ."
+              defaultMessage="Number of {index} operations the content crawler sent to the Elasticsearch _bulk API, including updates to existing documents. Note that the number of documents upserted and the number of documents in the index may differ."
               values={{ index: <EuiCode>index</EuiCode> }}
             />
           }
@@ -41,7 +41,13 @@ export const SyncJobDocumentsPanel: React.FC<SyncJobDocumentsPanelProps> = (sync
             {i18n.translate('searchConnectors.index.syncJobs.documents.added', {
               defaultMessage: 'Upserted',
             })}
-            <EuiIcon size="s" type="question" color="subdued" className="eui-alignTop" />
+            <EuiIcon
+              size="s"
+              type="question"
+              color="subdued"
+              className="eui-alignTop"
+              aria-hidden={true}
+            />
           </>
         </EuiToolTip>
       ),
@@ -53,7 +59,7 @@ export const SyncJobDocumentsPanel: React.FC<SyncJobDocumentsPanelProps> = (sync
           content={
             <FormattedMessage
               id="searchConnectors.index.syncJobs.documents.deleted.tooltip"
-              defaultMessage="Number of {delete} operations the connector sent to the Elasticsearch _bulk API. May include documents dropped by Sync Rules. Does not include documents dropped by ingest processors. Documents are deleted when the connector determines they are no longer present in the third-party source."
+              defaultMessage="Number of {delete} operations the content crawler sent to the Elasticsearch _bulk API. May include documents dropped by Sync Rules. Does not include documents dropped by ingest processors. Documents are deleted when the content crawler determines they are no longer present in the third-party source."
               values={{ delete: <EuiCode>delete</EuiCode> }}
             />
           }
@@ -62,7 +68,13 @@ export const SyncJobDocumentsPanel: React.FC<SyncJobDocumentsPanelProps> = (sync
             {i18n.translate('searchConnectors.index.syncJobs.documents.removed', {
               defaultMessage: 'Deleted',
             })}
-            <EuiIcon size="s" type="question" color="subdued" className="eui-alignTop" />
+            <EuiIcon
+              size="s"
+              type="question"
+              color="subdued"
+              className="eui-alignTop"
+              aria-hidden={true}
+            />
           </>
         </EuiToolTip>
       ),
@@ -83,7 +95,13 @@ export const SyncJobDocumentsPanel: React.FC<SyncJobDocumentsPanelProps> = (sync
             {i18n.translate('searchConnectors.index.syncJobs.documents.volume', {
               defaultMessage: 'Volume',
             })}
-            <EuiIcon size="s" type="question" color="subdued" className="eui-alignTop" />
+            <EuiIcon
+              size="s"
+              type="question"
+              color="subdued"
+              className="eui-alignTop"
+              aria-hidden={true}
+            />
           </>
         </EuiToolTip>
       ),

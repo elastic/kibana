@@ -71,6 +71,9 @@ export const getConfigurationOutput = (update = false, overwrite = {}): Partial<
       : null,
     customFields: [],
     observableTypes: [],
+    observableTypeSettings: [],
+    extractObservables: false,
+    workflowTags: [],
     ...overwrite,
   };
 };

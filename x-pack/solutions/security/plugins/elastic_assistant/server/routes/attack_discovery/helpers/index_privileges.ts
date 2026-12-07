@@ -16,9 +16,7 @@ const DEFAULT_ATTACK_DISCOVER_ADHOC_ALERTS_INDEX =
 
 const getAllAlertsIndices = () => [
   DEFAULT_ATTACK_DISCOVER_ALERTS_INDEX,
-  `.internal${DEFAULT_ATTACK_DISCOVER_ALERTS_INDEX}`,
   DEFAULT_ATTACK_DISCOVER_ADHOC_ALERTS_INDEX,
-  `.internal${DEFAULT_ATTACK_DISCOVER_ADHOC_ALERTS_INDEX}`,
 ];
 
 export interface AttackDiscoveryAlertsPrivilegesParams {
@@ -52,10 +50,13 @@ const hasAttackDiscoveryAlertsPrivileges = async ({
   const spaceId = (await elasticAssistant).getSpaceId();
 
   const allAlertsIndices = getAllAlertsIndices();
-  const indexPrivileges = allAlertsIndices.reduce((acc, value) => {
-    acc[`${value}-${spaceId}`] = privileges;
-    return acc;
-  }, {} as Record<string, string[]>);
+  const indexPrivileges = allAlertsIndices.reduce(
+    (acc, value) => {
+      acc[`${value}-${spaceId}`] = privileges;
+      return acc;
+    },
+    {} as Record<string, string[]>
+  );
 
   const { hasAllRequested } = await elasticAssistant.checkPrivileges().atSpace(spaceId, {
     elasticsearch: { index: indexPrivileges, cluster: [] },

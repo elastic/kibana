@@ -8,37 +8,72 @@
 import { ToolType } from '@kbn/agent-builder-common/tools';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { defineSkillType } from '@kbn/agent-builder-server/skills/type_definition';
-import { z } from '@kbn/zod/v4';
 import {
   SECURITY_ALERTS_TOOL_ID,
+  SECURITY_GET_ENTITY_TOOL_ID,
   SECURITY_LABS_SEARCH_TOOL_ID,
-  SECURITY_ENTITY_RISK_SCORE_TOOL_ID,
 } from '../../tools';
 import { DEFAULT_ALERTS_INDEX } from '../../../../common/constants';
+import { relatedAlertsInlineToolSchema } from '../../../../common/api/alert_analysis/related_alerts';
+import {
+  findRelatedAlerts,
+  RELATED_ALERTS_INLINE_MAX_RESULTS,
+} from '../../../lib/alert_analysis/services/find_related_alerts';
 
 export const alertAnalysisSkill = defineSkillType({
   id: 'alert-analysis',
   name: 'alert-analysis',
   basePath: 'skills/security/alerts',
   description:
-    'Alert triage and investigation: fetch alerts, find related alerts by shared entities, ' +
-    'correlate with Security Labs threat intelligence, assess severity, and determine disposition. ' +
-    'Use when investigating a specific alert, triaging alert queues, or understanding alert context.',
+    'Count, list, prioritize, and investigate Security detection alerts in the current Kibana space. ' +
+    'Use for questions like "how many alerts", "high/critical alerts in last 24h", or triage of a specific alert. ' +
+    'List and count questions use only security.alerts. Judgment questions (which alert first, is it serious, ' +
+    'is an account compromised) also check the event data behind the alerts and may check entity risk. ' +
+    'Single-alert triage may correlate related alerts, enrich with Security Labs, and assess entity risk.',
   content: `# Alert Analysis Guide
 
 ## When to Use This Skill
 
 Use this skill when:
+- Counting, listing, prioritizing, or summarizing security alerts in the current space (e.g. "how many alerts in the last 24 hours")
 - Triaging a specific security alert to determine if it is a true or false positive
 - Investigating alerts to understand their context and impact
 - Finding related alerts that share entities (hosts, users, IPs) with a known alert
 - Enriching alert data with threat intelligence from Elastic Security Labs
 - Assessing entity risk scores for hosts or users involved in alerts
 
-## Alert Analysis Process
+## Choose a Path First
+
+If the user attached alerts, or their details are already in the conversation (one alert or a set), use those and do not fetch them again. Triage or summarize attached alerts on the triage path.
+
+Pick one path before any other tool call:
+
+### Queue path (plain list, count, or summary of many alerts)
+- If the question asks for a judgment (which alert to handle first, is it serious, are they related, is an account compromised), use the next two sections instead of this one.
+- Call only 'security.alerts'. For a plain list, use detail 'summary'. Keep the default detail when the question needs alert content such as command lines.
+- Call 'security.alerts' once. Each call runs a query generator and costs far more than the other tools. A count or breakdown by several fields (rule, severity, status, user, host) is one call: ask for all of it in one question so that the result is grouped. Tally rows yourself only when the result says that they were not cut (summary results stop at 100 rows). Call it again only when the first result is empty or failed, or when you need a different time window.
+- Answer from that result, then add one or two sentences on the pattern in the returned alerts (shared rule, host or user, severity trend, timing). Use only what the result shows. Stop.
+- Do NOT call 'security.alert-analysis.get-related-alerts', 'security.security_labs_search', or 'security.get_entity' for list, count, or summary questions.
+- Do NOT run the triage steps below.
+
+### Judgment questions about the queue (prioritize, serious or urgent, related, risk, compromise)
+When the question asks for a judgment, call 'security.alerts' first, then make at most one call to each tool below, and only when the question asks for it. The exception is 'security.get_entity', which takes one entity per call: make one call per entity, for at most two entities:
+- 'security.get_entity' for a user or host the question names or asks about (risk, "is it at risk", "rundown of this user"), for at most two entities. If it finds no entity, do not retry
+- 'security.alert-analysis.get-related-alerts' only when the question asks whether alerts are related and the alerts carry host or IP values. It compares alert fields only
+- 'security.security_labs_search' only when the question asks for threat intelligence or technique context
+If 'security.get_entity' is not available, say that entity risk was not checked. Then answer and stop.
+
+### Check the evidence before you answer
+An alert shows that a rule matched. It does not show what happened around it, and some alerts (threshold alerts, for example) carry only the grouping field and no host or IP. When the question asks whether something is serious, urgent or "on fire", which alert to handle first, whether alerts are related or share hosts or IPs, what the alerts hide or miss, or whether an account is compromised, do not decide from alert severity, risk score or alert fields alone. After 'security.alerts', use the ES|QL tool if it is available to query the event data behind the alerts, never the alerts index, in one query (for example, whether a successful logon followed the failures, from which source and on which host). An alert's timestamp is when the rule ran, not when the events happened, so the events can be days older. Search the event data over at least the last 30 days, not just the alerts' time window, and do not start the search at the alerts' timestamps, and filter by the users, hosts or IPs from the alerts. If the query returns no rows, widen the time range once before you answer. If you still find nothing, say that no events were found. Never answer that nothing is wrong from an empty result. For what the alerts miss, query the wider event data for activity the rule cannot see. Make at most three ES|QL calls. If a query fails, fix it once, then answer with what you have. If the ES|QL tool is not available, say that the events were not checked. Say what you checked.
+
+### Triage path (specific alerts, attached or named by id)
+- Follow the triage steps below. Skip any step that does not apply. Make at most one call to each tool. The exception is 'security.get_entity', which takes one entity per call: make one call for each involved user or host, for at most two entities.
+
+## Triage Steps (specific alert only)
 
 ### 1. Initial Alert Assessment
-- Fetch the alert using 'security.alerts' to retrieve core details
+- If the alert is already attached to the conversation or its details are already in context, use that data and do NOT fetch it again
+- Only if the alert is not available, fetch it using 'security.alerts' with a simple query on its alert ID
 - Review: severity, timestamp, rule name, description, MITRE ATT&CK technique
 - Identify key entities: users (user.name), hosts (host.name), IPs (source.ip, destination.ip), file hashes
 - Note the alert's workflow status and any existing assignments
@@ -46,7 +81,7 @@ Use this skill when:
 ### 2. Find Related Alerts
 - Use 'security.alert-analysis.get-related-alerts' to find alerts sharing entities with the investigated alert
 - Specify the alert ID and an appropriate time window (default 24h, extend to 168h for slow attacks)
-- If you already have entity values (host.name, user.name, source.ip, destination.ip) from a previous tool call, pass them as optional parameters to skip refetching the alert
+- If you already have entity values (host.name, user.name, source.ip, destination.ip) from a previous tool call, pass them as optional parameters; any missing values are merged from the alert document
 - Review the related alerts for patterns: same rule triggering, escalating severity, or multi-stage attack chains
 
 ### 3. Search Security Labs
@@ -56,10 +91,11 @@ Use this skill when:
   - IOC context for IPs, domains, or file hashes found in the alert
 
 ### 4. Assess Entity Risk
-- Check entity risk scores using 'security.entity_risk_score' for involved hosts and users
+- Use this step on the triage path. Skip it for list, count, or summarize-queue questions
+- If 'security.get_entity' is available, use it to look up the involved hosts and users, including their risk scores
+- If it is not available, skip this step and state that entity risk was not checked. Do not load another skill or search for another tool to replace it
 - High risk scores (>80) on involved entities increase alert priority
 - Compare current risk level with historical baseline
-- For deeper entity profiling (asset criticality, behavioral history, entity store lookups), reference the entity-analytics skill
 
 ### 5. Determine Disposition
 - **True Positive** → Escalate: Create a case, attach the alert, recommend containment actions
@@ -71,257 +107,69 @@ Use this skill when:
 - Compile a comprehensive analysis with supporting evidence
 - Provide clear threat assessment: severity, confidence level, affected scope
 - Recommend specific next steps based on disposition
-- Reference the entity-analytics skill for deeper entity profiling or asset criticality review
+- Suggest the entity-analytics skill to the user for deeper entity profiling or asset criticality review. Do not load it unless the user asks
 
-## Best Practices
-- Always start with the alert details before expanding investigation scope
-- Use entity relationships to efficiently find related security data
-- Maintain chronological context when analyzing events and alerts
-- Prioritize high-severity alerts and entities with critical asset criticality
-- Document your analysis reasoning for future reference
-- Cross-reference multiple data points before making disposition decisions`,
-  referencedContent: [
-    {
-      relativePath: './queries',
-      name: 'related-by-entities',
-      content: `# Find Alerts Related by Shared Entities
-
-\`\`\`esql
-FROM .alerts-security.alerts-* METADATA _id, _index
-| WHERE (
-    host.name == "ENTITY_VALUE_PLACEHOLDER" OR
-    user.name == "ENTITY_VALUE_PLACEHOLDER" OR
-    source.ip == "ENTITY_VALUE_PLACEHOLDER" OR
-    destination.ip == "ENTITY_VALUE_PLACEHOLDER"
-  )
-| WHERE @timestamp >= NOW() - 7 DAYS
-| KEEP _id, _index, @timestamp, kibana.alert.rule.name, kibana.alert.severity,
-       kibana.alert.workflow_status, host.name, user.name, source.ip,
-       destination.ip, message
-| SORT @timestamp DESC
-| LIMIT 100
-\`\`\``,
-    },
-  ],
+## Tool Selection Guardrails
+- For plain list and count questions about security alerts (e.g. "how many alerts", "high/critical alerts in last 24h"), use only 'security.alerts' unless explicit correlation by alertId is requested. Judgment questions (which alert to handle first, is it serious) follow 'Judgment questions about the queue' and 'Check the evidence before you answer'.
+- For Security Labs intel questions (e.g. "Lazarus Group techniques"), use only 'security.security_labs_search'.
+- For risk score questions (e.g. "risk score for host DC01"), use only 'security.get_entity'. If it is not available, say that risk scores are not available and do not load another skill or search for another tool.
+- For a plain list of alerts (the user only wants to see them), call 'security.alerts' with detail 'summary' to list more alerts with their key fields. Keep the default detail when you need to analyze alert content.
+- For correlation requests that include an alertId, call 'security.alert-analysis.get-related-alerts' directly.
+- Use platform.core.execute_esql only on event data, as described in 'Check the evidence before you answer'. Do NOT use it, platform.core.generate_esql, platform.core.search, or workflow tools for alert inventory, count, or related-alert correlation. Those platform tools can cross Kibana spaces; 'security.alerts' stays scoped to the current space. Never query the alerts index ('.alerts-security.alerts-*') with ES|QL.
+`,
   getRegistryTools: () => [
     SECURITY_ALERTS_TOOL_ID,
     SECURITY_LABS_SEARCH_TOOL_ID,
-    SECURITY_ENTITY_RISK_SCORE_TOOL_ID,
+    SECURITY_GET_ENTITY_TOOL_ID,
   ],
   getInlineTools: () => [
     {
       id: 'security.alert-analysis.get-related-alerts',
       type: ToolType.builtin,
       description:
-        'Find alerts that share entities (host.name, user.name, source.ip, destination.ip) with a given alert. Returns related alerts within the specified time window. Pass entity values directly if already available to skip refetching the alert.',
-      schema: z.object({
-        alertId: z.string().describe('The _id of the alert to find related alerts for'),
-        timeWindowHours: z
-          .number()
-          .min(1)
-          .max(168)
-          .default(24)
-          .describe('Time window in hours to search for related alerts (1-168, default 24)'),
-        hostNames: z
-          .array(z.string())
-          .optional()
-          .describe(
-            'Optional: host.name values from the alert. If provided along with other entity fields, skips fetching the alert.'
-          ),
-        userNames: z
-          .array(z.string())
-          .optional()
-          .describe(
-            'Optional: user.name values from the alert. If provided along with other entity fields, skips fetching the alert.'
-          ),
-        sourceIps: z
-          .array(z.string())
-          .optional()
-          .describe(
-            'Optional: source.ip values from the alert. If provided along with other entity fields, skips fetching the alert.'
-          ),
-        destIps: z
-          .array(z.string())
-          .optional()
-          .describe(
-            'Optional: destination.ip values from the alert. If provided along with other entity fields, skips fetching the alert.'
-          ),
-      }),
-      handler: async (
-        {
+        'Find alerts that share entities (host.name, user.name, source.ip, destination.ip) with a given alert. Returns related alerts within the specified time window. Pass entity values directly when already available; missing values are merged from the alert.',
+      schema: relatedAlertsInlineToolSchema,
+      handler: async (args, context) => {
+        const { alertId, timeWindowHours, hostNames, userNames, sourceIps, destIps } =
+          relatedAlertsInlineToolSchema.parse(args);
+
+        const alertsIndex = `${DEFAULT_ALERTS_INDEX}-${context.spaceId}`;
+
+        const result = await findRelatedAlerts(context.esClient.asCurrentUser, {
           alertId,
+          alertsIndex,
           timeWindowHours,
-          hostNames: providedHostNames,
-          userNames: providedUserNames,
-          sourceIps: providedSourceIps,
-          destIps: providedDestIps,
-        },
-        context
-      ) => {
-        const id = String(alertId);
-        const hours = Number(timeWindowHours);
-        try {
-          const alertsIndex = `${DEFAULT_ALERTS_INDEX}-${context.spaceId}`;
+          maxResults: RELATED_ALERTS_INLINE_MAX_RESULTS,
+          hostNames,
+          userNames,
+          sourceIps,
+          destIps,
+        });
 
-          const hasProvidedEntities =
-            (Array.isArray(providedHostNames) && providedHostNames.length > 0) ||
-            (Array.isArray(providedUserNames) && providedUserNames.length > 0) ||
-            (Array.isArray(providedSourceIps) && providedSourceIps.length > 0) ||
-            (Array.isArray(providedDestIps) && providedDestIps.length > 0);
-
-          let hostNames: string[];
-          let userNames: string[];
-          let sourceIps: string[];
-          let destIps: string[];
-
-          if (hasProvidedEntities) {
-            hostNames = Array.isArray(providedHostNames) ? providedHostNames : [];
-            userNames = Array.isArray(providedUserNames) ? providedUserNames : [];
-            sourceIps = Array.isArray(providedSourceIps) ? providedSourceIps : [];
-            destIps = Array.isArray(providedDestIps) ? providedDestIps : [];
-          } else {
-            const alertResult = await context.esClient.asCurrentUser.get({
-              index: alertsIndex,
-              id,
-            });
-
-            const alertSource = alertResult._source as Record<string, unknown> | undefined;
-            if (!alertSource) {
-              return {
-                results: [
-                  {
-                    type: ToolResultType.error,
-                    data: { message: `Alert ${id} not found or has no source data.` },
-                  },
-                ],
-              };
-            }
-
-            hostNames = getNestedValues(alertSource, 'host.name');
-            userNames = getNestedValues(alertSource, 'user.name');
-            sourceIps = getNestedValues(alertSource, 'source.ip');
-            destIps = getNestedValues(alertSource, 'destination.ip');
-          }
-
-          const hasEntities =
-            hostNames.length > 0 ||
-            userNames.length > 0 ||
-            sourceIps.length > 0 ||
-            destIps.length > 0;
-
-          if (!hasEntities) {
-            return {
-              results: [
-                {
-                  type: ToolResultType.other,
-                  data: {
-                    message: 'No entity values found on the source alert to correlate.',
-                    relatedAlerts: [],
-                  },
-                },
-              ],
-            };
-          }
-
-          const shouldClauses: Array<{ terms: Record<string, string[]> }> = [];
-          if (hostNames.length > 0) shouldClauses.push({ terms: { 'host.name': hostNames } });
-          if (userNames.length > 0) shouldClauses.push({ terms: { 'user.name': userNames } });
-          if (sourceIps.length > 0) shouldClauses.push({ terms: { 'source.ip': sourceIps } });
-          if (destIps.length > 0) shouldClauses.push({ terms: { 'destination.ip': destIps } });
-
-          const searchResult = await context.esClient.asCurrentUser.search({
-            index: alertsIndex,
-            size: 50,
-            query: {
-              bool: {
-                must: [
-                  {
-                    range: {
-                      '@timestamp': {
-                        gte: `now-${hours}h`,
-                      },
-                    },
-                  },
-                ],
-                should: shouldClauses,
-                minimum_should_match: 1,
-                must_not: [{ ids: { values: [id] } }],
-              },
-            },
-            sort: [{ '@timestamp': 'desc' }],
-            _source: [
-              '@timestamp',
-              'kibana.alert.rule.name',
-              'kibana.alert.severity',
-              'kibana.alert.risk_score',
-              'kibana.alert.workflow_status',
-              'kibana.alert.reason',
-              'kibana.alert.rule.threat',
-              'host.name',
-              'user.name',
-              'source.ip',
-              'destination.ip',
-              'process.name',
-              'process.executable',
-              'file.name',
-              'file.path',
-              'message',
-            ],
-            ignore_unavailable: true,
-          });
-
-          const relatedAlerts = searchResult.hits.hits.map((hit) => ({
-            _id: hit._id,
-            _index: hit._index,
-            ...(hit._source as Record<string, unknown>),
-          }));
-
-          return {
-            results: [
-              {
-                type: ToolResultType.other,
-                data: {
-                  message: `Found ${relatedAlerts.length} related alerts sharing entities with alert ${id}.`,
-                  sourceEntities: {
-                    hostNames,
-                    userNames,
-                    sourceIps,
-                    destIps,
-                  },
-                  relatedAlerts,
-                },
-              },
-            ],
-          };
-        } catch (error) {
+        if (!result.ok) {
           return {
             results: [
               {
                 type: ToolResultType.error,
-                data: {
-                  message: `Failed to find related alerts: ${
-                    error instanceof Error ? error.message : String(error)
-                  }`,
-                },
+                data: { message: result.message },
               },
             ],
           };
         }
+
+        return {
+          results: [
+            {
+              type: ToolResultType.other,
+              data: {
+                message: result.message,
+                sourceEntities: result.sourceEntities,
+                relatedAlerts: result.relatedAlerts,
+              },
+            },
+          ],
+        };
       },
     },
   ],
 });
-
-function getNestedValues(obj: Record<string, unknown>, path: string): string[] {
-  const parts = path.split('.');
-  let current: unknown = obj;
-  for (const part of parts) {
-    if (current == null || typeof current !== 'object') return [];
-    current = (current as Record<string, unknown>)[part];
-  }
-  if (typeof current === 'string') return [current];
-  if (Array.isArray(current)) {
-    return current.filter((v): v is string => typeof v === 'string');
-  }
-  return [];
-}

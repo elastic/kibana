@@ -30,6 +30,7 @@ export class RunnerFactoryImpl implements RunnerFactory {
       hooks,
       savedObjects,
       searchInferenceEndpoints,
+      getExecutionService,
       ...otherDeps
     } = this.deps;
     return {
@@ -39,12 +40,15 @@ export class RunnerFactoryImpl implements RunnerFactory {
       trackingService,
       analyticsService,
       hooks,
+      getExecutionService,
       modelProviderFactory: createModelProviderFactory({
+        logger: this.deps.logger.get('modelProvider'),
         inference,
         trackingService,
-        uiSettings,
-        savedObjects,
         searchInferenceEndpoints,
+        spaces: this.deps.spaces,
+        security: this.deps.security,
+        elasticsearch: this.deps.elasticsearch,
       }),
     };
   }

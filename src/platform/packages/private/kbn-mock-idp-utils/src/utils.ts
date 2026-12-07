@@ -32,24 +32,24 @@ import {
   MOCK_IDP_LOGOUT_PATH,
   MOCK_IDP_REALM_NAME,
   MOCK_IDP_ROLE_MAPPING_NAME,
+  MOCK_IDP_SP_BASE_URL,
   MOCK_IDP_UIAM_COSMOS_DB_ACCESS_KEY,
+  MOCK_IDP_UIAM_OAUTH_SIGNING_SECRET,
   MOCK_IDP_UIAM_SIGNING_SECRET,
 } from './constants';
 import { seedTestApiKey, seedTestUser } from './cosmos_db_seeder';
 import { encodeWithChecksum } from './jwt-codecs/encoder-checksum';
 import { prefixWithEssuDev } from './jwt-codecs/encoder-prefix';
+import { buildMockIdpUiamRoleAssignments } from './uiam_role_assignments';
 
 /**
  * Creates XML metadata for our mock identity provider.
  *
  * This can be saved to file and used to configure Elasticsearch SAML realm.
- *
- * @param kibanaUrl Fully qualified URL where Kibana is hosted (including base path)
  */
-export async function createMockIdpMetadata(kibanaUrl: string) {
+export async function createMockIdpMetadata() {
   const signingKey = await readFile(KBN_CERT_PATH);
   const cert = new X509Certificate(signingKey);
-  const trimTrailingSlash = (url: string) => (url.endsWith('/') ? url.slice(0, -1) : url);
 
   return `<?xml version="1.0" encoding="UTF-8"?>
   <md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata"
@@ -64,9 +64,9 @@ export async function createMockIdpMetadata(kibanaUrl: string) {
         </ds:KeyInfo>
       </md:KeyDescriptor>
       <md:SingleLogoutService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
-        Location="${trimTrailingSlash(kibanaUrl)}${MOCK_IDP_LOGOUT_PATH}" />
+        Location="${MOCK_IDP_SP_BASE_URL}${MOCK_IDP_LOGOUT_PATH}" />
       <md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
-        Location="${trimTrailingSlash(kibanaUrl)}${MOCK_IDP_LOGIN_PATH}" />
+        Location="${MOCK_IDP_SP_BASE_URL}${MOCK_IDP_LOGIN_PATH}" />
     </md:IDPSSODescriptor>
   </md:EntityDescriptor>
   `;
@@ -96,12 +96,15 @@ export async function createMockIdpMetadata(kibanaUrl: string) {
  * ```
  */
 export async function createSAMLResponse(options: {
-  /** Fully qualified URL where Kibana is hosted (including base path) */
-  kibanaUrl: string;
   /** ID from SAML authentication request */
   authnRequestId?: string;
   /** SP entity ID for AudienceRestriction (required by UIAM, optional for ES) */
   spEntityId?: string;
+  /**
+   * AssertionConsumerService URL used for the assertion `Recipient` and response `Destination`.
+   * Defaults to Kibana's SAML callback. Pass an explicit value for external SPs (e.g. UIAM).
+   */
+  acsUrl?: string;
   username: string;
   full_name?: string;
   email?: string;
@@ -114,8 +117,14 @@ export async function createSAMLResponse(options: {
         uiamEnabled: true;
         accessTokenLifetimeSec?: number;
         refreshTokenLifetimeSec?: number;
+        /** Built-in UIAM organization roles the user holds, such as `billing-admin`. */
+        organizationRoleIds?: string[];
+        /** Built-in UIAM project roles the user holds, named without the type prefix, such as `admin`. */
+        projectRoles?: string[];
       };
 }) {
+  const acsUrl = options.acsUrl ?? `${MOCK_IDP_SP_BASE_URL}/api/security/saml/callback`;
+
   const issueInstant = new Date().toISOString();
   const notOnOrAfter = new Date(Date.now() + 3600 * 1000).toISOString();
 
@@ -125,6 +134,8 @@ export async function createSAMLResponse(options: {
         organizationId: options.serverless.organizationId,
         projectType: options.serverless.projectType,
         roles: options.roles,
+        organizationRoleIds: options.serverless.organizationRoleIds,
+        projectRoles: options.serverless.projectRoles,
         fullName: options.full_name,
         email: options.email,
         accessTokenLifetimeSec: options.serverless.accessTokenLifetimeSec,
@@ -148,8 +159,8 @@ export async function createSAMLResponse(options: {
         <saml:NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:transient">_643ec1b3f5673583b9f9a1e9e73a36daa2a3748f</saml:NameID>
         <saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer">
           <saml:SubjectConfirmationData NotOnOrAfter="${notOnOrAfter}" ${
-    options.authnRequestId ? `InResponseTo="${options.authnRequestId}"` : ''
-  } Recipient="${options.kibanaUrl}" />
+            options.authnRequestId ? `InResponseTo="${options.authnRequestId}"` : ''
+          } Recipient="${acsUrl}" />
         </saml:SubjectConfirmation>
       </saml:Subject>${conditionsXml}
       <saml:AuthnStatement AuthnInstant="${issueInstant}" SessionIndex="4464894646681600">
@@ -233,7 +244,7 @@ export async function createSAMLResponse(options: {
     `
     <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" ID="_bdf1d51245ed0f71aa23" Version="2.0" IssueInstant="${issueInstant}" ${
       options.authnRequestId ? `InResponseTo="${options.authnRequestId}"` : ''
-    } Destination="${options.kibanaUrl}">
+    } Destination="${acsUrl}">
       <saml:Issuer xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">${MOCK_IDP_ENTITY_ID}</saml:Issuer>
       <samlp:Status>
         <samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/>
@@ -272,7 +283,7 @@ export async function ensureSAMLRoleMapping(client: Client) {
 }
 
 export function generateCosmosDBApiRequestHeaders(
-  httpVerb: 'POST' | 'PUT',
+  httpVerb: 'POST' | 'PUT' | 'DELETE',
   resourceType: 'dbs' | 'colls' | 'docs',
   resourceId: string
 ) {
@@ -304,7 +315,7 @@ export const projectTypeToAlias = new Map<string, string>([
   ['observability', 'oblt'],
   ['security', 'security'],
   ['search', 'es'],
-  ['workplaceai', 'workplaceai'],
+  ['vectordb', 'vectordb'],
 ]);
 
 // Normalizes differences between Kibana solution names (`search`), CLI aliases (`es` and `oblt`),
@@ -318,6 +329,10 @@ const normalizeProjectType = (projectType: string) => {
     return 'observability';
   }
 
+  if (projectType === 'vectordb') {
+    return 'vectordb';
+  }
+
   return projectType;
 };
 
@@ -326,6 +341,8 @@ export async function createUiamSessionTokens({
   organizationId,
   projectType: rawProjectType,
   roles,
+  organizationRoleIds,
+  projectRoles,
   fullName,
   email,
   // 1H
@@ -337,6 +354,10 @@ export async function createUiamSessionTokens({
   organizationId: string;
   projectType: string;
   roles: string[];
+  /** Built-in UIAM organization roles the user holds, such as `billing-admin`. */
+  organizationRoleIds?: string[];
+  /** Built-in UIAM project roles the user holds, named without the type prefix, such as `admin`. */
+  projectRoles?: string[];
   fullName?: string;
   email?: string;
   accessTokenLifetimeSec?: number;
@@ -351,9 +372,10 @@ export async function createUiamSessionTokens({
   const userSeedResult = await seedTestUser({
     userId: username,
     organizationId,
-    roleId: 'cloud-role-id',
     projectType,
     applicationRoles: roles,
+    organizationRoleIds,
+    projectRoles,
     email,
     firstName: givenName,
     lastName: familyName,
@@ -382,17 +404,14 @@ export async function createUiamSessionTokens({
 
       ras: {
         platform: [],
-        organization: [],
         user: [],
-        project: [
-          {
-            role_id: 'cloud-role-id',
-            organization_id: organizationId,
-            project_type: projectType,
-            application_roles: roles,
-            project_scope: { scope: 'all' },
-          },
-        ],
+        ...buildMockIdpUiamRoleAssignments({
+          organizationId,
+          projectType,
+          applicationRoles: roles,
+          organizationRoleIds,
+          projectRoles,
+        }),
       },
 
       nbf: iat,
@@ -434,6 +453,9 @@ export async function createUiamSessionTokens({
   };
 }
 
+// The `kid` header UIAM stamps on the OAuth access and refresh tokens it issues.
+const UIAM_OAUTH_TOKEN_KID = 'ot';
+
 /**
  * Creates a UIAM OAuth access token that can be used to test the OAuth token exchange flow.
  *
@@ -443,7 +465,7 @@ export async function createUiamSessionTokens({
 export async function createUiamOAuthAccessToken({
   username,
   organizationId,
-  projectType,
+  projectType: rawProjectType,
   roles,
   audience,
   fullName,
@@ -459,6 +481,7 @@ export async function createUiamOAuthAccessToken({
   email?: string;
   accessTokenLifetimeSec?: number;
 }) {
+  const projectType = normalizeProjectType(rawProjectType);
   const iat = Math.floor(Date.now() / 1000);
 
   const givenName = fullName ? fullName.split(' ')[0] : 'Test';
@@ -467,7 +490,6 @@ export async function createUiamOAuthAccessToken({
   const userSeedResult = await seedTestUser({
     userId: username,
     organizationId,
-    roleId: 'cloud-role-id',
     projectType,
     applicationRoles: roles,
     email,
@@ -498,17 +520,12 @@ export async function createUiamOAuthAccessToken({
 
       ras: {
         platform: [],
-        organization: [],
         user: [],
-        project: [
-          {
-            role_id: 'cloud-role-id',
-            organization_id: organizationId,
-            project_type: projectType,
-            application_roles: roles,
-            project_scope: { scope: 'all' },
-          },
-        ],
+        ...buildMockIdpUiamRoleAssignments({
+          organizationId,
+          projectType,
+          applicationRoles: roles,
+        }),
       },
 
       nbf: iat,
@@ -518,20 +535,24 @@ export async function createUiamOAuthAccessToken({
     })
   ).toString('base64url');
 
-  const tokenHeader = Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'HS256' })).toString(
-    'base64url'
-  );
+  // UIAM verifies OAuth tokens with its OAuth key set, picked by the `kid` header.
+  const tokenHeader = Buffer.from(
+    JSON.stringify({ typ: 'JWT', alg: 'HS256', kid: UIAM_OAUTH_TOKEN_KID })
+  ).toString('base64url');
 
-  return prepareJwtForUiam(`${tokenHeader}.${accessTokenBody}`);
+  return prepareJwtForUiam(`${tokenHeader}.${accessTokenBody}`, MOCK_IDP_UIAM_OAUTH_SIGNING_SECRET);
 }
 
-function prepareJwtForUiam(unsignedJwt: string): string {
-  const signedAccessToken = signJwt(unsignedJwt);
+function prepareJwtForUiam(
+  unsignedJwt: string,
+  signingSecret: string = MOCK_IDP_UIAM_SIGNING_SECRET
+): string {
+  const signedAccessToken = signJwt(unsignedJwt, signingSecret);
   return wrapSignedJwt(signedAccessToken);
 }
 
-function signJwt(unsignedJwt: string): string {
-  return `${unsignedJwt}.${createHmac('sha256', MOCK_IDP_UIAM_SIGNING_SECRET)
+function signJwt(unsignedJwt: string, signingSecret: string): string {
+  return `${unsignedJwt}.${createHmac('sha256', signingSecret)
     .update(unsignedJwt)
     .digest('base64url')}`;
 }
@@ -573,7 +594,7 @@ export async function parseSAMLRequest(requestUrl: string): Promise<SAMLRequestI
     const attrs = authnRequest.$;
     const issuerElement = authnRequest['saml2:Issuer']?.[0];
     const issuer =
-      typeof issuerElement === 'string' ? issuerElement : issuerElement?._ ?? undefined;
+      typeof issuerElement === 'string' ? issuerElement : (issuerElement?._ ?? undefined);
     return {
       requestId: attrs.ID as string,
       acsUrl: attrs.AssertionConsumerServiceURL as string | undefined,

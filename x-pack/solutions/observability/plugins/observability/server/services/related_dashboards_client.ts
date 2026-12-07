@@ -7,12 +7,8 @@
 import { isEmpty, omit } from 'lodash';
 import type { Logger } from '@kbn/core/server';
 import { isDashboardPanel } from '@kbn/dashboard-plugin/common';
-import type {
-  DashboardState,
-  DashboardPanel,
-  ScanDashboardsResult,
-  DashboardReadResponseBody,
-} from '@kbn/dashboard-plugin/server';
+import type { ScanDashboardsResult, DashboardReadResponseBody } from '@kbn/dashboard-plugin/server';
+import type { DashboardState, DashboardPanel } from '@kbn/as-code-dashboard-schema';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import type {
   FieldBasedIndexPatternColumn,
@@ -277,13 +273,16 @@ export class RelatedDashboardsClient {
     fields: string[],
     panels: DashboardPanel[]
   ): Array<{ matchingFields: Set<string>; panel: DashboardPanel }> {
-    const panelsByField = panels.reduce((acc, p) => {
-      const matchingFields = fields.filter((f) => this.getPanelFields(p).has(f));
-      if (matchingFields.length) {
-        acc.push({ matchingFields: new Set(matchingFields), panel: p });
-      }
-      return acc;
-    }, [] as Array<{ matchingFields: Set<string>; panel: DashboardPanel }>);
+    const panelsByField = panels.reduce(
+      (acc, p) => {
+        const matchingFields = fields.filter((f) => this.getPanelFields(p).has(f));
+        if (matchingFields.length) {
+          acc.push({ matchingFields: new Set(matchingFields), panel: p });
+        }
+        return acc;
+      },
+      [] as Array<{ matchingFields: Set<string>; panel: DashboardPanel }>
+    );
     return panelsByField;
   }
 

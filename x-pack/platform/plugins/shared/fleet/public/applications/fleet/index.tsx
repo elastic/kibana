@@ -15,7 +15,6 @@ import type { CoreStart, AppMountParameters } from '@kbn/core/public';
 
 import type { FleetConfigType, FleetStartServices } from '../../plugin';
 
-import { licenseService } from './hooks';
 import type { UIExtensionsStorage } from './types';
 import { AppRoutes, FleetAppContext, WithPermissionsAndSetup } from './app';
 
@@ -38,16 +37,8 @@ interface FleetAppProps {
   history: AppMountParameters['history'];
   kibanaVersion: string;
   extensions: UIExtensionsStorage;
-  setHeaderActionMenu: AppMountParameters['setHeaderActionMenu'];
 }
-const FleetApp = ({
-  startServices,
-  config,
-  history,
-  kibanaVersion,
-  extensions,
-  setHeaderActionMenu,
-}: FleetAppProps) => {
+const FleetApp = ({ startServices, config, history, kibanaVersion, extensions }: FleetAppProps) => {
   return (
     <FleetAppContext
       startServices={startServices}
@@ -57,7 +48,7 @@ const FleetApp = ({
       extensions={extensions}
     >
       <WithPermissionsAndSetup>
-        <AppRoutes setHeaderActionMenu={setHeaderActionMenu} />
+        <AppRoutes />
       </WithPermissionsAndSetup>
     </FleetAppContext>
   );
@@ -65,7 +56,7 @@ const FleetApp = ({
 
 export function renderApp(
   startServices: FleetStartServices,
-  { element, history, setHeaderActionMenu }: AppMountParameters,
+  { element, history }: AppMountParameters,
   config: FleetConfigType,
   kibanaVersion: string,
   extensions: UIExtensionsStorage
@@ -77,7 +68,6 @@ export function renderApp(
       history={history}
       kibanaVersion={kibanaVersion}
       extensions={extensions}
-      setHeaderActionMenu={setHeaderActionMenu}
     />,
     element
   );
@@ -90,5 +80,4 @@ export function renderApp(
 export const teardownFleet = (coreStart: CoreStart) => {
   coreStart.chrome.docTitle.reset();
   coreStart.chrome.setBreadcrumbs([]);
-  licenseService.stop();
 };

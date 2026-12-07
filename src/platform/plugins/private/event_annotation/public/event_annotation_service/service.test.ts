@@ -143,9 +143,153 @@ describe('Event Annotation Service', () => {
     jest.clearAllMocks();
   });
 
+  describe('toFetchExpression', () => {
+    it('does not load a data view for manual or ES|QL annotation groups', () => {
+      const [expression] = eventAnnotationService.toFetchExpression({
+        interval: '1h',
+        groups: [
+          {
+            indexPatternId: 'unused-data-view',
+            ignoreGlobalFilters: false,
+            annotations: [
+              annotationResolveMocks[0],
+              {
+                id: 'deployments',
+                type: 'esql',
+                query: { esql: 'FROM deployments | KEEP time' },
+                timeColumn: 'time',
+                key: { type: 'point_in_time' },
+                label: 'Deployments',
+              },
+            ],
+          },
+        ],
+      });
+      expect(expression.chain[1].arguments.groups).toEqual([
+        expect.objectContaining({
+          chain: [
+            expect.objectContaining({
+              function: 'event_annotation_group',
+              arguments: expect.objectContaining({ dataView: [] }),
+            }),
+          ],
+        }),
+      ]);
+    });
+
+    it('keeps data-view loading for DSL query annotations', () => {
+      const [expression] = eventAnnotationService.toFetchExpression({
+        interval: '1h',
+        groups: [
+          {
+            indexPatternId: 'data-view',
+            ignoreGlobalFilters: false,
+            annotations: [annotationResolveMocks[1]],
+          },
+        ],
+      });
+      expect(expression.chain[1].arguments.groups).toEqual([
+        expect.objectContaining({
+          chain: [
+            expect.objectContaining({
+              arguments: expect.objectContaining({
+                dataView: [
+                  {
+                    type: 'expression',
+                    chain: [
+                      {
+                        type: 'function',
+                        function: 'indexPatternLoad',
+                        arguments: { id: ['data-view'], includeFields: [false] },
+                      },
+                    ],
+                  },
+                ],
+              }),
+            }),
+          ],
+        }),
+      ]);
+    });
+  });
+
   describe('toExpression', () => {
     it('should work for an empty list', () => {
       expect(eventAnnotationService.toExpression([])).toEqual([]);
+    });
+
+    it('serializes ES|QL annotations with result bindings and point appearance', () => {
+      expect(
+        eventAnnotationService.toExpression([
+          {
+            id: 'deployments',
+            type: 'esql',
+            query: { esql: 'FROM deployments | KEEP time, version' },
+            timeColumn: 'time',
+            textColumn: 'version',
+            extraColumns: ['version'],
+            key: { type: 'point_in_time' },
+            label: 'Deployments',
+            lineStyle: 'dashed',
+            lineWidth: 3,
+            textVisibility: true,
+          },
+        ])
+      ).toEqual([
+        {
+          type: 'expression',
+          chain: [
+            {
+              type: 'function',
+              function: 'esql_event_annotation',
+              arguments: {
+                id: ['deployments'],
+                query: ['FROM deployments | KEEP time, version'],
+                timeField: [],
+                timeColumn: ['time'],
+                endTimeColumn: [],
+                textColumn: ['version'],
+                extraColumns: ['version'],
+                label: ['Deployments'],
+                color: ['auto'],
+                isHidden: [false],
+                lineStyle: ['dashed'],
+                lineWidth: [3],
+                icon: ['triangle'],
+                textVisibility: [true],
+              },
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('serializes ES|QL range annotations without point-only styling', () => {
+      const [expression] = eventAnnotationService.toExpression([
+        {
+          id: 'maintenance',
+          type: 'esql',
+          query: { esql: 'FROM maintenance | KEEP start, end' },
+          timeColumn: 'start',
+          endTimeColumn: 'end',
+          key: { type: 'range' },
+          label: 'Maintenance',
+          outside: true,
+        },
+      ]);
+      expect(expression.chain[0].arguments).toEqual({
+        id: ['maintenance'],
+        query: ['FROM maintenance | KEEP start, end'],
+        timeField: [],
+        timeColumn: ['start'],
+        endTimeColumn: ['end'],
+        textColumn: [],
+        extraColumns: [],
+        label: ['Maintenance'],
+        color: ['auto'],
+        isHidden: [false],
+        outside: [true],
+      });
     });
 
     it('should process manual point annotations', () => {
@@ -173,7 +317,7 @@ describe('Event Annotation Service', () => {
                 isHidden: [false],
                 time: ['2022'],
                 label: ['Hello'],
-                color: ['#BC1E70'],
+                color: ['auto'],
                 lineWidth: [1],
                 lineStyle: ['solid'],
                 icon: ['triangle'],
@@ -211,7 +355,7 @@ describe('Event Annotation Service', () => {
                 time: ['2021'],
                 endTime: ['2022'],
                 label: ['Hello'],
-                color: ['#F04E981A'],
+                color: ['auto'],
                 outside: [false],
               },
             },
@@ -245,7 +389,7 @@ describe('Event Annotation Service', () => {
                 isHidden: [false],
                 timeField: ['@timestamp'],
                 label: ['Hello'],
-                color: ['#BC1E70'],
+                color: ['auto'],
                 lineWidth: [1],
                 lineStyle: ['solid'],
                 icon: ['triangle'],
@@ -266,6 +410,43 @@ describe('Event Annotation Service', () => {
                   },
                 ],
                 extraFields: [],
+              },
+            },
+          ],
+        },
+      ]);
+    });
+    it('should preserve explicit annotation colors', () => {
+      expect(
+        eventAnnotationService.toExpression([
+          {
+            id: 'myEvent',
+            type: 'manual',
+            key: {
+              type: 'point_in_time',
+              timestamp: '2022',
+            },
+            label: 'Hello',
+            color: '#123456',
+          },
+        ])
+      ).toEqual([
+        {
+          type: 'expression',
+          chain: [
+            {
+              type: 'function',
+              function: 'manual_point_event_annotation',
+              arguments: {
+                id: ['myEvent'],
+                isHidden: [false],
+                time: ['2022'],
+                label: ['Hello'],
+                color: ['#123456'],
+                lineWidth: [1],
+                lineStyle: ['solid'],
+                icon: ['triangle'],
+                textVisibility: [false],
               },
             },
           ],
@@ -317,7 +498,7 @@ describe('Event Annotation Service', () => {
                 isHidden: [false],
                 time: ['2022'],
                 label: ['Hello'],
-                color: ['#BC1E70'],
+                color: ['auto'],
                 lineWidth: [1],
                 lineStyle: ['solid'],
                 icon: ['triangle'],
@@ -338,7 +519,7 @@ describe('Event Annotation Service', () => {
                 time: ['2021'],
                 endTime: ['2022'],
                 label: ['Hello Range'],
-                color: ['#F04E981A'],
+                color: ['auto'],
                 outside: [false],
               },
             },
@@ -355,7 +536,7 @@ describe('Event Annotation Service', () => {
                 isHidden: [false],
                 timeField: ['@timestamp'],
                 label: ['Hello'],
-                color: ['#BC1E70'],
+                color: ['auto'],
                 lineWidth: [1],
                 lineStyle: ['solid'],
                 icon: ['triangle'],
@@ -418,7 +599,7 @@ describe('Event Annotation Service', () => {
                   isHidden: [false],
                   timeField: ['@timestamp'],
                   label: ['Hello'],
-                  color: ['#BC1E70'],
+                  color: ['auto'],
                   lineWidth: [1],
                   lineStyle: ['solid'],
                   icon: ['triangle'],
@@ -574,6 +755,36 @@ describe('Event Annotation Service', () => {
         },
       });
     });
+
+    it('persists auto for annotation colors when no custom color is set', async () => {
+      await eventAnnotationService.createAnnotationGroup({
+        title: 'newGroupTitle',
+        description: 'my description',
+        tags: [],
+        indexPatternId: 'ipid',
+        ignoreGlobalFilters: false,
+        annotations: [
+          {
+            id: 'annotation1',
+            type: 'manual',
+            key: { type: 'point_in_time', timestamp: '2022-03-18T08:25:00.000Z' },
+            label: 'Event',
+          },
+        ],
+      });
+
+      expect(contentClient.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            annotations: [
+              expect.objectContaining({
+                color: 'auto',
+              }),
+            ],
+          }),
+        })
+      );
+    });
   });
   describe('updateAnnotationGroup', () => {
     it('updates annotation group attributes', async () => {
@@ -608,6 +819,39 @@ describe('Event Annotation Service', () => {
           ],
         },
       });
+    });
+
+    it('persists auto for updated annotation colors when no custom color is set', async () => {
+      await eventAnnotationService.updateAnnotationGroup(
+        {
+          title: 'newTitle',
+          description: '',
+          tags: [],
+          indexPatternId: 'newId',
+          ignoreGlobalFilters: false,
+          annotations: [
+            {
+              id: 'annotation1',
+              type: 'manual',
+              key: { type: 'point_in_time', timestamp: '2022-03-18T08:25:00.000Z' },
+              label: 'Event',
+            },
+          ],
+        },
+        'multiAnnotations'
+      );
+
+      expect(contentClient.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            annotations: [
+              expect.objectContaining({
+                color: 'auto',
+              }),
+            ],
+          }),
+        })
+      );
     });
   });
 });

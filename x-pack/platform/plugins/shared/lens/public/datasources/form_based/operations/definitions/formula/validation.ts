@@ -16,7 +16,8 @@ import type {
   TinymathVariable,
 } from '@kbn/tinymath';
 import { luceneStringToDsl, toElasticsearchQuery, fromKueryExpression } from '@kbn/es-query';
-import { tinymathFunctions, getTypeI18n } from '@kbn/lens-formula-docs';
+import { tinymathFunctions, getTypeLabel, isFormulaArgType } from '@kbn/lens-formula-docs';
+import type { FormulaArgType } from '@kbn/lens-formula-docs';
 import type { Query } from '@kbn/es-query';
 import {
   isAbsoluteTimeShift,
@@ -50,15 +51,22 @@ export type ErrorWrapper = ValidationErrors & {
   severity?: 'error' | 'warning';
 };
 
-const DEFAULT_RETURN_TYPE = getTypeI18n('number');
+const DEFAULT_RETURN_TYPE: FormulaArgType = 'number';
 
 function getNodeLocation(node: TinymathFunction): TinymathLocation[] {
   return [node.location].filter(nonNullable);
 }
 
-function getArgumentType(arg: TinymathAST, operations: Record<string, GenericOperationDefinition>) {
+function getArgumentType(
+  arg: TinymathAST,
+  operations: Record<string, GenericOperationDefinition>
+): FormulaArgType | undefined {
   if (!isObject(arg)) {
-    return getTypeI18n(typeof arg);
+    const t = typeof arg;
+    if (t === 'number' || t === 'boolean' || t === 'string') {
+      return t;
+    }
+    return undefined;
   }
   if (arg.type === 'function') {
     if (tinymathFunctions[arg.name]) {
@@ -70,10 +78,6 @@ function getArgumentType(arg: TinymathAST, operations: Record<string, GenericOpe
     }
   }
   // leave for now other argument types
-}
-
-export function isParsingError(message: string) {
-  return message.includes('Failed to parse expression');
 }
 
 function findFunctionNodes(root: TinymathAST | string): TinymathFunction[] {
@@ -274,8 +278,10 @@ function getMessageFromId(
           values: {
             operation: meta.operation,
             name: meta.name,
-            type: meta.type,
-            expectedType: meta.expectedType,
+            type: isFormulaArgType(meta.type) ? getTypeLabel(meta.type) : meta.type,
+            expectedType: isFormulaArgType(meta.expectedType)
+              ? getTypeLabel(meta.expectedType)
+              : meta.expectedType,
           },
         }),
       };
@@ -885,8 +891,8 @@ function runFullASTValidation(
         // In general this should be handled down the Esaggs route rather than here
         const isFirstArgumentNotValid = Boolean(
           !isArgumentValidType(firstArg, 'function') ||
-            (isMathNode(firstArg) &&
-              validateMathNodes(firstArg, missingVariablesSet, operations).length)
+          (isMathNode(firstArg) &&
+            validateMathNodes(firstArg, missingVariablesSet, operations).length)
         );
         // First field has a special handling
         if (isFirstArgumentNotValid) {
@@ -974,17 +980,6 @@ export function canHaveParams(
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>
 ) {
   return Boolean((operation.operationParams || []).length) || operation.filterable;
-}
-
-export function getInvalidParams(
-  operation:
-    | OperationDefinition<GenericIndexPatternColumn, 'field'>
-    | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
-  params: TinymathNamedArgument[] = []
-) {
-  return validateParams(operation, params).filter(
-    ({ isMissing, isCorrectType, isRequired }) => (isMissing && isRequired) || !isCorrectType
-  );
 }
 
 export function getMissingParams(

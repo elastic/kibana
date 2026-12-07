@@ -19,10 +19,7 @@ import {
   EuiFormRow,
   EuiSuperSelect,
   EuiRadioGroup,
-  EuiButtonGroup,
   EuiSpacer,
-  EuiSwitch,
-  type EuiSwitchEvent,
   EuiFlyoutFooter,
   EuiFlexGroup,
   EuiFlexItem,
@@ -38,6 +35,7 @@ import {
   EuiCode,
   EuiCallOut,
   useEuiTheme,
+  useEuiMemoizedStyles,
 } from '@elastic/eui';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { ServiceDeps } from '../../../kibana_services';
@@ -57,27 +55,6 @@ const controlTypeOptions = [
     }),
     'data-test-subj': 'valuesFromQuery',
     key: EsqlControlType.VALUES_FROM_QUERY,
-  },
-];
-
-const minimumWidthButtonGroup = [
-  {
-    id: `small`,
-    label: i18n.translate('esql.flyout.minimumWidth.small', {
-      defaultMessage: 'Small',
-    }),
-  },
-  {
-    id: `medium`,
-    label: i18n.translate('esql.flyout.minimumWidth.medium', {
-      defaultMessage: 'Medium',
-    }),
-  },
-  {
-    id: `large`,
-    label: i18n.translate('esql.flyout.minimumWidth.large', {
-      defaultMessage: 'Large',
-    }),
   },
 ];
 
@@ -188,10 +165,10 @@ export function VariableName({
         defaultMessage: 'Variable name is required',
       })
     : variableExists
-    ? i18n.translate('esql.flyout.variableNameExists.error', {
-        defaultMessage: 'Variable name already exists',
-      })
-    : undefined;
+      ? i18n.translate('esql.flyout.variableNameExists.error', {
+          defaultMessage: 'Variable name already exists',
+        })
+      : undefined;
   return (
     <EuiFormRow
       label={i18n.translate('esql.flyout.variableName.label', {
@@ -272,58 +249,6 @@ export function ControlLabel({
         compressed
       />
     </EuiFormRow>
-  );
-}
-
-export function ControlWidth({
-  minimumWidth,
-  grow,
-  hideFitToSpace,
-  onMinimumSizeChange,
-  onGrowChange,
-}: {
-  minimumWidth: string;
-  grow: boolean;
-  hideFitToSpace: boolean;
-  onMinimumSizeChange: (id: string) => void;
-  onGrowChange: (e: EuiSwitchEvent) => void;
-}) {
-  return (
-    <>
-      <EuiFormRow
-        label={i18n.translate('esql.flyout.minimumWidth.label', {
-          defaultMessage: 'Minimum width',
-        })}
-        fullWidth
-      >
-        <EuiButtonGroup
-          legend={i18n.translate('esql.flyout.minimumWidth.label', {
-            defaultMessage: 'Minimum width',
-          })}
-          options={minimumWidthButtonGroup}
-          idSelected={minimumWidth}
-          onChange={(id) => onMinimumSizeChange(id)}
-          type="single"
-          isFullWidth
-          data-test-subj="esqlControlMinimumWidth"
-        />
-      </EuiFormRow>
-      {!hideFitToSpace && (
-        <>
-          <EuiSpacer size="m" />
-          <EuiSwitch
-            compressed
-            label={i18n.translate('esql.flyout.grow.label', {
-              defaultMessage: 'Expand width to fit available space',
-            })}
-            color="primary"
-            checked={grow ?? false}
-            onChange={(e) => onGrowChange(e)}
-            data-test-subj="esqlControlGrow"
-          />
-        </>
-      )}
-    </>
   );
 }
 
@@ -449,16 +374,20 @@ export function Header({
 }
 
 export function Footer({
-  onCancelControl,
+  type,
   isSaveDisabled,
   closeFlyout,
   onCreateControl,
+  onCancelControl,
 }: {
+  type: EsqlControlType;
   isSaveDisabled: boolean;
   closeFlyout: () => void;
   onCreateControl: () => void;
   onCancelControl?: () => void;
 }) {
+  const disabledTooltipAnchorStyle = useEuiMemoizedStyles(() => css({ cursor: 'not-allowed' }));
+
   const onCancel = useCallback(() => {
     closeFlyout();
     onCancelControl?.();
@@ -483,21 +412,37 @@ export function Footer({
           </EuiButtonEmpty>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiButton
-            onClick={onCreateControl}
-            fill
-            aria-label={i18n.translate('esql.flyout..applyFlyoutAriaLabel', {
-              defaultMessage: 'Apply changes',
-            })}
-            disabled={isSaveDisabled}
-            color="primary"
-            iconType="check"
-            data-test-subj="saveEsqlControlsFlyoutButton"
+          <EuiToolTip
+            anchorProps={{ css: isSaveDisabled ? disabledTooltipAnchorStyle : undefined }}
+            content={
+              !isSaveDisabled
+                ? undefined
+                : type === EsqlControlType.STATIC_VALUES
+                  ? i18n.translate('esql.flyout.staticValues.saveTooltip', {
+                      defaultMessage: 'Add at least one value to save.',
+                    })
+                  : i18n.translate('esql.flyout.valuesFromQuery.saveTooltip', {
+                      defaultMessage: 'Add a valid query to save.',
+                    })
+            }
           >
-            {i18n.translate('esql.flyout.saveLabel', {
-              defaultMessage: 'Save',
-            })}
-          </EuiButton>
+            <EuiButton
+              onClick={onCreateControl}
+              fill
+              aria-label={i18n.translate('esql.flyout..applyFlyoutAriaLabel', {
+                defaultMessage: 'Apply changes',
+              })}
+              disabled={isSaveDisabled}
+              hasAriaDisabled={isSaveDisabled}
+              color="primary"
+              iconType="check"
+              data-test-subj="saveEsqlControlsFlyoutButton"
+            >
+              {i18n.translate('esql.flyout.saveLabel', {
+                defaultMessage: 'Save',
+              })}
+            </EuiButton>
+          </EuiToolTip>
         </EuiFlexItem>
       </EuiFlexGroup>
     </EuiFlyoutFooter>

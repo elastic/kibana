@@ -5,13 +5,11 @@
  * 2.0.
  */
 
-import type { TypeOf } from '@kbn/config-schema';
 import type {
   ConditionEntryField,
   OperatingSystem,
   TrustedAppEntryTypes,
 } from '@kbn/securitysolution-utils';
-import type { PutTrustedAppUpdateRequestSchema } from '../schema/trusted_apps';
 import type { ConditionEntry } from './exception_list_items';
 export interface GetTrustedAppsListResponse {
   per_page: number;
@@ -20,16 +18,14 @@ export interface GetTrustedAppsListResponse {
   data: TrustedApp[];
 }
 
-/** API request params for updating a Trusted App */
-export type PutTrustedAppsRequestParams = TypeOf<typeof PutTrustedAppUpdateRequestSchema.params>;
-
 export enum OperatorFieldIds {
   is = 'is',
   matches = 'matches',
 }
 
-export interface TrustedAppConditionEntry<T extends ConditionEntryField = ConditionEntryField>
-  extends ConditionEntry {
+export interface TrustedAppConditionEntry<
+  T extends ConditionEntryField = ConditionEntryField,
+> extends ConditionEntry {
   field: T;
   type: TrustedAppEntryTypes;
   operator: 'included';

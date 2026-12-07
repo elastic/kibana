@@ -24,13 +24,18 @@ import type { IRuleDataClient, IndexOptions } from '@kbn/rule-registry-plugin/se
 import { Dataset } from '@kbn/rule-registry-plugin/server';
 import { mappingFromFieldMap } from '@kbn/alerting-plugin/common';
 
+import {
+  attackDiscoveryAlertFieldMap,
+  ATTACK_DISCOVERY_ALERTS_CONTEXT,
+} from '@kbn/attack-discovery-schedules-common';
 import { events } from './lib/telemetry/event_based_telemetry';
 import {
-  aiAssistantParentInferenceFeature,
+  securityParentInferenceFeature,
   elasticAiAssistantInferenceFeature,
 } from './inference_feature';
 import type {
   AssistantTool,
+  AttackDiscoveryWorkflowExecutorFactory,
   ElasticAssistantPluginCoreSetupDependencies,
   ElasticAssistantPluginSetup,
   ElasticAssistantPluginSetupDependencies,
@@ -49,8 +54,6 @@ import { appContextService } from './services/app_context';
 import { removeLegacyQuickPrompt } from './ai_assistant_service/helpers';
 import { getAttackDiscoveryScheduleType } from './lib/attack_discovery/schedules/register_schedule/definition';
 import type { ConfigSchema } from './config_schema';
-import { attackDiscoveryAlertFieldMap } from './lib/attack_discovery/schedules/fields';
-import { ATTACK_DISCOVERY_ALERTS_CONTEXT } from './lib/attack_discovery/schedules/constants';
 import { getAttackDiscoveryDataGeneratorRuleType } from './lib/attack_discovery/data_generator_rule/definition';
 
 interface FeatureFlagDefinition {
@@ -64,21 +67,20 @@ interface FeatureFlagDefinition {
   fn: (enabled: boolean) => boolean | Promise<boolean>;
 }
 
-export class ElasticAssistantPlugin
-  implements
-    Plugin<
-      ElasticAssistantPluginSetup,
-      ElasticAssistantPluginStart,
-      ElasticAssistantPluginSetupDependencies,
-      ElasticAssistantPluginStartDependencies
-    >
-{
+export class ElasticAssistantPlugin implements Plugin<
+  ElasticAssistantPluginSetup,
+  ElasticAssistantPluginStart,
+  ElasticAssistantPluginSetupDependencies,
+  ElasticAssistantPluginStartDependencies
+> {
   private readonly logger: Logger;
   private assistantService: AIAssistantService | undefined;
   private pluginStop$: Subject<void>;
   private readonly kibanaVersion: PluginInitializerContext['env']['packageInfo']['version'];
   private readonly config: ConfigSchema;
   private readonly isDev: boolean;
+  private inferencePlugin?: ElasticAssistantPluginStartDependencies['inference'];
+  private workflowExecutorFactory?: AttackDiscoveryWorkflowExecutorFactory;
 
   constructor(initializerContext: PluginInitializerContext) {
     this.pluginStop$ = new ReplaySubject(1);
@@ -95,12 +97,17 @@ export class ElasticAssistantPlugin
     this.logger.debug('elasticAssistant: Setup');
 
     if (plugins.searchInferenceEndpoints) {
-      plugins.searchInferenceEndpoints.features.register(aiAssistantParentInferenceFeature);
+      plugins.searchInferenceEndpoints.features.register(securityParentInferenceFeature);
       plugins.searchInferenceEndpoints.features.register(elasticAiAssistantInferenceFeature);
     }
 
     registerEventLogProvider(plugins.eventLog);
     const eventLogger = createEventLogger(plugins.eventLog); // must be created during setup phase
+
+    const adhocAttackDiscoveryDataClient = this.initializeAttackDiscovery({
+      core,
+      plugins,
+    });
 
     this.assistantService = new AIAssistantService({
       logger: this.logger.get('service'),
@@ -118,11 +125,7 @@ export class ElasticAssistantPlugin
         .getStartServices()
         .then(([_, { productDocBase }]) => productDocBase.management),
       pluginStop$: this.pluginStop$,
-    });
-
-    const adhocAttackDiscoveryDataClient = this.initializeAttackDiscovery({
-      core,
-      plugins,
+      adhocAttackDiscoveryDataClient,
     });
 
     const requestContextFactory = new RequestContextFactory({
@@ -190,6 +193,11 @@ export class ElasticAssistantPlugin
       getRegisteredTools: (pluginName: string | string[]) => {
         return appContextService.getRegisteredTools(pluginName);
       },
+      registerAttackDiscoveryWorkflowExecutor: (
+        factory: AttackDiscoveryWorkflowExecutorFactory
+      ) => {
+        this.workflowExecutorFactory = factory;
+      },
     };
   }
 
@@ -199,6 +207,7 @@ export class ElasticAssistantPlugin
   ): ElasticAssistantPluginStart {
     this.logger.debug('elasticAssistant: Started');
     appContextService.start({ logger: this.logger });
+    this.inferencePlugin = plugins.inference;
 
     removeLegacyQuickPrompt(core.elasticsearch.client.asInternalUser)
       .then((res) => {
@@ -225,6 +234,8 @@ export class ElasticAssistantPlugin
       registerCallback: (callbackId: CallbackIds, callback: Function) => {
         return appContextService.registerCallback(callbackId, callback);
       },
+      ensureSpaceResources: async (spaceId: string) =>
+        (await this.assistantService?.ensureSpaceResources(spaceId)) ?? false,
     };
   }
 
@@ -276,7 +287,8 @@ export class ElasticAssistantPlugin
     // Register the Attack Discovery Schedule type
     plugins.alerting.registerType(
       getAttackDiscoveryScheduleType({
-        core,
+        getInference: () => this.inferencePlugin,
+        getWorkflowExecutorFactory: () => this.workflowExecutorFactory,
         logger: this.logger,
         publicBaseUrl: core.http.basePath.publicBaseUrl,
         telemetry: core.analytics,

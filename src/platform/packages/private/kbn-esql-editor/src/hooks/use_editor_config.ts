@@ -9,20 +9,32 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ESQLCallbacks, ESQLTelemetryCallbacks } from '@kbn/esql-types';
-import type { monaco } from '@kbn/monaco';
-import { ESQLLang, ESQL_LANG_ID } from '@kbn/monaco';
-import type { MonacoMessage } from '@kbn/monaco/src/languages/esql/language';
-import type { CodeEditorProps } from '@kbn/code-editor';
+import { ESQLLang, type CodeEditorProps, type MonacoMessage, monaco } from '@kbn/code-editor';
 import type { EsqlLanguageDeps } from '../types';
 
 // Module-level singleton: maps each Monaco model URI to its ES|QL language
 // dependencies so the shared suggestion provider can resolve per-model callbacks.
 // Returned from the hook so `editorDidMount` can register new models.
 const esqlDepsByModelUri = new Map<string, EsqlLanguageDeps>();
+const getModelDependencies = (model: monaco.editor.ITextModel) =>
+  esqlDepsByModelUri.get(model.uri.toString());
 
 // Single shared provider per language; resolves callbacks per Monaco model.
 const sharedEsqlSuggestionProvider = ESQLLang.getSuggestionProvider?.({
-  getModelDependencies: (model) => esqlDepsByModelUri.get(model.uri.toString()),
+  getModelDependencies,
+});
+
+// This provider depends on getEditorMessages, so it needs to be model URI specific
+const sharedEsqlCodeActionProvider = ESQLLang.getCodeActionProvider?.({
+  getModelDependencies,
+});
+
+// This provider depends on isSuggestFixEnabled, which resolves asynchronously (a license
+// check) after the editor mounts. `monaco.languages.onLanguage` — used to register this
+// provider — only fires once per language, so a value closed over at registration time can
+// never pick up a later change; it must be resolved per-model, at call time, instead.
+const sharedEsqlHoverProvider = ESQLLang.getHoverProvider?.({
+  getModelDependencies,
 });
 
 interface UseEditorConfigParams {
@@ -34,10 +46,15 @@ interface UseEditorConfigParams {
   >;
   esqlCallbacks: ESQLCallbacks;
   telemetryCallbacks: ESQLTelemetryCallbacks;
+  isSuggestFixEnabled: boolean;
   isDisabled: boolean | undefined;
   measuredEditorWidth: number;
   setMeasuredEditorWidth: (width: number) => void;
   resetPendingTracking: () => void;
+  editorMessagesRef: React.MutableRefObject<{
+    errors: MonacoMessage[];
+    warnings: MonacoMessage[];
+  }>;
 }
 
 export const useEditorConfig = ({
@@ -47,28 +64,34 @@ export const useEditorConfig = ({
   editorCommandDisposables,
   esqlCallbacks,
   telemetryCallbacks,
+  isSuggestFixEnabled,
   isDisabled,
   measuredEditorWidth,
   setMeasuredEditorWidth,
   resetPendingTracking,
+  editorMessagesRef,
 }: UseEditorConfigParams) => {
   const suggestionProvider = sharedEsqlSuggestionProvider;
+  const codeActionsProvider = sharedEsqlCodeActionProvider;
+  const codeEditorHoverProvider = sharedEsqlHoverProvider;
 
   useEffect(() => {
     const modelUri = editorModelUriRef.current;
     if (modelUri) {
-      esqlDepsByModelUri.set(modelUri, { ...esqlCallbacks, telemetry: telemetryCallbacks });
-    }
-  }, [esqlCallbacks, telemetryCallbacks, editorModelUriRef]);
-
-  const hoverProvider = useMemo(
-    () =>
-      ESQLLang.getHoverProvider?.({
+      esqlDepsByModelUri.set(modelUri, {
         ...esqlCallbacks,
         telemetry: telemetryCallbacks,
-      }),
-    [esqlCallbacks, telemetryCallbacks]
-  );
+        isSuggestFixEnabled,
+        getEditorMessages: () => editorMessagesRef.current,
+      });
+    }
+  }, [
+    esqlCallbacks,
+    telemetryCallbacks,
+    isSuggestFixEnabled,
+    editorModelUriRef,
+    editorMessagesRef,
+  ]);
 
   const signatureProvider = useMemo(() => {
     return ESQLLang.getSignatureProvider?.(esqlCallbacks);
@@ -79,17 +102,6 @@ export const useEditorConfig = ({
   }, [esqlCallbacks]);
 
   const documentHighlightProvider = useMemo(() => ESQLLang.getDocumentHighlightProvider?.(), []);
-
-  const codeEditorHoverProvider = useMemo(
-    () => ({
-      provideHover: (
-        model: monaco.editor.ITextModel,
-        position: monaco.Position,
-        token: monaco.CancellationToken
-      ) => hoverProvider?.provideHover?.(model, position, token) ?? { contents: [] },
-    }),
-    [hoverProvider]
-  );
 
   const onErrorClick = useCallback(
     ({ startLineNumber, startColumn }: MonacoMessage) => {
@@ -155,7 +167,7 @@ export const useEditorConfig = ({
   const codeEditorOptions: CodeEditorProps['options'] = useMemo(
     () => ({
       hover: {
-        above: false,
+        above: true,
       },
       parameterHints: {
         enabled: true,
@@ -169,7 +181,7 @@ export const useEditorConfig = ({
       fontSize: 14,
       hideCursorInOverviewRuler: true,
       lightbulb: {
-        enabled: false,
+        enabled: monaco.editor.ShowLightbulbIconMode.Off,
       },
       lineDecorationsWidth: 20,
       lineNumbers: 'on',
@@ -187,6 +199,7 @@ export const useEditorConfig = ({
         showToolbar: 'onHover',
         suppressSuggestions: false,
         keepOnBlur: false,
+        syntaxHighlightingEnabled: false,
       },
       readOnly: isDisabled,
       renderLineHighlight: 'line',
@@ -197,10 +210,11 @@ export const useEditorConfig = ({
         horizontalScrollbarSize: 6,
         vertical: 'auto',
         verticalScrollbarSize: 6,
+        alwaysConsumeMouseWheel: false,
       },
       scrollBeyondLastLine: false,
+      acceptSuggestionOnTab: 'off',
       tabSize: 2,
-      theme: ESQL_LANG_ID,
       wordWrap: 'on',
       wrappingIndent: 'none',
     }),
@@ -210,6 +224,7 @@ export const useEditorConfig = ({
   return {
     esqlDepsByModelUri,
     suggestionProvider,
+    codeActionsProvider,
     codeEditorHoverProvider,
     signatureProvider,
     inlineCompletionsProvider,

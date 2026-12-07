@@ -8,7 +8,7 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { monaco } from '@kbn/monaco';
+import { monaco } from '@kbn/code-editor';
 import { useSourcesBadge } from './use_resource_browser_badge';
 import { IndicesBrowserOpenMode } from './types';
 
@@ -65,7 +65,7 @@ describe('useSourcesBadge', () => {
   ): monaco.editor.IEditorMouseEvent =>
     ({
       target: { type, position: { lineNumber, column } },
-    } as unknown as monaco.editor.IEditorMouseEvent);
+    }) as unknown as monaco.editor.IEditorMouseEvent;
 
   beforeEach(() => {
     jest.clearAllMocks();

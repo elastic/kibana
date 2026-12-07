@@ -6,8 +6,8 @@
  */
 
 import { isEmpty } from 'lodash';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
-import type { MlGenericUrlState } from '../../../common/types/locator';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
+import type { MlGenericUrlState } from '@kbn/ml-common-types/locator';
 
 export function extractParams<UrlState>(urlState: UrlState) {
   // page should be guaranteed to exist here but <UrlState> is unknown

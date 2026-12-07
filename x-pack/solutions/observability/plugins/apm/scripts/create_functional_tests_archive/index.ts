@@ -198,10 +198,6 @@ async function run() {
     'x-pack/solutions/observability/test/apm_api_integration/common',
     esArchiverDir
   );
-  const e2eDir = path.join(__dirname, '../../ftr_e2e/cypress', esArchiverDir);
-
-  // Copy generated files to e2e test folder
-  execSync(`cp -r ${tmpDir} ${e2eDir}`);
 
   // Copy generated files to API integration test folder
   execSync(`cp -r ${tmpDir} ${apiIntegrationDir}`);
@@ -209,8 +205,13 @@ async function run() {
   // Delete tmp folder
   execSync(`rm -rf ${tmpDir}`);
 
-  // run ESLint on the generated metadata files
-  execSync('node scripts/eslint x-pack/**/*/archives_metadata.ts --fix', {
+  // apply lint fixes to the generated metadata file, then format it
+  const metadataFilePath = path.join(apiIntegrationDir, 'archives_metadata.ts');
+  execSync(`node scripts/lint --fix ${metadataFilePath}`, {
+    cwd: REPO_ROOT,
+    stdio: 'inherit',
+  });
+  execSync(`node scripts/oxfmt ${metadataFilePath}`, {
     cwd: REPO_ROOT,
     stdio: 'inherit',
   });

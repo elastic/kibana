@@ -166,11 +166,12 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
 
         const toastMessageElement = await toasts.getElementByIndex();
         expect(toastMessageElement).to.be.ok();
-        const toastMessageTitle = await toastMessageElement.findByTestSubject(
-          'csp:toast-success-title'
-        );
 
-        expect(await toastMessageTitle.getVisibleText()).to.be(ruleName1);
+        await retry.try(async () => {
+          const toastMessageTitle =
+            await toastMessageElement.findByTestSubject('csp:toast-success-title');
+          expect(await toastMessageTitle.getVisibleText()).to.be(ruleName1);
+        });
 
         expect(
           await misconfigurationsFlyout.getVisibleText('csp:findings-flyout-alert-count')
@@ -184,7 +185,7 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
 
         await pageObjects.header.waitUntilLoadingHasFinished();
         await retry.try(async () => {
-          const rulePageTitle = await testSubjects.find('header-page-title');
+          const rulePageTitle = await testSubjects.find('appHeaderTitle');
           expect(await rulePageTitle.getVisibleText()).to.be(ruleName1);
         });
       });
@@ -200,8 +201,10 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
         const toastMessage = await toasts.getElementByIndex();
         expect(toastMessage).to.be.ok();
 
-        const toastMessageTitle = await toastMessage.findByTestSubject('csp:toast-success-title');
-        expect(await toastMessageTitle.getVisibleText()).to.be(ruleName1);
+        await retry.try(async () => {
+          const toastMessageTitle = await toastMessage.findByTestSubject('csp:toast-success-title');
+          expect(await toastMessageTitle.getVisibleText()).to.be(ruleName1);
+        });
 
         expect(
           await misconfigurationsFlyout.getVisibleText('csp:findings-flyout-alert-count')
@@ -215,7 +218,7 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
         await pageObjects.header.waitUntilLoadingHasFinished();
         // Rule page title is not immediately available, so we need to retry until it is
         await retry.try(async () => {
-          const rulePageTitle = await testSubjects.find('header-page-title');
+          const rulePageTitle = await testSubjects.find('appHeaderTitle');
           expect(await rulePageTitle.getVisibleText()).to.be(ruleName1);
         });
       });
@@ -256,9 +259,7 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
         const flyout = await misconfigurationsFlyout.getElement();
         await (await flyout.findByTestSubject('csp:findings-flyout-alert-count')).click();
         await pageObjects.header.waitUntilLoadingHasFinished();
-        expect(await (await testSubjects.find('header-page-title')).getVisibleText()).to.be(
-          'Alerts'
-        );
+        expect(await (await testSubjects.find('appHeaderTitle')).getVisibleText()).to.be('Alerts');
       });
     });
   });

@@ -16,12 +16,10 @@ export default createServerlessFeatureFlagTestConfig({
       {
         name: 'logs.ecs',
         dashboards: [],
-        queries: [],
         rules: [],
         stream: {
           type: 'wired',
           description: '',
-          query_streams: [],
           ingest: {
             lifecycle: {
               dsl: {},
@@ -56,12 +54,10 @@ export default createServerlessFeatureFlagTestConfig({
       {
         name: 'logs.otel',
         dashboards: [],
-        queries: [],
         rules: [],
         stream: {
           type: 'wired',
           description: '',
-          query_streams: [],
           ingest: {
             lifecycle: {
               dsl: {},

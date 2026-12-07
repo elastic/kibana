@@ -6,13 +6,16 @@
  */
 
 import type { KibanaUrl, Locator, ScoutPage } from '@kbn/scout-oblt';
-import { waitForApmSettingsHeaderLink } from '../page_helpers';
+import { waitForApmAppMenuReady } from '../page_helpers';
 
 export class StorageExplorerPage {
   public storageChart: Locator;
   public pageTitle: Locator;
   public servicesTableLoadedIndicator: Locator;
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.storageChart = this.page.testSubj.locator('storageExplorerTimeseriesChart');
     this.pageTitle = this.page.getByRole('heading', { name: 'Storage explorer', level: 1 });
     this.servicesTableLoadedIndicator = this.page.testSubj.locator(
@@ -26,7 +29,7 @@ export class StorageExplorerPage {
         'apm'
       )}/storage-explorer?rangeFrom=now-24h&rangeTo=now&environment=ENVIRONMENT_ALL&indexLifecyclePhase=all`
     );
-    return await waitForApmSettingsHeaderLink(this.page);
+    return await waitForApmAppMenuReady(this.page);
   }
 
   async gotoWithTimeRange(rangeFrom: string, rangeTo: string) {
@@ -35,7 +38,7 @@ export class StorageExplorerPage {
         'apm'
       )}/storage-explorer?rangeFrom=${rangeFrom}&rangeTo=${rangeTo}&environment=ENVIRONMENT_ALL&indexLifecyclePhase=all`
     );
-    return await waitForApmSettingsHeaderLink(this.page);
+    return await waitForApmAppMenuReady(this.page);
   }
 
   // Summary stats methods

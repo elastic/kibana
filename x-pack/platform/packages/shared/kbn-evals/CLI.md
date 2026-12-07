@@ -5,79 +5,127 @@ The `node scripts/evals` CLI orchestrates LLM evaluation workflows. All commands
 ## Workflow overview
 
 ```
-init  -->  start  -->  [iterate: start again]  -->  stop
-           ^  |
-           |  +-- runs EDOT, Scout, EIS CCM, then Playwright
-           |
-       logs (tail background service output)
+start  -->  [iterate: start again]  -->  stop
+  |  ^
+  |  +-- runs EDOT, Scout, EIS CCM, then Playwright
+  |
+  +-- auto-inits config + connectors on first run (or use init separately)
+  |
+logs (tail background service output)
 ```
+
+`start` is the only command you need. On first run it auto-detects missing config and connectors, prompting you through setup before starting the stack. Use `init` separately only if you want to run setup in isolation (e.g. exporting `KIBANA_TESTING_INFERENCE_ENDPOINTS` for use across terminals). Pass `--skip-init` to bypass these checks.
 
 EDOT and Scout run as **persistent background daemons**. They survive between `start` runs so you can iterate on eval suites without waiting for ES/Kibana to restart each time.
 
 ## Commands
 
-### `init` -- Set up connectors
+### `init` -- Set up custom config and connectors (optional)
 
-Interactive wizard that discovers EIS models or validates existing connectors in `kibana.dev.yml`.
+Interactive wizard that creates a custom config file and discovers EIS models or validates existing connectors. Running `init` separately is **optional** -- `start` auto-triggers setup when config or connectors are missing.
+
+Use `init` when you want to create a config file for a bespoke (non-golden-cluster, non-local) setup, or to export `KIBANA_TESTING_INFERENCE_ENDPOINTS` to your shell.
 
 ```bash
 node scripts/evals init
-node scripts/evals init --skip-discovery
 ```
 
-| Flag | Description |
-|------|-------------|
-| `--skip-discovery` | Skip EIS model discovery (reuse existing `target/eis_models.json`) |
+EIS connector discovery is automatically skipped when a valid cache exists at `~/.elastic/eis-connectors-cache.json` (7-day TTL). To force re-discovery, delete the cache file and run `init` again.
+
+Discovered EIS models and generated OpenRouter entries are emitted as **inference endpoint definitions** (flat `{ name, inferenceId, provider, taskType, providerConfig, secrets }` entries), not stack connectors: EIS ids bind to endpoints provisioned by EIS/CCM, and OpenRouter endpoints are created on demand during the run. Legacy `.gen-ai` definitions are no longer treated as LLM definitions and silently fall back to a deprecated stack connector, see [Connector definitions and inference endpoints](./README.md#connector-definitions-and-inference-endpoints).
+
+#### `init config` -- Create a custom config file
+
+Creates a config file (`config.json` or `config.<profile>.json`) by prompting for custom URLs and API keys. Use this for bespoke setups only -- golden cluster and local are handled directly by the `start` command's `--profile` flag.
+
+```bash
+node scripts/evals init config                       # writes config.json
+node scripts/evals init config --profile mysetup     # writes config.mysetup.json
+```
 
 ### `start` -- Start stack and run a suite
 
-The main command. Starts EDOT + Scout as background daemons, enables EIS CCM if needed, then runs a Playwright eval suite.
+The main command. Starts EDOT + Scout as background daemons, enables EIS CCM if needed, and runs a Playwright eval suite.
+
+When no `--profile` is specified and stdin is a TTY, `start` prompts you to choose an infrastructure target:
+
+```
+? How do you want to run evals and export results and traces?
+  > Local (localhost ES/Kibana)
+    Golden cluster (uses Vault -- no config file needed)
+    Custom (create a config file with your own URLs)
+```
 
 ```bash
 node scripts/evals start
-node scripts/evals start --suite agent-builder
-node scripts/evals start --suite agent-builder --model eis-gpt-4.1 --judge eis-claude-4-5-sonnet
-node scripts/evals start --suite agent-builder --model eis-gpt-4.1,eis-claude-4-sonnet
-node scripts/evals start --suite agent-builder --grep "product documentation"
-node scripts/evals start --suite agent-builder --skip-server
+node scripts/evals start --profile dev-vault --suite agent-builder
+node scripts/evals start --profile local --suite agent-builder
+node scripts/evals start --profile mysetup --suite agent-builder
+node scripts/evals start --skip-init --suite agent-builder
 ```
 
-| Flag | Alias | Description |
-|------|-------|-------------|
-| `--suite <id>` | | Suite to run (interactive prompt if omitted) |
-| `--config <path>` | | Playwright config path (alternative to `--suite`) |
-| `--project <id>` | `--model` | Connector/model to evaluate (comma-separated for multiple) |
-| `--evaluation-connector-id <id>` | `--judge` | Connector used for LLM-as-a-judge evaluators |
-| `--profile <name>` | | Load both dataset + export settings from `config.<name>.json` in the vault config dir |
-| `--datasets-profile <name>` | | Load dataset settings from `config.<name>.json` (sets `EVALUATIONS_KBN_URL`/`EVALUATIONS_KBN_API_KEY`) |
-| `--export-profile <name>` | | Load export settings from `config.<name>.json` (sets `EVALUATIONS_ES_URL`, `TRACING_ES_URL`, and `TRACING_EXPORTERS`) |
-| `--grep <pattern>` | | Filter tests by name (passed to Playwright `--grep`) |
-| `--repetitions <n>` | | Number of times to repeat each example |
-| `--skip-server` | | Skip EDOT/Scout/EIS startup (use existing services) |
-| `--dry-run` | | Print configuration and exit without running |
+#### Profile resolution
 
-When flags are omitted and stdin is a TTY, `start` prompts interactively for suite, judge, and model selection.
+| `--profile` value               | Behavior                                                                                      |
+| ------------------------------- | --------------------------------------------------------------------------------------------- |
+| `dev-vault` or `golden-cluster` | Read config from Vault at runtime (no file needed). Requires `vault login --method oidc`.     |
+| `local`                         | Use `config.local.json` (written automatically with hardcoded localhost defaults if missing). |
+| `<name>`                        | Use `config.<name>.json`. If missing + TTY, runs the custom config wizard for that profile.   |
+| _(omitted)_                     | Interactive prompt: local / golden-cluster / custom. Required in non-interactive mode.        |
 
-Traces are exported by EDOT to the export cluster (controlled by `--export-profile` / `TRACING_ES_URL`), and `TRACING_ES_URL` is set so trace-based evaluators query the right cluster.
+| Flag                             | Alias     | Description                                                                     |
+| -------------------------------- | --------- | ------------------------------------------------------------------------------- |
+| `--suite <id>`                   |           | Suite to run (interactive prompt if omitted)                                    |
+| `--config <path>`                |           | Playwright config path (alternative to `--suite`)                               |
+| `--project <id>`                 | `--model` | Connector/model to evaluate (comma-separated for multiple)                      |
+| `--evaluation-connector-id <id>` | `--judge` | Connector used for LLM-as-a-judge evaluators (defaults to the shared judge)     |
+| `--profile <name>`               |           | Profile for config resolution (see table above)                                 |
+| `--evaluations-kbn-profile <name>` |         | Kibana that stores datasets, receives scores and serves experiment reads (sets `EVAL_KBN_URL`, `EVAL_KBN_API_KEY`; also `GCS_CREDENTIALS` when the profile has them) |
+| `--tracing-profile <name>`       |           | Where EDOT exports traces and which ES the trace evaluators query (sets `TRACING_ES_URL`, `TRACING_ES_API_KEY`, `TRACING_EXPORTERS`; also `GCS_CREDENTIALS` when present) |
+| `--grep <pattern>`               |           | Filter tests by name (passed to Playwright `--grep`)                            |
+| `--repetitions <n>`              |           | Number of times to repeat each example                                          |
+| `--concurrency <n>`              |           | Examples each experiment runs at once (default 5; a spec's own value wins)      |
+| `--space-ids <ids>`              |           | Comma-separated spaces to assign datasets and scores to (see [Spaces](#spaces)) |
+| `--skip-server`                  |           | Skip EDOT/Scout/EIS startup (use existing services)                             |
+| `--scout-arch <arch>`            |           | Scout `--arch` (`stateful`/`serverless`); defaults to the suite's `scoutArch`  |
+| `--scout-domain <domain>`        |           | Scout `--domain` (e.g. `observability_complete`); defaults to the suite's      |
+| `--skip-init`                    |           | Skip automatic config and connector setup                                       |
+| `--dry-run`                      |           | Print configuration and exit without running                                    |
 
-#### Golden dataset + local export (profiles)
+Traces are exported by EDOT to the tracing cluster (controlled by `--tracing-profile` / `TRACING_ES_URL`), and `TRACING_ES_URL` is set so trace-based evaluators query the right cluster.
 
-Use profiles to fetch datasets from the golden cluster while exporting results and traces to your local Elasticsearch/Kibana (default: `http://localhost:9200` / `http://localhost:5601`).
+#### Spaces
 
-Create the profiles:
+Without `--space-ids`, a run writes its datasets and scores to the default space, as it always has. With it, the run works from the first space listed (requests go to `/s/<space>`), and assigns what it writes to all of them:
 
 ```bash
-# golden cluster config (datasets)
-node scripts/evals init config
+node scripts/evals run --suite streams --space-ids marketing
+node scripts/evals run --suite streams --space-ids marketing,sales
+```
 
-# local export profile (results + traces to localhost:9200)
-node scripts/evals init config --profile local
+- **Order matters.** A dataset's id is derived from the space the run works in, so `marketing,sales` and `sales,marketing` produce two different datasets. Keep the order stable for a given run, or its results will land next to a second copy of the dataset rather than the first.
+- **Privileges.** The API key needs the `manage_evals` privilege in every space listed, and each space has to exist: an unknown id fails the run rather than creating something unreachable.
+- **Existing datasets keep the spaces they have.** A run only assigns spaces to datasets it creates, so a CI run can't move one that other spaces are reading.
+- **`compare` takes the same flag.** Scores are only readable from the spaces they were ingested into, so comparing a space-targeted run needs `node scripts/evals compare … --space-ids marketing` (or `EVAL_SPACE_IDS`).
+
+#### Deprecated flag names
+
+`--datasets-profile` and `--export-profile` are deprecated aliases for `--evaluations-kbn-profile` and `--tracing-profile`. They still work and print a warning; if both an old and a new flag are passed, the new one wins. The re-run command printed by `start` uses the new names.
+
+#### Example: golden datasets + local tracing
+
+Use `--profile dev-vault` for the golden-cluster Kibana (datasets and scores) and `--tracing-profile local` to export and query traces locally:
+
+```bash
+node scripts/evals init config                   # default profile (golden cluster pre-selected)
+node scripts/evals init config --profile local   # local profile (local target pre-selected)
 ```
 
 Run:
 
 ```bash
-node scripts/evals start --suite attack-discovery --export-profile local
+node scripts/evals start --suite attack-discovery --tracing-profile local
+node scripts/evals start --suite attack-discovery --evaluations-kbn-profile dev-vault --tracing-profile local
 ```
 
 ### `stop` -- Stop background services
@@ -88,8 +136,10 @@ node scripts/evals stop --service scout
 node scripts/evals stop --service edot
 ```
 
-| Flag | Description |
-|------|-------------|
+Stopping Scout also removes the serverless Elasticsearch and UIAM Docker containers (`es01`, `es02`, `uiam-cosmosdb`, `uiam`) when Scout ran serverless, or when no Scout is tracked so containers orphaned by an earlier stop are cleaned up. An `es01` running a non-serverless image, such as one started with `yarn es docker`, is left alone.
+
+| Flag               | Description                                     |
+| ------------------ | ----------------------------------------------- |
 | `--service <name>` | Stop only `edot` or `scout` (default: stop all) |
 
 ### `logs` -- Tail service logs
@@ -100,17 +150,18 @@ node scripts/evals logs --service scout
 node scripts/evals logs --service edot --from-start
 ```
 
-| Flag | Description |
-|------|-------------|
-| `--service <name>` | Tail only `edot` or `scout` (default: both) |
-| `--from-start` | Show logs from the beginning (default: tail from current position) |
+| Flag               | Description                                                        |
+| ------------------ | ------------------------------------------------------------------ |
+| `--service <name>` | Tail only `edot` or `scout` (default: both)                        |
+| `--from-start`     | Show logs from the beginning (default: tail from current position) |
 
 ### `scout` -- Start Scout standalone
 
-Convenience wrapper around `node scripts/scout.js start-server` with evals defaults (`--arch stateful --domain classic --serverConfigSet evals_tracing`). Extra flags are forwarded to Scout.
+Convenience wrapper around `node scripts/scout.js start-server` with evals defaults (`--arch stateful --domain classic --serverConfigSet evals_tracing`). `--suite` uses a suite's `serverConfigSet` and `scoutArch` / `scoutDomain`, and runs its `scoutHook` on the `--profile` config (with `dev-vault`, on the suite's `vaultSecret` when it has one); `--serverConfigSet`, `--arch` and `--domain` override them. Positional arguments are forwarded to Scout.
 
 ```bash
 node scripts/evals scout
+node scripts/evals scout --suite nightshift-investigations --profile dev-vault
 ```
 
 Use this when you want to manage Scout separately from the `start` workflow.
@@ -121,30 +172,28 @@ Runs a Playwright eval suite without managing EDOT/Scout. Use this when you alre
 
 ```bash
 node scripts/evals run --suite agent-builder --judge bedrock-claude
-node scripts/evals run --suite obs-ai-assistant --model azure-gpt4o --repetitions 3
 node scripts/evals run --suite agent-builder --grep "product documentation"
 node scripts/evals run --suite streams --dry-run
 ```
 
-| Flag | Alias | Description |
-|------|-------|-------------|
-| `--suite <id>` | | Suite to run (interactive prompt if omitted) |
-| `--config <path>` | | Playwright config path (alternative to `--suite`) |
-| `--project <id>` | `--model` | Connector/model to evaluate |
-| `--evaluation-connector-id <id>` | `--judge` | Connector for LLM-as-a-judge evaluators |
-| `--grep <pattern>` | | Filter tests by name (passed to Playwright `--grep`) |
-| `--repetitions <n>` | | Repeat each example N times |
-| `--executor <name>` | | `kibana` (default) or `phoenix` |
-| `--profile <name>` | | Load both dataset + export settings from `config.<name>.json` |
-| `--datasets-profile <name>` | | Load dataset settings from `config.<name>.json` |
-| `--export-profile <name>` | | Load export settings from `config.<name>.json` |
-| `--trace-es-url <url>` | | Elasticsearch URL for trace queries |
-| `--trace-es-api-key <key>` | | API key for trace ES |
-| `--evaluations-es-url <url>` | | Elasticsearch URL for storing eval results |
-| `--evaluations-es-api-key <key>` | | API key for evaluations ES |
-| `--phoenix-base-url <url>` | | Phoenix API URL (when using `--executor phoenix`) |
-| `--phoenix-api-key <key>` | | Phoenix API key |
-| `--dry-run` | | Print the Playwright command and exit |
+| Flag                              | Alias     | Description                                                                     |
+| --------------------------------- | --------- | ------------------------------------------------------------------------------- |
+| `--suite <id>`                    |           | Suite to run (interactive prompt if omitted)                                    |
+| `--config <path>`                 |           | Playwright config path (alternative to `--suite`)                               |
+| `--project <id>`                  | `--model` | Connector/model to evaluate                                                     |
+| `--evaluation-connector-id <id>`  | `--judge` | Connector for LLM-as-a-judge evaluators (defaults to the shared judge)          |
+| `--grep <pattern>`                |           | Filter tests by name (passed to Playwright `--grep`)                            |
+| `--repetitions <n>`               |           | Repeat each example N times                                                     |
+| `--concurrency <n>`               |           | Examples each experiment runs at once (default 5; a spec's own value wins)      |
+| `--space-ids <ids>`               |           | Comma-separated spaces to assign datasets and scores to (see [Spaces](#spaces)) |
+| `--profile <name>`                |           | Load both the evaluations Kibana and tracing settings from `config.<name>.json` |
+| `--evaluations-kbn-profile <name>` |          | Load the Kibana that stores datasets, scores and experiment reads from `config.<name>.json` |
+| `--tracing-profile <name>`        |           | Load the trace export and trace query settings from `config.<name>.json`        |
+| `--trace-es-url <url>`            |           | Elasticsearch URL for trace queries                                             |
+| `--trace-es-api-key <key>`        |           | API key for trace ES                                                            |
+| `--evaluations-kbn-url <url>`     |           | Kibana URL for score ingestion and dataset operations                           |
+| `--evaluations-kbn-api-key <key>` |           | API key for the target Kibana                                                   |
+| `--dry-run`                       |           | Print the Playwright command and exit                                           |
 
 ### `list` -- List available suites
 
@@ -154,10 +203,10 @@ node scripts/evals list --refresh
 node scripts/evals list --json
 ```
 
-| Flag | Description |
-|------|-------------|
+| Flag        | Description                        |
+| ----------- | ---------------------------------- |
 | `--refresh` | Re-scan the repo for suite configs |
-| `--json` | Output as JSON |
+| `--json`    | Output as JSON                     |
 
 ### `doctor` -- Check prerequisites
 
@@ -166,15 +215,21 @@ node scripts/evals doctor
 node scripts/evals doctor --fix
 ```
 
-| Flag | Description |
-|------|-------------|
+| Flag    | Description                         |
+| ------- | ----------------------------------- |
 | `--fix` | Attempt to auto-fix detected issues |
 
 ### `compare` -- Compare eval runs
 
 ```bash
-node scripts/evals compare <run-id-a> <run-id-b>
+node scripts/evals compare <target-run-id> <baseline-run-id>
 ```
+
+| Flag                  | Description                                                                                   |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| `--repetition-policy` | `mean` (default) or `median` compares one score per example, aggregated over its repetitions. |
+
+Rows marked `N*` have examples with a different number of valid repetitions in the two runs, or null scores. See the evals plugin README for the details.
 
 ### `env` -- List environment variables
 
@@ -189,8 +244,8 @@ node scripts/evals ci-map
 node scripts/evals ci-map --json
 ```
 
-| Flag | Description |
-|------|-------------|
+| Flag     | Description    |
+| -------- | -------------- |
 | `--json` | Output as JSON |
 
 ## Tips
@@ -209,4 +264,4 @@ node scripts/evals start --suite agent-builder --grep "product documentation" --
 node scripts/evals start --suite agent-builder --model eis-gpt-4.1,eis-claude-4-sonnet
 ```
 
-**View traces locally:** EDOT exports traces to your local ES (from `kibana.dev.yml`). Open your local Kibana at `http://localhost:5601` to view APM traces and LLM spans.
+**View traces locally:** EDOT exports traces to the cluster configured by your profile's tracing settings. Open your local Kibana at `http://localhost:5601` to view APM traces and LLM spans.

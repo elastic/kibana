@@ -53,13 +53,13 @@ describe('MetricInsightsFlyout', () => {
   const createMockMetric = (overrides: Partial<ParsedMetricItem> = {}): ParsedMetricItem =>
     ({
       metricName: 'test.metric',
-      dataStream: 'test-index',
+      indexName: 'test-index',
       units: ['count'],
       metricTypes: ['counter'],
       fieldTypes: [ES_FIELD_TYPES.DOUBLE],
       dimensionFields: ['host.name'],
       ...overrides,
-    } as ParsedMetricItem);
+    }) as ParsedMetricItem;
 
   const defaultProps = {
     metricItem: createMockMetric(),

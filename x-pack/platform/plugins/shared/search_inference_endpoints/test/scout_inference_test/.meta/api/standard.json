@@ -1,0 +1,736 @@
+{
+  "sha1": "9b7b30f97cca7b7d036b5d7c43e942e866cb2da4",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "ae3d37266a51314-58daa05cefa5c4d",
+      "title": "Inference features authorization feature-privileged user can GET features",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_features_authorization.spec.ts",
+        "line": 19,
+        "column": 96
+      }
+    },
+    {
+      "id": "ae3d37266a51314-e20394c3e6d16ff",
+      "title": "Inference features authorization read-privileged user can GET features",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_features_authorization.spec.ts",
+        "line": 23,
+        "column": 40
+      }
+    },
+    {
+      "id": "ae3d37266a51314-41b49a1429842c6",
+      "title": "Inference features authorization user with no inference privilege gets 403 on GET features",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_features_authorization.spec.ts",
+        "line": 31,
+        "column": 13
+      }
+    },
+    {
+      "id": "0e7ddf934973be7-7cabd7589c944d7",
+      "title": "Inference settings authorization feature-privileged user can GET settings",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_authorization.spec.ts",
+        "line": 30,
+        "column": 16
+      }
+    },
+    {
+      "id": "0e7ddf934973be7-9bb79f552c777d9",
+      "title": "Inference settings authorization feature-privileged user can PUT settings",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_authorization.spec.ts",
+        "line": 35,
+        "column": 64
+      }
+    },
+    {
+      "id": "0e7ddf934973be7-b79d137dfde4474",
+      "title": "Inference settings authorization viewer (read privilege) can GET settings",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_authorization.spec.ts",
+        "line": 45,
+        "column": 75
+      }
+    },
+    {
+      "id": "0e7ddf934973be7-efac034bc5c5e70",
+      "title": "Inference settings authorization viewer (read privilege) gets 403 on PUT settings",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_authorization.spec.ts",
+        "line": 53,
+        "column": 12
+      }
+    },
+    {
+      "id": "964bfbb376806bb-b6520dc048a3af3",
+      "title": "Inference settings CRUD GET returns empty defaults when no settings exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_crud.spec.ts",
+        "line": 27,
+        "column": 40
+      }
+    },
+    {
+      "id": "964bfbb376806bb-3b4091c18ac09b0",
+      "title": "Inference settings CRUD PUT creates settings and returns the saved payload",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_crud.spec.ts",
+        "line": 34,
+        "column": 40
+      }
+    },
+    {
+      "id": "964bfbb376806bb-b03d8671447b7a0",
+      "title": "Inference settings CRUD PUT overwrites existing settings",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_crud.spec.ts",
+        "line": 47,
+        "column": 27
+      }
+    },
+    {
+      "id": "964bfbb376806bb-8131746a47cb8f4",
+      "title": "Inference settings CRUD settings persist across GET requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_crud.spec.ts",
+        "line": 67,
+        "column": 54
+      }
+    },
+    {
+      "id": "964bfbb376806bb-bb3f1a55868f4a1",
+      "title": "Inference settings CRUD endpoint parameters persist across GET requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_crud.spec.ts",
+        "line": 86,
+        "column": 53
+      }
+    },
+    {
+      "id": "e63d3e121692033-0b4bca09131e781",
+      "title": "Inference settings space isolation settings written in one space are not visible in another",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_spaces.spec.ts",
+        "line": 34,
+        "column": 5
+      }
+    },
+    {
+      "id": "e63d3e121692033-d34cce7503c6698",
+      "title": "Inference settings space isolation settings written in one space are readable from the same space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_spaces.spec.ts",
+        "line": 50,
+        "column": 21
+      }
+    },
+    {
+      "id": "e63d3e121692033-7a730e89c349b67",
+      "title": "Inference settings space isolation each space maintains its own independent settings",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_spaces.spec.ts",
+        "line": 68,
+        "column": 23
+      }
+    },
+    {
+      "id": "f00615c0ec6db07-a5156ffdd17284e",
+      "title": "Inference settings validation rejects duplicate feature_id values",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_validation.spec.ts",
+        "line": 16,
+        "column": 45
+      }
+    },
+    {
+      "id": "f00615c0ec6db07-abd35e29be0e23b",
+      "title": "Inference settings validation rejects duplicate endpoints within a feature",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_validation.spec.ts",
+        "line": 36,
+        "column": 11
+      }
+    },
+    {
+      "id": "f00615c0ec6db07-e701e692b15379d",
+      "title": "Inference settings validation rejects an empty feature_id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_validation.spec.ts",
+        "line": 55,
+        "column": 22
+      }
+    },
+    {
+      "id": "f00615c0ec6db07-450abdec621608e",
+      "title": "Inference settings validation rejects a missing features field",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_validation.spec.ts",
+        "line": 68,
+        "column": 21
+      }
+    },
+    {
+      "id": "408c60c63e39ccc-9f880abfc83e917",
+      "title": "Public feature settings authorization a user with read access can GET and cannot PUT",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_authorization.spec.ts",
+        "line": 36,
+        "column": 53
+      }
+    },
+    {
+      "id": "408c60c63e39ccc-aabdf4205b4e502",
+      "title": "Public feature settings authorization a user without the feature privilege cannot GET",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_authorization.spec.ts",
+        "line": 51,
+        "column": 25
+      }
+    },
+    {
+      "id": "408c60c63e39ccc-0eedc64b8a12c53",
+      "title": "Public feature settings authorization users without manage access cannot update one feature",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_authorization.spec.ts",
+        "line": 58,
+        "column": 7
+      }
+    },
+    {
+      "id": "d2fe822b8f4812f-92a512c7e6d5400",
+      "title": "Public feature settings CRUD GET returns an empty feature list when nothing is saved",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_crud.spec.ts",
+        "line": 48,
+        "column": 71
+      }
+    },
+    {
+      "id": "d2fe822b8f4812f-49da0bb0be6896d",
+      "title": "Public feature settings CRUD reads saved features with parameters and saves a replacement document",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_crud.spec.ts",
+        "line": 57,
+        "column": 79
+      }
+    },
+    {
+      "id": "d2fe822b8f4812f-2a8fc4aed00fbd3",
+      "title": "Public feature settings CRUD updates one saved feature and leaves the others unchanged",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_crud.spec.ts",
+        "line": 112,
+        "column": 14
+      }
+    },
+    {
+      "id": "6ca63d93dac049b-692d292be7b8374",
+      "title": "Public feature settings spaces settings saved in one space are visible only in that space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_spaces.spec.ts",
+        "line": 47,
+        "column": 5
+      }
+    },
+    {
+      "id": "3a55f8179c224f9-08ae83f7ce8cef5",
+      "title": "Public feature settings validation rejects an unknown feature id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
+        "line": 41,
+        "column": 54
+      }
+    },
+    {
+      "id": "3a55f8179c224f9-369f06e425ee8ef",
+      "title": "Public feature settings validation rejects an unknown feature id on the single feature route",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
+        "line": 54,
+        "column": 87
+      }
+    },
+    {
+      "id": "3a55f8179c224f9-603d865633a3547",
+      "title": "Public feature settings validation rejects a document that lists the same saved feature twice",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
+        "line": 68,
+        "column": 29
+      }
+    },
+    {
+      "id": "3a55f8179c224f9-c5504a2cb20dda4",
+      "title": "Public feature settings validation rejects a reasoning effort that is not one of the allowed values",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
+        "line": 86,
+        "column": 41
+      }
+    },
+    {
+      "id": "e189edf1bfa4d46-4a8987ab946ed49",
+      "title": "Region policy authorization feature-privileged user gets 404 on GET when no policy exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_authorization.spec.ts",
+        "line": 27,
+        "column": 56
+      }
+    },
+    {
+      "id": "e189edf1bfa4d46-d65958d003f0c68",
+      "title": "Region policy authorization feature-privileged user gets 200 on GET when a policy exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_authorization.spec.ts",
+        "line": 35,
+        "column": 5
+      }
+    },
+    {
+      "id": "e189edf1bfa4d46-031c56245504eec",
+      "title": "Region policy authorization feature-privileged user can PUT a region policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_authorization.spec.ts",
+        "line": 50,
+        "column": 47
+      }
+    },
+    {
+      "id": "e189edf1bfa4d46-a879a902235e87c",
+      "title": "Region policy authorization feature-privileged user can DELETE the region policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_authorization.spec.ts",
+        "line": 60,
+        "column": 14
+      }
+    },
+    {
+      "id": "e189edf1bfa4d46-12efb3dc14c72e6",
+      "title": "Region policy authorization feature-read user gets 403 on GET when no policy exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_authorization.spec.ts",
+        "line": 77,
+        "column": 5
+      }
+    },
+    {
+      "id": "e189edf1bfa4d46-d194e10a9c0c196",
+      "title": "Region policy authorization feature-read user gets 403 on GET when a policy exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_authorization.spec.ts",
+        "line": 81,
+        "column": 56
+      }
+    },
+    {
+      "id": "e189edf1bfa4d46-48869803bae810b",
+      "title": "Region policy authorization feature-read user gets 403 on PUT",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_authorization.spec.ts",
+        "line": 99,
+        "column": 23
+      }
+    },
+    {
+      "id": "e189edf1bfa4d46-801668e498ddc0d",
+      "title": "Region policy authorization feature-read user gets 403 on DELETE",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_authorization.spec.ts",
+        "line": 113,
+        "column": 23
+      }
+    },
+    {
+      "id": "e189edf1bfa4d46-759fc69c7087e19",
+      "title": "Region policy authorization user with no inference privilege gets 403 on GET",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_authorization.spec.ts",
+        "line": 119,
+        "column": 18
+      }
+    },
+    {
+      "id": "e189edf1bfa4d46-44a4137a05b36f8",
+      "title": "Region policy authorization user with no inference privilege gets 403 on PUT",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_authorization.spec.ts",
+        "line": 127,
+        "column": 83
+      }
+    },
+    {
+      "id": "e189edf1bfa4d46-805250221117e0b",
+      "title": "Region policy authorization user with no inference privilege gets 403 on DELETE",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_authorization.spec.ts",
+        "line": 138,
+        "column": 11
+      }
+    },
+    {
+      "id": "7aa2e9b301f7071-7029ea0bdbf0a8e",
+      "title": "Region policy CRUD GET returns 404 when no policy exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_crud.spec.ts",
+        "line": 24,
+        "column": 46
+      }
+    },
+    {
+      "id": "7aa2e9b301f7071-f70b7c0d6c552ba",
+      "title": "Region policy CRUD PUT creates a geo policy and GET returns it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_crud.spec.ts",
+        "line": 30,
+        "column": 77
+      }
+    },
+    {
+      "id": "7aa2e9b301f7071-9a71dfc6509673d",
+      "title": "Region policy CRUD PUT geo policy overwrites an existing geo policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_crud.spec.ts",
+        "line": 63,
+        "column": 12
+      }
+    },
+    {
+      "id": "7aa2e9b301f7071-e8bbd1615715f41",
+      "title": "Region policy CRUD PUT creates a regions policy and GET returns it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_crud.spec.ts",
+        "line": 97,
+        "column": 31
+      }
+    },
+    {
+      "id": "7aa2e9b301f7071-52a6d5baa2702f8",
+      "title": "Region policy CRUD DELETE removes an existing policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_crud.spec.ts",
+        "line": 138,
+        "column": 16
+      }
+    },
+    {
+      "id": "7aa2e9b301f7071-cfd52e11396e46d",
+      "title": "Region policy CRUD DELETE is idempotent when no policy exists",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_crud.spec.ts",
+        "line": 154,
+        "column": 82
+      }
+    },
+    {
+      "id": "7aa2e9b301f7071-f0b8559feeacdd9",
+      "title": "Region policy CRUD PUT with both allowed_geos and allowed_regions returns 400",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_crud.spec.ts",
+        "line": 159,
+        "column": 39
+      }
+    },
+    {
+      "id": "7aa2e9b301f7071-eaa10fd9ba6a698",
+      "title": "Region policy CRUD PUT with an empty payload is accepted (all fields are optional)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/region_policy_crud.spec.ts",
+        "line": 179,
+        "column": 3
+      }
+    },
+    {
+      "id": "2f72a5cf556e426-a63aab0c16503f6",
+      "title": "Test endpoint authorization feature-privileged user reaches the route and gets 404 for a missing endpoint",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/test_endpoint_authorization.spec.ts",
+        "line": 21,
+        "column": 91
+      }
+    },
+    {
+      "id": "2f72a5cf556e426-ce062b56c1b77f5",
+      "title": "Test endpoint authorization feature-read user with Elasticsearch inference access gets 403",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/test_endpoint_authorization.spec.ts",
+        "line": 27,
+        "column": 42
+      }
+    },
+    {
+      "id": "2f72a5cf556e426-1fbbc2613fb0b81",
+      "title": "Test endpoint authorization user with no inference privilege gets 403",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/test_endpoint_authorization.spec.ts",
+        "line": 38,
+        "column": 15
+      }
+    }
+  ]
+}

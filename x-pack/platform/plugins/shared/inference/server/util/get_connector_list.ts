@@ -8,23 +8,30 @@
 import type { KibanaRequest, ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import type { InferenceConnector } from '@kbn/inference-common';
+import type { InferenceConnector, InferenceTaskType } from '@kbn/inference-common';
 import {
   isSupportedConnector,
   connectorToInference,
   InferenceConnectorType,
+  COMPLETION_TASK_TYPE,
 } from '@kbn/inference-common';
 import type { ActionsClientProvider } from '../types';
 import { getInferenceEndpoints } from './get_inference_endpoints';
 
-interface GetConnectorListWithRequestOptions {
+const OCR_ONLY_PROPERTY = 'ocr-only';
+
+export interface GetConnectorListFilter {
+  taskType?: InferenceTaskType;
+}
+
+interface GetConnectorListWithRequestOptions extends GetConnectorListFilter {
   actions: ActionsClientProvider;
   request: KibanaRequest;
   esClient: ElasticsearchClient;
   logger: Logger;
 }
 
-interface GetConnectorListWithActionsClientOptions {
+interface GetConnectorListWithActionsClientOptions extends GetConnectorListFilter {
   actionsClient: PublicMethodsOf<ActionsClient>;
   esClient: ElasticsearchClient;
   logger: Logger;
@@ -46,12 +53,17 @@ const getActionsClient = async (
 export const getConnectorList = async (
   options: GetConnectorListOptions
 ): Promise<InferenceConnector[]> => {
-  const { esClient, logger } = options;
+  const { esClient, logger, taskType = COMPLETION_TASK_TYPE } = options;
 
   const [connectorsResult, endpointsResult] = await Promise.allSettled([
-    getStackConnectors(options),
-    getInferenceEndpoints({ esClient, taskType: 'chat_completion' }),
+    taskType === COMPLETION_TASK_TYPE ? getStackConnectors(options) : [],
+    getInferenceEndpoints({ esClient, taskType }),
   ]);
+
+  // Another task type has no stack connectors to fall back on, so a failed lookup is an error.
+  if (taskType !== COMPLETION_TASK_TYPE && endpointsResult.status === 'rejected') {
+    throw endpointsResult.reason;
+  }
 
   if (connectorsResult.status === 'rejected' && endpointsResult.status === 'rejected') {
     throw new Error(
@@ -71,6 +83,9 @@ export const getConnectorList = async (
 
   const connectors = connectorsResult.status === 'fulfilled' ? connectorsResult.value : [];
   const endpoints = endpointsResult.status === 'fulfilled' ? endpointsResult.value : [];
+  const selectableEndpoints = endpoints.filter(
+    (ep) => !ep.metadata?.heuristics?.properties?.includes(OCR_ONLY_PROPERTY)
+  );
 
   const stackConnectorByInferenceId = new Map(
     connectors
@@ -78,15 +93,14 @@ export const getConnectorList = async (
       .map((c) => [c.config?.inferenceId as string, c])
   );
 
-  const inferenceEndpointConnectors: (InferenceConnector & { creator?: string })[] = endpoints.map(
-    (ep) => ({
-      ...ep,
+  const inferenceEndpointConnectors: (InferenceConnector & { creator?: string })[] =
+    selectableEndpoints.map((ep) => ({
       type: InferenceConnectorType.Inference,
       name:
-        ep.metadata.display?.name ??
+        ep.metadata?.display?.name ??
         stackConnectorByInferenceId.get(ep.inferenceId)?.name ??
         ep.inferenceId,
-      creator: ep.metadata.display?.creator,
+      creator: ep.metadata?.display?.model_creator,
       connectorId: ep.inferenceId,
       config: {
         inferenceId: ep.inferenceId,
@@ -95,16 +109,14 @@ export const getConnectorList = async (
         },
         taskType: ep.taskType,
         service: ep.service,
-        serviceSettings: ep.serviceSettings,
-        // temporary any until types are propagated in ES client
-        modelCreator: (ep.metadata as Record<string, any>)?.display?.model_creator,
+        modelCreator: ep.metadata?.display?.model_creator,
       },
       capabilities: {},
       isInferenceEndpoint: true,
-      isPreconfigured: !!ep.metadata.display?.name,
+      isPreconfigured: !!ep.metadata?.display?.name,
       isEis: ep.service === 'elastic',
-    })
-  );
+      metadata: ep.metadata,
+    }));
 
   // Exclude .inference stack connectors that have a corresponding ES inference endpoint,
   // since the endpoint representation is preferred (includes native endpoints too).

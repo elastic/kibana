@@ -140,9 +140,8 @@ describe('ActionsClientChatOpenAI', () => {
       it('returns the expected data', async () => {
         const actionsClientChatOpenAI = new ActionsClientChatOpenAI(defaultArgs);
 
-        const result: OpenAI.ChatCompletion = await actionsClientChatOpenAI.completionWithRetry(
-          defaultNonStreamingArgs
-        );
+        const result: OpenAI.ChatCompletion =
+          await actionsClientChatOpenAI.completionWithRetry(defaultNonStreamingArgs);
         expect(mockExecute).toHaveBeenCalledWith({
           actionId: connectorId,
           params: {
@@ -172,7 +171,7 @@ describe('ActionsClientChatOpenAI', () => {
         });
 
         expect(actionsClientChatOpenAI.completionWithRetry(defaultNonStreamingArgs))
-          .rejects.toThrowError(
+          .rejects.toThrow(
             'ActionsClientChatOpenAI: action result status is error: action-result-message - action-result-service-message'
           )
           .catch(() => {
@@ -252,9 +251,8 @@ describe('ActionsClientChatOpenAI', () => {
           llmType: 'inference',
         });
 
-        const result: OpenAI.ChatCompletion = await actionsClientChatOpenAI.completionWithRetry(
-          defaultNonStreamingArgs
-        );
+        const result: OpenAI.ChatCompletion =
+          await actionsClientChatOpenAI.completionWithRetry(defaultNonStreamingArgs);
 
         expect(JSON.stringify(mockExecute.mock.calls[0][0])).toEqual(
           JSON.stringify({

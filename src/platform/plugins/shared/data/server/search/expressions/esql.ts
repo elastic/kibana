@@ -36,7 +36,7 @@ export function getEsql({
       const savedObjectsClient = savedObjects.getScopedClient(request);
 
       return {
-        search: search.asScoped(request).search,
+        searchService: search.asScoped(request),
         uiSettings: uiSettings.asScopedToClient(savedObjectsClient),
       };
     },

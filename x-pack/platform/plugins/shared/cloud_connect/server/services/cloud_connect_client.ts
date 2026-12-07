@@ -16,6 +16,12 @@ import type {
   SubscriptionResponse,
   UpdateClusterRequest,
 } from '../types';
+import { CLOUD_API_UNREACHABLE } from '../../common/constants';
+import {
+  describeCloudApiError,
+  getCloudApiUnauthorizedMessage,
+  getCloudApiUnreachableErrorMessage,
+} from './cloud_api_errors';
 
 export class CloudConnectClient {
   private axiosInstance: AxiosInstance;
@@ -39,18 +45,15 @@ export class CloudConnectClient {
    * Returns whether the key is a "happy path" key (cluster-scoped) or an admin key
    */
   async validateApiKeyScope(apiKey: string): Promise<ApiKeyValidationResult> {
+    const url = `${this.cloudApiUrl}/saas/user?show_role_assignments=true`;
     try {
       this.logger.debug('Validating API key scope');
 
-      const response = await axios.get<CloudConnectUserResponse>(
-        `${this.cloudApiUrl}/saas/user?show_role_assignments=true`,
-        {
-          headers: {
-            Authorization: `apiKey ${apiKey}`,
-          },
-          timeout: 30000,
-        }
-      );
+      const response = await this.axiosInstance.get<CloudConnectUserResponse>(url, {
+        headers: {
+          Authorization: `apiKey ${apiKey}`,
+        },
+      });
 
       const roleAssignments = response.data.user.role_assignments.cloud_connected_resource;
 
@@ -88,14 +91,35 @@ export class CloudConnectClient {
         hasValidScope: true,
       };
     } catch (error) {
-      this.logger.error('Failed to validate API key scope', { error });
+      this.logger.error(
+        `Failed to validate API key scope calling ${url} (${describeCloudApiError(error)})`,
+        { error }
+      );
+
+      const unreachableMessage = getCloudApiUnreachableErrorMessage(error, url);
+      if (unreachableMessage) {
+        return {
+          isClusterScoped: false,
+          hasValidScope: false,
+          errorCode: CLOUD_API_UNREACHABLE,
+          errorMessage: unreachableMessage,
+        };
+      }
 
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) {
           return {
             isClusterScoped: false,
             hasValidScope: false,
-            errorMessage: 'Invalid or expired API key',
+            errorMessage: getCloudApiUnauthorizedMessage(url),
+          };
+        }
+
+        if (error.response?.status === 403) {
+          return {
+            isClusterScoped: false,
+            hasValidScope: false,
+            errorMessage: `Access to ${url} was denied (HTTP 403). Ensure outbound HTTPS access to this endpoint is not blocked by a firewall or proxy.`,
           };
         }
       }
@@ -129,7 +153,12 @@ export class CloudConnectClient {
 
       return response.data;
     } catch (error) {
-      this.logger.error(`Failed to fetch cluster details for cluster ID: ${clusterId}`, { error });
+      this.logger.error(
+        `Failed to fetch cluster details for cluster ID: ${clusterId} (${describeCloudApiError(
+          error
+        )})`,
+        { error }
+      );
       throw error;
     }
   }
@@ -160,7 +189,10 @@ export class CloudConnectClient {
 
       return response.data;
     } catch (error) {
-      this.logger.error('Failed to onboard cluster', { error });
+      this.logger.error(
+        `Failed to onboard cluster at /cloud-connected/clusters (${describeCloudApiError(error)})`,
+        { error }
+      );
       throw error;
     }
   }
@@ -192,7 +224,12 @@ export class CloudConnectClient {
 
       return response.data;
     } catch (error) {
-      this.logger.error('Failed to onboard cluster with key generation', { error });
+      this.logger.error(
+        `Failed to onboard cluster with key generation at /cloud-connected/clusters?create_api_key=true (${describeCloudApiError(
+          error
+        )})`,
+        { error }
+      );
       throw error;
     }
   }
@@ -222,7 +259,10 @@ export class CloudConnectClient {
 
       return response.data;
     } catch (error) {
-      this.logger.error(`Failed to update services for cluster ID: ${clusterId}`, { error });
+      this.logger.error(
+        `Failed to update services for cluster ID: ${clusterId} (${describeCloudApiError(error)})`,
+        { error }
+      );
       throw error;
     }
   }
@@ -243,7 +283,10 @@ export class CloudConnectClient {
 
       this.logger.debug(`Successfully deleted cluster from Cloud API: ${clusterId}`);
     } catch (error) {
-      this.logger.error(`Failed to delete cluster from Cloud API: ${clusterId}`, { error });
+      this.logger.error(
+        `Failed to delete cluster from Cloud API: ${clusterId} (${describeCloudApiError(error)})`,
+        { error }
+      );
       throw error;
     }
   }
@@ -274,9 +317,14 @@ export class CloudConnectClient {
 
       return response.data;
     } catch (error) {
-      this.logger.error(`Failed to fetch subscription for organization ID: ${organizationId}`, {
-        error,
-      });
+      this.logger.error(
+        `Failed to fetch subscription for organization ID: ${organizationId} (${describeCloudApiError(
+          error
+        )})`,
+        {
+          error,
+        }
+      );
       throw error;
     }
   }
@@ -303,7 +351,10 @@ export class CloudConnectClient {
 
       return response.data;
     } catch (error) {
-      this.logger.error(`Failed to rotate API key for cluster ID: ${clusterId}`, { error });
+      this.logger.error(
+        `Failed to rotate API key for cluster ID: ${clusterId} (${describeCloudApiError(error)})`,
+        { error }
+      );
       throw error;
     }
   }
@@ -337,7 +388,9 @@ export class CloudConnectClient {
       return response.data;
     } catch (error) {
       this.logger.error(
-        `Failed to rotate API key for service ${serviceKey} on cluster ID: ${clusterId}`,
+        `Failed to rotate API key for service ${serviceKey} on cluster ID: ${clusterId} (${describeCloudApiError(
+          error
+        )})`,
         { error }
       );
       throw error;

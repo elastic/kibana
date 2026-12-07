@@ -5,9 +5,15 @@
  * 2.0.
  */
 
-import _ from 'lodash';
 import React, { Component } from 'react';
-import { EuiFlexItem, EuiFlexGroup, EuiButtonIcon, EuiText, EuiTextColor } from '@elastic/eui';
+import {
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiText,
+  EuiTextColor,
+  EuiToolTip,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DataViewField, DataView, Query } from '@kbn/data-plugin/common';
 import { isNestedField } from '@kbn/data-views-plugin/common';
@@ -61,7 +67,8 @@ export class Join extends Component<Props, State> {
 
   componentDidMount() {
     this._isMounted = true;
-    this._loadRightFields(_.get(this.props.join, 'right.indexPatternId'));
+    const indexPatternId = this.props.join.right?.index_pattern_id;
+    this._loadRightFields(typeof indexPatternId === 'string' ? indexPatternId : undefined);
   }
 
   componentWillUnmount() {
@@ -105,7 +112,7 @@ export class Join extends Component<Props, State> {
 
   _onRightSourceDescriptorChange = (sourceDescriptor: Partial<JoinSourceDescriptor>) => {
     const indexPatternId = (sourceDescriptor as Partial<AbstractESJoinSourceDescriptor>)
-      .indexPatternId;
+      .index_pattern_id;
     if (this.state.indexPattern?.id !== indexPatternId) {
       this.setState({
         indexPattern: undefined,
@@ -140,7 +147,7 @@ export class Join extends Component<Props, State> {
       leftField: this.props.join.leftField,
       right: {
         ...this.props.join.right,
-        whereQuery,
+        where_query: whereQuery,
       } as Partial<JoinSourceDescriptor>,
     });
   };
@@ -150,7 +157,7 @@ export class Join extends Component<Props, State> {
       leftField: this.props.join.leftField,
       right: {
         ...this.props.join.right,
-        applyGlobalQuery,
+        apply_global_query: applyGlobalQuery,
       } as Partial<JoinSourceDescriptor>,
     });
   };
@@ -160,7 +167,7 @@ export class Join extends Component<Props, State> {
       leftField: this.props.join.leftField,
       right: {
         ...this.props.join.right,
-        applyGlobalTime,
+        apply_global_time: applyGlobalTime,
       } as Partial<JoinSourceDescriptor>,
     });
   };
@@ -229,7 +236,7 @@ export class Join extends Component<Props, State> {
       globalFilterCheckbox = (
         <GlobalFilterCheckbox
           applyGlobalQuery={
-            typeof right.applyGlobalQuery === 'undefined' ? true : right.applyGlobalQuery
+            typeof right.apply_global_query === 'undefined' ? true : right.apply_global_query
           }
           setApplyGlobalQuery={this._onApplyGlobalQueryChange}
           label={i18n.translate('xpack.maps.layerPanel.join.applyGlobalQueryCheckboxLabel', {
@@ -241,7 +248,7 @@ export class Join extends Component<Props, State> {
         globalTimeCheckbox = (
           <GlobalTimeCheckbox
             applyGlobalTime={
-              typeof right.applyGlobalTime === 'undefined' ? true : right.applyGlobalTime
+              typeof right.apply_global_time === 'undefined' ? true : right.apply_global_time
             }
             setApplyGlobalTime={this._onApplyGlobalTimeChange}
             label={i18n.translate('xpack.maps.layerPanel.join.applyGlobalTimeCheckboxLabel', {
@@ -258,7 +265,7 @@ export class Join extends Component<Props, State> {
         <EuiFlexItem grow={false}>
           <WhereExpression
             indexPattern={indexPattern}
-            whereQuery={right.whereQuery}
+            whereQuery={right.where_query}
             onChange={this._onWhereQueryChange}
           />
         </EuiFlexItem>
@@ -279,18 +286,22 @@ export class Join extends Component<Props, State> {
 
         {globalTimeCheckbox}
 
-        <EuiButtonIcon
-          className="mapJoinItem__delete"
-          iconType="trash"
-          color="danger"
-          aria-label={i18n.translate('xpack.maps.layerPanel.join.deleteJoinAriaLabel', {
+        <EuiToolTip
+          content={i18n.translate('xpack.maps.layerPanel.join.deleteJoinTitle', {
             defaultMessage: 'Delete join',
           })}
-          title={i18n.translate('xpack.maps.layerPanel.join.deleteJoinTitle', {
-            defaultMessage: 'Delete join',
-          })}
-          onClick={onRemove}
-        />
+          anchorClassName="mapJoinItem__delete"
+          disableScreenReaderOutput
+        >
+          <EuiButtonIcon
+            iconType="trash"
+            color="danger"
+            aria-label={i18n.translate('xpack.maps.layerPanel.join.deleteJoinAriaLabel', {
+              defaultMessage: 'Delete join',
+            })}
+            onClick={onRemove}
+          />
+        </EuiToolTip>
       </div>
     );
   }

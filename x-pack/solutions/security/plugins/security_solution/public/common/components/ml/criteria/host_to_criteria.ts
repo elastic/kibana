@@ -5,21 +5,36 @@
  * 2.0.
  */
 
-import type { EntityStoreEuid } from '@kbn/entity-store/public';
+import type { EntityStoreEuidApi } from '@kbn/entity-store/public';
 
+import type { EntityStoreRecord } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
 import type { HostItem } from '../../../../../common/search_strategy/security_solution/hosts';
 import type { CriteriaFields } from '../types';
 
-export const hostToCriteria = (hostItem: HostItem, euid?: EntityStoreEuid): CriteriaFields[] => {
+interface HostToCriteriaOptions {
+  hostItem: HostItem;
+  entityRecord?: EntityStoreRecord | null;
+  euidApi?: EntityStoreEuidApi;
+}
+export const hostToCriteria = (opts: HostToCriteriaOptions): CriteriaFields[] => {
+  const { hostItem, entityRecord, euidApi } = opts;
   if (hostItem == null) {
     return [];
   }
-  if (euid) {
-    const scopedDsl = euid.dsl.getEuidFilterBasedOnDocument('host', hostItem);
+  if (euidApi) {
+    const { euid, getBuiltInEntityDefinition } = euidApi;
+    const inputDoc = entityRecord ? entityRecord : hostItem;
+    const scopedDsl = euid.dsl.getEuidFilterBasedOnDocument(
+      getBuiltInEntityDefinition('host'),
+      inputDoc
+    );
     if (scopedDsl != null) {
       return [];
     }
-    const identifiers = euid.getEntityIdentifiersFromDocument('host', hostItem);
+    const identifiers = euid.getEntityIdentifiersFromDocument(
+      getBuiltInEntityDefinition('host'),
+      inputDoc
+    );
     if (identifiers != null && Object.keys(identifiers).length > 0) {
       return Object.entries(identifiers).map(([fieldName, fieldValue]) => ({
         fieldName,

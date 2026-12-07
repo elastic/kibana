@@ -449,9 +449,8 @@ describe('AutomaticImportSavedObjectService', () => {
         );
 
         // Verify 3 data streams exist
-        const dataStreamsBefore = await savedObjectService.findAllDataStreamsByIntegrationId(
-          integrationId
-        );
+        const dataStreamsBefore =
+          await savedObjectService.findAllDataStreamsByIntegrationId(integrationId);
         expect(dataStreamsBefore.total).toBe(3);
 
         const result = await savedObjectService.deleteIntegration(integrationId);
@@ -518,9 +517,8 @@ describe('AutomaticImportSavedObjectService', () => {
         expect(result.attributes.metadata?.created_at).toBeDefined();
         expect(result.attributes.metadata?.version).toBe('0.0.0');
 
-        const ds = await savedObjectService.findAllDataStreamsByIntegrationId(
-          'test-ds-integration-1'
-        );
+        const ds =
+          await savedObjectService.findAllDataStreamsByIntegrationId('test-ds-integration-1');
         expect(ds.total).toBe(1);
 
         await savedObjectsClient.delete(
@@ -1161,6 +1159,44 @@ describe('AutomaticImportSavedObjectService', () => {
         'test-update-ds-integration-test-update-ds'
       );
       await savedObjectsClient.delete(INTEGRATION_SAVED_OBJECT_TYPE, 'test-update-ds-integration');
+    });
+
+    it('should update the data stream phase', async () => {
+      const integrationParams: IntegrationParams = {
+        ...mockIntegrationParams,
+        integrationId: 'test-phase-integration',
+      };
+      await savedObjectService.insertIntegration(integrationParams, authenticatedUser);
+
+      const dataStreamParams: DataStreamParams = {
+        ...mockDataStreamParams,
+        integrationId: 'test-phase-integration',
+        dataStreamId: 'test-phase-ds',
+        jobInfo: {
+          jobId: 'test-job-id',
+          jobType: 'autoImport-dataStream-task',
+          status: TASK_STATUSES.processing,
+        },
+      };
+      await savedObjectService.insertDataStream(dataStreamParams, authenticatedUser);
+
+      await savedObjectService.updateDataStreamPhase(
+        'test-phase-ds',
+        'test-phase-integration',
+        'mapping_to_ecs'
+      );
+
+      const withPhase = await savedObjectService.getDataStream(
+        'test-phase-ds',
+        'test-phase-integration'
+      );
+      expect(withPhase.attributes.job_info.phase).toBe('mapping_to_ecs');
+
+      await savedObjectsClient.delete(
+        DATA_STREAM_SAVED_OBJECT_TYPE,
+        'test-phase-integration-test-phase-ds'
+      );
+      await savedObjectsClient.delete(INTEGRATION_SAVED_OBJECT_TYPE, 'test-phase-integration');
     });
 
     it('should throw error when integration ID is missing', async () => {

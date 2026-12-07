@@ -13,7 +13,8 @@ import React, { useEffect, useState } from 'react';
 import { parseTimeShift } from '@kbn/data-plugin/common';
 import type { Duration } from 'moment';
 import type { GenericIndexPatternColumn, FormBasedLayer, IndexPattern } from '@kbn/lens-common';
-import { adjustTimeScaleLabelSuffix, operationDefinitionMap } from '../operations';
+import { adjustTimeScaleLabelSuffix } from '@kbn/lens-common';
+import { operationDefinitionMap } from '../operations';
 import { reducedTimeRangeOptions } from '../reduced_time_range_utils';
 
 export function setReducedTimeRange(
@@ -140,10 +141,10 @@ export function ReducedTimeRange({
                   'Additional time range filter can not be used together with date histogram or without a default time field specified on the data view',
               })
             : isLocalValueInvalid
-            ? i18n.translate('xpack.lens.indexPattern.reducedTimeRange.genericInvalidHelp', {
-                defaultMessage: 'Time range value is not valid.',
-              })
-            : undefined
+              ? i18n.translate('xpack.lens.indexPattern.reducedTimeRange.genericInvalidHelp', {
+                  defaultMessage: 'Time range value is not valid.',
+                })
+              : undefined
         }
         isInvalid={isLocalValueInvalid || shouldNotUseReducedTimeRange}
       >

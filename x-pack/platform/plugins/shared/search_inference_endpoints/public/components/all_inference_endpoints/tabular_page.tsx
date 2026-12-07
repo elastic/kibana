@@ -18,7 +18,9 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ServiceProviderKeys } from '@kbn/inference-endpoint-ui-common';
 
+import { isTestableTaskType } from '../../../common/type_guards';
 import { useEndpointActions } from '../../hooks/use_endpoint_actions';
+import { useInferenceCapabilities } from '../../hooks/use_inference_capabilities';
 import { type FilterOptions, GroupByOptions } from '../../types';
 import { getModelId } from '../../utils/get_model_id';
 import { isEndpointPreconfigured } from '../../utils/preconfigured_endpoint_helper';
@@ -33,6 +35,7 @@ import { EndpointInfo } from './render_table_columns/render_endpoint/endpoint_in
 import { Model } from './render_table_columns/render_model/model';
 import { ServiceProvider } from './render_table_columns/render_service_provider/service_provider';
 import { DeleteAction } from './render_table_columns/render_actions/actions/delete/delete_action';
+import { TestEndpointModal } from './render_table_columns/render_actions/actions/test_endpoint/test_endpoint_modal';
 
 import { EndpointsTable } from './endpoints_table';
 import { GroupedEndpointsTables } from './grouped_endpoints/grouped_endpoints_tables';
@@ -41,7 +44,11 @@ const searchContainerStyles = ({ euiTheme }: UseEuiTheme) => css`
   width: ${euiTheme.base * 25}px;
 `;
 
-const DEFAULT_GROUP_BY = GroupByOptions.Model;
+const TEST_ENDPOINT_LABEL = i18n.translate('xpack.searchInferenceEndpoints.actions.testEndpoint', {
+  defaultMessage: 'Test endpoint',
+});
+
+const DEFAULT_GROUP_BY = GroupByOptions.None;
 
 const initializeGroupBy = (): GroupByOptions => {
   const params = new URLSearchParams(window.location.search);
@@ -52,8 +59,6 @@ const initializeGroupBy = (): GroupByOptions => {
       return GroupByOptions.None;
     case GroupByOptions.Service:
       return GroupByOptions.Service;
-    case GroupByOptions.Model:
-      return GroupByOptions.Model;
     default:
       // Fallback to default group by setting
       return DEFAULT_GROUP_BY;
@@ -68,14 +73,18 @@ export const TabularPage: React.FC<TabularPageProps> = ({ inferenceEndpoints }) 
   const [searchKey, setSearchKey] = useState('');
   const [groupBy, setGroupBy] = useState<GroupByOptions>(initializeGroupBy);
   const [filterOptions, setFilterOptions] = useState<FilterOptions>(DEFAULT_FILTER_OPTIONS);
+  const { canManage } = useInferenceCapabilities();
 
   const {
     showDeleteAction,
     showInferenceFlyout,
+    showTestAction,
     selectedInferenceEndpoint,
     copyContent,
     onCancelDeleteModal,
     displayDeleteActionItem,
+    displayTestActionItem,
+    onCloseTestModal,
     displayInferenceFlyout,
     onCloseInferenceFlyout,
   } = useEndpointActions();
@@ -151,16 +160,26 @@ export const TabularPage: React.FC<TabularPageProps> = ({ inferenceEndpoints }) 
       {
         actions: [
           {
-            name: i18n.translate('xpack.searchInferenceEndpoints.actions.viewEndpooint', {
-              defaultMessage: 'View endpoint',
+            name: i18n.translate('xpack.searchInferenceEndpoints.actions.editEndpoint', {
+              defaultMessage: 'Edit endpoint',
             }),
-            description: i18n.translate('xpack.searchInferenceEndpoints.actions.viewEndpooint', {
-              defaultMessage: 'View endpoint',
+            description: i18n.translate('xpack.searchInferenceEndpoints.actions.editEndpoint', {
+              defaultMessage: 'Edit endpoint',
             }),
-            icon: 'eye',
+            icon: 'pencil',
             type: 'icon',
+            available: () => canManage,
             onClick: (item) => displayInferenceFlyout(item),
-            'data-test-subj': 'inference-endpoints-action-view-endpoint-label',
+            'data-test-subj': 'inference-endpoints-action-edit-endpoint-label',
+          },
+          {
+            name: TEST_ENDPOINT_LABEL,
+            description: TEST_ENDPOINT_LABEL,
+            icon: 'play',
+            type: 'icon',
+            available: (item) => canManage && isTestableTaskType(item.task_type),
+            onClick: displayTestActionItem,
+            'data-test-subj': 'inference-endpoints-action-test-endpoint',
           },
           {
             name: i18n.translate('xpack.searchInferenceEndpoints.actions.copyID', {
@@ -183,6 +202,7 @@ export const TabularPage: React.FC<TabularPageProps> = ({ inferenceEndpoints }) 
             }),
             icon: 'trash',
             type: 'icon',
+            available: () => canManage,
             enabled: (item) => !isEndpointPreconfigured(item.inference_id),
             onClick: (item) => displayDeleteActionItem(item),
             'data-test-subj': (item) =>
@@ -194,7 +214,7 @@ export const TabularPage: React.FC<TabularPageProps> = ({ inferenceEndpoints }) 
         width: '165px',
       },
     ],
-    [copyContent, displayDeleteActionItem, displayInferenceFlyout]
+    [canManage, copyContent, displayDeleteActionItem, displayTestActionItem, displayInferenceFlyout]
   );
 
   return (
@@ -250,6 +270,12 @@ export const TabularPage: React.FC<TabularPageProps> = ({ inferenceEndpoints }) 
           selectedEndpoint={selectedInferenceEndpoint}
           displayModal={showDeleteAction}
           onCancel={onCancelDeleteModal}
+        />
+      )}
+      {showTestAction && selectedInferenceEndpoint && (
+        <TestEndpointModal
+          inferenceId={selectedInferenceEndpoint.inference_id}
+          onClose={onCloseTestModal}
         />
       )}
       {showInferenceFlyout && selectedInferenceEndpoint && (

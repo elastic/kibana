@@ -11,8 +11,7 @@ import type {
 } from '@kbn/core/server';
 import { savedObjectsClientMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common/constants';
-
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { IndicesGetIndexTemplateIndexTemplateItem } from '@elastic/elasticsearch/lib/api/types';
 
 import { PACKAGES_SAVED_OBJECT_TYPE } from '../../../../../../common/constants';
@@ -38,7 +37,7 @@ const createMockTemplate = ({ name, composedOf = [] }: { name: string; composedO
     index_template: {
       composed_of: composedOf,
     },
-  } as IndicesGetIndexTemplateIndexTemplateItem);
+  }) as IndicesGetIndexTemplateIndexTemplateItem;
 
 describe('stepUpdateCurrentWriteIndices', () => {
   let soClient: jest.Mocked<SavedObjectsClientContract>;

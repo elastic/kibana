@@ -27,6 +27,10 @@ dependsOn:
   - '@kbn/logging'
   - '@kbn/core-ui-settings-server'
   - '@kbn/core-saved-objects-api-server'
+  - '@kbn/connector-specs'
+  - '@kbn/actions-plugin'
+  - '@kbn/isomer-components'
+  - '@kbn/context-engine-common'
 tags:
   - shared-common
   - package
@@ -38,6 +42,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

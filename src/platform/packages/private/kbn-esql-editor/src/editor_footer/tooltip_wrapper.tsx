@@ -11,7 +11,7 @@ import React from 'react';
 import type { EuiToolTipProps } from '@elastic/eui';
 import { EuiToolTip } from '@elastic/eui';
 
-export type TooltipWrapperProps = Partial<Omit<EuiToolTipProps, 'content'>> & {
+type TooltipWrapperProps = Partial<Omit<EuiToolTipProps, 'content'>> & {
   tooltipContent: string;
   /** When the condition is truthy, the tooltip will be shown */
   condition: boolean;
@@ -26,7 +26,7 @@ export const TooltipWrapper: React.FunctionComponent<TooltipWrapperProps> = ({
   return (
     <>
       {condition ? (
-        <EuiToolTip content={tooltipContent} delay="regular" {...tooltipProps}>
+        <EuiToolTip content={tooltipContent} {...tooltipProps}>
           <>{children}</>
         </EuiToolTip>
       ) : (

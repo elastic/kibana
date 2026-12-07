@@ -7,7 +7,7 @@
 
 // eslint-disable-next-line import/no-nodejs-modules
 import querystring from 'querystring';
-import { createSelector } from 'reselect';
+import { createSelector } from 'reselect-v4';
 import { matchPath } from 'react-router-dom';
 import { decode } from '@kbn/rison';
 import type { Query } from '@kbn/es-query';
@@ -118,8 +118,8 @@ export const uiQueryParams: (
           typeof query[key] === 'string'
             ? (query[key] as string)
             : Array.isArray(query[key])
-            ? (query[key] as string[])[(query[key] as string[]).length - 1]
-            : undefined;
+              ? (query[key] as string[])[(query[key] as string[]).length - 1]
+              : undefined;
 
         if (value !== undefined) {
           if (key === 'show') {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import { memoize } from 'lodash';
 import type {
   KibanaRequest,
@@ -19,11 +20,11 @@ import type {
   TrainedModelType,
   SavedObjectResult,
   MlSavedObjectType,
-} from '../../common/types/saved_objects';
+} from '@kbn/ml-common-types/saved_objects';
 import {
   ML_JOB_SAVED_OBJECT_TYPE,
   ML_TRAINED_MODEL_SAVED_OBJECT_TYPE,
-} from '../../common/types/saved_objects';
+} from '@kbn/ml-common-types/saved_objects';
 import { MLJobNotFound, MLModelNotFound } from '../lib/ml_client';
 import { getSavedObjectClientError } from './util';
 import { authorizationProvider } from './authorization';
@@ -369,6 +370,23 @@ export function mlSavedObjectServiceFactory(
       return {};
     }
 
+    if (spacesToAdd.length === 0) {
+      const allJobObjects = await getAllJobObjectsForAllSpaces(
+        jobType,
+        jobIds.length === 1 ? jobIds[0] : undefined
+      );
+      for (const jobId of jobIds) {
+        const currentSpaces =
+          allJobObjects.find((j) => j.attributes.job_id === jobId)?.namespaces ?? [];
+        if (
+          currentSpaces.length > 0 &&
+          currentSpaces.every((space) => spacesToRemove.includes(space))
+        ) {
+          throw Boom.badRequest(`Cannot remove job '${jobId}' from all spaces`);
+        }
+      }
+    }
+
     const results: SavedObjectResult = Object.create(null);
     const jobs = await _getJobObjects(jobType);
     const jobObjectIdMap = new Map<string, string>();
@@ -435,9 +453,8 @@ export function mlSavedObjectServiceFactory(
       return true;
     }
     const { authorizationCheck } = authorizationProvider(authorization);
-    const { canCreateJobsGlobally, canCreateTrainedModelsGlobally } = await authorizationCheck(
-      request
-    );
+    const { canCreateJobsGlobally, canCreateTrainedModelsGlobally } =
+      await authorizationCheck(request);
     if (mlSavedObjectType === undefined) {
       return canCreateJobsGlobally && canCreateTrainedModelsGlobally;
     }
@@ -563,10 +580,13 @@ export function mlSavedObjectServiceFactory(
   async function _bulkCreateTrainedModel(models: TrainedModelObject[], namespaceFallback?: string) {
     await isMlReady();
 
-    const namespacesPerJob = (await getAllJobObjectsForAllSpaces()).reduce((acc, cur) => {
-      acc[cur.attributes.job_id] = cur.namespaces;
-      return acc;
-    }, {} as Record<string, string[] | undefined>);
+    const namespacesPerJob = (await getAllJobObjectsForAllSpaces()).reduce(
+      (acc, cur) => {
+        acc[cur.attributes.job_id] = cur.namespaces;
+        return acc;
+      },
+      {} as Record<string, string[] | undefined>
+    );
 
     const results = await savedObjectsClient.bulkCreate<TrainedModelObject>(
       models.map((m) => {
@@ -730,14 +750,17 @@ export function mlSavedObjectServiceFactory(
     });
 
     const finedResult = await Promise.all(searches);
-    return finedResult.reduce((acc, cur) => {
-      const savedObject = cur.saved_objects[0];
-      if (savedObject) {
-        const jobId = savedObject.attributes.job!.job_id;
-        acc[jobId] = savedObject;
-      }
-      return acc;
-    }, {} as Record<string, SavedObjectsFindResult<TrainedModelObject>>);
+    return finedResult.reduce(
+      (acc, cur) => {
+        const savedObject = cur.saved_objects[0];
+        if (savedObject) {
+          const jobId = savedObject.attributes.job!.job_id;
+          acc[jobId] = savedObject;
+        }
+        return acc;
+      },
+      {} as Record<string, SavedObjectsFindResult<TrainedModelObject>>
+    );
   }
 
   async function updateTrainedModelsSpaces(
@@ -749,6 +772,23 @@ export function mlSavedObjectServiceFactory(
     if (modelIds.length === 0 || (spacesToAdd.length === 0 && spacesToRemove.length === 0)) {
       return {};
     }
+
+    if (spacesToAdd.length === 0) {
+      const allModelObjects = await getAllTrainedModelObjectsForAllSpaces(
+        modelIds.length === 1 ? [modelIds[0]] : undefined
+      );
+      for (const modelId of modelIds) {
+        const currentSpaces =
+          allModelObjects.find((m) => m.attributes.model_id === modelId)?.namespaces ?? [];
+        if (
+          currentSpaces.length > 0 &&
+          currentSpaces.every((space) => spacesToRemove.includes(space))
+        ) {
+          throw Boom.badRequest(`Cannot remove trained model '${modelId}' from all spaces`);
+        }
+      }
+    }
+
     const results: SavedObjectResult = Object.create(null);
     const models = await _getTrainedModelObjects();
     const trainedModelObjectIdMap = new Map<string, string>();

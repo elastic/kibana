@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/expression-tagcloud-plugin",
   "owner": [
-    "@elastic/kibana-visualizations"
+    "@elastic/kibana-dashboards"
   ],
   "group": "platform",
   "visibility": "shared",
@@ -16,15 +16,12 @@
       "expressions",
       "visualizations",
       "charts",
-      "presentationUtil",
       "fieldFormats"
     ],
     "optionalPlugins": [
       "usageCollection"
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ],
+    "requiredBundles": [],
     "extraPublicDirs": [
       "common"
     ]

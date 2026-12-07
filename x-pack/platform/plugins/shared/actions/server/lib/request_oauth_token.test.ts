@@ -31,6 +31,70 @@ describe('requestOAuthToken', () => {
     createAxiosInstanceMock.mockReturnValue(axiosInstanceMock);
   });
 
+  test.each(['bearer', 'BEARER', 'Bearer'])(
+    'preserves token type %s when no override is supplied',
+    async (tokenType) => {
+      axiosInstanceMock.mockResolvedValueOnce({
+        status: 200,
+        data: { access_token: 'token', token_type: tokenType },
+      });
+      await expect(
+        requestOAuthToken(
+          'https://test',
+          'client_credentials',
+          actionsConfigMock.create(),
+          mockLogger,
+          {}
+        )
+      ).resolves.toMatchObject({ tokenType, accessToken: 'token' });
+    }
+  );
+
+  test.each(['client_credentials', 'authorization_code', 'refresh_token'])(
+    'does not follow a redirect from the token endpoint for the %s grant',
+    async (grantType) => {
+      axiosInstanceMock.mockResolvedValueOnce({
+        status: 307,
+        headers: { location: 'https://other.example.com/token' },
+        data: '',
+      });
+
+      await expect(
+        requestOAuthToken('https://test/token', grantType, actionsConfigMock.create(), mockLogger, {
+          clientId: 'id',
+          clientSecret: 'secret',
+        })
+      ).rejects.toThrow(
+        'OAuth token endpoint returned a redirect (HTTP 307). Token requests do not follow redirects, so the configured URL must reach the token endpoint without one.'
+      );
+      expect(axiosInstanceMock).toHaveBeenCalledWith(
+        'https://test/token',
+        expect.objectContaining({ maxRedirects: 0 })
+      );
+    }
+  );
+
+  test('keeps credentials in the token URL out of the redirect error and log', async () => {
+    axiosInstanceMock.mockResolvedValueOnce({ status: 302, headers: {}, data: '' });
+    const tokenUrl = 'https://user:pass@test/token?client_secret=confidential';
+
+    const result = requestOAuthToken(
+      tokenUrl,
+      'client_credentials',
+      actionsConfigMock.create(),
+      mockLogger,
+      { clientId: 'id', clientSecret: 'secret' }
+    );
+
+    await expect(result).rejects.toThrow(
+      'OAuth token endpoint returned a redirect (HTTP 302). Token requests do not follow redirects, so the configured URL must reach the token endpoint without one.'
+    );
+    const [logged] = mockLogger.warn.mock.calls[mockLogger.warn.mock.calls.length - 1];
+    expect(logged).toContain('Token URL: https://test/token');
+    expect(logged).not.toContain('pass');
+    expect(logged).not.toContain('confidential');
+  });
+
   test('making a token request with the required options', async () => {
     const configurationUtilities = actionsConfigMock.create();
     axiosInstanceMock.mockReturnValueOnce({
@@ -101,6 +165,7 @@ describe('requestOAuthToken', () => {
             Symbol(kCapture): false,
           },
           "maxContentLength": 1000000,
+          "maxRedirects": 0,
           "method": "post",
           "proxy": false,
           "timeout": 360000,
@@ -257,6 +322,34 @@ describe('requestOAuthToken', () => {
       expiresIn: 3600,
       refreshToken: 'refresh-token-456',
       refreshTokenExpiresIn: 86400,
+    });
+  });
+
+  test('accepts a 201 response as success, matching providers like CrowdStrike', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 201,
+      data: {
+        token_type: 'bearer',
+        access_token: 'crowdstrike-token-123',
+        expires_in: 1799,
+      },
+    });
+
+    const result = await requestOAuthToken<TestOAuthRequestParams>(
+      'https://test',
+      'client_credentials',
+      configurationUtilities,
+      mockLogger,
+      { client_id: 'id', client_secret: 'secret' }
+    );
+
+    expect(result).toEqual({
+      tokenType: 'bearer',
+      accessToken: 'crowdstrike-token-123',
+      expiresIn: 1799,
+      refreshToken: undefined,
+      refreshTokenExpiresIn: undefined,
     });
   });
 

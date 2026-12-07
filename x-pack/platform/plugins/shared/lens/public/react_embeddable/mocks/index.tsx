@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { BehaviorSubject, NEVER, Subject } from 'rxjs';
+import { BehaviorSubject, NEVER, of, Subject } from 'rxjs';
 import deepMerge from 'deepmerge';
 import React from 'react';
 import { faker } from '@faker-js/faker';
@@ -38,6 +38,7 @@ import type { LensApi } from '@kbn/lens-common-2';
 import { createEmptyLensState } from '../helper';
 import { createMockDatasource, createMockVisualization, makeDefaultServices } from '../../mocks';
 import { initializeInternalApi } from '../initializers/initialize_internal_api';
+import { createXYOverlayProviderRegistry } from '../../xy_overlay_providers';
 import type { LensEmbeddableStartServices } from '../types';
 
 function getDefaultLensApiMock() {
@@ -75,8 +76,10 @@ function getDefaultLensApiMock() {
     supportedTriggers: jest.fn(() => []),
     canLinkToLibrary: jest.fn(async () => false),
     canUnlinkFromLibrary: jest.fn(async () => false),
-    checkForDuplicateTitle: jest.fn().mockResolvedValue(false),
+    hasLibraryItemWithTitle: jest.fn().mockResolvedValue(false),
     /** New embeddable api inherited methods */
+    anyStateChange$: of(),
+    latestState$: of({}),
     serializeState: jest.fn(),
     getLegacySerializedState: jest.fn(),
     saveToLibrary: jest.fn(async () => 'saved-id'),
@@ -91,7 +94,7 @@ function getDefaultLensApiMock() {
       status: 'rendered',
       timeToEvent: 1000,
     }),
-    dataViews$: new BehaviorSubject<DataView[] | undefined>(undefined),
+    dataSources$: new BehaviorSubject<DataView[] | undefined>(undefined),
     savedObjectId$: new BehaviorSubject<string | undefined>(undefined),
     adapters$: new BehaviorSubject<Adapters>({}),
     updateAttributes: jest.fn(),
@@ -111,6 +114,10 @@ function getDefaultLensApiMock() {
     hasUnsavedChanges$: new BehaviorSubject<boolean>(false),
     applySerializedState: jest.fn(),
     projectRoutingOverrides$: new BehaviorSubject<ProjectRoutingOverrides | undefined>(undefined),
+    esql$: new BehaviorSubject<AggregateQuery[]>([]),
+    approximationApplied$: new BehaviorSubject<boolean | undefined>(false),
+    supportsJsonExport: true,
+    cancelRequests: jest.fn(),
   };
   return LensApiMock;
 }
@@ -127,6 +134,33 @@ function getDefaultLensSerializedStateMock() {
 
 export function getLensAttributesMock(attributes?: Partial<LensRuntimeState['attributes']>) {
   return deepMerge(getDefaultLensSerializedStateMock().attributes!, attributes ?? {});
+}
+
+/**
+ * Text-based (ES|QL) serialized state mock: the query lives on the
+ * authoritative text-based layer, mirroring what the suggestion pipeline
+ * produces for real documents.
+ */
+export function getTextBasedLensSerializedStateMock(
+  esql: string = 'FROM index'
+): LensSerializedState {
+  const state = createEmptyLensState('lnsXY', faker.lorem.words(), faker.lorem.text());
+  return {
+    ...state,
+    attributes: {
+      ...state.attributes,
+      state: {
+        ...state.attributes.state,
+        datasourceStates: {
+          textBased: {
+            layers: {
+              layer1: { query: { esql }, columns: [], index: 'index' },
+            },
+          },
+        },
+      },
+    },
+  };
 }
 
 export function getLensApiMock(overrides: Partial<LensApi> = {}): LensApi {
@@ -188,6 +222,7 @@ export function makeEmbeddableServices(
     capabilities: services.application.capabilities,
     expressionRenderer: jest.fn().mockReturnValue(null),
     documentToExpression: jest.fn(),
+    xyOverlayProviderRegistry: createXYOverlayProviderRegistry(),
     injectFilterReferences: services.data.query.filterManager.inject as jest.Mock,
     visualizationMap: mockVisualizationMap(visOverrides?.id, visOverrides),
     datasourceMap: mockDatasourceMap(dataOverrides?.id, dataOverrides),

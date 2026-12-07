@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import type { UserEntity } from '../../../../common/api/entity_analytics/entity_store/entities/common.gen';
-import type { ListEntitiesResponse } from '../../../../common/api/entity_analytics/entity_store/entities/list_entities.gen';
+import type { UserEntity, ListEntitiesResponse } from '@kbn/entity-store/common';
 import { EntityType } from '../../../../common/entity_analytics/types';
 import type {
   RiskScoreSortField,
@@ -44,12 +43,12 @@ const rewriteEntityStoreUserRiskFieldPaths = (value: unknown): unknown => {
       key === 'user.risk.calculated_level'
         ? 'entity.risk.calculated_level'
         : key === 'user.risk.calculated_score_norm'
-        ? 'entity.risk.calculated_score_norm'
-        : key === 'user.risk.calculated_score'
-        ? 'entity.risk.calculated_score'
-        : key === 'user.risk.@timestamp'
-        ? '@timestamp'
-        : key;
+          ? 'entity.risk.calculated_score_norm'
+          : key === 'user.risk.calculated_score'
+            ? 'entity.risk.calculated_score'
+            : key === 'user.risk.@timestamp'
+              ? '@timestamp'
+              : key;
     out[mappedKey] = rewriteEntityStoreUserRiskFieldPaths(val);
   }
   return out;

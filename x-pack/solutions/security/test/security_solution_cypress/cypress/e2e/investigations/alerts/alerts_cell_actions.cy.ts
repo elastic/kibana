@@ -37,7 +37,7 @@ import { openActiveTimeline } from '../../../tasks/timeline';
 
 import { ALERTS_URL } from '../../../urls/navigation';
 
-// Failing: See https://github.com/elastic/kibana/issues/246452
+// Failing: See https://github.com/elastic/kibana/issues/306455
 describe.skip('Alerts cell actions', { tags: ['@ess', '@serverless'] }, () => {
   beforeEach(() => {
     deleteAlertsAndRules();

@@ -9,6 +9,8 @@
 
 import { i18n } from '@kbn/i18n';
 
+import type { AutoRefreshIntervalUnit } from './types';
+
 export const timeWindowButtonsTexts = {
   legend: i18n.translate('sharedUXPackages.dateRangePicker.timeWindowButtons.legend', {
     defaultMessage: 'Time window actions',
@@ -18,10 +20,11 @@ export const timeWindowButtonsTexts = {
     'sharedUXPackages.dateRangePicker.timeWindowButtons.previousLabel',
     { defaultMessage: 'Previous' }
   ),
-  previousTooltip: i18n.translate(
-    'sharedUXPackages.dateRangePicker.timeWindowButtons.previousTooltip',
-    { defaultMessage: 'Previous time window' }
-  ),
+  previousTooltip: (duration: string) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.timeWindowButtons.previousTooltip', {
+      defaultMessage: 'Previous {duration}',
+      values: { duration },
+    }),
   cannotShiftInvalid: i18n.translate(
     'sharedUXPackages.dateRangePicker.timeWindowButtons.cannotShiftInvalid',
     { defaultMessage: 'Cannot shift invalid time window' }
@@ -30,9 +33,11 @@ export const timeWindowButtonsTexts = {
   nextLabel: i18n.translate('sharedUXPackages.dateRangePicker.timeWindowButtons.nextLabel', {
     defaultMessage: 'Next',
   }),
-  nextTooltip: i18n.translate('sharedUXPackages.dateRangePicker.timeWindowButtons.nextTooltip', {
-    defaultMessage: 'Next time window',
-  }),
+  nextTooltip: (duration: string) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.timeWindowButtons.nextTooltip', {
+      defaultMessage: 'Next {duration}',
+      values: { duration },
+    }),
 
   zoomOutLabel: i18n.translate('sharedUXPackages.dateRangePicker.timeWindowButtons.zoomOutLabel', {
     defaultMessage: 'Zoom out',
@@ -63,6 +68,15 @@ export const timeWindowButtonsTexts = {
   ),
 };
 
+export const inputControlTexts = {
+  hintTextPrefix: i18n.translate('sharedUXPackages.dateRangePicker.inputControl.hintTextPrefix', {
+    defaultMessage: 'Type',
+  }),
+  roundedSuffix: i18n.translate('sharedUXPackages.dateRangePicker.inputControl.roundedSuffix', {
+    defaultMessage: '(rounded)',
+  }),
+};
+
 export const dialogTexts = {
   ariaLabel: i18n.translate('sharedUXPackages.dateRangePicker.dialog.ariaLabel', {
     defaultMessage: 'Date range picker dialog',
@@ -86,10 +100,6 @@ export const calendarPanelTexts = {
   applyButton: i18n.translate('sharedUXPackages.dateRangePicker.calendarPanel.applyButton', {
     defaultMessage: 'Apply',
   }),
-  selectEndDateTooltip: i18n.translate(
-    'sharedUXPackages.dateRangePicker.calendarPanel.selectEndDateTooltip',
-    { defaultMessage: 'Select an end date to apply' }
-  ),
 };
 
 export const documentationPanelTexts = {
@@ -124,7 +134,7 @@ export const documentationPanelTexts = {
     'sharedUXPackages.dateRangePicker.documentationPanel.combinationsBody',
     {
       defaultMessage:
-        'Custom time ranges are combinations of the aforementioned formats, e.g. `now to Fri, 1 Dec 2025 00:00:00 GMT` or `-12d to now`.',
+        'Custom ranges are combinations of the aforementioned formats, e.g. `now to Fri, 1 Dec 2025 00:00:00 GMT` or `-12d to now`.',
     }
   ),
   detailedDocumentationLink: i18n.translate(
@@ -135,7 +145,7 @@ export const documentationPanelTexts = {
 
 export const customTimeRangePanelTexts = {
   heading: i18n.translate('sharedUXPackages.dateRangePicker.customTimeRangePanel.heading', {
-    defaultMessage: 'Custom time range',
+    defaultMessage: 'Custom range',
   }),
   startDateLabel: i18n.translate(
     'sharedUXPackages.dateRangePicker.customTimeRangePanel.startDateLabel',
@@ -228,30 +238,6 @@ export const settingsPanelTexts = {
   heading: i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.heading', {
     defaultMessage: 'Settings',
   }),
-  autoRefreshLabel: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshLabel',
-    { defaultMessage: 'Refresh every' }
-  ),
-  autoRefreshIntervalCountAriaLabel: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshIntervalCountAriaLabel',
-    { defaultMessage: 'Refresh interval count' }
-  ),
-  autoRefreshIntervalUnitAriaLabel: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshIntervalUnitAriaLabel',
-    { defaultMessage: 'Refresh interval unit' }
-  ),
-  autoRefreshUnitSeconds: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshUnitSeconds',
-    { defaultMessage: 'seconds' }
-  ),
-  autoRefreshUnitMinutes: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshUnitMinutes',
-    { defaultMessage: 'minutes' }
-  ),
-  autoRefreshUnitHours: i18n.translate(
-    'sharedUXPackages.dateRangePicker.settingsPanel.autoRefreshUnitHours',
-    { defaultMessage: 'hours' }
-  ),
   roundRelativeTimeLabel: i18n.translate(
     'sharedUXPackages.dateRangePicker.settingsPanel.roundRelativeTimeLabel',
     { defaultMessage: 'Round relative time ranges' }
@@ -282,6 +268,18 @@ export const settingsPanelTexts = {
         'Time zone is set to {timeZoneLabel} by your administrator. This applies to all users in this space.',
       values: { timeZoneLabel },
     }),
+  timeZoneUnsetBrowserDescription: (timeZoneLabel: string) =>
+    i18n.translate(
+      'sharedUXPackages.dateRangePicker.settingsPanel.timeZoneUnsetBrowserDescription',
+      {
+        defaultMessage: "Time zone is unset. Your browser's default is {timeZoneLabel}.",
+        values: { timeZoneLabel },
+      }
+    ),
+  timeZoneUnsetDescription: i18n.translate(
+    'sharedUXPackages.dateRangePicker.settingsPanel.timeZoneUnsetDescription',
+    { defaultMessage: "Time zone is unset. Your browser's default is used." }
+  ),
   timeZoneBrowserLocale: (abbreviation: string) =>
     i18n.translate('sharedUXPackages.dateRangePicker.settingsPanel.timeZoneBrowserLocale', {
       defaultMessage: "your browser's locale ({abbreviation})",
@@ -320,6 +318,35 @@ export const autoRefreshButtonTexts = {
     }),
 };
 
+export const refreshIntervalTexts = {
+  label: i18n.translate('sharedUXPackages.dateRangePicker.refreshInterval.label', {
+    defaultMessage: 'Refresh every',
+  }),
+  intervalCountAriaLabel: i18n.translate(
+    'sharedUXPackages.dateRangePicker.refreshInterval.intervalCountAriaLabel',
+    { defaultMessage: 'Refresh interval count' }
+  ),
+  intervalUnitAriaLabel: i18n.translate(
+    'sharedUXPackages.dateRangePicker.refreshInterval.intervalUnitAriaLabel',
+    { defaultMessage: 'Refresh interval unit' }
+  ),
+  unitSeconds: i18n.translate('sharedUXPackages.dateRangePicker.refreshInterval.unitSeconds', {
+    defaultMessage: 'seconds',
+  }),
+  unitMinutes: i18n.translate('sharedUXPackages.dateRangePicker.refreshInterval.unitMinutes', {
+    defaultMessage: 'minutes',
+  }),
+  unitHours: i18n.translate('sharedUXPackages.dateRangePicker.refreshInterval.unitHours', {
+    defaultMessage: 'hours',
+  }),
+};
+
+export const autoRefreshPanelTexts = {
+  doneButton: i18n.translate('sharedUXPackages.dateRangePicker.autoRefreshPanel.doneButton', {
+    defaultMessage: 'Done',
+  }),
+};
+
 export const mainPanelTexts = {
   presetsLabel: i18n.translate('sharedUXPackages.dateRangePicker.mainPanel.presetsLabel', {
     defaultMessage: 'Presets',
@@ -333,7 +360,20 @@ export const mainPanelTexts = {
   ),
   customTimeRangePanelTitle: i18n.translate(
     'sharedUXPackages.dateRangePicker.mainPanel.customTimeRangePanelTitle',
-    { defaultMessage: 'Custom time range' }
+    { defaultMessage: 'Custom range' }
+  ),
+  autoRefreshPanelTitle: i18n.translate(
+    'sharedUXPackages.dateRangePicker.mainPanel.autoRefreshPanelTitle',
+    { defaultMessage: 'Auto-refresh' }
+  ),
+  autoRefreshEveryLabel: (count: number, unit: AutoRefreshIntervalUnit) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.mainPanel.autoRefreshEveryLabel', {
+      defaultMessage: 'Every {count} {unit, select, s {sec} m {min} h {hr} other {}}',
+      values: { count, unit },
+    }),
+  autoRefreshDisabledLabel: i18n.translate(
+    'sharedUXPackages.dateRangePicker.mainPanel.autoRefreshDisabledLabel',
+    { defaultMessage: 'Disabled' }
   ),
   savePresetTooltip: i18n.translate(
     'sharedUXPackages.dateRangePicker.mainPanel.savePresetTooltip',

@@ -14,7 +14,6 @@ import { ExperimentalFeaturesService } from './common/experimental_features_serv
 import type { ExperimentalFeatures } from '../common/experimental_features';
 import { parseExperimentalConfigValue } from '../common/experimental_features';
 import { ConfigService } from './common/config_service';
-import { registerConnectorTypesFromSpecs } from './connector_types_from_spec';
 
 export type Setup = void;
 export type Start = void;
@@ -24,9 +23,11 @@ export interface StackConnectorsPublicSetupDeps {
   actions: ActionsPublicPluginSetup;
 }
 
-export class StackConnectorsPublicPlugin
-  implements Plugin<Setup, Start, StackConnectorsPublicSetupDeps>
-{
+export class StackConnectorsPublicPlugin implements Plugin<
+  Setup,
+  Start,
+  StackConnectorsPublicSetupDeps
+> {
   private config: StackConnectorsConfigType;
   readonly experimentalFeatures: ExperimentalFeatures;
 
@@ -44,14 +45,6 @@ export class StackConnectorsPublicPlugin
         validateEmailAddresses: actions.validateEmailAddresses,
       },
     });
-
-    if (ExperimentalFeaturesService.get().connectorsFromSpecs) {
-      registerConnectorTypesFromSpecs({
-        connectorTypeRegistry: triggersActionsUi.actionTypeRegistry,
-        uiSettingsPromise: core.getStartServices().then(([coreStart]) => coreStart.uiSettings),
-        isEarsEnabled: actions.isEarsEnabled,
-      });
-    }
   }
 
   public start() {}

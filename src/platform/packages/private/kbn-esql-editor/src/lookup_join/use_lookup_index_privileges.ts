@@ -12,6 +12,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { SecurityHasPrivilegesResponse } from '@elastic/elasticsearch/lib/api/types';
 import { memoize } from 'lodash';
 import { LOOKUP_INDEX_PRIVILEGES_ROUTE } from '@kbn/esql-types';
+import { reportEsqlError } from '../report_error';
 import type { ESQLEditorDeps } from '../types';
 
 type IndexPrivileges = SecurityHasPrivilegesResponse['index'];
@@ -54,8 +55,7 @@ export const useLookupIndexPrivileges = () => {
         try {
           return await http!.get<IndexPrivileges>(LOOKUP_INDEX_PRIVILEGES_ROUTE, options);
         } catch (error) {
-          // eslint-disable-next-line no-console
-          console.error('Error fetching user privileges:', error);
+          reportEsqlError(error, { errorType: 'LookupIndexPrivilegesFetch' });
           return {};
         }
       },
@@ -69,14 +69,17 @@ export const useLookupIndexPrivileges = () => {
   const getPermissions = useCallback(async (indexNames: string[] = []) => {
     const privileges = await memoizedFetchPrivileges.current(indexNames);
 
-    const permissions = (indexNames.length ? indexNames : ['*']).reduce((acc, indexName) => {
-      acc[indexName] = {
-        canCreateIndex: hasPrivilege(privileges, indexName, 'create_index'),
-        canEditIndex: hasPrivilege(privileges, indexName, 'write'),
-        canReadIndex: hasPrivilege(privileges, indexName, 'read'),
-      };
-      return acc;
-    }, {} as Record<string, LookupIndexPrivileges>);
+    const permissions = (indexNames.length ? indexNames : ['*']).reduce(
+      (acc, indexName) => {
+        acc[indexName] = {
+          canCreateIndex: hasPrivilege(privileges, indexName, 'create_index'),
+          canEditIndex: hasPrivilege(privileges, indexName, 'write'),
+          canReadIndex: hasPrivilege(privileges, indexName, 'read'),
+        };
+        return acc;
+      },
+      {} as Record<string, LookupIndexPrivileges>
+    );
 
     return permissions;
   }, []);

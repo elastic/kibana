@@ -6,34 +6,38 @@
  */
 
 import type { TypeOf } from '@kbn/config-schema';
-import type { KibanaRequest, RequestHandler, ResponseHeaders } from '@kbn/core/server';
-import pMap from 'p-map';
+import type {
+  KibanaRequest,
+  RequestHandler,
+  ResponseHeaders,
+  SavedObjectsClientContract,
+} from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 
-import { isEmpty, uniq } from 'lodash';
+import { isEmpty, pick, uniq } from 'lodash';
 
 import yaml from 'yaml';
 
+import { ALL_SPACES_ID, FIPS_AGENT_KUERY, inputsFormat } from '../../../common/constants';
 import {
-  ALL_SPACES_ID,
-  AGENT_POLICY_VERSION_SEPARATOR,
-  FIPS_AGENT_KUERY,
-  inputsFormat,
-} from '../../../common/constants';
-import { removeVersionSuffixFromPolicyId } from '../../../common/services/version_specific_policies_utils';
+  removeVersionSuffixFromPolicyId,
+  buildPolicyIdOrVariantsKuery,
+} from '../../../common/services/version_specific_policies_utils';
 
-import { fullAgentPolicyToYaml } from '../../../common/services';
+import { fullAgentPolicyToYaml, overridesRequireSettingsPrivilege } from '../../../common/services';
+import { redactProxySecretsFromPolicy } from '../../services/agent_policies/full_agent_policy';
+import { listFleetProxies } from '../../services/fleet_proxies';
 import {
   appContextService,
   agentPolicyService,
   packagePolicyService,
   licenseService,
 } from '../../services';
-import { type AgentClient } from '../../services/agents';
-import {
-  AGENTS_PREFIX,
-  MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS_10,
-  UNPRIVILEGED_AGENT_KUERY,
-} from '../../constants';
+import { removeSOAttributes, type AgentClient } from '../../services/agents';
+import { logLegacyAgentlessWriteDeprecation } from '../../services/utils/agentless';
+import { UNPRIVILEGED_AGENT_KUERY } from '../../constants';
+import { buildAgentVersionConditionAgentsFilter } from '../../services/package_policies/agent_version_guard';
 import type {
   GetAgentPoliciesRequestSchema,
   GetOneAgentPolicyRequestSchema,
@@ -53,6 +57,7 @@ import type {
   CreateAgentAndPackagePolicyRequestSchema,
   RunAgentPolicyRevisionsCleanupTaskRequestSchema,
   RunAgentPolicyRevisionsCleanupTaskResponseSchema,
+  GetAgentPoliciesPackagePoliciesSummaryRequestSchema,
 } from '../../types';
 
 import type {
@@ -68,13 +73,20 @@ import type {
   GetFullAgentConfigMapResponse,
   GetFullAgentManifestResponse,
   BulkGetAgentPoliciesResponse,
+  GetAgentPoliciesPackagePoliciesSummaryResponse,
   GetAgentPolicyOutputsResponse,
   GetListAgentPolicyOutputsResponse,
   CreatePackagePolicyRequest,
   FullAgentPolicy,
 } from '../../../common/types';
-import { AgentPolicyNotFoundError, FleetUnauthorizedError, FleetError } from '../../errors';
+import {
+  AgentPolicyNotFoundError,
+  FleetUnauthorizedError,
+  FleetError,
+  defaultFleetErrorHandler,
+} from '../../errors';
 import { createAgentPolicyWithPackages } from '../../services/agent_policy_create';
+import { assertOnboardingAccess } from '../../services/package_policies/onboarding_access';
 import { updateAgentPolicySpaces } from '../../services/spaces/agent_policy';
 import { packagePolicyToSimplifiedPackagePolicy } from '../../../common/services/simplified_package_policy_helper';
 import { FLEET_API_PRIVILEGES } from '../../constants/api_privileges';
@@ -87,74 +99,145 @@ import { getLatestAgentAvailableDockerImageVersion } from '../../services/agents
 const deduplicateIds = (ids: string[]) => uniq(ids);
 
 /**
- * Builds kuery that matches agents assigned to a policy or any of its version-specific policies.
- * Wildcard must be outside quotes so KQL treats * as wildcard, not literal.
+ * The outputs/fleet/agent.download override keys correspond to settings-managed configuration, so
+ * over REST they require Settings: All on top of Agent policies: All. `SETTINGS.ALL` is declared as
+ * an `extendedPrivileges` on these routes, so it is surfaced in `request.authzResult` without being
+ * enforced for every request; we enforce it here only when one of those override keys is set.
+ * Preconfiguration uses a different schema and is unaffected.
  */
-function getPolicyOrVersionSpecificKuery(policyId: string): string {
-  return `(${AGENTS_PREFIX}.policy_id:"${policyId}" or ${AGENTS_PREFIX}.policy_id:${policyId}${AGENT_POLICY_VERSION_SEPARATOR}*)`;
+function assertCanSetGatedOverrides(
+  request: { authzResult?: Record<string, boolean> },
+  overrides?: Record<string, unknown> | null
+) {
+  if (
+    overridesRequireSettingsPrivilege(overrides) &&
+    request.authzResult?.[FLEET_API_PRIVILEGES.SETTINGS.ALL] !== true
+  ) {
+    throw new FleetUnauthorizedError(
+      'Setting outputs, fleet, or agent.download agent policy overrides requires Settings All privilege'
+    );
+  }
 }
+
+interface AssignedAgentsCountAggregation {
+  buckets: Record<
+    string,
+    {
+      doc_count: number;
+      unprivileged?: { doc_count: number };
+      fips?: { doc_count: number };
+      versions?: { buckets: Array<{ key: string; doc_count: number }> };
+    }
+  >;
+}
+
+interface ActiveAgentsCountAggregation {
+  buckets: Record<string, { versions?: { buckets: Array<{ key: string; doc_count: number }> } }>;
+}
+
+/** The fields set by {@link populateAssignedAgentsCount}. */
+const ASSIGNED_AGENTS_COUNT_FIELDS = [
+  'agents',
+  'unprivileged_agents',
+  'fips_agents',
+  'agents_per_version',
+  'active_agents_per_version',
+] as const;
 
 export async function populateAssignedAgentsCount(
   agentClient: AgentClient,
   agentPolicies: AgentPolicy[]
 ) {
-  await pMap(
-    agentPolicies,
-    (agentPolicy: GetAgentPoliciesResponseItem) => {
-      const policyKuery = getPolicyOrVersionSpecificKuery(agentPolicy.id);
-      const totalAgents = agentClient
-        .listAgents({
-          showInactive: true,
-          perPage: 0,
-          page: 1,
-          kuery: policyKuery,
-        })
-        .then(({ total }) => (agentPolicy.agents = total));
-      const unprivilegedAgents = agentClient
-        .listAgents({
-          showInactive: true,
-          perPage: 0,
-          page: 1,
-          kuery: `${policyKuery} and ${UNPRIVILEGED_AGENT_KUERY}`,
-        })
-        .then(({ total }) => (agentPolicy.unprivileged_agents = total));
-      const fipsAgents = agentClient
-        .listAgents({
-          showInactive: true,
-          perPage: 0,
-          page: 1,
-          kuery: `${policyKuery} and ${FIPS_AGENT_KUERY}`,
-        })
-        .then(({ total }) => (agentPolicy.fips_agents = total));
+  if (agentPolicies.length === 0) {
+    return;
+  }
 
-      const perVersionAgents = agentClient
-        .listAgents({
-          showInactive: true,
-          perPage: 0,
-          page: 1,
-          aggregations: {
-            versions: {
-              terms: {
-                field: 'agent.version',
-                size: 1000,
-              },
-            },
-          },
-          kuery: policyKuery,
-        })
-        .then(({ aggregations }) => {
-          const versions = (aggregations?.versions as any)?.buckets ?? [];
-          agentPolicy.agents_per_version = versions.map(
-            (version: { key: string; doc_count: number }) => ({
-              version: version.key,
-              count: version.doc_count,
-            })
-          );
-        });
-      return Promise.all([totalAgents, unprivilegedAgents, fipsAgents, perVersionAgents]);
-    },
-    { concurrency: MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS_10 }
+  // Compute the per-policy agent counts with a single bucketed aggregation rather than issuing
+  // several agent searches per policy. A `filters` aggregation produces one bucket per policy
+  // (keyed by policy id), each with sub-aggregations for the unprivileged/FIPS counts and the
+  // per-version breakdown. This keeps the work to one ES request regardless of page size.
+  const policyKueryById = new Map(
+    agentPolicies.map((agentPolicy) => [
+      agentPolicy.id,
+      buildPolicyIdOrVariantsKuery(agentPolicy.id),
+    ])
   );
+
+  const { aggregations } = await agentClient.listAgents({
+    showInactive: true,
+    perPage: 0,
+    page: 1,
+    kuery: [...policyKueryById.values()].join(' or '),
+    aggregations: {
+      policies: {
+        filters: {
+          filters: Object.fromEntries(
+            [...policyKueryById].map(([id, kuery]) => [
+              id,
+              toElasticsearchQuery(fromKueryExpression(kuery)),
+            ])
+          ),
+        },
+        aggs: {
+          unprivileged: {
+            filter: toElasticsearchQuery(
+              fromKueryExpression(removeSOAttributes(UNPRIVILEGED_AGENT_KUERY))
+            ),
+          },
+          fips: {
+            filter: toElasticsearchQuery(fromKueryExpression(removeSOAttributes(FIPS_AGENT_KUERY))),
+          },
+          versions: { terms: { field: 'agent.version', size: 1000 } },
+        },
+      },
+      // The agents a package-level agent version condition applies to, filtered by status with the
+      // same rules as Fleet's check, which depend on each policy's inactivity timeout. Unlike that
+      // check, agents are matched to their policy with the same `policy_id` kuery as the counts
+      // above, so the counts can differ in edge cases: the UI then relies on Fleet's response.
+      active_policies: {
+        filters: {
+          filters: Object.fromEntries(
+            agentPolicies.map(({ id, inactivity_timeout: inactivityTimeout }) => {
+              const { filter, must_not: mustNot } =
+                buildAgentVersionConditionAgentsFilter(inactivityTimeout);
+              return [
+                id,
+                {
+                  bool: {
+                    filter: [
+                      toElasticsearchQuery(fromKueryExpression(buildPolicyIdOrVariantsKuery(id))),
+                      ...filter,
+                    ],
+                    must_not: mustNot,
+                  },
+                },
+              ];
+            })
+          ),
+        },
+        aggs: { versions: { terms: { field: 'agent.version', size: 1000 } } },
+      },
+    },
+  });
+
+  const buckets =
+    (aggregations?.policies as AssignedAgentsCountAggregation | undefined)?.buckets ?? {};
+  const activeBuckets =
+    (aggregations?.active_policies as ActiveAgentsCountAggregation | undefined)?.buckets ?? {};
+
+  for (const agentPolicy of agentPolicies as GetAgentPoliciesResponseItem[]) {
+    const bucket = buckets[agentPolicy.id];
+    agentPolicy.agents = bucket?.doc_count ?? 0;
+    agentPolicy.unprivileged_agents = bucket?.unprivileged?.doc_count ?? 0;
+    agentPolicy.fips_agents = bucket?.fips?.doc_count ?? 0;
+    agentPolicy.agents_per_version = (bucket?.versions?.buckets ?? []).map((version) => ({
+      version: version.key,
+      count: version.doc_count,
+    }));
+    agentPolicy.active_agents_per_version = (
+      activeBuckets[agentPolicy.id]?.versions?.buckets ?? []
+    ).map((version) => ({ version: version.key, count: version.doc_count }));
+  }
 }
 
 function sanitizeItemForReadAgentOnly(item: AgentPolicy): AgentPolicy {
@@ -166,6 +249,7 @@ function sanitizeItemForReadAgentOnly(item: AgentPolicy): AgentPolicy {
     namespace: item.namespace,
     is_managed: item.is_managed,
     is_protected: item.is_protected,
+    supports_agentless: item.supports_agentless,
     status: item.status,
     updated_at: item.updated_at,
     updated_by: item.updated_by,
@@ -287,8 +371,15 @@ export const bulkGetAgentPoliciesHandler: FleetRequestHandler<
       withPackagePolicies,
       ignoreMissing,
     });
+    // Count before sanitizing: the counts depend on each policy's inactivity timeout
+    if (authzFleetAgentRead) {
+      await populateAssignedAgentsCount(fleetContext.agentClient.asCurrentUser, items);
+    }
     if (!authzFleetReadAgentPolicies) {
-      items = items.map(sanitizeItemForReadAgentOnly);
+      items = items.map((item) => ({
+        ...sanitizeItemForReadAgentOnly(item),
+        ...pick(item, ASSIGNED_AGENTS_COUNT_FIELDS),
+      }));
     } else if (withPackagePolicies && request.query.format === inputsFormat.Simplified) {
       items.map((item) => {
         if (isEmpty(item.package_policies)) {
@@ -306,9 +397,6 @@ export const bulkGetAgentPoliciesHandler: FleetRequestHandler<
     const body: BulkGetAgentPoliciesResponse = {
       items,
     };
-    if (authzFleetAgentRead) {
-      await populateAssignedAgentsCount(fleetContext.agentClient.asCurrentUser, items);
-    }
 
     return response.ok({ body });
   } catch (error) {
@@ -407,6 +495,9 @@ export const createAgentPolicyHandler: FleetRequestHandler<
   logger.debug(`Creating agent policy [${newPolicy.name}]`);
 
   try {
+    // Also covers the create-with-package-policies route, which delegates here with the same body.
+    assertCanSetGatedOverrides(request, request.body.overrides);
+
     let authorizedSpaces: string[] | undefined;
     if (spaceIds?.length) {
       logger.debug(`Checking privileges for spaces [${spaceIds.join(', ')}] `);
@@ -421,13 +512,14 @@ export const createAgentPolicyHandler: FleetRequestHandler<
       }
     }
 
-    if (
-      appContextService.getExperimentalFeatures().disableAgentlessLegacyAPI &&
-      request.body.supports_agentless
-    ) {
-      throw new FleetError(
-        'To create agentless agent policies, use the Fleet agentless policies API.'
-      );
+    // The cheap `supports_agentless` detection runs regardless of the flag so
+    // legacy agentless usage is measurable (deprecation warn) before the flag is
+    // flipped fleet-wide — the flip is what starts rejecting these callers.
+    if (request.body.supports_agentless) {
+      if (appContextService.getExperimentalFeatures().disableAgentlessLegacyAPI) {
+        throw new FleetError('To create managed integrations, use the managed integrations API.');
+      }
+      logLegacyAgentlessWriteDeprecation('create agent policy');
     }
 
     const agentPolicy = await createAgentPolicyWithPackages({
@@ -598,7 +690,17 @@ export const updateAgentPolicyHandler: FleetRequestHandler<
   const fleetContext = await context.fleet;
   const esClient = coreContext.elasticsearch.client.asInternalUser;
   const user = appContextService.getSecurityCore().authc.getCurrentUser(request) || undefined;
-  const { force, bumpRevision, ...data } = request.body;
+  const { force, bumpRevision, id: bodyId, ...data } = request.body;
+
+  // The agent policy id is immutable: reject a body id that differs from the path id and never
+  // persist it, so it cannot end up in the saved object attributes.
+  if (bodyId !== undefined && bodyId !== request.params.agentPolicyId) {
+    return response.badRequest({
+      body: {
+        message: `Cannot change agent policy ID: body id does not match path agentPolicyId "${request.params.agentPolicyId}"`,
+      },
+    });
+  }
 
   const spaceIds = data.space_ids;
   let spaceId = fleetContext.spaceId;
@@ -606,9 +708,22 @@ export const updateAgentPolicyHandler: FleetRequestHandler<
   logger.debug(`updating policy [${request.params.agentPolicyId}] in space [${spaceId}]`);
 
   try {
+    assertCanSetGatedOverrides(request, data.overrides);
+
     const authzFleetAgentsAll = fleetContext.authz.fleet.allAgents;
 
     const requestSpaceId = spaceId;
+
+    // Validate before any side effect: the space update below is applied immediately, so rejecting
+    // after it would report an error while the space change has already been persisted.
+    const existingAgentPolicy = await agentPolicyService.get(
+      appContextService.getInternalUserSOClientForSpaceId(requestSpaceId),
+      request.params.agentPolicyId,
+      false
+    );
+    if (existingAgentPolicy?.supports_agentless || data.supports_agentless) {
+      throw new FleetError('To update managed integrations, use the managed integrations API.');
+    }
 
     if (spaceIds?.length) {
       const authorizedSpaces = await getAuthorizedSpacesWithAgentPoliciesAllPrivileges(
@@ -626,17 +741,6 @@ export const updateAgentPolicyHandler: FleetRequestHandler<
 
       logger.debug(
         `spaceId now set to [${spaceId}] for updating agent policy [${request.params.agentPolicyId}]`
-      );
-    }
-    const soClient = appContextService.getInternalUserSOClientForSpaceId(spaceId);
-    const existingAgentPolicy = await agentPolicyService.get(
-      soClient,
-      request.params.agentPolicyId,
-      false
-    );
-    if (existingAgentPolicy?.supports_agentless || data.supports_agentless) {
-      throw new FleetError(
-        'To update agentless agent policies, use the Fleet agentless policies API.'
       );
     }
 
@@ -693,6 +797,20 @@ export const copyAgentPolicyHandler: RequestHandler<
   const esClient = coreContext.elasticsearch.client.asInternalUser;
   const user = appContextService.getSecurityCore().authc.getCurrentUser(request) || undefined;
   try {
+    if (appContextService.getExperimentalFeatures().disableAgentlessLegacyAPI) {
+      const sourceAgentPolicy = await agentPolicyService.get(
+        soClient,
+        request.params.agentPolicyId,
+        false
+      );
+      // A missing source falls through to `copy`, which reports the not-found error.
+      if (sourceAgentPolicy?.supports_agentless) {
+        throw new FleetError(
+          `Managed integrations cannot be copied. To create a managed integration, use the managed integrations API. Offending ID: ${request.params.agentPolicyId}.`
+        );
+      }
+    }
+
     const agentPolicy = await agentPolicyService.copy(
       soClient,
       esClient,
@@ -733,6 +851,22 @@ export const deleteAgentPoliciesHandler: RequestHandler<
   const esClient = coreContext.elasticsearch.client.asInternalUser;
   const user = appContextService.getSecurityCore().authc.getCurrentUser(request) || undefined;
 
+  // agentless policies are managed by Elastic; `force` is the escape hatch
+  if (!request.body.force) {
+    const agentPolicy = await agentPolicyService.get(soClient, request.body.agentPolicyId, false);
+    if (agentPolicy?.supports_agentless) {
+      throw new FleetError('To delete managed integrations, use the managed integrations API.');
+    }
+  }
+
+  // Deleting the agent policy deletes or detaches its package policies, which those managed by a
+  // cloud onboarding instance only allow from the onboarding flow. `force` does not bypass this.
+  const packagePolicies = await packagePolicyService.findAllForAgentPolicy(
+    soClient,
+    request.body.agentPolicyId
+  );
+  assertOnboardingAccess(packagePolicies, undefined);
+
   const body: DeleteAgentPolicyResponse = await agentPolicyService.delete(
     soClient,
     esClient,
@@ -743,6 +877,21 @@ export const deleteAgentPoliciesHandler: RequestHandler<
     body,
   });
 };
+
+async function assertPolicyInSpace(
+  soClient: SavedObjectsClientContract,
+  agentPolicyId: string
+): Promise<void> {
+  const basePolicyId = removeVersionSuffixFromPolicyId(agentPolicyId);
+  try {
+    await agentPolicyService.get(soClient, basePolicyId, false);
+  } catch (err) {
+    if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
+      throw new AgentPolicyNotFoundError(`Agent policy ${basePolicyId} not found`);
+    }
+    throw err;
+  }
+}
 
 export const getFullAgentPolicy: FleetRequestHandler<
   TypeOf<typeof GetFullAgentPolicyRequestSchema.params>,
@@ -759,24 +908,38 @@ export const getFullAgentPolicy: FleetRequestHandler<
     });
   }
 
+  const canReadSettings = fleetContext.authz.fleet.readSettings;
+
   if (request.query.revision) {
-    const coreContext = await context.core;
-    const esClient = coreContext.elasticsearch.client.asInternalUser;
-    const fleetServerPolicy = await agentPolicyService.getFleetServerPolicy(
-      esClient,
-      agentPolicyId,
-      request.query.revision
-    );
-    if (!fleetServerPolicy) {
-      return response.customError({
-        statusCode: 404,
-        body: { message: 'Agent policy not found' },
-      });
+    try {
+      const coreContext = await context.core;
+      const esClient = coreContext.elasticsearch.client.asInternalUser;
+      await assertPolicyInSpace(soClient, agentPolicyId);
+      const fleetServerPolicy = await agentPolicyService.getFleetServerPolicy(
+        esClient,
+        agentPolicyId,
+        request.query.revision
+      );
+      if (!fleetServerPolicy) {
+        return response.customError({
+          statusCode: 404,
+          body: { message: 'Agent policy not found' },
+        });
+      }
+      const item = fleetServerPolicy.data as unknown as FullAgentPolicy;
+      let redactedItem = item;
+      if (!canReadSettings) {
+        const { items: proxies } = await listFleetProxies(soClient);
+        const proxyUrlsWithCertKey = new Set(
+          proxies.filter((p) => p.certificate_key).map((p) => p.url)
+        );
+        redactedItem = redactProxySecretsFromPolicy(item, proxyUrlsWithCertKey);
+      }
+      const body: GetFullAgentPolicyResponse = { item: redactedItem };
+      return response.ok({ body });
+    } catch (error) {
+      return defaultFleetErrorHandler({ error, response });
     }
-    const body: GetFullAgentPolicyResponse = {
-      item: fleetServerPolicy.data as unknown as FullAgentPolicy,
-    };
-    return response.ok({ body });
   }
 
   if (request.query.kubernetes === true) {
@@ -786,7 +949,7 @@ export const getFullAgentPolicy: FleetRequestHandler<
       soClient,
       agentPolicyId,
       agentVersion,
-      { standalone: request.query.standalone === true }
+      { standalone: request.query.standalone === true, redactSecrets: !canReadSettings }
     );
     if (fullAgentConfigMap) {
       const body: GetFullAgentConfigMapResponse = {
@@ -804,6 +967,7 @@ export const getFullAgentPolicy: FleetRequestHandler<
   } else {
     const fullAgentPolicy = await agentPolicyService.getFullAgentPolicy(soClient, agentPolicyId, {
       standalone: request.query.standalone === true,
+      redactSecrets: !canReadSettings,
     });
     if (fullAgentPolicy) {
       const body: GetFullAgentPolicyResponse = {
@@ -838,27 +1002,42 @@ export const downloadFullAgentPolicy: FleetRequestHandler<
     });
   }
 
+  const canReadSettings = fleetContext.authz.fleet.readSettings;
+
   if (request.query.revision) {
-    const coreContext = await context.core;
-    const esClient = coreContext.elasticsearch.client.asInternalUser;
-    const fleetServerPolicy = await agentPolicyService.getFleetServerPolicy(
-      esClient,
-      agentPolicyId,
-      request.query.revision
-    );
-    if (!fleetServerPolicy) {
-      return response.customError({
-        statusCode: 404,
-        body: { message: 'Agent policy not found' },
-      });
+    try {
+      const coreContext = await context.core;
+      const esClient = coreContext.elasticsearch.client.asInternalUser;
+      await assertPolicyInSpace(soClient, agentPolicyId);
+      const fleetServerPolicy = await agentPolicyService.getFleetServerPolicy(
+        esClient,
+        agentPolicyId,
+        request.query.revision
+      );
+      if (!fleetServerPolicy) {
+        return response.customError({
+          statusCode: 404,
+          body: { message: 'Agent policy not found' },
+        });
+      }
+      const storedPolicy = fleetServerPolicy.data as unknown as FullAgentPolicy;
+      let policyToSerialize = storedPolicy;
+      if (!canReadSettings) {
+        const { items: proxies } = await listFleetProxies(soClient);
+        const proxyUrlsWithCertKey = new Set(
+          proxies.filter((p) => p.certificate_key).map((p) => p.url)
+        );
+        policyToSerialize = redactProxySecretsFromPolicy(storedPolicy, proxyUrlsWithCertKey);
+      }
+      const body = fullAgentPolicyToYaml(policyToSerialize, yaml);
+      const headers: ResponseHeaders = {
+        'content-type': 'text/x-yaml',
+        'content-disposition': `attachment; filename="elastic-agent.yml"`,
+      };
+      return response.ok({ body, headers });
+    } catch (error) {
+      return defaultFleetErrorHandler({ error, response });
     }
-    const fullAgentPolicy = fleetServerPolicy.data as unknown as FullAgentPolicy;
-    const body = fullAgentPolicyToYaml(fullAgentPolicy, yaml);
-    const headers: ResponseHeaders = {
-      'content-type': 'text/x-yaml',
-      'content-disposition': `attachment; filename="elastic-agent.yml"`,
-    };
-    return response.ok({ body, headers });
   }
 
   if (request.query.kubernetes === true) {
@@ -868,7 +1047,7 @@ export const downloadFullAgentPolicy: FleetRequestHandler<
       soClient,
       agentPolicyId,
       agentVersion,
-      { standalone: request.query.standalone === true }
+      { standalone: request.query.standalone === true, redactSecrets: !canReadSettings }
     );
     if (!fullAgentConfigMap) {
       return response.customError({
@@ -888,6 +1067,7 @@ export const downloadFullAgentPolicy: FleetRequestHandler<
   } else {
     const fullAgentPolicy = await agentPolicyService.getFullAgentPolicy(soClient, agentPolicyId, {
       standalone: request.query.standalone === true,
+      redactSecrets: !canReadSettings,
     });
     if (!fullAgentPolicy) {
       return response.customError({
@@ -1018,6 +1198,26 @@ export const GetListAgentPolicyOutputsHandler: FleetRequestHandler<
   return response.ok({
     body,
   });
+};
+
+export const getAgentPoliciesPackagePoliciesSummaryHandler: FleetRequestHandler<
+  undefined,
+  undefined,
+  TypeOf<typeof GetAgentPoliciesPackagePoliciesSummaryRequestSchema.body>
+> = async (context, request, response) => {
+  const coreContext = await context.core;
+  const ids = deduplicateIds(request.body.ids);
+
+  const summaries = await packagePolicyService.getSummaryForAgentPolicies(
+    coreContext.savedObjects.client,
+    ids
+  );
+
+  const body: GetAgentPoliciesPackagePoliciesSummaryResponse = {
+    items: Object.fromEntries(summaries),
+  };
+
+  return response.ok({ body });
 };
 
 export const RunAgentPolicyRevisionsCleanupTaskHandler: FleetRequestHandler<

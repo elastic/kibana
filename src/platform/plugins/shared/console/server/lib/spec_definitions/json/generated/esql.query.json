@@ -21,6 +21,107 @@
       "drop_null_columns": "__flag__",
       "allow_partial_results": "__flag__"
     },
+    "data_autocomplete_rules": {
+      "columnar": {
+        "__one_of": [
+          true,
+          false
+        ]
+      },
+      "filter": {
+        "__scope_link": "GLOBAL.query"
+      },
+      "time_zone": "",
+      "locale": "",
+      "params": {
+        "__one_of": [
+          [],
+          [
+            {
+              "*": ""
+            }
+          ]
+        ]
+      },
+      "profile": {
+        "__one_of": [
+          true,
+          false
+        ]
+      },
+      "query": "",
+      "tables": {
+        "*": {
+          "*": {
+            "integer": [],
+            "keyword": [],
+            "long": [],
+            "double": []
+          }
+        }
+      },
+      "include_ccs_metadata": {
+        "__one_of": [
+          true,
+          false
+        ]
+      },
+      "include_execution_metadata": {
+        "__one_of": [
+          true,
+          false
+        ]
+      },
+      "settings": {
+        "time_zone": "",
+        "approximation": {
+          "__one_of": [
+            {
+              "rows": "",
+              "confidence_level": ""
+            },
+            true,
+            false
+          ]
+        },
+        "column_metadata": "",
+        "unmapped_fields": {
+          "__one_of": [
+            "DEFAULT",
+            "NULLIFY",
+            "LOAD",
+            "LOAD_ALL"
+          ]
+        },
+        "wildcards_match_views": {
+          "__one_of": [
+            true,
+            false
+          ]
+        },
+        "wildcards_match_datasets": {
+          "__one_of": [
+            true,
+            false
+          ]
+        },
+        "exemplars": {
+          "__one_of": [
+            {
+              "limit": "",
+              "include_timeseries": {
+                "__one_of": [
+                  true,
+                  false
+                ]
+              }
+            },
+            true,
+            false
+          ]
+        }
+      }
+    },
     "methods": [
       "POST"
     ],

@@ -12,9 +12,9 @@ import {
   type IScopedClusterClient,
   SavedObjectsClient,
 } from '@kbn/core/server';
+import { ML_JOB_SAVED_OBJECT_TYPE } from '@kbn/ml-common-types/saved_objects';
 import { DEFAULT_TRAINED_MODELS_PAGE_SIZE } from '../../common/constants/trained_models';
 import type { TrainedModelJob, MLSavedObjectService } from './service';
-import { ML_JOB_SAVED_OBJECT_TYPE } from '../../common/types/saved_objects';
 
 export function savedObjectClientsFactory(
   getSavedObjectsStart: () => SavedObjectsServiceStart | null
@@ -45,7 +45,7 @@ export function savedObjectClientsFactory(
 }
 
 export function getSavedObjectClientError(error: any) {
-  return error.isBoom && error.output?.payload ? error.output.payload : error.body ?? error;
+  return error.isBoom && error.output?.payload ? error.output.payload : (error.body ?? error);
 }
 
 export function getJobDetailsFromTrainedModel(

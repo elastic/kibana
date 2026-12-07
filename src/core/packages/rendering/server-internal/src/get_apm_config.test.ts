@@ -8,6 +8,7 @@
  */
 
 import {
+  getBrowserTracingConfigurationMock,
   getConfigurationMock,
   agentMock,
   shouldInstrumentClientMock,
@@ -47,13 +48,41 @@ describe('getApmConfig', () => {
     expect(config).toEqual(expect.objectContaining(defaultApmConfig));
   });
 
-  it('returns the requestPath as `pageLoadTransactionName`', () => {
-    const config = getApmConfig('/some-other-path');
+  it('returns a low-cardinality pageLoadTransactionName for app routes', () => {
+    const config = getApmConfig('/app/apm/services/my-service/overview');
 
     expect(config).toEqual(
       expect.objectContaining({
-        pageLoadTransactionName: '/some-other-path',
+        pageLoadTransactionName: '/app/apm',
       })
+    );
+  });
+
+  it('returns the pathname as pageLoadTransactionName for non-app routes', () => {
+    const config = getApmConfig('/login');
+
+    expect(config).toEqual(
+      expect.objectContaining({
+        pageLoadTransactionName: '/login',
+      })
+    );
+  });
+
+  it('leaves fetch and xhr instrumentation on when EDOT Browser is disabled', () => {
+    getBrowserTracingConfigurationMock.mockReturnValue(undefined);
+
+    expect(getApmConfig('/path')).not.toHaveProperty('disableInstrumentations');
+  });
+
+  it('disables fetch and xhr instrumentation when EDOT Browser is enabled', () => {
+    getBrowserTracingConfigurationMock.mockReturnValue({ url: 'https://otlp.example.com' });
+    getConfigurationMock.mockReturnValue({
+      ...defaultApmConfig,
+      disableInstrumentations: ['click', 'fetch'],
+    });
+
+    expect(getApmConfig('/path')).toEqual(
+      expect.objectContaining({ disableInstrumentations: ['click', 'fetch', 'xmlhttprequest'] })
     );
   });
 

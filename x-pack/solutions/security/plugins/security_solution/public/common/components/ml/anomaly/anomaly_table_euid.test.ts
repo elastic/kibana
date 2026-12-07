@@ -6,7 +6,9 @@
  */
 
 import type { EntityStoreEuid } from '@kbn/entity-store/public';
+import { getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 
+import type { EntityStoreRecord } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
 import type { Anomaly } from '../types';
 import {
   anomalyMatchesMlEntityField,
@@ -40,7 +42,9 @@ describe('anomaly_table_euid', () => {
         }),
       } as unknown as EntityStoreEuid;
 
-      expect(buildBroadMlIdentityFieldsExistFilter(euid, 'user')).toEqual({
+      expect(
+        buildBroadMlIdentityFieldsExistFilter({ euid, getBuiltInEntityDefinition }, 'user')
+      ).toEqual({
         bool: {
           should: [{ exists: { field: 'user.email' } }, { exists: { field: 'user.name' } }],
           minimum_should_match: 1,
@@ -53,7 +57,7 @@ describe('anomaly_table_euid', () => {
     test('uses legacy single-field exists when EUID API is unavailable', () => {
       expect(
         buildAnomaliesTableInfluencersFilterQuery({
-          euid: undefined,
+          euidApi: undefined,
           entityType: 'user',
           isScopedToEntity: false,
         })
@@ -73,12 +77,37 @@ describe('anomaly_table_euid', () => {
       } as unknown as EntityStoreEuid;
 
       const q = buildAnomaliesTableInfluencersFilterQuery({
-        euid,
+        euidApi: { euid, getBuiltInEntityDefinition },
         entityType: 'user',
         isScopedToEntity: true,
         identityFields: { 'user.email': 'a@b.c' },
         fallbackDisplayName: 'alice',
       });
+      expect(q).toEqual(scopedDsl);
+    });
+
+    test('scoped path passes entityRecord directly when provided', () => {
+      const scopedDsl = { bool: { filter: [{ term: { 'user.name': 'alice' } }] } };
+      const getEuidFilterBasedOnDocument = jest.fn().mockReturnValue(scopedDsl);
+      const euid = {
+        dsl: { getEuidFilterBasedOnDocument },
+        getEuidSourceFields: () => ({
+          requiresOneOf: ['user.name'],
+          identitySourceFields: ['user.name'],
+        }),
+      } as unknown as EntityStoreEuid;
+      const entityRecord = { 'user.name': 'alice' } as unknown as EntityStoreRecord;
+
+      const q = buildAnomaliesTableInfluencersFilterQuery({
+        euidApi: { euid, getBuiltInEntityDefinition },
+        entityType: 'user',
+        entityRecord,
+        isScopedToEntity: true,
+      });
+      expect(getEuidFilterBasedOnDocument).toHaveBeenCalledWith(
+        getBuiltInEntityDefinition('user'),
+        entityRecord
+      );
       expect(q).toEqual(scopedDsl);
     });
   });
@@ -94,7 +123,7 @@ describe('anomaly_table_euid', () => {
 
       expect(
         getCriteriaFieldsForAnomaliesTable({
-          euid,
+          euidApi: { euid, getBuiltInEntityDefinition },
           entityType: 'user',
           isScopedToEntity: true,
           identityFields: { 'user.name': 'bob' },
@@ -115,7 +144,7 @@ describe('anomaly_table_euid', () => {
 
       expect(
         getCriteriaFieldsForAnomaliesTable({
-          euid,
+          euidApi: { euid, getBuiltInEntityDefinition },
           entityType: 'user',
           isScopedToEntity: true,
           fallbackDisplayName: 'bob',
@@ -124,6 +153,33 @@ describe('anomaly_table_euid', () => {
         { fieldName: 'user.id', fieldValue: 'uid-9' },
         { fieldName: 'user.name', fieldValue: 'bob' },
       ]);
+    });
+
+    test('passes entityRecord directly when provided', () => {
+      const getEuidFilterBasedOnDocument = jest.fn().mockReturnValue(undefined);
+      const getEntityIdentifiersFromDocument = jest.fn().mockReturnValue({ 'user.name': 'carol' });
+      const euid = {
+        dsl: { getEuidFilterBasedOnDocument },
+        getEntityIdentifiersFromDocument,
+      } as unknown as EntityStoreEuid;
+      const entityRecord = { 'user.name': 'carol' } as unknown as EntityStoreRecord;
+
+      const result = getCriteriaFieldsForAnomaliesTable({
+        euidApi: { euid, getBuiltInEntityDefinition },
+        entityType: 'user',
+        entityRecord,
+        isScopedToEntity: true,
+        fallbackDisplayName: 'carol',
+      });
+      expect(getEuidFilterBasedOnDocument).toHaveBeenCalledWith(
+        getBuiltInEntityDefinition('user'),
+        entityRecord
+      );
+      expect(getEntityIdentifiersFromDocument).toHaveBeenCalledWith(
+        getBuiltInEntityDefinition('user'),
+        entityRecord
+      );
+      expect(result).toEqual([{ fieldName: 'user.name', fieldValue: 'carol' }]);
     });
   });
 

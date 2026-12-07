@@ -137,7 +137,7 @@ export function SettingsPage() {
       name: i18n.translate(
         'xpack.observabilityAiAssistantManagement.settingsPage.contentConnector',
         {
-          defaultMessage: 'Content Connectors',
+          defaultMessage: 'Content Crawlers',
         }
       ),
       content: <ContentConnectorTab />,
@@ -161,6 +161,7 @@ export function SettingsPage() {
               <EuiIcon
                 size="xl"
                 type={logo}
+                aria-hidden={true}
                 style={{
                   backgroundColor: euiTheme.colors.backgroundBasePlain,
                   borderRadius: '50%',

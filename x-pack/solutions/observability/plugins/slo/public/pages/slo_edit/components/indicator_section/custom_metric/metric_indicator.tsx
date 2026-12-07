@@ -16,18 +16,19 @@ import {
   EuiHorizontalRule,
   EuiIconTip,
   EuiSpacer,
+  EuiToolTip,
 } from '@elastic/eui';
 import type { DataView, FieldSpec } from '@kbn/data-views-plugin/common';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { first, range, xor } from 'lodash';
-import React, { useEffect, useState } from 'react';
-import { Controller, useFieldArray, useFormContext } from 'react-hook-form';
+import React from 'react';
+import { Controller, useFieldArray, useFormContext, useFormState, useWatch } from 'react-hook-form';
 import {
   aggValueToLabel,
   CUSTOM_METRIC_AGGREGATION_OPTIONS,
+  matchAggregationOption,
 } from '../../../helpers/aggregation_options';
-import type { Option } from '../../../helpers/create_options';
 import { createOptionsFromFields } from '../../../helpers/create_options';
 import type { CreateSLOForm } from '../../../types';
 import { QueryBuilder } from '../../common/query_builder';
@@ -91,20 +92,18 @@ export function MetricIndicator({
   isLoadingIndex,
   dataView,
 }: MetricIndicatorProps) {
-  const { control, watch, setValue, register, getFieldState } = useFormContext<CreateSLOForm>();
-  const [options, setOptions] = useState<Option[]>(createOptionsFromFields(metricFields));
-  const [aggregationOptions, setAggregationOptions] = useState(CUSTOM_METRIC_AGGREGATION_OPTIONS);
-
-  useEffect(() => {
-    setOptions(createOptionsFromFields(metricFields));
-  }, [metricFields]);
+  const { control, setValue, register, getFieldState, getValues } = useFormContext<CreateSLOForm>();
+  const formState = useFormState({ control, name: `indicator.params.${type}.metrics` });
+  const options = createOptionsFromFields(metricFields);
 
   const { fields, append, remove } = useFieldArray({
     control,
     name: `indicator.params.${type}.metrics`,
   });
-  const equation = watch(`indicator.params.${type}.equation`);
-  const indexPattern = watch('indicator.params.index');
+  const equation = useWatch({ control, name: `indicator.params.${type}.equation` });
+  const indexPattern = useWatch({ control, name: 'indicator.params.index' });
+  // Re-render trigger for the per-row aggregation reads below (`getValues` stays in sync with useFieldArray).
+  useWatch({ control, name: `indicator.params.${type}.metrics` });
 
   const disableAdd = fields?.length === MAX_VARIABLES || !indexPattern;
   const disableDelete = fields?.length === 1 || !indexPattern;
@@ -142,7 +141,10 @@ export function MetricIndicator({
                   <EuiFormRow
                     fullWidth
                     isInvalid={
-                      getFieldState(`indicator.params.${type}.metrics.${index}.aggregation`).invalid
+                      getFieldState(
+                        `indicator.params.${type}.metrics.${index}.aggregation`,
+                        formState
+                      ).invalid
                     }
                     label={
                       <span>
@@ -161,7 +163,6 @@ export function MetricIndicator({
                       render={({ field: { ref, ...field }, fieldState }) => (
                         <EuiComboBox
                           {...field}
-                          async
                           fullWidth
                           singleSelection={{ asPlainText: true }}
                           placeholder={i18n.translate(
@@ -196,25 +197,21 @@ export function MetricIndicator({
                                 ]
                               : []
                           }
-                          onSearchChange={(searchValue: string) => {
-                            setAggregationOptions(
-                              CUSTOM_METRIC_AGGREGATION_OPTIONS.filter(({ value }) =>
-                                value.includes(searchValue)
-                              )
-                            );
-                          }}
-                          options={aggregationOptions}
+                          options={CUSTOM_METRIC_AGGREGATION_OPTIONS}
+                          optionMatcher={matchAggregationOption}
                         />
                       )}
                     />
                   </EuiFormRow>
                 </EuiFlexItem>
-                {watch(`indicator.params.${type}.metrics.${index}.aggregation`) !== 'doc_count' && (
+                {getValues(`indicator.params.${type}.metrics.${index}.aggregation`) !==
+                  'doc_count' && (
                   <EuiFlexItem>
                     <EuiFormRow
                       fullWidth
                       isInvalid={
-                        getFieldState(`indicator.params.${type}.metrics.${index}.field`).invalid
+                        getFieldState(`indicator.params.${type}.metrics.${index}.field`, formState)
+                          .invalid
                       }
                       label={
                         <span>
@@ -231,7 +228,6 @@ export function MetricIndicator({
                         render={({ field: { ref, ...field }, fieldState }) => (
                           <EuiComboBox
                             {...field}
-                            async
                             fullWidth
                             singleSelection={{ asPlainText: true }}
                             placeholder={i18n.translate(
@@ -264,13 +260,6 @@ export function MetricIndicator({
                                   ]
                                 : []
                             }
-                            onSearchChange={(searchValue: string) => {
-                              setOptions(
-                                createOptionsFromFields(metricFields, ({ value }) =>
-                                  value.includes(searchValue)
-                                )
-                              );
-                            }}
                             options={options}
                           />
                         )}
@@ -279,23 +268,27 @@ export function MetricIndicator({
                   </EuiFlexItem>
                 )}
                 <EuiFlexItem grow={0}>
-                  <EuiButtonIcon
-                    data-test-subj="o11yMetricIndicatorButton"
-                    iconType="trash"
-                    color="danger"
-                    style={{ marginTop: '1.5em' }}
-                    onClick={handleDeleteMetric(index)}
-                    disabled={disableDelete}
-                    title={i18n.translate('xpack.slo.sloEdit.sliType.customMetric.deleteLabel', {
+                  <EuiToolTip
+                    content={i18n.translate('xpack.slo.sloEdit.sliType.customMetric.deleteLabel', {
                       defaultMessage: 'Delete metric',
                     })}
-                    aria-label={i18n.translate(
-                      'xpack.slo.sloEdit.sliType.customMetric.deleteLabel',
-                      {
-                        defaultMessage: 'Delete metric',
-                      }
-                    )}
-                  />
+                    disableScreenReaderOutput
+                  >
+                    <EuiButtonIcon
+                      data-test-subj="o11yMetricIndicatorButton"
+                      iconType="trash"
+                      color="danger"
+                      style={{ marginTop: '1.5em' }}
+                      onClick={handleDeleteMetric(index)}
+                      disabled={disableDelete}
+                      aria-label={i18n.translate(
+                        'xpack.slo.sloEdit.sliType.customMetric.deleteLabel',
+                        {
+                          defaultMessage: 'Delete metric',
+                        }
+                      )}
+                    />
+                  </EuiToolTip>
                 </EuiFlexItem>
               </EuiFlexGroup>
               <QueryBuilder

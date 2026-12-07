@@ -16,4 +16,19 @@ export const TIME_SLIDER_CONTROL = 'time_slider_control';
 export const DEFAULT_DATA_CONTROL_STATE = {
   use_global_filters: true,
   ignore_validations: false,
+  required: false,
 };
+
+/**
+ * Where a data control gets its values, as saved in control state:
+ * - FIELD: values come from a field of the selected data source.
+ *   - Data view: values are fetched with a DSL request.
+ *   - ES|QL data source: values are fetched with a generated ES|QL query.
+ * - ESQL: values come from a user supplied query.
+ */
+export enum ControlValuesSource {
+  FIELD = 'field',
+  ESQL = 'esql',
+}
+export const DEFAULT_CONTROL_VALUES_SOURCE = ControlValuesSource.FIELD;
+export const SELECTIONS_MAX = 10000;

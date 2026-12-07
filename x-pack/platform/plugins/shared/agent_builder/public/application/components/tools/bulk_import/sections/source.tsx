@@ -10,11 +10,14 @@ import type { EuiComboBoxOptionOption, UseEuiTheme } from '@elastic/eui';
 import { EuiComboBox, EuiFormRow, EuiLink, euiFontSize, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { ActionConnector } from '@kbn/alerts-ui-shared';
+import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
+import { getEbtProps } from '@kbn/ebt-click';
 import { CONNECTOR_ID as MCP_CONNECTOR_TYPE } from '@kbn/connector-schemas/mcp/constants';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { useListConnectors, useListMcpTools } from '../../../../hooks/tools/use_mcp_connectors';
 import { labels } from '../../../../utils/i18n';
 import { ToolFormSection } from '../../form/components/tool_form_section';
+import { IncludeMetadataCheckbox } from '../../form/components/mcp/include_metadata_checkbox';
 import { useAddMcpServerFlyout } from '../../form/hooks/use_add_mcp_server_flyout';
 import type { BulkImportMcpToolsFormData } from '../types';
 import { McpToolsSelectionTable } from '../mcp_tools_selection_table';
@@ -81,7 +84,14 @@ export const SourceSection = () => {
           isInvalid={!!errors.connectorId}
           error={errors.connectorId?.message}
           labelAppend={
-            <EuiLink onClick={openCreateMcpServerFlyout} css={mcpActionLinkStyles(euiThemeContext)}>
+            <EuiLink
+              onClick={openCreateMcpServerFlyout}
+              css={mcpActionLinkStyles(euiThemeContext)}
+              {...getEbtProps({
+                element: AGENT_BUILDER_UI_EBT.element.pageContent,
+                action: AGENT_BUILDER_UI_EBT.action.globalManagement.ADD_MCP_SERVER,
+              })}
+            >
               {labels.tools.bulkImportMcp.sourceSection.addMcpServerLink}
             </EuiLink>
           }
@@ -146,6 +156,8 @@ export const SourceSection = () => {
             )}
           />
         </EuiFormRow>
+
+        <IncludeMetadataCheckbox />
       </ToolFormSection>
       {isCreateMcpServerFlyoutOpen && createMcpServerFlyout}
     </>

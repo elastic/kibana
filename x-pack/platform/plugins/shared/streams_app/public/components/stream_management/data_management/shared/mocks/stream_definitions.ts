@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { emptyAssets, type Streams } from '@kbn/streams-schema';
+import type { Streams } from '@kbn/streams-schema';
 import type { SchemaField } from '../../schema_editor/types';
 
 // Mock stream definitions for reuse in tests
@@ -48,9 +48,33 @@ export const createMockClassicStreamDefinition = (
   effective_settings: {},
   dashboards: [],
   rules: [],
-  queries: [],
   ...overrides,
 });
+
+/**
+ * Returns a bare classic stream {@link Streams.ClassicStream.Definition} (the
+ * `.stream` payload) with a custom name and optional processing steps. Handy for
+ * canvas graph-builder tests that operate on definitions rather than responses.
+ */
+export const createClassicStreamDefinition = (
+  name: string,
+  { withProcessing = false }: { withProcessing?: boolean } = {}
+): Streams.ClassicStream.Definition => {
+  const { stream } = createMockClassicStreamDefinition();
+  return {
+    ...stream,
+    name,
+    ingest: {
+      ...stream.ingest,
+      processing: {
+        ...(withProcessing
+          ? { processors: [{ set: { field: 'test_field', value: 'test_value' } }] }
+          : { steps: [] }),
+        updated_at: stream.ingest.processing.updated_at,
+      },
+    },
+  };
+};
 
 export const createMockWiredStreamDefinition = (
   overrides: Partial<Streams.WiredStream.GetResponse> = {}
@@ -104,22 +128,6 @@ export const createMockWiredStreamDefinition = (
   effective_settings: {},
   dashboards: [],
   rules: [],
-  queries: [],
-  ...overrides,
-});
-
-export const createMockQueryStreamDefinition = (
-  overrides: Partial<Streams.QueryStream.GetResponse> = {}
-): Streams.QueryStream.GetResponse => ({
-  stream: {
-    type: 'query',
-    name: 'logs.ecs.query',
-    description: '',
-    updated_at: '2024-01-01T00:00:00.000Z',
-    query: { view: '$.logs.ecs.query', esql: 'FROM $.logs.ecs | LIMIT 100' },
-  },
-  inherited_fields: {},
-  ...emptyAssets,
   ...overrides,
 });
 

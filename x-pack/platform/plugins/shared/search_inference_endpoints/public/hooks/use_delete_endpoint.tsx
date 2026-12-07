@@ -6,7 +6,7 @@
  */
 
 import { useMutation, useQueryClient } from '@kbn/react-query';
-import type { KibanaServerError } from '@kbn/kibana-utils-plugin/common';
+import type { KibanaServerError } from '@kbn/kibana-utils-common';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from './use_kibana';
 
@@ -24,7 +24,11 @@ export const useDeleteEndpoint = (onSuccess?: () => void) => {
 
   return useMutation(
     async ({ type, id }: MutationArgs) => {
-      return await services.http.delete<{}>(`/internal/inference_endpoint/endpoints/${type}/${id}`);
+      return await services.http.delete<{}>(
+        `/internal/inference_endpoint/endpoints/${encodeURIComponent(type)}/${encodeURIComponent(
+          id
+        )}`
+      );
     },
     {
       onSuccess: () => {

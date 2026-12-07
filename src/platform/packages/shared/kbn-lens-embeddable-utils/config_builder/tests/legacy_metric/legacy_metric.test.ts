@@ -9,11 +9,9 @@
 
 import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
 
-import { legacyMetricConfigSchema } from '../../schema/charts/legacy_metric';
-import type { LensApiConfig, LegacyMetricConfig } from '../../schema';
+import { legacyMetricConfigSchema, type LegacyMetricConfig } from '../../schema';
 import { AUTO_COLOR } from '../../schema/color';
 import { LensConfigBuilder } from '../../config_builder';
-import { validateConverter, validateAPIConverter } from '../validate';
 import {
   customColorByValueAttributes,
   defaultColorByValueAttributes,
@@ -30,68 +28,66 @@ import {
   legacyMetricWithApplyColorToWithoutColor,
   legacyMetricWithColorWithoutApplyColorTo,
 } from './lens_api_config.mock';
+import { validator } from '../utils/validator';
 
 describe('Legacy Metric', () => {
-  describe('validateConverter', () => {
+  describe('state transform validation', () => {
     it('should convert a simple legacy metric', () => {
-      validateConverter(simpleLegacyMetricAttributes, legacyMetricConfigSchema);
+      validator.legacy_metric.fromState(simpleLegacyMetricAttributes);
     });
 
     it('should convert a default color by value palette', () => {
-      validateConverter(defaultColorByValueAttributes, legacyMetricConfigSchema);
+      validator.legacy_metric.fromState(defaultColorByValueAttributes);
     });
 
     it('should convert a selector color by value palette', () => {
-      validateConverter(selectorColorByValueAttributes, legacyMetricConfigSchema);
+      validator.legacy_metric.fromState(selectorColorByValueAttributes);
     });
 
     it('should convert a custom metric with a color by value palette', () => {
-      validateConverter(customColorByValueAttributes, legacyMetricConfigSchema);
+      validator.legacy_metric.fromState(customColorByValueAttributes);
     });
   });
 
-  describe('validateAPIConverter', () => {
+  describe('api transform validation', () => {
     it('should convert abasic legacy metric chart with ad hoc dataView', () => {
-      validateAPIConverter(basicLegacyMetricWithAdHocDataView, legacyMetricConfigSchema);
+      validator.legacy_metric.fromApi(basicLegacyMetricWithAdHocDataView);
     });
 
     it('should convert a basic legacy metric chart with dataView', () => {
-      validateAPIConverter(basicLegacyMetricWithDataView, legacyMetricConfigSchema);
+      validator.legacy_metric.fromApi(basicLegacyMetricWithDataView);
     });
 
     it('should reject a ESQL-based legacy metric chart', () => {
       expect(() =>
-        validateAPIConverter(esqlLegacyMetric as unknown as LensApiConfig, legacyMetricConfigSchema)
+        validator.legacy_metric.fromApi(esqlLegacyMetric as unknown as LegacyMetricConfig)
       ).toThrow();
     });
 
     it('should convert a comprehensive legacy metric chart with ad hoc data view', () => {
-      validateAPIConverter(comprehensiveLegacyMetricWithAdHocDataView, legacyMetricConfigSchema);
+      validator.legacy_metric.fromApi(comprehensiveLegacyMetricWithAdHocDataView);
     });
 
     it('should convert a comprehensive legacy metric chart with data view', () => {
-      validateAPIConverter(comprehensiveLegacyMetricWithDataView, legacyMetricConfigSchema);
+      validator.legacy_metric.fromApi(comprehensiveLegacyMetricWithDataView);
     });
 
     it('should reject a comprehensive ESQL-based legacy metric chart', () => {
       expect(() =>
-        validateAPIConverter(
-          comprehensiveEsqlLegacyMetric as unknown as LensApiConfig,
-          legacyMetricConfigSchema
+        validator.legacy_metric.fromApi(
+          comprehensiveEsqlLegacyMetric as unknown as LegacyMetricConfig
         )
       ).toThrow();
     });
 
     it('should convert a legacy metric chart with apply_color_to, but without color', () => {
-      validateAPIConverter(legacyMetricWithApplyColorToWithoutColor, legacyMetricConfigSchema, [
+      validator.legacy_metric.fromApi(legacyMetricWithApplyColorToWithoutColor, [
         'metric.apply_color_to',
       ]);
     });
 
     it('should convert a legacy metric chart with color, but without apply_color_to', () => {
-      validateAPIConverter(legacyMetricWithColorWithoutApplyColorTo, legacyMetricConfigSchema, [
-        'metric.color',
-      ]);
+      validator.legacy_metric.fromApi(legacyMetricWithColorWithoutApplyColorTo, ['metric.color']);
     });
   });
 
@@ -145,6 +141,57 @@ describe('Legacy Metric', () => {
 
       expect(apiOutput.metric.color).not.toBeDefined();
       expect(apiOutput.metric.apply_color_to).not.toBeDefined();
+    });
+
+    it('should not add a color after schema parse when apply_color_to is not specified', () => {
+      const config = {
+        type: 'legacy_metric',
+        title: 'Color default test',
+        data_source: {
+          type: AS_CODE_DATA_VIEW_SPEC_TYPE,
+          index_pattern: 'test-index',
+          time_field: '@timestamp',
+        },
+        metric: {
+          operation: 'count',
+          empty_as_null: false,
+        },
+        sampling: 1,
+        ignore_global_filters: false,
+      } satisfies LegacyMetricConfig;
+
+      const builder = new LensConfigBuilder();
+      const lensState = builder.fromAPIFormat(config);
+      const apiOutput = builder.toAPIFormat(lensState) as LegacyMetricConfig;
+      const parsed = legacyMetricConfigSchema.parse(apiOutput);
+
+      expect(parsed.metric.color).not.toBeDefined();
+    });
+
+    it('should keep AUTO_COLOR after schema parse when apply_color_to is set without color', () => {
+      const config = {
+        type: 'legacy_metric',
+        title: 'Color default test',
+        data_source: {
+          type: AS_CODE_DATA_VIEW_SPEC_TYPE,
+          index_pattern: 'test-index',
+          time_field: '@timestamp',
+        },
+        metric: {
+          operation: 'count',
+          empty_as_null: false,
+          apply_color_to: 'value',
+        },
+        sampling: 1,
+        ignore_global_filters: false,
+      } satisfies LegacyMetricConfig;
+
+      const builder = new LensConfigBuilder();
+      const lensState = builder.fromAPIFormat(config);
+      const apiOutput = builder.toAPIFormat(lensState) as LegacyMetricConfig;
+      const parsed = legacyMetricConfigSchema.parse(apiOutput);
+
+      expect(parsed.metric.color).toEqual(AUTO_COLOR);
     });
   });
 });

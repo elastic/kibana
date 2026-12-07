@@ -10,21 +10,29 @@ Object {
   "cloudDefaultPort": undefined,
   "cloudHost": undefined,
   "cloudId": "cloudId",
+  "createdAt": undefined,
   "csp": "aws",
   "deploymentId": "deployment-id",
+  "elasticsearchClusterId": undefined,
   "elasticsearchUrl": undefined,
   "instanceSizeMb": undefined,
   "isCloudEnabled": true,
-  "isEce": undefined,
+  "isEce": true,
+  "isElasticCloudHosted": undefined,
   "isElasticStaffOwned": undefined,
+  "isFedrampHigh": undefined,
   "isInTrial": [Function],
   "isServerlessEnabled": false,
   "kibanaUrl": undefined,
+  "managedOtlp": Object {
+    "url": undefined,
+  },
   "onboarding": Object {
     "defaultSolution": undefined,
   },
   "organizationId": undefined,
   "projectsUrl": "https://cloud.elastic.co/projects/",
+  "region": undefined,
   "serverless": Object {
     "orchestratorTarget": undefined,
     "organizationInTrial": undefined,
@@ -33,6 +41,7 @@ Object {
     "projectName": undefined,
     "projectType": undefined,
   },
+  "trialDaysLeft": [Function],
   "trialEndDate": undefined,
 }
 `;
@@ -43,5 +52,6 @@ Object {
   "isCloudEnabled": true,
   "isInTrial": [Function],
   "projectsUrl": "https://cloud.elastic.co/projects/",
+  "trialDaysLeft": [Function],
 }
 `;

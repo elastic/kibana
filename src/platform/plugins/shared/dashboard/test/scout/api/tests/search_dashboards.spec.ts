@@ -7,12 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { randomUUID } from 'crypto';
 import type { RoleApiCredentials } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { tags } from '@kbn/scout';
-import { apiTest, COMMON_HEADERS, KBN_ARCHIVES } from '../fixtures';
+import { apiTest, COMMON_HEADERS, DASHBOARD_API_PATH, KBN_ARCHIVES } from '../fixtures';
 
-const SEARCH_ENDPOINT = 'api/dashboards';
+// the suite asserts exact dashboard totals, so it needs a space holding nothing but its archives
+const spaceId = `dashboard-search-${randomUUID()}`;
 
 const buildUrl = (params: Record<string, string | string[] | number | undefined>) => {
   const searchParams = new URLSearchParams();
@@ -28,24 +30,25 @@ const buildUrl = (params: Record<string, string | string[] | number | undefined>
     }
   }
   const query = searchParams.toString();
-  return query ? `${SEARCH_ENDPOINT}?${query}` : SEARCH_ENDPOINT;
+  return `s/${spaceId}/${query ? `${DASHBOARD_API_PATH}?${query}` : DASHBOARD_API_PATH}`;
 };
 
 apiTest.describe('dashboards - search', { tag: tags.deploymentAgnostic }, () => {
   let viewerCredentials: RoleApiCredentials;
 
-  apiTest.beforeAll(async ({ kbnClient, requestAuth }) => {
+  apiTest.beforeAll(async ({ apiServices, kbnClient, requestAuth }) => {
     viewerCredentials = await requestAuth.getApiKey('viewer');
-    await kbnClient.importExport.load(KBN_ARCHIVES.MANY_DASHBOARDS);
-    await kbnClient.importExport.load(KBN_ARCHIVES.TAGS);
+    await apiServices.spaces.create({ id: spaceId, name: spaceId });
+    await kbnClient.importExport.load(KBN_ARCHIVES.MANY_DASHBOARDS, { space: spaceId });
+    await kbnClient.importExport.load(KBN_ARCHIVES.TAGS, { space: spaceId });
   });
 
-  apiTest.afterAll(async ({ kbnClient }) => {
-    await kbnClient.savedObjects.cleanStandardList();
+  apiTest.afterAll(async ({ apiServices }) => {
+    await apiServices.spaces.delete(spaceId);
   });
 
   apiTest('should retrieve a paginated list of dashboards', async ({ apiClient }) => {
-    const response = await apiClient.get(SEARCH_ENDPOINT, {
+    const response = await apiClient.get(buildUrl({}), {
       headers: {
         ...COMMON_HEADERS,
         ...viewerCredentials.apiKeyHeader,
@@ -54,9 +57,10 @@ apiTest.describe('dashboards - search', { tag: tags.deploymentAgnostic }, () => 
     });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body.total).toBe(101);
-    expect(response.body.dashboards).toHaveLength(20);
-    expect(response.body.dashboards[0].id).toBe('test-dashboard-00');
+    expect(response.body.meta.total).toBe(101);
+    expect(response.body.meta.page).toBe(1);
+    expect(response.body.meta.per_page).toBe(20);
+    expect(response.body.data).toHaveLength(20);
   });
 
   apiTest('should narrow results by query', async ({ apiClient }) => {
@@ -69,8 +73,10 @@ apiTest.describe('dashboards - search', { tag: tags.deploymentAgnostic }, () => 
     });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body.total).toBe(1);
-    expect(response.body.dashboards).toHaveLength(1);
+    expect(response.body.meta.total).toBe(1);
+    expect(response.body.meta.page).toBe(1);
+    expect(response.body.meta.per_page).toBe(20);
+    expect(response.body.data).toHaveLength(1);
   });
 
   apiTest('should allow users to set a per page limit', async ({ apiClient }) => {
@@ -83,8 +89,22 @@ apiTest.describe('dashboards - search', { tag: tags.deploymentAgnostic }, () => 
     });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body.total).toBe(101);
-    expect(response.body.dashboards).toHaveLength(10);
+    expect(response.body.meta.total).toBe(101);
+    expect(response.body.meta.page).toBe(1);
+    expect(response.body.meta.per_page).toBe(10);
+    expect(response.body.data).toHaveLength(10);
+  });
+
+  apiTest('should reject per page limits above the GA maximum', async ({ apiClient }) => {
+    const response = await apiClient.get(buildUrl({ per_page: 1001 }), {
+      headers: {
+        ...COMMON_HEADERS,
+        ...viewerCredentials.apiKeyHeader,
+      },
+      responseType: 'json',
+    });
+
+    expect(response).toHaveStatusCode(400);
   });
 
   apiTest(
@@ -99,9 +119,10 @@ apiTest.describe('dashboards - search', { tag: tags.deploymentAgnostic }, () => 
       });
 
       expect(response).toHaveStatusCode(200);
-      expect(response.body.total).toBe(101);
-      expect(response.body.dashboards).toHaveLength(10);
-      expect(response.body.dashboards[0].id).toBe('test-dashboard-40');
+      expect(response.body.meta.total).toBe(101);
+      expect(response.body.meta.page).toBe(5);
+      expect(response.body.meta.per_page).toBe(10);
+      expect(response.body.data).toHaveLength(10);
     }
   );
 
@@ -115,10 +136,12 @@ apiTest.describe('dashboards - search', { tag: tags.deploymentAgnostic }, () => 
     });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body.total).toBe(1);
-    expect(response.body.dashboards).toHaveLength(1);
-    expect(response.body.dashboards[0].id).toBe('8d66658a-f5b7-4482-84dc-f41d317473b8');
-    expect(response.body.dashboards[0].data.tags).toStrictEqual(['tag-2', 'tag-3']);
+    expect(response.body.meta.total).toBe(1);
+    expect(response.body.meta.page).toBe(1);
+    expect(response.body.meta.per_page).toBe(20);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].id).toBe('8d66658a-f5b7-4482-84dc-f41d317473b8');
+    expect(response.body.data[0].data.tags).toStrictEqual(['tag-2', 'tag-3']);
   });
 
   apiTest('should narrow results by tags with multiple values', async ({ apiClient }) => {
@@ -131,9 +154,11 @@ apiTest.describe('dashboards - search', { tag: tags.deploymentAgnostic }, () => 
     });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body.total).toBe(1);
-    expect(response.body.dashboards).toHaveLength(1);
-    expect(response.body.dashboards[0].id).toBe('8d66658a-f5b7-4482-84dc-f41d317473b8');
+    expect(response.body.meta.total).toBe(1);
+    expect(response.body.meta.page).toBe(1);
+    expect(response.body.meta.per_page).toBe(20);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].id).toBe('8d66658a-f5b7-4482-84dc-f41d317473b8');
   });
 
   apiTest('should narrow results by excluded_tags', async ({ apiClient }) => {
@@ -146,9 +171,11 @@ apiTest.describe('dashboards - search', { tag: tags.deploymentAgnostic }, () => 
     });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body.total).toBe(100);
-    expect(response.body.dashboards).toHaveLength(20);
-    expect(response.body.dashboards.map((dashboard: { id: string }) => dashboard.id)).not.toContain(
+    expect(response.body.meta.total).toBe(100);
+    expect(response.body.meta.page).toBe(1);
+    expect(response.body.meta.per_page).toBe(20);
+    expect(response.body.data).toHaveLength(20);
+    expect(response.body.data.map((dashboard: { id: string }) => dashboard.id)).not.toContain(
       '8d66658a-f5b7-4482-84dc-f41d317473b8'
     );
   });
@@ -166,7 +193,110 @@ apiTest.describe('dashboards - search', { tag: tags.deploymentAgnostic }, () => 
     );
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body.total).toBe(0);
-    expect(response.body.dashboards).toHaveLength(0);
+    expect(response.body.meta.total).toBe(0);
+    expect(response.body.meta.page).toBe(1);
+    expect(response.body.meta.per_page).toBe(20);
+    expect(response.body.data).toHaveLength(0);
   });
+
+  apiTest('should narrow results by tag_names (single name)', async ({ apiClient }) => {
+    const response = await apiClient.get(buildUrl({ tag_names: 'bar' }), {
+      headers: { ...COMMON_HEADERS, ...viewerCredentials.apiKeyHeader },
+      responseType: 'json',
+    });
+
+    expect(response).toHaveStatusCode(200);
+    expect(response.body.meta.total).toBe(1);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].id).toBe('8d66658a-f5b7-4482-84dc-f41d317473b8');
+  });
+
+  apiTest('should narrow results by tag_names with multiple names (OR)', async ({ apiClient }) => {
+    const response = await apiClient.get(buildUrl({ tag_names: ['bar', 'buzz'] }), {
+      headers: { ...COMMON_HEADERS, ...viewerCredentials.apiKeyHeader },
+      responseType: 'json',
+    });
+
+    expect(response).toHaveStatusCode(200);
+    expect(response.body.meta.total).toBe(1);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].id).toBe('8d66658a-f5b7-4482-84dc-f41d317473b8');
+  });
+
+  apiTest('should return empty results when tag_names matches no tag', async ({ apiClient }) => {
+    const response = await apiClient.get(buildUrl({ tag_names: 'does-not-exist' }), {
+      headers: { ...COMMON_HEADERS, ...viewerCredentials.apiKeyHeader },
+      responseType: 'json',
+    });
+
+    expect(response).toHaveStatusCode(200);
+    expect(response.body.meta.total).toBe(0);
+    expect(response.body.data).toHaveLength(0);
+  });
+
+  apiTest(
+    'should return empty results when tag_names matches a tag with no dashboards',
+    async ({ apiClient }) => {
+      const response = await apiClient.get(buildUrl({ tag_names: 'foo' }), {
+        headers: { ...COMMON_HEADERS, ...viewerCredentials.apiKeyHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.meta.total).toBe(0);
+      expect(response.body.data).toHaveLength(0);
+    }
+  );
+
+  apiTest('should combine tags and tag_names with OR semantics', async ({ apiClient }) => {
+    // tag-1 (foo) is referenced by no dashboard; tag_names=buzz resolves to tag-3, which only
+    // dashboard ...473b8 references. OR returns that dashboard; AND would return nothing (the
+    // dashboard does not reference tag-1). Asserting total=1 pins the behaviour to OR.
+    const response = await apiClient.get(buildUrl({ tags: 'tag-1', tag_names: 'buzz' }), {
+      headers: { ...COMMON_HEADERS, ...viewerCredentials.apiKeyHeader },
+      responseType: 'json',
+    });
+
+    expect(response).toHaveStatusCode(200);
+    expect(response.body.meta.total).toBe(1);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0].id).toBe('8d66658a-f5b7-4482-84dc-f41d317473b8');
+  });
+
+  apiTest('should exclude results by excluded_tag_names (single name)', async ({ apiClient }) => {
+    const response = await apiClient.get(
+      buildUrl({ query: 'tagged*', excluded_tag_names: 'bar' }),
+      { headers: { ...COMMON_HEADERS, ...viewerCredentials.apiKeyHeader }, responseType: 'json' }
+    );
+
+    expect(response).toHaveStatusCode(200);
+    expect(response.body.meta.total).toBe(0);
+  });
+
+  apiTest(
+    'should not exclude results when excluded_tag_names matches no tag',
+    async ({ apiClient }) => {
+      const response = await apiClient.get(
+        buildUrl({ query: 'tagged*', excluded_tag_names: 'does-not-exist' }),
+        { headers: { ...COMMON_HEADERS, ...viewerCredentials.apiKeyHeader }, responseType: 'json' }
+      );
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.meta.total).toBe(1);
+    }
+  );
+
+  apiTest(
+    'should exclude results by excluded_tag_names with multiple names',
+    async ({ apiClient }) => {
+      const response = await apiClient.get(
+        buildUrl({ query: 'tagged*', excluded_tag_names: ['bar', 'buzz'] }),
+        { headers: { ...COMMON_HEADERS, ...viewerCredentials.apiKeyHeader }, responseType: 'json' }
+      );
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.meta.total).toBe(0);
+      expect(response.body.data).toHaveLength(0);
+    }
+  );
 });

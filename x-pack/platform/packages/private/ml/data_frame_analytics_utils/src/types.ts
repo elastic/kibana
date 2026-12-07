@@ -9,7 +9,6 @@ import type Boom from '@hapi/boom';
 import type { estypes } from '@elastic/elasticsearch';
 import { isPopulatedObject } from '@kbn/ml-is-populated-object';
 
-import type { EsErrorBody } from '@kbn/ml-error-utils';
 import type { MlUrlConfig } from '@kbn/ml-anomaly-utils';
 import type { ANALYSIS_CONFIG_TYPE } from './constants';
 
@@ -24,7 +23,7 @@ export interface DeleteDataFrameAnalyticsWithIndexStatus {
   /**
    * Optional error
    */
-  error?: EsErrorBody | Boom.Boom;
+  error?: estypes.ErrorResponseBase | Boom.Boom;
 }
 
 /**
@@ -158,8 +157,10 @@ export interface DataFrameAnalyticsMeta {
 /**
  * Interface for a DFA config with fix for estypes provided types
  */
-export interface DataFrameAnalyticsConfig
-  extends Omit<estypes.MlDataframeAnalyticsSummary, 'analyzed_fields'> {
+export interface DataFrameAnalyticsConfig extends Omit<
+  estypes.MlDataframeAnalyticsSummary,
+  'analyzed_fields'
+> {
   /**
    * Optional analyzed fields
    */
@@ -357,8 +358,10 @@ export interface EvaluateMetrics {
 /**
  * Interface for field selection item
  */
-export interface FieldSelectionItem
-  extends Omit<estypes.MlDataframeAnalyticsFieldSelection, 'mapping_types'> {
+export interface FieldSelectionItem extends Omit<
+  estypes.MlDataframeAnalyticsFieldSelection,
+  'mapping_types'
+> {
   /**
    * Optional mapping types
    * @type {?string[]}

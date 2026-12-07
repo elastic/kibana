@@ -24,6 +24,7 @@ import type { IErrorObject } from '@kbn/triggers-actions-ui-plugin/public';
 import { i18n } from '@kbn/i18n';
 import type { TimeRange } from '@kbn/es-query';
 import type { EventAnnotationConfig } from '@kbn/event-annotation-common';
+import { isQueryAnnotationConfig } from '@kbn/event-annotation-common';
 import { COMPARATORS } from '@kbn/alerting-comparators';
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import type { TimeUnitChar } from '../../../common';
@@ -171,14 +172,16 @@ export function RuleConditionChart({
       return;
     }
     const refLayers: LensReferenceLineLayer[] = [];
-    if (
+    const isWarningNotBetween =
       warningComparator === COMPARATORS.NOT_BETWEEN ||
-      (warningComparator === COMPARATORS.BETWEEN && warningThreshold.length === 2)
-    ) {
-      const [startFill, endFill] =
-        warningComparator === COMPARATORS.NOT_BETWEEN
-          ? (['below', 'above'] as const)
-          : (['above', 'none'] as const);
+      warningComparator === COMPARATORS.NOT_BETWEEN_INCLUSIVE;
+    const isWarningBetween =
+      warningComparator === COMPARATORS.BETWEEN ||
+      warningComparator === COMPARATORS.BETWEEN_INCLUSIVE;
+    if (isWarningNotBetween || (isWarningBetween && warningThreshold.length === 2)) {
+      const [startFill, endFill] = isWarningNotBetween
+        ? (['below', 'above'] as const)
+        : (['above', 'none'] as const);
 
       const refLayer: LensReferenceLineLayer = {
         type: 'reference',
@@ -188,7 +191,7 @@ export function RuleConditionChart({
             seriesColor: euiTheme.colors.warning,
             fill: startFill,
           },
-          warningComparator === COMPARATORS.BETWEEN
+          isWarningBetween
             ? {
                 value: (warningThreshold[1] || 0).toString(),
                 seriesColor: 'transparent',
@@ -247,14 +250,14 @@ export function RuleConditionChart({
     if (!threshold) return;
     const refLayers: LensReferenceLineLayer[] = [];
 
-    if (
-      comparator === COMPARATORS.NOT_BETWEEN ||
-      (comparator === COMPARATORS.BETWEEN && threshold.length === 2)
-    ) {
-      const [startFill, endFill] =
-        comparator === COMPARATORS.NOT_BETWEEN
-          ? (['below', 'above'] as const)
-          : (['above', 'none'] as const);
+    const isNotBetween =
+      comparator === COMPARATORS.NOT_BETWEEN || comparator === COMPARATORS.NOT_BETWEEN_INCLUSIVE;
+    const isBetween =
+      comparator === COMPARATORS.BETWEEN || comparator === COMPARATORS.BETWEEN_INCLUSIVE;
+    if (isNotBetween || (isBetween && threshold.length === 2)) {
+      const [startFill, endFill] = isNotBetween
+        ? (['below', 'above'] as const)
+        : (['above', 'none'] as const);
 
       const refLayer: LensReferenceLineLayer = {
         type: 'reference',
@@ -264,7 +267,7 @@ export function RuleConditionChart({
             seriesColor: euiTheme.colors.danger,
             fill: startFill,
           },
-          comparator === COMPARATORS.BETWEEN
+          isBetween
             ? {
                 value: (threshold[1] || 0).toString(),
                 seriesColor: 'transparent',
@@ -318,7 +321,7 @@ export function RuleConditionChart({
       if (annotation.key.type === 'range') {
         return;
       }
-      if ('timeField' in annotation) {
+      if (isQueryAnnotationConfig(annotation)) {
         if (!annotation.timeField) {
           return;
         }
@@ -394,7 +397,6 @@ export function RuleConditionChart({
       type: 'formula',
       value: formula,
       label: label ?? formula,
-      groupBy,
       format: {
         id: formatId,
         params: {
@@ -443,11 +445,15 @@ export function RuleConditionChart({
         }
       : undefined;
 
-    if (groupBy && groupBy?.length) {
+    const groupByFields = Array.isArray(groupBy) ? groupBy : groupBy ? [groupBy] : [];
+    if (groupByFields.length > 0) {
+      const [primaryGroupBy, ...secondaryFields] = groupByFields;
       xYDataLayerOptions.breakdown = {
         type: 'topValues',
-        field: groupBy[0],
+        field: primaryGroupBy,
         size: 3,
+        ...(secondaryFields.length > 0 ? { secondaryFields } : {}),
+        accuracyMode: false,
         orderBy: orderParams,
       };
     }
@@ -535,8 +541,8 @@ export function RuleConditionChart({
                   Object.keys(error?.metrics || {}).length !== 0
                     ? 'aggregation fields'
                     : error?.equation
-                    ? 'equation'
-                    : 'conditions',
+                      ? 'equation'
+                      : 'conditions',
               }}
             />
           }

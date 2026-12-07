@@ -344,6 +344,24 @@ describe('config validation', () => {
     );
   });
 
+  describe('OAuth2 Password', () => {
+    test('throws because OAuth2 password grant is not supported for webhook', async () => {
+      const config = {
+        method: 'post',
+        url: 'https://test.com',
+        hasAuth: true,
+        authType: AuthType.OAuth2Password,
+        accessTokenUrl: 'http://fake.test',
+      };
+
+      expect(() => {
+        validateConfig(connectorType, config, { configurationUtilities });
+      }).toThrowErrorMatchingInlineSnapshot(
+        `"error validating connector type config: error validation webhook action config: OAuth2 password grant authentication is not supported"`
+      );
+    });
+  });
+
   describe('OAuth2 Client Credentials', () => {
     test('throws if required OAuth2 config is missing', async () => {
       const config = {
@@ -598,6 +616,8 @@ describe('execute()', () => {
       connectorUsageCollector,
     });
 
+    expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual(['secretKey']);
+
     delete requestMock.mock.calls[0][0].configurationUtilities;
     expect(requestMock.mock.calls[0][0]).toMatchSnapshot({
       axios: undefined,
@@ -705,6 +725,7 @@ describe('execute()', () => {
         "axios": undefined,
         "connectorUsageCollector": ConnectorUsageCollector {
           "connectorId": "test-connector-id",
+          "connectorTypeId": undefined,
           "logger": Object {
             "context": Array [],
             "debug": [MockFunction] {
@@ -762,6 +783,7 @@ describe('execute()', () => {
           "warn": [MockFunction],
         },
         "method": "post",
+        "secretHeaderNames": Array [],
         "sslOverrides": Object {
           "cert": Object {
             "data": Array [
@@ -924,7 +946,7 @@ describe('execute()', () => {
       logger: mockedLogger,
       connectorUsageCollector,
     });
-    expect(mockedLogger.error).toBeCalledWith(
+    expect(mockedLogger.error).toHaveBeenCalledWith(
       'error on some-id webhook event: maxContentLength size of 1000000 exceeded'
     );
   });
@@ -964,6 +986,7 @@ describe('execute()', () => {
         "axios": undefined,
         "connectorUsageCollector": ConnectorUsageCollector {
           "connectorId": "test-connector-id",
+          "connectorTypeId": undefined,
           "logger": Object {
             "context": Array [],
             "debug": [MockFunction] {
@@ -1021,6 +1044,7 @@ describe('execute()', () => {
           "warn": [MockFunction],
         },
         "method": "post",
+        "secretHeaderNames": Array [],
         "sslOverrides": Object {},
         "url": "https://abc.def/my-webhook",
       }
@@ -1176,6 +1200,56 @@ describe('execute()', () => {
       }
     );
 
+    test('serializes a non-string response body message instead of logging [object Object]', async () => {
+      const config: ConnectorTypeConfigType = {
+        url: 'https://abc.def/my-webhook',
+        method: WebhookMethods.POST,
+        headers: {
+          aheader: 'a value',
+        },
+        authType: AuthType.Basic,
+        hasAuth: true,
+      };
+
+      requestMock.mockRejectedValueOnce(
+        createTaskRunError(
+          {
+            tag: 'err',
+            isAxiosError: true,
+            response: {
+              status: 404,
+              statusText: 'Not Found',
+              data: { message: { code: 'invalid', detail: 'bad request' } },
+            },
+          } as unknown as Error,
+          TaskErrorSource.USER
+        )
+      );
+
+      const result = await connectorType.executor({
+        actionId: 'some-id',
+        services,
+        config,
+        secrets: {
+          user: 'abc',
+          password: '123',
+          key: null,
+          crt: null,
+          pfx: null,
+          clientSecret: null,
+          secretHeaders: null,
+        },
+        params: { body: 'some data' },
+        configurationUtilities,
+        logger: mockedLogger,
+        connectorUsageCollector,
+      });
+
+      expect(result.serviceMessage).toBe(
+        '[404] Not Found: {"code":"invalid","detail":"bad request"}'
+      );
+    });
+
     it('should log an error if refreshing access token fails', async () => {
       const errorMessage = 'Invalid client or Invalid client credentials';
       (getOAuthClientCredentialsAccessToken as jest.Mock).mockRejectedValueOnce(
@@ -1293,6 +1367,41 @@ describe('execute()', () => {
       await connectorType.executor(execOptions);
 
       expect((utils.request as jest.Mock).mock.calls[0][0].headers.Authorization).toBe(accessToken);
+    });
+
+    it('does not count unsent secret headers as secret', async () => {
+      (getOAuthClientCredentialsAccessToken as jest.Mock).mockResolvedValueOnce('Bearer token');
+      createAxiosInstanceMock.mockReturnValue(axiosInstanceMock);
+
+      await connectorType.executor({
+        actionId: 'test-id',
+        config: {
+          method: WebhookMethods.POST,
+          url: 'https://test.com',
+          hasAuth: true,
+          authType: AuthType.OAuth2ClientCredentials,
+          accessTokenUrl: 'https://token.url',
+          clientId: 'client',
+          headers: { 'Content-Type': 'application/json' },
+        },
+        params: { body: '{}' },
+        secrets: {
+          clientSecret: 'secret',
+          key: null,
+          user: null,
+          password: null,
+          crt: null,
+          pfx: null,
+          // The OAuth branch does not send secret headers.
+          secretHeaders: { 'Content-Type': 'text/plain' },
+        },
+        configurationUtilities,
+        logger: mockedLogger,
+        services,
+        connectorUsageCollector,
+      });
+
+      expect((utils.request as jest.Mock).mock.calls[0][0].secretHeaderNames).toEqual([]);
     });
 
     it('merges custom headers with Authorization header', async () => {

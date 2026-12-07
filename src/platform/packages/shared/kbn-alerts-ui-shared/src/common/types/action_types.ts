@@ -11,11 +11,18 @@ import type { ComponentType, ReactNode } from 'react';
 import type { RuleActionParam, ActionVariable } from '@kbn/alerting-types';
 import type { IconType, RecursivePartial } from '@elastic/eui';
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import type { ActionType, SubFeature } from '@kbn/actions-types';
+import type {
+  ActionType,
+  ActionTypeSource,
+  ConnectorAuthStatusMap,
+  ConnectorUserAuthStatus,
+  SubFeature,
+} from '@kbn/actions-types';
 import type { SerializerFunc } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
-import type { ActionTypeSource } from '@kbn/actions-types';
 import type { RuleFormParamsErrors } from './rule_types';
 import type { TypeRegistry } from '../type_registry';
+
+export type { ConnectorAuthStatusMap, ConnectorUserAuthStatus };
 
 export interface GenericValidationResult<T> {
   errors: Record<Extract<keyof T, string>, string[] | unknown>;
@@ -27,11 +34,16 @@ export interface ConnectorValidationError {
 
 export type ConnectorValidationFunc = () => Promise<ConnectorValidationError | void | undefined>;
 
+/** Sections of the connector form that a host can ask to hide. */
+export type ConnectorFormHiddenSection = 'actions';
+
 export interface ActionConnectorFieldsProps {
   readOnly: boolean;
   isEdit: boolean;
   registerPreSubmitValidator: (validator: ConnectorValidationFunc) => void;
   authMode?: 'shared' | 'per-user';
+  /** Sections to hide. Hidden fields stay registered, so their value is still submitted. */
+  hiddenSections?: ConnectorFormHiddenSection[];
 }
 
 export interface ActionConnectorProps<Config, Secrets> {
@@ -48,6 +60,9 @@ export interface ActionConnectorProps<Config, Secrets> {
   isConnectorTypeDeprecated: boolean;
   source?: ActionTypeSource;
   authMode?: 'shared' | 'per-user';
+  userAuthStatus?: ConnectorUserAuthStatus;
+  isInboundEventsEnabled?: boolean;
+  specVersion?: string;
 }
 
 export type SystemAction = Omit<ActionConnectorProps<never, never>, 'config' | 'secrets'> & {
@@ -83,12 +98,17 @@ export enum ActionConnectorMode {
 
 export type ConnectorFormSchema<
   Config = Record<string, unknown>,
-  Secrets = Record<string, unknown>
+  Secrets = Record<string, unknown>,
 > = Pick<
   UserConfiguredActionConnector<Config, Secrets>,
   'actionTypeId' | 'isDeprecated' | 'config' | 'secrets'
 > &
-  Partial<Pick<UserConfiguredActionConnector<Config, Secrets>, 'id' | 'name' | 'authMode'>>;
+  Partial<
+    Pick<
+      UserConfiguredActionConnector<Config, Secrets>,
+      'id' | 'name' | 'authMode' | 'isInboundEventsEnabled'
+    >
+  >;
 
 export type InternalConnectorForm = ConnectorFormSchema & {
   __internal__?: {
@@ -130,6 +150,7 @@ export interface CustomConnectorSelectionItem {
 
 export interface ActionTypeModel<ActionConfig = any, ActionSecrets = any, ActionParams = any> {
   id: string;
+  specVersion?: string;
   iconClass: IconType;
   selectMessage: string;
   selectMessagePreconfigured?: string;
@@ -149,13 +170,14 @@ export interface ActionTypeModel<ActionConfig = any, ActionSecrets = any, Action
   defaultRecoveredActionParams?: RecursivePartial<ActionParams>;
   customConnectorSelectItem?: CustomConnectorSelectionItem;
   isExperimental?: boolean;
+  docsUrl?: string;
   subtype?: Array<{ id: string; name: string }>;
   convertParamsBetweenGroups?: (params: ActionParams) => ActionParams | {};
   getHideInUi?: (actionTypes: ActionType[]) => boolean;
-  source?: ActionTypeSource;
   modalWidth?: number;
   isSystemActionType?: boolean;
   subFeature?: SubFeature;
+  isTestable?: boolean;
   /**
    * Connector form config
    */

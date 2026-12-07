@@ -15,12 +15,10 @@ export default createStatefulFeatureFlagTestConfig({
       {
         name: 'logs.ecs',
         dashboards: [],
-        queries: [],
         rules: [],
         stream: {
           type: 'wired',
           description: '',
-          query_streams: [],
           ingest: {
             lifecycle: {
               dsl: {},
@@ -55,12 +53,10 @@ export default createStatefulFeatureFlagTestConfig({
       {
         name: 'logs.otel',
         dashboards: [],
-        queries: [],
         rules: [],
         stream: {
           type: 'wired',
           description: '',
-          query_streams: [],
           ingest: {
             lifecycle: {
               dsl: {},

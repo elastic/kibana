@@ -7,18 +7,10 @@
 
 import React from 'react';
 import { RedirectTo } from '../redirect_to';
-import { useStreamsPrivileges } from '../../hooks/use_streams_privileges';
 
 /**
- * Redirects to the default stream management tab: Overview when enabled, otherwise Retention.
- * Query streams without a Retention tab redirect again to Schema from QueryStreamDetailManagement.
+ * Redirects to the default stream management tab: Overview.
  */
 export function StreamManagementDefaultRedirect() {
-  const {
-    features: { overviewPage },
-  } = useStreamsPrivileges();
-
-  const tab = overviewPage.enabled ? 'overview' : 'retention';
-
-  return <RedirectTo path="/{key}/management/{tab}" params={{ path: { tab } }} />;
+  return <RedirectTo path="/{key}/management/{tab}" params={{ path: { tab: 'overview' } }} />;
 }

@@ -6,6 +6,7 @@
  */
 
 import { Readable } from 'stream';
+import pRetry from 'p-retry';
 import { MicrosoftDefenderEndpointActionsClient } from './ms_defender_endpoint_actions_client';
 import type { ProcessPendingActionsMethodOptions, ResponseActionsClient } from '../../../../..';
 import { getActionDetailsById as _getActionDetailsById } from '../../../../action_details_by_id';
@@ -46,7 +47,13 @@ jest.mock('../../../../action_details_by_id', () => {
   };
 });
 
+jest.mock('p-retry', () => {
+  const originalPRetry = jest.requireActual('p-retry');
+  return jest.fn().mockImplementation((fn, options) => originalPRetry(fn, options));
+});
+
 const getActionDetailsByIdMock = _getActionDetailsById as jest.Mock;
+const pRetryMock = jest.mocked(pRetry);
 
 describe('MS Defender response actions client', () => {
   let clientConstructorOptionsMock: MicrosoftDefenderActionsClientOptionsMock;
@@ -90,12 +97,15 @@ describe('MS Defender response actions client', () => {
   };
 
   it.each(
-    Object.entries(supportedResponseActionClassMethods).reduce((acc, [key, value]) => {
-      if (!value) {
-        acc.push(key as keyof ResponseActionsClient);
-      }
-      return acc;
-    }, [] as Array<keyof ResponseActionsClient>)
+    Object.entries(supportedResponseActionClassMethods).reduce(
+      (acc, [key, value]) => {
+        if (!value) {
+          acc.push(key as keyof ResponseActionsClient);
+        }
+        return acc;
+      },
+      [] as Array<keyof ResponseActionsClient>
+    )
   )('should throw error for %s', async (methodName) => {
     // @ts-expect-error Purposely passing in empty object for options
     await expect(msClientMock[methodName]({})).rejects.toBeInstanceOf(
@@ -231,8 +241,7 @@ describe('MS Defender response actions client', () => {
   describe('#runscript()', () => {
     beforeEach(() => {
       // @ts-expect-error assign to readonly property
-      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled =
-        true;
+      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled = true;
     });
     it('should send runscript request to Microsoft with expected parameters', async () => {
       await msClientMock.runscript(
@@ -355,9 +364,7 @@ describe('MS Defender response actions client', () => {
         connectorActionsMock,
         MICROSOFT_DEFENDER_ENDPOINT_SUB_ACTION.RUN_SCRIPT,
         responseActionsClientMock.createConnectorActionExecuteResponse({
-          data: {
-            /* missing id */
-          },
+          data: {/* missing id */},
         })
       );
 
@@ -603,7 +610,6 @@ describe('MS Defender response actions client', () => {
         });
       });
 
-      // TODO: Fix this slow test
       it('should throw error when GET_ACTIONS returns no action details after retry', async () => {
         const underlyingClient = (
           connectorActionsMock as unknown as { connectorsClient: { execute: jest.Mock } }
@@ -630,6 +636,8 @@ describe('MS Defender response actions client', () => {
           }
         );
 
+        pRetryMock.mockImplementationOnce(async (fn) => fn(1));
+
         await expect(
           msClientMock.runscript(
             responseActionsClientMock.createRunScriptOptions({
@@ -642,7 +650,6 @@ describe('MS Defender response actions client', () => {
         });
       });
 
-      // TODO: Fix this slow test
       it('should throw error when GET_ACTIONS call fails', async () => {
         const underlyingClient = (
           connectorActionsMock as unknown as { connectorsClient: { execute: jest.Mock } }
@@ -663,6 +670,8 @@ describe('MS Defender response actions client', () => {
             return defaultMockImpl!(options);
           }
         );
+
+        pRetryMock.mockImplementationOnce(async (fn) => fn(1));
 
         await expect(
           msClientMock.runscript(
@@ -824,8 +833,7 @@ describe('MS Defender response actions client', () => {
   describe('#getFileInfo()', () => {
     beforeEach(() => {
       // @ts-expect-error assign to readonly property
-      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled =
-        true;
+      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled = true;
 
       const generator = new EndpointActionGenerator('seed');
       const actionRequestsSearchResponse = generator.toEsSearchResponse([
@@ -851,8 +859,7 @@ describe('MS Defender response actions client', () => {
 
     it('should throw error if feature flag is disabled', async () => {
       // @ts-expect-error assign to readonly property
-      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled =
-        false;
+      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled = false;
       await expect(msClientMock.getFileInfo('abc', '123')).rejects.toThrow(
         'File downloads are not supported for microsoft_defender_endpoint agent type. Feature disabled'
       );
@@ -969,8 +976,7 @@ describe('MS Defender response actions client', () => {
   describe('#getFileDownload()', () => {
     beforeEach(() => {
       // @ts-expect-error assign to readonly property
-      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled =
-        true;
+      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled = true;
 
       const generator = new EndpointActionGenerator('seed');
       const actionRequestsSearchResponse = generator.toEsSearchResponse([
@@ -1015,8 +1021,7 @@ describe('MS Defender response actions client', () => {
 
     it('should throw error if feature flag is disabled', async () => {
       // @ts-expect-error assign to readonly property
-      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled =
-        false;
+      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled = false;
       await expect(msClientMock.getFileDownload('abc', '123')).rejects.toThrow(
         'File downloads are not supported for microsoft_defender_endpoint agent type. Feature disabled'
       );
@@ -1158,8 +1163,7 @@ describe('MS Defender response actions client', () => {
     beforeEach(() => {
       const generator = new EndpointActionGenerator('seed');
       // @ts-expect-error assign to readonly property
-      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointCancelEnabled =
-        true;
+      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointCancelEnabled = true;
 
       // Reset mock and ensure it returns a valid pending action
       getActionDetailsByIdMock.mockReset();
@@ -1404,7 +1408,7 @@ describe('MS Defender response actions client', () => {
           parameters: { id: 'cancel-action-id' },
         })
       ).rejects.toMatchObject({
-        message: 'Cannot cancel a cancel action.',
+        message: '[cancel] response action cannot be canceled.',
         statusCode: 400,
       });
 
@@ -1448,9 +1452,7 @@ describe('MS Defender response actions client', () => {
         connectorActionsMock,
         MICROSOFT_DEFENDER_ENDPOINT_SUB_ACTION.CANCEL_ACTION,
         responseActionsClientMock.createConnectorActionExecuteResponse({
-          data: {
-            /* missing id */
-          },
+          data: {/* missing id */},
         })
       );
 
@@ -2044,7 +2046,7 @@ describe('MS Defender response actions client', () => {
         msStatusValue  | responseState
         ${'Failed'}    | ${'failure'}
         ${'TimeOut'}   | ${'failure'}
-        ${'Cancelled'} | ${'failure'}
+        ${'Cancelled'} | ${'canceled'}
         ${'Succeeded'} | ${'success'}
       `(
         'should generate $responseState action response if MS machine action status is $msStatusValue',
@@ -2063,9 +2065,18 @@ describe('MS Defender response actions client', () => {
             error: undefined,
             meta: undefined,
           };
-          if (responseState === 'failure') {
+          if (responseState === 'failure' || responseState === 'canceled') {
             expectedResult.error = {
               message: expect.any(String),
+            };
+          }
+          if (responseState === 'canceled') {
+            expectedResult.EndpointActions.data.output = {
+              content: expect.objectContaining({
+                canceled_by: 'action',
+                canceled_id: '',
+              }),
+              type: 'json',
             };
           }
           await msClientMock.processPendingActions(processPendingActionsOptions);
@@ -2080,8 +2091,7 @@ describe('MS Defender response actions client', () => {
 
       beforeEach(() => {
         // @ts-expect-error assign to readonly property
-        clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled =
-          true;
+        clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled = true;
 
         const generator = new EndpointActionGenerator('seed');
 
@@ -2353,7 +2363,7 @@ describe('MS Defender response actions client', () => {
           msStatusValue  | responseState
           ${'Failed'}    | ${'failed'}
           ${'TimeOut'}   | ${'failed'}
-          ${'Cancelled'} | ${'failed'}
+          ${'Cancelled'} | ${'canceled'}
           ${'Succeeded'} | ${'successful'}
         `(
           'should send telemetry for $responseState action response if MS machine action status is $msStatusValue',
@@ -2380,8 +2390,7 @@ describe('MS Defender response actions client', () => {
 
         beforeEach(() => {
           // @ts-expect-error assign to readonly property
-          clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled =
-            true;
+          clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointRunScriptEnabled = true;
 
           const generator = new EndpointActionGenerator('seed');
 
@@ -2465,7 +2474,7 @@ describe('MS Defender response actions client', () => {
           msStatusValue  | responseState
           ${'Failed'}    | ${'failed'}
           ${'TimeOut'}   | ${'failed'}
-          ${'Cancelled'} | ${'failed'}
+          ${'Cancelled'} | ${'canceled'}
           ${'Succeeded'} | ${'successful'}
         `(
           'should generate $responseState action response if MS runscript machine action status is $msStatusValue',
@@ -2587,7 +2596,16 @@ describe('MS Defender response actions client', () => {
           EndpointActions: {
             action_id: '90d62689-f72d-4b5e3-500cad0dc366',
             completed_at: expect.any(String),
-            data: { command: 'isolate' },
+            data: {
+              command: 'isolate',
+              output: {
+                content: expect.objectContaining({
+                  canceled_by: 'action',
+                  canceled_id: '',
+                }),
+                type: 'json',
+              },
+            },
             input_type: 'microsoft_defender_endpoint',
             started_at: expect.any(String),
           },
@@ -2608,8 +2626,7 @@ describe('MS Defender response actions client', () => {
   describe('and space awareness is enabled', () => {
     beforeEach(() => {
       // @ts-expect-error assign to readonly property
-      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointCancelEnabled =
-        true;
+      clientConstructorOptionsMock.endpointService.experimentalFeatures.microsoftDefenderEndpointCancelEnabled = true;
       getActionDetailsByIdMock.mockImplementation(async (_, __, id: string) => {
         return new EndpointActionGenerator('seed').generateActionDetails({
           id,

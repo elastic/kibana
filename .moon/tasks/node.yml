@@ -1,4 +1,4 @@
-$schema: https://moonrepo.dev/schemas/tasks.json
+$schema: https://moonrepo.dev/schemas/v2/tasks.json
 
 inheritedBy:
   toolchain: node
@@ -8,24 +8,33 @@ fileGroups:
   default:
     - '**/*'
   production: [ ]
+  scoutGlobals:
+    - '/scripts/scout.js'
+    - '/package.json'
+    - '/pnpm-lock.yaml'
+    - '/.nvmrc'
+    - '/src/setup_node_env/**/*'
 
 tasks:
-  # This task can be used to make a task depend on the source files in the workspace
-  source:
-    command: 'true'
+  # Carry runtime source changes to downstream test suites.
+  test-source-upstream:
+    command: noop
     inputs:
-      - '@group(src)'
-    options:
-      internal: true
-      runFromWorkspaceRoot: true
-
-  # This task can be used to make a task depend on the full upstream source files of a select project
-  source-upstream:
-    command: 'true'
-    inputs:
-      - '@group(src)'
+      - '@group(default)'
+      # Docs never change runtime behavior for downstream consumers.
+      - '!**/README.{md,mdx,asciidoc,txt}'
+      - '!**/CHANGELOG*'
+      - '!**/*.md'
+      # Runner configs only affect their owning project, not downstream source.
+      - '!**/jest.config.{js,cjs,json}'
+      - '!**/jest.integration.config.{js,cjs,json}'
+      - '!**/*.test.{js,mjs,ts,tsx}'
+      - '!**/*.spec.{js,mjs,ts,tsx}'
+      - '!**/__snapshots__/**/*'
+      - '!test/scout*/**/*playwright.config.ts'
+      - '!tests/**/*'
     deps:
-      - '^:source-upstream'
+      - target: '^:test-source-upstream'
+        cacheStrategy: hash
     options:
       internal: true
-      runFromWorkspaceRoot: true

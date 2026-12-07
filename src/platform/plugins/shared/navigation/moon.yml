@@ -32,15 +32,20 @@ dependsOn:
   - '@kbn/config-schema'
   - '@kbn/i18n'
   - '@kbn/std'
-  - '@kbn/router-utils'
-  - '@kbn/split-button'
+  - '@kbn/shared-ux-utility'
   - '@kbn/scout'
+  - '@kbn/security-plugin'
+  - '@kbn/navigation-customization-components'
+  - '@kbn/core-chrome-navigation-customization'
+  - '@kbn/zod'
+  - '@kbn/core-chrome-browser-navigation-utils'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - index.ts
@@ -50,6 +55,4 @@ fileGroups:
     - server/**/*.ts
     - test/**/*.ts
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

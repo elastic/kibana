@@ -20,8 +20,11 @@ export const fetchUniqueRuleId = async (
         set_id: synonymsSetId,
         rule_id: randomizedId,
       });
-    } catch (e) {
-      return randomizedId;
+    } catch (error) {
+      if (error?.statusCode === 404) {
+        return randomizedId;
+      }
+      throw error;
     }
   }
   throw new Error('Unable to generate a unique rule ID');

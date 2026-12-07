@@ -245,6 +245,117 @@ describe('publicBaseUrl', () => {
   });
 });
 
+describe('selfHttp', () => {
+  test('defaults to automatic targeting', () => {
+    expect(config.schema.validate({}).selfHttp).toEqual({
+      target: 'auto',
+      maxRedirects: 0,
+      ssl: { verificationMode: 'full' },
+    });
+  });
+
+  test('accepts local target', () => {
+    expect(config.schema.validate({ selfHttp: { target: 'local' } }).selfHttp.target).toBe('local');
+  });
+
+  test('accepts outbound certificate authorities for an automatic HTTPS public target', () => {
+    expect(
+      config.schema.validate({
+        publicBaseUrl: 'https://kibana.example.com',
+        selfHttp: {
+          ssl: { certificateAuthorities: ['/path/to/ca.pem'] },
+        },
+      }).selfHttp
+    ).toEqual({
+      target: 'auto',
+      maxRedirects: 0,
+      ssl: { verificationMode: 'full', certificateAuthorities: ['/path/to/ca.pem'] },
+    });
+  });
+
+  test.each([
+    {
+      name: 'local target',
+      value: {
+        publicBaseUrl: 'https://kibana.example.com',
+        selfHttp: {
+          target: 'local' as const,
+          ssl: { certificateAuthorities: '/path/to/ca.pem' },
+        },
+      },
+    },
+    {
+      name: 'missing public base URL',
+      value: {
+        selfHttp: { ssl: { certificateAuthorities: '/path/to/ca.pem' } },
+      },
+    },
+    {
+      name: 'HTTP public target',
+      value: {
+        publicBaseUrl: 'http://kibana.example.com',
+        selfHttp: { ssl: { certificateAuthorities: '/path/to/ca.pem' } },
+      },
+    },
+  ])('rejects outbound certificate authorities with $name', ({ value }) => {
+    expect(() => config.schema.validate(value)).toThrow(
+      '[selfHttp.ssl.certificateAuthorities] can only be used when [selfHttp.target] is [auto] and [publicBaseUrl] uses HTTPS'
+    );
+  });
+
+  test('rejects unsupported targets', () => {
+    expect(() => config.schema.validate({ selfHttp: { target: 'inject' } })).toThrow(
+      '[selfHttp.target]'
+    );
+  });
+
+  test.each(['none', 'certificate', 'full'] as const)(
+    'accepts outbound verification mode %s',
+    (verificationMode) => {
+      expect(
+        config.schema.validate({ selfHttp: { ssl: { verificationMode } } }).selfHttp.ssl
+          .verificationMode
+      ).toBe(verificationMode);
+    }
+  );
+
+  test('accepts maxRedirects in range', () => {
+    expect(config.schema.validate({ selfHttp: { maxRedirects: 5 } }).selfHttp.maxRedirects).toBe(5);
+  });
+
+  test.each([-1, 21, 1.5])('rejects invalid maxRedirects %s', (maxRedirects) => {
+    expect(() => config.schema.validate({ selfHttp: { maxRedirects } })).toThrow(
+      '[selfHttp.maxRedirects]'
+    );
+  });
+
+  test('rejects unsupported verification modes', () => {
+    expect(() =>
+      config.schema.validate({ selfHttp: { ssl: { verificationMode: 'partial' } } })
+    ).toThrow('[selfHttp.ssl.verificationMode]');
+  });
+
+  test.each([
+    {
+      name: 'local target',
+      value: { selfHttp: { target: 'local' as const, ssl: { verificationMode: 'none' as const } } },
+    },
+    {
+      name: 'missing public base URL',
+      value: { selfHttp: { ssl: { verificationMode: 'none' as const } } },
+    },
+    {
+      name: 'HTTPS public target',
+      value: {
+        publicBaseUrl: 'https://kibana.example.com',
+        selfHttp: { ssl: { verificationMode: 'none' as const } },
+      },
+    },
+  ])('accepts an outbound verification mode with $name', ({ value }) => {
+    expect(() => config.schema.validate(value)).not.toThrow();
+  });
+});
+
 test('accepts only valid uuids for server.uuid', () => {
   const httpSchema = config.schema;
   expect(() => httpSchema.validate({ uuid: uuidv4() })).not.toThrow();
@@ -278,6 +389,41 @@ test('throws if xsrf.allowlist element does not start with a slash', () => {
   expect(() => httpSchema.validate(obj)).toThrowErrorMatchingInlineSnapshot(
     `"[xsrf.allowlist.1]: must start with a slash"`
   );
+});
+
+describe('xsrf.allowedSchemes', () => {
+  it('rejects schemes outside the apikey/bearer safe set', () => {
+    const httpSchema = config.schema;
+    expect(() => httpSchema.validate({ xsrf: { allowedSchemes: ['basic'] } })).toThrow(
+      /xsrf\.allowedSchemes/
+    );
+    expect(() => httpSchema.validate({ xsrf: { allowedSchemes: ['foo'] } })).toThrow(
+      /xsrf\.allowedSchemes/
+    );
+  });
+
+  it('accepts the canonical apikey and bearer literals unchanged and an empty list', () => {
+    const httpSchema = config.schema;
+    expect(
+      httpSchema.validate({ xsrf: { allowedSchemes: ['apikey', 'bearer'] } }).xsrf.allowedSchemes
+    ).toEqual(['apikey', 'bearer']);
+    expect(
+      httpSchema.validate({ xsrf: { allowedSchemes: ['bearer'] } }).xsrf.allowedSchemes
+    ).toEqual(['bearer']);
+    expect(
+      httpSchema.validate({ xsrf: { allowedSchemes: [] } }, { serverless: true }).xsrf
+        .allowedSchemes
+    ).toEqual([]);
+  });
+
+  it('defaults to apikey and bearer on serverless and empty on traditional', () => {
+    const httpSchema = config.schema;
+    expect(httpSchema.validate({}, { serverless: true }).xsrf.allowedSchemes).toEqual([
+      'apikey',
+      'bearer',
+    ]);
+    expect(httpSchema.validate({}, { traditional: true }).xsrf.allowedSchemes).toEqual([]);
+  });
 });
 
 test('accepts any type of objects for custom headers', () => {
@@ -814,5 +960,127 @@ describe('HttpConfig', () => {
       rawPermissionsPolicyConfig
     );
     expect(httpConfig.restrictInternalApis).toBe(true);
+  });
+
+  it('builds the self HTTP runtime config', () => {
+    const rawConfig = config.schema.validate({ selfHttp: { target: 'local' } }, {});
+    const rawCspConfig = cspConfig.schema.validate({});
+    const rawPermissionsPolicyConfig = permissionsPolicyConfig.schema.validate({});
+    const httpConfig = new HttpConfig(
+      rawConfig,
+      rawCspConfig,
+      ExternalUrlConfig.DEFAULT,
+      rawPermissionsPolicyConfig
+    );
+
+    expect(httpConfig.selfHttp).toEqual({
+      target: 'local',
+      maxRedirects: 0,
+      ssl: { verificationMode: 'full', certificateAuthorities: undefined },
+    });
+  });
+
+  describe('csp by build flavor', () => {
+    const build = (
+      csp: Record<string, unknown> = {},
+      {
+        serverless = false,
+        http = {},
+      }: { serverless?: boolean; http?: Record<string, unknown> } = {}
+    ) =>
+      new HttpConfig(
+        config.schema.validate(http, { serverless }),
+        cspConfig.schema.validate(csp, { serverless }),
+        ExternalUrlConfig.DEFAULT,
+        permissionsPolicyConfig.schema.validate({})
+      );
+
+    it('enforces img-src, font-src and media-src on traditional', () => {
+      const { csp } = build();
+      expect(csp.header).toContain(`font-src 'self' data:`);
+      expect(csp.header).toContain(`img-src 'self' data: blob: https: http:`);
+      expect(csp.header).toContain(`media-src 'self' kibana.estccdn.com`);
+    });
+
+    it('keeps a configured csp.img_src as the only img-src allowlist on traditional', () => {
+      const { csp } = build({ img_src: ['logos.example.test'] });
+
+      expect(csp.header).toContain(`img-src 'self' logos.example.test;`);
+      expect(csp.header).not.toContain('https: http:');
+    });
+
+    it('uses the csp.default_src sources for img-src on traditional when csp.img_src is not configured', () => {
+      const { csp } = build({ default_src: ['assets.example.test'] });
+
+      expect(csp.header).toContain(`default-src 'self' assets.example.test`);
+      expect(csp.header).toContain(`img-src 'self' assets.example.test;`);
+      expect(csp.header).not.toContain('https: http:');
+    });
+
+    it('keeps the csp.default_src sources for img-src alongside a configured CDN', () => {
+      const { csp } = build(
+        { default_src: ['assets.example.test'] },
+        { http: { cdn: { url: 'https://cdn.example.test' } } }
+      );
+
+      expect(csp.header).toContain(`img-src 'self' assets.example.test cdn.example.test`);
+    });
+
+    const directive = (header: string, name: string) =>
+      header.split('; ').find((value) => value.startsWith(`${name} `));
+
+    it('uses a configured csp.font_src instead of the font-src defaults', () => {
+      const { csp } = build({ font_src: ['fonts.example.test'] });
+
+      expect(directive(csp.header, 'font-src')).toBe(`font-src 'self' fonts.example.test`);
+      expect(directive(csp.header, 'img-src')).toBe(`img-src 'self' data: blob: https: http:`);
+      expect(directive(csp.header, 'media-src')).toBe(`media-src 'self' kibana.estccdn.com`);
+    });
+
+    it('uses a configured csp.media_src instead of the media-src defaults', () => {
+      const { csp } = build({ media_src: ['media.example.test'] });
+
+      expect(directive(csp.header, 'media-src')).toBe(`media-src 'self' media.example.test`);
+      expect(directive(csp.header, 'font-src')).toBe(`font-src 'self' data:`);
+    });
+
+    it.each(['img_src', 'font_src', 'media_src'])(
+      'does not send the directive when csp.%s is an empty list',
+      (key) => {
+        const { csp } = build({ [key]: [] });
+        const emptied = key.replace('_', '-');
+
+        for (const name of ['img-src', 'font-src', 'media-src']) {
+          if (name === emptied) {
+            expect(directive(csp.header, name)).toBeUndefined();
+          } else {
+            expect(directive(csp.header, name)).toBeDefined();
+          }
+        }
+      }
+    );
+
+    it('lets images fall back to csp.default_src when csp.img_src is an empty list', () => {
+      const { csp } = build({ default_src: ['assets.example.test'], img_src: [] });
+
+      expect(directive(csp.header, 'default-src')).toBe(`default-src 'self' assets.example.test`);
+      expect(directive(csp.header, 'img-src')).toBeUndefined();
+    });
+
+    it('sends only the CDN in img-src when csp.img_src is an empty list and a CDN is configured', () => {
+      const { csp } = build(
+        { default_src: ['assets.example.test'], img_src: [] },
+        { http: { cdn: { url: 'https://cdn.example.test' } } }
+      );
+
+      expect(directive(csp.header, 'img-src')).toBe(`img-src 'self' cdn.example.test`);
+    });
+
+    it('does not enforce them on serverless', () => {
+      const { csp } = build({}, { serverless: true });
+      expect(csp.header).not.toContain('img-src');
+      expect(csp.header).not.toContain('font-src');
+      expect(csp.header).not.toContain('media-src');
+    });
   });
 });

@@ -25,9 +25,10 @@ import type {
 } from './types';
 import { registerLocators } from './locators';
 
-export class SearchInferenceEndpointsPlugin
-  implements Plugin<SearchInferenceEndpointsPluginSetup, SearchInferenceEndpointsPluginStart>
-{
+export class SearchInferenceEndpointsPlugin implements Plugin<
+  SearchInferenceEndpointsPluginSetup,
+  SearchInferenceEndpointsPluginStart
+> {
   private config: SearchInferenceEndpointsConfigType;
   private registerInferenceEndpoints?: ManagementApp;
   private registerModelSettings?: ManagementApp;
@@ -52,12 +53,13 @@ export class SearchInferenceEndpointsPlugin
           defaultMessage: 'External Inference',
         }),
         order: 2,
-        async mount({ element, history }: ManagementAppMountParams) {
+        async mount({ element, history, setBreadcrumbs }: ManagementAppMountParams) {
           const { renderInferenceEndpointsMgmtApp } = await import('./application');
           const [coreStart, depsStart] = await core.getStartServices();
           const startDeps: AppPluginStartDependencies = {
             ...depsStart,
             history,
+            setBreadcrumbs,
           };
 
           return renderInferenceEndpointsMgmtApp(coreStart, startDeps, element);
@@ -70,12 +72,13 @@ export class SearchInferenceEndpointsPlugin
         defaultMessage: 'Feature Settings',
       }),
       order: 3,
-      async mount({ element, history }: ManagementAppMountParams) {
+      async mount({ element, history, setBreadcrumbs }: ManagementAppMountParams) {
         const { renderSettingsMgmtApp } = await import('./application');
         const [coreStart, depsStart] = await core.getStartServices();
         const startDeps: AppPluginStartDependencies = {
           ...depsStart,
           history,
+          setBreadcrumbs,
         };
 
         return renderSettingsMgmtApp(coreStart, startDeps, element);
@@ -89,23 +92,19 @@ export class SearchInferenceEndpointsPlugin
           defaultMessage: 'Elastic Inference',
         }),
         order: 1,
-        async mount({ element, history }: ManagementAppMountParams) {
-          const { renderElasticInferenceServiceApp } = await import(
-            './elastic_inference_service_application'
-          );
+        async mount({ element, history, setBreadcrumbs }: ManagementAppMountParams) {
+          const { renderElasticInferenceServiceApp } =
+            await import('./elastic_inference_service_application');
           const [coreStart, depsStart] = await core.getStartServices();
           const startDeps: AppPluginStartDependencies = {
             ...depsStart,
             history,
+            setBreadcrumbs,
           };
 
           return renderElasticInferenceServiceApp(coreStart, startDeps, element);
         },
       });
-
-    this.registerInferenceEndpoints.disable();
-    this.registerModelSettings.disable();
-    this.registerElasticInferenceService.disable();
 
     return {};
   }

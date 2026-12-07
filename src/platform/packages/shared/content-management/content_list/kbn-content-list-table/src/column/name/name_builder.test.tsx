@@ -20,6 +20,7 @@ const defaultContext: ColumnBuilderContext = {
   itemConfig: undefined,
   isReadOnly: false,
   entityName: 'dashboard',
+  isSortAllowed: ({ field }) => field === 'title',
   supports: {
     sorting: true,
     pagination: true,
@@ -51,37 +52,63 @@ describe('name column builder', () => {
       expect(result).toMatchObject({ name: 'Dashboard Name' });
     });
 
-    it('applies custom width', () => {
-      const props: NameColumnProps = { width: '50%' };
-      const result = buildNameColumn(props, defaultContext);
-
-      expect(result).toMatchObject({ width: '50%' });
-    });
-
-    it('does not include width when not specified', () => {
+    it('applies the documented width/minWidth/maxWidth defaults', () => {
       const result = buildNameColumn({}, defaultContext);
-      expect(result).not.toHaveProperty('width');
+
+      expect(result).toMatchObject({
+        width: 'var(--content-list-wide-name-width, 64em)',
+        minWidth: '18em',
+        maxWidth: 'var(--content-list-wide-name-width, 64em)',
+      });
     });
 
-    it('respects sortable false', () => {
-      const props: NameColumnProps = { sortable: false };
+    it('lets consumer-supplied layout props win over defaults', () => {
+      const props: NameColumnProps = {
+        width: '32em',
+        minWidth: '24em',
+        maxWidth: '50em',
+        truncateText: { lines: 4 },
+      };
       const result = buildNameColumn(props, defaultContext);
 
-      expect(result).toMatchObject({ sortable: false });
+      expect(result).toMatchObject({
+        width: 'var(--content-list-wide-name-width, 32em)',
+        minWidth: '24em',
+        maxWidth: 'var(--content-list-wide-name-width, 50em)',
+        truncateText: { lines: 4 },
+      });
+    });
+
+    it('clears the standard width constraints when set to undefined', () => {
+      const result = buildNameColumn(
+        {
+          width: undefined,
+          minWidth: undefined,
+          maxWidth: undefined,
+        } satisfies NameColumnProps,
+        defaultContext
+      );
+
+      expect(result).toMatchObject({
+        width: 'var(--content-list-wide-name-width, auto)',
+        maxWidth: 'var(--content-list-wide-name-width, none)',
+      });
+      expect(result).not.toHaveProperty('minWidth');
+    });
+
+    it('uses the configured sort field for the header', () => {
+      const result = buildNameColumn(
+        { field: 'name' },
+        { ...defaultContext, isSortAllowed: ({ field }) => field === 'name' }
+      );
+
+      expect(result).toMatchObject({ field: 'name', sortable: true });
     });
 
     it('forces sortable false when sorting is unsupported', () => {
       const context: ColumnBuilderContext = {
         ...defaultContext,
-        supports: {
-          sorting: false,
-          pagination: true,
-          search: false,
-          selection: true,
-          tags: false,
-          starred: false,
-          userProfiles: false,
-        },
+        isSortAllowed: () => false,
       };
 
       const result = buildNameColumn({}, context);
@@ -102,6 +129,17 @@ describe('name column builder', () => {
       const item = { id: '1', title: 'Test' };
       result.render?.('Test', item);
       expect(customRender).toHaveBeenCalledWith(item);
+    });
+
+    it('passes title click handlers through to the rendered name cell', () => {
+      const handleClick = jest.fn();
+      const props: NameColumnProps = { onClick: handleClick, shouldUseHref: true };
+      const result = buildNameColumn(props, defaultContext) as NameColumn;
+
+      const item = { id: '1', title: 'Test' };
+      const rendered = result.render?.('Test', item) as React.ReactElement;
+
+      expect(rendered.props).toMatchObject({ onClick: handleClick, shouldUseHref: true });
     });
   });
 

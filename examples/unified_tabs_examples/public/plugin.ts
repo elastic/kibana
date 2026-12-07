@@ -17,15 +17,12 @@ import type {
 import { PLUGIN_ID, PLUGIN_NAME } from '../common';
 import image from './unified_tabs.png';
 
-export class UnifiedTabsExamplesPlugin
-  implements
-    Plugin<
-      UnifiedTabsExamplesPluginSetup,
-      UnifiedTabsExamplesPluginStart,
-      AppPluginSetupDependencies,
-      AppPluginStartDependencies
-    >
-{
+export class UnifiedTabsExamplesPlugin implements Plugin<
+  UnifiedTabsExamplesPluginSetup,
+  UnifiedTabsExamplesPluginStart,
+  AppPluginSetupDependencies,
+  AppPluginStartDependencies
+> {
   public setup(
     core: CoreSetup<AppPluginStartDependencies>,
     { developerExamples }: AppPluginSetupDependencies
@@ -56,7 +53,6 @@ export class UnifiedTabsExamplesPlugin
           href: 'https://github.com/elastic/kibana/tree/main/src/platform/packages/shared/kbn-unified-tabs/README.md',
           iconType: 'logoGithub',
           target: '_blank',
-          size: 's',
         },
       ],
     });

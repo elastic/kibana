@@ -14,6 +14,7 @@ import type {
   PostDeletePackagePoliciesResponse,
   NewPackagePolicy,
   UpdatePackagePolicy,
+  UpdatePackagePolicyWithId,
   PackagePolicy,
   DeletePackagePoliciesResponse,
   NewAgentPolicy,
@@ -53,7 +54,7 @@ export type PostPackagePolicyPostCreateCallback = (
 ) => Promise<PackagePolicy>;
 
 export type PutPackagePolicyUpdateCallback = (
-  updatePackagePolicy: UpdatePackagePolicy,
+  updatePackagePolicy: UpdatePackagePolicyWithId,
   soClient: SavedObjectsClientContract,
   esClient: ElasticsearchClient,
   context?: RequestHandlerContext,
@@ -84,32 +85,32 @@ export type PostAgentPolicyPostUpdateCallback = (
 export type ExternalCallbackCreate = ['packagePolicyCreate', PostPackagePolicyCreateCallback];
 export type ExternalCallbackPostCreate = [
   'packagePolicyPostCreate',
-  PostPackagePolicyPostCreateCallback
+  PostPackagePolicyPostCreateCallback,
 ];
 
 export type ExternalCallbackDelete = ['packagePolicyDelete', PostPackagePolicyDeleteCallback];
 export type ExternalCallbackPostDelete = [
   'packagePolicyPostDelete',
-  PostPackagePolicyPostDeleteCallback
+  PostPackagePolicyPostDeleteCallback,
 ];
 
 export type ExternalCallbackUpdate = ['packagePolicyUpdate', PutPackagePolicyUpdateCallback];
 export type ExternalCallbackPostUpdate = [
   'packagePolicyPostUpdate',
-  PutPackagePolicyPostUpdateCallback
+  PutPackagePolicyPostUpdateCallback,
 ];
 
 export type ExternalCallbackAgentPolicyCreate = [
   'agentPolicyCreate',
-  PostAgentPolicyCreateCallback
+  PostAgentPolicyCreateCallback,
 ];
 export type ExternalCallbackAgentPolicyUpdate = [
   'agentPolicyUpdate',
-  PostAgentPolicyUpdateCallback
+  PostAgentPolicyUpdateCallback,
 ];
 export type ExternalCallbackAgentPolicyPostUpdate = [
   'agentPolicyPostUpdate',
-  PostAgentPolicyPostUpdateCallback
+  PostAgentPolicyPostUpdateCallback,
 ];
 
 /**

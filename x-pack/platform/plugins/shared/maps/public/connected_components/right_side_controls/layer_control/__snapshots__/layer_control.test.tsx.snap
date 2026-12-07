@@ -3,7 +3,7 @@
 exports[`LayerControl is rendered 1`] = `
 <Fragment>
   <EuiPanel
-    className="mapWidgetControl mapWidgetControl-hasShadow"
+    className="mapWidgetControl"
     grow={false}
     paddingSize="none"
   >
@@ -35,10 +35,7 @@ exports[`LayerControl is rendered 1`] = `
         >
           <EuiToolTip
             content="Hide all layers"
-            delay="long"
             disableScreenReaderOutput={true}
-            display="inlineBlock"
-            position="top"
           >
             <EuiButtonIcon
               aria-label="Hide all layers"
@@ -53,10 +50,7 @@ exports[`LayerControl is rendered 1`] = `
         >
           <EuiToolTip
             content="Show all layers"
-            delay="long"
             disableScreenReaderOutput={true}
-            display="inlineBlock"
-            position="top"
           >
             <EuiButtonIcon
               aria-label="Show all layers"
@@ -71,13 +65,15 @@ exports[`LayerControl is rendered 1`] = `
         >
           <EuiToolTip
             content="Collapse layers panel"
-            delay="long"
-            disableScreenReaderOutput={false}
-            display="inlineBlock"
-            position="top"
+            disableScreenReaderOutput={true}
           >
             <EuiButtonIcon
               aria-label="Collapse layers panel"
+              buttonRef={
+                Object {
+                  "current": null,
+                }
+              }
               className="mapLayerControl__closeLayerTOCButton"
               color="text"
               data-test-subj="mapToggleLegendButton"
@@ -116,12 +112,15 @@ exports[`LayerControl is rendered 1`] = `
 exports[`LayerControl isLayerTOCOpen Should render expand button 1`] = `
 <EuiToolTip
   content="Expand layers panel"
-  delay="long"
-  disableScreenReaderOutput={false}
-  display="inlineBlock"
+  disableScreenReaderOutput={true}
   position="left"
 >
   <ExpandButton
+    buttonRef={
+      Object {
+        "current": null,
+      }
+    }
     hasErrorsOrWarnings={false}
     isLoading={false}
     onClick={[Function]}
@@ -132,12 +131,15 @@ exports[`LayerControl isLayerTOCOpen Should render expand button 1`] = `
 exports[`LayerControl isLayerTOCOpen Should render expand button with error icon when layer has error 1`] = `
 <EuiToolTip
   content="Expand layers panel"
-  delay="long"
-  disableScreenReaderOutput={false}
-  display="inlineBlock"
+  disableScreenReaderOutput={true}
   position="left"
 >
   <ExpandButton
+    buttonRef={
+      Object {
+        "current": null,
+      }
+    }
     hasErrorsOrWarnings={true}
     isLoading={false}
     onClick={[Function]}
@@ -148,12 +150,15 @@ exports[`LayerControl isLayerTOCOpen Should render expand button with error icon
 exports[`LayerControl isLayerTOCOpen Should render expand button with loading icon when layer is loading 1`] = `
 <EuiToolTip
   content="Expand layers panel"
-  delay="long"
-  disableScreenReaderOutput={false}
-  display="inlineBlock"
+  disableScreenReaderOutput={true}
   position="left"
 >
   <ExpandButton
+    buttonRef={
+      Object {
+        "current": null,
+      }
+    }
     hasErrorsOrWarnings={false}
     isLoading={true}
     onClick={[Function]}
@@ -164,7 +169,7 @@ exports[`LayerControl isLayerTOCOpen Should render expand button with loading ic
 exports[`LayerControl isReadOnly 1`] = `
 <Fragment>
   <EuiPanel
-    className="mapWidgetControl mapWidgetControl-hasShadow"
+    className="mapWidgetControl"
     grow={false}
     paddingSize="none"
   >
@@ -196,10 +201,7 @@ exports[`LayerControl isReadOnly 1`] = `
         >
           <EuiToolTip
             content="Hide all layers"
-            delay="long"
             disableScreenReaderOutput={true}
-            display="inlineBlock"
-            position="top"
           >
             <EuiButtonIcon
               aria-label="Hide all layers"
@@ -214,10 +216,7 @@ exports[`LayerControl isReadOnly 1`] = `
         >
           <EuiToolTip
             content="Show all layers"
-            delay="long"
             disableScreenReaderOutput={true}
-            display="inlineBlock"
-            position="top"
           >
             <EuiButtonIcon
               aria-label="Show all layers"
@@ -232,13 +231,15 @@ exports[`LayerControl isReadOnly 1`] = `
         >
           <EuiToolTip
             content="Collapse layers panel"
-            delay="long"
-            disableScreenReaderOutput={false}
-            display="inlineBlock"
-            position="top"
+            disableScreenReaderOutput={true}
           >
             <EuiButtonIcon
               aria-label="Collapse layers panel"
+              buttonRef={
+                Object {
+                  "current": null,
+                }
+              }
               className="mapLayerControl__closeLayerTOCButton"
               color="text"
               data-test-subj="mapToggleLegendButton"
@@ -261,7 +262,7 @@ exports[`LayerControl isReadOnly 1`] = `
 exports[`LayerControl should disable buttons when flyout is open 1`] = `
 <Fragment>
   <EuiPanel
-    className="mapWidgetControl mapWidgetControl-hasShadow"
+    className="mapWidgetControl"
     grow={false}
     paddingSize="none"
   >
@@ -293,10 +294,7 @@ exports[`LayerControl should disable buttons when flyout is open 1`] = `
         >
           <EuiToolTip
             content="Hide all layers"
-            delay="long"
             disableScreenReaderOutput={true}
-            display="inlineBlock"
-            position="top"
           >
             <EuiButtonIcon
               aria-label="Hide all layers"
@@ -311,10 +309,7 @@ exports[`LayerControl should disable buttons when flyout is open 1`] = `
         >
           <EuiToolTip
             content="Show all layers"
-            delay="long"
             disableScreenReaderOutput={true}
-            display="inlineBlock"
-            position="top"
           >
             <EuiButtonIcon
               aria-label="Show all layers"
@@ -329,13 +324,15 @@ exports[`LayerControl should disable buttons when flyout is open 1`] = `
         >
           <EuiToolTip
             content="Collapse layers panel"
-            delay="long"
-            disableScreenReaderOutput={false}
-            display="inlineBlock"
-            position="top"
+            disableScreenReaderOutput={true}
           >
             <EuiButtonIcon
               aria-label="Collapse layers panel"
+              buttonRef={
+                Object {
+                  "current": null,
+                }
+              }
               className="mapLayerControl__closeLayerTOCButton"
               color="text"
               data-test-subj="mapToggleLegendButton"

@@ -33,7 +33,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
     });
 
     after(async () => {
-      // debugger;
       await dashboard.navigateToApp();
       if (await testSubjects.exists('discard-unsaved-New-Dashboard')) {
         await testSubjects.click('discard-unsaved-New-Dashboard');
@@ -46,8 +45,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       await timePicker.setDefaultDataRange();
       await dashboard.switchToEditMode();
       await header.waitUntilLoadingHasFinished();
-      await dashboardAddPanel.openAddPanelFlyout();
-      await dashboardAddPanel.clickAddNewPanelFromUIActionLink('ES|QL');
+      await dashboardAddPanel.clickAddEsqlPanel();
       await dashboardAddPanel.expectAddPanelFlyoutClosed();
       await dashboard.waitForRenderComplete();
 
@@ -56,7 +54,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         expect(panelCount).to.eql(1);
       });
 
-      expect(await testSubjects.exists('lnsDataTable')).to.be(true);
+      await testSubjects.existOrFail('lnsDataTable', { timeout: 5000 });
     });
 
     it('should remove the panel if cancel button is clicked', async () => {
@@ -69,9 +67,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
     });
 
     it('should reset to the previous state on edit inline', async () => {
-      // debugger;
-      await dashboardAddPanel.openAddPanelFlyout();
-      await dashboardAddPanel.clickAddNewPanelFromUIActionLink('ES|QL');
+      await dashboardAddPanel.clickAddEsqlPanel();
       await dashboardAddPanel.expectAddPanelFlyoutClosed();
       await dashboard.waitForRenderComplete();
 
@@ -115,9 +111,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
     });
 
     it('should be able to edit the query and render another chart', async () => {
-      await dashboardAddPanel.openAddPanelFlyout();
-      log.debug('After openAddPanelFlyout');
-      await dashboardAddPanel.clickAddNewPanelFromUIActionLink('ES|QL');
+      await dashboardAddPanel.clickAddEsqlPanel();
       await dashboardAddPanel.expectAddPanelFlyoutClosed();
       await dashboard.waitForRenderComplete();
       await header.waitUntilLoadingHasFinished();
@@ -141,7 +135,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
 
     it('should add a second panel and remove when hitting cancel', async () => {
       await dashboardAddPanel.openAddPanelFlyout();
-      await dashboardAddPanel.clickAddNewPanelFromUIActionLink('ES|QL');
+      await dashboardAddPanel.clickAddEsqlPanel();
       await dashboardAddPanel.expectAddPanelFlyoutClosed();
       await dashboard.waitForRenderComplete();
       // Cancel
@@ -156,8 +150,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
 
     it('should not remove the first panel of two when editing and cancelling', async () => {
       // add a second panel
-      await dashboardAddPanel.openAddPanelFlyout();
-      await dashboardAddPanel.clickAddNewPanelFromUIActionLink('ES|QL');
+      await dashboardAddPanel.clickAddEsqlPanel();
       await dashboardAddPanel.expectAddPanelFlyoutClosed();
       await dashboard.waitForRenderComplete();
       // save it

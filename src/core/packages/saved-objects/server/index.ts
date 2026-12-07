@@ -15,6 +15,7 @@ export type {
   SavedObjectsEncryptionExtensionFactory,
   SavedObjectsSecurityExtensionFactory,
   SavedObjectsSpacesExtensionFactory,
+  SavedObjectsOlsExtensionFactory,
   SavedObjectsExtensionFactory,
 } from './src/client_factory';
 export type { SavedObjectsServiceSetup, SavedObjectsServiceStart } from './src/contracts';
@@ -69,6 +70,19 @@ export {
   ALL_SAVED_OBJECT_INDICES,
   SEARCH_SOLUTION_SAVED_OBJECT_INDEX,
 } from './src/saved_objects_index_pattern';
+export {
+  MAX_SAVED_OBJECT_TYPE_LENGTH,
+  MAX_SAVED_OBJECT_ID_LENGTH,
+  MAX_SAVED_OBJECT_NAMESPACE_LENGTH,
+  MAX_SAVED_OBJECT_NAME_LENGTH,
+  MAX_SAVED_OBJECT_VERSION_LENGTH,
+  MAX_SAVED_OBJECT_SEARCH_LENGTH,
+  MAX_SAVED_OBJECT_AGGS_LENGTH,
+  MAX_SAVED_OBJECTS_PER_BULK_REQUEST,
+  MAX_SAVED_OBJECT_REFERENCES_PER_OBJECT,
+  MAX_SAVED_OBJECTS_PER_QUERY,
+  MAX_SAVED_OBJECT_TYPES_PER_QUERY,
+} from './src/saved_objects_length_limits';
 export type {
   SavedObjectsType,
   SavedObjectTypeExcludeFromUpgradeFilterHook,
@@ -120,11 +134,22 @@ export type {
   SetAccessControlToWriteParams,
 } from './src/extensions/security';
 export type { ISavedObjectsSpacesExtension } from './src/extensions/spaces';
+export type {
+  SavedObjectsAuditOutcome,
+  SavedObjectsAuditScope,
+} from './src/extensions/audit_scope';
+export {
+  getOlsObjectKey,
+  type OlsObject,
+  type OlsRepositoryOperation,
+  type ISavedObjectsOlsExtension,
+} from './src/extensions/ols';
 export type { SavedObjectsExtensions } from './src/extensions/extensions';
 export {
   ENCRYPTION_EXTENSION_ID,
   SECURITY_EXTENSION_ID,
   SPACES_EXTENSION_ID,
+  OLS_EXTENSION_ID,
 } from './src/extensions/extensions';
 export {
   SavedObjectsErrorHelpers,
@@ -168,4 +193,7 @@ export type {
   SavedObjectAttributeSingle,
   SavedObjectReference,
   SavedObjectsRawDocSource,
+  SavedObjectErrorResult,
+  SavedObjectBulkResult,
 } from '@kbn/core-saved-objects-api-server';
+export { isSavedObjectErrorResult } from '@kbn/core-saved-objects-api-server';

@@ -21,7 +21,7 @@ import { lazy } from 'react';
 import { BehaviorSubject } from 'rxjs';
 import { PLUGIN_NAME, sloAppId } from '../common';
 import type { ExperimentalFeatures, SLOConfig } from '../common/config';
-import type { SLORouteRepository } from '../server/routes/get_slo_server_route_repository';
+import type { SLORouteRepository } from '../server/routes/utils/get_slo_server_route_repository';
 import { registerEmbeddables } from './register_embeddables';
 import { SloDetailsLocatorDefinition } from './locators/slo_details';
 import { SloDetailsHistoryLocatorDefinition } from './locators/slo_details_history';
@@ -37,14 +37,16 @@ import type {
 import { SloTelemetryService } from './services/telemetry';
 import { getLazyWithContextProviders } from './utils/get_lazy_with_context_providers';
 
-export class SLOPlugin
-  implements Plugin<SLOPublicSetup, SLOPublicStart, SLOPublicPluginsSetup, SLOPublicPluginsStart>
-{
+export class SLOPlugin implements Plugin<
+  SLOPublicSetup,
+  SLOPublicStart,
+  SLOPublicPluginsSetup,
+  SLOPublicPluginsStart
+> {
   private readonly appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
   private readonly telemetryService = new SloTelemetryService();
   private experimentalFeatures: ExperimentalFeatures = {
     ruleFormV2: { enabled: false },
-    compositeSlo: { enabled: false },
   };
 
   constructor(private readonly initContext: PluginInitializerContext<SLOConfig>) {
@@ -93,7 +95,7 @@ export class SLOPlugin
     const app: App = {
       id: sloAppId,
       title: PLUGIN_NAME,
-      order: 8002,
+      order: 8003,
       updater$: appUpdater$,
       euiIconType: 'logoObservability',
       appRoute: SLOS_BASE_PATH,

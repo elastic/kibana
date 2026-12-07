@@ -14,10 +14,16 @@ import {
   toKqlExpression,
 } from './ast';
 import { nodeTypes } from '../node_types';
+import { KQLSyntaxError } from '../kuery_syntax_error';
 import type { DataViewBase } from '../../..';
 import type { KueryNode } from '../types';
 import { fields } from '../../filters/stubs';
-import { performance } from 'perf_hooks';
+
+// Builds the expected node by hand, so the expectation doesn't go through the parser under test.
+const buildIsNode = (field: string | null, value: KueryNode): KueryNode =>
+  nodeTypes.function.buildNodeWithArgumentNodes('is', [nodeTypes.literal.buildNode(field), value]);
+
+const buildNotNode = (child: KueryNode): KueryNode => nodeTypes.function.buildNode('not', child);
 
 describe('kuery AST API', () => {
   let indexPattern: DataViewBase;
@@ -61,6 +67,191 @@ describe('kuery AST API', () => {
       ]);
       const actual = fromKueryExpression('foo and bar');
       expect(actual).toEqual(expected);
+    });
+
+    test('should support spaces before & after "and"', () => {
+      const expected = nodeTypes.function.buildNode('and', [
+        nodeTypes.function.buildNode('is', null, 'foo'),
+        nodeTypes.function.buildNode('is', null, 'bar'),
+      ]);
+      const actual = fromKueryExpression('foo    and    bar');
+      expect(actual).toEqual(expected);
+    });
+
+    test('should support spaces before & after "or"', () => {
+      const withSingleSpaces = fromKueryExpression('foo or bar');
+      expect(fromKueryExpression('foo      or      bar')).toEqual(withSingleSpaces);
+    });
+
+    test('should support spaces after "not"', () => {
+      const withSingleSpaces = fromKueryExpression('not foo');
+      expect(fromKueryExpression('not      foo')).toEqual(withSingleSpaces);
+    });
+
+    test.each(['cannot connect', 'knot tie', 'CANNOT CONNECT'])(
+      'should treat "not" inside a word in an unquoted value as plain text: %p',
+      (value) => {
+        const literal = nodeTypes.literal.buildNode(value);
+        expect(fromKueryExpression(`foo: ${value}`)).toEqual(buildIsNode('foo', literal));
+        expect(fromKueryExpression(value)).toEqual(buildIsNode(null, literal));
+      }
+    );
+
+    test.each(['*cannot connect*', '*do not touch*', 'do not touch*'])(
+      'should treat "not" inside an unquoted wildcard value as plain text: %p',
+      (value) => {
+        const expected = buildIsNode('foo', nodeTypes.wildcard.buildNode(value));
+        const actual = fromKueryExpression(`foo: ${value}`);
+        expect(actual).toEqual(expected);
+      }
+    );
+
+    test.each(['definitely not the flaky test monster', 'definitely NOT the flaky test monster'])(
+      'should treat a standalone "not" inside an unquoted value as plain text: %p',
+      (value) => {
+        const literal = nodeTypes.literal.buildNode(value);
+        expect(fromKueryExpression(`foo: ${value}`)).toEqual(buildIsNode('foo', literal));
+        expect(fromKueryExpression(value)).toEqual(buildIsNode(null, literal));
+      }
+    );
+
+    test('should treat a standalone "not" inside a list of values as plain text', () => {
+      const expected = buildIsNode('foo', nodeTypes.literal.buildNode('a not b'));
+      const actual = fromKueryExpression('foo: (a not b)');
+      expect(actual).toEqual(expected);
+    });
+
+    test.each<[string, string | null, string]>([
+      ['foo: not', 'foo', 'not'],
+      ['foo: not ', 'foo', 'not'],
+      ['foo: (not )', 'foo', 'not'],
+      ['not', null, 'not'],
+      ['not ', null, 'not'],
+      ['foo: bar not', 'foo', 'bar not'],
+    ])(
+      'should treat a "not" that no clause follows as plain text: %p',
+      (expression, field, value) => {
+        expect(fromKueryExpression(expression)).toEqual(
+          buildIsNode(field, nodeTypes.literal.buildNode(value))
+        );
+      }
+    );
+
+    test('should treat a "not" that no clause follows as plain text after "and"', () => {
+      const response = buildIsNode('response', nodeTypes.literal.buildNode('200'));
+      const not = nodeTypes.literal.buildNode('not');
+
+      expect(fromKueryExpression('response:200 and not ')).toEqual(
+        nodeTypes.function.buildNode('and', [response, buildIsNode(null, not)])
+      );
+      expect(fromKueryExpression('response:(200 and not )')).toEqual(
+        nodeTypes.function.buildNode('and', [response, buildIsNode('response', not)])
+      );
+    });
+
+    test('should negate a "not" that no clause follows when another "not" precedes it', () => {
+      const expected = buildNotNode(buildIsNode('foo', nodeTypes.literal.buildNode('not')));
+      expect(fromKueryExpression('foo: not not')).toEqual(expected);
+      expect(fromKueryExpression('foo: not not ')).toEqual(expected);
+    });
+
+    test.each(['not : foo', 'foo < not '])(
+      'should not read "not" followed by whitespace as a field name or range value: %p',
+      (expression) => {
+        expect(() => fromKueryExpression(expression)).toThrow(KQLSyntaxError);
+      }
+    );
+
+    test('should support "not" at the start of a field value', () => {
+      expect(fromKueryExpression('foo: not the flaky test monster')).toEqual(
+        nodeTypes.function.buildNode(
+          'not',
+          nodeTypes.function.buildNode('is', 'foo', 'the flaky test monster')
+        )
+      );
+      expect(fromKueryExpression('foo: not (the flaky test monster or a bug)')).toEqual(
+        nodeTypes.function.buildNode(
+          'not',
+          nodeTypes.function.buildNode('or', [
+            nodeTypes.function.buildNode('is', 'foo', 'the flaky test monster'),
+            nodeTypes.function.buildNode('is', 'foo', 'a bug'),
+          ])
+        )
+      );
+    });
+
+    test('should support an uppercase "NOT" and a quoted value at the start of a field value', () => {
+      expect(fromKueryExpression('foo: NOT bar')).toEqual(
+        buildNotNode(buildIsNode('foo', nodeTypes.literal.buildNode('bar')))
+      );
+      expect(fromKueryExpression('foo: not "bar"')).toEqual(
+        buildNotNode(buildIsNode('foo', nodeTypes.literal.buildNode('bar', true)))
+      );
+    });
+
+    test('should apply "not" at the start of a field value to that value only', () => {
+      const expected = nodeTypes.function.buildNode('or', [
+        buildNotNode(buildIsNode('foo', nodeTypes.literal.buildNode('bar'))),
+        buildIsNode(null, nodeTypes.literal.buildNode('baz')),
+      ]);
+      const actual = fromKueryExpression('foo: not bar or baz');
+      expect(actual).toEqual(expected);
+    });
+
+    test.each<[string, string | null]>([
+      ['not not bar', null],
+      ['not not foo: bar', 'foo'],
+      ['foo: not not bar', 'foo'],
+      ['foo: (not not bar)', 'foo'],
+    ])('should support a repeated "not": %p', (expression, field) => {
+      expect(fromKueryExpression(expression)).toEqual(
+        buildNotNode(buildNotNode(buildIsNode(field, nodeTypes.literal.buildNode('bar'))))
+      );
+    });
+
+    test.each(['and', 'or'] as const)(
+      'should round-trip a free-text "not" joined with %p',
+      (operator) => {
+        const expected = nodeTypes.function.buildNode(operator, [
+          buildIsNode(null, nodeTypes.literal.buildNode('not')),
+          buildIsNode('foo', nodeTypes.literal.buildNode('x')),
+        ]);
+        expect(fromKueryExpression(toKqlExpression(expected))).toEqual(expected);
+      }
+    );
+
+    test('should still support "not" at the start of a clause in a list of values', () => {
+      const expected = nodeTypes.function.buildNode('or', [
+        nodeTypes.function.buildNode('is', 'foo', 'cannot connect'),
+        nodeTypes.function.buildNode('not', nodeTypes.function.buildNode('is', 'foo', 'bar')),
+      ]);
+      const actual = fromKueryExpression('foo: (cannot connect or not bar)');
+      expect(actual).toEqual(expected);
+    });
+
+    test('should normalize extra spaces around "and" for field:value followed by another clause', () => {
+      const withSingleSpaces = fromKueryExpression('host:foo and bar');
+      expect(fromKueryExpression('host:foo    and    bar')).toEqual(withSingleSpaces);
+    });
+
+    test('should normalize extra spaces around "or" inside field:(...) value lists', () => {
+      const withSingleSpaces = fromKueryExpression('host:(bar or baz)');
+      expect(fromKueryExpression('host:(bar      or      baz)')).toEqual(withSingleSpaces);
+    });
+
+    test('should normalize extra spaces around "and" between range comparisons', () => {
+      const withSingleSpaces = fromKueryExpression('bytes > 1000 and bytes < 8000');
+      expect(fromKueryExpression('bytes > 1000    and    bytes < 8000')).toEqual(withSingleSpaces);
+    });
+
+    test('should normalize extra spaces around "and" when left operand is parenthesized', () => {
+      const withSingleSpaces = fromKueryExpression('(foo) and bar');
+      expect(fromKueryExpression('(foo)    and    bar')).toEqual(withSingleSpaces);
+    });
+
+    test('should normalize extra spaces around "and" when left operand is quoted', () => {
+      const withSingleSpaces = fromKueryExpression('"foo" and bar');
+      expect(fromKueryExpression('"foo"    and    bar')).toEqual(withSingleSpaces);
     });
 
     test('nbsp should be recognised as whitespace', () => {
@@ -277,44 +468,23 @@ describe('kuery AST API', () => {
       expect(actual).toEqual(expected);
     });
 
-    // Performance thresholds allow for CI variance. Parser must be built with cache (grammar.peggy.config.json)
-    // or complex expressions drop to ~40 ops/sec. See https://github.com/elastic/kibana/issues/217598
-    //
-    // FLAKY: https://github.com/elastic/kibana/issues/217598
-    describe.skip('performance', () => {
-      const NUM_RUNS = 100;
-      it('with simple expression', () => {
-        const start = performance.now();
-        for (let i = 0; i < NUM_RUNS; i++) {
-          fromKueryExpression(
-            'not fleet-agent-actions.attributes.sent_at: * and fleet-agent-actions.attributes.agent_id:1234567'
-          );
-        }
-        const elapsed = performance.now() - start;
-        const opsPerSec = NUM_RUNS / (elapsed / 1000);
-        expect(opsPerSec).toBeGreaterThan(1000);
-      });
-
-      it('with complex expression', () => {
-        const start = performance.now();
-        for (let i = 0; i < NUM_RUNS; i++) {
-          fromKueryExpression(
-            `((alert.attributes.alertTypeId:.index-threshold and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:siem.signals and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:siem.notifications and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:metrics.alert.threshold and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:metrics.alert.inventory.threshold and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:logs.alert.document.count and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_cluster_health and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_license_expiration and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_cpu_usage and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_nodes_changed and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_logstash_version_mismatch and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_kibana_version_mismatch and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_elasticsearch_version_mismatch and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:apm.transaction_duration and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:apm.transaction_duration_anomaly and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:apm.error_rate and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:xpack.uptime.alerts.monitorStatus and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:xpack.uptime.alerts.tls and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:xpack.uptime.alerts.durationAnomaly and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)))`
-          );
-        }
-        const elapsed = performance.now() - start;
-        const opsPerSec = NUM_RUNS / (elapsed / 1000);
-        expect(opsPerSec).toBeGreaterThan(100);
+    describe('complex queries', () => {
+      it('with many expressions', () => {
+        const expression = `((alert.attributes.alertTypeId:.index-threshold and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:siem.signals and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:siem.notifications and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:metrics.alert.threshold and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:metrics.alert.inventory.threshold and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:logs.alert.document.count and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_cluster_health and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_license_expiration and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_cpu_usage and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_nodes_changed and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_logstash_version_mismatch and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_kibana_version_mismatch and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:monitoring_alert_elasticsearch_version_mismatch and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:apm.transaction_duration and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:apm.transaction_duration_anomaly and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:apm.error_rate and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:xpack.uptime.alerts.monitorStatus and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:xpack.uptime.alerts.tls and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)) or (alert.attributes.alertTypeId:xpack.uptime.alerts.durationAnomaly and alert.attributes.consumer:(alerts or builtInAlerts or siem or infrastructure or logs or monitoring or apm or uptime)))`;
+        const result = fromKueryExpression(Array(100).fill(expression).join(' and '));
+        expect(result.arguments.length).toBe(100);
       });
 
       it('with many subqueries', () => {
-        const start = performance.now();
-        for (let i = 0; i < NUM_RUNS; i++) {
-          fromKueryExpression(`((((((((((foo))))))))))`);
-        }
-        const elapsed = performance.now() - start;
-        const opsPerSec = NUM_RUNS / (elapsed / 1000);
-        expect(opsPerSec).toBeGreaterThan(1000);
+        const expression = '('.repeat(1000) + 'foo' + ')'.repeat(1000);
+        const result = fromKueryExpression(expression);
+        expect(result.arguments.length).toBe(2);
+      });
+
+      it('with many spaces', () => {
+        const expression = `foo${' '.repeat(10000)}bar`;
+        const result = fromKueryExpression(expression);
+        expect(result.arguments.length).toBe(2);
       });
     });
   });

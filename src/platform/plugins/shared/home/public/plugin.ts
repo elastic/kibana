@@ -54,15 +54,12 @@ export interface HomePluginSetupDependencies {
   urlForwarding: UrlForwardingSetup;
 }
 
-export class HomePublicPlugin
-  implements
-    Plugin<
-      HomePublicPluginSetup,
-      HomePublicPluginStart,
-      HomePluginSetupDependencies,
-      HomePluginStartDependencies
-    >
-{
+export class HomePublicPlugin implements Plugin<
+  HomePublicPluginSetup,
+  HomePublicPluginStart,
+  HomePluginSetupDependencies,
+  HomePluginStartDependencies
+> {
   private readonly featuresCatalogueRegistry = new FeatureCatalogueRegistry();
   private readonly environmentService = new EnvironmentService();
   private readonly tutorialService = new TutorialService();
@@ -93,6 +90,7 @@ export class HomePublicPlugin
           trackUiMetric,
           kibanaVersion: this.initializerContext.env.packageInfo.version,
           http: coreStart.http,
+          notifications: coreStart.notifications,
           toastNotifications: coreStart.notifications.toasts,
           banners: coreStart.overlays.banners,
           docLinks: coreStart.docLinks,
@@ -151,10 +149,8 @@ export class HomePublicPlugin
       if (cloud.isCloudEnabled) {
         tutorials.setVariable('cloud', {
           id: cloud.cloudId,
-          baseUrl: cloud.baseUrl,
-          // Cloud's API already provides the full URLs
-          profileUrl: cloud.profileUrl?.replace(cloud.baseUrl ?? '', ''),
-          deploymentUrl: cloud.deploymentUrl?.replace(cloud.baseUrl ?? '', ''),
+          profileUrl: cloud.profileUrl,
+          deploymentSecurityUrl: cloud.deploymentSecurityUrl,
         });
       }
     }

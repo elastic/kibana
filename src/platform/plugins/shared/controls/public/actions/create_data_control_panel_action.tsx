@@ -9,17 +9,18 @@
 
 import { apiHasEditorConfig } from '@kbn/control-group-renderer';
 import type { DataControlState } from '@kbn/controls-schemas';
+import { isEsqlFilterableSource } from '@kbn/data-source';
 import { i18n } from '@kbn/i18n';
 import {
   apiCanAddNewPanel,
   apiCanPinPanels,
   apiIsPresentationContainer,
-  apiPublishesDataViews,
+  apiPublishesDataSources,
   type EmbeddableApiContext,
 } from '@kbn/presentation-publishing';
 import { IncompatibleActionError } from '@kbn/ui-actions-plugin/public';
 import type { ActionDefinition } from '@kbn/ui-actions-plugin/public/actions';
-import { ACTION_CREATE_CONTROL } from '@kbn/controls-constants';
+import { ACTION_CREATE_CONTROL, ControlValuesSource } from '@kbn/controls-constants';
 import { openDataControlEditor } from '../controls/data_controls/open_data_control_editor';
 import { ADD_PANEL_CONTROL_GROUP } from './constants';
 import type { CreateControlTypeContext } from './control_panel_actions';
@@ -27,34 +28,40 @@ import { dataViewsService } from '../services/kibana_services';
 
 let lastUsedDataViewId: string | undefined;
 
-export const createDataControlPanelAction = (): ActionDefinition<
-  EmbeddableApiContext & { isPinned: boolean }
-> => ({
+/** The id of the first persisted data view published by the embeddable (skips ad hoc and ES|QL). */
+export const getFirstPersistedDataViewId = (embeddable: unknown): string | undefined =>
+  apiPublishesDataSources(embeddable)
+    ? embeddable.dataSources$.value?.find(
+        (source) =>
+          !isEsqlFilterableSource(source) &&
+          (source as { isPersisted?: () => boolean }).isPersisted?.() === true
+      )?.id
+    : undefined;
+
+export const createDataControlPanelAction = (): ActionDefinition<EmbeddableApiContext> => ({
   id: ACTION_CREATE_CONTROL,
   order: 1,
   grouping: [ADD_PANEL_CONTROL_GROUP],
   getIconType: () => 'controls',
   isCompatible: async ({ embeddable }) => apiCanAddNewPanel(embeddable),
-  execute: async ({ embeddable, isPinned }) => {
+  execute: async ({ embeddable, returnFocus }) => {
     if (!apiCanAddNewPanel(embeddable)) throw new IncompatibleActionError();
     const defaultDataViewId = apiHasEditorConfig(embeddable)
       ? embeddable.getEditorConfig()?.defaultDataViewId
       : undefined;
-    const publishedDataViewId = apiPublishesDataViews(embeddable)
-      ? embeddable.dataViews$.value?.[0]?.id
-      : undefined;
     const parentDataViewId =
       defaultDataViewId ??
       lastUsedDataViewId ??
-      publishedDataViewId ??
+      getFirstPersistedDataViewId(embeddable) ??
       (await dataViewsService.getDefaultDataView())?.id;
 
     openDataControlEditor({
       initialState: {
         data_view_id: parentDataViewId,
+        values_source: ControlValuesSource.FIELD,
       },
       parentApi: embeddable,
-      isPinned,
+      returnFocus,
       setLastUsedDataViewId: (dataViewId) => {
         lastUsedDataViewId = dataViewId;
       },
@@ -73,17 +80,28 @@ export const createDataControlPanelAction = (): ActionDefinition<
 
 export const createDataControlOfType = <State extends DataControlState = DataControlState>(
   type: string,
-  { embeddable, state, controlId, isPinned }: CreateControlTypeContext<State>
+  { embeddable, state, controlId }: CreateControlTypeContext<State>
 ) => {
   if (!apiIsPresentationContainer(embeddable)) throw new IncompatibleActionError();
 
-  const { data_view_id: dataViewId, field_name: fieldName } = state;
-  if (!dataViewId || !fieldName) {
+  const {
+    data_view_id: dataViewId,
+    field_name: fieldName,
+    values_source: valuesSource,
+    esql_query: esqlQuery,
+  } = state;
+  if (valuesSource !== ControlValuesSource.ESQL && (!dataViewId || !fieldName)) {
     // this shouldn't happen due to constraints in the editor UI - however, if it does, throw an error
     throw new Error(
       i18n.translate('controls.dataControl.creationError', {
         defaultMessage:
           'Both the data view and the field must be defined in order to create a control.',
+      })
+    );
+  } else if (valuesSource === ControlValuesSource.ESQL && !esqlQuery) {
+    throw new Error(
+      i18n.translate('controls.dataControl.creationErrorESQL', {
+        defaultMessage: 'A values query must be defined in order to create a control.',
       })
     );
   }
@@ -96,8 +114,8 @@ export const createDataControlOfType = <State extends DataControlState = DataCon
   if (controlId) {
     // the control exists but changed type - so, replace the old control
     embeddable.replacePanel(controlId, newControl);
-  } else if (isPinned && apiCanPinPanels(embeddable)) {
-    // otherwise, add a new control as either pinned or not depending on provided context
+  } else if (apiCanPinPanels(embeddable)) {
+    // otherwise, add a new control as either pinned or not depending on whether the parent allows it
     embeddable.addPinnedPanel(newControl);
   } else {
     embeddable.addNewPanel(newControl, { displaySuccessMessage: true });

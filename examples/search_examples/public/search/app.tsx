@@ -47,11 +47,10 @@ import { lastValueFrom } from 'rxjs';
 import { PLUGIN_ID, PLUGIN_NAME, SERVER_SEARCH_ROUTE_PATH } from '../../common';
 import type { IMyStrategyResponse } from '../../common/types';
 
-interface SearchExamplesAppDeps
-  extends Pick<
-    CoreStart,
-    'notifications' | 'http' | 'analytics' | 'i18n' | 'theme' | 'userProfile'
-  > {
+interface SearchExamplesAppDeps extends Pick<
+  CoreStart,
+  'notifications' | 'http' | 'analytics' | 'i18n' | 'theme' | 'userProfile'
+> {
   navigation: NavigationPublicPluginStart;
   data: DataPublicPluginStart;
   unifiedSearch: UnifiedSearchPublicPluginStart;
@@ -209,6 +208,19 @@ export const SearchExamplesApp = ({
     setRawResponse({});
     setWarningContents([]);
     setIsLoading(true);
+
+    const result = await data.search.dslPaginated({
+      index: dataView,
+      query,
+      size: 100,
+      sort: [{ '@timestamp': 'desc' }],
+    });
+
+    // Fetch next page
+    if (result.pagination.hasNextPage()) {
+      const nextPage = await result.pagination.nextPage();
+      void nextPage;
+    }
 
     data.search
       .search(req, {

@@ -22,10 +22,8 @@ import { useKibana } from '../../common/hooks/use_kibana';
 import * as TEST_SUBJ from '../../pages/policies/test_subjects';
 
 interface PoliciesTableProps
-  extends Pick<
-      EuiBasicTableProps<CloudDefendPolicy>,
-      'loading' | 'error' | 'noItemsMessage' | 'sorting'
-    >,
+  extends
+    Pick<EuiBasicTableProps<CloudDefendPolicy>, 'loading' | 'error' | 'noItemsMessage' | 'sorting'>,
     Pagination {
   policies: CloudDefendPolicy[];
   setQuery(pagination: CriteriaWithPagination<CloudDefendPolicy>): void;
@@ -141,6 +139,9 @@ export const PoliciesTable = ({
 
   return (
     <EuiBasicTable
+      tableCaption={i18n.translate('xpack.cloudDefend.policies.policiesTable.tableCaption', {
+        defaultMessage: 'Cloud defend policies',
+      })}
       data-test-subj={rest['data-test-subj']}
       items={policies}
       columns={POLICIES_TABLE_COLUMNS}

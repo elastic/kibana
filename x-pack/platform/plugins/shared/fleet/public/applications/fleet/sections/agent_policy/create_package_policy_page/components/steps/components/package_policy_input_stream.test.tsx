@@ -11,7 +11,10 @@ import { fireEvent, waitFor } from '@testing-library/react';
 import { createFleetTestRendererMock } from '../../../../../../../../mock';
 import type { TestRenderer } from '../../../../../../../../mock';
 import { useAgentless } from '../../../single_page_layout/hooks/setup_technology';
-import { DATA_STREAM_TYPE_VAR_NAME } from '../../../../../../../../../common/constants';
+import {
+  DATASET_VAR_NAME,
+  DATA_STREAM_TYPE_VAR_NAME,
+} from '../../../../../../../../../common/constants';
 
 import type {
   PackageInfo,
@@ -19,8 +22,6 @@ import type {
   NewPackagePolicyInputStream,
   RegistryVarGroup,
 } from '../../../../../../types';
-
-import { ExperimentalFeaturesService } from '../../../../../../services';
 
 import { PackagePolicyInputStreamConfig } from './package_policy_input_stream';
 
@@ -182,9 +183,6 @@ describe('PackagePolicyInputStreamConfig', () => {
   let mockUpdatePackagePolicyInputStream: jest.Mock;
 
   beforeEach(() => {
-    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-      enableVarGroups: true,
-    } as any);
     testRenderer = createFleetTestRendererMock();
     mockUpdatePackagePolicyInputStream = jest.fn();
 
@@ -213,7 +211,8 @@ describe('PackagePolicyInputStreamConfig', () => {
     packageInputStream: RegistryStreamWithDataStream = mockPackageInputStreamWithVarGroups,
     packagePolicyInputStream: NewPackagePolicyInputStream = mockPackagePolicyInputStream,
     packageInfo: PackageInfo = mockPackageInfo,
-    inputPolicyTemplate?: string
+    inputPolicyTemplate?: string,
+    options?: { isAgentless?: boolean; isEditPage?: boolean }
   ) => {
     renderResult = testRenderer.render(
       <PackagePolicyInputStreamConfig
@@ -223,8 +222,10 @@ describe('PackagePolicyInputStreamConfig', () => {
         updatePackagePolicyInputStream={mockUpdatePackagePolicyInputStream}
         inputStreamValidationResults={{ vars: {} }}
         forceShowErrors={false}
-        totalStreams={2}
+        hasStreamToggle={true}
         inputPolicyTemplate={inputPolicyTemplate}
+        isAgentless={options?.isAgentless}
+        isEditPage={options?.isEditPage}
       />
     );
   };
@@ -297,7 +298,7 @@ describe('PackagePolicyInputStreamConfig', () => {
           updatePackagePolicyInputStream={mockUpdatePackagePolicyInputStream}
           inputStreamValidationResults={{ vars: {} }}
           forceShowErrors={false}
-          totalStreams={2}
+          hasStreamToggle={true}
         />
       );
 
@@ -347,18 +348,17 @@ describe('PackagePolicyInputStreamConfig', () => {
     });
 
     it('should filter options based on deployment mode (agentless)', async () => {
-      useAgentlessMock.mockReturnValue({
-        isAgentlessEnabled: true,
-        isAgentlessDefault: false,
-        isAgentlessAgentPolicy: jest.fn(),
-        getAgentlessStatusForPackage: jest
-          .fn()
-          .mockReturnValue({ isAgentless: false, isDefaultDeploymentMode: false }),
-        isServerless: false,
-        isCloud: true,
-      });
-
-      render();
+      // The policy's own deployment mode is threaded in via the isAgentless
+      // prop — not "agentless is available in this deployment" from
+      // useAgentless(), which also returns true for an agent-based policy on
+      // Cloud with agentless enabled.
+      render(
+        mockPackageInputStreamWithVarGroups,
+        mockPackagePolicyInputStream,
+        mockPackageInfo,
+        undefined,
+        { isAgentless: true }
+      );
 
       await waitFor(() => {
         const select = renderResult.getByTestId('varGroupSelector-auth_method');
@@ -370,18 +370,13 @@ describe('PackagePolicyInputStreamConfig', () => {
     });
 
     it('should filter options based on deployment mode (default)', async () => {
-      useAgentlessMock.mockReturnValue({
-        isAgentlessEnabled: false,
-        isAgentlessDefault: false,
-        isAgentlessAgentPolicy: jest.fn(),
-        getAgentlessStatusForPackage: jest
-          .fn()
-          .mockReturnValue({ isAgentless: false, isDefaultDeploymentMode: false }),
-        isServerless: false,
-        isCloud: false,
-      });
-
-      render();
+      render(
+        mockPackageInputStreamWithVarGroups,
+        mockPackagePolicyInputStream,
+        mockPackageInfo,
+        undefined,
+        { isAgentless: false }
+      );
 
       await waitFor(() => {
         const select = renderResult.getByTestId('varGroupSelector-auth_method');
@@ -389,6 +384,39 @@ describe('PackagePolicyInputStreamConfig', () => {
 
         // cloud_connector should be filtered out in default mode
         expect(options.find((o) => o.value === 'cloud_connector')).toBeUndefined();
+      });
+    });
+
+    it('should infer the selection from populated stream vars on the edit page', async () => {
+      // Without varsForInference the stream form could never infer —
+      // validation infers from the stream's vars while the form defaulted
+      // to the first visible option. A policy predating var_groups with
+      // OAuth vars populated must be presented as OAuth, not as the first
+      // option (API Key).
+      const policyWithOauthVars: NewPackagePolicyInputStream = {
+        ...mockPackagePolicyInputStream,
+        vars: {
+          ...mockPackagePolicyInputStream.vars,
+          client_id: { type: 'text', value: 'my-client' },
+          client_secret: { type: 'password', value: 'shhh' },
+        },
+      };
+
+      render(mockPackageInputStreamWithVarGroups, policyWithOauthVars, mockPackageInfo, undefined, {
+        isEditPage: true,
+      });
+
+      await waitFor(() => {
+        // OAuth vars should be visible (inferred selection)
+        expect(renderResult.getByTestId('textInput-client-id')).toBeInTheDocument();
+        expect(renderResult.getByTestId('passwordInput-client-secret')).toBeInTheDocument();
+
+        // API Key should be hidden
+        expect(renderResult.queryByTestId('passwordInput-api-key')).not.toBeInTheDocument();
+      });
+
+      expect(mockUpdatePackagePolicyInputStream).toHaveBeenCalledWith({
+        var_group_selections: { auth_method: 'oauth' },
       });
     });
 
@@ -435,6 +463,93 @@ describe('PackagePolicyInputStreamConfig', () => {
         // Controlled vars are hidden because no selection is provided
         expect(renderResult.queryByTestId('passwordInput-api-key')).not.toBeInTheDocument();
       });
+    });
+  });
+
+  describe('condition field', () => {
+    const minimalInputStream: RegistryStreamWithDataStream = {
+      input: 'httpjson',
+      title: 'Collect logs',
+      template_path: 'stream.yml.hbs',
+      vars: [],
+      description: 'Minimal stream for condition tests',
+      data_stream: {
+        title: 'Test Logs',
+        release: 'ga',
+        type: 'logs',
+        package: 'test_package',
+        dataset: 'test_package.test',
+        path: 'test',
+        elasticsearch: {},
+        ingest_pipeline: 'default',
+        streams: [],
+      },
+    };
+
+    const minimalPolicyInputStream: NewPackagePolicyInputStream = {
+      id: 'stream-cond',
+      enabled: true,
+      data_stream: { type: 'logs', dataset: 'test_package.test' },
+      vars: {},
+    };
+
+    const renderCondition = (
+      policyOverrides: Partial<NewPackagePolicyInputStream> = {},
+      showConditionField = true
+    ) => {
+      renderResult = testRenderer.render(
+        <PackagePolicyInputStreamConfig
+          packageInputStream={minimalInputStream}
+          packageInfo={mockPackageInfo}
+          packagePolicyInputStream={{ ...minimalPolicyInputStream, ...policyOverrides }}
+          updatePackagePolicyInputStream={mockUpdatePackagePolicyInputStream}
+          inputStreamValidationResults={{ vars: {} }}
+          forceShowErrors={false}
+          hasStreamToggle={true}
+          showConditionField={showConditionField}
+        />
+      );
+    };
+
+    it('shows condition field in advanced options when showConditionField is true', async () => {
+      renderCondition();
+      fireEvent.click(renderResult.getByText('Advanced options'));
+      await waitFor(() => {
+        expect(renderResult.getByTestId('packagePolicyStreamConditionInput')).toBeInTheDocument();
+      });
+    });
+
+    it('hides condition field when showConditionField is false', async () => {
+      renderCondition({}, false);
+      expect(
+        renderResult.queryByTestId('packagePolicyStreamConditionInput')
+      ).not.toBeInTheDocument();
+    });
+
+    it('calls updatePackagePolicyInputStream with condition value on change', async () => {
+      renderCondition();
+      fireEvent.click(renderResult.getByText('Advanced options'));
+      await waitFor(() => {
+        expect(renderResult.getByTestId('packagePolicyStreamConditionInput')).toBeInTheDocument();
+      });
+      fireEvent.change(renderResult.getByTestId('packagePolicyStreamConditionInput'), {
+        target: { value: "${host.os.type} == 'linux'" },
+      });
+      expect(mockUpdatePackagePolicyInputStream).toHaveBeenCalledWith({
+        condition: "${host.os.type} == 'linux'",
+      });
+    });
+
+    it('calls updatePackagePolicyInputStream with null when field is cleared', async () => {
+      renderCondition({ condition: "${host.os.type} == 'linux'" });
+      fireEvent.click(renderResult.getByText('Advanced options'));
+      await waitFor(() => {
+        expect(renderResult.getByTestId('packagePolicyStreamConditionInput')).toBeInTheDocument();
+      });
+      fireEvent.change(renderResult.getByTestId('packagePolicyStreamConditionInput'), {
+        target: { value: '' },
+      });
+      expect(mockUpdatePackagePolicyInputStream).toHaveBeenCalledWith({ condition: null });
     });
   });
 
@@ -695,6 +810,108 @@ describe('PackagePolicyInputStreamConfig', () => {
 
       await waitFor(() => {
         expect(renderResult.queryByText('Enable Elastic APM Enrichment')).not.toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Fleet-unmanaged signal types (e.g. profiles)', () => {
+    // For profiles the type is fixed and the dataset has no effect; both fields are hidden
+    // via FLEET_UNMANAGED_DATA_STREAM_TYPES for both OTel and non-OTel packages.
+    const datasetVar = {
+      name: DATASET_VAR_NAME,
+      type: 'text',
+      title: 'Dataset name',
+      show_user: true,
+    };
+
+    const makeInputPackageInfo = (input: string, type: string): PackageInfo =>
+      ({
+        ...mockPackageInfo,
+        type: 'input',
+        policy_templates: [
+          {
+            name: 'profiling_template',
+            title: 'Profiling Template',
+            description: 'Profiling',
+            input,
+            type,
+            template_path: 'input.yml.hbs',
+            dynamic_signal_types: false,
+            vars: [],
+          },
+        ],
+      }) as unknown as PackageInfo;
+
+    const makeInputStream = (
+      input: string,
+      type: string,
+      vars: RegistryStreamWithDataStream['vars'] = []
+    ): RegistryStreamWithDataStream => ({
+      input,
+      title: 'Profiling',
+      template_path: 'stream.yml.hbs',
+      vars,
+      description: 'Collect profiling data',
+      data_stream: {
+        title: 'Profiling Data',
+        release: 'ga',
+        type,
+        package: 'profiling_package',
+        dataset: 'profiling_package.data',
+        path: 'profiling_data',
+        elasticsearch: {},
+        ingest_pipeline: 'default',
+        streams: [],
+      },
+    });
+
+    const makePolicyInputStream = (type: string): NewPackagePolicyInputStream => ({
+      id: 'profiling-stream-1',
+      enabled: true,
+      data_stream: { type, dataset: 'profiling_package.data' },
+      vars: {},
+    });
+
+    // Same behavior for OTel and non-OTel input packages: hiding keys off the signal type.
+    it.each(['otelcol', 'pf-elastic-collector'])(
+      'hides the Data Stream Type selector for the profiles signal (%s input)',
+      async (input) => {
+        render(
+          makeInputStream(input, 'profiles'),
+          makePolicyInputStream('profiles'),
+          makeInputPackageInfo(input, 'profiles')
+        );
+
+        fireEvent.click(renderResult.getByText('Advanced options'));
+
+        await waitFor(() => {
+          expect(renderResult.queryByText('Data Stream Type')).not.toBeInTheDocument();
+          expect(renderResult.queryByTestId('packagePolicyDataStreamType')).not.toBeInTheDocument();
+        });
+      }
+    );
+
+    it('hides the dataset field for the profiles signal', async () => {
+      render(
+        makeInputStream('otelcol', 'profiles', [datasetVar] as any),
+        makePolicyInputStream('profiles'),
+        makeInputPackageInfo('otelcol', 'profiles')
+      );
+
+      await waitFor(() => {
+        expect(renderResult.queryByTestId('datasetComboBox')).not.toBeInTheDocument();
+      });
+    });
+
+    it('keeps the dataset field for managed signal types (e.g. logs)', async () => {
+      render(
+        makeInputStream('otelcol', 'logs', [datasetVar] as any),
+        makePolicyInputStream('logs'),
+        makeInputPackageInfo('otelcol', 'logs')
+      );
+
+      await waitFor(() => {
+        expect(renderResult.getByTestId('datasetComboBox')).toBeInTheDocument();
       });
     });
   });

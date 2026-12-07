@@ -7,6 +7,7 @@
 
 import { boomify, isBoom } from '@hapi/boom';
 
+import { asCodeIdSchema } from '@kbn/as-code-shared-schemas';
 import { telemetryHandler } from '@kbn/as-code-shared-telemetry';
 import { isLensLegacyAttributes } from '@kbn/lens-embeddable-utils';
 import { LENS_CONTENT_TYPE } from '@kbn/lens-common/content_management/constants';
@@ -17,7 +18,7 @@ import {
   LENS_API_ACCESS,
   LENS_API_TAG,
 } from '../../../../common/constants';
-import type { LensUpdateIn, LensSavedObject } from '../../../content_management';
+import type { LensUpdateIn, LensSavedObject } from '../../../content_management/zod';
 
 import type { RegisterAPIRouteFn } from '../../types';
 import type { LensUpdateResponseBody } from './types';
@@ -35,7 +36,8 @@ export const registerLensVisualizationsUpdateAPIRoute: RegisterAPIRouteFn = (
   const updateRoute = router.put({
     path: `${LENS_VIS_API_PATH}/{id}`,
     access: LENS_API_ACCESS,
-    summary: 'Update visualization',
+    summary: 'Upsert visualization',
+    operationId: 'upsert-visualization',
     description: [
       'Replaces the full configuration of an existing Lens visualization. Partial updates are not supported.',
       'To make incremental changes, retrieve the visualization first, modify the fields you need, then send the complete object back.',
@@ -47,8 +49,8 @@ export const registerLensVisualizationsUpdateAPIRoute: RegisterAPIRouteFn = (
     options: {
       tags: [LENS_API_TAG],
       availability: {
-        stability: 'experimental',
-        since: '9.4.0',
+        stability: 'stable',
+        since: '9.5.0',
       },
     },
     security: {
@@ -62,6 +64,10 @@ export const registerLensVisualizationsUpdateAPIRoute: RegisterAPIRouteFn = (
   updateRoute.addVersion(
     {
       version: LENS_API_VERSION,
+      options: {
+        oasOperationObject: async () =>
+          (await import('./oas_examples')).updateLensVisualizationOASOperationObject,
+      },
       validate: {
         request: {
           params: lensUpdateRequestParamsSchema,
@@ -92,7 +98,7 @@ export const registerLensVisualizationsUpdateAPIRoute: RegisterAPIRouteFn = (
       },
     },
     async (ctx, req, res) =>
-      telemetryHandler(req, usageCounter, async () => {
+      telemetryHandler(req, { usageCounter, trackAgentic: true }, async () => {
         const requestBodyData = req.body;
         if (isLensLegacyAttributes(requestBodyData) && !requestBodyData.visualizationType) {
           throw new Error('visualizationType is required');
@@ -116,9 +122,19 @@ export const registerLensVisualizationsUpdateAPIRoute: RegisterAPIRouteFn = (
           }
         }
 
+        if (createdNew) {
+          try {
+            asCodeIdSchema.parse(req.params.id);
+          } catch (error) {
+            return res.badRequest({ body: { message: error.message } });
+          }
+        }
+
         try {
           const { result } = await client.update(req.params.id, data, options);
-          const responseItem = getLensResponseItem(builder, result.item);
+          const responseItem = lensUpdateResponseBodySchema.parse(
+            getLensResponseItem(builder, result.item)
+          );
 
           if (createdNew) {
             return res.created<LensUpdateResponseBody>({

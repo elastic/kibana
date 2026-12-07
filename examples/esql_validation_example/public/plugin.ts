@@ -23,9 +23,12 @@ export interface StartDependencies {
   dataViews: DataViewsPublicPluginStart;
 }
 
-export class ESQLValidationExamplePlugin
-  implements Plugin<void, void, SetupDependencies, StartDependencies>
-{
+export class ESQLValidationExamplePlugin implements Plugin<
+  void,
+  void,
+  SetupDependencies,
+  StartDependencies
+> {
   public setup(core: CoreSetup<StartDependencies>, { developerExamples }: SetupDependencies) {
     core.application.register({
       id: 'esql_validation_example',
@@ -42,9 +45,8 @@ export class ESQLValidationExamplePlugin
       links: [
         {
           label: 'README',
-          href: 'https://github.com/elastic/kibana/tree/main/src/platform/packages/shared/kbn-esql-language/src/language/README.md',
+          href: 'https://github.com/elastic/kibana/tree/main/src/platform/packages/shared/esql/kbn-esql-language/src/language/README.md',
           iconType: 'logoGithub',
-          size: 's',
           target: '_blank',
         },
       ],

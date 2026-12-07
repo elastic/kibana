@@ -15,7 +15,7 @@ import type {
   IKibanaResponse,
 } from '@kbn/core/server';
 import { PUBLIC_ROUTES } from '@kbn/reporting-common';
-import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import type { JobParamsCSV } from '@kbn/reporting-export-types-csv-common';
 
@@ -41,7 +41,7 @@ export interface InternalReportParams {
 export interface GenerateSystemReportRequestParams<
   P extends typeof ParamsValidation = typeof ParamsValidation,
   Q extends typeof QueryValidation = typeof QueryValidation,
-  B extends typeof BodyValidation = typeof BodyValidation
+  B extends typeof BodyValidation = typeof BodyValidation,
 > {
   reportParams: InternalReportParams;
   request: KibanaRequest<TypeOf<P>, TypeOf<Q>, TypeOf<B>>;
@@ -68,7 +68,7 @@ const SUPPORTED_INDICES = ['.fleet-agents'];
 export class GenerateSystemReportRequestHandler<
   P extends typeof ParamsValidation,
   Q extends typeof QueryValidation,
-  B extends typeof BodyValidation
+  B extends typeof BodyValidation,
 > extends RequestHandler<P, Q, B, SavedReport> {
   private handleResponse: HandleResponseFunc;
 
@@ -203,7 +203,7 @@ export type HandleGenerateSystemReportRequestFunc = ReturnType<
 export async function handleGenerateSystemReportRequest<
   P extends typeof ParamsValidation = typeof ParamsValidation,
   Q extends typeof QueryValidation = typeof QueryValidation,
-  B extends typeof BodyValidation = typeof BodyValidation
+  B extends typeof BodyValidation = typeof BodyValidation,
 >(
   reporting: ReportingCore,
   logger: Logger,

@@ -8,7 +8,15 @@
  */
 
 import type { BehaviorSubject, Observable } from 'rxjs';
-import { combineLatest, debounceTime, startWith, switchMap, tap, withLatestFrom } from 'rxjs';
+import {
+  combineLatest,
+  debounceTime,
+  finalize,
+  startWith,
+  switchMap,
+  tap,
+  withLatestFrom,
+} from 'rxjs';
 
 import { fetch$, type PublishingSubject } from '@kbn/presentation-publishing';
 import type {
@@ -16,12 +24,19 @@ import type {
   OptionsListSelection,
   OptionsListSortingType,
 } from '@kbn/controls-schemas';
+import { DEFAULT_DSL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
 
-import { isValidSearch } from '../../../../common/options_list/is_valid_search';
-import type { OptionsListSuccessResponse } from '../../../../common/options_list/types';
+import type {
+  OptionsListFailureResponse,
+  OptionsListSuccessResponse,
+} from '../../../../common/options_list/types';
+import {
+  buildDslFetchBody,
+  buildEsqlFetchBody,
+  type BuildOptionsListFetchBodyResult,
+} from './build_options_list_fetch_body';
 import { OptionsListFetchCache } from './options_list_fetch_cache';
 import type { DSLOptionsListComponentApi, OptionsListControlApi } from './types';
-import { getFetchContextFilters, getFetchContextTimeRange } from '../utils';
 import type { DataControlStateManager } from '../data_control_manager';
 
 export function fetchAndValidate$({
@@ -39,17 +54,28 @@ export function fetchAndValidate$({
       debouncedSearchString: Observable<string>;
     };
   requestSize$: PublishingSubject<number>;
-  runPastTimeout$: PublishingSubject<boolean>;
-  selectedOptions$: PublishingSubject<OptionsListSelection[]>;
-  searchTechnique$: PublishingSubject<OptionsListSearchTechnique>;
-  sort$: PublishingSubject<OptionsListSortingType>;
-}): Observable<OptionsListSuccessResponse | { error: Error }> {
+  runPastTimeout$: PublishingSubject<boolean | undefined>;
+  selectedOptions$: PublishingSubject<OptionsListSelection[] | undefined>;
+  searchTechnique$: PublishingSubject<OptionsListSearchTechnique | undefined>;
+  sort$: PublishingSubject<OptionsListSortingType | undefined>;
+}): {
+  suggestions$: Observable<OptionsListSuccessResponse | { error: Error }>;
+  cancelRequests: () => void;
+} {
   const requestCache = new OptionsListFetchCache();
   let abortController: AbortController | undefined;
 
-  return combineLatest({
-    dataViews: api.dataViews$,
+  const cancelRequests = () => {
+    if (abortController) {
+      abortController.abort();
+      abortController = undefined;
+    }
+  };
+
+  const suggestions$ = combineLatest({
+    dataSources: api.dataSources$,
     field: api.field$,
+    valuesSourceFetchPlan: api.valuesSourceFetchPlan$,
     fetchContext: fetch$(api),
     useGlobalFilters: api.useGlobalFilters$,
     searchString: api.debouncedSearchString,
@@ -73,7 +99,7 @@ export function fetchAndValidate$({
     switchMap(
       async ([
         {
-          dataViews,
+          dataSources,
           field,
           fetchContext,
           useGlobalFilters,
@@ -81,43 +107,69 @@ export function fetchAndValidate$({
           searchString,
           sort,
           searchTechnique,
+          valuesSourceFetchPlan,
         },
         requestSize,
         runPastTimeout,
         selectedOptions,
       ]) => {
-        const dataView = dataViews?.[0];
-        if (
-          !dataView ||
-          !field ||
-          !isValidSearch({ searchString, fieldType: field.type, searchTechnique })
-        ) {
-          return { suggestions: [], totalCardinality: 0 };
+        // The data source is not loaded yet
+        if (!valuesSourceFetchPlan) {
+          return { suggestions: [], totalCardinality: 0, isPartial: false };
+        }
+
+        let built: BuildOptionsListFetchBodyResult;
+        try {
+          const sharedArgs = {
+            dataSource: dataSources?.[0],
+            fetchContext,
+            useGlobalFilters,
+            searchString,
+            sort: sort ?? DEFAULT_DSL_OPTIONS_LIST_STATE.sort,
+            searchTechnique: searchTechnique ?? DEFAULT_DSL_OPTIONS_LIST_STATE.search_technique,
+            selectedOptions: selectedOptions ?? [],
+            ignoreValidations,
+          };
+          built =
+            valuesSourceFetchPlan.fetchMode === 'esql'
+              ? buildEsqlFetchBody({ ...sharedArgs, esqlQuery: valuesSourceFetchPlan.query })
+              : buildDslFetchBody({
+                  ...sharedArgs,
+                  field,
+                  requestSize,
+                  runPastTimeout: runPastTimeout ?? false,
+                });
+        } catch (error) {
+          return { error };
+        }
+
+        if (built.outcome === 'empty') {
+          const emptyResponse = built.response;
+          if ('totalCardinality' in emptyResponse) {
+            return emptyResponse;
+          }
+          return { suggestions: emptyResponse.suggestions, totalCardinality: 0, isPartial: false };
+        }
+
+        if (built.showLoadingSuggestions) {
+          api.loadingSuggestions$.next(true);
         }
 
         /** Fetch the suggestions list + perform validation */
-        api.loadingSuggestions$.next(true);
-
-        const request = {
-          sort,
-          dataView,
-          searchString,
-          runPastTimeout,
-          searchTechnique,
-          selectedOptions,
-          field: field.toSpec(),
-          size: requestSize,
-
-          ignoreValidations,
-          ...fetchContext,
-          timeRange: getFetchContextTimeRange(fetchContext, useGlobalFilters),
-          filters: getFetchContextFilters(fetchContext, useGlobalFilters),
-        };
-
         const newAbortController = new AbortController();
         abortController = newAbortController;
         try {
-          return await requestCache.runFetchRequest(request, newAbortController.signal);
+          const result = await requestCache.runFetchRequest(built.body, newAbortController.signal);
+          if ('error' in result) {
+            const err = (result as OptionsListFailureResponse).error;
+            if (err === 'aborted') {
+              const abortError = new Error('Request aborted');
+              abortError.name = 'AbortError';
+              return { error: abortError };
+            }
+            return { error: err };
+          }
+          return result;
         } catch (error) {
           return { error };
         }
@@ -125,6 +177,16 @@ export function fetchAndValidate$({
     ),
     tap(() => {
       api.loadingSuggestions$.next(false);
+    }),
+    // Unsubscribing, as the control does when it unmounts, does not stop the async fetch above,
+    // so abort its request: the route then cancels the search it started.
+    finalize(() => {
+      cancelRequests();
     })
   );
+
+  return {
+    suggestions$,
+    cancelRequests,
+  };
 }

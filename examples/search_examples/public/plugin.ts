@@ -18,15 +18,12 @@ import { SearchSessionsExamplesAppLocatorDefinition } from './search_sessions/ap
 import { PLUGIN_NAME } from '../common';
 import img from './search_examples.png';
 
-export class SearchExamplesPlugin
-  implements
-    Plugin<
-      SearchExamplesPluginSetup,
-      SearchExamplesPluginStart,
-      AppPluginSetupDependencies,
-      AppPluginStartDependencies
-    >
-{
+export class SearchExamplesPlugin implements Plugin<
+  SearchExamplesPluginSetup,
+  SearchExamplesPluginStart,
+  AppPluginSetupDependencies,
+  AppPluginStartDependencies
+> {
   public setup(
     core: CoreSetup<AppPluginStartDependencies>,
     { developerExamples, share }: AppPluginSetupDependencies
@@ -57,7 +54,6 @@ export class SearchExamplesPlugin
           href: 'https://github.com/elastic/kibana/tree/main/src/platform/plugins/shared/data/README.mdx',
           iconType: 'logoGithub',
           target: '_blank',
-          size: 's',
         },
       ],
     });

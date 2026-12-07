@@ -18,6 +18,8 @@ import type {
 import { LENS_TAGCLOUD_DEFAULT_STATE, TAGCLOUD_ORIENTATION } from '@kbn/lens-common';
 import type { DataViewSpec } from '@kbn/data-views-plugin/common';
 import type { SavedObjectReference } from '@kbn/core/types';
+import { LENS_ITEM_LATEST_VERSION } from '@kbn/lens-common/content_management/constants';
+import { DatasourceUnsupportedError } from '../../errors';
 import type {
   LensApiConfig,
   TagcloudConfig,
@@ -70,8 +72,8 @@ function buildVisualizationState(config: TagcloudConfig): LensTagCloudState {
       ? layer.styling.orientation === 'horizontal'
         ? TAGCLOUD_ORIENTATION.SINGLE
         : layer.styling.orientation === 'vertical'
-        ? TAGCLOUD_ORIENTATION.RIGHT_ANGLED
-        : TAGCLOUD_ORIENTATION.MULTIPLE
+          ? TAGCLOUD_ORIENTATION.RIGHT_ANGLED
+          : TAGCLOUD_ORIENTATION.MULTIPLE
       : LENS_TAGCLOUD_DEFAULT_STATE.orientation,
     maxFontSize: layer.styling?.font_size?.max ?? LENS_TAGCLOUD_DEFAULT_STATE.maxFontSize,
     minFontSize: layer.styling?.font_size?.min ?? LENS_TAGCLOUD_DEFAULT_STATE.minFontSize,
@@ -97,7 +99,7 @@ function getTagcloudDataset(
   );
 
   if (!dataSource || dataSource.type == null) {
-    throw new Error('Unsupported DataSource type');
+    throw new DatasourceUnsupportedError();
   }
 
   return dataSource;
@@ -170,8 +172,8 @@ function reverseBuildVisualizationState(
         visualization.orientation === TAGCLOUD_ORIENTATION.SINGLE
           ? 'horizontal'
           : visualization.orientation === TAGCLOUD_ORIENTATION.MULTIPLE
-          ? 'angled'
-          : 'vertical',
+            ? 'angled'
+            : 'vertical',
       font_size: {
         min: visualization.minFontSize,
         max: visualization.maxFontSize,
@@ -235,6 +237,7 @@ export function fromAPItoLensState(
     visualizationType: 'lnsTagcloud',
     ...getSharedChartAPIToLensState(config),
     references,
+    version: LENS_ITEM_LATEST_VERSION,
     state: {
       datasourceStates: layers,
       internalReferences,

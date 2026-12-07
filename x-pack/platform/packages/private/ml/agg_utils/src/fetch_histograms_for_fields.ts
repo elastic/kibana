@@ -205,7 +205,8 @@ interface FetchHistogramsForFieldsParams {
  * @returns A promise that resolves with the fetched histograms.
  */
 export const fetchHistogramsForFields = async (params: FetchHistogramsForFieldsParams) => {
-  const { esClient, abortSignal, arguments: args } = params;
+  const { esClient, abortSignal } = params;
+  const args = params.arguments;
   const {
     indexPattern,
     query,
@@ -248,34 +249,37 @@ export const fetchHistogramsForFields = async (params: FetchHistogramsForFieldsP
     }, {} as NumericColumnStatsMap),
   };
 
-  const chartDataAggs = fields.reduce((aggs, field) => {
-    const id = stringHash(field.fieldName);
-    if (isNumericHistogramField(field)) {
-      if (aggIntervals[id] !== undefined) {
-        aggs[`${id}_histogram`] = {
-          histogram: {
+  const chartDataAggs = fields.reduce(
+    (aggs, field) => {
+      const id = stringHash(field.fieldName);
+      if (isNumericHistogramField(field)) {
+        if (aggIntervals[id] !== undefined) {
+          aggs[`${id}_histogram`] = {
+            histogram: {
+              field: field.fieldName,
+              interval: aggIntervals[id].interval !== 0 ? aggIntervals[id].interval : 1,
+            },
+          };
+        }
+      } else if (isOrdinalHistogramField(field)) {
+        if (field.type === KBN_FIELD_TYPES.STRING) {
+          aggs[`${id}_cardinality`] = {
+            cardinality: {
+              field: field.fieldName,
+            },
+          };
+        }
+        aggs[`${id}_terms`] = {
+          terms: {
             field: field.fieldName,
-            interval: aggIntervals[id].interval !== 0 ? aggIntervals[id].interval : 1,
+            size: MAX_CHART_COLUMNS,
           },
         };
       }
-    } else if (isOrdinalHistogramField(field)) {
-      if (field.type === KBN_FIELD_TYPES.STRING) {
-        aggs[`${id}_cardinality`] = {
-          cardinality: {
-            field: field.fieldName,
-          },
-        };
-      }
-      aggs[`${id}_terms`] = {
-        terms: {
-          field: field.fieldName,
-          size: MAX_CHART_COLUMNS,
-        },
-      };
-    }
-    return aggs;
-  }, {} as Record<string, ChartRequestAgg>);
+      return aggs;
+    },
+    {} as Record<string, ChartRequestAgg>
+  );
 
   if (Object.keys(chartDataAggs).length === 0) {
     return [];
@@ -296,6 +300,7 @@ export const fetchHistogramsForFields = async (params: FetchHistogramsForFieldsP
           ? buildSamplerAggregation(chartDataAggs, samplerShardSize)
           : wrap(chartDataAggs),
       ...(isPopulatedObject(runtimeMappings) ? { runtime_mappings: runtimeMappings } : {}),
+      ...(projectRouting ? { project_routing: projectRouting } : {}),
     },
     { signal: abortSignal, maxRetries: 0 }
   );
@@ -308,8 +313,8 @@ export const fetchHistogramsForFields = async (params: FetchHistogramsForFieldsP
     aggsPath.length > 0
       ? get(body.aggregations, aggsPath)
       : randomSamplerProbability !== undefined && body.aggregations !== undefined
-      ? unwrap(body.aggregations)
-      : body.aggregations;
+        ? unwrap(body.aggregations)
+        : body.aggregations;
 
   return fields.map((field) => {
     const id = stringHash(field.fieldName);

@@ -6,9 +6,8 @@
  */
 
 import React from 'react';
-import { screen, cleanup, act, fireEvent, getByTestId } from '@testing-library/react';
+import { screen, cleanup, act, fireEvent, getByTestId, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
 import type { TrustedAppEntryTypes } from '@kbn/securitysolution-utils';
 import { OperatingSystem, ConditionEntryField } from '@kbn/securitysolution-utils';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
@@ -31,6 +30,8 @@ import { forceHTMLElementOffsetWidth } from '../../../../components/effected_pol
 import type { TrustedAppConditionEntry } from '../../../../../../common/endpoint/types';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { TRUSTED_PROCESS_DESCENDANTS_TAG } from '../../../../../../common/endpoint/service/artifacts/constants';
+import { getArtifactListPageRenderingSetup } from '../../../../components/artifact_list_page/mocks';
+import { WORKFLOW_INSIGHTS_UPDATE_ROUTE } from '../../../../../../common/endpoint/constants';
 
 jest.mock('../../../../../common/components/user_privileges');
 jest.mock('../../../../../common/containers/source');
@@ -180,6 +181,13 @@ describe('Trusted apps form', () => {
     return renderResult.getByTestId(`${dataTestSub}-advancedModeUsageWarningBody`);
   };
 
+  const expectReactNodeContainingMessage = (substring: string) =>
+    expect.objectContaining({
+      props: expect.objectContaining({
+        defaultMessage: expect.stringContaining(substring),
+      }),
+    });
+
   beforeEach(() => {
     resetHTMLElementOffsetWidth = forceHTMLElementOffsetWidth();
     (licenseService.isPlatinumPlus as jest.Mock).mockReturnValue(true);
@@ -209,6 +217,70 @@ describe('Trusted apps form', () => {
     cleanup();
   });
 
+  it('should switch an insight trusted app to advanced mode and save in basic mode', async () => {
+    const setup = getArtifactListPageRenderingSetup();
+    setup.setExperimentalFlag({ trustedAppsAdvancedMode: true });
+    setup.coreStart.http.put.mockResolvedValue({});
+    const insightItem = {
+      comments: [],
+      description: 'Incompatible antivirus application',
+      entries: [
+        {
+          field: 'process.executable.caseless',
+          operator: 'included',
+          type: 'match',
+          value: 'C:\\Antivirus\\antivirus.exe',
+        },
+      ],
+      list_id: ENDPOINT_ARTIFACT_LISTS.trustedApps.id,
+      name: 'Antivirus trusted app',
+      namespace_type: 'agnostic',
+      tags: ['policy:all'],
+      type: 'simple',
+      os_types: [OperatingSystem.WINDOWS],
+    } satisfies ArtifactFormComponentProps['item'];
+    const backUrl = '/endpoint-details';
+    setup.history.push('somepage?show=create', {
+      insight: { id: 'insight-id', back_url: backUrl, item: insightItem },
+    });
+    renderResult = setup.renderArtifactListPage({ ArtifactFormComponent: TrustedAppsForm });
+
+    expect(await renderResult.findByDisplayValue(insightItem.name)).toBeInTheDocument();
+    expect(renderResult.getByDisplayValue(insightItem.description)).toBeInTheDocument();
+    expect(renderResult.getByDisplayValue(insightItem.entries[0].value)).toBeInTheDocument();
+
+    await userEvent.click(getAdvancedModeToggle());
+
+    await waitFor(() =>
+      expect(renderResult.getByTestId('exceptionsBuilderWrapper')).toBeInTheDocument()
+    );
+
+    await userEvent.click(getBasicModeToggle());
+    expect(renderResult.getByDisplayValue(insightItem.entries[0].value)).toBeInTheDocument();
+
+    setTextFieldValue(getNameField(), 'Edited antivirus trusted app');
+    await userEvent.click(renderResult.getByTestId('testPage-flyout-submitButton'));
+
+    await waitFor(() => {
+      expect(setup.mockedApi.responseProvider.trustedAppCreate).toHaveBeenCalled();
+      expect(setup.coreStart.http.put).toHaveBeenCalledWith(
+        WORKFLOW_INSIGHTS_UPDATE_ROUTE.replace('{insightId}', 'insight-id'),
+        { version: '1', body: JSON.stringify({ action: { type: 'remediated' } }) }
+      );
+      expect(setup.coreStart.application.navigateToUrl).toHaveBeenCalledWith(backUrl);
+    });
+    const savedItem = JSON.parse(
+      setup.mockedApi.responseProvider.trustedAppCreate.mock.calls[0][0].body as string
+    );
+    expect(savedItem).toEqual(
+      expect.objectContaining({
+        ...insightItem,
+        name: 'Edited antivirus trusted app',
+      })
+    );
+    expect(savedItem).not.toHaveProperty('meta');
+  }, 15000);
+
   it('should display form submission errors', () => {
     const message = 'oh oh - failed';
     formProps.error = new Error(message) as IHttpFetchError;
@@ -236,13 +308,14 @@ describe('Trusted apps form', () => {
     });
 
     it('should default OS to Windows', () => {
-      // Note: the trailing `, ` comes from screen-reader-only text
-      expect(getOsField().textContent).toEqual('Windows, ');
+      expect(getOsField().textContent).toEqual('Windows');
     });
 
-    it('should allow user to select between 3 OSs', async () => {
+    it('should allow user to select between 3 OSs', () => {
       const osField = getOsField();
-      await userEvent.click(osField);
+      act(() => {
+        fireEvent.click(osField);
+      });
       const options = Array.from(
         renderResult.baseElement.querySelectorAll(
           '.euiSuperSelect__listbox button.euiSuperSelect__item'
@@ -284,10 +357,13 @@ describe('Trusted apps form', () => {
       expect(formProps.onChange).toHaveBeenCalledWith(expected);
     });
 
-    it('should correctly change OS', async () => {
-      await userEvent.click(getOsField());
-      await waitForEuiPopoverOpen();
-      await userEvent.click(screen.getByRole('option', { name: 'Linux' }));
+    it('should correctly change OS', () => {
+      act(() => {
+        fireEvent.click(getOsField());
+      });
+      act(() => {
+        fireEvent.click(screen.getByRole('option', { name: 'Linux' }));
+      });
       const expected = createOnChangeArgs({
         item: createItem({ os_types: [OperatingSystem.LINUX] }),
       });
@@ -709,14 +785,10 @@ describe('Trusted apps form', () => {
       expect(renderResult.getByText(INPUT_ERRORS.name));
     });
 
-    it('should validate invalid Hash value', async () => {
-      const valueField = getConditionValue(getCondition());
-      await act(async () => {
-        await userEvent.clear(valueField);
-        await userEvent.type(valueField, 'someHASH');
-        fireEvent.blur(valueField);
-      });
-      rerenderWithLatestProps();
+    it('should validate invalid Hash value', () => {
+      setTextFieldValue(getConditionValue(getCondition()), 'someHASH');
+      formProps.item = (formProps.onChange as jest.Mock).mock.calls.at(-2)[0].item;
+      rerender();
       expect(renderResult.getByText(INPUT_ERRORS.invalidHash(0)));
     });
 
@@ -763,30 +835,241 @@ describe('Trusted apps form', () => {
     });
   });
 
-  describe('and a wildcard value is used with the IS operator', () => {
-    beforeEach(() => render());
-    it('shows warning callout and help text warning if the field is PATH', async () => {
-      const propsItem: Partial<ArtifactFormComponentProps['item']> = {
-        entries: [createEntry(ConditionEntryField.PATH, 'match', 'somewildcard*')],
-      };
-      latestUpdatedItem = { ...formProps.item, ...propsItem };
-      rerenderWithLatestProps();
-      act(() => {
-        fireEvent.blur(getConditionValue(getCondition()));
+  describe('warnings and confirmation modals', () => {
+    describe('Basic mode', () => {
+      describe('and a wildcard value is used with the IS operator', () => {
+        describe('when the field is PATH', () => {
+          beforeEach(() => {
+            render();
+
+            const propsItem: Partial<ArtifactFormComponentProps['item']> = {
+              entries: [createEntry(ConditionEntryField.PATH, 'match', 'somewildcard*')],
+            };
+            latestUpdatedItem = { ...formProps.item, ...propsItem };
+            rerenderWithLatestProps();
+            act(() => {
+              fireEvent.blur(getConditionValue(getCondition()));
+            });
+          });
+
+          it('shows warning callout and help text warning if the field is PATH', async () => {
+            expect(renderResult.getByTestId('wildcardWithWrongOperatorCallout'));
+            expect(
+              renderResult.getByText(INPUT_ERRORS.wildcardWithWrongOperatorWarning(0))
+            ).toBeTruthy();
+            expect(
+              renderResult.queryByTestId('unnecessaryEscapingCallout')
+            ).not.toBeInTheDocument();
+          });
+
+          it('should provide confirm modal labels when wildcard warning exists', async () => {
+            await waitFor(() => {
+              expect(formProps.onChange).toHaveBeenCalledWith(
+                expect.objectContaining({
+                  confirmModalLabels: expect.objectContaining({
+                    listOfWarnings: [expect.stringContaining('wildcards')],
+                  }),
+                })
+              );
+            });
+          });
+        });
+
+        describe('when the field is HASH or SIGNATURE', () => {
+          beforeEach(() => {
+            render();
+
+            const propsItem: Partial<ArtifactFormComponentProps['item']> = {
+              entries: [createEntry(ConditionEntryField.HASH, 'match', 'somewildcard*')],
+            };
+            latestUpdatedItem = { ...formProps.item, ...propsItem };
+            rerenderWithLatestProps();
+            act(() => {
+              fireEvent.blur(getConditionValue(getCondition()));
+            });
+          });
+
+          it('shows a warning if field is HASH or SIGNATURE, but no callout is displayed', () => {
+            expect(renderResult.getByText(INPUT_ERRORS.wildcardWithWrongField(0))).toBeTruthy();
+
+            expect(
+              renderResult.queryByTestId('wildcardWithWrongOperatorCallout')
+            ).not.toBeInTheDocument();
+          });
+
+          it('should NOT provide confirm modal labels', async () => {
+            await waitFor(() => {
+              expect(formProps.onChange).toHaveBeenCalledWith(
+                expect.objectContaining({
+                  confirmModalLabels: undefined,
+                })
+              );
+            });
+          });
+        });
       });
 
-      expect(renderResult.getByTestId('wildcardWithWrongOperatorCallout'));
-      expect(renderResult.getByText(INPUT_ERRORS.wildcardWithWrongOperatorWarning(0))).toBeTruthy();
+      describe('and escaping is used', () => {
+        beforeEach(() => {
+          render();
+
+          const propsItem: Partial<ArtifactFormComponentProps['item']> = {
+            entries: [createEntry(ConditionEntryField.PATH, 'match', 'C:\\\\abc\\\\test.exe')],
+          };
+          latestUpdatedItem = { ...formProps.item, ...propsItem };
+
+          rerenderWithLatestProps();
+        });
+
+        it('shows warning callout and help text warning if the field is PATH', async () => {
+          act(() => {
+            fireEvent.blur(getConditionValue(getCondition()));
+          });
+
+          expect(renderResult.getByTestId('unnecessaryEscapingCallout')).toBeInTheDocument();
+          expect(
+            renderResult.queryByTestId('wildcardWithWrongOperatorCallout')
+          ).not.toBeInTheDocument();
+        });
+
+        it('should provide confirm modal labels when unnecessary escaping warning exists', async () => {
+          await waitFor(() => {
+            expect(formProps.onChange).toHaveBeenCalledWith(
+              expect.objectContaining({
+                confirmModalLabels: expect.objectContaining({
+                  listOfWarnings: [expectReactNodeContainingMessage('escaping')],
+                }),
+              })
+            );
+          });
+        });
+      });
+
+      describe('and both wildcard and escaping are used', () => {
+        beforeEach(() => {
+          render();
+
+          const propsItem: Partial<ArtifactFormComponentProps['item']> = {
+            entries: [createEntry(ConditionEntryField.PATH, 'match', 'C:\\\\abc*\\\\test.exe')],
+          };
+          latestUpdatedItem = { ...formProps.item, ...propsItem };
+
+          rerenderWithLatestProps();
+        });
+
+        it('shows both warnings when both warnings exist', async () => {
+          act(() => {
+            fireEvent.blur(getConditionValue(getCondition()));
+          });
+          expect(renderResult.getByTestId('wildcardWithWrongOperatorCallout')).toBeInTheDocument();
+          expect(renderResult.getByTestId('unnecessaryEscapingCallout')).toBeInTheDocument();
+        });
+
+        it('should provide confirm modal labels when both warnings exist', async () => {
+          await waitFor(() => {
+            expect(formProps.onChange).toHaveBeenCalledWith(
+              expect.objectContaining({
+                confirmModalLabels: expect.objectContaining({
+                  listOfWarnings: [
+                    expect.stringContaining('wildcards'),
+                    expectReactNodeContainingMessage('escaping'),
+                  ],
+                }),
+              })
+            );
+          });
+        });
+      });
     });
 
-    it('shows a warning if field is HASH or SIGNATURE', () => {
-      setTextFieldValue(getConditionValue(getCondition()), 'somewildcard*');
-      const propsItem: Partial<ArtifactFormComponentProps['item']> = {
-        entries: [createEntry(ConditionEntryField.HASH, 'match', 'somewildcard*')],
-      };
-      latestUpdatedItem = { ...formProps.item, ...propsItem };
-      rerenderWithLatestProps();
-      expect(renderResult.getByText(INPUT_ERRORS.wildcardWithWrongField(0))).toBeTruthy();
+    describe('Advanced mode', () => {
+      beforeEach(() => {
+        formProps.item.tags = ['policy:all', 'form_mode:advanced'];
+      });
+
+      describe('and a wildcard value is used with the IS operator', () => {
+        beforeEach(() => {
+          formProps.item.entries = [
+            createEntry(ConditionEntryField.PATH, 'match', 'somewildcard*'),
+          ];
+          render();
+        });
+
+        it('shows warning callout', async () => {
+          expect(renderResult.getByTestId('wildcardWithWrongOperatorCallout')).toBeInTheDocument();
+          expect(renderResult.queryByTestId('unnecessaryEscapingCallout')).not.toBeInTheDocument();
+        });
+
+        it('should provide confirm modal labels when wildcard warning exists', async () => {
+          await waitFor(() => {
+            expect(formProps.onChange).toHaveBeenCalledWith(
+              expect.objectContaining({
+                confirmModalLabels: expect.objectContaining({
+                  listOfWarnings: [expect.stringContaining('wildcards')],
+                }),
+              })
+            );
+          });
+        });
+      });
+
+      describe('and escaping is used', () => {
+        beforeEach(() => {
+          formProps.item.entries = [
+            createEntry(ConditionEntryField.PATH, 'match', 'C:\\\\abc\\\\test.exe'),
+          ];
+
+          render();
+        });
+
+        it('shows warning callout and help text warning if the field is PATH', async () => {
+          expect(renderResult.getByTestId('unnecessaryEscapingCallout')).toBeInTheDocument();
+          expect(
+            renderResult.queryByTestId('wildcardWithWrongOperatorCallout')
+          ).not.toBeInTheDocument();
+        });
+
+        it('should provide confirm modal labels when unnecessary escaping warning exists', async () => {
+          await waitFor(() => {
+            expect(formProps.onChange).toHaveBeenCalledWith(
+              expect.objectContaining({
+                confirmModalLabels: expect.objectContaining({
+                  listOfWarnings: [expectReactNodeContainingMessage('escaping')],
+                }),
+              })
+            );
+          });
+        });
+      });
+
+      describe('and both wildcard and escaping are used', () => {
+        beforeEach(() => {
+          formProps.item.entries = [
+            createEntry(ConditionEntryField.PATH, 'match', 'C:\\\\abc*\\\\test.exe'),
+          ];
+          render();
+        });
+
+        it('shows both warnings when both warnings exist', async () => {
+          expect(renderResult.getByTestId('wildcardWithWrongOperatorCallout')).toBeInTheDocument();
+          expect(renderResult.getByTestId('unnecessaryEscapingCallout')).toBeInTheDocument();
+        });
+
+        it('should provide confirm modal labels when both warnings exist', async () => {
+          await waitFor(() => {
+            expect(formProps.onChange).toHaveBeenCalledWith(
+              expect.objectContaining({
+                confirmModalLabels: expect.objectContaining({
+                  listOfWarnings: [
+                    expect.stringContaining('wildcards'),
+                    expectReactNodeContainingMessage('escaping'),
+                  ],
+                }),
+              })
+            );
+          });
+        });
+      });
     });
   });
 

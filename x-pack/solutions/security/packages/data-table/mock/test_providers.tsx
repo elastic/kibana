@@ -5,16 +5,15 @@
  * 2.0.
  */
 
-import { euiDarkVars } from '@kbn/ui-theme';
 import { I18nProvider } from '@kbn/i18n-react';
 
 import React from 'react';
 import type { DropResult, ResponderProvided } from '@hello-pangea/dnd';
 import { DragDropContext } from '@hello-pangea/dnd';
-import { Provider as ReduxStoreProvider } from 'react-redux';
-import type { Store } from 'redux';
-import { createStore as createReduxStore } from 'redux';
-import { ThemeProvider } from 'styled-components';
+import { Provider as ReduxStoreProvider } from 'react-redux-v7';
+import type { Store } from 'redux-v4';
+import { createStore as createReduxStore } from 'redux-v4';
+import { EuiThemeProvider } from '@elastic/eui';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 
 import type { Action } from '@kbn/ui-actions-plugin/public';
@@ -48,13 +47,13 @@ export const TestProvidersComponent: React.FC<Props> = ({
   return (
     <I18nProvider>
       <ReduxStoreProvider store={store}>
-        <ThemeProvider theme={() => ({ eui: euiDarkVars, darkMode: true })}>
+        <EuiThemeProvider>
           <QueryClientProvider client={queryClient}>
             <CellActionsProvider getTriggerCompatibleActions={() => Promise.resolve(cellActions)}>
               <DragDropContext onDragEnd={onDragEnd}>{children}</DragDropContext>
             </CellActionsProvider>
           </QueryClientProvider>
-        </ThemeProvider>
+        </EuiThemeProvider>
       </ReduxStoreProvider>
     </I18nProvider>
   );

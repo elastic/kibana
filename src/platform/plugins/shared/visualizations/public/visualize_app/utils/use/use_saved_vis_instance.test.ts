@@ -13,7 +13,7 @@ import { EventEmitter } from 'events';
 import { setTypes } from '../../../services';
 import { coreMock } from '@kbn/core/public/mocks';
 import { useSavedVisInstance } from './use_saved_vis_instance';
-import { redirectWhenMissing } from '@kbn/kibana-utils-plugin/public';
+import { redirectWhenMissing } from '@kbn/kibana-utils-browser';
 import { getEditBreadcrumbs, getCreateBreadcrumbs } from '../breadcrumbs';
 import { createVisEditorsRegistry } from '../../../vis_editors_registry';
 import { createEmbeddableStateTransferMock } from '@kbn/embeddable-plugin/public/mocks';
@@ -51,8 +51,8 @@ jest.mock('../breadcrumbs', () => ({
   getCreateBreadcrumbs: jest.fn((text) => text),
 }));
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => {
-  const actual = jest.requireActual('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser', () => {
+  const actual = jest.requireActual('@kbn/kibana-utils-browser');
   return {
     ...actual,
     redirectWhenMissing: jest.fn(),
@@ -267,17 +267,17 @@ describe('useSavedVisInstance', () => {
 
       result.current.visEditorRef.current = document.createElement('div');
 
+      await waitFor(() => {
+        expect(result.current.visEditorController).toBeDefined();
+        expect(result.current.savedVisInstance).toBeDefined();
+      });
+
       expect(mockGetVisualizationInstance).toHaveBeenCalledWith(mockServices, {
         indexPattern: '1a2b3c4d',
         type: 'area',
       });
-
-      await waitFor(() => new Promise((resolve) => resolve(null)));
-
       expect(getCreateBreadcrumbs).toHaveBeenCalled();
       expect(mockEmbeddableHandlerRender).not.toHaveBeenCalled();
-      expect(result.current.visEditorController).toBeDefined();
-      expect(result.current.savedVisInstance).toBeDefined();
     });
 
     test('should throw error if vis type is invalid', async () => {
@@ -288,9 +288,11 @@ describe('useSavedVisInstance', () => {
 
       renderHook(() => useSavedVisInstance(mockServices, eventEmitter, true, undefined, undefined));
 
-      expect(mockGetVisualizationInstance).not.toHaveBeenCalled();
-      expect(redirectWhenMissing).toHaveBeenCalled();
-      expect(toastNotifications.addWarning).toHaveBeenCalled();
+      await waitFor(() => {
+        expect(mockGetVisualizationInstance).not.toHaveBeenCalled();
+        expect(redirectWhenMissing).toHaveBeenCalled();
+        expect(toastNotifications.addWarning).toHaveBeenCalled();
+      });
     });
 
     test("should throw error if index pattern or saved search id doesn't exist in search params", async () => {
@@ -301,9 +303,11 @@ describe('useSavedVisInstance', () => {
 
       renderHook(() => useSavedVisInstance(mockServices, eventEmitter, true, undefined, undefined));
 
-      expect(mockGetVisualizationInstance).not.toHaveBeenCalled();
-      expect(redirectWhenMissing).toHaveBeenCalled();
-      expect(toastNotifications.addWarning).toHaveBeenCalled();
+      await waitFor(() => {
+        expect(mockGetVisualizationInstance).not.toHaveBeenCalled();
+        expect(redirectWhenMissing).toHaveBeenCalled();
+        expect(toastNotifications.addWarning).toHaveBeenCalled();
+      });
     });
   });
 

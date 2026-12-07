@@ -17,16 +17,21 @@ import {
 } from '../../../../../../common/endpoint/constants';
 
 import { DEFAULT_EXECUTE_ACTION_TIMEOUT } from '../../../../../../common/endpoint/service/response_actions/constants';
+import type { EndpointCapabilities } from '../../../../../../common/endpoint/service/response_actions/constants';
 import { applyEsClientSearchMock } from '../../../../mocks/utils.mock';
 import type { ElasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { BaseDataGenerator } from '../../../../../../common/endpoint/data_generators/base_data_generator';
 import { Readable } from 'stream';
 import { EndpointActionGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_action_generator';
-import type { ResponseActionsRequestBody } from '../../../../../../common/api/endpoint';
+import type {
+  ResponseActionGetFileRequestBody,
+  ResponseActionsRequestBody,
+} from '../../../../../../common/api/endpoint';
 import { AgentNotFoundError } from '@kbn/fleet-plugin/server';
 import { ALLOWED_ACTION_REQUEST_TAGS } from '../../constants';
 import { EndpointMetadataGenerator } from '../../../../../../common/endpoint/data_generators/endpoint_metadata_generator';
 import { ScriptsLibraryMock } from '../../../scripts_library/mocks';
+import type { ActionDetails } from '../../../../../../common/endpoint/types';
 
 jest.mock('../../action_details_by_id', () => {
   const originalMod = jest.requireActual('../../action_details_by_id');
@@ -52,6 +57,29 @@ describe('EndpointActionsClient', () => {
     };
   };
 
+  /** Two hosts that support `export` for get-file and memory-dump, so only the host count can fail */
+  const mockTwoExportCapableHosts = (): string[] => {
+    const generator = new EndpointMetadataGenerator('seed');
+    const agentIds = ['agent-1', 'agent-2'];
+
+    applyEsClientSearchMock({
+      esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+      index: metadataCurrentIndexPattern,
+      response: generator.toEsSearchResponse(
+        agentIds.map((id) =>
+          generator.toEsSearchHit(
+            generator.generate({
+              elastic: { agent: { id } },
+              Endpoint: { capabilities: ['memdump_process', 'file_export'] },
+            })
+          )
+        )
+      ),
+    });
+
+    return agentIds;
+  };
+
   beforeEach(() => {
     classConstructorOptions = endpointActionClientMock.createConstructorOptions();
     endpointActionsClient = new EndpointActionsClient(classConstructorOptions);
@@ -61,15 +89,21 @@ describe('EndpointActionsClient', () => {
         .ensureInCurrentSpace as jest.Mock
     ).mockResolvedValue(undefined);
 
+    getActionDetailsByIdMock.mockResolvedValue(
+      new EndpointActionGenerator('seed').generateActionDetails({
+        agents: ['1-2-3'],
+        isCompleted: false,
+      })
+    );
+
     // @ts-expect-error mocking this for testing purposes
-    classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDump =
-      true;
+    classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDump = true;
     // @ts-expect-error mocking this for testing purposes
-    classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointRunScript =
-      true;
+    classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointRunScript = true;
     // @ts-expect-error mocking this for testing purposes
-    classConstructorOptions.endpointService.experimentalFeatures.responseActionsScriptLibraryManagement =
-      true;
+    classConstructorOptions.endpointService.experimentalFeatures.responseActionsScriptLibraryManagement = true;
+    // @ts-expect-error mocking this for testing purposes
+    classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointCancel = true;
   });
 
   it('should validate endpoint ids and log those that are invalid', async () => {
@@ -260,7 +294,7 @@ describe('EndpointActionsClient', () => {
     );
   });
 
-  it('should update cases for valid agent ids', async () => {
+  it('should update cases with unified attachment for valid agent ids', async () => {
     await endpointActionsClient.isolate(
       responseActionsClientMock.createIsolateOptions({
         endpoint_ids: ['1-2-3'],
@@ -271,11 +305,11 @@ describe('EndpointActionsClient', () => {
     expect(classConstructorOptions.casesClient?.attachments.bulkCreate).toHaveBeenCalledWith({
       attachments: [
         {
-          externalReferenceAttachmentTypeId: 'endpoint',
-          externalReferenceId: expect.any(String),
-          externalReferenceMetadata: {
+          type: 'security.endpoint',
+          attachmentId: expect.any(String),
+          data: { content: 'test comment' },
+          metadata: {
             command: 'isolate',
-            comment: 'test comment',
             targets: [
               {
                 agentType: 'endpoint',
@@ -284,18 +318,14 @@ describe('EndpointActionsClient', () => {
               },
             ],
           },
-          externalReferenceStorage: {
-            type: 'elasticSearchDoc',
-          },
           owner: 'securitySolution',
-          type: 'externalReference',
         },
       ],
       caseId: 'case-a',
     });
   });
 
-  it('should update cases for valid/invalid agent ids', async () => {
+  it('should update cases with unified attachment for valid/invalid agent ids', async () => {
     await endpointActionsClient.isolate(
       responseActionsClientMock.createIsolateOptions(getCommonResponseActionOptions())
     );
@@ -303,12 +333,14 @@ describe('EndpointActionsClient', () => {
     expect(classConstructorOptions.casesClient?.attachments.bulkCreate).toHaveBeenCalledWith({
       attachments: [
         {
-          externalReferenceAttachmentTypeId: 'endpoint',
-          externalReferenceId: expect.any(String),
-          externalReferenceMetadata: {
-            command: 'isolate',
-            comment:
+          type: 'security.endpoint',
+          attachmentId: expect.any(String),
+          data: {
+            content:
               'test comment. (WARNING: The following agent ids are not valid: ["invalid-id"] and will not be included in action request)',
+          },
+          metadata: {
+            command: 'isolate',
             targets: [
               {
                 agentType: 'endpoint',
@@ -317,11 +349,7 @@ describe('EndpointActionsClient', () => {
               },
             ],
           },
-          externalReferenceStorage: {
-            type: 'elasticSearchDoc',
-          },
           owner: 'securitySolution',
-          type: 'externalReference',
         },
       ],
       caseId: 'case-a',
@@ -383,34 +411,37 @@ describe('EndpointActionsClient', () => {
 
     // NOTE: checking only the keys in order to avoid confusion - because the use of Mocks would
     // have returned a action details that would not match the request sent in this test.
-    expect(Object.keys(actionResponse)).toEqual([
-      'action',
-      'id',
-      'agentType',
-      'agents',
-      'hosts',
-      'command',
-      'startedAt',
-      'isCompleted',
-      'completedAt',
-      'wasSuccessful',
-      'errors',
-      'isExpired',
-      'status',
-      'outputs',
-      'agentState',
-      'createdBy',
-      'comment',
-      'parameters',
-      'alertIds',
-      'ruleId',
-      'ruleName',
-    ]);
+    expect(Object.keys(actionResponse).sort()).toEqual(
+      [
+        'action',
+        'id',
+        'agentType',
+        'agents',
+        'hosts',
+        'command',
+        'startedAt',
+        'isCompleted',
+        'completedAt',
+        'wasCanceled',
+        'wasSuccessful',
+        'errors',
+        'isExpired',
+        'status',
+        'outputs',
+        'agentState',
+        'createdBy',
+        'comment',
+        'parameters',
+        'alertIds',
+        'ruleId',
+        'ruleName',
+      ].sort()
+    );
   });
 
   type ResponseActionsMethodsOnly = keyof Omit<
     ResponseActionsClient,
-    'processPendingActions' | 'getFileDownload' | 'getFileInfo' | 'getCustomScripts' | 'cancel'
+    'processPendingActions' | 'getFileDownload' | 'getFileInfo' | 'getCustomScripts'
   >;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -444,11 +475,27 @@ describe('EndpointActionsClient', () => {
     ),
 
     runscript: endpointActionClientMock.createRunScriptOptions(getCommonResponseActionOptions()),
+
+    cancel: responseActionsClientMock.createCancelActionOptions({
+      ...getCommonResponseActionOptions(),
+      parameters: { id: 'test-action-id-123', force: true },
+    }),
   };
 
   it.each(Object.keys(responseActionMethods) as ResponseActionsMethodsOnly[])(
     'should dispatch a fleet action request calling %s() method',
     async (methodName) => {
+      if (methodName === 'cancel') {
+        getActionDetailsByIdMock.mockResolvedValue(
+          new EndpointActionGenerator('seed').generateActionDetails({
+            agents: ['1-2-3'],
+            isCompleted: false,
+            command: 'memory-dump',
+            agentState: { '1-2-3': { isCompleted: false } },
+          })
+        );
+      }
+
       await endpointActionsClient[methodName](responseActionMethods[methodName]);
 
       let expectedParams = responseActionMethods[methodName].parameters;
@@ -484,6 +531,13 @@ describe('EndpointActionsClient', () => {
             timeout: 60000,
           };
           expectedComment = `(Script name: script one / File name: my_script.sh) ${expectedComment}`;
+          break;
+
+        case 'cancel':
+          expectedParams = {
+            id: 'test-action-id-123',
+            force: true,
+          };
           break;
       }
 
@@ -607,26 +661,16 @@ describe('EndpointActionsClient', () => {
     });
   });
 
-  describe('#memoryDump()', () => {
-    it('should error when feature flag is false', async () => {
-      // @ts-expect-error mocking this for testing purposes
-      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDump =
-        false;
-
-      await expect(
-        endpointActionsClient.memoryDump(
-          responseActionsClientMock.createMemoryDumpActionOption(getCommonResponseActionOptions())
-        )
-      ).rejects.toThrow('Memory dump operation is not enabled');
+  describe('#getFile()', () => {
+    // NOTE: the options mock merges its defaults (which include `path`), so `parameters` is
+    //       set explicitly here to be able to test `paths` on its own.
+    const createGetFileOptions = (parameters: ResponseActionGetFileRequestBody['parameters']) => ({
+      ...responseActionsClientMock.createGetFileOptions(getCommonResponseActionOptions()),
+      parameters,
     });
 
-    it.each`
-      title        | params
-      ${'kernel'}  | ${{ type: 'kernel' }}
-      ${'process'} | ${{ type: 'process', pid: '123' }}
-    `(
-      'should validate that agent supports memory dump of $title',
-      async ({ params: ResponseActionMemoryDumpParameters }) => {
+    describe('when `paths` parameter is defined', () => {
+      it('should throw error when endpoint does not support `get_file_multi_path` capability', async () => {
         const generator = new EndpointMetadataGenerator('seed');
 
         applyEsClientSearchMock({
@@ -638,21 +682,908 @@ describe('EndpointActionsClient', () => {
         });
 
         await expect(
+          endpointActionsClient.getFile(createGetFileOptions({ paths: ['/one', '/two'] }))
+        ).rejects.toThrow('The following agent IDs do not support the get-file `paths` parameter');
+      });
+
+      it('should succeed when endpoint supports the `get_file_multi_path` capability', async () => {
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(
+              generator.generate({ Endpoint: { capabilities: ['get_file_multi_path'] } })
+            ),
+          ]),
+        });
+
+        await expect(
+          endpointActionsClient.getFile(createGetFileOptions({ paths: ['/one', '/two'] }))
+        ).resolves.toBeDefined();
+      });
+
+      it('should send `paths` to the endpoint in the action request', async () => {
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(
+              generator.generate({ Endpoint: { capabilities: ['get_file_multi_path'] } })
+            ),
+          ]),
+        });
+
+        await endpointActionsClient.getFile(createGetFileOptions({ paths: ['/one', '/two'] }));
+
+        const fleetActionsClient =
+          await classConstructorOptions.endpointService.getFleetActionsClient();
+
+        expect(fleetActionsClient.create as jest.Mock).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              command: 'get-file',
+              parameters: { paths: ['/one', '/two'] },
+            }),
+          })
+        );
+      });
+    });
+
+    it('should succeed without checking capability when only `path` is defined', async () => {
+      await expect(
+        endpointActionsClient.getFile(createGetFileOptions({ path: '/some/file' }))
+      ).resolves.toBeDefined();
+    });
+
+    describe('when `force` parameter is set to `true`', () => {
+      it('should throw error when endpoint does not support `get_file_force` capability', async () => {
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(generator.generate({ Endpoint: { capabilities: [] } })),
+          ]),
+        });
+
+        await expect(
+          endpointActionsClient.getFile(
+            responseActionsClientMock.createGetFileOptions({
+              ...getCommonResponseActionOptions(),
+              parameters: { path: 'C:\\locked.dat', force: true },
+            })
+          )
+        ).rejects.toMatchObject({
+          message: expect.stringContaining(
+            'The following agent IDs do not support the get-file `force` parameter'
+          ),
+          statusCode: 400,
+        });
+      });
+
+      it('should succeed when endpoint supports the `get_file_force` capability', async () => {
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(
+              generator.generate({ Endpoint: { capabilities: ['get_file_force'] } })
+            ),
+          ]),
+        });
+
+        await expect(
+          endpointActionsClient.getFile(
+            responseActionsClientMock.createGetFileOptions({
+              ...getCommonResponseActionOptions(),
+              parameters: { path: 'C:\\locked.dat', force: true },
+            })
+          )
+        ).resolves.toBeDefined();
+      });
+    });
+
+    describe('when `export` parameter is set', () => {
+      it('should throw error when feature flag is disabled', async () => {
+        await expect(
+          endpointActionsClient.getFile(
+            responseActionsClientMock.createGetFileOptions({
+              ...getCommonResponseActionOptions(),
+              parameters: { path: 'C:\\file.txt', export: 'provider-1' },
+            })
+          )
+        ).rejects.toMatchObject({
+          message: 'get-file `export` parameter is not enabled',
+          statusCode: 400,
+        });
+      });
+
+      describe('and the feature flag is enabled', () => {
+        beforeEach(() => {
+          Object.assign(classConstructorOptions.endpointService.experimentalFeatures, {
+            responseActionsEndpointFileExport: true,
+          });
+        });
+
+        it('should throw error when endpoint does not support `file_export` capability', async () => {
+          const generator = new EndpointMetadataGenerator('seed');
+
+          applyEsClientSearchMock({
+            esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+            index: metadataCurrentIndexPattern,
+            response: generator.toEsSearchResponse([
+              // `capabilities` overrides are merged into the generated ones (not replaced), so pin
+              // a version (< 9.7.0) whose generated capabilities include neither `file_export` nor
+              // `get_file_force`
+              generator.toEsSearchHit(
+                generator.generate({ agent: { version: '9.6.0' }, Endpoint: { capabilities: [] } })
+              ),
+            ]),
+          });
+
+          await expect(
+            endpointActionsClient.getFile(
+              responseActionsClientMock.createGetFileOptions({
+                ...getCommonResponseActionOptions(),
+                parameters: { path: 'C:\\file.txt', export: 'provider-1' },
+              })
+            )
+          ).rejects.toMatchObject({
+            message: expect.stringContaining(
+              'The following agent IDs do not support exporting files to external storage'
+            ),
+            statusCode: 400,
+          });
+        });
+
+        it('should reject more than one host without dispatching the action', async () => {
+          await expect(
+            endpointActionsClient.getFile(
+              responseActionsClientMock.createGetFileOptions({
+                endpoint_ids: mockTwoExportCapableHosts(),
+                parameters: { path: 'C:\\file.txt', export: 'provider-1' },
+              })
+            )
+          ).rejects.toMatchObject({
+            message: 'get-file `export` supports one host per request',
+            statusCode: 400,
+          });
+          expect(
+            (await classConstructorOptions.endpointService.getFleetActionsClient()).create
+          ).not.toHaveBeenCalled();
+        });
+
+        it('should succeed and keep `export` in the Fleet action and the action request when endpoint supports the `file_export` capability', async () => {
+          const generator = new EndpointMetadataGenerator('seed');
+
+          applyEsClientSearchMock({
+            esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+            index: metadataCurrentIndexPattern,
+            response: generator.toEsSearchResponse([
+              generator.toEsSearchHit(
+                generator.generate({ Endpoint: { capabilities: ['file_export'] } })
+              ),
+            ]),
+          });
+
+          const parameters = { path: 'C:\\file.txt', export: 'provider-1' };
+
+          await expect(
+            endpointActionsClient.getFile(
+              responseActionsClientMock.createGetFileOptions({
+                ...getCommonResponseActionOptions(),
+                parameters,
+              })
+            )
+          ).resolves.toBeDefined();
+
+          // Dropping `export` would silently turn the export into a normal upload to Fleet
+          expect(
+            (await classConstructorOptions.endpointService.getFleetActionsClient())
+              .create as jest.Mock
+          ).toHaveBeenCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ parameters }) })
+          );
+          expect(classConstructorOptions.esClient.index).toHaveBeenCalledWith(
+            expect.objectContaining({
+              index: ENDPOINT_ACTIONS_INDEX,
+              document: expect.objectContaining({
+                EndpointActions: expect.objectContaining({
+                  data: expect.objectContaining({ parameters }),
+                }),
+              }),
+            }),
+            expect.anything()
+          );
+        });
+
+        describe('and `force` is also set to `true`', () => {
+          const getFileWithForceAndExport = () =>
+            endpointActionsClient.getFile(
+              responseActionsClientMock.createGetFileOptions({
+                ...getCommonResponseActionOptions(),
+                parameters: { path: 'C:\\locked.dat', force: true, export: 'provider-1' },
+              })
+            );
+
+          it('should report only the `export` error when only `get_file_force` is supported', async () => {
+            const generator = new EndpointMetadataGenerator('seed');
+
+            applyEsClientSearchMock({
+              esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+              index: metadataCurrentIndexPattern,
+              response: generator.toEsSearchResponse([
+                generator.toEsSearchHit(
+                  generator.generate({
+                    agent: { version: '9.6.0' },
+                    Endpoint: { capabilities: ['get_file_force'] },
+                  })
+                ),
+              ]),
+            });
+
+            const error = await getFileWithForceAndExport().catch((e) => e);
+
+            expect(error).toMatchObject({ statusCode: 400 });
+            expect(error.message).toContain(
+              'The following agent IDs do not support exporting files to external storage'
+            );
+            expect(error.message).not.toContain('do not support the get-file `force` parameter');
+          });
+
+          it('should report only the `force` error when only `file_export` is supported', async () => {
+            const generator = new EndpointMetadataGenerator('seed');
+
+            applyEsClientSearchMock({
+              esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+              index: metadataCurrentIndexPattern,
+              response: generator.toEsSearchResponse([
+                generator.toEsSearchHit(
+                  generator.generate({
+                    agent: { version: '9.6.0' },
+                    Endpoint: { capabilities: ['file_export'] },
+                  })
+                ),
+              ]),
+            });
+
+            const error = await getFileWithForceAndExport().catch((e) => e);
+
+            expect(error).toMatchObject({ statusCode: 400 });
+            expect(error.message).toContain('do not support the get-file `force` parameter');
+            expect(error.message).not.toContain(
+              'do not support exporting files to external storage'
+            );
+          });
+
+          it('should report both errors when neither capability is supported', async () => {
+            const generator = new EndpointMetadataGenerator('seed');
+
+            applyEsClientSearchMock({
+              esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+              index: metadataCurrentIndexPattern,
+              response: generator.toEsSearchResponse([
+                generator.toEsSearchHit(
+                  generator.generate({
+                    agent: { version: '9.6.0' },
+                    Endpoint: { capabilities: [] },
+                  })
+                ),
+              ]),
+            });
+
+            const error = await getFileWithForceAndExport().catch((e) => e);
+
+            expect(error).toMatchObject({ statusCode: 400 });
+            expect(error.message).toContain('do not support the get-file `force` parameter');
+            expect(error.message).toContain('do not support exporting files to external storage');
+          });
+
+          it('should succeed when both capabilities are supported', async () => {
+            const generator = new EndpointMetadataGenerator('seed');
+
+            applyEsClientSearchMock({
+              esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+              index: metadataCurrentIndexPattern,
+              response: generator.toEsSearchResponse([
+                generator.toEsSearchHit(
+                  generator.generate({
+                    Endpoint: { capabilities: ['get_file_force', 'file_export'] },
+                  })
+                ),
+              ]),
+            });
+
+            await expect(getFileWithForceAndExport()).resolves.toBeDefined();
+          });
+        });
+
+        describe('and `paths` is set instead of `path`', () => {
+          const getFileWithPathsAndExport = () =>
+            endpointActionsClient.getFile(
+              createGetFileOptions({ paths: ['/one', '/two'], export: 'provider-1' })
+            );
+
+          const mockEndpointCapabilities = (capabilities: EndpointCapabilities[]) => {
+            const generator = new EndpointMetadataGenerator('seed');
+
+            applyEsClientSearchMock({
+              esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+              index: metadataCurrentIndexPattern,
+              response: generator.toEsSearchResponse([
+                generator.toEsSearchHit(
+                  // Endpoint 9.5/9.6 get multi-path through a backport but not export, so pin a
+                  // version whose generated capabilities include neither
+                  generator.generate({ agent: { version: '9.6.0' }, Endpoint: { capabilities } })
+                ),
+              ]),
+            });
+          };
+
+          it('should reject a host that reports `get_file_multi_path` but not `file_export`', async () => {
+            mockEndpointCapabilities(['get_file_multi_path']);
+
+            const error = await getFileWithPathsAndExport().catch((e) => e);
+
+            expect(error).toMatchObject({ statusCode: 400 });
+            expect(error.message).toContain(
+              'The following agent IDs do not support exporting files to external storage'
+            );
+            expect(error.message).not.toContain('do not support the get-file `paths` parameter');
+          });
+
+          it('should succeed when the host reports both `get_file_multi_path` and `file_export`', async () => {
+            mockEndpointCapabilities(['get_file_multi_path', 'file_export']);
+
+            await expect(getFileWithPathsAndExport()).resolves.toBeDefined();
+          });
+        });
+      });
+    });
+
+    it('should succeed without checking capability when `force` is not set', async () => {
+      await expect(
+        endpointActionsClient.getFile(
+          responseActionsClientMock.createGetFileOptions({
+            ...getCommonResponseActionOptions(),
+            parameters: { path: 'C:\\file.txt' },
+          })
+        )
+      ).resolves.toBeDefined();
+    });
+
+    it('should succeed without checking capability when `force` is false', async () => {
+      await expect(
+        endpointActionsClient.getFile(
+          responseActionsClientMock.createGetFileOptions({
+            ...getCommonResponseActionOptions(),
+            parameters: { path: 'C:\\file.txt', force: false },
+          })
+        )
+      ).resolves.toBeDefined();
+    });
+
+    it('should omit `force` from the Fleet action parameters when it is `false`', async () => {
+      await endpointActionsClient.getFile(
+        responseActionsClientMock.createGetFileOptions({
+          ...getCommonResponseActionOptions(),
+          parameters: { path: 'C:\\file.txt', force: false },
+        })
+      );
+
+      expect(
+        (await classConstructorOptions.endpointService.getFleetActionsClient()).create as jest.Mock
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ parameters: { path: 'C:\\file.txt' } }),
+        })
+      );
+    });
+
+    it('should only look up the host metadata once when `force` is `true`', async () => {
+      const generator = new EndpointMetadataGenerator('seed');
+
+      applyEsClientSearchMock({
+        esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+        index: metadataCurrentIndexPattern,
+        response: generator.toEsSearchResponse([
+          generator.toEsSearchHit(
+            generator.generate({ Endpoint: { capabilities: ['get_file_force'] } })
+          ),
+        ]),
+      });
+
+      await endpointActionsClient.getFile(
+        responseActionsClientMock.createGetFileOptions({
+          ...getCommonResponseActionOptions(),
+          parameters: { path: 'C:\\file.txt', force: true },
+        })
+      );
+
+      // The capability check must not re-query the metadata, since a later (post-dispatch) validation
+      // that disagrees with the first would leave a dispatched action without a request document.
+      expect(
+        (classConstructorOptions.esClient.search as jest.Mock).mock.calls.filter(
+          ([request]) => request?.index === metadataCurrentIndexPattern
+        )
+      ).toHaveLength(1);
+    });
+
+    it('should send `force` in the Fleet action parameters when it is `true`', async () => {
+      const generator = new EndpointMetadataGenerator('seed');
+
+      applyEsClientSearchMock({
+        esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+        index: metadataCurrentIndexPattern,
+        response: generator.toEsSearchResponse([
+          generator.toEsSearchHit(
+            generator.generate({ Endpoint: { capabilities: ['get_file_force'] } })
+          ),
+        ]),
+      });
+
+      await endpointActionsClient.getFile(
+        responseActionsClientMock.createGetFileOptions({
+          ...getCommonResponseActionOptions(),
+          parameters: { path: 'C:\\file.txt', force: true },
+        })
+      );
+
+      expect(
+        (await classConstructorOptions.endpointService.getFleetActionsClient()).create as jest.Mock
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            parameters: { path: 'C:\\file.txt', force: true },
+          }),
+        })
+      );
+    });
+  });
+
+  describe('#killProcess()', () => {
+    describe('when `kill_descendants` parameter is set to `true`', () => {
+      beforeEach(() => {
+        // @ts-expect-error mocking this for testing purposes
+        classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointKillProcessDescendants = true;
+      });
+
+      it('should throw error when feature flag is disabled', async () => {
+        // @ts-expect-error mocking this for testing purposes
+        classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointKillProcessDescendants = false;
+
+        await expect(
+          endpointActionsClient.killProcess(
+            responseActionsClientMock.createKillProcessOptions({
+              ...getCommonResponseActionOptions(),
+              parameters: { pid: 123, kill_descendants: true },
+            })
+          )
+        ).rejects.toThrow('kill-process `kill_descendants` parameter is not enabled');
+      });
+
+      it('should throw error when endpoint does not support `kill_process_descendants` capability', async () => {
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(generator.generate({ Endpoint: { capabilities: [] } })),
+          ]),
+        });
+
+        await expect(
+          endpointActionsClient.killProcess(
+            responseActionsClientMock.createKillProcessOptions({
+              ...getCommonResponseActionOptions(),
+              parameters: { pid: 123, kill_descendants: true },
+            })
+          )
+        ).rejects.toMatchObject({
+          message: expect.stringContaining(
+            'The following agent IDs do not support killing process descendents'
+          ),
+          statusCode: 400,
+        });
+      });
+
+      it('should succeed when feature flag is enabled and endpoint supports the capability', async () => {
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(
+              generator.generate({ Endpoint: { capabilities: ['kill_process_descendants'] } })
+            ),
+          ]),
+        });
+
+        await expect(
+          endpointActionsClient.killProcess(
+            responseActionsClientMock.createKillProcessOptions({
+              ...getCommonResponseActionOptions(),
+              parameters: { pid: 123, kill_descendants: true },
+            })
+          )
+        ).resolves.toBeDefined();
+      });
+
+      it('should succeed without checking capability when `kill_descendants` is false', async () => {
+        // @ts-expect-error mocking this for testing purposes
+        classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointKillProcessDescendants = false;
+
+        await expect(
+          endpointActionsClient.killProcess(
+            responseActionsClientMock.createKillProcessOptions({
+              ...getCommonResponseActionOptions(),
+              parameters: { pid: 123, kill_descendants: false },
+            })
+          )
+        ).resolves.toBeDefined();
+      });
+    });
+  });
+
+  describe('#memoryDump()', () => {
+    it('should error when feature flag is false', async () => {
+      // @ts-expect-error mocking this for testing purposes
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDump = false;
+
+      await expect(
+        endpointActionsClient.memoryDump(
+          responseActionsClientMock.createMemoryDumpActionOption(getCommonResponseActionOptions())
+        )
+      ).rejects.toThrow('Memory dump operation is not enabled');
+    });
+
+    it.each`
+      title        | params
+      ${'kernel'}  | ${{ type: 'kernel' }}
+      ${'raw'}     | ${{ type: 'raw' }}
+      ${'process'} | ${{ type: 'process', pid: '123' }}
+    `(
+      'should validate that agent supports memory dump of $title',
+      async ({ params: memoryDumpParameters }) => {
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(generator.generate({ Endpoint: { capabilities: [] } })),
+          ]),
+        });
+
+        if (memoryDumpParameters.type === 'raw') {
+          // @ts-expect-error update of readonly property is ok here
+          classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw = true;
+        }
+
+        await expect(
           endpointActionsClient.memoryDump(
-            responseActionsClientMock.createMemoryDumpActionOption(getCommonResponseActionOptions())
+            responseActionsClientMock.createMemoryDumpActionOption({
+              ...getCommonResponseActionOptions(),
+              parameters: memoryDumpParameters,
+            })
           )
         ).rejects.toThrow(
           'The following agent IDs do not support memory dump: 0dc3661d-6e67-46b0-af39-6f12b025fcb0 (agent v.7.0.13)'
         );
       }
     );
+
+    it('should validate that agent supports memory dump of raw', async () => {
+      // @ts-expect-error mocking this for testing purposes
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw = true;
+
+      const generator = new EndpointMetadataGenerator('seed');
+
+      applyEsClientSearchMock({
+        esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+        index: metadataCurrentIndexPattern,
+        response: generator.toEsSearchResponse([
+          generator.toEsSearchHit(generator.generate({ Endpoint: { capabilities: [] } })),
+        ]),
+      });
+
+      await expect(
+        endpointActionsClient.memoryDump(
+          responseActionsClientMock.createMemoryDumpActionOption({
+            ...getCommonResponseActionOptions(),
+            parameters: { type: 'raw' },
+          })
+        )
+      ).rejects.toThrow(
+        'The following agent IDs do not support memory dump: 0dc3661d-6e67-46b0-af39-6f12b025fcb0 (agent v.7.0.13)'
+      );
+    });
+
+    it('should error when `raw` type is used but the feature flag is disabled', async () => {
+      // @ts-expect-error mocking this for testing purposes
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw = false;
+
+      await expect(
+        endpointActionsClient.memoryDump(
+          responseActionsClientMock.createMemoryDumpActionOption({
+            ...getCommonResponseActionOptions(),
+            parameters: { type: 'raw' },
+          })
+        )
+      ).rejects.toThrow('memory-dump `raw` type is not enabled');
+    });
+
+    it('should process `raw` memory dump when the agent supports it', async () => {
+      // @ts-expect-error mocking this for testing purposes
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw = true;
+
+      const generator = new EndpointMetadataGenerator('seed');
+
+      applyEsClientSearchMock({
+        esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+        index: metadataCurrentIndexPattern,
+        response: generator.toEsSearchResponse([
+          generator.toEsSearchHit(
+            generator.generate({ Endpoint: { capabilities: ['memdump_raw'] } })
+          ),
+        ]),
+      });
+
+      await expect(
+        endpointActionsClient.memoryDump(
+          responseActionsClientMock.createMemoryDumpActionOption({
+            ...getCommonResponseActionOptions(),
+            parameters: { type: 'raw' },
+          })
+        )
+      ).resolves.toBeDefined();
+
+      expect(
+        (await classConstructorOptions.endpointService.getFleetActionsClient()).create as jest.Mock
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            command: 'memory-dump',
+            comment: expect.anything(),
+            parameters: { type: 'raw' },
+          },
+        })
+      );
+    });
+
+    describe('when `export` parameter is set', () => {
+      it('should throw error when feature flag is disabled', async () => {
+        await expect(
+          endpointActionsClient.memoryDump(
+            responseActionsClientMock.createMemoryDumpActionOption({
+              ...getCommonResponseActionOptions(),
+              parameters: { type: 'process', pid: 123, export: 'provider-1' },
+            })
+          )
+        ).rejects.toMatchObject({
+          message: 'memory-dump `export` parameter is not enabled',
+          statusCode: 400,
+        });
+      });
+
+      describe('and the feature flag is enabled', () => {
+        beforeEach(() => {
+          Object.assign(classConstructorOptions.endpointService.experimentalFeatures, {
+            responseActionsEndpointFileExport: true,
+          });
+        });
+
+        it('should throw the `export` capability error when endpoint supports `memdump_process` but not `file_export`', async () => {
+          const generator = new EndpointMetadataGenerator('seed');
+
+          applyEsClientSearchMock({
+            esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+            index: metadataCurrentIndexPattern,
+            response: generator.toEsSearchResponse([
+              generator.toEsSearchHit(
+                generator.generate({
+                  agent: { version: '9.6.0' },
+                  Endpoint: { capabilities: ['memdump_process'] },
+                })
+              ),
+            ]),
+          });
+
+          await expect(
+            endpointActionsClient.memoryDump(
+              responseActionsClientMock.createMemoryDumpActionOption({
+                ...getCommonResponseActionOptions(),
+                parameters: { type: 'process', pid: 123, export: 'provider-1' },
+              })
+            )
+          ).rejects.toMatchObject({
+            message: expect.stringContaining(
+              'The following agent IDs do not support exporting files to external storage'
+            ),
+            statusCode: 400,
+          });
+        });
+
+        it('should reject more than one host without dispatching the action', async () => {
+          await expect(
+            endpointActionsClient.memoryDump(
+              responseActionsClientMock.createMemoryDumpActionOption({
+                endpoint_ids: mockTwoExportCapableHosts(),
+                parameters: { type: 'process', pid: 123, export: 'provider-1' },
+              })
+            )
+          ).rejects.toMatchObject({
+            message: 'memory-dump `export` supports one host per request',
+            statusCode: 400,
+          });
+          expect(
+            (await classConstructorOptions.endpointService.getFleetActionsClient()).create
+          ).not.toHaveBeenCalled();
+        });
+
+        it('should succeed and keep `export` in the Fleet action and the action request when endpoint supports both `memdump_process` and `file_export`', async () => {
+          const generator = new EndpointMetadataGenerator('seed');
+
+          applyEsClientSearchMock({
+            esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+            index: metadataCurrentIndexPattern,
+            response: generator.toEsSearchResponse([
+              generator.toEsSearchHit(
+                generator.generate({
+                  Endpoint: { capabilities: ['memdump_process', 'file_export'] },
+                })
+              ),
+            ]),
+          });
+
+          const parameters = { type: 'process' as const, pid: 123, export: 'provider-1' };
+
+          await expect(
+            endpointActionsClient.memoryDump(
+              responseActionsClientMock.createMemoryDumpActionOption({
+                ...getCommonResponseActionOptions(),
+                parameters,
+              })
+            )
+          ).resolves.toBeDefined();
+
+          expect(
+            (await classConstructorOptions.endpointService.getFleetActionsClient())
+              .create as jest.Mock
+          ).toHaveBeenCalledWith(
+            expect.objectContaining({ data: expect.objectContaining({ parameters }) })
+          );
+          expect(classConstructorOptions.esClient.index).toHaveBeenCalledWith(
+            expect.objectContaining({
+              index: ENDPOINT_ACTIONS_INDEX,
+              document: expect.objectContaining({
+                EndpointActions: expect.objectContaining({
+                  data: expect.objectContaining({ parameters }),
+                }),
+              }),
+            }),
+            expect.anything()
+          );
+        });
+      });
+    });
+  });
+
+  describe('#cancel()', () => {
+    let actionToBeCanceledDetails: ActionDetails;
+
+    beforeEach(() => {
+      actionToBeCanceledDetails = new EndpointActionGenerator('seed').generateActionDetails({
+        id: 'action-123',
+        agents: ['1-2-3'],
+        agentType: 'endpoint',
+        isCompleted: false,
+        command: 'memory-dump',
+        agentState: { '1-2-3': { isCompleted: false } },
+      });
+
+      getActionDetailsByIdMock.mockResolvedValue(actionToBeCanceledDetails);
+    });
+
+    it('should error when feature flag is false', async () => {
+      // @ts-expect-error mocking this for testing purposes
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointCancel = false;
+
+      await expect(
+        endpointActionsClient.cancel(
+          responseActionsClientMock.createCancelActionOptions(getCommonResponseActionOptions())
+        )
+      ).rejects.toThrow('Elastic Defend cancel operation is not enabled');
+    });
+
+    it('should process cancel action when feature flag is enabled', async () => {
+      await expect(
+        endpointActionsClient.cancel(
+          responseActionsClientMock.createCancelActionOptions(getCommonResponseActionOptions())
+        )
+      ).resolves.toBeDefined();
+    });
+
+    it('should throw error if action is already complete', async () => {
+      actionToBeCanceledDetails.isCompleted = false;
+      actionToBeCanceledDetails.agentState = {
+        '1-2-3': {
+          isCompleted: true,
+          wasSuccessful: false,
+          wasCanceled: false,
+          errors: undefined,
+          completedAt: undefined,
+        },
+      };
+
+      await expect(
+        endpointActionsClient.cancel(
+          responseActionsClientMock.createCancelActionOptions({
+            ...getCommonResponseActionOptions(),
+            parameters: { id: 'action-123' },
+          })
+        )
+      ).rejects.toThrow(
+        'Action [action-123] is already completed for agent [1-2-3] and cannot be canceled.'
+      );
+    });
+
+    it('should throw error if action to cancel does not have an agentType of endpoint', async () => {
+      actionToBeCanceledDetails.agentType = 'sentinel_one';
+      actionToBeCanceledDetails.command = 'runscript';
+
+      await expect(
+        endpointActionsClient.cancel(
+          responseActionsClientMock.createCancelActionOptions({
+            ...getCommonResponseActionOptions(),
+            parameters: { id: 'action-123' },
+          })
+        )
+      ).rejects.toThrow(
+        "Action [action-123 / runscript / sentinel_one] agent type is not 'endpoint'"
+      );
+    });
+
+    it('should throw error if agent ID is not part of action to be canceled', async () => {
+      actionToBeCanceledDetails.agents = ['some-other-id'];
+
+      await expect(
+        endpointActionsClient.cancel(
+          responseActionsClientMock.createCancelActionOptions({
+            ...getCommonResponseActionOptions(),
+            parameters: { id: 'action-123' },
+          })
+        )
+      ).rejects.toThrow('Endpoint [1-2-3] is not associated with action [action-123]');
+    });
+
+    it('should throw error if response action command is not cancelable', async () => {
+      actionToBeCanceledDetails.command = 'cancel';
+
+      await expect(
+        endpointActionsClient.cancel(
+          responseActionsClientMock.createCancelActionOptions({
+            ...getCommonResponseActionOptions(),
+            parameters: { id: 'action-123' },
+          })
+        )
+      ).rejects.toThrow('[cancel] response action cannot be canceled.');
+    });
   });
 
   describe('#runscript()', () => {
     it('should error if feature flag is disabled', async () => {
       // @ts-expect-error mocking this for testing purposes
-      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointRunScript =
-        false;
+      classConstructorOptions.endpointService.experimentalFeatures.responseActionsEndpointRunScript = false;
 
       await expect(
         endpointActionsClient.runscript(endpointActionClientMock.createRunScriptOptions())
@@ -846,6 +1777,15 @@ describe('EndpointActionsClient', () => {
         ).mockImplementation(async () => {
           throw new AgentNotFoundError('Agent some-id not found');
         });
+        getActionDetailsByIdMock.mockResolvedValue(
+          new EndpointActionGenerator('seed').generateActionDetails({
+            agents: ['1-2-3'],
+            isCompleted: false,
+            agentType: 'endpoint',
+            command: 'runscript',
+            agentState: { '1-2-3': { isCompleted: false } },
+          })
+        );
         const options = responseActionsClientMock.getOptionsForResponseActionMethod(methodName);
 
         // @ts-expect-error `options` type is too broad because we're getting it from a helper

@@ -1,0 +1,27 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types",
+    "types": [
+      "jest",
+      "node"
+    ]
+  },
+  "include": [
+    "**/*.ts"
+  ],
+  "exclude": [
+    "target/**/*"
+  ],
+  "kbn_references": [
+    "@kbn/vega-utils",
+    "@kbn/vega-constants",
+    "@kbn/agent-builder-common",
+    "@kbn/agent-builder-visualizations-common",
+    "@kbn/zod",
+    "@kbn/as-code-dashboard-schema",
+    "@kbn/lens-embeddable-utils",
+    "@kbn/lens-common",
+    "@kbn/visualizations-common"
+  ]
+}

@@ -7,12 +7,12 @@
 
 import { i18n } from '@kbn/i18n';
 import type { IlmPolicyPhases, IlmPolicyWithUsage, PhaseName } from '@kbn/streams-schema';
+import { PHASE_ORDER } from '@kbn/data-lifecycle-phases';
 import type { DataStreamStats } from './use_data_stream_stats';
 import type { LifecyclePhase } from '../common/data_lifecycle/lifecycle_types';
-import type { AffectedResource } from '../downsampling/edit_policy_modal/edit_policy_modal';
+import type { AffectedResource } from '../data_phases/edit_policy_modal/edit_policy_modal';
 import { formatBytes } from '../helpers/format_bytes';
 import { getILMRatios } from '../../../../../util/ilm_policy_phases';
-import { ILM_PHASE_ORDER } from '../downsampling/edit_ilm_phases_flyout/constants';
 
 type IlmPhaseUiMeta = Record<PhaseName, { color: string; description: string }>;
 
@@ -43,14 +43,14 @@ export const getSelectedIlmPhases = ({
   ilmStatsPhases?: IlmPolicyPhases;
 }): PhaseName[] => {
   const effectivePhases = isEditLifecycleFlyoutOpen
-    ? previewPhases ?? editFlyoutInitialPhases
+    ? (previewPhases ?? editFlyoutInitialPhases)
     : ilmStatsPhases;
 
   if (!effectivePhases) {
     return [];
   }
 
-  return ILM_PHASE_ORDER.filter((phaseName) => effectivePhases?.[phaseName]);
+  return PHASE_ORDER.filter((phaseName) => effectivePhases?.[phaseName]);
 };
 
 export const buildLifecycleSummaryPhases = ({
@@ -67,7 +67,7 @@ export const buildLifecycleSummaryPhases = ({
   ilmPhases: IlmPhaseUiMeta;
 }): LifecyclePhase[] => {
   const summaryPhases = isEditLifecycleFlyoutOpen
-    ? previewPhases ?? ilmStatsPhases
+    ? (previewPhases ?? ilmStatsPhases)
     : ilmStatsPhases;
   const phasesWithGrow = summaryPhases ? getILMRatios({ phases: summaryPhases }) : undefined;
 

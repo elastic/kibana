@@ -5,15 +5,21 @@
  * 2.0.
  */
 import { omit } from 'lodash';
-import type { ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/server';
+import type {
+  ElasticsearchClient,
+  KibanaRequest,
+  SavedObjectsClientContract,
+} from '@kbn/core/server';
 import type { SavedObject } from '@kbn/core/server';
 
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 
 import {
   DOWNLOAD_SOURCE_SAVED_OBJECT_TYPE,
   DEFAULT_DOWNLOAD_SOURCE_URI,
+  DEFAULT_DOWNLOAD_SOURCE_NAME,
   DEFAULT_DOWNLOAD_SOURCE_ID,
+  DEFAULT_DOWNLOAD_SOURCE_REFERENCE,
 } from '../constants';
 
 import type {
@@ -28,6 +34,7 @@ import {
   FleetError,
 } from '../errors';
 import { SO_SEARCH_LIMIT } from '../../common';
+import { validateFleetSavedObjectId } from '../../common/services';
 
 import {
   deleteDownloadSourceSecrets,
@@ -38,6 +45,10 @@ import {
 import { agentPolicyService } from './agent_policy';
 import { appContextService } from './app_context';
 import { escapeSearchQueryPhrase } from './saved_object';
+import {
+  assertCanManageDefaultSettings,
+  assertCanWriteSettingsObject,
+} from './security/assert_privileges_in_spaces';
 import { getFleetProxy } from './fleet_proxies';
 import {
   extractAndWriteDownloadSourcesSecrets,
@@ -45,7 +56,7 @@ import {
 } from './secrets';
 import { isSSLSecretStorageEnabled } from './secrets';
 
-function savedObjectToDownloadSource(so: SavedObject<DownloadSourceSOAttributes>) {
+export function savedObjectToDownloadSource(so: SavedObject<DownloadSourceSOAttributes>) {
   const { ssl, auth, source_id: sourceId, secrets, ...attributes } = so.attributes;
 
   // Clean up null values from secrets (they may be set during updates to force removal)
@@ -66,13 +77,35 @@ function savedObjectToDownloadSource(so: SavedObject<DownloadSourceSOAttributes>
     }
   }
 
+  // canonical id placed last so attributes.id cannot shadow it
   return {
-    id: sourceId ?? so.id,
     ...attributes,
     ...(cleanedSecrets ? { secrets: cleanedSecrets } : {}),
     ...(ssl ? { ssl: JSON.parse(ssl as string) } : {}),
     ...(auth ? { auth: JSON.parse(auth as string) } : {}),
+    id: sourceId ?? so.id,
   };
+}
+
+function assertCanWriteDownloadSource(
+  request: KibanaRequest,
+  id: string,
+  action: 'update' | 'delete',
+  isDefault = false
+) {
+  return assertCanWriteSettingsObject({
+    request,
+    objectType: 'download source',
+    id,
+    action,
+    isDefault,
+    references: [
+      {
+        getSpaces: () => agentPolicyService.getSpacesForPoliciesUsingDownloadSource(id),
+        apiPrivileges: ['fleet-agent-policies-all'],
+      },
+    ],
+  });
 }
 
 class DownloadSourceService {
@@ -90,10 +123,6 @@ class DownloadSourceService {
         DOWNLOAD_SOURCE_SAVED_OBJECT_TYPE,
         id
       );
-
-    if (soResponse.error) {
-      throw new FleetError(soResponse.error.message);
-    }
 
     return savedObjectToDownloadSource(soResponse);
   }
@@ -136,10 +165,21 @@ class DownloadSourceService {
     soClient: SavedObjectsClientContract,
     esClient: ElasticsearchClient,
     downloadSource: DownloadSourceBase,
-    options?: { id?: string; overwrite?: boolean }
+    options?: { id?: string; overwrite?: boolean; request?: KibanaRequest }
   ): Promise<DownloadSource> {
     const logger = appContextService.getLogger();
     logger.debug(`Creating new download source`);
+
+    validateFleetSavedObjectId(options?.id);
+
+    if (options?.request && downloadSource.is_default) {
+      await assertCanManageDefaultSettings(options.request, 'download source');
+    }
+    if (options?.id === DEFAULT_DOWNLOAD_SOURCE_REFERENCE) {
+      throw new DownloadSourceError(
+        `'${DEFAULT_DOWNLOAD_SOURCE_REFERENCE}' is a reserved download source ID and cannot be used.`
+      );
+    }
 
     const data: DownloadSourceSOAttributes = {
       ...omit(downloadSource, ['ssl', 'auth', 'secrets']),
@@ -248,7 +288,8 @@ class DownloadSourceService {
     soClient: SavedObjectsClientContract,
     esClient: ElasticsearchClient,
     id: string,
-    newData: Partial<DownloadSource> & { auth?: DownloadSource['auth'] | null }
+    newData: Partial<DownloadSource> & { auth?: DownloadSource['auth'] | null },
+    options?: { request?: KibanaRequest }
   ) {
     let secretsToDelete: SecretReference[] = [];
 
@@ -256,8 +297,17 @@ class DownloadSourceService {
     logger.debug(`Updating download source ${id}`);
 
     const originalItem = await this.get(id);
+
+    if (options?.request) {
+      await assertCanWriteDownloadSource(
+        options.request,
+        id,
+        'update',
+        Boolean(originalItem.is_default || newData.is_default)
+      );
+    }
     const updateData: Partial<DownloadSourceSOAttributes> = {
-      ...omit(newData, ['ssl', 'auth', 'secrets']),
+      ...omit(newData, ['ssl', 'auth', 'secrets', 'id']),
     };
 
     if (updateData.proxy_id) {
@@ -422,27 +472,37 @@ class DownloadSourceService {
       }
     }
 
-    const soResponse = await this.soClient.update<DownloadSourceSOAttributes>(
+    await this.soClient.update<DownloadSourceSOAttributes>(
       DOWNLOAD_SOURCE_SAVED_OBJECT_TYPE,
       id,
       updateData
     );
-    if (soResponse.error) {
-      throw new FleetError(soResponse.error.message);
-    } else {
-      logger.debug(`Updated download source ${id}`);
-    }
+    logger.debug(`Updated download source ${id}`);
   }
 
-  public async delete(id: string) {
+  public async delete(
+    id: string,
+    options?: { fromPreconfiguration?: boolean; request?: KibanaRequest }
+  ) {
     const logger = appContextService.getLogger();
     logger.debug(`Deleting download source ${id}`);
 
     const targetDS = await this.get(id);
 
     if (targetDS.is_default) {
-      throw new DownloadSourceError(`Default Download source ${id} cannot be deleted.`);
+      throw new DownloadSourceError(`Default download source ${id} cannot be deleted.`);
     }
+
+    if (targetDS.is_preconfigured && !options?.fromPreconfiguration) {
+      throw new DownloadSourceError(
+        `Preconfigured download source ${id} cannot be deleted outside of kibana config file.`
+      );
+    }
+
+    if (options?.request) {
+      await assertCanWriteDownloadSource(options.request, id, 'delete');
+    }
+
     await agentPolicyService.removeDefaultSourceFromAll(
       appContextService.getInternalUserESClient(),
       id
@@ -473,7 +533,7 @@ class DownloadSourceService {
 
     if (!defaultDS) {
       const newDefaultDS: DownloadSourceBase = {
-        name: 'Elastic Artifacts',
+        name: DEFAULT_DOWNLOAD_SOURCE_NAME,
         is_default: true,
         host: DEFAULT_DOWNLOAD_SOURCE_URI,
       };
@@ -513,7 +573,7 @@ class DownloadSourceService {
     const downloadSources = await this.soClient.find<DownloadSourceSOAttributes>({
       type: DOWNLOAD_SOURCE_SAVED_OBJECT_TYPE,
       searchFields: ['proxy_id'],
-      search: proxyId,
+      search: escapeSearchQueryPhrase(proxyId),
       perPage: SO_SEARCH_LIMIT,
     });
 

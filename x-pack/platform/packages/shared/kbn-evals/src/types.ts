@@ -7,25 +7,33 @@
 
 import type { BoundInferenceClient, Model } from '@kbn/inference-common';
 import type { HttpHandler } from '@kbn/core/public';
-import type { AvailableConnectorWithId } from '@kbn/gen-ai-functional-testing';
+import type { DatasetMaturity, Direction, Model as ScoreModel } from '@kbn/evals-common';
 import type { EsClient, ScoutWorkerFixtures } from '@kbn/scout';
+import type { EvalConnector } from './utils/eval_connector';
 import type { EvaluationCriterion } from './evaluators/criteria';
 import { type EvaluationReporter } from './utils/reporting/evaluation_reporter';
 import type {
   EvaluatorDisplayOptions,
   EvaluatorDisplayGroup,
 } from './utils/reporting/report_table';
-import type { EvaluatorStats } from './utils/score_repository';
+import type { EvalsClient, EvaluatorStats } from './utils/evals_client';
+import type { EvaluatorApiClient } from './utils/evaluator_api_client';
+import type { AgentBuilderClient } from './utils/agent_builder_client';
 
 export interface EvaluationDataset<TExample extends Example = Example> {
   name: string;
   description: string;
+  tags?: string[];
+  /** How curated this dataset is. Omitting it leaves the stored value as-is. */
+  maturity?: DatasetMaturity;
   examples: TExample[];
   id?: undefined;
 }
 
-export interface EvaluationDatasetWithId<TExample extends Example = Example>
-  extends Omit<EvaluationDataset<TExample>, 'id'> {
+export interface EvaluationDatasetWithId<TExample extends Example = Example> extends Omit<
+  EvaluationDataset<TExample>,
+  'id'
+> {
   id: string;
 }
 
@@ -34,7 +42,7 @@ export type TaskOutput = unknown;
 export interface Example<
   TInput extends Record<string, unknown> = Record<string, unknown>,
   TExpected = any,
-  TMetadata extends Record<string, unknown> | null = Record<string, unknown> | null
+  TMetadata extends Record<string, unknown> | null = Record<string, unknown> | null,
 > {
   /**
    * Stable identifier for this example, typically a content hash.
@@ -44,14 +52,8 @@ export interface Example<
   input?: TInput;
   /**
    * Expected output/ground truth for the example.
-   *
-   * Note: kept intentionally loose to stay compatible with existing datasets and
-   * the Phoenix-backed executor types.
    */
   output?: TExpected;
-  /**
-   * Phoenix may return `null` metadata in stored examples.
-   */
   metadata?: TMetadata;
 }
 
@@ -69,8 +71,7 @@ export interface EvaluatorParams<TExample extends Example, TTaskOutput extends T
  * standardized score/label/explanation outputs. The `metadata` field can carry trace
  * references and evaluator-specific details for explainability.
  *
- * This shape is intentionally compatible with the existing evaluator implementations and
- * the Phoenix client types:
+ * This shape is intentionally compatible with the existing evaluator implementations:
  * - `score` may be omitted or `null` for "unavailable"/"error" cases
  * - `label`/`explanation` are used widely in tests and reporting
  */
@@ -79,7 +80,6 @@ export interface EvaluationResult {
   label?: string | null;
   explanation?: string | null;
   reasoning?: string;
-  details?: unknown;
   metadata?: Record<string, unknown> | undefined;
 }
 
@@ -98,13 +98,29 @@ type EvaluatorCallback<TExample extends Example, TTaskOutput extends TaskOutput>
  *
  * @see TraceBasedEvaluatorConfig for the trace-first evaluator factory configuration
  */
+export type EvaluatorKind = 'LLM' | 'CODE';
+
 export interface Evaluator<
   TExample extends Example = Example,
-  TTaskOutput extends TaskOutput = TaskOutput
+  TTaskOutput extends TaskOutput = TaskOutput,
 > {
   name: string;
-  kind: 'LLM' | 'CODE';
+  kind: EvaluatorKind;
   evaluate: EvaluatorCallback<TExample, TTaskOutput>;
+  /**
+   * Whether a higher score is an improvement (`maximize`), a lower score is
+   * an improvement (`minimize`), or the score cannot be compared across arms
+   * at all (`neutral`).
+   */
+  direction: Direction;
+  /**
+   * Model this evaluator judges with, used to attribute its scores. Read after
+   * `evaluate` resolves because evaluators backed by `POST /_evaluate` only learn
+   * their model from the response. Undefined for CODE evaluators.
+   */
+  getModel?: () => ScoreModel | undefined;
+  /** Resolved evaluator version, read after `evaluate` for API-backed evaluators. */
+  getVersion?: () => string | undefined;
 }
 export interface DefaultEvaluators {
   criteria: (criteria: EvaluationCriterion[]) => Evaluator;
@@ -116,6 +132,7 @@ export interface DefaultEvaluators {
     latency: Evaluator;
     toolCalls: Evaluator;
     cachedTokens: Evaluator;
+    estimatedCost: Evaluator;
   };
 }
 
@@ -124,33 +141,40 @@ export type ExperimentTask<TExample extends Example, TTaskOutput extends TaskOut
 ) => Promise<TTaskOutput>;
 
 /**
- * Shared executor interface implemented by both the in-Kibana and Phoenix-backed executors.
+ * Shared executor interface for eval runners.
  *
- * Note: the eval suites should depend on this interface (or structural typing), not Phoenix-specific types.
+ * Note: the eval suites should depend on this interface (or structural typing), not executor-specific types.
  */
 export interface EvalsExecutorClient {
   runExperiment<
     TEvaluationDataset extends EvaluationDataset,
-    TTaskOutput extends TaskOutput = TaskOutput
+    TTaskOutput extends TaskOutput = TaskOutput,
   >(
     options: {
-      dataset: TEvaluationDataset;
+      /**
+       * Human-readable experiment name (e.g. the task name)
+       */
+      name?: string;
+      /**
+       * Datasets to run the experiment against.
+       * Each dataset is processed independently and a separate
+       * {@link DatasetRunResult} is returned per dataset.
+       */
+      datasets: TEvaluationDataset[];
       metadata?: Record<string, unknown>;
       task: ExperimentTask<TEvaluationDataset['examples'][number], TTaskOutput>;
       concurrency?: number;
-      /**
-       * Phoenix-only: when true, the executor may trust that the dataset already exists upstream
-       * and should be resolved/loaded externally (e.g. by name) rather than created from the
-       * provided examples.
-       *
-       * The in-Kibana executor ignores this option.
-       */
       trustUpstreamDataset?: boolean;
+      /**
+       * Runs only the examples this returns true for. The whole dataset is still stored, and each
+       * run keeps the example's index in it, so runs that split one dataset score into it together.
+       */
+      selectExample?: (example: TEvaluationDataset['examples'][number], index: number) => boolean;
     },
     evaluators: Array<Evaluator<TEvaluationDataset['examples'][number], TTaskOutput>>
-  ): Promise<RanExperiment>;
+  ): Promise<DatasetRunResult[]>;
 
-  getRanExperiments(): Promise<RanExperiment[]>;
+  getDatasetRunResults(): Promise<DatasetRunResult[]>;
 }
 
 export interface ExampleWithId extends Example {
@@ -169,14 +193,20 @@ export interface TaskRun {
 
 export interface EvaluationRun {
   name: string;
+  version?: string;
   result?: EvaluationResult;
   experimentRunId: string;
   traceId?: string | null;
   exampleId?: string;
+  direction: Direction;
+  kind?: EvaluatorKind;
+  /** Model the evaluator judged with; absent for CODE evaluators. */
+  model?: ScoreModel;
 }
 
-export interface RanExperiment {
+export interface DatasetRunResult {
   id: string;
+  experimentName: string;
   datasetId: string;
   datasetName: string;
   datasetDescription?: string;
@@ -186,6 +216,26 @@ export interface RanExperiment {
 }
 
 /**
+ * Emitted by the executor client when an experiment starts.
+ */
+export interface ExperimentStartEvent {
+  experimentId: string;
+}
+
+export type OnExperimentStart = (event: ExperimentStartEvent) => Promise<void>;
+
+/**
+ * Emitted by the executor client when an experiment ends, before `runExperiment` resolves or
+ * rejects. On success every evaluation has been reported by then; when a job fails, jobs still
+ * running may report after it.
+ */
+export interface ExperimentCompleteEvent {
+  experimentId: string;
+}
+
+export type OnExperimentComplete = (event: ExperimentCompleteEvent) => Promise<void>;
+
+/**
  * Emitted by the executor client after each evaluator completes for a single
  * example+repetition. Consumers (e.g. the Playwright fixture) can use this to
  * incrementally export score documents to Elasticsearch so that results survive
@@ -193,6 +243,7 @@ export interface RanExperiment {
  */
 export interface EvaluationCompleteEvent {
   experimentId: string;
+  experimentName: string;
   datasetId: string;
   datasetName: string;
   taskRun: TaskRun;
@@ -220,41 +271,59 @@ export interface EvaluationReport {
   model: Model;
   evaluatorModel: Model;
   repetitions: number;
-  runId: string;
+  experimentId: string;
+}
+
+export interface WorkerExperimentIdRef {
+  current: string | undefined;
+}
+
+export interface WorkerExecutionIdRef {
+  current: string | undefined;
 }
 
 export interface EvaluationSpecificWorkerFixtures {
   inferenceClient: BoundInferenceClient;
-  evaluationsKbnClient: ScoutWorkerFixtures['kbnClient'];
-  /**
-   * Whether the target Kibana has the evals plugin enabled (xpack.evals.enabled: true).
-   * Determined once per worker by probing the plugin's enabled endpoint.
-   */
-  evaluationsPluginEnabled: boolean;
+  agentBuilderClient: AgentBuilderClient;
+  evalsClient: EvalsClient;
+  evaluatorClient: EvaluatorApiClient;
   /**
    * Executor client used to run experiments.
    */
   executorClient: EvalsExecutorClient;
   evaluators: DefaultEvaluators;
   fetch: HttpHandler;
-  connector: AvailableConnectorWithId;
-  evaluationConnector: AvailableConnectorWithId;
+  workerExperimentId: WorkerExperimentIdRef;
+  workerExecutionId: WorkerExecutionIdRef;
+  connector: EvalConnector;
+  evaluationConnector: EvalConnector;
+  /**
+   * User-selected connector descriptors set per-project in the Playwright config.
+   * These are Playwright options (`{ option: true }`) consumed by the `connector` /
+   * `evaluationConnector` fixtures, which create/resolve the actual connectors.
+   * They default to `undefined` and must be set per-project (see createPlaywrightEvalsConfig).
+   */
+  connectorParam: EvalConnector | undefined;
+  evaluationConnectorParam: EvalConnector | undefined;
   repetitions: number;
+  /** Examples each experiment runs at once unless the spec passes its own `concurrency`. */
+  concurrency: number;
   reportDisplayOptions: ReportDisplayOptions;
   reportModelScore: EvaluationReporter;
   traceEsClient: EsClient;
-  evaluationsEsClient: EsClient;
 }
 
 export interface EvaluationWorkerFixtures extends ScoutWorkerFixtures {
   inferenceClient: BoundInferenceClient;
+  agentBuilderClient: AgentBuilderClient;
   /**
    * Executor client used to run experiments.
    */
   executorClient: EvalsExecutorClient;
   evaluators: DefaultEvaluators;
   fetch: HttpHandler;
-  connector: AvailableConnectorWithId;
-  evaluationConnector: AvailableConnectorWithId;
+  connector: EvalConnector;
+  evaluationConnector: EvalConnector;
   repetitions: number;
+  concurrency: number;
 }

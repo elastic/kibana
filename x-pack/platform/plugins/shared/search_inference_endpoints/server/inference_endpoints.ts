@@ -5,20 +5,22 @@
  * 2.0.
  */
 
-import type { ISavedObjectsRepository, IUiSettingsClient, Logger } from '@kbn/core/server';
+import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import { type InferenceConnector, defaultInferenceEndpoints } from '@kbn/inference-common';
 import {
-  GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
-  GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
-} from '@kbn/management-settings-ids';
-import { INFERENCE_SETTINGS_SO_TYPE, INFERENCE_SETTINGS_ID } from '../common/constants';
+  CHAT_COMPLETION_TASK_TYPE,
+  INFERENCE_SETTINGS_SO_TYPE,
+  INFERENCE_SETTINGS_ID,
+} from '../common/constants';
 import type { InferenceSettingsAttributes } from '../common/types';
 import type { InferenceFeatureRegistry } from './inference_feature_registry';
-import type { ResolvedInferenceEndpoints } from './types';
-
-const NO_DEFAULT_CONNECTOR = 'NO_DEFAULT_CONNECTOR';
+import type {
+  GetForFeatureOptions,
+  RecommendedEndpoint,
+  ResolvedInferenceEndpoints,
+} from './types';
 
 /**
  * Returns the resolved inference endpoints for a feature.
@@ -30,23 +32,25 @@ const NO_DEFAULT_CONNECTOR = 'NO_DEFAULT_CONNECTOR';
  * @param getConnectorById - Function that returns a connector by ID.
  * @param featureId - The feature to resolve endpoints for.
  * @param logger - Logger instance for warnings.
+ * @param opts - Optional resolution options (see {@link GetForFeatureOptions}).
  */
 export const getForFeature = async (
   registry: InferenceFeatureRegistry,
-  soClient: ISavedObjectsRepository,
+  soClient: SavedObjectsClientContract,
   getConnectorById: (id: string) => Promise<InferenceConnector>,
   featureId: string,
-  logger: Logger
+  logger: Logger,
+  opts?: GetForFeatureOptions
 ): Promise<ResolvedInferenceEndpoints> => {
   const {
-    ids,
+    endpoints: resolvedEndpoints,
     warnings: resolveWarnings,
     soEntryFound,
-  } = await resolveEndpointIds(registry, soClient, featureId, logger);
-  if (ids.length === 0) {
+  } = await resolveEndpoints(registry, soClient, featureId, logger, opts);
+  if (resolvedEndpoints.length === 0) {
     return { endpoints: [], warnings: resolveWarnings, soEntryFound };
   }
-  const result = await fetchConnectorsByIds(getConnectorById, ids);
+  const result = await fetchConnectors(getConnectorById, resolvedEndpoints);
   return {
     endpoints: result.endpoints,
     warnings: [...resolveWarnings, ...result.warnings],
@@ -55,97 +59,22 @@ export const getForFeature = async (
 };
 
 /**
- * Resolves endpoints for a feature and layers on the global default AI connector
- * configured via advanced settings (`GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR` and
- * `GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY`).
- *
- * - When `defaultOnly` is set, only the default connector is returned (or an empty list).
- * - When the feature has no admin-configured SO override, the default connector is
- *   prepended to the resolved endpoints.
- * - When an SO override exists for the feature, the default is ignored.
- *
- * Kept in sync with the HTTP route at `GET /internal/search_inference_endpoints/connectors`.
- */
-export const getForFeatureWithDefault = async ({
-  registry,
-  soClient,
-  uiSettingsClient,
-  getConnectorById,
-  featureId,
-  logger,
-}: {
-  registry: InferenceFeatureRegistry;
-  soClient: ISavedObjectsRepository;
-  uiSettingsClient: IUiSettingsClient;
-  getConnectorById: (id: string) => Promise<InferenceConnector>;
-  featureId: string;
-  logger: Logger;
-}): Promise<ResolvedInferenceEndpoints> => {
-  const [defaultConnectorId, defaultConnectorOnly] = await Promise.all([
-    uiSettingsClient.get<string>(GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR),
-    uiSettingsClient.get<boolean>(GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY),
-  ]);
-
-  const hasDefault =
-    typeof defaultConnectorId === 'string' &&
-    defaultConnectorId.length > 0 &&
-    defaultConnectorId !== NO_DEFAULT_CONNECTOR;
-
-  const fetchDefault = async (): Promise<InferenceConnector | undefined> => {
-    if (!hasDefault) return undefined;
-    try {
-      return await getConnectorById(defaultConnectorId);
-    } catch (e) {
-      logger.warn(`Failed to load default connector "${defaultConnectorId}": ${e.message}`);
-      return undefined;
-    }
-  };
-
-  if (defaultConnectorOnly) {
-    const defaultConnector = await fetchDefault();
-    return {
-      endpoints: defaultConnector ? [defaultConnector] : [],
-      warnings: [],
-      soEntryFound: false,
-    };
-  }
-
-  const result = await getForFeature(registry, soClient, getConnectorById, featureId, logger);
-
-  if (result.soEntryFound || !hasDefault) {
-    return result;
-  }
-
-  const defaultConnector = await fetchDefault();
-  if (!defaultConnector) {
-    return result;
-  }
-
-  return {
-    endpoints: [
-      defaultConnector,
-      ...result.endpoints.filter((c) => c.connectorId !== defaultConnector.connectorId),
-    ],
-    warnings: result.warnings,
-    soEntryFound: false,
-  };
-};
-
-/**
- * Fetches connectors by their IDs using getConnectorById.
+ * Fetches the connector for each endpoint using getConnectorById and attaches its parameters.
  * Returns warnings for any IDs that were not found.
  */
-const fetchConnectorsByIds = async (
+const fetchConnectors = async (
   getConnectorById: (id: string) => Promise<InferenceConnector>,
-  ids: string[]
+  resolvedEndpoints: RecommendedEndpoint[]
 ): Promise<Omit<ResolvedInferenceEndpoints, 'soEntryFound'>> => {
-  const endpoints: InferenceConnector[] = [];
+  const endpoints: ResolvedInferenceEndpoints['endpoints'] = [];
   const warnings: string[] = [];
 
-  for (const id of ids) {
+  for (const { id, parameters } of resolvedEndpoints) {
     try {
       const connector = await getConnectorById(id);
-      endpoints.push(connector);
+      endpoints.push(
+        parameters ? { ...connector, parameters: structuredClone(parameters) } : connector
+      );
     } catch (e) {
       warnings.push(
         i18n.translate('xpack.searchInferenceEndpoints.endpoints.endpointNotFound', {
@@ -159,8 +88,8 @@ const fetchConnectorsByIds = async (
   return { endpoints, warnings };
 };
 
-interface ResolvedEndpointIds {
-  ids: string[];
+interface ResolvedFeatureEndpoints {
+  endpoints: RecommendedEndpoint[];
   warnings: string[];
   /** True when an SO entry was found for the feature (even if it had an empty endpoints list). */
   soEntryFound: boolean;
@@ -176,13 +105,20 @@ interface ResolvedEndpointIds {
  * 2. Walk parentFeatureId chain, checking SO overrides at each level
  * 3. First non-empty recommendedEndpoints found in the chain
  * 4. Kibana default chat-completion endpoint
+ *
+ * A feature only inherits from parents of its own task type, and only a chat completion feature
+ * falls back to the Kibana default: a `decision` feature can't use a chat model.
+ *
+ * SO override endpoints carry only their own stored parameters; they never inherit
+ * parameters declared in recommendedEndpoints.
  */
-export const resolveFeatureEndpointIds = (
+export const resolveFeatureEndpoints = (
   registry: InferenceFeatureRegistry,
   soFeaturesMap: Map<string, InferenceSettingsAttributes['features'][number]>,
   featureId: string,
-  logger: Logger
-): ResolvedEndpointIds => {
+  logger: Logger,
+  opts?: GetForFeatureOptions
+): ResolvedFeatureEndpoints => {
   let current = registry.get(featureId);
   if (!current) {
     logger.warn(
@@ -191,8 +127,9 @@ export const resolveFeatureEndpointIds = (
         values: { featureId },
       })
     );
-    return { ids: [], warnings: [], soEntryFound: false };
+    return { endpoints: [], warnings: [], soEntryFound: false };
   }
+  const { taskType } = current;
   let recEntry = current.recommendedEndpoints?.length
     ? { featureId: current.featureId, recommendedEndpoints: current.recommendedEndpoints }
     : undefined;
@@ -208,13 +145,13 @@ export const resolveFeatureEndpointIds = (
   const initialSoEntry = soFeaturesMap.get(currentId);
   if (initialSoEntry && initialSoEntry.endpoints.length > 0) {
     return {
-      ids: initialSoEntry.endpoints.map((e) => e.id),
+      endpoints: initialSoEntry.endpoints.map(({ id, parameters }) => ({ id, parameters })),
       warnings: [],
       soEntryFound: true,
     };
   }
   if (initialSoEntry && initialSoEntry.endpoints.length === 0) {
-    return { ids: [], warnings: [], soEntryFound: true };
+    return { endpoints: [], warnings: [], soEntryFound: true };
   }
 
   visited.add(currentId);
@@ -224,7 +161,7 @@ export const resolveFeatureEndpointIds = (
     while (true) {
       if (visited.has(currentId)) {
         return {
-          ids: [],
+          endpoints: [],
           warnings: [
             i18n.translate('xpack.searchInferenceEndpoints.endpoints.cyclicDependency', {
               defaultMessage:
@@ -238,7 +175,7 @@ export const resolveFeatureEndpointIds = (
 
       visited.add(currentId);
       current = registry.get(currentId);
-      if (!current) {
+      if (!current || current.taskType !== taskType) {
         break;
       }
       if (!recEntry && current.recommendedEndpoints.length) {
@@ -251,13 +188,13 @@ export const resolveFeatureEndpointIds = (
       const soEntry = soFeaturesMap.get(currentId);
       if (soEntry && soEntry.endpoints.length > 0) {
         return {
-          ids: soEntry.endpoints.map((e) => e.id),
+          endpoints: soEntry.endpoints.map(({ id, parameters }) => ({ id, parameters })),
           warnings: [],
           soEntryFound: true,
         };
       }
       if (soEntry && soEntry.endpoints.length === 0) {
-        return { ids: [], warnings: [], soEntryFound: true };
+        return { endpoints: [], warnings: [], soEntryFound: true };
       }
 
       if (current.parentFeatureId) {
@@ -269,27 +206,30 @@ export const resolveFeatureEndpointIds = (
   }
 
   return {
-    ids: recEntry?.recommendedEndpoints ?? [
-      defaultInferenceEndpoints.KIBANA_DEFAULT_CHAT_COMPLETION,
-    ],
+    endpoints:
+      recEntry?.recommendedEndpoints ??
+      (opts?.onlyReturnConfigured || taskType !== CHAT_COMPLETION_TASK_TYPE
+        ? []
+        : [{ id: defaultInferenceEndpoints.KIBANA_DEFAULT_CHAT_COMPLETION }]),
     warnings: [],
     soEntryFound: false,
   };
 };
 
-const resolveEndpointIds = async (
+const resolveEndpoints = async (
   registry: InferenceFeatureRegistry,
-  soClient: ISavedObjectsRepository,
+  soClient: SavedObjectsClientContract,
   featureId: string,
-  logger: Logger
-): Promise<ResolvedEndpointIds> => {
+  logger: Logger,
+  opts?: GetForFeatureOptions
+): Promise<ResolvedFeatureEndpoints> => {
   const soFeatures = await readSettingsFeatures(soClient, logger);
   const soFeaturesMap = new Map(soFeatures.map((f) => [f.feature_id, f]));
-  return resolveFeatureEndpointIds(registry, soFeaturesMap, featureId, logger);
+  return resolveFeatureEndpoints(registry, soFeaturesMap, featureId, logger, opts);
 };
 
 const readSettingsFeatures = async (
-  soClient: ISavedObjectsRepository,
+  soClient: SavedObjectsClientContract,
   logger: Logger
 ): Promise<InferenceSettingsAttributes['features']> => {
   try {

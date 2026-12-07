@@ -72,15 +72,15 @@ export const getSharedStyle = (config: ReferenceLineAnnotationConfig) => ({
     config.lineStyle === 'dashed'
       ? [(config.lineWidth || 1) * 3, config.lineWidth || 1]
       : config.lineStyle === 'dotted'
-      ? [config.lineWidth || 1, config.lineWidth || 1]
-      : config.lineStyle === 'dot-dashed'
-      ? [
-          (config.lineWidth || 1) * 5,
-          config.lineWidth || 1,
-          config.lineWidth || 1,
-          config.lineWidth || 1,
-        ]
-      : undefined,
+        ? [config.lineWidth || 1, config.lineWidth || 1]
+        : config.lineStyle === 'dot-dashed'
+          ? [
+              (config.lineWidth || 1) * 5,
+              config.lineWidth || 1,
+              config.lineWidth || 1,
+              config.lineWidth || 1,
+            ]
+          : undefined,
 });
 
 export const getLineAnnotationProps = (
@@ -137,7 +137,7 @@ export const getBottomRect = (
     y1: undefined,
   },
   header: headerLabel,
-  details: formatter?.convert(currentValue) || currentValue?.toString(),
+  details: formatter?.convertToText(currentValue) || currentValue?.toString(),
 });
 
 export const getHorizontalRect = (
@@ -154,7 +154,7 @@ export const getHorizontalRect = (
     y1: isFillAbove ? nextValue : currentValue,
   },
   header: headerLabel,
-  details: formatter?.convert(currentValue) || currentValue?.toString(),
+  details: formatter?.convertToText(currentValue) || currentValue?.toString(),
 });
 
 const sortReferenceLinesByGroup = (referenceLines: ReferenceLineConfig[], group: FillStyle) => {

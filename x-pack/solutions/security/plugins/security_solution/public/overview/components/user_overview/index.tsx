@@ -11,6 +11,7 @@ import { getOr } from 'lodash/fp';
 import React, { useCallback, useMemo } from 'react';
 import styled from '@emotion/styled';
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
+import type { EntityTableLinkRenderer } from '../../../flyout_v2/entity/shared/components/entity_table/types';
 import { buildUserNamesFilter } from '../../../../common/search_strategy';
 import { RiskScoreHeaderTitle } from '../../../entity_analytics/components/risk_score_header_title';
 import { useGlobalTime } from '../../../common/containers/use_global_time';
@@ -35,7 +36,8 @@ import { useMlCapabilities } from '../../../common/components/ml/hooks/use_ml_ca
 import { AnomalyScores } from '../../../common/components/ml/score/anomaly_scores';
 import type { Anomalies, NarrowDateRange } from '../../../common/components/ml/types';
 import { DescriptionListStyled, OverviewWrapper } from '../../../common/components/page';
-import { FlyoutLink } from '../../../flyout/shared/components/flyout_link';
+import { OpenFlyoutLink } from '../../../flyout_v2/shared/components/open_flyout_link';
+import { FLYOUT_LINK_TEST_ID } from '../../../flyout_v2/shared/components/test_ids';
 
 import * as i18n from './translations';
 
@@ -62,7 +64,8 @@ export interface UserSummaryProps {
   userName: string;
   indexPatterns: string[];
   jobNameById: Record<string, string | undefined>;
-  isFlyoutOpen?: boolean;
+  /** When provided, replaces OpenFlyoutLink for IP addresses. */
+  linkRenderer?: EntityTableLinkRenderer;
   /** When using Entity Store v2: pre-fetched risk state from entity store. */
   riskScoreState?: RiskScoreState<EntityType.user>;
   /** When using Entity Store v2: first seen from entity lifecycle. */
@@ -71,6 +74,11 @@ export interface UserSummaryProps {
   lastSeenFromEntityStore?: string;
   /** When true, inspect button is always visible (e.g. in document details flyout). Default false = show on hover. */
   showInspectButtonAlways?: boolean;
+  /**
+   * Optional renderer for the host.ip value. Defaults to `OpenFlyoutLink`. Callers (e.g. the
+   * attack Entities tool) can supply their own link to control how the network flyout opens.
+   */
+  renderIpLink?: (ip: string) => React.ReactNode;
 }
 
 const UserRiskOverviewWrapper = styled(EuiFlexGroup, {
@@ -102,11 +110,12 @@ export const UserOverview = React.memo<UserSummaryProps>(
     userName,
     indexPatterns,
     jobNameById,
-    isFlyoutOpen = false,
+    linkRenderer: LinkRenderer,
     riskScoreState: riskScoreStateFromEntityStore,
     firstSeenFromEntityStore,
     lastSeenFromEntityStore,
     showInspectButtonAlways = false,
+    renderIpLink,
   }) => {
     const capabilities = useMlCapabilities();
     const userPermissions = hasMlUserPermissions(capabilities);
@@ -305,18 +314,25 @@ export const UserOverview = React.memo<UserSummaryProps>(
                 attrName={'host.ip'}
                 idPrefix={contextID ? `user-overview-${contextID}` : 'user-overview'}
                 scopeId={scopeId}
-                render={(ip) =>
-                  ip != null ? (
-                    <FlyoutLink
+                render={(ip) => {
+                  if (ip == null) {
+                    return getEmptyTagValue();
+                  }
+                  if (renderIpLink) {
+                    return renderIpLink(ip);
+                  }
+                  return LinkRenderer ? (
+                    <LinkRenderer field="host.ip" value={ip}>
+                      {ip}
+                    </LinkRenderer>
+                  ) : (
+                    <OpenFlyoutLink
                       field="host.ip"
                       value={ip}
-                      scopeId={scopeId}
-                      isFlyoutOpen={isFlyoutOpen}
+                      data-test-subj={FLYOUT_LINK_TEST_ID}
                     />
-                  ) : (
-                    getEmptyTagValue()
-                  )
-                }
+                  );
+                }}
               />
             ),
           },
@@ -332,7 +348,8 @@ export const UserOverview = React.memo<UserSummaryProps>(
         firstSeenFromEntityStore,
         lastSeenFromEntityStore,
         firstColumn,
-        isFlyoutOpen,
+        renderIpLink,
+        LinkRenderer,
       ]
     );
     return (

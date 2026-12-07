@@ -54,8 +54,8 @@ import type {
 
 import { buildPath } from '@kbn/core-http-browser';
 import { toMountPoint } from '@kbn/react-kibana-mount';
-import type { KibanaServerError } from '@kbn/kibana-utils-plugin/public';
-import { AbortError } from '@kbn/kibana-utils-plugin/public';
+import type { KibanaServerError } from '@kbn/kibana-utils-browser';
+import { AbortError } from '@kbn/kibana-utils-browser';
 import type {
   IKibanaSearchRequest,
   IKibanaSearchResponse,
@@ -64,7 +64,7 @@ import type {
   SanitizedConnectionRequestParams,
 } from '@kbn/search-types';
 import { createEsError, isEsError, renderSearchError } from '@kbn/search-errors';
-import { AbortReason, defaultFreeze } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason, defaultFreeze } from '@kbn/kibana-utils-common';
 import type { ICPSManager } from '@kbn/cps-utils';
 import moment from 'moment';
 import {
@@ -97,6 +97,7 @@ import {
   createRequestHashForBackgroundSearches,
   createRequestHashForClientCache,
 } from './create_request_hash';
+import { getFallbackPartialResponse } from './get_fallback_partial_response';
 
 export interface SearchInterceptorDeps {
   http: HttpSetup;
@@ -110,7 +111,6 @@ export interface SearchInterceptorDeps {
   getCPSManager?: () => ICPSManager | undefined;
 }
 
-const MAX_CACHE_ITEMS = 50;
 const MAX_CACHE_SIZE_MB = 10;
 
 const DEFAULT_MULTIPLEXING_POLL_LENGTH = '30s';
@@ -118,12 +118,11 @@ const DEFAULT_MULTIPLEXING_POLL_LENGTH = '30s';
 export class SearchInterceptor {
   private uiSettingsSubs: Subscription[] = [];
   private searchTimeout: number;
-  private readonly responseCache: SearchResponseCache = new SearchResponseCache(
-    MAX_CACHE_ITEMS,
-    MAX_CACHE_SIZE_MB
-  );
+  private readonly responseCache: SearchResponseCache = new SearchResponseCache(MAX_CACHE_SIZE_MB);
   private protocolSupportsMultiplexing: boolean = false;
   private performanceObserver?: PerformanceObserver;
+  private readonly activeAsyncSearches = new Map<string, string>(); // id -> strategy
+  private boundPageHideHandler: ((event: PageTransitionEvent) => void) | null = null;
 
   /**
    * Observable that emits when the number of pending requests changes.
@@ -170,6 +169,9 @@ export class SearchInterceptor {
       })
     );
 
+    this.boundPageHideHandler = this.handlePageHide.bind(this);
+    window.addEventListener('pagehide', this.boundPageHideHandler);
+
     // Set up PerformanceObserver to capture search requests as they happen
     try {
       this.performanceObserver = new PerformanceObserver((list) => {
@@ -187,11 +189,35 @@ export class SearchInterceptor {
   }
 
   public stop() {
+    this.cancelAllActiveSearches();
+    if (this.boundPageHideHandler) {
+      window.removeEventListener('pagehide', this.boundPageHideHandler);
+      this.boundPageHideHandler = null;
+    }
+
     this.responseCache.clear();
     this.uiSettingsSubs.forEach((s) => s.unsubscribe());
     if (this.performanceObserver) {
       this.performanceObserver.disconnect();
     }
+  }
+
+  private sendCancelRequest(searchId: string, strategy: string) {
+    return this.deps.http.delete(
+      buildPath('/internal/search/{strategy}/{id}', { strategy, id: searchId }),
+      { version: '1', keepalive: true }
+    );
+  }
+
+  private cancelAllActiveSearches(): void {
+    for (const [searchId, strategy] of this.activeAsyncSearches) {
+      this.sendCancelRequest(searchId, strategy).catch(() => {}); // Fire-and-forget
+    }
+    this.activeAsyncSearches.clear();
+  }
+
+  private handlePageHide(event: PageTransitionEvent): void {
+    this.cancelAllActiveSearches();
   }
 
   /*
@@ -208,11 +234,12 @@ export class SearchInterceptor {
     request: IKibanaSearchRequest,
     options: IAsyncSearchOptions
   ): Observable<string | undefined> {
-    const { sessionId, projectRouting } = options;
+    const { sessionId, projectRouting, approximation } = options;
     const hashOptions = {
       ...request.params,
       sessionId,
       projectRouting,
+      approximation,
     };
 
     if (!sessionId) return of(undefined); // don't use cache if doesn't belong to a session
@@ -312,6 +339,9 @@ export class SearchInterceptor {
     if (combined.projectRouting !== undefined) {
       serializableOptions.projectRouting = combined.projectRouting;
     }
+    if (combined.approximation !== undefined) {
+      serializableOptions.approximation = combined.approximation;
+    }
 
     return serializableOptions;
   }
@@ -330,7 +360,7 @@ export class SearchInterceptor {
     const search = ({
       abortSignal = searchAbortController.getSignal(),
       pollLength,
-    }: Pick<ISearchOptions, 'abortSignal'> & { pollLength?: string } = {}) => {
+    }: Pick<ISearchOptions, 'abortSignal' | 'pollLength'> = {}) => {
       const [{ isSearchStored }, afterPoll] = searchTracker?.beforePoll() ?? [
         { isSearchStored: false },
         () => {},
@@ -395,18 +425,13 @@ export class SearchInterceptor {
         .subscribe(() => {
           searchAbortController.cleanup();
           isSavedToBackground = true;
+          if (id) {
+            this.activeAsyncSearches.delete(id);
+          }
         });
 
     const sendCancelRequest = once(() =>
-      this.deps.http.delete(
-        buildPath('/internal/search/{strategy}/{id}', {
-          strategy: strategyToString(strategy),
-          id: id as string,
-        }),
-        {
-          version: '1',
-        }
-      )
+      this.sendCancelRequest(id as string, strategyToString(strategy))
     );
 
     const cancel = async () => {
@@ -440,8 +465,8 @@ export class SearchInterceptor {
         // TODO — can we fix this?
         moment.duration(this.deps.searchConfig.asyncSearch.pollInterval).asMilliseconds()
       : this.protocolSupportsMultiplexing
-      ? 0
-      : undefined;
+        ? 0
+        : undefined;
 
     return pollSearch(search, cancel, {
       pollInterval,
@@ -455,8 +480,15 @@ export class SearchInterceptor {
 
         id = response.id;
 
+        if (response.id && isRunningResponse(response) && !isSavedToBackground) {
+          this.activeAsyncSearches.set(response.id, strategyToString(strategy));
+        }
+
         if (!isRunningResponse(response)) {
           searchTracker?.complete(response);
+          if (response.id) {
+            this.activeAsyncSearches.delete(response.id);
+          }
         }
       }),
       map((response) => {
@@ -469,7 +501,8 @@ export class SearchInterceptor {
       }),
       catchError((e: Error) => {
         // If we aborted (search:timeout advanced setting) or the user canceled and there was a partial response, return it instead of just erroring out
-        if (searchAbortController.isTimeout() || searchAbortController.isCanceled()) {
+        // Only attempt to fetch partial results if we have a valid async search ID
+        if (id && (searchAbortController.isTimeout() || searchAbortController.isCanceled())) {
           if (searchAbortController.isTimeout()) {
             this.startRenderServices.analytics.reportEvent(EVENT_TYPE_DATA_SEARCH_TIMEOUT, {
               [EVENT_PROPERTY_SEARCH_TIMEOUT_MS]: this.searchTimeout,
@@ -486,6 +519,7 @@ export class SearchInterceptor {
               }
             )
           ).pipe(
+            catchError(() => of(getFallbackPartialResponse(id))),
             map((response) =>
               options.strategy === ENHANCED_ES_SEARCH_STRATEGY
                 ? toPartialResponseAfterTimeout(response)
@@ -513,6 +547,9 @@ export class SearchInterceptor {
         if (savedToBackgroundSub) {
           savedToBackgroundSub.unsubscribe();
         }
+        if (id) {
+          this.activeAsyncSearches.delete(id);
+        }
       }),
       // This observable is cached in the responseCache.
       // Using shareReplay makes sure that future subscribers will get the final response
@@ -527,22 +564,23 @@ export class SearchInterceptor {
    */
   private runSearch(
     { params, ...request }: IKibanaSearchRequest,
-    options?: ISearchOptions & { pollLength?: string }
+    options?: ISearchOptions
   ): Promise<IKibanaSearchResponse> {
     const { abortSignal } = options || {};
 
     const requestHash = params ? createRequestHashForBackgroundSearches(params) : undefined;
 
     const { executionContext, strategy, ...searchOptions } = this.getSerializableOptions(options);
+    const pollLength = request.id
+      ? options?.pollLength
+        ? options.pollLength
+        : // don't set or override user-configured pollLength, it will be applied server-side
+          !this.deps.searchConfig.asyncSearch.pollLength && this.protocolSupportsMultiplexing
+          ? DEFAULT_MULTIPLEXING_POLL_LENGTH
+          : undefined
+      : undefined;
     const paramsToUse = request.id
       ? {
-          wait_for_completion_timeout: options?.pollLength
-            ? options.pollLength
-            : // don't set or override user-configured pollLength, it will be applied server-side
-            !this.deps.searchConfig.asyncSearch.pollLength && this.protocolSupportsMultiplexing
-            ? DEFAULT_MULTIPLEXING_POLL_LENGTH
-            : undefined,
-
           // FIXME: the dropNullColumns param shouldn't be needed during polling
           // once https://github.com/elastic/elasticsearch/issues/138439 is resolved
           // at that point, exclude all params when request.id is defined (polling phase)
@@ -562,6 +600,8 @@ export class SearchInterceptor {
           body: JSON.stringify({
             ...{ ...request, params: paramsToUse },
             ...searchOptions,
+            // also sent as an option, because strategies wrapping others (e.g. Security's) rebuild `params`
+            pollLength,
             requestHash,
             stream:
               strategy === ESQL_ASYNC_SEARCH_STRATEGY ||
@@ -641,8 +681,8 @@ export class SearchInterceptor {
    * If requestHash is defined, tries to return them first from cache.
    */
   private getSearchResponse$(request: IKibanaSearchRequest, options: IAsyncSearchOptions) {
-    const { requestHash } = options;
-    const sessionOptions = this.deps.session.getSearchOptions(options.sessionId);
+    const { requestHash, sessionId } = options;
+    const sessionOptions = this.deps.session.getSearchOptions(sessionId);
     const cached =
       requestHash && !sessionOptions?.isRestore ? this.responseCache.get(requestHash) : undefined; // don't use cache if restoring a session
 
@@ -654,10 +694,11 @@ export class SearchInterceptor {
     searchAbortController.addAbortSignal(options.abortSignal ?? new AbortController().signal);
     const response$ = cached?.response$ || this.runSearch$(request, options, searchAbortController);
 
-    if (requestHash && !this.responseCache.has(requestHash)) {
+    if (requestHash && sessionId && !this.responseCache.has(requestHash)) {
       this.responseCache.set(requestHash, {
         response$,
         searchAbortController,
+        groupId: sessionId,
       });
     }
 
@@ -665,6 +706,16 @@ export class SearchInterceptor {
       response$,
       searchAbortController,
     };
+  }
+
+  /** Checks whether the session has completed responses available for replay. */
+  public hasResponseCacheForSession(sessionId: string): boolean {
+    return this.responseCache.hasCompletedResponses(sessionId);
+  }
+
+  /** Evicts a session's cached responses without canceling active searches. */
+  public evictResponseCacheForSession(sessionId: string): void {
+    this.responseCache.evictGroup(sessionId);
   }
 
   /**

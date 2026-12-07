@@ -33,9 +33,7 @@ apiTest.describe('Maps - search ES|QL', { tag: [...tags.stateful.classic] }, () 
     const { took, ...rawResponse } = response.body.rawResponse;
     expect(rawResponse.columns).toStrictEqual([{ name: 'geo.coordinates', type: 'geo_point' }]);
     expect(rawResponse.values).toStrictEqual([]);
-    expect(rawResponse.values_loaded).toBe(0);
     expect(rawResponse.is_partial).toBe(false);
-    expect(rawResponse.documents_found).toBe(0);
   });
 
   apiTest('should return getValues response in expected shape', async ({ apiClient }) => {
@@ -44,7 +42,10 @@ apiTest.describe('Maps - search ES|QL', { tag: [...tags.stateful.classic] }, () 
       body: {
         params: {
           dropNullColumns: true,
-          query: 'from logstash-* | keep geo.coordinates, @timestamp | sort @timestamp | limit 1',
+          // Scoped to the logstash_functional indices so data from other archives
+          // matching logstash-* (e.g. makelogs) cannot change the first row.
+          query:
+            'from logstash-2015.09.2* | keep geo.coordinates, @timestamp | sort @timestamp | limit 1',
         },
       },
     });
@@ -59,11 +60,9 @@ apiTest.describe('Maps - search ES|QL', { tag: [...tags.stateful.classic] }, () 
       { name: 'geo.coordinates', type: 'geo_point' },
       { name: '@timestamp', type: 'date' },
     ]);
-    expect(rawResponse.documents_found).toBe(3);
     expect(rawResponse.is_partial).toBe(false);
     expect(rawResponse.values).toStrictEqual([
       ['POINT (-120.9871642 38.68407028)', '2015-09-20T00:00:00.000Z'],
     ]);
-    expect(rawResponse.values_loaded).toBe(4);
   });
 });

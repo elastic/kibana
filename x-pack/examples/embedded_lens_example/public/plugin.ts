@@ -20,9 +20,12 @@ export interface StartDependencies {
   lens: LensPublicStart;
 }
 
-export class EmbeddedLensExamplePlugin
-  implements Plugin<void, void, SetupDependencies, StartDependencies>
-{
+export class EmbeddedLensExamplePlugin implements Plugin<
+  void,
+  void,
+  SetupDependencies,
+  StartDependencies
+> {
   public setup(core: CoreSetup<StartDependencies>, { developerExamples }: SetupDependencies) {
     core.application.register({
       id: 'embedded_lens_example',
@@ -41,7 +44,6 @@ export class EmbeddedLensExamplePlugin
           label: 'README',
           href: 'https://github.com/elastic/kibana/tree/main/x-pack/examples/embedded_lens_example',
           iconType: 'logoGithub',
-          size: 's',
           target: '_blank',
         },
       ],

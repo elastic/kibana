@@ -5,19 +5,12 @@
  * 2.0.
  */
 
-import type { TypeOf } from '@kbn/config-schema';
-import type {
-  mapsGetResultSchema,
-  mapsCreateOptionsSchema,
-  mapsCreateResultSchema,
-  mapsSearchOptionsSchema,
-  mapsUpdateOptionsSchema,
-} from './cm_services';
+import type { z } from '@kbn/zod';
+import type { UpdateResult } from '@kbn/content-management-plugin/common';
+import type { MapItem } from '../../../../common/content_management';
+import type { mapsSearchOptionsSchema, mapsUpdateOptionsSchema } from './cm_services';
 
-export type MapsCreateOptions = TypeOf<typeof mapsCreateOptionsSchema>;
-export type MapsUpdateOptions = TypeOf<typeof mapsUpdateOptionsSchema>;
-export type MapsSearchOptions = TypeOf<typeof mapsSearchOptionsSchema>;
+export type MapsUpdateOptions = z.output<typeof mapsUpdateOptionsSchema>;
+export type MapsSearchOptions = z.output<typeof mapsSearchOptionsSchema>;
 
-export type MapsGetOut = TypeOf<typeof mapsGetResultSchema>;
-export type MapsCreateOut = TypeOf<typeof mapsCreateResultSchema>;
-export type MapsUpdateOut = TypeOf<typeof mapsCreateResultSchema>;
+export type MapsUpdateOut = UpdateResult<MapItem>;

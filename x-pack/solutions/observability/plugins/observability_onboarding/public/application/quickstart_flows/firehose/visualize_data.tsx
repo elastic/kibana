@@ -39,9 +39,8 @@ export function VisualizeData({ onboardingId, selectedCreateStackOption, hasExis
   const [orderedVisibleAWSServiceList, setOrderedVisibleAWSServiceList] = useState<
     AWSServiceGetStartedConfig[]
   >([]);
-  const [shouldShowDataReceivedToast, setShouldShowDataReceivedToast] = useState<boolean>(
-    !hasExistingData
-  );
+  const [shouldShowDataReceivedToast, setShouldShowDataReceivedToast] =
+    useState<boolean>(!hasExistingData);
   const { data: populatedAWSIndexList, status, refetch } = usePopulatedAWSIndexList();
   const {
     services: {
@@ -140,7 +139,7 @@ export function VisualizeData({ onboardingId, selectedCreateStackOption, hasExis
                 data-test-subj={`observabilityOnboardingAWSService-${id}`}
                 key={id}
                 id={`${accordionId}_${id}`}
-                icon={<EuiIcon type={logoURL} size="l" />}
+                icon={<EuiIcon aria-hidden={true} type={logoURL} size="l" />}
                 title={title}
                 initialIsOpen={true}
                 borders={

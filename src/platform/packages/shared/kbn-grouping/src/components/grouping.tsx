@@ -8,6 +8,7 @@
  */
 
 import {
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiProgress,
@@ -18,16 +19,23 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { Filter } from '@kbn/es-query';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { UiCounterMetricType } from '@kbn/analytics';
 import { METRIC_TYPE } from '@kbn/analytics';
 import { defaultUnit, firstNonNullValue } from '../helpers';
 import { createGroupFilter, getNullGroupFilter } from '../containers/query/helpers';
+import { MAX_QUERY_SIZE, PAGE_BATCH_SIZE } from '../containers/query';
 import { GroupPanel } from './accordion_panel';
 import { GroupStats } from './accordion_panel/group_stats';
 import { EmptyGroupingComponent } from './empty_results_panel';
 import { groupingContainerCss, groupingContainerCssLevel } from './styles';
-import { GROUPS_UNIT, NULL_GROUP } from './translations';
+import {
+  GROUPS_LIMITED_TO_MAX,
+  GROUPS_UNIT,
+  NULL_GROUP,
+  LOAD_MORE_PAGES,
+  SHOWING_GROUPS_OF_TOTAL,
+} from './translations';
 import type {
   ParsedGroupingAggregation,
   GroupPanelRenderer,
@@ -42,7 +50,7 @@ export interface GroupingProps<T> {
   activePage: number;
   data?: ParsedGroupingAggregation<T>;
   groupPanelRenderer?: GroupPanelRenderer<T>;
-  groupSelector?: JSX.Element;
+  groupSelector?: JSX.Element | null;
   // list of custom UI components which correspond to your custom rendered metrics aggregations
   getGroupStats?: GetGroupStats<T>;
   groupingId: string;
@@ -79,6 +87,11 @@ export interface GroupingProps<T> {
   emptyGroupingComponent?: React.ReactElement;
   /** Optional function to get additional action buttons to display in group stats before the Take actions button */
   getAdditionalActionButtons?: GetAdditionalActionButtons<T>;
+  /** Optional accessible name for each group's expand/collapse toggle, overriding the name computed from the group panel content */
+  getGroupToggleAriaLabel?: (
+    selectedGroup: string,
+    groupBucket: GroupingBucket<T>
+  ) => string | undefined;
 }
 
 const GroupingComponent = <T,>({
@@ -105,6 +118,7 @@ const GroupingComponent = <T,>({
   multiValueFields,
   emptyGroupingComponent,
   getAdditionalActionButtons,
+  getGroupToggleAriaLabel,
 }: GroupingProps<T>) => {
   const { euiTheme } = useEuiTheme();
   const xsFontSize = useEuiFontSize('xs').fontSize;
@@ -119,6 +133,14 @@ const GroupingComponent = <T,>({
   const [trigger, setTrigger] = useState<Record<string, { state: 'open' | 'closed' | undefined }>>(
     {}
   );
+
+  // groups are revealed in batches of PAGE_BATCH_SIZE pages so a table with tens of thousands of
+  // groups doesn't try to paginate past MAX_QUERY_SIZE, where the underlying query always returns
+  // zero buckets. Resets whenever the grouped-by field changes
+  const [revealedBatches, setRevealedBatches] = useState(1);
+  useEffect(() => {
+    setRevealedBatches(1);
+  }, [selectedGroup]);
 
   const unitCount = useMemo(() => data?.unitsCount?.value ?? 0, [data?.unitsCount?.value]);
   const unitCountText = useMemo(() => {
@@ -182,6 +204,7 @@ const GroupingComponent = <T,>({
                 groupPanelRenderer(selectedGroup, groupBucket, nullGroupMessage, isLoading)
               }
               isLoading={isLoading}
+              toggleAriaLabel={getGroupToggleAriaLabel?.(selectedGroup, groupBucket)}
               onToggleGroup={(isOpen) => {
                 // built-in telemetry: UI-counter
                 tracker?.(
@@ -226,13 +249,29 @@ const GroupingComponent = <T,>({
       unit,
       multiValueFields,
       getAdditionalActionButtons,
+      getGroupToggleAriaLabel,
     ]
   );
 
-  const pageCount = useMemo(
-    () => (groupCount ? Math.ceil(groupCount / itemsPerPage) : 1),
-    [groupCount, itemsPerPage]
-  );
+  // the query backing this component never returns groups beyond
+  // MAX_QUERY_SIZE, so pagination can never be allowed past that point
+  const maxPageCount = Math.max(1, Math.floor(MAX_QUERY_SIZE / itemsPerPage));
+  const totalPageCount = groupCount ? Math.ceil(groupCount / itemsPerPage) : 1;
+  const revealedPageCount = Math.min(revealedBatches * PAGE_BATCH_SIZE, maxPageCount);
+  const pageCount = Math.min(totalPageCount, revealedPageCount);
+  const hasMoreBatchesToReveal = totalPageCount > pageCount && revealedPageCount < maxPageCount;
+  const isLimitedByMaxQuerySize = groupCount > pageCount * itemsPerPage && !hasMoreBatchesToReveal;
+  const clampedActivePage = Math.min(activePage, pageCount - 1);
+  const isOnLastRevealedPage = clampedActivePage === pageCount - 1;
+
+  // reset out-of-range pages caused by a stale activePage (e.g. a bookmarked URL) now that
+  // pageCount is capped. Skipped while loading since `data` (and thus pageCount) may not yet
+  // reflect the real group count.
+  useEffect(() => {
+    if (!isLoading && data && activePage > pageCount - 1 && onChangeGroupsPage) {
+      onChangeGroupsPage(pageCount - 1);
+    }
+  }, [activePage, pageCount, onChangeGroupsPage, isLoading, data]);
 
   const emptyComponent = useMemo(() => {
     return emptyGroupingComponent ? emptyGroupingComponent : <EmptyGroupingComponent />;
@@ -274,7 +313,7 @@ const GroupingComponent = <T,>({
                     {control}
                   </EuiFlexItem>
                 ))}
-              <EuiFlexItem>{groupSelector}</EuiFlexItem>
+              {groupSelector ? <EuiFlexItem>{groupSelector}</EuiFlexItem> : null}
             </EuiFlexGroup>
           </EuiFlexItem>
         </EuiFlexGroup>
@@ -285,16 +324,17 @@ const GroupingComponent = <T,>({
         }
         className="eui-xScroll"
       >
-        {isLoading ? (
+        {isLoading && (
           <EuiProgress data-test-subj="is-loading-grouping-table" size="xs" color="accent" />
-        ) : groupCount > 0 ? (
+        )}
+        {groupCount > 0 ? (
           <span data-test-subj={`grouping-level-${groupingLevel}`}>
             {groupPanels}
             {groupCount > 0 && (
               <>
                 <EuiSpacer size="m" />
                 <EuiTablePagination
-                  activePage={activePage}
+                  activePage={clampedActivePage}
                   data-test-subj={`grouping-level-${groupingLevel}-pagination`}
                   itemsPerPage={itemsPerPage}
                   itemsPerPageOptions={[10, 25, 50, 100]}
@@ -311,11 +351,48 @@ const GroupingComponent = <T,>({
                   pageCount={pageCount}
                   showPerPageOptions
                 />
+                {isOnLastRevealedPage && (hasMoreBatchesToReveal || isLimitedByMaxQuerySize) && (
+                  <p
+                    data-test-subj={`grouping-level-${groupingLevel}-pagination-limit-warning`}
+                    css={css`
+                      display: flex;
+                      flex-direction: row;
+                      align-items: center;
+                      justify-content: center;
+                      margin-top: ${euiTheme.size.s};
+                      background-color: ${euiTheme.colors.lightestShade};
+                      padding: ${
+                        hasMoreBatchesToReveal
+                          ? `0 ${euiTheme.size.base}`
+                          : `${euiTheme.size.s} ${euiTheme.size.base}`
+                      };
+                      text-align: center;
+                    `}
+                  >
+                    <span>
+                      {isLimitedByMaxQuerySize
+                        ? GROUPS_LIMITED_TO_MAX(pageCount * itemsPerPage)
+                        : SHOWING_GROUPS_OF_TOTAL(pageCount * itemsPerPage, groupCount)}
+                    </span>
+                    {hasMoreBatchesToReveal && (
+                      <EuiButtonEmpty
+                        flush="both"
+                        data-test-subj={`grouping-level-${groupingLevel}-pagination-show-more`}
+                        onClick={() => setRevealedBatches((prev) => prev + 1)}
+                        css={css`
+                          margin-left: ${euiTheme.size.xs};
+                        `}
+                      >
+                        {LOAD_MORE_PAGES}
+                      </EuiButtonEmpty>
+                    )}
+                  </p>
+                )}
               </>
             )}
           </span>
         ) : (
-          emptyComponent
+          !isLoading && emptyComponent
         )}
       </div>
     </div>

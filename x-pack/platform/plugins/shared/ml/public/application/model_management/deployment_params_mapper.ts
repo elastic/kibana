@@ -6,13 +6,14 @@
  */
 
 import type { MlStartTrainedModelDeploymentRequest } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  TrainedModelDeploymentStatsResponse,
+  StartAllocationParams,
+} from '@kbn/ml-common-types/trained_models';
+import type { CloudInfo, MlServerLimits } from '@kbn/ml-common-types/ml_server_info';
 import type { NLPSettings } from '../../../common/constants/app';
-import type { TrainedModelDeploymentStatsResponse } from '../../../common/types/trained_models';
-import type { CloudInfo } from '../services/ml_server_info';
-import type { MlServerLimits } from '../../../common/types/ml_server_info';
 import type { AdaptiveAllocations } from '../../../server/lib/ml_client/types';
 import type { DeploymentParamsUI } from './deployment_setup';
-import type { StartAllocationParams } from '../services/ml_api_service/trained_models';
 
 export type MlStartTrainedModelDeploymentRequestNew = MlStartTrainedModelDeploymentRequest &
   AdaptiveAllocations;
@@ -256,7 +257,7 @@ export class DeploymentParamsMapper {
       (input.threads_per_allocation ?? 0) *
       (adaptiveResources
         ? input.adaptive_allocations!.max_number_of_allocations!
-        : input.number_of_allocations ?? 0);
+        : (input.number_of_allocations ?? 0));
 
     // The deployment can be created via API with a number of allocations that do not exactly match our vCPU ranges.
     // In this case, we should find the closest vCPU range that does not exceed the max or static value of the range.

@@ -9,7 +9,7 @@ import React from 'react';
 import { act } from 'react-dom/test-utils';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
 import type { IUiSettingsClient } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { fireEvent, screen, render } from '@testing-library/react';
@@ -278,7 +278,6 @@ describe('filters', () => {
             params: {
               // let's ignore terms params here
               format: { id: 'number', params: { decimals: 0 } },
-              // @ts-expect-error not defined in the generic type, only in the Terms specific type
               secondaryFields: ['dest'],
             },
           },

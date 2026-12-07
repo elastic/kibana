@@ -123,6 +123,9 @@ const createAppDependencies = (httpSetup: HttpSetup): AppDependencies => {
       enableSemanticText: true,
       enforceAdaptiveAllocations: false,
       enableFailureStoreRetentionDisabling: true,
+      enableIndexMode: true,
+      enableVectorCount: false,
+      showManagedDataStreamsByDefault: true,
       isServerless: false,
     },
     overlays: coreMock.createStart().overlays,
@@ -137,7 +140,7 @@ const createAppDependencies = (httpSetup: HttpSetup): AppDependencies => {
     settings: settingsServiceMock.createStartContract(),
     docLinks: docLinksServiceMock.createStartContract(),
     kibanaVersion,
-    canUseSyntheticSource: false,
+    hasAtLeastEnterpriseLicense: false,
   };
 };
 
@@ -171,6 +174,7 @@ export const WithAppDependencies =
       i18n: i18nServiceMock.createStartContract(),
       theme: themeServiceMock.createStartContract(),
       analytics: analyticsServiceMock.createAnalyticsServiceStart(),
+      chrome: chromeServiceMock.createStartContract(),
     };
 
     const mergedDependencies = merge(

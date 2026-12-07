@@ -20,6 +20,8 @@ If you're using connectors for alerting or case management, you can [create rule
 
 {{kib}} provides connectors for LLM providers, Elastic Stack features, and third-party alerting and case management platforms.
 
+Some connectors support [Quick Connect OAuth 2.0](connectors-kibana/quick-connect-oauth.md), which lets you authorize access without registering your own OAuth app.
+
 ## Required permissions [_required_permissions_2]
 
 Access to connectors is granted based on your privileges to alerting-enabled features. For more information, go to [Security](docs-content://explore-analyze/alerts-cases/alerts/alerting-setup.md#alerting-security).
@@ -111,7 +113,7 @@ When you create a connector, you set a **Connector name** (the display name in {
 
 The **Connector ID** must be unique among connectors available in the current {{kib}} space, including [preconfigured connectors](/reference/connectors-kibana/pre-configured-connectors.md). After you save the connector, the connector ID cannot be changed. To use a different ID, create a new connector with the same type and configuration, choose the new ID, then update rules and other integrations to reference that connector.
 
-To create a connector with the API, use [Create a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id). Send `POST /api/actions/connector` (or `POST /s/<space_id>/api/actions/connector` outside the default space) to let {{kib}} generate an ID, or include the desired ID in the path: `POST /api/actions/connector/<connector_id>`. Custom IDs must follow the same rules as in the UI. They can only be 1–36 characters, and must use lowercase letters, numbers, and hyphens only.
+To create a connector with the API, use [Create a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id). Send `POST /api/actions/connector` (or `POST /s/<space_id>/api/actions/connector` outside the default space) to let {{kib}} generate an ID, or include the desired ID in the path: `POST /api/actions/connector/<connector_id>`. Custom IDs must follow the same rules as in the UI. They can only be 1–36 characters, and must use lowercase letters, numbers, and hyphens only.
 
 ## Managing connectors [connector-management]
 
@@ -151,6 +153,45 @@ If a connector is missing sensitive information after the import, a **Fix** butt
 :alt: Connectors with missing secrets
 :screenshot:
 :::
+
+
+## Correlate connector traffic with a deployment or project [connector-user-agent-cloud]
+
+```{applies_to}
+stack: ga 9.5+
+serverless: ga
+deployment:
+  ess: ga
+  self: unavailable
+```
+
+:::{important}
+When cloud deployment or project metadata is available, outbound connector HTTP requests include a deployment or project identifier in the `User-Agent` header. When that metadata is not available, connector requests **do not** add this fragment. The `User-Agent` stays at the default HTTP client value (for example, `axios/1.7.2`).
+:::
+
+IT and information security teams can match outbound connector traffic in third-party audit or access logs to the originating deployment or project—for example, during incident response or when a vendor contacts Elastic about suspicious activity.
+
+For every outbound HTTP request made by a connector (for example, to Slack, Google Workspace, or PagerDuty), {{kib}} sets a `User-Agent` header that includes an identifier for the deployment or project that originated the traffic. This is automatic and does not require connector configuration, networking settings, or other administrator actions.
+
+### Header format
+
+The header starts with the underlying HTTP client name and version (for example, `axios/1.7.2`). When cloud metadata is available, an additional Elastic fragment is appended.
+
+| Environment | Example suffix in `User-Agent` | Meaning |
+| --- | --- | --- |
+| {{ech}} | `elastic (deployment:<deployment_id>)` | `<deployment_id>` is the deployment ID. |
+| Elastic Cloud Serverless | `elastic (project:<project_id>)` | `<project_id>` is the serverless project ID. |
+
+
+### Look up the deployment or project from an identifier
+
+{{ecloud}} organization administrators can look up deployment and {{serverless-full}} project identifiers across their organization. Users with other roles can look them up only for deployments and projects they have access to. 
+
+{{kib}} does not provide a UI or API to resolve the deployment or project values shown in connector `User-Agent` headers. Use the following steps instead:
+
+1. Copy the identifier from the header. The identifier is the substring after `deployment:` or `project:`.
+2. Open the [{{ecloud}} console](https://cloud.elastic.co) and sign in.
+3. Go to the **Hosted** (for {{ech}} deployments) or **Serverless** (for Serverless projects) page, and enter the ID in the search field to find the matching deployment or project.
 
 
 ## Monitoring connectors [monitoring-connectors]

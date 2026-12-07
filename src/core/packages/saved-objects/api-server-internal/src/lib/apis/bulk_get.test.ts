@@ -239,7 +239,7 @@ describe('#bulkGet', () => {
         const obj = { type: 'dashboard', id: 'three' };
         await expect(
           repository.bulkGet([obj], { namespace: ALL_NAMESPACES_STRING })
-        ).rejects.toThrowError(createBadRequestErrorPayload('"options.namespace" cannot be "*"'));
+        ).rejects.toThrow(createBadRequestErrorPayload('"options.namespace" cannot be "*"'));
       });
 
       it(`returns error when namespaces is used with a space-agnostic object`, async () => {
@@ -408,13 +408,14 @@ describe('#bulkGet', () => {
         client.mget.mockResolvedValueOnce(
           elasticsearchClientMock.createSuccessTransportRequestPromise(response)
         );
-        migrator.migrateDocument.mockReturnValue(
-          'migrated' as unknown as ReturnType<typeof migrator.migrateDocument>
-        );
+        const migrated = { id: 'migrated' } as unknown as ReturnType<
+          typeof migrator.migrateDocument
+        >;
+        migrator.migrateDocument.mockReturnValue(migrated);
 
         await expect(bulkGet(repository, [obj1, obj2])).resolves.toHaveProperty('saved_objects', [
-          'migrated',
-          'migrated',
+          migrated,
+          migrated,
         ]);
         expect(migrator.migrateDocument).toHaveBeenCalledTimes(2);
         expectMigrationArgs({ id: obj1.id }, true, 1);

@@ -24,16 +24,15 @@ import {
 } from './constants';
 import { INCLUDED_OPERATIONS } from './included_operations';
 import type { SpecificationTypes } from './types';
-import type { HttpMethod, StepStabilityLevel } from '../../types/latest';
+import type { HttpMethod, StabilityLevel } from '../../types/latest';
 import {
   type ContractMeta,
-  eslintFixGeneratedCode,
   formatDuration,
+  formatGeneratedCode,
   generateContractBlock,
   generateOutputSchemaString,
   generateParameterTypes,
   generateParamsSchemaString,
-  getEslintrcForGeneratedCode,
   getLicenseHeader,
   getRequestSchemaName,
   getResponseSchemaName,
@@ -46,8 +45,8 @@ export async function run() {
   const contracts = generateContracts();
   await generateZodSchemas(contracts);
   saveEsConnectors(contracts);
-  eslintFixGeneratedCode({
-    paths: [
+  await formatGeneratedCode({
+    patterns: [
       ES_CONTRACTS_OUTPUT_FILE_PATH,
       `${ES_GENERATED_OUTPUT_FOLDER_PATH}/elasticsearch*.gen.ts`,
     ],
@@ -73,11 +72,6 @@ function saveEsConnectors(contracts: ContractMeta[]) {
         'utf8'
       );
     }
-    fs.writeFileSync(
-      Path.resolve(ES_GENERATED_OUTPUT_FOLDER_PATH, '.eslintrc.json'),
-      JSON.stringify(getEslintrcForGeneratedCode(), null, 2),
-      'utf8'
-    );
     console.log(
       `✅ ${contracts.length} Elasticsearch connectors generated in ${formatDuration(
         startedAt,
@@ -214,7 +208,7 @@ async function generateZodSchemas(contracts: ContractMeta[]) {
     const zodSchemas = fs.readFileSync(zodPath, 'utf8');
     fs.writeFileSync(
       zodPath,
-      zodSchemas.replace(/import { z } from 'zod\/v4';/, "import { z } from '@kbn/zod/v4';"),
+      zodSchemas.replace(/import { z } from 'zod(?:\/v4)?';/, "import { z } from '@kbn/zod/v4';"),
       'utf8'
     );
     console.log(
@@ -327,14 +321,14 @@ function generateMethodsAndPatterns(endpoint: SpecificationTypes.Endpoint): {
   return { methods: Array.from(methods), patterns };
 }
 
-const SPEC_STABILITY_MAP: Partial<Record<SpecificationTypes.Stability, StepStabilityLevel>> = {
+const SPEC_STABILITY_MAP: Partial<Record<SpecificationTypes.Stability, StabilityLevel>> = {
   beta: 'beta',
   experimental: 'tech_preview',
 };
 
 function resolveEndpointStability(
   endpoint: SpecificationTypes.Endpoint
-): StepStabilityLevel | undefined {
+): StabilityLevel | undefined {
   const specStability = endpoint.stability ?? endpoint.availability?.stack?.stability;
   if (specStability === undefined) {
     return undefined;

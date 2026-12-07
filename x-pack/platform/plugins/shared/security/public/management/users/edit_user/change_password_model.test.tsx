@@ -10,12 +10,20 @@ import { createMemoryHistory } from 'history';
 import React from 'react';
 
 import { coreMock } from '@kbn/core/public/mocks';
+import { useCurrentUser } from '@kbn/core-user-profile-browser-hooks';
+import { currentUserMock } from '@kbn/core-user-profile-browser-mocks';
 
 import type { ChangePasswordFormValues } from './change_password_modal';
 import { ChangePasswordModal, validateChangePasswordForm } from './change_password_modal';
-import * as currentUserModule from '../../../components/use_current_user';
 import { securityMock } from '../../../mocks';
 import { Providers } from '../users_management_app';
+
+jest.mock('@kbn/core-user-profile-browser-hooks', () => {
+  const actual = jest.requireActual('@kbn/core-user-profile-browser-hooks');
+  return { ...actual, useCurrentUser: jest.fn() };
+});
+
+const useCurrentUserMock = useCurrentUser as jest.Mock;
 
 describe('ChangePasswordModal', () => {
   describe('#validateChangePasswordForm', () => {
@@ -144,8 +152,47 @@ describe('ChangePasswordModal', () => {
     });
   });
 
-  // FLAKY: https://github.com/elastic/kibana/issues/254057
-  describe.skip('render', () => {
+  describe('while the current user is refetched in the background', () => {
+    const coreStart = coreMock.createStart();
+    const authc = securityMock.createSetup().authc;
+    const history = createMemoryHistory({ initialEntries: ['/users'] });
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it('keeps the form mounted with the values entered so far', async () => {
+      const user = currentUserMock.createCurrentUser({ username: 'currentuser' });
+      useCurrentUserMock.mockReturnValue(currentUserMock.createResult({ user }));
+
+      const modal = () =>
+        coreStart.rendering.addContext(
+          <Providers services={coreStart} authc={authc} history={history}>
+            <ChangePasswordModal username="currentuser" onCancel={jest.fn()} />
+          </Providers>
+        );
+      const { rerender, unmount } = render(modal());
+
+      const currentPasswordInput = screen.getByTestId('editUserChangePasswordCurrentPasswordInput');
+      fireEvent.change(currentPasswordInput, { target: { value: 'curpwd' } });
+      await waitFor(() => {
+        expect(currentPasswordInput).toHaveValue('curpwd');
+      });
+
+      // A profile write, such as priming the user's locale, makes `useCurrentUser` refetch.
+      useCurrentUserMock.mockReturnValue(currentUserMock.createResult({ user, isLoading: true }));
+      rerender(modal());
+
+      expect(screen.getByTestId('editUserChangePasswordCurrentPasswordInput')).toBe(
+        currentPasswordInput
+      );
+      expect(currentPasswordInput).toHaveValue('curpwd');
+
+      unmount();
+    });
+  });
+
+  describe('render', () => {
     const coreStart = coreMock.createStart();
     const authc = securityMock.createSetup().authc;
     const history = createMemoryHistory({ initialEntries: ['/users'] });
@@ -173,22 +220,11 @@ describe('ChangePasswordModal', () => {
     beforeEach(() => {
       jest.clearAllMocks();
       // Mock useCurrentUser to return a different user by default
-      jest.spyOn(currentUserModule, 'useCurrentUser').mockReturnValue({
-        loading: false,
-        value: {
-          username: 'different_user',
-          roles: [],
-          full_name: '',
-          email: '',
-          enabled: true,
-          authentication_realm: { name: 'native', type: 'native' },
-          lookup_realm: { name: 'native', type: 'native' },
-          authentication_provider: { type: 'basic', name: 'basic' },
-          authentication_type: 'realm',
-          elastic_cloud_user: false,
-        },
-        error: undefined,
-      });
+      useCurrentUserMock.mockReturnValue(
+        currentUserMock.createResult({
+          user: currentUserMock.createCurrentUser({ username: 'different_user' }),
+        })
+      );
     });
 
     it(`does not render the current password field when changing another user's password`, () => {
@@ -240,43 +276,59 @@ describe('ChangePasswordModal', () => {
     });
 
     it('disables submit button when passwords do not match', async () => {
-      const { unmount } = renderChangePasswordModal('testuser');
-
-      expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
+      renderChangePasswordModal('testuser');
 
       const newPasswordInput = screen.getByTestId('editUserChangePasswordNewPasswordInput');
       const confirmPasswordInput = screen.getByTestId('editUserChangePasswordConfirmPasswordInput');
 
       fireEvent.change(newPasswordInput, { target: { value: 'passwd' } });
+      fireEvent.change(confirmPasswordInput, { target: { value: 'passwd' } });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeEnabled();
+      });
+
       fireEvent.change(confirmPasswordInput, { target: { value: 'other1' } });
 
       await waitFor(() => {
         expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
       });
 
-      unmount();
+      fireEvent.blur(confirmPasswordInput);
+
+      expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument();
     });
 
     it('disables submit button when password is too short', async () => {
-      const { unmount } = renderChangePasswordModal('testuser');
-
-      expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
+      renderChangePasswordModal('testuser');
 
       const newPasswordInput = screen.getByTestId('editUserChangePasswordNewPasswordInput');
       const confirmPasswordInput = screen.getByTestId('editUserChangePasswordConfirmPasswordInput');
 
+      fireEvent.change(newPasswordInput, { target: { value: 'passwd' } });
+      fireEvent.change(confirmPasswordInput, { target: { value: 'passwd' } });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeEnabled();
+      });
+
       fireEvent.change(newPasswordInput, { target: { value: 'short' } });
+
       fireEvent.change(confirmPasswordInput, { target: { value: 'short' } });
 
       await waitFor(() => {
         expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
       });
 
-      unmount();
+      fireEvent.blur(newPasswordInput);
+
+      expect(await screen.findByText('Enter at least 6 characters.')).toBeInTheDocument();
+
+      expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
     });
 
     it('enables submit button when valid matching passwords are entered', async () => {
-      const { unmount } = renderChangePasswordModal('testuser');
+      renderChangePasswordModal('testuser');
 
       expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
 
@@ -289,40 +341,25 @@ describe('ChangePasswordModal', () => {
       await waitFor(() => {
         expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeEnabled();
       });
-
-      unmount();
     });
 
     it('calls onCancel when cancel button is clicked', () => {
-      const { unmount } = renderChangePasswordModal('testuser');
+      renderChangePasswordModal('testuser');
 
       const cancelButton = screen.getByTestId('changePasswordFormCancelButton');
       fireEvent.click(cancelButton);
 
       expect(onCancelMock).toHaveBeenCalledTimes(1);
-
-      unmount();
     });
 
     describe('when rendered for current user', () => {
       beforeEach(() => {
         // Mock useCurrentUser to return the current user
-        jest.spyOn(currentUserModule, 'useCurrentUser').mockReturnValue({
-          loading: false,
-          value: {
-            username: 'currentuser',
-            roles: [],
-            full_name: '',
-            email: '',
-            enabled: true,
-            authentication_realm: { name: 'native', type: 'native' },
-            lookup_realm: { name: 'native', type: 'native' },
-            authentication_provider: { type: 'basic', name: 'basic' },
-            authentication_type: 'realm',
-            elastic_cloud_user: false,
-          },
-          error: undefined,
-        });
+        useCurrentUserMock.mockReturnValue(
+          currentUserMock.createResult({
+            user: currentUserMock.createCurrentUser({ username: 'currentuser' }),
+          })
+        );
       });
 
       it('renders current password field when changing own password', () => {
@@ -344,10 +381,13 @@ describe('ChangePasswordModal', () => {
       });
 
       it('disables submit button when current password is not provided', async () => {
-        const { unmount } = renderChangePasswordModal('currentuser');
+        renderChangePasswordModal('currentuser');
 
         expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
 
+        const currentPasswordInput = screen.getByTestId(
+          'editUserChangePasswordCurrentPasswordInput'
+        );
         const newPasswordInput = screen.getByTestId('editUserChangePasswordNewPasswordInput');
         const confirmPasswordInput = screen.getByTestId(
           'editUserChangePasswordConfirmPasswordInput'
@@ -357,33 +397,34 @@ describe('ChangePasswordModal', () => {
         fireEvent.change(newPasswordInput, { target: { value: 'passwd' } });
         fireEvent.change(confirmPasswordInput, { target: { value: 'passwd' } });
 
-        await waitFor(() => {
-          expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
-        });
+        fireEvent.blur(currentPasswordInput);
 
-        unmount();
+        expect(await screen.findByText('Enter your current password.')).toBeInTheDocument();
+
+        expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
       });
 
       it('disables submit button when only current password is provided', async () => {
-        const { unmount } = renderChangePasswordModal('currentuser');
+        renderChangePasswordModal('currentuser');
 
         expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
 
         const currentPasswordInput = screen.getByTestId(
           'editUserChangePasswordCurrentPasswordInput'
         );
+        const newPasswordInput = screen.getByTestId('editUserChangePasswordNewPasswordInput');
 
         fireEvent.change(currentPasswordInput, { target: { value: 'curpwd' } });
 
-        await waitFor(() => {
-          expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
-        });
+        fireEvent.blur(newPasswordInput);
 
-        unmount();
+        expect(await screen.findByText('Enter a new password.')).toBeInTheDocument();
+
+        expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
       });
 
       it('disables submit button when passwords do not match', async () => {
-        const { unmount } = renderChangePasswordModal('currentuser');
+        renderChangePasswordModal('currentuser');
 
         const currentPasswordInput = screen.getByTestId(
           'editUserChangePasswordCurrentPasswordInput'
@@ -395,17 +436,25 @@ describe('ChangePasswordModal', () => {
 
         fireEvent.change(currentPasswordInput, { target: { value: 'curpwd' } });
         fireEvent.change(newPasswordInput, { target: { value: 'passwd' } });
+        fireEvent.change(confirmPasswordInput, { target: { value: 'passwd' } });
+
+        await waitFor(() => {
+          expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeEnabled();
+        });
+
         fireEvent.change(confirmPasswordInput, { target: { value: 'other1' } });
 
         await waitFor(() => {
           expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
         });
 
-        unmount();
+        fireEvent.blur(confirmPasswordInput);
+
+        expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument();
       });
 
       it('disables submit button when password is too short', async () => {
-        const { unmount } = renderChangePasswordModal('currentuser');
+        renderChangePasswordModal('currentuser');
 
         const currentPasswordInput = screen.getByTestId(
           'editUserChangePasswordCurrentPasswordInput'
@@ -416,18 +465,30 @@ describe('ChangePasswordModal', () => {
         );
 
         fireEvent.change(currentPasswordInput, { target: { value: 'curpwd' } });
+        fireEvent.change(newPasswordInput, { target: { value: 'passwd' } });
+        fireEvent.change(confirmPasswordInput, { target: { value: 'passwd' } });
+
+        await waitFor(() => {
+          expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeEnabled();
+        });
+
         fireEvent.change(newPasswordInput, { target: { value: 'short' } });
+
         fireEvent.change(confirmPasswordInput, { target: { value: 'short' } });
 
         await waitFor(() => {
           expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
         });
 
-        unmount();
+        fireEvent.blur(newPasswordInput);
+
+        expect(await screen.findByText('Enter at least 6 characters.')).toBeInTheDocument();
+
+        expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
       });
 
       it('enables submit button when all password fields are valid for current user', async () => {
-        const { unmount } = renderChangePasswordModal('currentuser');
+        renderChangePasswordModal('currentuser');
 
         expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeDisabled();
 
@@ -446,8 +507,6 @@ describe('ChangePasswordModal', () => {
         await waitFor(() => {
           expect(screen.getByTestId('changePasswordFormSubmitButton')).toBeEnabled();
         });
-
-        unmount();
       });
     });
   });

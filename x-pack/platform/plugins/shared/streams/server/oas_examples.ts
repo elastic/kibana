@@ -48,7 +48,6 @@ export const createWiredStreamRequest: Streams.WiredStream.UpsertRequest = {
   },
   dashboards: [],
   rules: [],
-  queries: [],
 };
 
 // ---------------------------------------------------------------------------
@@ -80,25 +79,6 @@ export const updateClassicStreamRequest: Streams.ClassicStream.UpsertRequest = {
   },
   dashboards: [],
   rules: [],
-  queries: [],
-};
-
-// ---------------------------------------------------------------------------
-// PUT /api/streams/{name}  –  query stream
-// ---------------------------------------------------------------------------
-
-export const createQueryStreamRequest: Streams.QueryStream.UpsertRequest = {
-  stream: {
-    description: 'All error-level logs across every stream',
-    type: 'query',
-    query: {
-      view: 'logs.errors-view',
-      esql: 'FROM logs* | WHERE log.level == "error"',
-    },
-  },
-  dashboards: [],
-  rules: [],
-  queries: [],
 };
 
 // ---------------------------------------------------------------------------
@@ -182,22 +162,6 @@ export const upsertWiredIngestRequest: WiredIngestUpsertRequestBody = {
 };
 
 // ---------------------------------------------------------------------------
-// PUT /api/streams/{name}/_query  –  query stream upsert
-// ---------------------------------------------------------------------------
-
-export interface QueryStreamUpsertRequestBody {
-  query: {
-    esql: string;
-  };
-}
-
-export const upsertQueryStreamRequest: QueryStreamUpsertRequestBody = {
-  query: {
-    esql: 'FROM logs* | WHERE log.level == "error" | KEEP @timestamp, message, host.name, log.level',
-  },
-};
-
-// ---------------------------------------------------------------------------
 // GET /api/streams/{name}  –  wired stream response
 // ---------------------------------------------------------------------------
 
@@ -230,7 +194,6 @@ export const getWiredStreamResponse: Streams.WiredStream.GetResponse = {
   },
   dashboards: [],
   rules: [],
-  queries: [],
   data_stream_exists: true,
   inherited_fields: {
     '@timestamp': { type: 'date', from: 'logs' },
@@ -291,6 +254,17 @@ export const getWiredIngestResponse: { ingest: Streams.WiredStream.Definition['i
       ],
     },
   },
+};
+
+// ---------------------------------------------------------------------------
+// POST /api/streams/{name}/content/export
+// ---------------------------------------------------------------------------
+
+export const exportContentRequest = {
+  name: 'nginx-pack',
+  description: 'Nginx stream content pack',
+  version: '1.0.0',
+  include: { objects: { all: {} } },
 };
 
 // ---------------------------------------------------------------------------
@@ -374,16 +348,6 @@ export const listStreamsResponse: { streams: Streams.all.Definition[] } = {
         settings: {},
         failure_store: { disabled: {} },
         classic: {},
-      },
-    },
-    {
-      name: 'logs.errors',
-      description: 'All error-level logs across every stream',
-      type: 'query',
-      updated_at: '2025-01-20T14:00:00.000Z',
-      query: {
-        view: 'logs.errors-view',
-        esql: 'FROM logs* | WHERE log.level == "error"',
       },
     },
   ],

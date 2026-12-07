@@ -23,9 +23,12 @@ export interface StartDependencies {
   dataViews: DataViewsPublicPluginStart;
 }
 
-export class ESQLASTInspectorPlugin
-  implements Plugin<void, void, SetupDependencies, StartDependencies>
-{
+export class ESQLASTInspectorPlugin implements Plugin<
+  void,
+  void,
+  SetupDependencies,
+  StartDependencies
+> {
   public setup(core: CoreSetup<StartDependencies>, { developerExamples }: SetupDependencies) {
     core.application.register({
       id: 'esql_ast_inspector',
@@ -44,7 +47,6 @@ export class ESQLASTInspectorPlugin
           label: 'README',
           href: 'https://github.com/elastic/esql-js/blob/main/src/parser/README.md',
           iconType: 'logoGithub',
-          size: 's',
           target: '_blank',
         },
       ],

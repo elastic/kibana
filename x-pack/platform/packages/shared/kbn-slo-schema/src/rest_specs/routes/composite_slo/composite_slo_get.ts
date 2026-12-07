@@ -4,26 +4,33 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { z } from '@kbn/zod';
+import { z, lazySchema } from '@kbn/zod';
 import {
-  compositeSloIdSchema,
-  compositeSloBaseDefinitionSchema,
-  compositeSloMemberSummarySchema,
-  compositeSloSummarySchema,
+  compositeSloDefinitionResponseSchema,
+  compositeSloWithSummaryResponseSchema,
 } from '../../../schema/composite_slo';
+import { sloIdSchema } from '../../../schema/slo';
 
-const getCompositeSLOParamsSchema = z.object({
-  path: z.object({
-    id: compositeSloIdSchema,
-  }),
-});
+const getCompositeSLODefinitionParamsSchema = lazySchema(() =>
+  z.object({
+    path: z.object({
+      id: sloIdSchema,
+    }),
+  })
+);
 
-const getCompositeSLOResponseSchema = compositeSloBaseDefinitionSchema.extend({
-  summary: compositeSloSummarySchema,
-  members: z.array(compositeSloMemberSummarySchema),
-});
+const getCompositeSLOResponseSchema = compositeSloWithSummaryResponseSchema;
 
-type GetCompositeSLOResponse = z.infer<typeof getCompositeSLOResponseSchema>;
+const getCompositeSLOParamsSchema = getCompositeSLODefinitionParamsSchema;
 
-export { getCompositeSLOParamsSchema, getCompositeSLOResponseSchema };
-export type { GetCompositeSLOResponse };
+const getCompositeSLODefinitionResponseSchema = compositeSloDefinitionResponseSchema;
+
+type GetCompositeSLOResponse = z.input<typeof getCompositeSLOResponseSchema>;
+type GetCompositeSLODefinitionResponse = z.input<typeof getCompositeSLODefinitionResponseSchema>;
+
+export {
+  getCompositeSLOParamsSchema,
+  getCompositeSLOResponseSchema,
+  getCompositeSLODefinitionResponseSchema,
+};
+export type { GetCompositeSLOResponse, GetCompositeSLODefinitionResponse };

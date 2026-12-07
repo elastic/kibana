@@ -181,6 +181,7 @@ export const TagFilterPanel: FC<{}> = ({}) => {
           onChange={onSelectChange}
           data-test-subj="tagSelectableList"
           aria-label={tagsLabel}
+          listProps={{ paddingSize: 's' }}
           {...searchProps}
         >
           {(list, search) => {
@@ -200,7 +201,7 @@ export const TagFilterPanel: FC<{}> = ({}) => {
                   {i18n.translate(
                     'contentManagement.tableList.tagFilterPanel.modifierKeyHelpText',
                     {
-                      defaultMessage: '{modifierKeyPrefix} + click exclude',
+                      defaultMessage: '{modifierKeyPrefix} + click to exclude',
                       values: {
                         modifierKeyPrefix,
                       },

@@ -14,25 +14,45 @@ import { useKibana } from '../../common/lib/kibana';
 
 type CreateConnectorSchema = Pick<
   UserConfiguredActionConnector<Record<string, unknown>, Record<string, unknown>>,
-  'actionTypeId' | 'name' | 'config' | 'secrets' | 'id'
+  'actionTypeId' | 'name' | 'config' | 'secrets' | 'id' | 'isInboundEventsEnabled' | 'specVersion'
 >;
+
+export interface CreateConnectorError {
+  title: string;
+  message: string;
+}
 
 interface UseCreateConnectorReturnValue {
   isLoading: boolean;
+  createConnectorError: CreateConnectorError | null;
   createConnector: (connector: CreateConnectorSchema) => Promise<ActionConnector | undefined>;
 }
 
-export const useCreateConnector = (): UseCreateConnectorReturnValue => {
+export interface UseCreateConnectorParams {
+  /**
+   * Skips the "Created '<name>'" success toast, for hosts that confirm the create with their own
+   * toast. Errors are still toasted.
+   */
+  hideSuccessToast?: boolean;
+}
+
+export const useCreateConnector = ({
+  hideSuccessToast = false,
+}: UseCreateConnectorParams = {}): UseCreateConnectorReturnValue => {
   const {
     http,
     notifications: { toasts },
   } = useKibana().services;
 
   const [isLoading, setIsLoading] = useState(false);
+  const [createConnectorError, setCreateConnectorError] = useState<CreateConnectorError | null>(
+    null
+  );
   const abortCtrlRef = useRef(new AbortController());
   const isMounted = useRef(false);
 
   async function createConnector(connector: CreateConnectorSchema) {
+    setCreateConnectorError(null);
     setIsLoading(true);
     isMounted.current = true;
     abortCtrlRef.current.abort();
@@ -45,17 +65,19 @@ export const useCreateConnector = (): UseCreateConnectorReturnValue => {
       if (isMounted.current) {
         setIsLoading(false);
 
-        toasts.addSuccess(
-          i18n.translate(
-            'xpack.triggersActionsUI.sections.addConnectorForm.updateSuccessNotificationText',
-            {
-              defaultMessage: "Created ''{connectorName}''",
-              values: {
-                connectorName: res.name,
-              },
-            }
-          )
-        );
+        if (!hideSuccessToast) {
+          toasts.addSuccess(
+            i18n.translate(
+              'xpack.triggersActionsUI.sections.addConnectorForm.updateSuccessNotificationText',
+              {
+                defaultMessage: "Created ''{connectorName}''",
+                values: {
+                  connectorName: res.name,
+                },
+              }
+            )
+          );
+        }
       }
 
       return res;
@@ -64,17 +86,21 @@ export const useCreateConnector = (): UseCreateConnectorReturnValue => {
         setIsLoading(false);
 
         if (error.name !== 'AbortError') {
+          const title = i18n.translate(
+            'xpack.triggersActionsUI.sections.useCreateConnector.updateErrorNotificationTitle',
+            { defaultMessage: 'Unable to create a connector.' }
+          );
+          const message =
+            error.body?.message ??
+            i18n.translate(
+              'xpack.triggersActionsUI.sections.useCreateConnector.updateErrorNotificationText',
+              { defaultMessage: 'Check the Kibana logs for more information.' }
+            );
+
+          setCreateConnectorError({ title, message });
           toasts.addError(error, {
-            title: i18n.translate(
-              'xpack.triggersActionsUI.sections.useCreateConnector.updateErrorNotificationTitle',
-              { defaultMessage: 'Unable to create a connector.' }
-            ),
-            toastMessage:
-              error.body?.message ??
-              i18n.translate(
-                'xpack.triggersActionsUI.sections.useCreateConnector.updateErrorNotificationText',
-                { defaultMessage: 'Check the Kibana logs for more information.' }
-              ),
+            title,
+            toastMessage: message,
           });
         }
       }
@@ -89,5 +115,5 @@ export const useCreateConnector = (): UseCreateConnectorReturnValue => {
     };
   }, []);
 
-  return { isLoading, createConnector };
+  return { isLoading, createConnectorError, createConnector };
 };

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { htmlIdGenerator } from '@elastic/eui';
+import { v1 as uuidv1 } from 'uuid';
 import type { StreamlangStepWithUIAttributes, StreamlangUIBranch } from '../../../types/ui';
 import {
   isConditionBlock,
@@ -13,7 +13,8 @@ import {
   type StreamlangStep,
 } from '../../../types/streamlang';
 
-const createId = htmlIdGenerator();
+// Same output as EUI's htmlIdGenerator()(), without importing @elastic/eui
+const createId = () => `i${uuidv1()}`;
 
 export const convertStepsForUI = (dsl: StreamlangDSL): StreamlangStepWithUIAttributes[] => {
   const result: StreamlangStepWithUIAttributes[] = [];
@@ -75,6 +76,9 @@ export const convertStepToUIDefinition = <TStepDefinition extends StreamlangStep
     ...step,
   };
 };
+
+const stripUndefinedValues = <T extends object>(obj: T): T =>
+  Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
 
 type StreamlangStepWithUIProps = StreamlangStep & {
   parentId: string | null;
@@ -157,7 +161,10 @@ export const convertUIStepsToDSL = (
         : { ...whereRest, customIdentifier, condition };
     } else {
       const { parentId, branch, customIdentifier, ...actionRest } = step;
-      return removeCustomIdentifiers ? actionRest : { ...actionRest, customIdentifier };
+      const actionRestSanitised = stripUndefinedValues(actionRest);
+      return removeCustomIdentifiers
+        ? actionRestSanitised
+        : { ...actionRestSanitised, customIdentifier };
     }
   }
 

@@ -8,7 +8,8 @@
     "common/**/*",
     "public/**/*",
     "server/**/*",
-    "types/**/*"
+    "types/**/*",
+    "test/**/*"
   ],
   "exclude": ["target/**/*"],
   "kbn_references": [
@@ -18,7 +19,6 @@
     "@kbn/data-views-plugin",
     "@kbn/io-ts-utils",
     "@kbn/data-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/es-query",
     "@kbn/utility-types",
     "@kbn/core-http-server",
@@ -51,11 +51,14 @@
     "@kbn/saved-search-plugin",
     "@kbn/discover-plugin",
     "@kbn/spaces-plugin",
-    "@kbn/analytics",
-    "@kbn/usage-collection-plugin",
     "@kbn/discover-utils",
     "@kbn/xstate-utils",
     "@kbn/ml-plugin",
-    "@kbn/saved-search-component"
+    "@kbn/saved-search-component",
+    "@kbn/core-execution-context-common",
+    "@kbn/core-http-browser",
+    "@kbn/scout",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-server"
   ]
 }

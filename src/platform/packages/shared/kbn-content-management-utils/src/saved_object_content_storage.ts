@@ -22,6 +22,7 @@ import type {
   SavedObjectsUpdateOptions,
   SavedObjectsFindResult,
 } from '@kbn/core-saved-objects-api-server';
+import { isSavedObjectErrorResult } from '@kbn/core-saved-objects-api-server';
 import type { Logger } from '@kbn/logging';
 import { pick } from 'lodash';
 import type {
@@ -99,14 +100,11 @@ export interface SOContentStorageConstructorParams<Types extends CMCrudTypes> {
   throwOnResultValidationError: boolean;
 }
 
-export abstract class SOContentStorage<Types extends CMCrudTypes>
-  implements
-    ContentStorage<
-      Types['Item'],
-      Types['PartialItem'],
-      MSearchConfig<Types['Item'], Types['Attributes']>
-    >
-{
+export abstract class SOContentStorage<Types extends CMCrudTypes> implements ContentStorage<
+  Types['Item'],
+  Types['PartialItem'],
+  MSearchConfig<Types['Item'], Types['Attributes']>
+> {
   constructor({
     savedObjectType,
     cmServicesDefinition,
@@ -194,7 +192,10 @@ export abstract class SOContentStorage<Types extends CMCrudTypes>
     partial: true
   ): Types['PartialItem'];
   protected savedObjectToItem(
-    savedObject: SavedObject<Types['Attributes']> | PartialSavedObject<Types['Attributes']>
+    savedObject:
+      | SavedObject<Types['Attributes']>
+      | PartialSavedObject<Types['Attributes']>
+      | SavedObjectsFindResult<Types['Attributes']>
   ): SOWithMetadata | SOWithMetadataPartial {
     const {
       id,
@@ -205,7 +206,6 @@ export abstract class SOContentStorage<Types extends CMCrudTypes>
       created_by: createdBy,
       attributes,
       references,
-      error,
       namespaces,
       version,
       managed,
@@ -221,7 +221,6 @@ export abstract class SOContentStorage<Types extends CMCrudTypes>
       createdBy,
       attributes: pick(attributes, this.allowedSavedObjectAttributes),
       references,
-      error,
       namespaces,
       version,
     };
@@ -244,6 +243,10 @@ export abstract class SOContentStorage<Types extends CMCrudTypes>
       alias_target_id: aliasTargetId,
       outcome,
     } = await soClient.resolve<Types['Attributes']>(this.savedObjectType, id);
+
+    if (isSavedObjectErrorResult(savedObject)) {
+      throw Boom.notFound(savedObject.error.message);
+    }
 
     const response: Types['GetOut'] = {
       item: this.savedObjectToItem(savedObject),

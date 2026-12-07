@@ -11,7 +11,7 @@ import type { CoreStart, IBasePath } from '@kbn/core/public';
 
 import type { SavedObjectSaveOpts } from '@kbn/saved-objects-plugin/public';
 import { isErrorNonFatal } from '@kbn/saved-objects-plugin/public';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import type { ContentClient } from '@kbn/content-management-plugin/public';
 import { CONTENT_ID } from '../../common/content_management';
 import type {
@@ -32,7 +32,7 @@ import {
   extractReferences,
 } from '../services/persistence/saved_workspace_references';
 import type { GraphWorkspaceSavedObject } from '../types';
-import { checkForDuplicateTitle, saveWithConfirmation } from './saved_objects_utils';
+import { saveWithConfirmation } from './saved_objects_utils';
 const savedWorkspaceType = 'graph-workspace';
 const mapping = {
   title: 'text',
@@ -80,6 +80,7 @@ export function findSavedWorkspace(
       contentTypeId: CONTENT_ID,
       query: {
         text: searchString ? `${searchString}*` : '',
+        limit: size,
       },
     })
     .then((resp) => {
@@ -162,11 +163,7 @@ export function deleteSavedWorkspace(contentClient: ContentClient, ids: string[]
 
 export async function saveSavedWorkspace(
   savedObject: GraphWorkspaceSavedObject,
-  {
-    confirmOverwrite = false,
-    isTitleDuplicateConfirmed = false,
-    onTitleDuplicate,
-  }: SavedObjectSaveOpts = {},
+  { confirmOverwrite = false }: SavedObjectSaveOpts = {},
   services: {
     contentClient: ContentClient;
   } & Pick<CoreStart, 'overlays' | 'analytics' | 'i18n' | 'theme' | 'userProfile'>
@@ -207,13 +204,6 @@ export async function saveSavedWorkspace(
 
     savedObject.isSaving = true;
 
-    await checkForDuplicateTitle(
-      savedObject as any,
-      isTitleDuplicateConfirmed,
-      onTitleDuplicate,
-      services
-    );
-
     const resp = confirmOverwrite
       ? await saveWithConfirmation(
           attributes,
@@ -224,24 +214,24 @@ export async function saveSavedWorkspace(
           services
         )
       : savedObject.id
-      ? await services.contentClient.update<GraphUpdateIn, GraphUpdateOut>({
-          contentTypeId: CONTENT_ID,
-          id: savedObject.id,
-          data: {
-            ...extractedRefs.attributes,
-          },
-          options: {
-            references: extractedRefs.references,
-          },
-        })
-      : await services.contentClient.create<GraphCreateIn, GraphCreateOut>({
-          contentTypeId: CONTENT_ID,
-          data: attributes,
-          options: {
-            references,
-            overwrite: true,
-          },
-        });
+        ? await services.contentClient.update<GraphUpdateIn, GraphUpdateOut>({
+            contentTypeId: CONTENT_ID,
+            id: savedObject.id,
+            data: {
+              ...extractedRefs.attributes,
+            },
+            options: {
+              references: extractedRefs.references,
+            },
+          })
+        : await services.contentClient.create<GraphCreateIn, GraphCreateOut>({
+            contentTypeId: CONTENT_ID,
+            data: attributes,
+            options: {
+              references,
+              overwrite: true,
+            },
+          });
 
     savedObject.id = resp.item.id;
     savedObject.isSaving = false;

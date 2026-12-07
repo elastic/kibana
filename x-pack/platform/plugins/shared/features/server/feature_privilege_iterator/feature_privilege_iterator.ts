@@ -90,12 +90,13 @@ function mergeWithSubFeatures(
     const managementEntries = Object.entries(mergedConfig.management ?? {});
     const subFeatureManagementEntries = Object.entries(subFeaturePrivilege.management ?? {});
 
-    mergedConfig.management = [managementEntries, subFeatureManagementEntries]
-      .flat()
-      .reduce((acc, [sectionId, managementApps]) => {
+    mergedConfig.management = [managementEntries, subFeatureManagementEntries].flat().reduce(
+      (acc, [sectionId, managementApps]) => {
         acc[sectionId] = mergeArrays(acc[sectionId], managementApps);
         return acc;
-      }, {} as Record<string, string[]>);
+      },
+      {} as Record<string, string[]>
+    );
 
     mergedConfig.ui = mergeArrays(mergedConfig.ui, subFeaturePrivilege.ui);
 
@@ -206,6 +207,23 @@ function mergeWithSubFeatures(
           }
         : {}),
     };
+
+    // `aiIndex.read` is a list of KI types, so a sub-feature privilege included in the primary
+    // privilege widens the set of readable types without ever revoking a type the primary privilege
+    // already grants.
+    if (subFeaturePrivilege.aiIndex?.read) {
+      mergedConfig.aiIndex = {
+        ...mergedConfig.aiIndex,
+        read: mergeArrays(mergedConfig.aiIndex?.read, subFeaturePrivilege.aiIndex.read),
+      };
+    }
+
+    // `alerts.read` is a boolean flag, so a sub-feature privilege included in the primary
+    // privilege grants alerts read access to it without ever revoking access the primary
+    // privilege already grants on its own.
+    if (subFeaturePrivilege.alerts?.read) {
+      mergedConfig.alerts = { ...mergedConfig.alerts, read: true };
+    }
   }
   return mergedConfig;
 }

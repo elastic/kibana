@@ -4,14 +4,23 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { isEmpty } from 'lodash';
 import type { Logger } from '@kbn/core/server';
 import type { SavedObjectReference } from '@kbn/core/server';
 import { migrateLegacyLastRunOutcomeMsg } from '../../../rules_client/lib';
 import { ruleExecutionStatusValues } from '../constants';
 import { getRuleSnoozeEndTime } from '../../../lib';
+import {
+  normalizeExecutionStatusErrorReason,
+  normalizeLastRunWarning,
+} from '../../../lib/normalize_rule_execution_reasons';
 import type { RuleDomain, Monitoring, RuleParams } from '../types';
-import type { PartialRule, RawRule, RawRuleExecutionStatus, SanitizedRule } from '../../../types';
+import type {
+  PartialRule,
+  RawRule,
+  RawRuleExecutionStatus,
+  RawRuleLastRun,
+  SanitizedRule,
+} from '../../../types';
 import type { UntypedNormalizedRuleType } from '../../../rule_type_registry';
 import { injectReferencesIntoParams } from '../../../rules_client/common';
 import { getActiveScheduledSnoozes } from '../../../lib/is_rule_snoozed';
@@ -56,8 +65,18 @@ const transformEsExecutionStatus = (
     status,
     lastExecutionDate: new Date(parsedDateMillis),
     ...(lastDuration != null ? { lastDuration } : {}),
-    ...(error ? { error } : {}),
+    ...(error
+      ? { error: { ...error, reason: normalizeExecutionStatusErrorReason(error.reason) } }
+      : {}),
     ...(warning ? { warning } : {}),
+  };
+};
+
+const transformEsLastRun = (esLastRun: RawRuleLastRun): RuleDomain['lastRun'] => {
+  const { warning, ...lastRun } = migrateLegacyLastRunOutcomeMsg(esLastRun);
+  return {
+    ...lastRun,
+    ...(warning !== undefined ? { warning: normalizeLastRunWarning(warning) } : {}),
   };
 };
 
@@ -118,8 +137,6 @@ interface TransformEsToRuleParams {
   logger: Logger;
   ruleType: UntypedNormalizedRuleType;
   references?: SavedObjectReference[];
-  includeSnoozeData?: boolean;
-  omitGeneratedValues?: boolean;
 }
 
 export const transformRuleAttributesToRuleDomain = <Params extends RuleParams = never>(
@@ -129,14 +146,7 @@ export const transformRuleAttributesToRuleDomain = <Params extends RuleParams = 
 ): RuleDomain<Params> => {
   const { scheduledTaskId, executionStatus, monitoring, snoozeSchedule, lastRun } = esRule;
 
-  const {
-    id,
-    logger,
-    ruleType,
-    references,
-    includeSnoozeData = false,
-    omitGeneratedValues = true,
-  } = transformParams;
+  const { id, logger, ruleType, references } = transformParams;
 
   const snoozeScheduleDates = snoozeSchedule?.map((s) => ({
     ...s,
@@ -147,20 +157,16 @@ export const transformRuleAttributesToRuleDomain = <Params extends RuleParams = 
     },
   }));
 
-  const includeSnoozeSchedule = snoozeSchedule !== undefined && !isEmpty(snoozeSchedule);
-  const isSnoozedUntil = includeSnoozeSchedule
-    ? getRuleSnoozeEndTime({
-        muteAll: esRule.muteAll ?? false,
-        snoozeSchedule: snoozeSchedule as SanitizedRule<Params>['snoozeSchedule'],
-      })?.toISOString()
-    : null;
+  const isSnoozedUntil = getRuleSnoozeEndTime({
+    muteAll: esRule.muteAll ?? false,
+    snoozeSchedule: snoozeSchedule as SanitizedRule<Params>['snoozeSchedule'],
+  });
 
   const ruleDomainActions: RuleDomain['actions'] = transformRawActionsToDomainActions({
     ruleId: id,
     actions: esRule.actions,
     references,
     isSystemAction,
-    omitGeneratedValues,
   });
   const ruleDomainSystemActions: RuleDomain['systemActions'] =
     transformRawActionsToDomainSystemActions({
@@ -168,7 +174,6 @@ export const transformRuleAttributesToRuleDomain = <Params extends RuleParams = 
       actions: esRule.actions,
       references,
       isSystemAction,
-      omitGeneratedValues,
     });
 
   const ruleDomainArtifacts = transformRawArtifactsToDomainArtifacts(
@@ -203,30 +208,37 @@ export const transformRuleAttributesToRuleDomain = <Params extends RuleParams = 
     ...(scheduledTaskId ? { scheduledTaskId } : {}),
     createdBy: esRule.createdBy,
     updatedBy: esRule.updatedBy,
+    ...(esRule.createdByProfileUid !== undefined
+      ? { createdByProfileUid: esRule.createdByProfileUid }
+      : {}),
+    ...(esRule.updatedByProfileUid !== undefined
+      ? { updatedByProfileUid: esRule.updatedByProfileUid }
+      : {}),
+    ...(esRule.apiKeyOwnerProfileUid !== undefined
+      ? { apiKeyOwnerProfileUid: esRule.apiKeyOwnerProfileUid }
+      : {}),
     createdAt: new Date(esRule.createdAt),
     updatedAt: new Date(esRule.updatedAt),
     apiKey: esRule.apiKey,
     apiKeyOwner: esRule.apiKeyOwner,
     apiKeyCreatedByUser: esRule.apiKeyCreatedByUser,
     ...(esRule.uiamApiKey !== undefined ? { uiamApiKey: esRule.uiamApiKey } : {}),
+    ...(esRule.uiamApiKeyExternal !== undefined
+      ? { uiamApiKeyExternal: esRule.uiamApiKeyExternal }
+      : {}),
     throttle: esRule.throttle,
     muteAll: esRule.muteAll,
     notifyWhen: esRule.notifyWhen,
     mutedInstanceIds: esRule.mutedInstanceIds,
+    ...(esRule.snoozedInstances !== undefined ? { snoozedInstances: esRule.snoozedInstances } : {}),
     ...(executionStatus
       ? { executionStatus: transformEsExecutionStatus(logger, id, executionStatus) }
       : {}),
     ...(monitoring ? { monitoring: transformEsMonitoring(logger, id, monitoring) } : {}),
     snoozeSchedule: snoozeScheduleDates ?? [],
-    ...(includeSnoozeData
-      ? {
-          activeSnoozes,
-          ...(isSnoozedUntil !== undefined
-            ? { isSnoozedUntil: isSnoozedUntil ? new Date(isSnoozedUntil) : null }
-            : {}),
-        }
-      : {}),
-    ...(lastRun ? { lastRun: migrateLegacyLastRunOutcomeMsg(lastRun) } : {}),
+    activeSnoozes,
+    isSnoozedUntil,
+    ...(lastRun ? { lastRun: transformEsLastRun(lastRun) } : {}),
     ...(esRule.nextRun ? { nextRun: new Date(esRule.nextRun) } : {}),
     ...(esRule.lastEnabledAt ? { lastEnabledAt: new Date(esRule.lastEnabledAt) } : {}),
     revision: esRule.revision,

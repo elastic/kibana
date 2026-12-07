@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, of, Subject } from 'rxjs';
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { PublishesUnifiedSearch, PresentationContainer } from '@kbn/presentation-publishing';
@@ -20,7 +20,10 @@ import { dataService, dataViewsService } from '../../../services/kibana_services
 import { getMockedFinalizeApi } from '../../mocks/control_mocks';
 import { getRangesliderControlFactory } from './get_range_slider_control_factory';
 import { rangeSliderControlSchema, type RangeSliderControlState } from '@kbn/controls-schemas';
+import { ControlValuesSource } from '@kbn/controls-constants';
 import type { Filter, AggregateQuery, TimeRange } from '@kbn/es-query';
+import type { RangeSliderControlApi } from './types';
+import type { DataView } from '@kbn/data-views-plugin/common';
 
 const DEFAULT_TOTAL_RESULTS = 20;
 const DEFAULT_MIN = 0;
@@ -81,13 +84,13 @@ describe('RangeSliderControlApi', () => {
       },
       getFormatterForField: () => {
         return {
-          getConverterFor: () => {
-            return (value: string) => `${value} myUnits`;
-          },
+          convertToText: (value: string) => `${value} myUnits`,
         };
       },
     } as unknown as DataView;
   });
+
+  dataViewsService.find = jest.fn().mockResolvedValue([{ id: 'myDataViewId' }]);
 
   beforeEach(() => {
     totalResults = DEFAULT_TOTAL_RESULTS;
@@ -103,7 +106,7 @@ describe('RangeSliderControlApi', () => {
           ...DEFAULT_RANGE_SLIDER_STATE,
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
-        },
+        } as RangeSliderControlState,
         finalizeApi,
         uuid,
         parentApi,
@@ -119,7 +122,7 @@ describe('RangeSliderControlApi', () => {
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
           value: ['5', '10'],
-        },
+        } as RangeSliderControlState,
         finalizeApi,
         uuid,
         parentApi,
@@ -159,7 +162,7 @@ describe('RangeSliderControlApi', () => {
           data_view_id: 'notGonnaFindMeDataView',
           field_name: 'myFieldName',
           value: ['5', '10'],
-        },
+        } as RangeSliderControlState,
         finalizeApi,
         uuid,
         parentApi,
@@ -168,6 +171,24 @@ describe('RangeSliderControlApi', () => {
         'no data view found for id notGonnaFindMeDataView'
       );
       expect(api.appliedFilters$.value).toBeUndefined();
+    });
+  });
+
+  describe('isAwaitingFilters', () => {
+    const isAwaiting = (state: Partial<RangeSliderControlState>) =>
+      factory.isAwaitingFilters?.({
+        ...DEFAULT_RANGE_SLIDER_STATE,
+        ...state,
+      } as RangeSliderControlState);
+
+    test.each<[string, Partial<RangeSliderControlState>, boolean]>([
+      ['required with no value', { required: true }, true],
+      ['required with an empty range', { required: true, value: ['', ''] }, true],
+      ['required with a numeric lower bound', { required: true, value: ['5', ''] }, false],
+      ['required with a numeric upper bound', { required: true, value: ['', '10'] }, false],
+      ['not required', { required: false, value: ['', ''] }, false],
+    ])('when %s', (_title, state, expected) => {
+      expect(isAwaiting(state)).toBe(expected);
     });
   });
 
@@ -183,7 +204,7 @@ describe('RangeSliderControlApi', () => {
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
           value: ['5', '10'],
-        },
+        } as RangeSliderControlState,
         finalizeApi,
         uuid,
         parentApi,
@@ -203,7 +224,7 @@ describe('RangeSliderControlApi', () => {
           ...DEFAULT_RANGE_SLIDER_STATE,
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
-        },
+        } as RangeSliderControlState,
         finalizeApi,
         uuid,
         parentApi,
@@ -216,6 +237,38 @@ describe('RangeSliderControlApi', () => {
         expect(maxInput).toHaveAttribute('placeholder', String(DEFAULT_MAX));
       });
     });
+
+    test('fetches min/max from ES|QL when values_source is esql', async () => {
+      (dataService.search.esql as jest.Mock).mockResolvedValue({
+        rawResponse: {
+          columns: [{ name: 'myFieldName', type: 'long' }],
+          values: [[42], [256], [1024]],
+        },
+      });
+
+      const { Component } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_RANGE_SLIDER_STATE,
+          values_source: ControlValuesSource.ESQL,
+          esql_query: 'FROM bytes-* | KEEP bytes',
+        } as RangeSliderControlState,
+        finalizeApi,
+        uuid,
+        parentApi,
+      });
+      const { findByTestId } = render(<Component />);
+      await waitFor(async () => {
+        expect(await findByTestId('rangeSlider__lowerBoundFieldNumber')).toHaveAttribute(
+          'placeholder',
+          '42'
+        );
+        expect(await findByTestId('rangeSlider__upperBoundFieldNumber')).toHaveAttribute(
+          'placeholder',
+          '1024'
+        );
+      });
+    });
   });
 
   describe('step state', () => {
@@ -226,7 +279,7 @@ describe('RangeSliderControlApi', () => {
           ...DEFAULT_RANGE_SLIDER_STATE,
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
-        },
+        } as RangeSliderControlState,
         finalizeApi,
         uuid,
         parentApi,
@@ -243,7 +296,7 @@ describe('RangeSliderControlApi', () => {
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
           step: 1024,
-        },
+        } as RangeSliderControlState,
         finalizeApi,
         uuid,
         parentApi,
@@ -255,14 +308,16 @@ describe('RangeSliderControlApi', () => {
 
   describe('unsaved changes', () => {
     test('should have unsaved changes when there are changes', async () => {
-      const lastSavedState = rangeSliderControlSchema.validate({
+      const lastSavedState = rangeSliderControlSchema.parse({
+        values_source: ControlValuesSource.FIELD,
         data_view_id: 'oldDataViewId',
         field_name: 'myFieldName',
       });
       const initialState = {
         ...lastSavedState,
+        values_source: ControlValuesSource.FIELD,
         data_view_id: 'newDataViewId',
-      };
+      } as RangeSliderControlState;
       const embeddable = await factory.buildEmbeddable({
         initializeDrilldownsManager: jest.fn(),
         initialState,
@@ -278,7 +333,8 @@ describe('RangeSliderControlApi', () => {
     });
 
     test('should not have unsaved changes when there are no changes', async () => {
-      const initialState = rangeSliderControlSchema.validate({
+      const initialState = rangeSliderControlSchema.parse({
+        values_source: ControlValuesSource.FIELD,
         data_view_id: 'myDataViewId',
         field_name: 'myFieldName',
       });
@@ -294,6 +350,112 @@ describe('RangeSliderControlApi', () => {
       });
       const hasUnsavedChanges = await firstValueFrom(embeddable.api.hasUnsavedChanges$);
       expect(hasUnsavedChanges).toBe(false);
+    });
+  });
+
+  describe('cancelRequests', () => {
+    const originalCreate = dataService.search.searchSource.create;
+
+    afterEach(() => {
+      dataService.search.searchSource.create = originalCreate;
+    });
+
+    test('api should have cancelRequests method', async () => {
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_RANGE_SLIDER_STATE,
+          data_view_id: 'myDataViewId',
+          field_name: 'myFieldName',
+        } as RangeSliderControlState,
+        finalizeApi,
+        uuid,
+        parentApi,
+      });
+      expect(api.cancelRequests).toBeDefined();
+      expect(typeof api.cancelRequests).toBe('function');
+    });
+
+    test('should abort pending minMax request when cancelRequests is called', async () => {
+      let capturedAbortSignal: AbortSignal | undefined;
+
+      dataService.search.searchSource.create = jest.fn().mockImplementation(() => {
+        let isAggsRequest = false;
+        return {
+          setField: (key: string) => {
+            if (key === 'aggs') {
+              isAggsRequest = true;
+            }
+          },
+          fetch$: ({ abortSignal }: { abortSignal?: AbortSignal }) => {
+            if (isAggsRequest) {
+              capturedAbortSignal = abortSignal;
+              return new Subject();
+            }
+            return of({
+              rawResponse: { hits: { total: { value: totalResults } } },
+            });
+          },
+        };
+      });
+
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_RANGE_SLIDER_STATE,
+          data_view_id: 'myDataViewId',
+          field_name: 'myFieldName',
+        } as RangeSliderControlState,
+        finalizeApi,
+        uuid,
+        parentApi,
+      });
+
+      await waitFor(() => expect(capturedAbortSignal).toBeDefined());
+
+      expect(capturedAbortSignal!.aborted).toBe(false);
+
+      api.cancelRequests();
+
+      expect(capturedAbortSignal!.aborted).toBe(true);
+    });
+  });
+
+  describe('anyStateChange$', () => {
+    let embeddableApi: RangeSliderControlApi;
+    beforeEach((done) => {
+      factory
+        .buildEmbeddable({
+          initializeDrilldownsManager: jest.fn(),
+          initialState: rangeSliderControlSchema.parse({
+            data_view_id: 'oldDataViewId',
+            field_name: 'myFieldName',
+          }),
+          finalizeApi,
+          uuid,
+          parentApi: {},
+        })
+        .then(({ api }) => {
+          embeddableApi = api;
+          done();
+        })
+        .catch(done);
+    });
+
+    test('should not emit on subscribe and emit when any state changes', (done) => {
+      embeddableApi.anyStateChange$.subscribe(() => {
+        try {
+          const { title } = embeddableApi.serializeState();
+          expect(title).toBe('cute puppies');
+        } catch (error) {
+          // title assertion fails when
+          // anyStateChange$ emits on subscribe
+          done(error);
+          return;
+        }
+        done();
+      });
+      embeddableApi.setTitle('cute puppies');
     });
   });
 });

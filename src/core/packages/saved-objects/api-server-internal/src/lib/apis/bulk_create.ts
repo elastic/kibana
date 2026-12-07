@@ -12,10 +12,12 @@ import type { AuthorizeCreateObject, SavedObjectsRawDoc } from '@kbn/core-saved-
 import {
   SavedObjectsErrorHelpers,
   errorContent,
-  type SavedObject,
+  type SavedObjectErrorResult,
   type SavedObjectSanitizedDoc,
 } from '@kbn/core-saved-objects-server';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
+import { readAclFromRawSource } from '@kbn/core-saved-objects-base-server-internal';
+import type { StoredAcl } from '@kbn/ols';
 import {
   type SavedObjectsCreateOptions,
   type SavedObjectsBulkCreateObject,
@@ -175,9 +177,8 @@ export const performBulkCreate = async <T>(
   if (validObjects.length === 0) {
     // We only have error results; return early to avoid potentially trying authZ checks for 0 types which would result in an exception.
     return {
-      // Technically the returned array should only contain SavedObject results, but for errors this is not true (we cast to 'unknown' below)
-      saved_objects: expectedResults.map<SavedObject<T>>(
-        ({ value }) => value as unknown as SavedObject<T>
+      saved_objects: expectedResults.map<SavedObjectErrorResult>(
+        ({ value }) => value as SavedObjectErrorResult
       ),
     };
   }
@@ -190,9 +191,8 @@ export const performBulkCreate = async <T>(
       const namespaces = initialNamespaces ?? [namespaceString];
       return { type, id, overwrite, namespaces };
     });
-  const preflightCheckResponse = await preflightHelper.preflightCheckForCreate(
-    preflightCheckObjects
-  );
+  const preflightCheckResponse =
+    await preflightHelper.preflightCheckForCreate(preflightCheckObjects);
 
   const authObjects: AuthorizeCreateObject[] = validObjects.map((element) => {
     const { object, esRequestIndex } = element.value;
@@ -249,6 +249,7 @@ export const performBulkCreate = async <T>(
         let existingOriginId: string | undefined;
         let versionProperties;
         let accessControl: SavedObjectAccessControl | undefined;
+        let existingAcl: StoredAcl | undefined;
         const {
           esRequestIndex,
           object: { initialNamespaces, version, ...object },
@@ -273,6 +274,11 @@ export const performBulkCreate = async <T>(
           versionProperties = getExpectedVersionProperties(version);
           existingOriginId = existingDocument?._source?.originId;
           accessControl = existingDocument?._source?.accessControl;
+          // An overwrite keeps the stored ACL. Callers cannot set an ACL through bulk create. The
+          // preflight reads only multi-namespace objects, so an overwrite of any other object (the
+          // branch below) carries no ACL: a type that stores ACLs has to be multi-namespace until
+          // those overwrites read the existing document.
+          existingAcl = readAclFromRawSource(existingDocument?._source);
         } else {
           if (registry.isSingleNamespace(object.type)) {
             savedObjectNamespace = initialNamespaces
@@ -305,6 +311,7 @@ export const performBulkCreate = async <T>(
           ...(savedObjectNamespaces && { namespaces: savedObjectNamespaces }),
           managed: setManaged({ optionsManaged, objectManaged: object.managed }),
           ...(accessControlToWrite && { accessControl: accessControlToWrite }),
+          ...(existingAcl && { acl: existingAcl }),
           updated_at: time,
           created_at: time,
           ...(createdBy && { created_by: createdBy }),
@@ -359,10 +366,10 @@ export const performBulkCreate = async <T>(
       })
     : undefined;
 
-  const result = {
+  const result: SavedObjectsBulkResponse<T> = {
     saved_objects: expectedBulkResults.map((expectedResult) => {
       if (isLeft(expectedResult)) {
-        return expectedResult.value as any;
+        return expectedResult.value as SavedObjectErrorResult;
       }
 
       const { requestedId, rawMigratedDoc, esRequestIndex } = expectedResult.value;

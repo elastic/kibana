@@ -5,61 +5,83 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/core/server';
+import { ALERTING_LOG_CODES } from '../../errors/error_codes';
+import type { LoggerService } from '../../services/logger_service/logger_service';
+import { createLoggerService } from '../../services/logger_service/logger_service.mock';
 import {
-  createAlertEpisode,
+  createActionPolicy,
+  createAlert,
   createDispatcherPipelineState,
-  createNotificationPolicy,
   createRule,
+  createRuleScopedActionPolicy,
 } from '../fixtures/test_utils';
-import { EvaluateMatchersStep, evaluateMatchers } from './evaluate_matchers_step';
+import type { Alert, ActionPolicy, ActionPolicyId, MatchedPair, Rule, RuleId } from '../types';
+import { EvaluateMatchersStep } from './evaluate_matchers_step';
 
 describe('EvaluateMatchersStep', () => {
-  const step = new EvaluateMatchersStep();
+  let loggerService: LoggerService;
+  let mockLogger: jest.Mocked<Logger>;
+  let step: EvaluateMatchersStep;
 
-  it('returns matched pairs for episodes with global catch-all policies', async () => {
-    const episode = createAlertEpisode({ rule_id: 'r1' });
-    const rule = createRule({ id: 'r1' });
-    const policy = createNotificationPolicy({ id: 'p1' });
-
-    const state = createDispatcherPipelineState({
-      dispatchable: [episode],
-      rules: new Map([['r1', rule]]),
-      policies: new Map([['p1', policy]]),
-    });
-
-    const result = await step.execute(state);
-
-    expect(result.type).toBe('continue');
-    if (result.type !== 'continue') return;
-    expect(result.data?.matched).toHaveLength(1);
-    expect(result.data?.matched?.[0].episode).toBe(episode);
-    expect(result.data?.matched?.[0].policy).toBe(policy);
+  beforeEach(() => {
+    ({ loggerService, mockLogger } = createLoggerService());
+    step = new EvaluateMatchersStep();
   });
 
-  it('returns empty when no episodes', async () => {
+  const runStep = async (
+    dispatchable: Alert[],
+    rules: Map<RuleId, Rule>,
+    policies: Map<ActionPolicyId, ActionPolicy>
+  ): Promise<MatchedPair[]> => {
+    const state = createDispatcherPipelineState({
+      dispatchable,
+      rules,
+      policies,
+    });
+    const result = await step.execute(state, loggerService);
+    if (result.type !== 'continue') {
+      throw new Error(`expected step output 'continue', got '${result.type}'`);
+    }
+    const matched = result.data?.matched;
+    if (!matched) {
+      throw new Error('expected step output to carry matched pairs');
+    }
+    return matched;
+  };
+
+  it('returns matched pairs for alerts with global catch-all policies', async () => {
+    const alert = createAlert({ rule_id: 'r1' });
+    const rule = createRule({ id: 'r1' });
+    const policy = createActionPolicy({ id: 'p1' });
+
+    const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
+
+    expect(matched).toHaveLength(1);
+    expect(matched[0].alert).toBe(alert);
+    expect(matched[0].policy).toBe(policy);
+  });
+
+  it('returns empty when no alerts', async () => {
     const state = createDispatcherPipelineState({
       dispatchable: [],
       rules: new Map(),
       policies: new Map(),
     });
 
-    const result = await step.execute(state);
+    const result = await step.execute(state, loggerService);
 
-    expect(result.type).toBe('continue');
-    if (result.type !== 'continue') return;
-    expect(result.data?.matched).toHaveLength(0);
+    expect(result).toEqual({ type: 'continue', data: { matched: [] } });
   });
-});
 
-describe('evaluateMatchers', () => {
-  it('matches episode to all global catch-all policies', () => {
-    const episode = createAlertEpisode({ rule_id: 'r1' });
+  it('matches alert to all global catch-all policies', async () => {
+    const alert = createAlert({ rule_id: 'r1' });
     const rule = createRule({ id: 'r1' });
-    const p1 = createNotificationPolicy({ id: 'p1' });
-    const p2 = createNotificationPolicy({ id: 'p2' });
+    const p1 = createActionPolicy({ id: 'p1' });
+    const p2 = createActionPolicy({ id: 'p2' });
 
-    const matched = evaluateMatchers(
-      [episode],
+    const matched = await runStep(
+      [alert],
       new Map([['r1', rule]]),
       new Map([
         ['p1', p1],
@@ -67,311 +89,351 @@ describe('evaluateMatchers', () => {
       ])
     );
 
-    expect(matched).toHaveLength(2);
+    expect(matched.map(({ policy }) => policy)).toEqual([p1, p2]);
   });
 
-  it('skips episodes whose rule is not found', () => {
-    const episode = createAlertEpisode({ rule_id: 'unknown-rule' });
+  it('does not match when KQL matcher evaluates to false', async () => {
+    const alert = createAlert({ rule_id: 'r1', alert_status: 'inactive' });
+    const rule = createRule({ id: 'r1' });
+    const policy = createActionPolicy({
+      id: 'p1',
+      matcher: { expression: 'alert_status: active' },
+    });
 
-    const matched = evaluateMatchers([episode], new Map(), new Map());
+    const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
 
     expect(matched).toHaveLength(0);
   });
 
-  it('does not match when KQL matcher evaluates to false', () => {
-    const episode = createAlertEpisode({ rule_id: 'r1', episode_status: 'inactive' });
+  it('matches when KQL matcher evaluates to true', async () => {
+    const alert = createAlert({ rule_id: 'r1', alert_status: 'active' });
     const rule = createRule({ id: 'r1' });
-    const policy = createNotificationPolicy({ id: 'p1', matcher: 'episode_status: active' });
+    const policy = createActionPolicy({
+      id: 'p1',
+      matcher: { expression: 'alert_status: active' },
+    });
 
-    const matched = evaluateMatchers([episode], new Map([['r1', rule]]), new Map([['p1', policy]]));
-
-    expect(matched).toHaveLength(0);
-  });
-
-  it('matches when KQL matcher evaluates to true', () => {
-    const episode = createAlertEpisode({ rule_id: 'r1', episode_status: 'active' });
-    const rule = createRule({ id: 'r1' });
-    const policy = createNotificationPolicy({ id: 'p1', matcher: 'episode_status: active' });
-
-    const matched = evaluateMatchers([episode], new Map([['r1', rule]]), new Map([['p1', policy]]));
+    const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
 
     expect(matched).toHaveLength(1);
-    expect(matched[0].episode).toBe(episode);
+    expect(matched[0].alert).toBe(alert);
     expect(matched[0].policy).toBe(policy);
   });
 
-  it('matches with complex KQL using AND operator', () => {
-    const episode = createAlertEpisode({
+  it.each([
+    ['alert_id: "alert-1" and alert_status: active', 1],
+    ['episode_id: "alert-1"', 0],
+    ['episode_status: active', 0],
+  ])('matches %s against %i alert', async (expression, expectedMatches) => {
+    const alert = createAlert({
       rule_id: 'r1',
-      episode_status: 'active',
+      alert_id: 'alert-1',
+      alert_status: 'active',
+    });
+    const rule = createRule({ id: 'r1' });
+    const policy = createActionPolicy({ id: 'p1', matcher: { expression } });
+
+    const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
+
+    expect(matched).toHaveLength(expectedMatches);
+  });
+
+  it('matches with complex KQL using AND operator', async () => {
+    const alert = createAlert({
+      rule_id: 'r1',
+      alert_status: 'active',
       group_hash: 'critical-group',
     });
     const rule = createRule({ id: 'r1' });
-    const policy = createNotificationPolicy({
+    const policy = createActionPolicy({
       id: 'p1',
-      matcher: 'episode_status: active and group_hash: critical-group',
+      matcher: { expression: 'alert_status: active and group_hash: critical-group' },
     });
 
-    const matched = evaluateMatchers([episode], new Map([['r1', rule]]), new Map([['p1', policy]]));
+    const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
 
     expect(matched).toHaveLength(1);
   });
 
-  it('matches with complex KQL using OR operator', () => {
-    const episode = createAlertEpisode({ rule_id: 'r1', episode_status: 'recovering' });
+  it('skips disabled policies', async () => {
+    const alert = createAlert({ rule_id: 'r1' });
     const rule = createRule({ id: 'r1' });
-    const policy = createNotificationPolicy({
-      id: 'p1',
-      matcher: 'episode_status: active or episode_status: recovering',
-    });
+    const policy = createActionPolicy({ id: 'p1', enabled: false });
 
-    const matched = evaluateMatchers([episode], new Map([['r1', rule]]), new Map([['p1', policy]]));
-
-    expect(matched).toHaveLength(1);
-  });
-
-  it('does not match when AND condition is partially met', () => {
-    const episode = createAlertEpisode({
-      rule_id: 'r1',
-      episode_status: 'active',
-      group_hash: 'normal-group',
-    });
-    const rule = createRule({ id: 'r1' });
-    const policy = createNotificationPolicy({
-      id: 'p1',
-      matcher: 'episode_status: active and group_hash: critical-group',
-    });
-
-    const matched = evaluateMatchers([episode], new Map([['r1', rule]]), new Map([['p1', policy]]));
+    const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
 
     expect(matched).toHaveLength(0);
   });
 
-  it('skips disabled policies', () => {
-    const episode = createAlertEpisode({ rule_id: 'r1' });
-    const rule = createRule({ id: 'r1' });
-    const policy = createNotificationPolicy({ id: 'p1', enabled: false });
-
-    const matched = evaluateMatchers([episode], new Map([['r1', rule]]), new Map([['p1', policy]]));
-
-    expect(matched).toHaveLength(0);
-  });
-
-  it('skips snoozed policies when snoozedUntil is in the future', () => {
-    const episode = createAlertEpisode({ rule_id: 'r1' });
+  it('skips snoozed policies when snoozedUntil is in the future', async () => {
+    const alert = createAlert({ rule_id: 'r1' });
     const rule = createRule({ id: 'r1' });
     const futureDate = new Date(Date.now() + 3_600_000).toISOString();
-    const policy = createNotificationPolicy({ id: 'p1', snoozedUntil: futureDate });
+    const policy = createActionPolicy({ id: 'p1', snoozedUntil: futureDate });
 
-    const matched = evaluateMatchers([episode], new Map([['r1', rule]]), new Map([['p1', policy]]));
+    const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
 
     expect(matched).toHaveLength(0);
   });
 
-  it('matches policies when snoozedUntil is in the past', () => {
-    const episode = createAlertEpisode({ rule_id: 'r1' });
+  it('matches policies when snoozedUntil is in the past', async () => {
+    const alert = createAlert({ rule_id: 'r1' });
     const rule = createRule({ id: 'r1' });
     const pastDate = new Date(Date.now() - 3_600_000).toISOString();
-    const policy = createNotificationPolicy({ id: 'p1', snoozedUntil: pastDate });
+    const policy = createActionPolicy({ id: 'p1', snoozedUntil: pastDate });
 
-    const matched = evaluateMatchers([episode], new Map([['r1', rule]]), new Map([['p1', policy]]));
+    const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
 
     expect(matched).toHaveLength(1);
   });
 
-  it('matches enabled policies without snooze', () => {
-    const episode = createAlertEpisode({ rule_id: 'r1' });
+  it('skips policies with invalid KQL matchers and logs a warning without the matcher', async () => {
+    const alert = createAlert({ alert_id: 'ep-42', rule_id: 'r1', space_id: 'default' });
     const rule = createRule({ id: 'r1' });
-    const policy = createNotificationPolicy({ id: 'p1', enabled: true });
+    const policy = createActionPolicy({
+      id: 'p-broken',
+      matcher: { expression: 'invalid kql (((' },
+    });
 
-    const matched = evaluateMatchers([episode], new Map([['r1', rule]]), new Map([['p1', policy]]));
+    const matched = await runStep(
+      [alert],
+      new Map([['r1', rule]]),
+      new Map([['p-broken', policy]])
+    );
 
-    expect(matched).toHaveLength(1);
+    expect(matched).toHaveLength(0);
+    expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'Policy matcher failed to evaluate; treating as no-match',
+      {
+        labels: {
+          policy_id: 'p-broken',
+          alert_id: 'ep-42',
+          rule_id: 'r1',
+          space_id: 'default',
+          code: ALERTING_LOG_CODES.POLICY_MATCHER_KQL_INVALID,
+        },
+      }
+    );
   });
 
-  describe('rule-aware KQL matching', () => {
-    it('matches rule.name via KQL', () => {
-      const episode = createAlertEpisode({ rule_id: 'r1' });
-      const rule = createRule({ id: 'r1', name: 'Test rule' });
-      const policy = createNotificationPolicy({
-        id: 'p1',
-        matcher: 'rule.name: "Test rule"',
-      });
-
-      const matched = evaluateMatchers(
-        [episode],
-        new Map([['r1', rule]]),
-        new Map([['p1', policy]])
-      );
-
-      expect(matched).toHaveLength(1);
+  it('continues evaluating sibling policies when one matcher throws', async () => {
+    const alert = createAlert({ rule_id: 'r1', alert_status: 'active' });
+    const rule = createRule({ id: 'r1' });
+    const badPolicy = createActionPolicy({
+      id: 'p-bad',
+      matcher: { expression: 'invalid kql (((' },
+    });
+    const goodPolicy = createActionPolicy({
+      id: 'p-good',
+      matcher: { expression: 'alert_status: active' },
     });
 
-    it('matches rule.tags via array membership', () => {
-      const episode = createAlertEpisode({ rule_id: 'r1' });
-      const rule = createRule({ id: 'r1', tags: ['production', 'critical'] });
-      const policy = createNotificationPolicy({
-        id: 'p1',
-        matcher: 'rule.tags: "production"',
-      });
+    const matched = await runStep(
+      [alert],
+      new Map([['r1', rule]]),
+      new Map([
+        ['p-bad', badPolicy],
+        ['p-good', goodPolicy],
+      ])
+    );
 
-      const matched = evaluateMatchers(
-        [episode],
-        new Map([['r1', rule]]),
-        new Map([['p1', policy]])
-      );
+    expect(matched).toHaveLength(1);
+    expect(matched[0].policy).toBe(goodPolicy);
+    expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('continues evaluating subsequent alerts when a matcher throws on a previous alert', async () => {
+    const e1 = createAlert({ alert_id: 'e1', rule_id: 'r1' });
+    const e2 = createAlert({ alert_id: 'e2', rule_id: 'r1' });
+    const rule = createRule({ id: 'r1' });
+    const badPolicy = createActionPolicy({
+      id: 'p-bad',
+      matcher: { expression: 'invalid kql (((' },
+    });
+    const catchAllPolicy = createActionPolicy({ id: 'p-catchall' });
+
+    const matched = await runStep(
+      [e1, e2],
+      new Map([['r1', rule]]),
+      new Map([
+        ['p-bad', badPolicy],
+        ['p-catchall', catchAllPolicy],
+      ])
+    );
+
+    expect(matched).toHaveLength(2);
+    expect(matched.map(({ alert }) => alert)).toEqual([e1, e2]);
+    expect(matched.every(({ policy }) => policy === catchAllPolicy)).toBe(true);
+    expect(mockLogger.warn).toHaveBeenCalledTimes(2);
+  });
+
+  describe('external alert matching', () => {
+    it('external alert with null rule_id is matched by a space-scoped catch-all policy', async () => {
+      const alert = createAlert({
+        source: 'pagerduty',
+        rule_id: null,
+        space_id: 'space-a',
+        group_hash: 'pd-1',
+        alert_id: 'pd-ep-1',
+      });
+      const policy = createActionPolicy({ id: 'p1', spaceId: 'space-a' });
+
+      const matched = await runStep([alert], new Map(), new Map([['p1', policy]]));
 
       expect(matched).toHaveLength(1);
+      expect(matched[0].alert).toBe(alert);
+      expect(matched[0].policy).toBe(policy);
     });
 
-    it('matches combined episode and rule conditions', () => {
-      const episode = createAlertEpisode({ rule_id: 'r1', episode_status: 'active' });
-      const rule = createRule({ id: 'r1', tags: ['production'] });
-      const policy = createNotificationPolicy({
-        id: 'p1',
-        matcher: 'episode_status: active and rule.tags: "production"',
+    it('external alert is not matched when the policy is in a different space', async () => {
+      const alert = createAlert({
+        source: 'pagerduty',
+        rule_id: null,
+        space_id: 'space-a',
+        group_hash: 'pd-1',
+        alert_id: 'pd-ep-1',
       });
+      const policy = createActionPolicy({ id: 'p1', spaceId: 'space-b' });
 
-      const matched = evaluateMatchers(
-        [episode],
-        new Map([['r1', rule]]),
-        new Map([['p1', policy]])
-      );
-
-      expect(matched).toHaveLength(1);
-    });
-
-    it('does not match rule.tags when rule has no matching tags', () => {
-      const episode = createAlertEpisode({ rule_id: 'r1' });
-      const rule = createRule({ id: 'r1', tags: [] });
-      const policy = createNotificationPolicy({
-        id: 'p1',
-        matcher: 'rule.tags: "production"',
-      });
-
-      const matched = evaluateMatchers(
-        [episode],
-        new Map([['r1', rule]]),
-        new Map([['p1', policy]])
-      );
+      const matched = await runStep([alert], new Map(), new Map([['p1', policy]]));
 
       expect(matched).toHaveLength(0);
     });
+  });
 
-    it('does not match when combined condition is partially met', () => {
-      const episode = createAlertEpisode({ rule_id: 'r1', episode_status: 'inactive' });
-      const rule = createRule({ id: 'r1', tags: ['production'] });
-      const policy = createNotificationPolicy({
+  describe('tag-based matching', () => {
+    it('matches when the rule has a routing tag in matcher.tags', async () => {
+      const alert = createAlert({ rule_id: 'r1' });
+      const rule = createRule({ id: 'r1', routingTags: ['production', 'critical'] });
+      const policy = createActionPolicy({
         id: 'p1',
-        matcher: 'episode_status: active and rule.tags: "production"',
+        matcher: { tags: ['production'] },
       });
 
-      const matched = evaluateMatchers(
-        [episode],
-        new Map([['r1', rule]]),
-        new Map([['p1', policy]])
-      );
+      const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
+
+      expect(matched).toHaveLength(1);
+    });
+
+    it('matches when both tags and expression are satisfied', async () => {
+      const alert = createAlert({ rule_id: 'r1', alert_status: 'active' });
+      const rule = createRule({ id: 'r1', routingTags: ['production'] });
+      const policy = createActionPolicy({
+        id: 'p1',
+        matcher: { tags: ['production'], expression: 'alert_status: active' },
+      });
+
+      const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
+
+      expect(matched).toHaveLength(1);
+    });
+
+    it('does not match when tags match but expression does not', async () => {
+      const alert = createAlert({ rule_id: 'r1', alert_status: 'inactive' });
+      const rule = createRule({ id: 'r1', routingTags: ['production'] });
+      const policy = createActionPolicy({
+        id: 'p1',
+        matcher: { tags: ['production'], expression: 'alert_status: active' },
+      });
+
+      const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
 
       expect(matched).toHaveLength(0);
     });
   });
 
   describe('data field KQL matching', () => {
-    it('matches on data.severity', () => {
-      const episode = createAlertEpisode({
+    it('matches on data.severity', async () => {
+      const alert = createAlert({
         rule_id: 'r1',
         data: { severity: 'critical' },
       });
       const rule = createRule({ id: 'r1' });
-      const policy = createNotificationPolicy({
+      const policy = createActionPolicy({
         id: 'p1',
-        matcher: 'data.severity: "critical"',
+        matcher: { expression: 'data.severity: "critical"' },
       });
 
-      const matched = evaluateMatchers(
-        [episode],
-        new Map([['r1', rule]]),
-        new Map([['p1', policy]])
-      );
+      const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
 
       expect(matched).toHaveLength(1);
     });
 
-    it('does not match when data field value differs', () => {
-      const episode = createAlertEpisode({
-        rule_id: 'r1',
-        data: { env: 'staging' },
-      });
+    it('does not match when alert has no data', async () => {
+      const alert = createAlert({ rule_id: 'r1' });
       const rule = createRule({ id: 'r1' });
-      const policy = createNotificationPolicy({
+      const policy = createActionPolicy({
         id: 'p1',
-        matcher: 'data.env: "production"',
+        matcher: { expression: 'data.severity: "critical"' },
       });
 
-      const matched = evaluateMatchers(
-        [episode],
-        new Map([['r1', rule]]),
-        new Map([['p1', policy]])
-      );
+      const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
+
+      expect(matched).toHaveLength(0);
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('top-level severity matching', () => {
+    it('matches on top-level severity when alert severity equals the matcher value', async () => {
+      const alert = createAlert({ rule_id: 'r1', severity: 'critical' });
+      const rule = createRule({ id: 'r1' });
+      const policy = createActionPolicy({
+        id: 'p1',
+        matcher: { expression: 'severity: "critical"' },
+      });
+
+      const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
+
+      expect(matched).toHaveLength(1);
+    });
+
+    it('does not match and does not throw when alert has no severity', async () => {
+      const alert = createAlert({ rule_id: 'r1' });
+      const rule = createRule({ id: 'r1' });
+      const policy = createActionPolicy({
+        id: 'p1',
+        matcher: { expression: 'severity: "critical"' },
+      });
+
+      const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
+
+      expect(matched).toHaveLength(0);
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('tag-scoped policy via matcher.tags', () => {
+    it('skips a tag-scoped policy when the rule does not have the required tag', async () => {
+      const alert = createAlert({ rule_id: 'r1' });
+      const rule = createRule({ id: 'r1', routingTags: ['notify-r1'] });
+      const policy = createRuleScopedActionPolicy('notify-r2', { id: 'p1' });
+
+      const matched = await runStep([alert], new Map([['r1', rule]]), new Map([['p1', policy]]));
 
       expect(matched).toHaveLength(0);
     });
 
-    it('does not match when episode has no data', () => {
-      const episode = createAlertEpisode({ rule_id: 'r1' });
-      const rule = createRule({ id: 'r1' });
-      const policy = createNotificationPolicy({
-        id: 'p1',
-        matcher: 'data.severity: "critical"',
-      });
+    it('mixes global and tag-scoped policies correctly', async () => {
+      const alert = createAlert({ rule_id: 'r1' });
+      const rule = createRule({ id: 'r1', routingTags: ['notify-r1'] });
+      const globalPolicy = createActionPolicy({ id: 'g1' });
+      const scoped1 = createRuleScopedActionPolicy('notify-r1', { id: 's1' });
+      const scoped2 = createRuleScopedActionPolicy('notify-r2', { id: 's2' });
 
-      const matched = evaluateMatchers(
-        [episode],
+      const matched = await runStep(
+        [alert],
         new Map([['r1', rule]]),
-        new Map([['p1', policy]])
+        new Map<ActionPolicyId, ActionPolicy>([
+          ['g1', globalPolicy],
+          ['s1', scoped1],
+          ['s2', scoped2],
+        ])
       );
 
-      expect(matched).toHaveLength(0);
-    });
-
-    it('matches combined data and rule conditions', () => {
-      const episode = createAlertEpisode({
-        rule_id: 'r1',
-        data: { severity: 'critical' },
-      });
-      const rule = createRule({ id: 'r1', name: 'CPU Alert' });
-      const policy = createNotificationPolicy({
-        id: 'p1',
-        matcher: 'data.severity: "critical" and rule.name: "CPU Alert"',
-      });
-
-      const matched = evaluateMatchers(
-        [episode],
-        new Map([['r1', rule]]),
-        new Map([['p1', policy]])
-      );
-
-      expect(matched).toHaveLength(1);
-    });
-
-    it('matches on nested data fields (unflattened dot-separated keys)', () => {
-      const episode = createAlertEpisode({
-        rule_id: 'r1',
-        data: { host: { name: 'my-host.com' } },
-      });
-      const rule = createRule({ id: 'r1' });
-      const policy = createNotificationPolicy({
-        id: 'p1',
-        matcher: 'data.host.name: "my-host.com"',
-      });
-
-      const matched = evaluateMatchers(
-        [episode],
-        new Map([['r1', rule]]),
-        new Map([['p1', policy]])
-      );
-
-      expect(matched).toHaveLength(1);
+      const matchedIds = matched.map(({ policy }) => policy.id).sort();
+      expect(matchedIds).toEqual(['g1', 's1']);
     });
   });
 });

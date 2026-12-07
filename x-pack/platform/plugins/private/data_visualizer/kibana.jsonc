@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/data-visualizer-plugin",
   "owner": [
-    "@elastic/ml-ui"
+    "@elastic/search-ml-ux"
   ],
   "group": "platform",
   "visibility": "private",
@@ -29,18 +29,20 @@
       "home",
       "lens",
       "dataViewFieldEditor",
+      "dataViewEditor",
+      "contentManagement",
       "customIntegrations",
       "cloud",
       "cps"
     ],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils",
       "maps",
       "fieldFormats",
       "uiActions",
       "lens",
       "esql",
+      "savedObjectsFinder"
     ]
   }
 }

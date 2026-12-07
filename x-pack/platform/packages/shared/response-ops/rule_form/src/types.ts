@@ -77,7 +77,7 @@ export interface RuleFormPlugins {
 
 export interface RuleFormState<
   Params extends RuleTypeParams = RuleTypeParams,
-  MetaData = RuleTypeMetaData
+  MetaData = RuleTypeMetaData,
 > {
   id?: string;
   formData: RuleFormData<Params>;
@@ -93,7 +93,6 @@ export interface RuleFormState<
   selectedRuleType: RuleTypeWithDescription;
   selectedRuleTypeModel: RuleTypeModel<Params>;
   multiConsumerSelection?: RuleCreationValidConsumer | null;
-  showMustacheAutocompleteSwitch?: boolean;
   metadata?: MetaData;
   minimumScheduleInterval?: MinimumScheduleInterval;
   canShowConsumerSelection?: boolean;

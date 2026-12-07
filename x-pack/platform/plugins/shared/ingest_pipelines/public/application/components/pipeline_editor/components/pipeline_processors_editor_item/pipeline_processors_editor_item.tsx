@@ -52,15 +52,19 @@ const useStyles = ({
     panel: css`
       transition: border-color ${euiTheme.animation.extraSlow} ${euiTheme.animation.resistance};
       min-height: 50px;
-      ${isSelected &&
-      css`
-        border: ${euiTheme.border.thin};
-        border-color: ${euiTheme.colors.primary};
-      `}
-      ${isDimmedStyle &&
-      css`
-        box-shadow: none;
-      `}
+      ${
+        isSelected &&
+        css`
+          border: ${euiTheme.border.thin};
+          border-color: ${euiTheme.colors.primary};
+        `
+      }
+      ${
+        isDimmedStyle &&
+        css`
+          box-shadow: none;
+        `
+      }
     `,
     flexItemMinWidth: css`
       min-width: 0;
@@ -77,19 +81,23 @@ const useStyles = ({
     `,
     descriptionContainer: css`
       min-width: 0;
-      ${shouldHideDescription &&
-      css`
-        display: none;
-      `}
+      ${
+        shouldHideDescription &&
+        css`
+          display: none;
+        `
+      }
     `,
     moveButton: css`
       &:hover {
         transform: none !important;
       }
-      ${isCancelButton &&
-      css`
-        z-index: ${euiTheme.levels.menu};
-      `}
+      ${
+        isCancelButton &&
+        css`
+          z-index: ${euiTheme.levels.menu};
+        `
+      }
     `,
   };
 };
@@ -187,21 +195,23 @@ export const PipelineProcessorsEditorItem: FunctionComponent<Props> = memo(
       const icon = isMovingThisProcessor ? 'cross' : 'sortable';
       const disabled = isEditorNotInIdleMode && !isMovingThisProcessor;
       const moveButton = (
-        <EuiButtonIcon
-          color={isMovingThisProcessor ? 'primary' : 'text'}
-          iconType={icon}
-          data-test-subj={dataTestSubj}
-          size="s"
-          isDisabled={disabled}
-          aria-label={label}
-          onClick={() => {
-            if (isMovingThisProcessor) {
-              onCancelMove();
-            } else {
-              onMove();
-            }
-          }}
-        />
+        <EuiToolTip content={label} disableScreenReaderOutput>
+          <EuiButtonIcon
+            color={isMovingThisProcessor ? 'primary' : 'text'}
+            iconType={icon}
+            data-test-subj={dataTestSubj}
+            size="s"
+            isDisabled={disabled}
+            aria-label={label}
+            onClick={() => {
+              if (isMovingThisProcessor) {
+                onCancelMove();
+              } else {
+                onMove();
+              }
+            }}
+          />
+        </EuiToolTip>
       );
       return (
         <div css={styles.moveButton}>

@@ -17,15 +17,12 @@ import type {
 import { InstallationService } from './services/installation';
 import type { ProductDocInstallParams } from '../common/http_api/installation';
 
-export class ProductDocBasePlugin
-  implements
-    Plugin<
-      ProductDocBasePluginSetup,
-      ProductDocBasePluginStart,
-      PluginSetupDependencies,
-      PluginStartDependencies
-    >
-{
+export class ProductDocBasePlugin implements Plugin<
+  ProductDocBasePluginSetup,
+  ProductDocBasePluginStart,
+  PluginSetupDependencies,
+  PluginStartDependencies
+> {
   logger: Logger;
 
   constructor(context: PluginInitializerContext<PublicPluginConfig>) {
@@ -47,6 +44,7 @@ export class ProductDocBasePlugin
           installationService.getInstallationStatus(params),
         install: (params: ProductDocInstallParams) => installationService.install(params),
         uninstall: (params: ProductDocInstallParams) => installationService.uninstall(params),
+        getDefaultInferenceId: (params) => installationService.getDefaultInferenceId(params),
       },
     };
   }

@@ -22,13 +22,14 @@ import type { Logger } from '@kbn/logging';
 import type { SharePluginStart } from '@kbn/share-plugin/server';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { DEFAULT_FLAPPING_SETTINGS } from '@kbn/alerting-plugin/common/rules_settings';
+import { asSpaceId } from '@kbn/core-spaces-common';
 
 export const createDefaultAlertExecutorOptions = <
   Params extends RuleTypeParams = never,
   State extends RuleTypeState = never,
   InstanceState extends AlertInstanceState = {},
   InstanceContext extends AlertInstanceContext = {},
-  ActionGroupIds extends string = ''
+  ActionGroupIds extends string = '',
 >({
   alertId = 'ALERT_INSTANCE_ID',
   ruleName = 'ALERT_RULE_NAME',
@@ -74,7 +75,7 @@ export const createDefaultAlertExecutorOptions = <
     snoozeSchedule: [],
   },
   params,
-  spaceId: 'SPACE_ID',
+  spaceId: asSpaceId('space-id'),
   services: {
     alertFactory: alertsMock.createRuleExecutorServices<InstanceState, InstanceContext>()
       .alertFactory,

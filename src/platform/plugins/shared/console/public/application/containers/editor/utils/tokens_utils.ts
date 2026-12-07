@@ -12,6 +12,7 @@ import {
   digitRegex,
   equalsSignRegex,
   newLineRegex,
+  lettersRegex,
   numberStartRegex,
   questionMarkRegex,
   slashesRegex,
@@ -28,7 +29,8 @@ export const parseLine = (line: string, parseUrlIntoTokens: boolean = true): Par
   const firstWhitespaceIndex = line.indexOf(' ');
   if (firstWhitespaceIndex < 0) {
     // there is no url, only method
-    return { method: line, url: '', urlPathTokens: [], urlParamsTokens: [] };
+    // Endpoint definitions are keyed by upper-case method, so `get` must match like `GET`.
+    return { method: line.toUpperCase(), url: '', urlPathTokens: [], urlParamsTokens: [] };
   }
   // 1st part is the method
   const method = line.slice(0, firstWhitespaceIndex).trim().toUpperCase();
@@ -54,15 +56,15 @@ export const parseUrl = (
 } => {
   let urlPathTokens: ParsedLineTokens['urlPathTokens'] = [];
   let urlParamsTokens: ParsedLineTokens['urlParamsTokens'] = [];
-  const urlParts = url.split(questionMarkRegex);
+  const queryStringStart = getQueryStringStart(url);
   // 1st part is the url path
-  const urlPath = urlParts[0];
+  const urlPath = queryStringStart >= 0 ? url.slice(0, queryStringStart) : url;
   // try to parse into url path tokens (split on slashes, only keep non-empty tokens)
   if (urlPath) {
     urlPathTokens = urlPath.split(slashesRegex).filter(Boolean);
   }
   // 2nd part is the url params
-  const urlParams = urlParts[1];
+  const urlParams = queryStringStart >= 0 ? url.slice(queryStringStart + 1) : undefined;
   // try to parse into url param tokens
   if (urlParams) {
     urlParamsTokens = urlParams.split(ampersandRegex).map((urlParamsPart) => {
@@ -137,6 +139,14 @@ export const parseBody = (value: string): string[] => {
       }
     }
   };
+  const skipWhitespaceAndComments = () => {
+    let previousIndex = -1;
+    while (index !== previousIndex) {
+      previousIndex = index;
+      skipWhitespace();
+      skipComments();
+    }
+  };
   const parseString = () => {
     // first check if it's a triple quote
     if (isTripleQuote(char, peek(1), peek(2))) {
@@ -160,6 +170,10 @@ export const parseBody = (value: string): string[] => {
       // skip the opening double quote
       next();
       while (char && !isDoubleQuote(char)) {
+        // skip the escaped char so that \" doesn't close the string
+        if (isBackslash(char)) {
+          next();
+        }
         next();
       }
       if (isDoubleQuote(char)) {
@@ -202,6 +216,9 @@ export const parseBody = (value: string): string[] => {
     // optionally there is E notation
     if (isENotation(char)) {
       next();
+      if (isPlusSign(char) || isMinusSign(char)) {
+        next();
+      }
       // needs at least 1 digit after e or E
       if (!isDigit(char)) {
         throw new Error('Missing digits after E notation');
@@ -260,6 +277,11 @@ export const parseBody = (value: string): string[] => {
     next();
     let propertyName = '';
     while (char && !isDoubleQuote(char)) {
+      // keep the escaped char so that \" doesn't close the property name
+      if (isBackslash(char)) {
+        propertyName = propertyName + char;
+        next();
+      }
       propertyName = propertyName + char;
       next();
     }
@@ -278,8 +300,7 @@ export const parseBody = (value: string): string[] => {
       // the value in currentToken determines the state of the parser
       if (!currentToken) {
         // the start of the object
-        skipWhitespace();
-        skipComments();
+        skipWhitespaceAndComments();
         // look for opening curly bracket
         if (char === '{') {
           tokens.push(char);
@@ -292,14 +313,13 @@ export const parseBody = (value: string): string[] => {
         // inside an object
         currentToken === '{'
       ) {
-        skipWhitespace();
-        skipComments();
+        skipWhitespaceAndComments();
         // inspect the current char
         if (isDoubleQuote(char)) {
           // property name: parse the string and add to tokens
           const propertyName = parsePropertyName();
-          // allow whitespace
-          skipWhitespace();
+          // allow whitespace and comments
+          skipWhitespaceAndComments();
           // expecting a colon, otherwise the parser fails
           if (!isColon(char)) {
             throw new Error('Not able to parse');
@@ -331,8 +351,7 @@ export const parseBody = (value: string): string[] => {
         // inside an array
         currentToken === '['
       ) {
-        skipWhitespace();
-        skipComments();
+        skipWhitespaceAndComments();
 
         // inspect the current char
         if (char === ']') {
@@ -376,8 +395,7 @@ export const parseBody = (value: string): string[] => {
         // parsing property value after a property name was found
         isPropertyName(currentToken)
       ) {
-        skipWhitespace();
-        skipComments();
+        skipWhitespaceAndComments();
         if (char === '{' || char === '[') {
           // nested object or array
           tokens.push(char);
@@ -409,28 +427,41 @@ export const parseBody = (value: string): string[] => {
 };
 
 /*
- * This functions removes any trailing inline comments, for example
+ * This function removes trailing text after the request URL while preserving
+ * spaces in query values.
+ * For example:
  * "_search // comment" -> "_search"
- * Ideally the parser would do that, but currently they are included in url.
+ * "_search?q=foo AND bar // comment" -> "_search?q=foo AND bar"
+ * Ideally the parser would do that, but currently inline comments are included in url.
  */
 export const removeTrailingWhitespaces = (url: string): string => {
-  let index = 0;
-  let whitespaceIndex = -1;
-  let isQueryParam = false;
-  let char = url[index];
-  while (char) {
-    if (char === '"') {
-      isQueryParam = !isQueryParam;
-    } else if (char === ' ' && !isQueryParam) {
-      whitespaceIndex = index;
-      break;
+  if (url.startsWith(' ')) {
+    return url;
+  }
+
+  const queryStringStart = getQueryStringStart(url);
+  let isInQuotes = false;
+
+  for (let index = 0; index < url.length; index++) {
+    const char = url[index];
+
+    if (isDoubleQuote(char)) {
+      isInQuotes = !isInQuotes;
+      continue;
     }
-    index++;
-    char = url[index];
+
+    if (isInQuotes || char !== ' ') {
+      continue;
+    }
+
+    const isOutsideQueryString = queryStringStart < 0 || index < queryStringStart;
+    const shouldTrimTrailingText =
+      index > 0 && (isOutsideQueryString || isInlineCommentStart(url, index));
+    if (shouldTrimTrailingText) {
+      return url.slice(0, index);
+    }
   }
-  if (whitespaceIndex > 0) {
-    return url.slice(0, whitespaceIndex);
-  }
+
   return url;
 };
 
@@ -449,6 +480,21 @@ export const containsUrlParams = (lineContent: string): boolean => {
 };
 
 /*
+ * Whether the given line content could plausibly be the start of a request line.
+ * A request line either is empty (so the user can begin typing a method) or
+ * begins with letters (a potentially valid method like `g`, `GE`, `POST`). Lines
+ * that start with non-letter, non-whitespace characters (e.g. `"`, `{`, `[`, `,`)
+ * are body-like content and must not trigger method autocompletion.
+ */
+export const isRequestLineStart = (lineContent: string): boolean => {
+  const trimmed = lineContent.trim();
+  if (trimmed === '') {
+    return true;
+  }
+  return lettersRegex.test(trimmed.charAt(0));
+};
+
+/*
  * Internal helpers
  */
 interface ParsedLineTokens {
@@ -464,6 +510,9 @@ const isNewLine = (char: string): boolean => {
 const isDoubleQuote = (char: string): boolean => {
   return char === '"';
 };
+const isBackslash = (char: string): boolean => {
+  return char === '\\';
+};
 const isColon = (char: string): boolean => {
   return char === ':';
 };
@@ -475,6 +524,30 @@ const isHashChar = (char: string): boolean => {
 };
 const isSlash = (char: string): boolean => {
   return char === '/';
+};
+const isWhitespaceChar = (char: string | undefined): boolean => {
+  return Boolean(char && whitespacesRegex.test(char));
+};
+const getQueryStringStart = (url: string): number => {
+  let isInQuotes = false;
+
+  for (let index = 0; index < url.length; index++) {
+    const char = url[index];
+    if (isDoubleQuote(char)) {
+      isInQuotes = !isInQuotes;
+    } else if (char === '?' && !isInQuotes) {
+      return index;
+    }
+  }
+
+  return -1;
+};
+const isInlineCommentStart = (url: string, index: number): boolean => {
+  let commentIndex = index;
+  while (isWhitespaceChar(url[commentIndex])) {
+    commentIndex++;
+  }
+  return url.startsWith('#', commentIndex) || url.startsWith('//', commentIndex);
 };
 const isStar = (char: string): boolean => {
   return char === '*';
@@ -491,6 +564,9 @@ const isNumberStartChar = (char: string): boolean => {
 };
 const isMinusSign = (char: string): boolean => {
   return char === '-';
+};
+const isPlusSign = (char: string): boolean => {
+  return char === '+';
 };
 const isDigit = (char: string): boolean => {
   return digitRegex.test(char);

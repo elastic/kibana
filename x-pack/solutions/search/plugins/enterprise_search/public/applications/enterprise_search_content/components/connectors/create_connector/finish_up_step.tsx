@@ -111,7 +111,7 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
               <EuiFlexGroup gutterSize="m">
                 <EuiFlexItem>
                   <EuiCard
-                    icon={<EuiIcon size="xxl" type="discoverApp" />}
+                    icon={<EuiIcon size="xxl" type="discoverApp" aria-hidden />}
                     titleSize="s"
                     title={i18n.translate(
                       'xpack.enterpriseSearch.createConnector.finishUpStep.euiCard.exploreYourDataLabel',
@@ -121,7 +121,7 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                       'xpack.enterpriseSearch.createConnector.finishUpStep.euiCard.exploreYourDataDescription',
                       {
                         defaultMessage:
-                          'See your connector documents or make a data view to explore them',
+                          'See the documents synced by your content crawler or make a data view to explore them',
                       }
                     )}
                     footer={
@@ -135,10 +135,9 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                           onClick={() => {
                             discover.locator?.navigate({
                               dataViewSpec: {
-                                title: connector?.name,
+                                name: connector?.name,
+                                ...(connector?.index_name && { title: connector?.index_name }),
                               },
-                              indexPattern: connector?.index_name,
-                              title: connector?.name,
                             });
                           }}
                         >
@@ -171,17 +170,17 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                 </EuiFlexItem>
                 <EuiFlexItem>
                   <EuiCard
-                    icon={<EuiIcon size="xxl" type={connectorLogo} />}
+                    icon={<EuiIcon size="xxl" type={connectorLogo} aria-hidden />}
                     titleSize="s"
                     title={i18n.translate(
                       'xpack.enterpriseSearch.createConnector.finishUpStep.euiCard.manageYourConnectorLabel',
-                      { defaultMessage: 'Manage your connector' }
+                      { defaultMessage: 'Manage your content crawler' }
                     )}
                     description={i18n.translate(
                       'xpack.enterpriseSearch.createConnector.finishUpStep.euiCard.manageYourConnectorDescription',
                       {
                         defaultMessage:
-                          'Now you can manage your connector, schedule a sync and much more',
+                          'Now you can manage your content crawler, schedule a sync and much more',
                       }
                     )}
                     footer={
@@ -204,7 +203,7 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                           >
                             {i18n.translate(
                               'xpack.enterpriseSearch.createConnector.finishUpStep.manageConnectorButtonLabel',
-                              { defaultMessage: 'Manage connector' }
+                              { defaultMessage: 'Manage content crawler' }
                             )}
                           </EuiButton>
                         </EuiFlexItem>
@@ -237,6 +236,7 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                       `}
                       size="m"
                       type="code"
+                      aria-hidden
                     />
                   }
                   title={i18n.translate(
@@ -264,7 +264,8 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                         margin-top: ${euiTheme.size.xs};
                       `}
                       size="m"
-                      type="console"
+                      type="commandLine"
+                      aria-hidden
                     />
                   }
                   title={i18n.translate(

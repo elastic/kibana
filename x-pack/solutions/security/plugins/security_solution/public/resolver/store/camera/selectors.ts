@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createSelector, defaultMemoize } from 'reselect';
+import { createSelector, defaultMemoize } from 'reselect-v4';
 import { easing } from 'ts-easing';
 import { clamp, lerp } from '../../lib/math';
 import * as vector2 from '../../models/vector2';
@@ -487,7 +487,7 @@ export const projectionMatrix: (state: CameraState) => (time: number) => Matrix3
         0, 0, 1,
         0, 0, 1,
         0, 0, 0
-      ]
+      ];
 
       /**
        * 4. convert from 0->2 to 0->rasterDimension by multiplying by rasterDimension/2

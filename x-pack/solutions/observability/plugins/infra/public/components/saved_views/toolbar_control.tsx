@@ -20,8 +20,10 @@ import type {
 import { ManageViewsFlyout } from './manage_views_flyout';
 import { UpsertViewModal } from './upsert_modal';
 
-interface Props<TSingleSavedViewState extends SavedViewItem, TViewState>
-  extends SavedViewState<TSingleSavedViewState> {
+interface Props<
+  TSingleSavedViewState extends SavedViewItem,
+  TViewState,
+> extends SavedViewState<TSingleSavedViewState> {
   viewState?: TViewState & BasicAttributes;
   onCreateView: SavedViewOperations<TSingleSavedViewState>['createView'];
   onDeleteView: SavedViewOperations<TSingleSavedViewState>['deleteViewById'];
@@ -106,6 +108,9 @@ export function SavedViewsToolbarControls<TSingleSavedViewState extends SavedVie
     <>
       <EuiPopover
         data-test-subj="savedViews-popover"
+        aria-label={i18n.translate('xpack.infra.savedView.popoverAriaLabel', {
+          defaultMessage: 'Saved views',
+        })}
         button={
           <EuiButton
             size="s"
@@ -130,7 +135,7 @@ export function SavedViewsToolbarControls<TSingleSavedViewState extends SavedVie
         closePopover={closePopover}
         anchorPosition="leftCenter"
       >
-        <EuiListGroup flush={true}>
+        <EuiListGroup>
           <EuiListGroupItem
             data-test-subj="savedViews-manageViews"
             iconType="indexSettings"

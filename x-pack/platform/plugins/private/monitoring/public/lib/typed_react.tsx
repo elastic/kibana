@@ -7,7 +7,7 @@
 
 import { omit } from 'lodash';
 import React from 'react';
-import type { InferableComponentEnhancerWithProps, ConnectedComponent } from 'react-redux';
+import type { InferableComponentEnhancerWithProps, ConnectedComponent } from 'react-redux-v7';
 
 export type RendererResult = React.ReactElement<any> | null;
 export type RendererFunction<RenderArgs, Result = RendererResult> = (args: RenderArgs) => Result;
@@ -69,12 +69,10 @@ export type StateUpdater<State, Props = {}> = (
   prevProps: Readonly<Props>
 ) => State | null;
 
-export type PropsOfContainer<Container> = Container extends InferableComponentEnhancerWithProps<
-  infer InjectedProps,
-  any
->
-  ? InjectedProps
-  : never;
+export type PropsOfContainer<Container> =
+  Container extends InferableComponentEnhancerWithProps<infer InjectedProps, any>
+    ? InjectedProps
+    : never;
 
 export function composeStateUpdaters<State, Props>(...updaters: Array<StateUpdater<State, Props>>) {
   return (state: State, props: Props) =>

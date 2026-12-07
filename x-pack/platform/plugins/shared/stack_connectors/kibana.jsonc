@@ -17,7 +17,7 @@
       "encryptedSavedObjects",
       "spaces"
     ],
-    "optionalPlugins": ["usageCollection"],
+    "optionalPlugins": ["usageCollection", "cloud"],
     "extraPublicDirs": ["public/common"]
   }
 }

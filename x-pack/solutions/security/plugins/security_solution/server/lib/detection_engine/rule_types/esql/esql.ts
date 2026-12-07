@@ -8,6 +8,7 @@
 import { performance } from 'perf_hooks';
 import type { estypes } from '@elastic/elasticsearch';
 import { cloneDeep } from 'lodash';
+import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 
 import {
   computeIsESQLQueryAggregating,
@@ -29,14 +30,18 @@ import {
   getSourceDocument,
   getTransformedQuery,
   checkMissingIdFieldWarning,
+  getReservedMetadataColumns,
+  omitReservedMetadataColumns,
 } from './utils';
 import { fetchSourceDocuments } from './fetch_source_documents';
 import { buildReasonMessageForEsqlAlert } from '../utils/reason_formatters';
+import type { BuildReasonMessage } from '../utils/reason_formatters';
 import type { RulePreviewLoggedRequest } from '../../../../../common/api/detection_engine/rule_preview/rule_preview.gen';
 import type { SecurityRuleServices, SecuritySharedParams, SignalSource } from '../types';
 import { getDataTierFilter } from '../utils/get_data_tier_filter';
 import { getDataStreamNamespaceFilter } from '../utils/get_data_stream_namespace_filter';
 import { checkErrorDetails } from '../utils/check_error_details';
+import * as i18n from '../translations';
 import { logClusterShardFailuresEsql } from '../utils/log_cluster_shard_failures_esql';
 import type { ExcludedDocument, EsqlState } from './types';
 
@@ -47,6 +52,7 @@ import {
   getUnprocessedExceptionsWarnings,
   getMaxSignalsWarning,
   getSuppressionMaxSignalsWarning,
+  getReservedMetadataColumnsWarning,
 } from '../utils/utils';
 import type { EsqlRuleParams } from '../../rule_schema';
 import { withSecuritySpan } from '../../../../utils/with_security_span';
@@ -54,7 +60,7 @@ import {
   alertSuppressionTypeGuard,
   getIsAlertSuppressionActive,
 } from '../utils/get_is_alert_suppression_active';
-import { bulkCreate } from '../factories';
+import { bulkCreate, wrapHits } from '../factories';
 import type { ScheduleNotificationResponseActionsService } from '../../rule_response_actions/schedule_notification_response_actions';
 
 const MAX_EXCLUDED_DOCUMENTS = 100 * 1000;
@@ -125,6 +131,7 @@ export const esqlExecutor = async ({
      */
     let iteration = 0;
     let totalEventsFound = 0;
+    const removedMetadataColumns = new Set<string>();
     try {
       while (result.createdSignalsCount <= tuple.maxSignals) {
         const totalExcludedDocumentsLength = Object.values(excludedDocuments).reduce(
@@ -196,6 +203,7 @@ export const esqlExecutor = async ({
 
         const results = response.values.map((row) => rowToDocument(response.columns, row));
         totalEventsFound += results.length;
+        getReservedMetadataColumns(results).forEach((column) => removedMetadataColumns.add(column));
         const index = getIndexListFromEsqlQuery(completeRule.ruleParams.query);
 
         const sourceDocuments = await fetchSourceDocuments({
@@ -255,6 +263,21 @@ export const esqlExecutor = async ({
               expandedFields,
             });
 
+          // events that miss a suppression field are not wrapped by the ES|QL wrappers, therefore the
+          // reserved metadata columns have to be removed before they are wrapped as regular alerts
+          const wrapUnsuppressedHits = (
+            events: Array<estypes.SearchHit<SignalSource>>,
+            buildReasonMessage: BuildReasonMessage
+          ) =>
+            wrapHits(
+              sharedParams,
+              events.map((event) => ({
+                ...event,
+                _source: omitReservedMetadataColumns(event._source),
+              })),
+              buildReasonMessage
+            );
+
           const bulkCreateResult = await bulkCreateSuppressedAlertsInMemory({
             sharedParams,
             enrichedEvents: syntheticHits,
@@ -262,6 +285,7 @@ export const esqlExecutor = async ({
             services,
             alertSuppression: completeRule.ruleParams.alertSuppression,
             wrapSuppressedHits,
+            wrapUnsuppressedHits,
             buildReasonMessage: buildReasonMessageForEsqlAlert,
             mergeSourceAndFields: true,
             // passing 1 here since ES|QL does not support pagination
@@ -340,8 +364,17 @@ export const esqlExecutor = async ({
       if (checkErrorDetails(error).isUserError) {
         result.userError = true;
       }
-      result.errors.push(error.message);
+      result.errors.push(
+        isMaximumResponseSizeExceededError(error)
+          ? i18n.ESQL_RESPONSE_TOO_LARGE(error.message)
+          : error.message
+      );
       result.success = false;
+    }
+
+    // a single warning with the columns removed in all iterations, also when the search failed midway
+    if (removedMetadataColumns.size > 0) {
+      result.warningMessages.push(getReservedMetadataColumnsWarning([...removedMetadataColumns]));
     }
 
     result.totalEventsFound = totalEventsFound;

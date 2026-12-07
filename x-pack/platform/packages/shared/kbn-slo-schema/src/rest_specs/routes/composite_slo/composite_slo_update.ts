@@ -4,39 +4,44 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { z } from '@kbn/zod';
+import { z, displayName, description, lazySchema } from '@kbn/zod';
 import {
-  compositeSloIdSchema,
   compositeTagsSchema,
-  compositeTargetSchema,
-  compositeOccurrencesBudgetingMethodSchema,
   compositeRollingTimeWindowSchema,
-  compositeSloMemberSchema,
+  compositeSloDefinitionResponseSchema,
+  compositeSloMembersSchema,
   compositeMethodSchema,
-  compositeSloDefinitionSchema,
 } from '../../../schema/composite_slo';
+import { occurrencesBudgetingMethodSchema, sloIdSchema, targetSchema } from '../../../schema/slo';
 
-const updateCompositeSLOParamsSchema = z.object({
-  path: z.object({
-    id: compositeSloIdSchema,
-  }),
-  body: z.object({
-    name: z.string().optional(),
-    description: z.string().optional(),
-    members: z.array(compositeSloMemberSchema).min(2).max(25).optional(),
+const updateCompositeSLOBodySchema = lazySchema(() =>
+  z.object({
+    name: displayName().optional(),
+    description: description().optional(),
+    members: compositeSloMembersSchema.optional(),
     compositeMethod: compositeMethodSchema.optional(),
     timeWindow: compositeRollingTimeWindowSchema.optional(),
-    budgetingMethod: compositeOccurrencesBudgetingMethodSchema.optional(),
-    objective: compositeTargetSchema.optional(),
+    budgetingMethod: occurrencesBudgetingMethodSchema.optional(),
+    objective: targetSchema.optional(),
     tags: compositeTagsSchema.optional(),
     enabled: z.boolean().optional(),
-  }),
-});
+  })
+);
 
-const updateCompositeSLOResponseSchema = compositeSloDefinitionSchema;
+const updateCompositeSLOParamsSchema = lazySchema(() =>
+  z.object({
+    path: z.object({
+      id: sloIdSchema,
+    }),
+    body: updateCompositeSLOBodySchema,
+  })
+);
 
-type UpdateCompositeSLOInput = z.input<typeof updateCompositeSLOParamsSchema.shape.body>;
-type UpdateCompositeSLOResponse = z.infer<typeof updateCompositeSLOResponseSchema>;
+const updateCompositeSLOResponseSchema = compositeSloDefinitionResponseSchema;
 
+type UpdateCompositeSLOInput = z.input<typeof updateCompositeSLOBodySchema>;
+type UpdateCompositeSLOParams = z.output<typeof updateCompositeSLOBodySchema>;
+type UpdateCompositeSLOResponse = z.input<typeof updateCompositeSLOResponseSchema>;
+
+export type { UpdateCompositeSLOInput, UpdateCompositeSLOParams, UpdateCompositeSLOResponse };
 export { updateCompositeSLOParamsSchema, updateCompositeSLOResponseSchema };
-export type { UpdateCompositeSLOInput, UpdateCompositeSLOResponse };

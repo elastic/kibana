@@ -1,4 +1,10 @@
 {
-  "./oas_docs/output/kibana.yaml": 748,
-  "./oas_docs/output/kibana.serverless.yaml": 656
+  "./oas_docs/output/kibana.yaml": {
+    "errors": 12,
+    "warnings": 0
+  },
+  "./oas_docs/output/kibana.serverless.yaml": {
+    "errors": 9,
+    "warnings": 0
+  }
 }

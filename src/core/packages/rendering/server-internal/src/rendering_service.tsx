@@ -10,17 +10,23 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { BehaviorSubject, firstValueFrom, of, map, catchError, take, timeout } from 'rxjs';
-import { i18n as i18nLib } from '@kbn/i18n';
+import { i18n as i18nLib, EN_LOCALE } from '@kbn/i18n';
+import { getBrowserTracingConfiguration } from '@kbn/apm-config-loader';
 import type { ThemeVersion } from '@kbn/ui-shared-deps-npm';
 
+import type { Logger } from '@kbn/logging';
 import type { CoreContext } from '@kbn/core-base-server-internal';
 import type { KibanaRequest, HttpAuth } from '@kbn/core-http-server';
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-server';
 import type { UiPlugins } from '@kbn/core-plugins-base-server-internal';
 import type { CustomBranding } from '@kbn/core-custom-branding-common';
+import type { UserStorageServiceStart } from '@kbn/core-user-storage-server';
+import type { InternalUserSettingsServiceSetup } from '@kbn/core-user-settings-server-internal';
+import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import {
   type DarkModeValue,
   type ThemeName,
+  type UiSettingsRuntimeEntry,
   parseDarkModeValue,
   parseThemeNameValue,
   type UiSettingsParams,
@@ -42,9 +48,9 @@ import {
   getSettingValue,
   getCommonStylesheetPaths,
   getThemeStylesheetPaths,
-  getScriptPaths,
   getBrowserLoggingConfig,
 } from './render_utils';
+import { resolveLocale } from './resolve_locale';
 import { filterUiPlugins } from './filter_ui_plugins';
 import { getApmConfig } from './get_apm_config';
 import type { InternalRenderingRequestHandlerContext } from './internal_types';
@@ -69,10 +75,14 @@ export const DEFAULT_THEME_NAME_FEATURE_FLAG = 'coreRendering.defaultThemeName';
 /** @internal */
 export class RenderingService {
   private readonly themeName$ = new BehaviorSubject<ThemeName>(DEFAULT_THEME_NAME);
+  private readonly logger: Logger;
   private airgapped: boolean = false;
   private isCoreRenderingInReactConcurrentMode: boolean = true;
-
-  constructor(private readonly coreContext: CoreContext) {}
+  private exposeNavDependencies: boolean = false;
+  private userStorageStart?: UserStorageServiceStart;
+  constructor(private readonly coreContext: CoreContext) {
+    this.logger = coreContext.logger.get('rendering');
+  }
 
   public async preboot({
     http,
@@ -115,6 +125,12 @@ export class RenderingService {
       this.coreContext.configService.atPath<boolean>('isCoreRenderingInReactConcurrentMode')
     ).catch(() => true);
 
+    this.exposeNavDependencies = await firstValueFrom(
+      this.coreContext.configService.atPath<{ exposeNavDependencies?: boolean }>('plugins')
+    )
+      .then((pluginsConfig) => pluginsConfig?.exposeNavDependencies ?? false)
+      .catch(() => false);
+
     registerBootstrapRoute({
       router: http.createRouter<InternalRenderingRequestHandlerContext>(''),
       renderer: bootstrapRendererFactory({
@@ -141,7 +157,8 @@ export class RenderingService {
     };
   }
 
-  public start({ featureFlags }: RenderingStartDeps) {
+  public start({ featureFlags, userStorage }: RenderingStartDeps) {
+    this.userStorageStart = userStorage;
     featureFlags
       .getStringValue$<ThemeName>(DEFAULT_THEME_NAME_FEATURE_FLAG, DEFAULT_THEME_NAME)
       // Parse the input feature flag value to ensure it's of type ThemeName
@@ -165,7 +182,7 @@ export class RenderingService {
       client: IUiSettingsClient;
       globalClient: IUiSettingsClient;
     },
-    { isAnonymousPage = false, includeExposedConfigKeys }: IRenderOptions = {}
+    { isAnonymousPage = false }: IRenderOptions = {}
   ) {
     const {
       elasticsearch,
@@ -183,42 +200,34 @@ export class RenderingService {
       packageInfo: this.coreContext.env.packageInfo,
       airgapped: this.airgapped,
       isCoreRenderingInReactConcurrentMode: this.isCoreRenderingInReactConcurrentMode,
+      exposeNavDependencies: this.exposeNavDependencies,
     };
     const staticAssetsHrefBase = http.staticAssets.getHrefBase();
     const usingCdn = http.staticAssets.isUsingCdn();
     const basePath = http.basePath.get(request);
     const { serverBasePath, publicBaseUrl } = http.basePath;
 
-    // Grouping all async HTTP requests to run them concurrently for performance reasons.
-    const [
+    const {
       defaultSettings,
-      settingsUserValues = {},
-      globalSettingsUserValues = {},
+      globalSettingsDefaultValues,
+      settingsUserValues,
+      globalSettingsUserValues,
       userSettingDarkMode,
-    ] = await Promise.all([
-      // All sites
-      withAsyncDefaultValues(request, uiSettings.client?.getRegistered()),
-      // Only non-anonymous pages
-      ...(!isAnonymousPage
-        ? ([
-            uiSettings.client?.getUserProvided(),
-            uiSettings.globalClient?.getUserProvided(),
-            // dark mode
-            userSettings?.getUserSettingDarkMode(request),
-          ] as [
-            Promise<Record<string, UserProvidedValues>>,
-            Promise<Record<string, UserProvidedValues>>,
-            Promise<DarkModeValue> | undefined
-          ])
-        : []),
-    ]);
+      userSettingLocale,
+      userStorageResult,
+    } = await this.loadSettingsForRender({
+      request,
+      uiSettings,
+      userSettings,
+      isAnonymousPage,
+    });
 
     const settings = {
-      defaults: defaultSettings,
+      defaults: toRuntimeDefaults(defaultSettings),
       user: settingsUserValues,
     };
     const globalSettings = {
-      defaults: uiSettings.globalClient?.getRegistered() ?? {},
+      defaults: toRuntimeDefaults(globalSettingsDefaultValues),
       user: globalSettingsUserValues,
     };
 
@@ -262,37 +271,73 @@ export class RenderingService {
     });
     const themeName = this.themeName$.getValue();
 
-    const scriptPaths = getScriptPaths({
-      themeName,
-      darkMode,
-      baseHref: staticAssetsHrefBase,
-    });
-
     const loggingConfig = await getBrowserLoggingConfig(this.coreContext.configService);
 
-    const locale = i18nLib.getLocale();
-    let translationsUrl: string;
-    if (usingCdn) {
-      translationsUrl = `${staticAssetsHrefBase}/translations/${locale}.json`;
-    } else {
-      const translationHash = i18n.getTranslationHash();
-      translationsUrl = `${serverBasePath}/translations/${translationHash}/${locale}.json`;
+    const configLocale = i18nLib.getLocale();
+    const translationHashes = i18n.getTranslationHashes();
+    const availableLocales = i18n.getAvailableLocales();
+    const {
+      locale: effectiveLocale,
+      setCookieHeader,
+      browserPreferredLocale,
+      source: localeSource,
+    } = resolveLocale({
+      request,
+      userSettingLocale,
+      configLocale,
+      configuredLocales: availableLocales.map((entry) => entry.id),
+      translationHashes,
+      serverBasePath,
+      allowLocaleCookie: i18n.allowLocaleCookie,
+      detectBrowserLocale: i18n.detectBrowserLocale,
+    });
+    // When the effective locale is English, the browser's pre-allocated `intl`
+    // instance is already wired to English (see kbn-i18n module initialisation).
+    // Signal null so the browser skips the HTTP fetch and react re-renders.
+    let translationsUrl: string | null = null;
+    if (effectiveLocale !== EN_LOCALE) {
+      if (usingCdn) {
+        translationsUrl = `${staticAssetsHrefBase}/translations/${effectiveLocale}.json`;
+      } else {
+        const translationHash = translationHashes[effectiveLocale] ?? i18n.getTranslationHash();
+        translationsUrl = `${serverBasePath}/translations/${translationHash}/${effectiveLocale}.json`;
+      }
     }
 
     const apmConfig = getApmConfig(request.url.pathname);
+    const edotBrowserConfig = getBrowserTracingConfiguration() ?? null;
 
     const filteredPlugins = filterUiPlugins({ uiPlugins, isAnonymousPage });
     const bootstrapScript = isAnonymousPage ? 'bootstrap-anonymous.js' : 'bootstrap.js';
+
+    const uiPublicUrl = `${staticAssetsHrefBase}/ui`;
+
+    // Script preloads are intentionally omitted. Under HTTP/1.1 (dev mode),
+    // <link rel="preload" as="script"> tags saturate the 6-connection limit and
+    // delay critical CSS, regressing FCP by ~4x. The bootstrap load() array
+    // already ensures all scripts are fetched with "High" priority via dynamic
+    // <script async=false> tags, so preloads provide no benefit and actively
+    // harm performance.
+    //
+    // Font preloads are kept: they are small, high-priority, and give the browser
+    // a head start on WOFF2 downloads during HTML parsing.
+    const preloadFonts = [
+      `${uiPublicUrl}/fonts/inter/Inter-Regular.woff2`,
+      `${uiPublicUrl}/fonts/inter/Inter-Medium.woff2`,
+      `${uiPublicUrl}/fonts/inter/Inter-SemiBold.woff2`,
+    ];
+
     const metadata: RenderingMetadata = {
       strictCsp: http.csp.strict,
       hardenPrototypes: http.prototypeHardening,
-      uiPublicUrl: `${staticAssetsHrefBase}/ui`,
+      uiPublicUrl,
       bootstrapScriptUrl: `${basePath}/${bootstrapScript}`,
-      locale,
+      locale: effectiveLocale,
       themeVersion,
       darkMode,
       stylesheetPaths: commonStylesheetPaths,
-      scriptPaths,
+      preloadFonts,
+      optimizeFontLoading: true,
       customBranding: {
         faviconSVG: branding?.faviconSVG,
         faviconPNG: branding?.faviconPNG,
@@ -305,6 +350,7 @@ export class RenderingService {
         branch: env.packageInfo.branch,
         basePath,
         serverBasePath,
+        spaceId: request.spaceId,
         publicBaseUrl,
         assetsHrefBase: staticAssetsHrefBase,
         logging: loggingConfig,
@@ -315,9 +361,15 @@ export class RenderingService {
         },
         clusterInfo,
         apmConfig,
+        edotBrowserConfig,
         anonymousStatusPage: status?.isStatusPageAnonymous() ?? false,
         i18n: {
           translationsUrl,
+          availableLocales: availableLocales.map(({ id, label }) => ({ id, label })),
+          locale: effectiveLocale,
+          browserPreferredLocale,
+          localeSource,
+          configDefaultLocale: configLocale,
         },
         theme: {
           darkMode,
@@ -337,12 +389,11 @@ export class RenderingService {
         externalUrl: http.externalUrl,
         uiPlugins: await Promise.all(
           filteredPlugins.map(async ([id, plugin]) => {
-            const { browserConfig, exposedConfigKeys } = await getUiConfig(uiPlugins, id);
+            const { browserConfig } = await getUiConfig(uiPlugins, id);
             return {
               id,
               plugin,
               config: browserConfig,
-              ...(includeExposedConfigKeys && { exposedConfigKeys }),
             };
           })
         ),
@@ -350,21 +401,118 @@ export class RenderingService {
           uiSettings: settings,
           globalUiSettings: globalSettings,
         },
+        userStorage: userStorageResult,
       },
     };
 
-    return `<!DOCTYPE html>${renderToStaticMarkup(<Template metadata={metadata} />)}`;
+    const cookieHeaders: Record<string, string> = i18n.allowLocaleCookie
+      ? { 'set-cookie': setCookieHeader }
+      : {};
+
+    return {
+      body: `<!DOCTYPE html>${renderToStaticMarkup(<Template metadata={metadata} />)}`,
+      headers: cookieHeaders,
+    };
+  }
+
+  /**
+   * Loads the UI settings, user settings and user storage values that the page renders with.
+   * Anonymous pages skip user-scoped values and async defaults, which typically call ES as the
+   * current user and would 401.
+   */
+  private async loadSettingsForRender({
+    request,
+    uiSettings,
+    userSettings,
+    isAnonymousPage,
+  }: {
+    request: KibanaRequest;
+    uiSettings: { client: IUiSettingsClient; globalClient: IUiSettingsClient };
+    userSettings: InternalUserSettingsServiceSetup | undefined;
+    isAnonymousPage: boolean;
+  }) {
+    if (isAnonymousPage) {
+      const [defaultSettings, globalSettingsDefaultValues] = await Promise.all([
+        uiSettings.client?.getRegistered() ?? {},
+        uiSettings.globalClient?.getRegistered() ?? {},
+      ]);
+
+      return {
+        defaultSettings,
+        globalSettingsDefaultValues,
+        settingsUserValues: {} as Record<string, UserProvidedValues>,
+        globalSettingsUserValues: {} as Record<string, UserProvidedValues>,
+        userSettingDarkMode: undefined as DarkModeValue | undefined,
+        userSettingLocale: undefined as string | undefined,
+        userStorageResult: { available: false, values: {} },
+      };
+    }
+
+    const [
+      defaultSettings,
+      globalSettingsDefaultValues,
+      settingsUserValues = {},
+      globalSettingsUserValues = {},
+      { darkMode: userSettingDarkMode, locale: userSettingLocale } = {},
+      userStorageResult = { available: false, values: {} },
+    ] = await Promise.all([
+      withAsyncDefaultValues(request, uiSettings.client?.getRegistered()),
+      withAsyncDefaultValues(request, uiSettings.globalClient?.getRegistered()),
+      uiSettings.client?.getUserProvided(true),
+      uiSettings.globalClient?.getUserProvided(true),
+      userSettings?.getUserSettings(request),
+      this.fetchUserStorage(request),
+    ]);
+
+    return {
+      defaultSettings,
+      globalSettingsDefaultValues,
+      settingsUserValues,
+      globalSettingsUserValues,
+      userSettingDarkMode,
+      userSettingLocale,
+      userStorageResult,
+    };
   }
 
   public async stop() {}
+
+  private async fetchUserStorage(
+    request: KibanaRequest
+  ): Promise<{ available: boolean; values: Record<string, unknown> }> {
+    const userStorage = this.userStorageStart;
+    if (!userStorage) return { available: false, values: {} };
+
+    // A `null` scoped client means the current user has no `profile_uid` and user storage is not available.
+    const client = userStorage.asScoped(request);
+    if (!client) return { available: false, values: {} };
+
+    try {
+      const values = await client.getForInjection();
+      return { available: true, values };
+    } catch (err) {
+      // Authorization errors are expected for users whose auth realm does not
+      // grant access to user-storage saved objects (e.g. certain SAML configs).
+      // Degrade gracefully so the page still renders with default values.
+      if (
+        SavedObjectsErrorHelpers.isForbiddenError(err) ||
+        SavedObjectsErrorHelpers.isNotAuthorizedError(err)
+      ) {
+        this.logger.debug(`User storage preload skipped (not authorized): ${err.message}`);
+        return { available: false, values: {} };
+      }
+
+      this.logger.error(`User storage preload failed: ${err.message}`);
+      throw err;
+    }
+  }
 }
 
 const getUiConfig = async (uiPlugins: UiPlugins, pluginId: string) => {
   const browserConfig = uiPlugins.browserConfigs.get(pluginId);
   return ((await browserConfig?.pipe(take(1)).toPromise()) ?? {
     browserConfig: {},
-    exposedConfigKeys: {},
-  }) as { browserConfig: Record<string, unknown>; exposedConfigKeys: Record<string, string> };
+  }) as { browserConfig: Record<string, unknown> };
 };
 
 const isAuthenticated = (auth: HttpAuth, request: KibanaRequest) => {
@@ -397,4 +545,21 @@ const withAsyncDefaultValues = async (
   );
 
   return updatedSettings;
+};
+
+const toRuntimeDefaults = (
+  fullDefaults: Readonly<Record<string, Omit<UiSettingsParams, 'schema'>>>
+): Record<string, UiSettingsRuntimeEntry> => {
+  const slim: Record<string, UiSettingsRuntimeEntry> = {};
+  for (const [key, def] of Object.entries(fullDefaults)) {
+    const entry: UiSettingsRuntimeEntry = {};
+    if (def.value !== undefined) entry.value = def.value;
+    if (def.name) entry.name = def.name;
+    if (def.type) entry.type = def.type;
+    if (def.readonly) entry.readonly = def.readonly;
+    if (def.readonlyMode) entry.readonlyMode = def.readonlyMode;
+    if (def.sensitive) entry.sensitive = def.sensitive;
+    slim[key] = entry;
+  }
+  return slim;
 };

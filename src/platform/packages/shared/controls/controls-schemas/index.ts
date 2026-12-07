@@ -7,10 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { getControlsGroupSchema } from './src/controls_group_schema';
+export { getControlsSchema, getControlsGroupSchema } from './src/controls_group_schema';
 
 export type {
   ControlsGroupState,
+  ControlsGroupStateInput,
   ControlState,
   ControlWidth,
   DataControlState,
@@ -26,6 +27,7 @@ export type {
   PinnedControlState,
   RangeSliderControlState,
   RangeSliderValue,
+  StrictDataControlState,
   TimeSlice,
   TimeSliderControlState,
 } from './src/types';
@@ -43,6 +45,10 @@ export type {
 export {
   optionsListESQLControlSchema,
   optionsListDSLControlSchema,
+  pinnedOptionsListDSLControlSchema,
 } from './src/options_list_schema';
-export { rangeSliderControlSchema } from './src/range_slider_schema';
+export {
+  rangeSliderControlSchema,
+  pinnedRangeSliderControlSchema,
+} from './src/range_slider_schema';
 export { timeSliderControlSchema } from './src/time_slider_schema';

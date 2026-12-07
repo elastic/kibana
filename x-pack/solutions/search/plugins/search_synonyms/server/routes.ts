@@ -5,7 +5,15 @@
  * 2.0.
  */
 
-import type { IRouter, Logger } from '@kbn/core/server';
+import type {
+  ElasticsearchClient,
+  IRouter,
+  KibanaRequest,
+  KibanaResponseFactory,
+  Logger,
+  RequestHandler,
+  RequestHandlerContext,
+} from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
 import { i18n } from '@kbn/i18n';
 import { APIRoutes } from '../common/api_routes';
@@ -22,7 +30,48 @@ import { fetchUniqueRuleId } from './lib/fetch_unique_rule_id';
 import { putSynonymsRule } from './lib/put_synonyms_rule';
 import { fetchSynonymsSetExists } from './lib/fetch_synonyms_set_exists';
 
+const RESOURCE_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
+
+const resourceIdSchema = schema.string({
+  maxLength: 512,
+  validate: (value) =>
+    RESOURCE_ID_REGEX.test(value)
+      ? undefined
+      : 'must only contain letters, numbers, hyphens (-), and underscores (_)',
+});
+
 export function defineRoutes({ logger, router }: { logger: Logger; router: IRouter }) {
+  function withSynonymsClient<Params, Query, Body>(
+    handler: (
+      client: ElasticsearchClient,
+      request: KibanaRequest<Params, Query, Body>,
+      response: KibanaResponseFactory
+    ) => ReturnType<RequestHandler<Params, Query, Body, RequestHandlerContext>>
+  ): RequestHandler<Params, Query, Body, RequestHandlerContext> {
+    return errorHandler(logger)(async (context, request, response) => {
+      const core = await context.core;
+      const {
+        client: { asCurrentUser },
+      } = core.elasticsearch;
+      const user = core.security.authc.getCurrentUser();
+      if (!user) {
+        return response.customError({
+          statusCode: 502,
+          body: 'Could not retrieve current user, security plugin is not ready',
+        });
+      }
+      const { has_all_requested: hasPrivilege } = await asCurrentUser.security.hasPrivileges({
+        cluster: ['manage_search_synonyms'],
+      });
+      if (!hasPrivilege) {
+        return response.forbidden({
+          body: "Your user doesn't have manage_search_synonyms privileges",
+        });
+      }
+      return handler(asCurrentUser, request, response);
+    });
+  }
+
   router.get(
     {
       path: APIRoutes.SYNONYM_SETS,
@@ -41,26 +90,7 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
         }),
       },
     },
-    errorHandler(logger)(async (context, request, response) => {
-      const core = await context.core;
-      const {
-        client: { asCurrentUser },
-      } = core.elasticsearch;
-      const user = core.security.authc.getCurrentUser();
-      if (!user) {
-        return response.customError({
-          statusCode: 502,
-          body: 'Could not retrieve current user, security plugin is not ready',
-        });
-      }
-      const hasSearchSynonymsPrivilege = await asCurrentUser.security.hasPrivileges({
-        cluster: ['manage_search_synonyms'],
-      });
-      if (!hasSearchSynonymsPrivilege.has_all_requested) {
-        return response.forbidden({
-          body: "Your user doesn't have manage_search_synonyms privileges",
-        });
-      }
+    withSynonymsClient(async (asCurrentUser, request, response) => {
       const result = await fetchSynonymSets(asCurrentUser, {
         from: request.query.from,
         size: request.query.size,
@@ -87,22 +117,11 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
       },
       validate: {
         params: schema.object({
-          synonymsSetId: schema.string(),
+          synonymsSetId: resourceIdSchema,
         }),
       },
     },
-    errorHandler(logger)(async (context, request, response) => {
-      const core = await context.core;
-      const {
-        client: { asCurrentUser },
-      } = core.elasticsearch;
-      const user = core.security.authc.getCurrentUser();
-      if (!user) {
-        return response.customError({
-          statusCode: 502,
-          body: 'Could not retrieve current user, security plugin is not ready',
-        });
-      }
+    withSynonymsClient(async (asCurrentUser, request, response) => {
       const synonymsSetId = request.params.synonymsSetId;
       const result = await deleteSynonymsSet(asCurrentUser, synonymsSetId);
       return response.ok({
@@ -127,7 +146,7 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
       },
       validate: {
         params: schema.object({
-          synonymsSetId: schema.string(),
+          synonymsSetId: resourceIdSchema,
         }),
         query: schema.object({
           from: schema.number({ defaultValue: DEFAULT_PAGE_VALUE.from }),
@@ -135,28 +154,7 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
         }),
       },
     },
-    errorHandler(logger)(async (context, request, response) => {
-      const core = await context.core;
-      const {
-        client: { asCurrentUser },
-      } = core.elasticsearch;
-      const user = core.security.authc.getCurrentUser();
-      if (!user) {
-        return response.customError({
-          statusCode: 502,
-          body: 'Could not retrieve current user, security plugin is not ready',
-        });
-      }
-      const hasSearchSynonymsPrivilege = await asCurrentUser.security.hasPrivileges({
-        cluster: ['manage_search_synonyms'],
-      });
-
-      if (!hasSearchSynonymsPrivilege.has_all_requested) {
-        return response.forbidden({
-          body: "Your user doesn't have manage_search_synonyms privileges",
-        });
-      }
-
+    withSynonymsClient(async (asCurrentUser, request, response) => {
       const synonymsSetId = request.params.synonymsSetId;
       const result = await fetchSynonymsSet(asCurrentUser, synonymsSetId, {
         from: request.query.from,
@@ -184,31 +182,12 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
       },
       validate: {
         params: schema.object({
-          synonymsSetId: schema.string(),
-          ruleId: schema.string(),
+          synonymsSetId: resourceIdSchema,
+          ruleId: resourceIdSchema,
         }),
       },
     },
-    errorHandler(logger)(async (context, request, response) => {
-      const core = await context.core;
-      const {
-        client: { asCurrentUser },
-      } = core.elasticsearch;
-      const user = core.security.authc.getCurrentUser();
-      if (!user) {
-        return response.customError({
-          statusCode: 502,
-          body: 'Could not retrieve current user, security plugin is not ready',
-        });
-      }
-      const hasSearchSynonymsPrivilege = await asCurrentUser.security.hasPrivileges({
-        cluster: ['manage_search_synonyms'],
-      });
-      if (!hasSearchSynonymsPrivilege.has_all_requested) {
-        return response.forbidden({
-          body: "Your user doesn't have manage_search_synonyms privileges",
-        });
-      }
+    withSynonymsClient(async (asCurrentUser, request, response) => {
       const synonymsSetId = request.params.synonymsSetId;
       const ruleId = request.params.ruleId;
       const result = await fetchSynonymRule(asCurrentUser, synonymsSetId, ruleId);
@@ -234,31 +213,12 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
       },
       validate: {
         params: schema.object({
-          synonymsSetId: schema.string(),
-          ruleId: schema.string(),
+          synonymsSetId: resourceIdSchema,
+          ruleId: resourceIdSchema,
         }),
       },
     },
-    errorHandler(logger)(async (context, request, response) => {
-      const core = await context.core;
-      const {
-        client: { asCurrentUser },
-      } = core.elasticsearch;
-      const user = core.security.authc.getCurrentUser();
-      if (!user) {
-        return response.customError({
-          statusCode: 502,
-          body: 'Could not retrieve current user, security plugin is not ready',
-        });
-      }
-      const hasSearchSynonymsPrivilege = await asCurrentUser.security.hasPrivileges({
-        cluster: ['manage_search_synonyms'],
-      });
-      if (!hasSearchSynonymsPrivilege.has_all_requested) {
-        return response.forbidden({
-          body: "Your user doesn't have manage_search_synonyms privileges",
-        });
-      }
+    withSynonymsClient(async (asCurrentUser, request, response) => {
       const synonymsSetId = request.params.synonymsSetId;
       const ruleId = request.params.ruleId;
       const result = await deleteSynonymRule(asCurrentUser, synonymsSetId, ruleId);
@@ -284,33 +244,14 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
       },
       validate: {
         params: schema.object({
-          synonymsSetId: schema.string(),
+          synonymsSetId: resourceIdSchema,
         }),
         query: schema.object({
           forceWrite: schema.boolean({ defaultValue: false }),
         }),
       },
     },
-    errorHandler(logger)(async (context, request, response) => {
-      const core = await context.core;
-      const {
-        client: { asCurrentUser },
-      } = core.elasticsearch;
-      const user = core.security.authc.getCurrentUser();
-      if (!user) {
-        return response.customError({
-          statusCode: 502,
-          body: 'Could not retrieve current user, security plugin is not ready',
-        });
-      }
-      const hasSearchSynonymsPrivilege = await asCurrentUser.security.hasPrivileges({
-        cluster: ['manage_search_synonyms'],
-      });
-      if (!hasSearchSynonymsPrivilege.has_all_requested) {
-        return response.forbidden({
-          body: "Your user doesn't have manage_search_synonyms privileges",
-        });
-      }
+    withSynonymsClient(async (asCurrentUser, request, response) => {
       const synonymsSetId = request.params.synonymsSetId;
       const forceWrite = request.query.forceWrite;
       const isExisting = await fetchSynonymsSetExists(asCurrentUser, synonymsSetId);
@@ -318,7 +259,7 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
         return response.customError({
           statusCode: 409,
           body: i18n.translate(
-            'xpack.search.synonyms.api.routes.synonymsSetAlreadyExistsErrorMessage',
+            'xpack.searchSynonyms.synonyms.api.routes.synonymsSetAlreadyExistsErrorMessage',
             {
               defaultMessage: `Synonyms set {synonymsSetId} already exists. Use forceWrite=true to overwrite it.`,
               values: { synonymsSetId },
@@ -349,30 +290,11 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
       },
       validate: {
         params: schema.object({
-          synonymsSetId: schema.string(),
+          synonymsSetId: resourceIdSchema,
         }),
       },
     },
-    errorHandler(logger)(async (context, request, response) => {
-      const core = await context.core;
-      const {
-        client: { asCurrentUser },
-      } = core.elasticsearch;
-      const user = core.security.authc.getCurrentUser();
-      if (!user) {
-        return response.customError({
-          statusCode: 502,
-          body: 'Could not retrieve current user, security plugin is not ready',
-        });
-      }
-      const hasSearchSynonymsPrivilege = await asCurrentUser.security.hasPrivileges({
-        cluster: ['manage_search_synonyms'],
-      });
-      if (!hasSearchSynonymsPrivilege.has_all_requested) {
-        return response.forbidden({
-          body: "Your user doesn't have manage_search_synonyms privileges",
-        });
-      }
+    withSynonymsClient(async (asCurrentUser, request, response) => {
       const synonymsSetId = request.params.synonymsSetId;
       const result = await fetchUniqueRuleId(asCurrentUser, synonymsSetId);
       return response.ok({
@@ -397,34 +319,15 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
       },
       validate: {
         params: schema.object({
-          synonymsSetId: schema.string(),
-          ruleId: schema.string(),
+          synonymsSetId: resourceIdSchema,
+          ruleId: resourceIdSchema,
         }),
         body: schema.object({
-          synonyms: schema.string(),
+          synonyms: schema.string({ maxLength: 4096 }),
         }),
       },
     },
-    errorHandler(logger)(async (context, request, response) => {
-      const core = await context.core;
-      const {
-        client: { asCurrentUser },
-      } = core.elasticsearch;
-      const user = core.security.authc.getCurrentUser();
-      if (!user) {
-        return response.customError({
-          statusCode: 502,
-          body: 'Could not retrieve current user, security plugin is not ready',
-        });
-      }
-      const hasSearchSynonymsPrivilege = await asCurrentUser.security.hasPrivileges({
-        cluster: ['manage_search_synonyms'],
-      });
-      if (!hasSearchSynonymsPrivilege.has_all_requested) {
-        return response.forbidden({
-          body: "Your user doesn't have manage_search_synonyms privileges",
-        });
-      }
+    withSynonymsClient(async (asCurrentUser, request, response) => {
       const synonymsSetId = request.params.synonymsSetId;
       const ruleId = request.params.ruleId;
       const synonyms = request.body.synonyms;

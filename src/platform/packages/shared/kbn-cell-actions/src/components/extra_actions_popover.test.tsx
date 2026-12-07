@@ -32,7 +32,7 @@ describe('ExtraActionsPopOver', () => {
     const executeAction = jest.fn();
     const closePopOver = jest.fn();
     const action = { ...makeAction('test-action'), execute: executeAction };
-    const { getByLabelText } = render(
+    const { getByTestId } = render(
       <ExtraActionsPopOver
         {...defaultProps}
         isOpen={true}
@@ -42,7 +42,7 @@ describe('ExtraActionsPopOver', () => {
     );
 
     await act(async () => {
-      await fireEvent.click(getByLabelText('test-action'));
+      await fireEvent.click(getByTestId('actionItem-test-action'));
     });
 
     expect(executeAction).toHaveBeenCalled();
@@ -51,13 +51,8 @@ describe('ExtraActionsPopOver', () => {
 });
 
 describe('ExtraActionsPopOverWithAnchor', () => {
-  const anchorElement = document.createElement('span');
-  document.body.appendChild(anchorElement);
-
   it('renders', () => {
-    const { queryByTestId } = render(
-      <ExtraActionsPopOverWithAnchor {...defaultProps} anchorRef={{ current: anchorElement }} />
-    );
+    const { queryByTestId } = render(<ExtraActionsPopOverWithAnchor {...defaultProps} />);
 
     expect(queryByTestId('extraActionsPopOverWithAnchor')).toBeInTheDocument();
   });
@@ -66,17 +61,16 @@ describe('ExtraActionsPopOverWithAnchor', () => {
     const executeAction = jest.fn();
     const closePopOver = jest.fn();
     const action = { ...makeAction('test-action'), execute: executeAction };
-    const { getByLabelText } = render(
+    const { getByTestId } = render(
       <ExtraActionsPopOverWithAnchor
         {...defaultProps}
         isOpen={true}
         closePopOver={closePopOver}
         actions={[action]}
-        anchorRef={{ current: anchorElement }}
       />
     );
 
-    fireEvent.click(getByLabelText('test-action'));
+    fireEvent.click(getByTestId('actionItem-test-action'));
 
     expect(executeAction).toHaveBeenCalled();
     expect(closePopOver).toHaveBeenCalled();

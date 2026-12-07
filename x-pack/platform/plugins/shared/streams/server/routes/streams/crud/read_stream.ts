@@ -14,15 +14,15 @@ import {
   getRoot,
   LOGS_ECS_STREAM_NAME,
 } from '@kbn/streams-schema';
-import type { IScopedClusterClient, Logger } from '@kbn/core/server';
+import type { IScopedClusterClient } from '@kbn/core/server';
 import { isNotFoundError } from '@kbn/es-errors';
 import type {
   DataStreamWithFailureStore,
   WiredIngestStreamEffectiveFailureStore,
 } from '@kbn/streams-schema/src/models/ingest/failure_store';
 import type { AttachmentClient } from '../../../lib/streams/attachments/attachment_client';
-import type { QueryClient } from '../../../lib/streams/assets/query/query_client';
 import type { StreamsClient } from '../../../lib/streams/client';
+import { getStreamAttachmentIds } from '../../../lib/streams/helpers/ingest_upsert';
 import {
   getDataStreamLifecycle,
   getFailureStore,
@@ -30,75 +30,26 @@ import {
   getUnmanagedElasticsearchAssets,
 } from '../../../lib/streams/stream_crud';
 import { addAliasesForNamespacedFields } from '../../../lib/streams/component_templates/logs_layer';
-import { getEsqlView } from '../../../lib/streams/esql_views/manage_esql_views';
 
 export async function readStream({
   name,
-  queryClient,
   attachmentClient,
   streamsClient,
   scopedClusterClient,
-  logger,
 }: {
   name: string;
-  queryClient: QueryClient;
   attachmentClient: AttachmentClient;
   streamsClient: StreamsClient;
   scopedClusterClient: IScopedClusterClient;
-  logger: Logger;
 }): Promise<Streams.all.GetResponse> {
-  const [streamDefinition, { [name]: queryLinks }, attachments] = await Promise.all([
+  const [streamDefinition, { dashboards, rules }] = await Promise.all([
     streamsClient.getStream(name),
-    queryClient.getStreamToQueryLinksMap([name]),
-    attachmentClient.getAttachments(name),
+    getStreamAttachmentIds({ name, attachmentClient }),
   ]);
-
-  const { dashboards, rules } = attachments.reduce(
-    (acc, attachment) => {
-      if (attachment.type === 'dashboard') {
-        acc.dashboards.push(attachment.id);
-      } else if (attachment.type === 'rule') {
-        acc.rules.push(attachment.id);
-      }
-      return acc;
-    },
-    { dashboards: [] as string[], rules: [] as string[] }
-  );
-
-  const queries = queryLinks.map((query) => {
-    return query.query;
-  });
-
-  if (Streams.QueryStream.Definition.is(streamDefinition)) {
-    // Fetch the actual ES|QL from the view (source of truth)
-    const esqlView = await getEsqlView({
-      esClient: scopedClusterClient.asCurrentUser,
-      logger,
-      name: streamDefinition.query.view,
-    });
-
-    // Build response with both view reference and resolved esql
-    // query_streams is already part of the stream definition (from BaseStream.Definition)
-    const queryStreamResponse: Streams.QueryStream.GetResponse = {
-      stream: {
-        ...streamDefinition,
-        query: {
-          view: streamDefinition.query.view,
-          esql: esqlView.query,
-        },
-      },
-      dashboards,
-      rules,
-      queries,
-      inherited_fields: {},
-    };
-
-    return queryStreamResponse;
-  }
 
   const privileges = await streamsClient.getPrivileges(name);
 
-  // These queries are only relavant for IngestStreams
+  // Ancestors and data stream metadata are only relevant for ingest streams
   const [ancestors, dataStream] = await Promise.all([
     streamsClient.getAncestors(name),
     privileges.view_index_metadata
@@ -143,7 +94,6 @@ export async function readStream({
       effective_settings: getDataStreamSettings(dataStreamSettings?.data_streams[0]),
       dashboards,
       rules,
-      queries,
       effective_failure_store: getFailureStore({
         dataStream: dataStream as DataStreamWithFailureStore,
       }),
@@ -173,7 +123,6 @@ export async function readStream({
     dashboards,
     rules,
     privileges,
-    queries,
     index_mode: dataStream?.index_mode,
     replicated: dataStream?.replicated ?? false,
     data_stream_exists: !!dataStream,

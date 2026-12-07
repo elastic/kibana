@@ -40,7 +40,7 @@ export const throwDescriptiveErrorIfResponseIsNotValid = ({
   requiredAttributesToBeInTheResponse?: string[];
 }) => {
   const requiredContentType = 'application/json';
-  const contentType = res.headers['content-type'];
+  const contentType = res.headers['content-type'] as string | undefined;
   const data = res.data;
 
   // If status is 204 and there is no data, we just return
@@ -95,8 +95,11 @@ export const throwDescriptiveErrorIfResponseIsNotValid = ({
 export const removeSlash = (url: string) => (url.endsWith('/') ? url.slice(0, -1) : url);
 
 export const stringifyObjValues = (properties: Record<string, string | string[]>) => ({
-  case: Object.entries(properties).reduce((acc, [key, value]) => {
-    acc[key] = JSON.stringify(value);
-    return acc;
-  }, {} as Record<string, string>),
+  case: Object.entries(properties).reduce(
+    (acc, [key, value]) => {
+      acc[key] = JSON.stringify(value);
+      return acc;
+    },
+    {} as Record<string, string>
+  ),
 });

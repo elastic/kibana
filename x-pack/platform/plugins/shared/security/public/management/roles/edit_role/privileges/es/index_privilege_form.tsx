@@ -16,6 +16,7 @@ import {
   EuiPanel,
   EuiSpacer,
   EuiSwitch,
+  EuiToolTip,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import _ from 'lodash';
@@ -99,13 +100,24 @@ export class IndexPrivilegeForm extends Component<Props, State> {
       <Fragment>
         <EuiSpacer size="m" />
         <EuiFlexGroup alignItems="center" responsive={false} className="index-privilege-form">
-          <EuiFlexItem>
-            <EuiPanel color="subdued">{this.getPrivilegeForm()}</EuiPanel>
+          <EuiFlexItem
+            css={css`
+              min-width: 330px;
+            `}
+          >
+            <EuiPanel
+              color="subdued"
+              css={css`
+                max-width: 100%;
+              `}
+            >
+              {this.getPrivilegeForm()}
+            </EuiPanel>
           </EuiFlexItem>
           {!this.props.isRoleReadOnly && (
             <EuiFlexItem grow={false}>
-              <EuiButtonIcon
-                aria-label={
+              <EuiToolTip
+                content={
                   this.props.indexType === 'remote_indices'
                     ? i18n.translate(
                         'xpack.security.management.editRole.indexPrivilegeForm.deleteRemoteIndexPrivilegeAriaLabel',
@@ -116,10 +128,25 @@ export class IndexPrivilegeForm extends Component<Props, State> {
                         { defaultMessage: 'Delete index privilege' }
                       )
                 }
-                color={'danger'}
-                onClick={this.props.onDelete}
-                iconType={'trash'}
-              />
+                disableScreenReaderOutput
+              >
+                <EuiButtonIcon
+                  aria-label={
+                    this.props.indexType === 'remote_indices'
+                      ? i18n.translate(
+                          'xpack.security.management.editRole.indexPrivilegeForm.deleteRemoteIndexPrivilegeAriaLabel',
+                          { defaultMessage: 'Delete remote index privilege' }
+                        )
+                      : i18n.translate(
+                          'xpack.security.management.editRole.indexPrivilegeForm.deleteIndexPrivilegeAriaLabel',
+                          { defaultMessage: 'Delete index privilege' }
+                        )
+                  }
+                  color={'danger'}
+                  onClick={this.props.onDelete}
+                  iconType={'trash'}
+                />
+              </EuiToolTip>
             </EuiFlexItem>
           )}
         </EuiFlexGroup>
@@ -440,6 +467,7 @@ export class IndexPrivilegeForm extends Component<Props, State> {
                   onChange={this.onQueryChange}
                   options={{
                     readOnly: this.props.isRoleReadOnly,
+                    automaticLayout: true,
                     minimap: {
                       enabled: false,
                     },
@@ -528,15 +556,12 @@ export class IndexPrivilegeForm extends Component<Props, State> {
     // If turning on, then restore the saved field security if available
     const hasConfiguredFieldSecurity = this.isFieldSecurityConfigured(this.props.indexPrivilege);
 
-    const hasSavedFieldSecurity =
-      this.state.exceptedFields.length > 0 || this.state.grantedFields.length > 0;
-
     // If turning on, then request available fields
     if (willToggleOn) {
       this.loadFLSOptions(this.props.indexPrivilege.names);
     }
 
-    if (willToggleOn && !hasConfiguredFieldSecurity && hasSavedFieldSecurity) {
+    if (willToggleOn && !hasConfiguredFieldSecurity) {
       this.props.onChange({
         ...this.props.indexPrivilege,
         field_security: {
@@ -673,7 +698,7 @@ export class IndexPrivilegeForm extends Component<Props, State> {
   };
 
   private getFieldSecurity = (indexPrivilege: RoleIndexPrivilege | RoleRemoteIndexPrivilege) => {
-    const { grant = [], except = [] } = indexPrivilege.field_security || {};
+    const { grant = ['*'], except = [] } = indexPrivilege.field_security || {};
     return { grant, except };
   };
 
@@ -681,6 +706,6 @@ export class IndexPrivilegeForm extends Component<Props, State> {
     indexPrivilege: RoleIndexPrivilege | RoleRemoteIndexPrivilege
   ) => {
     const { grant, except } = this.getFieldSecurity(indexPrivilege);
-    return except.length > 0 || (grant.length > 0 && !_.isEqual(grant, ['*']));
+    return except.length > 0 || !_.isEqual(grant, ['*']);
   };
 }

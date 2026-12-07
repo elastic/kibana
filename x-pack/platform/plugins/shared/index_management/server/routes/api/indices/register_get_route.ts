@@ -7,7 +7,7 @@
 
 import type { IScopedClusterClient } from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
-import { KbnServerError, reportServerError } from '@kbn/kibana-utils-plugin/server';
+import { KbnServerError, reportServerError } from '@kbn/kibana-utils-server';
 import { fetchIndices } from '../../../lib/fetch_indices';
 import type { RouteDependencies } from '../../../types';
 import { addInternalBasePath } from '..';
@@ -29,7 +29,7 @@ export function registerGetRoute({
       },
       validate: {
         params: schema.object({
-          indexName: schema.string(),
+          indexName: schema.string({ maxLength: 1000 }),
         }),
       },
     },

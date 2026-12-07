@@ -56,8 +56,8 @@ export const buildTemplateSettings = (
 
   // Only migrate source mode from mappings if we prefer it (e.g. during serialization)
   const sourceMode = preferMappingsSourceMode
-    ? sourceModeFromMappings ?? existingSourceSettings?.mode ?? flatSourceMode
-    : existingSourceSettings?.mode ?? flatSourceMode;
+    ? (sourceModeFromMappings ?? existingSourceSettings?.mode ?? flatSourceMode)
+    : (existingSourceSettings?.mode ?? flatSourceMode);
 
   const hasSourceMode = sourceMode !== undefined;
   const hasOtherMappingSettings = Object.keys(otherMappingSettings).length > 0;
@@ -136,6 +136,13 @@ export const isLegacyTemplate = (
 ): boolean => {
   return {}.hasOwnProperty.call(template, 'template') ? false : true;
 };
+
+/**
+ * Type guard for a plain object (record). Arrays are intentionally excluded so callers can
+ * safely narrow to `Record<string, unknown>` and index string keys.
+ */
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const getTemplateParameter = (
   template: LegacyTemplateSerialized | TemplateSerialized,

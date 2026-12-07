@@ -88,7 +88,7 @@ export const appDefinitions: Record<AppId, AppDefinition> = {
     description: i18n.translate(
       'management.landing.withCardNavigation.searchConnectorsDescription',
       {
-        defaultMessage: 'Manage Content Connectors.',
+        defaultMessage: 'Manage Content Crawlers.',
       }
     ),
     icon: connectorLogo,
@@ -179,5 +179,16 @@ export const appDefinitions: Record<AppId, AppDefinition> = {
         'Create roles unique to this project and combine the exact set of privileges that your users need.',
     }),
     icon: 'usersRolesApp',
+  },
+  [AppIds.APPLICATION_CONNECTIONS]: {
+    category: appCategories.ACCESS,
+    description: i18n.translate(
+      'management.landing.withCardNavigation.applicationConnectionsDescription',
+      {
+        defaultMessage:
+          'Review and revoke third-party OAuth applications connected to your account.',
+      }
+    ),
+    icon: 'link',
   },
 };

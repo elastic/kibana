@@ -11,7 +11,9 @@ import { getOr } from 'lodash/fp';
 import React, { useCallback, useMemo } from 'react';
 import styled from '@emotion/styled';
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
-import { FlyoutLink } from '../../../flyout/shared/components/flyout_link';
+import type { EntityTableLinkRenderer } from '../../../flyout_v2/entity/shared/components/entity_table/types';
+import { OpenFlyoutLink } from '../../../flyout_v2/shared/components/open_flyout_link';
+import { FLYOUT_LINK_TEST_ID } from '../../../flyout_v2/shared/components/test_ids';
 import { RiskScoreHeaderTitle } from '../../../entity_analytics/components/risk_score_header_title';
 import { useGlobalTime } from '../../../common/containers/use_global_time';
 import { useQueryInspector } from '../../../common/components/page/manage_query';
@@ -61,7 +63,8 @@ interface HostSummaryProps {
   endDate: string;
   narrowDateRange: NarrowDateRange;
   jobNameById: Record<string, string | undefined>;
-  isFlyoutOpen?: boolean;
+  /** When provided, replaces OpenFlyoutLink for IP addresses. */
+  linkRenderer?: EntityTableLinkRenderer;
   /** When using Entity Store v2: pre-fetched risk state from entity store. */
   riskScoreState?: RiskScoreState<EntityType.host>;
   /** When using Entity Store v2: first seen from entity lifecycle. */
@@ -70,6 +73,11 @@ interface HostSummaryProps {
   lastSeenFromEntityStore?: string;
   /** When true, inspect button is always visible (e.g. in document details flyout). Default false = show on hover. */
   showInspectButtonAlways?: boolean;
+  /**
+   * Optional renderer for the host.ip value. Defaults to `OpenFlyoutLink`. Callers (e.g. the
+   * attack Entities tool) can supply their own link to control how the network flyout opens.
+   */
+  renderIpLink?: (ip: string) => React.ReactNode;
 }
 
 const HostRiskOverviewWrapper = styled(EuiFlexGroup, {
@@ -101,11 +109,12 @@ export const HostOverview = React.memo<HostSummaryProps>(
     startDate,
     hostName,
     jobNameById,
-    isFlyoutOpen = false,
+    linkRenderer: LinkRenderer,
     riskScoreState: riskScoreStateFromEntityStore,
     firstSeenFromEntityStore,
     lastSeenFromEntityStore,
     showInspectButtonAlways = false,
+    renderIpLink,
   }) => {
     const capabilities = useMlCapabilities();
     const userPermissions = hasMlUserPermissions(capabilities);
@@ -207,12 +216,7 @@ export const HostOverview = React.memo<HostSummaryProps>(
           title: i18n.HOST_ID,
           description:
             data && data.host ? (
-              <HostIdRenderer
-                host={data.host}
-                noLink={true}
-                scopeId={scopeId}
-                isFlyoutOpen={isFlyoutOpen}
-              />
+              <HostIdRenderer host={data.host} noLink={true} scopeId={scopeId} />
             ) : (
               getEmptyTagValue()
             ),
@@ -250,15 +254,7 @@ export const HostOverview = React.memo<HostSummaryProps>(
             ),
         },
       ],
-      [
-        data,
-        scopeId,
-        indexNames,
-        isFlyoutOpen,
-        hostName,
-        firstSeenFromEntityStore,
-        lastSeenFromEntityStore,
-      ]
+      [data, scopeId, indexNames, hostName, firstSeenFromEntityStore, lastSeenFromEntityStore]
     );
     const firstColumn = useMemo(
       () =>
@@ -304,18 +300,25 @@ export const HostOverview = React.memo<HostSummaryProps>(
                 attrName={'host.ip'}
                 idPrefix={contextID ? `host-overview-${contextID}` : 'host-overview'}
                 scopeId={scopeId}
-                render={(ip) =>
-                  ip != null ? (
-                    <FlyoutLink
-                      field={'host.ip'}
-                      value={ip}
-                      scopeId={scopeId}
-                      isFlyoutOpen={isFlyoutOpen}
-                    />
+                render={(ip) => {
+                  if (ip == null) {
+                    return getEmptyTagValue();
+                  }
+                  if (renderIpLink) {
+                    return renderIpLink(ip);
+                  }
+                  return LinkRenderer ? (
+                    <LinkRenderer field="host.ip" value={ip}>
+                      {ip}
+                    </LinkRenderer>
                   ) : (
-                    getEmptyTagValue()
-                  )
-                }
+                    <OpenFlyoutLink
+                      field="host.ip"
+                      value={ip}
+                      data-test-subj={FLYOUT_LINK_TEST_ID}
+                    />
+                  );
+                }}
               />
             ),
           },
@@ -350,7 +353,7 @@ export const HostOverview = React.memo<HostSummaryProps>(
           },
         ],
       ],
-      [contextID, scopeId, data, firstColumn, getDefaultRenderer, isFlyoutOpen]
+      [contextID, scopeId, data, firstColumn, getDefaultRenderer, renderIpLink, LinkRenderer]
     );
     return (
       <>

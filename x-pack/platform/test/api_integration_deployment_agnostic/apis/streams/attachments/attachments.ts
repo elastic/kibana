@@ -5,7 +5,6 @@
  * 2.0.
  */
 import expect from '@kbn/expect';
-import { OBSERVABILITY_STREAMS_ENABLE_ATTACHMENTS } from '@kbn/management-settings-ids';
 import {
   disableStreams,
   enableStreams,
@@ -27,6 +26,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
   const roleScopedSupertest = getService('roleScopedSupertest');
   const esClient = getService('es');
   const spaces = getService('spaces');
+  const log = getService('log');
 
   let apiClient: StreamsSupertestRepositoryClient;
 
@@ -52,9 +52,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
     before(async () => {
       apiClient = await createStreamsRepositoryAdminClient(roleScopedSupertest);
       await enableStreams(apiClient);
-      await kibanaServer.uiSettings.update({
-        [OBSERVABILITY_STREAMS_ENABLE_ATTACHMENTS]: true,
-      });
 
       await indexDocument(esClient, 'logs.otel', {
         '@timestamp': '2024-01-01T00:00:10.000Z',
@@ -64,9 +61,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
 
     after(async () => {
       await disableStreams(apiClient);
-      await kibanaServer.uiSettings.update({
-        [OBSERVABILITY_STREAMS_ENABLE_ATTACHMENTS]: false,
-      });
     });
 
     describe('List attachments', () => {
@@ -224,7 +218,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           await putStream(apiClient, 'logs.otel.child', {
             dashboards: [],
             rules: [],
-            queries: [],
             stream: {
               type: 'wired',
               description: '',
@@ -776,14 +769,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           disabledFeatures: [],
         });
 
-        // Enable attachments setting for the test space
-        await kibanaServer.uiSettings.update(
-          {
-            [OBSERVABILITY_STREAMS_ENABLE_ATTACHMENTS]: true,
-          },
-          { space: TEST_SPACE_ID }
-        );
-
         // Load dashboards and rules in the test space
         await loadDashboards(kibanaServer, DASHBOARD_ARCHIVES, TEST_SPACE_ID);
         await kibanaServer.importExport.load(RULE_ARCHIVE, { space: TEST_SPACE_ID });
@@ -944,14 +929,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           name: 'Test Space Unlink Validation',
           disabledFeatures: [],
         });
-
-        // Enable attachments setting for the test space
-        await kibanaServer.uiSettings.update(
-          {
-            [OBSERVABILITY_STREAMS_ENABLE_ATTACHMENTS]: true,
-          },
-          { space: TEST_SPACE_ID }
-        );
 
         // Load dashboards and rules only in test space
         // The tests will link from test space and try to unlink from default space
@@ -1117,66 +1094,127 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       });
     });
 
-    describe('requires attachments setting', () => {
-      before(async () => {
-        await loadDashboards(kibanaServer, DASHBOARD_ARCHIVES, SPACE_ID);
-        await kibanaServer.importExport.load(RULE_ARCHIVE, { space: SPACE_ID });
-        await kibanaServer.uiSettings.update({
-          [OBSERVABILITY_STREAMS_ENABLE_ATTACHMENTS]: false,
-        });
+    describe('SLO cascade-unlink on stream deletion', () => {
+      const SLO_TEST_STREAM = 'logs.otel.slo_test';
+
+      const wiredChildStreamBody = {
+        dashboards: [],
+        rules: [],
+        stream: {
+          type: 'wired' as const,
+          description: '',
+          ingest: {
+            lifecycle: { inherit: {} },
+            processing: { steps: [] },
+            settings: {},
+            wired: {
+              routing: [],
+              fields: {},
+            },
+            failure_store: { inherit: {} },
+          },
+        },
+      };
+
+      const sloFixture = (name: string) => ({
+        name,
+        description: 'Regression fixture for SLO cascade-unlink on stream delete',
+        indicator: {
+          type: 'sli.kql.custom',
+          params: {
+            index: 'logs.otel',
+            filter: '*',
+            good: 'message: *',
+            total: 'message: *',
+            timestampField: '@timestamp',
+          },
+        },
+        budgetingMethod: 'occurrences',
+        timeWindow: {
+          duration: '7d',
+          type: 'rolling',
+        },
+        objective: {
+          target: 0.99,
+        },
+        tags: ['streams-test'],
       });
 
-      after(async () => {
-        await unloadDashboards(kibanaServer, DASHBOARD_ARCHIVES, SPACE_ID);
-        await kibanaServer.importExport.unload(RULE_ARCHIVE, { space: SPACE_ID });
-      });
-
-      it('GET attachments returns 403', async () => {
-        await getAttachments({
-          apiClient,
-          stream: 'logs.otel',
-          expectedStatusCode: 403,
+      const createSloSavedObject = async (name: string) => {
+        const randomSuffix = Math.random().toString(36).slice(2, 8);
+        const logicalSloId = `${name}-${Date.now()}-${randomSuffix}`;
+        return kibanaServer.savedObjects.create({
+          type: 'slo',
+          overwrite: false,
+          attributes: {
+            ...sloFixture(name),
+            id: logicalSloId,
+            enabled: true,
+          },
         });
-      });
+      };
 
-      it('PUT link attachment returns 403', async () => {
-        await linkAttachment({
-          apiClient,
-          stream: 'logs.otel',
-          type: 'dashboard',
-          id: SEARCH_DASHBOARD_ID,
-          expectedStatusCode: 403,
-        });
-      });
+      const safelyDeleteSloSavedObject = async (sloSavedObjectId: string) => {
+        await kibanaServer.savedObjects
+          .delete({ type: 'slo', id: sloSavedObjectId })
+          .catch((err) => {
+            const message = String(err?.message ?? err);
+            if (!/\b404\b/.test(message)) {
+              log.warning(
+                `SLO cascade cleanup: delete saved object failed for ${sloSavedObjectId}: ${message}`
+              );
+            }
+          });
+      };
 
-      it('DELETE unlink attachment returns 403', async () => {
-        await unlinkAttachment({
-          apiClient,
-          stream: 'logs.otel',
-          type: 'dashboard',
-          id: SEARCH_DASHBOARD_ID,
-          expectedStatusCode: 403,
-        });
-      });
+      it('removes SLO attachment links when the stream is deleted', async () => {
+        let sloSavedObjectId = '';
 
-      it('POST bulk attachments returns 403', async () => {
-        await bulkAttachments({
-          apiClient,
-          stream: 'logs.otel',
-          operations: [
-            { index: { type: 'dashboard', id: SEARCH_DASHBOARD_ID } },
-            { delete: { type: 'dashboard', id: BASIC_DASHBOARD_ID } },
-          ],
-          expectedStatusCode: 403,
-        });
-      });
+        try {
+          await putStream(apiClient, SLO_TEST_STREAM, wiredChildStreamBody);
 
-      it('GET attachment suggestions returns 403', async () => {
-        await getAttachmentSuggestions({
-          apiClient,
-          stream: 'logs.otel',
-          expectedStatusCode: 403,
-        });
+          const slo = await createSloSavedObject('streams-attachments-slo-unlink-regression');
+          sloSavedObjectId = slo.id;
+          expect(sloSavedObjectId).to.be.a('string');
+          expect(sloSavedObjectId).to.not.be.empty();
+
+          await linkAttachment({
+            apiClient,
+            stream: SLO_TEST_STREAM,
+            type: 'slo',
+            id: sloSavedObjectId,
+          });
+
+          const linked = await getAttachments({
+            apiClient,
+            stream: SLO_TEST_STREAM,
+            filters: { types: ['slo'] },
+          });
+          expect(linked.attachments.length).to.eql(1);
+          expect(linked.attachments[0].id).to.eql(sloSavedObjectId);
+
+          await deleteStream(apiClient, SLO_TEST_STREAM);
+          await putStream(apiClient, SLO_TEST_STREAM, wiredChildStreamBody);
+
+          const afterDelete = await getAttachments({
+            apiClient,
+            stream: SLO_TEST_STREAM,
+            filters: { types: ['slo'] },
+          });
+          expect(afterDelete.attachments.length).to.eql(0);
+        } finally {
+          await deleteStream(apiClient, SLO_TEST_STREAM).catch((err) => {
+            const message = String(err?.message ?? err);
+            if (!/\b404\b/.test(message)) {
+              log.warning(
+                `SLO cascade cleanup: deleteStream failed for ${SLO_TEST_STREAM}: ${message}`
+              );
+            }
+          });
+          if (sloSavedObjectId) {
+            await safelyDeleteSloSavedObject(sloSavedObjectId);
+          }
+        }
       });
     });
   });

@@ -32,7 +32,6 @@ describe('CreateESQLControlAction', () => {
   let action: CreateESQLControlAction;
   let mockCore: ReturnType<typeof coreMock.createStart>;
   let currentAppId$: BehaviorSubject<string>;
-  const searchMock = dataMock.search.search;
 
   const mockContext = {
     queryString: 'FROM index | WHERE field = ?variable',
@@ -42,6 +41,7 @@ describe('CreateESQLControlAction', () => {
     onCancelControl: jest.fn(),
     parentApi: {},
     triggerSource: ControlTriggerSource.QUESTION_MARK,
+    returnFocus: jest.fn(),
   };
 
   beforeEach(() => {
@@ -50,7 +50,7 @@ describe('CreateESQLControlAction', () => {
     currentAppId$ = new BehaviorSubject('discover');
     mockCore.application.currentAppId$ = currentAppId$;
 
-    action = new CreateESQLControlAction(mockCore, searchMock, timefilterMock);
+    action = new CreateESQLControlAction(mockCore, dataMock.search, timefilterMock);
 
     jest.clearAllMocks();
   });
@@ -93,15 +93,24 @@ describe('CreateESQLControlAction', () => {
       expect(mockOpenLazyFlyout).toHaveBeenCalledWith({
         core: mockCore,
         parentApi: {},
+        returnFocus: mockContext.returnFocus,
         loadContent: expect.any(Function),
         flyoutProps: {
           'data-test-subj': 'create_esql_control_flyout',
           isResizable: true,
           maxWidth: 800,
-          triggerId: 'dashboard-controls-menu-button',
           onClose: expect.any(Function),
         },
       });
+    });
+
+    it('should open lazy flyout with correct configuration when no cancel is provided', async () => {
+      await action.execute({ ...mockContext, onCancelControl: undefined });
+      expect(mockOpenLazyFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          flyoutProps: expect.not.objectContaining({ onClose: expect.any(Function) }),
+        })
+      );
     });
   });
 

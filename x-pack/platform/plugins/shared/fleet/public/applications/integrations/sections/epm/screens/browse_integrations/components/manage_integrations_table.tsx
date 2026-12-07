@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiBadge,
@@ -24,8 +24,8 @@ import {
   EuiText,
   EuiToolTip,
   useEuiTheme,
-  EuiCallOut,
 } from '@elastic/eui';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import type {
   EuiBasicTableColumn,
   EuiSearchBarProps,
@@ -41,7 +41,7 @@ import { UserAvatar } from '@kbn/user-profile-components';
 import { PackageIcon } from '../../../../../../../components/package_icon';
 
 import { useGetPackagesQuery } from '../../../../../../../hooks/use_request/epm';
-import { useStartServices } from '../../../../../hooks';
+import { useAuthz, useAutomaticImportAuthz, useStartServices } from '../../../../../hooks';
 
 import { ManageIntegrationActions } from './manage_integration_actions';
 import type { ReviewIntegrationDetails } from './manage_integration_actions';
@@ -130,14 +130,19 @@ export const ManageIntegrationsTable: React.FC<{
     notifications,
     userProfile: userProfileService,
   } = useStartServices();
+  const { canCreate, canEdit, canDelete } = useAutomaticImportAuthz();
+  const canUploadPackages = useAuthz().integrations.uploadPackages;
 
+  const hasReportedView = useRef(false);
   useEffect(() => {
-    (automaticImport?.telemetry as AutomaticImportTelemetry)?.reportEvent(
-      'automatic_import_manage_integrations_table_viewed',
-      {}
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!isLoading && !hasReportedView.current) {
+      (automaticImport?.telemetry as AutomaticImportTelemetry)?.reportEvent(
+        'automatic_import_manage_integrations_table_viewed',
+        {}
+      );
+      hasReportedView.current = true;
+    }
+  }, [isLoading, automaticImport]);
 
   const integrationsWithActions = useMemo(() => {
     return integrations.map((item) => {
@@ -265,6 +270,7 @@ export const ManageIntegrationsTable: React.FC<{
           title: string;
           version?: string;
           dataStreams: DataStreamResponse[];
+          categories?: string[];
         };
       }>(`/api/automatic_import/integrations/${encodeURIComponent(integrationId)}`, {
         version: '1',
@@ -275,6 +281,7 @@ export const ManageIntegrationsTable: React.FC<{
         title: integrationResponse.title,
         version: integrationResponse.version,
         dataStreams: integrationResponse.dataStreams ?? [],
+        categories: integrationResponse.categories,
       };
     },
     [http]
@@ -320,8 +327,13 @@ export const ManageIntegrationsTable: React.FC<{
     [http, notifications, automaticImport]
   );
 
-  const approveAndDeployIntegration = useCallback(
-    async (integrationId: string, version: string, categories: string[]) => {
+  const approveAndInstallIntegration = useCallback(
+    async (
+      integrationId: string,
+      version: string,
+      categories: string[],
+      autoInstallAfterApproval: boolean
+    ) => {
       try {
         await http.post(
           `/api/automatic_import/integrations/${encodeURIComponent(integrationId)}/approve`,
@@ -332,12 +344,16 @@ export const ManageIntegrationsTable: React.FC<{
         );
 
         notifications.toasts.addSuccess({
-          title: i18n.translate(
-            'xpack.fleet.epmList.manageIntegrations.actions.approveSuccessTitle',
-            {
-              defaultMessage: 'Integration approved and ready to deploy',
-            }
-          ),
+          title: autoInstallAfterApproval
+            ? i18n.translate(
+                'xpack.fleet.epmList.manageIntegrations.actions.approveSuccessWithInstallTitle',
+                {
+                  defaultMessage: 'Integration approved and installed',
+                }
+              )
+            : i18n.translate('xpack.fleet.epmList.manageIntegrations.actions.approveSuccessTitle', {
+                defaultMessage: 'Integration approved',
+              }),
         });
         onRefetch();
       } catch (error) {
@@ -356,7 +372,8 @@ export const ManageIntegrationsTable: React.FC<{
   );
 
   const installToCluster = useCallback(
-    async (integrationId: string) => {
+    async (integrationId: string, options?: { skipSuccessToast?: boolean }) => {
+      const { skipSuccessToast = false } = options ?? {};
       try {
         const zipBlob = await http.get(
           `/api/automatic_import/integrations/${encodeURIComponent(integrationId)}/download`,
@@ -378,12 +395,14 @@ export const ManageIntegrationsTable: React.FC<{
         });
 
         await queryClient.invalidateQueries({ queryKey: ['get-packages'] });
-        notifications.toasts.addSuccess({
-          title: i18n.translate(
-            'xpack.fleet.epmList.manageIntegrations.actions.installSuccessTitle',
-            { defaultMessage: 'Integration installed to cluster successfully' }
-          ),
-        });
+        if (!skipSuccessToast) {
+          notifications.toasts.addSuccess({
+            title: i18n.translate(
+              'xpack.fleet.epmList.manageIntegrations.actions.installSuccessTitle',
+              { defaultMessage: 'Integration installed to cluster successfully' }
+            ),
+          });
+        }
       } catch (error) {
         notifications.toasts.addError(error as Error, {
           title: i18n.translate(
@@ -453,7 +472,11 @@ export const ManageIntegrationsTable: React.FC<{
               />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <EuiLink href={getEditIntegrationHref(item.integrationId)}>{title}</EuiLink>
+              {canEdit ? (
+                <EuiLink href={getEditIntegrationHref(item.integrationId)}>{title}</EuiLink>
+              ) : (
+                <EuiText size="s">{title}</EuiText>
+              )}
             </EuiFlexItem>
           </EuiFlexGroup>
         ),
@@ -607,7 +630,7 @@ export const ManageIntegrationsTable: React.FC<{
                   automaticImport?.components.DataStreamResultsFlyout
                 }
                 onFetchReviewDetails={fetchIntegrationReviewDetails}
-                onApproveAndDeploy={approveAndDeployIntegration}
+                onApproveAndInstall={approveAndInstallIntegration}
                 onDownloadZip={downloadZipPackage}
                 onInstallToCluster={installToCluster}
               />
@@ -634,7 +657,7 @@ export const ManageIntegrationsTable: React.FC<{
             onDelete={deleteIntegration}
             DataStreamResultsFlyoutComponent={automaticImport?.components.DataStreamResultsFlyout}
             onFetchReviewDetails={fetchIntegrationReviewDetails}
-            onApproveAndDeploy={approveAndDeployIntegration}
+            onApproveAndInstall={approveAndInstallIntegration}
             onDownloadZip={downloadZipPackage}
             onInstallToCluster={installToCluster}
           />
@@ -643,10 +666,11 @@ export const ManageIntegrationsTable: React.FC<{
     ],
     [
       getEditIntegrationHref,
+      canEdit,
       goToEditIntegration,
       deleteIntegration,
       fetchIntegrationReviewDetails,
-      approveAndDeployIntegration,
+      approveAndInstallIntegration,
       downloadZipPackage,
       installToCluster,
       installedPackageVersions,
@@ -729,7 +753,7 @@ export const ManageIntegrationsTable: React.FC<{
             )}
             button={
               <EuiFilterButton
-                iconType="arrowDown"
+                iconType="chevronSingleDown"
                 data-test-subj="manageIntegrationsActionsFilterBtn"
                 onClick={() => setIsActionsFilterOpen(!isActionsFilterOpen)}
                 isSelected={isActionsFilterOpen}
@@ -760,7 +784,7 @@ export const ManageIntegrationsTable: React.FC<{
             )}
             button={
               <EuiFilterButton
-                iconType="arrowDown"
+                iconType="chevronSingleDown"
                 data-test-subj="manageIntegrationsStatusFilterBtn"
                 onClick={() => setIsStatusFilterOpen(!isStatusFilterOpen)}
                 isSelected={isStatusFilterOpen}
@@ -782,9 +806,11 @@ export const ManageIntegrationsTable: React.FC<{
           </EuiPopover>
         </EuiFilterGroup>
       </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <CreateNewIntegrationButton />
-      </EuiFlexItem>
+      {(canCreate || canUploadPackages) && (
+        <EuiFlexItem grow={false}>
+          <CreateNewIntegrationButton canCreate={canCreate} canUpload={canUploadPackages} />
+        </EuiFlexItem>
+      )}
     </EuiFlexGroup>
   );
 
@@ -811,21 +837,23 @@ export const ManageIntegrationsTable: React.FC<{
               />
             </EuiText>
           </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButton
-              size="s"
-              color="danger"
-              iconType="trash"
-              isLoading={isBulkDeleting}
-              onClick={handleBulkDelete}
-              data-test-subj="manageIntegrationsBulkDeleteBtn"
-            >
-              <FormattedMessage
-                id="xpack.fleet.epmList.manageIntegrations.bulkDelete"
-                defaultMessage="Delete"
-              />
-            </EuiButton>
-          </EuiFlexItem>
+          {canDelete && (
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                size="s"
+                color="danger"
+                iconType="trash"
+                isLoading={isBulkDeleting}
+                onClick={handleBulkDelete}
+                data-test-subj="manageIntegrationsBulkDeleteBtn"
+              >
+                <FormattedMessage
+                  id="xpack.fleet.epmList.manageIntegrations.bulkDelete"
+                  defaultMessage="Delete"
+                />
+              </EuiButton>
+            </EuiFlexItem>
+          )}
           <EuiFlexItem grow={false}>
             <EuiToolTip
               content={
@@ -840,10 +868,10 @@ export const ManageIntegrationsTable: React.FC<{
                   : undefined
               }
             >
-              <span>
+              <span tabIndex={0}>
                 <EuiButton
                   size="s"
-                  iconType="exportAction"
+                  iconType="upload"
                   isLoading={isBulkInstalling}
                   isDisabled={!canBulkInstall}
                   onClick={handleBulkInstall}
@@ -877,10 +905,8 @@ export const ManageIntegrationsTable: React.FC<{
 
   if (isError) {
     return (
-      <EuiCallOut
+      <KbnDangerCallout
         announceOnMount
-        color="danger"
-        iconType="error"
         title={
           <FormattedMessage
             id="xpack.fleet.epmList.manageIntegrations.errorTitle"

@@ -16,6 +16,7 @@ import {
   securityServiceMock,
 } from '@kbn/core/server/mocks';
 import { eventLoggerMock } from '@kbn/event-log-plugin/server/mocks';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { spacesServiceMock } from '@kbn/spaces-plugin/server/spaces_service/spaces_service.mock';
 import type { ActionType as ConnectorType } from '../types';
 import { ConnectorUsageCollector } from '../types';
@@ -30,9 +31,21 @@ import {
 import { finished } from 'stream/promises';
 import { PassThrough } from 'stream';
 import { TaskErrorSource } from '@kbn/task-manager-plugin/common';
-import { createTaskRunError, getErrorSource } from '@kbn/task-manager-plugin/server/task_running';
+import {
+  createRetryableError,
+  createTaskRunError,
+  getErrorSource,
+} from '@kbn/task-manager-plugin/server/task_running';
+import { ConnectorAuthorizationError } from '@kbn/connector-specs';
+import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
 import { GEN_AI_TOKEN_COUNT_EVENT } from './event_based_telemetry';
+import { IN_MEMORY_CONNECTOR_REVISION } from './single_file_connectors/build_client_lease_key';
 import type { ConnectorRateLimiter } from './connector_rate_limiter';
+import {
+  connectorAuthCounter,
+  connectorExecuteCounter,
+  connectorExecuteDuration,
+} from './connector_metrics';
 import { createMockInMemoryConnector } from '../application/connector/mocks';
 
 const mockRateLimiterLog = jest.fn();
@@ -61,7 +74,7 @@ const executeUnsecuredParams = {
   actionExecutionId: ACTION_EXECUTION_ID,
   actionId: CONNECTOR_ID,
   params: ACTION_PARAMS,
-  spaceId: 'some-namespace',
+  spaceId: asSpaceId('some-namespace'),
 };
 
 const executeParams = {
@@ -103,6 +116,14 @@ const actionExecutorInitializationParams = {
       secrets: {
         apiKey: 'abc',
       },
+      isPreconfigured: true,
+    }),
+    createMockInMemoryConnector({
+      id: 'preconfigured-dual-off',
+      name: 'Preconfigured dual, outbound off',
+      actionTypeId: '.slack2',
+      config: { outboundEnabled: false },
+      secrets: {},
       isPreconfigured: true,
     }),
     createMockInMemoryConnector({
@@ -292,13 +313,14 @@ const mockUser = {
   profile_uid: '123',
   roles: ['superuser'],
   username: 'coolguy',
+  http_authentication_scheme: null,
 };
 
 beforeEach(() => {
   jest.resetAllMocks();
   jest.clearAllMocks();
   mockGetRequestBodyByte.mockReturnValue(0);
-  spacesMock.getSpaceId.mockReturnValue('some-namespace');
+  spacesMock.getSpaceId.mockReturnValue(asSpaceId('some-namespace'));
   loggerMock.get.mockImplementation(() => loggerMock);
   securityMockStart.authc.getCurrentUser.mockImplementation(() => mockUser);
 
@@ -306,6 +328,63 @@ beforeEach(() => {
 });
 
 describe('Action Executor', () => {
+  test('passes saved-object version to connector executors', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+      ...connectorSavedObject,
+      version: 'WzEsMV0=',
+    });
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...connectorType,
+      source: ACTION_TYPE_SOURCES.spec,
+    });
+
+    await actionExecutor.execute(executeParams);
+
+    expect(connectorType.executor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        connectorVersion: 'WzEsMV0=',
+      })
+    );
+    expect(connectorType.executor).not.toHaveBeenCalledWith(
+      expect.objectContaining({ spaceId: expect.anything() })
+    );
+  });
+
+  test('passes the in-memory revision sentinel for preconfigured spec connectors', async () => {
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...connectorType,
+      source: ACTION_TYPE_SOURCES.spec,
+      validate: {
+        config: { schema: z.object({ bar: z.string() }) },
+        secrets: { schema: z.object({ apiKey: z.string() }) },
+        params: { schema: z.object({ foo: z.boolean() }) },
+      },
+    });
+
+    // A preconfigured connector has no saved object, so it has no version. Without an explicit
+    // sentinel the executor would reject it as a missing-version framework error.
+    await actionExecutor.execute({ ...executeParams, actionId: 'preconfigured' });
+
+    expect(connectorType.executor).toHaveBeenCalledWith(
+      expect.objectContaining({ connectorVersion: IN_MEMORY_CONNECTOR_REVISION })
+    );
+    expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+  });
+
+  test('passes saved-object version to non-spec connector executors', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+      ...connectorSavedObject,
+      version: 'WzEsMV0=',
+    });
+    connectorTypeRegistry.get.mockReturnValueOnce(connectorType);
+
+    await actionExecutor.execute(executeParams);
+
+    expect(connectorType.executor).toHaveBeenCalledWith(
+      expect.objectContaining({ connectorVersion: 'WzEsMV0=' })
+    );
+  });
+
   for (const executeUnsecure of [false, true]) {
     const label = executeUnsecure ? 'executes unsecured' : 'executes';
 
@@ -336,7 +415,7 @@ describe('Action Executor', () => {
         CONNECTOR_ID,
         { namespace: 'some-namespace' }
       );
-      expect(authorizationMock.ensureAuthorized).not.toBeCalled();
+      expect(authorizationMock.ensureAuthorized).not.toHaveBeenCalled();
 
       expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test');
       expect(connectorTypeRegistry.isActionExecutable).toHaveBeenCalledWith(CONNECTOR_ID, 'test', {
@@ -360,7 +439,14 @@ describe('Action Executor', () => {
         signal: undefined,
       });
 
-      expect(loggerMock.debug).toBeCalledWith('executing action test:1: 1');
+      expect(loggerMock.debug).toHaveBeenCalledWith('executing action test:1: 1', {
+        labels: {
+          actionId: '1',
+          actionLabel: 'test:1: 1',
+          actionTypeId: 'test',
+          spaceId: 'some-namespace',
+        },
+      });
       expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
 
       const execStartDoc = getBaseExecuteStartEventLogDoc(executeUnsecure);
@@ -370,7 +456,7 @@ describe('Action Executor', () => {
       expect(eventLogger.logEvent).toHaveBeenNthCalledWith(2, execDoc);
 
       expect(mockRateLimiterLog).toHaveBeenCalledTimes(1);
-      expect(mockRateLimiterLog).toBeCalledWith('test');
+      expect(mockRateLimiterLog).toHaveBeenCalledWith('test');
     });
 
     test(`successfully  ${label} with any defined auth headers`, async () => {
@@ -509,7 +595,14 @@ describe('Action Executor', () => {
           profileUid: executeUnsecure ? undefined : mockUser?.profile_uid,
         });
 
-        expect(loggerMock.debug).toBeCalledWith('executing action test:1: 1');
+        expect(loggerMock.debug).toHaveBeenCalledWith('executing action test:1: 1', {
+          labels: {
+            actionId: '1',
+            actionLabel: 'test:1: 1',
+            actionTypeId: 'test',
+            spaceId: 'some-namespace',
+          },
+        });
         expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
 
         const execStartDoc = getBaseExecuteStartEventLogDoc(executeUnsecure);
@@ -597,9 +690,20 @@ describe('Action Executor', () => {
         connectorUsageCollector: expect.any(ConnectorUsageCollector),
         profileUid: executeUnsecure ? undefined : mockUser?.profile_uid,
         ...(executeUnsecure ? {} : { source: SOURCE }),
+        connectorVersion: IN_MEMORY_CONNECTOR_REVISION,
       });
 
-      expect(loggerMock.debug).toBeCalledWith('executing action test:preconfigured: Preconfigured');
+      expect(loggerMock.debug).toHaveBeenCalledWith(
+        'executing action test:preconfigured: Preconfigured',
+        {
+          labels: {
+            actionId: 'preconfigured',
+            actionLabel: 'test:preconfigured: Preconfigured',
+            actionTypeId: 'test',
+            spaceId: 'some-namespace',
+          },
+        }
+      );
       expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
 
       const execStartDoc = getBaseExecuteStartEventLogDoc(executeUnsecure);
@@ -683,6 +787,7 @@ describe('Action Executor', () => {
           connectorUsageCollector: expect.any(ConnectorUsageCollector),
           profileUid: executeUnsecure ? undefined : mockUser?.profile_uid,
           ...(executeUnsecure ? {} : { source: SOURCE }),
+          connectorVersion: IN_MEMORY_CONNECTOR_REVISION,
         });
       }
 
@@ -695,8 +800,16 @@ describe('Action Executor', () => {
           notifyUsage: true,
         }
       );
-      expect(loggerMock.debug).toBeCalledWith(
-        'executing action .cases:system-connector-.cases: System action: .cases'
+      expect(loggerMock.debug).toHaveBeenCalledWith(
+        'executing action .cases:system-connector-.cases: System action: .cases',
+        {
+          labels: {
+            actionId: 'system-connector-.cases',
+            actionLabel: '.cases:system-connector-.cases: System action: .cases',
+            actionTypeId: '.cases',
+            spaceId: 'some-namespace',
+          },
+        }
       );
       expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
 
@@ -777,7 +890,7 @@ describe('Action Executor', () => {
         expect(connectorTypeRegistry.hasSubFeature).not.toHaveBeenCalled();
       } else {
         expect(connectorTypeRegistry.hasSubFeature).toHaveBeenCalled();
-        expect(authorizationMock.ensureAuthorized).toBeCalled();
+        expect(authorizationMock.ensureAuthorized).toHaveBeenCalled();
       }
 
       expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenCalledWith(
@@ -807,7 +920,17 @@ describe('Action Executor', () => {
         ...(executeUnsecure ? {} : { source: SOURCE }),
       });
 
-      expect(loggerMock.debug).toBeCalledWith('executing action test.sub-feature-action:1: 1');
+      expect(loggerMock.debug).toHaveBeenCalledWith(
+        'executing action test.sub-feature-action:1: 1',
+        {
+          labels: {
+            actionId: '1',
+            actionLabel: 'test.sub-feature-action:1: 1',
+            actionTypeId: 'test.sub-feature-action',
+            spaceId: 'some-namespace',
+          },
+        }
+      );
       expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
 
       const execStartDoc = getBaseExecuteStartEventLogDoc(executeUnsecure);
@@ -1246,9 +1369,20 @@ describe('Action Executor', () => {
         connectorUsageCollector: expect.any(ConnectorUsageCollector),
         profileUid: executeUnsecure ? undefined : mockUser?.profile_uid,
         ...(executeUnsecure ? {} : { source: SOURCE }),
+        connectorVersion: IN_MEMORY_CONNECTOR_REVISION,
       });
 
-      expect(loggerMock.debug).toBeCalledWith('executing action test:preconfigured: Preconfigured');
+      expect(loggerMock.debug).toHaveBeenCalledWith(
+        'executing action test:preconfigured: Preconfigured',
+        {
+          labels: {
+            actionId: 'preconfigured',
+            actionLabel: 'test:preconfigured: Preconfigured',
+            actionTypeId: 'test',
+            spaceId: 'some-namespace',
+          },
+        }
+      );
       expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
 
       const execStartDoc = getBaseExecuteStartEventLogDoc(executeUnsecure);
@@ -1344,10 +1478,19 @@ describe('Action Executor', () => {
         connectorUsageCollector: expect.any(ConnectorUsageCollector),
         source: SOURCE,
         profileUid: mockUser?.profile_uid,
+        connectorVersion: IN_MEMORY_CONNECTOR_REVISION,
       });
 
-      expect(loggerMock.debug).toBeCalledWith(
-        'executing action .cases:system-connector-.cases: System action: .cases'
+      expect(loggerMock.debug).toHaveBeenCalledWith(
+        'executing action .cases:system-connector-.cases: System action: .cases',
+        {
+          labels: {
+            actionId: 'system-connector-.cases',
+            actionLabel: '.cases:system-connector-.cases: System action: .cases',
+            actionTypeId: '.cases',
+            spaceId: 'some-namespace',
+          },
+        }
       );
       expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
 
@@ -1428,7 +1571,7 @@ describe('Action Executor', () => {
       } else {
         await actionExecutor.execute(executeParams);
       }
-      expect(loggerMock.warn).not.toBeCalled();
+      expect(loggerMock.warn).not.toHaveBeenCalled();
     });
 
     test(`${label} logs warning when executor returns error gracefully`, async () => {
@@ -1450,8 +1593,20 @@ describe('Action Executor', () => {
       } else {
         await actionExecutor.execute(executeParams);
       }
-      expect(loggerMock.warn).toBeCalledWith(
-        'action execution failure: test:1: 1: message for action execution error: serviceMessage for action execution error'
+      expect(loggerMock.warn).toHaveBeenCalledWith(
+        'action execution failure: test:1: 1: message for action execution error: serviceMessage for action execution error',
+        {
+          labels: {
+            actionId: '1',
+            actionLabel: 'test:1: 1',
+            actionTypeId: 'test',
+            alertExecutionId: undefined,
+            alertId: undefined,
+            name: '1',
+            ruleId: undefined,
+            spaceId: 'some-namespace',
+          },
+        }
       );
     });
 
@@ -1474,13 +1629,60 @@ describe('Action Executor', () => {
       }
 
       expect(executorResult?.errorSource).toBe(TaskErrorSource.FRAMEWORK);
-      expect(loggerMock.warn).toBeCalledWith(
-        'action execution failure: test:1: 1: an error occurred while running the action: this action execution is intended to fail; retry: true'
+      expect(loggerMock.warn).toHaveBeenCalledWith(
+        'action execution failure: test:1: 1: an error occurred while running the action: this action execution is intended to fail; retry: true',
+        {
+          labels: {
+            actionId: '1',
+            actionLabel: 'test:1: 1',
+            actionTypeId: 'test',
+            alertExecutionId: undefined,
+            alertId: undefined,
+            name: '1',
+            ruleId: undefined,
+            spaceId: 'some-namespace',
+          },
+        }
       );
-      expect(loggerMock.error).toBeCalledWith(err, {
+      expect(loggerMock.error).toHaveBeenCalledWith(err, {
         error: { stack_trace: 'foo error\n  stack 1\n  stack 2\n  stack 3' },
-        tags: ['test', '1', 'action-run-failed', 'framework-error'],
+        labels: {
+          actionId: '1',
+          actionLabel: 'test:1: 1',
+          actionTypeId: 'test',
+          alertExecutionId: undefined,
+          alertId: undefined,
+          name: '1',
+          ruleId: undefined,
+          ruleName: undefined,
+          spaceId: 'some-namespace',
+        },
+        tags: ['action-run-failed', 'framework-error'],
       });
+    });
+
+    test(`${label} returns retry false when executor throws a non-retryable error`, async () => {
+      (
+        connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+      ).mockRejectedValueOnce(createRetryableError(new Error('boom'), false));
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        connectorSavedObject
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce(connectorType);
+
+      const executorResult = executeUnsecure
+        ? await actionExecutor.executeUnsecured(executeUnsecuredParams)
+        : await actionExecutor.execute(executeParams);
+
+      expect(executorResult).toEqual(
+        expect.objectContaining({
+          status: 'error',
+          retry: false,
+          errorSource: TaskErrorSource.FRAMEWORK,
+          message: 'an error occurred while running the action',
+          serviceMessage: 'boom',
+        })
+      );
     });
 
     test(`${label} logs warning captures source when executor throws error with error source`, async () => {
@@ -1505,12 +1707,101 @@ describe('Action Executor', () => {
       }
 
       expect(executorResult?.errorSource).toBe(TaskErrorSource.USER);
-      expect(loggerMock.warn).toBeCalledWith(
-        'action execution failure: test:1: 1: an error occurred while running the action: this action execution is intended to fail; retry: true'
+      expect(loggerMock.warn).toHaveBeenCalledWith(
+        'action execution failure: test:1: 1: an error occurred while running the action: this action execution is intended to fail; retry: true',
+        {
+          labels: {
+            actionId: '1',
+            actionLabel: 'test:1: 1',
+            actionTypeId: 'test',
+            alertExecutionId: undefined,
+            alertId: undefined,
+            name: '1',
+            ruleId: undefined,
+            spaceId: 'some-namespace',
+          },
+        }
       );
-      expect(loggerMock.error).toBeCalledWith(err, {
+      expect(loggerMock.error).toHaveBeenCalledWith(err, {
         error: { stack_trace: 'foo error\n  stack 1\n  stack 2\n  stack 3' },
-        tags: ['test', '1', 'action-run-failed', 'user-error'],
+        labels: {
+          actionId: '1',
+          actionLabel: 'test:1: 1',
+          actionTypeId: 'test',
+          alertExecutionId: undefined,
+          alertId: undefined,
+          name: '1',
+          ruleId: undefined,
+          spaceId: 'some-namespace',
+        },
+        tags: ['action-run-failed', 'user-error'],
+      });
+    });
+
+    test(`${label} returns structured error result when executor throws ConnectorAuthorizationError`, async () => {
+      const err = new ConnectorAuthorizationError({
+        authMethod: 'oauth_authorization_code',
+        reason: 'refresh_token_expired',
+        message: 'Refresh token expired. User must re-authorize.',
+      });
+      err.stack = 'foo error\n  stack 1\n  stack 2\n  stack 3';
+      (
+        connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+      ).mockRejectedValueOnce(err);
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        connectorSavedObject
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce(connectorType);
+
+      let executorResult;
+      if (executeUnsecure) {
+        executorResult = await actionExecutor.executeUnsecured(executeUnsecuredParams);
+      } else {
+        executorResult = await actionExecutor.execute(executeParams);
+      }
+
+      expect(executorResult).toEqual({
+        actionId: CONNECTOR_ID,
+        status: 'error',
+        message: 'an error occurred while running the action',
+        serviceMessage: 'Refresh token expired. User must re-authorize.',
+        errorName: 'ConnectorAuthorizationError',
+        errorMeta: {
+          connectorName: '1',
+          authMethod: 'oauth_authorization_code',
+          reason: 'refresh_token_expired',
+        },
+        retry: false,
+        errorSource: TaskErrorSource.USER,
+      });
+      expect(loggerMock.warn).toHaveBeenCalledWith(
+        'action execution failure: test:1: 1: an error occurred while running the action: Refresh token expired. User must re-authorize.',
+        {
+          labels: {
+            actionId: '1',
+            actionLabel: 'test:1: 1',
+            actionTypeId: 'test',
+            alertExecutionId: undefined,
+            alertId: undefined,
+            name: '1',
+            ruleId: undefined,
+            spaceId: 'some-namespace',
+          },
+        }
+      );
+      expect(loggerMock.error).toHaveBeenCalledWith(err, {
+        error: { stack_trace: 'foo error\n  stack 1\n  stack 2\n  stack 3' },
+        labels: {
+          actionId: '1',
+          actionLabel: 'test:1: 1',
+          actionTypeId: 'test',
+          alertExecutionId: undefined,
+          alertId: undefined,
+          name: '1',
+          ruleId: undefined,
+          spaceId: 'some-namespace',
+        },
+        tags: ['action-run-failed', 'user-error'],
       });
     });
 
@@ -1534,8 +1825,20 @@ describe('Action Executor', () => {
       } else {
         await actionExecutor.execute(executeParams);
       }
-      expect(loggerMock.warn).toBeCalledWith(
-        'action execution failure: test:1: 1: returned unexpected result "invalid-status"'
+      expect(loggerMock.warn).toHaveBeenCalledWith(
+        'action execution failure: test:1: 1: returned unexpected result "invalid-status"',
+        {
+          labels: {
+            actionId: '1',
+            actionLabel: 'test:1: 1',
+            actionTypeId: 'test',
+            alertExecutionId: undefined,
+            alertId: undefined,
+            name: '1',
+            ruleId: undefined,
+            spaceId: 'some-namespace',
+          },
+        }
       );
     });
 
@@ -1622,12 +1925,34 @@ describe('Action Executor', () => {
       }
 
       expect(executorResult?.errorSource).toBe(TaskErrorSource.USER);
-      expect(loggerMock.warn).toBeCalledWith(
-        'action execution failure: test:1: 1: an error occurred while running the action: Client network socket disconnected before secure TLS connection was established; retry: true'
+      expect(loggerMock.warn).toHaveBeenCalledWith(
+        'action execution failure: test:1: 1: an error occurred while running the action: Client network socket disconnected before secure TLS connection was established; retry: true',
+        {
+          labels: {
+            actionId: '1',
+            actionLabel: 'test:1: 1',
+            actionTypeId: 'test',
+            alertExecutionId: undefined,
+            alertId: undefined,
+            name: '1',
+            ruleId: undefined,
+            spaceId: 'some-namespace',
+          },
+        }
       );
-      expect(loggerMock.error).toBeCalledWith(err, {
+      expect(loggerMock.error).toHaveBeenCalledWith(err, {
         error: { stack_trace: 'foo error\n  stack 1\n  stack 2\n  stack 3' },
-        tags: ['test', '1', 'action-run-failed', 'user-error'],
+        labels: {
+          actionId: '1',
+          actionLabel: 'test:1: 1',
+          actionTypeId: 'test',
+          alertExecutionId: undefined,
+          alertId: undefined,
+          name: '1',
+          ruleId: undefined,
+          spaceId: 'some-namespace',
+        },
+        tags: ['action-run-failed', 'user-error'],
       });
     });
   }
@@ -1670,6 +1995,240 @@ describe('Action Executor', () => {
       expect(result.errorSource).toBe(TaskErrorSource.FRAMEWORK);
       expect(typeWithStringBar.executor).not.toHaveBeenCalled();
     });
+
+    test('writes execute-start and failed execute event log entries when params fail Zod validation', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        connectorSavedObject
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce(connectorType);
+
+      await actionExecutor.execute({
+        ...executeParams,
+        params: { foo: 'not-a-boolean' },
+      });
+
+      expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
+      expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'execute-start' }),
+          message: 'action started: test:1: 1',
+        })
+      );
+      expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'execute', outcome: 'failure' }),
+          message: 'action execution failure: test:1: 1',
+          error: expect.objectContaining({
+            message: expect.stringMatching(/error validating action params/),
+          }),
+        })
+      );
+    });
+
+    test('writes execute-start and failed execute event log entries when config fails Zod validation', async () => {
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        connectorSavedObject
+      );
+      const typeWithStringBar: jest.Mocked<ConnectorType> = {
+        ...connectorType,
+        validate: {
+          ...connectorType.validate,
+          config: { schema: z.object({ bar: z.string() }) },
+        },
+      };
+      connectorTypeRegistry.get.mockReturnValueOnce(typeWithStringBar);
+
+      await actionExecutor.execute(executeParams);
+
+      expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
+      expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'execute-start' }),
+          message: 'action started: test:1: 1',
+        })
+      );
+      expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'execute', outcome: 'failure' }),
+          message: 'action execution failure: test:1: 1',
+          error: expect.objectContaining({
+            message: expect.stringMatching(/error validating connector type config/),
+          }),
+        })
+      );
+    });
+  });
+});
+
+describe('Connector metrics', () => {
+  beforeEach(() => {
+    jest.spyOn(connectorExecuteCounter, 'add').mockImplementation(() => {});
+    jest.spyOn(connectorExecuteDuration, 'record').mockImplementation(() => {});
+    jest.spyOn(connectorAuthCounter, 'add').mockImplementation(() => {});
+    connectorTypeRegistry.isSpecActionType.mockReturnValue(false);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const mockConnector = () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      connectorSavedObject
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(connectorType);
+  };
+
+  test('records a successful execution with its duration', async () => {
+    mockConnector();
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockResolvedValueOnce({ actionId: CONNECTOR_ID, status: 'ok' });
+
+    await actionExecutor.execute(executeParams);
+
+    expect(connectorExecuteCounter.add).toHaveBeenCalledTimes(1);
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(1, {
+      'connector.type': 'test',
+      'connector.spec_based': false,
+      'connector.origin': 'http_request',
+      'connector.sub_action': 'default',
+      success: true,
+    });
+    expect(connectorExecuteDuration.record).toHaveBeenCalledWith(expect.any(Number), {
+      'connector.type': 'test',
+      'connector.spec_based': false,
+      'connector.origin': 'http_request',
+      'connector.sub_action': 'default',
+      success: true,
+    });
+  });
+
+  test('flags a spec-based connector type', async () => {
+    mockConnector();
+    connectorTypeRegistry.isSpecActionType.mockReturnValueOnce(true);
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockResolvedValueOnce({ actionId: CONNECTOR_ID, status: 'ok' });
+
+    await actionExecutor.execute(executeParams);
+
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ 'connector.spec_based': true })
+    );
+  });
+
+  test('records a failed execution with its error source', async () => {
+    mockConnector();
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockResolvedValueOnce({ actionId: CONNECTOR_ID, status: 'error' });
+
+    await actionExecutor.execute(executeParams);
+
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(1, {
+      'connector.type': 'test',
+      'connector.spec_based': false,
+      'connector.origin': 'http_request',
+      'connector.sub_action': 'default',
+      success: false,
+      'error.type': 'other',
+      'error.source': 'user',
+    });
+  });
+
+  test('records an execution of a disabled connector type', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      connectorSavedObject
+    );
+    connectorTypeRegistry.isActionExecutable.mockReturnValueOnce(false);
+    connectorTypeRegistry.ensureActionTypeEnabled.mockImplementationOnce(() => {
+      throw new Error('Connector type is disabled');
+    });
+
+    await expect(actionExecutor.execute(executeParams)).rejects.toThrow(
+      'Connector type is disabled'
+    );
+
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(1, {
+      'connector.type': 'test',
+      'connector.spec_based': false,
+      'connector.origin': 'http_request',
+      success: false,
+      'error.type': 'disabled',
+      'error.source': 'framework',
+    });
+    expect(connectorExecuteDuration.record).not.toHaveBeenCalled();
+  });
+
+  test('records a rate limited execution without a duration', async () => {
+    mockRateLimiterIsRateLimited.mockReturnValueOnce(true);
+    mockConnector();
+
+    await actionExecutor.execute(executeParams);
+
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(1, {
+      'connector.type': 'test',
+      'connector.spec_based': false,
+      'connector.origin': 'http_request',
+      success: false,
+      'error.type': 'rate_limited',
+      'error.source': 'user',
+    });
+    expect(connectorExecuteDuration.record).not.toHaveBeenCalled();
+  });
+
+  test('records an execution with invalid params without a sub-action or duration', async () => {
+    mockConnector();
+
+    await actionExecutor.execute({ ...executeParams, params: { foo: 'not-a-boolean' } });
+
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(1, {
+      'connector.type': 'test',
+      'connector.spec_based': false,
+      'connector.origin': 'http_request',
+      success: false,
+      'error.type': 'invalid',
+      'error.source': 'user',
+    });
+    expect(connectorExecuteDuration.record).not.toHaveBeenCalled();
+  });
+
+  test('records connector authorization errors as execute failures and auth failures', async () => {
+    mockConnector();
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockRejectedValueOnce(
+      new ConnectorAuthorizationError({
+        authMethod: 'oauth_authorization_code',
+        reason: 'refresh_token_expired',
+        message: 'Refresh token expired. User must re-authorize.',
+      })
+    );
+
+    await actionExecutor.execute(executeParams);
+
+    expect(connectorAuthCounter.add).toHaveBeenCalledWith(1, {
+      'auth.phase': 'execute',
+      'connector.auth_type': 'none',
+      'connector.type': 'test',
+      success: false,
+      'error.type': 'authorization_failed',
+    });
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(1, {
+      'connector.type': 'test',
+      'connector.spec_based': false,
+      'connector.origin': 'http_request',
+      'connector.sub_action': 'default',
+      success: false,
+      'error.type': 'auth_failed',
+      'error.source': 'user',
+    });
   });
 });
 
@@ -1684,7 +2243,7 @@ describe('System actions', () => {
 
     await actionExecutor.execute({ ...executeParams, actionId: 'system-connector-.cases' });
 
-    expect(authorizationMock.ensureAuthorized).toBeCalledWith({
+    expect(authorizationMock.ensureAuthorized).toHaveBeenCalledWith({
       actionTypeId: '.cases',
       operation: 'execute',
       additionalPrivileges: ['test/create'],
@@ -1713,7 +2272,7 @@ describe('System actions', () => {
       ActionExecutionSourceType.HTTP_REQUEST
     );
 
-    expect(authorizationMock.ensureAuthorized).toBeCalledWith({
+    expect(authorizationMock.ensureAuthorized).toHaveBeenCalledWith({
       actionTypeId: '.cases',
       operation: 'execute',
       additionalPrivileges: ['test/create'],
@@ -1735,7 +2294,7 @@ describe('Sub-feature connectors', () => {
 
     await actionExecutor.execute(executeParams);
 
-    expect(authorizationMock.ensureAuthorized).toBeCalledWith({
+    expect(authorizationMock.ensureAuthorized).toHaveBeenCalledWith({
       actionTypeId: 'test.sub-feature-action',
       operation: 'execute',
       additionalPrivileges: ['test/create'],
@@ -1766,7 +2325,7 @@ describe('Sub-feature connectors', () => {
       ActionExecutionSourceType.HTTP_REQUEST
     );
 
-    expect(authorizationMock.ensureAuthorized).toBeCalledWith({
+    expect(authorizationMock.ensureAuthorized).toHaveBeenCalledWith({
       actionTypeId: 'test.sub-feature-action',
       operation: 'execute',
       additionalPrivileges: ['test/create'],
@@ -2332,7 +2891,7 @@ describe('execute() - spaceId override', () => {
 
     await actionExecutor.execute({
       ...executeParams,
-      spaceId: 'override-space',
+      spaceId: asSpaceId('override-space'),
     });
 
     // spacesMock.getSpaceId should not be called when spaceId is provided
@@ -2363,5 +2922,370 @@ describe('execute() - spaceId override', () => {
       CONNECTOR_ID,
       { namespace: 'some-namespace' }
     );
+  });
+});
+
+describe('execute() - EARS structured logging', () => {
+  const earsExecutor = jest.fn();
+  const earsConnectorType: jest.Mocked<ConnectorType> = {
+    ...connectorType,
+    id: 'test-ears',
+    validate: {
+      config: { schema: z.object({ bar: z.boolean(), authType: z.string().optional() }) },
+      secrets: { schema: z.object({ baz: z.boolean(), authType: z.string().optional() }) },
+      params: { schema: z.object({ foo: z.boolean() }) },
+    },
+    executor: earsExecutor,
+  };
+
+  const setup = ({
+    authMode,
+    authType,
+    executorResult = { status: 'ok', actionId: CONNECTOR_ID },
+    secrets = { baz: true },
+  }: {
+    authMode?: 'per-user' | 'shared';
+    authType?: string;
+    secrets?: Record<string, unknown> | null;
+    executorResult?: Awaited<ReturnType<NonNullable<ConnectorType['executor']>>>;
+  }) => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+      id: CONNECTOR_ID,
+      type: 'action',
+      attributes: {
+        name: 'ears-connector',
+        actionTypeId: 'test-ears',
+        authMode,
+        config: { bar: true, ...(authType ? { authType } : {}) },
+        secrets,
+        isMissingSecrets: false,
+      },
+      references: [],
+    });
+    earsExecutor.mockResolvedValueOnce(executorResult);
+    connectorTypeRegistry.get.mockReturnValueOnce(earsConnectorType);
+  };
+
+  const earsLines = () =>
+    [...loggerMock.info.mock.calls, ...loggerMock.warn.mock.calls].filter(([, meta]) =>
+      (meta as { tags?: string[] } | undefined)?.tags?.includes('ears')
+    );
+
+  test('logs one line per execution for a per-user EARS connector', async () => {
+    setup({ authMode: 'per-user', authType: 'ears' });
+
+    await actionExecutor.execute(executeParams);
+
+    expect(earsLines()).toEqual([
+      [
+        `EARS execute success: connectorId=${CONNECTOR_ID} profileUid=${mockUser.profile_uid} spaceId=some-namespace executionId=${ACTION_EXECUTION_ID} actionTypeId=test-ears`,
+        { tags: ['ears', 'execute', 'success'] },
+      ],
+    ]);
+  });
+
+  test('executes a per-user connector that has no secrets without throwing', async () => {
+    setup({ authMode: 'per-user', secrets: null });
+
+    await expect(actionExecutor.execute(executeParams)).resolves.toEqual(
+      expect.objectContaining({ status: 'ok' })
+    );
+    expect(earsLines()).toEqual([]);
+  });
+
+  test('logs a failure line when the connector execution errors', async () => {
+    setup({
+      authMode: 'per-user',
+      authType: 'ears',
+      executorResult: { status: 'error', actionId: CONNECTOR_ID, message: 'boom' },
+    });
+
+    await actionExecutor.execute(executeParams);
+
+    expect(earsLines()).toEqual([
+      [
+        expect.stringContaining('EARS execute failure: connectorId=1'),
+        { tags: ['ears', 'execute', 'failure'] },
+      ],
+    ]);
+  });
+
+  test('does not log for a shared-auth EARS connector', async () => {
+    setup({ authMode: 'shared', authType: 'ears' });
+
+    await actionExecutor.execute(executeParams);
+
+    expect(earsLines()).toEqual([]);
+  });
+
+  test('does not log for a per-user connector that is not EARS', async () => {
+    setup({ authMode: 'per-user', authType: 'oauth_authorization_code' });
+
+    await actionExecutor.execute(executeParams);
+
+    expect(earsLines()).toEqual([]);
+  });
+});
+
+describe('execute() - outbound actions off', () => {
+  const OUTBOUND_OFF_MESSAGE =
+    'Outbound actions are turned off for this connector. Turn them on to run or test actions.';
+
+  // Secrets and config are strict, so a schema check would fail on the empty values.
+  const strictDualType = (): jest.Mocked<ConnectorType> & { executor: jest.Mock } => ({
+    ...connectorType,
+    id: '.slack2',
+    validate: {
+      config: { schema: z.object({ instanceUrl: z.string() }) },
+      secrets: { schema: z.object({ token: z.string() }) },
+      params: { schema: z.object({ subAction: z.string().optional() }).passthrough() },
+    },
+    executor: jest.fn(),
+  });
+
+  const dualSavedObject = (config: Record<string, unknown>) => ({
+    ...connectorSavedObject,
+    attributes: {
+      ...connectorSavedObject.attributes,
+      actionTypeId: '.slack2',
+      config,
+      secrets: {},
+    },
+  });
+
+  beforeEach(() => {
+    connectorTypeRegistry.isSpecActionType.mockReturnValue(false);
+  });
+
+  test('returns a user error before schema validation for a dual connector with outbound off', async () => {
+    const dualType = strictDualType();
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      dualSavedObject({ outboundEnabled: false })
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(dualType);
+
+    const result = await actionExecutor.execute({ ...executeParams, params: {} });
+
+    expect(result).toEqual({
+      actionId: CONNECTOR_ID,
+      status: 'error',
+      message: OUTBOUND_OFF_MESSAGE,
+      retry: false,
+      errorSource: TaskErrorSource.USER,
+    });
+    expect(dualType.executor).not.toHaveBeenCalled();
+  });
+
+  test('gives the same result for the _test sub-action', async () => {
+    const dualType = strictDualType();
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      dualSavedObject({ outboundEnabled: false })
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(dualType);
+
+    const result = await actionExecutor.execute({
+      ...executeParams,
+      params: { subAction: '_test' },
+    });
+
+    expect(result.status).toBe('error');
+    expect(result.message).toBe(OUTBOUND_OFF_MESSAGE);
+    expect(dualType.executor).not.toHaveBeenCalled();
+  });
+
+  test('gives the same result for an in-memory connector with outbound off', async () => {
+    const dualType = strictDualType();
+    connectorTypeRegistry.get.mockReturnValueOnce(dualType);
+
+    const result = await actionExecutor.execute({
+      ...executeParams,
+      actionId: 'preconfigured-dual-off',
+      params: {},
+    });
+
+    expect(result.status).toBe('error');
+    expect(result.message).toBe(OUTBOUND_OFF_MESSAGE);
+    expect(result.errorSource).toBe(TaskErrorSource.USER);
+    expect(dualType.executor).not.toHaveBeenCalled();
+    expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+  });
+
+  test('does not retry a task execution', async () => {
+    const dualType = strictDualType();
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      dualSavedObject({ outboundEnabled: false })
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(dualType);
+
+    const result = await actionExecutor.execute({
+      ...executeParams,
+      params: {},
+      taskInfo: { scheduled: new Date(), attempts: 0 },
+    });
+
+    expect(result.status).toBe('error');
+    expect(result.retry).toBe(false);
+  });
+
+  test('writes the execute-start and failed execute event log entries', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      dualSavedObject({ outboundEnabled: false })
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(strictDualType());
+
+    await actionExecutor.execute({ ...executeParams, params: {} });
+
+    expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
+    expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ event: expect.objectContaining({ action: 'execute-start' }) })
+    );
+    expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        event: expect.objectContaining({ action: 'execute', outcome: 'failure' }),
+        error: expect.objectContaining({ message: OUTBOUND_OFF_MESSAGE }),
+      })
+    );
+  });
+
+  test('runs a dual connector that has no config key', async () => {
+    const dualType = strictDualType();
+    dualType.validate.config = { schema: z.object({}) };
+    dualType.validate.secrets = { schema: z.object({}) };
+    dualType.executor.mockResolvedValue({ actionId: CONNECTOR_ID, status: 'ok' });
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      dualSavedObject({})
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(dualType);
+
+    const result = await actionExecutor.execute({ ...executeParams, params: {} });
+
+    expect(result.status).toBe('ok');
+    expect(dualType.executor).toHaveBeenCalled();
+  });
+
+  test('ignores the key on a connector that is not dual', async () => {
+    const nonDualType: jest.Mocked<ConnectorType> & { executor: jest.Mock } = {
+      ...connectorType,
+      executor: jest.fn().mockResolvedValue({ actionId: CONNECTOR_ID, status: 'ok' }),
+    };
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce({
+      ...connectorSavedObject,
+      attributes: {
+        ...connectorSavedObject.attributes,
+        config: { bar: true, outboundEnabled: false },
+      },
+    });
+    connectorTypeRegistry.get.mockReturnValueOnce(nonDualType);
+
+    const result = await actionExecutor.execute(executeParams);
+
+    expect(result.status).toBe('ok');
+    expect(nonDualType.executor).toHaveBeenCalled();
+  });
+});
+
+describe('execute() - spec version dispatch', () => {
+  const buildVersionedType = (resolveExecutionVersion: jest.Mock) => {
+    const resolveSchema = jest.fn(() => z.object({}).passthrough());
+    const customValidator = jest.fn();
+    const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+    const versionedType: ConnectorType = {
+      ...connectorType,
+      validate: {
+        config: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
+        secrets: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
+        params: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
+      },
+      executor,
+      specVersions: {
+        getLatestVersions: jest.fn(),
+        resolveExecutionVersion,
+      },
+    };
+    return { versionedType, resolveSchema, customValidator, executor };
+  };
+
+  const savedObjectWithPin = (specVersion?: string) => ({
+    ...connectorSavedObject,
+    attributes: { ...connectorSavedObject.attributes, ...(specVersion ? { specVersion } : {}) },
+  });
+
+  test('passes the pin to resolveSchema, customValidator and the executor', async () => {
+    const resolveExecutionVersion = jest.fn((pin?: string) => pin as string);
+    const { versionedType, resolveSchema, customValidator, executor } =
+      buildVersionedType(resolveExecutionVersion);
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin('1.0')
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(versionedType);
+
+    await actionExecutor.execute(executeParams);
+
+    expect(resolveExecutionVersion).toHaveBeenCalledTimes(1);
+    expect(resolveExecutionVersion).toHaveBeenCalledWith('1.0');
+    expect(resolveSchema).toHaveBeenCalledTimes(3);
+    for (const [validatorServices] of resolveSchema.mock.calls as unknown as Array<
+      [{ specVersion?: string }]
+    >) {
+      expect(validatorServices.specVersion).toBe('1.0');
+    }
+    expect(customValidator).toHaveBeenCalledTimes(3);
+    for (const [, validatorServices] of customValidator.mock.calls) {
+      expect(validatorServices).toEqual(expect.objectContaining({ specVersion: '1.0' }));
+    }
+    expect(executor).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.0' }));
+  });
+
+  test('uses the version returned by resolveExecutionVersion when there is no pin', async () => {
+    const resolveExecutionVersion = jest.fn().mockReturnValue('1.3');
+    const { versionedType, resolveSchema, executor } = buildVersionedType(resolveExecutionVersion);
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin()
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(versionedType);
+
+    await actionExecutor.execute(executeParams);
+
+    expect(resolveExecutionVersion).toHaveBeenCalledWith(undefined);
+    expect(resolveSchema).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.3' }));
+    expect(executor).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.3' }));
+  });
+
+  test('an in-memory connector without a pin uses the no-pin path', async () => {
+    const resolveExecutionVersion = jest.fn().mockReturnValue('1.3');
+    const { versionedType, executor } = buildVersionedType(resolveExecutionVersion);
+    connectorTypeRegistry.get.mockReturnValueOnce(versionedType);
+
+    await actionExecutor.execute({ ...executeParams, actionId: 'preconfigured' });
+
+    expect(resolveExecutionVersion).toHaveBeenCalledWith(undefined);
+    expect(executor).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.3' }));
+  });
+
+  test('a type without specVersions gets no specVersion key', async () => {
+    const resolveSchema = jest.fn(() => z.object({}).passthrough());
+    const customValidator = jest.fn();
+    const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+    const plainType: ConnectorType = {
+      ...connectorType,
+      validate: {
+        config: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
+        secrets: { schema: z.object({}).passthrough() },
+        params: { schema: z.object({}).passthrough() },
+      },
+      executor,
+    };
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin('1.0')
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(plainType);
+
+    await actionExecutor.execute(executeParams);
+
+    expect(executor.mock.calls[0][0]).not.toHaveProperty('specVersion');
+    expect(customValidator).toHaveBeenCalledTimes(1);
+    expect(customValidator.mock.calls[0][1]).not.toHaveProperty('specVersion');
   });
 });

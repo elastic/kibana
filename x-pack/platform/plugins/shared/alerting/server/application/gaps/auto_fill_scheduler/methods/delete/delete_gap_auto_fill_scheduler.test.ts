@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { ActionsAuthorization } from '@kbn/actions-plugin/server';
 import { actionsAuthorizationMock } from '@kbn/actions-plugin/server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
@@ -18,6 +19,8 @@ import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { actionsClientMock } from '@kbn/actions-plugin/server/mocks';
 import type { SavedObject, Logger } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { TaskStatus, type ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
 import { eventLoggerMock } from '@kbn/event-log-plugin/server/event_logger.mock';
 import { eventLogClientMock } from '@kbn/event-log-plugin/server/event_log_client.mock';
 import type { AlertingAuthorization } from '../../../../../authorization';
@@ -30,8 +33,6 @@ import { GAP_AUTO_FILL_SCHEDULER_SAVED_OBJECT_TYPE } from '../../../../../saved_
 import type { GapAutoFillSchedulerSO } from '../../../../../data/gap_auto_fill_scheduler/types/gap_auto_fill_scheduler';
 import { backfillClientMock } from '../../../../../backfill_client/backfill_client.mock';
 import type { GetGapAutoFillSchedulerParams } from '../types';
-import { coreFeatureFlagsMock } from '@kbn/core-feature-flags-server-mocks';
-
 describe('deleteGapAutoFillScheduler()', () => {
   const kibanaVersion = 'v8.0.0';
   const taskManager = taskManagerMock.createStart();
@@ -49,6 +50,7 @@ describe('deleteGapAutoFillScheduler()', () => {
   const eventLogClient = eventLogClientMock.create();
 
   const rulesClientParamsBase: jest.Mocked<ConstructorOptions> = {
+    request: httpServerMock.createKibanaRequest(),
     taskManager,
     ruleTypeRegistry,
     unsecuredSavedObjectsClient,
@@ -57,7 +59,9 @@ describe('deleteGapAutoFillScheduler()', () => {
     spaceId: 'default',
     namespace: 'default',
     getUserName: jest.fn().mockResolvedValue('elastic'),
+    getProfileUid: jest.fn(),
     createAPIKey: jest.fn(),
+    cloneAPIKey: jest.fn(),
     logger,
     internalSavedObjectsRepository,
     encryptedSavedObjectsClient: encryptedSavedObjects,
@@ -76,7 +80,6 @@ describe('deleteGapAutoFillScheduler()', () => {
     connectorAdapterRegistry: new ConnectorAdapterRegistry(),
     uiSettings: uiSettingsServiceMock.createStartContract(),
     eventLogger,
-    featureFlags: coreFeatureFlagsMock.createStart(),
     isServerless: false,
   };
 
@@ -107,8 +110,20 @@ describe('deleteGapAutoFillScheduler()', () => {
     return so;
   }
 
+  function mockSchedulerTask(spaceId = 'default') {
+    taskManager.get.mockResolvedValue({
+      id: 'scheduler-1',
+      taskType: 'gap-auto-fill-scheduler-task',
+      params: { configId: 'scheduler-1', spaceId },
+      status: TaskStatus.Idle,
+    } as unknown as ConcreteTaskInstance);
+  }
+
   beforeEach(() => {
     jest.resetAllMocks();
+    taskManager.get.mockRejectedValue(
+      SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'scheduler-1')
+    );
   });
 
   test('removes task, deletes SO, deletes backfills and audits success', async () => {
@@ -117,6 +132,7 @@ describe('deleteGapAutoFillScheduler()', () => {
     const rulesClient = new RulesClient(rulesClientParamsBase);
 
     const so = setupSchedulerSo();
+    mockSchedulerTask();
 
     const params = { id: so.id };
     await expect(rulesClient.deleteGapAutoFillScheduler(params)).resolves.toBeUndefined();
@@ -162,6 +178,39 @@ describe('deleteGapAutoFillScheduler()', () => {
           }),
         }),
       })
+    );
+  });
+
+  test('deletes the SO without removing a task that belongs to a scheduler in another space', async () => {
+    rulesClientParamsBase.getEventLogClient.mockResolvedValue(eventLogClient);
+    rulesClientParamsBase.getActionsClient.mockResolvedValue(actionsClient);
+    const rulesClient = new RulesClient(rulesClientParamsBase);
+
+    const so = setupSchedulerSo();
+    mockSchedulerTask('other-space');
+
+    await expect(rulesClient.deleteGapAutoFillScheduler({ id: so.id })).resolves.toBeUndefined();
+
+    expect(taskManager.removeIfExists).not.toHaveBeenCalled();
+    expect(unsecuredSavedObjectsClient.delete).toHaveBeenCalledWith(
+      GAP_AUTO_FILL_SCHEDULER_SAVED_OBJECT_TYPE,
+      so.id
+    );
+  });
+
+  test('deletes the SO when the scheduler has no task', async () => {
+    rulesClientParamsBase.getEventLogClient.mockResolvedValue(eventLogClient);
+    rulesClientParamsBase.getActionsClient.mockResolvedValue(actionsClient);
+    const rulesClient = new RulesClient(rulesClientParamsBase);
+
+    const so = setupSchedulerSo({ enabled: false });
+
+    await expect(rulesClient.deleteGapAutoFillScheduler({ id: so.id })).resolves.toBeUndefined();
+
+    expect(taskManager.removeIfExists).not.toHaveBeenCalled();
+    expect(unsecuredSavedObjectsClient.delete).toHaveBeenCalledWith(
+      GAP_AUTO_FILL_SCHEDULER_SAVED_OBJECT_TYPE,
+      so.id
     );
   });
 

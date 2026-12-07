@@ -6,11 +6,8 @@
  */
 
 import expect from '@kbn/expect';
+import { get } from 'lodash';
 import type { Streams } from '@kbn/streams-schema';
-import {
-  OBSERVABILITY_STREAMS_ENABLE_ATTACHMENTS,
-  OBSERVABILITY_STREAMS_ENABLE_SIGNIFICANT_EVENTS,
-} from '@kbn/management-settings-ids';
 import type { DeploymentAgnosticFtrProviderContext } from '../../ftr_provider_context';
 import { disableStreams, enableStreams, indexDocument } from './helpers/requests';
 import type { StreamsSupertestRepositoryClient } from './helpers/repository_client';
@@ -20,6 +17,30 @@ import { loadDashboards } from './helpers/dashboards';
 const TEST_STREAM_NAME = 'logs-test-default';
 const WIRED_STREAM_NAME = 'logs.otel.wiredChild';
 const TEST_DASHBOARD_ID = '9230e631-1f1a-476d-b613-4b074c6cfdd0';
+const QUERY_STREAM_NAME = 'logs.otel.removedQuery';
+const DRAFT_STREAM_NAME = 'logs.otel.removedDraft';
+
+const queryStreamDefinition = {
+  name: QUERY_STREAM_NAME,
+  type: 'query',
+  description: '',
+  updated_at: new Date(0).toISOString(),
+  query: { view: `$.${QUERY_STREAM_NAME}`, esql: 'FROM logs.otel | LIMIT 10' },
+};
+
+const draftStreamDefinition = {
+  name: DRAFT_STREAM_NAME,
+  type: 'wired',
+  description: '',
+  updated_at: new Date(0).toISOString(),
+  ingest: {
+    lifecycle: { inherit: {} },
+    processing: { steps: [], updated_at: new Date(0).toISOString() },
+    settings: {},
+    wired: { fields: {}, routing: [], draft: true },
+    failure_store: { inherit: {} },
+  },
+};
 
 const oldProcessing = [
   {
@@ -73,17 +94,6 @@ const migratedProcessing = {
 
 // Do not update these if tests are failing - this is testing whether they get migrated correctly - you should
 // always make sure that existing definitions and links keep working.
-
-const assetLinks = [
-  {
-    'asset.type': 'query',
-    'asset.id': '12345',
-    'asset.uuid': '761ea54139754abb6e486ec1e29ea5c7f4df1387',
-    'stream.name': TEST_STREAM_NAME,
-    'query.title': 'Test',
-    'query.kql.query': 'atest',
-  },
-];
 
 const attachmentLinks = [
   {
@@ -141,7 +151,6 @@ const expectedStreamsResponse: Streams.ClassicStream.Definition = {
   name: TEST_STREAM_NAME,
   description: '',
   updated_at: new Date(0).toISOString(),
-  query_streams: [],
   ingest: {
     lifecycle: {
       ilm: {
@@ -162,7 +171,6 @@ const expectedWiredStreamsResponse: Streams.WiredStream.Definition = {
   name: WIRED_STREAM_NAME,
   description: '',
   updated_at: new Date(0).toISOString(),
-  query_streams: [],
   ingest: {
     lifecycle: {
       ilm: {
@@ -204,20 +212,6 @@ const expectedDashboard = {
   streamNames: [TEST_STREAM_NAME],
 };
 
-const expectedQueriesResponse = {
-  queries: [
-    {
-      id: '12345',
-      type: 'match',
-      title: 'Test',
-      description: '',
-      esql: {
-        query: `FROM ${TEST_STREAM_NAME},${TEST_STREAM_NAME}.* METADATA _id, _source | WHERE KQL("atest")`,
-      },
-    },
-  ],
-};
-
 function expectStreams(expectedStreams: string[], persistedStreams: Streams.all.Definition[]) {
   for (const name of expectedStreams) {
     expect(persistedStreams.some((stream) => stream.name === name)).to.eql(true);
@@ -244,10 +238,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       await loadDashboards(kibanaServer, ARCHIVES, SPACE_ID);
       apiClient = await createStreamsRepositoryAdminClient(roleScopedSupertest);
       await enableStreams(apiClient);
-      await kibanaServer.uiSettings.update({
-        [OBSERVABILITY_STREAMS_ENABLE_SIGNIFICANT_EVENTS]: true,
-        [OBSERVABILITY_STREAMS_ENABLE_ATTACHMENTS]: true,
-      });
       // link and unlink dashboard to make sure attachments index is created
       await apiClient.fetch(
         'PUT /api/streams/{streamName}/attachments/{attachmentType}/{attachmentId} 2023-10-31',
@@ -273,27 +263,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           },
         }
       );
-      // link and unlink query asset to make sure assets index is created
-      await apiClient.fetch('PUT /api/streams/{name}/queries/{queryId} 2023-10-31', {
-        params: {
-          path: {
-            name: 'logs.otel',
-            queryId: 'test-query-init',
-          },
-          body: {
-            title: 'Init Query',
-            esql: { query: 'FROM logs.otel, logs.otel.* METADATA _id, _source | LIMIT 1' },
-          },
-        },
-      });
-      await apiClient.fetch('DELETE /api/streams/{name}/queries/{queryId} 2023-10-31', {
-        params: {
-          path: {
-            name: 'logs.otel',
-            queryId: 'test-query-init',
-          },
-        },
-      });
 
       await esClient.index({
         index: '.kibana_streams-000001',
@@ -307,15 +276,17 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
         document: wiredStreamDefinition,
       });
 
-      await Promise.all(
-        assetLinks.map((link) =>
-          esClient.index({
-            index: '.kibana_streams_assets-000001',
-            id: link['asset.uuid'],
-            document: link,
-          })
-        )
-      );
+      await esClient.index({
+        index: '.kibana_streams-000001',
+        id: QUERY_STREAM_NAME,
+        document: queryStreamDefinition,
+      });
+
+      await esClient.index({
+        index: '.kibana_streams-000001',
+        id: DRAFT_STREAM_NAME,
+        document: draftStreamDefinition,
+      });
 
       await Promise.all(
         attachmentLinks.map((link) =>
@@ -329,17 +300,12 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
 
       // Refresh the index to make the document searchable
       await esClient.indices.refresh({ index: '.kibana_streams-000001' });
-      await esClient.indices.refresh({ index: '.kibana_streams_assets-000001' });
       await esClient.indices.refresh({ index: '.kibana_streams_attachments-000001' });
     });
 
     after(async () => {
       await disableStreams(apiClient);
       await esClient.indices.deleteDataStream({ name: TEST_STREAM_NAME });
-      await kibanaServer.uiSettings.update({
-        [OBSERVABILITY_STREAMS_ENABLE_SIGNIFICANT_EVENTS]: false,
-        [OBSERVABILITY_STREAMS_ENABLE_ATTACHMENTS]: false,
-      });
     });
 
     it('should read and return existing orphaned classic stream', async () => {
@@ -417,16 +383,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       expect(updatedAt).to.be.a('string');
     });
 
-    it('should read expected queries for classic stream', async () => {
-      const response = await apiClient.fetch('GET /api/streams/{name}/queries 2023-10-31', {
-        params: {
-          path: { name: TEST_STREAM_NAME },
-        },
-      });
-      expect(response.status).to.eql(200);
-      expect(response.body.queries).to.eql(expectedQueriesResponse.queries);
-    });
-
     it('should migrate routing "if" condition to Streamlang syntax in wired streams', async () => {
       const getResponse = await apiClient.fetch('GET /api/streams/{name} 2023-10-31', {
         params: {
@@ -435,6 +391,22 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       });
       expect(getResponse.status).to.eql(200);
       expect(getResponse.body.stream).to.eql(expectedWiredStreamsResponse);
+    });
+
+    it('should hide stored query and draft streams', async () => {
+      const listResponse = await apiClient.fetch('GET /api/streams 2023-10-31');
+      expect(listResponse.status).to.eql(200);
+      const listedNames = listResponse.body.streams.map((stream) => stream.name);
+      expect(listedNames).not.to.contain(QUERY_STREAM_NAME);
+      expect(listedNames).not.to.contain(DRAFT_STREAM_NAME);
+
+      for (const name of [QUERY_STREAM_NAME, DRAFT_STREAM_NAME]) {
+        const getResponse = await apiClient.fetch('GET /api/streams/{name} 2023-10-31', {
+          params: { path: { name } },
+        });
+        expect(getResponse.status).to.eql(404);
+        expect(get(getResponse.body, 'attributes.data.reason')).to.eql('removed_stream_type');
+      }
     });
   });
 }

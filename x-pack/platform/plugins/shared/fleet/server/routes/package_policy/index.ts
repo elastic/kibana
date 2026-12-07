@@ -8,30 +8,30 @@ import path from 'path';
 
 import { schema } from '@kbn/config-schema';
 
+import type { FleetAuthzRouter } from '../../services/security';
 import { getRouteRequiredAuthz } from '../../services/security';
 import { FLEET_API_PRIVILEGES } from '../../constants/api_privileges';
-import type { FleetAuthzRouter } from '../../services/security';
 import type { FleetAuthz } from '../../../common';
 import { API_VERSIONS } from '../../../common/constants';
 import { PACKAGE_POLICY_API_ROUTES } from '../../constants';
 import {
-  GetPackagePoliciesRequestSchema,
-  GetOnePackagePolicyRequestSchema,
-  CreatePackagePolicyRequestSchema,
-  UpdatePackagePolicyRequestSchema,
-  DeletePackagePoliciesRequestSchema,
-  UpgradePackagePoliciesRequestSchema,
-  DryRunPackagePoliciesRequestSchema,
-  DeleteOnePackagePolicyRequestSchema,
   BulkGetPackagePoliciesRequestSchema,
-  PackagePolicyResponseSchema,
   BulkGetPackagePoliciesResponseBodySchema,
-  DeletePackagePoliciesResponseBodySchema,
-  DeleteOnePackagePolicyResponseSchema,
-  UpgradePackagePoliciesResponseBodySchema,
-  DryRunPackagePoliciesResponseBodySchema,
-  OrphanedPackagePoliciesResponseSchema,
+  CreatePackagePolicyRequestSchema,
   CreatePackagePolicyResponseSchema,
+  DeleteOnePackagePolicyRequestSchema,
+  DeleteOnePackagePolicyResponseSchema,
+  DeletePackagePoliciesRequestSchema,
+  DeletePackagePoliciesResponseBodySchema,
+  DryRunPackagePoliciesRequestSchema,
+  DryRunPackagePoliciesResponseBodySchema,
+  GetOnePackagePolicyRequestSchema,
+  GetPackagePoliciesRequestSchema,
+  OrphanedPackagePoliciesResponseSchema,
+  PackagePolicyResponseSchema,
+  UpdatePackagePolicyRequestSchema,
+  UpgradePackagePoliciesRequestSchema,
+  UpgradePackagePoliciesResponseBodySchema,
 } from '../../types';
 import { calculateRouteAuthz } from '../../services/security/security';
 
@@ -40,16 +40,16 @@ import { genericErrorResponse, notFoundResponse } from '../schema/errors';
 import { ListResponseSchema } from '../schema/utils';
 
 import {
-  getPackagePoliciesHandler,
-  getOnePackagePolicyHandler,
-  createPackagePolicyHandler,
-  updatePackagePolicyHandler,
-  deletePackagePolicyHandler,
-  upgradePackagePolicyHandler,
-  dryRunUpgradePackagePolicyHandler,
-  getOrphanedPackagePolicies,
-  deleteOnePackagePolicyHandler,
   bulkGetPackagePoliciesHandler,
+  createPackagePolicyHandler,
+  deleteOnePackagePolicyHandler,
+  deletePackagePolicyHandler,
+  dryRunUpgradePackagePolicyHandler,
+  getOnePackagePolicyHandler,
+  getOrphanedPackagePolicies,
+  getPackagePoliciesHandler,
+  updatePackagePolicyHandler,
+  upgradePackagePolicyHandler,
 } from './handlers';
 
 export const registerRoutes = (router: FleetAuthzRouter) => {
@@ -403,7 +403,8 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         },
       },
       summary: 'Upgrade a package policy',
-      description: 'Upgrade a package policy to a newer package version.',
+      description:
+        "Upgrade a package policy to a newer package version. When some package policies are upgraded and the others are only blocked because some active agents don't satisfy the package's agent version condition, the response is a 200 with a result per package policy: check each item's `success` field. When any other upgrade fails, the response is the first such failure. When none succeeds and every failure is an agent version block, the response is the first block.",
       options: {
         tags: ['oas-tag:Fleet package policies'],
       },
@@ -419,7 +420,8 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
           request: UpgradePackagePoliciesRequestSchema,
           response: {
             200: {
-              description: 'OK: A successful request.',
+              description:
+                "OK: Every package policy was upgraded, or some were and the others were blocked by the agent version condition. Items with `success: false` weren't upgraded, and their `body` explains why.",
               body: () => UpgradePackagePoliciesResponseBodySchema,
             },
             400: {

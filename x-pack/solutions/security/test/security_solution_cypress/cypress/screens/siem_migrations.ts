@@ -15,6 +15,7 @@ export const ONBOARDING_SIEM_MIGRATION_CARDS = {
   SELECT_CONNECTORS: getDataTestSubjectSelector('connector-selector'),
   MIGRATE_RULES: '#migrate_rules',
   MIGRATE_DASHBOARDS: '#migrate_dashboards',
+  MIGRATE_WORKFLOWS: '#migrate_workflows',
 };
 
 export const UPLOAD_RULES_BTN = getDataTestSubjectSelector('startMigrationUploadRulesButton');
@@ -31,6 +32,19 @@ export const UPLOAD_DASHBOARDS_FLYOUT = getDataTestSubjectSelector(
 );
 export const UPLOAD_DASHBOARDS_FILE_PICKER = getDataTestSubjectSelector('dashboardsFilePicker');
 export const VIEW_DASHBOARDS_BTN = getDataTestSubjectSelector('viewDashboardsButton');
+export const UPLOAD_WORKFLOWS_BTN = getDataTestSubjectSelector(
+  'startWorkflowMigrationUploadButton'
+);
+export const UPLOAD_WORKFLOWS_FLYOUT = getDataTestSubjectSelector(
+  'workflowMigrationDataInputFlyout'
+);
+export const UPLOAD_WORKFLOWS_FILE_PICKER = getDataTestSubjectSelector('tinesStoriesFilePicker');
+export const UPLOAD_WORKFLOWS_SUBMIT_BTN = getDataTestSubjectSelector('uploadTinesStoriesButton');
+export const WORKFLOWS_FLYOUT_TRANSLATE_BTN = getDataTestSubjectSelector(
+  'workflowDataFlyoutTranslateButton'
+);
+export const WORKFLOWS_CARD_BODY = getDataTestSubjectSelector('startWorkflowMigrationsCardBody');
+export const MISSING_PRIVILEGES_CALLOUT = getDataTestSubjectSelector('missingPrivilegesGroup');
 
 export const START_MIGRATION_FROM_FLYOUT_BTN = getDataTestSubjectSelector('startMigrationButton');
 
@@ -108,11 +122,21 @@ export const MIGRATION_SOURCE_DROPDOWN = getDataTestSubjectSelector('migrationSo
 export const MIGRATION_SOURCE_QRADAR_OPTION = getDataTestSubjectSelector(
   'migrationSourceOption-qradar'
 );
+export const MIGRATION_SOURCE_SENTINEL_OPTION = getDataTestSubjectSelector(
+  'migrationSourceOption-microsoft-sentinel'
+);
 
 export const REFERENCE_SETS_UPLOAD_STEP = {
   STEP_NUMBER: getDataTestSubjectSelector('referenceSetsUploadStepNumber'),
   TITLE: getDataTestSubjectSelector('referenceSetsUploadTitle'),
 };
+
+export const WATCHLISTS_UPLOAD_STEP = {
+  STEP_NUMBER: getDataTestSubjectSelector('watchlistsUploadStepNumber'),
+  TITLE: getDataTestSubjectSelector('watchlistsUploadTitle'),
+};
+
+export const WATCHLISTS_FILE_PICKER = getDataTestSubjectSelector('watchlistsFilePicker');
 
 export const MIGRATION_VENDOR_BADGE = getDataTestSubjectSelector('migrationVendorBadge');
 

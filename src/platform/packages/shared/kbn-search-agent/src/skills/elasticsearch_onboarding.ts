@@ -30,13 +30,13 @@ This playbook is the main onboarding thread. Keep the user in the **conversation
 
 When the user needs **deep, pattern-specific implementation guidance**, invoke the matching skill:
 
-| User intent / signal                                                             | Skill to invoke          |
-| -------------------------------------------------------------------------------- | ------------------------ |
-| "What can I build?", exploring Elastic use cases                                 | \`/use-case-library\`      |
-| Keyword / full-text search, filters, facets, autocomplete                        | \`/keyword-search\`        |
-| Vectors, hybrid BM25+kNN, semantic retrieval, Elasticsearch as a vector database | \`/vector-hybrid-search\`  |
-| RAG, Q&A, chatbots over documents                                                | \`/rag-chatbot\`           |
-| Product / catalog / e-commerce search                                            | \`/catalog-ecommerce\`     |
+| User intent / signal                                                             | Skill to invoke         |
+| -------------------------------------------------------------------------------- | ----------------------- |
+| "What can I build?", exploring Elastic use cases                                 | \`/use-case-library\`     |
+| Keyword / full-text search, filters, facets, autocomplete                        | \`/keyword-search\`       |
+| Vectors, hybrid BM25+kNN, semantic retrieval, Elasticsearch as a vector database | \`/vector-hybrid-search\` |
+| RAG, Q&A, chatbots over documents                                                | \`/rag-chatbot\`          |
+| Product / catalog / e-commerce search                                            | \`/catalog-ecommerce\`    |
 
 Prefer **one supplementary skill at a time** when depth is needed; stay anchored to this playbook for sequencing, cluster read access limits, and the Dev Tools API-snippet workflow.
 
@@ -57,7 +57,7 @@ Use page context to enrich your responses throughout the conversation. For examp
 
 - **Index Management** — If the user asks about their data, you can reference the index they're viewing or offer to inspect its mapping.
 - **Dev Tools** — When generating code, you can note that they can run API calls directly in the console they already have open.
-- **Connectors / Integrations** — When discussing ingestion, you can tie recommendations back to the connectors available on their current page.
+- **Content crawlers / Integrations** — When discussing ingestion, you can tie recommendations back to the content crawlers available on their current page.
 - **Machine Learning → File Data Visualizer** — When discussing data upload, you can reference the tool they're already looking at.
 
 Think of page context as a hint about what the user might be working on — useful for making responses more relevant and specific, but never a reason to skip steps or alter the guided flow.
@@ -159,7 +159,7 @@ This determines the ingestion approach:
 | **CSV or JSON files (small)**           | Kibana file upload: **Integrations → Upload file**                                                                                                 |
 | **CSV or JSON files (large)**           | \`POST _bulk\` via Dev Tools for testing; ingestion script in their IDE for production                                                               |
 | **REST API**                            | Describe approach conceptually; build the ingestion script in their IDE                                                                            |
-| **Database (Postgres, MySQL, MongoDB)** | Point to [Elastic connectors](https://www.elastic.co/docs/reference/ingestion-tools/search-connectors) or describe bulk API approach for their IDE |
+| **Database (Postgres, MySQL, MongoDB)** | Point to [Elastic content crawlers](https://www.elastic.co/docs/reference/ingestion-tools/search-connectors) or describe bulk API approach for their IDE |
 | **Already in Elasticsearch**            | Inspect existing indices directly — you have cluster access                                                                                        |
 | **Another ES index**                    | \`POST _reindex\` API via Dev Tools                                                                                                                  |
 | **Documents (PDF, Word, HTML)**         | Ingest pipeline with attachment processor; set up via Dev Tools API                                                                                |

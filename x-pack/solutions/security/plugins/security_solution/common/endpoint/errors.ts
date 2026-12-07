@@ -10,7 +10,13 @@
  * for the error.
  */
 export class EndpointError<MetaType = unknown> extends Error {
-  constructor(message: string, public readonly meta?: MetaType) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  public debug: any = undefined;
+
+  constructor(
+    message: string,
+    public readonly meta?: MetaType
+  ) {
     super(message);
     // For debugging - capture name of subclasses
     this.name = this.constructor.name;

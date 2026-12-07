@@ -44,7 +44,6 @@
       "sessionView",
       "spaces",
       "taskManager",
-      "timelines",
       "triggersActionsUi",
       "uiActions",
       "unifiedSearch",
@@ -60,13 +59,13 @@
       "savedSearch",
       "unifiedDocViewer",
       "charts",
-      "entityManager",
       "inference",
       "discoverShared",
       "productDocBase",
       "telemetry",
       "elasticAssistantSharedState",
       "share",
+      "workflowsExtensions"
     ],
     "optionalPlugins": [
       "encryptedSavedObjects",
@@ -86,8 +85,12 @@
       "serverless",
       "agentBuilder",
       "llmTasks",
+      "mitreAttack",
       "cps",
-      "searchInferenceEndpoints"
+      "searchInferenceEndpoints",
+      "esql",
+      "alertzero",
+      "agenticInvestigations"
     ],
     "requiredBundles": [
       "esUiShared",
@@ -97,9 +100,11 @@
       "usageCollection",
       "lists",
       "ml",
+      "mitreAttack",
       "unifiedSearch",
       "esql",
-      "agentBuilder"
+      "agentBuilder",
+      "workflowsExtensions"
     ],
     "extraPublicDirs": [
       "common"

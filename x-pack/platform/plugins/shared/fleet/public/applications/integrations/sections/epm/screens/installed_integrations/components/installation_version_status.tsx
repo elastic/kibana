@@ -12,12 +12,12 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
-  EuiCallOut,
-  EuiButton,
   EuiToolTip,
   EuiLoadingSpinner,
 } from '@elastic/eui';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import { FormattedDate, FormattedMessage, FormattedTime } from '@kbn/i18n-react';
+import { i18n } from '@kbn/i18n';
 
 import { useAuthz } from '../../../../../../../hooks';
 import type { InstallFailedAttempt } from '../../../../../../../../common/types';
@@ -44,6 +44,13 @@ const InstalledVersionStatus: React.FunctionComponent<{
   );
 });
 
+const upgradeRequiredPermissionMessage = (
+  <FormattedMessage
+    id="xpack.fleet.epmInstalledIntegrations.upgradeRequiredPermissionTooltip"
+    defaultMessage={"You don't have permissions to upgrade. Contact your administrator."}
+  />
+);
+
 const UpgradeAvailableVersionStatus: React.FunctionComponent<{
   item: InstalledPackageUIPackageListItem;
 }> = React.memo(({ item }) => {
@@ -53,15 +60,7 @@ const UpgradeAvailableVersionStatus: React.FunctionComponent<{
     actions: { bulkUpgradeIntegrationsWithConfirmModal },
   } = useInstalledIntegrationsActions();
   return (
-    <DisabledWrapperTooltip
-      tooltipContent={
-        <FormattedMessage
-          id="xpack.fleet.epmInstalledIntegrations.upgradeRequiredPermissionTooltip"
-          defaultMessage={"You don't have permissions to upgrade. Contact your administrator."}
-        />
-      }
-      disabled={isDisabled}
-    >
+    <DisabledWrapperTooltip tooltipContent={upgradeRequiredPermissionMessage} disabled={isDisabled}>
       <EuiButtonEmpty
         size="s"
         iconType="gear"
@@ -158,6 +157,17 @@ function formatAttempt(attempt: InstallFailedAttempt): React.ReactNode {
       <p>
         {attempt.error?.name || ''} : {attempt.error?.message || ''}
       </p>
+      {attempt.missing_assets && attempt.missing_assets.length > 0 && (
+        <p>
+          <FormattedMessage
+            id="xpack.fleet.installationVersionStatus.missingAssetsDescription"
+            defaultMessage="Missing assets: {assets}"
+            values={{
+              assets: attempt.missing_assets.map((a) => `${a.type}/${a.id}`).join(', '),
+            }}
+          />
+        </p>
+      )}
     </>
   );
 }
@@ -167,8 +177,15 @@ const InstallUpgradeFailedVersionStatus: React.FunctionComponent<{
   isUpgradeFailed: boolean;
 }> = React.memo(({ item, isUpgradeFailed }) => {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
-  //  TODO handle failed install too
-  // TODO permissions check and tooltip
+  const authz = useAuthz();
+  const canUpgrade = authz.integrations.upgradePackages;
+  // Retry fetches the package from the registry, so it can't work for uploaded or custom packages
+  const installSource = item.installationInfo?.install_source;
+  const isNotFromRegistry = installSource === 'upload' || installSource === 'custom';
+  const {
+    actions: { bulkUpgradeIntegrationsWithConfirmModal },
+  } = useInstalledIntegrationsActions();
+  // TODO handle failed install: https://github.com/elastic/kibana/issues/309462
 
   const button = (
     <EuiButtonEmpty
@@ -205,10 +222,16 @@ const InstallUpgradeFailedVersionStatus: React.FunctionComponent<{
   const latestAttempt = item.installationInfo?.latest_install_failed_attempts?.[0];
 
   return (
-    <EuiPopover button={button} isOpen={isPopoverOpen} closePopover={() => setIsPopoverOpen(false)}>
-      <EuiCallOut
+    <EuiPopover
+      aria-label={i18n.translate('xpack.fleet.epmInstalledIntegrations.statusPopoverAriaLabel', {
+        defaultMessage: 'Installation status details',
+      })}
+      button={button}
+      isOpen={isPopoverOpen}
+      closePopover={() => setIsPopoverOpen(false)}
+    >
+      <KbnDangerCallout
         css={{ maxWidth: 400 }}
-        color="danger"
         title={
           isUpgradeFailed ? (
             <FormattedMessage
@@ -225,18 +248,37 @@ const InstallUpgradeFailedVersionStatus: React.FunctionComponent<{
             />
           )
         }
+        actionProps={
+          isUpgradeFailed
+            ? {
+                primary: {
+                  disabled: !canUpgrade || isNotFromRegistry,
+                  onClick: () => {
+                    setIsPopoverOpen(false);
+                    bulkUpgradeIntegrationsWithConfirmModal([item]);
+                  },
+                  children: (
+                    <FormattedMessage
+                      id="xpack.fleet.epmInstalledIntegrations.retryUpgradeButtonLabel"
+                      defaultMessage="Retry Upgrade"
+                    />
+                  ),
+                },
+              }
+            : undefined
+        }
       >
         {latestAttempt ? formatAttempt(latestAttempt) : null}
-        {isUpgradeFailed && (
-          // TODO Implement on click https://github.com/elastic/kibana/issues/209867
-          <EuiButton color="danger" fill={true}>
+        {isUpgradeFailed && !canUpgrade && <p>{upgradeRequiredPermissionMessage}</p>}
+        {isUpgradeFailed && isNotFromRegistry && (
+          <p>
             <FormattedMessage
-              id="xpack.fleet.epmInstalledIntegrations.retryUpgradeButtonLabel"
-              defaultMessage="Retry Upgrade"
+              id="xpack.fleet.epmInstalledIntegrations.retryUpgradeNotFromRegistryDescription"
+              defaultMessage="This integration was not installed from the registry, so the upgrade can't be retried from here."
             />
-          </EuiButton>
+          </p>
         )}
-      </EuiCallOut>
+      </KbnDangerCallout>
     </EuiPopover>
   );
 });

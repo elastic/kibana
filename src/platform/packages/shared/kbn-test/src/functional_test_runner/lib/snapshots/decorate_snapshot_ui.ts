@@ -15,6 +15,7 @@ import {
 } from 'jest-snapshot';
 import path from 'path';
 import { once } from 'lodash';
+import { REPO_ROOT } from '@kbn/repo-info';
 import type { SyncExpectationResult } from 'expect';
 import type { Lifecycle } from '../lifecycle';
 import type { Suite, Test } from '../../fake_mocha_types';
@@ -26,6 +27,7 @@ type SnapshotUpdateState = 'all' | 'new' | 'none';
 interface SnapshotContext {
   snapshotState: ISnapshotState;
   currentTestName: string;
+  error: Error;
 }
 
 const globalState: {
@@ -163,7 +165,10 @@ function getSnapshotState(file: string, updateSnapshot: SnapshotUpdateState) {
     path.join(rootDir, filename.replace(path.extname(filename), '.snap')),
     {
       updateSnapshot,
-      prettierPath: require.resolve('prettier'),
+      prettierPath: path.resolve(
+        REPO_ROOT,
+        'src/platform/packages/shared/kbn-jest/src/oxfmt_prettier.js'
+      ),
       snapshotFormat: { escapeString: true, printBasicPrototype: true },
       rootDir,
     }
@@ -197,6 +202,8 @@ export function expectSnapshot(received: any) {
   const context: SnapshotContext = {
     snapshotState,
     currentTestName: getTestTitle(test),
+    // jest-snapshot requires the caller stack to locate inline snapshot updates.
+    error: new Error(),
   };
 
   return {

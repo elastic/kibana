@@ -158,9 +158,8 @@ const chatRoute = createObservabilityAIAssistantServerRoute({
       body: { name, systemMessage, messages, connectorId, functions, functionCall },
     } = params;
 
-    const { client, simulateFunctionCalling, signal, isCloudEnabled } = await initializeChatRequest(
-      resources
-    );
+    const { client, simulateFunctionCalling, signal, isCloudEnabled } =
+      await initializeChatRequest(resources);
 
     const response$ = client.chat(name, {
       stream: true,
@@ -197,22 +196,15 @@ const chatRecallRoute = createObservabilityAIAssistantServerRoute({
     }),
   }),
   handler: async (resources): Promise<Readable> => {
-    const { client, simulateFunctionCalling, signal, isCloudEnabled } = await initializeChatRequest(
-      resources
-    );
+    const { client, simulateFunctionCalling, signal, isCloudEnabled } =
+      await initializeChatRequest(resources);
 
     const { request, plugins } = resources;
 
-    const actionsClient = await (
-      await plugins.actions.start()
-    ).getActionsClientWithRequest(request);
-
     const { connectorId, screenDescription, messages, scopes } = resources.params.body;
 
-    const connector = await actionsClient.get({
-      id: connectorId,
-      throwIfSystemAction: true,
-    });
+    const inferenceStart = await plugins.inference.start();
+    const connector = await inferenceStart.getConnectorById(connectorId, request);
     const response$ = from(
       recallAndScore({
         analytics: (await resources.plugins.core.start()).analytics,
@@ -277,9 +269,8 @@ async function chatComplete(
 
   resources.logger.debug(`Initializing chat request with ${messages.length} messages`);
 
-  const { client, isCloudEnabled, signal, simulateFunctionCalling } = await initializeChatRequest(
-    resources
-  );
+  const { client, isCloudEnabled, signal, simulateFunctionCalling } =
+    await initializeChatRequest(resources);
 
   const functionClient = await service.getFunctionClient({
     signal,

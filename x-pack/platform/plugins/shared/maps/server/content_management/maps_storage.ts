@@ -12,21 +12,11 @@ import type {
   SavedObjectsFindOptions,
 } from '@kbn/core-saved-objects-api-server';
 import Boom from '@hapi/boom';
-import type {
-  CreateResult,
-  SearchQuery,
-  DeleteResult,
-} from '@kbn/content-management-plugin/common';
+import type { SearchQuery } from '@kbn/content-management-plugin/common';
 import type { MapItem, MapsSearchOut } from '../../common/content_management';
 import { MAP_SAVED_OBJECT_TYPE } from '../../common';
-import type {
-  MapsGetOut,
-  MapsSearchOptions,
-  MapsCreateOptions,
-  MapsCreateOut,
-  MapsUpdateOptions,
-  MapsUpdateOut,
-} from './schema/v1/types';
+import { MAPS_API_PATH } from '../../common/constants';
+import type { MapsSearchOptions, MapsUpdateOptions, MapsUpdateOut } from './schema/v1/types';
 import type { MapAttributes } from './schema/v1/map_attributes_schema';
 import { savedObjectToItem } from './schema/v1/transform_utils';
 import { cmServicesDefinition } from './schema/cm_services';
@@ -68,39 +58,10 @@ const searchArgsToSOFindOptions = (
 };
 
 export class MapsStorage {
-  async get(ctx: StorageContext, id: string): Promise<MapsGetOut> {
-    const transforms = ctx.utils.getTransforms(cmServicesDefinition);
-    const soClient = await savedObjectClientFromRequest(ctx);
-
-    const {
-      saved_object: savedObject,
-      alias_purpose: aliasPurpose,
-      alias_target_id: aliasTargetId,
-      outcome,
-    } = await soClient.resolve<StoredMapAttributes>(MAP_SAVED_OBJECT_TYPE, id);
-
-    const item = savedObjectToItem(savedObject, false);
-    const response = {
-      item,
-      meta: { aliasPurpose, aliasTargetId, outcome },
-    };
-
-    const validationError = transforms.get.out.result.validate(response);
-    if (validationError) {
-      throw Boom.badRequest(`Invalid response. ${validationError.message}`);
-    }
-    const { value, error: resultError } = transforms.get.out.result.down<MapsGetOut, MapsGetOut>(
-      // @ts-expect-error - fix type error
-      response,
-      undefined,
-      { validate: false }
+  async get(): Promise<never> {
+    throw new Error(
+      `[get] has been removed from content management. Use the maps read route instead: GET ${MAPS_API_PATH}/{id}`
     );
-
-    if (resultError) {
-      throw Boom.badRequest(`Invalid response. ${resultError.message}`);
-    }
-
-    return value;
   }
 
   async bulkGet(): Promise<never> {
@@ -108,67 +69,10 @@ export class MapsStorage {
     throw new Error(`[bulkGet] has not been implemented. See MapsStorage class.`);
   }
 
-  async create(
-    ctx: StorageContext,
-    data: MapAttributes,
-    options: MapsCreateOptions
-  ): Promise<MapsCreateOut> {
-    const transforms = ctx.utils.getTransforms(cmServicesDefinition);
-    const soClient = await savedObjectClientFromRequest(ctx);
-
-    // Validate input (data & options) & UP transform them to the latest version
-    const { value: dataToLatest, error: dataError } = transforms.create.in.data.up<
-      MapAttributes,
-      MapAttributes
-    >(data);
-    if (dataError) {
-      throw Boom.badRequest(`Invalid data. ${dataError.message}`);
-    }
-
-    const { value: optionsToLatest, error: optionsError } = transforms.create.in.options.up<
-      MapsCreateOptions,
-      MapsCreateOptions
-    >(options);
-    if (optionsError) {
-      throw Boom.badRequest(`Invalid options. ${optionsError.message}`);
-    }
-
-    const { attributes: soAttributes, references: soReferences } =
-      transformMapAttributesIn(dataToLatest);
-
-    // Save data in DB
-    const savedObject = await soClient.create<StoredMapAttributes>(
-      MAP_SAVED_OBJECT_TYPE,
-      soAttributes,
-      {
-        ...optionsToLatest,
-        references: [
-          ...soReferences,
-          // tag refs still passed via API
-          ...((optionsToLatest?.references as SavedObjectReference[]) ?? []),
-        ],
-      }
+  async create(): Promise<never> {
+    throw new Error(
+      `[create] has been removed from content management. Use the maps create route instead: POST ${MAPS_API_PATH}`
     );
-
-    const item = savedObjectToItem(savedObject, false);
-
-    const validationError = transforms.create.out.result.validate({ item });
-    if (validationError) {
-      throw Boom.badRequest(`Invalid response. ${validationError.message}`);
-    }
-
-    // Validate DB response and DOWN transform to the request version
-    const { value, error: resultError } = transforms.create.out.result.down<CreateResult<MapItem>>(
-      { item },
-      undefined, // do not override version
-      { validate: false } // validation is done above
-    );
-
-    if (resultError) {
-      throw Boom.badRequest(`Invalid response. ${resultError.message}`);
-    }
-
-    return value;
   }
 
   async update(
@@ -240,15 +144,10 @@ export class MapsStorage {
     return value;
   }
 
-  async delete(
-    ctx: StorageContext,
-    id: string,
-    // force is necessary to delete saved objects that exist in multiple namespaces
-    options?: { force: boolean }
-  ): Promise<DeleteResult> {
-    const soClient = await savedObjectClientFromRequest(ctx);
-    await soClient.delete(MAP_SAVED_OBJECT_TYPE, id, { force: options?.force ?? false });
-    return { success: true };
+  async delete(): Promise<never> {
+    throw new Error(
+      `[delete] has been removed from content management. Use the maps delete route instead: DELETE ${MAPS_API_PATH}/{id}`
+    );
   }
 
   async search(

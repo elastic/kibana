@@ -32,16 +32,12 @@ export function getEsql({
 }) {
   return getEsqlFn({
     async getStartDependencies() {
-      const [
-        { uiSettings },
-        ,
-        {
-          nowProvider,
-          search: { search },
-        },
-      ] = await getStartServices();
+      const [{ uiSettings }, , { search }] = await getStartServices();
 
-      return { nowProvider, search, uiSettings: uiSettings as unknown as UiSettingsCommon };
+      return {
+        searchService: search,
+        uiSettings: uiSettings as unknown as UiSettingsCommon,
+      };
     },
   });
 }

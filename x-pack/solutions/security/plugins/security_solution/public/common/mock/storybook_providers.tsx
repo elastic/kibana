@@ -8,7 +8,7 @@
 import { euiLightVars } from '@kbn/ui-theme';
 import type { FC, PropsWithChildren } from 'react';
 import React from 'react';
-import { Provider as ReduxStoreProvider } from 'react-redux';
+import { Provider as ReduxStoreProvider } from 'react-redux-v7';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { ThemeProvider } from 'styled-components';
 import type { CoreStart } from '@kbn/core/public';
@@ -63,22 +63,22 @@ const mockGraphResponse = {
       id: 'user-test-user-name',
       label: 'test-user-name',
       color: 'primary',
-      shape: 'ellipse',
+      kind: 'entity',
       icon: 'user',
     },
     {
       id: 'host-test-host',
       label: 'test-host',
       color: 'primary',
-      shape: 'hexagon',
+      kind: 'entity',
       icon: 'storage',
     },
     {
       id: 'process-bash',
       label: '/bin/bash',
       color: 'warning',
-      shape: 'rectangle',
-      icon: 'console',
+      kind: 'entity',
+      icon: 'commandLine',
     },
   ],
   edges: [
@@ -162,14 +162,7 @@ const coreMock = {
       addError: () => ({ id: '' }),
     },
   },
-  timelines: {
-    getHoverActions: () => ({
-      getAddToTimelineButton: () => {},
-      getCopyButton: () => {},
-      getFilterForValueButton: () => {},
-      getFilterOutValueButton: () => {},
-    }),
-  },
+  timelines: {},
   logger: noopLogger,
   http: noopHttp,
   dataViews: {
@@ -240,6 +233,7 @@ const noopProductDocBase = {
     getStatus: () => Promise.resolve({}),
     install: () => Promise.resolve(),
     uninstall: () => Promise.resolve(),
+    getDefaultInferenceId: () => Promise.resolve('.elser-2-elasticsearch'),
   },
 };
 

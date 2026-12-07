@@ -29,7 +29,10 @@ const baseSchema = schema.object<SavedObjectSanitizedDocSchema>({
       type: schema.string(),
       id: schema.string(),
     }),
-    { defaultValue: [], maxSize: 1000 }
+    {
+      defaultValue: [],
+      maxSize: 10_000, // needed to allow importing dashboards with duplicate references
+    }
   ),
   namespace: schema.maybe(schema.string()),
   namespaces: schema.maybe(schema.arrayOf(schema.string(), { maxSize: 100 })),
@@ -49,6 +52,7 @@ const baseSchema = schema.object<SavedObjectSanitizedDocSchema>({
       accessMode: schema.oneOf([schema.literal('write_restricted'), schema.literal('default')]),
     })
   ),
+  acl: schema.maybe(schema.any()),
   attributes: schema.recordOf(schema.string(), schema.maybe(schema.any())),
 });
 

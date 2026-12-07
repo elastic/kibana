@@ -27,7 +27,7 @@ test('it renders without crashing', () => {
         privileges: [],
         query: '',
         field_security: {
-          grant: [],
+          grant: ['*'],
         },
       }}
       formIndex={0}
@@ -47,6 +47,8 @@ test('it renders without crashing', () => {
 
 test('it allows for custom index privileges', () => {
   const onChange = jest.fn();
+  const indicesAPIClient = indicesAPIClientMock.create();
+  indicesAPIClient.getFields.mockResolvedValue([]);
   const wrapper = mountWithIntl(
     <IndexPrivilegeForm
       indexType="indices"
@@ -60,7 +62,7 @@ test('it allows for custom index privileges', () => {
       }}
       formIndex={0}
       indexPatterns={[]}
-      indicesAPIClient={indicesAPIClientMock.create()}
+      indicesAPIClient={indicesAPIClient}
       availableIndexPrivileges={['all', 'read', 'write', 'index']}
       isRoleReadOnly={false}
       allowDocumentLevelSecurity={true}
@@ -217,6 +219,18 @@ describe(`document level security`, () => {
     );
     expect(wrapper.find('EuiSwitch[data-test-subj="restrictDocumentsQuery0"]')).toHaveLength(1);
     expect(wrapper.find(CodeEditorField)).toHaveLength(1);
+  });
+
+  test('DLS editor resizes with its container', () => {
+    const wrapper = mountWithIntl(
+      <KibanaContextProvider services={coreMock.createStart()}>
+        <IndexPrivilegeForm {...props} />
+      </KibanaContextProvider>
+    );
+
+    expect(wrapper.find(CodeEditorField).prop('options')).toEqual(
+      expect.objectContaining({ automaticLayout: true })
+    );
   });
 });
 

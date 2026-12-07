@@ -11,6 +11,10 @@ import type { AggregationsStringTermsBucketKeys } from '@elastic/elasticsearch/l
 import type { ApiKeyToInvalidate } from '../../saved_objects/schemas/api_key_to_invalidate';
 import type { SavedObjectTypesToQuery } from './run_invalidate';
 import { queryForApiKeysInUse } from './query_for_api_keys_in_use';
+import {
+  collectApiKeyIdsProtectedByRunningTasks,
+  getLiveRunStartedAtByTaskId,
+} from './running_task_api_keys';
 
 export interface ApiKeyIdAndSOId {
   id: string;
@@ -21,6 +25,11 @@ export interface UiamApiKeyAndSOId {
   id: string;
   apiKeyId: string;
   uiamApiKey: string;
+}
+
+interface RunningTask {
+  taskId: string;
+  taskStartedAt: string;
 }
 
 interface GetApiKeyIdsToInvalidateOpts {
@@ -46,6 +55,13 @@ export async function getApiKeyIdsToInvalidate({
 }: GetApiKeyIdsToInvalidateOpts): Promise<GetApiKeysToInvalidateResult> {
   const apiKeyIds: ApiKeyIdAndSOId[] = [];
   const uiamApiKeys: UiamApiKeyAndSOId[] = [];
+  const runningTasks = new Map<string, RunningTask>();
+
+  const trackRunningTask = (soId: string, { taskId, taskStartedAt }: ApiKeyToInvalidate) => {
+    if (taskId && taskStartedAt) {
+      runningTasks.set(soId, { taskId, taskStartedAt });
+    }
+  };
 
   if (encryptedSavedObjectsClient) {
     // Decrypt the apiKeyId for each pending invalidation SO
@@ -56,6 +72,11 @@ export async function getApiKeyIdsToInvalidate({
             savedObjectType,
             apiKeyPendingInvalidationSO.id
           );
+
+        trackRunningTask(
+          decryptedApiKeyPendingInvalidationObject.id,
+          decryptedApiKeyPendingInvalidationObject.attributes
+        );
 
         const { uiamApiKey, apiKeyId } = decryptedApiKeyPendingInvalidationObject.attributes;
         if (uiamApiKey) {
@@ -75,6 +96,8 @@ export async function getApiKeyIdsToInvalidate({
   } else {
     // No decryption needed, return the apiKeyId as-is
     apiKeySOsPendingInvalidation.saved_objects.forEach((apiKeyPendingInvalidationSO) => {
+      trackRunningTask(apiKeyPendingInvalidationSO.id, apiKeyPendingInvalidationSO.attributes);
+
       const { uiamApiKey, apiKeyId } = apiKeyPendingInvalidationSO.attributes;
       if (uiamApiKey) {
         uiamApiKeys.push({
@@ -108,12 +131,33 @@ export async function getApiKeyIdsToInvalidate({
     );
   }
 
+  const soIdsUsedByRunningTasks = await getSOIdsUsedByRunningTasks(
+    runningTasks,
+    savedObjectsClient
+  );
+  // A marker for this key can be a different object, including one newer than the removal delay.
+  const apiKeyIdsProtectedByLiveRuns = await collectApiKeyIdsProtectedByRunningTasks({
+    apiKeyIds: allApiKeyIdStrings,
+    savedObjectsClient,
+    savedObjectType,
+  });
+  // Keys are shared across tasks of the same type, so protect every pending SO with the same key.
+  const apiKeyIdsUsedByRunningTasks = new Set([
+    ...[...apiKeyIds, ...uiamApiKeys]
+      .filter(({ id }) => soIdsUsedByRunningTasks.has(id))
+      .map(({ apiKeyId }) => apiKeyId),
+    ...apiKeyIdsProtectedByLiveRuns,
+  ]);
+  const isInUse = (apiKeyId: string) =>
+    apiKeyIdsUsedByRunningTasks.has(apiKeyId) ||
+    apiKeyIdsInUseBuckets.some((bucket) => bucket.key === apiKeyId);
+
   const apiKeyIdsToInvalidate: ApiKeyIdAndSOId[] = [];
   const uiamApiKeysToInvalidate: UiamApiKeyAndSOId[] = [];
   const apiKeyIdsToExclude: ApiKeyIdAndSOId[] = [];
 
   apiKeyIds.forEach(({ id, apiKeyId }) => {
-    if (apiKeyIdsInUseBuckets.find((bucket) => bucket.key === apiKeyId)) {
+    if (isInUse(apiKeyId)) {
       apiKeyIdsToExclude.push({ id, apiKeyId });
     } else {
       apiKeyIdsToInvalidate.push({ id, apiKeyId });
@@ -121,7 +165,7 @@ export async function getApiKeyIdsToInvalidate({
   });
 
   uiamApiKeys.forEach(({ id, apiKeyId, uiamApiKey }) => {
-    if (apiKeyIdsInUseBuckets.find((bucket) => bucket.key === apiKeyId)) {
+    if (isInUse(apiKeyId)) {
       apiKeyIdsToExclude.push({ id, apiKeyId });
     } else {
       uiamApiKeysToInvalidate.push({ id, apiKeyId, uiamApiKey });
@@ -133,4 +177,29 @@ export async function getApiKeyIdsToInvalidate({
     apiKeyIdsToExclude,
     ...(uiamApiKeysToInvalidate.length > 0 ? { uiamApiKeysToInvalidate } : {}),
   };
+}
+
+// Returns the ids of the pending invalidation SOs whose key was replaced during a task run that is
+// still in progress. That run keeps using the replaced key until it finishes.
+async function getSOIdsUsedByRunningTasks(
+  runningTasksBySOId: Map<string, RunningTask>,
+  savedObjectsClient: SavedObjectsClientContract
+): Promise<Set<string>> {
+  const soIds = new Set<string>();
+  if (runningTasksBySOId.size === 0) {
+    return soIds;
+  }
+
+  const startedAtByTaskId = await getLiveRunStartedAtByTaskId(
+    [...runningTasksBySOId.values()].map((runningTask) => runningTask.taskId),
+    savedObjectsClient
+  );
+
+  for (const [soId, { taskId, taskStartedAt }] of runningTasksBySOId) {
+    const startedAt = startedAtByTaskId.get(taskId);
+    if (startedAt && Date.parse(startedAt) === Date.parse(taskStartedAt)) {
+      soIds.add(soId);
+    }
+  }
+  return soIds;
 }

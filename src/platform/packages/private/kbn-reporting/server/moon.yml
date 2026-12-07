@@ -20,7 +20,6 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/screenshotting-plugin'
   - '@kbn/field-formats-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/logging'
   - '@kbn/core'
   - '@kbn/reporting-common'
@@ -31,6 +30,7 @@ dependsOn:
   - '@kbn/core-saved-objects-server'
   - '@kbn/core-ui-settings-server'
   - '@kbn/spaces-plugin'
+  - '@kbn/core-spaces-common'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-http-request-handler-context-server'
   - '@kbn/config-schema'
@@ -38,6 +38,7 @@ dependsOn:
   - '@kbn/licensing-types'
   - '@kbn/licensing-plugin'
   - '@kbn/logging-mocks'
+  - '@kbn/kibana-utils-common'
 tags:
   - shared-server
   - package
@@ -50,6 +51,4 @@ fileGroups:
     - '**/*.ts'
     - '**/*.tsx'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

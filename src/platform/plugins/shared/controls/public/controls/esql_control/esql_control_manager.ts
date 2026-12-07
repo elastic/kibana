@@ -26,7 +26,7 @@ import type {
   OptionsListSearchTechnique,
   OptionsListSelection,
 } from '@kbn/controls-schemas';
-import type { TimeRange } from '@kbn/es-query';
+import type { AggregateQuery, TimeRange } from '@kbn/es-query';
 import type { ESQLControlVariable, QueryESQLControl } from '@kbn/esql-types';
 import {
   EsqlControlType,
@@ -34,7 +34,7 @@ import {
   isQueryESQLControl,
   isStaticESQLControl,
 } from '@kbn/esql-types';
-import { getESQLQueryVariables, hasStartEndParams } from '@kbn/esql-utils';
+import { castESQLValue, getESQLQueryVariables, hasStartEndParams } from '@kbn/esql-utils';
 import {
   apiHasSections,
   fetch$,
@@ -42,12 +42,14 @@ import {
   type StateComparators,
 } from '@kbn/presentation-publishing';
 
-import type { OptionsListSuggestions } from '../../../common/options_list';
+import {
+  getESQLSingleColumnValues,
+  type OptionsListSuggestions,
+} from '../../../common/options_list';
 import { dataService } from '../../services/kibana_services';
+import { getControlsTimezone } from '../utils';
 import { initializeTemporayStateManager } from '../data_controls/options_list_control/temporay_state_manager';
 import type { ESQLOptionsListRuntimeState } from './types';
-import { castESQLValue } from './utils/esql_type_utils';
-import { getESQLSingleColumnValues } from './utils/get_esql_single_column_values';
 
 function selectedOptionsComparatorFunction(a?: OptionsListSelection[], b?: OptionsListSelection[]) {
   return deepEqual(a ?? [], b ?? []);
@@ -99,7 +101,7 @@ export function initializeESQLControlManager(
   const isEsqlQueryControl = !isStaticControl;
 
   const availableOptions$ = new BehaviorSubject<string[]>(
-    isStaticControl ? initialState.available_options ?? [] : []
+    isStaticControl ? (initialState.available_options ?? []) : []
   );
   const selectedOptions$ = new BehaviorSubject<string[]>(initialState.selected_options);
   const hasSelections$ = new BehaviorSubject<boolean>(false); // hardcoded to false to prevent clear action from appearing.
@@ -205,10 +207,11 @@ export function initializeESQLControlManager(
             return from(
               getESQLSingleColumnValues({
                 query: esqlQuery$.getValue(),
-                search: dataService.search.search,
+                search: dataService.search,
                 signal,
                 timeRange,
                 esqlVariables: variablesInParent,
+                timezone: getControlsTimezone(),
               })
             );
           })
@@ -216,8 +219,11 @@ export function initializeESQLControlManager(
         .subscribe((result) => {
           setDataLoading(false);
           if (getESQLSingleColumnValues.isSuccess(result)) {
-            valuesColumnType = result.columnType;
-            const newAvailableOptions = result.values.map((value) => value);
+            valuesColumnType = result.column.type;
+            const newAvailableOptions = result.values.map(
+              // Coerce numeric columns into strings
+              (value) => String(value)
+            );
             availableOptions$.next(newAvailableOptions);
 
             // Check if current selections are still compatible
@@ -242,7 +248,9 @@ export function initializeESQLControlManager(
     .pipe(debounceTime(50))
     .subscribe(([searchString, availableOptions]) => {
       const displayOptions =
-        availableOptions?.filter((option) => option.includes(searchString)) ?? [];
+        availableOptions?.filter((option) =>
+          option.toLowerCase().includes(searchString.toLowerCase())
+        ) ?? [];
       displayedAvailableOptions$.next(displayOptions.map((value) => ({ value })));
       totalCardinality$.next(displayOptions.length);
     });
@@ -297,26 +305,57 @@ export function initializeESQLControlManager(
         esqlVariable$.next(getEsqlVariable(sectionId));
     });
 
+  const query$ = new BehaviorSubject<AggregateQuery>({
+    esql: isEsqlQueryControl ? (initialState.esql_query ?? '') : '',
+  });
+  const publishQuerySubscription = esqlQuery$.subscribe((esql) => {
+    query$.next({ esql });
+  });
+
   return {
     cleanup: () => {
       fetchAbortController.abort();
       variableSubscriptions.unsubscribe();
       fetchSubscription?.unsubscribe();
       availableOptionsSearchSubscription.unsubscribe();
+      publishQuerySubscription.unsubscribe();
     },
     api: {
       hasSelections$: hasSelections$ as PublishingSubject<boolean | undefined>,
       esqlVariable$: esqlVariable$ as PublishingSubject<ESQLControlVariable>,
       singleSelect$: singleSelect$ as PublishingSubject<boolean>,
+      query$,
+      cancelRequests: () => {
+        fetchAbortController.abort();
+        fetchAbortController = new AbortController();
+      },
     },
     anyStateChange$: merge(
-      selectedOptions$,
-      availableOptions$,
-      variableName$,
-      singleSelect$,
-      variableType$,
-      esqlQuery$
-    ).pipe(map(() => undefined)),
+      selectedOptions$.pipe(
+        skip(1),
+        map(() => undefined)
+      ),
+      availableOptions$.pipe(
+        skip(1),
+        map(() => undefined)
+      ),
+      variableName$.pipe(
+        skip(1),
+        map(() => undefined)
+      ),
+      singleSelect$.pipe(
+        skip(1),
+        map(() => undefined)
+      ),
+      variableType$.pipe(
+        skip(1),
+        map(() => undefined)
+      ),
+      esqlQuery$.pipe(
+        skip(1),
+        map(() => undefined)
+      )
+    ),
     reinitializeState: (lastSaved?: ESQLOptionsListRuntimeState) => {
       setSelectedOptions(lastSaved?.selected_options ?? []);
       variableName$.next(lastSaved?.variable_name ?? '');

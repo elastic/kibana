@@ -6,35 +6,46 @@
  */
 
 import type {
-  AgentCapabilities,
   Conversation,
   ConversationRound,
   ConverseInput,
   AgentConfiguration,
   RuntimeAgentConfigurationOverrides,
-  ConversationAction,
+  ConversationRoundAuthor,
+  EventActor,
 } from '@kbn/agent-builder-common';
 import type { BrowserApiToolMetadata } from '@kbn/agent-builder-common';
 import type { AgentHandlerContext } from '@kbn/agent-builder-server';
+import type { ExecutionConversationOrigin } from '@kbn/agent-builder-server/execution';
 import { runDefaultAgentMode } from './run_chat_agent';
+import { shouldUseDeductive, runDeductiveAgent } from './deductive';
 
 export interface RunAgentParams {
   /**
    * The next message in this conversation that the agent should respond to.
    */
   nextInput: ConverseInput;
+  roundId?: string;
   /**
    * Current conversation.
    */
   conversation?: Conversation;
   /**
+   * External origin that initiated this execution, when it originated outside Kibana.
+   * Persisted as authorship on the completed round.
+   */
+  origin?: ExecutionConversationOrigin;
+  /**
+   * Resolved author for the round input (external author, or the Kibana user for public
+   * conversations). Stamped onto the completed round.
+   */
+  author?: ConversationRoundAuthor;
+  /** The actor that posted the input, when it is an agent (a sub-agent's report) rather than the requesting user. */
+  actor?: EventActor;
+  /**
    * Configuration of the agent to run
    */
   agentConfiguration: AgentConfiguration;
-  /**
-   * Capabilities to enable. if not specified will use the default capabilities.
-   */
-  capabilities?: AgentCapabilities;
   /**
    * In case of nested calls (e.g calling from a tool), allows to define the runId.
    */
@@ -66,9 +77,9 @@ export interface RunAgentParams {
    */
   configurationOverrides?: RuntimeAgentConfigurationOverrides;
   /**
-   * The action to perform: "regenerate" re-executes the last round with original input (requires conversation_id).
+   * The execution ID for this run. Used for sub-agent parent tracking.
    */
-  action?: ConversationAction;
+  executionId?: string;
 }
 
 export interface RunAgentResponse {
@@ -79,5 +90,9 @@ export const runAgent = async (
   params: RunAgentParams,
   context: AgentHandlerContext
 ): Promise<RunAgentResponse> => {
+  if (shouldUseDeductive(params.agentId)) {
+    return runDeductiveAgent(params, context);
+  }
+
   return runDefaultAgentMode(params, context);
 };

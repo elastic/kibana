@@ -37,6 +37,7 @@ export enum AutomaticImportTelemetryEventType {
   IntegrationDownloadZipClicked = 'automatic_import_integration_download_zip_clicked',
   ApproveModalCancelClicked = 'automatic_import_approve_modal_cancel_clicked',
   ApproveModalApproveClicked = 'automatic_import_approve_modal_approve_clicked',
+  ApproveModalApproveWithAutoInstallClicked = 'automatic_import_approve_modal_approve_with_auto_install_clicked',
 }
 
 export interface CreateIntegrationPageLoadedPayload {
@@ -134,6 +135,9 @@ export interface ApproveModalApproveClickedPayload {
   dataStreamCount: number;
 }
 
+/** User approved with "Automatically install integration after approval" checked; fires after approve API succeeds, before install. */
+export type ApproveModalApproveWithAutoInstallClickedPayload = ApproveModalApproveClickedPayload;
+
 export interface DataStreamDeleteConfirmedPayload {
   sessionId?: string;
   integrationId?: string;
@@ -159,41 +163,43 @@ export type AutomaticImportTelemetryEventPayload<T extends AutomaticImportTeleme
   T extends AutomaticImportTelemetryEventType.CreateIntegrationPageLoaded
     ? CreateIntegrationPageLoadedPayload
     : T extends AutomaticImportTelemetryEventType.EditIntegrationPageLoaded
-    ? EditIntegrationPageLoadedPayload
-    : T extends AutomaticImportTelemetryEventType.DataStreamFlyoutOpened
-    ? DataStreamFlyoutOpenedPayload
-    : T extends AutomaticImportTelemetryEventType.EditDataStreamFlyoutOpened
-    ? EditDataStreamFlyoutOpenedPayload
-    : T extends AutomaticImportTelemetryEventType.AnalyzeLogsTriggered
-    ? AnalyzeLogsTriggeredPayload
-    : T extends AutomaticImportTelemetryEventType.EditPipelineTabOpened
-    ? EditPipelineTabOpenedPayload
-    : T extends AutomaticImportTelemetryEventType.CodeEditorCopyClicked
-    ? CodeEditorCopyClickedPayload
-    : T extends AutomaticImportTelemetryEventType.CancelButtonClicked
-    ? CancelButtonClickedPayload
-    : T extends AutomaticImportTelemetryEventType.DoneButtonClicked
-    ? DoneButtonClickedPayload
-    : T extends AutomaticImportTelemetryEventType.DataStreamCreationComplete
-    ? DataStreamCreationCompletePayload
-    : T extends AutomaticImportTelemetryEventType.IntegrationInstalled
-    ? IntegrationInstalledPayload
-    : T extends AutomaticImportTelemetryEventType.ManageIntegrationsTableViewed
-    ? ManageIntegrationsTableViewedPayload
-    : T extends AutomaticImportTelemetryEventType.UploadIntegrationClicked
-    ? UploadIntegrationClickedPayload
-    : T extends AutomaticImportTelemetryEventType.ReviewApproveMenuClicked
-    ? ReviewApproveMenuClickedPayload
-    : T extends AutomaticImportTelemetryEventType.IntegrationDownloadZipClicked
-    ? IntegrationDownloadZipClickedPayload
-    : T extends AutomaticImportTelemetryEventType.ApproveModalCancelClicked
-    ? ApproveModalCancelClickedPayload
-    : T extends AutomaticImportTelemetryEventType.ApproveModalApproveClicked
-    ? ApproveModalApproveClickedPayload
-    : T extends AutomaticImportTelemetryEventType.DataStreamDeleteConfirmed
-    ? DataStreamDeleteConfirmedPayload
-    : T extends AutomaticImportTelemetryEventType.DataStreamRefreshConfirmed
-    ? DataStreamRefreshConfirmedPayload
-    : T extends AutomaticImportTelemetryEventType.PipelineEdited
-    ? PipelineEditedPayload
-    : never;
+      ? EditIntegrationPageLoadedPayload
+      : T extends AutomaticImportTelemetryEventType.DataStreamFlyoutOpened
+        ? DataStreamFlyoutOpenedPayload
+        : T extends AutomaticImportTelemetryEventType.EditDataStreamFlyoutOpened
+          ? EditDataStreamFlyoutOpenedPayload
+          : T extends AutomaticImportTelemetryEventType.AnalyzeLogsTriggered
+            ? AnalyzeLogsTriggeredPayload
+            : T extends AutomaticImportTelemetryEventType.EditPipelineTabOpened
+              ? EditPipelineTabOpenedPayload
+              : T extends AutomaticImportTelemetryEventType.CodeEditorCopyClicked
+                ? CodeEditorCopyClickedPayload
+                : T extends AutomaticImportTelemetryEventType.CancelButtonClicked
+                  ? CancelButtonClickedPayload
+                  : T extends AutomaticImportTelemetryEventType.DoneButtonClicked
+                    ? DoneButtonClickedPayload
+                    : T extends AutomaticImportTelemetryEventType.DataStreamCreationComplete
+                      ? DataStreamCreationCompletePayload
+                      : T extends AutomaticImportTelemetryEventType.IntegrationInstalled
+                        ? IntegrationInstalledPayload
+                        : T extends AutomaticImportTelemetryEventType.ManageIntegrationsTableViewed
+                          ? ManageIntegrationsTableViewedPayload
+                          : T extends AutomaticImportTelemetryEventType.UploadIntegrationClicked
+                            ? UploadIntegrationClickedPayload
+                            : T extends AutomaticImportTelemetryEventType.ReviewApproveMenuClicked
+                              ? ReviewApproveMenuClickedPayload
+                              : T extends AutomaticImportTelemetryEventType.IntegrationDownloadZipClicked
+                                ? IntegrationDownloadZipClickedPayload
+                                : T extends AutomaticImportTelemetryEventType.ApproveModalCancelClicked
+                                  ? ApproveModalCancelClickedPayload
+                                  : T extends AutomaticImportTelemetryEventType.ApproveModalApproveClicked
+                                    ? ApproveModalApproveClickedPayload
+                                    : T extends AutomaticImportTelemetryEventType.ApproveModalApproveWithAutoInstallClicked
+                                      ? ApproveModalApproveWithAutoInstallClickedPayload
+                                      : T extends AutomaticImportTelemetryEventType.DataStreamDeleteConfirmed
+                                        ? DataStreamDeleteConfirmedPayload
+                                        : T extends AutomaticImportTelemetryEventType.DataStreamRefreshConfirmed
+                                          ? DataStreamRefreshConfirmedPayload
+                                          : T extends AutomaticImportTelemetryEventType.PipelineEdited
+                                            ? PipelineEditedPayload
+                                            : never;

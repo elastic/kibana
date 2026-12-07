@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { renderHook } from '@testing-library/react';
-import { monaco } from '@kbn/monaco';
+import { monaco } from '@kbn/code-editor';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { of } from 'rxjs';
 import {
@@ -105,6 +105,53 @@ describe('getMonacoCommandString', () => {
     });
     expect(result).toBeUndefined();
   });
+
+  it('should return undefined when the lookup index editor cannot be opened', () => {
+    const result = getMonacoCommandString(
+      'test-index',
+      true,
+      {
+        canCreateIndex: true,
+        canEditIndex: true,
+        canReadIndex: true,
+      },
+      false,
+      false
+    );
+    expect(result).toBeUndefined();
+  });
+
+  it('should return a non-clickable warning message for a closed index', () => {
+    const result = getMonacoCommandString(
+      'test-index',
+      true,
+      {
+        canCreateIndex: true,
+        canEditIndex: true,
+        canReadIndex: true,
+      },
+      true
+    );
+    expect(result).toContain('⚠');
+    expect(result).toContain('closed');
+    expect(result).not.toContain('command:');
+  });
+
+  it('should return closed warning regardless of permissions when index is closed', () => {
+    const result = getMonacoCommandString(
+      'test-index',
+      false,
+      {
+        canCreateIndex: true,
+        canEditIndex: false,
+        canReadIndex: false,
+      },
+      true
+    );
+    expect(result).toContain('⚠');
+    expect(result).toContain('closed');
+    expect(result).not.toContain('Create lookup index');
+  });
 });
 
 describe('useCanCreateLookupIndex', () => {
@@ -112,6 +159,7 @@ describe('useCanCreateLookupIndex', () => {
 
   beforeEach(() => {
     mockServices.application.currentAppId$ = of('discover');
+    mockServices.uiActions.hasAction.mockReturnValue(true);
     (useLookupIndexPrivileges as jest.Mock).mockReturnValue({
       getPermissions: mockGetPermissions,
     });
@@ -155,6 +203,20 @@ describe('useCanCreateLookupIndex', () => {
     const canCreate = await result.current('test-index');
     expect(canCreate).toBe(false);
   });
+
+  it('should return false when the lookup index editor action is not registered', async () => {
+    mockServices.uiActions.hasAction.mockReturnValue(false);
+    mockGetPermissions.mockResolvedValue({
+      'test-index': { canCreateIndex: true },
+    });
+
+    const { result } = renderHook(() => useCanCreateLookupIndex(), { wrapper: createWrapper });
+
+    const canCreate = await result.current('test-index');
+    expect(canCreate).toBe(false);
+    expect(mockServices.uiActions.hasAction).toHaveBeenCalledWith('ACTION_EDIT_LOOKUP_INDEX');
+    expect(mockGetPermissions).not.toHaveBeenCalled();
+  });
 });
 
 describe('useLookupIndexCommand', () => {
@@ -188,6 +250,7 @@ describe('useLookupIndexCommand', () => {
     jest.useFakeTimers();
 
     mockServices.application.currentAppId$ = of('discover');
+    mockServices.uiActions.hasAction.mockReturnValue(true);
 
     (useLookupIndexPrivileges as jest.Mock).mockReturnValue({
       getPermissions: mockGetPermissions,
@@ -268,6 +331,46 @@ describe('useLookupIndexCommand', () => {
         }),
       ])
     );
+  });
+
+  it('should show closed warning decoration for a closed lookup index', async () => {
+    mockGetLookupIndices.mockResolvedValue({
+      indices: [{ name: 'test-index', isClosed: true }],
+    });
+
+    const { result } = renderHook(
+      () =>
+        useLookupIndexCommand(
+          mockEditorRef,
+          mockEditorModel,
+          mockGetLookupIndices,
+          mockQuery,
+          mockOnIndexCreated
+        ),
+      { wrapper: createWrapper }
+    );
+
+    result.current.addLookupIndicesDecorator();
+
+    await jest.advanceTimersByTimeAsync(600);
+
+    expect(mockModel.deltaDecorations).toHaveBeenCalledWith(
+      [],
+      expect.arrayContaining([
+        expect.objectContaining({
+          options: expect.objectContaining({
+            inlineClassName: expect.stringContaining('lookupIndexClosedBadge'),
+            hoverMessage: expect.objectContaining({
+              value: expect.stringContaining('closed'),
+            }),
+          }),
+        }),
+      ])
+    );
+
+    const call = (mockModel.deltaDecorations as jest.Mock).mock.calls[0];
+    const decoration = call[1][0];
+    expect(decoration.options.hoverMessage.value).not.toContain('command:');
   });
 
   it('should handle flyout close with index creation', async () => {
@@ -445,6 +548,66 @@ describe('useLookupIndexCommand', () => {
     const decoratorResult = await result.current.addLookupIndicesDecorator();
     expect(decoratorResult).toBe(false);
     expect(mockModel.deltaDecorations).not.toHaveBeenCalled();
+  });
+
+  it('should not add editor badges when the lookup index editor action is not registered', async () => {
+    mockServices.uiActions.hasAction.mockReturnValue(false);
+
+    const { result } = renderHook(
+      () =>
+        useLookupIndexCommand(
+          mockEditorRef,
+          mockEditorModel,
+          mockGetLookupIndices,
+          mockQuery,
+          mockOnIndexCreated
+        ),
+      { wrapper: createWrapper }
+    );
+
+    await result.current.addLookupIndicesDecorator();
+
+    expect(mockServices.uiActions.hasAction).toHaveBeenCalledWith('ACTION_EDIT_LOOKUP_INDEX');
+    expect(mockModel.deltaDecorations).toHaveBeenCalledWith([], []);
+  });
+
+  it('should show the closed warning when the lookup index editor action is not registered', async () => {
+    mockServices.uiActions.hasAction.mockReturnValue(false);
+    mockGetLookupIndices.mockResolvedValue({
+      indices: [{ name: 'test-index', isClosed: true }],
+    });
+
+    const { result } = renderHook(
+      () =>
+        useLookupIndexCommand(
+          mockEditorRef,
+          mockEditorModel,
+          mockGetLookupIndices,
+          mockQuery,
+          mockOnIndexCreated
+        ),
+      { wrapper: createWrapper }
+    );
+
+    await result.current.addLookupIndicesDecorator();
+
+    expect(mockModel.deltaDecorations).toHaveBeenCalledWith(
+      [],
+      [
+        {
+          range: { startLineNumber: 1, endLineNumber: 1, startColumn: 1, endColumn: 10 },
+          options: {
+            isWholeLine: false,
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+            hoverMessage: {
+              value: '⚠ Index is closed — reopen it before using it in a lookup join.',
+              isTrusted: true,
+            },
+            inlineClassName: 'lookupIndexBadge lookupIndexClosedBadge',
+          },
+        },
+      ]
+    );
   });
 
   it('should call onNewFieldsAddedToIndex when a new field has been added', async () => {

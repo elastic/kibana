@@ -6,8 +6,10 @@
  */
 
 import React, { useMemo } from 'react';
+import { AIChatExperience } from '@kbn/ai-assistant-common';
 import { EuiLoadingSpinner, useEuiTheme } from '@elastic/eui';
 import {
+  ALERTZERO_APP_ID,
   LinkCategoryType,
   SecurityGroupName,
   SecurityPageName,
@@ -19,7 +21,8 @@ import {
   SolutionSideNavItemPosition,
 } from '@kbn/security-solution-side-nav';
 import useObservable from 'react-use/lib/useObservable';
-import { ENABLE_ALERTS_AND_ATTACKS_ALIGNMENT_SETTING } from '../../../../../common/constants';
+import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
+import { useIsExperimentalFeatureEnabled } from '../../../hooks/use_experimental_features';
 import { useRouteSpy } from '../../../utils/route/use_route_spy';
 import { type GetSecuritySolutionLinkProps, useGetSecuritySolutionLinkProps } from '../../links';
 import { useNavLinks } from '../../../links/nav_links';
@@ -31,7 +34,6 @@ import { useKibana } from '../../../lib/kibana';
 import { getNavCategories } from './categories';
 import { useParentLinks } from '../../../links/links_hooks';
 import { CLASSIC_LAUNCHPAD_PANEL_LINK_ENTRIES } from '../../../../onboarding/links';
-import { useIsExperimentalFeatureEnabled } from '../../../hooks/use_experimental_features';
 
 export const EUI_HEADER_HEIGHT = '93px';
 
@@ -55,6 +57,7 @@ const LAUNCHPAD_PAGES: ReadonlySet<SecurityPageName> = new Set([
   SecurityPageName.siemMigrationsManage,
   SecurityPageName.siemMigrationsRules,
   SecurityPageName.siemMigrationsDashboards,
+  SecurityPageName.siemMigrationsWorkflows,
 ]);
 
 /**
@@ -92,9 +95,19 @@ const formatLink = (
   };
 };
 
-const useSolutionSideNavItems = (): SolutionSideNavItem<string>[] | undefined => {
+const useSolutionSideNavItems = (
+  chatExperience: AIChatExperience
+): SolutionSideNavItem<string>[] | undefined => {
   const navLinks = useNavLinks();
   const getSecuritySolutionLinkProps = useGetSecuritySolutionLinkProps(); // adds href and onClick props
+  const { application } = useKibana().services;
+  const applications = useObservable(application.applications$);
+  // AlertZero's deep links are only in the Classic nav while its setting, space, license and
+  // privileges allow it.
+  const isAlertZeroVisible =
+    applications
+      ?.get(ALERTZERO_APP_ID)
+      ?.deepLinks.some(({ visibleIn }) => visibleIn.includes('classicSideNav')) === true;
 
   const classicFooterItems = useMemo((): SolutionSideNavItem[] | null => {
     const flatNavLinks = flattenNavigationLinks(navLinks);
@@ -109,6 +122,7 @@ const useSolutionSideNavItems = (): SolutionSideNavItem<string>[] | undefined =>
         SecurityPageName.siemMigrationsManage,
         SecurityPageName.siemMigrationsRules,
         SecurityPageName.siemMigrationsDashboards,
+        SecurityPageName.siemMigrationsWorkflows,
       ].includes(id);
 
     const { launchpadPanelItems, launchpadCategories } =
@@ -205,7 +219,10 @@ const useSolutionSideNavItems = (): SolutionSideNavItem<string>[] | undefined =>
         return navItems;
       }
 
-      if (navLink.id === SecurityPageName.administration) {
+      if (
+        navLink.id === SecurityPageName.launchpad ||
+        navLink.id === SecurityPageName.administration
+      ) {
         return navItems;
       }
 
@@ -214,8 +231,65 @@ const useSolutionSideNavItems = (): SolutionSideNavItem<string>[] | undefined =>
       return navItems;
     }, []);
 
-    return [...bodyItems, ...(classicFooterItems ? classicFooterItems : [])];
-  }, [navLinks, getSecuritySolutionLinkProps, classicFooterItems]);
+    // External app links — hrefs are built via getUrlForApp so basePath and active
+    // space are automatically prepended (handles e.g. /s/my-space/app/discover).
+    const externalLinks: SolutionSideNavItem[] = [
+      ...(isAlertZeroVisible
+        ? [
+            {
+              id: SecurityPageName.externalLinkAlertZero,
+              label: i18nStrings.alertZero.title,
+              href: application.getUrlForApp(ALERTZERO_APP_ID),
+              position: SolutionSideNavItemPosition.top,
+            },
+          ]
+        : []),
+      // Agent builder for AI agent chat and not classic AI experience
+      ...(chatExperience === AIChatExperience.Agent
+        ? [
+            {
+              id: SecurityPageName.externalLinkAgentBuilder,
+              label: 'Agents',
+              href: application.getUrlForApp('agent_builder', { path: '/agents' }),
+              onClick: (e: React.MouseEvent) => {
+                e.preventDefault();
+                application.navigateToApp('agent_builder', { path: '/agents' });
+              },
+              position: SolutionSideNavItemPosition.top,
+            },
+          ]
+        : []),
+      {
+        id: SecurityPageName.externalLinkDiscover,
+        label: 'Discover',
+        href: application.getUrlForApp('discover'),
+        onClick: (e: React.MouseEvent) => {
+          e.preventDefault();
+          application.navigateToApp('discover');
+        },
+        position: SolutionSideNavItemPosition.top,
+      },
+      {
+        id: SecurityPageName.externalLinkWorkflows,
+        label: 'Workflows',
+        href: application.getUrlForApp('workflows'),
+        onClick: (e: React.MouseEvent) => {
+          e.preventDefault();
+          application.navigateToApp('workflows');
+        },
+        position: SolutionSideNavItemPosition.top,
+      },
+    ];
+
+    return [...externalLinks, ...bodyItems, ...(classicFooterItems ? classicFooterItems : [])];
+  }, [
+    application,
+    chatExperience,
+    isAlertZeroVisible,
+    navLinks,
+    getSecuritySolutionLinkProps,
+    classicFooterItems,
+  ]);
 
   return sideNavItems;
 };
@@ -251,22 +325,22 @@ const usePanelBottomOffset = (): string | undefined => {
  * It takes the links to render from the generic application `links` configs.
  */
 export const SecuritySideNav: React.FC = () => {
-  const { uiSettings } = useKibana().services;
-  const isNewEAHomePageEnabled = useIsExperimentalFeatureEnabled(
-    'entityAnalyticsNewHomePageEnabled'
+  const {
+    settings: { client },
+  } = useKibana().services;
+
+  const chatExperience = useObservable(client.get$(AI_CHAT_EXPERIENCE_TYPE));
+  const enableAlertsAndAttacksAlignment = useIsExperimentalFeatureEnabled(
+    'enableAlertsAndAttacksAlignment'
   );
-  const items = useSolutionSideNavItems();
+  const items = useSolutionSideNavItems(chatExperience);
   const selectedId = useSelectedId();
   const panelTopOffset = usePanelTopOffset();
   const panelBottomOffset = usePanelBottomOffset();
 
   const categories = useMemo(() => {
-    const enableAlertsAndAttacksAlignment = uiSettings.get(
-      ENABLE_ALERTS_AND_ATTACKS_ALIGNMENT_SETTING,
-      false
-    );
-    return getNavCategories(enableAlertsAndAttacksAlignment, isNewEAHomePageEnabled);
-  }, [uiSettings, isNewEAHomePageEnabled]);
+    return getNavCategories(chatExperience, enableAlertsAndAttacksAlignment);
+  }, [enableAlertsAndAttacksAlignment, chatExperience]);
 
   if (!items) {
     return <EuiLoadingSpinner size="m" data-test-subj="sideNavLoader" />;

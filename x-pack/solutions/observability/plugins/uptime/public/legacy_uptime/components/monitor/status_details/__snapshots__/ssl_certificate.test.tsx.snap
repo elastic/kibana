@@ -13,6 +13,12 @@ Array [
   color: inherit;
 }
 
+.c0.c0.c0 {
+  margin: 0 0 0 4px;
+  display: inline-block;
+  color: inherit;
+}
+
 <dd
     class="euiDescriptionList__description emotion-euiDescriptionList__description-row-normal"
   >
@@ -29,6 +35,7 @@ Array [
           tabindex="0"
         >
           <span
+            aria-hidden="true"
             color="success"
             data-euiicon-type="lock"
           />

@@ -16,12 +16,10 @@ import type { ContentListItem } from '../item';
 import type { ContentManagementTagsServices } from '@kbn/content-management-tags';
 
 describe('ContentListProvider', () => {
-  const mockFindItems = jest.fn(
-    async (_params: FindItemsParams): Promise<FindItemsResult> => ({
-      items: [],
-      total: 0,
-    })
-  );
+  const mockFindItems = jest.fn(async (_params: FindItemsParams): Promise<FindItemsResult> => ({
+    items: [],
+    total: 0,
+  }));
 
   const createWrapper = (props?: Partial<ContentListProviderProps>) => {
     const defaultProps: ContentListProviderProps = {
@@ -232,6 +230,25 @@ describe('ContentListProvider', () => {
         expect(result.current.supports.tags).toBe(false);
       });
     });
+
+    describe('contentEditor feature', () => {
+      it('passes `features.contentEditor` through to the context', () => {
+        const open = jest.fn();
+        const { result } = renderHook(() => useContentListConfig(), {
+          wrapper: createWrapper({ features: { contentEditor: { open } } }),
+        });
+
+        expect(result.current.features.contentEditor?.open).toBe(open);
+      });
+
+      it('omits `features.contentEditor` when not supplied', () => {
+        const { result } = renderHook(() => useContentListConfig(), {
+          wrapper: createWrapper(),
+        });
+
+        expect(result.current.features.contentEditor).toBeUndefined();
+      });
+    });
   });
 
   describe('features pass-through', () => {
@@ -243,16 +260,18 @@ describe('ContentListProvider', () => {
       expect(result.current.features).toEqual({});
     });
 
-    it('provides features from props', () => {
+    it('provides resolved sorting alongside the other features', () => {
       const features = {
         sorting: { initialSort: { field: 'updatedAt', direction: 'desc' as const } },
+        search: false,
       };
 
       const { result } = renderHook(() => useContentListConfig(), {
         wrapper: createWrapper({ features }),
       });
 
-      expect(result.current.features).toEqual(features);
+      expect(result.current.features).toEqual({ search: false });
+      expect(result.current.allowedSorts.defaultSort).toEqual(features.sorting.initialSort);
     });
   });
 

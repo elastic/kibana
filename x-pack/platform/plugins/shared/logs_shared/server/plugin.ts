@@ -27,15 +27,12 @@ import type {
   UsageCollector,
 } from './types';
 
-export class LogsSharedPlugin
-  implements
-    Plugin<
-      LogsSharedPluginSetup,
-      LogsSharedPluginStart,
-      LogsSharedServerPluginSetupDeps,
-      LogsSharedServerPluginStartDeps
-    >
-{
+export class LogsSharedPlugin implements Plugin<
+  LogsSharedPluginSetup,
+  LogsSharedPluginStart,
+  LogsSharedServerPluginSetupDeps,
+  LogsSharedServerPluginStartDeps
+> {
   private readonly logger: Logger;
   private config: LogsSharedConfig;
   private libs!: LogsSharedBackendLibs;
@@ -59,6 +56,7 @@ export class LogsSharedPlugin
 
     if (!isServerless) {
       // Conditionally register log view saved objects
+      // eslint-disable-next-line @kbn/eslint/no_conditional_saved_object_type_registration -- TODO: remove conditional registration; tracked for follow-up PR
       core.savedObjects.registerType(logViewSavedObjectType);
     } else {
       // Register a static internal view to use as a fallback when the log view SO is not registered

@@ -30,6 +30,8 @@ import { i18n } from '@kbn/i18n';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 
+import { MANAGEMENT_APP_ID } from '@kbn/deeplinks-management/constants';
+
 import { DEV_TOOLS_CONSOLE_PATH, CONNECTOR_DETAIL_TAB_PATH } from '../../routes';
 
 import { ConnectorDetailTabId } from '../../connector_detail/connector_detail';
@@ -106,7 +108,7 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
               <EuiFlexGroup gutterSize="m">
                 <EuiFlexItem>
                   <EuiCard
-                    icon={<EuiIcon size="xxl" type="discoverApp" />}
+                    icon={<EuiIcon size="xxl" type="discoverApp" aria-hidden={true} />}
                     titleSize="s"
                     title={i18n.translate(
                       'xpack.contentConnectors.createConnector.finishUpStep.euiCard.exploreYourDataLabel',
@@ -116,7 +118,7 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                       'xpack.contentConnectors.createConnector.finishUpStep.euiCard.exploreYourDataDescription',
                       {
                         defaultMessage:
-                          'See your connector documents or make a data view to explore them',
+                          'See the documents synced by your content crawler or make a data view to explore them',
                       }
                     )}
                     footer={
@@ -130,10 +132,9 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                           onClick={() => {
                             discover?.locator?.navigate({
                               dataViewSpec: {
-                                title: connector?.name,
+                                name: connector?.name,
+                                ...(connector?.index_name && { title: connector?.index_name }),
                               },
-                              indexPattern: connector?.index_name,
-                              title: connector?.name,
                             });
                           }}
                         >
@@ -166,17 +167,17 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                 </EuiFlexItem>
                 <EuiFlexItem>
                   <EuiCard
-                    icon={<EuiIcon size="xxl" type={connectorLogo} />}
+                    icon={<EuiIcon size="xxl" type={connectorLogo} aria-hidden={true} />}
                     titleSize="s"
                     title={i18n.translate(
                       'xpack.contentConnectors.createConnector.finishUpStep.euiCard.manageYourConnectorLabel',
-                      { defaultMessage: 'Manage your connector' }
+                      { defaultMessage: 'Manage your content crawler' }
                     )}
                     description={i18n.translate(
                       'xpack.contentConnectors.createConnector.finishUpStep.euiCard.manageYourConnectorDescription',
                       {
                         defaultMessage:
-                          'Now you can manage your connector, schedule a sync and much more',
+                          'Now you can manage your content crawler, schedule a sync and much more',
                       }
                     )}
                     footer={
@@ -188,21 +189,21 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                             fill
                             onClick={() => {
                               if (connector) {
-                                application?.navigateToUrl(
-                                  generateEncodedPath(
-                                    `/app/management/data/content_connectors${CONNECTOR_DETAIL_TAB_PATH}`,
+                                application?.navigateToApp(MANAGEMENT_APP_ID, {
+                                  path: `/data/content_connectors${generateEncodedPath(
+                                    CONNECTOR_DETAIL_TAB_PATH,
                                     {
                                       connectorId: connector.id,
                                       tabId: ConnectorDetailTabId.CONFIGURATION,
                                     }
-                                  )
-                                );
+                                  )}`,
+                                });
                               }
                             }}
                           >
                             {i18n.translate(
                               'xpack.contentConnectors.createConnector.finishUpStep.manageConnectorButtonLabel',
-                              { defaultMessage: 'Manage connector' }
+                              { defaultMessage: 'Manage content crawler' }
                             )}
                           </EuiButton>
                         </EuiFlexItem>
@@ -234,7 +235,8 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                         margin-top: ${euiTheme.size.xs};
                       `}
                       size="m"
-                      type="console"
+                      type="commandLine"
+                      aria-hidden={true}
                     />
                   }
                   title={i18n.translate(

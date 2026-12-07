@@ -6,7 +6,6 @@
  */
 
 import React from 'react';
-import { shallowWithIntl as shallow } from '@kbn/test-jest-helpers';
 import type {
   FramePublicAPI,
   DatasourcePublicAPI,
@@ -17,10 +16,8 @@ import { Position } from '@elastic/charts';
 import { createMockFramePublicAPI, createMockDatasource } from '../../../mocks';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { getSelectedButtonInGroup } from '@kbn/test-eui-helpers';
 import { XyStyleSettings } from './style_settings';
-import { XyAxisSettings } from './axis_settings';
 
 describe('xy style settings', () => {
   let frame: FramePublicAPI;
@@ -92,9 +89,7 @@ describe('xy style settings', () => {
     );
   });
 
-  // FLAKY: https://github.com/elastic/kibana/issues/246652
-  // FLAKY: https://github.com/elastic/kibana/issues/246653
-  describe.skip('Axis settings', () => {
+  describe('Axis settings', () => {
     it('should disable the popover if there is no right axis', () => {
       renderComponent();
       expect(screen.getByRole('button', { name: 'Right axis' })).toBeDisabled();
@@ -157,22 +152,22 @@ describe('xy style settings', () => {
         },
       });
 
-      await userEvent.click(getRightAxisButton());
+      fireEvent.click(getRightAxisButton());
       expect(
         within(screen.getByTestId('yRight-axis')).queryByTestId('lnsshowEndzones')
       ).not.toBeInTheDocument();
 
-      await userEvent.click(getBottomAxisButton());
+      fireEvent.click(getBottomAxisButton());
       expect(
         within(screen.getByTestId('x-axis')).queryByTestId('lnsshowEndzones')
       ).toBeInTheDocument();
-      await userEvent.click(getLeftAxisButton());
+      fireEvent.click(getLeftAxisButton());
       expect(
         within(screen.getByTestId('yLeft-axis')).queryByTestId('lnsshowEndzones')
       ).not.toBeInTheDocument();
     });
 
-    it.skip('should pass in current time marker visibility setter and current state for time chart', () => {
+    it('should pass in current time marker visibility setter and current state for time chart', () => {
       const datasourceLayers = frame.datasourceLayers as Record<string, DatasourcePublicAPI>;
       (datasourceLayers.first.getOperationForColumnId as jest.Mock).mockReturnValue({
         dataType: 'date',
@@ -189,20 +184,22 @@ describe('xy style settings', () => {
           } as XYDataLayerConfig,
         ],
       };
-      const component = shallow(
-        <XyStyleSettings frame={frame} state={state} setState={mockSetState} />
-      );
+      render(<XyStyleSettings frame={frame} state={state} setState={mockSetState} />);
 
+      fireEvent.click(getLeftAxisButton());
       expect(
-        component.find(XyAxisSettings).at(0).prop('setCurrentTimeMarkerVisibility')
-      ).toBeFalsy();
+        within(screen.getByTestId('yLeft-axis')).queryByTestId('lnsshowCurrentTimeMarker')
+      ).not.toBeInTheDocument();
+      fireEvent.click(getBottomAxisButton());
+      const currentTimeMarker = within(screen.getByTestId('x-axis')).getByTestId(
+        'lnsshowCurrentTimeMarker'
+      );
+      expect(currentTimeMarker).toBeInTheDocument();
+      expect(currentTimeMarker).toBeChecked();
+      fireEvent.click(getRightAxisButton());
       expect(
-        component.find(XyAxisSettings).at(1).prop('setCurrentTimeMarkerVisibility')
-      ).toBeTruthy();
-      expect(component.find(XyAxisSettings).at(1).prop('currentTimeMarkerVisible')).toBe(true);
-      expect(
-        component.find(XyAxisSettings).at(2).prop('setCurrentTimeMarkerVisibility')
-      ).toBeFalsy();
+        within(screen.getByTestId('yRight-axis')).queryByTestId('lnsshowCurrentTimeMarker')
+      ).not.toBeInTheDocument();
     });
 
     it('should pass in information about current data bounds', async () => {
@@ -271,10 +268,10 @@ describe('xy style settings', () => {
           }}
         />
       );
-      await userEvent.click(getLeftAxisButton());
+      fireEvent.click(getLeftAxisButton());
       expect(screen.getByTestId('lnsXY_axisExtent_lowerBound')).toHaveValue(123);
       expect(screen.getByTestId('lnsXY_axisExtent_upperBound')).toHaveValue(456);
-      await userEvent.click(getRightAxisButton());
+      fireEvent.click(getRightAxisButton());
       const selectedButton = getSelectedButtonInGroup(
         'lnsXY_axisBounds_groups',
         within(screen.getByTestId('yRight-axis'))

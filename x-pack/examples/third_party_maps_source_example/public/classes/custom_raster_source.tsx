@@ -29,6 +29,8 @@ import type { RasterTileSource } from 'maplibre-gl';
 
 interface CustomRasterSourceDescriptor {
   type: 'CUSTOM_RASTER';
+  // Aligns with maps raster layer `sourceDescriptor` loose branch (unknown extra keys).
+  [key: string]: unknown;
 }
 
 export class CustomRasterSource implements IRasterSource {
@@ -109,7 +111,9 @@ export class CustomRasterSource implements IRasterSource {
     return false;
   }
 
-  renderSourceSettingsEditor(sourceEditorArgs: SourceEditorArgs): ReactElement<any> | null {
+  renderSourceSettingsEditor(
+    sourceEditorArgs: SourceEditorArgs<CustomRasterSourceDescriptor>
+  ): ReactElement<any> | null {
     return null;
   }
 

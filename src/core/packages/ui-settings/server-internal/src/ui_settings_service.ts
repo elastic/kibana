@@ -37,6 +37,7 @@ import { uiSettingsType, uiSettingsGlobalType } from './saved_objects';
 import { registerRoutes, registerInternalRoutes } from './routes';
 import { getCoreSettings, getGlobalCoreSettings } from './settings';
 import { UiSettingsDefaultsClient } from './clients/ui_settings_defaults_client';
+import { NamespacedCache } from './namespaced_cache';
 
 export interface SetupDeps {
   http: InternalHttpServiceSetup;
@@ -46,13 +47,14 @@ export interface SetupDeps {
 type ClientType<T> = T extends 'global'
   ? UiSettingsGlobalClient
   : T extends 'namespace'
-  ? UiSettingsClient
-  : never;
+    ? UiSettingsClient
+    : never;
 
 /** @internal */
-export class UiSettingsService
-  implements CoreService<InternalUiSettingsServiceSetup, InternalUiSettingsServiceStart>
-{
+export class UiSettingsService implements CoreService<
+  InternalUiSettingsServiceSetup,
+  InternalUiSettingsServiceStart
+> {
   private readonly log: Logger;
   private readonly config$: Observable<UiSettingsConfigType>;
   private readonly isDist: boolean;
@@ -62,6 +64,7 @@ export class UiSettingsService
   private overrides: Record<string, any> = {};
   private globalOverrides: Record<string, any> = {};
   private allowlist: Set<string> | null = null;
+  private readonly sharedUserProvidedCache = new NamespacedCache<Record<string, any>>();
 
   constructor(private readonly coreContext: CoreContext) {
     this.log = coreContext.logger.get('ui-settings-service');
@@ -139,7 +142,9 @@ export class UiSettingsService
     };
   }
 
-  public async stop() {}
+  public async stop() {
+    this.sharedUserProvidedCache.clear();
+  }
 
   private getScopedClientFactory<T extends UiSettingsScope>(
     scope: UiSettingsScope
@@ -147,6 +152,10 @@ export class UiSettingsService
     const { version, buildNum } = this.coreContext.env.packageInfo;
     return (savedObjectsClient: SavedObjectsClientContract): ClientType<T> => {
       const isNamespaceScope = scope === 'namespace';
+      const namespace = isNamespaceScope
+        ? savedObjectsClient.getCurrentNamespace() || 'default'
+        : '__global__';
+
       const options = {
         type: (isNamespaceScope ? 'config' : 'config-global') as 'config' | 'config-global',
         id: stripVersionQualifier(version),
@@ -157,6 +166,8 @@ export class UiSettingsService
           : mapToObject(this.uiSettingsGlobalDefaults),
         overrides: isNamespaceScope ? this.overrides : this.globalOverrides,
         log: this.log,
+        sharedUserProvidedCache: this.sharedUserProvidedCache,
+        namespace,
       };
       return UiSettingsClientFactory.create(options) as ClientType<T>;
     };

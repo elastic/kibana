@@ -33,7 +33,6 @@ const fakeRawRequest: FakeRawRequest = {
   headers: {
     authorization: `ApiKey skdjtq4u543yt3rhewrh`,
   },
-  path: '/',
 };
 
 const mockEncryptionKey = 'testencryptionkey';
@@ -50,7 +49,7 @@ const getBasePayload = (baseObj: any) =>
   ({
     params: { forceNow: 'test' },
     ...baseObj,
-  } as TaskPayloadPDFV2);
+  }) as TaskPayloadPDFV2;
 
 beforeEach(async () => {
   content = '';
@@ -65,9 +64,7 @@ beforeEach(async () => {
   encryptedHeaders = await encryptHeaders({});
 
   mockPdfExportType = new PdfExportType(mockCoreSetup, configType, mockLogger, context);
-  mockPdfExportType.setup({
-    basePath: { set: jest.fn() },
-  });
+  mockPdfExportType.setup({});
   mockPdfExportType.start({
     esClient: elasticsearchServiceMock.createClusterClient(),
     savedObjects: mockCoreStart.savedObjects,

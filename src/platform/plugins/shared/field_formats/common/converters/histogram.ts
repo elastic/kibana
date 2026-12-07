@@ -43,10 +43,10 @@ export class HistogramFormat extends FieldFormat {
         subFormatId === 'bytes'
           ? BytesFormat
           : subFormatId === 'percent'
-          ? PercentFormat
-          : NumberFormat;
+            ? PercentFormat
+            : NumberFormat;
       const converter = new SubFormat(this.param('params'), this.getConfig);
-      return converter.textConvert(val, options);
+      return converter.convertToText(val, options);
     } else {
       return JSON.stringify(val);
     }

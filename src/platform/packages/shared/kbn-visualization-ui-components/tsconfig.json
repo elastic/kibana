@@ -21,7 +21,6 @@
     "@kbn/utility-types",
     "@kbn/es-query",
     "@kbn/core-http-browser",
-    "@kbn/kibana-utils-plugin",
     "@kbn/data-views-plugin",
     "@kbn/data-plugin",
     "@kbn/core-ui-settings-browser",
@@ -34,6 +33,8 @@
     "@kbn/calculate-width-from-char-count",
     "@kbn/visualization-utils",
     "@kbn/shared-ux-button-toolbar",
-    "@kbn/kql"
+    "@kbn/kql",
+    "@kbn/chart-icons",
+    "@kbn/kibana-utils-browser"
   ],
 }

@@ -5,24 +5,31 @@
  * 2.0.
  */
 
-import type { EntityStoreEuid } from '@kbn/entity-store/public';
-
+import type { EntityStoreEuidApi } from '@kbn/entity-store/public';
+import type { EntityStoreRecord } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
 import { UsersType } from '../../../../explore/users/store/model';
 import type { CriteriaFields } from '../types';
 import { getCriteriaFieldsForAnomaliesTable } from '../anomaly/anomaly_table_euid';
 
+interface GetCriteriaFromUsersTypeOptions {
+  type: UsersType;
+  userName: string | undefined;
+  entityRecord?: EntityStoreRecord | null;
+  identityFields?: Record<string, string>;
+  euidApi?: EntityStoreEuidApi;
+}
+
 export const getCriteriaFromUsersType = (
-  type: UsersType,
-  userName: string | undefined,
-  identityFields?: Record<string, string>,
-  euid?: EntityStoreEuid
+  opts: GetCriteriaFromUsersTypeOptions
 ): CriteriaFields[] => {
+  const { type, userName, entityRecord, identityFields, euidApi } = opts;
   if (type !== UsersType.details || userName == null) {
     return [];
   }
   return getCriteriaFieldsForAnomaliesTable({
-    euid,
+    euidApi,
     entityType: 'user',
+    entityRecord,
     isScopedToEntity: true,
     identityFields,
     fallbackDisplayName: userName,

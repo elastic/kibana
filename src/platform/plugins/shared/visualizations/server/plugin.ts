@@ -27,9 +27,10 @@ import { getVisualizationSavedObjectType, registerReadOnlyVisType } from './save
 import { CONTENT_ID, LATEST_VERSION } from '../common/content_management';
 import { getTransforms } from '../common/embeddable/transforms/get_transforms';
 
-export class VisualizationsPlugin
-  implements Plugin<VisualizationsServerSetup, VisualizationsServerStart>
-{
+export class VisualizationsPlugin implements Plugin<
+  VisualizationsServerSetup,
+  VisualizationsServerStart
+> {
   private readonly logger: Logger;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
@@ -52,11 +53,11 @@ export class VisualizationsPlugin
     core.savedObjects.registerType(getVisualizationSavedObjectType(getSearchSourceMigrations));
     core.capabilities.registerProvider(capabilitiesProvider);
 
-    plugins.embeddable.registerEmbeddableFactory(
+    plugins.embeddable.registerLegacyPersistableState(
       makeVisualizeEmbeddableFactory(getSearchSourceMigrations)()
     );
 
-    plugins.embeddable.registerTransforms(VISUALIZE_EMBEDDABLE_TYPE, {
+    plugins.embeddable.registerEmbeddableServerDefinition(VISUALIZE_EMBEDDABLE_TYPE, {
       title: 'Legacy visualization',
       getTransforms,
     });

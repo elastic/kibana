@@ -6,7 +6,7 @@
  */
 
 import { ActionsCompletion } from '@kbn/alerting-state-types';
-import { lastRunFromState } from './last_run_status';
+import { lastRunFromError, lastRunFromState } from './last_run_status';
 import type { RuleRunMetrics } from './rule_run_metrics_store';
 import type { RuleResultServiceResults } from '../monitoring/rule_result_service';
 import { RuleResultService } from '../monitoring/rule_result_service';
@@ -94,7 +94,7 @@ describe('lastRunFromState', () => {
 
     expect(result.lastRun.outcome).toEqual('warning');
     expect(result.lastRun.outcomeMsg).toEqual([
-      'Rule reported more than the maximum number of alerts in a single run. Alerts may be missed and recovery notifications may be delayed',
+      "Rule reported more than the maximum number of alerts in a single run. This limit helps prevent actions being triggered excessively. Consider narrowing your rule's query results or adjusting the alert limit configuration. Alerts may be missed and recovery notifications may be delayed",
     ]);
     expect(result.lastRun.warning).toEqual('maxAlerts');
 
@@ -152,7 +152,7 @@ describe('lastRunFromState', () => {
   it('overwrites rule execution warning if rule has reached alert limit; outcome messages are merged', () => {
     const ruleExecutionOutcomeMessage = 'Rule execution reported a warning';
     const frameworkOutcomeMessage =
-      'Rule reported more than the maximum number of alerts in a single run. Alerts may be missed and recovery notifications may be delayed';
+      "Rule reported more than the maximum number of alerts in a single run. This limit helps prevent actions being triggered excessively. Consider narrowing your rule's query results or adjusting the alert limit configuration. Alerts may be missed and recovery notifications may be delayed";
     const result = lastRunFromState(
       getMetrics({ hasReachedAlertLimit: true }),
       getRuleResultService({
@@ -244,7 +244,7 @@ describe('lastRunFromState', () => {
 
     expect(result.lastRun.outcome).toEqual('failed');
     expect(result.lastRun.outcomeMsg).toEqual([
-      'Rule reported more than the maximum number of alerts in a single run. Alerts may be missed and recovery notifications may be delayed',
+      "Rule reported more than the maximum number of alerts in a single run. This limit helps prevent actions being triggered excessively. Consider narrowing your rule's query results or adjusting the alert limit configuration. Alerts may be missed and recovery notifications may be delayed",
       'Rule execution reported an error',
     ]);
     expect(result.lastRun.warning).toEqual('maxAlerts');
@@ -255,5 +255,25 @@ describe('lastRunFromState', () => {
       recovered: 11,
       ignored: 0,
     });
+  });
+});
+
+describe('lastRunFromError', () => {
+  it('prepends remediation guidance when the error reports a cloud API key auth failure', () => {
+    const result = lastRunFromError(
+      new Error('security_exception: failed to authenticate cloud API key: [0x28D520]')
+    );
+
+    expect(result.lastRun.outcome).toEqual('failed');
+    expect(result.lastRun.outcomeMsg).toEqual([
+      'The API key of this rule is no longer valid; it may have been revoked, deleted, or expired. Update the API key of the rule to restore executions. security_exception: failed to authenticate cloud API key: [0x28D520]',
+    ]);
+  });
+
+  it('keeps other error messages unchanged', () => {
+    const result = lastRunFromError(new Error('boom'));
+
+    expect(result.lastRun.outcome).toEqual('failed');
+    expect(result.lastRun.outcomeMsg).toEqual(['boom']);
   });
 });

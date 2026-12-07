@@ -23,12 +23,13 @@ import {
   EuiSpacer,
   EuiSteps,
   EuiText,
+  EuiToolTip,
   copyToClipboard,
   useEuiTheme,
 } from '@elastic/eui';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { ValuesType } from 'utility-types';
-import { usePerformanceContext } from '@kbn/ebt-tools';
+import { usePerformanceContext } from '@kbn/ebt-tools/react';
 import type { ObservabilityOnboardingAppServices } from '../../..';
 import { FETCH_STATUS } from '../../../hooks/use_fetcher';
 import { useWindowBlurDataMonitoringTrigger } from '../shared/use_window_blur_data_monitoring_trigger';
@@ -46,11 +47,11 @@ const FETCH_INTERVAL = 2000;
 const SHOW_TROUBLESHOOTING_DELAY = 120_000;
 
 export function OtelApmQuickstartFlow() {
-  useFlowBreadcrumb({
-    text: i18n.translate('xpack.observability_onboarding.otelApm.breadcrumbs.k8sOtel', {
+  useFlowBreadcrumb(
+    i18n.translate('xpack.observability_onboarding.otelApm.breadcrumbs.k8sOtel', {
       defaultMessage: 'Application: OpenTelemetry',
-    }),
-  });
+    })
+  );
   const {
     services: { share },
   } = useKibana<ObservabilityOnboardingAppServices>();
@@ -158,8 +159,8 @@ export function OtelApmQuickstartFlow() {
             status: (hasData || hasPreExistingDataFinal
               ? 'complete'
               : isMonitoringStepActive
-              ? 'current'
-              : 'incomplete') as EuiStepStatus,
+                ? 'current'
+                : 'incomplete') as EuiStepStatus,
             children: isMonitoringStepActive ? (
               <>
                 {!hasPreExistingDataFinal && (
@@ -173,7 +174,7 @@ export function OtelApmQuickstartFlow() {
                             defaultMessage: 'Waiting for data to be shipped',
                           })
                     }
-                    iconType="checkInCircleFilled"
+                    iconType="checkCircleFill"
                     isLoading={!hasData}
                     css={css`
                       max-width: 40%;
@@ -322,7 +323,7 @@ function ConfigureSDKInstructions({
     },
     {
       setting: 'OTEL_RESOURCE_ATTRIBUTES',
-      value: `service.name=${serviceNameDisplay},service.version=<app-version>,deployment.environment=production`,
+      value: `service.name=${serviceNameDisplay},service.version=<app-version>,deployment.environment.name=production`,
     },
   ];
 
@@ -346,15 +347,22 @@ function ConfigureSDKInstructions({
             {value}
           </EuiText>
           {value && (
-            <EuiButtonIcon
-              data-test-subj="apmConfigurationValueColumnButton"
-              aria-label={i18n.translate('xpack.observability_onboarding.otelApm.copyIconText', {
+            <EuiToolTip
+              content={i18n.translate('xpack.observability_onboarding.otelApm.copyIconText', {
                 defaultMessage: 'Copy to clipboard',
               })}
-              color="text"
-              iconType="copy"
-              onClick={() => copyToClipboard(value)}
-            />
+              disableScreenReaderOutput
+            >
+              <EuiButtonIcon
+                data-test-subj="apmConfigurationValueColumnButton"
+                aria-label={i18n.translate('xpack.observability_onboarding.otelApm.copyIconText', {
+                  defaultMessage: 'Copy to clipboard',
+                })}
+                color="text"
+                iconType="copy"
+                onClick={() => copyToClipboard(value)}
+              />
+            </EuiToolTip>
           )}
         </>
       ),

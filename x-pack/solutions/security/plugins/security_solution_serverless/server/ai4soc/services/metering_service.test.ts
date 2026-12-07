@@ -29,7 +29,7 @@ describe('Ai4SocMeteringService', () => {
           product_tier: ProductTier.essentials,
         },
       ],
-    } as ServerlessSecurityConfig);
+    }) as ServerlessSecurityConfig;
 
   function buildDefaultUsageRecordArgs(): MeteringCallbackInput {
     logger = loggingSystemMock.createLogger();
@@ -42,7 +42,7 @@ describe('Ai4SocMeteringService', () => {
         },
       } as CloudSetup,
       esClient: elasticsearchServiceMock.createElasticsearchClient(),
-      abortController: new AbortController(),
+      signal: new AbortController().signal,
       lastSuccessfulReport: new Date(),
       config: getDefaultConfig(),
     };

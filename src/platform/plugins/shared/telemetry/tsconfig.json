@@ -9,7 +9,7 @@
     "server/**/*",
     "common/**/*",
     "../../../../../typings/**/*",
-    "schema/*.json",
+    "schema/*",
   ],
   "kbn_references": [
     "@kbn/core",
@@ -23,6 +23,7 @@
     "@kbn/shared-ux-utility",
     "@kbn/i18n",
     "@kbn/i18n-react",
+    "@kbn/ui-callout",
     "@kbn/config-schema",
     "@kbn/utils",
     "@kbn/core-saved-objects-server",
@@ -41,6 +42,7 @@
     "@kbn/logging",
     "@kbn/core-security-server",
     "@kbn/telemetry-config",
+    "@kbn/config",
   ],
   "exclude": [
     "target/**/*",

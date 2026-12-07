@@ -8,9 +8,19 @@
 import type { ISavedObjectsImporter, Logger } from '@kbn/core/server';
 import { Readable } from 'stream';
 
-const DATA_VIEW_ID = 'inference-token-usage';
-const DASHBOARD_ID = 'inference-token-usage';
+const DATA_VIEW_ID = 'kibana-inference-token-usage';
+const DASHBOARD_ID = 'kibana-inference-token-usage';
 const INDEX_PATTERN = '.kibana-inference-token-usage';
+
+// Pin the dashboard SO to versions past the legacy embeddable migrations.
+// Without these, the SO migrator runs Lens migrations from 7.13.1 onward,
+// which expect the pre-8.6 `indexpattern` datasource shape and crash on the
+// modern `formBased` shape we build below.
+const CORE_MIGRATION_VERSION = '8.8.0';
+const DASHBOARD_TYPE_MIGRATION_VERSION = '10.3.0';
+// Index-pattern's latest legacy migration is 7.11.0 — going higher than that
+// trips the "more recent version of Kibana" check on import.
+const INDEX_PATTERN_TYPE_MIGRATION_VERSION = '7.11.0';
 
 export const installTokenUsageDashboard = async (
   savedObjectsImporter: ISavedObjectsImporter,
@@ -54,6 +64,8 @@ function buildDataView() {
     type: 'index-pattern',
     id: DATA_VIEW_ID,
     managed: true,
+    coreMigrationVersion: CORE_MIGRATION_VERSION,
+    typeMigrationVersion: INDEX_PATTERN_TYPE_MIGRATION_VERSION,
     attributes: {
       name: 'Inference Token Usage',
       title: INDEX_PATTERN,
@@ -69,6 +81,7 @@ interface MetricPanelConfig {
   field: string;
   x: number;
   y: number;
+  w: number;
 }
 
 interface XYPanelConfig {
@@ -91,7 +104,7 @@ interface TablePanelConfig {
   y: number;
 }
 
-function buildMetricPanel({ panelId, title, field, x, y }: MetricPanelConfig) {
+function buildMetricPanel({ panelId, title, field, x, y, w }: MetricPanelConfig) {
   const layerId = `layer-${panelId}`;
   const colMetric = `col-${panelId}-metric`;
 
@@ -100,12 +113,12 @@ function buildMetricPanel({ panelId, title, field, x, y }: MetricPanelConfig) {
       type: 'lens' as const,
       panelIndex: panelId,
       title,
-      gridData: { i: panelId, x, y, w: 12, h: 6 },
+      gridData: { i: panelId, x, y, w, h: 6 },
       embeddableConfig: {
         hidePanelTitles: false,
         attributes: {
           title,
-          visualizationType: 'lnsMetricNew',
+          visualizationType: 'lnsMetric',
           type: 'lens',
           references: [
             {
@@ -119,6 +132,7 @@ function buildMetricPanel({ panelId, title, field, x, y }: MetricPanelConfig) {
               layerId,
               layerType: 'data',
               metricAccessor: colMetric,
+              secondaryTrend: { type: 'none' },
             },
             datasourceStates: {
               formBased: {
@@ -144,6 +158,8 @@ function buildMetricPanel({ panelId, title, field, x, y }: MetricPanelConfig) {
             },
             query: { query: '', language: 'kuery' },
             filters: [],
+            internalReferences: [],
+            adHocDataViews: {},
           },
         },
         enhancements: {},
@@ -170,12 +186,12 @@ function buildCountMetricPanel() {
       type: 'lens' as const,
       panelIndex: panelId,
       title,
-      gridData: { i: panelId, x: 36, y: 0, w: 12, h: 6 },
+      gridData: { i: panelId, x: 39, y: 0, w: 9, h: 6 },
       embeddableConfig: {
         hidePanelTitles: false,
         attributes: {
           title,
-          visualizationType: 'lnsMetricNew',
+          visualizationType: 'lnsMetric',
           type: 'lens',
           references: [
             {
@@ -189,6 +205,7 @@ function buildCountMetricPanel() {
               layerId,
               layerType: 'data',
               metricAccessor: colMetric,
+              secondaryTrend: { type: 'none' },
             },
             datasourceStates: {
               formBased: {
@@ -214,6 +231,8 @@ function buildCountMetricPanel() {
             },
             query: { query: '', language: 'kuery' },
             filters: [],
+            internalReferences: [],
+            adHocDataViews: {},
           },
         },
         enhancements: {},
@@ -329,6 +348,8 @@ function buildXYPanel({ panelId, title, valueField, splitField, x, y, w, h }: XY
             },
             query: { query: '', language: 'kuery' },
             filters: [],
+            internalReferences: [],
+            adHocDataViews: {},
           },
         },
         enhancements: {},
@@ -350,6 +371,7 @@ function buildTablePanel({ panelId, title, bucketField, bucketLabel, x, y }: Tab
   const colTotal = `col-${panelId}-total`;
   const colPrompt = `col-${panelId}-prompt`;
   const colCompletion = `col-${panelId}-completion`;
+  const colThinking = `col-${panelId}-thinking`;
 
   return {
     panel: {
@@ -379,6 +401,7 @@ function buildTablePanel({ panelId, title, bucketField, bucketLabel, x, y }: Tab
                 { columnId: colTotal, isTransposed: false },
                 { columnId: colPrompt, isTransposed: false },
                 { columnId: colCompletion, isTransposed: false },
+                { columnId: colThinking, isTransposed: false },
               ],
             },
             datasourceStates: {
@@ -434,8 +457,18 @@ function buildTablePanel({ panelId, title, bucketField, bucketLabel, x, y }: Tab
                         params: { emptyAsNull: true },
                         customLabel: true,
                       },
+                      [colThinking]: {
+                        label: 'Thinking tokens',
+                        dataType: 'number',
+                        operationType: 'sum',
+                        sourceField: 'token_usage.thinking_tokens',
+                        isBucketed: false,
+                        scale: 'ratio',
+                        params: { emptyAsNull: true },
+                        customLabel: true,
+                      },
                     },
-                    columnOrder: [colBucket, colTotal, colPrompt, colCompletion],
+                    columnOrder: [colBucket, colTotal, colPrompt, colCompletion, colThinking],
                     incompleteColumns: {},
                   },
                 },
@@ -443,6 +476,8 @@ function buildTablePanel({ panelId, title, bucketField, bucketLabel, x, y }: Tab
             },
             query: { query: '', language: 'kuery' },
             filters: [],
+            internalReferences: [],
+            adHocDataViews: {},
           },
         },
         enhancements: {},
@@ -466,6 +501,7 @@ function buildDashboard() {
       field: 'token_usage.total_tokens',
       x: 0,
       y: 0,
+      w: 12,
     }),
     buildMetricPanel({
       panelId: 'prompt-tokens',
@@ -473,13 +509,23 @@ function buildDashboard() {
       field: 'token_usage.prompt_tokens',
       x: 12,
       y: 0,
+      w: 9,
     }),
     buildMetricPanel({
       panelId: 'completion-tokens',
       title: 'Completion tokens',
       field: 'token_usage.completion_tokens',
-      x: 24,
+      x: 21,
       y: 0,
+      w: 9,
+    }),
+    buildMetricPanel({
+      panelId: 'thinking-tokens',
+      title: 'Thinking tokens',
+      field: 'token_usage.thinking_tokens',
+      x: 30,
+      y: 0,
+      w: 9,
     }),
     buildCountMetricPanel(),
     buildXYPanel({
@@ -517,6 +563,8 @@ function buildDashboard() {
     type: 'dashboard',
     id: DASHBOARD_ID,
     managed: true,
+    coreMigrationVersion: CORE_MIGRATION_VERSION,
+    typeMigrationVersion: DASHBOARD_TYPE_MIGRATION_VERSION,
     attributes: {
       title: '[Elastic] Inference Token Usage',
       description:
