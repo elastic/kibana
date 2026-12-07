@@ -76,7 +76,7 @@ export class ObservableService {
                   type_key: typeKey,
                   value,
                   description,
-                  source_attachment_id: null,
+                  source_attachment_ids: [],
                   created_at: createdAt,
                   created_by: user,
                   updated_at: null,

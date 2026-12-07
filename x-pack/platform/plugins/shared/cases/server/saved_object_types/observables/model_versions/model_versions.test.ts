@@ -7,6 +7,8 @@
 
 import type { ObjectType } from '@kbn/config-schema';
 import {
+  MAX_ALERTS_PER_CASE,
+  MAX_ATTACHMENT_ID_LENGTH,
   MAX_OBSERVABLE_DESCRIPTION_LENGTH,
   MAX_OBSERVABLE_VALUE_LENGTH,
 } from '../../../../common/constants';
@@ -18,7 +20,7 @@ const observable: ObservablePersistedAttributes = {
   type_key: 'observable-type-ipv4',
   value: '10.0.0.8',
   description: null,
-  source_attachment_id: null,
+  source_attachment_ids: [],
   created_at: '2026-11-06T09:30:00.000Z',
   created_by: { username: 'analyst', full_name: null, email: null, profile_uid: 'uid-1' },
   updated_at: null,
@@ -40,7 +42,7 @@ describe('cases-observables model versions', () => {
           create.validate({
             ...observable,
             description: 'Auto extracted observable',
-            source_attachment_id: 'attachment-1',
+            source_attachment_ids: ['alert-1', 'event-1'],
             updated_at: '2026-11-07T09:30:00.000Z',
             updated_by: { username: 'lead', full_name: 'Lead', email: 'lead@example.com' },
           })
@@ -55,6 +57,26 @@ describe('cases-observables model versions', () => {
             description: 'a'.repeat(MAX_OBSERVABLE_DESCRIPTION_LENGTH + 1),
           })
         ).not.toThrow();
+      });
+
+      it('accepts more source ids than a case holds alerts', () => {
+        const sourceAttachmentIds = Array.from(
+          { length: MAX_ALERTS_PER_CASE + 1 },
+          (_, index) => `alert-${index}`
+        );
+
+        expect(() =>
+          create.validate({ ...observable, source_attachment_ids: sourceAttachmentIds })
+        ).not.toThrow();
+      });
+
+      it('rejects a source id longer than an attachment id', () => {
+        expect(() =>
+          create.validate({
+            ...observable,
+            source_attachment_ids: ['a'.repeat(MAX_ATTACHMENT_ID_LENGTH + 1)],
+          })
+        ).toThrow(/\[source_attachment_ids\.0\]/);
       });
 
       it('rejects an observable without a type key', () => {

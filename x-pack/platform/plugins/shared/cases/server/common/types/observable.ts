@@ -21,10 +21,10 @@ export interface ObservablePersistedAttributes {
   /** Free-text notes about the observable, or `null` when there are none. */
   description: string | null;
   /**
-   * The alert or event attachment the observable was extracted from, or `null` when it was added
-   * by hand or its source wasn't recorded.
+   * The `attachmentId`s of the alerts and events the observable was extracted from. Empty when it
+   * was added by hand or its sources weren't recorded.
    */
-  source_attachment_id: string | null;
+  source_attachment_ids: string[];
   /** When the observable was added to the case, as an ISO 8601 timestamp. */
   created_at: string;
   /** The user who added the observable. */

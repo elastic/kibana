@@ -21,7 +21,7 @@ export const attributes = (
   type_key: 'observable-type-ipv4',
   value: '10.0.0.8',
   description: null,
-  source_attachment_id: null,
+  source_attachment_ids: [],
   created_at: '2026-11-06T09:30:00.000Z',
   created_by: user,
   updated_at: null,

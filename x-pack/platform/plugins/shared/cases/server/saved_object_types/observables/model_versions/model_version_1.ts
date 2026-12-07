@@ -21,9 +21,10 @@ import {
 
 // Values and descriptions are unbounded: an observable moved or imported from
 // the case field can predate the request bounds (`MAX_OBSERVABLE_VALUE_LENGTH`,
-// `MAX_OBSERVABLE_DESCRIPTION_LENGTH`) and must still validate. User fields
-// reuse the username bound. This model version is released, so its bounds must
-// not change.
+// `MAX_OBSERVABLE_DESCRIPTION_LENGTH`) and must still validate. The number of
+// source ids is unbounded too: a node on this version must still read an
+// observable whose writer allows more sources. User fields reuse the username
+// bound. This model version is released, so its bounds must not change.
 
 const buildSchema = (unknowns: 'forbid' | 'ignore') => {
   const userFieldSchema = schema.maybe(
@@ -46,7 +47,7 @@ const buildSchema = (unknowns: 'forbid' | 'ignore') => {
       type_key: schema.string({ maxLength: MAX_OBSERVABLE_TYPE_KEY_LENGTH }),
       value: schema.string(),
       description: schema.nullable(schema.string()),
-      source_attachment_id: schema.nullable(schema.string({ maxLength: MAX_ATTACHMENT_ID_LENGTH })),
+      source_attachment_ids: schema.arrayOf(schema.string({ maxLength: MAX_ATTACHMENT_ID_LENGTH })),
       created_at: schema.string({ maxLength: MAX_ISO_DATE_LENGTH }),
       created_by: userSchema,
       updated_at: schema.nullable(schema.string({ maxLength: MAX_ISO_DATE_LENGTH })),
