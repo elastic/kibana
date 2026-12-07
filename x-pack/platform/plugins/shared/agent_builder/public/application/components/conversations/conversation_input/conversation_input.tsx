@@ -58,7 +58,6 @@ import { InputActions } from './input_actions';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { AttachmentPillsRow } from './attachment_pills_row';
 import { useImageUpload } from './use_image_upload';
-import { INVALID_IMAGE_TYPE_MESSAGE } from './upload_image';
 import { FileDropZone } from './file_drop/file_drop_zone';
 import { attachImages } from './message_editor/attach_images';
 
@@ -379,11 +378,16 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   // running agent, so they are refused from the moment of send, before the run can be steered.
   const shouldRefuseImages = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
 
-  const { uploadingNames, handlePasteFile, handleAfterInput, handleRemoveAttachment } =
-    useImageUpload({
-      addErrorToast,
-      messageEditorController,
-    });
+  const {
+    uploadingNames,
+    handlePasteFile,
+    handleNonImageFile,
+    handleAfterInput,
+    handleRemoveAttachment,
+  } = useImageUpload({
+    addErrorToast,
+    messageEditorController,
+  });
   const refuseImagePaste = (): undefined => {
     addErrorToast(imagePasteWhileRunningMessage);
     return undefined;
@@ -536,7 +540,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     attachImages({
       files,
       onPasteFile,
-      onUnsupportedFile: () => addErrorToast({ title: INVALID_IMAGE_TYPE_MESSAGE }),
+      onUnsupportedFile: handleNonImageFile,
       insertPlaceholder: messageEditorController.insertImagePlaceholder,
     });
     handleAfterInput();

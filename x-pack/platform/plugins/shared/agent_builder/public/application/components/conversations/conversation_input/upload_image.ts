@@ -37,7 +37,21 @@ const labels = {
   }),
 };
 
-export const INVALID_IMAGE_TYPE_MESSAGE = labels.invalidType;
+export const rejectNonImageFile = ({
+  file,
+  addErrorToast,
+  reportEvent,
+}: {
+  file: File;
+  addErrorToast: (input: ToastInput) => void;
+  reportEvent: AnalyticsServiceStart['reportEvent'];
+}): void => {
+  addErrorToast({ title: labels.invalidType });
+  reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+    reason: 'invalid_type',
+    mime_type: file.type,
+  });
+};
 
 /** Returns a name that is not already in `existingNames`. Appends ` 2`, ` 3`, ... as needed. */
 export const getUniqueName = (originalName: string, existingNames: Set<string>): string => {

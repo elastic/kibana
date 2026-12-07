@@ -8,7 +8,7 @@
 import React from 'react';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
-import { CHAT_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_EVENT_TYPES, CHAT_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
 import { ConversationInput } from './conversation_input';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
 import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
@@ -208,6 +208,10 @@ jest.mock('./attachment_pill', () => ({
 }));
 jest.mock('./attachment_group_pill', () => ({
   AttachmentGroupPill: () => null,
+}));
+const mockReportEvent = jest.fn();
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: { analytics: { reportEvent: mockReportEvent } } }),
 }));
 jest.mock('../../../hooks/use_agent_builder_service', () => ({
   useAgentBuilderServices: jest.fn(),
@@ -1191,6 +1195,10 @@ describe('ConversationInput', () => {
 
       expect(mockHandlePasteFile).not.toHaveBeenCalled();
       expect(addErrorToast).toHaveBeenCalledTimes(1);
+      expect(mockReportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+        reason: 'invalid_type',
+        mime_type: 'application/pdf',
+      });
     });
 
     it('refuses dropped images while the agent responds', () => {
