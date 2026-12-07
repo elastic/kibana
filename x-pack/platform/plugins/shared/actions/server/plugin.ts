@@ -140,6 +140,7 @@ import { ConnectorRateLimiter } from './lib/connector_rate_limiter';
 import { OAuthRateLimiter } from './lib/oauth_rate_limiter';
 import type { GetAxiosInstanceWithAuthFnOpts, GetCredentialFnOpts } from './lib/get_axios_instance';
 import { getAxiosInstanceWithAuth, getCredentialWithAuth } from './lib/get_axios_instance';
+import type { AgentConnectorRunner } from './lib/agent_connector_runner';
 import { RelayClient, type RelayClientContract } from './lib/relay';
 import {
   buildTypeFromStoredSpec,
@@ -205,6 +206,14 @@ export interface PluginSetupContract {
    * Throws if an emitter is already registered (exactly one emitter is supported).
    */
   registerConnectorEventEmitter(emitter: ConnectorEventEmitter): void;
+
+  /**
+   * Registers the runner that sends requests of agent-based connectors (those
+   * with `agentPolicyId` set) through Elastic Agent. Only one is supported.
+   */
+  registerAgentConnectorRunner(runner: AgentConnectorRunner): void;
+
+  getAgentConnectorRunner(): AgentConnectorRunner | undefined;
 }
 
 export interface PluginStartContract {
@@ -343,6 +352,7 @@ export class ActionsPlugin implements Plugin<
   private connectorEventEmitter?: ConnectorEventEmitter;
   /** Topics registered in setup when inbound events are enabled. `start` installs the publisher only when this is set. */
   private connectorEventTopicsByEventId?: ReturnType<typeof registerConnectorEventTopics>;
+  private agentConnectorRunner?: AgentConnectorRunner;
   private skippedPreconfiguredConnectorIds: Set<string> = new Set();
   // Process-wide: a warm client must outlive a single action, and the per-action context is
   // discarded when the action returns, so the plugin instance owns the pool.
@@ -654,6 +664,13 @@ export class ActionsPlugin implements Plugin<
         }
         this.connectorEventEmitter = emitter;
       },
+      registerAgentConnectorRunner: (runner: AgentConnectorRunner) => {
+        if (this.agentConnectorRunner !== undefined) {
+          throw new Error('An agent connector runner is already registered');
+        }
+        this.agentConnectorRunner = runner;
+      },
+      getAgentConnectorRunner: () => this.agentConnectorRunner,
     };
     // Kept for start(): catalog types are built with the same setup helpers that stack_connectors uses.
     this.setupContract = setupContract;

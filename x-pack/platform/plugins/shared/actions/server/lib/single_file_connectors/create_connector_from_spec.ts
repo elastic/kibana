@@ -8,6 +8,7 @@
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import {
   TEST_CONNECTOR_SUB_ACTION,
+  authTypeRunsOnAgent,
   connectorSpecHasEvents,
   getSandboxHosts,
   getSandboxSupportedAuthTypeIds,
@@ -27,6 +28,7 @@ import { generateParamsSchema } from './generate_params_schema';
 import { generateSecretsSchema } from './generate_secrets_schema';
 import { generateExecutorFunction } from './generate_executor_function';
 import { generateConfigSchema } from './generate_config_schema';
+import { getAllowedHostsKeysFromShape } from './allowed_hosts_validation';
 import {
   createConnectorNetworkSettings,
   createPlatformServices,
@@ -90,6 +92,8 @@ export const createConnectorTypeFromSpec = (
         getCredential: actions.getCredential,
         getClientLeasePool: actions.getClientLeasePool,
         getRelayClient: actions.getRelayClient,
+        getAgentConnectorRunner: actions.getAgentConnectorRunner,
+        configurationUtilities: configUtils,
         networkSettings,
         platform,
         ...(signingKey
@@ -100,6 +104,70 @@ export const createConnectorTypeFromSpec = (
           : {}),
       })
     : undefined;
+
+  const getAgentPolicyId = (config: ActionTypeConfig): string | undefined =>
+    typeof config.agentPolicyId === 'string' && config.agentPolicyId
+      ? config.agentPolicyId
+      : undefined;
+
+  const getRequiredAgentRunner = () => {
+    const runner = actions.getAgentConnectorRunner();
+    if (!runner) {
+      throw new Error('Running connectors on Elastic Agent requires Fleet');
+    }
+    return runner;
+  };
+
+  // The agent may only call the connector's base URL: the first config field
+  // checked against allowed hosts.
+  const getBaseUrl = (config: ActionTypeConfig): string => {
+    const [key] = schemaForConfig ? getAllowedHostsKeysFromShape(schemaForConfig.shape) : [];
+    const value = key ? config[key] : undefined;
+    if (typeof value !== 'string' || !value) {
+      throw new Error(
+        `Connector type "${spec.metadata.id}" has no URL setting, so it can't run on Elastic Agent`
+      );
+    }
+    return value;
+  };
+
+  const agentHooks: Pick<
+    ActionType<ActionTypeConfig, ActionTypeSecrets, ActionTypeParams, unknown>,
+    'preSaveHook' | 'postSaveHook' | 'postDeleteHook'
+  > = {
+    preSaveHook: async ({ connectorId, config, secrets, request }) => {
+      const agentPolicyId = getAgentPolicyId(config);
+      if (!agentPolicyId) {
+        return;
+      }
+      const authTypeId = typeof secrets.authType === 'string' ? secrets.authType : 'none';
+      if (!authTypeRunsOnAgent(authTypeId)) {
+        throw new Error(`Auth type "${authTypeId}" cannot run on Elastic Agent`);
+      }
+      await getRequiredAgentRunner().syncConnector({
+        connectorId,
+        connectorTypeId: spec.metadata.id,
+        agentPolicyId,
+        baseUrl: getBaseUrl(config),
+        secrets,
+        request,
+      });
+    },
+    postSaveHook: async ({ connectorId, config, isUpdate, wasSuccessful, request }) => {
+      const runner = actions.getAgentConnectorRunner();
+      const agentPolicyId = getAgentPolicyId(config);
+      const failedCreate = !wasSuccessful && !isUpdate && agentPolicyId;
+      const movedOffAgent = wasSuccessful && isUpdate && !agentPolicyId;
+      if (runner && (failedCreate || movedOffAgent)) {
+        await runner.deleteConnector({ connectorId, request });
+      }
+    },
+    postDeleteHook: async ({ connectorId, config, request }) => {
+      if (getAgentPolicyId(config)) {
+        await actions.getAgentConnectorRunner()?.deleteConnector({ connectorId, request });
+      }
+    },
+  };
 
   // ActionTypeRegistry keeps these validators until process exit. Build each Zod
   // graph on first use so it can be collected after the validation call returns.
@@ -118,7 +186,7 @@ export const createConnectorTypeFromSpec = (
       secrets: lazyImmutableGCableObject(() => generateSecretsSchema(spec.auth, configUtils)),
       ...(paramsValidator ? { params: paramsValidator } : {}),
     },
-    ...(executor ? { executor } : {}),
+    ...(executor ? { executor, ...agentHooks } : {}),
     globalAuthHeaders: spec.auth?.headers,
     source: ACTION_TYPE_SOURCES.spec,
     spec,

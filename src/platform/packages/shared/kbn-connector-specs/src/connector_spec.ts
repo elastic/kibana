@@ -155,6 +155,11 @@ export interface AuthTypeDefinition {
   schema: z.ZodObject<Record<string, z.ZodType>>;
   normalizeSchema?: (defaults?: Record<string, unknown>) => z.ZodObject<Record<string, z.ZodType>>;
   authMode?: AuthMode;
+  /**
+   * Elastic Agent can apply these credentials itself, so connectors using this auth type can run
+   * through an agent in a Fleet agent policy (`config.agentPolicyId`). Defaults to false.
+   */
+  runsOnAgent?: boolean;
 }
 
 export interface AuthTypeSpec<T extends Record<string, unknown>> extends AuthTypeDefinition {

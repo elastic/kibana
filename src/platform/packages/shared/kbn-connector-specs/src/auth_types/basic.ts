@@ -36,6 +36,7 @@ type AuthSchemaType = z.infer<typeof authSchema>;
 export const BasicAuth: AuthTypeSpec<AuthSchemaType> = {
   id: 'basic',
   schema: authSchema,
+  runsOnAgent: true,
   configure: async (
     _: AuthContext,
     axiosInstance: AxiosInstance,
