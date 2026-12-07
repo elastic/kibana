@@ -34,7 +34,6 @@
     "@kbn/share-plugin",
     "@kbn/es-query",
     "@kbn/presentation-util",
-    "@kbn/kibana-utils-plugin",
     "@kbn/dashboard-navigation-options-common",
     "@kbn/dashboard-navigation-options-components",
     "@kbn/dashboard-navigation-options-schema",
@@ -47,7 +46,9 @@
     "@kbn/as-code-shared-transforms",
     "@kbn/as-code-shared-telemetry",
     "@kbn/scout",
-    "@kbn/dashboard-constants"
+    "@kbn/dashboard-constants",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common"
   ],
   "exclude": ["target/**/*"]
 }

@@ -9,10 +9,12 @@ import type { SetupWizardStep } from '../types';
 import { connectStep } from './connect_step';
 import { describeStep } from './describe_step';
 import { dreamingStep } from './dreaming_step';
+import { getStartedStep } from './get_started_step';
 import { sourcesStep } from './sources_step';
 
 /** The wizard's steps, in order. Finishing setup doesn't depend on which step is last. */
 export const SETUP_WIZARD_STEPS: readonly SetupWizardStep[] = [
+  getStartedStep,
   dreamingStep,
   connectStep,
   sourcesStep,

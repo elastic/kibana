@@ -68,6 +68,7 @@ const smallList = (rows: InventoryRow[]): ListResponse => ({
     totalMs: 0,
   },
   unavailableColumns: [],
+  unsupportedMetrics: [],
 });
 
 const NAME_COLUMN_ID = 'host.name';
@@ -121,6 +122,7 @@ const WIDGET_LIST: ListResponse = {
     totalMs: 0,
   },
   unavailableColumns: [],
+  unsupportedMetrics: [],
 };
 
 const renderWidgetTable = (

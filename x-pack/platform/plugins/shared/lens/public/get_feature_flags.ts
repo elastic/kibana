@@ -6,7 +6,7 @@
  */
 
 import type { FeatureFlagsStart } from '@kbn/core/public';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 
 import type { LensFeatureFlags } from '../common';
 import { fetchLensFeatureFlags, getLensFeatureFlagDefaults } from '../common';

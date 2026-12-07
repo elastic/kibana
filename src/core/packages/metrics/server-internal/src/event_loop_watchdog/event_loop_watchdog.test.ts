@@ -48,7 +48,6 @@ describe('EventLoopWatchdog', () => {
     new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 300, running: 200 },
-      statsIntervalMs: 600_000,
       logging,
       profiling: { ...profiling, diagnosticDir },
       workerEntry: '/entry.js',
@@ -82,7 +81,6 @@ describe('EventLoopWatchdog', () => {
       workerData: {
         shared: expect.any(SharedArrayBuffer),
         thresholdsMs: { starting: 300, running: 200 },
-        statsIntervalMs: 600_000,
         logging,
         profiling,
       },
@@ -95,7 +93,6 @@ describe('EventLoopWatchdog', () => {
     new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 200, running: 200 },
-      statsIntervalMs: 600_000,
       logging,
       profiling,
     }).start();
@@ -192,6 +189,34 @@ describe('EventLoopWatchdog', () => {
     await stopped;
     watchdog.start();
     expect(slots(1)[Slot.profiling]).toBe(1n);
+  });
+
+  it('writes the initial startAfter to the shared slots before the worker starts', () => {
+    create().start();
+    expect(slots()[Slot.startAfterStarting]).toBe(30_000n);
+    expect(slots()[Slot.startAfterRunning]).toBe(30_000n);
+  });
+
+  it('updates startAfter without restarting the worker', () => {
+    const watchdog = create();
+    watchdog.start();
+    watchdog.setStartAfter({ starting: 5_000, running: 1_000 });
+    expect(slots()[Slot.startAfterStarting]).toBe(5_000n);
+    expect(slots()[Slot.startAfterRunning]).toBe(1_000n);
+    expect(createWorker).toHaveBeenCalledTimes(1);
+  });
+
+  it('carries startAfter over to a worker started later', async () => {
+    const watchdog = create();
+    watchdog.setStartAfter({ starting: 5_000, running: 1_000 });
+    watchdog.start();
+    const stopped = watchdog.stop();
+    watchdog.setStartAfter({ starting: 4_000, running: 2_000 });
+    resolveStop();
+    await stopped;
+    watchdog.start();
+    expect(slots(1)[Slot.startAfterStarting]).toBe(4_000n);
+    expect(slots(1)[Slot.startAfterRunning]).toBe(2_000n);
   });
 
   describe('profiling log line', () => {
@@ -405,7 +430,6 @@ describe('EventLoopWatchdog', () => {
     new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 200, running: 200 },
-      statsIntervalMs: 600_000,
       logging: { ...logging, format: undefined },
       profiling,
       workerEntry: '/entry.js',
@@ -415,17 +439,19 @@ describe('EventLoopWatchdog', () => {
     );
   });
 
-  it('warns when its logger level hides the stats log line', () => {
-    new EventLoopWatchdog({
+  it('warns when profiling turns on and its logger level hides the profile log lines without a file', () => {
+    const watchdog = new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 200, running: 200 },
-      statsIntervalMs: 600_000,
       logging: { ...logging, level: 'warn' },
       profiling,
       workerEntry: '/entry.js',
-    }).start();
+    });
+    watchdog.start();
+    expect(logger.warn).not.toHaveBeenCalled();
+    watchdog.setProfiling(true);
     expect(logger.warn).toHaveBeenCalledWith(
-      'Event loop watchdog stats log lines are off: logger [metrics.event_loop_watchdog] has level [warn], and they are written at [info]'
+      'Event loop watchdog profile log lines without a file are off: logger [metrics.event_loop_watchdog] has level [warn], and they are written at [info]'
     );
   });
 
@@ -435,7 +461,6 @@ describe('EventLoopWatchdog', () => {
       new EventLoopWatchdog({
         logger,
         thresholdsMs: { starting: 200, running: 200 },
-        statsIntervalMs: 600_000,
         logging: { ...logging, level },
         profiling,
         workerEntry: '/entry.js',
