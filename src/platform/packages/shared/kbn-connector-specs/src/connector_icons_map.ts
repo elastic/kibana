@@ -537,6 +537,10 @@ export const ConnectorIconsMap: Map<
     '.cisco_duo',
     lazy(() => import(/* webpackChunkName: "connectorIconCiscoDuo" */ './specs/cisco_duo/icon')),
   ],
+  [
+    '.cisco_ise',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoIse" */ './specs/cisco_ise/icon')),
+  ],
 
   [
     '.pingone',
@@ -555,6 +559,15 @@ export const ConnectorIconsMap: Map<
     lazy(
       () =>
         import(/* webpackChunkName: "connectorIconPaloAltoNgfw" */ './specs/palo_alto_ngfw/icon')
+    ),
+  ],
+  [
+    '.microsoft_entra_id',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconMicrosoftEntraId" */ './specs/microsoft_entra_id/icon'
+        )
     ),
   ],
 ]);

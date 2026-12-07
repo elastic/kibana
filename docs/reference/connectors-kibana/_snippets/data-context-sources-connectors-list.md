@@ -82,6 +82,7 @@
 
 - [1Password](/reference/connectors-kibana/one-password-action-type.md): Manage users in 1Password Enterprise Password Manager — list, get, suspend, and reactivate users.
 - [Cisco Duo](/reference/connectors-kibana/cisco-duo-action-type.md): Manage users, groups, phones, and bypass codes, and investigate authentication, administrator, and telephony logs via the Duo Admin and Auth APIs.
+- [Microsoft Entra ID](/reference/connectors-kibana/microsoft-entra-id-action-type.md): Look up users, groups, sign-in methods and Identity Protection risk in Microsoft Entra ID.
 - [Okta](/reference/connectors-kibana/okta-action-type.md): Contain compromised identities — suspend users, revoke sessions, reset MFA, manage group membership, and query System Log events.
 - [OneLogin](/reference/connectors-kibana/onelogin-action-type.md): Look up users, their apps, roles, and activity events, and lock, sign out, or set a new password for a compromised user.
 - [PingOne](/reference/connectors-kibana/pingone-action-type.md): Look up users, sessions, group memberships, MFA devices, and audit activity, and contain compromised identities.
@@ -103,6 +104,7 @@
 
 **Network security**
 
+- [Cisco ISE](/reference/connectors-kibana/cisco-ise-action-type.md): Look up network sessions, quarantine endpoints with ANC policies, disconnect or re-authenticate sessions, and read endpoints, groups, and network devices in Cisco Identity Services Engine.
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
 - [Palo Alto Next-Gen Firewall](/reference/connectors-kibana/palo-alto-ngfw-action-type.md): Block IPs, URLs, users, and applications on Panorama or a PAN-OS firewall with tags, address groups, external dynamic lists, and security rules, then commit and push the change.
 
