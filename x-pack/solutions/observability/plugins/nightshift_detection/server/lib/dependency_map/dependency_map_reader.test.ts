@@ -700,6 +700,26 @@ describe('DependencyMapReader', () => {
       });
     });
 
+    it('bounds the source list and the topology read together by one first-read wait', async () => {
+      const { reader, list, topologyGet } = setup();
+      const waitMs = DEPENDENCY_MAP_SETTINGS.first_read_wait_seconds * 1000;
+      list.mockImplementationOnce(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve([{ id: 'src-1', view_name: 'view-src-1' }]), waitMs / 2)
+          )
+      );
+      topologyGet.mockImplementationOnce(() => new Promise<TopologySnapshotProperties>(() => {}));
+      let answered = false;
+      const pending = reader
+        .edgesOf({ service: 'web', sourceId: 'src-1' })
+        .then((answer) => ((answered = true), answer));
+
+      await jest.advanceTimersByTimeAsync(waitMs);
+      expect(answered).toBe(true);
+      expect(await pending).toEqual({ edges: [], coverage: 'unavailable' });
+    });
+
     it('answers unavailable after the first-read wait, and serves the map once the read lands', async () => {
       const { reader, topologyGet } = setup();
       let land: (snapshot: TopologySnapshotProperties) => void = () => {};

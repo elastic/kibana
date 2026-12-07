@@ -138,15 +138,21 @@ export class DependencyMapReader implements IDependencyMap {
     }
 
     // The source list uses the caller's account request, which expires with its scope: wait for it here.
-    const waitMs = DEPENDENCY_MAP_SETTINGS.first_read_wait_seconds * 1000;
-    if (entry.listing) {
-      await waitUpTo(entry.listing, waitMs);
-    }
-    if (!this.isUsable(entry.map) && entry.refreshing) {
-      await waitUpTo(entry.refreshing, waitMs);
-    }
+    // One deadline covers both waits. Neither promise rejects: `listing` swallows errors, `refreshing` catches them.
+    const { listing, refreshing, map: servedMap } = entry;
+    const hasUsableMap = this.isUsable(servedMap);
+    const pending = (async () => {
+      await listing;
+      if (!hasUsableMap) {
+        await refreshing;
+      }
+    })();
+    await waitUpTo(pending, DEPENDENCY_MAP_SETTINGS.first_read_wait_seconds * 1000);
 
-    const { map: cachedMap } = this.deps.cache.get(spaceId, sourceId) ?? entry;
+    // A caller that had a usable map is served it, so waiting on the list does not decide which map it gets.
+    const { map: cachedMap } = hasUsableMap
+      ? entry
+      : (this.deps.cache.get(spaceId, sourceId) ?? entry);
     const map = this.isUsable(cachedMap) ? cachedMap : undefined;
     if (!map) {
       return { edges: [], coverage: 'unavailable' };
