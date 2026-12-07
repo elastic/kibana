@@ -12,6 +12,7 @@ import {
   EuiBadge,
   EuiBasicTable,
   EuiButton,
+  EuiButtonGroup,
   EuiFieldSearch,
   EuiFilterGroup,
   EuiFlexGroup,
@@ -54,8 +55,10 @@ import {
 } from '../../data/investigations/investigations_url';
 import { useFetchInvestigations } from '../../data/investigations/use_fetch_investigations';
 import { useKibana } from '../../hooks/use_kibana';
+import { InvestigationsHeatmap, type HeatmapSelection } from './investigations_heatmap';
 import { InvestigationsHistogram } from './investigations_histogram';
 import { type InvestigationsHistogramBreakdown } from './investigations_histogram_series';
+import { buildHeatmapSeries, matchesHeatmapCell } from './investigations_heatmap_series';
 import {
   DEFAULT_INVESTIGATIONS_TABLE_SORT,
   isInvestigationsTableSortField,
@@ -135,7 +138,9 @@ export function InvestigationsPage(): React.ReactElement {
   const { search } = useLocation();
   const urlState = useMemo(() => parseInvestigationsSearch(search), [search]);
   const [draftQuery, setDraftQuery] = useState(urlState.query);
+  const [chartType, setChartType] = useState<'heatmap' | 'bar'>('heatmap');
   const [breakdown, setBreakdown] = useState<InvestigationsHistogramBreakdown>('severity');
+  const [heatmapSelection, setHeatmapSelection] = useState<HeatmapSelection>();
   const [sort, setSort] = useState<InvestigationsTableSort>(DEFAULT_INVESTIGATIONS_TABLE_SORT);
   const selectedInvestigationId = useMemo(
     () => getNightshiftInvestigationIdFromSearch(search),
@@ -204,12 +209,48 @@ export function InvestigationsPage(): React.ReactElement {
     urlState.state,
   ]);
 
+  const heatmapSeries = useMemo(
+    () =>
+      buildHeatmapSeries({
+        investigations: filteredByAttributes,
+        rangeFrom: urlState.rangeFrom,
+        rangeTo: urlState.rangeTo,
+        rows: 'severity',
+      }),
+    [filteredByAttributes, urlState.rangeFrom, urlState.rangeTo]
+  );
+
   const rows = useMemo(() => {
     const inRange = filteredByAttributes.filter((investigation) =>
       matchesInvestigationUpdatedAtRange(investigation, urlState.rangeFrom, urlState.rangeTo)
     );
-    return sortInvestigationsForTable(inRange, sort);
-  }, [filteredByAttributes, sort, urlState.rangeFrom, urlState.rangeTo]);
+    // A clicked heatmap square narrows the table to what that square counted.
+    const knownRowKeys = new Set(heatmapSeries.rows.map(({ key }) => key));
+    const inCell =
+      chartType === 'heatmap' && heatmapSelection
+        ? inRange.filter((investigation) =>
+            matchesHeatmapCell(
+              investigation,
+              { rows: 'severity', ...heatmapSelection },
+              knownRowKeys
+            )
+          )
+        : inRange;
+    return sortInvestigationsForTable(inCell, sort);
+  }, [
+    chartType,
+    filteredByAttributes,
+    heatmapSelection,
+    heatmapSeries.rows,
+    sort,
+    urlState.rangeFrom,
+    urlState.rangeTo,
+  ]);
+
+  const stateOf = useCallback(
+    (investigation: InvestigationSummary) => investigationState(investigation),
+    []
+  );
 
   const handleTableChange = useCallback(({ sort: nextSort }: Criteria<InvestigationSummary>) => {
     if (!nextSort || !isInvestigationsTableSortField(nextSort.field)) {
@@ -217,11 +258,6 @@ export function InvestigationsPage(): React.ReactElement {
     }
     setSort({ field: nextSort.field, direction: nextSort.direction });
   }, []);
-
-  const stateOf = useCallback(
-    (investigation: InvestigationSummary) => investigationState(investigation),
-    []
-  );
 
   const openInvestigation = useCallback(
     (investigation: InvestigationSummary) => {
@@ -456,19 +492,61 @@ export function InvestigationsPage(): React.ReactElement {
 
       <EuiSpacer size="s" />
 
-      <InvestigationsHistogram
-        investigations={filteredByAttributes}
-        rangeFrom={urlState.rangeFrom}
-        rangeTo={urlState.rangeTo}
-        breakdown={breakdown}
-        onBreakdownChange={setBreakdown}
-        onTimeRangeChange={({ from, to }) =>
-          replaceUrl({ ...urlState, rangeFrom: from, rangeTo: to })
-        }
-        onSeverityFilter={(severity) => replaceUrl({ ...urlState, severity: [severity] })}
-        onStateFilter={(state) => replaceUrl({ ...urlState, state: [state] })}
-        stateOf={stateOf}
-      />
+      <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiButtonGroup
+            isIconOnly
+            buttonSize="compressed"
+            legend={i18n.translate('xpack.nightshift.investigationsPage.chartTypeLegend', {
+              defaultMessage: 'Chart type',
+            })}
+            idSelected={chartType}
+            options={[
+              {
+                id: 'heatmap',
+                label: i18n.translate('xpack.nightshift.investigationsPage.chartHeatmap', {
+                  defaultMessage: 'Heatmap',
+                }),
+                iconType: 'chartHeatmap',
+                'data-test-subj': 'nightshiftInvestigationsChartHeatmap',
+              },
+              {
+                id: 'bar',
+                label: i18n.translate('xpack.nightshift.investigationsPage.chartBar', {
+                  defaultMessage: 'Bar chart',
+                }),
+                iconType: 'chartBarVerticalStack',
+                'data-test-subj': 'nightshiftInvestigationsChartBar',
+              },
+            ]}
+            onChange={(id) => {
+              setChartType(id as 'heatmap' | 'bar');
+              setHeatmapSelection(undefined);
+            }}
+          />
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      {chartType === 'heatmap' ? (
+        <InvestigationsHeatmap
+          series={heatmapSeries}
+          selected={heatmapSelection}
+          onSelect={setHeatmapSelection}
+        />
+      ) : (
+        <InvestigationsHistogram
+          investigations={filteredByAttributes}
+          rangeFrom={urlState.rangeFrom}
+          rangeTo={urlState.rangeTo}
+          breakdown={breakdown}
+          onBreakdownChange={setBreakdown}
+          onTimeRangeChange={({ from, to }) =>
+            replaceUrl({ ...urlState, rangeFrom: from, rangeTo: to })
+          }
+          onSeverityFilter={(severity) => replaceUrl({ ...urlState, severity: [severity] })}
+          onStateFilter={(state) => replaceUrl({ ...urlState, state: [state] })}
+          stateOf={stateOf}
+        />
+      )}
 
       <EuiSpacer size="s" />
 
