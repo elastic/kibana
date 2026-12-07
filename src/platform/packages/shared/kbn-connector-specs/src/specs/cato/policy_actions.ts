@@ -104,6 +104,24 @@ const findRule = (
   return found.rule;
 };
 
+/** Finds a containment rule and refuses it unless it blocks (an ALLOW rule would grant access). */
+const findBlockRule = (
+  action: string,
+  policy: PolicyName,
+  read: PolicyRead,
+  ruleId: string
+): PolicyRule => {
+  const rule = findRule(action, policy, read, ruleId);
+  if (rule.action !== 'BLOCK') {
+    throw new Error(
+      `${action}: rule ${ruleId} in ${policy} has action ${
+        rule.action ?? 'none'
+      }; only a BLOCK rule can be used for containment`
+    );
+  }
+  return rule;
+};
+
 const SCALAR_LISTS = new Set(['ip', 'subnet']);
 
 /** Turns a read rule source into the update input: refs become {by: ID, input: id}. */
@@ -198,7 +216,7 @@ const editQuarantine = (
 ) =>
   serializePerAccount(lockKey(ctx), async () => {
     const policy = 'clientConnectivity';
-    const rule = findRule(action, policy, await readPolicy(ctx, action, policy), ruleId);
+    const rule = findBlockRule(action, policy, await readPolicy(ctx, action, policy), ruleId);
     const { source } = rule;
     const current = (source.user ?? []).map(({ id }) => id);
     const next = planList(
@@ -237,7 +255,7 @@ const editIsolation = (
     // Read and check both rules before the first write.
     const plans = [];
     for (const target of targets) {
-      const rule = findRule(
+      const rule = findBlockRule(
         action,
         target.policy,
         await readPolicy(ctx, action, target.policy),
@@ -296,7 +314,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Quarantine a Cato user: add the numeric user id to the source users of the given Client Connectivity block rule (the admin creates that rule once, with a placeholder user). A user already on the rule returns outcome alreadyInState without a change. Refuses without a change when the rule has no source entry at all (it then matches every user). Returns outcome, ruleId and userCount. Reverse with unquarantineUser.',
+      'Quarantine a Cato user: add the numeric user id to the source users of the given Client Connectivity block rule (the admin creates that rule once, with a placeholder user). A user already on the rule returns outcome alreadyInState without a change. Refuses without a change when the rule has no source entry at all (it then matches every user) or the rule action is not BLOCK. Returns outcome, ruleId and userCount. Reverse with unquarantineUser.',
     input: QuarantineUserInputSchema,
     handler: async (ctx, input: QuarantineUserInput) =>
       editQuarantine(ctx, 'quarantineUser', input),
@@ -306,7 +324,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Release a Cato user from quarantine: remove the user id from the source users of the given Client Connectivity block rule. Refuses without a change when the user is the last source entry of the rule (users, user groups and every other source; an empty source blocks every user). A user not on the rule returns outcome alreadyInState.',
+      'Release a Cato user from quarantine: remove the user id from the source users of the given Client Connectivity block rule. Refuses without a change when the user is the last source entry of the rule (users, user groups and every other source; an empty source blocks every user) or the rule action is not BLOCK. A user not on the rule returns outcome alreadyInState.',
     input: QuarantineUserInputSchema,
     handler: async (ctx, input: QuarantineUserInput) =>
       editQuarantine(ctx, 'unquarantineUser', input),
@@ -316,7 +334,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Isolate a host: add its IPv4 address to the source IPs of the given Internet Firewall rule and WAN Firewall rule (Internet first, then WAN). A rule that already has the address is left unchanged (alreadyInState). Refuses before any change when a rule has no source entry at all. If the WAN change fails after the Internet change, the error names both rules; run the action again to finish. Reverse with releaseHost.',
+      'Isolate a host: add its IPv4 address to the source IPs of the given Internet Firewall rule and WAN Firewall rule (Internet first, then WAN). A rule that already has the address is left unchanged (alreadyInState). Refuses before any change when a rule has no source entry at all or its action is not BLOCK. If the WAN change fails after the Internet change, the error names both rules; run the action again to finish. Reverse with releaseHost.',
     input: IsolateHostInputSchema,
     handler: async (ctx, input: IsolateHostInput) => editIsolation(ctx, 'isolateHost', input),
   },
@@ -325,7 +343,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Release an isolated host: remove its IPv4 address from the source IPs of the given Internet Firewall and WAN Firewall rules. Refuses before any change when the address is the last source entry (IPs, ranges, subnets and every other source) on either rule. A rule without the address returns alreadyInState.',
+      'Release an isolated host: remove its IPv4 address from the source IPs of the given Internet Firewall and WAN Firewall rules. Refuses before any change when the address is the last source entry (IPs, ranges, subnets and every other source) on either rule, or when the action of either rule is not BLOCK. A rule without the address returns alreadyInState.',
     input: IsolateHostInputSchema,
     handler: async (ctx, input: IsolateHostInput) => editIsolation(ctx, 'releaseHost', input),
   },

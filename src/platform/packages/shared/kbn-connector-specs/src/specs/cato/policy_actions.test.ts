@@ -46,6 +46,7 @@ const updated = (policy: string, status = 'SUCCESS', errors: unknown[] = []) =>
 const ccRule = (users: string[]) => ({
   id: 'cc-1',
   name: 'Quarantine',
+  action: 'BLOCK',
   source: {
     user: users.map((id) => ({ id, name: `user ${id}` })),
     usersGroup: [{ id: 'g1', name: 'group' }],
@@ -54,12 +55,14 @@ const ccRule = (users: string[]) => ({
 
 const ccUsersOnly = (users: string[]) => ({
   id: 'cc-1',
+  action: 'BLOCK',
   source: { user: users.map((id) => ({ id, name: `user ${id}` })), usersGroup: [] },
 });
 
 const fwRule = (id: string, ips: string[]) => ({
   id,
   name: `isolation ${id}`,
+  action: 'BLOCK',
   source: {
     ip: ips,
     ipRange: [{ from: '198.51.100.1', to: '198.51.100.9' }],
@@ -71,6 +74,7 @@ const fwRule = (id: string, ips: string[]) => ({
 
 const fwIpsOnly = (id: string, ips: string[]) => ({
   id,
+  action: 'BLOCK',
   source: { ip: ips, ipRange: [], subnet: [], site: [], user: [] },
 });
 
@@ -132,6 +136,16 @@ describe('Cato Networks policy actions', () => {
       );
       expect(post).toHaveBeenCalledTimes(1);
     });
+
+    it('refuses without writing when the rule is not a BLOCK rule', async () => {
+      post.mockResolvedValueOnce(
+        policyRead('clientConnectivity', [{ ...ccRule(['1', '12']), action: 'ALLOW' }])
+      );
+      await expect(run('quarantineUser', quarantine)).rejects.toThrow(
+        'quarantineUser: rule cc-1 in clientConnectivity has action ALLOW; only a BLOCK rule can be used for containment'
+      );
+      expect(post).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('unquarantineUser', () => {
@@ -158,6 +172,16 @@ describe('Cato Networks policy actions', () => {
       await expect(run('unquarantineUser', quarantine)).resolves.toMatchObject({
         outcome: 'alreadyInState',
       });
+      expect(post).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses without writing when the rule is not a BLOCK rule', async () => {
+      post.mockResolvedValueOnce(
+        policyRead('clientConnectivity', [{ ...ccRule(['1', '12']), action: 'ALLOW' }])
+      );
+      await expect(run('unquarantineUser', quarantine)).rejects.toThrow(
+        'unquarantineUser: rule cc-1 in clientConnectivity has action ALLOW; only a BLOCK rule can be used for containment'
+      );
       expect(post).toHaveBeenCalledTimes(1);
     });
   });
@@ -234,6 +258,17 @@ describe('Cato Networks policy actions', () => {
       );
       expect(post).toHaveBeenCalledTimes(2);
     });
+
+    it('reads both rules and writes neither when the WAN rule is not a BLOCK rule', async () => {
+      post.mockResolvedValueOnce(policyRead('internetFirewall', [fwRule('if-1', ['10.0.0.1'])]));
+      post.mockResolvedValueOnce(
+        policyRead('wanFirewall', [{ ...fwRule('wan-1', ['10.0.0.1']), action: 'ALLOW' }])
+      );
+      await expect(run('isolateHost', isolation)).rejects.toThrow(
+        'isolateHost: rule wan-1 in wanFirewall has action ALLOW; only a BLOCK rule can be used for containment'
+      );
+      expect(post).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('releaseHost', () => {
@@ -258,6 +293,19 @@ describe('Cato Networks policy actions', () => {
       });
       expect(post).toHaveBeenCalledTimes(2);
     });
+
+    it('refuses before any write when the Internet rule is not a BLOCK rule', async () => {
+      post.mockResolvedValueOnce(
+        policyRead('internetFirewall', [
+          { ...fwRule('if-1', ['10.0.0.1', '192.0.2.10']), action: 'ALLOW' },
+        ])
+      );
+      await expect(run('releaseHost', isolation)).rejects.toThrow(
+        'releaseHost: rule if-1 in internetFirewall has action ALLOW; only a BLOCK rule can be used for containment'
+      );
+      expect(post).toHaveBeenCalledTimes(1);
+    });
+
     it('reports a partial result when the WAN write fails after the Internet write', async () => {
       post.mockResolvedValueOnce(
         policyRead('internetFirewall', [fwRule('if-1', ['10.0.0.1', '192.0.2.10'])])

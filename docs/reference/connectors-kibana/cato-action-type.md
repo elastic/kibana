@@ -17,6 +17,14 @@ You can use this connector in **Agent Builder** and **Workflows**.
 Eleven actions aren't available to agents. Ten of them change data in Cato: `addDestination`, `removeDestination`, `createContainer`, `revokeUserSession`, `quarantineUser`, `unquarantineUser`, `isolateHost`, `releaseHost`, `addStoryComment` and `publishPolicy`. The eleventh, `listEvents`, can return up to 3,000 events per call, which can be too large for an agent. You can still run them in workflows or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
 ::::
 
+## Prerequisites [cato-prerequisites]
+
+Before you use the connector, make sure you have:
+
+* A Cato API key with the permissions your actions need. Refer to [Get API credentials](#cato-api-credentials).
+* The Cato XDR license, for the story actions `listStories`, `getStory` and `addStoryComment`.
+* The events feed turned on in the Cato Management Application, for `listEvents`.
+
 ## Create connectors in {{kib}} [define-cato-ui]
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
@@ -53,7 +61,7 @@ Do this once, in the Cato Management Application:
 
 Keep the placeholder entries. A block rule with an empty source matches every user or every address, so the connector never empties the source of a rule.
 
-The Cato remediation guide says that container and rule changes made through the API take effect without a policy publish. The connector's actions don't publish. Confirm this in your tenant after the first change: if `listFirewallRules` shows the change in `unpublishedRevisions`, publish it with `publishPolicy`.
+The Cato remediation guide says that container and rule changes made through the API take effect without a policy publish, so the connector's actions don't publish. If `listFirewallRules` still shows a change in `unpublishedRevisions`, publish it with `publishPolicy`.
 
 ### Connector configuration [cato-connector-configuration]
 
@@ -86,7 +94,7 @@ Cato reports most failures, such as an unknown API key, a missing permission or 
 :   Lists IP range and domain (FQDN) containers with their ID, name, description, size and type. Optional inputs: `container` (an ID or a name, as set by `containerBy`) and `containerType` (`FQDN` or `IP_RANGE`). An unknown name returns an empty list. Returns every container in one response.
 
 `listDestinations`
-:   Returns every member of one container in one response as `destinations` with `count`. For a large container, give `value` instead: the action then only checks whether that domain or IPv4 address or range is in the container and returns `valueFound`. `valueFound` is also `false` when the container doesn't exist, so check the container with `listContainers` first. Required inputs: `container` and `containerType`. Cato doesn't document the format of the container file the connector reads, so the connector splits it into one value per line, comma or space.
+:   Returns every member of one container in one response as `destinations` with `count`. For a large container, give `value` instead. The action then only checks whether that domain or IPv4 address or range is in the container and returns `valueFound`. `valueFound` is also `false` when the container doesn't exist, so check the container with `listContainers` first. Required inputs: `container` and `containerType`.
 
 `addDestination`
 :   Adds one domain to a domain container, or one IPv4 address or `from-to` range (for example `192.0.2.10-192.0.2.20`) to an IP range container. CIDR notation and IPv6 aren't accepted. A rule that uses the container then blocks the destination. Required inputs: `container`, `containerType` and `value`.
@@ -103,21 +111,23 @@ Cato reports most failures, such as an unknown API key, a missing permission or 
 :   Finds users by exact `email`, or by `searchTerm` (name, user principal name or email). Without either, it lists all users. Returns `items` with the numeric user `id` that `quarantineUser` and `revokeUserSession` take, plus `total`.
 
 `revokeUserSession`
-:   Ends the active sessions of 1 to 100 users (`userIds`), who must sign in again. Cato cancels the whole request when one session can't be revoked. Cato has no query that shows active sessions, so the result is Cato's status.
+:   Ends the active sessions of 1 to 100 users (`userIds`), who must sign in again. Cato cancels the whole request when one session can't be revoked. Cato has no query that shows active sessions, so the action returns only the `status` and the `userIds` it sent.
 
 `quarantineUser`
-:   Adds a user ID to the source users of the Client Connectivity block rule given in `ruleId`. A user that is already on the rule returns `outcome: alreadyInState` without a change. Fails without a change when the rule's source is empty, with no user, user group or other source entry.
+:   Adds a user ID to the source users of the Client Connectivity block rule given in `ruleId`. A user that is already on the rule returns `outcome: alreadyInState` without a change. Fails without a change when the rule's source is empty, with no user, user group or other source entry. The rule must be a `BLOCK` rule, or the action fails without a change.
 
 `unquarantineUser`
-:   Removes a user ID from the source users of the rule given in `ruleId`. Fails without a change when the user is the last source entry of the rule. A user that isn't on the rule, or a rule with an empty source, returns `outcome: alreadyInState`.
+:   Removes a user ID from the source users of the rule given in `ruleId`. The rule must be a `BLOCK` rule, or the action fails without a change. Fails without a change when the user is the last source entry of the rule. A user that isn't on the rule, or a rule with an empty source, returns `outcome: alreadyInState`.
 
 ### Host isolation [cato-host-isolation]
 
 `isolateHost`
-:   Adds an IPv4 address to the source IP addresses of the Internet Firewall rule `internetRuleId` and the WAN Firewall rule `wanRuleId`. The action reads both rules before it changes either. It then changes the Internet Firewall rule first and the WAN Firewall rule second, in two requests. If the second request fails, the error names the rule that changed. Run the action again to finish it. A rule that already has the address is left unchanged. Fails before any change when either rule's source is empty.
+:   Adds an IPv4 address to the source IP addresses of the Internet Firewall rule `internetRuleId` and the WAN Firewall rule `wanRuleId`. The action reads both rules before it changes either, and fails before any change when either rule's source is empty. Both rules must be `BLOCK` rules, or the action fails before any change. A rule that already has the address is left unchanged.
+
+    The action changes the Internet Firewall rule first and the WAN Firewall rule second, in two requests. If the second request fails, the error names the rule that changed. Run the action again to finish it.
 
 `releaseHost`
-:   Removes an IPv4 address from the source IP addresses of both rules. Fails before any change when the address is the last source entry (IP address, range, subnet or other source) on either rule. A rule without the address returns `outcome: alreadyInState`.
+:   Removes an IPv4 address from the source IP addresses of both rules. Both rules must be `BLOCK` rules, or the action fails before any change. Fails before any change when the address is the last source entry (IP address, range, subnet or other source) on either rule. A rule without the address returns `outcome: alreadyInState`.
 
 ### Policies [cato-policies]
 

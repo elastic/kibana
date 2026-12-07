@@ -26,10 +26,6 @@
     ],
     "isolateHost": [
       {
-        "name": "mutation policy",
-        "source": "cato"
-      },
-      {
         "name": "query policy",
         "source": "cato"
       }
@@ -83,10 +79,6 @@
       }
     ],
     "quarantineUser": [
-      {
-        "name": "mutation policy",
-        "source": "cato"
-      },
       {
         "name": "query policy",
         "source": "cato"
