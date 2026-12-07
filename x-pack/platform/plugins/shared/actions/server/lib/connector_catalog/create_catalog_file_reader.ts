@@ -14,16 +14,27 @@ import { request } from '../axios_utils';
 import { getErrorMessage } from './get_error_message';
 import type { CatalogFileReader } from './types';
 
-// The URL without its user name and password, for error messages.
-const redactUrl = (url: string): string => {
+// Splits the user name and password off the URL. The request sends them as a Basic
+// authorization header, so no log or error of the request helpers ever holds them.
+const splitCredentials = (
+  url: string
+): { url: string; auth?: { username: string; password: string } } => {
+  let parsed: URL;
   try {
-    const parsed = new URL(url);
-    parsed.username = '';
-    parsed.password = '';
-    return parsed.href;
+    parsed = new URL(url);
   } catch {
-    return url;
+    return { url };
   }
+  const { username, password } = parsed;
+  if (!username && !password) {
+    return { url };
+  }
+  parsed.username = '';
+  parsed.password = '';
+  return {
+    url: parsed.href,
+    auth: { username: decodeURIComponent(username), password: decodeURIComponent(password) },
+  };
 };
 
 /**
@@ -45,9 +56,10 @@ export const createCatalogFileReader = ({
   // The Node http adapter: this runs on the server, never through a browser XHR.
   const client = axios.create({ adapter: 'http' });
 
-  return async (url, { signal } = {}) => {
+  return async (urlWithCredentials, { signal } = {}) => {
     signal?.throwIfAborted();
-    const errorPrefix = `Failed to read connector catalog file ${redactUrl(url)}`;
+    const { url, auth } = splitCredentials(urlWithCredentials);
+    const errorPrefix = `Failed to read connector catalog file ${url}`;
     const controller = new AbortController();
     const abortOnStop = () => controller.abort(signal?.reason);
     const timeoutReason = new Error(`request timed out after ${timeoutMs} ms`);
@@ -59,6 +71,7 @@ export const createCatalogFileReader = ({
       const { data }: AxiosResponse<Buffer | ArrayBuffer> = await request({
         axios: client,
         url,
+        ...(auth && { auth }),
         configurationUtilities,
         logger,
         responseType: 'arraybuffer',
@@ -85,9 +98,7 @@ export const createCatalogFileReader = ({
           );
         }
       }
-      throw new Error(`${errorPrefix}: ${getErrorMessage(error).split(url).join(redactUrl(url))}`, {
-        cause: error,
-      });
+      throw new Error(`${errorPrefix}: ${getErrorMessage(error)}`, { cause: error });
     } finally {
       signal?.removeEventListener('abort', abortOnStop);
       deadline.removeEventListener('abort', abortOnTimeout);

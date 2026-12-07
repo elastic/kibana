@@ -5,7 +5,10 @@
  * 2.0.
  */
 
+import { readFileSync } from 'fs';
 import http from 'http';
+import https from 'https';
+import { resolve as resolvePath } from 'path';
 import type { AddressInfo } from 'net';
 import * as proxy from 'proxy';
 import { duration as momentDuration } from 'moment';
@@ -23,6 +26,12 @@ import {
 } from '../../common';
 
 const logger = loggingSystemMock.create().get();
+
+// Kibana's development certificate, for the HTTPS mirror.
+const CERT_DIR = resolvePath(
+  __dirname,
+  '../../../../../../../src/platform/packages/shared/kbn-dev-utils/certs'
+);
 
 const baseConfig: ActionsConfig = {
   allowedHosts: ['*'],
@@ -150,6 +159,38 @@ describe('createCatalogFileReader', () => {
     await expect(createReader({}, 4)(`${registryUrl}/file`)).rejects.toThrow(
       'response exceeds the size limit of 4 bytes'
     );
+  });
+
+  it('sends the user name and password as a header, never in a log', async () => {
+    const authorizations: Array<string | undefined> = [];
+    const mirror = https.createServer(
+      { cert: readFileSync(`${CERT_DIR}/kibana.crt`), key: readFileSync(`${CERT_DIR}/kibana.key`) },
+      (req, res) => {
+        authorizations.push(req.headers.authorization);
+        res.end(body);
+      }
+    );
+    await new Promise<void>((resolve) => mirror.listen(0, 'localhost', resolve));
+    const mirrorUrl = `https://localhost:${(mirror.address() as AddressInfo).port}`;
+    try {
+      // An SSL setting for the host makes the request helpers log the URL they connect to.
+      const read = createReader({
+        customHostSettings: [{ url: mirrorUrl, ssl: { verificationMode: 'none' } }],
+      });
+      jest.mocked(logger.debug).mockClear();
+
+      await expect(
+        read(`${mirrorUrl.replace('https://', 'https://user:secret@')}/file`)
+      ).resolves.toEqual(body);
+      expect(authorizations).toEqual([`Basic ${Buffer.from('user:secret').toString('base64')}`]);
+      expect(jest.mocked(logger.debug)).toHaveBeenCalledWith(
+        `Creating customized connection settings for: ${mirrorUrl}/file`
+      );
+      expect(JSON.stringify(jest.mocked(logger.debug).mock.calls)).not.toContain('secret');
+    } finally {
+      mirror.closeAllConnections();
+      await new Promise((resolve) => mirror.close(resolve));
+    }
   });
 
   it('leaves the user name and password out of its errors', async () => {
