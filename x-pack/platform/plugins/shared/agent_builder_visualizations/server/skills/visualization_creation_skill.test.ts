@@ -32,7 +32,6 @@ describe('visualizationCreationSkill', () => {
     expect(visualizationCreationSkill.getRegistryTools?.()).toEqual([
       platformCoreTools.generateEsql,
       platformCoreTools.executeEsql,
-      platformCoreTools.executeWorkflow,
       platformCoreTools.createVisualization,
     ]);
   });
@@ -46,8 +45,8 @@ describe('visualizationCreationSkill', () => {
     expect(content).not.toContain('optionally probe with');
   });
 
-  it('inlines a short FDS detection pointer, not the full guidance', () => {
-    expect(visualizationCreationSkill.content).toContain('ES|QL Data Federation (FDS) datasets');
+  it('inlines a short external dataset detection pointer, not the full guidance', () => {
+    expect(visualizationCreationSkill.content).toContain('ES|QL Data Federation — external datasets');
     expect(visualizationCreationSkill.content).toContain(
       'Read the `fds-dataset-discovery` reference before doing anything else'
     );
@@ -58,7 +57,7 @@ describe('visualizationCreationSkill', () => {
     expect(visualizationCreationSkill.content).not.toContain('Write `target.esql` yourself');
   });
 
-  it('delegates FDS format knowledge to product_documentation in referenced content', () => {
+  it('delegates external dataset format knowledge to product_documentation in referenced content', () => {
     const discoveryRef = visualizationCreationSkill.referencedContent?.find(
       ({ name }) => name === 'fds-dataset-discovery'
     );
@@ -67,17 +66,17 @@ describe('visualizationCreationSkill', () => {
     expect(discoveryRef!.content).toContain('file formats schema inference');
   });
 
-  it('provides FDS visualization-specific overrides as referenced content', () => {
+  it('provides external dataset visualization-specific overrides as referenced content', () => {
     const overridesRef = visualizationCreationSkill.referencedContent?.find(
       ({ name }) => name === 'fds-visualization-overrides'
     );
     expect(overridesRef).toBeDefined();
-    expect(overridesRef!.content).toContain('FDS overrides for standalone charts');
+    expect(overridesRef!.content).toContain('ES|QL Data Federation — standalone chart overrides');
     expect(overridesRef!.content).toContain('Write `target.esql` yourself');
     expect(overridesRef!.content).toContain('DATE_TRUNC');
   });
 
-  it('includes the three FDS referenced content entries', () => {
+  it('includes the three external dataset referenced content entries', () => {
     const fdsRefs = visualizationCreationSkill.referencedContent?.filter(
       ({ relativePath }) => relativePath === './fds'
     );
@@ -88,18 +87,18 @@ describe('visualizationCreationSkill', () => {
     ]);
   });
 
-  it('registers execute_workflow for FDS dataset definition', () => {
+  it('no longer registers execute_workflow after DatasetInfo extension', () => {
     const registryTools = visualizationCreationSkill.getRegistryTools?.();
-    expect(registryTools).toContain(platformCoreTools.executeWorkflow);
+    expect(registryTools).not.toContain(platformCoreTools.executeWorkflow);
   });
 
-  it('hands off to the FDS section instead of duplicating detection in data discovery', () => {
+  it('hands off to the Data Federation section instead of duplicating detection in data discovery', () => {
     expect(visualizationCreationSkill.content).toContain(
       'follow the "ES|QL Data Federation" section below instead of calling `platform.core.get_index_mapping`'
     );
   });
 
-  it('bundles non-empty content in every FDS referenced content entry', () => {
+  it('bundles non-empty content in every external dataset referenced content entry', () => {
     const fdsRefs = visualizationCreationSkill.referencedContent?.filter(
       ({ relativePath }) => relativePath === './fds'
     );

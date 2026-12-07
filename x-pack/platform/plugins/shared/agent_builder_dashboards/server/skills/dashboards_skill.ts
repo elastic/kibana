@@ -47,6 +47,6 @@ ${fdsInlineDetection}
       ...(kibanaRendering.referencedContent ?? []),
       ...fdsDashboardReferencedContent,
     ],
-    getRegistryTools: () => [platformCoreTools.executeWorkflow, platformCoreTools.executeEsql],
+    getRegistryTools: () => [platformCoreTools.executeEsql],
     getInlineTools: () => [generateDashboardTool(deps)],
   });

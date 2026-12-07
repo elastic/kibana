@@ -1,4 +1,4 @@
-# FDS ES|QL recipes
+# ES|QL Data Federation — query recipes
 
 Copy one recipe into `target.esql` for a standalone chart, or into the
 dashboard panel `esql` field. Replace the placeholders with real column names
@@ -10,7 +10,7 @@ explicit `time_range`, the tool defaults to screen context or the last 24 hours,
 which may return no rows for historical partitions.
 
 **Placeholders:**
-- `<dataset>` — the FDS dataset name from `list_indices`
+- `<dataset>` — the external dataset name from `list_indices`
 - `<category>` — a low-cardinality column for grouping or filtering (distinct ≤ ~20)
 - `<dimension>` — any column used as a breakdown axis (may be higher cardinality)
 - `<measure>` — a numeric column for aggregation (SUM, AVG, etc.)

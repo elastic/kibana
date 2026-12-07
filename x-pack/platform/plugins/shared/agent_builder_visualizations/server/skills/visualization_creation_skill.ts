@@ -272,7 +272,6 @@ ${fdsInlineDetection}
   getRegistryTools: () => [
     platformCoreTools.generateEsql,
     platformCoreTools.executeEsql,
-    platformCoreTools.executeWorkflow,
     platformCoreTools.createVisualization,
   ],
 });

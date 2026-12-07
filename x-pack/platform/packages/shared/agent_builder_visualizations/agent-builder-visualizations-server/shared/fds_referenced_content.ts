@@ -12,7 +12,7 @@ import fdsDashboardOverrides from './fds_dashboard_overrides.md.text';
 import fdsVisualizationOverrides from './fds_visualization_overrides.md.text';
 
 /**
- * FDS dataset discovery workflow — shared between the dashboards and
+ * External dataset discovery workflow — shared between the dashboards and
  * visualization-creation skills. The agent loads it via `read_file`
  * when `list_indices` returns non-empty `datasets` entries.
  */
@@ -23,7 +23,7 @@ export const fdsDatasetDiscoveryReference: ReferencedContent = {
 };
 
 /**
- * ES|QL query recipes for FDS datasets. The agent copies a recipe into
+ * ES|QL query recipes for external datasets. The agent copies a recipe into
  * `target.esql` or the dashboard panel `esql` field.
  */
 export const fdsEsqlRecipesReference: ReferencedContent = {
@@ -33,7 +33,7 @@ export const fdsEsqlRecipesReference: ReferencedContent = {
 };
 
 /**
- * FDS overrides specific to the dashboards skill (generate_dashboard path).
+ * External dataset overrides specific to the dashboards skill (generate_dashboard path).
  */
 export const fdsDashboardOverridesReference: ReferencedContent = {
   relativePath: './fds',
@@ -42,7 +42,7 @@ export const fdsDashboardOverridesReference: ReferencedContent = {
 };
 
 /**
- * FDS overrides specific to the visualization-creation skill (create_visualization path).
+ * External dataset overrides specific to the visualization-creation skill (create_visualization path).
  */
 export const fdsVisualizationOverridesReference: ReferencedContent = {
   relativePath: './fds',
@@ -50,14 +50,14 @@ export const fdsVisualizationOverridesReference: ReferencedContent = {
   content: fdsVisualizationOverrides,
 };
 
-/** FDS referenced content for the dashboards skill. */
+/** External dataset referenced content for the dashboards skill. */
 export const fdsDashboardReferencedContent: ReferencedContent[] = [
   fdsDatasetDiscoveryReference,
   fdsEsqlRecipesReference,
   fdsDashboardOverridesReference,
 ];
 
-/** FDS referenced content for the visualization-creation skill. */
+/** External dataset referenced content for the visualization-creation skill. */
 export const fdsVisualizationReferencedContent: ReferencedContent[] = [
   fdsDatasetDiscoveryReference,
   fdsEsqlRecipesReference,

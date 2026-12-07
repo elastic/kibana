@@ -34,6 +34,39 @@ describe('datasets utils', () => {
       ]);
     });
 
+    it('preserves settings and mappings when returned by the API', async () => {
+      esClient.transport.request.mockResolvedValue({
+        datasets: [
+          {
+            name: 'vpc_flow',
+            data_source: 'vpc_s3',
+            resource: 's3://bucket/*.parquet',
+            settings: {
+              partition_spec: 'year(@timestamp)',
+              schema_resolution: 'first_file_wins',
+            },
+            mappings: {
+              properties: {
+                '@timestamp': { type: 'date', path: 'start', format: 'epoch_second' },
+              },
+            },
+          },
+        ],
+      });
+
+      const datasets = await listDatasets({ esClient });
+
+      expect(datasets[0].settings).toEqual({
+        partition_spec: 'year(@timestamp)',
+        schema_resolution: 'first_file_wins',
+      });
+      expect(datasets[0].mappings).toEqual({
+        properties: {
+          '@timestamp': { type: 'date', path: 'start', format: 'epoch_second' },
+        },
+      });
+    });
+
     it('returns an empty list when the API is not supported (request throws)', async () => {
       esClient.transport.request.mockRejectedValue(new Error('no handler found for uri'));
 

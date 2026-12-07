@@ -158,17 +158,17 @@ describe('registerSkills', () => {
     expect(skill.content).toContain('only when the terms are short strings');
   });
 
-  it('inlines a short FDS detection pointer, not the full guidance', () => {
-    expect(skill.content).toContain('ES|QL Data Federation (FDS) datasets');
+  it('inlines a short external dataset detection pointer, not the full guidance', () => {
+    expect(skill.content).toContain('ES|QL Data Federation — external datasets');
     expect(skill.content).toContain(
       'Read the `fds-dataset-discovery` reference before doing anything else'
     );
     // The full VFS paths and overrides should NOT be inlined
     expect(skill.content).not.toContain('/skills/platform/dashboard/dashboards/fds/');
-    expect(skill.content).not.toContain('FDS overrides for dashboards');
+    expect(skill.content).not.toContain('ES|QL Data Federation — dashboard overrides');
   });
 
-  it('delegates FDS format knowledge to product_documentation in referenced content', () => {
+  it('delegates external dataset format knowledge to product_documentation in referenced content', () => {
     const discoveryRef = skill.referencedContent?.find(
       ({ name }) => name === 'fds-dataset-discovery'
     );
@@ -177,17 +177,17 @@ describe('registerSkills', () => {
     expect(discoveryRef!.content).toContain('file formats schema inference');
   });
 
-  it('provides FDS dashboard-specific overrides as referenced content', () => {
+  it('provides external dataset dashboard-specific overrides as referenced content', () => {
     const overridesRef = skill.referencedContent?.find(
       ({ name }) => name === 'fds-dashboard-overrides'
     );
     expect(overridesRef).toBeDefined();
-    expect(overridesRef!.content).toContain('FDS overrides for dashboards');
+    expect(overridesRef!.content).toContain('ES|QL Data Federation — dashboard overrides');
     expect(overridesRef!.content).toContain('Do not add controls');
     expect(overridesRef!.content).toContain('collapsed: true');
   });
 
-  it('includes the three FDS referenced content entries', () => {
+  it('includes the three external dataset referenced content entries', () => {
     const fdsRefs = skill.referencedContent?.filter(({ relativePath }) => relativePath === './fds');
     expect(fdsRefs?.map(({ name }) => name)).toEqual([
       'fds-dataset-discovery',
@@ -196,19 +196,19 @@ describe('registerSkills', () => {
     ]);
   });
 
-  it('registers execute_workflow and execute_esql for FDS sampling', () => {
+  it('registers execute_esql for external dataset sampling', () => {
     const registryTools = skill.getRegistryTools?.();
-    expect(registryTools).toContain(platformCoreTools.executeWorkflow);
     expect(registryTools).toContain(platformCoreTools.executeEsql);
+    expect(registryTools).not.toContain(platformCoreTools.executeWorkflow);
   });
 
-  it('hands off to the FDS section instead of duplicating detection in data discovery', () => {
+  it('hands off to the Data Federation section instead of duplicating detection in data discovery', () => {
     expect(skill.content).toContain(
       'follow the "ES|QL Data Federation" section below instead of calling `platform.core.get_index_mapping`'
     );
   });
 
-  it('bundles non-empty content in every FDS referenced content entry', () => {
+  it('bundles non-empty content in every external dataset referenced content entry', () => {
     const fdsRefs = skill.referencedContent?.filter(({ relativePath }) => relativePath === './fds');
     expect(fdsRefs).toBeDefined();
     for (const ref of fdsRefs!) {

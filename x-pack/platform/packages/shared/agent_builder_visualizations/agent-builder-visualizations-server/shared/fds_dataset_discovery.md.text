@@ -1,6 +1,6 @@
-# FDS dataset discovery and sampling
+# ES|QL Data Federation — dataset discovery and sampling
 
-An FDS dataset is a federated data source (`FROM <dataset>`) backed by data in
+An external dataset is a federated data source (`FROM <dataset>`) backed by data in
 an external service, not an Elasticsearch index. Do not create an index, ingest
 pipeline, or data view. Do not call `platform.core.generate_esql`,
 `platform.core.get_index_mapping`, or `platform.core.search` on a dataset — they
@@ -12,31 +12,11 @@ settings, call `platform.core.product_documentation` with query
 
 ## 1. Dataset definition
 
-If the user did not name a dataset, call `platform.core.list_indices` once and
-show the `datasets` entries. Ask which one to use and wait.
+Call `platform.core.list_indices` once. Each entry in the `datasets` array
+includes `name`, `data_source`, `resource`, `settings`, and `mappings`.
+If the user did not name a dataset, show the entries and ask which one to use.
 
-Then call `platform.core.execute_workflow` once with this YAML, replacing `<name>`:
-
-```yaml
-version: "1"
-name: get_dataset_definition
-enabled: true
-triggers:
-  - type: manual
-steps:
-  - name: get_dataset
-    type: elasticsearch.request
-    with:
-      method: GET
-      path: /_query/dataset/<name>
-```
-
-If the tool is unavailable, the license blocks it, or the user declines the
-approval, ask them to paste `GET /_query/dataset/<name>`. If they decline that
-too, continue from the `list_indices` resource and say that `partition_spec` and
-mappings are unknown.
-
-Record from the response:
+Record from the chosen dataset:
 
 - **File format** from `settings.format` or the resource extension (ignoring
   `.gz`, `.gzip`, `.zst`, `.zstd`).
@@ -45,9 +25,8 @@ Record from the response:
 - **Date field** from mappings (`type: date`, its `path` and `format`). Queries
   use the mapped field name, not the path. This expects `@timestamp`.
 
-**Parquet:** Types come from file metadata — authoritative, no casting needed.
-**NDJSON, CSV, TSV:** Types come from a sample — provisional. Cast keyword
-numerics with `TO_LONG` or `TO_DOUBLE` before aggregating.
+On NDJSON, CSV, or TSV, cast keyword numerics with `TO_LONG` or `TO_DOUBLE`
+before aggregating — sampled types are provisional.
 
 If no date column is mapped as `date`, stop. A date type is a dataset mapping
 entry, not something to fix in a chart query.
@@ -100,7 +79,7 @@ Classify each confirmed column using the profile:
 
 After excluding agreed "no data" tokens, re-evaluate distinct counts.
 
-## ES|QL rules for FDS
+## ES|QL rules for external datasets
 
 - `FROM <dataset>`, then `KEEP` only the columns the chart uses, then `WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend`.
 - Do not filter on partition columns. Pruning comes from `@timestamp`.
