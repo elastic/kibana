@@ -9,8 +9,11 @@
 
 import {
   AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+  AS_CODE_DATA_VIEW_SPEC_TYPE,
   AS_CODE_ESQL_DATA_SOURCE_TYPE,
 } from '@kbn/as-code-data-views-schema';
+import { getInlineDataViewId } from '@kbn/as-code-data-views-transforms';
+import { ASCODE_FILTER_OPERATOR, ASCODE_FILTER_TYPE } from '@kbn/as-code-filters-constants';
 import {
   discoverSessionApiEmbeddableByValueConfigSchema,
   type DiscoverSessionApiEmbeddableOverrides,
@@ -443,6 +446,94 @@ describe('Serialization utils', () => {
       serializeDynamicActions: jest.fn().mockReturnValue({}),
     };
 
+    test.each([undefined, '@timestamp'])(
+      'keeps inline IDs and filter references across by-value reloads with time field %s',
+      async (timeField) => {
+        const inlineTab = {
+          type: DiscoverTabType.Default,
+          sort: [],
+          view_mode: VIEW_MODE.DOCUMENT_LEVEL,
+          filters: [
+            {
+              type: ASCODE_FILTER_TYPE.CONDITION,
+              condition: {
+                field: 'host.name',
+                operator: ASCODE_FILTER_OPERATOR.IS,
+                value: 'web-1',
+              },
+              disabled: false,
+              negate: false,
+            },
+          ],
+          data_source: {
+            type: AS_CODE_DATA_VIEW_SPEC_TYPE,
+            index_pattern: 'logs-*',
+            time_field: timeField,
+            field_filters: ['secret.*'],
+          },
+        } satisfies DiscoverSessionApiEmbeddableTab;
+        const serializedState: DiscoverSessionEmbeddableByValueState = {
+          tabs: [
+            {
+              ...inlineTab,
+              filters: [
+                ...inlineTab.filters,
+                { ...inlineTab.filters[0], data_view_id: 'foreign-data-view' },
+              ],
+            },
+          ],
+        };
+        const originalState = JSON.stringify(serializedState);
+        const expectedId = getInlineDataViewId({
+          title: 'logs-*',
+          timeFieldName: timeField,
+          sourceFilters: [{ value: 'secret.*' }],
+        });
+        const load = (state: DiscoverSessionEmbeddableByValueState) =>
+          deserializeState({ serializedState: state, discoverServices: discoverServiceMock });
+        const firstLoad = await load(serializedState);
+        const secondLoad = await load(serializedState);
+        const savedState = serializeState({
+          ...serializers,
+          runtimeState: firstLoad,
+          tableSettings: toPanelTableSettings(firstLoad),
+        });
+        const afterSave = await deserializeState({
+          serializedState: savedState,
+          discoverServices: discoverServiceMock,
+        });
+
+        for (const runtimeState of [firstLoad, secondLoad, afterSave]) {
+          expect(runtimeState.serializedSearchSource).toMatchObject({
+            index: {
+              id: expectedId,
+              title: 'logs-*',
+              ...(timeField && { timeFieldName: timeField }),
+            },
+            filter: [
+              { meta: { index: expectedId }, query: { match_phrase: { 'host.name': 'web-1' } } },
+              { meta: { index: 'foreign-data-view' } },
+            ],
+          });
+        }
+        expect(savedState).toEqual(serializedState);
+        expect(JSON.stringify(serializedState)).toBe(originalState);
+
+        const changedDefinition = await load({
+          tabs: [
+            {
+              ...inlineTab,
+              data_source: { ...inlineTab.data_source, field_filters: ['internal.*'] },
+            },
+          ],
+        });
+        expect(changedDefinition.serializedSearchSource?.index).not.toHaveProperty(
+          'id',
+          expectedId
+        );
+      }
+    );
+
     test.each([
       ['Classic', apiStateByValue],
       ['ES|QL', { title: 'Metrics panel', tabs: [metricsByValueTab] }],
@@ -644,6 +735,15 @@ describe('Serialization utils', () => {
         ).not.toThrow();
         expect(classicTabs).toEqual([expect.objectContaining({ column_order: ['message'] })]);
         expect(JSON.stringify(classicTabs)).not.toContain(inlineDataViewId);
+        const reloaded = await deserializeState({
+          serializedState: { tabs: classicTabs },
+          discoverServices: discoverServiceMock,
+        });
+        const expectedId = getInlineDataViewId({ title: 'logs-*', timeFieldName: '@timestamp' });
+        expect(reloaded.serializedSearchSource).toMatchObject({
+          index: { id: expectedId },
+          filter: [{ meta: { index: expectedId } }],
+        });
         expect(() =>
           discoverSessionApiEmbeddableByValueConfigSchema.parse({ tabs: esqlTabs })
         ).not.toThrow();

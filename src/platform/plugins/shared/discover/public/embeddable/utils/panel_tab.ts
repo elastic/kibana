@@ -13,6 +13,7 @@ import {
   type DiscoverSessionApiEmbeddableTab,
 } from '@kbn/as-code-discover-schema';
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
+import { getInlineDataViewId } from '@kbn/as-code-data-views-transforms';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import {
   areComparatorsEqual,
@@ -184,9 +185,22 @@ const withInlineDataViewId = (
   searchSource: SerializedSearchSourceFields,
   inlineDataViewId?: string
 ): SerializedSearchSourceFields => {
-  const { index } = searchSource;
+  const index = getInlineDataView(searchSource);
+  if (!index) {
+    return searchSource;
+  }
 
-  return inlineDataViewId && index && typeof index === 'object'
-    ? { ...searchSource, index: { ...index, id: inlineDataViewId } }
-    : searchSource;
+  // By-value panels carry only the definition; linked panels supply their stored ID.
+  const id = inlineDataViewId ?? getInlineDataViewId(index);
+  return {
+    ...searchSource,
+    index: { ...index, id },
+    ...(searchSource.filter && {
+      filter: searchSource.filter.map((filter) =>
+        filter.meta.index === undefined
+          ? { ...filter, meta: { ...filter.meta, index: id } }
+          : filter
+      ),
+    }),
+  };
 };

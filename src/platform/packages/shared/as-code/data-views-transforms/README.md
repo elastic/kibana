@@ -20,9 +20,11 @@ references. Use this helper only for classic inline views; saved, managed, and E
 views retain their own identity rules.
 
 This [#309164](https://github.com/elastic/kibana/issues/309164) POC adopts the helper in
-Lens as-code, replacing the form-based ID generation from
+Discover by-value panels and Lens as-code, replacing the form-based Lens ID generation from
 [#281786](https://github.com/elastic/kibana/pull/281786). It also preserves field
-exclusions and omitted time fields through Lens conversion. Discover's lifecycle
-integration from #295658, Lens editor adoption, and reconciliation of existing
-filter references remain follow-up work. This is not a migration of existing UUIDs
-or earlier Lens as-code IDs.
+exclusions and omitted time fields through Lens conversion. Discover assigns the ID
+before hydrating a by-value panel's SearchSource, including panel filters without an
+explicit Data View reference. Linked panels retain their stored IDs. Discover's full
+lifecycle integration from #295658, Lens editor adoption, and reconciliation of existing
+dashboard filter references remain follow-up work. This is not a migration of existing
+UUIDs or earlier Lens as-code IDs.
