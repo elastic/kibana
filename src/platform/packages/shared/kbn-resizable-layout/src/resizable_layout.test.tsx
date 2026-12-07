@@ -128,5 +128,38 @@ describe('ResizableLayout component', () => {
 
       expect(outside).toHaveFocus();
     });
+
+    it('should not restore focus to an element outside the layout that was blurred in the same update', () => {
+      // a sibling that intentionally clears focus while the layout mode changes
+      const BlurOnModeChange = ({ mode }: { mode: ResizableLayoutMode }) => {
+        const isFirstRender = React.useRef(true);
+
+        React.useLayoutEffect(() => {
+          if (isFirstRender.current) {
+            isFirstRender.current = false;
+            return;
+          }
+          (document.activeElement as HTMLElement | null)?.blur();
+        }, [mode]);
+
+        return null;
+      };
+
+      const renderWithMode = (mode: ResizableLayoutMode) => (
+        <>
+          <input aria-label="Outside" />
+          <BlurOnModeChange mode={mode} />
+          <PortalLayout mode={mode} />
+        </>
+      );
+      const { rerender } = render(renderWithMode(ResizableLayoutMode.Resizable));
+      const outside = screen.getByRole('textbox', { name: 'Outside' });
+      outside.focus();
+
+      rerender(renderWithMode(ResizableLayoutMode.Single));
+
+      expect(outside).not.toHaveFocus();
+      expect(document.body).toHaveFocus();
+    });
   });
 });

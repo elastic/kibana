@@ -8,7 +8,7 @@
  */
 
 import type { ReactNode } from 'react';
-import React from 'react';
+import React, { useRef } from 'react';
 import { PanelsResizable } from './panels_resizable';
 import { PanelsStatic } from './panels_static';
 import { useRestoreFocusOnModeChange } from './use_restore_focus_on_mode_change';
@@ -82,9 +82,11 @@ export const ResizableLayout = ({
   ['data-test-subj']: dataTestSubj,
   onFixedPanelSizeChange,
 }: ResizableLayoutProps) => {
-  useRestoreFocusOnModeChange(mode);
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  const panelsProps = { className, fixedPanel, flexPanel };
+  useRestoreFocusOnModeChange(mode, containerRef);
+
+  const panelsProps = { className, fixedPanel, flexPanel, containerRef };
 
   return staticModes.includes(mode) ? (
     <PanelsStatic
