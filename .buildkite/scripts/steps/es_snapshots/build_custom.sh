@@ -4,15 +4,16 @@ set -euo pipefail
 
 source .buildkite/scripts/common/util.sh
 
-ELASTICSEARCH_REF="${ELASTICSEARCH_REF:-$(buildkite-agent meta-data get ELASTICSEARCH_REF --default '')}"
-if [[ ! "$ELASTICSEARCH_REF" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ ]]; then
-  echo "ELASTICSEARCH_REF must be a branch, refs/pull/<number>/head or commit SHA, got: '$ELASTICSEARCH_REF'"
+# A full SHA pins the build to the reviewed code; branches and PR refs can move after review
+ELASTICSEARCH_COMMIT="${ELASTICSEARCH_COMMIT:-$(buildkite-agent meta-data get ELASTICSEARCH_COMMIT --default '')}"
+if [[ ! "$ELASTICSEARCH_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "ELASTICSEARCH_COMMIT must be a full 40-character commit SHA, got: '$ELASTICSEARCH_COMMIT'"
   exit 1
 fi
 
 KIBANA_VERSION="$(jq -r .version package.json)"
 
-echo "--- Cloning Elasticsearch at $ELASTICSEARCH_REF"
+echo "--- Cloning Elasticsearch at $ELASTICSEARCH_COMMIT"
 cd ..
 rm -rf elasticsearch
 mkdir elasticsearch
@@ -20,9 +21,8 @@ cd elasticsearch
 
 git init --quiet
 git remote add origin https://github.com/elastic/elasticsearch.git
-git fetch --depth 1 origin "$ELASTICSEARCH_REF"
+git fetch --depth 1 origin "$ELASTICSEARCH_COMMIT"
 git checkout --quiet FETCH_HEAD
-ELASTICSEARCH_GIT_COMMIT="$(git rev-parse HEAD)"
 
 source "$BUILDKITE_BUILD_CHECKOUT_PATH/.buildkite/scripts/steps/es_snapshots/es_build_env.sh"
 
@@ -50,7 +50,6 @@ fi
 
 cat << EOF | buildkite-agent annotate --style "info" --context es-custom-snapshot
   Testing against a custom Elasticsearch build. Nothing from this build is promoted.
-  - \`ELASTICSEARCH_REF\` - \`$ELASTICSEARCH_REF\`
-  - \`ELASTICSEARCH_GIT_COMMIT\` - [\`$ELASTICSEARCH_GIT_COMMIT\`](https://github.com/elastic/elasticsearch/commit/$ELASTICSEARCH_GIT_COMMIT)
+  - \`ELASTICSEARCH_COMMIT\` - [\`$ELASTICSEARCH_COMMIT\`](https://github.com/elastic/elasticsearch/commit/$ELASTICSEARCH_COMMIT)
   - Archive - \`$ES_ARCHIVE\`$VERSION_WARNING
 EOF

@@ -1,9 +1,9 @@
 # https://buildkite.com/elastic/kibana-elasticsearch-snapshot-custom-verify
-# Runs the ES snapshot verification suite against ES built from any ref. Nothing is published or promoted:
+# Runs the ES snapshot verification suite against ES built from any commit. Nothing is published or promoted:
 # the ES build only lives as an artifact of this build, and this pipeline has no publish credentials.
 
 ### Parameters for this job:
-# ELASTICSEARCH_REF: elastic/elasticsearch branch, refs/pull/<number>/head or commit SHA to build (prompted if unset)
+# ELASTICSEARCH_COMMIT: full elastic/elasticsearch commit SHA to build, including PR commits (prompted if unset)
 # KIBANA_BUILD_ID: optional, reuse the Kibana distribution of another build of the same commit
 
 env:
@@ -12,13 +12,13 @@ env:
   KBN_ES_SNAPSHOT_USE_CACHED: 'true'
   STATEFUL_TESTS_ONLY: 'true'
 steps:
-  - block: 'Elasticsearch ref'
-    prompt: 'Enter the Elasticsearch ref to build and verify'
-    if: "build.env('ELASTICSEARCH_REF') == null"
+  - block: 'Elasticsearch commit'
+    prompt: 'Enter the reviewed Elasticsearch commit to build and verify'
+    if: "build.env('ELASTICSEARCH_COMMIT') == null"
     fields:
-      - text: 'ELASTICSEARCH_REF'
-        key: 'ELASTICSEARCH_REF'
-        hint: 'Branch, refs/pull/<number>/head or commit SHA in elastic/elasticsearch'
+      - text: 'ELASTICSEARCH_COMMIT'
+        key: 'ELASTICSEARCH_COMMIT'
+        hint: 'Full 40-character commit SHA in elastic/elasticsearch (PR commits work too)'
         required: true
 
   - command: .buildkite/scripts/lifecycle/pre_build.sh
