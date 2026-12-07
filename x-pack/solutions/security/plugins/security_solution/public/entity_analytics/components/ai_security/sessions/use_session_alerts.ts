@@ -38,6 +38,7 @@ const toReviewAlert = (row: EsqlRecord): ReviewAlert | undefined => {
     severity: firstString(row['kibana.alert.severity']),
     riskScore: toNumber(row['kibana.alert.risk_score']),
     ruleName: firstString(row['kibana.alert.rule.name']),
+    eventRuleName: firstString(row['rule.name']),
     ruleUuid: firstString(row['kibana.alert.rule.uuid']),
     sourceIds: toStringArray(row['kibana.alert.ancestors.id']),
     sessionId: firstString(row.vendor_session_id),

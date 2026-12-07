@@ -26,6 +26,11 @@ export interface ReviewAlert extends RunAlertRecord {
   readonly evidence?: string;
   /** The session ID in the alert's own source, or failing that in the source event it was built from. */
   readonly sessionId?: string;
+  /**
+   * The detection the alert's own event names (`rule.name`), as Elastic Defend's behaviour rules do. The Security rule
+   * that raised the alert can be a wide one that says nothing about what happened.
+   */
+  readonly eventRuleName?: string;
   readonly processName?: string;
   readonly userName?: string;
   /** The alert was built from a generated document (`tags` has `poc-mock`). */
@@ -37,6 +42,8 @@ export interface SessionDetection {
   /** The alert this detection shows: opening the session selects the action it fired on. */
   readonly alertId?: string;
   readonly rule: string;
+  /** The detection the alert's own event names, when it does. */
+  readonly eventRuleName?: string;
   readonly severity?: string;
   readonly evidence?: string;
   readonly riskScore?: number;
@@ -106,6 +113,7 @@ export const buildSessionList = (
       detection: top && {
         alertId: top.id,
         rule: top.ruleName ?? '',
+        eventRuleName: found.find(({ id }) => id === top.id)?.eventRuleName,
         severity: top.severity,
         evidence: found.find(({ id }) => id === top.id)?.evidence,
         riskScore: top.riskScore,

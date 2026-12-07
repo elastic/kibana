@@ -22,7 +22,8 @@ import { i18n } from '@kbn/i18n';
 import { MockBadge } from '../components/agent_status_badges';
 import { getAgentIconType } from '../components/agent_logo';
 import { DetectionSeverityBadge } from '../components/detection_badge';
-import { leadTitle, type Lead } from './where_to_investigate';
+import { getAgentDisplayName } from '../utils';
+import { leadTitle, shortenCommand, type Lead } from './where_to_investigate';
 
 const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.whereToInvestigate';
 
@@ -48,9 +49,19 @@ const ALSO = (names: string) =>
 export const WHERE_TO_INVESTIGATE_TEST_ID = 'aiSecurityWhereToInvestigate';
 
 const ICON_SLOT = 20;
-const STATUS_WIDTH = 168;
+const SEVERITY_WIDTH = 88;
 const ACTION_WIDTH = 72;
 
+const USER_RISK = (score: number) =>
+  i18n.translate(`${ID}.userRisk`, {
+    defaultMessage: 'User risk score {score}',
+    values: { score: Math.round(score * 100) / 100 },
+  });
+
+/**
+ * One lead, read in an order: how serious it is and what was detected, whose it is and where, then what was done.
+ * The risk comes first because that is what the row is for.
+ */
 const LeadRow = ({
   lead,
   onOpen,
@@ -64,10 +75,12 @@ const LeadRow = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const policy = lead.reasons.find(({ kind }) => kind === 'policy');
-  const reason = leadTitle(lead);
-  // What happened leads. The rule or policy that raised it sits under it, and the lead is named by it when the
-  // source recorded nothing to say.
-  const title = lead.what ?? reason;
+  const title = leadTitle(lead);
+  const evidence = lead.evidence
+    ? lead.evidence.isCommand
+      ? shortenCommand(lead.evidence.text)
+      : lead.evidence.text
+    : undefined;
   return (
     // One keyboard stop opens the lead, and the whole row is its target.
     <button
@@ -77,7 +90,7 @@ const LeadRow = ({
       data-test-subj="aiSecurityLead"
       css={css`
         display: grid;
-        grid-template-columns: ${ICON_SLOT}px minmax(0, 1fr) ${STATUS_WIDTH}px ${ACTION_WIDTH}px;
+        grid-template-columns: ${ICON_SLOT}px minmax(0, 1fr) ${ACTION_WIDTH}px;
         column-gap: ${euiTheme.size.m};
         align-items: center;
         width: 100%;
@@ -100,80 +113,106 @@ const LeadRow = ({
           outline: ${euiTheme.border.width.thick} solid ${euiTheme.colors.primary};
           outline-offset: -2px;
         }
-        @media (max-width: 900px) {
-          grid-template-columns: ${ICON_SLOT}px minmax(0, 1fr) ${ACTION_WIDTH}px;
-          row-gap: 4px;
-          & > [data-status] {
-            grid-column: 2;
-            grid-row: 2;
-          }
-        }
       `}
     >
       <EuiIcon type={getAgentIconType(lead.tool)} size="m" aria-hidden={true} />
-      <div css={{ minWidth: 0 }}>
-        <EuiText
-          size="s"
-          className="eui-textTruncate"
-          title={title}
-          data-test-subj="aiSecurityLeadTitle"
+      <div
+        css={css`
+          display: grid;
+          grid-template-columns: ${SEVERITY_WIDTH}px minmax(0, 1fr);
+          row-gap: 2px;
+          align-items: baseline;
+          min-width: 0;
+        `}
+      >
+        <div data-test-subj="aiSecurityLeadSeverity">
+          <DetectionSeverityBadge severity={lead.severity} />
+        </div>
+        <EuiFlexGroup
+          gutterSize="s"
+          alignItems="baseline"
+          responsive={false}
+          wrap={false}
+          css={{ minWidth: 0 }}
         >
-          <strong>{title}</strong>
-        </EuiText>
-        {lead.what && (
-          <EuiText
-            size="xs"
-            color="subdued"
-            css={{ marginTop: 2 }}
-            data-test-subj="aiSecurityLeadReason"
-          >
-            {reason}
-          </EuiText>
-        )}
+          <EuiFlexItem css={{ minWidth: 0 }}>
+            <EuiText
+              size="s"
+              className="eui-textTruncate"
+              title={title}
+              data-test-subj="aiSecurityLeadTitle"
+            >
+              <strong>{title}</strong>
+            </EuiText>
+          </EuiFlexItem>
+          {lead.isMock && (
+            <EuiFlexItem grow={false}>
+              <MockBadge />
+            </EuiFlexItem>
+          )}
+          {policy?.matches !== undefined && (
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued" data-test-subj="aiSecurityLeadMatches">
+                {MATCHES(policy.matches)}
+              </EuiText>
+            </EuiFlexItem>
+          )}
+        </EuiFlexGroup>
+        <span />
         <EuiText
           size="xs"
           color="subdued"
-          css={{ marginTop: 2 }}
+          className="eui-textTruncate"
           data-test-subj="aiSecurityLeadSubject"
         >
-          {lead.subject.join(' · ')}
+          {lead.who && (
+            <>
+              {lead.who.isUser ? <strong>{lead.who.name}</strong> : lead.who.name}
+              {lead.who.risk !== undefined && (
+                <>
+                  {' '}
+                  <span title={USER_RISK(lead.who.risk)} data-test-subj="aiSecurityLeadRisk">
+                    {Math.round(lead.who.risk)}
+                  </span>
+                </>
+              )}
+              {' · '}
+            </>
+          )}
+          {[getAgentDisplayName(lead.tool), lead.machine].filter(Boolean).join(' · ')}
         </EuiText>
+        {evidence && (
+          <>
+            <span />
+            <code
+              title={lead.evidence?.text}
+              className="eui-textTruncate"
+              data-test-subj="aiSecurityLeadEvidence"
+              css={{
+                fontFamily: euiTheme.font.familyCode,
+                fontSize: euiTheme.size.m,
+                color: euiTheme.colors.textSubdued,
+                display: 'block',
+              }}
+            >
+              {evidence}
+            </code>
+          </>
+        )}
         {lead.reasons.length > 1 && (
-          <EuiText size="xs" color="subdued" data-test-subj="aiSecurityLeadAlso">
-            {ALSO(
-              lead.reasons
-                .slice(1)
-                .map(({ name }) => name)
-                .join(', ')
-            )}
-          </EuiText>
+          <>
+            <span />
+            <EuiText size="xs" color="subdued" data-test-subj="aiSecurityLeadAlso">
+              {ALSO(
+                lead.reasons
+                  .slice(1)
+                  .map(({ name }) => name)
+                  .join(', ')
+              )}
+            </EuiText>
+          </>
         )}
       </div>
-      {/* The status column has one place for severity and another for the match count, so Open never moves. */}
-      <EuiFlexGroup
-        data-status
-        gutterSize="s"
-        alignItems="center"
-        responsive={false}
-        wrap={false}
-        css={{ justifyContent: 'flex-start' }}
-      >
-        {lead.isMock && (
-          <EuiFlexItem grow={false}>
-            <MockBadge />
-          </EuiFlexItem>
-        )}
-        <EuiFlexItem grow={false} css={{ minWidth: 64 }}>
-          <DetectionSeverityBadge severity={lead.severity} />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          {policy?.matches !== undefined && (
-            <EuiText size="xs" color="subdued" data-test-subj="aiSecurityLeadMatches">
-              {MATCHES(policy.matches)}
-            </EuiText>
-          )}
-        </EuiFlexItem>
-      </EuiFlexGroup>
       <EuiText
         size="s"
         color="primary"

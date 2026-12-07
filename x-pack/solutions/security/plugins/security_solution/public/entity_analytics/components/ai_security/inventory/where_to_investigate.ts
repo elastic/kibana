@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { i18n } from '@kbn/i18n';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type {
@@ -15,7 +14,7 @@ import type {
 import { rankSessionAlerts } from '../activity/notable_session';
 import type { AgentGroupRow } from '../types';
 import type { ReviewAlert, SessionListRow } from '../sessions/build_session_list';
-import { getAgentDisplayName } from '../utils';
+import { getShortRuleName } from '../components/detection_badge';
 import { placeInventoryAlerts } from './inventory_rows';
 
 export const LEADS_MAX = 4;
@@ -42,69 +41,59 @@ export type LeadTarget =
 export interface Lead {
   readonly key: string;
   /**
-   * What happened, in plain words, from the alert's or the finding's own fields: the command that ran, or the call
-   * and the account it went through. Absent when the source recorded nothing to say. The rule or policy name is
-   * `reasons`, shown under it.
+   * The detection's name: for an alert whose own event names one, that name, else the rule's short name. For a
+   * policy finding, the policy's name.
    */
-  readonly what?: string;
+  readonly title: string;
   readonly reasons: readonly LeadReason[];
   /** The highest severity among the reasons. */
   readonly severity: string;
   /** The AI tool, by the name its source gives it, for its icon. */
   readonly tool: string;
-  /** The tool, then the person or recorded account, then the machine. */
-  readonly subject: readonly string[];
+  /** Whose it is: the user Entity Store has, else the account as the source recorded it. */
+  readonly who?: { readonly name: string; readonly isUser: boolean; readonly risk?: number };
+  readonly machine?: string;
+  /**
+   * What was done, for the third line: the command, or for a tool call with no command the tool's name. The text is
+   * the whole of it, and the panel shortens a command.
+   */
+  readonly evidence?: { readonly text: string; readonly isCommand: boolean };
   readonly when: string;
   readonly isMock: boolean;
   readonly target: LeadTarget;
 }
 
-const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.lead';
-const CALL_THROUGH = (call: string, account: string) =>
-  i18n.translate(`${ID}.callThrough`, {
-    defaultMessage: '{call} through {account}',
-    values: { call, account },
-  });
-const LAUNCHED_THROUGH = (tool: string, account: string) =>
-  i18n.translate(`${ID}.launchedThrough`, {
-    defaultMessage: '{tool} launched through {account}',
-    values: { tool, account },
-  });
-const LAUNCHED_ON = (tool: string, machine: string) =>
-  i18n.translate(`${ID}.launchedOn`, {
-    defaultMessage: '{tool} launched on {machine}',
-    values: { tool, machine },
-  });
-const CALL = (name: string) =>
-  i18n.translate(`${ID}.call`, { defaultMessage: '{name} call', values: { name } });
-
-/** What a finding says happened, from the fields the source recorded for the action. */
-export const findingWhat = (finding: PolicyFinding): string | undefined => {
-  const tool = getAgentDisplayName(finding.tool ?? 'claude_code');
-  if (finding.source === 'claude_code') {
-    const call = CALL(finding.toolName ?? 'Tool');
-    return finding.account ? CALL_THROUGH(call, finding.account) : call;
-  }
-  const machine = finding.hostName ?? finding.hostId;
-  if (finding.account) return LAUNCHED_THROUGH(tool, finding.account);
-  return machine ? LAUNCHED_ON(tool, machine) : undefined;
+/** The program and its arguments, without the directory the program was run from: `/opt/x/bin/tool --flag` is `tool --flag`. */
+export const shortenCommand = (command: string): string => {
+  const trimmed = command.trim();
+  const space = trimmed.search(/\s/);
+  const program = space === -1 ? trimmed : trimmed.slice(0, space);
+  const rest = space === -1 ? '' : trimmed.slice(space);
+  const name = program.startsWith('/') ? program.slice(program.lastIndexOf('/') + 1) : program;
+  return `${name || program}${rest}`;
 };
 
-const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
-
-const findingSubject = (
+const findingWho = (
   finding: PolicyFinding,
   groupsByKey: ReadonlyMap<string, AgentGroupRow>
-): string[] => {
-  const tool = finding.tool ?? 'claude_code';
-  const person = finding.account
-    ? groupsByKey.get(`account|${tool}|${finding.account.toLowerCase()}`)?.person?.name
+): Lead['who'] => {
+  if (!finding.account) return undefined;
+  const group = groupsByKey.get(
+    `account|${finding.tool ?? 'claude_code'}|${finding.account.toLowerCase()}`
+  );
+  return group?.person
+    ? { name: group.person.name, isUser: true, risk: group.personRisk?.score }
+    : { name: finding.account, isUser: false };
+};
+
+/** What a finding says was done: the tool's name for a call, the program for a launch. The finding carries no command. */
+const findingEvidence = (finding: PolicyFinding): Lead['evidence'] => {
+  if (finding.source === 'claude_code') {
+    return finding.toolName ? { text: finding.toolName, isCommand: false } : undefined;
+  }
+  return finding.executable
+    ? { text: shortenCommand(finding.executable), isCommand: true }
     : undefined;
-  return [
-    getAgentDisplayName(tool),
-    person ?? finding.account ?? '',
-    finding.hostName ?? finding.hostId ?? '',
-  ].filter(Boolean);
 };
 
 /**
@@ -154,11 +143,13 @@ export const buildLeads = ({
     const session = sessionForFinding(first);
     return {
       key: `finding|${actionKey}`,
-      what: findingWhat(first),
+      title: reasons[0].name,
       reasons,
       severity: reasons[0].severity,
       tool: first.tool ?? 'claude_code',
-      subject: findingSubject(first, groupsByKey),
+      who: findingWho(first, groupsByKey),
+      machine: first.hostName ?? first.hostId,
+      evidence: findingEvidence(first),
       when: first.time ?? '',
       isMock: !!session?.isMock,
       target: { kind: 'finding', finding: first },
@@ -176,6 +167,8 @@ export const buildLeads = ({
     const match = top && alertSessions?.[top.id];
     if (!match) return [];
     const group = match.assetKey && groupsByKey.get(match.assetKey);
+    const eventRuleName = placed.find(({ id }) => id === top.id)?.eventRuleName;
+    const title = eventRuleName ?? getShortRuleName(top.ruleName ?? '');
     const row: SessionListRow = {
       session: {
         id: match.sessionId,
@@ -191,6 +184,7 @@ export const buildLeads = ({
       detection: {
         alertId: top.id,
         rule: top.ruleName ?? '',
+        eventRuleName,
         severity: top.severity,
         evidence: placed.find(({ id }) => id === top.id)?.evidence,
         riskScore: top.riskScore,
@@ -201,15 +195,19 @@ export const buildLeads = ({
     return [
       {
         key: `alert|${top.id}`,
-        what: row.detection?.evidence,
-        reasons: [{ kind: 'alert', name: top.ruleName ?? '', severity: top.severity ?? '' }],
+        title,
+        reasons: [{ kind: 'alert', name: title, severity: top.severity ?? '' }],
         severity: top.severity ?? '',
         tool: match.toolName,
-        subject: [
-          getAgentDisplayName(match.toolName),
-          (group ? group.person?.name : undefined) ?? match.requesterEmail ?? '',
-          match.hostName ?? match.hostId ?? '',
-        ].filter(Boolean),
+        who: group?.person
+          ? { name: group.person.name, isUser: true, risk: group.personRisk?.score }
+          : match.requesterEmail
+          ? { name: match.requesterEmail, isUser: false }
+          : undefined,
+        machine: match.hostName ?? match.hostId,
+        evidence: row.detection?.evidence
+          ? { text: row.detection.evidence, isCommand: true }
+          : undefined,
         when: match.start,
         isMock: match.isMock,
         target: { kind: 'session', row },
@@ -242,5 +240,5 @@ export const buildLeads = ({
   return [...first, ...rest.slice(0, Math.max(0, max - first.length))].slice(0, max);
 };
 
-/** Names across the reasons, for the title when a lead has more than one. */
-export const leadTitle = (lead: Lead): string => unique(lead.reasons.map(({ name }) => name))[0];
+/** The lead's title: the detection's name. */
+export const leadTitle = (lead: Lead): string => lead.title;
