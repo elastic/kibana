@@ -5,12 +5,14 @@ How a run uses a secret, and where its value can and cannot be seen.
 ## Rules
 
 - A secret is written `{{ secrets.name }}`, only in the `with` of an `http` step, and only as it is:
-  no filter, comparison, condition or other expression. Anything else fails the run before any step
-  runs. Basic auth built in the template is not possible: store the whole encoded credential as the
+  no filter, comparison, condition or other expression, and in a string with no `{% %}` tag, which
+  could keep the value and change it. Anything else fails the run before any step runs. Basic auth built in the template is not possible: store the whole encoded credential as the
   secret.
 - All the secrets of a workflow are read when each task run starts. A missing or unreadable one
   fails the run before any step, naming every problem. Workflows shared across all spaces refuse
   secrets, because each secret belongs to one space.
+- A debug run refuses secrets for now: a breakpoint can replace the input of a step, which holds
+  masks, and the step must not run with them.
 - The real value exists in one place: the input of the request, built in memory. Everything the run
   stores or logs holds the mask `[secrets.name]` instead.
 
@@ -54,7 +56,9 @@ starts to find one.
    is open.
 3. **Records made outside the engine.** The Actions plugin stores the errors of a connector in its
    own event log (#21063), and an error can repeat the URL. APM records the URL of outgoing requests,
-   with its query string. Keep a secret in a header or the body, not in the URL.
+   with its query string. Keep a secret in a header or the body, not in the URL. The HTTP connector
+   also writes the message of an error response to the Kibana log before the engine sees it, so a
+   service that repeats the value in its error puts it there, wherever the secret was sent.
 4. **What a value reveals without being shown.** The length of a response, its status, or how long it
    takes can tell something about a secret that was sent. Nothing hides that.
 5. **`{{ secrets }}` or `{{ secrets["name"] }}`** write no name, so nothing is read, and the

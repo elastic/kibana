@@ -23,7 +23,7 @@ import type { WorkflowExecutionState } from './workflow_execution_state';
 import type { RuntimeGraphView } from './workflow_runtime_graph';
 import { WorkflowScopeStack } from './workflow_scope_stack';
 import { SecretScrubbingError } from '../secrets/secret_scrubber';
-import { STEP_SIZE_LIMIT_EXCEEDED, toExecutionError } from '../step/errors';
+import { safeOutputSize, STEP_SIZE_LIMIT_EXCEEDED, toExecutionError } from '../step/errors';
 import { extractConnectorId, extractTokenUsage, parseDuration, renderDuration } from '../utils';
 
 import type { IWorkflowEventLogger } from '../workflow_event_logger';
@@ -279,6 +279,11 @@ export class StepExecutionRuntime {
   public finishStep(stepOutput?: unknown, sizeBytes?: number): void {
     // Before anything is saved: an output that cannot be checked fails the step.
     const output = this.scrubSecrets(stepOutput);
+    // A mask can be longer or shorter than the value it replaces.
+    const outputSize =
+      sizeBytes !== undefined && output !== stepOutput
+        ? (safeOutputSize(output) ?? undefined)
+        : sizeBytes;
     const startedStepExecution = this.workflowExecutionState.getStepExecution(this.stepExecutionId);
     const finishedAt = new Date().toISOString();
     const executionTimeMs = startedStepExecution?.startedAt
@@ -299,7 +304,7 @@ export class StepExecutionRuntime {
       contextId: this.stepIoContextId(),
       type: 'output',
       value: (output ?? null) as JsonValue | null,
-      sizeBytes,
+      sizeBytes: outputSize,
     });
     this.logStepComplete({
       id: this.stepExecutionId,

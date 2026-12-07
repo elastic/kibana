@@ -550,6 +550,25 @@ describe('WorkflowEventLogger secrets', () => {
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(KEY);
   });
 
+  it('drops an event when checking it fails unexpectedly, and names the error but not its message', async () => {
+    const failingScrubber = {
+      ...scrubber,
+      scrubText: () => {
+        throw new TypeError(`cannot read ${KEY}`);
+      },
+    };
+
+    const { events, logger } = await logAndFlush((workflowLogger) => workflowLogger.logInfo(KEY), {
+      secretScrubber: failingScrubber,
+    });
+
+    expect(events).toEqual([]);
+    expect(logger.error).toHaveBeenCalledWith(
+      'A workflow log event was dropped because checking it failed unexpectedly (TypeError).'
+    );
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain(KEY);
+  });
+
   it('logs the event as it is when the run has no secrets', async () => {
     const { events } = await logAndFlush((workflowLogger) => workflowLogger.logInfo(KEY), {});
 

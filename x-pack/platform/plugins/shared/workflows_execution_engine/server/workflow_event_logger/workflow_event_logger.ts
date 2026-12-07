@@ -15,6 +15,7 @@ import type {
 } from './types';
 import type { WorkflowEventQueue } from './workflow_event_queue';
 import type { WorkflowLogEvent } from '../repositories/logs_repository';
+import { SecretScrubbingError } from '../secrets/secret_scrubber';
 import type { SecretScrubber } from '../secrets/secret_scrubber';
 
 type EventError = NonNullable<WorkflowLogEvent['error']>;
@@ -89,8 +90,16 @@ export class WorkflowEventLogger implements IWorkflowEventLogger {
     }
     try {
       return scrubEvent(event, scrubber);
-    } catch {
-      this.logger.warn('A workflow log event was dropped because it could not be checked.');
+    } catch (error) {
+      if (error instanceof SecretScrubbingError) {
+        this.logger.warn('A workflow log event was dropped because it could not be checked.');
+      } else {
+        // Only the name: the message of an unexpected error may repeat a part of the event.
+        const name = error instanceof Error ? error.name : typeof error;
+        this.logger.error(
+          `A workflow log event was dropped because checking it failed unexpectedly (${name}).`
+        );
+      }
       return undefined;
     }
   }

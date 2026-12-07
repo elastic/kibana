@@ -127,10 +127,14 @@ describe('loadWorkflowSecrets', () => {
     steps,
     secretsStart,
     spaceId = 'space-1',
+    isTestRun = false,
+    context = {},
   }: {
     steps: WorkflowYaml['steps'];
     secretsStart?: SecretsPluginStart;
     spaceId?: string;
+    isTestRun?: boolean;
+    context?: Record<string, unknown>;
   }) => {
     const workflowDefinition: WorkflowYaml = {
       version: '1',
@@ -146,6 +150,8 @@ describe('loadWorkflowSecrets', () => {
         spaceId,
         yaml: JSON.stringify(workflowDefinition),
         workflowDefinition,
+        isTestRun,
+        context,
       },
       request,
       secretsStart,
@@ -212,6 +218,19 @@ describe('loadWorkflowSecrets', () => {
       load({ steps: [httpStep('{{ secrets.token | upcase }}')], secretsStart })
     ).rejects.toThrow('Secrets can only be used as they are');
     expect(secretsStart.getResolver).not.toHaveBeenCalled();
+  });
+
+  it('refuses a debug run that uses secrets before reading them, but not a test run', async () => {
+    const secretsStart = startOf(resolverOf({ values: new Map([['token', VALUE]]) }));
+    const steps = [httpStep('https://x/{{ secrets.token }}')];
+
+    await expect(
+      load({ steps, secretsStart, isTestRun: true, context: { debug: { enabled: true } } })
+    ).rejects.toThrow('Workflows that use secrets ("token") cannot run in debug mode yet.');
+    expect(secretsStart.getResolver).not.toHaveBeenCalled();
+
+    const secrets = await load({ steps, secretsStart, isTestRun: true });
+    expect(secrets?.values.get('token')).toBe(VALUE);
   });
 
   it('reports every misuse at once', async () => {

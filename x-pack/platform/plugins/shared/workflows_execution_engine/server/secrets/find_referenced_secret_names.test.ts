@@ -46,6 +46,9 @@ describe('findReferencedSecretNames', () => {
 });
 
 describe('usesSecretsAsTheyAre', () => {
+  const usesAsTheyAre = (template: unknown) =>
+    usesSecretsAsTheyAre({ template, templatingEngine: new WorkflowTemplatingEngine() });
+
   it.each([
     'plain text',
     '{{ secrets.token }}',
@@ -53,8 +56,11 @@ describe('usesSecretsAsTheyAre', () => {
     'Bearer {{ secrets.token }} and {{ secrets.other }}',
     '${{ secrets.token }}',
     '{{ consts.value }}',
+    '{{ secrets.token }} {{ steps.secrets.output | json }}',
+    '{{ consts.secrets }}',
+    '{{ "no secrets here" }}',
   ])('accepts %s', (template) => {
-    expect(usesSecretsAsTheyAre({ a: template })).toBe(true);
+    expect(usesAsTheyAre({ a: template })).toBe(true);
   });
 
   it.each([
@@ -64,16 +70,25 @@ describe('usesSecretsAsTheyAre', () => {
     '{{ secrets }}',
     '{{ secrets | json }}',
     '{{ secrets["token"] }}',
+    '{{ secrets[consts.name] }}',
     '{% if secrets.token %}yes{% endif %}',
     '{% assign copy = secrets.token %}{{ copy }}',
     'before {{ secrets.token }} {{ secrets.token | upcase }}',
+    '{% capture x %}{{ secrets.token }}{% endcapture %}{{ x | split: "" | reverse | join: "" }}',
+    '{% capture x %}{{ secrets.token }}{% endcapture %}{% if x contains "a" %}yes{% endif %}',
   ])('refuses %s', (template) => {
-    expect(usesSecretsAsTheyAre({ a: template })).toBe(false);
+    expect(usesAsTheyAre({ a: template })).toBe(false);
+  });
+
+  it('accepts a tag in a string that uses no secret', () => {
+    expect(usesAsTheyAre({ a: '{{ secrets.token }}', b: '{% if consts.go %}yes{% endif %}' })).toBe(
+      true
+    );
   });
 
   it('looks at every string of the value', () => {
-    expect(
-      usesSecretsAsTheyAre({ a: ['{{ secrets.token }}', { b: '{{ secrets.t | upcase }}' }] })
-    ).toBe(false);
+    expect(usesAsTheyAre({ a: ['{{ secrets.token }}', { b: '{{ secrets.t | upcase }}' }] })).toBe(
+      false
+    );
   });
 });

@@ -15,7 +15,7 @@ import type { WorkflowTemplatingEngine } from '../templating_engine';
  * `ConnectorStepImpl` runs it, which is the case of every connector step. Any other kind of step
  * must also render its input with the secrets.
  */
-export const STEP_TYPES_THAT_CAN_USE_SECRETS = ['http'];
+export const STEP_TYPES_THAT_CAN_USE_SECRETS: readonly string[] = ['http'];
 
 export const canStepUseSecrets = (stepType: string): boolean =>
   STEP_TYPES_THAT_CAN_USE_SECRETS.includes(stepType);
@@ -46,7 +46,10 @@ export const findSecretReferences = ({
   const transformed: string[] = [];
   const find = (template: unknown) => findReferencedSecretNames({ template, templatingEngine });
 
-  visitNestedSteps(definition.steps, ({ step, name }) => {
+  const { steps, settings, ...sections } = definition;
+  const onFailure = settings?.['on-failure'];
+
+  visitNestedSteps([...steps, ...(onFailure?.fallback ?? [])], ({ step, name }) => {
     // A container step is looked at without the steps inside it, which are visited on their own.
     const { with: input, ...otherFields }: Record<string, unknown> =
       stripNestedStepContentForComparison(step);
@@ -54,7 +57,7 @@ export const findSecretReferences = ({
     if (namesInInput.length > 0) {
       if (!canStepUseSecrets(step.type)) {
         misplaced.push(`step "${name}" (${step.type})`);
-      } else if (!usesSecretsAsTheyAre(input)) {
+      } else if (!usesSecretsAsTheyAre({ template: input, templatingEngine })) {
         transformed.push(`step "${name}"`);
       } else {
         namesInInput.forEach((secretName) => names.add(secretName));
@@ -65,8 +68,12 @@ export const findSecretReferences = ({
     }
   });
 
-  const { steps, ...sections } = definition;
-  Object.entries(sections).forEach(([section, value]) => {
+  // The fallback steps of the workflow were visited with the other steps.
+  const settingsOutsideSteps = settings && {
+    ...settings,
+    'on-failure': onFailure && { ...onFailure, fallback: undefined },
+  };
+  Object.entries({ ...sections, settings: settingsOutsideSteps }).forEach(([section, value]) => {
     if (find(value).length > 0) {
       misplaced.push(`"${section}"`);
     }

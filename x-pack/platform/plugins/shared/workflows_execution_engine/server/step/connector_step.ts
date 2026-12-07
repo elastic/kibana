@@ -92,7 +92,6 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
     super(step, stepExecutionRuntime, connectorExecutor, workflowState);
   }
 
-  // The secrets this step uses, if it may use any and references any.
   private getSecretsUsed(): { names: string[]; workflowSecrets: WorkflowSecrets } | undefined {
     const { contextManager } = this.stepExecutionRuntime;
     const { workflowSecrets } = contextManager.getDependencies();
@@ -103,7 +102,9 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
     return names.length > 0 ? { names, workflowSecrets } : undefined;
   }
 
-  private renderInput(secrets?: Record<string, string | undefined>) {
+  private renderInput(
+    secrets?: Record<string, string | undefined>
+  ): Promise<Record<string, unknown>> {
     const { contextManager } = this.stepExecutionRuntime;
     const template = this.step.with || {};
     return secrets
@@ -112,7 +113,7 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
   }
 
   // What is recorded: the secrets render as their masks.
-  public getInput() {
+  public getInput(): Promise<Record<string, unknown>> {
     const used = this.getSecretsUsed();
     return this.renderInput(
       used && Object.fromEntries(used.names.map((name) => [name, getSecretMask(name)]))
@@ -120,7 +121,9 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
   }
 
   // What the step runs with: the secrets render as their values, and are never recorded.
-  protected async getRunInput(recordedInput: Record<string, unknown>) {
+  protected async getRunInput(
+    recordedInput: Record<string, unknown>
+  ): Promise<Record<string, unknown>> {
     const used = this.getSecretsUsed();
     if (!used) {
       return recordedInput;

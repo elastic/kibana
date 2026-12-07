@@ -151,7 +151,7 @@ apiTest.describe(
     let echo: Awaited<ReturnType<typeof startEchoServer>>;
     const createdSecrets: Array<{ spaceId: string; name: string }> = [];
     const createdSpaces: string[] = [];
-    const usedSpaces = new Set<string>([DEFAULT_SPACE]);
+    const createdWorkflows: Array<{ spaceId: string; id: string }> = [];
 
     const createSecret = async ({
       kbnClient,
@@ -184,11 +184,11 @@ apiTest.describe(
       resumes?: boolean;
       beforeRun?: () => Promise<void>;
     }) => {
-      usedSpaces.add(spaceId);
       const workflowsApi = new WorkflowsApiService(spaceId, kbnClient);
       const workflow = await workflowsApi.create(
         workflowYaml({ url: `${echo.url}/${label}`, secretName, resumes })
       );
+      createdWorkflows.push({ spaceId, id: workflow.id });
       await beforeRun?.();
       const { workflowExecutionId } = await workflowsApi.run(workflow.id, {});
       const execution = await workflowsApi.waitForStatus({
@@ -218,8 +218,14 @@ apiTest.describe(
       await Promise.allSettled(
         createdSecrets.map(({ spaceId, name }) => secretsOf(kbnClient, spaceId).remove(name))
       );
+      // Only the workflows of this suite: the default space holds other content.
+      const spaceIds = [...new Set(createdWorkflows.map(({ spaceId }) => spaceId))];
       await Promise.allSettled(
-        [...usedSpaces].map((spaceId) => new WorkflowsApiService(spaceId, kbnClient).deleteAll())
+        spaceIds.map((spaceId) =>
+          new WorkflowsApiService(spaceId, kbnClient).bulkDelete(
+            createdWorkflows.filter((workflow) => workflow.spaceId === spaceId).map(({ id }) => id)
+          )
+        )
       );
       await Promise.allSettled(createdSpaces.map((id) => apiServices.spaces.delete(id)));
     });
@@ -309,7 +315,7 @@ apiTest.describe(
         const value = unique('a-value-that-is-deleted');
         await createSecret({ kbnClient, spaceId: DEFAULT_SPACE, name, value });
 
-        // Deleted after the workflow is saved, as saving refuses a workflow whose secret is missing.
+        // Deleted after the workflow is saved, so the secret existed and only the run finds it missing.
         const { execution } = await runWorkflow({
           kbnClient,
           spaceId: DEFAULT_SPACE,

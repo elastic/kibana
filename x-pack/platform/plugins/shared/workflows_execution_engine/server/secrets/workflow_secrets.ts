@@ -75,7 +75,7 @@ const describeMisuse = ({
   }
   if (transformed.length > 0) {
     problems.push(
-      `Secrets can only be used as they are, without filters or other expressions. They are transformed in: ${transformed.join('; ')}.`
+      `Secrets can only be used as they are, without filters or other expressions, in a text with no {% %} tag. They are transformed in: ${transformed.join('; ')}.`
     );
   }
   return problems;
@@ -140,7 +140,7 @@ export const loadWorkflowSecrets = async ({
 }: {
   execution: Pick<
     EsWorkflowExecution,
-    'id' | 'workflowId' | 'spaceId' | 'yaml' | 'workflowDefinition'
+    'id' | 'workflowId' | 'spaceId' | 'yaml' | 'workflowDefinition' | 'isTestRun' | 'context'
   >;
   request: KibanaRequest;
   /** Undefined when the secrets plugin is not enabled. */
@@ -159,6 +159,13 @@ export const loadWorkflowSecrets = async ({
   const misuse = describeMisuse({ misplaced, transformed });
   if (misuse.length > 0) {
     throw new WorkflowSecretsError(misuse.join(' '));
+  }
+  // A breakpoint can replace the input of a step, which holds masks, and the step would run with
+  // that input instead of the values.
+  if (names.length > 0 && execution.isTestRun && execution.context?.debug?.enabled === true) {
+    throw new WorkflowSecretsError(
+      `Workflows that use secrets (${quote(names)}) cannot run in debug mode yet. Run them without debugging.`
+    );
   }
   // The resolver reads the secrets of the space of the request. A request of another space, or one
   // that lost its space and fell back to the default one, would read the secrets of that space.

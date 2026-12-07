@@ -27,6 +27,15 @@ describe('getSecretForms', () => {
     );
   });
 
+  it.each(['NFC', 'NFD', 'NFKC', 'NFKD'])(
+    'includes the %s form of a value with a compatibility character',
+    (form) => {
+      const value = 'Ǆé-token123';
+
+      expect(getSecretForms(value)).toContain(value.normalize(form));
+    }
+  );
+
   it.each([0, 1, 2])('finds the base64 of the value after %s bytes', (bytesBefore) => {
     const forms = getSecretForms(VALUE);
     const encoded = Buffer.from(`${'x'.repeat(bytesBefore)}${VALUE}`).toString('base64');

@@ -1010,8 +1010,9 @@ describe('StepExecutionRuntime', () => {
       });
 
     const written = (type: 'input' | 'output') =>
-      (stepIoService.write as jest.Mock).mock.calls
-        .map(([args]) => args)
+      jest
+        .mocked(stepIoService.write)
+        .mock.calls.map(([args]) => args)
         .filter((args) => args.type === type)
         .map(({ value }) => value);
 
@@ -1025,6 +1026,19 @@ describe('StepExecutionRuntime', () => {
       createRuntimeWithSecrets(true).finishStep({ echoed: { key: KEY.toUpperCase() } });
 
       expect(written('output')).toEqual([{ echoed: { key: '[secrets.api_key]' } }]);
+    });
+
+    it('records the size of the output without the values', () => {
+      const output = { echoed: KEY };
+
+      createRuntimeWithSecrets(true).finishStep(output, Buffer.byteLength(JSON.stringify(output)));
+
+      expect(jest.mocked(stepIoService.write)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'output',
+          sizeBytes: Buffer.byteLength(JSON.stringify({ echoed: '[secrets.api_key]' })),
+        })
+      );
     });
 
     it('records the output as it is when the run has no secrets', () => {

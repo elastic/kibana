@@ -86,6 +86,23 @@ describe('findSecretReferences', () => {
     ]);
   });
 
+  it('checks the fallback steps of the workflow as steps, and the rest of its settings as a section', () => {
+    const settings = (fallback: unknown[], retry?: unknown) => ({
+      settings: { 'on-failure': { fallback, ...(retry ? { retry } : {}) } },
+    });
+    const log = { name: 'log', type: 'console', with: { message: '{{ secrets.token }}' } };
+
+    expect(
+      find([http({ url: 'https://x' })], settings([http({ url: '{{ secrets.token }}' })]))
+    ).toEqual({ names: ['token'], misplaced: [], transformed: [] });
+    expect(find([http({ url: 'https://x' })], settings([log])).misplaced).toEqual([
+      'step "log" (console)',
+    ]);
+    expect(
+      find([http({ url: 'https://x' })], settings([], { delay: '{{ secrets.token }}' })).misplaced
+    ).toEqual(['"settings"']);
+  });
+
   it('refuses a section of the workflow', () => {
     expect(
       find([http({ url: 'https://x' })], { consts: { token: '{{ secrets.token }}' } }).misplaced

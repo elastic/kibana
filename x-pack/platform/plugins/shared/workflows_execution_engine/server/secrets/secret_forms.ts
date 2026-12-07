@@ -65,6 +65,7 @@ const getUnicodeForms = (value: string): string[] => [
   value.normalize('NFC'),
   value.normalize('NFD'),
   value.normalize('NFKC'),
+  value.normalize('NFKD'),
 ];
 
 /**

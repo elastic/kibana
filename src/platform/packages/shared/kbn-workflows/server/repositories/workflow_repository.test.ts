@@ -656,7 +656,7 @@ describe('WorkflowRepository.isGlobalWorkflowRealtime', () => {
     [GLOBAL_WORKFLOW_SPACE_ID, true],
     ['default', false],
     [undefined, false],
-  ])('is %s in the space %s', async (spaceId, expected) => {
+  ])('a workflow in the space %s is global: %s', async (spaceId, expected) => {
     esClient.get.mockResolvedValue({ _source: { spaceId } } as never);
 
     await expect(repository.isGlobalWorkflowRealtime('workflow')).resolves.toBe(expected);

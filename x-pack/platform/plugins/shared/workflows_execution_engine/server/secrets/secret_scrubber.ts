@@ -130,8 +130,7 @@ export const createSecretScrubber = (): SecretScrubber => {
   };
 
   // `ancestors` are the objects that contain `value`, to find a structure that contains itself.
-  // `scrubValue` and `scrubRecord` call each other, so both are function declarations.
-  function scrubValue(value: unknown, ancestors: readonly object[]): unknown {
+  const scrubValue = (value: unknown, ancestors: readonly object[]): unknown => {
     if (typeof value === 'string') {
       return scrubText(value);
     }
@@ -163,16 +162,15 @@ export const createSecretScrubber = (): SecretScrubber => {
       throw new SecretScrubbingError('a value that is not plain data cannot be checked');
     }
     return scrubRecord(value, path);
-  }
+  };
 
-  function scrubRecord(
+  const scrubRecord = (
     record: Record<string, unknown>,
     ancestors: readonly object[]
-  ): Record<string, unknown> {
-    return Object.fromEntries(
+  ): Record<string, unknown> =>
+    Object.fromEntries(
       Object.entries(record).map(([key, item]) => [scrubText(key), scrubValue(item, ancestors)])
     );
-  }
 
   return {
     add,
