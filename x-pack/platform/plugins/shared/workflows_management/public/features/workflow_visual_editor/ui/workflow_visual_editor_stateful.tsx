@@ -392,11 +392,10 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
 
   const [insertion, setInsertion] = useState<InsertionState | null>(null);
   const [panel, setPanel] = useState<PanelState | null>(null);
-  const stepYamlEditorMount = useStepFragmentYamlSupport(
-    panel?.mode === 'edit' ? panel.stepName : undefined
-  );
-  const triggerYamlEditorMount = useStepFragmentYamlSupport(
-    undefined,
+  // One instance serves both panels (only one is open at a time), so the workflow schema the hook
+  // derives is built once.
+  const fragmentYamlEditorMount = useStepFragmentYamlSupport(
+    panel?.mode === 'edit' ? panel.stepName : undefined,
     panel?.mode === 'edit-trigger' ? panel.triggerIndex : undefined
   );
   const [flashNodeId, setFlashNodeId] = useState<string | undefined>(undefined);
@@ -1281,7 +1280,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 settingsOpen={settingsAccordionOpen}
                 onSettingsOpenChange={setSettingsAccordionOpen}
                 onFragmentChange={handleStepDraftChange}
-                onYamlEditorMount={stepYamlEditorMount}
+                onYamlEditorMount={fragmentYamlEditorMount}
                 runControls={referenceTreeRunControls}
                 readOnly={!canEdit}
                 onRunStep={canRunSteps ? handleRunStep : undefined}
@@ -1317,7 +1316,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
               onFragmentChange={handleTriggerDraftChange}
               readOnly={!canEdit}
               onOpenInYaml={handleOpenInYaml}
-              onYamlEditorMount={triggerYamlEditorMount}
+              onYamlEditorMount={fragmentYamlEditorMount}
             />
           </KibanaSectionErrorBoundary>
         </CanvasConfigPanelShell>

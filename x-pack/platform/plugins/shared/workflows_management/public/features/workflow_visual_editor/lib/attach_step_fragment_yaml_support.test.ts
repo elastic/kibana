@@ -396,6 +396,22 @@ describe('attachStepFragmentYamlSupport', () => {
     expect(targetBeforeDispose!.model.isDisposed()).toBe(true);
   });
 
+  it('does nothing when asked to revalidate after it was disposed', async () => {
+    const originalModel = monaco.editor.createModel('name: first\ntype: console\n', YAML_LANG_ID);
+    const editor = createFakeEditor(originalModel);
+    const handle = attachStepFragmentYamlSupport(editor, () => inputs);
+    const fragmentModel = editor.getModel()!;
+    handle.dispose();
+    // What the panel does on close: the editor takes its model with it.
+    fragmentModel.dispose();
+    const readFragment = jest.spyOn(fragmentModel, 'getValue');
+
+    handle.revalidate();
+    await jest.advanceTimersByTimeAsync(300);
+
+    expect(readFragment).not.toHaveBeenCalled();
+  });
+
   it('disposes via the editor-level onDidDispose event, cleaning up the shadow model', () => {
     const originalModel = monaco.editor.createModel('name: first\ntype: console\n', YAML_LANG_ID);
     const editor = createFakeEditor(originalModel);

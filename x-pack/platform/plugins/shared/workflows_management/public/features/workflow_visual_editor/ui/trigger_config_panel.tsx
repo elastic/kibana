@@ -23,10 +23,10 @@ import {
 } from '@elastic/eui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { type Document, isMap, parseDocument, stringify as stringifyYaml } from 'yaml';
+import type { monaco } from '@kbn/code-editor';
 import { CodeEditor } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 import { YAML_LANG_ID } from '@kbn/monaco';
-import type { monaco } from '@kbn/monaco';
 import {
   ensureWorkflowGraphEuiIcons,
   resolveNodeChipStyle,

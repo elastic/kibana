@@ -89,5 +89,23 @@ test.describe('Workflow graph execution highlighting', { tag: [...tags.stateful.
         page.testSubj.locator(`workflowGraphEdge-${edgeId('guarded', 'final_log')}`)
       ).toHaveAttribute('data-traversed', 'true');
     });
+
+    await test.step('the step whose guard was false is marked as skipped, the others are not', async () => {
+      await expect(
+        page.testSubj.locator(`workflowGraphNode-${graphNodeId('guarded')}`)
+      ).toHaveAttribute('data-skipped', 'true');
+      await expect(
+        page.testSubj.locator(`workflowGraphNode-${graphNodeId('final_log')}`)
+      ).not.toHaveAttribute('data-skipped', /.+/);
+    });
+
+    await test.step('the path out of a step that failed but continued is drawn as continued', async () => {
+      await expect(
+        page.locator('[data-test-subj="workflowGraphEdgeLabel"][data-label="continued"]')
+      ).toHaveAttribute('data-continued', 'true');
+      await expect(
+        page.testSubj.locator(`workflowGraphEdge-${edgeId('guarded', 'final_log')}`)
+      ).toHaveAttribute('data-continued', 'false');
+    });
   });
 });
