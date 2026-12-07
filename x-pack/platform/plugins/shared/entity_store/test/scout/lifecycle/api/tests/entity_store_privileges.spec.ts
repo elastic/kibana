@@ -60,7 +60,8 @@ apiTest.describe('Entity Store - privilege checks', { tag: ENTITY_STORE_TAGS }, 
       // streams as the requesting user, so `manage` is required on each. Maintainer tasks
       // run as the installing user and write entity documents, so `write` is also required.
       const targetPrivileges = ENTITY_STORE_TARGET_INDICES_PRIVILEGES.filter(
-        (p) => (p !== 'write' || withWriteOnTargetIndex) && (p !== 'manage' || withManageOnTargetIndex)
+        (p) =>
+          (p !== 'write' || withWriteOnTargetIndex) && (p !== 'manage' || withManageOnTargetIndex)
       );
       indices.push({
         names: [
