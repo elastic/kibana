@@ -9,7 +9,11 @@ import { Readable } from 'stream';
 import { errors, type estypes } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { MOBILE_SESSIONS_INDEX, SESSIONS_INDEX } from '../../../common/sessions';
+import {
+  MOBILE_SESSIONS_INDEX_BASE,
+  SESSIONS_INDEX_BASE,
+  sessionsIndexFor,
+} from '../../../common/sessions';
 import {
   BROWSER_SESSIONS_PLATFORM,
   MOBILE_SESSIONS_PLATFORM,
@@ -194,11 +198,17 @@ describe('summarizeSessions', () => {
     });
     const [lines] = bulksOf(esClient);
     expect(lines).toHaveLength(4);
-    expect(lines[0]).toEqual({ index: { _id: expect.any(String) } });
+    // The week comes from the session's start; `sessionsIndexFor` is covered on its own.
+    expect(lines[0]).toEqual({
+      index: {
+        _index: expect.stringContaining(`${SESSIONS_INDEX_BASE}-`),
+        _id: expect.any(String),
+      },
+    });
     expect(lines[1]).toMatchObject({ session: { id: 'a' }, service: { name: 'app' } });
   });
 
-  it('streams the summaries of a batch to the platform’s index, each keyed by its session', async () => {
+  it('streams a batch across the weeks its sessions started in, each keyed by its session', async () => {
     const esClient = setUp();
     const controller = new AbortController();
 
@@ -208,7 +218,7 @@ describe('summarizeSessions', () => {
     const [[params, options]] = esClient.transport.request.mock.calls;
     expect(params).toMatchObject({
       method: 'POST',
-      path: `/${SESSIONS_INDEX}/_bulk`,
+      path: '/_bulk',
       querystring: { filter_path: BULK_FILTER_PATH },
     });
     expect(options).toEqual({ signal: controller.signal });
@@ -218,7 +228,12 @@ describe('summarizeSessions', () => {
     );
     expect(bulksOf(esClient)).toEqual([
       documents.flatMap((document) => [
-        { index: { _id: sessionDocumentId(document.service.name, document.session.id) } },
+        {
+          index: {
+            _index: sessionsIndexFor(SESSIONS_INDEX_BASE, document.start_time),
+            _id: sessionDocumentId(document.service.name, document.session.id),
+          },
+        },
         JSON.parse(JSON.stringify(document)),
       ]),
     ]);
@@ -633,6 +648,42 @@ describe('summarizeSessions', () => {
     expect(lines).toHaveLength(2 * SESSIONS_PER_QUERY);
   });
 
+  it('writes a session to the week it started in, and nothing else', async () => {
+    const esClient = setUp({
+      changed: () => 1,
+      ids: () => ['a'],
+      summaryRows: () => [summaryRow('a')],
+    });
+
+    await run(esClient);
+
+    const [lines] = bulksOf(esClient);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toEqual({
+      index: { _index: `${SESSIONS_INDEX_BASE}-2026.11.09`, _id: sessionDocumentId('app', 'a') },
+    });
+  });
+
+  // A session's start is the earliest event seen, so a late earlier event can move it back over a
+  // Monday, stranding the copy an earlier run wrote under the later week.
+  it('clears the later week of a session whose events straddle a Monday', async () => {
+    const esClient = setUp({
+      changed: () => 1,
+      ids: () => ['late'],
+      summaryRows: () => [
+        ['app', 'late', '2026-11-08T23:50:00.000Z', '2026-11-09T00:10:00.000Z', 3],
+      ],
+    });
+
+    await run(esClient);
+
+    const _id = sessionDocumentId('app', 'late');
+    const [lines] = bulksOf(esClient);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toEqual({ delete: { _index: `${SESSIONS_INDEX_BASE}-2026.11.09`, _id } });
+    expect(lines[1]).toEqual({ index: { _index: `${SESSIONS_INDEX_BASE}-2026.11.02`, _id } });
+  });
+
   it.each([1, 2, 3])(
     'runs up to %s summary queries at once, and writes every batch',
     async (concurrency) => {
@@ -731,6 +782,49 @@ describe('summarizeSessions', () => {
     );
   });
 
+  it('keeps the summaries when clearing a stranded copy finds no index, as there was none', async () => {
+    const esClient = setUp();
+    const ownLogger = loggingSystemMock.createLogger();
+    // A session that straddles a week clears the later one, which no session may have started yet.
+    const items: BulkAnswer['items'] = [
+      {
+        delete: {
+          status: 404,
+          error: { type: 'index_not_found_exception', reason: 'no such index' },
+        },
+      },
+      { index: { status: 201 } },
+      { index: { status: 201 } },
+    ];
+    answerBulks(esClient, async () => ({ errors: true, items }));
+
+    await expect(run(esClient, { logger: ownLogger })).resolves.toEqual(
+      expect.objectContaining({ caughtUp: true, sessions: 2 })
+    );
+    expect(ownLogger.warn).not.toHaveBeenCalled();
+  });
+
+  // A key granted before the delete was added answers 403, and no retry ever gets past it: the
+  // window has to carry on, leaving a copy the next run to summarize that session clears.
+  it('keeps the summaries when clearing a stranded copy fails, and says so', async () => {
+    const esClient = setUp();
+    const ownLogger = loggingSystemMock.createLogger();
+    const items: BulkAnswer['items'] = [
+      { delete: { status: 403, error: { type: 'security_exception', reason: 'no delete' } } },
+      { index: { status: 201 } },
+      { index: { status: 201 } },
+    ];
+    answerBulks(esClient, async () => ({ errors: true, items }));
+
+    await expect(run(esClient, { logger: ownLogger })).resolves.toEqual(
+      expect.objectContaining({ caughtUp: true, sessions: 2 })
+    );
+    expect(ownLogger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Could not clear 1 stranded session summary')
+    );
+    expect(ownLogger.warn).toHaveBeenCalledWith(expect.stringContaining('security_exception'));
+  });
+
   it('fails the window when a 400 is the index, not the documents', async () => {
     const esClient = setUp();
     // A closed index answers 400 for every item; dropping them would lose the window silently.
@@ -826,10 +920,13 @@ describe('summarizeSessions', () => {
     expect(queries).toHaveLength(3);
     queries.forEach((query) => expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")'));
     expect(queries[2]).toContain('crash_count = COUNT(*) WHERE is_crash');
-    const [[{ path }]] = esClient.transport.request.mock.calls;
-    expect(path).toBe(`/${MOBILE_SESSIONS_INDEX}/_bulk`);
     const [lines] = bulksOf(esClient);
-    expect(lines[0]).toEqual({ index: { _id: expect.any(String) } });
+    expect(lines[0]).toEqual({
+      index: {
+        _index: expect.stringContaining(`${MOBILE_SESSIONS_INDEX_BASE}-`),
+        _id: expect.any(String),
+      },
+    });
     expect(lines[1]).toMatchObject({ session: { id: 'a' }, crash_count: 0 });
   });
 

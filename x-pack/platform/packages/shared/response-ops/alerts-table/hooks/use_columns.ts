@@ -18,6 +18,8 @@ import * as i18n from '../translations';
 
 const registeredKbnTypes = createKbnFieldTypes();
 
+const UNFETCHABLE_FIELDS = new Set(['_source']);
+
 const fieldTypeToDataGridColumnTypeMapper = (fieldType: string | undefined) => {
   if (fieldType === 'date') return 'datetime';
   if (fieldType === 'number') return 'numeric';
@@ -222,7 +224,12 @@ export const useColumns = ({
   );
 
   const fieldsToFetch = useMemo(
-    () => [...columns.map((col) => ({ field: col.id, include_unmapped: true }))],
+    () =>
+      columns
+        // ES cannot fetch values for the internal `_source` field through the `fields` API
+        // and fails the whole search, so it must never be requested.
+        .filter((col) => !UNFETCHABLE_FIELDS.has(col.id))
+        .map((col) => ({ field: col.id, include_unmapped: true })),
     [columns]
   );
 
