@@ -56,7 +56,6 @@
     "@kbn/shared-ux-router",
     "@kbn/react-query",
     "@kbn/elastic-assistant",
-    "@kbn/kibana-utils-plugin",
     "@kbn/ingest-pipelines-plugin",
     "@kbn/code-editor",
     "@kbn/monaco",
@@ -66,5 +65,7 @@
     "@kbn/shared-ux-ai-components",
     "@kbn/core-http-browser",
     "@kbn/ui-callout",
+    "@kbn/handlebars",
+    "@kbn/kibana-utils-browser",
   ]
 }

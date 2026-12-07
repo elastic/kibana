@@ -7,7 +7,6 @@
 
 export {
   extractResultSummary,
-  investigationRoundInputsSchema,
   loadInvestigationRound,
   parseRoundAliasIndex,
   resolveConversationRound,
@@ -15,9 +14,11 @@ export {
   sliceConversationRounds,
   stepsFromRound,
   stepsFromToolCalls,
+  toolCallsFromRoundSteps,
   withToolResults,
   type InvestigationTranscriptStep,
   type LoadedInvestigationRound,
+  type PersistedEarlierRound,
   type RawRoundResult,
   type RawRoundStep,
   type ResolvedConversationRound,
@@ -50,10 +51,6 @@ export {
   type RoundResolution,
 } from './round_outcome';
 
-export {
-  APPLIED_WRITE_STORES,
-  appliedWriteSchema,
-  type AppliedWriteRecord,
-  type AppliedWriteStore,
-  type WriteProvenance,
-} from './provenance';
+export type { AppliedWriteRecord, WriteProvenance } from './provenance';
+
+export { APPLIED_WRITE_STORES, type AppliedWriteStore } from '@kbn/nightshift-shared';

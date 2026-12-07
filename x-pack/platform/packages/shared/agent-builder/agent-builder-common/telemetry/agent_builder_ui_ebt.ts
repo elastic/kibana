@@ -37,6 +37,9 @@ const ebtAction = {
     PIN_CONVERSATION: 'pin_conversation',
     UNPIN_CONVERSATION: 'unpin_conversation',
   },
+  conversationStarters: {
+    CONVERSATION_STARTER_CLICK: 'conversation_starter_click',
+  },
   agentCustomization: {
     ENTITY_ADD_FROM_LIBRARY: 'entity_add_from_library',
     ENTITY_CREATE_NEW: 'entity_create_new',
@@ -172,6 +175,7 @@ const ebtAction = {
     OPEN_CONNECTOR_SELECTOR: 'open_connector_selector',
     MANAGE_CONNECTORS: 'manage_connectors',
     COPY_RESPONSE: 'copy_response',
+    CREATE_THREAD: 'create_thread',
     REGENERATE: 'regenerate',
     THINKING_TOGGLE: 'thinking_toggle',
     VIEW_JSON: 'view_json',

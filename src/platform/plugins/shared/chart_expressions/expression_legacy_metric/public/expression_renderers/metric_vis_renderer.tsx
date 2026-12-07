@@ -12,14 +12,14 @@ import { render, unmountComponentAtNode } from 'react-dom';
 import { METRIC_TYPE } from '@kbn/analytics';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 import type { ExpressionValueVisDimension } from '@kbn/chart-expressions-common';
-import { VisualizationContainer } from '@kbn/visualizations-common';
+import { VisualizationContainer } from '@kbn/visualizations-components';
 import type {
   ExpressionRenderDefinition,
   IInterpreterRenderHandlers,
 } from '@kbn/expressions-plugin/common/expression_renderers';
 import { getColumnByAccessor } from '@kbn/chart-expressions-common';
 import type { Datatable } from '@kbn/expressions-plugin/common';
-import type { StartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import type { StartServicesGetter } from '@kbn/kibana-utils-browser';
 import type { ChartSizeEvent } from '@kbn/chart-expressions-common';
 import { extractContainerType, extractVisualizationType } from '@kbn/chart-expressions-common';
 import { css } from '@emotion/react';

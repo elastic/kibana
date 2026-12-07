@@ -8,8 +8,9 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useActorRef, useSelector } from '@xstate/react';
 import { i18n } from '@kbn/i18n';
-import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useStreamsPrivileges } from '../../../hooks/use_streams_privileges';
+import { useUnitId } from '../../../hooks/use_unit_id';
 import type { SourceApiKeyGenerationDeps } from './source_api_keys';
 import { createSourceEnvironmentLoader, type SourceEnvironmentLoader } from './source_environment';
 import type { SourceApiKeyPrivileges } from './source_api_keys';
@@ -21,6 +22,7 @@ import {
   type SourcesTablePagination,
   type SourcesTableSortingColumn,
 } from './state_machines/sources_table_state_machine';
+import { withReservedComponents } from '../../../services/unit_pipeline';
 import { createUnitRepository, type Unit } from '../../../services/unit_repository';
 
 export interface SourcesController {
@@ -30,8 +32,8 @@ export interface SourcesController {
   selectedSources: SourceViewModel[];
   isCreateModalOpen: boolean;
   isRefreshingUnit: boolean;
-  /** The unit new sources are validated against. */
   unitDefinition: Unit;
+  reservedUnitDefinition: Unit;
   availableSourceTypes: SourceType[];
   isUnitSaving: boolean;
   createdSource?: SourceViewModel;
@@ -90,15 +92,17 @@ export const useSourcesTable = (): SourcesTableController => {
       start: { streams },
     },
   } = useKibana();
+  const unitId = useUnitId();
   const apiKeyGenerationDeps = useSourceApiKeyGenerationDeps();
   const loadSourceEnvironment = useSourceEnvironmentLoader();
   const unitDefinitionRepository = useMemo(
     () =>
       createUnitRepository({
         streamsRepositoryClient: streams.streamsRepositoryClient,
+        unitId,
         toasts,
       }),
-    [streams.streamsRepositoryClient, toasts]
+    [streams.streamsRepositoryClient, toasts, unitId]
   );
   const tableActorRef = useActorRef(sourcesTableStateMachine, {
     input: {
@@ -181,13 +185,18 @@ export const useSourceApiKeyGenerationDeps = (): SourceApiKeyGenerationDeps => {
       start: { streams },
     },
   } = useKibana();
+  const {
+    v2: { manage: canManage },
+  } = useStreamsPrivileges();
+  const unitId = useUnitId();
 
   return useMemo(
     () => ({
       streamsRepositoryClient: streams.streamsRepositoryClient,
-      unitId: STREAMS_DEFAULT_UNIT_ID,
+      unitId,
+      canManage,
     }),
-    [streams.streamsRepositoryClient]
+    [canManage, streams.streamsRepositoryClient, unitId]
   );
 };
 
@@ -231,6 +240,14 @@ export const useSources = ({
     (state) => state.context.creationContext?.createdSource
   );
   const unitDefinition = useSelector(sourcesActorRef, (state) => state.context.unitDefinition);
+  const persistedUnitDefinition = useSelector(
+    sourcesActorRef,
+    (state) => state.context.persistedUnitDefinition
+  );
+  const reservedUnitDefinition = useMemo(
+    () => withReservedComponents(unitDefinition, persistedUnitDefinition),
+    [unitDefinition, persistedUnitDefinition]
+  );
   const availableSourceTypes = useSelector(
     sourcesActorRef,
     (state) => state.context.availableSourceTypes
@@ -316,6 +333,7 @@ export const useSources = ({
       isCreateModalOpen,
       isRefreshingUnit,
       unitDefinition,
+      reservedUnitDefinition,
       availableSourceTypes,
       isUnitSaving,
       createdSource,
@@ -375,6 +393,7 @@ export const useSources = ({
       sourcesActorRef,
       tableState,
       unitDefinition,
+      reservedUnitDefinition,
     ]
   );
 };

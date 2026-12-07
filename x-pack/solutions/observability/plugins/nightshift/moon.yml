@@ -17,6 +17,7 @@ project:
   owner: '@elastic/nightshift'
   sourceRoot: x-pack/solutions/observability/plugins/nightshift
 dependsOn:
+  - '@kbn/elastic-apps-common'
   - '@kbn/actions-types'
   - '@kbn/agent-builder-browser'
   - '@kbn/agent-builder-common'
@@ -59,6 +60,7 @@ dependsOn:
   - '@kbn/investigation-output'
   - '@kbn/agentic-investigations-plugin'
   - '@kbn/agentic-investigations-common'
+  - '@kbn/alerting-v2-episodes-ui'
   - '@kbn/kibana-react-plugin'
   - '@kbn/lens-embeddable-utils'
   - '@kbn/lens-plugin'
@@ -96,6 +98,7 @@ dependsOn:
   - '@kbn/user-profile-components'
   - '@kbn/shared-ux-utility'
   - '@kbn/alerting-v2-constants'
+  - '@kbn/alerting-v2-schemas'
 tags:
   - plugin
   - prod

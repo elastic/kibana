@@ -8,7 +8,6 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
 import {
   EuiBadge,
-  EuiButton,
   EuiButtonEmpty,
   EuiButtonIcon,
   EuiFlexGroup,
@@ -37,6 +36,7 @@ import { getSharedProcessorIds, type DraftProcessor } from '../../services/unit_
 import type { ComponentReferenceOption } from '../component_definition_form';
 import {
   useCanvasEvents,
+  useCanvasPersistedUnit,
   useCanvasUnitDefinition,
   type CanvasProcessingFlyout,
 } from '../stream_management/data_management/stream_detail_canvas/state_management';
@@ -46,6 +46,7 @@ import {
   deleteAllProcessorsPromptOptions,
   discardProcessingChangesPromptOptions,
 } from './prompt_options';
+import { ApplyToMapButton } from './apply_to_map_button';
 
 const deleteAllLabel = i18n.translate('xpack.streams.processingFlyout.deleteAll', {
   defaultMessage: 'Delete all processors',
@@ -57,11 +58,19 @@ const closeLabel = i18n.translate('xpack.streams.processingFlyout.close', {
   defaultMessage: 'Close',
 });
 
-export function ProcessingFlyout({ flyout }: { flyout: CanvasProcessingFlyout }) {
+export function ProcessingFlyout({
+  flyout,
+  readOnly = false,
+}: {
+  flyout: CanvasProcessingFlyout;
+  /** Lists the processors without editing, for users without the V2 manage privilege. */
+  readOnly?: boolean;
+}) {
   const { euiTheme } = useEuiTheme();
   const headerId = useGeneratedHtmlId();
   const { closeProcessingFlyout } = useCanvasEvents();
   const unit = useCanvasUnitDefinition();
+  const savedUnit = useCanvasPersistedUnit();
   const { catalogue, editableCatalogue, unsupportedVersion, stale, loading, error, refresh } =
     useComponentCatalogue();
 
@@ -72,6 +81,7 @@ export function ProcessingFlyout({ flyout }: { flyout: CanvasProcessingFlyout })
   const createPosition = useSelector(ref, (state) => state.context.createPosition);
   const isSaving = useSelector(ref, (state) => state.matches('saving'));
   const hasChanges = useSelector(ref, (state) => state.context.hasChanges);
+  const hasEditorChanges = useSelector(ref, (state) => state.context.hasEditorChanges);
   const editable = useSelector(ref, (state) => state.context.editable);
   const telemetry = useSelector(ref, (state) => state.context.telemetry);
   const diagnostics = useSelector(ref, (state) => state.context.diagnostics);
@@ -89,10 +99,13 @@ export function ProcessingFlyout({ flyout }: { flyout: CanvasProcessingFlyout })
     () => createComponentChecker({ streamsRepositoryClient }),
     [streamsRepositoryClient]
   );
-  const componentIds = useMemo(() => usedComponentIds(unit), [unit]);
+  const componentIds = useMemo(
+    () => new Set([...usedComponentIds(unit), ...usedComponentIds(savedUnit)]),
+    [unit, savedUnit]
+  );
 
   const isCatalogueUnsupported = unsupportedVersion !== undefined;
-  const canEdit = editable && !isCatalogueUnsupported;
+  const canEdit = editable && !isCatalogueUnsupported && !readOnly;
   // Steps are still listed from an unsupported catalogue, but nothing in it is interpreted, so the
   // list falls back to raw types for display names.
   const listCatalogue = useMemo(
@@ -104,10 +117,10 @@ export function ProcessingFlyout({ flyout }: { flyout: CanvasProcessingFlyout })
 
   // A flyout opened to add a processor cannot add one from a catalogue this Kibana cannot read.
   useEffect(() => {
-    if (isCatalogueUnsupported && isEditing) {
+    if ((isCatalogueUnsupported || readOnly) && isEditing) {
       ref.send({ type: 'step.cancel' });
     }
-  }, [isCatalogueUnsupported, isEditing, ref]);
+  }, [isCatalogueUnsupported, isEditing, readOnly, ref]);
 
   const componentRefs = useMemo<ComponentReferenceOption[]>(
     () => [
@@ -138,19 +151,17 @@ export function ProcessingFlyout({ flyout }: { flyout: CanvasProcessingFlyout })
     [ref]
   );
   const cancelStep = useCallback(() => ref.send({ type: 'step.cancel' }), [ref]);
+  const changeStep = useCallback(() => ref.send({ type: 'step.change' }), [ref]);
 
   const confirmClose = useDiscardConfirm(closeProcessingFlyout, {
-    enabled: hasChanges || isEditing,
+    enabled: hasChanges || hasEditorChanges,
     ...discardProcessingChangesPromptOptions,
   });
-  // Closing does not cancel a save in flight, so the flyout stays open until it settles.
   const requestClose = isSaving ? noop : confirmClose;
   const requestDeleteAll = useDiscardConfirm(
     () => ref.send({ type: 'step.deleteAll' }),
     deleteAllProcessorsPromptOptions
   );
-
-  const unmatchedDiagnostics = diagnostics.filter(({ stepIndex }) => stepIndex === undefined);
 
   const renderProcessors = () => {
     if (loading && !listCatalogue) {
@@ -199,6 +210,7 @@ export function ProcessingFlyout({ flyout }: { flyout: CanvasProcessingFlyout })
         onMove={moveStep}
         onCommit={commitStep}
         onCancel={cancelStep}
+        onChange={changeStep}
       />
     );
   };
@@ -336,25 +348,11 @@ export function ProcessingFlyout({ flyout }: { flyout: CanvasProcessingFlyout })
             <>
               <KbnDangerCallout
                 announceOnMount
-                title={i18n.translate('xpack.streams.processingFlyout.saveErrorTitle', {
-                  defaultMessage: 'Unable to save processing',
+                title={i18n.translate('xpack.streams.processingFlyout.applyErrorTitle', {
+                  defaultMessage: 'Unable to apply processing to the map',
                 })}
                 data-test-subj="streamsProcessingFlyoutSaveError"
-                text={
-                  <>
-                    <p>{saveError}</p>
-                    {unmatchedDiagnostics.length > 0 ? (
-                      <ul>
-                        {unmatchedDiagnostics.map(({ code, message }, index) => (
-                          <li key={`${code}-${index}`}>
-                            {code ? <strong>{code}: </strong> : null}
-                            {message}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </>
-                }
+                text={saveError}
               />
               <EuiSpacer size="m" />
             </>
@@ -369,7 +367,7 @@ export function ProcessingFlyout({ flyout }: { flyout: CanvasProcessingFlyout })
                 })}
                 text={i18n.translate('xpack.streams.processingFlyout.validationSkippedText', {
                   defaultMessage:
-                    'The configuration service could not be reached. Your changes are kept and will be validated when you save.',
+                    'The configuration service could not be reached. Your changes will be validated when you save the map.',
                 })}
                 data-test-subj="streamsProcessingFlyoutValidationSkipped"
               />
@@ -393,17 +391,12 @@ export function ProcessingFlyout({ flyout }: { flyout: CanvasProcessingFlyout })
             </EuiButtonEmpty>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiButton
-              fill
-              isLoading={isSaving}
+            <ApplyToMapButton
+              isApplying={isSaving}
               isDisabled={!canEdit || !hasChanges || isEditing}
+              isEditing={isEditing}
               onClick={() => ref.send({ type: 'flyout.save' })}
-              data-test-subj="streamsProcessingFlyoutSave"
-            >
-              {i18n.translate('xpack.streams.processingFlyout.save', {
-                defaultMessage: 'Save and apply',
-              })}
-            </EuiButton>
+            />
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutFooter>

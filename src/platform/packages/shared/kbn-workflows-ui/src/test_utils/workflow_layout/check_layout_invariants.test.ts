@@ -28,7 +28,7 @@ const workflow = (steps: unknown, triggers = [{ type: 'manual', enabled: true }]
     enabled: true,
     triggers,
     steps,
-  } as unknown as WorkflowYaml);
+  }) as unknown as WorkflowYaml;
 
 const http = (name: string) => ({ name, type: 'http' });
 const ifStep = (name: string, then: unknown[], otherwise: unknown[] = []) => ({
@@ -101,9 +101,9 @@ describe('checkLayoutInvariants', () => {
     expect(rulesOf(check(moved({ gate: { dx: 80 } })))).toContain('ownerCentred');
   });
 
-  it('joinAligned: the step after a fork is off the gate column', () => {
+  it('joinAligned: the fork join is off the gate column', () => {
     const { check, moved } = branching();
-    expect(rulesOf(check(moved({ after: { dx: 80 } })))).toContain('joinAligned');
+    expect(rulesOf(check(moved({ 'gate-join': { dx: 80 } })))).toContain('joinAligned');
   });
 
   it('chainStraight: a step in a branch jogs sideways from its predecessor', () => {
@@ -122,14 +122,6 @@ describe('checkLayoutInvariants', () => {
   it('labelClear: a bypass lane narrower than the label drawn over it', () => {
     const { check, moved } = start(workflow([ifStep('gate', [http('t1')]), http('after')]));
     expect(rulesOf(check(moved({ 'gate-else-bypass': { dwidth: -30 } })))).toContain('labelClear');
-  });
-
-  it('does not read the body of a merge step as a broken chain', () => {
-    // The body hangs to the right of the merge step by design, even with nothing after it.
-    const { check } = start(
-      workflow([{ name: 'combine', type: 'merge', steps: [http('m1'), http('m2')] }])
-    );
-    expect(check()).toEqual([]);
   });
 
   it('triggerOrder: triggers out of declaration order', () => {

@@ -72,21 +72,6 @@ export type {
   SignificantEventsAvailabilityResponse,
 } from './significant_events_availability';
 
-export { RELAY_APP_CONNECTION_STATUS } from './slack_app/types';
-export type {
-  RelayAppConnectionStatus,
-  SlackAppBindChannelResponse,
-  SlackAppBindingsResponse,
-  SlackAppConfirmResponse,
-  SlackAppConnectResponse,
-  SlackAppDisconnectResponse,
-  SlackAppStatusResponse,
-  SlackAppUnbindChannelResponse,
-  SlackAppWorkspace,
-  SlackChannelBinding,
-  SlackChannelBindingStatus,
-} from './slack_app/types';
-
 export type {
   SignificantEventsMaintenanceDeletedCounts,
   SignificantEventsMaintenanceFailure,
@@ -111,12 +96,16 @@ export type { SignificantEventsMaintenanceState } from './maintenance/state_mach
 
 export {
   DEFAULT_RUN_LIMITS,
+  INVESTIGATION_RUN_QUOTA_GROUPS,
+  isInvestigationRunQuotaGroup,
   isRunQuotaReached,
   MAX_RUN_LIMIT,
   MIN_RUN_LIMIT,
   RUN_QUOTA_GROUPS,
 } from './run_quotas';
 export type {
+  InvestigationRunLimitsUpdate,
+  InvestigationRunQuotaGroup,
   RunQuotaConsumeRequest,
   RunQuotaConsumeResponse,
   RunQuotaGroup,

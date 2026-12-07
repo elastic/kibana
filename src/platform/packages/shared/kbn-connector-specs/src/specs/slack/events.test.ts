@@ -7,43 +7,51 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import {
+  slack2AppMention,
+  slack2ChannelCreated,
+  slack2FilePublic,
+  slack2FileShared,
+  slack2HitlAction,
+  slack2MemberJoinedChannel,
+  slack2Message,
+  slack2ReactionAdded,
+  slack2SlashCommand,
+  slack2TeamJoin,
+} from '@kbn/connector-topics';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { ConnectorIngressContext, HandleEventsResult } from '../../connector_spec_events';
 import { buildEventId } from '../../event_type_id';
 import { validateEmittedEvents } from '../../validate_emitted_events';
 import {
-  SLACK_APP_MENTION_EVENT_ID,
   SLACK_APP_MENTION_EVENT_KEY,
-  SLACK_CHANNEL_CREATED_EVENT_ID,
   SLACK_CHANNEL_CREATED_EVENT_KEY,
   SLACK_CONNECTOR_TYPE_ID,
-  SLACK_FILE_PUBLIC_EVENT_ID,
   SLACK_FILE_PUBLIC_EVENT_KEY,
-  SLACK_FILE_SHARED_EVENT_ID,
   SLACK_FILE_SHARED_EVENT_KEY,
-  SLACK_MEMBER_JOINED_CHANNEL_EVENT_ID,
+  SLACK_HITL_ACTION_APPROVE,
+  SLACK_HITL_ACTION_EVENT_KEY,
+  SLACK_HITL_ACTION_REJECT,
+  SLACK_HITL_ACTION_SUBMIT,
   SLACK_MEMBER_JOINED_CHANNEL_EVENT_KEY,
-  SLACK_MESSAGE_EVENT_ID,
   SLACK_MESSAGE_EVENT_KEY,
-  SLACK_REACTION_ADDED_EVENT_ID,
   SLACK_REACTION_ADDED_EVENT_KEY,
-  SLACK_SLASH_COMMAND_EVENT_ID,
   SLACK_SLASH_COMMAND_EVENT_KEY,
-  SLACK_TEAM_JOIN_EVENT_ID,
   SLACK_TEAM_JOIN_EVENT_KEY,
 } from './constants';
 import { Slack } from './slack';
 
 const NAMED_SLACK_EVENTS = [
-  [SLACK_MESSAGE_EVENT_KEY, SLACK_MESSAGE_EVENT_ID],
-  [SLACK_APP_MENTION_EVENT_KEY, SLACK_APP_MENTION_EVENT_ID],
-  [SLACK_REACTION_ADDED_EVENT_KEY, SLACK_REACTION_ADDED_EVENT_ID],
-  [SLACK_FILE_SHARED_EVENT_KEY, SLACK_FILE_SHARED_EVENT_ID],
-  [SLACK_FILE_PUBLIC_EVENT_KEY, SLACK_FILE_PUBLIC_EVENT_ID],
-  [SLACK_CHANNEL_CREATED_EVENT_KEY, SLACK_CHANNEL_CREATED_EVENT_ID],
-  [SLACK_TEAM_JOIN_EVENT_KEY, SLACK_TEAM_JOIN_EVENT_ID],
-  [SLACK_MEMBER_JOINED_CHANNEL_EVENT_KEY, SLACK_MEMBER_JOINED_CHANNEL_EVENT_ID],
-  [SLACK_SLASH_COMMAND_EVENT_KEY, SLACK_SLASH_COMMAND_EVENT_ID],
+  [SLACK_MESSAGE_EVENT_KEY, slack2Message.name],
+  [SLACK_APP_MENTION_EVENT_KEY, slack2AppMention.name],
+  [SLACK_REACTION_ADDED_EVENT_KEY, slack2ReactionAdded.name],
+  [SLACK_FILE_SHARED_EVENT_KEY, slack2FileShared.name],
+  [SLACK_FILE_PUBLIC_EVENT_KEY, slack2FilePublic.name],
+  [SLACK_CHANNEL_CREATED_EVENT_KEY, slack2ChannelCreated.name],
+  [SLACK_TEAM_JOIN_EVENT_KEY, slack2TeamJoin.name],
+  [SLACK_MEMBER_JOINED_CHANNEL_EVENT_KEY, slack2MemberJoinedChannel.name],
+  [SLACK_SLASH_COMMAND_EVENT_KEY, slack2SlashCommand.name],
+  [SLACK_HITL_ACTION_EVENT_KEY, slack2HitlAction.name],
 ] as const;
 
 describe('Slack inbound events', () => {
@@ -87,8 +95,8 @@ describe('Slack inbound events', () => {
       expect(events.definitions[eventKey]?.eventId).toBe(eventId);
       expect(eventId).toBe(buildEventId(SLACK_CONNECTOR_TYPE_ID, eventKey));
     }
-    expect(SLACK_APP_MENTION_EVENT_ID).toBe('slack2.app_mention');
-    expect(SLACK_SLASH_COMMAND_EVENT_ID).toBe('slack2.slash_command');
+    expect(slack2AppMention.name).toBe('slack2.app_mention');
+    expect(slack2SlashCommand.name).toBe('slack2.slash_command');
   });
 
   it('emits a posted message with subtype and bot identity when present', async () => {
@@ -111,7 +119,7 @@ describe('Slack inbound events', () => {
 
     expect(result.events).toEqual([
       {
-        eventId: SLACK_MESSAGE_EVENT_ID,
+        eventId: slack2Message.name,
         correlationKey: 'Ev123',
         payload: {
           workspace: 'T123',
@@ -301,7 +309,7 @@ describe('Slack inbound events', () => {
     );
 
     expect(result.events[0]).toMatchObject({
-      eventId: SLACK_MESSAGE_EVENT_ID,
+      eventId: slack2Message.name,
       payload: {
         workspace: 'T123',
         channel: 'C123',
@@ -330,7 +338,7 @@ describe('Slack inbound events', () => {
     );
 
     expect(result.events[0]).toEqual({
-      eventId: SLACK_APP_MENTION_EVENT_ID,
+      eventId: slack2AppMention.name,
       correlationKey: 'Ev123',
       payload: {
         workspace: 'T123',
@@ -365,7 +373,7 @@ describe('Slack inbound events', () => {
       user: 'U123',
       reaction: 'thumbsup',
     });
-    expect(result.events[0]?.eventId).toBe(SLACK_REACTION_ADDED_EVENT_ID);
+    expect(result.events[0]?.eventId).toBe(slack2ReactionAdded.name);
   });
 
   it('emits a reaction against a file and a file comment', async () => {
@@ -407,8 +415,8 @@ describe('Slack inbound events', () => {
       user: 'U123',
       reaction: 'thumbsup',
     });
-    expect(fileResult.events[0]?.eventId).toBe(SLACK_REACTION_ADDED_EVENT_ID);
-    expect(commentResult.events[0]?.eventId).toBe(SLACK_REACTION_ADDED_EVENT_ID);
+    expect(fileResult.events[0]?.eventId).toBe(slack2ReactionAdded.name);
+    expect(commentResult.events[0]?.eventId).toBe(slack2ReactionAdded.name);
     expect(validateEmittedEvents(events.definitions, fileResult.events)).toEqual({ ok: true });
     expect(validateEmittedEvents(events.definitions, commentResult.events)).toEqual({ ok: true });
   });
@@ -430,7 +438,7 @@ describe('Slack inbound events', () => {
       fileId: 'F123',
       user: 'U123',
     });
-    expect(result.events[0]?.eventId).toBe(SLACK_FILE_SHARED_EVENT_ID);
+    expect(result.events[0]?.eventId).toBe(slack2FileShared.name);
   });
 
   it('emits a file made public with the actor when present', async () => {
@@ -447,7 +455,7 @@ describe('Slack inbound events', () => {
     );
 
     expect(result.events[0]).toMatchObject({
-      eventId: SLACK_FILE_PUBLIC_EVENT_ID,
+      eventId: slack2FilePublic.name,
       payload: { fileId: 'F123', userId: 'U123' },
     });
   });
@@ -465,7 +473,7 @@ describe('Slack inbound events', () => {
     );
 
     expect(result.events[0]).toMatchObject({
-      eventId: SLACK_CHANNEL_CREATED_EVENT_ID,
+      eventId: slack2ChannelCreated.name,
       payload: { channelId: 'C123', name: 'fun', creator: 'U123' },
     });
   });
@@ -491,7 +499,7 @@ describe('Slack inbound events', () => {
     );
 
     expect(result.events[0]).toMatchObject({
-      eventId: SLACK_TEAM_JOIN_EVENT_ID,
+      eventId: slack2TeamJoin.name,
       payload: {
         userId: 'U123',
         name: 'bobby',
@@ -516,7 +524,7 @@ describe('Slack inbound events', () => {
     );
 
     expect(result.events[0]).toMatchObject({
-      eventId: SLACK_MEMBER_JOINED_CHANNEL_EVENT_ID,
+      eventId: slack2MemberJoinedChannel.name,
       payload: { userId: 'U123', channelId: 'C123' },
     });
     expect(result.events[0]?.payload).not.toHaveProperty('inviter');
@@ -544,7 +552,7 @@ describe('Slack inbound events', () => {
     expect(result.httpResponse).toEqual({ status: 200 });
     expect(result.events).toEqual([
       {
-        eventId: SLACK_SLASH_COMMAND_EVENT_ID,
+        eventId: slack2SlashCommand.name,
         correlationKey: '13345224609.738474920.8088930838d88f008e0',
         payload: {
           workspace: 'T123',
@@ -651,5 +659,137 @@ describe('Slack inbound events', () => {
 
     expect(first.events[0]?.correlationKey).toEqual(expect.any(String));
     expect(first.events[0]?.correlationKey).not.toBe(second.events[0]?.correlationKey);
+  });
+
+  it('emits hitl_action from block_actions with response_url for message replace', async () => {
+    const correlation = JSON.stringify({
+      v: 1,
+      e: 'exec-1',
+      s: 'step-1',
+      t: 'token-1',
+      p: 'default',
+      k: 'a',
+    });
+    const result = expectEmit(
+      await events.handleEvents(
+        createContext({
+          type: 'block_actions',
+          response_url: 'https://hooks.slack.com/actions/T/B/xxx',
+          user: { id: 'U99' },
+          actions: [
+            {
+              action_id: SLACK_HITL_ACTION_APPROVE,
+              value: correlation,
+            },
+          ],
+        })
+      )
+    );
+
+    expect(result.httpResponse).toEqual({ status: 200 });
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0]?.eventId).toBe(slack2HitlAction.name);
+    expect(result.events[0]?.payload).toEqual({
+      executionId: 'exec-1',
+      stepId: 'step-1',
+      token: 'token-1',
+      spaceId: 'default',
+      kind: 'approval',
+      approved: true,
+      responseUrl: 'https://hooks.slack.com/actions/T/B/xxx',
+      slackUserId: 'U99',
+    });
+    expect(validateEmittedEvents(events.definitions, result.events)).toEqual({ ok: true });
+  });
+
+  it('parses the form-urlencoded payload Slack Interactivity actually posts', async () => {
+    const correlation = JSON.stringify({
+      v: 1,
+      e: 'exec-1',
+      s: 'step-1',
+      t: 'token-1',
+      p: 'default',
+      k: 'a',
+    });
+    const result = expectEmit(
+      await events.handleEvents(
+        createContext({
+          payload: JSON.stringify({
+            type: 'block_actions',
+            response_url: 'https://hooks.slack.com/actions/T/B/xxx',
+            user: { id: 'U99' },
+            actions: [{ action_id: SLACK_HITL_ACTION_REJECT, value: correlation }],
+          }),
+        })
+      )
+    );
+
+    expect(result.httpResponse).toEqual({ status: 200 });
+    expect(result.events[0]?.payload).toMatchObject({
+      kind: 'approval',
+      approved: false,
+      responseUrl: 'https://hooks.slack.com/actions/T/B/xxx',
+      slackUserId: 'U99',
+    });
+  });
+
+  it('maps waitForInput state.values into inputJson', async () => {
+    const correlation = JSON.stringify({
+      v: 1,
+      e: 'exec-1',
+      s: 'step-1',
+      t: 'token-1',
+      p: 'default',
+      k: 'i',
+    });
+    const result = expectEmit(
+      await events.handleEvents(
+        createContext({
+          type: 'block_actions',
+          actions: [{ action_id: SLACK_HITL_ACTION_SUBMIT, value: correlation }],
+          state: {
+            values: {
+              hitl_field_reason: {
+                reason: { type: 'plain_text_input', value: 'looks good' },
+              },
+              hitl_field_approved: {
+                approved: { type: 'radio_buttons', selected_option: { value: 'true' } },
+              },
+              hitl_field_count: {
+                count: { type: 'number_input', value: '3' },
+              },
+              hitl_field_tags: {
+                tags: {
+                  type: 'multi_static_select',
+                  selected_options: [{ value: 'red' }, { value: 'blue' }, { value: 1 }],
+                },
+              },
+              hitl_field_empty: {
+                empty: { type: 'multi_static_select', selected_options: [] },
+              },
+            },
+          },
+        })
+      )
+    );
+
+    expect(result.httpResponse).toEqual({ status: 200 });
+    expect(JSON.parse(String(result.events[0]?.payload.inputJson))).toEqual({
+      reason: 'looks good',
+      approved: true,
+      count: 3,
+      tags: ['red', 'blue'],
+    });
+  });
+
+  it('does not emit a workflow event for non-HITL block actions', async () => {
+    await expect(
+      events.handleEvents(
+        createContext({
+          type: 'block_actions',
+          actions: [{ action_id: 'other.action', value: '{}' }],
+        })
+      )
+    ).resolves.toEqual({ type: 'emit', events: [] });
   });
 });

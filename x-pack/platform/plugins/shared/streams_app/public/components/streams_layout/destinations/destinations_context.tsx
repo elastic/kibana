@@ -8,13 +8,16 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useActorRef, useSelector } from '@xstate/react';
 import { i18n } from '@kbn/i18n';
-import { STREAMS_DEFAULT_UNIT_ID, type ResolvedDestinationIndex } from '@kbn/streams-plugin/common';
+import type { ResolvedDestinationIndex } from '@kbn/streams-plugin/common';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useTimefilter } from '../../../hooks/use_timefilter';
+import { useUnitId } from '../../../hooks/use_unit_id';
+import { withReservedComponents } from '../../../services/unit_pipeline';
 import { createUnitRepository, type Unit } from '../../../services/unit_repository';
 import {
   getDestinationViewModels,
   type DestinationsActorRef,
+  type ResolvedIndicesError,
   type ResolvedIndicesStatus,
 } from './state_machines/destinations_state_machine';
 import type { DestinationIndexStats } from './destination_index_stats';
@@ -35,7 +38,7 @@ export interface DestinationsController {
   destinations: DestinationViewModel[];
   resolvedIndicesByDestination: ReadonlyMap<string, ResolvedDestinationIndex[]>;
   resolvedIndicesStatus: ResolvedIndicesStatus;
-  resolvedIndicesError?: string;
+  resolvedIndicesError?: ResolvedIndicesError;
   /** Only destinations whose details were shown. */
   destinationDetailRefs: ReadonlyMap<string, DestinationDetailActorRef>;
   showDestinationDetail: (destinationId: string, viewerId: string) => void;
@@ -44,8 +47,9 @@ export interface DestinationsController {
   selectedDestination?: DestinationViewModel;
   isCreateModalOpen: boolean;
   isRefreshingUnit: boolean;
-  /** The unit new destinations are validated against. */
   unitDefinition: Unit;
+  reservedUnitDefinition: Unit;
+  reservedIds: readonly string[];
   isUnitSaving: boolean;
   persistenceError?: string;
   apiKeyError?: string;
@@ -92,20 +96,22 @@ export const useDestinationsTable = (): DestinationsTableController => {
     },
   } = useKibana();
   const { timeState, timeState$ } = useTimefilter();
+  const unitId = useUnitId();
   const unitDefinitionRepository = useMemo(
     () =>
       createUnitRepository({
         streamsRepositoryClient: streams.streamsRepositoryClient,
+        unitId,
         toasts,
       }),
-    [streams.streamsRepositoryClient, toasts]
+    [streams.streamsRepositoryClient, toasts, unitId]
   );
   const tableActorRef = useActorRef(destinationsTableStateMachine, {
     input: {
       toasts,
       apiKeyGenerationDeps: {
         streamsRepositoryClient: streams.streamsRepositoryClient,
-        unitId: STREAMS_DEFAULT_UNIT_ID,
+        unitId,
       },
       timeState,
       timeState$,
@@ -191,12 +197,21 @@ export const useDestinations = ({
     (state) => state.context.persistenceError
   );
   const unitDefinition = useSelector(destinationsActorRef, (state) => state.context.unitDefinition);
+  const persistedUnitDefinition = useSelector(
+    destinationsActorRef,
+    (state) => state.context.persistedUnitDefinition
+  );
+  const reservedUnitDefinition = useMemo(
+    () => withReservedComponents(unitDefinition, persistedUnitDefinition),
+    [unitDefinition, persistedUnitDefinition]
+  );
+  const reservedIds = useSelector(destinationsActorRef, (state) => state.context.reservedIds);
   const apiKeyError = useSelector(destinationsActorRef, (state) => state.context.apiKeyError);
   const isCreatingDestination = useSelector(
     destinationsActorRef,
     (state) =>
       state.matches({ configuring: 'persisting' }) ||
-      state.matches({ configuring: 'mintingApiKey' })
+      state.matches({ configuring: 'preparingApiKey' })
   );
   const isCreateFailed = useSelector(destinationsActorRef, (state) =>
     state.matches({ configuring: 'failed' })
@@ -282,6 +297,8 @@ export const useDestinations = ({
       isCreateModalOpen,
       isRefreshingUnit,
       unitDefinition,
+      reservedUnitDefinition,
+      reservedIds,
       isUnitSaving,
       persistenceError,
       apiKeyError,
@@ -330,6 +347,8 @@ export const useDestinations = ({
       apiKeyError,
       tableState,
       unitDefinition,
+      reservedUnitDefinition,
+      reservedIds,
     ]
   );
 };

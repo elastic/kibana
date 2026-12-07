@@ -34,6 +34,8 @@ export const incrementCounterInternal = async <T>(
   { registry, helpers, client, serializer }: ApiExecutionContext
 ): Promise<SavedObject<T>> => {
   const { common: commonHelper, preflight: preflightHelper, migration: migrationHelper } = helpers;
+  // A counter writes without reading the object first, so OLS cannot check it.
+  helpers.ols.rejectUnsupported([type], 'incrementCounter');
 
   const {
     migrationVersion,
@@ -105,11 +107,14 @@ export const incrementCounterInternal = async <T>(
     ...(savedObjectNamespaces && { namespaces: savedObjectNamespaces }),
     attributes: {
       ...(upsertAttributes ?? {}),
-      ...normalizedCounterFields.reduce((acc, counterField) => {
-        const { fieldName, incrementBy } = counterField;
-        acc[fieldName] = incrementBy;
-        return acc;
-      }, {} as Record<string, number>),
+      ...normalizedCounterFields.reduce(
+        (acc, counterField) => {
+          const { fieldName, incrementBy } = counterField;
+          acc[fieldName] = incrementBy;
+          return acc;
+        },
+        {} as Record<string, number>
+      ),
     },
     migrationVersion,
     typeMigrationVersion,

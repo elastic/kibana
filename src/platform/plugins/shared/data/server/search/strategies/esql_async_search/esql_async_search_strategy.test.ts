@@ -8,7 +8,7 @@
  */
 
 import { firstValueFrom } from 'rxjs';
-import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { KbnServerError } from '@kbn/kibana-utils-server';
 import { KbnSearchError } from '../../report_search_error';
 import { errors } from '@elastic/elasticsearch';
 import indexNotFoundException from '../../../../common/search/test_data/index_not_found_exception.json';
@@ -121,17 +121,16 @@ describe('ES|QL async search strategy', () => {
         expect(request).toHaveProperty('keep_alive', '60000ms');
       });
 
-      it('allows overriding keep_alive and wait_for_completion_timeout', async () => {
+      it('allows overriding keep_alive, and wait_for_completion_timeout via pollLength', async () => {
         mockAsyncQueryGet.mockResolvedValueOnce(mockAsyncResponse);
 
         const params = {
           query: 'from logs* | limit 10',
-          wait_for_completion_timeout: '10s',
           keep_alive: '5m',
         };
         const esSearch = await esqlAsyncSearchStrategyProvider(mockSearchConfig, mockLogger);
 
-        await esSearch.search({ id: 'foo', params }, {}, mockDeps).toPromise();
+        await esSearch.search({ id: 'foo', params }, { pollLength: '10s' }, mockDeps).toPromise();
 
         expect(mockAsyncQueryGet).toHaveBeenCalled();
         const request = mockAsyncQueryGet.mock.calls[0][0];

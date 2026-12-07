@@ -17,8 +17,10 @@ import {
   PIPELINE_ENTRY,
   allocateComponentId,
   intersectSignals,
+  mapRouteAt,
   pipelineForwards,
   readEntryIds,
+  readRouteAt,
   readRoutes,
   pruneUnit,
   replaceUnit,
@@ -43,6 +45,22 @@ export interface DraftProcessor {
   config: UnitConfigEntry[];
 }
 
+export const toDraftProcessor = ({
+  id,
+  type,
+  name,
+  description,
+  supported_telemetry,
+  config,
+}: UnitProcessor): DraftProcessor => ({
+  id,
+  type,
+  ...(name ? { name } : {}),
+  ...(description ? { description } : {}),
+  supported_telemetry: [...supported_telemetry],
+  config: [...(config ?? [])],
+});
+
 export const PROCESSING_DRAFT_FAILURE = {
   missingSlot: 'missing_slot',
 } as const;
@@ -56,24 +74,6 @@ export type ProcessingDraftResult =
 const findPipeline = (unit: Unit, pipelineId: string): UnitPipeline | undefined =>
   unit.unit.pipelines.find((pipeline) => pipeline.id === pipelineId);
 
-/** The route at a slot's `routeIndex`, with the selector of the `routes` entry it sits in. */
-const findRoute = (
-  pipeline: UnitPipeline,
-  routeIndex: number
-): { route: RouteRule; entryTelemetry?: UnitSignal[] } | undefined => {
-  let offset = 0;
-  for (const entry of pipeline.config) {
-    if (entry.name !== PIPELINE_ENTRY.routes) {
-      continue;
-    }
-    if (routeIndex < offset + entry.value.length) {
-      return { route: entry.value[routeIndex - offset], entryTelemetry: entry.telemetry };
-    }
-    offset += entry.value.length;
-  }
-  return undefined;
-};
-
 /** Signals the processors of a slot run on. */
 export const getProcessingSlotTelemetry = (unit: Unit, ref: ProcessingNodeRef): UnitSignal[] => {
   const pipeline = findPipeline(unit, ref.pipelineId);
@@ -83,7 +83,7 @@ export const getProcessingSlotTelemetry = (unit: Unit, ref: ProcessingNodeRef): 
   if (ref.kind === PROCESSING_SLOT_KIND.pipeline) {
     return [...pipeline.supported_telemetry];
   }
-  const found = findRoute(pipeline, ref.routeIndex);
+  const found = readRouteAt(pipeline.config, ref.routeIndex);
   if (!found) {
     return [];
   }
@@ -124,7 +124,7 @@ export const getSharedProcessorIds = (unit: Unit, ref: ProcessingNodeRef): Set<s
   const elsewhere = unit.unit.pipelines.flatMap(({ id, config }) => [
     ...(isOwnSlot(id) ? [] : readEntryIds(config, PIPELINE_ENTRY.processors)),
     ...readRoutes(config).flatMap((route, routeIndex) =>
-      isOwnSlot(id, routeIndex) ? [] : route.processors ?? []
+      isOwnSlot(id, routeIndex) ? [] : (route.processors ?? [])
     ),
   ]);
   return new Set(elsewhere.filter((id) => own.has(id)));
@@ -143,7 +143,7 @@ export const isSlotSaved = (saved: Unit, staged: Unit, ref: ProcessingNodeRef): 
   }
   const routeIn = (unit: Unit) => {
     const pipeline = findPipeline(unit, ref.pipelineId);
-    return pipeline ? findRoute(pipeline, ref.routeIndex)?.route : undefined;
+    return pipeline ? readRouteAt(pipeline.config, ref.routeIndex)?.route : undefined;
   };
   const savedRoute = routeIn(saved);
   const stagedRoute = routeIn(staged);
@@ -167,25 +167,35 @@ const updatePipeline = (
 
 const upsertProcessors = (
   unit: Unit,
-  processors: readonly DraftProcessor[]
+  processors: readonly DraftProcessor[],
+  reservedIds?: ReadonlySet<string>
 ): { unit: Unit; ids: string[] } => {
-  const taken = usedComponentIds(unit);
+  const taken = new Set([...usedComponentIds(unit), ...(reservedIds ?? [])]);
   const existing = unit.unit.processors ?? [];
-  const written: UnitProcessor[] = processors.map(
-    ({ id, type, name, description, supported_telemetry, config }) => ({
+  const existingById = new Map(existing.map((processor) => [processor.id, processor]));
+  const written = processors.map((draft): UnitProcessor => {
+    const { id, type, name, description, supported_telemetry, config } = draft;
+    const original = id === undefined ? undefined : existingById.get(id);
+    if (original && isEqual(toDraftProcessor(original), draft)) {
+      return original;
+    }
+    return {
       id: id ?? allocateComponentId(type, taken),
       type,
       ...(name ? { name } : {}),
       ...(description ? { description } : {}),
       supported_telemetry: [...supported_telemetry],
       ...(config.length > 0 ? { config } : {}),
-    })
-  );
+    };
+  });
   const writtenById = new Map(written.map((processor) => [processor.id, processor]));
   const kept = existing.map((processor) => writtenById.get(processor.id) ?? processor);
-  const added = written.filter(({ id }) => !existing.some((processor) => processor.id === id));
+  const added = written.filter(({ id }) => !existingById.has(id));
   return {
-    unit: replaceUnit(unit, { processors: [...kept, ...added] }),
+    unit:
+      unit.unit.processors === undefined && added.length === 0
+        ? unit
+        : replaceUnit(unit, { processors: [...kept, ...added] }),
     ids: written.map(({ id }) => id),
   };
 };
@@ -204,32 +214,6 @@ const setPipelineProcessors = (pipeline: UnitPipeline, ids: readonly string[]): 
   return {
     ...pipeline,
     config: [...others.slice(0, insertAt), entry, ...others.slice(insertAt)],
-  };
-};
-
-/** Rewrites the route at a slot's `routeIndex`, which counts across all `routes` entries. */
-const mapRouteAt = (
-  pipeline: UnitPipeline,
-  routeIndex: number,
-  update: (route: RouteRule) => RouteRule
-): UnitPipeline => {
-  let offset = 0;
-  return {
-    ...pipeline,
-    config: pipeline.config.map((entry): PipelineConfigEntry => {
-      if (entry.name !== PIPELINE_ENTRY.routes) {
-        return entry;
-      }
-      const local = routeIndex - offset;
-      offset += entry.value.length;
-      if (local < 0 || local >= entry.value.length) {
-        return entry;
-      }
-      return {
-        ...entry,
-        value: entry.value.map((route, index) => (index === local ? update(route) : route)),
-      };
-    }),
   };
 };
 
@@ -263,13 +247,17 @@ const dropIdlePipeline = (unit: Unit, pipelineId: string): Unit => {
 export const applyProcessingDraft = (
   unit: Unit,
   ref: ProcessingNodeRef,
-  processors: readonly DraftProcessor[]
+  processors: readonly DraftProcessor[],
+  reservedIds?: ReadonlySet<string>
 ): ProcessingDraftResult => {
   const pipeline = findPipeline(unit, ref.pipelineId);
   if (!pipeline || !isProcessingSlotEditable(unit, ref)) {
     return { ok: false, reason: PROCESSING_DRAFT_FAILURE.missingSlot };
   }
-  const { unit: withProcessors, ids } = upsertProcessors(unit, processors);
+  if (processors.length === 0 && getSlotProcessorIds(unit, ref).length === 0) {
+    return { ok: true, unit, processorIds: [] };
+  }
+  const { unit: withProcessors, ids } = upsertProcessors(unit, processors, reservedIds);
   const next = updatePipeline(withProcessors, ref.pipelineId, (current) =>
     ref.kind === PROCESSING_SLOT_KIND.pipeline
       ? setPipelineProcessors(current, ids)

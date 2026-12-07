@@ -6,23 +6,18 @@
  */
 
 import { useMemo } from 'react';
-import { lastValueFrom } from 'rxjs';
 import { useQuery } from '@kbn/react-query';
-import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { SecurityAppError } from '@kbn/securitysolution-t-grid';
+import { runEsqlQuery } from '../../queries/run_esql_query';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { isMissingIndexError } from '../../is_missing_index_error';
 import { useTileQueryInputs } from './use_tile_query_inputs';
 import { EMPTY_ENTITY_IDS } from '../data';
 import { buildNewlyHighCriticalCountQuery } from '../queries/tile_newly_high_critical_query';
-import {
-  EMPTY_ENTITY_FILTERS,
-  type EntityFilters,
-  type TimeRange,
-} from '../../entities_grid/common';
+import type { TimeRange } from '../../queries/time_range';
+import { EMPTY_ENTITY_FILTERS, type EntityFilters } from '../../entities_grid/common';
 import { TILE_QUERY_CACHE_OPTIONS } from './tile_query_cache';
 import { isTileQueryTimeout, retryUnlessTimedOut, runWithTileTimeout } from './tile_query_timeout';
-import { TILE_PROJECT_ROUTING } from './tile_project_routing';
 
 export const useNewlyHighCriticalCount = ({
   spaceId,
@@ -67,19 +62,14 @@ export const useNewlyHighCriticalCount = ({
     ['newlyHighCriticalCount', query],
     async ({ signal }) => {
       if (!query) return { count: 0, entityIds: [] };
-      const raw = await runWithTileTimeout(signal, (tileSignal) =>
-        lastValueFrom(
-          data.search.search(
-            { params: { query } },
-            {
-              abortSignal: tileSignal,
-              strategy: 'esql_async',
-              projectRouting: TILE_PROJECT_ROUTING,
-            }
-          )
+      const response = await runWithTileTimeout(signal, (tileSignal) =>
+        runEsqlQuery(
+          data.search,
+          query,
+          { id: 'needs_attention_tile_newly_high_critical_count', meta: { timeRange } },
+          tileSignal
         )
       );
-      const response = raw.rawResponse as unknown as ESQLSearchResponse;
       const row = response.values?.[0];
       const valueIndex = response.columns?.findIndex((c) => c.name === 'value') ?? 0;
       const entityIdsIndex = response.columns?.findIndex((c) => c.name === 'entity_ids') ?? -1;
@@ -88,8 +78,8 @@ export const useNewlyHighCriticalCount = ({
       const entityIds: string[] = Array.isArray(rawIds)
         ? (rawIds as string[]).filter(Boolean)
         : typeof rawIds === 'string' && rawIds
-        ? [rawIds]
-        : [];
+          ? [rawIds]
+          : [];
       return { count, entityIds };
     },
     {
@@ -116,7 +106,7 @@ export const useNewlyHighCriticalCount = ({
     // True only when the count query returned a result. A skipped, failed, timed-out or no-access
     // count is not a genuine 0, so the tile must not show `count` (0) for it.
     hasCount: shownResult !== undefined && !error && !indexError,
-    entityIds: isFetching ? EMPTY_ENTITY_IDS : shownResult?.entityIds ?? EMPTY_ENTITY_IDS,
+    entityIds: isFetching ? EMPTY_ENTITY_IDS : (shownResult?.entityIds ?? EMPTY_ENTITY_IDS),
     // A query that can never run (no index, failed inputs) is not loading: react-query reports a
     // disabled query with no data as loading for ever.
     isLoading: isIndexLoading || (isEnabled && Boolean(query) && (isLoading || isFetching)),
