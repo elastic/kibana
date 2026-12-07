@@ -19,6 +19,9 @@ import { renderWithHomeContext } from './test_utils';
 jest.mock('./integrated_home_page', () => ({
   IntegratedHomePage: () => <div data-test-subj="integratedHomePage" />,
 }));
+jest.mock('./hooks/use_elasticsearch_url', () => ({
+  useElasticsearchUrl: () => ({ url: undefined, isLoading: false }),
+}));
 
 jest.mock('@kbn/file-upload', () => ({
   FileUploadLiteEmbedded: () => <div data-test-subj="fileUploadLiteEmbedded" />,

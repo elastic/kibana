@@ -10,10 +10,10 @@ import { EuiPanel, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 export const ThingsToTry = ({ items }: { items: readonly string[] }) => (
-  <EuiPanel color="subdued" paddingSize="m">
+  <EuiPanel color="transparent" hasBorder={false}  paddingSize="none">
     <EuiTitle size="xxs">
       <h3>
-        {i18n.translate('xpack.elasticsearchHome.sampleAppWizard.thingsToTryTitle', {
+        {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.thingsToTryTitle', {
           defaultMessage: 'Things to try',
         })}
       </h3>
@@ -21,7 +21,7 @@ export const ThingsToTry = ({ items }: { items: readonly string[] }) => (
     <EuiSpacer size="s" />
     <EuiText size="s">
       <p>
-        {i18n.translate('xpack.elasticsearchHome.sampleAppWizard.thingsToTryDescription', {
+        {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.thingsToTryDescription', {
           defaultMessage: 'Open your browser to the app and try the following:',
         })}
       </p>
