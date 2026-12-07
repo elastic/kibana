@@ -426,11 +426,11 @@ importers:
         specifier: 1.1.2
         version: 1.1.2
       '@elastic/isomer-runtime':
-        specifier: 0.4.0
-        version: 0.4.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
+        specifier: 0.5.0
+        version: 0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
       '@elastic/isomer-sdk':
-        specifier: 0.4.0
-        version: 0.4.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
+        specifier: 0.5.0
+        version: 0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
       '@elastic/kibana-d3-color':
         specifier: 2.0.1
         version: 2.0.1
@@ -438,8 +438,8 @@ importers:
         specifier: 2.0.2
         version: 2.0.2
       '@elastic/monaco-esql':
-        specifier: 4.45.0
-        version: 4.45.0(monaco-editor@0.57.0)
+        specifier: 4.46.0
+        version: 4.46.0(monaco-editor@0.57.0)
       '@elastic/node-crypto':
         specifier: 1.2.3
         version: 1.2.3
@@ -11413,16 +11413,16 @@ packages:
   '@elastic/filesaver@1.1.2':
     resolution: {integrity: sha512-YZbSufYFBhAj+S2cJgiKALoxIJevqXN2MSr6Yqr42rJdaPuM31cj6pUDwflkql1oDjupqD9la+MfxPFjXI1JFQ==}
 
-  '@elastic/isomer-runtime@0.4.0':
-    resolution: {integrity: sha512-4joLm1LFziM+OGUwQmpCb6QL/X7jw5K1xWiL+9I14QWamnPJbX/eVfb7Wc428pq/HMnL7INwhYQqaucOXIeNBw==}
+  '@elastic/isomer-runtime@0.5.0':
+    resolution: {integrity: sha512-Aw5Blt7yInQIBLKLhTMOvGvoFkrdjwByVgnOODk5KEHpZ/SZHi44ZVrNdaif2BCE+Jdvsl5maa8uPJlGfptoog==}
     engines: {node: '>=22.13.0'}
     peerDependencies:
       react: '>=18 <20'
       react-dom: '>=18 <20'
       zod: 4.6.5
 
-  '@elastic/isomer-sdk@0.4.0':
-    resolution: {integrity: sha512-HLz1hxKb1/rc2XfBSRTli4jGNd4ROjv6yP7HkRKaXoakhH3r6zgCGZVAl0dpW5CAA2KbDRRphgwcI44bdVbUig==}
+  '@elastic/isomer-sdk@0.5.0':
+    resolution: {integrity: sha512-TwzfrF1rqVhawmI9km6BJfGB+BzNSME8Zc5cp0ZVY4fMTxMIr7l+YU1lBq1wA860Cnl7tmDYL6gU3UzWpme2CQ==}
     engines: {node: '>=22.13.0'}
     peerDependencies:
       react: '>=18 <20'
@@ -11444,8 +11444,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@elastic/monaco-esql@4.45.0':
-    resolution: {integrity: sha512-UcB67jpYUyoYEvvyY9+yrzUt65kFV+u7sKjc5Ub6bROSHHshcpbVHI1J4+oI4qZJUZVeSwRvlTurg44QT7kLnQ==}
+  '@elastic/monaco-esql@4.46.0':
+    resolution: {integrity: sha512-Qwn+oKLSu9ZVmRZMa2z8EFtRR1kajdJkrlgWzW8AE/SYQjz+AcRDEJKLW1qx5xjqkvR8eWPwp0L8buYENBF5uw==}
     peerDependencies:
       monaco-editor: '>=0.30.0'
 
@@ -27256,16 +27256,16 @@ snapshots:
 
   '@elastic/filesaver@1.1.2': {}
 
-  '@elastic/isomer-runtime@0.4.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)':
+  '@elastic/isomer-runtime@0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)':
     dependencies:
-      '@elastic/isomer-sdk': 0.4.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
+      '@elastic/isomer-sdk': 0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)
       react: 18.2.0
       react-dom: 18.2.0(react@18.2.0)
       zod: 4.6.5
     transitivePeerDependencies:
       - supports-color
 
-  '@elastic/isomer-sdk@0.4.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)':
+  '@elastic/isomer-sdk@0.5.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(supports-color@10.2.2)(zod@4.6.5)':
     dependencies:
       acorn: 8.18.0
       mdast-util-from-markdown: 2.0.3(supports-color@10.2.2)
@@ -27293,7 +27293,7 @@ snapshots:
 
   '@elastic/micro-jq@2.0.2': {}
 
-  '@elastic/monaco-esql@4.45.0(monaco-editor@0.57.0)':
+  '@elastic/monaco-esql@4.46.0(monaco-editor@0.57.0)':
     dependencies:
       '@elastic/esql-definitions': 4.45.0
       monaco-editor: 0.57.0

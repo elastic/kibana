@@ -17,7 +17,7 @@ project:
   owner: '@elastic/kibana-discover'
   sourceRoot: src/platform/packages/shared/kbn-restorable-state
 dependsOn:
-  - '@kbn/kibana-utils-plugin'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-browser
   - package
