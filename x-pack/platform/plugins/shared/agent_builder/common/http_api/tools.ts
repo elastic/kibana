@@ -146,6 +146,8 @@ export interface BulkCreateMcpToolsRequest {
   tags?: string[];
   /** Skip tools that already exist (default: true) */
   skip_existing?: boolean;
+  /** Send the user, agent, and conversation of each call to the MCP server in `_meta` */
+  include_metadata?: boolean;
 }
 
 interface BulkCreateMcpToolResultBase {

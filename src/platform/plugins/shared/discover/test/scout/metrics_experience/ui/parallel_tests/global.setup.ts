@@ -21,6 +21,7 @@ globalSetupHook('Setup metrics experience tests data', async ({ esClient, apiSer
     'feature_flags.overrides': {
       'discover.metricsExperienceEditGridSettingsEnabled': true,
       'discover.metricsExperienceSortEnabled': true,
+      'observability.metricsHeatmapsEnabled': true,
     },
   });
 
