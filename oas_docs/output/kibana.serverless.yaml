@@ -23537,7 +23537,7 @@ paths:
 
         Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
 
-        Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000). Token counts are estimates, so the returned context may be slightly smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
+        Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000). Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
 
         The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
 
