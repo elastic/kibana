@@ -901,9 +901,10 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
    *   repository commits it.
    */
   private audit(params: OlsAuditEventParams, auditScope?: SavedObjectsAuditScope) {
-    const key = `${params.action}:${params.type}:${params.id ?? params.spaceId}:${
-      params.operation
-    }`;
+    // A list event names a space and no object, so the key marks which one it names: an object
+    // whose ID equals a space ID then never shares a key with a list event.
+    const target = params.id !== undefined ? `object:${params.id}` : `space:${params.spaceId}`;
+    const key = `${params.action}:${params.type}:${target}:${params.operation}`;
     if (this.state.auditedEvents.has(key)) {
       return;
     }
