@@ -28,10 +28,33 @@ export interface EntityTablePreferences {
 export const NO_PREFERENCES: EntityTablePreferences = {};
 
 /**
+ * The sort a user chose while the default was shown. EuiDataGrid adds a header sort after the
+ * shown ones, so a list that keeps every default entry and adds more is the user's added sort;
+ * any other list (the default flipped, removed or reordered) is kept as it is.
+ */
+const withoutLeadingDefault = (
+  nextSortingColumns: SortingColumns,
+  defaultSortingColumns: SortingColumns
+): SortingColumns => {
+  const startsWithDefault =
+    defaultSortingColumns.length > 0 &&
+    nextSortingColumns.length > defaultSortingColumns.length &&
+    defaultSortingColumns.every(
+      ({ id, direction }, index) =>
+        nextSortingColumns[index].id === id && nextSortingColumns[index].direction === direction
+    );
+  return startsWithDefault
+    ? nextSortingColumns.slice(defaultSortingColumns.length)
+    : nextSortingColumns;
+};
+
+/**
  * Column visibility, sorting and pagination of one results table. The choices live in
  * `preferences`, kept by the caller and not persisted beyond it (#6330). The table goes back to
  * its first page whenever the rows, the sort or the page size change. `defaultSortingColumns`
- * applies only until the user sorts; a user who clears the sort gets no sort.
+ * applies only until the user sorts, and a sort chosen from a column header replaces it; a user who
+ * clears the sort gets no sort. Adding a field in the toolbar's sort popover, where the default is
+ * listed, also replaces the default.
  */
 export const useEntityTableState = ({
   defaultVisibleColumns,
@@ -69,10 +92,16 @@ export const useEntityTableState = ({
 
   const onSort = useCallback(
     (nextSortingColumns: SortingColumns) => {
-      onPreferencesChange({ ...preferences, sortingColumns: nextSortingColumns });
+      onPreferencesChange({
+        ...preferences,
+        sortingColumns:
+          preferences.sortingColumns === undefined
+            ? withoutLeadingDefault(nextSortingColumns, defaultSortingColumns)
+            : nextSortingColumns,
+      });
       setPageIndex(0);
     },
-    [preferences, onPreferencesChange]
+    [preferences, onPreferencesChange, defaultSortingColumns]
   );
 
   const onChangeItemsPerPage = useCallback(

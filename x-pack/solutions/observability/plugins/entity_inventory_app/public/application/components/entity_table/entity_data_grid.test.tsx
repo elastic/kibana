@@ -750,15 +750,20 @@ describe('EntityDataGrid', () => {
           </I18nProvider>
         );
 
-      const sortNameAscending = () => {
-        const sortAscending = within(openColumnActions('widget.name'))
+      /** Clicks a column's header sort action, "Sort" or "Unsort", ascending or descending. */
+      const clickHeaderSort = (columnId: string, direction: 'asc' | 'desc') => {
+        const [ascending, descending] = within(openColumnActions(columnId))
           .getAllByRole('button')
-          .find((button) => button.textContent?.startsWith('Sort'));
-        if (!sortAscending) {
-          throw new Error('No sort action');
+          .filter((button) => /^(Sort|Unsort) /.test(button.textContent ?? ''));
+        const action = direction === 'asc' ? ascending : descending;
+        if (!action) {
+          throw new Error(`No ${direction} sort action on ${columnId}`);
         }
-        fireEvent.click(sortAscending);
+        fireEvent.click(action);
       };
+
+      const getSortedFieldCount = () =>
+        screen.getByTestId('dataGridColumnSortingButton').textContent?.replace(/\D/g, '');
 
       it('sorts by the count, most first, with ties in the server order', () => {
         renderWidgetTable(NO_PREFERENCES, tiedList(TIED_COUNTS));
@@ -799,11 +804,65 @@ describe('EntityDataGrid', () => {
         expect(getNames(4)).toEqual(SERVER_NAMES);
       });
 
+      it('replaces the default with a sort chosen from another column header', async () => {
+        renderStatefulWidgetTable(tiedList(TIED_COUNTS));
+        expect(getSortedFieldCount()).toBe('1');
+
+        clickHeaderSort('widget.name', 'asc');
+
+        await waitFor(() => expect(getNames(4)).toEqual(['bolt', 'cog', 'gear', 'sprocket']));
+        expect(getSortedFieldCount()).toBe('1');
+        expect(
+          screen.getByTestId(`dataGridHeaderCell-${ALERT_COUNT_COLUMN_ID}`)
+        ).not.toHaveAttribute('aria-sort');
+      });
+
+      it('adds a second header sort after the one the user chose', async () => {
+        const list = tiedList(TIED_COUNTS);
+        const [sprocket, gear, cog, bolt] = list.rows;
+        renderStatefulWidgetTable({
+          ...list,
+          rows: [
+            { ...sprocket, 'widget.size': 1 },
+            { ...gear, 'widget.size': 2 },
+            { ...cog, 'widget.size': 1 },
+            { ...bolt, 'widget.size': 2 },
+          ],
+        });
+        clickHeaderSort('widget.size', 'asc');
+        await waitFor(() => expect(getNames(4)).toEqual(['sprocket', 'cog', 'gear', 'bolt']));
+
+        clickHeaderSort('widget.name', 'asc');
+
+        await waitFor(() => expect(getNames(4)).toEqual(['cog', 'sprocket', 'bolt', 'gear']));
+        expect(getSortedFieldCount()).toBe('2');
+      });
+
+      it('flips the default when the user sorts the alerts from their header', async () => {
+        renderStatefulWidgetTable(tiedList(TIED_COUNTS));
+
+        clickHeaderSort(ALERT_COUNT_COLUMN_ID, 'asc');
+
+        await waitFor(() => expect(getNames(4)).toEqual(['sprocket', 'cog', 'bolt', 'gear']));
+        expect(screen.getByTestId(`dataGridHeaderCell-${ALERT_COUNT_COLUMN_ID}`)).toHaveAttribute(
+          'aria-sort',
+          'ascending'
+        );
+      });
+
+      it('keeps the server order when the user unsorts the alerts from their header', async () => {
+        renderStatefulWidgetTable(tiedList(TIED_COUNTS));
+
+        clickHeaderSort(ALERT_COUNT_COLUMN_ID, 'desc');
+
+        await waitFor(() => expect(getNames(4)).toEqual(SERVER_NAMES));
+        expect(getSortedFieldCount()).toBe('');
+      });
+
       it('returns to the default sort on reset', async () => {
         renderStatefulWidgetTable(tiedList(TIED_COUNTS));
-        // EuiDataGrid adds a column's sort after the shown ones, so the name only breaks the tie.
-        sortNameAscending();
-        await waitFor(() => expect(getNames(4)).toEqual(['gear', 'bolt', 'cog', 'sprocket']));
+        clickHeaderSort('widget.name', 'asc');
+        await waitFor(() => expect(getNames(4)).toEqual(['bolt', 'cog', 'gear', 'sprocket']));
 
         fireEvent.click(screen.getByRole('button', { name: RESET_TO_DEFAULT_LABEL }));
 

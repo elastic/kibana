@@ -70,4 +70,60 @@ describe('useEntityTableState sorting', () => {
 
     expect(result.current.sortingColumns).toEqual(DEFAULT_SORT);
   });
+
+  // EuiDataGrid's header sort adds the column after the shown sort, which starts with the default.
+  it('stores only the sort added after the default when the user has not chosen one', () => {
+    const { result, onPreferencesChange } = renderState(NO_PREFERENCES, DEFAULT_SORT);
+
+    act(() => result.current.onSort([...DEFAULT_SORT, ...USER_SORT]));
+
+    expect(onPreferencesChange).toHaveBeenCalledWith({ sortingColumns: USER_SORT });
+  });
+
+  it('adds a sort after the one the user chose', () => {
+    const { result, onPreferencesChange } = renderState({ sortingColumns: USER_SORT }, DEFAULT_SORT);
+    const nextSort: EuiDataGridSorting['columns'] = [
+      ...USER_SORT,
+      { id: 'size', direction: 'desc' },
+    ];
+
+    act(() => result.current.onSort(nextSort));
+
+    expect(onPreferencesChange).toHaveBeenCalledWith({ sortingColumns: nextSort });
+  });
+
+  it('keeps the default when the user chose it again after their own sort', () => {
+    const { result, onPreferencesChange } = renderState({ sortingColumns: USER_SORT }, DEFAULT_SORT);
+    const nextSort = [...DEFAULT_SORT, ...USER_SORT];
+
+    act(() => result.current.onSort(nextSort));
+
+    expect(onPreferencesChange).toHaveBeenCalledWith({ sortingColumns: nextSort });
+  });
+
+  it.each([
+    ['flips the default', [{ id: 'alert_count', direction: 'asc' }]],
+    ['removes the default', []],
+  ] as Array<[string, EuiDataGridSorting['columns']]>)(
+    'stores the sort as it is when the user %s',
+    (_, nextSort) => {
+      const { result, onPreferencesChange } = renderState(NO_PREFERENCES, DEFAULT_SORT);
+
+      act(() => result.current.onSort(nextSort));
+
+      expect(onPreferencesChange).toHaveBeenCalledWith({ sortingColumns: nextSort });
+    }
+  );
+
+  it('stores the sort as it is when it does not start with the default', () => {
+    const { result, onPreferencesChange } = renderState(NO_PREFERENCES, DEFAULT_SORT);
+    const nextSort: EuiDataGridSorting['columns'] = [
+      { id: 'alert_count', direction: 'asc' },
+      ...USER_SORT,
+    ];
+
+    act(() => result.current.onSort(nextSort));
+
+    expect(onPreferencesChange).toHaveBeenCalledWith({ sortingColumns: nextSort });
+  });
 });
