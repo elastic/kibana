@@ -8,8 +8,8 @@
  */
 
 import type { PluginInitializerContext, CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
-import { Storage, createStartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
+import { Storage, createStartServicesGetter } from '@kbn/kibana-utils-browser';
 import { ON_CLICK_VALUE, ON_SELECT_RANGE } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import {
   EVENT_PROPERTY_EXECUTION_CONTEXT,

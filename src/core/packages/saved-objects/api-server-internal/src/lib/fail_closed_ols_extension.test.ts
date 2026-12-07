@@ -7,16 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { buildAclReadFilter, normalizeAclSource, prepareInitialAcl } from '@kbn/ols';
+import { buildAclReadFilter, failClosed, normalizeAclSource } from '@kbn/ols';
 import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
 import { SavedObjectTypeRegistry } from '@kbn/core-saved-objects-base-server-internal';
 import { getOlsObjectKey } from '@kbn/core-saved-objects-server';
 import { createFailClosedOlsExtension } from './fail_closed_ols_extension';
-
-jest.mock('@kbn/ols', () => {
-  const actual = jest.requireActual('@kbn/ols');
-  return { ...actual, prepareInitialAcl: jest.fn(actual.prepareInitialAcl) };
-});
 
 const ACL_TYPE = 'acl-type';
 const OTHER_TYPE = 'other-type';
@@ -153,7 +148,7 @@ describe('createFailClosedOlsExtension', () => {
 
     it('rethrows errors other than a refused request', async () => {
       const bug = new TypeError('unexpected');
-      jest.mocked(prepareInitialAcl).mockImplementationOnce(() => {
+      jest.spyOn(failClosed, 'prepareInitialAcl').mockImplementationOnce(() => {
         throw bug;
       });
 
