@@ -10,7 +10,7 @@
 import type { SerializedVis } from '../../common';
 import { getTransforms } from '../../common/embeddable/transforms/get_transforms';
 import { getLegacyVisReplacementPanel } from './get_replacement_panel';
-import { getLegacyPanelMigrationRegistry } from './registry';
+import { getLegacyPanelReplacementRegistry } from './registry';
 
 const getSavedVis = (type: string): SerializedVis => ({
   title: `${type} vis`,
@@ -20,17 +20,17 @@ const getSavedVis = (type: string): SerializedVis => ({
 });
 
 describe('legacy_vis getReplacementPanel', () => {
-  const migrate = jest.fn();
-  const registry = getLegacyPanelMigrationRegistry();
-  registry.registerLegacyPanelMigration('vega', { to: 'vega', migrate });
-  const getReplacementPanel = getLegacyVisReplacementPanel(registry.getLegacyPanelMigration);
+  const replace = jest.fn();
+  const registry = getLegacyPanelReplacementRegistry();
+  registry.registerLegacyPanelReplacement('vega', { to: 'vega', replace });
+  const getReplacementPanel = getLegacyVisReplacementPanel(registry.getLegacyPanelReplacement);
 
   beforeEach(() => {
-    migrate.mockReset();
-    migrate.mockReturnValue({ spec: 'migrated' });
+    replace.mockReset();
+    replace.mockReturnValue({ spec: 'replaced' });
   });
 
-  test('migrates a by-value panel with the handler for its vis type', () => {
+  test('replaces a by-value panel with the handler for its vis type', () => {
     const savedVis = getSavedVis('vega');
 
     expect(
@@ -41,8 +41,8 @@ describe('legacy_vis getReplacementPanel', () => {
         uiState: {},
         savedVis,
       })
-    ).toEqual({ type: 'vega', config: { spec: 'migrated' } });
-    expect(migrate).toHaveBeenCalledWith({
+    ).toEqual({ type: 'vega', config: { spec: 'replaced' } });
+    expect(replace).toHaveBeenCalledWith({
       savedVis,
       panelConfig: {
         title: 'Panel title',
@@ -53,7 +53,7 @@ describe('legacy_vis getReplacementPanel', () => {
     });
   });
 
-  test('migrates the by-value panel state that the legacy_vis transforms store and read back', () => {
+  test('replaces the by-value panel state that the legacy_vis transforms store and read back', () => {
     const { transformIn, transformOut } = getTransforms({
       transformIn: (state) => ({ state, references: [] }),
       transformOut: (state) => state,
@@ -87,10 +87,10 @@ describe('legacy_vis getReplacementPanel', () => {
     expect(getReplacementPanel(byReferenceConfig)).toBeUndefined();
     expect(getReplacementPanel(byValueConfig)).toEqual({
       type: 'vega',
-      config: { spec: 'migrated' },
+      config: { spec: 'replaced' },
     });
-    expect(migrate).toHaveBeenCalledTimes(1);
-    const [{ savedVis, panelConfig }] = migrate.mock.calls[0];
+    expect(replace).toHaveBeenCalledTimes(1);
+    const [{ savedVis, panelConfig }] = replace.mock.calls[0];
     expect(savedVis.data.searchSource.filter[0].meta.index).toBe('logs-data-view');
     expect(panelConfig).toEqual({ title: 'Panel title' });
   });
@@ -99,7 +99,7 @@ describe('legacy_vis getReplacementPanel', () => {
     expect(
       getReplacementPanel({ savedObjectId: 'vis-id', savedVis: getSavedVis('vega') })
     ).toBeUndefined();
-    expect(migrate).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   test('leaves a panel unchanged when its vis type has no handler', () => {
@@ -107,13 +107,13 @@ describe('legacy_vis getReplacementPanel', () => {
   });
 
   test('leaves a panel unchanged when the handler returns undefined', () => {
-    migrate.mockReturnValue(undefined);
+    replace.mockReturnValue(undefined);
 
     expect(getReplacementPanel({ savedVis: getSavedVis('vega') })).toBeUndefined();
   });
 
   test('throws when the handler throws', () => {
-    migrate.mockImplementation(() => {
+    replace.mockImplementation(() => {
       throw new Error('Invalid spec');
     });
 
