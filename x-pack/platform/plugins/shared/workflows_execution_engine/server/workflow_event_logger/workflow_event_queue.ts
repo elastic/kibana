@@ -31,7 +31,8 @@ export class WorkflowEventQueue {
 
   constructor(
     private logsRepository: LogsRepository,
-    private logger: Logger
+    private logger: Logger,
+    private readonly isStopping: () => boolean = () => false
   ) {}
 
   public push(event: WorkflowLogEvent): void {
@@ -79,10 +80,15 @@ export class WorkflowEventQueue {
           return;
         }
 
-        this.logger.error(`Failed to index workflow events: ${error.message}`, {
-          eventsCount: batch.length,
-          error: error.stack,
-        });
+        const logMeta = { eventsCount: batch.length, error: error.stack };
+        if (this.isStopping()) {
+          this.logger.debug(
+            `Failed to index workflow events while Kibana is stopping: ${error.message}`,
+            logMeta
+          );
+        } else {
+          this.logger.error(`Failed to index workflow events: ${error.message}`, logMeta);
+        }
 
         if (isRetryableLogIndexError(error)) {
           // Leave the failed batch and the unsent tail for a later flush. The final

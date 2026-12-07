@@ -87,6 +87,26 @@ describe('logWorkflowTaskFailure', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
+  it('logs final-attempt failures at debug level while the plugin is stopping', () => {
+    const logger = loggingSystemMock.createLogger();
+    const error = new Error('There are no living connections');
+
+    logWorkflowTaskFailure(logger, error, {
+      taskType: 'workflow:run',
+      workflowRunId: 'run-1',
+      attempt: 3,
+      maxAttempts: 3,
+      stopping: true,
+    });
+
+    expect(logger.debug).toHaveBeenCalledWith(
+      'Workflow task failed',
+      expect.objectContaining({ failureKind: 'shutdown' })
+    );
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   it('tags version conflict failures from message markers', () => {
     const logger = loggingSystemMock.createLogger();
     const error = new Error(

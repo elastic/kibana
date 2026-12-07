@@ -156,7 +156,7 @@ export async function setupDependencies(
   });
 
   const logsRepository = new LogsRepository(dependencies.coreStart.dataStreams, logger);
-  const eventQueue = new WorkflowEventQueue(logsRepository, logger);
+  const eventQueue = new WorkflowEventQueue(logsRepository, logger, dependencies.isStopping);
   const workflowEventLoggerFactory = new WorkflowEventLoggerFactory(
     logger,
     eventQueue,

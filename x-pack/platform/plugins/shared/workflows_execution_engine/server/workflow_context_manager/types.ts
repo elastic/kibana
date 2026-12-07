@@ -30,6 +30,8 @@ export interface ContextDependencies {
   workflowsExecutionEngine?: WorkflowsExecutionEnginePluginStart;
   spaceId?: string;
   request?: KibanaRequest;
+  /** True once the plugin stopped; core closes the Elasticsearch clients after that. */
+  isStopping?: () => boolean;
 }
 
 /**
