@@ -9,7 +9,7 @@ import type { ConversationTemplate } from '@kbn/agent-builder-common';
 
 export const investigationTemplate: ConversationTemplate = {
   id: 'investigation',
-  version: 6,
+  version: 7,
   name: 'Investigation',
   description: 'Use for investigations',
   fields: {
@@ -55,6 +55,41 @@ export const investigationTemplate: ConversationTemplate = {
       required: false,
       options: ['false_positive', 'benign', 'resolved', 'duplicate', 'other'],
       report_changes: true,
+    },
+    team: {
+      input_type: 'TEXT',
+      required: false,
+      description: 'The team that owns this investigation, as a team slug.',
+      max_length: 200,
+    },
+    team_status: {
+      input_type: 'SELECT',
+      required: false,
+      description: 'Whether the team is confirmed, or only suggested.',
+      options: ['suggested', 'confirmed'],
+    },
+    team_source: {
+      input_type: 'TEXT',
+      required: false,
+      description: 'Where the team came from.',
+      max_length: 500,
+    },
+    team_set_by_person: {
+      input_type: 'TOGGLE',
+      required: false,
+      description: 'A person chose the team, so it is never changed automatically.',
+    },
+    handover_team: {
+      input_type: 'TEXT',
+      required: false,
+      description:
+        'A team the investigation may belong to instead, offered for a person to accept.',
+      max_length: 200,
+    },
+    services: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description: 'Services the investigation concerns, the alerted service first, in lowercase.',
     },
     tags: {
       input_type: 'TEXT_ARRAY',

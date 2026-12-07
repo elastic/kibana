@@ -15,6 +15,10 @@ import {
   investigationSeverityChangedEventSchema,
 } from '../../../common/investigations/severity_change';
 import {
+  INVESTIGATION_TEAM_CHANGED_EVENT_TYPE,
+  investigationTeamChangedEventSchema,
+} from '../../../common/investigations/team_change';
+import {
   INVESTIGATION_TAGS_CHANGED_EVENT_TYPE,
   investigationTagsChangedEventSchema,
 } from '../../../common/investigations/tags_change';
@@ -65,6 +69,25 @@ export const investigationTagsChangedEventType: ConversationEventTypeDefinition<
   }),
 };
 
+/** Shown to the agent so it keeps the team a person chose. */
+export const investigationTeamChangedEventType: ConversationEventTypeDefinition<
+  typeof INVESTIGATION_TEAM_CHANGED_EVENT_TYPE,
+  typeof investigationTeamChangedEventSchema
+> = {
+  type: INVESTIGATION_TEAM_CHANGED_EVENT_TYPE,
+  payloadSchema: investigationTeamChangedEventSchema,
+  format: ({ data, actor }) => ({
+    type: 'text',
+    value:
+      `${getEventActorDisplayName(actor) ?? 'A user'} (a human) ` +
+      (data.team
+        ? `set the investigation's owning team to "${data.team}"`
+        : "removed the investigation's owning team") +
+      `${data.previous_team ? ` (it was "${data.previous_team}")` : ''}. ` +
+      'Treat this as the owning team; do not suggest a different one unless new findings clearly point elsewhere.',
+  }),
+};
+
 export const investigationRunFailedEventType: ConversationEventTypeDefinition<
   typeof INVESTIGATION_RUN_FAILED_EVENT_TYPE,
   typeof investigationRunFailedEventSchema
@@ -102,6 +125,7 @@ export const registerInvestigationConversationEvents = (
 ): void => {
   agentBuilder.conversationEvents.register(investigationSeverityChangedEventType);
   agentBuilder.conversationEvents.register(investigationTagsChangedEventType);
+  agentBuilder.conversationEvents.register(investigationTeamChangedEventType);
   agentBuilder.conversationEvents.register(investigationRunFailedEventType);
   agentBuilder.conversationEvents.register(investigationRunTimedOutEventType);
 };

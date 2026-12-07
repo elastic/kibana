@@ -38,6 +38,12 @@ import {
   type TagVocabulary,
 } from '../../../common/investigations/tags';
 import {
+  INVESTIGATION_TEAM_CHANGED_EVENT_TYPE,
+  type InvestigationTeamChangedEventData,
+  type SetInvestigationTeamRequest,
+  type SetInvestigationTeamResponse,
+} from '../../../common/investigations/team_change';
+import {
   INVESTIGATION_TAGS_CHANGED_EVENT_TYPE,
   type BulkUpdateInvestigationTagsResponse,
   type InvestigationTagsChangedEventData,
@@ -458,6 +464,61 @@ export class InvestigationStatusService {
       }
     }
     return { from: source, to: target, updated, failed };
+  }
+
+  /**
+   * Sets or clears the team a person chose. It is confirmed for this investigation, and automation
+   * never changes it afterwards. The change goes on the timeline so the agent keeps the decision.
+   */
+  async setTeam(
+    request: KibanaRequest,
+    conversationId: string,
+    { team }: SetInvestigationTeamRequest
+  ): Promise<SetInvestigationTeamResponse> {
+    const client = await this.getConversationClient(request);
+    const conversation = await client.get(conversationId);
+    if (conversation.template_id !== INVESTIGATION_TEMPLATE_ID) {
+      throw new WrongTemplateError(conversationId, INVESTIGATION_TEMPLATE_ID);
+    }
+    const previous =
+      typeof conversation.metadata?.team === 'string' ? conversation.metadata.team : undefined;
+    const next = team ?? undefined;
+
+    await client.patchMetadata(
+      conversationId,
+      {
+        // An empty team clears it; the flag keeps automation from putting one back.
+        team: next ?? '',
+        team_status: 'confirmed',
+        team_source: 'person',
+        team_set_by_person: true,
+        handover_team: '',
+      },
+      { access: 'converse', refresh: 'wait_for' }
+    );
+    if (previous !== next) {
+      const data: InvestigationTeamChangedEventData = {
+        ...(next && { team: next }),
+        ...(previous && { previous_team: previous }),
+      };
+      try {
+        await client.addEvents({
+          conversationId,
+          events: [{ type: INVESTIGATION_TEAM_CHANGED_EVENT_TYPE, data }],
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Failed to record the team change of investigation ${conversationId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
+    }
+    return {
+      conversation_id: conversationId,
+      ...(next && { team: next }),
+      ...(previous && { previous_team: previous }),
+    };
   }
 
   private normalizeChange(

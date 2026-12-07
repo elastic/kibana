@@ -155,6 +155,10 @@ export {
   INVESTIGATIONS_PRIVILEGES_URL,
   INVESTIGATIONS_SEVERITY_COUNTS_URL,
   INVESTIGATIONS_TAGS_URL,
+  INVESTIGATIONS_TEAMS_URL,
+  INVESTIGATIONS_SERVICES_URL,
+  INVESTIGATION_TEAM_URL,
+  INVESTIGATION_TEAM_NONE,
   INVESTIGATIONS_TAGS_BULK_UPDATE_URL,
   INVESTIGATIONS_TAGS_RENAME_URL,
   INVESTIGATION_TAGS_URL,
@@ -199,6 +203,16 @@ export type {
   UpdateInvestigationTagsRequest,
   UpdateInvestigationTagsResponse,
 } from './investigations/tags_change';
+export {
+  INVESTIGATION_TEAM_CHANGED_EVENT_TYPE,
+  normalizeServiceName,
+  setInvestigationTeamRequestSchema,
+} from './investigations/team_change';
+export type {
+  InvestigationTeamChangedEventData,
+  SetInvestigationTeamRequest,
+  SetInvestigationTeamResponse,
+} from './investigations/team_change';
 export type { NormalizeTagResult, NormalizeTagsResult, TagVocabulary } from './investigations/tags';
 export { isInvestigationTitlePending } from './investigations/title';
 export {
@@ -224,6 +238,8 @@ export type {
   InvestigationSeverity,
   InvestigationSeverityCounts,
   InvestigationTagCounts,
+  InvestigationTeamCounts,
+  InvestigationServiceCounts,
   InvestigationSeverityFilterValue,
   InvestigationsSortField,
   InvestigationSubjectResponse,

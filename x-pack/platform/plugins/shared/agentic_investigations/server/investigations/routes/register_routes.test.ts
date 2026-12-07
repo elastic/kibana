@@ -16,6 +16,9 @@ import {
   INVESTIGATIONS_PRIVILEGES_URL,
   INVESTIGATIONS_SEVERITY_COUNTS_URL,
   INVESTIGATIONS_TAGS_URL,
+  INVESTIGATIONS_TEAMS_URL,
+  INVESTIGATIONS_SERVICES_URL,
+  INVESTIGATION_TEAM_URL,
 } from '../../../common/investigations/constants';
 import { WrongTemplateError } from '../../assignments/assignments_service';
 import type { AssignmentsService } from '../../assignments/assignments_service';
@@ -85,6 +88,14 @@ describe('investigation routes', () => {
     it('marks the assign route as internal', () => {
       const { byPath, puts } = registerAndCollect(jest.fn());
       expect(byPath(puts, INVESTIGATION_ASSIGN_URL).config.access).toBe('internal');
+    });
+
+    it('gates the internal set-team route on INVESTIGATIONS_API_PRIVILEGE_MANAGE', () => {
+      const { byPath, puts } = registerAndCollect(jest.fn());
+      const { config } = byPath(puts, INVESTIGATION_TEAM_URL);
+      expect(config.security?.authz?.requiredPrivileges).toEqual([
+        INVESTIGATIONS_API_PRIVILEGE_MANAGE,
+      ]);
     });
 
     it('gates the internal severity route on INVESTIGATIONS_API_PRIVILEGE_MANAGE', () => {
@@ -287,6 +298,15 @@ describe('investigation query routes', () => {
     expect(find('get', INVESTIGATIONS_TAGS_URL).config.security?.authz?.requiredPrivileges).toEqual(
       READ_AUTHZ
     );
+  });
+
+  it('registers the team and service counts before the by-id route, and the set-team route', () => {
+    const { routes } = register();
+    const paths = routes.map(({ config }) => config.path);
+
+    for (const url of [INVESTIGATIONS_TEAMS_URL, INVESTIGATIONS_SERVICES_URL]) {
+      expect(paths.indexOf(url)).toBeLessThan(paths.indexOf(INVESTIGATION_BY_ID_URL));
+    }
   });
 
   it('registers the tags before the by-id route', () => {

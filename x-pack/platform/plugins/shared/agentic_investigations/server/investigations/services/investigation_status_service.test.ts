@@ -708,3 +708,73 @@ describe('InvestigationStatusService tags', () => {
     expect(client.addEvents).not.toHaveBeenCalled();
   });
 });
+
+describe('InvestigationStatusService.setTeam', () => {
+  const makeService = (metadata: Record<string, unknown> = {}) => {
+    const conversation = { ...MOCK_CONVERSATION, metadata };
+    const client = {
+      get: jest.fn().mockResolvedValue(conversation),
+      patchMetadata: jest.fn().mockResolvedValue({ conversation, changedFields: [] }),
+      addEvents: jest.fn().mockResolvedValue([]),
+    };
+    const service = new InvestigationStatusService({
+      getConversationClient: jest.fn().mockResolvedValue(client),
+      getProposals: jest.fn().mockReturnValue(undefined),
+      getSpaceId: jest.fn().mockReturnValue(SPACE_ID),
+      logger,
+    });
+    return { service, client };
+  };
+
+  it('sets a confirmed team chosen by a person and records the change', async () => {
+    const { service, client } = makeService({ team: 'opex-team' });
+
+    const result = await service.setTeam(request, 'conv-1', { team: 'platform' });
+
+    expect(result).toEqual({
+      conversation_id: 'conv-1',
+      team: 'platform',
+      previous_team: 'opex-team',
+    });
+    expect(client.patchMetadata).toHaveBeenCalledWith(
+      'conv-1',
+      expect.objectContaining({
+        team: 'platform',
+        team_status: 'confirmed',
+        team_source: 'person',
+        team_set_by_person: true,
+      }),
+      { access: 'converse', refresh: 'wait_for' }
+    );
+    expect(client.addEvents).toHaveBeenCalledWith({
+      conversationId: 'conv-1',
+      events: [
+        {
+          type: 'investigation_team_changed',
+          data: { team: 'platform', previous_team: 'opex-team' },
+        },
+      ],
+    });
+  });
+
+  it('clears the team but still marks it as a persons choice', async () => {
+    const { service, client } = makeService({ team: 'opex-team' });
+
+    const result = await service.setTeam(request, 'conv-1', { team: null });
+
+    expect(result).toEqual({ conversation_id: 'conv-1', previous_team: 'opex-team' });
+    expect(client.patchMetadata).toHaveBeenCalledWith(
+      'conv-1',
+      expect.objectContaining({ team: '', team_set_by_person: true }),
+      expect.anything()
+    );
+  });
+
+  it('writes no timeline note when the team did not change', async () => {
+    const { service, client } = makeService({ team: 'platform' });
+
+    await service.setTeam(request, 'conv-1', { team: 'platform' });
+
+    expect(client.addEvents).not.toHaveBeenCalled();
+  });
+});

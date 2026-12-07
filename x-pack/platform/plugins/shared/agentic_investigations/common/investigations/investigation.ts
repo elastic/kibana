@@ -78,6 +78,10 @@ export const investigationFiltersSchema = lazySchema(() =>
      * (AND). So `tag=team:a&tag=team:b&tag=service:x` is (a OR b) AND x.
      */
     tag: multiValued(tagInputSchema, MAX_TAGS_PER_INVESTIGATION),
+    /** Owning team slugs. `none` matches investigations with no team. */
+    team: multiValued(z.string().min(1).max(MAX_FILTER_TEXT_LENGTH)),
+    /** Services the investigation concerns (any of them), matched case-insensitively. */
+    service: multiValued(z.string().min(1).max(MAX_FILTER_TEXT_LENGTH)),
     /** Only investigations with no tag for this key (for example `team`). */
     untagged_key: z.string().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
     subject_type: multiValued(z.enum(INVESTIGATION_SUBJECT_TYPES)),
@@ -135,6 +139,18 @@ export interface InvestigationMetadata {
   removed_tags?: string[];
   /** Tags Nightshift is not sure of. Shown for a person to confirm or dismiss; never filtered on. */
   suggested_tags?: string[];
+  /** The owning team (a team slug). Absent when no team owns the investigation's services. */
+  team?: string;
+  /** `confirmed` once a person confirmed the ownership or chose the team; otherwise `suggested`. */
+  team_status?: 'suggested' | 'confirmed';
+  /** Where the team came from, in words, for a person to judge. */
+  team_source?: string;
+  /** A person chose the team, so automation leaves it alone. */
+  team_set_by_person?: boolean;
+  /** A team the investigation may belong to instead, for a person to accept. */
+  handover_team?: string;
+  /** Services the investigation concerns, the alerted one first, in lowercase. */
+  services?: string[];
   /** One line per tag, `"<tag> <- <source>"`, saying where Nightshift got it. */
   tag_evidence?: string[];
 }
@@ -232,6 +248,17 @@ export interface ListInvestigationsResponse {
 
 /** Filtered investigations per severity. Investigations without a severity are not counted. */
 export type InvestigationSeverityCounts = Record<InvestigationSeverity, number>;
+
+/** Owning teams of the filtered investigations, with counts. `none` have no team. */
+export interface InvestigationTeamCounts {
+  teams: Array<{ team: string; count: number }>;
+  none: number;
+}
+
+/** Services of the filtered investigations, with counts. */
+export interface InvestigationServiceCounts {
+  services: Array<{ service: string; count: number }>;
+}
 
 /** Tags used by the filtered investigations. `truncated` when the candidate cap was reached. */
 export interface InvestigationTagCounts {

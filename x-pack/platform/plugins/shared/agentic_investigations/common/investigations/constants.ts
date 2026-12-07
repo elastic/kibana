@@ -43,6 +43,14 @@ export const INVESTIGATIONS_TAGS_BULK_UPDATE_URL =
 export const INVESTIGATIONS_TAGS_RENAME_URL =
   `${INVESTIGATIONS_INTERNAL_URL}/_tags/_rename` as const;
 
+/** Teams and services in use by the filtered investigations, with counts. */
+export const INVESTIGATIONS_TEAMS_URL = `${INVESTIGATIONS_INTERNAL_URL}/_teams` as const;
+export const INVESTIGATIONS_SERVICES_URL = `${INVESTIGATIONS_INTERNAL_URL}/_services` as const;
+export const INVESTIGATION_TEAM_URL = `${INVESTIGATIONS_INTERNAL_URL}/{id}/team` as const;
+
+/** Team filter value for investigations that have no team. */
+export const INVESTIGATION_TEAM_NONE = 'none' as const;
+
 export const INVESTIGATION_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 
 /** Severity filter value for investigations whose severity has not been set. */

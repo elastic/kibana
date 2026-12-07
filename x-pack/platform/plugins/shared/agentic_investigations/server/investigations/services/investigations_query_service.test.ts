@@ -473,6 +473,49 @@ describe('InvestigationsQueryService', () => {
       expect(results.map(({ id }) => id).sort()).toEqual(['both', 'other-team']);
     });
 
+    it('filters by team, with none meaning no team, and by service case-insensitively', async () => {
+      const { service, client } = setup({
+        searchResults: [
+          conversation('ops', { metadata: { team: 'opex-team', services: ['autoops'] } }),
+          conversation('cp', {
+            metadata: { team: 'control-plane-hosted', services: ['ingress-proxy'] },
+          }),
+          conversation('nobody'),
+        ],
+      });
+
+      const byTeam = await service.list(request, parseQuery({ team: ['opex-team', 'none'] }));
+      expect(byTeam.results.map(({ id }) => id).sort()).toEqual(['nobody', 'ops']);
+
+      const byService = await service.list(request, parseQuery({ service: 'Ingress-Proxy' }));
+      expect(byService.results.map(({ id }) => id)).toEqual(['cp']);
+      expect(client.search).toHaveBeenCalled();
+    });
+
+    it('pushes a service filter into the search, lowercased', async () => {
+      const { service, client } = setup({ searchResults: [] });
+
+      await service.list(request, parseQuery({ service: 'Ingress-Proxy' }));
+
+      expect(searchFilter(client)).toContain('metadata.services: ingress-proxy');
+    });
+
+    it('pushes a team filter into the search', async () => {
+      const { service, client } = setup({ searchResults: [] });
+
+      await service.list(request, parseQuery({ team: ['opex-team'] }));
+
+      expect(searchFilter(client)).toContain('metadata.team: opex-team');
+    });
+
+    it('does not narrow the search by team when the filter includes none', async () => {
+      const { service, client } = setup({ searchResults: [] });
+
+      await service.list(request, parseQuery({ team: ['opex-team', 'none'] }));
+
+      expect(searchFilter(client)).not.toContain('metadata.team');
+    });
+
     it('finds investigations with no tag for a key', async () => {
       const { service } = setup({
         searchResults: [
@@ -897,6 +940,34 @@ describe('InvestigationsQueryService', () => {
 
       expect(client.search).toHaveBeenCalledTimes(1);
       expect(client.get).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('teamCounts and serviceCounts', () => {
+    it('count the owning teams, those without one, and the services', async () => {
+      const { service } = setup({
+        searchResults: [
+          conversation('a', { metadata: { team: 'opex-team', services: ['autoops', 'analyzer'] } }),
+          conversation('b', { metadata: { team: 'opex-team', services: ['autoops'] } }),
+          conversation('c', { metadata: { team: 'inference-team', services: ['eis'] } }),
+          conversation('d'),
+        ],
+      });
+
+      await expect(service.teamCounts(request, { team: ['inference-team'] })).resolves.toEqual({
+        teams: [
+          { team: 'opex-team', count: 2 },
+          { team: 'inference-team', count: 1 },
+        ],
+        none: 1,
+      });
+      await expect(service.serviceCounts(request, {})).resolves.toEqual({
+        services: [
+          { service: 'autoops', count: 2 },
+          { service: 'analyzer', count: 1 },
+          { service: 'eis', count: 1 },
+        ],
+      });
     });
   });
 

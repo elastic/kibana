@@ -11,6 +11,8 @@ import { registerSetInvestigationStatusRoute } from './set_investigation_status'
 import { registerSetInvestigationSeverityRoute } from './set_investigation_severity';
 import { registerGetInvestigationClosePreviewRoute } from './get_investigation_close_preview';
 import { registerGetInvestigationTagsRoute } from './get_investigation_tags';
+import { registerGetInvestigationTeamsRoutes } from './get_investigation_teams';
+import { registerSetInvestigationTeamRoute } from './set_investigation_team';
 import { registerUpdateInvestigationTagsRoutes } from './update_investigation_tags';
 import { registerGetSeverityCountsRoute } from './get_severity_counts';
 import { registerGetInvestigationRoute } from './get_investigation';
@@ -25,6 +27,8 @@ export const registerInvestigationRoutes = (deps: InvestigationRouteDependencies
   // Before `{id}`, so `_severity_counts` is never read as an investigation id.
   registerGetSeverityCountsRoute(deps);
   registerGetInvestigationTagsRoute(deps);
+  registerGetInvestigationTeamsRoutes(deps);
+  registerSetInvestigationTeamRoute(deps);
   registerUpdateInvestigationTagsRoutes(deps);
   registerListInvestigationsRoute(deps);
   registerGetInvestigationRoute(deps);

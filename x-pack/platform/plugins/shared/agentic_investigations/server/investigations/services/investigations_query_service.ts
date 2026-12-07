@@ -23,6 +23,7 @@ import type { InvestigationHypotheses } from '../../../common/hypotheses/hypothe
 import type { Impact } from '../../../common/impact/impact';
 import {
   INVESTIGATION_SEVERITY_NONE,
+  INVESTIGATION_TEAM_NONE,
   MAX_INVESTIGATION_CANDIDATES,
   MAX_INVESTIGATIONS_PAGE_SIZE,
 } from '../../../common/investigations/constants';
@@ -35,6 +36,8 @@ import type {
   InvestigationSeverity,
   InvestigationSeverityCounts,
   InvestigationTagCounts,
+  InvestigationTeamCounts,
+  InvestigationServiceCounts,
   InvestigationSubjectResponse,
   InvestigationSummary,
   ListInvestigationsQuery,
@@ -43,6 +46,7 @@ import type {
 import { countPendingProposals } from './count_pending_proposals';
 import { isInvestigationSeverity } from '../../../common/investigations/severity';
 import { groupTagsByKey, matchesTagFilter, tagKey } from '../../../common/investigations/tags';
+import { normalizeServiceName } from '../../../common/investigations/team_change';
 import { isInvestigationTitlePending } from '../../../common/investigations/title';
 import type {
   InvestigationSubject,
@@ -228,6 +232,67 @@ export class InvestigationsQueryService {
         .map(([tag, count]) => ({ tag, count }))
         .sort((a, b) => a.tag.localeCompare(b.tag)),
       truncated: candidates.length >= MAX_INVESTIGATION_CANDIDATES,
+    };
+  }
+
+  /** Owning teams of the investigations matching the other filters, ignoring the team filter. */
+  async teamCounts(
+    request: KibanaRequest,
+    filters: InvestigationFilters
+  ): Promise<InvestigationTeamCounts> {
+    const spaceId = this.deps.getSpaceId(request);
+    const client = await this.deps.getConversationClient(request);
+    const { candidates } = await this.findCandidates({
+      request,
+      client,
+      spaceId,
+      filters: { ...filters, team: undefined },
+      searchSort: { field: 'updated_at', order: 'desc' },
+      compare: compareConversations('updated_at', 'desc'),
+    });
+    const counts = new Map<string, number>();
+    let none = 0;
+    for (const conversation of candidates) {
+      const { team } = toMetadata(conversation.metadata);
+      if (team) {
+        counts.set(team, (counts.get(team) ?? 0) + 1);
+      } else {
+        none += 1;
+      }
+    }
+    return {
+      teams: [...counts.entries()]
+        .map(([team, count]) => ({ team, count }))
+        .sort((a, b) => b.count - a.count || a.team.localeCompare(b.team)),
+      none,
+    };
+  }
+
+  /** Services of the investigations matching the other filters, ignoring the service filter. */
+  async serviceCounts(
+    request: KibanaRequest,
+    filters: InvestigationFilters
+  ): Promise<InvestigationServiceCounts> {
+    const spaceId = this.deps.getSpaceId(request);
+    const client = await this.deps.getConversationClient(request);
+    const { candidates } = await this.findCandidates({
+      request,
+      client,
+      spaceId,
+      filters: { ...filters, service: undefined },
+      searchSort: { field: 'updated_at', order: 'desc' },
+      compare: compareConversations('updated_at', 'desc'),
+    });
+    const counts = new Map<string, number>();
+    for (const conversation of candidates) {
+      for (const service of toMetadata(conversation.metadata).services ?? []) {
+        counts.set(service, (counts.get(service) ?? 0) + 1);
+      }
+    }
+    return {
+      services: [...counts.entries()]
+        .map(([service, count]) => ({ service, count }))
+        .sort((a, b) => b.count - a.count || a.service.localeCompare(b.service)),
     };
   }
 
@@ -649,6 +714,23 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
       );
     }
   }
+  // `none` (no team yet) is matched in memory, so the search must not narrow by team then.
+  if (filters.team && !filters.team.includes(INVESTIGATION_TEAM_NONE)) {
+    clauses.push(
+      nodeBuilder.or(
+        [...new Set(filters.team)].map((team) => nodeBuilder.is('metadata.team', team))
+      )
+    );
+  }
+  if (filters.service) {
+    clauses.push(
+      nodeBuilder.or(
+        [...new Set(filters.service.map(normalizeServiceName))].map((service) =>
+          nodeBuilder.is('metadata.services', service)
+        )
+      )
+    );
+  }
   if (filters.created_after) {
     clauses.push(nodeTypes.function.buildNode('range', 'created_at', 'gte', filters.created_after));
   }
@@ -684,6 +766,15 @@ const matchesFilters = (
     !filters.severity.includes(metadata.severity ?? INVESTIGATION_SEVERITY_NONE)
   ) {
     return false;
+  }
+  if (filters.team && !filters.team.includes(metadata.team ?? INVESTIGATION_TEAM_NONE)) {
+    return false;
+  }
+  if (filters.service) {
+    const wanted = new Set(filters.service.map(normalizeServiceName));
+    if (!(metadata.services ?? []).some((service) => wanted.has(service))) {
+      return false;
+    }
   }
   if (filters.tag || filters.untagged_key) {
     const tags = metadata.tags ?? [];
@@ -766,6 +857,10 @@ export const toMetadata = (
   const userTags = optionalTextList(metadata?.user_tags);
   const removedTags = optionalTextList(metadata?.removed_tags);
   const suggestedTags = optionalTextList(metadata?.suggested_tags);
+  const team = optionalText(metadata?.team);
+  const teamSource = optionalText(metadata?.team_source);
+  const handoverTeam = optionalText(metadata?.handover_team);
+  const services = optionalTextList(metadata?.services);
   const tagEvidence = optionalTextList(metadata?.tag_evidence);
   return {
     status: metadata?.status === 'closed' ? 'closed' : 'open',
@@ -778,6 +873,15 @@ export const toMetadata = (
     ...(userTags !== undefined && { user_tags: userTags }),
     ...(removedTags !== undefined && { removed_tags: removedTags }),
     ...(suggestedTags !== undefined && { suggested_tags: suggestedTags }),
+    ...(team !== undefined && { team }),
+    ...(team !== undefined && {
+      team_status:
+        metadata?.team_status === 'confirmed' ? ('confirmed' as const) : ('suggested' as const),
+    }),
+    ...(teamSource !== undefined && { team_source: teamSource }),
+    ...(metadata?.team_set_by_person === true && { team_set_by_person: true }),
+    ...(handoverTeam !== undefined && { handover_team: handoverTeam }),
+    ...(services !== undefined && { services }),
     ...(tagEvidence !== undefined && { tag_evidence: tagEvidence }),
   };
 };
