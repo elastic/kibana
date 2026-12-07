@@ -244,7 +244,7 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
         const startServices = buildFleetStartServices({
           coreStart,
           startDeps,
-          cloudSetup: deps.cloud,
+          cloudSetup: this.cloudSetup,
           storage: this.storage,
           authz: fleetStart.authz,
         });
@@ -285,7 +285,7 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
         const startServices = buildFleetStartServices({
           coreStart,
           startDeps,
-          cloudSetup: deps.cloud,
+          cloudSetup: this.cloudSetup,
           storage: this.storage,
           authz: fleetStart.authz,
         });
@@ -479,5 +479,8 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
     };
   }
 
-  public stop() {}
+  public stop() {
+    // Stopped here, not when an app unmounts: embedded Fleet UI outside the apps still reads it.
+    licenseService.stop();
+  }
 }

@@ -105,4 +105,30 @@ describe('EmbeddedIntegrationsProvider', () => {
     expect(startServices.chrome.setBreadcrumbs).not.toHaveBeenCalled();
     expect(startServices.chrome.docTitle.change).not.toHaveBeenCalled();
   });
+
+  it('shows a permission error instead of its children to users without Integrations access', () => {
+    setFleetAppServices({
+      startServices: {
+        ...startServices,
+        authz: {
+          ...startServices.authz,
+          fleet: { ...startServices.authz.fleet, all: false },
+          integrations: {
+            ...startServices.authz.integrations,
+            all: false,
+            readIntegrationPolicies: false,
+          },
+        },
+      },
+      config: createConfigurationMock(),
+      kibanaVersion: '9.4.0',
+      extensions: {},
+    });
+
+    renderInHost();
+
+    expect(screen.getByTestId('missingPrivilegesPrompt')).toBeInTheDocument();
+    expect(screen.queryByTestId('pathname')).not.toBeInTheDocument();
+    expect(startServices.http.get).not.toHaveBeenCalled();
+  });
 });

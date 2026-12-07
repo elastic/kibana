@@ -17,6 +17,7 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { ConfigContext, FleetStatusProvider, KibanaVersionContext } from '../../hooks';
 import { SpaceSettingsContextProvider } from '../../hooks/use_space_settings_context';
 import { getFleetAppServices } from '../../services/fleet_app_services';
+import { PermissionsError } from '../../layouts/error';
 
 import {
   AgentPolicyContextProvider,
@@ -25,6 +26,7 @@ import {
   UIExtensionsContext,
 } from './hooks';
 import { ReadOnlyContextProvider } from './hooks/use_read_only_context';
+import { canAccessIntegrations } from './can_access_integrations';
 import { integrationsQueryClient } from './query_client';
 
 const PassThroughContext: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
@@ -63,6 +65,9 @@ export interface EmbeddedIntegrationsProviderProps {
  * (for example the current package card) still leave the host; embedding surfaces must avoid or
  * override those. Fleet's start services are read from Fleet itself, so a host does not need to
  * declare Fleet's start dependencies.
+ *
+ * Users the Integrations app would block get the same permission error here instead of
+ * `children`, and none of Fleet's data providers mount for them.
  */
 export const EmbeddedIntegrationsProvider: React.FC<EmbeddedIntegrationsProviderProps> = memo(
   ({ initialPath = '/', children }) => {
@@ -81,27 +86,31 @@ export const EmbeddedIntegrationsProvider: React.FC<EmbeddedIntegrationsProvider
           <KibanaVersionContext.Provider value={kibanaVersion}>
             {/* Needed by styled-components that read `props.theme.eui`, as in IntegrationsAppContext */}
             <EuiThemeProvider darkMode={darkMode}>
-              <QueryClientProvider client={integrationsQueryClient}>
-                <UIExtensionsContext.Provider value={extensions}>
-                  <FleetStatusProvider>
-                    <SpaceSettingsContextProvider>
-                      <startServices.customIntegrations.ContextProvider>
-                        <CloudContext>
-                          <Router history={history}>
-                            <ReadOnlyContextProvider>
-                              <AgentPolicyContextProvider>
-                                <PackageInstallProvider startServices={services}>
-                                  <FlyoutContextProvider>{children}</FlyoutContextProvider>
-                                </PackageInstallProvider>
-                              </AgentPolicyContextProvider>
-                            </ReadOnlyContextProvider>
-                          </Router>
-                        </CloudContext>
-                      </startServices.customIntegrations.ContextProvider>
-                    </SpaceSettingsContextProvider>
-                  </FleetStatusProvider>
-                </UIExtensionsContext.Provider>
-              </QueryClientProvider>
+              {canAccessIntegrations(startServices.authz) ? (
+                <QueryClientProvider client={integrationsQueryClient}>
+                  <UIExtensionsContext.Provider value={extensions}>
+                    <FleetStatusProvider>
+                      <SpaceSettingsContextProvider>
+                        <startServices.customIntegrations.ContextProvider>
+                          <CloudContext>
+                            <Router history={history}>
+                              <ReadOnlyContextProvider>
+                                <AgentPolicyContextProvider>
+                                  <PackageInstallProvider startServices={services}>
+                                    <FlyoutContextProvider>{children}</FlyoutContextProvider>
+                                  </PackageInstallProvider>
+                                </AgentPolicyContextProvider>
+                              </ReadOnlyContextProvider>
+                            </Router>
+                          </CloudContext>
+                        </startServices.customIntegrations.ContextProvider>
+                      </SpaceSettingsContextProvider>
+                    </FleetStatusProvider>
+                  </UIExtensionsContext.Provider>
+                </QueryClientProvider>
+              ) : (
+                <PermissionsError callingApplication="Integrations" error="MISSING_PRIVILEGES" />
+              )}
             </EuiThemeProvider>
           </KibanaVersionContext.Provider>
         </ConfigContext.Provider>

@@ -47,6 +47,7 @@ import { IntegrationsHeader } from './components/header';
 import { AgentEnrollmentFlyout } from './components';
 import { ReadOnlyContextProvider } from './hooks/use_read_only_context';
 import { integrationsQueryClient } from './query_client';
+import { canAccessIntegrations } from './can_access_integrations';
 
 const EmptyContext = () => <></>;
 
@@ -149,8 +150,7 @@ export const AppRoutes = memo(() => {
   const isAddIntegrationsPath = !!useRouteMatch(
     INTEGRATIONS_ROUTING_PATHS.add_integration_to_policy
   );
-  const allowedToAccess =
-    authz.integrations.readIntegrationPolicies || authz.integrations.all || authz.fleet.all;
+  const allowedToAccess = canAccessIntegrations(authz);
   const missingPrivilegesString = 'MISSING_PRIVILEGES';
 
   if (!allowedToAccess) {

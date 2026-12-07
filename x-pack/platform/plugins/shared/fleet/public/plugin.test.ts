@@ -5,10 +5,12 @@
  * 2.0.
  */
 
-import { NEVER, firstValueFrom, of } from 'rxjs';
+import { BehaviorSubject, NEVER, firstValueFrom, of } from 'rxjs';
 import { waitFor } from '@testing-library/react';
 
 import { coreMock } from '@kbn/core/public/mocks';
+import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
+import type { ILicense } from '@kbn/licensing-types';
 import type { GlobalSearchResultProvider } from '@kbn/global-search-plugin/public';
 
 import { allowedExperimentalValues } from '../common/experimental_features';
@@ -17,6 +19,8 @@ import { FleetPlugin } from './plugin';
 import type { FleetSetupDeps, FleetStartDeps } from './plugin';
 import { ExperimentalFeaturesService } from './services/experimental_features';
 import { getFleetAppServices } from './services/fleet_app_services';
+import { teardownIntegrations } from './applications/integrations';
+import { teardownFleet } from './applications/fleet';
 import { createSetupDepsMock, createStartDepsMock } from './mock/plugin_dependencies';
 
 jest.mock('./hooks/use_request/epm', () => {
@@ -26,7 +30,7 @@ jest.mock('./hooks/use_request/epm', () => {
   };
 });
 
-import { sendGetPackages } from './hooks';
+import { licenseService, sendGetPackages } from './hooks';
 
 const mockSendGetPackages = sendGetPackages as jest.Mock;
 
@@ -113,9 +117,12 @@ describe('FleetPlugin global search', () => {
 });
 
 describe('FleetPlugin start', () => {
-  it('makes its start services available to embedded Fleet UI', () => {
+  const startPlugin = (license$?: BehaviorSubject<ILicense>) => {
     const setupDeps = createSetupDepsMock();
     const startDeps = createStartDepsMock();
+    if (license$) {
+      startDeps.licensing.license$ = license$;
+    }
     const coreSetup = coreMock.createSetup();
     const coreStart = coreMock.createStart();
     (coreStart.featureFlags.getBooleanValue$ as jest.Mock).mockReturnValue(of(false));
@@ -130,11 +137,32 @@ describe('FleetPlugin start', () => {
     plugin.setup(coreSetup as any, setupDeps as unknown as FleetSetupDeps);
     const fleetStart = plugin.start(coreStart, startDeps as unknown as FleetStartDeps);
 
+    return { plugin, fleetStart, coreStart, setupDeps, startDeps };
+  };
+
+  it('makes its start services available to embedded Fleet UI', () => {
+    const { fleetStart, coreStart, setupDeps, startDeps } = startPlugin();
+
     const { startServices, config } = getFleetAppServices();
     expect(startServices.http).toBe(coreStart.http);
     expect(startServices.customIntegrations).toBe(startDeps.customIntegrations);
     expect(startServices.cloud).toEqual({ ...setupDeps.cloud, ...startDeps.cloud });
     expect(startServices.authz).toBe(fleetStart.authz);
     expect(config).toBe(fleetStart.config);
+  });
+
+  it('keeps tracking the license after the Fleet and Integrations apps unmount', () => {
+    const license$ = new BehaviorSubject<ILicense>(licensingMock.createLicense());
+    const { plugin, coreStart } = startPlugin(license$);
+
+    teardownFleet(coreStart);
+    teardownIntegrations(coreStart);
+    const upgradedLicense = licensingMock.createLicense({ license: { type: 'enterprise' } });
+    license$.next(upgradedLicense);
+    expect(licenseService.getLicenseInformation()).toBe(upgradedLicense);
+
+    plugin.stop();
+    license$.next(licensingMock.createLicense());
+    expect(licenseService.getLicenseInformation()).toBe(upgradedLicense);
   });
 });
