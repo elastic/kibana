@@ -7,10 +7,6 @@
 - `tests/reindex_batch_size.spec.ts` — reindex batch sizing: indices with large documents are
   copied in smaller batches derived from the average document size, while indices with small
   documents keep the default batch size (asserted via the completed Elasticsearch task's `batches`).
-- `tests/reindex_task_failure.spec.ts` — an operation whose `_reindex` task failed (top-level
-  error, unexpected cancellation, missing response, timeout) is marked failed and leaves the source
-  index intact. The task results are seeded in the `.tasks` system index under a task ID whose node
-  is not in the cluster, which makes `GET _tasks/<id>` return the seeded document.
 
 The specs run on the default Scout servers and are tagged `stateful.classic`: they manipulate the
 `.kibana` system index directly (seeding a paused reindex operation and cleaning operations up),

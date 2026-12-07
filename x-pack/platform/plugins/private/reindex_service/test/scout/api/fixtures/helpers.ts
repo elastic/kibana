@@ -100,13 +100,13 @@ const DUMMY_DOCS = [
 ];
 
 /**
- * (Re)create a source index (`dummydata` by default) with a known set of documents. Replaces the
+ * (Re)create the `dummydata` source index with a known set of documents. Replaces the
  * archive `esArchiver.load` the FTR suite used before each test.
  */
-export const loadDummydata = async (esClient: EsClient, indexName: string = SOURCE_INDEX) => {
-  await cleanupIndices(esClient, [indexName]);
+export const loadDummydata = async (esClient: EsClient) => {
+  await cleanupIndices(esClient, [SOURCE_INDEX]);
   await esClient.bulk({
-    index: indexName,
+    index: SOURCE_INDEX,
     refresh: 'wait_for',
     operations: DUMMY_DOCS.flatMap((doc) => [{ index: {} }, doc]),
   });
@@ -215,26 +215,19 @@ export const waitForReindexToComplete = async (
 /**
  * Persist a paused reindex operation directly as a saved object. There is no HTTP API to
  * create a paused operation, so the resume test seeds one the same way the FTR suite did.
- * Pass `lastCompletedStep` / `reindexTaskId` to seed an operation that resumes mid-flight.
  */
 export const createPausedReindexOperation = async (
   sysEsClient: EsClient,
-  {
-    indexName,
-    newIndexName,
-    lastCompletedStep = ReindexStep.created,
-    reindexTaskId = null,
-  }: Pick<ReindexOperation, 'indexName' | 'newIndexName'> &
-    Partial<Pick<ReindexOperation, 'lastCompletedStep' | 'reindexTaskId'>>
+  { indexName, newIndexName }: Pick<ReindexOperation, 'indexName' | 'newIndexName'>
 ) => {
   const now = new Date().toISOString();
   const attributes: ReindexOperation = {
     indexName,
     newIndexName,
     status: ReindexStatus.paused,
-    lastCompletedStep,
+    lastCompletedStep: ReindexStep.created,
     locked: null,
-    reindexTaskId,
+    reindexTaskId: null,
     reindexTaskPercComplete: null,
     errorMessage: null,
     runningReindexCount: null,
@@ -253,27 +246,4 @@ export const createPausedReindexOperation = async (
       created_at: now,
     },
   });
-};
-
-/**
- * Persist a completed task result in the `.tasks` system index. `GET _tasks/<id>` falls back to
- * this index when the task's node is not part of the cluster, so a task ID with an unknown node
- * makes Elasticsearch return exactly this document — letting tests reproduce task outcomes (such
- * as a top-level `error`) that cannot be triggered deterministically with a real `_reindex`.
- */
-export const createTaskResult = async (
-  sysEsClient: EsClient,
-  taskId: string,
-  taskResult: Record<string, unknown>
-) => {
-  await sysEsClient.index({
-    index: '.tasks',
-    id: taskId,
-    refresh: 'wait_for',
-    document: taskResult,
-  });
-};
-
-export const deleteTaskResult = async (sysEsClient: EsClient, taskId: string) => {
-  await sysEsClient.delete({ index: '.tasks', id: taskId, refresh: true }, { ignore: [404] });
 };
