@@ -9,8 +9,15 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 
-/** Falls under Kibana's system index pattern (`.kibana_*`), so only Kibana can write to it. */
+/**
+ * Alias every read and write goes through. Writes require it, so a deleted index is an error
+ * instead of being auto-created with dynamic mappings. Falls under Kibana's system index pattern
+ * (`.kibana_*`), so only Kibana can write to it.
+ */
 export const EVENTS_INDEX = '.kibana_event_bus_events';
+
+/** The index behind {@link EVENTS_INDEX}. */
+export const EVENTS_CONCRETE_INDEX = `${EVENTS_INDEX}_1`;
 
 /** Version of the stored-event shape, written into every event. */
 export const EVENT_SCHEMA_VERSION = 1;
@@ -27,10 +34,7 @@ export interface EventDocument {
   readonly accepted_at: string;
   /** `JSON.stringify(data)`. Text, so that arrays and scalars are stored like objects. */
   readonly data: string;
-  readonly data_hash: string;
 }
-
-const storedOnly = { type: 'keyword', index: false, doc_values: false } as const;
 
 export const eventsMappings: estypes.MappingTypeMapping = {
   dynamic: 'strict',
@@ -41,8 +45,7 @@ export const eventsMappings: estypes.MappingTypeMapping = {
     publisher: { type: 'keyword' },
     event_id: { type: 'keyword' },
     accepted_at: { type: 'date' },
-    data: storedOnly,
-    data_hash: storedOnly,
+    data: { type: 'keyword', index: false, doc_values: false },
   },
 };
 
@@ -52,5 +55,6 @@ export const eventsMappings: estypes.MappingTypeMapping = {
  */
 export const eventsSettings: estypes.IndicesIndexSettings = {
   number_of_shards: 1,
+  auto_expand_replicas: '0-1',
   hidden: true,
 };

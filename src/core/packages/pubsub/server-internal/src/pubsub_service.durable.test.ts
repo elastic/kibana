@@ -11,7 +11,6 @@ import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { PubSubEvent, Topic } from '@kbn/core-pubsub-server';
-import { hashCanonicalJson } from './durable/canonical_json';
 import type { EventStore, EventToStore } from './durable/event_store';
 import { PubSubService } from './pubsub_service';
 
@@ -23,30 +22,26 @@ const startDeps = { elasticsearchClient: elasticsearchClientMock.createElasticse
 
 const flushDispatch = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** Same deduplication rules as the Elasticsearch store, kept in memory. */
+/**
+ * Keeps the first `acceptedAt` per `(topic, publisher, id)`, like the Elasticsearch store. The rules
+ * for conflicting data are tested against Elasticsearch, in the durable publish integration tests.
+ */
 const createInMemoryEventStore = () => {
-  const stored = new Map<string, { acceptedAt: string; hash: string }>();
+  const stored = new Map<string, string>();
   let failure: Error | undefined;
   let gate: Promise<void> = Promise.resolve();
 
   const store: EventStore = {
     ensureIndex: async () => {},
-    append: async ({ topic, publisher, id, acceptedAt, serializedData }: EventToStore) => {
+    append: async ({ topic, publisher, id, acceptedAt }: EventToStore) => {
       await gate;
       if (failure) {
         throw failure;
       }
       const key = `${topic}\n${publisher}\n${id}`;
-      const hash = hashCanonicalJson(serializedData);
-      const existing = stored.get(key);
-      if (!existing) {
-        stored.set(key, { acceptedAt, hash });
-        return { acceptedAt };
-      }
-      if (existing.hash !== hash) {
-        throw new Error(`Pubsub event "${id}" was already published with different data.`);
-      }
-      return { acceptedAt: existing.acceptedAt };
+      const original = stored.get(key) ?? acceptedAt;
+      stored.set(key, original);
+      return { acceptedAt: original };
     },
   };
 
@@ -141,28 +136,23 @@ describe('PubSubService durable topics', () => {
     expect(received).toEqual([]);
   });
 
-  it('resolves a republished event with its original acceptedAt, and stores it once', async () => {
-    const { service, topic, eventStore } = createHarness();
+  it('delivers a republished event again to same-node consumers, with its original acceptedAt', async () => {
+    const { service, topic, received, eventStore } = createHarness();
     const { publish } = await service.start(startDeps);
 
     const first = await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
     const again = await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
+    await flushDispatch();
 
     expect(again.acceptedAt).toBe(first.acceptedAt);
     expect(eventStore.size()).toBe(1);
+    expect(received.map(({ acceptedAt }) => acceptedAt)).toEqual([
+      first.acceptedAt,
+      first.acceptedAt,
+    ]);
   });
 
-  it('rejects an event republished with the same id but different data', async () => {
-    const { service, topic } = createHarness();
-    const { publish } = await service.start(startDeps);
-    await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
-
-    await expect(publish(PLUGIN, topic, { id: 'order-1', data: { total: 11 } })).rejects.toThrow(
-      'different data'
-    );
-  });
-
-  it('stores events of two publishers with the same id separately', async () => {
+  it('passes the publishing plugin to the store, so publishers do not share ids', async () => {
     const { service, topic, eventStore } = createHarness();
     const { publish } = await service.start(startDeps);
 

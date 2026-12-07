@@ -12,9 +12,10 @@ import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 import type { Logger } from '@kbn/logging';
-import { hashCanonicalJson } from './canonical_json';
+import { toCanonicalJson } from './canonical_json';
 import {
   EVENT_SCHEMA_VERSION,
+  EVENTS_CONCRETE_INDEX,
   EVENTS_INDEX,
   EVENTS_MAPPING_VERSION,
   eventsMappings,
@@ -61,7 +62,8 @@ export const createEventStore = (client: ElasticsearchClient, logger: Logger): E
   const createIndex = async (): Promise<boolean> => {
     try {
       await client.indices.create({
-        index: EVENTS_INDEX,
+        index: EVENTS_CONCRETE_INDEX,
+        aliases: { [EVENTS_INDEX]: {} },
         settings: eventsSettings,
         mappings: eventsMappings,
       });
@@ -74,19 +76,33 @@ export const createEventStore = (client: ElasticsearchClient, logger: Logger): E
     }
   };
 
+  /** Restores the alias of an index that lost it, e.g. one restored from a snapshot without it. */
+  const ensureAlias = async (): Promise<void> => {
+    const exists = await client.indices.existsAlias({ name: EVENTS_INDEX });
+    if (!exists) {
+      await client.indices.putAlias({ index: EVENTS_CONCRETE_INDEX, name: EVENTS_INDEX });
+    }
+  };
+
   const assertSingleShard = async (): Promise<void> => {
-    const settings = await client.indices.getSettings({ index: EVENTS_INDEX });
-    const shards = Number(settings[EVENTS_INDEX]?.settings?.index?.number_of_shards);
+    const indices = Object.entries(await client.indices.getSettings({ index: EVENTS_INDEX }));
+    if (indices.length !== 1) {
+      throw new Error(
+        `Alias "${EVENTS_INDEX}" points to ${indices.length} indices. Durable pubsub topics need exactly one.`
+      );
+    }
+    const [[name, { settings }]] = indices;
+    const shards = Number(settings?.index?.number_of_shards);
     if (shards !== 1) {
       throw new Error(
-        `Index "${EVENTS_INDEX}" has ${shards} primary shards. Durable pubsub topics need exactly one, to keep events in order. Delete or restore the index with a single primary shard.`
+        `Index "${name}" has ${shards} primary shards. Durable pubsub topics need exactly one, to keep events in order. Delete or restore the index with a single primary shard.`
       );
     }
   };
 
   const updateOlderMappings = async (): Promise<void> => {
-    const mappings = await client.indices.getMapping({ index: EVENTS_INDEX });
-    const version = Number(mappings[EVENTS_INDEX]?.mappings?._meta?.mapping_version ?? 0);
+    const [{ mappings }] = Object.values(await client.indices.getMapping({ index: EVENTS_INDEX }));
+    const version = Number(mappings?._meta?.mapping_version ?? 0);
     if (version < EVENTS_MAPPING_VERSION) {
       await client.indices.putMapping({ index: EVENTS_INDEX, ...eventsMappings });
     }
@@ -97,6 +113,7 @@ export const createEventStore = (client: ElasticsearchClient, logger: Logger): E
     if (created) {
       return;
     }
+    await ensureAlias();
     await assertSingleShard();
     await updateOlderMappings();
   };
@@ -106,7 +123,6 @@ export const createEventStore = (client: ElasticsearchClient, logger: Logger): E
 
   const append = async (event: EventToStore): Promise<{ readonly acceptedAt: string }> => {
     const id = documentId(event);
-    const dataHash = hashCanonicalJson(event.serializedData);
     const document: EventDocument = {
       schema_version: EVENT_SCHEMA_VERSION,
       topic: event.topic,
@@ -114,11 +130,16 @@ export const createEventStore = (client: ElasticsearchClient, logger: Logger): E
       event_id: event.id,
       accepted_at: event.acceptedAt,
       data: event.serializedData,
-      data_hash: dataHash,
     };
 
     try {
-      await client.create({ index: EVENTS_INDEX, id, document, refresh: false });
+      await client.create({
+        index: EVENTS_INDEX,
+        id,
+        document,
+        refresh: false,
+        require_alias: true,
+      });
       return { acceptedAt: event.acceptedAt };
     } catch (error) {
       if (!isConflict(error)) {
@@ -126,17 +147,16 @@ export const createEventStore = (client: ElasticsearchClient, logger: Logger): E
       }
     }
 
-    const { _source: stored } = await client.get<EventDocument>({
-      index: EVENTS_INDEX,
-      id,
-      _source_includes: ['accepted_at', 'data_hash'],
-    });
-    if (!stored) {
+    const { found, _source: stored } = await client.get<EventDocument>(
+      { index: EVENTS_INDEX, id, _source_includes: ['accepted_at', 'data'] },
+      { ignore: [404] }
+    );
+    if (!found || !stored) {
       throw new Error(
         `Pubsub event "${event.id}" on topic "${event.topic}" was deleted while it was published again. Retry the publish.`
       );
     }
-    if (stored.data_hash !== dataHash) {
+    if (toCanonicalJson(stored.data) !== toCanonicalJson(event.serializedData)) {
       throw new Error(
         `Pubsub event "${event.id}" was already published by "${event.publisher}" on topic "${event.topic}" with different data.`
       );
