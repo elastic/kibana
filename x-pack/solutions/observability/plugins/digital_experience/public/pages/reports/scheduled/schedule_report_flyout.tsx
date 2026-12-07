@@ -61,10 +61,9 @@ import {
   REPORT_WEEKDAYS,
   SCHEDULED_REPORTS_CREATE_ENDPOINT,
   SCHEDULED_REPORT_UPDATE_ENDPOINT,
-  SLACK_API_CONNECTOR_TYPE_ID,
-  isSlackChannelAllowed,
-  isSlackChannelId,
-  isSlackChannelName,
+  getSlackChannelIssue,
+  slackConnectorAttachesPdf,
+  slackConnectorTakesChannel,
   type DeliveryChannelConnectors,
   type DeliveryConnectorOption,
   type ReportDeliveryChannel,
@@ -97,8 +96,6 @@ import {
   DeliveryChannelPicker,
   SlackChannelField,
   describeChannelDelivery,
-  slackConnectorAttachesPdf,
-  slackConnectorTakesChannel,
 } from './delivery_channel_fields';
 import { getReportChannels } from './delivery_channels';
 import { useDeliveryConnectors } from './use_delivery_connectors';
@@ -495,42 +492,36 @@ export function ScheduleReportFlyout({
 
   const slackChannelIssue = (): string | undefined => {
     const trimmed = slackChannel.trim();
-    if (!slackTakesChannel) {
+    if (!selectedSlackConnector) {
       return undefined;
     }
-    // A connector with an allowed list is picked from, so an empty choice asks for one of them.
-    if (!trimmed && selectedSlackConnector?.allowedChannels?.length) {
-      return SLACK_CHANNEL_NOT_ALLOWED;
-    }
-    if (!trimmed) {
-      return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelRequired', {
-        defaultMessage: 'Enter the Slack channel to post to.',
-      });
-    }
-    if (LIQUID_DELIMITER.test(trimmed)) {
+    if (trimmed && LIQUID_DELIMITER.test(trimmed)) {
       return i18n.translate('xpack.digitalExperience.reports.scheduleForm.liquidDelimiterError', {
         defaultMessage: "Must not contain template delimiters ('{{' or '{%').",
       });
     }
-    if (slackAttachesPdf && !isSlackChannelId(trimmed)) {
-      return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelIdOnly', {
-        defaultMessage: 'Use the ID of the channel, like C0123456789, instead of its name.',
-      });
+    switch (getSlackChannelIssue(selectedSlackConnector, trimmed)) {
+      case 'required':
+        // A connector with an allowed list is picked from, so an empty choice asks for one of them.
+        return selectedSlackConnector.allowedChannels?.length
+          ? SLACK_CHANNEL_NOT_ALLOWED
+          : i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelRequired', {
+              defaultMessage: 'Enter the Slack channel to post to.',
+            });
+      case 'idOnly':
+        return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelIdOnly', {
+          defaultMessage: 'Use the ID of the channel, like C0123456789, instead of its name.',
+        });
+      case 'idOrName':
+        return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelIdOrName', {
+          defaultMessage:
+            'Use the ID of the channel, like C0123456789, or its name starting with #, like #web-performance.',
+        });
+      case 'notAllowed':
+        return SLACK_CHANNEL_NOT_ALLOWED;
+      default:
+        return undefined;
     }
-    if (
-      selectedSlackConnectorTypeId === SLACK_API_CONNECTOR_TYPE_ID &&
-      !isSlackChannelId(trimmed) &&
-      !isSlackChannelName(trimmed)
-    ) {
-      return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelIdOrName', {
-        defaultMessage:
-          'Use the ID of the channel, like C0123456789, or its name starting with #, like #web-performance.',
-      });
-    }
-    if (!isSlackChannelAllowed(trimmed, selectedSlackConnector?.allowedChannels)) {
-      return SLACK_CHANNEL_NOT_ALLOWED;
-    }
-    return undefined;
   };
   const slackChannelError = submitted && slackChosen ? slackChannelIssue() : undefined;
 

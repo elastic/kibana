@@ -12,10 +12,11 @@ import {
   MAX_SLACK_CHANNEL_LENGTH,
   REPORT_DELIVERY_CHANNELS,
   SLACK_V2_CONNECTOR_TYPE_ID,
-  SLACK_WEBHOOK_CONNECTOR_TYPE_ID,
   findAllowedSlackChannel,
   getAllowedSlackChannelLabel,
   getAllowedSlackChannelValue,
+  slackConnectorAttachesPdf,
+  slackConnectorTakesChannel,
   type DeliveryConnectorOption,
   type ReportDeliveryChannel,
   type SlackAllowedChannel,
@@ -77,10 +78,6 @@ export function DeliveryChannelPicker({
 
 type SlackConnectorInfo = Pick<DeliveryConnectorOption, 'connectorTypeId' | 'canAttachFiles'>;
 
-/** Whether a Slack connector uploads the PDF: the legacy connectors and the Elastic Slack app do not. */
-export const slackConnectorAttachesPdf = (connector?: SlackConnectorInfo): boolean =>
-  connector?.connectorTypeId === SLACK_V2_CONNECTOR_TYPE_ID && connector.canAttachFiles !== false;
-
 /** What the connector of a channel does with the report, so the user knows whether the PDF arrives. */
 export const describeChannelDelivery = (
   channel: ReportDeliveryChannel,
@@ -118,10 +115,6 @@ const SLACK_CHANNEL_LABEL = i18n.translate(
   'xpack.digitalExperience.reports.scheduleForm.slackChannelLabel',
   { defaultMessage: 'Slack channel' }
 );
-
-/** Whether a Slack connector posts to a channel the report names, rather than the one of its webhook. */
-export const slackConnectorTakesChannel = (connectorTypeId: string | undefined): boolean =>
-  connectorTypeId !== undefined && connectorTypeId !== SLACK_WEBHOOK_CONNECTOR_TYPE_ID;
 
 /**
  * The Slack channel to post to, which only the connectors that are not a webhook take. A connector

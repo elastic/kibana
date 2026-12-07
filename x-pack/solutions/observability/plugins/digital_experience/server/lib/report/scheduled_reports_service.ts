@@ -60,11 +60,9 @@ import {
   SLACK_API_CONNECTOR_TYPE_ID,
   SLACK_CONNECTOR_TYPE_IDS,
   SLACK_V2_CONNECTOR_TYPE_ID,
-  SLACK_WEBHOOK_CONNECTOR_TYPE_ID,
   TEAMS_CONNECTOR_TYPE_ID,
-  isSlackChannelAllowed,
-  isSlackChannelId,
-  isSlackChannelName,
+  getSlackChannelIssue,
+  slackConnectorTakesChannel,
 } from '../../../common/types/scheduled_reports';
 import { encodeOverviewFilters, readOverviewFilters } from '../../../common/overview_filters_param';
 import { describeError } from '../helpers/errors';
@@ -303,7 +301,7 @@ const toTemplateValues = (
             connectorTypeId: delivery.slack.connectorTypeId,
             ...(delivery.slack.canAttachFiles === false ? { attachesPdf: false as const } : {}),
             // The webhook connector posts to the channel of its webhook.
-            ...(slackChannel && delivery.slack.connectorTypeId !== SLACK_WEBHOOK_CONNECTOR_TYPE_ID
+            ...(slackChannel && slackConnectorTakesChannel(delivery.slack.connectorTypeId)
               ? { channel: slackChannel }
               : {}),
           },
@@ -633,58 +631,34 @@ const findDeliveryConnector = (
   return matched;
 };
 
-// A Slack (v2) channel is named by its ID: uploading the PDF cannot resolve a name. The Slack API
-// connector takes an ID or a `#name`, which it sends in different fields, and only posts to the
-// channels of its allowed list when it has one. The Elastic Slack app does not upload the PDF and
-// posts to a channel connected to it, by its name or its ID.
-const assertValidSlackChannel = (
-  { connectorTypeId, canAttachFiles, allowedChannels }: DeliveryConnectorOption,
-  channel?: string
-): void => {
-  if (connectorTypeId === SLACK_WEBHOOK_CONNECTOR_TYPE_ID) {
-    return;
-  }
-  const trimmed = channel?.trim();
-  if (!trimmed) {
-    throw badRequest(
-      i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelRequired', {
-        defaultMessage: 'Enter the Slack channel to post to.',
-      })
-    );
-  }
-  if (
-    connectorTypeId === SLACK_V2_CONNECTOR_TYPE_ID &&
-    canAttachFiles !== false &&
-    !isSlackChannelId(trimmed)
-  ) {
-    throw badRequest(
-      i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelId', {
-        defaultMessage: 'Use the ID of the Slack channel, like C0123456789, instead of its name.',
-      })
-    );
-  }
-  if (
-    connectorTypeId === SLACK_API_CONNECTOR_TYPE_ID &&
-    !isSlackChannelId(trimmed) &&
-    !isSlackChannelName(trimmed)
-  ) {
-    throw badRequest(
-      i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelIdOrName', {
-        defaultMessage:
-          'Use the ID of the Slack channel, like C0123456789, or its name starting with #, like #web-performance.',
-      })
-    );
-  }
-  if (
-    connectorTypeId === SLACK_API_CONNECTOR_TYPE_ID &&
-    !isSlackChannelAllowed(trimmed, allowedChannels)
-  ) {
-    throw badRequest(
-      i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelNotAllowed', {
-        defaultMessage:
-          'The Slack connector only posts to the channels in its allowed list. Choose one of them.',
-      })
-    );
+const assertValidSlackChannel = (connector: DeliveryConnectorOption, channel?: string): void => {
+  switch (getSlackChannelIssue(connector, channel?.trim() ?? '')) {
+    case 'required':
+      throw badRequest(
+        i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelRequired', {
+          defaultMessage: 'Enter the Slack channel to post to.',
+        })
+      );
+    case 'idOnly':
+      throw badRequest(
+        i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelId', {
+          defaultMessage: 'Use the ID of the Slack channel, like C0123456789, instead of its name.',
+        })
+      );
+    case 'idOrName':
+      throw badRequest(
+        i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelIdOrName', {
+          defaultMessage:
+            'Use the ID of the Slack channel, like C0123456789, or its name starting with #, like #web-performance.',
+        })
+      );
+    case 'notAllowed':
+      throw badRequest(
+        i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelNotAllowed', {
+          defaultMessage:
+            'The Slack connector only posts to the channels in its allowed list. Choose one of them.',
+        })
+      );
   }
 };
 

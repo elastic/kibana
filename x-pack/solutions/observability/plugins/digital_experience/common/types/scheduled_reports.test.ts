@@ -9,6 +9,7 @@ import {
   findAllowedSlackChannel,
   getAllowedSlackChannelLabel,
   getAllowedSlackChannelValue,
+  getSlackChannelIssue,
   isSlackChannelAllowed,
   type SlackAllowedChannel,
 } from './scheduled_reports';
@@ -65,5 +66,55 @@ describe('allowed Slack channels', () => {
       expect(getAllowedSlackChannelLabel({ name: 'web-performance' })).toBe('#web-performance');
       expect(getAllowedSlackChannelLabel({ name: '#ops' })).toBe('#ops');
     });
+  });
+});
+
+describe('getSlackChannelIssue', () => {
+  const slackV2 = { connectorTypeId: '.slack2' };
+  const elasticSlackApp = { connectorTypeId: '.slack2', canAttachFiles: false as const };
+  const slackApi = { connectorTypeId: '.slack_api' };
+  const webhook = { connectorTypeId: '.slack' };
+
+  it('takes no channel from a webhook, which posts where it belongs', () => {
+    expect(getSlackChannelIssue(webhook, '')).toBeUndefined();
+    expect(getSlackChannelIssue(webhook, '#anything')).toBeUndefined();
+  });
+
+  it('asks for a channel from every other connector', () => {
+    for (const connector of [slackV2, elasticSlackApp, slackApi]) {
+      expect(getSlackChannelIssue(connector, '')).toBe('required');
+    }
+  });
+
+  it('takes only the ID of a channel for a connector that uploads the PDF', () => {
+    expect(getSlackChannelIssue(slackV2, 'C0123456789')).toBeUndefined();
+    for (const channel of ['#web', 'web-performance', 'c0123456789', 'C1']) {
+      expect(getSlackChannelIssue(slackV2, channel)).toBe('idOnly');
+    }
+  });
+
+  it('takes a name or an ID for the Elastic Slack app, which does not upload', () => {
+    expect(getSlackChannelIssue(elasticSlackApp, '#general')).toBeUndefined();
+    expect(getSlackChannelIssue(elasticSlackApp, 'C0123456789')).toBeUndefined();
+  });
+
+  it('takes an ID or a #name for the Slack API connector', () => {
+    expect(getSlackChannelIssue(slackApi, 'C0123456789')).toBeUndefined();
+    expect(getSlackChannelIssue(slackApi, '#web-performance')).toBeUndefined();
+    for (const channel of ['web-performance', '#', '# web', 'c0123456789']) {
+      expect(getSlackChannelIssue(slackApi, channel)).toBe('idOrName');
+    }
+  });
+
+  it('takes only the allowed channels for a connector that has a list', () => {
+    const limited = {
+      ...slackApi,
+      allowedChannels: [{ id: 'C0123456789', name: 'web-performance' }],
+    };
+
+    expect(getSlackChannelIssue(limited, 'C0123456789')).toBeUndefined();
+    expect(getSlackChannelIssue(limited, '#web-performance')).toBeUndefined();
+    expect(getSlackChannelIssue(limited, '#general')).toBe('notAllowed');
+    expect(getSlackChannelIssue(limited, 'C9999999999')).toBe('notAllowed');
   });
 });

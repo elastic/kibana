@@ -110,6 +110,51 @@ export const isSlackChannelAllowed = (
   return findAllowedSlackChannel(channel, allowedChannels) !== undefined;
 };
 
+/** Whether a Slack connector posts to a channel the report names, rather than the one of its webhook. */
+export const slackConnectorTakesChannel = (connectorTypeId: string | undefined): boolean =>
+  connectorTypeId !== undefined && connectorTypeId !== SLACK_WEBHOOK_CONNECTOR_TYPE_ID;
+
+/** Whether a Slack connector uploads the PDF: the legacy connectors and the Elastic Slack app do not. */
+export const slackConnectorAttachesPdf = (
+  connector?: Pick<DeliveryConnectorOption, 'connectorTypeId' | 'canAttachFiles'>
+): boolean =>
+  connector?.connectorTypeId === SLACK_V2_CONNECTOR_TYPE_ID && connector.canAttachFiles !== false;
+
+/** What is wrong with the Slack channel of a report, which the API and the flyout each put in words. */
+export type SlackChannelIssue = 'required' | 'idOnly' | 'idOrName' | 'notAllowed';
+
+/**
+ * Checks the channel a report posts to (trimmed) against what its Slack connector takes: nothing for
+ * a webhook, which posts where it belongs; the ID of the channel for a connector that uploads the PDF,
+ * which cannot resolve a name; an ID or a `#name` for the Slack API connector; and only the channels
+ * of its allowed list for a connector that has one. The Elastic Slack app takes a name or an ID.
+ */
+export const getSlackChannelIssue = (
+  connector: Pick<
+    DeliveryConnectorOption,
+    'connectorTypeId' | 'canAttachFiles' | 'allowedChannels'
+  >,
+  channel: string
+): SlackChannelIssue | undefined => {
+  if (!slackConnectorTakesChannel(connector.connectorTypeId)) {
+    return undefined;
+  }
+  if (!channel) {
+    return 'required';
+  }
+  if (slackConnectorAttachesPdf(connector) && !isSlackChannelId(channel)) {
+    return 'idOnly';
+  }
+  if (
+    connector.connectorTypeId === SLACK_API_CONNECTOR_TYPE_ID &&
+    !isSlackChannelId(channel) &&
+    !isSlackChannelName(channel)
+  ) {
+    return 'idOrName';
+  }
+  return isSlackChannelAllowed(channel, connector.allowedChannels) ? undefined : 'notAllowed';
+};
+
 export const MAX_SCHEDULE_ID_LENGTH = 200;
 
 export interface ScheduledReportSchedule {
