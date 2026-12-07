@@ -35,7 +35,7 @@ node scripts/build_connector_catalog_package --specs <folder of declarative conn
 - The package goes to `data/connector_catalog/packages`, with a new version on every build (`1.0.0-dev.<timestamp>`), so the sync takes it as an update.
 - The dev key is created once, in `data/connector_catalog/dev_key`. Only a Kibana whose `gpgKeyPath` points to it trusts it.
 - The script prints the settings to put in `config/kibana.dev.yml`: the folder backend, the folder and the dev key. In dev mode every start syncs, so restart Kibana after each build.
-- A published `id@version` never changes, also in dev: after changing a spec, raise its `version`, or start from a clean Elasticsearch so no catalog is stored.
+- The update rules above apply in dev too. Once a spec is stored, raising its `version` does not help: keeping the old file lists 2 versions of the id, and removing it drops a stored `id@version`, and the sync refuses both and keeps the old catalog. To try a changed spec, start from a clean Elasticsearch so no catalog is stored, or give the connector a new id.
 
 ## Settings
 
