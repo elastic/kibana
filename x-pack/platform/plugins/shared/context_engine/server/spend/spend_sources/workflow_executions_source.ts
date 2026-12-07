@@ -269,24 +269,27 @@ export const createWorkflowExecutionsSpendSource = ({
     };
 
     const searchWhole = async (): Promise<UsageRecord[]> => {
-      if (whole.size === 0) {
-        return [];
-      }
-      const workflowIds = [...whole.keys()];
-      const aggregations = await search(workflowIds, {
-        whole: {
-          filter: { terms: { workflowId: workflowIds } },
-          aggs: {
-            by_workflow: {
-              terms: { field: 'workflowId', size: MAX_WORKFLOW_BUCKETS },
-              aggs: usageAggs(),
+      const chunks = chunk([...whole.keys()], MAX_WORKFLOW_BUCKETS);
+      const results: UsageRecord[][] = [];
+      for (const workflowIds of chunks) {
+        const aggregations = await search(workflowIds, {
+          whole: {
+            filter: { terms: { workflowId: workflowIds } },
+            aggs: {
+              by_workflow: {
+                terms: { field: 'workflowId', size: MAX_WORKFLOW_BUCKETS },
+                aggs: usageAggs(),
+              },
             },
           },
-        },
-      });
-      return (aggregations?.whole?.by_workflow.buckets ?? []).flatMap((bucket) =>
-        toRecords(bucket, bucket.key, whole.get(bucket.key) ?? [])
-      );
+        });
+        results.push(
+          (aggregations?.whole?.by_workflow.buckets ?? []).flatMap((bucket) =>
+            toRecords(bucket, bucket.key, whole.get(bucket.key) ?? [])
+          )
+        );
+      }
+      return results.flat();
     };
 
     const searchPartial = async (periods: PartialPeriod[]): Promise<UsageRecord[]> => {

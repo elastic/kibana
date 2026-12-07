@@ -66,6 +66,34 @@ describe('createWorkflowExecutionsSpendSource', () => {
     expect(request.query.bool.must_not).toEqual([{ term: { isTestRun: true } }]);
   });
 
+  it('searches the whole-window workflows in chunks below the bucket cap, so none is dropped', async () => {
+    const workflowIds = Array.from({ length: 10_001 }, (_, index) => `wf-${index}`);
+    const bucket = (key: string) => ({
+      key,
+      input: sum(10),
+      output: sum(5),
+      cached: sum(0),
+      steps: emptySteps,
+    });
+    esClient.search
+      .mockResolvedValueOnce(wholeResponse([bucket('wf-0')]))
+      .mockResolvedValueOnce(wholeResponse([bucket('wf-10000')]));
+
+    const usage = await source.getUsage({
+      ...query,
+      aiIndices: [
+        { id: 'tickets', automations: workflowIds.map((workflowId) => ({ workflowId })) },
+      ],
+    });
+
+    const sent = requests().map(
+      ({ query: { bool } }) =>
+        (bool.filter[1] as { terms: { workflowId: string[] } }).terms.workflowId.length
+    );
+    expect(sent).toEqual([10_000, 1]);
+    expect(usage.map(({ workflowId }) => workflowId).sort()).toEqual(['wf-0', 'wf-10000']);
+  });
+
   it('attributes per-connector step usage to the owning AI index and workflow', async () => {
     esClient.search.mockResolvedValue(
       wholeResponse([
