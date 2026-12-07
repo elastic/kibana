@@ -42,6 +42,7 @@ import { ServiceLink } from '../../components/ui/service_link';
 import { TagsFilter } from '../../components/ui/tags_filter';
 import { TeamCell } from '../../components/ui/team_cell';
 import { TeamFilter } from '../../components/ui/team_filter';
+import { ServiceFilter } from '../../components/ui/service_filter';
 import { useFlyoutShareUrlCustomAction } from '../../components/ui/flyout_share_url_button';
 import { SeverityBadge, SIGNIFICANT_EVENT_SEVERITY } from '../../components/ui/severity_badge';
 import { NightshiftTimeRangePicker } from '../../components/ui/time_range_picker';
@@ -496,6 +497,11 @@ export function InvestigationsPage(): React.ReactElement {
               onChange={(team) => replaceUrl({ ...urlState, team })}
               testSubject="nightshiftInvestigationsPageTeam"
             />
+            <ServiceFilter
+              selected={urlState.service ?? []}
+              onChange={(service) => replaceUrl({ ...urlState, service })}
+              testSubject="nightshiftInvestigationsPageService"
+            />
             <TagsFilter
               selected={urlState.tag ?? []}
               onChange={(tag) => replaceUrl({ ...urlState, tag })}
@@ -503,31 +509,6 @@ export function InvestigationsPage(): React.ReactElement {
             />
           </EuiFilterGroup>
         </EuiFlexItem>
-        {(urlState.service ?? []).map((service) => (
-          <EuiFlexItem grow={false} key={service}>
-            <EuiBadge
-              color="hollow"
-              iconType="cross"
-              iconSide="right"
-              iconOnClick={() =>
-                replaceUrl({
-                  ...urlState,
-                  service: (urlState.service ?? []).filter((candidate) => candidate !== service),
-                })
-              }
-              iconOnClickAriaLabel={i18n.translate(
-                'xpack.nightshift.investigationsPage.removeServiceFilter',
-                { defaultMessage: 'Remove service filter {service}', values: { service } }
-              )}
-              data-test-subj={`nightshiftInvestigationsPageService-${service}`}
-            >
-              {i18n.translate('xpack.nightshift.investigationsPage.serviceFilter', {
-                defaultMessage: 'Service: {service}',
-                values: { service },
-              })}
-            </EuiBadge>
-          </EuiFlexItem>
-        ))}
         <EuiFlexItem grow={false}>
           <NightshiftTimeRangePicker
             start={urlState.rangeFrom}
