@@ -8,6 +8,7 @@
  */
 
 import { css, keyframes } from '@emotion/react';
+import { euiCanAnimate } from '@elastic/eui';
 
 export const ROOT_PANEL_CLASS = 'kbnContextSwitcher__panel--root';
 export const SPACES_PANEL_CLASS = 'kbnContextSwitcher__panel--spaces';
@@ -51,19 +52,25 @@ export const contextMenuStyles = css`
   inline-size: 100%;
   max-inline-size: 100%;
 
-  /* root -> spaces */
-  & > .${ROOT_PANEL_CLASS}${outgoing} {
-    animation-name: ${slideKeyframes.outToLeft};
-  }
-  & > .${SPACES_PANEL_CLASS}${incoming} {
-    animation-name: ${slideKeyframes.inFromRight};
-  }
+  ${euiCanAnimate} {
+    /**
+     * transitioning from root -> spaces 
+     */
+    & > .${ROOT_PANEL_CLASS}${outgoing} {
+      animation-name: ${slideKeyframes.outToLeft};
+    }
+    & > .${SPACES_PANEL_CLASS}${incoming} {
+      animation-name: ${slideKeyframes.inFromRight};
+    }
 
-  /* spaces -> root */
-  & > .${SPACES_PANEL_CLASS}${outgoing} {
-    animation-name: ${slideKeyframes.outToRight};
-  }
-  & > .${ROOT_PANEL_CLASS}${incoming} {
-    animation-name: ${slideKeyframes.inFromLeft};
+    /**
+     * transitioning from spaces -> root 
+     */
+    & > .${SPACES_PANEL_CLASS}${outgoing} {
+      animation-name: ${slideKeyframes.outToRight};
+    }
+    & > .${ROOT_PANEL_CLASS}${incoming} {
+      animation-name: ${slideKeyframes.inFromLeft};
+    }
   }
 `;

@@ -62,6 +62,7 @@ export const useEnvironmentContext = ({
       }
     },
     enabled: isCloud && !isServerless,
+    refetchOnWindowFocus: false,
   });
 
   useEffect(() => {
