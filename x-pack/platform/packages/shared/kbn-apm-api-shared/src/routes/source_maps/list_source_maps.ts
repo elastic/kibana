@@ -26,7 +26,8 @@ export interface ListSourceMapArtifactsResponse {
   }>;
   total: number;
 }
-export const MAX_SOURCE_MAPS_PER_PAGE = 100;
+// Keep in sync with the `perPage` maximum in the APM OpenAPI docs (api@apm@sourcemaps.yaml).
+export const MAX_SOURCE_MAPS_PER_PAGE = 25;
 
 export const listSourceMapsRoute = defineRoute<ListSourceMapArtifactsResponse | undefined>()({
   endpoint: 'GET /api/apm/sourcemaps 2023-10-31',

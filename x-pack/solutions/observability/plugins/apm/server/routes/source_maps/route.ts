@@ -21,6 +21,7 @@ import {
   deleteFleetSourcemapArtifact,
   getCleanedBundleFilePath,
   listSourceMapArtifacts,
+  MAX_UNZIPPED_ARTIFACT_SIZE_BYTES,
   updateSourceMapsOnFleetPolicies,
 } from '../fleet/source_maps';
 import { createApmSourceMap } from './create_apm_source_map';
@@ -54,6 +55,7 @@ const listSourceMapRoute = createApmServerRoute({
           fleetPluginStart,
           page,
           perPage,
+          maxUnzippedArtifactSize: MAX_UNZIPPED_ARTIFACT_SIZE_BYTES,
         });
 
         return { artifacts, total };

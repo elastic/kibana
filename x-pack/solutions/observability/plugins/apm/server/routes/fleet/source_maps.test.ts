@@ -8,11 +8,11 @@
 import { promisify } from 'util';
 import { deflate } from 'zlib';
 import { getPackagePolicyWithSourceMap } from './get_package_policy_decorators';
-import type { ArtifactSourceMap } from './source_maps';
+import type { ArtifactSourceMap, FleetPluginStart } from './source_maps';
 import {
   getCleanedBundleFilePath,
   getUnzippedArtifactBody,
-  MAX_UNZIPPED_ARTIFACT_SIZE_BYTES,
+  listSourceMapArtifacts,
 } from './source_maps';
 
 const packagePolicy = {
@@ -195,6 +195,7 @@ describe('Source maps', () => {
       );
     });
   });
+
   describe('getUnzippedArtifactBody', () => {
     const doDeflate = promisify(deflate);
 
@@ -204,12 +205,45 @@ describe('Source maps', () => {
       expect(await getUnzippedArtifactBody(encoded)).toEqual(body);
     });
 
-    it('rejects artifacts that inflate beyond the maximum size', async () => {
-      const oversized = Buffer.alloc(MAX_UNZIPPED_ARTIFACT_SIZE_BYTES + 1, 'a');
-      const encoded = (await doDeflate(oversized)).toString('base64');
-      await expect(getUnzippedArtifactBody(encoded)).rejects.toMatchObject({
-        code: 'ERR_BUFFER_TOO_LARGE',
-      });
+    it('does not cap the inflated size by default', async () => {
+      const body = { ...artifacts[0].body, sourceMap: { mappings: 'a'.repeat(2048) } };
+      const encoded = (await doDeflate(JSON.stringify(body))).toString('base64');
+      expect(await getUnzippedArtifactBody(encoded)).toEqual(body);
+    });
+
+    it('rejects artifacts that inflate beyond the given maximum size', async () => {
+      const body = { ...artifacts[0].body, sourceMap: { mappings: 'a'.repeat(2048) } };
+      const encoded = (await doDeflate(JSON.stringify(body))).toString('base64');
+      await expect(
+        getUnzippedArtifactBody(encoded, { maxOutputLength: 1024 })
+      ).rejects.toMatchObject({ code: 'ERR_BUFFER_TOO_LARGE' });
+    });
+  });
+
+  describe('listSourceMapArtifacts', () => {
+    const doDeflate = promisify(deflate);
+    const body = { ...artifacts[0].body, sourceMap: { mappings: 'a'.repeat(2048) } };
+
+    const getFleetPluginStart = async () => {
+      const encoded = (await doDeflate(JSON.stringify(body))).toString('base64');
+      return {
+        createArtifactsClient: () => ({
+          listArtifacts: jest.fn().mockResolvedValue({ items: [{ body: encoded }], total: 1 }),
+        }),
+      } as unknown as FleetPluginStart;
+    };
+
+    it('lists artifacts larger than the cap when no cap is given', async () => {
+      const fleetPluginStart = await getFleetPluginStart();
+      const { artifacts: listed } = await listSourceMapArtifacts({ fleetPluginStart });
+      expect(listed[0].body).toEqual(body);
+    });
+
+    it('rejects when an artifact exceeds the given cap', async () => {
+      const fleetPluginStart = await getFleetPluginStart();
+      await expect(
+        listSourceMapArtifacts({ fleetPluginStart, maxUnzippedArtifactSize: 1024 })
+      ).rejects.toMatchObject({ code: 'ERR_BUFFER_TOO_LARGE' });
     });
   });
 });

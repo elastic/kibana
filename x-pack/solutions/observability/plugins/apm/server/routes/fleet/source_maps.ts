@@ -15,9 +15,8 @@ import { getPackagePolicyWithSourceMap } from './get_package_policy_decorators';
 
 const doUnzip = promisify(unzip);
 
-// Source maps are compressed by Kibana from the parsed upload, so the decoded size is bounded by
-// `server.maxPayload`. That setting is operator-tunable, so cap the inflated size on read as well
-// to avoid exhausting the heap when many artifacts are decompressed at once.
+// Applied by the list route only. Internal callers (policy sync, index migration) must keep reading
+// every stored artifact, including ones stored under a raised `server.maxPayload`.
 export const MAX_UNZIPPED_ARTIFACT_SIZE_BYTES = 20 * 1024 * 1024;
 
 export type ArtifactSourceMap = Omit<Artifact, 'body'> & {
@@ -26,10 +25,14 @@ export type ArtifactSourceMap = Omit<Artifact, 'body'> & {
 
 export type FleetPluginStart = NonNullable<APMPluginStartDependencies['fleet']>;
 
-export async function getUnzippedArtifactBody(artifactBody: string) {
-  const unzippedBody = await doUnzip(Buffer.from(artifactBody, 'base64'), {
-    maxOutputLength: MAX_UNZIPPED_ARTIFACT_SIZE_BYTES,
-  });
+export async function getUnzippedArtifactBody(
+  artifactBody: string,
+  { maxOutputLength }: { maxOutputLength?: number } = {}
+) {
+  const unzippedBody = await doUnzip(
+    Buffer.from(artifactBody, 'base64'),
+    maxOutputLength === undefined ? {} : { maxOutputLength }
+  );
   return JSON.parse(unzippedBody.toString()) as ApmSourceMapArtifactBody;
 }
 
@@ -41,10 +44,12 @@ export async function listSourceMapArtifacts({
   fleetPluginStart,
   perPage = 20,
   page = 1,
+  maxUnzippedArtifactSize,
 }: {
   fleetPluginStart: FleetPluginStart;
   perPage?: number;
   page?: number;
+  maxUnzippedArtifactSize?: number;
 }): Promise<ListSourceMapArtifactsResponse> {
   const apmArtifactClient = getApmArtifactClient(fleetPluginStart);
   const artifactsResponse = await apmArtifactClient.listArtifacts({
@@ -57,7 +62,9 @@ export async function listSourceMapArtifacts({
 
   const artifacts = await Promise.all(
     artifactsResponse.items.map(async (item) => {
-      const body = await getUnzippedArtifactBody(item.body);
+      const body = await getUnzippedArtifactBody(item.body, {
+        maxOutputLength: maxUnzippedArtifactSize,
+      });
       return { ...item, body };
     })
   );
