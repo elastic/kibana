@@ -1,0 +1,216 @@
+{
+  "verdict": "partial",
+  "summary": "I triaged 12 merged PRs and tested three risk areas on 77663996c6: MCP tool call details (#309034), workflow engine and managed workflows (#304409, #308561), and Context Engine plus ES|QL (#309464, #308561, #309043). The MCP `_meta` change, workflow execution, the dreaming `settle_minutes` setting and the unused-LET warning all worked. The one check I meant to run and could not complete was a real Nightshift investigation: its sandbox call to `sandbox-api.zt.qa.elastic.cloud` was refused by the River proxy (403), so the investigator never ran. I also found that the new `_recall` API is not registered in the plugin (404 on every call), and an unknown-key request to the global settings route returns 500.",
+  "approach": "Charter 1, Agent Builder MCP call details (#309034; touches Agent Builder, Actions and the MCP connector, which Nightshift's agents use): create a `.mcp` connector pointing at a local mock MCP server that records the `_meta` of each `tools/call`, create three MCP tools (include_metadata true, false, unset), run them through `_execute` and through a real agent conversation, then flip the flag with PUT. Pass: `_meta` has the user, agent, conversation and execution keys only when opted in. Charter 2, workflows (#304409 debugger MVP changed the execution engine and schema; #308561 changed the managed dreaming workflow; Nightshift runs on managed workflows): check that all Nightshift managed workflows installed valid, run a workflow with data.set, wait, foreach and elasticsearch.request, and start a Nightshift investigation end to end. Pass: all workflows valid, the test workflow completes every step, the investigation runs. Charter 3, Context Engine and ES|QL (#309464 `_recall` audit logging, #308561 `settle_minutes`, #309043 ES|QL unused LET warning, #308695 Discover/data moves; Nightshift registers AI indices with Context Engine and the team uses Discover): check the Nightshift AI indices exist, PUT the dreaming config with settle_minutes at the bounds, confirm the value reaches the installed transcript workflow, call `_recall`, and load Discover ES|QL queries in the UI. Pass: valid values accepted, invalid rejected with 400, no browser or server errors. Skipped: #306394 (unified search filter editor), #309344 (custom panels), #309375 (Synthetics), #309647 and #309655 (generated files), #309635 (monaco-esql bump).",
+  "setup": [
+    "Pinned 77663996c6 and ran stack-up.sh: all steps passed (Elasticsearch 43s, EIS 4s, Kibana 30s, connector 36s, availability true).",
+    "Housekeeping: 3 `nightshift-e2e/*` branches existed, all younger than 3 hours (committed 08:26 to 08:50 UTC on 2026-12-07), so I deleted 0.",
+    "setup_local_dev.js warned it could not reach `sandbox-api.zt.qa.elastic.cloud:443` through the River proxy (403) and continued; this later broke sandbox allocation (see findings).",
+    "Browser: two agent-browser tabs stalled on navigation (CDP Page.navigate timeout) while curl was fast; I closed them and used fresh sessions. That is the browser, not Kibana.",
+    "Test fixtures I created and removed afterwards: a local mock MCP server on 127.0.0.1:8765, an `.mcp` connector, three MCP tools, one agent, one workflow, one AI index. Also set the global setting `contextEngine:memoryEnabled` to true."
+  ],
+  "checks": [
+    {
+      "title": "Stack: Nightshift availability and onboarding",
+      "status": "pass",
+      "via": [
+        "api",
+        "script"
+      ],
+      "details": "`/internal/nightshift/investigations/availability` returned `{\"available\":true}`; memory, wiki and decision-tree availability all `enabled:true`; the `orcabench-es` sandbox connector is listed; the investigation quota route answers.",
+      "evidence": "{\"available\":true}\n{\"enabled\":true}"
+    },
+    {
+      "title": "Charter 1: MCP tool with include_metadata=true sends user in _meta via the tools API",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Created a `.mcp` connector against a local mock MCP server (a mock, not a real MCP server) and an MCP tool with `include_metadata: true`. Running it through `POST /api/agent_builder/tools/_execute` made the mock receive `_meta` with only `co.elastic.kibana/username`, matching the PR docs (no agent, conversation or execution keys when no agent calls the tool).",
+      "evidence": "{\"args\":{\"text\":\"hi\"},\"meta\":{\"co.elastic.kibana/username\":\"elastic_serverless\"}}"
+    },
+    {
+      "title": "Charter 1: tools without the flag, or with false, send no _meta",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "The tools with `include_metadata: false` and with the field unset both reached the mock with `_meta` null. The default stays off."
+    },
+    {
+      "title": "Charter 1: an agent conversation sends user, agent, conversation and execution IDs",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "A custom agent was given the opted-in tool and run through `POST /api/agent_builder/converse`. The LLM (real, via EIS) called the tool once and the mock received all five keys: username, user_profile_uid, agent_id, conversation_id and agent_execution_id. The IDs matched the conversation that was returned.",
+      "evidence": "{\"co.elastic.kibana/username\":\"elastic_serverless\",\"co.elastic.kibana/user_profile_uid\":\"u_v6jV...\",\"co.elastic.kibana/agent_id\":\"e2e_mcp_agent\",\"co.elastic.kibana/conversation_id\":\"c38c9ec7-...\",\"co.elastic.kibana/agent_execution_id\":\"934ba96d-...\"}"
+    },
+    {
+      "title": "Charter 1: PUT can turn include_metadata on for an existing tool",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "`PUT /api/agent_builder/tools/e2e.mcp.meta_unset` with `{\"configuration\":{\"include_metadata\":true}}` kept connector_id and tool_name, and the next run sent `_meta`."
+    },
+    {
+      "title": "Charter 2: all Nightshift managed workflows installed and valid",
+      "status": "pass",
+      "via": [
+        "es"
+      ],
+      "details": "The `.workflows-workflows` index holds 22 workflows including `system-nightshift-investigation`, `-online-evals`, `-onboarding-suggestions`, `-sandbox-materialize-workspace`, `-agent-optimize`, `-decision-tree-hydrate`, the `-bound-default` entry points and the failure sweep. All were `valid: true, enabled: true`. The failure sweep workflow completed on schedule."
+    },
+    {
+      "title": "Charter 2: workflow with data.set, wait, foreach and elasticsearch.request runs to completion",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "A test workflow ran all 10 step executions to `completed` after #304409's engine changes (set_vars, wait_a_bit, loop with 3 iterations, es_call). A first run failed only because my test called `GET /_cluster/health`, which serverless does not offer; I replaced it with `_count` and it passed. The debugger UI, step mocks and breakpoints from #304409 were not exercised.",
+      "evidence": "{\"status\":\"completed\",\"steps\":[set_vars, wait_a_bit, loop, iteration-0..2, log_item x3, es_call] all completed}"
+    },
+    {
+      "title": "Charter 2: a manual Nightshift investigation runs through the investigator",
+      "status": "skipped",
+      "via": [
+        "api",
+        "ui",
+        "log"
+      ],
+      "details": "I started two manual investigations (`POST /internal/nightshift/investigations`). Both appear in the Nightshift home UI as Medium \"New investigation\" entries, but the agent execution failed within about 10 seconds with `14 UNAVAILABLE: No connection established`, raised by the sandbox allocation. The conversation round is marked `completed` with an empty response and 0 steps. Cause in this sandbox: Kibana's sandbox host `sandbox-api.zt.qa.elastic.cloud` is refused by the egress proxy (CONNECT to it answers 403, and the squid proxy at 10.42.0.2:3128 returns its own 403 error page for it, while `epr.elastic.co` and npm answer 200 through the same squid proxy). I retried once; same result. This is an environment block, so the investigator's own behaviour, ORCA queries and answer quality were not tested.",
+      "evidence": "[WARN ][plugins.nightshiftInvestigations.sandbox] Sandbox allocate failed for default__a5f5822d-..., retrying once: 14 UNAVAILABLE: No connection established.\n[ERROR][plugins.agentBuilder.services.execution] Error executing agent: Error: 14 UNAVAILABLE",
+      "screenshots": [
+        {
+          "file": "shots/01-nightshift-home.png",
+          "caption": "Nightshift home listing the two investigations that could not run"
+        }
+      ]
+    },
+    {
+      "title": "Charter 3: transcript dreaming settle_minutes bounds and propagation",
+      "status": "pass",
+      "via": [
+        "api",
+        "es"
+      ],
+      "details": "On `PUT /internal/context_engine/ai_index/{id}/dreaming`, settle_minutes 1 and 20 were accepted and stored, 0 and 61 were rejected with 400 (min 1, max 60) and 2.5 with 400 (\"Must be a whole number\"). The installed transcript dreaming workflow had `settle_minutes: 20` after saving 20, so #308561 reaches the managed workflow. The public AI index PUT correctly refuses a `dreaming` field (400); dreaming is configured only through the internal route."
+    },
+    {
+      "title": "Charter 3: Nightshift AI indices registered with Context Engine",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "`GET /api/context_engine/ai_index` lists `nightshift-semantic-memory`, `nightshift-wiki` and `nightshift-decision-trees` as managed indices alongside `elastic`."
+    },
+    {
+      "title": "Charter 3: POST /api/context_engine/_recall (audit logging, #309464)",
+      "status": "warn",
+      "via": [
+        "api",
+        "log"
+      ],
+      "details": "With `contextEngine:enabled` and `contextEngine:memoryEnabled` both on, `POST /api/context_engine/_recall` (api version 2023-10-31) returned a plain 404 \"Not Found\" for every body I tried (session_events, ai_index:<id>, and an invalid include). The 404 is the generic router one, not the plugin's \"memory is turned off\" message, so the route does not exist. `registerRecallRoutes` is defined in `server/routes/recall.ts` but nothing in `plugin.ts` calls it, so the audit logging added by #309464 cannot be reached over HTTP. The same was true before #309464 (the route was added unregistered in #307994). This may be a staged rollout, so I could not tell whether it is a bug."
+    },
+    {
+      "title": "Charter 3: Discover ES|QL renders results with no console or server errors",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "Logged in through the mock IdP as admin. `FROM .workflows-executions | KEEP workflowId, status | LIMIT 10` returned 10 rows, the grid and field list rendered, and the only message was the standard \"No time field was detected\" notice for a system index. A `FROM logs-orcabench.otel-*` query returned no rows (the ORCA data is not ingested locally; I did not treat that as a product problem).",
+      "screenshots": [
+        {
+          "file": "shots/02-discover-esql.png",
+          "caption": "Discover ES|QL grid with the standard no-time-field warning"
+        }
+      ]
+    },
+    {
+      "title": "Charter 3: unused LET is a warning, not an error (#309043)",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "In Discover, `LET a = (ROW x = 1); ROW y = 2` ran and returned `y = 2`. The editor showed \"LET subquery [a] is declared but never referenced\" as a warning together with the default-limit warning, and no error.",
+      "screenshots": [
+        {
+          "file": "shots/03-esql-unused-let-warning.png",
+          "caption": "Unused LET shown as a warning; query still runs"
+        }
+      ]
+    },
+    {
+      "title": "Global settings route answers 500 for an unknown key",
+      "status": "warn",
+      "via": [
+        "api",
+        "log"
+      ],
+      "details": "While enabling Context Engine I posted `{\"changes\":{\"contextEngine:enabled\":true}}` to `/internal/kibana/global_settings`. That key is not a global setting, and the route answered 500 \"An internal server error occurred\" (a made-up key `nonexistent:key` did the same). `contextEngine:memoryEnabled`, which is global, worked. My request was wrong, but the 500 is the unexpected response; I did not trace it to a merged PR.",
+      "evidence": "[ERROR][http] 500 Server Error"
+    }
+  ],
+  "findings": [
+    {
+      "kind": "note",
+      "title": "Sandbox host blocked by the River proxy: sandbox-api.zt.qa.elastic.cloud",
+      "details": "Nightshift's sandbox calls go to `sandbox-api.zt.qa.elastic.cloud:443` (set in `config/kibana.dev.yml` by setup_local_dev.js). Through the River proxy (`http://127.0.0.1:3001`) a CONNECT to that host returns 403, the squid egress proxy (10.42.0.2:3128) returns its 403 error page for it, and setup_local_dev.js printed the same failure. Investigations therefore fail at sandbox allocation (`14 UNAVAILABLE`). To run investigations the host needs to be added to `.river/config.yaml` on the default branch under `network.allowed` (or by the session owner under Settings, Sandbox network), then a new session started.",
+      "area": "environment"
+    },
+    {
+      "kind": "concern",
+      "short": "_recall API route not registered",
+      "title": "`POST /api/context_engine/_recall` returns 404 because the route is never registered",
+      "details": "Steps: enable `contextEngine:enabled` and `contextEngine:memoryEnabled`, then `POST /api/context_engine/_recall` with `elastic-api-version: 2023-10-31` and body `{\"query\":\"errors\",\"user_id\":\"service_account:e2e\",\"include\":[\"session_events\"]}`. Expected: 200 with recall results, or a validation 400 for a bad body. Actual: generic 404 \"Not Found\". `registerRecallRoutes` exists in `x-pack/platform/plugins/shared/context_engine/server/routes/recall.ts` and is only imported by its unit test; `server/plugin.ts` registers the AI index, session events, session memory, signals, spend and automation-suggestion routes but not recall. #309464 adds audit logging to this endpoint, so that logging is unreachable. It may be an intentional staged rollout; I could not confirm.",
+      "area": "context-engine",
+      "suspectedPrs": [
+        309464,
+        307994
+      ],
+      "introducedBy": "preexisting"
+    },
+    {
+      "kind": "concern",
+      "short": "Failed investigation stored as completed",
+      "title": "An investigation whose agent execution failed shows a `completed` round with an empty response",
+      "details": "With the sandbox unreachable, the agent execution failed (`Local execution ... failed: 14 UNAVAILABLE`), yet `GET /api/agent_builder/conversations/<id>` shows `rounds[0].status: completed`, `response.message: \"\"` and zero steps, and the Nightshift home lists the investigation as a Medium \"New investigation\" with no failure marker. The environment caused the failure, so I could not tell whether this is how failures are meant to look (the failure sweep workflow ran and completed during the test).",
+      "area": "investigations",
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "concern",
+      "short": "global_settings 500 on unknown key",
+      "title": "`POST /internal/kibana/global_settings` answers 500 for a key that is not a registered global setting",
+      "details": "Steps: `POST /internal/kibana/global_settings` with `{\"changes\":{\"nonexistent:key\":true}}` and the `x-elastic-internal-origin: kibana` header. Expected: a 400-class validation error. Actual: 500 \"An internal server error occurred\" and `[ERROR][http] 500 Server Error` in the Kibana log. I did not look for the cause or a merged PR that changed it.",
+      "area": "core-ui-settings",
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "positive",
+      "title": "MCP call details reach the MCP server only when opted in",
+      "details": "All five documented `_meta` keys arrived from a real agent conversation, only the username from a direct tool run, and nothing for false or unset. Updating an existing tool via PUT works."
+    },
+    {
+      "kind": "positive",
+      "title": "Workflow engine and Nightshift managed workflows are healthy after the debugger change",
+      "details": "22 managed workflows valid and enabled, and a foreach/wait/ES-request workflow completed all steps."
+    }
+  ],
+  "environmentChanges": [
+    "Stack left running: Elasticsearch, EIS and Kibana from stack-up.sh.",
+    "Two manual investigations (E2E nightly check, E2E retry) remain in the local Nightshift data, both failed at sandbox allocation.",
+    "Global setting `contextEngine:memoryEnabled` set to true; `contextEngine:enabled` set to true as a space setting.",
+    "Deleted my test MCP connector, MCP tools, agent, workflow and AI index; the test AI index `e2e-dream` no longer exists (GET and DELETE both return 404); its dreaming workflows were not checked."
+  ],
+  "notCovered": [
+    "Investigator answer quality, ORCA tool calls and Slack/notification delivery: the sandbox host is blocked in this session, so no investigation ran past sandbox allocation.",
+    "#304409 workflow debugger UI (step mocks, breakpoints): only plain workflow execution was run.",
+    "#306394 unified search filter editor with a missing data view: not on a Nightshift path.",
+    "#309344 custom panels sample queries, #309375 Synthetics KQL escaping, #308695 kibanaUtils package moves in Discover: outside Nightshift's imports.",
+    "#309647 workflow step schema regeneration, #309655 Scout manifests, #309635 monaco-esql 4.46.0 bump: generated or dependency-only changes, not exercised beyond the ES|QL editor load."
+  ],
+  "smoke": false
+}
