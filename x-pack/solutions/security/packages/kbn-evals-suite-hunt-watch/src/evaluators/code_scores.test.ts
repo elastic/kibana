@@ -21,6 +21,7 @@ import {
   scoreSseAttachment,
   scoreStageProgression,
   scoreTier1Status,
+  resolveTier1Status,
 } from './code_scores';
 
 const REPORT_ID = 'r1';
@@ -376,6 +377,35 @@ describe('code scores', () => {
       ).score
     ).toBe(1);
   });
+
+  it.each([
+    [
+      'an IOC-less run',
+      'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt derived no behaviors; coverage incomplete',
+    ],
+    [
+      'a techniques-only run',
+      'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt skipped; coverage incomplete',
+    ],
+  ])(
+    'reads "IOC Hunt had no indicator to search" as no searchable terms for %s',
+    (_label, headline) => {
+      const actual = buildArtifacts({
+        outcome: 'completed',
+        hunt: { status: 'completed', hit: false, headline },
+      }).reports[REPORT_ID];
+      expect(resolveTier1Status(actual)).toBe('no_searchable_terms');
+      expect(
+        scoreCanaryTripped(
+          buildExpected({ tier1Status: 'no_searchable_terms' }),
+          buildArtifacts({
+            outcome: 'completed',
+            hunt: { status: 'completed', hit: false, headline },
+          })
+        ).score
+      ).toBe(1);
+    }
+  );
 
   it('scores 1 for an SSE attachment whose hunt_result passed huntResultSchema', () => {
     expect(

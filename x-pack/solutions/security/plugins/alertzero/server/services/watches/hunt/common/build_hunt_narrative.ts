@@ -13,6 +13,7 @@ import type {
 import type { HuntModelTier } from '../types';
 import type { ValidatedBehavior } from '../tier2/types';
 import { isRetryableIncompleteReason } from './completeness';
+import { tier1SearchedEnvironment } from './searched_environment';
 import { TIER2_MODEL_TIERS, describeModelTiers } from './hunt_model_tiers';
 import { MAX_LISTED, code, codeList, listOf, plural } from './text_lists';
 import type { Tier2TargetSource } from './resolve_tier2_targets';
@@ -188,8 +189,14 @@ const describeTier2 = (result: HuntCoordinatorCoreResult): string[] => {
 };
 
 const describeTier1 = (tier1: HuntForThreatResult, excludedIocCount = 0): string[] => {
-  const lines: string[] = ['**IOC Hunt: indicator and technique search**'];
-  if (tier1.status === 'no_searchable_terms') {
+  const lines: string[] = ['**IOC Hunt: indicator search**'];
+  if (!tier1SearchedEnvironment(tier1)) {
+    if (tier1.resolved_techniques.length > 0) {
+      lines.push(
+        "IOC Hunt had no indicator to search. It looked up the report's ATT&CK techniques on alert fields, which is not an indicator search."
+      );
+      return lines;
+    }
     lines.push(
       excludedIocCount > 0
         ? `IOC Hunt had nothing to search: no eligible indicators remained (${plural(
@@ -201,9 +208,7 @@ const describeTier1 = (tier1: HuntForThreatResult, excludedIocCount = 0): string
     return lines;
   }
   if (tier1.counts.total_hits === 0) {
-    lines.push(
-      'IOC Hunt found no documents matching those indicators or techniques in the window.'
-    );
+    lines.push('IOC Hunt found no documents matching those indicators in the window.');
     return lines;
   }
 
@@ -285,7 +290,9 @@ const describeSearch = (result: HuntCoordinatorCoreResult): string[] => {
   const techniques = tier1.resolved_techniques;
   lines.push(
     techniques.length > 0
-      ? `- **ATT&CK techniques (${techniques.length}):** ${codeList(techniques)}`
+      ? `- **ATT&CK techniques on the report (${
+          techniques.length
+        }, looked up on alert fields only):** ${codeList(techniques)}`
       : '- **ATT&CK techniques:** none'
   );
   return lines;
@@ -440,7 +447,7 @@ const describeNothingSearchedIocs = (result: HuntCoordinatorCoreResult): string 
     ? `IOC Hunt had nothing left to search after ${plural(excluded, 'indicator')} ${
         excluded === 1 ? 'was' : 'were'
       } excluded as not worth searching`
-    : 'The report has nothing IOC Hunt could search';
+    : 'The report has no indicator IOC Hunt could search';
 };
 
 const describeNothingSearchedBehaviors = (result: HuntCoordinatorCoreResult): string => {
@@ -525,12 +532,11 @@ export const buildHuntHeadline = (
     return 'hunt skipped, the report has not been enriched yet';
   }
   const { tier1, tier2 } = result;
-  const tier1Part =
-    tier1.status === 'no_searchable_terms'
-      ? 'IOC Hunt had nothing to search'
-      : tier1.counts.total_hits === 0
-        ? 'IOC Hunt found no matches'
-        : `IOC Hunt matched ${plural(tier1.counts.total_hits, 'document')}`;
+  const tier1Part = !tier1SearchedEnvironment(tier1)
+    ? 'IOC Hunt had no indicator to search'
+    : tier1.counts.total_hits === 0
+      ? 'IOC Hunt found no matches'
+      : `IOC Hunt matched ${plural(tier1.counts.total_hits, 'document')}`;
   let tier2Part: string;
   if (tier2) {
     const confirmed = tier2Confirmed(result).length;
@@ -548,6 +554,24 @@ export const buildHuntHeadline = (
   return `${outcome}: ${tier1Part}; ${tier2Part}${coverage}`;
 };
 
+const isTerminalResult = (result: HuntCoordinatorCoreResult): boolean =>
+  result.status === 'blocked' ||
+  result.tier2_skipped_reason === 'report_not_found' ||
+  result.tier2_skipped_reason === 'extraction_pending';
+
+/**
+ * Whether a hunt of a report ended with no query having reached the environment and no hit to
+ * report: the case the short "searched nothing" narrative is written for.
+ */
+export const hasNoQueryExecuted = (
+  result: HuntCoordinatorCoreResult,
+  ctx: HuntNarrativeContext = {}
+): boolean =>
+  !isTerminalResult(result) &&
+  Boolean(result.report_id) &&
+  !result.has_confirmed_hit &&
+  (hasNothingSearchedGap(result) || ctx.scopeResolutionFailed === true);
+
 /**
  * The deterministic hunt results narrative the hunt child writes to the
  * Investigation, as markdown: a heading with the outcome, then "What was
@@ -560,16 +584,8 @@ export const buildHuntNarrative = (
   result: HuntCoordinatorCoreResult,
   ctx: HuntNarrativeContext = {}
 ): string => {
-  const terminal =
-    result.status === 'blocked' ||
-    result.tier2_skipped_reason === 'report_not_found' ||
-    result.tier2_skipped_reason === 'extraction_pending';
-  if (
-    !terminal &&
-    result.report_id &&
-    !result.has_confirmed_hit &&
-    (hasNothingSearchedGap(result) || ctx.scopeResolutionFailed === true)
-  ) {
+  const terminal = isTerminalResult(result);
+  if (hasNoQueryExecuted(result, ctx)) {
     return buildNothingSearchedNarrative(result, ctx);
   }
   const { heading, summary } = describeOutcome(result, ctx);

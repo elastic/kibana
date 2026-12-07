@@ -37,9 +37,9 @@ export interface JudgeProvenance {
 
 const TIER1_WORDING: Record<NonNullable<HuntReportExpectation['tier1Status']>, string> = {
   scope_blocked: 'never ran because no required index existed',
-  no_searchable_terms: 'ran but the report had no searchable IOCs',
-  no_environment_hits: 'ran and found no IOC matches in the environment',
-  environment_hits_found: 'ran and found IOC matches in the environment',
+  no_searchable_terms: 'ran but the report had no indicator to search',
+  no_environment_hits: 'ran and found no indicator matches in the environment',
+  environment_hits_found: 'ran and found indicator matches in the environment',
 };
 
 const describeProposals = (count: HuntReportExpectation['pendingProposals']): string => {

@@ -74,6 +74,14 @@ describe('judge_analysis', () => {
     expect(buildGroundTruth(buildOutput({ hasConfirmedHit: true }))).toContain('confirmed hit');
   });
 
+  it.each([
+    ['no_searchable_terms', 'ran but the report had no indicator to search'],
+    ['no_environment_hits', 'ran and found no indicator matches in the environment'],
+    ['environment_hits_found', 'ran and found indicator matches in the environment'],
+  ] as const)('words the %s IOC Hunt status by indicators, not IOCs', (tier1Status, wording) => {
+    expect(buildGroundTruth(buildOutput({ tier1Status }))).toContain(`IOC Hunt ${wording}.`);
+  });
+
   it('describes a minimum Proposal count in the ground truth', () => {
     expect(buildGroundTruth(buildOutput({ pendingProposals: { min: 2 } }))).toContain(
       'At least 2 pending Proposals'

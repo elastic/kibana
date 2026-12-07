@@ -58,7 +58,8 @@ export const isRetryableIncompleteReason = (reason: HuntIncompleteReason): boole
 /**
  * Reasons that stop being retryable when Tier 1 had nothing to search. Grounding
  * checks a generated query against the report's own literal values; a report that
- * gave Tier 1 no IOC and no technique has no literals for a query to be grounded in,
+ * gave Tier 1 no searchable indicator (a technique-id lookup on alert fields does not
+ * count) has no literals for a query to be grounded in,
  * so every generation from the same text fails the same gate. That is a deterministic
  * gap by this file's own rule, and treating it as retryable re-spends a Tier 2 call on
  * the report every sweep without ever retiring it (seen live with CISA KEV entries,
