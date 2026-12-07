@@ -59,4 +59,37 @@ describe('attachImages', () => {
     expect(onPasteFile).toHaveBeenCalledTimes(1);
     expect(insertPlaceholder.mock.calls).toEqual([['a.png']]);
   });
+
+  it.each(['image/webp', 'image/gif', 'image/svg+xml'])(
+    'treats %s as unsupported and does not start its upload',
+    (type) => {
+      const onPasteFile = jest.fn((f: File) => f.name);
+      const unsupported = file('a', type);
+
+      attachImages({
+        files: [unsupported, file('b.png', 'image/png')],
+        onPasteFile,
+        onUnsupportedFile,
+        insertPlaceholder,
+      });
+
+      expect(onUnsupportedFile).toHaveBeenCalledTimes(1);
+      expect(onUnsupportedFile).toHaveBeenCalledWith(unsupported);
+      expect(onPasteFile).not.toHaveBeenCalled();
+      expect(insertPlaceholder).not.toHaveBeenCalled();
+    }
+  );
+
+  it('accepts JPEG images', () => {
+    const onPasteFile = jest.fn((f: File) => f.name);
+
+    attachImages({
+      files: [file('a.jpg', 'image/jpeg')],
+      onPasteFile,
+      onUnsupportedFile,
+      insertPlaceholder,
+    });
+
+    expect(insertPlaceholder).toHaveBeenCalledWith('a.jpg');
+  });
 });
