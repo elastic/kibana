@@ -63,11 +63,29 @@ export interface GeometrySettings {
   borderWidths: Record<LevelId, number>;
   /** Shape drawn for each level. Layout stays circle packing; shapes are inscribed in the circle. */
   shapes: Record<LevelId, NodeShapeId>;
-  /** Number of bumps around a `blob` outline. */
+  /** Number of bumps around a `blob` outline (3..16). */
   blobLobes: number;
-  /** 0 draws a `blob` as a plain circle, 1 as a very wobbly outline. */
+  /** Depth of the bumps. 0 draws a plain circle, 1 a very wobbly outline. */
   blobIrregularity: number;
+  /** 0 spaces bumps evenly around the outline, 1 lets their angles drift so they look uneven. */
+  blobAngleJitter: number;
+  /** Amplitude of small extra waves along the edge between bumps. 0 is none. */
+  blobRipples: number;
+  /** Curve tension. 0 is a straight-edged polygon, 1 a standard smooth curve, 1.5 very loose. */
+  blobSmoothness: number;
+  /** Whole number mixed into every blob's seed; change it to reshuffle all blobs. */
+  blobSeed: number;
 }
+
+export type BlobSettings = Pick<
+  GeometrySettings,
+  | 'blobLobes'
+  | 'blobIrregularity'
+  | 'blobAngleJitter'
+  | 'blobRipples'
+  | 'blobSmoothness'
+  | 'blobSeed'
+>;
 
 /** A `undefined` color falls back to the EUI theme default (see `use_resolved_graph_colors`). */
 export interface ColorPalette {

@@ -30,8 +30,12 @@ export const DEFAULT_DISCOVERY_GRAPH_SETTINGS: DiscoveryGraphSettings = {
     // KI dots had no outline before the settings existed.
     borderWidths: { group: 1, type: 1, ki: 0 },
     shapes: { group: 'circle', type: 'circle', ki: 'circle' },
-    blobLobes: 6,
-    blobIrregularity: 0.4,
+    blobLobes: 7,
+    blobIrregularity: 0.6,
+    blobAngleJitter: 0.5,
+    blobRipples: 0.3,
+    blobSmoothness: 1,
+    blobSeed: 0,
   },
   colors: {
     mode: 'auto',

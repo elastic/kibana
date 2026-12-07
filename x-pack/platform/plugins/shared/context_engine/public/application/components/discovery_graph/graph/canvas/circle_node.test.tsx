@@ -198,11 +198,17 @@ describe('CircleNode', () => {
     expect(path).toHaveAttribute('stroke-width', '5');
   });
 
-  it('passes the node key into blob path generation', () => {
+  it('passes the node key and geometry blob settings into blob path generation', () => {
+    const { blobLobes, blobIrregularity, blobAngleJitter, blobRipples, blobSmoothness, blobSeed } =
+      DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry;
     const blobPath = getShapePath('blob', {
       seed: 'entity.person',
-      blobLobes: DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry.blobLobes,
-      blobIrregularity: DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry.blobIrregularity,
+      blobLobes,
+      blobIrregularity,
+      blobAngleJitter,
+      blobRipples,
+      blobSmoothness,
+      blobSeed,
     });
     renderCircleNode(
       createCircleNodeProps({

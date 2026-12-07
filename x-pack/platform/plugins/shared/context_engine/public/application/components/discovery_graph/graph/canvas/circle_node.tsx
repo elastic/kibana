@@ -69,7 +69,16 @@ const CircleNodeComponent = ({
   const { euiTheme } = useEuiTheme();
   const {
     settings: {
-      geometry: { shapes, borderWidths, blobLobes, blobIrregularity },
+      geometry: {
+        shapes,
+        borderWidths,
+        blobLobes,
+        blobIrregularity,
+        blobAngleJitter,
+        blobRipples,
+        blobSmoothness,
+        blobSeed,
+      },
       labels: { fontSizeRatio, widthRatio, fontWeight, showCount, circleLabelPosition },
     },
   } = useDiscoveryGraphSettings();
@@ -162,6 +171,10 @@ const CircleNodeComponent = ({
       seed={key}
       blobLobes={blobLobes}
       blobIrregularity={blobIrregularity}
+      blobAngleJitter={blobAngleJitter}
+      blobRipples={blobRipples}
+      blobSmoothness={blobSmoothness}
+      blobSeed={blobSeed}
     />
   );
 

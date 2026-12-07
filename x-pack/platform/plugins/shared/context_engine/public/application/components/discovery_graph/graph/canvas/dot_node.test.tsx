@@ -11,6 +11,7 @@ import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import React from 'react';
 import { DEFAULT_DISCOVERY_GRAPH_SETTINGS } from '../../settings/defaults';
 import { DiscoveryGraphSettingsProvider } from '../../settings/settings_context';
+import { getShapePath } from '../shapes/shape_path';
 import { DotNode } from './dot_node';
 import type { DiscoveryFlowNode, DiscoveryNodeData } from './to_flow_node';
 
@@ -152,5 +153,32 @@ describe('DotNode', () => {
 
     const svg = document.querySelector('svg[viewBox="0 0 100 100"]');
     expect(svg).toHaveStyle({ overflow: 'visible' });
+  });
+
+  it('passes the node key and geometry blob settings when ki shape is blob', () => {
+    mockUseShowLabel.mockReturnValue(false);
+
+    const { blobLobes, blobIrregularity, blobAngleJitter, blobRipples, blobSmoothness, blobSeed } =
+      DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry;
+    const blobPath = getShapePath('blob', {
+      seed: KI_DATA.key,
+      blobLobes,
+      blobIrregularity,
+      blobAngleJitter,
+      blobRipples,
+      blobSmoothness,
+      blobSeed,
+    });
+
+    renderDotNode(KI_DATA, {
+      ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+      geometry: {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry,
+        shapes: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry.shapes, ki: 'blob' },
+      },
+    });
+
+    const path = document.querySelector('.discovery-graph-node-shape-fill');
+    expect(path).toHaveAttribute('d', blobPath);
   });
 });

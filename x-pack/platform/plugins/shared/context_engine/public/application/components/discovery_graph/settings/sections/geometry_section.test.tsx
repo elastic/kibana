@@ -31,11 +31,12 @@ jest.mock('../../graph/shapes/shape_path', () => ({
 
 const SettingsProbe = (): React.ReactElement => {
   const { settings } = useDiscoveryGraphSettings();
+  const { geometry } = settings;
   return (
     <div data-test-subj="contextDiscoveryGraphSettingsGeometryProbe">
-      {settings.geometry.borderWidths.group}|{settings.geometry.borderWidths.type}|
-      {settings.geometry.borderWidths.ki}|{settings.geometry.blobLobes}|
-      {settings.geometry.blobIrregularity}
+      {geometry.borderWidths.group}|{geometry.borderWidths.type}|{geometry.borderWidths.ki}|
+      {geometry.blobLobes}|{geometry.blobIrregularity}|{geometry.blobAngleJitter}|
+      {geometry.blobRipples}|{geometry.blobSmoothness}|{geometry.blobSeed}
     </div>
   );
 };
@@ -97,16 +98,47 @@ describe('GeometrySection', () => {
     renderGeometrySection();
     openBlobShapeAccordion();
 
-    fireEvent.change(getRangeNumberInput('contextDiscoveryGraphSettingsGeometryBlobLobes'), {
+    const { geometry } = DEFAULT_DISCOVERY_GRAPH_SETTINGS;
+
+    fireEvent.change(getRangeNumberInput('contextDiscoveryGraphSettingsGeometryBlobBumps'), {
       target: { value: '8' },
     });
-    fireEvent.change(getRangeNumberInput('contextDiscoveryGraphSettingsGeometryBlobIrregularity'), {
+    fireEvent.change(getRangeNumberInput('contextDiscoveryGraphSettingsGeometryBlobWobble'), {
       target: { value: '0.75' },
+    });
+    fireEvent.change(
+      getRangeNumberInput('contextDiscoveryGraphSettingsGeometryBlobUnevenSpacing'),
+      { target: { value: '0.25' } }
+    );
+    fireEvent.change(getRangeNumberInput('contextDiscoveryGraphSettingsGeometryBlobEdgeRipples'), {
+      target: { value: '0.4' },
+    });
+    fireEvent.change(getRangeNumberInput('contextDiscoveryGraphSettingsGeometryBlobSmoothness'), {
+      target: { value: '1.25' },
+    });
+    fireEvent.change(screen.getByTestId('contextDiscoveryGraphSettingsGeometryBlobSeed'), {
+      target: { value: '42' },
     });
 
     const probe = screen.getByTestId('contextDiscoveryGraphSettingsGeometryProbe');
-    expect(probe).toHaveTextContent('8');
-    expect(probe).toHaveTextContent('0.75');
+    expect(probe).toHaveTextContent('8|0.75|0.25|0.4|1.25|42');
+    expect(probe).toHaveTextContent(
+      `${geometry.borderWidths.group}|${geometry.borderWidths.type}|${geometry.borderWidths.ki}`
+    );
+  });
+
+  it('sets blobSeed from shuffle to a random integer from 0 through 9999', () => {
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0.4242);
+
+    renderGeometrySection();
+    openBlobShapeAccordion();
+
+    fireEvent.click(screen.getByTestId('contextDiscoveryGraphSettingsGeometryBlobShuffle'));
+
+    const probe = screen.getByTestId('contextDiscoveryGraphSettingsGeometryProbe');
+    expect(probe).toHaveTextContent('4242');
+
+    randomSpy.mockRestore();
   });
 
   it('requests a stable blob preview path when a level shape is blob', () => {
@@ -133,7 +165,15 @@ describe('GeometrySection', () => {
 
     expect(mockGetShapePath).toHaveBeenCalledWith(
       'blob',
-      expect.objectContaining({ seed: 'preview' })
+      expect.objectContaining({
+        seed: 'preview',
+        blobLobes: initialSettings.geometry.blobLobes,
+        blobIrregularity: initialSettings.geometry.blobIrregularity,
+        blobAngleJitter: initialSettings.geometry.blobAngleJitter,
+        blobRipples: initialSettings.geometry.blobRipples,
+        blobSmoothness: initialSettings.geometry.blobSmoothness,
+        blobSeed: initialSettings.geometry.blobSeed,
+      })
     );
   });
 });

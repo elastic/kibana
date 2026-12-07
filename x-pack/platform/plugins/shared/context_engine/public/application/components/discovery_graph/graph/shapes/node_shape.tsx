@@ -22,6 +22,10 @@ interface NodeShapeProps {
   seed?: string;
   blobLobes?: number;
   blobIrregularity?: number;
+  blobAngleJitter?: number;
+  blobRipples?: number;
+  blobSmoothness?: number;
+  blobSeed?: number;
 }
 
 export const NodeShape = ({
@@ -36,11 +40,33 @@ export const NodeShape = ({
   seed,
   blobLobes,
   blobIrregularity,
+  blobAngleJitter,
+  blobRipples,
+  blobSmoothness,
+  blobSeed,
 }: NodeShapeProps): React.ReactElement => {
   const pointerEvents = interactive ? 'visiblePainted' : 'none';
   const pathD = useMemo(
-    () => getShapePath(shape, { seed, blobLobes, blobIrregularity }),
-    [shape, seed, blobLobes, blobIrregularity]
+    () =>
+      getShapePath(shape, {
+        seed,
+        blobLobes,
+        blobIrregularity,
+        blobAngleJitter,
+        blobRipples,
+        blobSmoothness,
+        blobSeed,
+      }),
+    [
+      shape,
+      seed,
+      blobLobes,
+      blobIrregularity,
+      blobAngleJitter,
+      blobRipples,
+      blobSmoothness,
+      blobSeed,
+    ]
   );
   const resolvedStroke = strokeWidth > 0 ? stroke : 'none';
 

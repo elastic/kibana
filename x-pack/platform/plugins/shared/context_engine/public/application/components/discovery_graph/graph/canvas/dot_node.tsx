@@ -19,7 +19,17 @@ const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactEl
   const { euiTheme } = useEuiTheme();
   const {
     settings: {
-      geometry: { shapes, kiDotSizeRatio, borderWidths, blobLobes, blobIrregularity },
+      geometry: {
+        shapes,
+        kiDotSizeRatio,
+        borderWidths,
+        blobLobes,
+        blobIrregularity,
+        blobAngleJitter,
+        blobRipples,
+        blobSmoothness,
+        blobSeed,
+      },
       labels: { fontSizeRatio, widthRatio, fontWeight, showKiLabels },
     },
   } = useDiscoveryGraphSettings();
@@ -71,6 +81,10 @@ const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactEl
           seed={key}
           blobLobes={blobLobes}
           blobIrregularity={blobIrregularity}
+          blobAngleJitter={blobAngleJitter}
+          blobRipples={blobRipples}
+          blobSmoothness={blobSmoothness}
+          blobSeed={blobSeed}
         />
       </div>
       {showLabel ? (

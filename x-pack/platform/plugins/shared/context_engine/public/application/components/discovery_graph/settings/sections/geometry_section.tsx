@@ -8,6 +8,8 @@
 import type { EuiSuperSelectOption } from '@elastic/eui';
 import {
   EuiAccordion,
+  EuiButtonEmpty,
+  EuiFieldNumber,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormRow,
@@ -22,7 +24,7 @@ import React, { useMemo } from 'react';
 import type { LevelId } from '../../graph/levels';
 import { getShapePath } from '../../graph/shapes/shape_path';
 import { useDiscoveryGraphSettings } from '../settings_context';
-import { NODE_SHAPE_IDS, type NodeShapeId } from '../types';
+import { NODE_SHAPE_IDS, type BlobSettings, type NodeShapeId } from '../types';
 
 const NODE_SHAPE_ID_SET: ReadonlySet<string> = new Set(NODE_SHAPE_IDS);
 
@@ -74,18 +76,11 @@ const shapeLabel = (shape: NodeShapeId): string => {
   }
 };
 
-interface BlobPreviewParams {
-  blobLobes: number;
-  blobIrregularity: number;
-}
+type BlobPreviewParams = BlobSettings;
 
 const shapePathForPreview = (shape: NodeShapeId, blobPreview: BlobPreviewParams): string => {
   if (shape === 'blob') {
-    return getShapePath('blob', {
-      seed: 'preview',
-      blobLobes: blobPreview.blobLobes,
-      blobIrregularity: blobPreview.blobIrregularity,
-    });
+    return getShapePath('blob', { seed: 'preview', ...blobPreview });
   }
   return getShapePath(shape);
 };
@@ -147,15 +142,33 @@ const borderWidthTestSubj = (level: LevelId): string => {
 const useShapeOptions = ({
   blobLobes,
   blobIrregularity,
+  blobAngleJitter,
+  blobRipples,
+  blobSmoothness,
+  blobSeed,
 }: BlobPreviewParams): Array<EuiSuperSelectOption<NodeShapeId>> =>
   useMemo(
     () =>
       NODE_SHAPE_IDS.map((shape) => ({
         value: shape,
-        inputDisplay: shapeOptionDisplay(shape, { blobLobes, blobIrregularity }),
-        dropdownDisplay: shapeOptionDisplay(shape, { blobLobes, blobIrregularity }),
+        inputDisplay: shapeOptionDisplay(shape, {
+          blobLobes,
+          blobIrregularity,
+          blobAngleJitter,
+          blobRipples,
+          blobSmoothness,
+          blobSeed,
+        }),
+        dropdownDisplay: shapeOptionDisplay(shape, {
+          blobLobes,
+          blobIrregularity,
+          blobAngleJitter,
+          blobRipples,
+          blobSmoothness,
+          blobSeed,
+        }),
       })),
-    [blobLobes, blobIrregularity]
+    [blobAngleJitter, blobIrregularity, blobLobes, blobRipples, blobSeed, blobSmoothness]
   );
 
 interface LevelShapesGroupProps {
@@ -272,12 +285,18 @@ export const GeometrySection = (): React.ReactElement => {
   });
   const { settings, setSettings } = useDiscoveryGraphSettings();
   const { geometry } = settings;
+  const { blobLobes, blobIrregularity, blobAngleJitter, blobRipples, blobSmoothness, blobSeed } =
+    geometry;
   const blobPreview = useMemo(
     () => ({
-      blobLobes: geometry.blobLobes,
-      blobIrregularity: geometry.blobIrregularity,
+      blobLobes,
+      blobIrregularity,
+      blobAngleJitter,
+      blobRipples,
+      blobSmoothness,
+      blobSeed,
     }),
-    [geometry.blobIrregularity, geometry.blobLobes]
+    [blobAngleJitter, blobIrregularity, blobLobes, blobRipples, blobSeed, blobSmoothness]
   );
   const shapeOptions = useShapeOptions(blobPreview);
 
@@ -344,14 +363,18 @@ export const GeometrySection = (): React.ReactElement => {
             'xpack.contextEngine.discoveryGraph.settings.geometry.blobLobesLabel',
             { defaultMessage: 'Bumps' }
           )}
+          helpText={i18n.translate(
+            'xpack.contextEngine.discoveryGraph.settings.geometry.blobLobesHelp',
+            { defaultMessage: 'How many rounded lobes the outline has.' }
+          )}
           display="rowCompressed"
           fullWidth
         >
           <EuiRange
             min={3}
-            max={12}
+            max={16}
             step={1}
-            value={geometry.blobLobes}
+            value={blobLobes}
             onChange={(e) => {
               const value = Number(e.currentTarget.value);
               setSettings((previous) => ({
@@ -361,7 +384,7 @@ export const GeometrySection = (): React.ReactElement => {
             }}
             showInput
             showLabels
-            data-test-subj="contextDiscoveryGraphSettingsGeometryBlobLobes"
+            data-test-subj="contextDiscoveryGraphSettingsGeometryBlobBumps"
           />
         </EuiFormRow>
 
@@ -374,7 +397,7 @@ export const GeometrySection = (): React.ReactElement => {
           )}
           helpText={i18n.translate(
             'xpack.contextEngine.discoveryGraph.settings.geometry.blobIrregularityHelp',
-            { defaultMessage: '0 is a plain circle. 1 is very wobbly.' }
+            { defaultMessage: 'How deep the lobes cut in. 0 is a plain circle.' }
           )}
           display="rowCompressed"
           fullWidth
@@ -383,7 +406,7 @@ export const GeometrySection = (): React.ReactElement => {
             min={0}
             max={1}
             step={0.05}
-            value={geometry.blobIrregularity}
+            value={blobIrregularity}
             onChange={(e) => {
               const value = Number(e.currentTarget.value);
               setSettings((previous) => ({
@@ -393,8 +416,171 @@ export const GeometrySection = (): React.ReactElement => {
             }}
             showInput
             showLabels
-            data-test-subj="contextDiscoveryGraphSettingsGeometryBlobIrregularity"
+            data-test-subj="contextDiscoveryGraphSettingsGeometryBlobWobble"
           />
+        </EuiFormRow>
+
+        <EuiSpacer size="m" />
+
+        <EuiFormRow
+          label={i18n.translate(
+            'xpack.contextEngine.discoveryGraph.settings.geometry.blobAngleJitterLabel',
+            { defaultMessage: 'Uneven spacing' }
+          )}
+          helpText={i18n.translate(
+            'xpack.contextEngine.discoveryGraph.settings.geometry.blobAngleJitterHelp',
+            {
+              defaultMessage:
+                '0 spaces lobes evenly around the outline. Higher values make some lobes wider than others.',
+            }
+          )}
+          display="rowCompressed"
+          fullWidth
+        >
+          <EuiRange
+            min={0}
+            max={1}
+            step={0.05}
+            value={blobAngleJitter}
+            onChange={(e) => {
+              const value = Number(e.currentTarget.value);
+              setSettings((previous) => ({
+                ...previous,
+                geometry: { ...previous.geometry, blobAngleJitter: value },
+              }));
+            }}
+            showInput
+            showLabels
+            data-test-subj="contextDiscoveryGraphSettingsGeometryBlobUnevenSpacing"
+          />
+        </EuiFormRow>
+
+        <EuiSpacer size="m" />
+
+        <EuiFormRow
+          label={i18n.translate(
+            'xpack.contextEngine.discoveryGraph.settings.geometry.blobRipplesLabel',
+            { defaultMessage: 'Edge ripples' }
+          )}
+          helpText={i18n.translate(
+            'xpack.contextEngine.discoveryGraph.settings.geometry.blobRipplesHelp',
+            {
+              defaultMessage:
+                'Small extra waves along the edge between lobes. 0 keeps edges smooth.',
+            }
+          )}
+          display="rowCompressed"
+          fullWidth
+        >
+          <EuiRange
+            min={0}
+            max={1}
+            step={0.05}
+            value={blobRipples}
+            onChange={(e) => {
+              const value = Number(e.currentTarget.value);
+              setSettings((previous) => ({
+                ...previous,
+                geometry: { ...previous.geometry, blobRipples: value },
+              }));
+            }}
+            showInput
+            showLabels
+            data-test-subj="contextDiscoveryGraphSettingsGeometryBlobEdgeRipples"
+          />
+        </EuiFormRow>
+
+        <EuiSpacer size="m" />
+
+        <EuiFormRow
+          label={i18n.translate(
+            'xpack.contextEngine.discoveryGraph.settings.geometry.blobSmoothnessLabel',
+            { defaultMessage: 'Smoothness' }
+          )}
+          helpText={i18n.translate(
+            'xpack.contextEngine.discoveryGraph.settings.geometry.blobSmoothnessHelp',
+            {
+              defaultMessage:
+                '0 draws straight edges between points. 1 is a smooth curve. Higher is looser.',
+            }
+          )}
+          display="rowCompressed"
+          fullWidth
+        >
+          <EuiRange
+            min={0}
+            max={1.5}
+            step={0.05}
+            value={blobSmoothness}
+            onChange={(e) => {
+              const value = Number(e.currentTarget.value);
+              setSettings((previous) => ({
+                ...previous,
+                geometry: { ...previous.geometry, blobSmoothness: value },
+              }));
+            }}
+            showInput
+            showLabels
+            data-test-subj="contextDiscoveryGraphSettingsGeometryBlobSmoothness"
+          />
+        </EuiFormRow>
+
+        <EuiSpacer size="m" />
+
+        <EuiFormRow
+          label={i18n.translate(
+            'xpack.contextEngine.discoveryGraph.settings.geometry.blobSeedLabel',
+            { defaultMessage: 'Variation' }
+          )}
+          helpText={i18n.translate(
+            'xpack.contextEngine.discoveryGraph.settings.geometry.blobSeedHelp',
+            { defaultMessage: 'Changing this reshuffles every blob outline.' }
+          )}
+          display="rowCompressed"
+          fullWidth
+        >
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            <EuiFlexItem>
+              <EuiFieldNumber
+                min={0}
+                max={9999}
+                step={1}
+                value={blobSeed}
+                onChange={(e) => {
+                  const parsed = Number(e.target.value);
+                  if (Number.isNaN(parsed)) {
+                    return;
+                  }
+                  const clamped = Math.min(9999, Math.max(0, Math.trunc(parsed)));
+                  setSettings((previous) => ({
+                    ...previous,
+                    geometry: { ...previous.geometry, blobSeed: clamped },
+                  }));
+                }}
+                data-test-subj="contextDiscoveryGraphSettingsGeometryBlobSeed"
+              />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                iconType="refresh"
+                onClick={() => {
+                  setSettings((previous) => ({
+                    ...previous,
+                    geometry: {
+                      ...previous.geometry,
+                      blobSeed: Math.floor(Math.random() * 10000),
+                    },
+                  }));
+                }}
+                data-test-subj="contextDiscoveryGraphSettingsGeometryBlobShuffle"
+              >
+                {i18n.translate(
+                  'xpack.contextEngine.discoveryGraph.settings.geometry.blobSeedShuffle',
+                  { defaultMessage: 'Shuffle' }
+                )}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </EuiFormRow>
       </EuiAccordion>
     </>
