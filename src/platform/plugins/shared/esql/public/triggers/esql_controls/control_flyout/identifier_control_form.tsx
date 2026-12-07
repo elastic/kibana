@@ -33,7 +33,6 @@ interface IdentifierControlFormProps {
   setControlState: (state: OptionsListESQLControlState) => void;
   cursorPosition?: monaco.Position;
   initialState?: OptionsListESQLControlState;
-  currentApp?: string;
   /** `undefined` when the control is not created from a position in a query. */
   isAnySupportedInQuery?: boolean;
 }
@@ -45,7 +44,6 @@ export function IdentifierControlForm({
   queryString,
   cursorPosition,
   esqlVariables,
-  currentApp,
   setControlState,
   search,
   isAnySupportedInQuery,

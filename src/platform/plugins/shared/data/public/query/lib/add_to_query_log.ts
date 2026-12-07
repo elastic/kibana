@@ -8,7 +8,7 @@
  */
 
 import type { IUiSettingsClient } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { Query } from '../../../common';
 import { getQueryLog } from './get_query_log';
 

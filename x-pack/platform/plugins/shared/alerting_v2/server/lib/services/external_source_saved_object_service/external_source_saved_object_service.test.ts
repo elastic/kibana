@@ -252,11 +252,15 @@ describe('ExternalSourceSavedObjectService', () => {
         createExternalSourceSavedObjectService();
       mockSavedObjectsClient.find.mockResolvedValue(emptyFindResult);
 
-      await externalSourceSavedObjectService.find({ page: 1, perPage: 20, type: 'datadog' });
+      await externalSourceSavedObjectService.find({
+        page: 1,
+        perPage: 20,
+        types: ['datadog', 'other'],
+      });
 
       const [{ filter }] = mockSavedObjectsClient.find.mock.calls[0];
       expect(toKqlExpression(filter as KueryNode)).toBe(
-        `${EXTERNAL_SOURCE_SAVED_OBJECT_TYPE}.attributes.type: "datadog"`
+        `(${EXTERNAL_SOURCE_SAVED_OBJECT_TYPE}.attributes.type: "datadog" OR ${EXTERNAL_SOURCE_SAVED_OBJECT_TYPE}.attributes.type: "other")`
       );
     });
   });

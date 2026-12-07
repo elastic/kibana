@@ -55,7 +55,6 @@ interface ESQLControlsFlyoutProps {
   initialState?: OptionsListESQLControlState;
   closeFlyout: () => void;
   ariaLabelledBy: string;
-  currentApp?: string;
   telemetryTriggerSource?: ControlTriggerSource;
   telemetryService: ESQLEditorTelemetryService;
 }
@@ -75,7 +74,6 @@ export function ESQLControlsFlyout({
   initialState,
   closeFlyout,
   ariaLabelledBy,
-  currentApp,
   telemetryTriggerSource,
   telemetryService,
 }: ESQLControlsFlyoutProps) {
@@ -261,7 +259,6 @@ export function ESQLControlsFlyout({
         initialState={initialState}
         search={search.search}
         cursorPosition={cursorPosition}
-        currentApp={currentApp}
         isAnySupportedInQuery={isAnySupportedInQuery}
       />
     );
