@@ -626,14 +626,6 @@ export class WorkflowTaskManager {
     }
   }
 
-  /**
-   * Requests a best-effort extra claim cycle for a task that was just scheduled. A failure only
-   * leaves the task to regular polling, including a poll that claimed it first.
-   */
-  async requestImmediateClaim(taskId: string): Promise<void> {
-    await this.taskManager.runSoon(taskId, { requestImmediateClaim: true });
-  }
-
   private async runSoonWithConflictRetry(taskId: string, options?: RunSoonOptions): Promise<void> {
     // Re-read after a conflicting update; never report a wake-up that was not accepted.
     for (let attempt = 0; attempt < 3; attempt++) {
