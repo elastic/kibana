@@ -29,7 +29,7 @@ export interface CanvasSaveAreaProps {
   isBusy: boolean;
   isSaving: boolean;
   /** The last Discard is unconfirmed, so only another Discard can go on. */
-  isSaveBlocked?: boolean;
+  isSaveBlocked: boolean;
   onDiscard: () => void;
   onSave: () => void;
 }
@@ -38,7 +38,7 @@ export function CanvasSaveArea({
   changeCount,
   isBusy,
   isSaving,
-  isSaveBlocked = false,
+  isSaveBlocked,
   onDiscard,
   onSave,
 }: CanvasSaveAreaProps) {

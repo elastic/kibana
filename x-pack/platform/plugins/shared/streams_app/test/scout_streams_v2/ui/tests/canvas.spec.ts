@@ -9,6 +9,7 @@ import { tags, type ScoutPage } from '@kbn/scout';
 import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-ids';
 import { expect } from '@kbn/scout/ui';
 import type { StreamsUnit } from '@kbn/streams-schema';
+import { mockUnitValidate } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 import { test } from '../fixtures';
 
 const SOURCE_NAME = 'OTLP';
@@ -72,10 +73,7 @@ const mockUnitDefinition = async (page: ScoutPage) => {
       body: JSON.stringify({ destinations: {} }),
     });
   });
-  // The review checks the mock, so the real route must not check the stored unit instead.
-  await page.route('**/internal/streams/unit/*/_validate', async (route) => {
-    await route.fulfill({ json: { valid: true, diagnostics: [] } });
-  });
+  await mockUnitValidate(page);
   // The unit is only a mock, so the real stats route would answer 404 for it and raise a toast.
   await page.route('**/internal/streams/unit/*/_stats', async (route) => {
     await route.fulfill({
@@ -280,13 +278,9 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     });
     // Registered after the shared mock, so only a review that ran the check shows this warning.
     const checkWarning = 'Checked by the review in the leave-and-save test';
-    await page.route('**/internal/streams/unit/*/_validate', async (route) => {
-      await route.fulfill({
-        json: {
-          valid: true,
-          diagnostics: [{ severity: 'warning', code: 'W000', message: checkWarning }],
-        },
-      });
+    await mockUnitValidate(page, {
+      valid: true,
+      diagnostics: [{ severity: 'warning', code: 'W000', message: checkWarning }],
     });
 
     await streams.clickCanvasNode(streams.getCanvasSourceNode(SOURCE_NAME), {

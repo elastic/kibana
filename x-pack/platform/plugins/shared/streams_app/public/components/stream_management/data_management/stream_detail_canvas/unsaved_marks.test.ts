@@ -340,5 +340,52 @@ describe('getUnsavedMarks', () => {
         'configured-routing-p-route',
       ]);
     });
+
+    const narrowedAndDisconnected = () => {
+      const saved = routingUnit(
+        { src: ['logs', 'metrics'], src2: ['logs', 'metrics'] },
+        ['src'],
+        ['logs']
+      );
+      const connected = connectLine(saved, { kind: 'source', id: 'src2' }, node);
+      const narrowed = applySignals(connected, ['logs']);
+      const routingSignalEdits = recordRoutingSignalEdit(undefined, 'p-route', connected, narrowed);
+      const unsaved = disconnectLine(narrowed, { kind: 'source', id: 'src2' }, node);
+      return { saved, unsaved, routingSignalEdits };
+    };
+
+    it('lists nothing once the node is back to its saved state', () => {
+      const { saved, unsaved, routingSignalEdits } = narrowedAndDisconnected();
+      expect(unsaved).toEqual(saved);
+
+      const changes = diffUnits(saved, unsaved, { newSourceIds: [], routingSignalEdits });
+      expect(changes).toEqual([]);
+      expect(getUnsavedMarks(changes, buildUnitGraph(unsaved))).toEqual({
+        nodeIds: new Set(),
+        edgeIds: new Set(),
+      });
+    });
+
+    it('lists only an unrelated line once the node is back to its saved state', () => {
+      const { saved, unsaved: restored, routingSignalEdits } = narrowedAndDisconnected();
+      const unsaved = connectLine(
+        restored,
+        { kind: 'source', id: 'src2' },
+        { kind: 'destination', id: 'es' }
+      );
+
+      const changes = diffUnits(saved, unsaved, { newSourceIds: [], routingSignalEdits });
+      expect(changes).toEqual<UnitChange[]>([
+        {
+          kind: 'connection',
+          op: 'added',
+          from: { kind: 'source', id: 'src2' },
+          to: { kind: 'destination', id: 'es' },
+        },
+      ]);
+      expect(getUnsavedMarks(changes, buildUnitGraph(unsaved)).nodeIds).not.toContain(
+        'configured-routing-p-route'
+      );
+    });
   });
 });

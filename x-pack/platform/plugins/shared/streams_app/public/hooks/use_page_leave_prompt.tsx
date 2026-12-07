@@ -5,7 +5,9 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import useObservable from 'react-use/lib/useObservable';
+import { BehaviorSubject } from 'rxjs';
 import type { ScopedHistory } from '@kbn/core/public';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 import {
@@ -45,33 +47,13 @@ export interface PageLeaveChoices {
 
 type LeaveModalChoices = Pick<PageLeaveChoices, 'changeCount' | 'newSourceCount' | 'isSaveBlocked'>;
 
-interface ChoicesStore {
-  subscribe: (listener: () => void) => () => void;
-  getChoices: () => LeaveModalChoices;
-  setChoices: (choices: LeaveModalChoices) => void;
-}
-
-const createChoicesStore = (initial: LeaveModalChoices): ChoicesStore => {
-  let current = initial;
-  const listeners = new Set<() => void>();
-  return {
-    subscribe: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getChoices: () => current,
-    setChoices: (choices) => {
-      current = choices;
-      listeners.forEach((listener) => listener());
-    },
-  };
-};
-
 const LiveUnitLeaveModal = ({
-  store,
+  choices$,
   ...props
-}: Omit<UnitLeaveModalProps, keyof LeaveModalChoices> & { store: ChoicesStore }) => {
-  const choices = useSyncExternalStore(store.subscribe, store.getChoices);
+}: Omit<UnitLeaveModalProps, keyof LeaveModalChoices> & {
+  choices$: BehaviorSubject<LeaveModalChoices>;
+}) => {
+  const choices = useObservable(choices$, choices$.getValue());
   return <UnitLeaveModal {...props} {...choices} />;
 };
 
@@ -85,17 +67,17 @@ export const usePageLeavePrompt = ({
     core,
   } = useKibana();
   const pageHistory = useMemo(() => allowSamePageNavigation(history), [history]);
-  // The open modal reads new choices through this ref and `store`, so they never swap the block.
+  // The open modal reads new choices through this ref and `choices$`, so they never swap the block.
   // A swapped block survives the modal's unblock() and stops the navigation.
   const choicesRef = useRef(choices);
   choicesRef.current = choices;
   const { changeCount, newSourceCount, isSaveBlocked } = choices;
-  const [store] = useState(() =>
-    createChoicesStore({ changeCount, newSourceCount, isSaveBlocked })
+  const [choices$] = useState(
+    () => new BehaviorSubject<LeaveModalChoices>({ changeCount, newSourceCount, isSaveBlocked })
   );
   useEffect(() => {
-    store.setChoices({ changeCount, newSourceCount, isSaveBlocked });
-  }, [changeCount, newSourceCount, isSaveBlocked, store]);
+    choices$.next({ changeCount, newSourceCount, isSaveBlocked });
+  }, [changeCount, newSourceCount, isSaveBlocked, choices$]);
 
   useEffect(() => {
     if (!hasUnsavedChanges) {
@@ -130,7 +112,7 @@ export const usePageLeavePrompt = ({
       const modal = overlays.openModal(
         toMountPoint(
           <LiveUnitLeaveModal
-            store={store}
+            choices$={choices$}
             onStay={() => modal.close()}
             onSave={async () => {
               modal.close();
@@ -159,5 +141,5 @@ export const usePageLeavePrompt = ({
       return false;
     });
     return unblock;
-  }, [hasUnsavedChanges, pageHistory, core, store]);
+  }, [hasUnsavedChanges, pageHistory, core, choices$]);
 };

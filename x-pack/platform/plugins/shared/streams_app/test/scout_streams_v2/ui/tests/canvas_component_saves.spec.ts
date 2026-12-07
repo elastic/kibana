@@ -11,6 +11,7 @@ import { expect } from '@kbn/scout/ui';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { mockComponentCatalogue } from '../../../scout/common/ui/fixtures/component_catalogue_mocks';
 import type { StreamsApp } from '../../../scout/common/ui/fixtures/page_objects/streams_app';
+import { mockUnitValidate } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 import { test } from '../fixtures';
 
 const SOURCE = 'intake';
@@ -91,6 +92,7 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     writes = [];
     await browserAuth.loginAsAdmin();
     await mockComponentCatalogue(page);
+    await mockUnitValidate(page);
     await page.route('**/internal/streams/unit/default', async (route) => {
       if (route.request().method() === 'PUT') {
         writes.push(route.request().postDataJSON());
@@ -113,16 +115,6 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     );
     await page.route('**/internal/streams/destinations/api_key/privileges', (route) =>
       route.fulfill({ json: { canCreate: true } })
-    );
-    await page.route('**/internal/streams/destinations/api_key', (route) =>
-      route.fulfill({
-        json: {
-          id: 'mock-key',
-          name: CREATED,
-          encodedApiKey: 'test-key',
-          createdAt: '2026-01-01T00:00:00Z',
-        },
-      })
     );
     await streams.gotoStreamsLayoutTab('map');
   });

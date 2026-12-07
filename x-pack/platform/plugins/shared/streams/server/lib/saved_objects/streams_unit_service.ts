@@ -10,7 +10,11 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ALL_SPACES_ID } from '@kbn/core-spaces-common';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
 import { v4 as uuidv4 } from 'uuid';
-import { collectUnitComponentIds, type StreamsUnit } from '@kbn/streams-schema';
+import {
+  collectUnitComponentIds,
+  getUnitDestinationWritePatterns,
+  type StreamsUnit,
+} from '@kbn/streams-schema';
 import { StatusError } from '../streams/errors/status_error';
 import {
   STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
@@ -18,11 +22,16 @@ import {
   STREAMS_UI_METADATA_SAVED_OBJECT_TYPE,
   getStreamsUiMetadataSavedObjectId,
 } from '../../../common/constants';
+import {
+  MAX_RESOLVE_INDEX_PATTERN_LENGTH,
+  MAX_RESOLVE_INDEX_PATTERNS,
+} from '../../../common/resolve_index_patterns';
 import type {
   StreamsConfigurationSavedObjectAttributes,
   StreamsUiMetadataSavedObjectAttributes,
 } from './streams_configuration';
 import type {
+  MintDestinationApiKey,
   PrepareCredentialsInput,
   PreparedCredentials,
   PrepareUnitCredentials,
@@ -62,8 +71,8 @@ type OverwrittenSources = Pick<
   'unit' | 'source_creation_ids'
 >;
 
-/** The `api_keys` and version of a configuration write, for writes that must not drop keys. */
-interface WrittenApiKeys {
+/** The `api_keys`, version and sources of a configuration write, for a rollback that must not drop keys. */
+interface WrittenConfiguration {
   apiKeys: UnitApiKey[];
   version?: string;
   sources?: OverwrittenSources;
@@ -199,6 +208,91 @@ const pickReferencedSecrets = (
 ): StreamsUnit.Secrets =>
   Object.fromEntries(Object.entries(secrets).filter(([name]) => referencedNames.has(name)));
 
+type UnitDestination = NonNullable<StreamsUnit.Configuration['destinations']>[number];
+
+/** A local Elasticsearch destination API key the save creates, because no secret is stored for it. */
+interface DestinationKeyToMint {
+  destinationId: string;
+  credentialName: string;
+  patterns: string[];
+}
+
+/** An encoded API key in shape only. `_validate` and the pre-write validation use it for a key to mint. */
+const DESTINATION_KEY_PLACEHOLDER = 'c3RyZWFtcy1yZXZpZXctY2hlY2s6cGxhY2Vob2xkZXI=';
+
+type MintedKey = Awaited<ReturnType<MintDestinationApiKey>>;
+
+// The unit is not validated yet, so check the shape the write pattern helpers read.
+const isLocalElasticsearchDestination = (component: unknown): component is UnitDestination => {
+  if (typeof component !== 'object' || component === null) {
+    return false;
+  }
+  const { type, supported_telemetry: signals, config } = component as Partial<UnitDestination>;
+  return (
+    type === 'elasticsearch' &&
+    Array.isArray(signals) &&
+    Array.isArray(config) &&
+    config.every((entry) => typeof entry === 'object' && entry !== null)
+  );
+};
+
+/**
+ * Splits credentials with no secret into the ones the save mints and the rest. Kibana mints only the
+ * `api_key` of a local Elasticsearch destination, and only for a credential nothing else references.
+ */
+const findDestinationKeysToMint = (
+  unit: StreamsUnit.Configuration,
+  unresolvedNames: string[]
+): { toMint: DestinationKeyToMint[]; unresolved: string[] } => {
+  const components = [unit.sources, unit.processors, unit.destinations].flatMap((list) =>
+    Array.isArray(list) ? list : []
+  );
+  const references = new Map<string, Array<{ component: unknown; entryName: unknown }>>();
+  for (const component of components) {
+    for (const entry of Array.isArray(component?.config) ? component.config : []) {
+      const name = credentialReferenceName(entry?.value);
+      if (name !== undefined) {
+        references.set(name, [
+          ...(references.get(name) ?? []),
+          { component, entryName: entry.name },
+        ]);
+      }
+    }
+  }
+
+  const toMint: DestinationKeyToMint[] = [];
+  const unresolved: string[] = [];
+  for (const credentialName of unresolvedNames) {
+    const [reference, ...others] = references.get(credentialName) ?? [];
+    const component = reference?.component;
+    if (
+      others.length === 0 &&
+      reference?.entryName === 'api_key' &&
+      isLocalElasticsearchDestination(component)
+    ) {
+      toMint.push({
+        destinationId: component.id,
+        credentialName,
+        patterns: getUnitDestinationWritePatterns(component),
+      });
+    } else {
+      unresolved.push(credentialName);
+    }
+  }
+  return { toMint, unresolved };
+};
+
+const describeUnmintableKeyScopes = (toMint: DestinationKeyToMint[]): string[] =>
+  toMint.flatMap(({ destinationId, patterns }) =>
+    patterns.length === 0 ||
+    patterns.length > MAX_RESOLVE_INDEX_PATTERNS ||
+    patterns.some((pattern) => pattern.length > MAX_RESOLVE_INDEX_PATTERN_LENGTH)
+      ? [
+          `Cannot create an API key for Elasticsearch destination [${destinationId}]: it must write to 1 to ${MAX_RESOLVE_INDEX_PATTERNS} index patterns of at most ${MAX_RESOLVE_INDEX_PATTERN_LENGTH} characters.`,
+        ]
+      : []
+  );
+
 const isSameSealed = (left: StoredUnitCredential[], right: StoredUnitCredential[]): boolean => {
   const rightByName = new Map(right.map((credential) => [credential.name, credential]));
   return (
@@ -220,6 +314,7 @@ export class StreamsUnitService {
   private readonly canEncrypt: boolean;
   private readonly invalidateApiKeys?: InvalidateApiKeysAsInternalUser;
   private readonly probeRemoteDestination?: ProbeRemoteDestination;
+  private readonly mintDestinationApiKey?: MintDestinationApiKey;
 
   constructor({
     soClient,
@@ -231,6 +326,7 @@ export class StreamsUnitService {
     canEncrypt = false,
     invalidateApiKeys,
     probeRemoteDestination,
+    mintDestinationApiKey,
   }: {
     soClient: SavedObjectsClientContract;
     logger: Logger;
@@ -241,6 +337,8 @@ export class StreamsUnitService {
     canEncrypt?: boolean;
     invalidateApiKeys?: InvalidateApiKeysAsInternalUser;
     probeRemoteDestination?: ProbeRemoteDestination;
+    /** Without it, a local Elasticsearch destination with no stored key is refused like any credential. */
+    mintDestinationApiKey?: MintDestinationApiKey;
   }) {
     this.soClient = soClient;
     this.logger = logger;
@@ -251,6 +349,7 @@ export class StreamsUnitService {
     this.canEncrypt = canEncrypt;
     this.invalidateApiKeys = invalidateApiKeys;
     this.probeRemoteDestination = probeRemoteDestination;
+    this.mintDestinationApiKey = mintDestinationApiKey;
   }
 
   async getUnit(unitId: string): Promise<StoredUnit> {
@@ -350,60 +449,99 @@ export class StreamsUnitService {
       remote_destinations_unverified?: RemoteDestinationUnverified[];
     }
   > {
+    const mintDestinationApiKey = this.mintDestinationApiKey;
     const {
       existingConfiguration,
       secretsToStore,
-      credentials,
-      sealed,
+      credentials: validationCredentials,
+      sealed: validationSealed,
       remoteDestinationsUnverified,
-    } = await this.prepareUpsert({ unitId, unit, secrets });
+      keysToMint,
+    } = await this.prepareUpsert({
+      unitId,
+      unit,
+      secrets,
+      canMint: mintDestinationApiKey !== undefined,
+    });
     const unverified = unverifiedField(remoteDestinationsUnverified);
 
-    // Validate before any write, with the same credentials the publish sends.
-    const validation = await this.validateUnit({ unit, credentials });
+    // Validate before any write, with the credentials the publish sends or a placeholder for a key to mint.
+    const validation = await this.validateUnit({ unit, credentials: validationCredentials });
 
-    // Always overwrite the full document. Partial `soClient.update` must not touch
-    // `secrets`, `unit_id` or `sealed_credentials` (ESO encrypted / AAD attributes).
-    // A conflict means keys were recorded meanwhile: re-read so they are kept.
-    let written: WrittenApiKeys = { apiKeys: [] };
+    const mintedSecrets: StreamsUnit.Secrets = {};
+    const mintedKeys: MintedKey[] = [];
     let addedSourceCreationIds: StreamsUnit.SourceCreationIds = {};
-    await this.retryOnConflict(async (attempt) => {
-      const current =
-        attempt === 1 ? existingConfiguration : await this.getConfigurationSavedObject(unitId);
-      const apiKeys = current?.attributes.api_keys ?? [];
-      // Assigned against the document this attempt overwrites, never read from the request.
-      const { ids, added } = assignSourceCreationIds(unit, overwrittenSourcesOf(current));
-      const version = await this.writeConfiguration({
-        savedObjectId: unitId,
-        unitId,
-        unit,
-        secrets: secretsToStore,
-        sealedCredentials: sealed,
-        apiKeys,
-        sourceCreationIds: ids,
-        // A full write drops attributes it does not carry. The first publish stamps the time after it succeeds.
-        firstPublishedAt: current?.attributes.first_published_at,
-        overwrite: Boolean(current),
-        version: current?.version,
-      });
-      written = { apiKeys, version, sources: { unit, source_creation_ids: ids } };
-      addedSourceCreationIds = added;
-    });
-    const created = { added_source_creation_ids: addedSourceCreationIds };
-
     try {
-      await this.publishUnit({ unitId, unit, credentials });
-    } catch (error) {
-      this.logger.error(`Failed to publish Streams unit [${unitId}]: ${error}`);
-      await this.rollbackConfiguration(existingConfiguration, unitId, written).catch(
-        (rollbackError) => {
-          this.logger.error(
-            `Failed to roll back Streams unit [${unitId}] after publish failure: ${rollbackError}`
-          );
+      // Sequential, so a refused privilege check stops before the next key is created.
+      for (const { destinationId, credentialName, patterns } of keysToMint) {
+        if (!mintDestinationApiKey) {
+          throw new Error('StreamsUnitService requires mintDestinationApiKey to create API keys.');
         }
-      );
+        const mintedKey = await mintDestinationApiKey({ unitId, destinationId, patterns });
+        mintedKeys.push(mintedKey);
+        mintedSecrets[credentialName] = mintedKey.encoded;
+      }
+
+      const secretsToWrite = { ...secretsToStore, ...mintedSecrets };
+      const { credentials, sealed } =
+        mintedKeys.length > 0
+          ? await this.prepareUnitCredentials({
+              secrets: secretsToWrite,
+              previous: {
+                secrets: existingConfiguration?.attributes.secrets ?? emptySecrets(),
+                sealed: existingConfiguration?.attributes.sealed_credentials ?? [],
+              },
+            })
+          : { credentials: validationCredentials, sealed: validationSealed };
+
+      // Always overwrite the full document. Partial `soClient.update` must not touch
+      // `secrets`, `unit_id` or `sealed_credentials` (ESO encrypted / AAD attributes).
+      // A conflict means keys were recorded meanwhile: re-read so they are kept. Minting recorded
+      // keys after `existingConfiguration` was read, so a save that minted re-reads before its first write.
+      let written: WrittenConfiguration = { apiKeys: [] };
+      await this.retryOnConflict(async (attempt) => {
+        const current =
+          attempt === 1 && mintedKeys.length === 0
+            ? existingConfiguration
+            : await this.getConfigurationSavedObject(unitId);
+        const apiKeys = current?.attributes.api_keys ?? [];
+        // Assigned against the document this attempt overwrites, never read from the request.
+        const { ids, added } = assignSourceCreationIds(unit, overwrittenSourcesOf(current));
+        const version = await this.writeConfiguration({
+          savedObjectId: unitId,
+          unitId,
+          unit,
+          secrets: secretsToWrite,
+          sealedCredentials: sealed,
+          apiKeys,
+          sourceCreationIds: ids,
+          // A full write drops attributes it does not carry. The first publish stamps the time after it succeeds.
+          firstPublishedAt: current?.attributes.first_published_at,
+          overwrite: Boolean(current),
+          version: current?.version,
+        });
+        written = { apiKeys, version, sources: { unit, source_creation_ids: ids } };
+        addedSourceCreationIds = added;
+      });
+
+      try {
+        await this.publishUnit({ unitId, unit, credentials });
+      } catch (error) {
+        this.logger.error(`Failed to publish Streams unit [${unitId}]: ${error}`);
+        await this.rollbackConfiguration(existingConfiguration, unitId, written).catch(
+          (rollbackError) => {
+            this.logger.error(
+              `Failed to roll back Streams unit [${unitId}] after publish failure: ${rollbackError}`
+            );
+          }
+        );
+        throw error;
+      }
+    } catch (error) {
+      await this.revokeMintedKeys(unitId, mintedKeys);
       throw error;
     }
+    const created = { added_source_creation_ids: addedSourceCreationIds };
 
     await this.stampFirstPublishedAt(unitId);
 
@@ -441,10 +579,12 @@ export class StreamsUnitService {
     secrets?: StreamsUnit.Secrets;
     signal?: AbortSignal;
   }): Promise<StreamsUnit.ValidateResponse> {
+    // Never mints: a key to mint is validated with a placeholder, as the save does.
     const { credentials, remoteDestinationsUnverified } = await this.prepareUpsert({
       unitId,
       unit,
       secrets,
+      canMint: true,
     });
     const unverified = unverifiedField(remoteDestinationsUnverified);
 
@@ -452,7 +592,7 @@ export class StreamsUnitService {
       const { diagnostics = [] } = await this.validateUnit({
         unit,
         credentials,
-        ...(signal ? { signal } : {}),
+        signal,
       });
       return { valid: true, diagnostics, ...unverified };
     } catch (error) {
@@ -464,20 +604,27 @@ export class StreamsUnitService {
     }
   }
 
-  /** The checks a save runs before validating, and the credentials it validates and publishes with. */
+  /**
+   * The checks a save runs before validating, and the credentials it validates with. Those are the
+   * ones it publishes with, except for a placeholder in place of each key in `keysToMint`.
+   */
   private async prepareUpsert({
     unitId,
     unit,
     secrets,
+    canMint,
   }: {
     unitId: string;
     unit: StreamsUnit.Configuration;
     secrets?: StreamsUnit.Secrets;
+    /** Whether a local Elasticsearch destination with no secret for its key may pass. */
+    canMint: boolean;
   }): Promise<
     PreparedCredentials & {
       existingConfiguration: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined;
       secretsToStore: StreamsUnit.Secrets;
       remoteDestinationsUnverified: RemoteDestinationUnverified[];
+      keysToMint: DestinationKeyToMint[];
     }
   > {
     if (!this.canEncrypt) {
@@ -511,14 +658,21 @@ export class StreamsUnitService {
     );
 
     // `in` would see Object.prototype keys such as `constructor`, which are valid identifiers.
-    const unresolvedNames = [...referencedNames]
+    const namesWithoutSecret = [...referencedNames]
       .filter((name) => !Object.hasOwn(secretsToStore, name))
       .sort();
+    const { toMint: keysToMint, unresolved: unresolvedNames } = canMint
+      ? findDestinationKeysToMint(unit, namesWithoutSecret)
+      : { toMint: [], unresolved: namesWithoutSecret };
     if (unresolvedNames.length > 0) {
       throw new StatusError(
         `Streams unit references credentials that have no secret: ${unresolvedNames.join(', ')}`,
         400
       );
+    }
+    const unmintableKeyScopes = describeUnmintableKeyScopes(keysToMint);
+    if (unmintableKeyScopes.length > 0) {
+      throw new StatusError(unmintableKeyScopes.join(' '), 400);
     }
 
     const reusedKeyIds = findRemoteDestinationsReusingStoredKey({
@@ -551,7 +705,12 @@ export class StreamsUnitService {
     });
 
     const { credentials, sealed } = await this.prepareUnitCredentials({
-      secrets: secretsToStore,
+      secrets: {
+        ...secretsToStore,
+        ...Object.fromEntries(
+          keysToMint.map(({ credentialName }) => [credentialName, DESTINATION_KEY_PLACEHOLDER])
+        ),
+      },
       previous: {
         secrets: previousSecrets,
         sealed: existingConfiguration?.attributes.sealed_credentials ?? [],
@@ -564,7 +723,48 @@ export class StreamsUnitService {
       credentials,
       sealed,
       remoteDestinationsUnverified,
+      keysToMint,
     };
+  }
+
+  /**
+   * Best effort: the save already failed, so a failed revoke is only logged. A key the stored unit
+   * still holds, after a failed rollback or a write that landed, is kept: a retry publishes it.
+   */
+  private async revokeMintedKeys(unitId: string, mintedKeys: MintedKey[]): Promise<void> {
+    if (mintedKeys.length === 0) {
+      return;
+    }
+    let storedSecrets: Set<string>;
+    try {
+      const stored = await this.getDecryptedConfigurationSavedObject(unitId);
+      storedSecrets = new Set(Object.values(stored?.attributes.secrets ?? {}));
+    } catch (error) {
+      this.logger.error(
+        `Kept the API keys a failed save of Streams unit [${unitId}] created: cannot read the stored unit: ${error}`
+      );
+      return;
+    }
+    const ids = new Set(
+      mintedKeys.filter(({ encoded }) => !storedSecrets.has(encoded)).map(({ id }) => id)
+    );
+    if (ids.size === 0) {
+      return;
+    }
+    try {
+      const { apiKeysMayRemain } = await this.revokeApiKeys(unitId, ({ key_id: keyId }) =>
+        ids.has(keyId)
+      );
+      if (apiKeysMayRemain) {
+        this.logger.error(
+          `Failed to revoke the API keys a failed save of Streams unit [${unitId}] created.`
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Failed to revoke the API keys a failed save of Streams unit [${unitId}] created: ${error}`
+      );
+    }
   }
 
   private async checkRemoteDestinations(
@@ -942,11 +1142,11 @@ export class StreamsUnitService {
   private async rollbackConfiguration(
     previousConfiguration: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined,
     configurationSavedObjectId: string,
-    written: WrittenApiKeys
+    written: WrittenConfiguration
   ): Promise<void> {
     await this.retryOnConflict(async (attempt) => {
       // A conflict means keys were recorded after the write: re-read so they are kept.
-      const current: WrittenApiKeys | undefined =
+      const current: WrittenConfiguration | undefined =
         attempt === 1
           ? written
           : await this.getConfigurationSavedObject(configurationSavedObjectId).then(

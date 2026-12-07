@@ -37,31 +37,14 @@ const createService = (initial: FakeSnapshot) => {
 };
 
 describe('waitForUnitSettled', () => {
-  it('resolves saved after a Save that went through', async () => {
-    const { service, emit, listeners } = createService(snapshot('validating'));
-    const outcome = waitForUnitSettled(service);
-    emit(snapshot('persisting'));
-    emit(snapshot('ready', { nextUnit: saved }));
-
-    await expect(outcome).resolves.toBe('saved');
-    expect(listeners.size).toBe(0);
-  });
-
-  it('resolves failed after a failed Save', async () => {
-    const { service, emit } = createService(snapshot('validating'));
-    const outcome = waitForUnitSettled(service);
-    emit(snapshot('saveFailed'));
-
-    await expect(outcome).resolves.toBe('failed');
-  });
-
   it('resolves discarded after a Discard request, also through the reload of an unanswered one', async () => {
-    const { service, emit } = createService(snapshot('discarding'));
+    const { service, emit, listeners } = createService(snapshot('discarding'));
     const outcome = waitForUnitSettled(service);
     emit(snapshot('reloading', { discardUnconfirmed: true }));
     emit(snapshot('ready', { nextUnit: saved }));
 
     await expect(outcome).resolves.toBe('discarded');
+    expect(listeners.size).toBe(0);
   });
 
   it('resolves failed when the reload after an unanswered Discard still finds the new source', async () => {

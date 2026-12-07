@@ -82,6 +82,9 @@ export const useCanvasPersistedUnit = () => {
 
 const NO_NEW_SOURCES: readonly string[] = [];
 
+export const useCanvasNewSourceIds = (): readonly string[] =>
+  useCanvasStateSelector((state) => state.context.newSourceIds ?? NO_NEW_SOURCES);
+
 /** Sources the Map already shows while their create saves. The change list has them only once it answers. */
 export const selectSavingSourceIds = (
   state: SnapshotFrom<typeof canvasStateMachine>
@@ -99,9 +102,7 @@ export const useCanvasRoutingSignalEdits = (): RoutingSignalEdits | undefined =>
 export const useCanvasUnitChanges = (): UnitChange[] => {
   const unit = useCanvasStateSelector((state) => state.context.unit);
   const nextUnit = useCanvasStateSelector((state) => state.context.nextUnit);
-  const newSourceIds = useCanvasStateSelector(
-    (state) => state.context.newSourceIds ?? NO_NEW_SOURCES
-  );
+  const newSourceIds = useCanvasNewSourceIds();
   const routingSignalEdits = useCanvasRoutingSignalEdits();
   return useMemo(
     () => diffUnits(unit, nextUnit, { newSourceIds, routingSignalEdits }),
@@ -142,12 +143,11 @@ export const useCanvasIsSaving = () => {
 };
 
 /** Includes the reload after a Discard whose PUT got no answer. */
-export const useCanvasIsDiscarding = (): boolean =>
-  useCanvasStateSelector(
-    (state) =>
-      state.matches({ ready: { unit: 'discarding' } }) ||
-      (state.matches({ ready: { unit: 'reloading' } }) && state.context.discardUnconfirmed === true)
-  );
+export const selectIsDiscardRunning = (state: SnapshotFrom<typeof canvasStateMachine>): boolean =>
+  state.matches({ ready: { unit: 'discarding' } }) ||
+  (state.matches({ ready: { unit: 'reloading' } }) && state.context.discardUnconfirmed === true);
+
+export const useCanvasIsDiscarding = (): boolean => useCanvasStateSelector(selectIsDiscardRunning);
 
 export const useCanvasDiscardError = (): Error | undefined =>
   useCanvasStateSelector((state) => state.context.discardError);
@@ -155,9 +155,6 @@ export const useCanvasDiscardError = (): Error | undefined =>
 /** A Discard PUT got no answer and the reload failed or still found new sources. */
 export const useCanvasIsDiscardUnconfirmed = (): boolean =>
   useCanvasStateSelector((state) => state.context.discardUnconfirmed === true);
-
-export const useCanvasNewSourceIds = (): readonly string[] =>
-  useCanvasStateSelector((state) => state.context.newSourceIds ?? NO_NEW_SOURCES);
 
 export const useCanvasFlyoutStagedUnit = (): Unit | undefined =>
   useCanvasStateSelector((state) => state.context.flyoutStagedUnit);

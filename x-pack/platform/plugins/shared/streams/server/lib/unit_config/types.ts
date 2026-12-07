@@ -117,6 +117,13 @@ export type ProbeRemoteDestination = (params: {
   apiKey: string | undefined;
 }) => Promise<RemoteProbeResult>;
 
+/** Creates the API key of a local Elasticsearch destination as the current user, and records it. */
+export type MintDestinationApiKey = (params: {
+  unitId: string;
+  destinationId: string;
+  patterns: string[];
+}) => Promise<{ id: string; encoded: string }>;
+
 export type ComponentCatalogueFetchResult =
   | { notModified: true }
   | { notModified: false; catalogue: ComponentCatalogue; etag?: string };

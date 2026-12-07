@@ -6,12 +6,7 @@
  */
 
 import type { Unit } from '../../../../../services/unit_repository';
-import { localElasticsearchCredentialName } from '../../../../streams_layout/destinations/destination_models';
-import {
-  UNIT_CHECK_KEY_PLACEHOLDER,
-  getUnitCheckRequest,
-  getUnitSaveRequest,
-} from './unit_save_request';
+import { getUnitSaveRequest } from './unit_save_request';
 
 const unit: Unit = {
   unit: {
@@ -26,38 +21,19 @@ const unit: Unit = {
 };
 
 describe('getUnitSaveRequest', () => {
-  it('sends the secrets and keys of the draft destinations still on the unit', () => {
+  it('sends the secrets of the draft destinations still on the unit, and no local key', () => {
     expect(
       getUnitSaveRequest({
         nextUnit: unit,
         draftDestinations: {
-          'local-es': { apiKeyPatterns: ['logs-*'] },
+          'local-es': {},
           bucket: { secrets: { 'bucket-secret-key': 's3-secret' } },
-          removed: { secrets: { 'removed-secret': 'gone' }, apiKeyPatterns: ['metrics-*'] },
+          removed: { secrets: { 'removed-secret': 'gone' } },
         },
       })
     ).toEqual({
       unit,
       secrets: { 'bucket-secret-key': 's3-secret' },
-      destinationKeysToCreate: [{ id: 'local-es', patterns: ['logs-*'] }],
-    });
-  });
-});
-
-describe('getUnitCheckRequest', () => {
-  it('sends a placeholder for each key the Save would create and the other secrets as they are', () => {
-    expect(
-      getUnitCheckRequest({
-        unit,
-        secrets: { 'bucket-secret-key': 's3-secret' },
-        destinationKeysToCreate: [{ id: 'local-es', patterns: ['logs-*'] }],
-      })
-    ).toEqual({
-      unit,
-      secrets: {
-        'bucket-secret-key': 's3-secret',
-        [localElasticsearchCredentialName('local-es')]: UNIT_CHECK_KEY_PLACEHOLDER,
-      },
     });
   });
 });

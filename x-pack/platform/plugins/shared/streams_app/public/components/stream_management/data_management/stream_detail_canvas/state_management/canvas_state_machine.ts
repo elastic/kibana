@@ -30,12 +30,6 @@ import {
   createDestinationsMachineImplementations,
   destinationsStateMachine,
 } from '../../../../streams_layout/destinations/state_machines/destinations_state_machine';
-import { createDestinationApiKeyServices } from '../../../../streams_layout/destinations/destination_api_keys';
-import {
-  getUnitDestinations,
-  isLocalElasticsearchDestination,
-  localElasticsearchCredentialName,
-} from '../../../../streams_layout/destinations/destination_models';
 import {
   getUnitSources,
   withUnitSources,
@@ -48,7 +42,6 @@ import {
 import {
   createDefaultUnit,
   isKibanaErrorResponse,
-  notifyApiKeysMayRemain,
   type Unit,
   type UnitRepository,
 } from '../../../../../services/unit_repository';
@@ -79,8 +72,6 @@ import {
   defaultCanvasUrlState,
   type CanvasCreateHistoryRef,
   type CanvasStateServiceDeps,
-  type DestinationKeyRef,
-  type HeldDestinationKey,
   type CanvasUrlInput,
   type CanvasUrlEvent,
   type CanvasState,
@@ -129,14 +120,15 @@ const SAVE_FAILURE_TRANSITION = {
   actions: ['storeUnitFailure', 'storeSaveDiagnostics', 'notifyUnitFailure'],
 } as const;
 
-const DISCARD_LOCALLY = [
-  'discardLocally',
+const FINISH_DISCARD = [
   'syncNextUnitToSources',
   'syncNextUnitToDestinations',
   ...CLOSE_PROCESSING_FLYOUT,
   ...CLOSE_ROUTING_FLYOUT,
   'resetHistory',
 ] as const;
+
+const DISCARD_LOCALLY = ['discardLocally', ...FINISH_DISCARD] as const;
 
 const DISCARD_TRANSITIONS = [
   {
@@ -155,32 +147,29 @@ const DISCARD_TRANSITIONS = [
   },
 ] as const;
 
-/** Well inside the 10-minute grace after which any save revokes keys of unsaved destinations. */
-const HELD_DESTINATION_KEY_REUSE_MS = 5 * 60 * 1000;
-
-interface DestinationKeyState {
-  held: Record<string, HeldDestinationKey>;
-  superseded: DestinationKeyRef[];
-}
-
-class CanvasSaveError extends Error {
-  constructor(
-    public readonly destinationKeys: DestinationKeyState,
-    /** The PUT got no answer from Kibana, so the server may have stored the unit. */
-    public readonly mayHaveLanded: boolean,
-    options: ErrorOptions
-  ) {
-    super(getFormattedError(options.cause).message, options);
-  }
-}
-
-const hasUnitChanges = ({
+/** Whether the Map has changes that Save would store or Discard would drop. */
+export const hasUnitChanges = ({
   unit,
   nextUnit,
   newSourceIds = [],
   routingSignalEdits,
 }: CanvasState): boolean =>
   diffUnits(unit, nextUnit, { newSourceIds, routingSignalEdits }).length > 0;
+
+const contextForStoredUnit = ({ unit }: CanvasSaveResult): Partial<CanvasState> => ({
+  unit,
+  nextUnit: unit,
+  draftDestinations: {},
+  flyoutStagedUnit: undefined,
+  routingDiagnostics: [],
+  processingDiagnostics: [],
+  reservedIds: undefined,
+  routingSignalEdits: undefined,
+  saveOutcomeUnknown: undefined,
+  newSourceIds: undefined,
+  discardUnconfirmed: undefined,
+  error: undefined,
+});
 
 /**
  * Compares everything a caller can author on a source, so another caller's edit makes it not
@@ -310,10 +299,7 @@ export const canvasStateMachine = setup({
       return {
         draftDestinations: {
           ...context.draftDestinations,
-          [id]: {
-            secrets: event.secrets,
-            apiKeyPatterns: event.draftApiKeyPatterns,
-          },
+          [id]: { secrets: event.secrets },
         },
       };
     }),
@@ -343,25 +329,11 @@ export const canvasStateMachine = setup({
       }
       const unit = withCreatedSourceIds(event.output, context.unit);
       const nextUnit = applySourceCreate(context.nextUnit, unit, context.sourceSave.sourceIds);
-      const {
-        heldDestinationKeys = {},
-        supersededDestinationKeys = [],
-        newSourceIds = [],
-      } = context;
+      const { newSourceIds = [] } = context;
       return {
         unit,
         nextUnit: isSameUnit(nextUnit, unit) ? unit : nextUnit,
         newSourceIds: [...new Set([...newSourceIds, ...context.sourceSave.sourceIds])],
-        // The source save wrote a unit without the staged destinations, so the server has revoked
-        // any held key it stored. The next Save mints fresh keys and deletes these.
-        heldDestinationKeys: undefined,
-        supersededDestinationKeys: [
-          ...supersededDestinationKeys,
-          ...Object.entries(heldDestinationKeys).map(([destinationId, { id: apiKeyId }]) => ({
-            destinationId,
-            apiKeyId,
-          })),
-        ],
       };
     }),
     rebaseHistoryOnSavedSource: getPlaceholderFor(createRebaseHistoryOnSavedSourceAction),
@@ -421,8 +393,6 @@ export const canvasStateMachine = setup({
         flyoutStagedUnit: undefined,
         routingDiagnostics: [],
         processingDiagnostics: [],
-        heldDestinationKeys: undefined,
-        supersededDestinationKeys: undefined,
         reservedIds: undefined,
         routingSignalEdits: undefined,
         saveOutcomeUnknown: undefined,
@@ -433,30 +403,11 @@ export const canvasStateMachine = setup({
         error: undefined,
       };
     }),
-    storePersistedUnitDefinition: assign(({ event }) => {
-      if (event.type !== 'xstate.done.actor.persistUnitDefinition') {
-        return {};
-      }
-      const { unit, undeletedDestinationKeys } = event.output;
-      return {
-        unit,
-        nextUnit: unit,
-        draftDestinations: {},
-        flyoutStagedUnit: undefined,
-        routingDiagnostics: [],
-        processingDiagnostics: [],
-        heldDestinationKeys: undefined,
-        // The next save tries these deletes again.
-        supersededDestinationKeys:
-          undeletedDestinationKeys.length > 0 ? undeletedDestinationKeys : undefined,
-        reservedIds: undefined,
-        routingSignalEdits: undefined,
-        saveOutcomeUnknown: undefined,
-        newSourceIds: undefined,
-        discardUnconfirmed: undefined,
-        error: undefined,
-      };
-    }),
+    storePersistedUnitDefinition: assign(({ event }) =>
+      event.type === 'xstate.done.actor.persistUnitDefinition'
+        ? contextForStoredUnit(event.output)
+        : {}
+    ),
     discardLocally: assign(({ context }) => ({
       nextUnit: context.unit,
       draftDestinations: {},
@@ -469,29 +420,11 @@ export const canvasStateMachine = setup({
       error: undefined,
     })),
     clearDiscardError: assign({ discardError: undefined }),
-    storeDiscardedUnit: assign(({ event }) => {
-      if (event.type !== 'xstate.done.actor.discardUnitChanges') {
-        return {};
-      }
-      const { unit, undeletedDestinationKeys } = event.output;
-      return {
-        unit,
-        nextUnit: unit,
-        draftDestinations: {},
-        flyoutStagedUnit: undefined,
-        routingDiagnostics: [],
-        processingDiagnostics: [],
-        heldDestinationKeys: undefined,
-        supersededDestinationKeys:
-          undeletedDestinationKeys.length > 0 ? undeletedDestinationKeys : undefined,
-        reservedIds: undefined,
-        routingSignalEdits: undefined,
-        saveOutcomeUnknown: undefined,
-        newSourceIds: undefined,
-        discardUnconfirmed: undefined,
-        error: undefined,
-      };
-    }),
+    storeDiscardedUnit: assign(({ event }) =>
+      event.type === 'xstate.done.actor.discardUnitChanges'
+        ? contextForStoredUnit(event.output)
+        : {}
+    ),
     storeDiscardFailure: assign({
       discardError: ({ event }) =>
         event.type === 'xstate.error.actor.discardUnitChanges' ||
@@ -510,17 +443,15 @@ export const canvasStateMachine = setup({
       ) {
         return {};
       }
-      const saveError = event.error instanceof CanvasSaveError ? event.error : undefined;
-      const error = saveError ? saveError.cause : event.error;
+      const { error } = event;
       return {
         routingDiagnostics: getRoutingDiagnostics(error, context.nextUnit),
         processingDiagnostics: getProcessingDiagnostics(error, context.nextUnit),
-        ...(saveError
+        ...(event.type === 'xstate.error.actor.persistUnitDefinition'
           ? {
-              heldDestinationKeys: saveError.destinationKeys.held,
-              supersededDestinationKeys: saveError.destinationKeys.superseded,
-              // A later rejected save does not undo an earlier one that may have landed.
-              saveOutcomeUnknown: context.saveOutcomeUnknown || saveError.mayHaveLanded,
+              // Without a Kibana error response the PUT may still land. A later rejected save
+              // does not undo an earlier one that may have landed.
+              saveOutcomeUnknown: context.saveOutcomeUnknown || !isKibanaErrorResponse(error),
             }
           : {}),
       };
@@ -545,7 +476,6 @@ export const canvasStateMachine = setup({
     }),
     notifyUnitFailure: getPlaceholderFor(createNotifyUnitFailureAction),
     notifyUnitSaved: getPlaceholderFor(createNotifyUnitSavedAction),
-    notifyDiscardKeysMayRemain: getPlaceholderFor(createNotifyDiscardKeysMayRemainAction),
     notifyDiscardKeptSources: getPlaceholderFor(createNotifyDiscardKeptSourcesAction),
     recordHistory: getPlaceholderFor(createRecordHistoryAction),
     resetHistory: getPlaceholderFor(createResetHistoryAction),
@@ -651,11 +581,9 @@ export const canvasStateMachine = setup({
     // A Save after an unconfirmed Discard could put back the sources that Discard deleted.
     canSaveUnit: and(['hasUnitChanges', 'isDestinationKeyIdle', not('isDiscardUnconfirmed')]),
     hasUnitChanges: ({ context }) => hasUnitChanges(context),
-    /** A local Discard would leave keys or new sources behind, or rest on a stale saved unit. */
+    /** A local Discard would leave new sources behind, or rest on a stale saved unit. */
     needsDiscardRequest: ({ context }) =>
       (context.newSourceIds ?? []).length > 0 ||
-      Object.keys(context.heldDestinationKeys ?? {}).length > 0 ||
-      (context.supersededDestinationKeys ?? []).length > 0 ||
       context.saveOutcomeUnknown === true ||
       context.discardUnconfirmed === true,
     isDiscardUnconfirmed: ({ context }) => context.discardUnconfirmed === true,
@@ -904,11 +832,7 @@ export const canvasStateMachine = setup({
                       'notifyDiscardUnconfirmed',
                       'notifyDiscardKeptSources',
                       'storeLoadedUnitDefinition',
-                      'syncNextUnitToSources',
-                      'syncNextUnitToDestinations',
-                      ...CLOSE_PROCESSING_FLYOUT,
-                      ...CLOSE_ROUTING_FLYOUT,
-                      'resetHistory',
+                      ...FINISH_DISCARD,
                     ],
                   },
                   {
@@ -917,11 +841,7 @@ export const canvasStateMachine = setup({
                     actions: [
                       'notifyDiscardKeptSources',
                       'storeLoadedUnitDefinition',
-                      'syncNextUnitToSources',
-                      'syncNextUnitToDestinations',
-                      ...CLOSE_PROCESSING_FLYOUT,
-                      ...CLOSE_ROUTING_FLYOUT,
-                      'resetHistory',
+                      ...FINISH_DISCARD,
                     ],
                   },
                   {
@@ -968,11 +888,7 @@ export const canvasStateMachine = setup({
               invoke: {
                 id: 'persistUnitDefinition',
                 src: 'persistUnitDefinition',
-                input: ({ context }) => ({
-                  ...getUnitSaveRequest(context),
-                  heldDestinationKeys: context.heldDestinationKeys ?? {},
-                  supersededDestinationKeys: context.supersededDestinationKeys ?? [],
-                }),
+                input: ({ context }) => getUnitSaveRequest(context),
                 onDone: {
                   target: 'ready',
                   actions: [
@@ -1025,22 +941,10 @@ export const canvasStateMachine = setup({
                 input: ({ context }) => ({
                   created: context.unit,
                   newSourceIds: context.newSourceIds ?? [],
-                  heldDestinationKeys: context.heldDestinationKeys ?? {},
-                  supersededDestinationKeys: context.supersededDestinationKeys ?? [],
-                  saveOutcomeUnknown: context.saveOutcomeUnknown === true,
                 }),
                 onDone: {
                   target: 'ready',
-                  actions: [
-                    'notifyDiscardKeysMayRemain',
-                    'notifyDiscardKeptSources',
-                    'storeDiscardedUnit',
-                    'syncNextUnitToSources',
-                    'syncNextUnitToDestinations',
-                    ...CLOSE_PROCESSING_FLYOUT,
-                    ...CLOSE_ROUTING_FLYOUT,
-                    'resetHistory',
-                  ],
+                  actions: ['notifyDiscardKeptSources', 'storeDiscardedUnit', ...FINISH_DISCARD],
                 },
                 onError: [
                   {
@@ -1091,7 +995,6 @@ export const canvasStateMachine = setup({
         input: {
           unitDefinition,
           parentRef: self,
-          stageOnMap: true,
         },
       }),
     };
@@ -1128,16 +1031,11 @@ export function createCanvasMachineImplementations({
       }),
       loadUnitDefinition: createLoadUnitDefinitionActor({ loadUnitDefinition }),
       validateUnitDefinition: createValidateUnitDefinitionActor({ validateUnitDefinition }),
-      persistUnitDefinition: createPersistUnitDefinitionActor({
-        persistUnitDefinition,
-        loadUnitDefinition,
-        apiKeyGenerationDeps,
-      }),
+      persistUnitDefinition: createPersistUnitDefinitionActor({ persistUnitDefinition }),
       persistSourceCreate: createPersistSourceCreateActor({ persistUnitDefinition }),
       discardUnitChanges: createDiscardUnitChangesActor({
         loadUnitDefinition,
         persistUnitDefinition,
-        apiKeyGenerationDeps,
       }),
     },
     actions: {
@@ -1145,7 +1043,6 @@ export function createCanvasMachineImplementations({
       notifyUnitFailure: createNotifyUnitFailureAction({ core }),
       notifyDiscardUnconfirmed: createNotifyDiscardUnconfirmedAction({ core }),
       notifyUnitSaved: createNotifyUnitSavedAction({ core }),
-      notifyDiscardKeysMayRemain: createNotifyDiscardKeysMayRemainAction({ core }),
       notifyDiscardKeptSources: createNotifyDiscardKeptSourcesAction({ core }),
       recordHistory: createRecordHistoryAction(createHistoryRef),
       resetHistory: createResetHistoryAction(createHistoryRef),
@@ -1213,152 +1110,31 @@ function createValidateUnitDefinitionActor({
 
 function createPersistUnitDefinitionActor({
   persistUnitDefinition,
-  loadUnitDefinition,
-  apiKeyGenerationDeps,
-}: Pick<
-  CanvasStateServiceDeps,
-  'persistUnitDefinition' | 'loadUnitDefinition' | 'apiKeyGenerationDeps'
->) {
-  const services = createDestinationApiKeyServices(apiKeyGenerationDeps);
-  const deleteKeys = createDeleteDestinationKeys(services);
-  /** The sent keys a retry may reuse: all of them unless the save surely did not land. */
-  const getKeysToHold = async (
-    error: unknown,
-    sent: Record<string, HeldDestinationKey>
-  ): Promise<DestinationKeyState> => {
-    // Without a Kibana error response the PUT may still land.
-    if (!isKibanaErrorResponse(error) || Object.keys(sent).length === 0) {
-      return { held: sent, superseded: [] };
-    }
-    const stored = await loadUnitDefinition().catch(() => undefined);
-    if (!stored) {
-      return { held: sent, superseded: [] };
-    }
-    const storedIds = new Set(getUnitDestinations(stored).map(({ id }) => id));
-    const unused = Object.entries(sent)
-      .filter(([destinationId]) => !storedIds.has(destinationId))
-      .map(([destinationId, { id: apiKeyId }]) => ({ destinationId, apiKeyId }));
-    return {
-      held: Object.fromEntries(
-        Object.entries(sent).filter(([destinationId]) => storedIds.has(destinationId))
-      ),
-      // A delete whose response was lost may still have revoked the key, so it is never sent again.
-      superseded: await deleteKeys(unused),
-    };
-  };
-
+}: Pick<CanvasStateServiceDeps, 'persistUnitDefinition'>) {
   return fromPromise(
     async ({
-      input: {
-        unit,
-        secrets,
-        destinationKeysToCreate,
-        heldDestinationKeys,
-        supersededDestinationKeys,
-      },
+      input: { unit, secrets },
     }: {
-      input: UnitSaveRequest & {
-        heldDestinationKeys: Record<string, HeldDestinationKey>;
-        supersededDestinationKeys: DestinationKeyRef[];
-      };
-    }): Promise<CanvasSaveResult> => {
-      const secretsToSave = { ...secrets };
-      const sent: Record<string, HeldDestinationKey> = {};
-      const minted: DestinationKeyRef[] = [];
-      const keyIds = new Set(destinationKeysToCreate.map(({ id }) => id));
-      const reusable = Object.fromEntries(
-        Object.entries(heldDestinationKeys).filter(([destinationId]) => keyIds.has(destinationId))
-      );
-      // A held key of a destination this save leaves out is unused once a save lands.
-      const supersededBefore = [
-        ...supersededDestinationKeys,
-        ...Object.entries(heldDestinationKeys)
-          .filter(([destinationId]) => !keyIds.has(destinationId))
-          .map(([destinationId, { id: apiKeyId }]) => ({ destinationId, apiKeyId })),
-      ];
-      const superseded = [...supersededBefore];
-      try {
-        for (const { id, patterns } of destinationKeysToCreate) {
-          const held = reusable[id];
-          if (held && Date.now() - held.mintedAt < HELD_DESTINATION_KEY_REUSE_MS) {
-            sent[id] = held;
-          } else {
-            if (held) {
-              superseded.push({ destinationId: id, apiKeyId: held.id });
-            }
-            const mintedAt = Date.now();
-            const { id: apiKeyId, encoded } = await services.generate(id, patterns);
-            sent[id] = { id: apiKeyId, encoded, mintedAt };
-            minted.push({ destinationId: id, apiKeyId });
-          }
-          secretsToSave[localElasticsearchCredentialName(id)] = sent[id].encoded;
-        }
-      } catch (error) {
-        // No PUT carried the keys minted here, so no saved destination uses them.
-        await deleteKeys(minted);
-        throw new CanvasSaveError({ held: reusable, superseded: supersededBefore }, false, {
-          cause: error,
-        });
-      }
-
-      let saved: Unit;
-      try {
-        saved = await persistUnitDefinition(
-          unit,
-          Object.keys(secretsToSave).length > 0 ? secretsToSave : undefined
-        );
-      } catch (error) {
-        const kept = await getKeysToHold(error, sent);
-        throw new CanvasSaveError(
-          { held: kept.held, superseded: [...superseded, ...kept.superseded] },
-          !isKibanaErrorResponse(error),
-          { cause: error }
-        );
-      }
-      // The saved destinations use the keys just sent, so the replaced ones are unused.
-      return { unit: saved, undeletedDestinationKeys: await deleteKeys(superseded) };
-    }
+      input: UnitSaveRequest;
+    }): Promise<CanvasSaveResult> => ({
+      unit: await persistUnitDefinition(
+        unit,
+        Object.keys(secrets).length > 0 ? secrets : undefined
+      ),
+    })
   );
-}
-
-function createDeleteDestinationKeys(services: ReturnType<typeof createDestinationApiKeyServices>) {
-  return async (keys: DestinationKeyRef[]): Promise<DestinationKeyRef[]> => {
-    const results = await Promise.allSettled(
-      keys.map(({ destinationId, apiKeyId }) => services.delete(destinationId, apiKeyId))
-    );
-    return keys.filter((_, index) => results[index].status === 'rejected');
-  };
 }
 
 /** Builds on the stored unit, never `context.unit`, which another tab may have outdated. */
 function createDiscardUnitChangesActor({
   loadUnitDefinition,
   persistUnitDefinition,
-  apiKeyGenerationDeps,
-}: Pick<
-  CanvasStateServiceDeps,
-  'loadUnitDefinition' | 'persistUnitDefinition' | 'apiKeyGenerationDeps'
->) {
-  const deleteKeys = createDeleteDestinationKeys(
-    createDestinationApiKeyServices(apiKeyGenerationDeps)
-  );
+}: Pick<CanvasStateServiceDeps, 'loadUnitDefinition' | 'persistUnitDefinition'>) {
   return fromPromise(
     async ({
-      input: {
-        created,
-        newSourceIds,
-        heldDestinationKeys,
-        supersededDestinationKeys,
-        saveOutcomeUnknown,
-      },
+      input: { created, newSourceIds },
     }: {
-      input: {
-        created: Unit;
-        newSourceIds: readonly string[];
-        heldDestinationKeys: Record<string, HeldDestinationKey>;
-        supersededDestinationKeys: DestinationKeyRef[];
-        saveOutcomeUnknown: boolean;
-      };
+      input: { created: Unit; newSourceIds: readonly string[] };
     }): Promise<CanvasDiscardResult> => {
       const base = await loadUnitDefinition();
       const ownSourceIds = newSourceIds.filter((id) => isOwnCreatedSource(base, created, id));
@@ -1380,24 +1156,7 @@ function createDiscardUnitChangesActor({
           throw new CanvasDiscardError(!isKibanaErrorResponse(error), { cause: error });
         }
       }
-      // A Save without an answer may still land with any key it or an earlier Save sent, so all are
-      // forgotten. The first save after the server's grace period revokes those of absent destinations.
-      if (saveOutcomeUnknown) {
-        return { unit: stored, undeletedDestinationKeys: [], keptSourceIds };
-      }
-      // A stored local Elasticsearch destination may use a held key, so it is forgotten, not deleted.
-      const storedLocalIds = new Set(
-        getUnitDestinations(stored)
-          .filter(isLocalElasticsearchDestination)
-          .map(({ id }) => id)
-      );
-      const keys = [
-        ...supersededDestinationKeys,
-        ...Object.entries(heldDestinationKeys)
-          .filter(([destinationId]) => !storedLocalIds.has(destinationId))
-          .map(([destinationId, { id: apiKeyId }]) => ({ destinationId, apiKeyId })),
-      ];
-      return { unit: stored, undeletedDestinationKeys: await deleteKeys(keys), keptSourceIds };
+      return { unit: stored, keptSourceIds };
     }
   );
 }
@@ -1433,29 +1192,12 @@ function createResetHistoryAction(createHistoryRef: CanvasCreateHistoryRef) {
 }
 
 function createNotifyUnitSavedAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
-  return ({ event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
+  return () => {
     core.notifications.toasts.addSuccess({
       title: i18n.translate('xpack.streams.streamDetailCanvas.mapSavedSuccessTitle', {
         defaultMessage: 'Map saved',
       }),
     });
-    if (
-      event.type === 'xstate.done.actor.persistUnitDefinition' &&
-      event.output.undeletedDestinationKeys.length > 0
-    ) {
-      notifyApiKeysMayRemain(core.notifications.toasts);
-    }
-  };
-}
-
-function createNotifyDiscardKeysMayRemainAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
-  return ({ event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
-    if (
-      event.type === 'xstate.done.actor.discardUnitChanges' &&
-      event.output.undeletedDestinationKeys.length > 0
-    ) {
-      notifyApiKeysMayRemain(core.notifications.toasts);
-    }
   };
 }
 

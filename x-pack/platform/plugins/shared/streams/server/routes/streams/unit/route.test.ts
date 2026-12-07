@@ -289,6 +289,7 @@ describe('PUT and GET /internal/streams/unit/{id} source creation ids', () => {
     });
     expect(created).not.toHaveProperty('source_creation_ids');
     expect(loaded.source_creation_ids).toEqual(created.added_source_creation_ids);
+    expect(loaded).not.toHaveProperty('metadata');
   });
 
   it('returns no creation id for a source a PUT finds already stored, also from a full GET response', async () => {

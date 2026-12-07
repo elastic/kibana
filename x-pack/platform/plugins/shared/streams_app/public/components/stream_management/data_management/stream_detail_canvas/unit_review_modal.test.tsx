@@ -48,7 +48,9 @@ const renderModal = (props: Partial<UnitReviewModalProps> = {}) => {
         unsavedUnit={unit}
         problems={[]}
         isSaving={false}
+        isSaveBlocked={false}
         diagnostics={[]}
+        check={{ status: 'idle' }}
         onCancel={onCancel}
         onSave={onSave}
         {...props}

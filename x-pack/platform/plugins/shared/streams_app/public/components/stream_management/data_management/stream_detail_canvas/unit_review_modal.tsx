@@ -53,16 +53,14 @@ export interface UnitReviewModalProps {
   unsavedUnit: Unit;
   problems: readonly UnitProblem[];
   isSaving: boolean;
-  isSaveBlocked?: boolean;
+  isSaveBlocked: boolean;
   error?: Error;
   diagnostics: readonly string[];
   /** The server check, which runs only once the browser checks pass. */
-  check?: UnitReviewCheck;
+  check: UnitReviewCheck;
   onCancel: () => void;
   onSave: () => void;
 }
-
-const IDLE_CHECK: UnitReviewCheck = { status: 'idle' };
 
 const PROBLEMS_TITLE = i18n.translate('xpack.streams.canvas.reviewModal.problemsTitle', {
   defaultMessage: 'Fix these before saving',
@@ -379,8 +377,8 @@ const ChangeList = ({
 
 const MessageList = ({ messages }: { messages: readonly string[] }) => (
   <ul>
-    {messages.map((message) => (
-      <li key={message}>{message}</li>
+    {messages.map((message, index) => (
+      <li key={index}>{message}</li>
     ))}
   </ul>
 );
@@ -426,11 +424,7 @@ const getCheckCallouts = (
         title={PROBLEMS_TITLE}
         data-test-subj="streamsCanvasReviewProblems"
       >
-        <ul>
-          {problems.map(({ id, message }) => (
-            <li key={id}>{message}</li>
-          ))}
-        </ul>
+        <MessageList messages={problems.map(({ message }) => message)} />
       </KbnDangerCallout>
     );
   }
@@ -475,10 +469,10 @@ export function UnitReviewModal({
   unsavedUnit,
   problems,
   isSaving,
-  isSaveBlocked = false,
+  isSaveBlocked,
   error,
   diagnostics,
-  check = IDLE_CHECK,
+  check,
   onCancel,
   onSave,
 }: UnitReviewModalProps) {
@@ -527,11 +521,7 @@ export function UnitReviewModal({
               text={error.message}
             >
               {unlistedDiagnostics.length > 0 ? (
-                <ul>
-                  {unlistedDiagnostics.map((message, index) => (
-                    <li key={index}>{message}</li>
-                  ))}
-                </ul>
+                <MessageList messages={unlistedDiagnostics} />
               ) : null}
             </KbnDangerCallout>
             <EuiSpacer size="m" />

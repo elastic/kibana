@@ -53,7 +53,6 @@ import {
 import { createS3UnitDestination, s3CredentialNames } from '../s3_destination_models';
 import {
   createDestinationApiKeyServices,
-  type DestinationApiKey,
   type DestinationApiKeyGenerationDeps,
   type DestinationApiKeyServices,
 } from '../destination_api_keys';
@@ -79,7 +78,6 @@ export interface DestinationsParentEvent {
   destinationIds: string[];
   intent: 'create' | 'delete';
   secrets?: StreamsUnit.Secrets;
-  draftApiKeyPatterns?: string[];
 }
 
 /** The page time filter: the range at start, then each change and refresh from `timeState$`. */
@@ -91,12 +89,11 @@ export interface DestinationsTimeDeps {
 export interface DestinationsStateInput {
   unitDefinition: Unit;
   parentRef: AnyActorRef;
-  stageOnMap?: boolean;
 }
 
 export interface PendingDestination extends DestinationSignalTargets {
   id: string;
-  /** API key write-role globs. */
+  /** Write targets the privilege check runs on. The save mints the key with the same scope. */
   patterns: string[];
 }
 
@@ -104,10 +101,6 @@ export interface PendingDestination extends DestinationSignalTargets {
 export interface DestinationCreationContext {
   formData: DestinationCreationFormData;
   pendingDestination?: PendingDestination;
-  /** Id of the key minted for the pending destination, revoked if the save fails. */
-  pendingApiKeyId?: string;
-  /** Encoded API key sent as a unit secret, never embedded in the unit. */
-  pendingApiKey?: string;
   createdDestination?: DestinationViewModel;
 }
 
@@ -134,7 +127,6 @@ export interface DestinationsStateContext {
   apiKeyError?: string;
   hasReceivedUnit: boolean;
   parentRef: AnyActorRef;
-  stageOnMap?: boolean;
   resolvedIndicesByDestination: ReadonlyMap<string, ResolvedDestinationIndex[]>;
   resolvedIndicesError?: ResolvedIndicesError;
   /** Spawned when a destination's details are first shown, stopped once nothing shows them. */
@@ -182,7 +174,7 @@ export type DestinationsStateEvent =
   | { type: 'modal.openCreate' }
   | { type: 'modal.closeCreate' }
   | { type: 'flyout.close' }
-  | { type: 'xstate.done.actor.prepareApiKey'; output: DestinationApiKey | undefined }
+  | { type: 'xstate.done.actor.prepareApiKey'; output: void }
   | { type: 'xstate.error.actor.prepareApiKey'; error: unknown }
   | { type: 'resolvedIndices.reload' }
   | { type: 'xstate.done.actor.loadResolvedIndices'; output: ResolveUnitIndicesResponse }
@@ -200,12 +192,14 @@ const allocateDestinationId = (context: DestinationsStateContext, name: string):
     ],
   });
 
-/** Values for the unit PUT `secrets`. The created node references them by credential name. */
+/**
+ * Values for the unit PUT `secrets`. The created node references them by credential name. A local
+ * Elasticsearch destination sends none: the save mints its key.
+ */
 const getCreateSecrets = (
-  creationContext: DestinationCreationContext,
+  { formData }: DestinationCreationContext,
   destinationId: string
 ): StreamsUnit.Secrets | undefined => {
-  const { formData } = creationContext;
   switch (formData.storageKind) {
     case 'external_storage': {
       const names = s3CredentialNames(destinationId);
@@ -220,11 +214,7 @@ const getCreateSecrets = (
           formData.remoteElasticsearch.apiKey.trim(),
       };
     case 'local_elasticsearch':
-      return creationContext.pendingApiKey
-        ? {
-            [localElasticsearchCredentialName(destinationId)]: creationContext.pendingApiKey,
-          }
-        : undefined;
+      return undefined;
   }
 };
 
@@ -264,7 +254,6 @@ export const destinationsStateMachine = setup({
   actions: {
     notifyDestinationCreated: getPlaceholderFor(createNotifyDestinationCreatedAction),
     notifyDestinationDeleted: getPlaceholderFor(createNotifyDestinationDeletedAction),
-    revokePendingDestinationApiKey: getPlaceholderFor(createRevokePendingDestinationApiKeyAction),
     notifyResolvedIndicesError: getPlaceholderFor(createNotifyResolvedIndicesErrorAction),
     storeResolvedIndices: assign(({ event }) => {
       if (event.type !== 'xstate.done.actor.loadResolvedIndices') {
@@ -543,12 +532,7 @@ export const destinationsStateMachine = setup({
         unitDestination,
       ]);
       return {
-        creationContext: {
-          ...context.creationContext,
-          pendingApiKeyId: event.output?.id,
-          pendingApiKey: event.output?.encoded,
-          createdDestination,
-        },
+        creationContext: { ...context.creationContext, createdDestination },
         unitDefinition,
         persistenceError: undefined,
         apiKeyError: undefined,
@@ -572,11 +556,6 @@ export const destinationsStateMachine = setup({
           destinationIds: [createdDestination.id],
           intent: 'create',
           secrets: getCreateSecrets(context.creationContext, createdDestination.id),
-          ...(context.stageOnMap
-            ? {
-                draftApiKeyPatterns: context.creationContext.pendingDestination?.patterns,
-              }
-            : {}),
         };
       }
     ),
@@ -638,7 +617,6 @@ export const destinationsStateMachine = setup({
             creationContext: context.creationContext
               ? {
                   ...context.creationContext,
-                  pendingApiKey: undefined,
                   formData: {
                     ...context.creationContext.formData,
                     s3: {
@@ -720,7 +698,6 @@ export const destinationsStateMachine = setup({
     reservedIds: [],
     hasReceivedUnit: false,
     parentRef: input.parentRef,
-    stageOnMap: input.stageOnMap,
     resolvedIndicesByDestination: new Map(),
     destinationDetailRefs: new Map(),
     destinationDetailViewerIds: new Map(),
@@ -790,11 +767,7 @@ export const destinationsStateMachine = setup({
               if (!pendingDestination) {
                 throw new Error('Expected a pending destination');
               }
-              return {
-                destinationId: pendingDestination.id,
-                patterns: pendingDestination.patterns,
-                stageOnMap: context.stageOnMap,
-              };
+              return { patterns: pendingDestination.patterns };
             },
             onDone: {
               target: 'persisting',
@@ -817,7 +790,7 @@ export const destinationsStateMachine = setup({
             'unit.persistenceFailed': {
               guard: 'isCreatedDestination',
               target: 'failed',
-              actions: ['revokePendingDestinationApiKey', 'storePersistenceError'],
+              actions: 'storePersistenceError',
             },
           },
         },
@@ -1032,63 +1005,12 @@ function createNotifyDestinationDeletedAction({ toasts }: { toasts: Toasts }) {
   };
 }
 
-const revokeDestinationApiKey = async ({
-  services,
-  toasts,
-  destinationId,
-  apiKeyId,
-}: {
-  services: DestinationApiKeyServices;
-  toasts: Toasts;
-  destinationId: string;
-  apiKeyId: string;
-}): Promise<void> => {
-  try {
-    await services.delete(destinationId, apiKeyId);
-  } catch {
-    toasts.addWarning({
-      title: i18n.translate('xpack.streams.destinations.unusedApiKeyRevokeFailedTitle', {
-        defaultMessage: 'Could not revoke the unused API key',
-      }),
-      text: i18n.translate('xpack.streams.destinations.unusedApiKeyRevokeFailedText', {
-        defaultMessage:
-          'The API key created for {destinationId} is still active. Invalidate it from Stack Management > API keys.',
-        values: { destinationId },
-      }),
-    });
-  }
-};
-
+/** The unit save mints the key, so the form only checks that it will be allowed to. */
 function createPrepareApiKeyActor({ services }: { services: DestinationApiKeyServices }) {
   return fromPromise(
-    async ({
-      input: { destinationId, patterns, stageOnMap },
-    }: {
-      input: { destinationId: string; patterns: string[]; stageOnMap?: boolean };
-    }): Promise<DestinationApiKey | undefined> => {
-      if (stageOnMap) {
-        await services.checkPrivileges(patterns);
-        return;
-      }
-      return services.generate(destinationId, patterns);
-    }
+    async ({ input: { patterns } }: { input: { patterns: string[] } }): Promise<void> =>
+      services.checkPrivileges(patterns)
   );
-}
-
-function createRevokePendingDestinationApiKeyAction({
-  services,
-  toasts,
-}: {
-  services: DestinationApiKeyServices;
-  toasts: Toasts;
-}) {
-  return ({ context }: { context: DestinationsStateContext }) => {
-    const destinationId = context.creationContext?.pendingDestination?.id;
-    const apiKeyId = context.creationContext?.pendingApiKeyId;
-    if (destinationId && apiKeyId) {
-      void revokeDestinationApiKey({ services, toasts, destinationId, apiKeyId });
-    }
-  };
 }
 
 function createLoadResolvedIndicesActor({
@@ -1167,10 +1089,6 @@ export const createDestinationsMachineImplementations = ({
       notifyDestinationCreated: createNotifyDestinationCreatedAction({ toasts }),
       notifyDestinationDeleted: createNotifyDestinationDeletedAction({ toasts }),
       notifyResolvedIndicesError: createNotifyResolvedIndicesErrorAction({ toasts }),
-      revokePendingDestinationApiKey: createRevokePendingDestinationApiKeyAction({
-        services,
-        toasts,
-      }),
     },
   };
 };

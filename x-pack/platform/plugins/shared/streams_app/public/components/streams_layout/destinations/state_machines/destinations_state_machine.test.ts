@@ -12,7 +12,7 @@ import { Subject, type ObservedValueOf } from 'rxjs';
 import { createActor, waitFor, type Actor, type AnyActorRef } from 'xstate';
 import { createDefaultUnit } from '../../../../services/unit_repository';
 import type { DestinationApiKeyGenerationDeps } from '../destination_api_keys';
-import type { UnitDestination } from '@kbn/streams-schema';
+import { getUnitDestinationWritePatterns, type UnitDestination } from '@kbn/streams-schema';
 import {
   EMPTY_DESTINATION_CREATION_FORM,
   EMPTY_ELASTICSEARCH_DESTINATION_FORM,
@@ -30,12 +30,8 @@ import {
 
 type DestinationsActor = Actor<typeof destinationsStateMachine>;
 
-const apiKeyResponse = {
-  id: 'k',
-  name: 'k',
-  createdAt: 'now',
-  encodedApiKey: 'encoded-secret-value',
-};
+const PRIVILEGES = 'POST /internal/streams/destinations/api_key/privileges';
+const privilegesResponse = { canCreate: true, failure: 'none', missingPatterns: [] };
 const REMOTE_KEY = 'remote-key-value-1';
 
 describe('destinationsStateMachine', () => {
@@ -86,10 +82,10 @@ describe('destinationsStateMachine', () => {
     },
   });
 
-  const failLocalMint = async () => {
+  const failLocalPrivilegeCheck = async () => {
     await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
     fetch.mockImplementationOnce(async () => {
-      throw new Error('mint failed');
+      throw new Error('privilege check failed');
     });
     actor.send({ type: 'modal.openCreate' });
     actor.send({
@@ -106,7 +102,7 @@ describe('destinationsStateMachine', () => {
 
   beforeEach(() => {
     fetch = jest.fn(async (endpoint: string) =>
-      endpoint.startsWith('GET /internal/streams/unit/') ? { destinations: {} } : apiKeyResponse
+      endpoint.startsWith('GET /internal/streams/unit/') ? { destinations: {} } : privilegesResponse
     );
     timeState$ = new Subject();
     parentSend = jest.fn();
@@ -413,8 +409,8 @@ describe('destinationsStateMachine', () => {
     }
   );
 
-  it('does not revoke stale Elasticsearch pending ids when an S3 persist fails after a failed mint', async () => {
-    await failLocalMint();
+  it('sends no key request when an S3 persist fails after a refused privilege check', async () => {
+    await failLocalPrivilegeCheck();
     actor.send({ type: 'destination.create', formData: s3FormData });
     actor.send({
       type: 'unit.persistenceFailed',
@@ -423,9 +419,7 @@ describe('destinationsStateMachine', () => {
       message: 'nope',
       intent: 'create',
     });
-    expect(apiKeyCalls().filter(([endpoint]: [string]) => endpoint.startsWith('DELETE'))).toEqual(
-      []
-    );
+    expect(apiKeyCalls().map(([endpoint]: [string]) => endpoint)).toEqual([PRIVILEGES]);
   });
 
   it.each<[string, Partial<ElasticsearchDestinationFormData>, string[]]>([
@@ -467,21 +461,33 @@ describe('destinationsStateMachine', () => {
       ],
     ],
     ['Fixed docs only', { auto: false, docsIndex: 'accounting-2026' }, ['accounting-2026']],
-  ])('scopes the destination key to the docs targets (%s)', async (_, elasticsearch, patterns) => {
-    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
-    actor.send({ type: 'modal.openCreate' });
-    actor.send({
-      type: 'destination.create',
-      formData: {
-        ...EMPTY_DESTINATION_CREATION_FORM,
-        destinationName: 'Central',
-        elasticsearch: { ...EMPTY_ELASTICSEARCH_DESTINATION_FORM, ...elasticsearch },
-      },
-    });
-    await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
+  ])(
+    'checks privileges on the targets the save scopes the key to (%s)',
+    async (_, elasticsearch, patterns) => {
+      await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+      actor.send({ type: 'modal.openCreate' });
+      actor.send({
+        type: 'destination.create',
+        formData: {
+          ...EMPTY_DESTINATION_CREATION_FORM,
+          destinationName: 'Central',
+          elasticsearch: { ...EMPTY_ELASTICSEARCH_DESTINATION_FORM, ...elasticsearch },
+        },
+      });
+      await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
 
-    expect(apiKeyCalls()[0][1].params.body.patterns).toEqual(patterns);
-  });
+      expect(apiKeyCalls()[0][1].params.body.patterns).toEqual(patterns);
+      // The server mints from the stored destination, so the scopes must match.
+      const [[sent]] = parentSend.mock.calls;
+      const node = sent.unitDefinition.unit.destinations.find(
+        ({ id }: UnitDestination) => id === 'central'
+      );
+      if (!node) {
+        throw new Error('Expected the created destination');
+      }
+      expect(getUnitDestinationWritePatterns(node)).toEqual(patterns);
+    }
+  );
 
   it('keeps a unit loaded from outside when a destination is deleted afterwards', async () => {
     await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
@@ -635,41 +641,28 @@ describe('destinationsStateMachine', () => {
     expect(actor.getSnapshot().context.destinationDetailRefs).toBe(context.destinationDetailRefs);
   });
 
-  it('mints a key for a local Elasticsearch create and sends it only as a secret', async () => {
+  it('checks privileges for a local Elasticsearch create and sends no key, so the save mints it', async () => {
     actor.send({ type: 'modal.openCreate' });
     actor.send({
       type: 'destination.create',
       formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Logs' },
     });
     await waitFor(actor, (snapshot) => snapshot.matches({ configuring: 'persisting' }));
-    expect(apiKeyCalls().map(([endpoint]: [string]) => endpoint)).toEqual([
-      'POST /internal/streams/destinations/api_key',
-    ]);
-    expect(parentSend).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'unit.changed',
-        intent: 'create',
-        secrets: { 'logs-api-key': 'encoded-secret-value' },
-      })
-    );
+    expect(apiKeyCalls().map(([endpoint]: [string]) => endpoint)).toEqual([PRIVILEGES]);
     const [[sent]] = parentSend.mock.calls;
+    expect(sent).toEqual(
+      expect.objectContaining({ type: 'unit.changed', intent: 'create', destinationIds: ['logs'] })
+    );
+    expect(sent.secrets).toBeUndefined();
     const node = sent.unitDefinition.unit.destinations?.find(
       ({ id }: UnitDestination) => id === 'logs'
     );
     expect(node?.config).toEqual(
       expect.arrayContaining([{ name: 'api_key', value: { credential: 'logs-api-key' } }])
     );
-    expect(JSON.stringify(sent.unitDefinition)).not.toContain('encoded-secret-value');
-
-    actor.send({
-      type: 'unit.persisted',
-      destinationIds: ['logs'],
-      unitDefinition: sent.unitDefinition,
-    });
-    expect(JSON.stringify(actor.getSnapshot().context)).not.toContain('encoded-secret-value');
   });
 
-  it('revokes only the minted key when a local Elasticsearch create fails to save', async () => {
+  it('keeps the create form with the save error and sends no key request when a local create fails to save', async () => {
     actor.send({ type: 'modal.openCreate' });
     actor.send({
       type: 'destination.create',
@@ -685,16 +678,16 @@ describe('destinationsStateMachine', () => {
       intent: 'create',
     });
 
-    const deletes = apiKeyCalls().filter(([endpoint]: [string]) => endpoint.startsWith('DELETE'));
-    expect(deletes).toEqual([
-      [
-        'DELETE /internal/streams/destinations/api_key',
-        expect.objectContaining({
-          params: { body: { destinationId: destinationIds[0], apiKeyId: 'k', unitId: 'default' } },
-        }),
-      ],
-    ]);
-    expect(JSON.stringify(actor.getSnapshot().context)).not.toContain('encoded-secret-value');
+    expect(actor.getSnapshot().matches({ configuring: 'failed' })).toBe(true);
+    expect(actor.getSnapshot().context.persistenceError).toBe('nope');
+    expect(apiKeyCalls().map(([endpoint]: [string]) => endpoint)).toEqual([PRIVILEGES]);
+  });
+
+  it('keeps the create form open with the privilege error when the check refuses', async () => {
+    await failLocalPrivilegeCheck();
+
+    expect(actor.getSnapshot().context.apiKeyError).toBe('privilege check failed');
+    expect(parentSend).not.toHaveBeenCalled();
   });
 
   describe('remote Elasticsearch', () => {
@@ -774,8 +767,8 @@ describe('destinationsStateMachine', () => {
       }
     );
 
-    it('does not revoke stale Elasticsearch pending ids when a remote persist fails after a failed mint', async () => {
-      await failLocalMint();
+    it('sends no key request when a remote persist fails after a refused privilege check', async () => {
+      await failLocalPrivilegeCheck();
       actor.send({ type: 'destination.create', formData: remoteFormData() });
       actor.send({
         type: 'unit.persistenceFailed',
@@ -785,9 +778,7 @@ describe('destinationsStateMachine', () => {
         intent: 'create',
       });
       expect(actor.getSnapshot().matches({ configuring: 'failed' })).toBe(true);
-      expect(apiKeyCalls().filter(([endpoint]: [string]) => endpoint.startsWith('DELETE'))).toEqual(
-        []
-      );
+      expect(apiKeyCalls().map(([endpoint]: [string]) => endpoint)).toEqual([PRIVILEGES]);
     });
   });
 });

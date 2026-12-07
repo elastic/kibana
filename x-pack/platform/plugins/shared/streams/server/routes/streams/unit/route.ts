@@ -14,6 +14,7 @@ import { StreamsUnitService } from '../../../lib/saved_objects/streams_unit_serv
 import { isApiKeyOfRemovedComponent } from '../../../lib/unit_config/unit_api_keys';
 import type { RemoteDestinationUnverified } from '../../../lib/unit_config/types';
 import { createServerRoute } from '../../create_server_route';
+import { createDestinationApiKey } from '../../internal/streams/destinations/destination_api_key';
 import { getRequestAbortSignal } from '../../utils/get_request_abort_signal';
 import { assertStreamsCanvasEnabled } from './assert_streams_canvas_enabled';
 import { indexMetadataRoute } from './index_metadata';
@@ -131,13 +132,14 @@ export const putStreamsUnitRoute = createServerRoute({
     ui_metadata_not_persisted?: true;
     remote_destinations_unverified?: RemoteDestinationUnverified[];
   }> => {
+    const clients = await getScopedClients({ request });
     const {
       unitSoClient,
       uiSettingsClient,
       encryptedSavedObjectsClient,
       canEncrypt,
       invalidateApiKeysAsInternalUser,
-    } = await getScopedClients({ request });
+    } = clients;
 
     await assertStreamsCanvasEnabled(uiSettingsClient);
 
@@ -158,6 +160,8 @@ export const putStreamsUnitRoute = createServerRoute({
       canEncrypt,
       invalidateApiKeys: invalidateApiKeysAsInternalUser,
       probeRemoteDestination: unitConfigHooks.probeRemoteDestination,
+      mintDestinationApiKey: (mintParams) =>
+        createDestinationApiKey({ clients, logger, ...mintParams }),
     });
 
     let apiKeysMayRemain = false;
@@ -233,7 +237,7 @@ export const validateStreamsUnitRoute = createServerRoute({
     // ui_metadata is checked as in the PUT, then ignored.
     const { secrets } = assertUnitPutEnvelope(parsed);
 
-    // No publish or API key hooks: the dry run must not reach them.
+    // No publish, API key or mint hooks: the dry run must not reach them.
     const streamsUnitService = new StreamsUnitService({
       soClient: unitSoClient,
       logger,

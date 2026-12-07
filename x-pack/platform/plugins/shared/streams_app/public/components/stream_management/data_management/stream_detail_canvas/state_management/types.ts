@@ -90,23 +90,8 @@ export interface CanvasProcessingFlyout {
   line?: UnitLine;
 }
 
-/** A destination key sent in a PUT whose outcome is unknown, kept so a retry can send it again. */
-export interface HeldDestinationKey {
-  id: string;
-  encoded: string;
-  /** Client time when the mint was requested, never later than the server's `created_at`. */
-  mintedAt: number;
-}
-
-export interface DestinationKeyRef {
-  destinationId: string;
-  apiKeyId: string;
-}
-
 export interface CanvasSaveResult {
   unit: Unit;
-  /** Replaced keys whose delete failed. */
-  undeletedDestinationKeys: DestinationKeyRef[];
 }
 
 export interface CanvasDiscardResult extends CanvasSaveResult {
@@ -125,7 +110,7 @@ export interface CanvasState {
   urlState: CanvasUrlInput;
   unit: Unit;
   nextUnit: Unit;
-  draftDestinations: Record<string, { secrets?: StreamsUnit.Secrets; apiKeyPatterns?: string[] }>;
+  draftDestinations: Record<string, { secrets?: StreamsUnit.Secrets }>;
   /** The source create being saved on top of `unit`. */
   sourceSave?: { unit: Unit; sourceIds: string[] };
   routingFlyout?: CanvasRoutingFlyout;
@@ -135,9 +120,6 @@ export interface CanvasState {
   /** Diagnostics of the last failed save that point at routing nodes of `nextUnit`. */
   routingDiagnostics?: RoutingDiagnostic[];
   processingDiagnostics?: ProcessingDiagnostic[];
-  heldDestinationKeys?: Record<string, HeldDestinationKey>;
-  /** Held keys a retry replaced. Deleted once a save succeeds, as a saved destination may use one until then. */
-  supersededDestinationKeys?: DestinationKeyRef[];
   /** Ids that were on the Map since the last save or load, see `getReservedIds`. */
   reservedIds?: readonly string[];
   /** A Save failed without a Kibana response. A source create would PUT the older saved unit over it. */
@@ -170,7 +152,6 @@ export type CanvasUrlEvent =
       destinationIds: string[];
       intent: 'create' | 'delete';
       secrets?: StreamsUnit.Secrets;
-      draftApiKeyPatterns?: string[];
     }
   | { type: 'unit.stage'; unitDefinition: Unit }
   /** Undo or Redo puts back a unit with the routing signal edits recorded next to it. */

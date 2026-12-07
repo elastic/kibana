@@ -14,6 +14,7 @@ import {
   CATALOGUE_SNAPSHOT,
   mockComponentCatalogue,
 } from '../../../scout/common/ui/fixtures/component_catalogue_mocks';
+import { mockUnitValidate } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 
 const SOURCE_ID = 'canvas-processing-source';
 const DESTINATION_ID = 'canvas-processing-destination';
@@ -110,6 +111,7 @@ test.describe('Stream canvas - processing', { tag: tags.serverless.observability
     writes = [];
     await browserAuth.loginAsAdmin();
     await mockUnit(page, writes);
+    await mockUnitValidate(page);
     await mockComponentCatalogue(page);
     await streams.gotoStreamsLayoutTab('map');
   });

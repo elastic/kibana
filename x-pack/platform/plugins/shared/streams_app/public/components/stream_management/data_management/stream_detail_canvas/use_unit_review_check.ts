@@ -14,7 +14,7 @@ import {
   getRemoteClusterUncheckedText,
   type UnitRepository,
 } from '../../../../services/unit_repository';
-import { getUnitCheckRequest, type UnitSaveRequest } from './state_management/unit_save_request';
+import type { UnitSaveRequest } from './state_management/unit_save_request';
 
 /** The server check the review runs before Save. Only `invalid` blocks Save. */
 export type UnitReviewCheck =
@@ -72,8 +72,8 @@ const toFailedCheck = (error: Error): UnitReviewCheck => {
 };
 
 /**
- * Runs the server checks of a Save on what the Save would send, with placeholders for the
- * destination keys it would mint. Aborts when `enabled` turns false.
+ * Runs the server checks of a Save on what the Save would send. The server validates a
+ * destination key the Save would mint with a placeholder. Aborts when `enabled` turns false.
  */
 export const useUnitReviewCheck = ({
   enabled,
@@ -91,7 +91,7 @@ export const useUnitReviewCheck = ({
       if (!enabled) {
         return undefined;
       }
-      const { unit, secrets } = getUnitCheckRequest(request);
+      const { unit, secrets } = request;
       return validate(unit, secrets, signal);
     },
     [enabled, request, validate]

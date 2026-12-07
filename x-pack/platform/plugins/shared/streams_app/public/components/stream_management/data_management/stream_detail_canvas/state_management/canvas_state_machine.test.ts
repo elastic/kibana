@@ -29,12 +29,15 @@ import type { StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import { diffUnits } from '../../../../../services/unit_changes';
 import {
   getUnitDestinations,
-  localElasticsearchCredentialName,
   withUnitDestinations,
 } from '../../../../streams_layout/destinations/destination_models';
 import { EMPTY_DESTINATION_CREATION_FORM } from '../../../../streams_layout/destinations/types';
 import { s3CredentialNames } from '../../../../streams_layout/destinations/s3_destination_models';
-import { canvasStateMachine, createCanvasMachineImplementations } from './canvas_state_machine';
+import {
+  canvasStateMachine,
+  createCanvasMachineImplementations,
+  hasUnitChanges,
+} from './canvas_state_machine';
 import { selectSavingSourceIds } from './use_canvas_state';
 import { getUnsavedMarks } from '../unsaved_marks';
 import { configuredSourceNodeId } from '../build_unit_connection_edges';
@@ -1476,9 +1479,7 @@ describe('canvasStateMachine', () => {
   });
 });
 
-describe('canvas destination keys', () => {
-  const MINT = 'POST /internal/streams/destinations/api_key';
-  const DELETE = 'DELETE /internal/streams/destinations/api_key';
+describe('canvas saves and discards with local destinations and new sources', () => {
   const unit = createDefaultUnit();
   const localDestination = (id: string): UnitDestination => ({
     id,
@@ -1489,7 +1490,6 @@ describe('canvas destination keys', () => {
   const withLocal = (base: Unit, id: string) =>
     withUnitDestinations(base, [...getUnitDestinations(base), localDestination(id)]);
   const unitWithLocal = withLocal(unit, 'local-es');
-  const credential = localElasticsearchCredentialName('local-es');
   const kibanaError = (statusCode: number) =>
     Object.assign(new Error('Rejected'), {
       name: 'HttpFetchError',
@@ -1503,19 +1503,9 @@ describe('canvas destination keys', () => {
   let load: jest.Mock;
   let core: ReturnType<typeof coreMock.createStart>;
   let actor: CanvasActor;
-  let now: number;
 
   beforeEach(async () => {
-    now = Date.parse('2026-01-01T00:00:00.000Z');
-    jest.spyOn(Date, 'now').mockImplementation(() => now);
-    let minted = 0;
-    fetch = jest.fn(async (endpoint: string) => {
-      if (endpoint !== MINT) {
-        return { invalidatedApiKeys: [] };
-      }
-      minted++;
-      return { id: `key-${minted}`, name: 'n', createdAt: '', encodedApiKey: `secret-${minted}` };
-    });
+    fetch = jest.fn();
     persist = jest.fn(async (unitDefinition: Unit) => unitDefinition);
     load = jest.fn(async () => unit);
     core = coreMock.createStart();
@@ -1564,209 +1554,53 @@ describe('canvas destination keys', () => {
       unitDefinition,
       destinationIds: [id],
       intent: 'create',
-      draftApiKeyPatterns: ['logs-*'],
     });
   };
   const save = async (outcome: (snapshot: CanvasSnapshot) => boolean) => {
     actor.send({ type: 'unit.save' });
     await waitFor(actor, outcome);
   };
-  const mintCount = () => fetch.mock.calls.filter(([endpoint]) => endpoint === MINT).length;
-  const deletedKeyIds = () =>
-    fetch.mock.calls
-      .filter(([endpoint]) => endpoint === DELETE)
-      .map(([, { params }]) => params.body.apiKeyId);
+  const context = () => actor.getSnapshot().context;
 
-  it('mints the key during Save and sends it with the unit', async () => {
+  it('saves a new local destination with no key and no key request, so the server mints it', async () => {
     stageLocal(unitWithLocal, 'local-es');
-    expect(mintCount()).toBe(0);
 
     await save(ready);
 
-    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-1' });
-    expect(mintCount()).toBe(1);
-    expect(deletedKeyIds()).toEqual([]);
+    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, undefined);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(context().unit).toBe(unitWithLocal);
   });
 
-  it('deletes the key when Kibana rejects the save and the destination is not stored', async () => {
+  it.each([
+    ['Kibana rejects it', kibanaError(400), false],
+    ['a gateway answers in place of Kibana', kibanaError(503), true],
+    ['the response is lost', lostResponse(), true],
+  ])('keeps the unsaved edits and shows the error when %s', async (_, error, mayHaveLanded) => {
     stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(error);
+
+    await save(failed);
+
+    expect(context().nextUnit).toBe(unitWithLocal);
+    expect(context().unit).toBe(unit);
+    expect(context().error).toBeDefined();
+    expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
+    expect(context().saveOutcomeUnknown === true).toBe(mayHaveLanded);
+
+    await save(ready);
+    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, undefined);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps an earlier lost save unknown after a later save is rejected', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(lostResponse());
+    await save(failed);
     persist.mockRejectedValueOnce(kibanaError(400));
-
     await save(failed);
 
-    expect(load).toHaveBeenCalledTimes(2);
-    expect(deletedKeyIds()).toEqual(['key-1']);
-    await save(ready);
-    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-2' });
-  });
-
-  it('keeps the key for the retry when the response is lost', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(lostResponse());
-
-    await save(failed);
-    expect(load).toHaveBeenCalledTimes(1);
-    expect(deletedKeyIds()).toEqual([]);
-
-    await save(ready);
-    expect(mintCount()).toBe(1);
-    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-1' });
-    expect(deletedKeyIds()).toEqual([]);
-  });
-
-  it('keeps the key for the retry when a gateway answers in place of Kibana', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(kibanaError(503));
-
-    await save(failed);
-    expect(load).toHaveBeenCalledTimes(1);
-    expect(deletedKeyIds()).toEqual([]);
-
-    await save(ready);
-    expect(mintCount()).toBe(1);
-    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-1' });
-  });
-
-  it('deletes the held key of a destination removed before the retry once a save lands', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(lostResponse());
-    await save(failed);
-
-    const withoutLocal = withUnitSources(unit, [
-      ...getUnitSources(unit),
-      { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
-    ]);
-    actor.send({ type: 'unit.stage', unitDefinition: withoutLocal });
-    await save(ready);
-
-    expect(persist).toHaveBeenLastCalledWith(withoutLocal, undefined);
-    expect(deletedKeyIds()).toEqual(['key-1']);
-  });
-
-  it('warns and deletes a replaced key again on the next save when its delete fails', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(lostResponse());
-    await save(failed);
-    now += 6 * 60 * 1000;
-    const respond = fetch.getMockImplementation();
-    fetch.mockImplementation(async (endpoint: string, options: unknown) => {
-      if (endpoint === DELETE && deletedKeyIds().length === 1) {
-        throw lostResponse();
-      }
-      return respond?.(endpoint, options);
-    });
-
-    await save(ready);
-    expect(deletedKeyIds()).toEqual(['key-1']);
-    expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Some API keys may still be active' })
-    );
-
-    actor.send({
-      type: 'unit.stage',
-      unitDefinition: withUnitSources(unitWithLocal, [
-        ...getUnitSources(unitWithLocal),
-        { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
-      ]),
-    });
-    await save(ready);
-    expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
-  });
-
-  it('keeps the key when the destination is stored despite the error', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(kibanaError(500));
-    load.mockResolvedValueOnce(unitWithLocal);
-
-    await save(failed);
-    expect(deletedKeyIds()).toEqual([]);
-
-    await save(ready);
-    expect(mintCount()).toBe(1);
-    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-1' });
-  });
-
-  it('mints a new key for a retry after the grace period and deletes the old one only once a save lands', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(lostResponse());
-    await save(failed);
-
-    now += 6 * 60 * 1000;
-    persist.mockRejectedValueOnce(lostResponse());
-    await save(failed);
-    expect(mintCount()).toBe(2);
-    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-2' });
-    expect(deletedKeyIds()).toEqual([]);
-
-    await save(ready);
-    expect(mintCount()).toBe(2);
-    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-2' });
-    expect(deletedKeyIds()).toEqual(['key-1']);
-  });
-
-  it('mints a new key for the retry when deleting the unused key may have failed', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(kibanaError(400));
-    const respond = fetch.getMockImplementation();
-    fetch.mockImplementation(async (endpoint: string, options: unknown) => {
-      if (endpoint === DELETE && deletedKeyIds().length === 1) {
-        throw lostResponse();
-      }
-      return respond?.(endpoint, options);
-    });
-
-    await save(failed);
-    expect(deletedKeyIds()).toEqual(['key-1']);
-
-    await save(ready);
-    expect(mintCount()).toBe(2);
-    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-2' });
-    expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
-  });
-
-  it('mints a new key for the retry after a source save replaced what the failed save stored', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(kibanaError(500));
-    load.mockResolvedValueOnce(unitWithLocal);
-    await save(failed);
-
-    actor.send({
-      type: 'unit.changed',
-      unitDefinition: withUnitSources(unitWithLocal, [
-        ...getUnitSources(unitWithLocal),
-        { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
-      ]),
-      sourceIds: ['intake'],
-      intent: 'create',
-    });
-    await waitFor(actor, ready);
-    expect(getUnitDestinations(persist.mock.calls[1][0]).map(({ id }) => id)).not.toContain(
-      'local-es'
-    );
-
-    await save(ready);
-    expect(mintCount()).toBe(2);
-    expect(persist).toHaveBeenLastCalledWith(expect.objectContaining({ unit: expect.anything() }), {
-      [credential]: 'secret-2',
-    });
-    expect(deletedKeyIds()).toEqual(['key-1']);
-  });
-
-  it('deletes only the keys minted in an attempt whose next mint fails', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    stageLocal(withLocal(unitWithLocal, 'other-es'), 'other-es');
-    const mint = fetch.getMockImplementation();
-    fetch.mockImplementation(async (endpoint: string, options: unknown) => {
-      if (endpoint === MINT && mintCount() === 2) {
-        throw new Error('Mint failed');
-      }
-      return mint?.(endpoint, options);
-    });
-
-    await save(failed);
-
-    expect(persist).not.toHaveBeenCalled();
-    expect(deletedKeyIds()).toEqual(['key-1']);
+    expect(context().saveOutcomeUnknown).toBe(true);
   });
 
   describe('new sources', () => {
@@ -1818,21 +1652,17 @@ describe('canvas destination keys', () => {
         });
       const marksSource = () => {
         const snapshot = actor.getSnapshot();
-        const { context } = snapshot;
-        const changes = diffUnits(context.unit, context.nextUnit, {
-          newSourceIds: context.newSourceIds ?? [],
-        });
+        const { unit: saved, nextUnit, newSourceIds: created = [] } = snapshot.context;
+        const changes = diffUnits(saved, nextUnit, { newSourceIds: created });
         return getUnsavedMarks(
           changes,
-          buildUnitGraph(context.nextUnit),
+          buildUnitGraph(nextUnit),
           selectSavingSourceIds(snapshot)
         ).nodeIds.has(configuredSourceNodeId('intake'));
       };
       const changeCount = () => {
-        const { context } = actor.getSnapshot();
-        return diffUnits(context.unit, context.nextUnit, {
-          newSourceIds: context.newSourceIds ?? [],
-        }).length;
+        const { unit: saved, nextUnit, newSourceIds: created = [] } = context();
+        return diffUnits(saved, nextUnit, { newSourceIds: created }).length;
       };
       const holdPersist = () => {
         let answer: (outcome: Error | undefined) => void = () => {};
@@ -1947,7 +1777,6 @@ describe('canvas destination keys', () => {
       actor.send({ type: 'unit.discard' });
       await waitFor(actor, outcome);
     };
-    const context = () => actor.getSnapshot().context;
     const expectKeptWarning = () => {
       expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
       expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
@@ -1975,7 +1804,7 @@ describe('canvas destination keys', () => {
       expect(persist).toHaveBeenCalledTimes(2);
       expect(sourceIds(persist.mock.calls[1][0])).not.toContain('intake');
       expect(persist.mock.calls[1]).toHaveLength(1);
-      expect(mintCount()).toBe(0);
+      expect(fetch).not.toHaveBeenCalled();
       expect(context().newSourceIds).toBeUndefined();
       expect(context().nextUnit).toBe(context().unit);
       expect(sourceIds(context().unit)).not.toContain('intake');
@@ -2404,135 +2233,32 @@ describe('canvas destination keys', () => {
       expect(context().saveOutcomeUnknown).toBeUndefined();
     });
 
-    it('deletes a held key whose destination is no longer stored after Kibana rejected the Save', async () => {
+    it('discards a local destination whose Save Kibana rejected without a request', async () => {
       stageLocal(unitWithLocal, 'local-es');
       persist.mockRejectedValueOnce(kibanaError(500));
-      stored = unitWithLocal;
       await save(failed);
-      expect(context().heldDestinationKeys).toBeDefined();
-      stored = unit;
 
       await discard();
 
-      expect(deletedKeyIds()).toEqual(['key-1']);
-      expect(context().heldDestinationKeys).toBeUndefined();
-      expect(context().supersededDestinationKeys).toBeUndefined();
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(context().nextUnit).toBe(context().unit);
+      expect(getUnitDestinations(context().nextUnit).map(({ id }) => id)).not.toContain('local-es');
     });
 
-    it('forgets a held key of a stored local Elasticsearch destination without deleting it', async () => {
+    it('rebuilds on the stored unit when a Save of a local destination may have landed', async () => {
       stageLocal(unitWithLocal, 'local-es');
-      persist.mockRejectedValueOnce(kibanaError(500));
-      stored = unitWithLocal;
-      await save(failed);
-      expect(context().heldDestinationKeys).toBeDefined();
-
-      await discard();
-
-      expect(deletedKeyIds()).toEqual([]);
-      expect(context().heldDestinationKeys).toBeUndefined();
-      expect(context().supersededDestinationKeys).toBeUndefined();
-      expect(context().unit).toBe(unitWithLocal);
-    });
-
-    it('keeps a key whose delete failed for the next save', async () => {
-      stageLocal(unitWithLocal, 'local-es');
-      persist.mockRejectedValueOnce(kibanaError(500));
-      stored = unitWithLocal;
-      await save(failed);
-      stored = unit;
-      const mint = fetch.getMockImplementation();
-      fetch.mockImplementation(async (endpoint: string, options: unknown) => {
-        if (endpoint === DELETE) {
-          throw new Error('Delete failed');
-        }
-        return mint?.(endpoint, options);
+      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
+        putStored(unitDefinition);
+        throw lostResponse();
       });
-
-      await discard();
-
-      expect(context().supersededDestinationKeys).toEqual([
-        { destinationId: 'local-es', apiKeyId: 'key-1' },
-      ]);
-    });
-
-    it('deletes no key and forgets the kept ones while the last Save may have landed', async () => {
-      stageLocal(unitWithLocal, 'local-es');
-      persist.mockRejectedValueOnce(kibanaError(504));
       await save(failed);
-      now += 6 * 60 * 1000;
-      persist.mockRejectedValueOnce(lostResponse());
-      await save(failed);
-      expect(context().saveOutcomeUnknown).toBe(true);
-      expect(context().heldDestinationKeys).toEqual({
-        'local-es': expect.objectContaining({ id: 'key-2' }),
-      });
-      expect(context().supersededDestinationKeys).toEqual([
-        { destinationId: 'local-es', apiKeyId: 'key-1' },
-      ]);
 
       await discard();
 
-      expect(getUnitDestinations(context().unit).map(({ id }) => id)).not.toContain('local-es');
-      expect(deletedKeyIds()).toEqual([]);
-      expect(context().heldDestinationKeys).toBeUndefined();
-      expect(context().supersededDestinationKeys).toBeUndefined();
-    });
-
-    /** A Save lands but the delete of the key it replaced fails, so the key waits for a retry. */
-    const saveWithFailedKeyDelete = async () => {
-      let deleteFails = true;
-      const respond = fetch.getMockImplementation();
-      stageLocal(unitWithLocal, 'local-es');
-      persist.mockRejectedValueOnce(lostResponse());
-      await save(failed);
-      now += 6 * 60 * 1000;
-      fetch.mockImplementation(async (endpoint: string, options: unknown) => {
-        if (endpoint === DELETE && deleteFails) {
-          throw new Error('Delete failed');
-        }
-        return respond?.(endpoint, options);
-      });
-      await save(ready);
-      expect(context().supersededDestinationKeys).toEqual([
-        { destinationId: 'local-es', apiKeyId: 'key-1' },
-      ]);
-      actor.send({
-        type: 'unit.stage',
-        unitDefinition: withUnitSources(context().unit, [
-          ...getUnitSources(context().unit),
-          { id: 'edit', type: 'otlp', supported_telemetry: ['logs'] },
-        ]),
-      });
-      return {
-        setDeleteFails: (fails: boolean) => {
-          deleteFails = fails;
-        },
-      };
-    };
-
-    it('deletes a replaced key of a stored destination that a Save could not delete', async () => {
-      const { setDeleteFails } = await saveWithFailedKeyDelete();
-      setDeleteFails(false);
-
-      await discard();
-
-      expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
-      expect(context().supersededDestinationKeys).toBeUndefined();
-    });
-
-    it('keeps a replaced key for the next try when its delete in Discard fails again', async () => {
-      await saveWithFailedKeyDelete();
-      core.notifications.toasts.addWarning.mockClear();
-
-      await discard();
-
-      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Some API keys may still be active' })
-      );
-      expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
-      expect(context().supersededDestinationKeys).toEqual([
-        { destinationId: 'local-es', apiKeyId: 'key-1' },
-      ]);
+      expect(context().unit).toBe(stored);
+      expect(getUnitDestinations(context().unit).map(({ id }) => id)).toContain('local-es');
+      expect(fetch).not.toHaveBeenCalled();
     });
 
     it('reloads and keeps the new source when the Discard PUT gets no answer', async () => {
@@ -2987,6 +2713,52 @@ describe('canvas save diagnostics', () => {
     expect(count()).toBe(1);
     restore(past, future);
     expect(count()).toBe(2);
+  });
+
+  it('counts no change for a narrowed routing node that is wired as saved again', async () => {
+    const saved = loadedUnit();
+    saved.unit.sources = [
+      { id: 'src', type: 'otlp', supported_telemetry: ['logs', 'metrics'] },
+      { id: 'src2', type: 'otlp', supported_telemetry: ['logs', 'metrics'] },
+    ];
+    saved.unit.destinations[0].supported_telemetry = ['logs', 'metrics'];
+    saved.unit.pipelines[0].config = [
+      { name: 'sources', value: ['src'] },
+      { name: 'routes', value: [{ destinations: ['es'] }] },
+    ];
+    const { canvas } = startCanvas(async (unit: Unit) => unit, saved);
+    await waitForUnitReady(canvas);
+    const context = () => canvas.getSnapshot().context;
+    const src2 = { kind: 'source', id: 'src2' } as const;
+    const node = { kind: 'pipeline', id: 'p-src' } as const;
+
+    canvas.send({
+      type: 'unit.stage',
+      unitDefinition: connectLine(context().nextUnit, src2, node),
+    });
+    canvas.send({ type: 'routing.open', target: { kind: 'pipeline', pipelineId: 'p-src' } });
+    const ref = context().routingFlyout?.ref;
+    ref?.send({ type: 'rule.update', key: 'rule-0', changes: { telemetry: ['logs'] } });
+    ref?.send({ type: 'flyout.save' });
+    expect(context().routingSignalEdits).toEqual({ 'p-src': { removed: ['metrics'], added: [] } });
+
+    canvas.send({
+      type: 'unit.stage',
+      unitDefinition: disconnectLine(context().nextUnit, src2, node),
+    });
+
+    expect(context().nextUnit).toEqual(context().unit);
+    expect(hasUnitChanges(context())).toBe(false);
+
+    canvas.send({
+      type: 'unit.stage',
+      unitDefinition: connectLine(context().nextUnit, src2, { kind: 'destination', id: 'es' }),
+    });
+    const { unit, nextUnit, routingSignalEdits } = context();
+    expect(diffUnits(unit, nextUnit, { newSourceIds: [], routingSignalEdits })).toEqual([
+      expect.objectContaining({ kind: 'connection', op: 'added' }),
+    ]);
+    canvas.stop();
   });
 
   it('drops the routing node diagnostics once its rules are staged again', async () => {

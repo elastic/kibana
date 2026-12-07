@@ -15,13 +15,11 @@ import {
   EuiModalFooter,
   EuiModalHeader,
   EuiModalHeaderTitle,
-  EuiSpacer,
   EuiText,
   EuiToolTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { KbnDangerCallout } from '@kbn/ui-callout';
-import { getNewSourcesDeletionText } from './unit_discard_modal';
+import { DiscardErrorCallout, getNewSourcesDeletionText } from './unit_discard_modal';
 import { SAVE_BLOCKED_BY_DISCARD_MESSAGE } from './canvas_save_area';
 
 export const UNIT_LEAVE_MODAL_TITLE_ID = 'streamsCanvasLeaveModalTitle';
@@ -89,18 +87,7 @@ export function UnitLeaveModal({
           ) : null}
         </EuiText>
         {error ? (
-          <>
-            <EuiSpacer size="m" />
-            <KbnDangerCallout
-              announceOnMount
-              size="s"
-              title={i18n.translate('xpack.streams.canvas.leaveModal.discardFailedTitle', {
-                defaultMessage: "Couldn't discard the changes",
-              })}
-              text={error.message}
-              data-test-subj="streamsCanvasLeaveDiscardError"
-            />
-          </>
+          <DiscardErrorCallout error={error} data-test-subj="streamsCanvasLeaveDiscardError" />
         ) : null}
       </EuiModalBody>
       <EuiModalFooter>

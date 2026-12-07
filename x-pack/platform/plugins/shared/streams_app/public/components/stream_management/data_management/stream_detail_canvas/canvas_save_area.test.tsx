@@ -17,6 +17,7 @@ const renderArea = (props: Partial<CanvasSaveAreaProps> = {}) => {
       changeCount={2}
       isBusy={false}
       isSaving={false}
+      isSaveBlocked={false}
       onDiscard={onDiscard}
       onSave={onSave}
       {...props}

@@ -341,13 +341,20 @@ export const diffUnits = (
   let published: [Unit, Unit] | undefined;
   const getPublished = (): [Unit, Unit] =>
     (published ??= [withPublishedTelemetry(saved), withPublishedTelemetry(unsaved)]);
-  /** A flyout signal edit counts while it changes what the node publishes under the current lines. */
+  /**
+   * A flyout signal edit counts while the node differs from saved and the edit changes what the
+   * node publishes under the current lines.
+   */
   const hasActiveSignalEdit = (pipelineId: string): boolean => {
     const edit = getSignalEdit(routingSignalEdits, pipelineId);
     if (!edit) {
       return false;
     }
-    const [, publishedUnsaved] = getPublished();
+    const [publishedSaved, publishedUnsaved] = getPublished();
+    const pipelineIn = ({ unit }: Unit) => unit.pipelines.find(({ id }) => id === pipelineId);
+    if (isEqual(pipelineIn(publishedSaved), pipelineIn(publishedUnsaved))) {
+      return false;
+    }
     return !isEqual(
       getPublishedPipelineSignals(withoutSignalEdit(unsaved, pipelineId, edit), pipelineId),
       publishedSignalsOf(publishedUnsaved, pipelineId)

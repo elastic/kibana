@@ -9,17 +9,16 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { createUnitRepository, type Unit } from '../../../../services/unit_repository';
-import { localElasticsearchCredentialName } from '../../../streams_layout/destinations/destination_models';
-import {
-  UNIT_CHECK_KEY_PLACEHOLDER,
-  type UnitSaveRequest,
-} from './state_management/unit_save_request';
+import type { UnitSaveRequest } from './state_management/unit_save_request';
 import { useUnitReviewCheck } from './use_unit_review_check';
 
 const unit: Unit = {
   unit: {
     sources: [{ id: 'src', type: 'otlp', supported_telemetry: ['logs'] }],
-    destinations: [{ id: 'local-es', type: 'elasticsearch', supported_telemetry: ['logs'] }],
+    destinations: [
+      { id: 'local-es', type: 'elasticsearch', supported_telemetry: ['logs'] },
+      { id: 'bucket', type: 's3', supported_telemetry: ['logs'] },
+    ],
     pipelines: [],
   },
   ui_metadata: {},
@@ -27,8 +26,7 @@ const unit: Unit = {
 
 const request: UnitSaveRequest = {
   unit,
-  secrets: {},
-  destinationKeysToCreate: [{ id: 'local-es', patterns: ['logs-*'] }],
+  secrets: { 'bucket-secret-key': 's3-secret' },
 };
 
 const httpError = (statusCode: number, message: string) =>
@@ -65,7 +63,7 @@ describe('useUnitReviewCheck', () => {
     expect(result.current).toEqual({ status: 'idle' });
   });
 
-  it('runs once with a placeholder for the key to create, and nothing else', async () => {
+  it('runs once with the secrets the Save sends, and no key for the local destination', async () => {
     const fetch = jest.fn().mockResolvedValue({ valid: true, diagnostics: [] });
     const { validate } = createUnitRepository({
       streamsRepositoryClient: { fetch } as never,
@@ -78,9 +76,7 @@ describe('useUnitReviewCheck', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     const [[endpoint, { params }]] = fetch.mock.calls;
     expect(endpoint).toBe('POST /internal/streams/unit/{id}/_validate');
-    expect(params.body.secrets).toEqual({
-      [localElasticsearchCredentialName('local-es')]: UNIT_CHECK_KEY_PLACEHOLDER,
-    });
+    expect(params.body.secrets).toEqual({ 'bucket-secret-key': 's3-secret' });
   });
 
   it('lists warnings and unverified remote destinations once each', async () => {

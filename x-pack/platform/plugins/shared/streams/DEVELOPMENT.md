@@ -89,7 +89,7 @@ With the feature flags enabled you can then access V2 via `/app/streams/v2/unit/
 | Request | Kibana API privilege | Kibana calls | The user's Elasticsearch privileges |
 | --- | --- | --- | --- |
 | `GET /internal/streams/unit/{id}` | `read_streams_v2` | The unit saved object, through an internal client | None |
-| `PUT /internal/streams/unit/{id}` | `manage_streams_v2` | The unit saved object, the distributor (Kibana's mTLS client certificate), `DELETE /_security/api_key` as Kibana for removed components, and an empty `POST <endpoint>/_prometheus/api/v1/write` with the user's key for new or changed remote Elasticsearch destinations | None |
+| `PUT /internal/streams/unit/{id}` | `manage_streams_v2` | The unit saved object, the distributor (Kibana's mTLS client certificate), `DELETE /_security/api_key` as Kibana for removed components, an empty `POST <endpoint>/_prometheus/api/v1/write` with the user's key for new or changed remote Elasticsearch destinations, and `_has_privileges` then `POST /_security/api_key` as the user for a local Elasticsearch destination with no stored key | None, except to add a local Elasticsearch destination (see "API keys") |
 | `GET /internal/streams/components` | `read_streams_v2` | The distributor | None |
 | `POST /internal/streams/components/_validate` | `manage_streams_v2` | The distributor | None |
 | `POST /internal/streams/unit/{id}/_sample` | `manage_streams_v2` | The pipeline preview service (Kibana's mTLS client certificate). No saved object is read. | None |
@@ -102,14 +102,16 @@ With the feature flags enabled you can then access V2 via `/app/streams/v2/unit/
 | ES\|QL through the data plugin (ingest rate charts, index page quality) | None | `POST /_query` as the user | `read`, plus `read_failure_store` for `::failures` |
 | `GET /internal/streams/sources/api_keys` | `manage_streams_v2` | The key registry on the unit saved object | None |
 | `GET /internal/streams/sources/api_key/privileges`, `POST /internal/streams/destinations/api_key/privileges` | `manage_streams_v2` | `POST /_security/user/_has_privileges` | None: the route reports what is missing |
-| `POST /internal/streams/sources/api_key`, `POST /internal/streams/destinations/api_key` | `manage_streams_v2` | `_has_privileges`, then `POST /_security/api_key` as the user | See "API keys" |
-| `DELETE /internal/streams/sources/api_key`, `DELETE /internal/streams/destinations/api_key` | `manage_streams_v2` | `DELETE /_security/api_key` as Kibana | None |
+| `POST /internal/streams/sources/api_key` | `manage_streams_v2` | `_has_privileges`, then `POST /_security/api_key` as the user | See "API keys" |
+| `DELETE /internal/streams/sources/api_key` | `manage_streams_v2` | `DELETE /_security/api_key` as Kibana | None |
 
 Unit saved objects use an internal client that skips the security and spaces extensions, so the route privilege is the only check.
 
 ### API keys
 
-Kibana mints keys as the user. Elasticsearch caps a key at its creator's privileges, and a key beyond them is created but never authenticates. So Kibana first runs `_has_privileges` as the user, and the create route answers 403 if that fails. Privileges are snapshotted at mint, so re-create keys after changing a role.
+Kibana mints keys as the user. Elasticsearch caps a key at its creator's privileges, and a key beyond them is created but never authenticates. So Kibana first runs `_has_privileges` as the user, and the source key route or the unit `PUT` answers 403 if that fails. Privileges are snapshotted at mint, so re-create keys after changing a role.
+
+The unit `PUT` mints the key of a local Elasticsearch destination that has no stored key, so no client holds one. It does so after every other check and the distributor validation pass, then records the key, seals it and writes the unit. If the write or the publish fails, it revokes the keys it minted. A destination that has a stored key keeps it, so a retry of a save that landed mints nothing. `_validate` never mints and validates such a destination with a placeholder key.
 
 | Key | Kibana passes as `role_descriptors` | The minting user needs | `failure` when missing |
 | --- | --- | --- | --- |
@@ -168,9 +170,9 @@ POST /_security/api_key
 - **Managed source key:** no Elasticsearch access. Managed Inputs checks it with `_has_privileges` for `streams` / `write` on its own source.
 - **Direct source key:** not in technical preview. Broad on purpose until Sources can configure target indices.
 - **Destination key:** writes only to its targets. Remote Elasticsearch and S3 use credentials the user enters, so there is no key.
-- **On failure:** the source flyout disables "Generate API key" and names the missing privilege. Creating a destination fails and names the missing patterns.
+- **On failure:** the source flyout disables "Generate API key" and names the missing privilege. Creating a destination runs the privilege check first, then fails and names the missing patterns. The save answers the same 403 if the privileges changed in between.
 - **Registry:** keys are recorded in the server-only `api_keys` attribute of `streams-configuration`, updated with version-checked partial updates (a `PUT` that sets it gets a 400). A key recorded before the first save creates a `key_only: true` stub, which `GET` treats as 404 and republish skips. A failed first publish also rolls back to a stub.
-- **Revocation:** Kibana revokes as itself (`invalidateAsInternalUser`) on the key `DELETE` routes, and on a unit `PUT` that removes the component or changes a destination away from local `elasticsearch`. Creating a destination mints its key and then saves the unit, back to back in the modal, so a `PUT` revokes a key whose component was never saved only once the key is 10 minutes old. Keys that aren't confirmed revoked stay in the registry, and the `PUT` answers `api_keys_may_remain: true`. Every V2 `all` user can list and revoke every key.
+- **Revocation:** Kibana revokes as itself (`invalidateAsInternalUser`) on the source key `DELETE` route, on a unit `PUT` that removes the component or changes a destination away from local `elasticsearch`, and on a unit `PUT` that fails after minting. A `PUT` records a destination key before it writes the unit, so another `PUT` revokes a key whose component was never saved only once the key is 10 minutes old. Keys that aren't confirmed revoked stay in the registry, and the `PUT` answers `api_keys_may_remain: true`. Every V2 `all` user can list and revoke every key.
 
 ### Destination targets
 
@@ -276,7 +278,7 @@ Important consequences:
 - Only `unit_id` is mapped (`keyword`). The configuration saved object id is the unit id (`default` in v1). Do not add mappings unless you actually need to filter/sort on that field; mappings cannot be removed later.
 - `streams-configuration` is an Encrypted Saved Object. `secrets` is encrypted at rest. `unit_id` and `sealed_credentials` are in AAD, so the cache stays readable but is authenticated: editing or swapping a cached blob makes `secrets` fail to decrypt, and the next save fails before anything is sent. `unit` is **not** in AAD (canvas edits would re-encrypt on every save). Always overwrite the full document, and do not `soClient.update` encrypted or AAD attributes. The one exception is `api_keys` (neither encrypted nor in AAD), which is updated on its own (see "API keys").
 - v1 uses a single unit id: `default` (`STREAMS_DEFAULT_UNIT_ID`).
-- Unit PUT order: remote Elasticsearch check → seal credentials → distributor validate → configuration SO → distributor publish → UI metadata. A rejected remote or a validation failure writes nothing. A publish failure rolls back the configuration SO (including decrypted `secrets` and `sealed_credentials`).
+- Unit PUT order: remote Elasticsearch check → seal credentials, with a placeholder for each destination key to mint → distributor validate → mint and record those keys, then seal them → configuration SO → distributor publish → UI metadata. A rejected remote or a validation failure writes nothing and mints nothing. A publish failure rolls back the configuration SO (including decrypted `secrets` and `sealed_credentials`). A failed write or publish revokes the keys the PUT minted.
 - `streams:republish-units` re-sends every stored unit every 30 minutes and re-seals after a key rotation. See "Republish and key rotation".
 - Without `xpack.streams.distributor.url`, unit PUT fails with a 503 ("streams-config-distributor URL is not configured"). There is no offline mode.
 - PUT requires `xpack.encryptedSavedObjects.encryptionKey` (`canEncrypt`). Dev mode configures a static key automatically.
@@ -289,7 +291,7 @@ Names follow the unit identifier grammar (`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`, at 
 
 The remote Elasticsearch destination modal does the same with one key: it writes `{ credential: <id>-api-key }` into the node and sends the user's key in `secrets`. Kibana never mints or revokes that key.
 
-The local Elasticsearch destination modal mints its API key, writes `{ credential: <id>-api-key }` into the node, and sends the encoded key in `secrets`. Kibana records and revokes that key as before.
+The local Elasticsearch destination modal writes `{ credential: <id>-api-key }` into the node and sends no secret for it. The unit `PUT` mints that key, scoped to the destination's targets, when no secret is stored for it (see "API keys"). It is the one reference that may have neither a request nor a stored secret.
 
 A JSON envelope that stores a secret references it from the node and sends the value next to the unit:
 
@@ -318,7 +320,7 @@ A JSON envelope that stores a secret references it from the node and sends the v
 
 `GET /internal/streams/unit/{id}` omits `secrets` and `sealed_credentials`. Canvas saves that omit `secrets` keep the stored bag. A PUT that includes `secrets` **merges** those keys onto what is stored instead of replacing them, because the UI only sends newly entered values.
 
-Only top-level config entries of sources, processors, and destinations are scanned for references. A PUT fails with 400 when its `secrets` contains a name nothing references, or when a reference has neither a request nor a stored secret. Stored secrets and their blobs that are no longer referenced are dropped on every PUT.
+Only top-level config entries of sources, processors, and destinations are scanned for references. A PUT fails with 400 when its `secrets` contains a name nothing references, or when a reference has neither a request nor a stored secret, except the `api_key` of a local Elasticsearch destination, which the PUT mints. Stored secrets and their blobs that are no longer referenced are dropped on every PUT.
 
 Each `ciphertext` is `v1.<kid>.<iv>.<ct>`. `kid` names the key from `current-kid` in `xpack.streams.encryptionKey.path` (the mount of the project-controller `streams-encryption-key` Secret). `iv` is 12 random bytes and `ct` is the AES-256-GCM ciphertext with its 16-byte tag, both base64url without padding. The AAD is the UTF-8 `target_id`, which Kibana reads from the DNS SAN of `xpack.streams.distributor.ssl.certificate` exactly as the distributor does, so a blob only opens for the target it was sealed for.
 

@@ -28,6 +28,27 @@ export const getNewSourcesDeletionText = (count: number): string =>
     values: { count },
   });
 
+export const DiscardErrorCallout = ({
+  error,
+  'data-test-subj': dataTestSubj,
+}: {
+  error: Error;
+  'data-test-subj': string;
+}) => (
+  <>
+    <EuiSpacer size="m" />
+    <KbnDangerCallout
+      announceOnMount
+      size="s"
+      title={i18n.translate('xpack.streams.canvas.discardModal.failedTitle', {
+        defaultMessage: "Couldn't discard the changes",
+      })}
+      text={error.message}
+      data-test-subj={dataTestSubj}
+    />
+  </>
+);
+
 export interface UnitDiscardModalProps {
   changeCount: number;
   newSourceCount: number;
@@ -75,18 +96,7 @@ export function UnitDiscardModal({
           ) : null}
         </EuiText>
         {error ? (
-          <>
-            <EuiSpacer size="m" />
-            <KbnDangerCallout
-              announceOnMount
-              size="s"
-              title={i18n.translate('xpack.streams.canvas.discardModal.failedTitle', {
-                defaultMessage: "Couldn't discard the changes",
-              })}
-              text={error.message}
-              data-test-subj="streamsCanvasDiscardError"
-            />
-          </>
+          <DiscardErrorCallout error={error} data-test-subj="streamsCanvasDiscardError" />
         ) : null}
       </EuiModalBody>
       <EuiModalFooter>
