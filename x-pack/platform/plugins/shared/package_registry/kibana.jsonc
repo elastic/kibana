@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/package-registry-plugin",
   "owner": [
-    "@elastic/workflows-eng"
+    "@elastic/streams-ui"
   ],
   "group": "platform",
   "visibility": "shared",

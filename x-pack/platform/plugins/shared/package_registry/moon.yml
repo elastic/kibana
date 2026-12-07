@@ -6,7 +6,7 @@ $schema: https://moonrepo.dev/schemas/project.json
 id: '@kbn/package-registry-plugin'
 layer: unknown
 owners:
-  defaultOwner: '@elastic/workflows-eng'
+  defaultOwner: '@elastic/streams-ui'
 toolchains:
   default: node
 language: typescript
@@ -14,7 +14,7 @@ project:
   title: '@kbn/package-registry-plugin'
   description: Moon project for @kbn/package-registry-plugin
   channel: ''
-  owner: '@elastic/workflows-eng'
+  owner: '@elastic/streams-ui'
   sourceRoot: x-pack/platform/plugins/shared/package_registry
 dependsOn:
   - '@kbn/core'
