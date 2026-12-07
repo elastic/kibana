@@ -1,0 +1,231 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { createContentHashVerifier } from './content_hash_verifier';
+import { createEprCatalogSource } from './epr_catalog_source';
+import type { SigningKey } from './test_utils/signed_package';
+import {
+  buildCatalogPackageZip,
+  generateSigningKey,
+  sha256,
+  signZip,
+} from './test_utils/signed_package';
+
+const REGISTRY_URL = 'http://registry.test';
+const PACKAGE_NAME = 'kibana_connector_specs';
+const KIBANA_VERSION = '9.5.0';
+
+const definitionYaml = 'id: .abuseipdb\nversion: "1.1"\n';
+const icon = Buffer.from('<svg/>');
+
+const buildZip = (version: string, catalogVersion = version): Promise<Buffer> =>
+  buildCatalogPackageZip({
+    packageName: PACKAGE_NAME,
+    version,
+    catalogVersion,
+    definitions: [{ id: '.abuseipdb', version: '1.1', yaml: definitionYaml }],
+    icons: { '.abuseipdb': icon },
+  });
+
+interface ServedPackage {
+  version: string;
+  zip: Buffer;
+  signature?: string;
+  download?: string;
+}
+
+describe('createEprCatalogSource', () => {
+  let keys: SigningKey;
+  let logger: ReturnType<typeof loggingSystemMock.createLogger>;
+  let served: ServedPackage[];
+  let fetchMock: jest.SpyInstance;
+
+  const servePackage = async (
+    version: string,
+    {
+      catalogVersion = version,
+      signer = keys,
+    }: { catalogVersion?: string; signer?: SigningKey } = {}
+  ): Promise<ServedPackage> => {
+    const zip = await buildZip(version, catalogVersion);
+    const pkg = { version, zip, signature: await signZip(zip, signer) };
+    served.push(pkg);
+    return pkg;
+  };
+
+  const createSource = (overrides: { maxPackageBytes?: number } = {}) =>
+    createEprCatalogSource({
+      registryUrl: REGISTRY_URL,
+      packageName: PACKAGE_NAME,
+      kibanaVersion: KIBANA_VERSION,
+      readPublicKey: async () => keys.publicKey.armor(),
+      timeoutMs: 5_000,
+      maxPackageBytes: 1024 * 1024,
+      logger,
+      ...overrides,
+    });
+
+  beforeAll(async () => {
+    keys = await generateSigningKey();
+  });
+
+  beforeEach(() => {
+    logger = loggingSystemMock.createLogger();
+    served = [];
+    fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/search') {
+        return Response.json(
+          served.map(({ version, signature, download }) => ({
+            name: PACKAGE_NAME,
+            version,
+            download: download ?? `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-${version}.zip`,
+            ...(signature && {
+              signature_path: `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-${version}.zip.sig`,
+            }),
+          }))
+        );
+      }
+      for (const { version, zip, signature } of served) {
+        const zipPath = `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-${version}.zip`;
+        if (url.pathname === zipPath) {
+          return new Response(new Uint8Array(zip));
+        }
+        if (url.pathname === `${zipPath}.sig` && signature) {
+          return new Response(signature);
+        }
+      }
+      return new Response('not found', { status: 404 });
+    });
+  });
+
+  afterEach(() => {
+    fetchMock.mockRestore();
+  });
+
+  it('serves the catalog of the highest compatible version, filtered by the Kibana version', async () => {
+    await servePackage('1.2.0');
+    await servePackage('1.10.0');
+    await servePackage('1.9.0');
+    const source = createSource();
+
+    const raw = await source.getManifest();
+
+    expect(JSON.parse(raw).catalogVersion).toBe('1.10.0');
+    const searchUrl = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(searchUrl.searchParams.get('package')).toBe(PACKAGE_NAME);
+    expect(searchUrl.searchParams.get('kibana.version')).toBe(KIBANA_VERSION);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${REGISTRY_URL}/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.10.0.zip`,
+      expect.anything()
+    );
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `Loaded ${PACKAGE_NAME}-1.10.0 from ${REGISTRY_URL}: 3 catalog file(s)`
+      )
+    );
+  });
+
+  it('serves definitions and assets that pass the content hash verifier', async () => {
+    await servePackage('1.0.0');
+    const source = createSource();
+    const verifier = createContentHashVerifier();
+    const manifest = JSON.parse(await source.getManifest());
+    const [{ id, version, definitionUrl, contentHash }] = manifest.connectors;
+    const definitionEntry = { id, version, path: definitionUrl, contentHash };
+    const iconEntry = { path: 'icons/abuseipdb.svg', sha256: sha256(icon) };
+
+    const yaml = await source.getDefinition(definitionEntry);
+    const asset = await source.getAsset(iconEntry);
+
+    expect(yaml).toBe(definitionYaml);
+    expect(asset.equals(icon)).toBe(true);
+    await expect(verifier.verifyDefinition(definitionEntry, yaml)).resolves.toBeUndefined();
+    await expect(verifier.verifyAsset(iconEntry, asset)).resolves.toBeUndefined();
+  });
+
+  it('rejects a package signed by another key and serves none of its files', async () => {
+    await servePackage('1.0.0', { signer: await generateSigningKey() });
+    const source = createSource();
+
+    await expect(source.getManifest()).rejects.toThrow(
+      `The signature of ${PACKAGE_NAME}-1.0.0 does not verify`
+    );
+    await expect(
+      source.getAsset({ path: 'icons/abuseipdb.svg', sha256: sha256(icon) })
+    ).rejects.toThrow('Read the connector catalog manifest before its files');
+  });
+
+  it('rejects a package changed after signing', async () => {
+    const pkg = await servePackage('1.0.0');
+    pkg.zip = Buffer.concat([pkg.zip, Buffer.from([0])]);
+
+    await expect(createSource().getManifest()).rejects.toThrow('does not verify');
+  });
+
+  it('rejects a package without a signature file', async () => {
+    const pkg = await servePackage('1.0.0');
+    delete pkg.signature;
+
+    await expect(createSource().getManifest()).rejects.toThrow(
+      `${PACKAGE_NAME}-1.0.0 has no signature file`
+    );
+  });
+
+  it('rejects a manifest whose catalogVersion is not the package version', async () => {
+    await servePackage('1.1.0', { catalogVersion: '1.0.0' });
+
+    await expect(createSource().getManifest()).rejects.toThrow(
+      `The catalogVersion of ${PACKAGE_NAME}-1.1.0 must be "1.1.0", got "1.0.0"`
+    );
+  });
+
+  it('fails when no version supports this Kibana', async () => {
+    await expect(createSource().getManifest()).rejects.toThrow(
+      `No version of ${PACKAGE_NAME} on ${REGISTRY_URL} supports Kibana ${KIBANA_VERSION}`
+    );
+  });
+
+  it('does not download a package from another host', async () => {
+    const pkg = await servePackage('1.0.0');
+    pkg.download = 'https://elsewhere.test/package.zip';
+
+    await expect(createSource().getManifest()).rejects.toThrow('is outside the registry');
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      'https://elsewhere.test/package.zip',
+      expect.anything()
+    );
+  });
+
+  it('rejects a package over the size limit', async () => {
+    await servePackage('1.0.0');
+
+    await expect(createSource({ maxPackageBytes: 100 }).getManifest()).rejects.toThrow(
+      'exceeds the limit of 100 bytes'
+    );
+  });
+
+  it('reads files from the package of the last manifest only', async () => {
+    await servePackage('1.0.0');
+    const source = createSource();
+    await source.getManifest();
+
+    await expect(
+      source.getDefinition({
+        id: '.x',
+        version: '1.0',
+        path: 'definitions/x.yaml',
+        contentHash: '',
+      })
+    ).rejects.toThrow(`${PACKAGE_NAME}-1.0.0 has no catalog file "definitions/x.yaml"`);
+    // Files outside the catalog folder are not served.
+    await expect(source.getAsset({ path: '../docs/README.md', sha256: '' })).rejects.toThrow(
+      'has no catalog file'
+    );
+  });
+});

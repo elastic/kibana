@@ -1,0 +1,22 @@
+{
+  "type": "plugin",
+  "id": "@kbn/connector-catalog-epr-plugin",
+  "owner": [
+    "@elastic/workflows-eng"
+  ],
+  "group": "platform",
+  "visibility": "private",
+  "description": "PoC: syncs the connector catalog from a signed Elastic Package Registry package with plain HTTP, without the Fleet plugin.",
+  "plugin": {
+    "id": "connectorCatalogEpr",
+    "browser": false,
+    "server": true,
+    "requiredPlugins": [
+      "actions"
+    ],
+    "configPath": [
+      "xpack",
+      "connectorCatalogEpr"
+    ]
+  }
+}
