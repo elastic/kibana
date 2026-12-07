@@ -26,6 +26,12 @@ export interface RegressionReportConfig {
   defaults: RegressionReportThresholds;
   /** Per-evaluator overrides, keyed by evaluator name as it appears in the scores. */
   evaluators?: Record<string, Partial<RegressionReportThresholds>>;
+  /**
+   * Evaluators whose slices are reported but never gated: their comparisons stay in the
+   * report, yet they cannot warn or fail the verdict. For metrics whose no-change noise
+   * floor drowns the gate (measured via repeat runs), until the noise source is understood.
+   */
+  excludeEvaluators?: string[];
 }
 
 /**
@@ -46,9 +52,11 @@ export interface GateResult {
   evaluatorName: string;
   verdict: GateVerdict;
   /**
-   * Worse-direction change as a fraction of the baseline mean: positive means the target
-   * regressed, negative means it improved. Null when the slice cannot be gated (neutral
-   * direction, or a zero baseline mean that no change can be relative to).
+   * Worse-direction change in the slice mean as a fraction of the baseline mean; always
+   * positive. Null when there is nothing to measure against the gate: an improvement, a
+   * neutral direction, or a zero baseline mean that no change can be relative to.
+   * Excluded evaluators keep their computed value — only their verdict is forced to
+   * pass — so the report can still state what the metric did.
    */
   relativeChange: number | null;
   pValue: number | null;
@@ -141,18 +149,30 @@ export function buildRegressionReport(
   results: ComparisonResult[],
   config: RegressionReportConfig = DEFAULT_REGRESSION_REPORT_CONFIG
 ): RegressionReport {
+  const excluded = new Set(config.excludeEvaluators);
   const gateResults = results.map((result): GateResult => {
-    const thresholds: RegressionReportThresholds = {
-      ...config.defaults,
-      ...config.evaluators?.[result.evaluatorName],
-    };
-    return {
+    const common = {
       datasetId: result.datasetId,
       datasetName: result.datasetName,
       evaluatorName: result.evaluatorName,
       pValue: result.pValue,
-      ...gateSlice(result, thresholds),
     };
+    const thresholds: RegressionReportThresholds = {
+      ...config.defaults,
+      ...config.evaluators?.[result.evaluatorName],
+    };
+    const gated = gateSlice(result, thresholds);
+    if (excluded.has(result.evaluatorName)) {
+      // Exclusion forces the verdict, never the measurement: the computed change stays
+      // on the result so the report can say what the excluded metric did.
+      return {
+        ...common,
+        verdict: 'pass',
+        relativeChange: gated.relativeChange,
+        reason: 'excluded from gating (reported only)',
+      };
+    }
+    return { ...common, ...gated };
   });
 
   const regressions = gateResults.filter(({ verdict }) => verdict === 'fail');

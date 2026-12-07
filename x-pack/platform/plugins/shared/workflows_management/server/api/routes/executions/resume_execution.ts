@@ -22,7 +22,8 @@ export function registerResumeExecutionRoute(deps: RouteDependencies) {
       access: 'public',
       security: WORKFLOW_EXECUTION_RESUME_SECURITY,
       summary: 'Resume a workflow execution',
-      description: 'Resume a paused workflow execution with the provided input.',
+      description:
+        'Resume a paused workflow execution with the provided input. Also continues a debug test run paused at a breakpoint.',
       options: {
         tags: [OAS_TAG],
         availability: AVAILABILITY,
@@ -39,7 +40,10 @@ export function registerResumeExecutionRoute(deps: RouteDependencies) {
             params: executionIdParamSchema,
             body: schema.object({
               input: schema.recordOf(schema.string(), schema.any(), {
-                meta: { description: 'Input data to resume the execution with.' },
+                meta: {
+                  description:
+                    "Input data to resume the execution with. At a breakpoint, an empty object continues with the step's current input and a non-empty object replaces it. Replacing it requires permission to edit the workflow, and `manage_security` if the workflow runs as a service account (`settings.run_as`).",
+                },
               }),
               stepExecutionId: schema.maybe(
                 schema.string({
@@ -47,7 +51,7 @@ export function registerResumeExecutionRoute(deps: RouteDependencies) {
                   maxLength: 1024,
                   meta: {
                     description:
-                      'Step execution ID of the HITL wait to claim. When omitted, the server looks up the waiting step.',
+                      'Step execution ID of the HITL wait or breakpoint pause to claim. When omitted, the server looks up the waiting step.',
                   },
                 })
               ),
