@@ -24549,10 +24549,6 @@ packages:
     resolution: {integrity: sha512-mLyPQnHwUxaM/rideoK/+KL8DaAJLRl4aBCfmX444aCSLnIaomqPLtNRe2jdCYcsk5wZzXrDIQC8ZeYNRAYyIA==}
     engines: {node: '>=20.18.1'}
 
-  undici@7.30.4:
-    resolution: {integrity: sha512-6Rm9gfqCSduFg96dw2p7LwBtT67I8b+5/qYOY9o9+CPdbfs8sEiNvXs7FTn8d7TW5ykMsk+aWE/jIYhDnmNOWg==}
-    engines: {node: '>=20.18.1'}
-
   undici@8.14.1:
     resolution: {integrity: sha512-mZ8eZekRw1Cv94xAigmXNwZJqvLz8VSt4w61TYkf61twqjTMog818vNzOIbnnuUeyWE5VrKQHG3607WVwRHEGQ==}
     engines: {node: '>=22.19.0'}
@@ -27415,7 +27411,7 @@ snapshots:
       ms: 2.1.3
       secure-json-parse: 4.1.0
       tslib: 2.9.1
-      undici: 7.30.4
+      undici: 7.30.2
     transitivePeerDependencies:
       - supports-color
 
@@ -35832,7 +35828,7 @@ snapshots:
   guarded-fetch@0.1.3:
     dependencies:
       ipaddr.js: 2.2.0
-      undici: 7.30.4
+      undici: 7.30.2
 
   handlebars@4.7.10:
     dependencies:
@@ -42400,8 +42396,6 @@ snapshots:
   undici@6.29.2: {}
 
   undici@7.30.2: {}
-
-  undici@7.30.4: {}
 
   undici@8.14.1: {}
 
