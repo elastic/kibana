@@ -5,7 +5,14 @@
  * 2.0.
  */
 
+jest.mock('timers/promises');
+
 import { errors } from '@elastic/elasticsearch';
+import type {
+  TransformPutTransformRequest,
+  TransformPutTransformResponse,
+} from '@elastic/elasticsearch/lib/api/types';
+import type { TransportRequestOptions } from '@elastic/elasticsearch';
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
@@ -424,9 +431,7 @@ _meta:
     // Destination index is not created before transform is created
     expect(esClient.indices.create.mock.calls).toEqual([]);
 
-    expect(esClient.transform.putTransform.mock.calls).toEqual([
-      [expectedData.TRANSFORM, { ignore: [409] }],
-    ]);
+    expect(esClient.transform.putTransform.mock.calls).toEqual([[expectedData.TRANSFORM, {}]]);
     expect(esClient.transform.startTransform.mock.calls).toEqual([
       [
         {
@@ -871,9 +876,7 @@ _meta:
     // Destination index is not created before transform is created
     expect(esClient.indices.create.mock.calls).toEqual([]);
 
-    expect(esClient.transform.putTransform.mock.calls).toEqual([
-      [expectedData.TRANSFORM, { ignore: [409] }],
-    ]);
+    expect(esClient.transform.putTransform.mock.calls).toEqual([[expectedData.TRANSFORM, {}]]);
     expect(esClient.transform.startTransform.mock.calls).toEqual([
       [
         {
@@ -1138,9 +1141,7 @@ _meta:
     // Destination index is not created before transform is created
     expect(esClient.indices.create.mock.calls).toEqual([]);
 
-    expect(esClient.transform.putTransform.mock.calls).toEqual([
-      [expectedData.TRANSFORM, { ignore: [409] }],
-    ]);
+    expect(esClient.transform.putTransform.mock.calls).toEqual([[expectedData.TRANSFORM, {}]]);
     expect(esClient.transform.startTransform.mock.calls).toEqual([
       [
         {
@@ -1287,11 +1288,88 @@ _meta:
       request: mockRequest,
     });
 
-    expect(esClient.transform.putTransform.mock.calls).toEqual([
-      [expectedData.TRANSFORM, { ignore: [409] }],
-    ]);
+    expect(esClient.transform.putTransform.mock.calls).toEqual([[expectedData.TRANSFORM, {}]]);
     // Does not start transform because start is set to false in manifest.yml
     expect(esClient.transform.startTransform.mock.calls).toEqual([]);
+  });
+
+  describe('when putTransform hits a version conflict', () => {
+    const versionConflictBody = {
+      error: {
+        type: 'version_conflict_engine_exception',
+        reason: '[data_frame_transform_state_and_stats-endpoint]: version conflict',
+      },
+    };
+    // Like the real transport, resolve instead of throwing when the caller ignores the status.
+    const versionConflictError = (
+      _params: TransformPutTransformRequest,
+      options?: TransportRequestOptions
+    ) =>
+      options?.ignore?.includes(409)
+        ? elasticsearchClientMock.createSuccessTransportRequestPromise(
+            versionConflictBody as unknown as TransformPutTransformResponse
+          )
+        : elasticsearchClientMock.createErrorTransportRequestPromise(
+            new errors.ResponseError(
+              elasticsearchClientMock.createApiResponse({
+                statusCode: 409,
+                body: versionConflictBody,
+              })
+            )
+          );
+
+    const installNewTransform = () => {
+      const sourceData = getYamlTestData(true, '0.2.0');
+      const previousInstallation = { installed_es: [] } as unknown as Installation;
+      (getInstallation as jest.MockedFunction<typeof getInstallation>).mockResolvedValue(
+        previousInstallation
+      );
+      currentAttributes = { installed_es: [] };
+
+      return installTransforms({
+        installSource: 'registry',
+        packageInstallContext: {
+          packageInfo: { name: 'endpoint', version: '0.16.0-dev.0' },
+          paths: [
+            'endpoint-0.16.0-dev.0/elasticsearch/transform/metadata_current/manifest.yml',
+            'endpoint-0.16.0-dev.0/elasticsearch/transform/metadata_current/transform.yml',
+          ],
+          archiveIterator: createArchiveIteratorFromMap(
+            new Map([
+              [
+                'endpoint-0.16.0-dev.0/elasticsearch/transform/metadata_current/manifest.yml',
+                sourceData.MANIFEST,
+              ],
+              [
+                'endpoint-0.16.0-dev.0/elasticsearch/transform/metadata_current/transform.yml',
+                sourceData.TRANSFORM,
+              ],
+            ]) as any
+          ),
+        } as unknown as PackageInstallContext,
+        esClient,
+        savedObjectsClient,
+        logger: loggerMock.create(),
+        esReferences: previousInstallation.installed_es,
+        request: mockRequest,
+      });
+    };
+
+    test('re-issues the PUT until the transform is created', async () => {
+      esClient.transform.putTransform.mockImplementationOnce(versionConflictError);
+
+      await installNewTransform();
+
+      expect(esClient.transform.putTransform).toHaveBeenCalledTimes(2);
+      expect(esClient.transform.startTransform).toHaveBeenCalledTimes(1);
+    });
+
+    test('fails the install when the conflict outlasts the retries', async () => {
+      esClient.transform.putTransform.mockImplementation(versionConflictError);
+
+      await expect(installNewTransform()).rejects.toThrow('version_conflict_engine_exception');
+      expect(esClient.transform.startTransform).not.toHaveBeenCalled();
+    });
   });
 
   test('can downgrade to older version when force: true', async () => {
@@ -1402,9 +1480,7 @@ _meta:
         { ignore: [404] },
       ],
     ]);
-    expect(esClient.transform.putTransform.mock.calls).toEqual([
-      [expectedData.TRANSFORM, { ignore: [409] }],
-    ]);
+    expect(esClient.transform.putTransform.mock.calls).toEqual([[expectedData.TRANSFORM, {}]]);
   });
 
   test('retain old transforms and do nothing if fleet_transform_version is the same', async () => {
