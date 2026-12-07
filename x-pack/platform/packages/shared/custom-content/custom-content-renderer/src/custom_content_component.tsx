@@ -125,6 +125,7 @@ export const CustomContentComponent = ({
   onGenerateWithChat,
 }: CustomContentComponentProps) => {
   const { euiTheme, colorMode } = useEuiTheme();
+  const hasInteractions = isInteractive && onInteraction !== undefined;
   const { html, columns, interactionNonce, isLoading, error, noContent } = useCustomContentHtml({
     services,
     embeddableId,
@@ -142,13 +143,13 @@ export const CustomContentComponent = ({
     esqlVariables,
     isFetchContextReady,
     isInteractive,
+    listensToClicks: hasInteractions,
     requestAdapter,
     setApproximationApplied,
   });
 
   useEffect(() => onLoadingChange(isLoading), [isLoading, onLoadingChange]);
 
-  const hasInteractions = isInteractive && onInteraction !== undefined;
   const sandbox = getSandbox(isInteractive, hasInteractions);
   // The listener outlives renders, so it reads what is current instead of closing over it.
   const latest = useLatest({ columns, interactionNonce, onInteraction, interactionActions });

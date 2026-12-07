@@ -33,6 +33,7 @@ export const CUSTOM_CONTENT_FORBIDDEN_FILTERS: readonly string[] = ['raw'];
  * Tags that write a value without escaping it. Only `{{ }}` applies `outputEscape`: `echo` (also
  * inside a `liquid` block) and `cycle` write a value as markup, which would let data write elements
  * of its own. The server rejects a generated template that uses them, and the renderer makes them
- * escape what they write, so a panel that already uses one keeps rendering.
+ * escape what they write, so a panel that already uses one keeps rendering. What it writes as
+ * markup (`echo '<div>'`) then shows as text: the engine cannot tell the author's literal from data.
  */
 export const CUSTOM_CONTENT_UNESCAPED_TAGS: readonly string[] = ['echo', 'cycle'];

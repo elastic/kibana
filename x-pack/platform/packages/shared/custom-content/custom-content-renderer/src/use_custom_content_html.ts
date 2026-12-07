@@ -44,6 +44,8 @@ export interface UseCustomContentHtmlParams {
   /** False until the host has the filters and control values to fetch with; a panel with queries waits. */
   isFetchContextReady?: boolean;
   isInteractive: boolean;
+  /** Whether the host acts on clicks inside the panel (it passes `onInteraction`). */
+  listensToClicks?: boolean;
   /** Records the panel's ES|QL request for the Inspect action. */
   requestAdapter?: RequestAdapter;
   setApproximationApplied?: (approximationApplied: boolean | undefined) => void;
@@ -89,6 +91,7 @@ export function useCustomContentHtml({
   esqlVariables,
   isFetchContextReady = true,
   isInteractive,
+  listensToClicks = false,
   requestAdapter,
   setApproximationApplied,
 }: UseCustomContentHtmlParams): UseCustomContentHtmlResult {
@@ -203,12 +206,12 @@ export function useCustomContentHtml({
     () =>
       filledHtml
         ? applyHtmlTheme(
-            sanitizeHtml(filledHtml, getLinkBasePath(http), isInteractive),
+            sanitizeHtml(filledHtml, getLinkBasePath(http), isInteractive, listensToClicks),
             colorMode,
             euiTheme
           )
         : '',
-    [filledHtml, http, isInteractive, colorMode, euiTheme]
+    [filledHtml, http, isInteractive, listensToClicks, colorMode, euiTheme]
   );
 
   return { html, columns, interactionNonce, isLoading, error, noContent: !trimmedTemplate };

@@ -188,6 +188,19 @@ describe('sanitizeHtml form controls', () => {
     expect(html).not.toMatch(/<(form|input)/);
     expect(html).toContain('<button data-cc-action="filter">Search</button>');
   });
+
+  it.each(['form', 'input', 'textarea', 'select', 'label'])(
+    'keeps <%s> when the host does not listen to clicks',
+    (tag) => {
+      const html = sanitizeHtml(
+        `<${tag}>kept text</${tag}>`,
+        { requestBasePath: '', serverBasePath: '' },
+        true,
+        false
+      );
+      expect(html).toContain(`<${tag}`);
+    }
+  );
 });
 
 describe('sanitizeHtml', () => {

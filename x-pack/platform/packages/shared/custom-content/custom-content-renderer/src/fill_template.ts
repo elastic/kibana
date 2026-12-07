@@ -25,7 +25,8 @@ const getEngine = async () => {
   // escaping: a forbidden filter becomes the identity, and the output is escaped as for any value.
   CUSTOM_CONTENT_FORBIDDEN_FILTERS.forEach((name) => liquid.registerFilter(name, (value) => value));
   // Only `{{ }}` escapes. `echo` (also inside `liquid`) and `cycle` would write a value as markup, so
-  // they are made to escape it too, and a panel that already uses one keeps rendering.
+  // they are made to escape it too, and a panel that already uses one keeps rendering (markup it
+  // wrote itself shows as text: the engine cannot tell the author's literal from data).
   registerEscapedTags(liquid, Tag, CUSTOM_CONTENT_UNESCAPED_TAGS);
   return liquid;
 };

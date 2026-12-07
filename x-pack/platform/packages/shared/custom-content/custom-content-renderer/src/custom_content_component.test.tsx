@@ -112,6 +112,18 @@ describe('CustomContentComponent', () => {
     expect(onLoadingChange).toHaveBeenLastCalledWith(true);
   });
 
+  it.each([
+    ['listens to clicks', true, { onInteraction: jest.fn() }],
+    ['does not listen to clicks', false, {}],
+    ['listens but is not interactive', false, { onInteraction: jest.fn(), isInteractive: false }],
+  ])('tells the sanitizer whether the host %s', (_, listensToClicks, props) => {
+    render(<CustomContentComponent {...defaultProps} {...props} />);
+
+    expect(mockUseCustomContentHtml).toHaveBeenLastCalledWith(
+      expect.objectContaining({ listensToClicks })
+    );
+  });
+
   // The chat card renders model output and has no use for the origin of Kibana: a host that does not
   // listen to clicks must not get it.
   it('sandboxes a host that does not listen to clicks to user-initiated top navigation only', () => {
