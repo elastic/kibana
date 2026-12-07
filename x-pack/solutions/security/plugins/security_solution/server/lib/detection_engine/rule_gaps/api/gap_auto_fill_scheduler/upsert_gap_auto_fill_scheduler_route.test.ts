@@ -193,7 +193,11 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     );
 
     await server.inject(
-      getRequest({ enabled: true, schedule: { interval: '30m' }, excluded_reasons: ['rule_disabled'] }),
+      getRequest({
+        enabled: true,
+        schedule: { interval: '30m' },
+        excluded_reasons: ['rule_disabled'],
+      }),
       requestContextMock.convertContext(context)
     );
 
@@ -330,7 +334,10 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
       .mockRejectedValueOnce(Boom.notFound('missing'))
       .mockResolvedValue(getGapAutoFillSchedulerMock());
 
-    const first = server.inject(getRequest({ enabled: true }), requestContextMock.convertContext(context));
+    const first = server.inject(
+      getRequest({ enabled: true }),
+      requestContextMock.convertContext(context)
+    );
     const second = server.inject(
       getRequest({ enabled: false }),
       requestContextMock.convertContext(context)
