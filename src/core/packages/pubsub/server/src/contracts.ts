@@ -49,6 +49,8 @@ export interface PubSubEventInit<TData> {
  */
 export interface PubSubEvent<TData> extends PubSubEventInit<TData> {
   readonly topic: string;
+  /** Id of the plugin that published the event, set by Core. */
+  readonly publisher: string;
   readonly acceptedAt: string;
 }
 
