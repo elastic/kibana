@@ -403,9 +403,11 @@ test.describe(
 
       await openEdit(page);
       await expect(page.getByTestId(identitySelect)).toContainText('First');
-      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+      // Nothing the identity grants changes, so the out-of-date template does not hold Save, and
+      // the callout says the update is available rather than required.
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update available');
+      await expect(page.getByTestId(callout)).toContainText('You can save.');
 
-      // Nothing the identity grants changes, so the out-of-date template does not hold Save.
       await editDescription(page);
       await expect(page.getByTestId(saveButton)).toBeEnabled();
       const body = await saveAndCapture(page, saved);
@@ -438,13 +440,13 @@ test.describe(
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
     });
 
-    test('saves an input turned off without a stack update, then re-checks the identity', async ({
+    test('saves an input turned off without a stack update', async ({
       apiServices,
       page,
     }) => {
       await setFlags(apiServices);
       await mockIdentityStore(page, [identityA]);
-      const verifyRequests = await mockVerify(page, {
+      await mockVerify(page, {
         'connector-a': {
           deploymentId: stackArnA,
           coversWidened: false,
@@ -473,11 +475,8 @@ test.describe(
       await expect(page.getByTestId(callout)).toHaveCount(0);
       const body = await saveAndCapture(page, saved);
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+      // The identity now grants more than its policies need; the daily IaC check records that.
       expect(renders).toHaveLength(0);
-      // After the save, the identity is checked as stored, so its details offer the smaller stack.
-      await expect
-        .poll(() => verifyRequests.some((request) => request.integrations === undefined))
-        .toBe(true);
     });
 
     test('holds Save when an enabled input widens the saved identity, until its stack update is launched', async ({
@@ -681,10 +680,6 @@ test.describe(
       );
       const body = await saveAndCapture(page, saved);
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
-      // After the save, the identity is checked as stored, so its details offer the smaller stack.
-      await expect
-        .poll(() => verifyRequests.some((request) => request.integrations === undefined))
-        .toBe(true);
     });
 
     test('grants both inputs when one is swapped for another, until the swap is saved', async ({
@@ -728,7 +723,7 @@ test.describe(
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
-      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update available');
       await expect(page.getByTestId(updateStackButton)).toHaveCount(0);
 
       // The identity's stack ARN is recorded from its details, as the callout says.

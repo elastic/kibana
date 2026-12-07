@@ -32,6 +32,11 @@ export interface IacKeyCheckCalloutProps {
    * is no identity or stack to update yet, so the action is Launch (below the callout).
    */
   isNewIdentity?: boolean;
+  /**
+   * The host saves this selection whatever the check says (an edit that keeps its identity and
+   * inputs), so the callout says an update is available and that Save works, instead of required.
+   */
+  isUpdateOptional?: boolean;
 }
 
 /** Renders null when the IAC key matches or there is no actionable reason. */
@@ -42,6 +47,7 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
   isUpdating = false,
   updateLaunched = false,
   isNewIdentity = false,
+  isUpdateOptional = false,
 }) => {
   if (result.matches || !result.reason) {
     return null;
@@ -54,6 +60,11 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
     <FormattedMessage
       id="xpack.fleet.cloudConnector.iacCheck.launchedTitle"
       defaultMessage="CloudFormation stack update opened"
+    />
+  ) : isUpdateOptional ? (
+    <FormattedMessage
+      id="xpack.fleet.cloudConnector.iacCheck.optionalTitle"
+      defaultMessage="CloudFormation stack update available"
     />
   ) : (
     <FormattedMessage
@@ -78,6 +89,12 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
       id="xpack.fleet.cloudConnector.iacCheck.launchedBody"
       defaultMessage="Apply the update in the AWS console, then continue. The new services report once the stack is updated."
     />
+  ) : isUpdateOptional ? (
+    <FormattedMessage
+      id="xpack.fleet.cloudConnector.iacCheck.optionalBody"
+      defaultMessage="This identity's CloudFormation stack may not grant the permissions {integration} needs now. You can save. Collection for the affected inputs can fail until the stack is updated."
+      values={{ integration }}
+    />
   ) : (
     <FormattedMessage
       id="xpack.fleet.cloudConnector.iacCheck.mismatchBody"
@@ -98,10 +115,17 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
       {!canUpdate && !isNewIdentity && (
         <p>
           <EuiTextColor color="subdued">
-            <FormattedMessage
-              id="xpack.fleet.cloudConnector.iacCheck.noDeploymentId"
-              defaultMessage="The stack ARN for this identity isn't recorded, so Kibana cannot open its stack update. Add the stack ARN from the identity's details in Fleet, then come back to complete setup."
-            />
+            {isUpdateOptional ? (
+              <FormattedMessage
+                id="xpack.fleet.cloudConnector.iacCheck.noDeploymentIdOptional"
+                defaultMessage="The stack ARN for this identity isn't recorded, so Kibana cannot open its stack update. Add the stack ARN from the identity's details in Fleet."
+              />
+            ) : (
+              <FormattedMessage
+                id="xpack.fleet.cloudConnector.iacCheck.noDeploymentId"
+                defaultMessage="The stack ARN for this identity isn't recorded, so Kibana cannot open its stack update. Add the stack ARN from the identity's details in Fleet, then come back to complete setup."
+              />
+            )}
           </EuiTextColor>
         </p>
       )}

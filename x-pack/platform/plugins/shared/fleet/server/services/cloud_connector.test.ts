@@ -1019,6 +1019,23 @@ describe('CloudConnectorService', () => {
       await expect(result).rejects.toBeInstanceOf(CloudConnectorGetListError);
     });
 
+    // The edit page reads a saved identity by id, so a deleted one is an expected answer.
+    it('logs a missing cloud connector at debug, not error', async () => {
+      mockSoClient.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+          'deleted-id'
+        )
+      );
+
+      await expect(service.getById(mockSoClient, 'deleted-id')).rejects.toBeInstanceOf(
+        CloudConnectorNotFoundError
+      );
+
+      expect(mockLogger.error).not.toHaveBeenCalled();
+      expect(mockLogger.debug).toHaveBeenCalledWith('Cloud connector deleted-id not found');
+    });
+
     it('should throw error when cloud connector is not found', async () => {
       const error = new Error('Saved object [cloud-connector/non-existent-id] not found');
       mockSoClient.get.mockRejectedValue(error);

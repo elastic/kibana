@@ -192,6 +192,14 @@ describe('IacKeyCheck', () => {
       expect(onValidityChange).toHaveBeenCalledWith(false);
     });
 
+    it('says the update is available, not required, when the host saves whatever the check says', async () => {
+      mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} isUpdateOptional />);
+
+      expect(await screen.findByText('CloudFormation stack update available')).toBeInTheDocument();
+    });
+
     it('renders the callout on no_key and blocks, like a mismatch', async () => {
       // A missing key means the deployed template is not known to cover the selection.
       mockVerifyResult({ matches: false, reason: 'no_key', integrations: [] });

@@ -418,10 +418,12 @@ export class CloudConnectorService implements CloudConnectorServiceInterface {
         packagePolicyCount,
       };
     } catch (error) {
-      logger.error('Failed to get cloud connector', error.message);
+      // A deleted identity is an expected answer: the edit page reads a saved identity by id.
       if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        logger.debug(`Cloud connector ${cloudConnectorId} not found`);
         throw new CloudConnectorNotFoundError(cloudConnectorId);
       }
+      logger.error('Failed to get cloud connector', error.message);
       throw new CloudConnectorGetListError(
         `Failed to get cloud connector: ${error.message}\n${error.stack}`
       );

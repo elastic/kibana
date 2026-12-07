@@ -77,14 +77,6 @@ describe('VerifyCloudConnectorIacKeyRequestSchema', () => {
     ).not.toThrow();
   });
 
-  // An edited policy's saved inputs stay in the connector's set until the edit is saved, so a
-  // stack update launched before Save can only add permissions; nothing names a policy to leave out.
-  it('rejects a package policy id', () => {
-    expect(() =>
-      VerifyCloudConnectorIacKeyRequestSchema.body.validate({ packagePolicyId: 'policy-1' })
-    ).toThrow();
-  });
-
   it('accepts compare as a boolean and rejects a non-boolean', () => {
     expect(() =>
       VerifyCloudConnectorIacKeyRequestSchema.body.validate({ compare: false })

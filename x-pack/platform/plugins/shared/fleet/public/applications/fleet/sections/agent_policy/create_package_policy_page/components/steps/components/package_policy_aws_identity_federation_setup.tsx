@@ -37,6 +37,7 @@ type Props = Pick<
   | 'isEditPage'
   | 'onCallbackWaitingChange'
   | 'newIdentityLaunch'
+  | 'isIacUpdateOptional'
   | 'onNewIdentityLaunchChange'
 > & {
   packageInfo: PackageInfo;

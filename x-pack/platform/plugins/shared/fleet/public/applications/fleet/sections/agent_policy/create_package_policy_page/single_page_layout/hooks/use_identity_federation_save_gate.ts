@@ -23,7 +23,6 @@ import type {
 import type { VarGroupSelection } from '../../services/var_group_helpers';
 
 import { persistPendingCloudConnectorIac } from '../../../../../../../hooks/use_request/pending_cloud_connector_iac';
-import { sendVerifyCloudConnectorIacKey } from '../../../../../../../hooks/use_request/cloud_connector';
 
 import {
   getIdentityFederationIntegrations,
@@ -126,8 +125,7 @@ export const useIdentityFederationSaveGate = ({
   const isLoadedSelection =
     savedSelectionKey !== undefined && identityFederationSelectionKey === savedSelectionKey;
   // With no input enabled there is nothing for the identity's template to grant. On create that
-  // blocks Save; on edit it pauses collection, as elsewhere in Fleet, and the identity is
-  // re-checked after the save.
+  // blocks Save; on edit it pauses collection, as elsewhere in Fleet.
   const hasNoEnabledInputs = integrationsKey === '[]';
   // Save waits until the shared setup reports an identity ready (created, or selected with a
   // template covering the enabled inputs) and that identity is on the policy.
@@ -140,26 +138,18 @@ export const useIdentityFederationSaveGate = ({
   const cloudConnectorId = packagePolicy.cloud_connector_id;
   const persistRecordedIacTemplateAfterSave = useCallback(
     async (onError: (error: Error) => void) => {
-      if (integrationsKey === undefined || !cloudConnectorId) return;
-      if (recordedIacTemplate) {
-        // Writes the key, then re-checks the identity.
-        await persistPendingCloudConnectorIac({
-          cloudConnectorId,
-          integrationsKey,
-          guarded: recordedIacTemplate,
-          onError,
-        });
-        return;
-      }
-      // The check before Save keeps the edited policy's saved inputs, so an edit that turned inputs
-      // off saves without a stack update. Re-checking the saved identity records that it now grants
-      // more than its policies need, so its details offer the smaller stack. Best effort: the daily
-      // check records it otherwise.
-      if (isEditPage) {
-        sendVerifyCloudConnectorIacKey(cloudConnectorId, {}).catch(() => undefined);
-      }
+      // Only a launched stack update is written here. An identity that now grants more than its
+      // policies need (inputs turned off, another identity chosen) is left to the daily IaC check.
+      if (integrationsKey === undefined || !cloudConnectorId || !recordedIacTemplate) return;
+      // Writes the key, then re-checks the identity.
+      await persistPendingCloudConnectorIac({
+        cloudConnectorId,
+        integrationsKey,
+        guarded: recordedIacTemplate,
+        onError,
+      });
     },
-    [integrationsKey, recordedIacTemplate, cloudConnectorId, isEditPage]
+    [integrationsKey, recordedIacTemplate, cloudConnectorId]
   );
 
   const identityFederation = useMemo(
@@ -170,10 +160,18 @@ export const useIdentityFederationSaveGate = ({
         onIacTemplateRecorded,
         onCallbackWaitingChange,
         hasNoEnabledInputs,
+        // Save is not held on the check for this selection, so a failed check is a notice.
+        isIacUpdateOptional: isLoadedSelection,
         newIdentityLaunch,
         onNewIdentityLaunchChange,
       },
-    [identityFederationProvider, onIacTemplateRecorded, hasNoEnabledInputs, newIdentityLaunch]
+    [
+      identityFederationProvider,
+      onIacTemplateRecorded,
+      hasNoEnabledInputs,
+      isLoadedSelection,
+      newIdentityLaunch,
+    ]
   );
 
   return {

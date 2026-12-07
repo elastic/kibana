@@ -141,9 +141,30 @@ describe('useIdentityFederationSaveGate', () => {
         onIacTemplateRecorded: result.current.onIacTemplateRecorded,
         onCallbackWaitingChange: result.current.onCallbackWaitingChange,
         hasNoEnabledInputs: false,
+        isIacUpdateOptional: false,
         newIdentityLaunch: undefined,
         onNewIdentityLaunchChange: expect.any(Function),
       });
+    });
+
+    // Save is not held on the check while an edit keeps its identity and inputs, so the setup
+    // says an update is available rather than required.
+    it('marks the stack update optional while an edit keeps its identity and inputs', () => {
+      const { result, rerender } = renderHook((params) => useIdentityFederationSaveGate(params), {
+        initialProps: editParams,
+      });
+
+      expect(result.current.identityFederation?.isIacUpdateOptional).toBe(true);
+
+      rerender({ ...editParams, packagePolicy: packagePolicy('connector-2') });
+
+      expect(result.current.identityFederation?.isIacUpdateOptional).toBe(false);
+    });
+
+    it('never marks the stack update optional on create', () => {
+      const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
+
+      expect(result.current.identityFederation?.isIacUpdateOptional).toBe(false);
     });
 
     it('is undefined without a provider', () => {
@@ -206,6 +227,31 @@ describe('useIdentityFederationSaveGate', () => {
       act(() => result.current.onIdentityFederationReadyChange(false));
 
       expect(result.current.isIdentityFederationSaveBlocked).toBe(false);
+    });
+
+    // The upgrade page edits the saved policy (old package version) with the new version's form.
+    it('lets an upgrade save when the new version keeps the same inputs, whatever the check says', () => {
+      // The edit page passes the whole saved policy, which carries the old package version.
+      const savedOnOldVersion: NewPackagePolicy = {
+        ...packagePolicy('connector-1'),
+        package: { name: 'aws', title: 'AWS', version: '2.0.0' },
+      };
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({
+          ...editParams,
+          packageInfo: { ...packageInfo, version: '3.0.0' } as PackageInfo,
+          packagePolicy: {
+            ...packagePolicy('connector-1'),
+            package: { name: 'aws', title: 'AWS', version: '3.0.0' },
+          },
+          savedPackagePolicy: savedOnOldVersion,
+        })
+      );
+
+      act(() => result.current.onIdentityFederationReadyChange(false));
+
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(false);
+      expect(result.current.identityFederation?.isIacUpdateOptional).toBe(true);
     });
 
     it('blocks an edit on the check once the enabled inputs change', () => {
@@ -417,17 +463,15 @@ describe('useIdentityFederationSaveGate', () => {
       expect(mockVerify).not.toHaveBeenCalled();
     });
 
-    // Turning inputs off is saved first: the check before Save keeps the policy's saved inputs, so
-    // the stack still grants them. Re-checking the saved identity records that it now grants more
-    // than its policies need, so its details offer the smaller stack.
-    it('re-checks the saved identity after an edit save that launched no update', async () => {
-      const { result } = renderHook(() =>
-        useIdentityFederationSaveGate({ ...baseParams, isEditPage: true })
-      );
+    // Inputs turned off, or another identity chosen, leave an identity granting more than its
+    // policies need; the daily IaC check records that, so nothing is checked after the save.
+    it('does not re-check the identity after an edit save that launched no update', async () => {
+      const { result } = renderHook(() => useIdentityFederationSaveGate(editParams));
 
+      act(() => result.current.onIdentityFederationReadyChange(false));
       await act(() => result.current.persistRecordedIacTemplateAfterSave(jest.fn()));
 
-      expect(mockVerify).toHaveBeenCalledWith('connector-1', {});
+      expect(mockVerify).not.toHaveBeenCalled();
       expect(mockUpdate).not.toHaveBeenCalled();
     });
 

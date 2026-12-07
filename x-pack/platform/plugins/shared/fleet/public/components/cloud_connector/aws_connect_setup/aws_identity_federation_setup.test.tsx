@@ -1455,6 +1455,19 @@ describe('AwsIdentityFederationSetup', () => {
       expect(props?.onTemplateRecorded).toBe(onIacTemplateRecorded);
     });
 
+    it('tells the check when the host saves whatever it says, and not otherwise', () => {
+      const { rerender } = renderSetup({
+        cloud,
+        integrations,
+        initialConnectorId: 'connector-1',
+        isIacUpdateOptional: true,
+      });
+      expect(lastIacKeyCheckProps()?.isUpdateOptional).toBe(true);
+
+      rerender(setupElement({ cloud, integrations, initialConnectorId: 'connector-1' }));
+      expect(lastIacKeyCheckProps()?.isUpdateOptional).toBe(false);
+    });
+
     it('becomes ready once the check reports the launch, while its verdict is still key_mismatch', async () => {
       // IacKeyCheck reports validity, not the raw verdict: after the user launches the update it
       // reports true even though the deployed template has not been re-checked ("let them finish").

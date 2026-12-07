@@ -66,6 +66,8 @@ export interface IacKeyCheckProps {
   onTemplateRecorded?: (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => void;
   /** The UI surface reported with the check's telemetry events. */
   telemetrySurface?: IacKeyCheckActionSurface;
+  /** The host saves whatever the check says, so a failed check reads "update available". */
+  isUpdateOptional?: boolean;
 }
 
 /**
@@ -83,6 +85,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   writeOnRender = true,
   onTemplateRecorded,
   telemetrySurface = 'onboarding',
+  isUpdateOptional = false,
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const { analytics, http } = useStartServices();
@@ -252,6 +255,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
         }}
         isUpdating={isGeneratingTemplate}
         updateLaunched={updateLaunched}
+        isUpdateOptional={isUpdateOptional}
       />
       {templateGenerationError && (
         <>

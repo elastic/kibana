@@ -127,6 +127,12 @@ export interface AwsIdentityFederationSetupProps {
   newIdentityLaunch?: NewIdentityLaunch;
   /** Fired with each successful New Identity render, and with undefined once an identity exists. */
   onNewIdentityLaunchChange?: (launch: NewIdentityLaunch | undefined) => void;
+  /**
+   * Existing Identity only. The host saves the current selection whatever the coverage check
+   * says (an edit that keeps its saved identity and inputs), so a failed check is shown as an
+   * available update rather than a required one.
+   */
+  isIacUpdateOptional?: boolean;
 }
 
 export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProps> = ({
@@ -148,6 +154,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   onCallbackWaitingChange,
   newIdentityLaunch,
   onNewIdentityLaunchChange,
+  isIacUpdateOptional = false,
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const isAwsIdentityFederationEnabled =
@@ -811,6 +818,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
                 iacTemplateUrl={iacTemplateUrl}
                 onValidityChange={handleCheckValidityChange}
                 telemetrySurface={telemetrySurface}
+                isUpdateOptional={isIacUpdateOptional}
                 {...(onIacTemplateRecorded
                   ? { writeOnRender: false, onTemplateRecorded: onIacTemplateRecorded }
                   : {})}
