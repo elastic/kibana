@@ -48,15 +48,9 @@ export const getBoostRules = async (client: ElasticsearchClient): Promise<BoostR
   return Object.values(rules);
 };
 
-export const hasBoostProfile = async (
-  client: ElasticsearchClient,
-  name: string
-): Promise<boolean> => {
+const resourceExists = async (client: ElasticsearchClient, path: string): Promise<boolean> => {
   try {
-    await client.transport.request({
-      method: 'GET',
-      path: `/_boost/profile/${encodeURIComponent(name)}`,
-    });
+    await client.transport.request({ method: 'GET', path });
     return true;
   } catch (error) {
     if (error instanceof errors.ResponseError && error.statusCode === 404) {
@@ -65,6 +59,14 @@ export const hasBoostProfile = async (
     throw error;
   }
 };
+
+/** Whether Elasticsearch has a boost profile with this name. */
+export const hasBoostProfile = (client: ElasticsearchClient, name: string): Promise<boolean> =>
+  resourceExists(client, `/_boost/profile/${encodeURIComponent(name)}`);
+
+/** Whether Elasticsearch has a boost rule with this name. */
+export const hasBoostRule = (client: ElasticsearchClient, name: string): Promise<boolean> =>
+  resourceExists(client, `/_boost/rule/${encodeURIComponent(name)}`);
 
 /** Creates or overwrites the profile: Elasticsearch doesn't report a name already in use. */
 export const putBoostProfile = async (

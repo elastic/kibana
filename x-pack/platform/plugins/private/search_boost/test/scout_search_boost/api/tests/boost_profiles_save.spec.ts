@@ -175,6 +175,21 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
     expect(response.body.message).toMatch(/^\[request body\.max_boost\]: Enter a value from /);
   });
 
+  apiTest('rejects an edit of a profile that does not exist', async ({ apiClient }) => {
+    const name = `${testData.namespace}-missing`;
+    const response = await apiClient.put(getProfilePath(name), {
+      headers: manageHeaders,
+      body: indicesSettings,
+      responseType: 'json',
+    });
+
+    expect(response).toHaveStatusCode(404);
+    expect(response.body.message).toBe(`Boost profile [${name}] not found`);
+    expect(
+      (await listProfiles(apiClient)).map(({ name: profileName }) => profileName)
+    ).not.toContain(name);
+  });
+
   apiTest('passes on what Elasticsearch rejects', async ({ apiClient }) => {
     const builtin = await apiClient.put(getProfilePath('default_indices'), {
       headers: manageHeaders,

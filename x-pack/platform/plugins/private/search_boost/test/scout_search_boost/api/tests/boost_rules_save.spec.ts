@@ -127,6 +127,30 @@ apiTest.describe('Search boost rule saving', { tag: ['@local-serverless-vectordb
     }
   });
 
+  apiTest('rejects an edit of a rule that does not exist', async ({ apiClient }) => {
+    const name = `${testData.namespace}-missing`;
+    const response = await apiClient.put(getRulePath(name), {
+      headers: manageHeaders,
+      body: {
+        index_pattern: `${testData.namespace}-missing-*`,
+        boost_profile: testData.indicesProfile,
+        priority: 1,
+      },
+      responseType: 'json',
+    });
+
+    expect(response).toHaveStatusCode(404);
+    expect(response.body.message).toBe(`Boost rule [${name}] not found`);
+
+    const listed = await apiClient.get(RULES_PATH, {
+      headers: manageHeaders,
+      responseType: 'json',
+    });
+    expect(
+      (listed.body as GetBoostRulesResponse).rules.map(({ name: ruleName }) => ruleName)
+    ).not.toContain(name);
+  });
+
   apiTest('passes on what Elasticsearch rejects', async ({ apiClient }) => {
     const unknownProfile = await apiClient.put(getRulePath(testData.patternRule), {
       headers: manageHeaders,

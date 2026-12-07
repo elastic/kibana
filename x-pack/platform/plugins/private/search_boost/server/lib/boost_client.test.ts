@@ -14,6 +14,7 @@ import {
   getBoostProfiles,
   getBoostRules,
   hasBoostProfile,
+  hasBoostRule,
   putBoostProfile,
   putBoostRule,
 } from './boost_client';
@@ -129,6 +130,19 @@ describe('boost client', () => {
     expect(client.transport.request).toHaveBeenCalledWith({
       method: 'GET',
       path: '/_boost/profile/logs%40custom',
+    });
+  });
+
+  it('says whether a rule exists', async () => {
+    const client = elasticsearchServiceMock.createElasticsearchClient();
+    client.transport.request.mockResolvedValueOnce({});
+    client.transport.request.mockRejectedValueOnce(responseError(404));
+
+    expect(await hasBoostRule(client, 'logs@custom')).toBe(true);
+    expect(await hasBoostRule(client, 'missing')).toBe(false);
+    expect(client.transport.request).toHaveBeenCalledWith({
+      method: 'GET',
+      path: '/_boost/rule/logs%40custom',
     });
   });
 

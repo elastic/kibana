@@ -28,12 +28,13 @@ import { getBoostLimits } from '../lib/boost_limits';
 import {
   createBoostRule,
   hasBoostProfile,
+  hasBoostRule,
   putBoostProfile,
   putBoostRule,
 } from '../lib/boost_client';
 import { toSaveError } from '../lib/es_errors';
 import { getProfileInputError } from '../lib/profile_input_error';
-import { NAME_PARAMS, SECURITY } from './shared';
+import { NAME_PARAMS, SECURITY, profileNotFound, ruleNotFound } from './shared';
 
 // Such as "3650d". The value is checked along with the boosts, as the profile form checks it.
 const MAX_AGE_MAX_LENGTH = 16;
@@ -123,9 +124,13 @@ const saveProfile = async (
       body: { message: `[request body.${inputError.field}]: ${inputError.message}` },
     });
   }
-  // Elasticsearch overwrites a profile put under a name already in use.
-  if (isNew && (await hasBoostProfile(client.asCurrentUser, profile.name))) {
+  // PUT creates a profile when the name is new, so create and edit both check first.
+  const profileExists = await hasBoostProfile(client.asCurrentUser, profile.name);
+  if (isNew && profileExists) {
     return nameInUse(response, `boost profile [${profile.name}] already exists`);
+  }
+  if (!isNew && !profileExists) {
+    return response.notFound(profileNotFound(profile.name));
   }
   await putBoostProfile(client.asCurrentUser, profile);
   return saved(response, profile.name);
@@ -184,6 +189,10 @@ export const registerSaveRoutes = (router: IRouter) => {
       const { client } = (await context.core).elasticsearch;
       const { name } = request.params;
       try {
+        // PUT creates a rule when the name is new, so an edit of a deleted rule checks first.
+        if (!(await hasBoostRule(client.asCurrentUser, name))) {
+          return response.notFound(ruleNotFound(name));
+        }
         await putBoostRule(client.asCurrentUser, { ...request.body, name });
         return saved(response, name);
       } catch (error) {
