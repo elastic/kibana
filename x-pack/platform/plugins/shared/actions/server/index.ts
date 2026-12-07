@@ -50,6 +50,7 @@ export type {
   CatalogSource,
   CatalogVerifier,
   CheckCatalogManifestUpdate,
+  CatalogFileReader,
   ConnectorCatalogSourceRegistration,
 } from './lib/connector_catalog';
 export { RelayRequestError } from './lib/relay';

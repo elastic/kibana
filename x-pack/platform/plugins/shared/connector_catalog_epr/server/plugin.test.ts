@@ -36,8 +36,12 @@ describe('ConnectorCatalogEprPlugin', () => {
 
     expect(actions.registerConnectorCatalogSource).toHaveBeenCalledWith({
       name: 'EPR package kibana_connector_specs at https://epr.elastic.co',
-      source: expect.objectContaining({ getManifestSignature: expect.any(Function) }),
+      createSource: expect.any(Function),
       checkManifestUpdate: checkEprManifestUpdate,
     });
+    const [[{ createSource }]] = actions.registerConnectorCatalogSource.mock.calls;
+    expect(createSource({ read: jest.fn() })).toEqual(
+      expect.objectContaining({ getManifestSignature: expect.any(Function) })
+    );
   });
 });

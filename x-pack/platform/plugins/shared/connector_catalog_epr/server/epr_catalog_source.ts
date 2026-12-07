@@ -6,8 +6,12 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import type { CatalogRequestOptions, CatalogSource } from '@kbn/actions-plugin/server';
-import { download, listPackageVersions, readZipFiles, verifyZipSignature } from './epr_client';
+import type {
+  CatalogFileReader,
+  CatalogRequestOptions,
+  CatalogSource,
+} from '@kbn/actions-plugin/server';
+import { listPackageVersions, readZipFiles, verifyZipSignature } from './epr_client';
 
 // The catalog sits in this folder of the package, in the same layout as the remote catalog.
 export const CATALOG_ROOT = 'catalog/';
@@ -24,8 +28,9 @@ export interface EprCatalogSourceOptions {
    * is refused before it is unpacked.
    */
   readPublicKey?: () => Promise<string>;
-  timeoutMs: number;
-  maxPackageBytes: number;
+  /** From the actions plugin: applies its proxy, TLS and allowedHosts settings. */
+  read: CatalogFileReader;
+  maxUnpackedBytes: number;
   logger: Logger;
 }
 
@@ -56,16 +61,18 @@ export const createEprCatalogSource = ({
   packageName,
   kibanaVersion,
   readPublicKey,
-  timeoutMs,
-  maxPackageBytes,
+  read,
+  maxUnpackedBytes,
   logger,
 }: EprCatalogSourceOptions): CatalogSource => {
   const registryRoot = `${registryUrl.replace(/\/+$/, '')}/`;
   let current: LoadedPackage | undefined;
 
   const loadLatestPackage = async ({ signal }: CatalogRequestOptions): Promise<LoadedPackage> => {
-    const limits = { timeoutMs, maxBytes: maxPackageBytes, signal };
-    const [latest] = await listPackageVersions({ registryUrl, packageName, kibanaVersion }, limits);
+    const [latest] = await listPackageVersions(
+      { registryUrl, packageName, kibanaVersion },
+      { read, signal }
+    );
     if (!latest) {
       throw new Error(
         `No version of ${packageName} on ${registryUrl} supports Kibana ${kibanaVersion}`
@@ -81,13 +88,13 @@ export const createEprCatalogSource = ({
       }
       return url.href;
     };
-    const zip = await download(toRegistryUrl(zipPath), limits);
+    const zip = await read(toRegistryUrl(zipPath), { signal });
     let packageSignature = 'not checked';
     if (readPublicKey) {
       if (!signaturePath) {
         throw new Error(`${packageName}-${version} has no signature file`);
       }
-      const armoredSignature = (await download(toRegistryUrl(signaturePath), limits)).toString(
+      const armoredSignature = (await read(toRegistryUrl(signaturePath), { signal })).toString(
         'utf8'
       );
       const signature = await verifyZipSignature({
@@ -105,7 +112,7 @@ export const createEprCatalogSource = ({
 
     const files = await readZipFiles(zip, {
       root: `${packageName}-${version}/${CATALOG_ROOT}`,
-      maxBytes: maxPackageBytes,
+      maxBytes: maxUnpackedBytes,
     });
     logger.info(
       `Loaded ${packageName}-${version} from ${registryUrl}: ${files.size} catalog file(s), package signature ${packageSignature}`

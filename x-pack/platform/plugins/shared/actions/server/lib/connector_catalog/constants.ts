@@ -23,3 +23,7 @@ export const CATALOG_REQUEST_WAIT_MS = 10_000;
 
 // Most definitions and icons one catalog manifest can list. Same default as the remote source setting.
 export const CATALOG_MAX_MANIFEST_ENTRIES = 1000;
+
+// Limits of each catalog file request. #308540 makes them settings of the remote source.
+export const CATALOG_REQUEST_TIMEOUT_MS = 30_000;
+export const CATALOG_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;

@@ -5,11 +5,13 @@
  * 2.0.
  */
 
+import axios from 'axios';
 import { readFileSync } from 'fs';
 import { mkdtemp, rm, writeFile } from 'fs/promises';
 import type { Server } from 'http';
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
+import * as proxy from 'proxy';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
@@ -61,6 +63,10 @@ describe('Connector catalog synced from an EPR package', () => {
   let root: Root | undefined;
   let registry: Server;
   let mockApi: Server;
+  // Every registry request must go through xpack.actions.proxyUrl.
+  let proxyServer: Server;
+  let proxyUrl: string;
+  const proxyRequests: string[] = [];
   let keyDir: string;
   let signingKey: SigningKey;
   // Stands in for the catalog key in the Kibana build. Dev mode accepts it from config.
@@ -92,6 +98,7 @@ describe('Connector catalog synced from an EPR package', () => {
       {
         xpack: {
           actions: {
+            proxyUrl,
             catalog: { enabled: true, devPublicKeys: [manifestKey.publicKey.armor()] },
             preconfigured: {
               [CONNECTOR_ID]: {
@@ -107,6 +114,15 @@ describe('Connector catalog synced from an EPR package', () => {
             registryUrl,
             publicKeyPath: join(keyDir, 'public.asc'),
           },
+        },
+        // Logs go to a file, as in Fleet's multi-instance tests. Plugins of the earlier,
+        // stopped instances keep retrying for a while; on the console, Jest reports those logs
+        // as "Cannot log after tests are done" and fails the run.
+        logging: {
+          appenders: {
+            file: { type: 'file', fileName: join(keyDir, 'kibana.log'), layout: { type: 'json' } },
+          },
+          loggers: [{ name: 'root', appenders: ['file'] }],
         },
       },
       { oss: false, dev: true }
@@ -137,7 +153,12 @@ describe('Connector catalog synced from an EPR package', () => {
     return JSON.parse(raw).catalogVersion;
   };
 
+  // Under jsdom, axios picks its XHR adapter, which fails with "Cross origin ... forbidden" when
+  // the connector calls the mock API. The actions integration tests set the Node adapter the same way.
+  const savedAxiosAdapter = axios.defaults.adapter;
+
   beforeAll(async () => {
+    axios.defaults.adapter = 'http';
     [signingKey, manifestKey] = await Promise.all([generateSigningKey(), generateSigningKey()]);
     keyDir = await mkdtemp(join(tmpdir(), 'epr-catalog-'));
     await writeFile(join(keyDir, 'public.asc'), signingKey.publicKey.armor());
@@ -173,6 +194,13 @@ describe('Connector catalog synced from an EPR package', () => {
       response.statusCode = 404;
       response.end();
     });
+    proxyServer = createServer();
+    proxy.createProxy(proxyServer);
+    // The proxy package forwards plain HTTP requests from this event, with the full target URL.
+    proxyServer.prependListener('request', (request) => {
+      proxyRequests.push(new URL(request.url ?? '/').pathname);
+    });
+    proxyUrl = await listen(proxyServer);
     mockApi = createServer((request, response) => {
       apiRequests.push(`${request.method} ${request.url?.split('?')[0]}`);
       response.setHeader('content-type', 'application/json');
@@ -190,10 +218,12 @@ describe('Connector catalog synced from an EPR package', () => {
     server?.listening ? new Promise((resolve) => server.close(resolve)) : undefined;
 
   afterAll(async () => {
+    axios.defaults.adapter = savedAxiosAdapter;
     await root?.shutdown().catch(() => {});
     await esServer?.stop().catch(() => {});
     await close(registry);
     await close(mockApi);
+    await close(proxyServer);
     if (keyDir) {
       await rm(keyDir, { recursive: true, force: true });
     }
@@ -208,13 +238,14 @@ describe('Connector catalog synced from an EPR package', () => {
     const first = await startKibana(registryUrl, apiUrl);
     await waitForType(first);
 
-    expect(registryRequests).toEqual(
-      expect.arrayContaining([
-        '/search',
-        `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.1.0.zip`,
-        `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.1.0.zip.sig`,
-      ])
-    );
+    const firstPackageRequests = [
+      '/search',
+      `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.1.0.zip`,
+      `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.1.0.zip.sig`,
+    ];
+    expect(registryRequests).toEqual(expect.arrayContaining(firstPackageRequests));
+    // The EPR source reads through the actions network settings, so the proxy saw each request.
+    expect(proxyRequests).toEqual(expect.arrayContaining(firstPackageRequests));
     expect(await getStoredCatalogVersion()).toBe('1.1.0');
 
     const { status, body } = await getSupertest(

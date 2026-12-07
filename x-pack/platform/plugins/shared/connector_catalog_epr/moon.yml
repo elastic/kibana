@@ -21,7 +21,6 @@ dependsOn:
   - '@kbn/config-schema'
   - '@kbn/actions-plugin'
   - '@kbn/core-logging-server-mocks'
-  - '@kbn/std'
   - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/repo-info'
 tags:

@@ -77,10 +77,17 @@ export interface CatalogManifestUpdate {
 export type CheckCatalogManifestUpdate = (update: CatalogManifestUpdate) => void;
 
 /** A catalog source that another plugin registers. The actions plugin verifies what it reads. */
+/** GETs a catalog file with the actions network settings, and returns its bytes. */
+export type CatalogFileReader = (url: string, options?: CatalogRequestOptions) => Promise<Buffer>;
+
 export interface ConnectorCatalogSourceRegistration {
   /** Names the source in logs. */
   name: string;
-  source: CatalogSource;
+  /**
+   * Called at start. `read` applies the actions proxy, TLS, custom host and `allowedHosts`
+   * settings, so every source reaches the network the same way.
+   */
+  createSource: (deps: { read: CatalogFileReader }) => CatalogSource;
   checkManifestUpdate?: CheckCatalogManifestUpdate;
 }
 

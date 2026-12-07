@@ -1,11 +1,11 @@
 # Connector catalog from EPR (PoC)
 
-Proof of concept. Syncs the connector catalog from an Elastic Package Registry (EPR) package with plain HTTP. It does not use the Fleet plugin. EPR is only the transport: the actions plugin checks the catalog the same way for every source.
+Proof of concept. Syncs the connector catalog from an Elastic Package Registry (EPR) package over HTTP. It does not use the Fleet plugin or its settings. EPR is only the transport: the actions plugin checks the catalog the same way for every source.
 
 ## How it works
 
 1. At start, the actions plugin runs the catalog sync with the source this plugin registers.
-2. The source asks EPR for the versions of the package that support this Kibana version, and takes the highest.
+2. The source asks EPR for the versions of the package that support this Kibana version, and takes the highest. Every request goes through the actions plugin's catalog reader, so the actions network settings apply: `xpack.actions.proxyUrl` (with `proxyBypassHosts` / `proxyOnlyHosts`), `xpack.actions.ssl`, `xpack.actions.customHosts` and `xpack.actions.allowedHosts`. With a restricted `allowedHosts`, add the registry host. Each request has a 30 s timeout and a 10 MB limit, and follows no redirect.
 3. It downloads the zip. With `publicKeyPath` set, it also checks the EPR package signature (`.zip.sig`, OpenPGP) and refuses a package that fails, before unpacking it.
 4. The catalog sits in the package's `catalog/` folder, in the same layout as the remote catalog: `manifest.json`, `manifest.json.sig`, the definitions, and the icons. The manifest `catalogVersion` must equal the package version.
 5. The actions plugin checks the manifest's detached OpenPGP signature against the public keys in the Kibana build, then each definition and icon against its sha256 in the manifest. OpenPGP is the format Elastic already signs packages with, so one signing setup serves both. It stores the manifest with its signature in `.kibana_connector_type_catalog`.
@@ -28,8 +28,9 @@ xpack.connectorCatalogEpr.enabled: true
 xpack.connectorCatalogEpr.registryUrl: https://epr.elastic.co
 xpack.connectorCatalogEpr.packageName: kibana_connector_specs
 xpack.connectorCatalogEpr.publicKeyPath: /path/to/public-key.asc   # optional
-xpack.connectorCatalogEpr.requestTimeout: 30s
-xpack.connectorCatalogEpr.maxPackageSize: 10mb
+xpack.connectorCatalogEpr.maxPackageSize: 10mb   # unpacked size of the catalog
+# Proxy, TLS and allowed hosts come from the actions settings, for example:
+xpack.actions.proxyUrl: http://proxy.internal:3128
 ```
 
 ## Tests

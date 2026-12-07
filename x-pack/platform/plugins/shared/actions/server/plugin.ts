@@ -147,7 +147,10 @@ import {
   CATALOG_PUBLIC_KEYS,
   CATALOG_REQUEST_WAIT_MS,
   createConnectorCatalogStorage,
+  createCatalogFileReader,
   createSignedCatalogVerifier,
+  CATALOG_MAX_RESPONSE_BYTES,
+  CATALOG_REQUEST_TIMEOUT_MS,
   startConnectorCatalog,
   syncConnectorCatalog,
   type ConnectorCatalogHandle,
@@ -1287,7 +1290,15 @@ export class ActionsPlugin implements Plugin<
       sync:
         isEnabled && connectorCatalogSource
           ? async (signal) => {
-              const { name, source, checkManifestUpdate } = connectorCatalogSource;
+              const { name, createSource, checkManifestUpdate } = connectorCatalogSource;
+              const source = createSource({
+                read: createCatalogFileReader({
+                  configurationUtilities: getActionsConfigurationUtilities(this.actionsConfig),
+                  logger,
+                  timeoutMs: CATALOG_REQUEST_TIMEOUT_MS,
+                  maxResponseBytes: CATALOG_MAX_RESPONSE_BYTES,
+                }),
+              });
               const { definitionsCreated, assetsCreated, manifestReplaced, manifestUpdateSkipped } =
                 await syncConnectorCatalog({
                   source,

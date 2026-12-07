@@ -244,7 +244,11 @@ describe('Actions Plugin', () => {
       const setupContract = await plugin.setup(coreSetup, pluginsSetup);
       const registration = {
         name: 'first',
-        source: { getManifest: jest.fn(), getDefinition: jest.fn(), getAsset: jest.fn() },
+        createSource: () => ({
+          getManifest: jest.fn(),
+          getDefinition: jest.fn(),
+          getAsset: jest.fn(),
+        }),
       };
 
       setupContract.registerConnectorCatalogSource(registration);
@@ -921,14 +925,14 @@ describe('Actions Plugin', () => {
             getDefinition: jest.fn(),
             getAsset: jest.fn(),
           };
-          setupContract.registerConnectorCatalogSource({
-            name: 'test source',
-            source,
-          });
+          const createSource = jest.fn(() => source);
+          setupContract.registerConnectorCatalogSource({ name: 'test source', createSource });
 
           const pluginStart = plugin.start(coreStart, pluginsStart);
           await pluginStart.whenCatalogReady();
 
+          // The source reads through the actions network settings.
+          expect(createSource).toHaveBeenCalledWith({ read: expect.any(Function) });
           expect(source.getManifest).toHaveBeenCalledTimes(1);
           expect(context.logger.get().warn).toHaveBeenCalledWith(
             'The connector catalog sync failed: registry unreachable'
@@ -1233,16 +1237,13 @@ describe('Actions Plugin', () => {
 
         it('does not sync from a registered source', async () => {
           const setupContract = await setupPlugin(undefined, { catalogEnabled: false });
-          const source = { getManifest: jest.fn(), getDefinition: jest.fn(), getAsset: jest.fn() };
-          setupContract.registerConnectorCatalogSource({
-            name: 'test source',
-            source,
-          });
+          const createSource = jest.fn();
+          setupContract.registerConnectorCatalogSource({ name: 'test source', createSource });
 
           const pluginStart = plugin.start(coreStart, pluginsStart);
           await pluginStart.whenCatalogReady();
 
-          expect(source.getManifest).not.toHaveBeenCalled();
+          expect(createSource).not.toHaveBeenCalled();
         });
 
         it('does not call Elasticsearch for the catalog index, even when the flag is on', async () => {

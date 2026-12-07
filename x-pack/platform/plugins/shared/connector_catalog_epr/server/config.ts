@@ -16,8 +16,7 @@ const configSchema = schema.object({
   // Armored OpenPGP public key of the EPR package signature. Optional: the actions plugin checks
   // the signed catalog manifest in any case.
   publicKeyPath: schema.maybe(schema.string({ maxLength: 4096 })),
-  requestTimeout: schema.duration({ defaultValue: '30s' }),
-  // Bounds each download and the unpacked size of the package.
+  // Bounds the unpacked size of the catalog. Downloads use the actions catalog request limits.
   maxPackageSize: schema.byteSize({ defaultValue: '10mb' }),
 });
 

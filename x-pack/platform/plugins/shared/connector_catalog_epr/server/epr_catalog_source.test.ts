@@ -47,7 +47,7 @@ describe('createEprCatalogSource', () => {
   let keys: SigningKey;
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
   let served: ServedPackage[];
-  let fetchMock: jest.SpyInstance;
+  let readMock: jest.Mock<Promise<Buffer>, [string, { signal?: AbortSignal }?]>;
 
   const servePackage = async (
     version: string,
@@ -68,8 +68,8 @@ describe('createEprCatalogSource', () => {
       packageName: PACKAGE_NAME,
       kibanaVersion: KIBANA_VERSION,
       readPublicKey: async () => keys.publicKey.armor(),
-      timeoutMs: 5_000,
-      maxPackageBytes: 1024 * 1024,
+      read: readMock,
+      maxUnpackedBytes: 1024 * 1024,
       logger,
       ...overrides,
     });
@@ -81,35 +81,34 @@ describe('createEprCatalogSource', () => {
   beforeEach(() => {
     logger = loggingSystemMock.createLogger();
     served = [];
-    fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
-      const url = new URL(String(input));
+    // Stands in for the actions reader, which applies the proxy, TLS and allowedHosts settings.
+    readMock = jest.fn(async (input: string) => {
+      const url = new URL(input);
       if (url.pathname === '/search') {
-        return Response.json(
-          served.map(({ version, signature, download }) => ({
-            name: PACKAGE_NAME,
-            version,
-            download: download ?? `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-${version}.zip`,
-            ...(signature && {
-              signature_path: `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-${version}.zip.sig`,
-            }),
-          }))
+        return Buffer.from(
+          JSON.stringify(
+            served.map(({ version, signature, download }) => ({
+              name: PACKAGE_NAME,
+              version,
+              download: download ?? `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-${version}.zip`,
+              ...(signature && {
+                signature_path: `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-${version}.zip.sig`,
+              }),
+            }))
+          )
         );
       }
       for (const { version, zip, signature } of served) {
         const zipPath = `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-${version}.zip`;
         if (url.pathname === zipPath) {
-          return new Response(new Uint8Array(zip));
+          return zip;
         }
         if (url.pathname === `${zipPath}.sig` && signature) {
-          return new Response(signature);
+          return Buffer.from(signature);
         }
       }
-      return new Response('not found', { status: 404 });
+      throw new Error(`Failed to read connector catalog file ${input}: HTTP 404`);
     });
-  });
-
-  afterEach(() => {
-    fetchMock.mockRestore();
   });
 
   it('serves the catalog of the highest compatible version, filtered by the Kibana version', async () => {
@@ -121,10 +120,10 @@ describe('createEprCatalogSource', () => {
     const raw = await source.getManifest();
 
     expect(JSON.parse(raw).catalogVersion).toBe('1.10.0');
-    const searchUrl = new URL(String(fetchMock.mock.calls[0][0]));
+    const searchUrl = new URL(readMock.mock.calls[0][0]);
     expect(searchUrl.searchParams.get('package')).toBe(PACKAGE_NAME);
     expect(searchUrl.searchParams.get('kibana.version')).toBe(KIBANA_VERSION);
-    expect(fetchMock).toHaveBeenCalledWith(
+    expect(readMock).toHaveBeenCalledWith(
       `${REGISTRY_URL}/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.10.0.zip`,
       expect.anything()
     );
@@ -178,7 +177,7 @@ describe('createEprCatalogSource', () => {
     const source = createSource({ readPublicKey: undefined });
 
     await expect(source.getManifest()).resolves.toContain('"catalogVersion":"1.0.0"');
-    expect(fetchMock).not.toHaveBeenCalledWith(
+    expect(readMock).not.toHaveBeenCalledWith(
       expect.stringContaining('.zip.sig'),
       expect.anything()
     );
@@ -234,18 +233,30 @@ describe('createEprCatalogSource', () => {
     pkg.download = 'https://elsewhere.test/package.zip';
 
     await expect(createSource().getManifest()).rejects.toThrow('is outside the registry');
-    expect(fetchMock).not.toHaveBeenCalledWith(
+    expect(readMock).not.toHaveBeenCalledWith(
       'https://elsewhere.test/package.zip',
       expect.anything()
     );
   });
 
-  it('rejects a package over the size limit', async () => {
+  it('rejects a package that unpacks over the size limit', async () => {
     await servePackage('1.0.0');
 
-    await expect(createSource({ maxPackageBytes: 100 }).getManifest()).rejects.toThrow(
-      'exceeds the limit of 100 bytes'
+    await expect(createSource({ maxUnpackedBytes: 100 }).getManifest()).rejects.toThrow(
+      'The package files exceed the limit of 100 bytes'
     );
+  });
+
+  it('passes the abort signal to every read', async () => {
+    await servePackage('1.0.0');
+    const { signal } = new AbortController();
+
+    await createSource().getManifest({ signal });
+
+    expect(readMock.mock.calls.length).toBeGreaterThan(1);
+    for (const [, options] of readMock.mock.calls) {
+      expect(options).toEqual({ signal });
+    }
   });
 
   it('reads files from the package of the last manifest only', async () => {

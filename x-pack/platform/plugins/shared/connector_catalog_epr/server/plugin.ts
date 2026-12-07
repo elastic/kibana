@@ -32,23 +32,24 @@ export class ConnectorCatalogEprPlugin implements Plugin<
   }
 
   public setup(_core: CoreSetup, { actions }: ConnectorCatalogEprPluginSetupDeps) {
-    const { enabled, registryUrl, packageName, publicKeyPath, requestTimeout, maxPackageSize } =
-      this.config;
+    const { enabled, registryUrl, packageName, publicKeyPath, maxPackageSize } = this.config;
     if (!enabled) {
       return;
     }
 
     actions.registerConnectorCatalogSource({
       name: `EPR package ${packageName} at ${registryUrl}`,
-      source: createEprCatalogSource({
-        registryUrl,
-        packageName,
-        kibanaVersion: this.kibanaVersion,
-        readPublicKey: publicKeyPath ? () => readFile(publicKeyPath, 'utf8') : undefined,
-        timeoutMs: requestTimeout.asMilliseconds(),
-        maxPackageBytes: maxPackageSize.getValueInBytes(),
-        logger: this.logger,
-      }),
+      // `read` goes through the actions network settings: proxy, TLS and allowedHosts.
+      createSource: ({ read }) =>
+        createEprCatalogSource({
+          registryUrl,
+          packageName,
+          kibanaVersion: this.kibanaVersion,
+          readPublicKey: publicKeyPath ? () => readFile(publicKeyPath, 'utf8') : undefined,
+          read,
+          maxUnpackedBytes: maxPackageSize.getValueInBytes(),
+          logger: this.logger,
+        }),
       checkManifestUpdate: checkEprManifestUpdate,
     });
   }
