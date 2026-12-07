@@ -28,7 +28,14 @@ export const verifyDetachedSignature = async ({
   const message = await openpgp.createMessage({ binary: Uint8Array.from(content) });
   const {
     signatures: [first],
-  } = await openpgp.verify({ message, signature, verificationKeys });
+  } = await openpgp.verify({
+    message,
+    signature,
+    verificationKeys,
+    // As in Fleet: the Elastic key was reformatted from SHA1 to SHA256 in September 2023, so its
+    // self-signatures are newer than the signatures of packages published before that.
+    config: { allowInsecureVerificationWithReformattedKeys: true },
+  });
   if (!first) {
     return { verified: false, error: 'the signature file holds no signature' };
   }
