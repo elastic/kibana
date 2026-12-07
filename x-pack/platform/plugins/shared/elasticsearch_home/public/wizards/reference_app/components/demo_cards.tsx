@@ -144,6 +144,7 @@ export const DemoCards = ({
   return (
     <EuiFlexGroup gutterSize="m" alignItems="stretch">
       {[SEMANTIC_DEMO, MULTIMODAL_DEMO, RAG_DEMO].map((demo) => {
+        const isSelected = demo.id === selectedId;
         return (
           <EuiFlexItem key={demo.id}>
             <EuiCard
@@ -152,11 +153,12 @@ export const DemoCards = ({
               titleSize="xs"
               description={demo.description}
               textAlign="left"
-              display="subdued"
+              display={isSelected ? 'plain' : 'subdued'}
+              hasBorder={isSelected}
               data-telemetry-id={getTelemetryId(`referenceApp-demo-${demo.id}`)}
               selectable={{
                 onClick: () => onSelect(demo),
-                isSelected: demo.id === selectedId,
+                isSelected,
                 'data-test-subj': `elasticsearchHomeReferenceAppDemo-${demo.id}`,
               }}
             >
