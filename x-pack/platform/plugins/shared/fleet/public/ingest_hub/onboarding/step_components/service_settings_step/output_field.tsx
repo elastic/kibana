@@ -6,7 +6,8 @@
  */
 
 import React, { useEffect, useMemo } from 'react';
-import { PackagePolicyOutputSelect, useOutputs } from '../../../..';
+import { PackagePolicyOutputSelect } from '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_output_select';
+import { useOutputs } from '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/hooks';
 
 export interface OutputFieldProps {
   /** The chosen output id. Empty is the output inherited from the agent policy. */

@@ -53,7 +53,7 @@ No body and no parameters. It returns one entry per registered definition that h
 
 A column's optional `label` is its user-facing text. It comes from the definition's `dynamic.displayLabels` (a list of `{ name, label }`, where `name` is an identity field or an attribute), with built-in defaults for `entity.id` ("ID") and `last_seen` ("Last seen"). A column with no label is shown by its `name`. Only this route returns labels; the `_list` response columns stay `{ name, kind }`.
 
-`defaultColumns` comes from the definition's `dynamic` block as declared: the columns visible by default, in display order, which may include `last_seen`. The route fills in no default and leaves the field out when the definition does, so the app can tell a type without it and show every column. The first column leads the row and names the entity; when it has no value for an entity, the app falls back to the first non-null identity field. The app does not read the field yet.
+`defaultColumns` comes from the definition's `dynamic` block as declared: the columns visible by default, in display order, which may include `last_seen`. The route fills in no default and leaves the field out when the definition does, so the app can tell a type without it and show every column. The first column leads the row and names the entity; when it has no value for an entity, the app falls back to the first non-null identity field.
 
 ### `POST /internal/entity_inventory/entities/{type}/_list`
 
