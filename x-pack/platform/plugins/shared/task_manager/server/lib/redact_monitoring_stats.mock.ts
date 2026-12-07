@@ -13,6 +13,7 @@ import type { NodeMetrics } from '../routes/metrics';
 export const MOCK_TASK_TYPE = 'alerting:siem.queryRule';
 export const MOCK_TASK_TYPE_GROUP = 'alerting';
 export const MOCK_PAUSED_TASK_TYPE = 'actions:.email';
+export const MOCK_PAUSED_TASK_ID = 'c2f6b0e4-paused-rule-task';
 
 const timestamp = '2026-11-23T10:00:00.000Z';
 const averagedStat = { p50: 1, p90: 2, p95: 3, p99: 4 };
@@ -37,7 +38,11 @@ export const createRawMonitoringStatsWithTaskTypes = (): RawMonitoringStats & {
           custom: { [MOCK_TASK_TYPE]: { error_threshold: 50, warn_threshold: 40 } },
         },
         capacity: { config: 10, as_workers: 10, as_cost: 20 },
-        execution_control: { paused: false, paused_task_types: [MOCK_PAUSED_TASK_TYPE] },
+        execution_control: {
+          paused: false,
+          paused_task_types: [MOCK_PAUSED_TASK_TYPE],
+          paused_task_ids: [MOCK_PAUSED_TASK_ID],
+        },
       },
     },
     workload: {

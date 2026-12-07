@@ -14,13 +14,18 @@ import {
   type InvestigationNotificationDeps,
   type InvestigationNotificationSource,
 } from './notifications/send_investigation_notifications';
+import {
+  notifyInvestigationNotCreated,
+  type NotCreatedNoticeDeps,
+} from './notifications/notify_investigation_not_created';
 
 /**
  * Reconciles a persisted failed, timed-out or cancelled run using its original context and
  * destinations.
  */
 export const reportUnsuccessfulInvestigation = async (
-  deps: InvestigationNotificationDeps & { getTriggerEmitter: GetTriggerEmitter },
+  deps: InvestigationNotificationDeps &
+    NotCreatedNoticeDeps & { getTriggerEmitter: GetTriggerEmitter },
   source: InvestigationNotificationSource
 ): Promise<void> => {
   if (source.abortSignal.aborted) return;
@@ -55,6 +60,7 @@ export const reportUnsuccessfulInvestigation = async (
         error instanceof Error ? error.message : String(error)
       }`
     );
+    await notifyInvestigationNotCreated(deps, runSource, { investigationId, reason });
   }
   let latestRun = false;
   try {

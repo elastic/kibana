@@ -7,7 +7,7 @@
 
 import { WORKFLOW_KI_TYPE } from '@kbn/agent-builder-elastic-ai-index-ki-types';
 
-import { WorkflowsManagementApiActions } from '@kbn/workflows';
+import { WorkflowsManagementApiActions, WorkflowsManagementUiActions } from '@kbn/workflows';
 import type { GatedFeature } from './features';
 import { getWorkflowsManagementFeatureConfig, WorkflowsManagementFeatureConfig } from './features';
 import { WORKFLOW_PAGE_SAVED_OBJECT_TYPE } from './pages/page_saved_object';
@@ -92,6 +92,7 @@ describe('WorkflowsManagementFeatureConfig', () => {
       )!;
 
       expect(secretPrivilege.api).toEqual([WorkflowsManagementApiActions.manageSecrets]);
+      expect(secretPrivilege.ui).toEqual([WorkflowsManagementUiActions.manageSecrets]);
       expect(secretPrivilege.includeIn).toBe('all');
     });
   });

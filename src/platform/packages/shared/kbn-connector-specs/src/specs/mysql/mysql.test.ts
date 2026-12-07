@@ -74,9 +74,9 @@ describe('MysqlConnector', () => {
       expect(MysqlConnector.metadata.isTechnicalPreview).toBe(true);
     });
 
-    it('supports agentBuilder feature (workflows added in a follow-up)', () => {
+    it('supports the agentBuilder and workflows features', () => {
       expect(MysqlConnector.metadata.supportedFeatureIds).toContain('agentBuilder');
-      expect(MysqlConnector.metadata.supportedFeatureIds).not.toContain('workflows');
+      expect(MysqlConnector.metadata.supportedFeatureIds).toContain('workflows');
     });
   });
 

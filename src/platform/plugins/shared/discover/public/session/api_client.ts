@@ -9,7 +9,7 @@
 
 import { buildPath, isHttpFetchError, type IHttpFetchError } from '@kbn/core-http-browser';
 import type { HttpStart } from '@kbn/core/public';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import { SavedSearchType, type DiscoverSession } from '@kbn/saved-search-plugin/common';
 import {
   DISCOVER_SESSION_INTERNAL_API_BASE_PATH,
@@ -29,6 +29,7 @@ export interface DiscoverSessionClient {
     id: string,
     data: DiscoverSessionClientRequestData
   ) => Promise<DiscoverSessionInternalResponse>;
+  delete: (id: string) => Promise<void>;
 }
 
 export type DiscoverSessionClientRequestData = Omit<DiscoverSessionInternalDataInput, 'tabs'> & {
@@ -88,7 +89,13 @@ export const createDiscoverSessionClient = (http: HttpStart): DiscoverSessionCli
       version: DISCOVER_SESSION_INTERNAL_API_VERSION,
       body: JSON.stringify(data),
     }),
-  // TODO: Add DELETE when connecting Discover's session deletion flow to the HTTP API.
+
+  delete: (id) =>
+    requestWithReadableError(async () => {
+      await http.delete(buildDiscoverSessionPath(id), {
+        version: DISCOVER_SESSION_INTERNAL_API_VERSION,
+      });
+    }),
 });
 
 /** Builds the path for one Discover session. */
