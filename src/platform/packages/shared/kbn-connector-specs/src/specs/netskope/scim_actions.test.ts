@@ -52,17 +52,26 @@ describe('SCIM actions', () => {
   });
 
   describe('updateScimGroupMembership', () => {
-    it('reads the members and writes the group back with the user added', async () => {
-      mockClient.get.mockResolvedValueOnce(group(['u-1']));
-      mockClient.put.mockResolvedValueOnce({ data: {} });
+    it('reads the members, writes the group back with the user added and confirms it', async () => {
+      const order: string[] = [];
+      mockClient.get.mockImplementation(async () => {
+        order.push('GET');
+        return group(order.length === 1 ? ['u-1'] : ['u-1', 'u-2']);
+      });
+      mockClient.put.mockImplementationOnce(async () => {
+        order.push('PUT');
+        return { data: {} };
+      });
       const result = await run('updateScimGroupMembership', {
         groupId: 'grp-1',
         userId: 'u-2',
         operation: 'add',
       });
-      expect(mockClient.get).toHaveBeenCalledWith(GROUP, {
-        params: { attributes: 'displayName,externalId,members' },
-      });
+      expect(order).toEqual(['GET', 'PUT', 'GET']);
+      expect(mockClient.get.mock.calls).toEqual([
+        [GROUP, { params: { attributes: 'displayName,externalId,members' } }],
+        [GROUP, { params: { attributes: 'displayName,externalId,members' } }],
+      ]);
       expect(mockClient.put).toHaveBeenCalledWith(GROUP, {
         schemas: ['urn:ietf:params:scim:schemas:core:2.0:Group'],
         displayName: 'Quarantine',
@@ -77,10 +86,12 @@ describe('SCIM actions', () => {
       });
     });
 
-    it('removes the user and keeps the externalId', async () => {
-      mockClient.get.mockResolvedValueOnce({
-        data: { displayName: 'Quarantine', externalId: 'ext-9', members: [{ value: 'u-1' }] },
-      });
+    it('removes the user, keeps the externalId and confirms it', async () => {
+      mockClient.get
+        .mockResolvedValueOnce({
+          data: { displayName: 'Quarantine', externalId: 'ext-9', members: [{ value: 'u-1' }] },
+        })
+        .mockResolvedValueOnce(group([]));
       mockClient.put.mockResolvedValueOnce({ data: {} });
       const result = await run('updateScimGroupMembership', {
         groupId: 'grp-1',
@@ -93,7 +104,61 @@ describe('SCIM actions', () => {
         externalId: 'ext-9',
         members: [],
       });
+      expect(mockClient.get).toHaveBeenCalledTimes(2);
       expect(result).toMatchObject({ outcome: 'removed', memberCount: 0 });
+    });
+
+    it.each([
+      ['add', ['u-1'], ['u-1'], 1],
+      ['remove', ['u-1', 'u-2'], ['u-1', 'u-2'], 2],
+    ])(
+      '%s reports pending when the confirming read does not show the change',
+      async (operation, before, after, memberCount) => {
+        mockClient.get
+          .mockResolvedValueOnce(group(before as string[]))
+          .mockResolvedValueOnce(group(after as string[]));
+        mockClient.put.mockResolvedValueOnce({ data: {} });
+        const result = await run('updateScimGroupMembership', {
+          groupId: 'grp-1',
+          userId: 'u-2',
+          operation,
+        });
+        expect(result).toEqual({
+          groupId: 'grp-1',
+          userId: 'u-2',
+          operation,
+          outcome: 'pending',
+          memberCount,
+          message:
+            'Netskope accepted the change, but the group does not show it yet; a concurrent change to the group or a delay can cause this. Run the action again to check; it returns alreadyMember or notMember once the group shows the change.',
+        });
+      }
+    );
+
+    it('says the change was sent when the confirming read fails', async () => {
+      mockClient.get
+        .mockResolvedValueOnce(group([]))
+        .mockRejectedValueOnce(httpError(503, { message: 'Service busy' }));
+      mockClient.put.mockResolvedValueOnce({ data: {} });
+      await expect(
+        run('updateScimGroupMembership', { groupId: 'grp-1', userId: 'u-1', operation: 'add' })
+      ).rejects.toMatchObject({
+        message:
+          'Netskope updateScimGroupMembership sent the change to group grp-1, but the read that confirms it failed (status 503): Service busy',
+        response: { status: 503 },
+      });
+    });
+
+    it('says the change was sent when the confirming read fails without an HTTP answer', async () => {
+      mockClient.get
+        .mockResolvedValueOnce(group([]))
+        .mockRejectedValueOnce(new Error('socket hang up'));
+      mockClient.put.mockResolvedValueOnce({ data: {} });
+      await expect(
+        run('updateScimGroupMembership', { groupId: 'grp-1', userId: 'u-1', operation: 'add' })
+      ).rejects.toThrow(
+        'Netskope updateScimGroupMembership sent the change to group grp-1, but the read that confirms it failed: socket hang up'
+      );
     });
 
     it.each([
@@ -114,7 +179,10 @@ describe('SCIM actions', () => {
     );
 
     it('a repeated add finds the user already a member and writes nothing', async () => {
-      mockClient.get.mockResolvedValueOnce(group([])).mockResolvedValueOnce(group(['u-1']));
+      mockClient.get
+        .mockResolvedValueOnce(group([]))
+        .mockResolvedValueOnce(group(['u-1']))
+        .mockResolvedValueOnce(group(['u-1']));
       mockClient.put.mockResolvedValueOnce({ data: {} });
       const input = { groupId: 'grp-1', userId: 'u-1', operation: 'add' };
       expect(await run('updateScimGroupMembership', input)).toMatchObject({ outcome: 'added' });

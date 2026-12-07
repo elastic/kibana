@@ -124,14 +124,14 @@ The Netskope connector exposes the following actions:
 :   Deletes a URL list by `listId` and returns `listId` and `deleted`. The list is removed only after `deployUrlLists` runs. Netskope doesn't document this endpoint in its public API reference, so it might change. A list that doesn't exist fails with a not-found error.
 
 `listScimUsers`
-:   Lists SCIM users with `id`, `userName`, `emails`, and `active`, optionally with a SCIM `filter` such as `userName eq "a@example.com"`. The `id` is the `userId` that `updateScimGroupMembership` needs. Returns `Resources` and `totalResults`. Netskope can return more users than `count`, so the connector keeps only the first `count` users.
+:   Lists SCIM users with `id`, `userName`, `emails`, and `active`, optionally with a SCIM `filter` such as `userName eq "a@example.com"`. The `id` is the `userId` that `updateScimGroupMembership` needs. Returns `Resources` and `totalResults`. Netskope can return more users than `count`, so the connector keeps only the first `count` users. Netskope sends all the users before the connector keeps the first `count`, so on a tenant with many users the response can exceed the {{kib}} response size limit (`xpack.actions.maxResponseContentLength`, 1 MB by default) and the action fails. Narrow the response with a `filter`.
 
 `updateScimGroupMembership`
-:   Adds a user to a SCIM group or removes the user from it. The connector replaces the whole member list, so it might overwrite a change that someone else makes to the same group at the same time.
+:   Adds a user to a SCIM group or removes the user from it. The connector reads the group, replaces the whole member list, and then reads the group again to confirm the change. The read and the replace aren't atomic, so the connector might overwrite a change that someone else makes to the same group at the same time. Don't run two membership changes for the same group at the same time.
 
     Required inputs: `groupId`, `userId`, and `operation` (`add` or `remove`).
 
-    When the user is already in the requested state, nothing is written and the action succeeds with `outcome` `alreadyMember` or `notMember`. Returns `outcome` (`added`, `removed`, `alreadyMember`, or `notMember`) and `memberCount`.
+    When the user is already in the requested state, nothing is written and the action succeeds with `outcome` `alreadyMember` or `notMember`. Returns `outcome` (`added`, `removed`, `alreadyMember`, `notMember`, or `pending`) and `memberCount`, the number of members in the last read. The action returns `added` or `removed` only when the second read shows the change. When Netskope accepts the change but the second read doesn't show it yet, the action returns `pending` with a `message`. Run the action again to check: it returns `alreadyMember` or `notMember` once the group shows the change. If the second read fails, the action fails with an error that says the change was sent but not confirmed.
 
 ### Behavior of the actions [netskope-action-behavior]
 

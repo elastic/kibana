@@ -121,25 +121,30 @@ const errorDetail = (raw: unknown): string | undefined => {
 const readableDetail = (detail: string): string =>
   /^[[{]/.test(detail.trim()) ? messageInText(detail) || detail : detail;
 
+/** Errors that vendorError built; they already carry Netskope's message and are not wrapped again. */
+const builtErrors = new WeakSet<object>();
+
 /**
  * Throws an HTTP error again with the action, the status and Netskope's message from the response
  * body, or else from the error text. The status and headers stay on error.response for the
- * platform's retry handling.
+ * platform's retry handling. `failed` says what went wrong (default "failed").
  */
-const vendorError = (action: string, error: unknown): unknown => {
+export const vendorError = (action: string, error: unknown, failed = 'failed'): unknown => {
   const response = (error as { response?: { status?: unknown; headers?: unknown; data?: unknown } })
     ?.response;
-  if (typeof response?.status !== 'number') return error;
+  if (typeof response?.status !== 'number' || builtErrors.has(error as object)) return error;
   const detail =
     [errorDetail(response.data), error instanceof Error ? errorDetail(error.message) : undefined]
       .map((value) => value && readableDetail(value).replace(/\s+/g, ' ').trim())
       .find((value) => !!value) || 'no message';
-  return Object.assign(
+  const built = Object.assign(
     new Error(
-      `${VENDOR} ${action} failed (status ${response.status}): ${detail.slice(0, ERROR_DETAIL_MAX)}`
+      `${VENDOR} ${action} ${failed} (status ${response.status}): ${detail.slice(0, ERROR_DETAIL_MAX)}`
     ),
     { response: { status: response.status, headers: response.headers ?? {} } }
   );
+  builtErrors.add(built);
+  return built;
 };
 
 /** Wraps every action handler so a failed request carries Netskope's error message. */
