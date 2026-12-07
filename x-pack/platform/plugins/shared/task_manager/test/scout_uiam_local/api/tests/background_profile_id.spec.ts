@@ -54,6 +54,17 @@ const getChildTaskId = (state: Record<string, unknown>): string =>
   schema.object({ childTaskId: schema.string() }, { unknowns: 'ignore' }).validate(state)
     .childTaskId;
 
+/** Reads the profile ID Task Manager stored for a task, if any. */
+const getStoredProfileId = async (
+  esClient: Client,
+  taskId: string
+): Promise<string | undefined> => {
+  const { userScope } = await readTaskAttributes(esClient, taskDocId(taskId));
+  return schema
+    .object({ userProfileId: schema.maybe(schema.string()) }, { unknowns: 'ignore' })
+    .validate(userScope).userProfileId;
+};
+
 /** Waits for the task's first run and returns what it recorded. */
 const waitForTaskRun = async (esClient: Client, taskId: string) => {
   let state: Record<string, unknown> = {};
@@ -170,6 +181,28 @@ apiTest.describe(
         expect(parentState.profileId).toBe(sessionProfileId);
 
         expect((await waitForTaskRun(esClient, childTaskId)).profileId).toBe(sessionProfileId);
+      }
+    );
+
+    apiTest(
+      'background task scheduled by a task with a copy of an internal key resolves the key creator profile ID',
+      async ({ apiClient, esClient }) => {
+        // A key stores no profile ID, so the child can resolve it only from the creator of its copy.
+        const parentId = await scheduleProfileTask(
+          apiClient,
+          internalUiamKeyHeaders(sourceKey.apiKey),
+          { cloneApiKey: true, scheduleChild: true }
+        );
+        taskIds.push(parentId);
+
+        const parentState = await waitForTaskRun(esClient, parentId);
+        const childTaskId = getChildTaskId(parentState);
+        taskIds.push(childTaskId);
+        expect(parentState.profileId).toBe(sourceKeyProfileId);
+
+        const childState = await waitForTaskRun(esClient, childTaskId);
+        expect(await getStoredProfileId(esClient, childTaskId)).toBeUndefined();
+        expect(childState.profileId).toBe(sourceKeyProfileId);
       }
     );
   }
