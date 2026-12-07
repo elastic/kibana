@@ -104,8 +104,8 @@ export const waitForInvestigation = ({
       }
       const conversationId = findStepOutputObject(
         execution,
-        'create_investigation'
-      )?.conversation_id;
+        'find_or_create_investigation'
+      )?.investigationConversationId;
       return typeof conversationId === 'string' ? conversationId : undefined;
     },
     { timeoutMs, onPoll }
