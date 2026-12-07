@@ -56,7 +56,7 @@ export const CiscoFtd: ConnectorSpec = {
             verificationMode: {
               helpText: i18n.translate('connectorSpecs.ciscoFtd.auth.verificationMode.helpText', {
                 defaultMessage:
-                  'How to verify the device certificate. Device Manager uses a self-signed certificate by default: paste it as the CA certificate and use certificate when the address does not match the certificate name.',
+                  'How to verify the device certificate. Device Manager uses a self-signed certificate by default: upload it as the CA certificate and use certificate when the address does not match the certificate name.',
               }),
             },
           },

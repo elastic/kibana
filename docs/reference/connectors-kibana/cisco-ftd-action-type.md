@@ -47,7 +47,7 @@ Password
 :   The password of that account.
 
 CA certificate (PEM)
-:   Optional. The certificate {{kib}} trusts for the device, in PEM format. Device Manager uses a self-signed certificate by default: paste that certificate here.
+:   Optional. The certificate {{kib}} trusts for the device, in PEM format. Device Manager uses a self-signed certificate by default: upload that certificate (a `.pem` or `.crt` file) here.
 
 Verification mode
 :   How {{kib}} verifies the device certificate: `full` (default) checks the certificate and the host name, `certificate` checks only the certificate, and `none` turns verification off. Use `certificate` when you reach the device by an address that isn't in its certificate, for example, its IP address.
