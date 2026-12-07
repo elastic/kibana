@@ -787,8 +787,10 @@ describe('osquery.runQuery step', () => {
         { deadline: new Date(Date.now() - 1000).toISOString() }
       );
 
+      // Inside the grace after the deadline, so the retry is asked for before the grace ends.
       expect(await result).toEqual({
         state: expect.objectContaining({ deadline_read_failures: 1 }),
+        nextPollDelayMs: RESULTS_GRACE_POLL_MS,
       });
     });
 
@@ -838,13 +840,28 @@ describe('osquery.runQuery step', () => {
         expect(await result).toEqual({ state: expect.any(Object) });
       });
 
-      it('reports the rows read so far as truncated once the deadline passed', async () => {
+      it('reads the rows again on the next poll inside the grace after the deadline', async () => {
         const { result } = poll(
           {
             [DETAILS]: () => ({ data: { queries: [counters({ docs: 400 })] } }),
             [RESULTS]: partialResults(),
           },
           { deadline: new Date(Date.now() - 1000).toISOString() }
+        );
+
+        expect(await result).toEqual({
+          state: expect.any(Object),
+          nextPollDelayMs: RESULTS_GRACE_POLL_MS,
+        });
+      });
+
+      it('reports the rows read so far as cut short once the grace is over', async () => {
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 400 })] } }),
+            [RESULTS]: partialResults(),
+          },
+          { deadline: new Date(Date.now() - RESULTS_GRACE_MS - 1000).toISOString() }
         );
 
         const { output } = (await result) as { output: { rows: unknown[]; truncated: boolean } };

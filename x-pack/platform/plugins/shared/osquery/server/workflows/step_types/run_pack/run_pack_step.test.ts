@@ -591,6 +591,45 @@ describe('osquery.runPack step', () => {
       expect(output.error_code).toBeUndefined();
     });
 
+    it('reports a query read after the budget cut as truncated, not incomplete', async () => {
+      const fat = {
+        _source: { agent: { id: 'agent-1' }, osquery: { blob: 'x'.repeat(1024 * 1024) } },
+      };
+      const edges = Array.from({ length: 5 }, () => fat);
+      const third = jest.fn(() => ({ data: { edges, total: 5 } }));
+      const { output } = (await poll(
+        {
+          [DETAILS]: () => ({
+            data: {
+              queries: [
+                counters('qa-cron', { docs: 5 }),
+                counters('qa-launchd', { docs: 5 }),
+                counters('qa-third', { docs: 5 }),
+              ],
+            },
+          }),
+          [resultsFor('qa-cron')]: () => ({ data: { edges, total: 5 } }),
+          [resultsFor('qa-launchd')]: () => ({ data: { edges, total: 5 } }),
+          [resultsFor('qa-third')]: third,
+        },
+        {
+          deadline: pastGrace(),
+          queries: [
+            ...baseState.queries,
+            { query_id: 'third', action_id: 'qa-third', ecs_keys: [] },
+          ],
+        }
+      )) as { output: Record<string, any> };
+
+      // The second query hits the budget; the third is not read at all.
+      expect(output.queries.map((q: any) => q.rows.length)).toEqual([5, 2, 0]);
+      expect(output.queries.map((q: any) => q.truncated)).toEqual([false, true, true]);
+      expect(output.queries.map((q: any) => q.status)).toEqual(['success', 'success', 'success']);
+      expect(third).not.toHaveBeenCalled();
+      expect(output.status).toBe('success');
+      expect(output.error_code).toBeUndefined();
+    });
+
     it('lifts RESULTS_UNREADABLE to the top level and strips the internal flag', async () => {
       const { output } = (await poll(
         {

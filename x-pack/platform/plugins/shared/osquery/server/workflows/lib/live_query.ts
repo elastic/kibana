@@ -230,7 +230,7 @@ export const readLiveQuery = async ({
 
     const failures = (state.deadline_read_failures ?? 0) + 1;
     if (failures <= DEADLINE_READ_GRACE_POLLS) {
-      return { type: 'pending', state: { ...state, deadline_read_failures: failures } };
+      return pendingResults({ ...state, deadline_read_failures: failures });
     }
   }
 
@@ -310,6 +310,7 @@ export const readLiveQuery = async ({
 
   const results: QueryResult[] = [];
   for (const { spec, status, counters, rowCount } of finished) {
+    const wanted = Math.min(rowCount, state.max_rows);
     let rows: ResultRow[] = [];
     let unreadable = false;
     if (rowCount > 0) {
@@ -329,9 +330,10 @@ export const readLiveQuery = async ({
           logger.warn(
             `Live query ${state.action_id} results read failed after ${rows.length} rows`
           );
-          // The rows were countable a moment ago: read them again on the next poll. After the
-          // deadline there is no next poll, so the rows already read are reported as cut short.
-          if (!deadlinePassed) return pending;
+          // The rows were countable a moment ago: read them again on the next poll. Once the grace
+          // after the deadline is over there is no next poll, so the rows already read are reported
+          // as cut short.
+          if (!deadlinePassed || inGrace) return pendingResults(state);
           unreadable = true;
         }
       } catch (error) {
@@ -342,19 +344,16 @@ export const readLiveQuery = async ({
         logger.warn(
           `Live query ${state.action_id} results read failed: ${(error as Error).message}`
         );
-        if (!deadlinePassed) return pending;
+        if (!deadlinePassed || inGrace) return pendingResults(state);
         unreadable = true;
       }
 
       // Judged right after this query's own read: `budget.exhausted` is shared across a pack's
       // queries and is set by the read that hit it, so a query read after the cut returns early
       // with no rows and counts as truncated, not incomplete. `max_rows` is excluded by the `min`.
-      if (!unreadable && rows.length < Math.min(rowCount, state.max_rows) && !budget.exhausted) {
+      if (!unreadable && rows.length < wanted && !budget.exhausted) {
         logger.warn(
-          `Live query ${state.action_id}: read ${rows.length} of ${Math.min(
-            rowCount,
-            state.max_rows
-          )} counted rows; the rest were not searchable in time`
+          `Live query ${state.action_id}: read ${rows.length} of ${wanted} counted rows; the rest were not searchable in time`
         );
         unreadable = true;
       }
