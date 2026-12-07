@@ -18,7 +18,12 @@ import {
 } from '../fixtures/service_account_suite';
 
 const PAGES_SETTING = 'workflows:pages:enabled';
-const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
+// The page app posts JSON to the internal page API, like any Kibana app.
+const PAGE_API_HEADERS = {
+  'content-type': 'application/json',
+  'kbn-xsrf': 'scout',
+  'x-elastic-internal-origin': 'kibana',
+};
 const USER_AGENT = `scout-workflow-pages-${Date.now()}`;
 // Creating, running, and waiting for a service-account run takes longer than the default.
 const RUN_TEST_TIMEOUT_MS = 120_000;
@@ -143,8 +148,19 @@ apiTest.describe(
       return response.body.results as WorkflowExecutionDto[];
     };
 
-    const submit = (apiClient: ApiClientFixture, path: string, form: string) =>
-      apiClient.post(path, { headers: { ...FORM, 'user-agent': USER_AGENT }, body: form });
+    /** The JSON API of a page URL: the same space, ids, and secret. */
+    const toApiPath = (path: string) =>
+      path.replace(/(^|\/)pages\//, '$1internal/workflows/pages/');
+
+    const submit = (apiClient: ApiClientFixture, path: string, values: object) =>
+      apiClient.post(toApiPath(path), {
+        headers: { ...PAGE_API_HEADERS, 'user-agent': USER_AGENT },
+        body: values,
+        responseType: 'json',
+      });
+
+    const getDefinition = (apiClient: ApiClientFixture, path: string) =>
+      apiClient.get(toApiPath(path), { headers: PAGE_API_HEADERS, responseType: 'json' });
 
     /** Checks that a run used the service account, also for steps that ran after a resume. */
     const expectRunsAs = (execution: WorkflowExecutionDto, accountId: string) => {
@@ -185,7 +201,10 @@ apiTest.describe(
           const pageC = await createPublishedPage(apiClient, { space: { space, id: pageCId } });
           expect(pageC.path.startsWith(`s/${space}/pages/`)).toBe(true);
           expect(await apiClient.get(pageC.path, { responseType: 'text' })).toHaveStatusCode(200);
-          expect(await submit(apiClient, pageC.path, 'summary=Login+fails')).toHaveStatusCode(303);
+          expect(await getDefinition(apiClient, pageC.path)).toHaveStatusCode(200);
+          expect(await submit(apiClient, pageC.path, { summary: 'Login fails' })).toHaveStatusCode(
+            200
+          );
           // The run starts and completes in the page's space, not the default one.
           await expect
             .poll(
@@ -205,9 +224,11 @@ apiTest.describe(
             `pages/${pageC.id}/default/k/${secretC}`,
           ]) {
             expect(await apiClient.get(path, { responseType: 'text' }), path).toHaveStatusCode(404);
-            expect(await submit(apiClient, path, 'summary=Login+fails'), path).toHaveStatusCode(
-              404
-            );
+            expect(await getDefinition(apiClient, path), path).toHaveStatusCode(404);
+            expect(
+              await submit(apiClient, path, { summary: 'Login fails' }),
+              path
+            ).toHaveStatusCode(404);
           }
         } finally {
           // A run still in flight blocks the delete, so stop it first.
@@ -273,12 +294,8 @@ ${authenticationStep}`,
           }),
         });
 
-        const submitted = await submit(
-          apiClient,
-          path,
-          `summary=${encodeURIComponent('${{ consts.secret }}')}`
-        );
-        expect(submitted).toHaveStatusCode(303);
+        const submitted = await submit(apiClient, path, { summary: '${{ consts.secret }}' });
+        expect(submitted).toHaveStatusCode(200);
         await expect.poll(async () => (await listExecutions(apiClient, id)).length).toBe(1);
         const [{ id: executionId }] = await listExecutions(apiClient, id);
         await resumeApproval(apiClient, await wait(apiClient, executionId, 'waiting_for_input'));
@@ -308,11 +325,11 @@ ${authenticationStep}`,
         }),
       });
 
-      expect(await submit(apiClient, path, 'summary=First')).toHaveStatusCode(303);
+      expect(await submit(apiClient, path, { summary: 'First' })).toHaveStatusCode(200);
       await expect.poll(async () => (await listExecutions(apiClient, id)).length).toBe(1);
       const [{ id: firstId }] = await listExecutions(apiClient, id);
       const first = await wait(apiClient, firstId, 'waiting_for_input');
-      expect(await submit(apiClient, path, 'summary=Second')).toHaveStatusCode(303);
+      expect(await submit(apiClient, path, { summary: 'Second' })).toHaveStatusCode(200);
       await expect.poll(async () => (await listExecutions(apiClient, id)).length).toBe(2);
       const secondId = (await listExecutions(apiClient, id)).find(
         (execution) => execution.id !== firstId
@@ -326,25 +343,29 @@ ${authenticationStep}`,
     });
 
     apiTest(
-      'a valid submission runs as the service account and redirects',
+      'the page serves the app and its form, and a valid submission runs as the service account',
       async ({ apiClient }) => {
         apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
         const { accountId, wait } = getContext();
         const { id, path } = await createPublishedPage(apiClient);
         const since = Date.now();
 
-        const form = await apiClient.get(path, { responseType: 'text' });
-        expect(form).toHaveStatusCode(200);
-        expect(form.body).toContain('Report a bug');
-        expect(form.body).toContain('not Elastic');
+        const shell = await apiClient.get(path, { responseType: 'text' });
+        expect(shell).toHaveStatusCode(200);
+        // The shell is the Kibana app bootstrap. The form comes from the definition route.
+        expect(shell.body).not.toContain('Report a bug');
 
-        const submitted = await submit(apiClient, path, 'summary=Login+fails&count=2');
-        expect(submitted).toHaveStatusCode(303);
-        expect(submitted.headers.location).toBe('?submitted=1');
+        const definition = await getDefinition(apiClient, path);
+        expect(definition).toHaveStatusCode(200);
+        expect(definition.headers['cache-control']).toContain('no-store');
+        // Only the form: never the steps, the YAML, or the run identity.
+        expect(Object.keys(definition.body).sort()).toStrictEqual(['inputs', 'title']);
+        expect(definition.body.title).toBe('Report a bug');
 
-        const confirmation = await apiClient.get(`${path}?submitted=1`, { responseType: 'text' });
-        expect(confirmation).toHaveStatusCode(200);
-        expect(confirmation.body).toContain('submission was received');
+        const submitted = await submit(apiClient, path, { summary: 'Login fails', count: 2 });
+        expect(submitted).toHaveStatusCode(200);
+        // The visitor gets no execution id: it names a run they cannot see.
+        expect(submitted.body).toStrictEqual({ submitted: true });
 
         await expect.poll(async () => (await listExecutions(apiClient, id)).length).toBe(1);
         const [{ id: executionId }] = await listExecutions(apiClient, id);
@@ -378,37 +399,93 @@ ${authenticationStep}`,
       }
     );
 
-    apiTest(
-      'invalid input returns the form with the errors and starts no run',
-      async ({ apiClient }) => {
-        const { id, path } = await createPublishedPage(apiClient);
+    apiTest('invalid input returns the field issues and starts no run', async ({ apiClient }) => {
+      const { id, path } = await createPublishedPage(apiClient);
 
-        const response = await apiClient.post(path, {
-          headers: FORM,
-          body: 'summary=ab',
-          responseType: 'text',
+      const response = await submit(apiClient, path, { summary: 'ab', count: 'many' });
+
+      expect(response).toHaveStatusCode(400);
+      expect(
+        (response.body.attributes.issues as Array<{ path: string[] }>).map(
+          ({ path: fieldPath }) => fieldPath
+        )
+      ).toStrictEqual([['summary'], ['count']]);
+      expect(await listExecutions(apiClient, id)).toStrictEqual([]);
+    });
+
+    apiTest(
+      'a conditional field is required while its rule applies, and dropped while hidden',
+      async ({ apiClient }) => {
+        apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
+        const { accountId, wait } = getContext();
+        const { id, path } = await createPublishedPage(apiClient, {
+          yaml: `name: Conditional intake
+enabled: true
+settings:
+  run_as: ${accountId}
+triggers:
+  - type: page
+    title: Report an issue
+    inputs:
+      properties:
+        kind:
+          type: string
+          enum: [ui, api]
+      required: [kind]
+      allOf:
+        - if:
+            properties:
+              kind:
+                const: api
+            required: [kind]
+          then:
+            properties:
+              endpoint:
+                type: string
+            required: [endpoint]
+    ui:
+      kind:
+        ui:widget: radio
+steps:
+  - name: echo
+    type: console
+    with:
+      message: "{{ page.inputs.kind }}"
+`,
         });
 
-        expect(response).toHaveStatusCode(400);
-        expect(response.body).toContain('role="alert"');
-        expect(response.body).toContain('value="ab"');
-        expect(await listExecutions(apiClient, id)).toStrictEqual([]);
+        const definition = await getDefinition(apiClient, path);
+        expect(definition.body.ui).toStrictEqual({ kind: { 'ui:widget': 'radio' } });
+        expect(definition.body.inputs.allOf).toHaveLength(1);
+
+        const missing = await submit(apiClient, path, { kind: 'api' });
+        expect(missing).toHaveStatusCode(400);
+        expect(missing.body.attributes.issues).toStrictEqual([
+          { path: ['endpoint'], message: 'This field is required' },
+        ]);
+
+        const hidden = await submit(apiClient, path, { kind: 'ui', endpoint: '/left/over' });
+        expect(hidden).toHaveStatusCode(200);
+        await expect.poll(async () => (await listExecutions(apiClient, id)).length).toBe(1);
+        const [{ id: executionId }] = await listExecutions(apiClient, id);
+        const execution = await wait(apiClient, executionId);
+        expect(execution.context?.page).toStrictEqual({ inputs: { kind: 'ui' } });
       }
     );
 
     apiTest('every offline state returns the same 404, never a 401', async ({ apiClient }) => {
       const { id, path } = await createPublishedPage(apiClient);
-      const bodies = new Set<string>();
+      const pageBodies = new Set<string>();
+      const apiBodies = new Set<string>();
       const expectNotFound = async (url: string) => {
         const viewed = await apiClient.get(url, { responseType: 'text' });
-        const submitted = await apiClient.post(url, {
-          headers: FORM,
-          body: 'summary=Login+fails',
-          responseType: 'text',
-        });
+        const loaded = await getDefinition(apiClient, url);
+        const submitted = await submit(apiClient, url, { summary: 'Login fails' });
         expect(viewed).toHaveStatusCode(404);
+        expect(loaded).toHaveStatusCode(404);
         expect(submitted).toHaveStatusCode(404);
-        bodies.add(viewed.body as string).add(submitted.body as string);
+        pageBodies.add(viewed.body as string);
+        apiBodies.add(JSON.stringify(loaded.body)).add(JSON.stringify(submitted.body));
       };
       const setPage = async (change: 'enabled' | 'access', body: object) => {
         const response = await apiClient.put(`${pageApi(id)}/${change}`, {
@@ -438,7 +515,8 @@ ${authenticationStep}`,
       await expectNotFound(path);
 
       // One body for every miss, so a visitor can't tell a wrong secret from an offline page.
-      expect(bodies.size).toBe(1);
+      expect(pageBodies.size).toBe(1);
+      expect(apiBodies.size).toBe(1);
       expect(await listExecutions(apiClient, id)).toStrictEqual([]);
     });
 
@@ -454,7 +532,7 @@ ${authenticationStep}`,
 
       expect(newPath).not.toBe(path);
       expect(await apiClient.get(path, { responseType: 'text' })).toHaveStatusCode(404);
-      expect(await submit(apiClient, path, 'summary=Login+fails')).toHaveStatusCode(404);
+      expect(await submit(apiClient, path, { summary: 'Login fails' })).toHaveStatusCode(404);
       expect(await apiClient.get(newPath, { responseType: 'text' })).toHaveStatusCode(200);
       expect(await listExecutions(apiClient, id)).toStrictEqual([]);
     });
@@ -479,7 +557,7 @@ ${authenticationStep}`,
       try {
         await setKillSwitch(false);
         expect(await apiClient.get(path, { responseType: 'text' })).toHaveStatusCode(404);
-        expect(await submit(apiClient, path, 'summary=Login+fails')).toHaveStatusCode(404);
+        expect(await submit(apiClient, path, { summary: 'Login fails' })).toHaveStatusCode(404);
       } finally {
         await setKillSwitch(previous);
       }
@@ -505,9 +583,9 @@ steps:
 `;
       const { id, path } = await createPublishedPage(apiClient, { yaml });
 
-      const response = await submit(apiClient, path, '');
+      const response = await submit(apiClient, path, {});
 
-      expect(response).toHaveStatusCode(303);
+      expect(response).toHaveStatusCode(200);
       await expect.poll(async () => (await listExecutions(apiClient, id)).length).toBe(1);
       const [{ id: executionId }] = await listExecutions(apiClient, id);
       await wait(apiClient, executionId);

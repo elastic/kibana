@@ -7,8 +7,8 @@
 
 import { InboundAdmission, InboundRateLimiter } from '@kbn/inbound-rate-limiter';
 import type { WorkflowPageRef } from './page_secret';
-import type { PageResponse } from './page_submission';
-import { notFoundPage, rateLimitedPage } from './page_submission';
+import type { PageResult } from './page_submission';
+import { pageNotFound, pageRateLimited } from './page_submission';
 import type { WorkflowsManagementConfig } from '../config';
 
 // Each budget keeps at most this many keys. A full map refuses a new key until old windows end.
@@ -53,16 +53,16 @@ export const limitPageRequest = async ({
 }: {
   limits: PageRateLimits;
   ref: WorkflowPageRef;
-  run: () => Promise<PageResponse>;
-}): Promise<PageResponse> => {
+  run: () => Promise<PageResult>;
+}): Promise<PageResult> => {
   const admitted = admission.tryAdmit(getPageKey(ref));
   if (!admitted.allowed) {
-    return rateLimitedPage('in_flight_limit', admitted.retryAfterSeconds);
+    return pageRateLimited('in_flight_limit', admitted.retryAfterSeconds);
   }
   try {
     return await run();
   } catch (error) {
-    return { ...notFoundPage('unexpected_error'), outcome: 'error', error };
+    return pageNotFound('unexpected_error', error);
   } finally {
     admitted.release();
   }

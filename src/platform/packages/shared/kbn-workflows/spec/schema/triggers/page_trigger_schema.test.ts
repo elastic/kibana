@@ -11,7 +11,10 @@ import { getTriggerSchema } from '.';
 import {
   DEFAULT_PAGE_TRIGGER_ID,
   MULTIPLE_PAGE_TRIGGERS_ERROR,
+  PAGE_INPUT_RULES_MAX,
   PAGE_TRIGGER_ID_ERROR,
+  PAGE_UI_FIELDS_MAX,
+  PAGE_UI_TEXT_MAX_LENGTH,
   PageTriggerSchema,
 } from './page_trigger_schema';
 import { generateLightweightYamlSchema } from '../../lib/generate_yaml_schema_from_connectors';
@@ -89,6 +92,104 @@ describe('PageTriggerSchema', () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe('PageTriggerSchema conditional inputs', () => {
+  const conditionalInputs = {
+    type: 'object',
+    properties: { kind: { type: 'string', enum: ['a', 'b'] } },
+    required: ['kind'],
+    allOf: [
+      {
+        if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+        then: { properties: { details: { type: 'string' } }, required: ['details'] },
+        else: { properties: { reason: { type: 'string' } } },
+      },
+    ],
+  };
+  const parse = (inputs: unknown) =>
+    PageTriggerSchema.safeParse({ type: 'page', title: 'Page', inputs });
+
+  it('accepts a root allOf of if/then/else rules', () => {
+    const result = parse(conditionalInputs);
+    expect(result.success).toBe(true);
+    expect(result.data?.inputs).toEqual(conditionalInputs);
+  });
+
+  it('rejects a rule without if', () => {
+    expect(parse({ ...conditionalInputs, allOf: [{ then: { required: ['kind'] } }] }).success).toBe(
+      false
+    );
+  });
+
+  it('rejects unknown keywords in a rule', () => {
+    expect(parse({ ...conditionalInputs, allOf: [{ if: {}, not: {} }] }).success).toBe(false);
+  });
+
+  it(`rejects more than ${PAGE_INPUT_RULES_MAX} rules`, () => {
+    const [rule] = conditionalInputs.allOf;
+    expect(
+      parse({ ...conditionalInputs, allOf: Array(PAGE_INPUT_RULES_MAX + 1).fill(rule) }).success
+    ).toBe(false);
+  });
+
+  it('still checks that root required fields exist in properties', () => {
+    expect(parse({ ...conditionalInputs, required: ['details'] }).success).toBe(false);
+  });
+});
+
+describe('PageTriggerSchema ui', () => {
+  const parse = (ui: unknown) => PageTriggerSchema.safeParse({ type: 'page', title: 'Page', ui });
+
+  it('accepts the supported uiSchema subset', () => {
+    const ui = {
+      'ui:order': ['kind', 'details', '*'],
+      'ui:submitButtonOptions': { submitText: 'Send report' },
+      kind: { 'ui:widget': 'radio' },
+      details: {
+        'ui:widget': 'textarea',
+        'ui:placeholder': 'Tell us more',
+        'ui:options': { rows: 6 },
+      },
+      notify: { 'ui:widget': 'toggle', 'ui:help': 'We only email you about this report.' },
+    };
+    const result = parse(ui);
+    expect(result.success).toBe(true);
+    expect(result.data?.ui).toEqual(ui);
+  });
+
+  it('rejects an unknown widget', () => {
+    expect(parse({ kind: { 'ui:widget': 'MyCustomWidget' } }).success).toBe(false);
+  });
+
+  it('rejects custom fields', () => {
+    expect(parse({ kind: { 'ui:field': 'SectionField' } }).success).toBe(false);
+  });
+
+  it('rejects markdown options', () => {
+    expect(parse({ kind: { 'ui:options': { enableMarkdownInDescription: true } } }).success).toBe(
+      false
+    );
+    expect(parse({ 'ui:globalOptions': { enableMarkdownInDescription: true } }).success).toBe(
+      false
+    );
+  });
+
+  it('rejects text over the length limit', () => {
+    expect(parse({ kind: { 'ui:help': 'x'.repeat(PAGE_UI_TEXT_MAX_LENGTH + 1) } }).success).toBe(
+      false
+    );
+  });
+
+  it(`rejects more than ${PAGE_UI_FIELDS_MAX} fields`, () => {
+    const ui = Object.fromEntries(
+      Array.from({ length: PAGE_UI_FIELDS_MAX + 3 }, (_, index) => [
+        `field_${index}`,
+        { 'ui:widget': 'text' },
+      ])
+    );
+    expect(parse(ui).success).toBe(false);
   });
 });
 

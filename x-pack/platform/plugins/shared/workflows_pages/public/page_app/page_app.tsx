@@ -1,0 +1,303 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  EuiEmptyPrompt,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
+  EuiLoadingSpinner,
+  EuiPanel,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+  useEuiTheme,
+} from '@elastic/eui';
+import { css } from '@emotion/react';
+// The package entry also exports `getTestRegistry`, which imports `@rjsf/validator-ajv8`. Ajv
+// compiles schemas with `new Function`, so the page imports the form component alone.
+import Form from '@rjsf/core/lib/components/Form.js';
+import type { IChangeEvent } from '@rjsf/core';
+import type { ErrorSchema } from '@rjsf/utils';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import ReactDOM from 'react-dom';
+import type { CoreStart, HttpSetup, IHttpFetchError } from '@kbn/core/public';
+import { i18n } from '@kbn/i18n';
+import { KbnDangerCallout } from '@kbn/ui-callout';
+import { resolvePageInputsSchema } from '@kbn/workflows/spec/lib/page_inputs';
+import type {
+  WorkflowPageDefinition,
+  WorkflowPageRef,
+  WorkflowPageSubmitErrorAttributes,
+} from '../../common';
+import { getWorkflowPageApiPath, parseWorkflowPagePath } from '../../common';
+import { ElasticWordmark } from './elastic_wordmark';
+import { toFormSchema, toFormUiSchema } from './page_form_schema';
+import type { PageFormData } from './page_form_validator';
+import { PageFormValidator, toErrorSchema } from './page_form_validator';
+import { pageTemplates } from './page_templates';
+import { pageWidgets } from './page_widgets';
+
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'not_found' }
+  | { status: 'ready'; definition: WorkflowPageDefinition };
+
+// Two sentences, so each one starts its own line.
+export const PHISHING_NOTICE_AUTHOR = i18n.translate('workflowsPages.phishingNotice.author', {
+  defaultMessage: 'A user of this Elastic deployment made this form, not Elastic.',
+});
+
+export const PHISHING_NOTICE_WARNING = i18n.translate('workflowsPages.phishingNotice.warning', {
+  defaultMessage: 'Do not use it to send passwords or sensitive personal information.',
+});
+
+const POWERED_BY = i18n.translate('workflowsPages.poweredBy', {
+  defaultMessage: 'Powered by',
+});
+
+const SUBMIT_FAILED_MESSAGE = i18n.translate('workflowsPages.submitFailed', {
+  defaultMessage: 'The form was not sent. Try again later.',
+});
+
+const getSubmitIssues = (
+  error: unknown
+): WorkflowPageSubmitErrorAttributes['issues'] | undefined => {
+  const { body } = error as IHttpFetchError<{ attributes?: WorkflowPageSubmitErrorAttributes }>;
+  return body?.attributes?.issues;
+};
+
+const ignoreValidationErrors = (): void => {};
+
+/** The page heading, form, and the outcome of a submit. */
+export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef | undefined }) => {
+  const { euiTheme } = useEuiTheme();
+  const [loadState, setLoadState] = useState<LoadState>({ status: 'loading' });
+  const [formData, setFormData] = useState<PageFormData>({});
+  const [serverErrors, setServerErrors] = useState<ErrorSchema>();
+  const [submitError, setSubmitError] = useState<string>();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmitted, setIsSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (!page) {
+      setLoadState({ status: 'not_found' });
+      return;
+    }
+    let isMounted = true;
+    http
+      .get<WorkflowPageDefinition>(getWorkflowPageApiPath(page))
+      .then((definition) => isMounted && setLoadState({ status: 'ready', definition }))
+      .catch(() => isMounted && setLoadState({ status: 'not_found' }));
+    return () => {
+      isMounted = false;
+    };
+  }, [http, page]);
+
+  const definition = loadState.status === 'ready' ? loadState.definition : undefined;
+  const inputs = definition?.inputs;
+  const schema = useMemo(() => toFormSchema(inputs), [inputs]);
+  const validator = useMemo(() => new PageFormValidator(inputs), [inputs]);
+  const activeFields = useMemo(
+    () => new Set(Object.keys(resolvePageInputsSchema(inputs, formData)?.properties ?? {})),
+    [inputs, formData]
+  );
+  const uiSchema = useMemo(
+    () => toFormUiSchema(inputs, definition?.ui, activeFields),
+    [inputs, definition?.ui, activeFields]
+  );
+
+  const onSubmit = useCallback(
+    async ({ formData: submitted }: IChangeEvent<PageFormData>) => {
+      if (!page) {
+        return;
+      }
+      setIsSubmitting(true);
+      setSubmitError(undefined);
+      setServerErrors(undefined);
+      try {
+        await http.post(getWorkflowPageApiPath(page), { body: JSON.stringify(submitted ?? {}) });
+        setIsSubmitted(true);
+      } catch (error) {
+        const issues = getSubmitIssues(error);
+        if (issues) {
+          setServerErrors(toErrorSchema(issues));
+        } else {
+          setSubmitError(SUBMIT_FAILED_MESSAGE);
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [http, page]
+  );
+
+  const pageCss = css`
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-height: 100vh;
+    padding: ${euiTheme.size.xxl} ${euiTheme.size.base};
+    background: ${euiTheme.colors.body};
+  `;
+  const noticeCss = css`
+    max-width: 440px;
+    margin: 0 auto;
+    text-wrap: balance;
+  `;
+  const columnCss = css`
+    width: 100%;
+    max-width: 640px;
+    /* The free space above and below a short form centers it in the window. */
+    margin: auto;
+  `;
+
+  let content: React.ReactNode;
+  if (loadState.status === 'loading') {
+    content = <EuiLoadingSpinner size="xl" />;
+  } else if (loadState.status === 'not_found') {
+    content = (
+      <EuiEmptyPrompt
+        iconType="warning"
+        title={
+          <h1>
+            {i18n.translate('workflowsPages.notFoundTitle', {
+              defaultMessage: 'Page not available',
+            })}
+          </h1>
+        }
+        body={
+          <p>
+            {i18n.translate('workflowsPages.notFoundBody', {
+              defaultMessage:
+                'This page does not exist or is offline. Ask the person who shared the link for a new one.',
+            })}
+          </p>
+        }
+      />
+    );
+  } else if (isSubmitted) {
+    content = (
+      <EuiEmptyPrompt
+        iconType="checkCircleFill"
+        color="success"
+        data-test-subj="workflowPageSubmitted"
+        title={
+          <h1>
+            {i18n.translate('workflowsPages.submittedTitle', {
+              defaultMessage: 'Your submission was received',
+            })}
+          </h1>
+        }
+        body={
+          <p>
+            {i18n.translate('workflowsPages.submittedBody', {
+              defaultMessage: 'You can close this window.',
+            })}
+          </p>
+        }
+      />
+    );
+  } else {
+    content = (
+      <>
+        <EuiTitle size="m">
+          <h1 data-test-subj="workflowPageTitle">{loadState.definition.title}</h1>
+        </EuiTitle>
+        {loadState.definition.description && (
+          <>
+            <EuiSpacer size="s" />
+            <EuiText color="subdued" data-test-subj="workflowPageDescription">
+              <p>{loadState.definition.description}</p>
+            </EuiText>
+          </>
+        )}
+        <EuiSpacer size="l" />
+        {submitError && (
+          <>
+            <KbnDangerCallout announceOnMount size="s" title={submitError} />
+            <EuiSpacer size="m" />
+          </>
+        )}
+        <Form
+          schema={schema}
+          uiSchema={uiSchema}
+          formData={formData}
+          validator={validator}
+          widgets={pageWidgets}
+          templates={pageTemplates}
+          extraErrors={serverErrors}
+          onChange={({ formData: changed }) => setFormData(changed ?? {})}
+          onSubmit={onSubmit}
+          // The fields show the errors. Without a handler, RJSF logs each failed check.
+          onError={ignoreValidationErrors}
+          disabled={isSubmitting}
+          showErrorList={false}
+          focusOnFirstError
+          noHtml5Validate
+          // A `const` choice is an option, not a default: start with nothing selected.
+          experimental_defaultFormStateBehavior={{ constAsDefaults: 'never' }}
+          omitExtraData
+          liveOmit
+        />
+      </>
+    );
+  }
+
+  return (
+    <div css={pageCss}>
+      <div css={columnCss}>
+        <EuiPanel paddingSize="xl" hasBorder>
+          {content}
+        </EuiPanel>
+        {/* Outside the panel, so no author text or `ui` option can hide, move, or restyle it. */}
+        <EuiSpacer size="m" />
+        <EuiText
+          size="xs"
+          color="subdued"
+          textAlign="center"
+          css={noticeCss}
+          data-test-subj="workflowPageNotice"
+        >
+          <p>
+            {PHISHING_NOTICE_AUTHOR}
+            <br />
+            {PHISHING_NOTICE_WARNING}
+          </p>
+        </EuiText>
+        <EuiSpacer size="m" />
+        <EuiFlexGroup
+          justifyContent="center"
+          alignItems="center"
+          gutterSize="s"
+          responsive={false}
+          data-test-subj="workflowPagePoweredBy"
+        >
+          <EuiText size="xs" color="subdued">
+            <span>{POWERED_BY}</span>
+          </EuiText>
+          <EuiFlexItem grow={false}>
+            <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
+              <EuiIcon type="logoElastic" size="l" aria-hidden={true} />
+              <ElasticWordmark />
+            </EuiFlexGroup>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </div>
+    </div>
+  );
+};
+
+/** Mounts the page app. The server checked the secret in the URL before it served the app. */
+export const renderPageApp = (coreStart: CoreStart, element: HTMLElement): (() => void) => {
+  const page = parseWorkflowPagePath(coreStart.http.basePath.remove(window.location.pathname));
+  ReactDOM.render(
+    coreStart.rendering.addContext(<PageApp http={coreStart.http} page={page} />),
+    element
+  );
+  return () => ReactDOM.unmountComponentAtNode(element);
+};
