@@ -28,24 +28,26 @@ import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import React, { useMemo, useState } from 'react';
 import { ServiceLink } from '../../../components/ui/service_link';
 import { TeamLink } from '../../../components/ui/team_link';
+import { SuggestedBadge } from '../../../components/ui/ownership_evidence';
 import { useOwnershipActions, useTeams } from '../../../data/ownership/use_ownership';
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-const StatusBadge = ({ status }: { status: 'suggested' | 'confirmed' }) =>
+const StatusBadge = ({
+  status,
+  team,
+  service,
+}: {
+  status: 'suggested' | 'confirmed';
+  team: string;
+  service?: string;
+}) =>
   status === 'confirmed' ? (
     <EuiBadge color="success">
       {i18n.translate('xpack.nightshift.ownership.confirmed', { defaultMessage: 'Confirmed' })}
     </EuiBadge>
   ) : (
-    <EuiBadge
-      color="hollow"
-      css={css`
-        border-style: dashed;
-      `}
-    >
-      {i18n.translate('xpack.nightshift.ownership.suggested', { defaultMessage: 'Suggested' })}
-    </EuiBadge>
+    <SuggestedBadge team={team} service={service} />
   );
 
 const History = ({ team }: { team: Team }) =>
@@ -112,7 +114,7 @@ export const TeamOwnershipPanel = ({ team, canManage }: { team: Team; canManage:
     <div data-test-subj="nightshiftTeamOwnershipPanel">
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
         <EuiFlexItem grow={false}>
-          <StatusBadge status={team.status} />
+          <StatusBadge status={team.status} team={team.slug} />
         </EuiFlexItem>
         {team.source ? (
           <EuiFlexItem grow={false}>
@@ -214,7 +216,7 @@ export const TeamOwnershipPanel = ({ team, canManage }: { team: Team; canManage:
               <ServiceLink service={service.name} />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <StatusBadge status={service.status} />
+              <StatusBadge status={service.status} team={team.slug} service={service.name} />
             </EuiFlexItem>
             {canManage ? (
               <>
@@ -451,7 +453,7 @@ export const ServiceOwnerPanel = ({
                 <TeamLink slug={team.slug} name={team.name} />
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
-                <StatusBadge status={status} />
+                <StatusBadge status={status} team={team.slug} service={service} />
               </EuiFlexItem>
               {canManage && status === 'suggested' ? (
                 <EuiFlexItem grow={false}>

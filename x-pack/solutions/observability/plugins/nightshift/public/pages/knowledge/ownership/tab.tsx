@@ -26,12 +26,12 @@ import {
   EuiTitle,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
-import { css } from '@emotion/react';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo, useState } from 'react';
 import { ServiceLink } from '../../../components/ui/service_link';
 import { TeamLink } from '../../../components/ui/team_link';
+import { SuggestedBadge } from '../../../components/ui/ownership_evidence';
 import { useFetchInvestigationServices } from '../../../data/investigations/use_fetch_investigation_services';
 import { useOwnershipActions, useTeams } from '../../../data/ownership/use_ownership';
 import { useKibana } from '../../../hooks/use_kibana';
@@ -61,18 +61,19 @@ const FILTER_LABELS: Record<OwnershipFilter, string> = {
 
 const FILTERS: OwnershipFilter[] = ['all', 'no_owner', 'suggested', 'conflict', 'confirmed'];
 
-const StatusBadge = ({ status }: { status: 'suggested' | 'confirmed' }) =>
+const StatusBadge = ({
+  status,
+  team,
+  service,
+}: {
+  status: 'suggested' | 'confirmed';
+  team: string;
+  service: string;
+}) =>
   status === 'confirmed' ? (
     <EuiBadge color="success">{FILTER_LABELS.confirmed}</EuiBadge>
   ) : (
-    <EuiBadge
-      color="hollow"
-      css={css`
-        border-style: dashed;
-      `}
-    >
-      {FILTER_LABELS.suggested}
-    </EuiBadge>
+    <SuggestedBadge team={team} service={service} />
   );
 
 /** Picks a team for one or several services. */
@@ -194,7 +195,7 @@ export const OwnershipTab = () => {
                   <TeamLink slug={owner.team} name={owner.teamName} />
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
-                  <StatusBadge status={owner.status} />
+                  <StatusBadge status={owner.status} team={owner.team} service={entry.service} />
                 </EuiFlexItem>
                 {canManage && owner.status === 'suggested' ? (
                   <EuiFlexItem grow={false}>
