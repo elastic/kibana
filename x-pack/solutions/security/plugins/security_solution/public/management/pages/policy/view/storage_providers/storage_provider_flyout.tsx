@@ -109,12 +109,12 @@ const withWarning = (
 };
 
 export interface StorageProviderFlyoutProps {
-  /** The provider to edit; omitted when adding one */
+  /** The provider to edit; omitted when adding one. A different one resets the form to it. */
   provider?: ExportProvider;
   /** The `id`s of the policy's other providers, for the uniqueness check */
   otherIds: readonly string[];
   isSaving: boolean;
-  /** The server's message when the last policy update failed */
+  /** Why the last save failed */
   errorMessage?: string;
   onSave: (provider: ExportProvider) => void;
   onClose: () => void;
@@ -133,6 +133,15 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
     const [values, setValues] = useState<StorageProviderFormValues>(() => toFormValues(provider));
     // Field errors show once the user has left the field
     const [touched, setTouched] = useState<Partial<Record<ExportProviderFieldName, boolean>>>({});
+
+    // The provider changed elsewhere: its latest version replaces the user's edits, in this
+    // render (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
+    const [formProvider, setFormProvider] = useState(provider);
+    if (provider !== formProvider) {
+      setFormProvider(provider);
+      setValues(toFormValues(provider));
+      setTouched({});
+    }
 
     const updatedProvider = useMemo(() => toExportProvider(values), [values]);
     const fieldErrors = useMemo(

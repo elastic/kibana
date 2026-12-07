@@ -74,8 +74,9 @@ const createConflictError = () =>
     },
   });
 
-const POLICY_CONFLICT_MESSAGE =
-  "This policy was changed elsewhere, so your change wasn't saved. The latest version is now loaded. Review it and try again.";
+const POLICY_CONFLICT_MESSAGE = "This policy was changed elsewhere, so your change wasn't saved.";
+const PROVIDER_CHANGED_MESSAGE =
+  "This storage provider was changed elsewhere, so your change wasn't saved. The form now shows the latest version. Make your change again.";
 
 /** Renders the layout with the policy from the store, like the policy details page does */
 const StoreBackedLayout = () => {
@@ -416,7 +417,7 @@ describe('When rendering the StorageProvidersLayout', () => {
       }
     });
 
-    it('should not save an edit when the provider was changed since the flyout opened', async () => {
+    it('should close the flyout without saving when the provider was renamed since it opened', async () => {
       const first = createProvider('azure-1');
       await render([first]);
       await clickRowAction('azure-1', 'storageProvidersEditAction');
@@ -426,14 +427,18 @@ describe('When rendering the StorageProvidersLayout', () => {
       setStorePolicy(createPolicy(policy.id, [{ ...first, id: 'azure-renamed' }]));
       await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
 
-      expect(renderResult.getByTestId('storageProviderFlyout-saveError')).toHaveTextContent(
-        'This storage provider was changed or removed. Close and reopen it.'
+      expect(renderResult.queryByTestId('storageProviderFlyout')).not.toBeInTheDocument();
+      expect(mockedContext.coreStart.notifications.toasts.addDanger).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't save the storage provider",
+          text: 'Storage provider azure-1 was removed or renamed elsewhere.',
+        })
       );
       expect(apiMocks.responseProvider.updateEndpointPolicy).not.toHaveBeenCalled();
       expect(mockedContext.coreStart.notifications.toasts.addSuccess).not.toHaveBeenCalled();
     });
 
-    it('should not save an edit over a provider whose settings changed since the flyout opened', async () => {
+    it('should show the latest version instead of saving an edit over a provider changed since the flyout opened', async () => {
       const first = createProvider('azure-1');
       await render([first]);
       await clickRowAction('azure-1', 'storageProvidersEditAction');
@@ -444,12 +449,20 @@ describe('When rendering the StorageProvidersLayout', () => {
       await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
 
       expect(renderResult.getByTestId('storageProviderFlyout-saveError')).toHaveTextContent(
-        'This storage provider was changed or removed. Close and reopen it.'
+        PROVIDER_CHANGED_MESSAGE
       );
+      // The user's edit is replaced by the latest version, so there is nothing to save yet
+      expect(renderResult.getByTestId('storageProviderFlyout-accountNameInput')).toHaveValue(
+        first.account_name
+      );
+      expect(renderResult.getByTestId('storageProviderFlyout-containerInput')).toHaveValue(
+        'changed-elsewhere'
+      );
+      expect(renderResult.getByTestId('storageProviderFlyout-saveButton')).toBeDisabled();
       expect(apiMocks.responseProvider.updateEndpointPolicy).not.toHaveBeenCalled();
     });
 
-    it('should not delete when the provider was changed since the modal opened', async () => {
+    it('should close the delete modal without deleting when the provider was renamed since it opened', async () => {
       const first = createProvider('azure-1');
       await render([first, createProvider('azure-2')]);
       await clickRowAction('azure-1', 'storageProvidersDeleteAction');
@@ -457,8 +470,12 @@ describe('When rendering the StorageProvidersLayout', () => {
       setStorePolicy(createPolicy(policy.id, [{ ...first, id: 'azure-renamed' }]));
       await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
 
-      expect(renderResult.getByTestId('deleteStorageProviderModal-error')).toHaveTextContent(
-        'This storage provider was changed or removed. Close and reopen it.'
+      expect(renderResult.queryByTestId('deleteStorageProviderModal')).not.toBeInTheDocument();
+      expect(mockedContext.coreStart.notifications.toasts.addDanger).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Couldn't delete the storage provider",
+          text: 'Storage provider azure-1 was removed or renamed elsewhere.',
+        })
       );
       expect(apiMocks.responseProvider.updateEndpointPolicy).not.toHaveBeenCalled();
     });
@@ -719,80 +736,245 @@ describe('When rendering the StorageProvidersLayout', () => {
       expect(mockedContext.coreStart.notifications.toasts.addDanger).not.toHaveBeenCalled();
     });
 
-    it('should load the latest policy after a version conflict, so saving again works', async () => {
-      const existing = createProvider('azure-1');
-      await render([existing]);
-      // The policy is saved elsewhere meanwhile: the server has a newer version
-      const addedElsewhere = createProvider('azure-2');
-      serverPolicies.set(
-        policy.id,
-        createPolicy(policy.id, [existing, addedElsewhere], 'WzIsMV0=')
-      );
-      apiMocks.responseProvider.updateEndpointPolicy.mockImplementationOnce(() => {
-        throw createConflictError();
+    describe('when the policy was saved elsewhere meanwhile (version conflict)', () => {
+      /** The server's copy of the policy is now `providers`, saved with a newer version */
+      const saveElsewhere = (providers: readonly ExportProvider[]) => {
+        serverPolicies.set(policy.id, createPolicy(policy.id, providers, 'WzIsMV0='));
+        apiMocks.responseProvider.updateEndpointPolicy.mockImplementationOnce(() => {
+          throw createConflictError();
+        });
+      };
+
+      /** The providers and version of the second update request, the retry after the conflict */
+      const getRetry = async () => {
+        await waitFor(() => {
+          expect(apiMocks.responseProvider.updateEndpointPolicy).toHaveBeenCalledTimes(2);
+        });
+        const [[conflicting], [retry]] = apiMocks.responseProvider.updateEndpointPolicy.mock.calls;
+        expect(JSON.parse(conflicting.body as string).version).toBe('WzEsMV0=');
+        const { version, inputs } = JSON.parse(retry.body as string);
+        return {
+          version,
+          providers: inputs[0].config.policy.value.windows.response_actions.export_providers,
+        };
+      };
+
+      it('should keep the new provider in the add flyout, so saving it again adds it to the latest version', async () => {
+        const existing = createProvider('azure-1');
+        await render([existing]);
+        const addedElsewhere = createProvider('azure-2');
+        saveElsewhere([existing, addedElsewhere]);
+
+        const added = createProvider('azure-3');
+        await fillAddFlyout(added);
+        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+
+        expect(
+          await renderResult.findByTestId('storageProviderFlyout-saveError')
+        ).toHaveTextContent(
+          "This policy was changed elsewhere, so the storage provider wasn't added. You can save it again."
+        );
+        // The latest policy is now in the store, under the open flyout
+        expect(renderResult.getByTestId('storageProvidersTableRow-azure-2')).toBeInTheDocument();
+        expect(renderResult.getByTestId('storageProviderFlyout-nameInput')).toHaveValue('azure-3');
+        expect(mockedContext.coreStart.notifications.toasts.addDanger).not.toHaveBeenCalled();
+
+        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+
+        expect(await getRetry()).toEqual({
+          version: 'WzIsMV0=',
+          providers: [existing, addedElsewhere, added],
+        });
+        await waitFor(() => {
+          expect(renderResult.queryByTestId('storageProviderFlyout')).not.toBeInTheDocument();
+        });
       });
 
-      const added = createProvider('azure-3');
-      await fillAddFlyout(added);
-      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+      it("should keep the user's edit when only other providers changed, so saving it again works", async () => {
+        const [edited, other] = [createProvider('azure-1'), createProvider('azure-2')];
+        await render([edited, other]);
+        const otherChanged = { ...other, container: 'changed-elsewhere' };
+        saveElsewhere([edited, otherChanged]);
 
-      expect(await renderResult.findByTestId('storageProviderFlyout-saveError')).toHaveTextContent(
-        POLICY_CONFLICT_MESSAGE
-      );
-      // The latest policy is now in the store, under the open flyout
-      expect(renderResult.getByTestId('storageProvidersTableRow-azure-2')).toBeInTheDocument();
-      expect(mockedContext.coreStart.notifications.toasts.addDanger).not.toHaveBeenCalled();
+        await clickRowAction('azure-1', 'storageProvidersEditAction');
+        await setFieldValue('storageProviderFlyout-containerInput', 'other-dumps');
+        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
 
-      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
-      await waitFor(() => {
-        expect(apiMocks.responseProvider.updateEndpointPolicy).toHaveBeenCalledTimes(2);
+        expect(
+          await renderResult.findByTestId('storageProviderFlyout-saveError')
+        ).toHaveTextContent(
+          "This policy was changed elsewhere, so your change wasn't saved. This storage provider wasn't changed, so you can save again."
+        );
+        expect(renderResult.getByTestId('storageProviderFlyout-containerInput')).toHaveValue(
+          'other-dumps'
+        );
+
+        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+
+        expect(await getRetry()).toEqual({
+          version: 'WzIsMV0=',
+          providers: [{ ...edited, container: 'other-dumps' }, otherChanged],
+        });
       });
 
-      const [[conflicting], [retry]] = apiMocks.responseProvider.updateEndpointPolicy.mock.calls;
-      expect(JSON.parse(conflicting.body as string).version).toBe('WzEsMV0=');
-      const retryBody = JSON.parse(retry.body as string);
-      expect(retryBody.version).toBe('WzIsMV0=');
-      expect(
-        retryBody.inputs[0].config.policy.value.windows.response_actions.export_providers
-      ).toEqual([existing, addedElsewhere, added]);
-      await waitFor(() => {
-        expect(renderResult.queryByTestId('storageProviderFlyout')).not.toBeInTheDocument();
-      });
-    });
+      it('should replace the edit with the latest version of a provider changed elsewhere', async () => {
+        const edited = createProvider('azure-1');
+        await render([edited]);
+        const changedElsewhere = { ...edited, account_name: 'acctelsewhere' };
+        saveElsewhere([changedElsewhere]);
 
-    it('should load the latest policy after a version conflict on delete, so deleting again works', async () => {
-      const [first, second, addedElsewhere] = ['azure-1', 'azure-2', 'azure-3'].map((id) =>
-        createProvider(id)
-      );
-      await render([first, second]);
-      serverPolicies.set(
-        policy.id,
-        createPolicy(policy.id, [first, second, addedElsewhere], 'WzIsMV0=')
-      );
-      apiMocks.responseProvider.updateEndpointPolicy.mockImplementationOnce(() => {
-        throw createConflictError();
-      });
+        await clickRowAction('azure-1', 'storageProvidersEditAction');
+        await setFieldValue('storageProviderFlyout-containerInput', 'other-dumps');
+        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
 
-      await clickRowAction('azure-1', 'storageProvidersDeleteAction');
-      await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
+        expect(
+          await renderResult.findByTestId('storageProviderFlyout-saveError')
+        ).toHaveTextContent(PROVIDER_CHANGED_MESSAGE);
+        expect(renderResult.getByTestId('storageProviderFlyout-accountNameInput')).toHaveValue(
+          'acctelsewhere'
+        );
+        expect(renderResult.getByTestId('storageProviderFlyout-containerInput')).toHaveValue(
+          edited.container
+        );
+        expect(renderResult.getByTestId('storageProviderFlyout-saveButton')).toBeDisabled();
 
-      expect(await renderResult.findByTestId('deleteStorageProviderModal-error')).toHaveTextContent(
-        POLICY_CONFLICT_MESSAGE
-      );
-      expect(renderResult.getByTestId('storageProvidersTableRow-azure-3')).toBeInTheDocument();
+        // The user makes the change again, on top of the latest version
+        await setFieldValue('storageProviderFlyout-containerInput', 'other-dumps');
+        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
 
-      await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
-      await waitFor(() => {
-        expect(apiMocks.responseProvider.updateEndpointPolicy).toHaveBeenCalledTimes(2);
+        expect(await getRetry()).toEqual({
+          version: 'WzIsMV0=',
+          providers: [{ ...changedElsewhere, container: 'other-dumps' }],
+        });
       });
 
-      const retryBody = JSON.parse(
-        apiMocks.responseProvider.updateEndpointPolicy.mock.calls[1][0].body as string
-      );
-      expect(retryBody.version).toBe('WzIsMV0=');
-      expect(
-        retryBody.inputs[0].config.policy.value.windows.response_actions.export_providers
-      ).toEqual([second, addedElsewhere]);
+      it('should close the edit flyout when the provider was renamed elsewhere', async () => {
+        const edited = createProvider('azure-1');
+        await render([edited]);
+        saveElsewhere([{ ...edited, id: 'renamed-elsewhere' }]);
+
+        await clickRowAction('azure-1', 'storageProvidersEditAction');
+        await setFieldValue('storageProviderFlyout-nameInput', 'renamed-here');
+        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+
+        await waitFor(() => {
+          expect(renderResult.queryByTestId('storageProviderFlyout')).not.toBeInTheDocument();
+        });
+        expect(mockedContext.coreStart.notifications.toasts.addDanger).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Couldn't save the storage provider",
+            text: 'Storage provider azure-1 was removed or renamed elsewhere.',
+          })
+        );
+        expect(
+          renderResult.getByTestId('storageProvidersTableRow-renamed-elsewhere')
+        ).toBeInTheDocument();
+        expect(apiMocks.responseProvider.updateEndpointPolicy).toHaveBeenCalledTimes(1);
+      });
+
+      it('should keep the delete modal open, so deleting again removes it from the latest version', async () => {
+        const [first, second, addedElsewhere] = ['azure-1', 'azure-2', 'azure-3'].map((id) =>
+          createProvider(id)
+        );
+        await render([first, second]);
+        saveElsewhere([first, second, addedElsewhere]);
+
+        await clickRowAction('azure-1', 'storageProvidersDeleteAction');
+        await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
+
+        expect(
+          await renderResult.findByTestId('deleteStorageProviderModal-error')
+        ).toHaveTextContent(
+          "This policy was changed elsewhere, so the storage provider wasn't deleted. You can delete it again."
+        );
+        expect(renderResult.getByTestId('storageProvidersTableRow-azure-3')).toBeInTheDocument();
+
+        await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
+
+        expect(await getRetry()).toEqual({
+          version: 'WzIsMV0=',
+          providers: [second, addedElsewhere],
+        });
+      });
+
+      it('should close the delete modal when the provider was removed elsewhere', async () => {
+        const [first, second] = [createProvider('azure-1'), createProvider('azure-2')];
+        await render([first, second]);
+        saveElsewhere([second]);
+
+        await clickRowAction('azure-1', 'storageProvidersDeleteAction');
+        await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
+
+        await waitFor(() => {
+          expect(renderResult.queryByTestId('deleteStorageProviderModal')).not.toBeInTheDocument();
+        });
+        expect(mockedContext.coreStart.notifications.toasts.addDanger).toHaveBeenCalledWith(
+          expect.objectContaining({
+            title: "Couldn't delete the storage provider",
+            text: 'Storage provider azure-1 was removed or renamed elsewhere.',
+          })
+        );
+        expect(renderResult.queryByTestId('storageProvidersTableRow-azure-1')).toBeNull();
+      });
+
+      it("should not show the server's error while the latest policy loads", async () => {
+        const existing = createProvider('azure-1');
+        await render([existing]);
+        saveElsewhere([existing, createProvider('azure-2')]);
+        const latestPolicyResponse = getDeferred();
+        const getPolicy = mockedContext.coreStart.http.get.getMockImplementation();
+        mockedContext.coreStart.http.get.mockImplementationOnce(async (...args) => {
+          await latestPolicyResponse.promise;
+          return getPolicy?.(...args);
+        });
+
+        await fillAddFlyout(createProvider('azure-3'));
+        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+        await waitFor(() => {
+          expect(mockedContext.coreStart.http.get).toHaveBeenLastCalledWith(
+            packagePolicyRouteService.getInfoPath(policy.id),
+            expect.anything()
+          );
+        });
+
+        expect(renderResult.queryByTestId('storageProviderFlyout-saveError')).toBeNull();
+        expect(renderResult.getByTestId('storageProviderFlyout-saveButton')).toBeDisabled();
+
+        await act(async () => {
+          latestPolicyResponse.resolve();
+        });
+
+        expect(
+          await renderResult.findByTestId('storageProviderFlyout-saveError')
+        ).toHaveTextContent("so the storage provider wasn't added");
+        expect(renderResult.getByTestId('storageProviderFlyout-saveButton')).toBeEnabled();
+      });
+
+      it('should show a toast when the conflict comes back after the tab was left', async () => {
+        await render([createProvider('azure-1')]);
+        saveElsewhere([]);
+        const response = getDeferred();
+        apiMocks.responseProvider.updateEndpointPolicy.mockDelay.mockReturnValue(response.promise);
+
+        await fillAddFlyout(createProvider('azure-2'));
+        await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+        await waitFor(() => {
+          expect(apiMocks.responseProvider.updateEndpointPolicy.mockDelay).toHaveBeenCalled();
+        });
+        renderResult.unmount();
+        await act(async () => {
+          response.resolve();
+        });
+
+        await waitFor(() => {
+          expect(mockedContext.coreStart.notifications.toasts.addDanger).toHaveBeenCalledWith(
+            expect.objectContaining({
+              title: "Couldn't save the storage provider",
+              text: POLICY_CONFLICT_MESSAGE,
+            })
+          );
+        });
+      });
     });
 
     it.each([

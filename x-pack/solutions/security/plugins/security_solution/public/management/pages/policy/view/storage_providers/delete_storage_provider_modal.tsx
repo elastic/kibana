@@ -20,7 +20,7 @@ import {
 export interface DeleteStorageProviderModalProps {
   provider: ExportProvider;
   isDeleting: boolean;
-  /** The server's message when the last policy update failed */
+  /** Why the last delete failed */
   errorMessage?: string;
   onConfirm: () => void;
   onCancel: () => void;

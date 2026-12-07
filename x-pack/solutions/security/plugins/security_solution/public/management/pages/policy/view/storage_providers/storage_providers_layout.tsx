@@ -41,18 +41,22 @@ import {
   ACCOUNT_NAME_COLUMN_LABEL,
   ACTIONS_COLUMN_LABEL,
   ADD_BUTTON_LABEL,
+  ADD_CONFLICT_ERROR_MESSAGE,
   CONTAINER_COLUMN_LABEL,
   DEFAULT_SERVICE_URL_LABEL,
   DELETE_ACTION_DESCRIPTION,
   DELETE_ACTION_LABEL,
+  DELETE_CONFLICT_ERROR_MESSAGE,
   DELETE_ERROR_TITLE,
   EDIT_ACTION_DESCRIPTION,
   EDIT_ACTION_LABEL,
+  EDIT_CONFLICT_ERROR_MESSAGE,
   EMPTY_STATE_TITLE,
   EXPORT_PROVIDER_TYPE_LABELS,
   getAddSuccessMessage,
   getDeleteSuccessMessage,
   getEditSuccessMessage,
+  getProviderRemovedMessage,
   MAX_PROVIDERS_TOOLTIP,
   NAME_COLUMN_LABEL,
   POLICY_CONFLICT_ERROR_MESSAGE,
@@ -74,10 +78,16 @@ interface FlyoutState {
   provider?: ExportProvider;
 }
 
-interface SaveProvidersMessages {
+interface SaveProvidersOptions {
   successMessage: string;
   /** Title of the danger toast shown when the update fails after its flyout/modal is gone */
   errorTitle: string;
+  onSuccess: () => void;
+  /**
+   * The policy was saved elsewhere meanwhile: called with the latest providers, now in the store,
+   * while the flyout/modal is still open
+   */
+  onConflict: (latestProviders: readonly ExportProvider[]) => void;
 }
 
 export interface StorageProvidersLayoutProps {
@@ -93,26 +103,21 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
   const toasts = useToasts();
   const dispatch = useDispatch();
   const { canWritePolicyManagement } = useUserPrivileges().endpointPrivileges;
-  const {
-    mutateAsync: sendPolicyUpdate,
-    isLoading: isSaving,
-    error: saveError,
-    reset: resetSaveState,
-  } = useUpdateEndpointPolicy();
+  const { mutateAsync: sendPolicyUpdate, isLoading: isSaving } = useUpdateEndpointPolicy();
 
   const [flyoutState, setFlyoutState] = useState<FlyoutState | undefined>();
   const [providerToDelete, setProviderToDelete] = useState<ExportProvider | undefined>();
-  // Shown in the open flyout or modal instead of the server's error: the provider changed since
-  // the dialog opened, or a version conflict loaded the latest policy
+  // Why the last save from the open flyout or modal failed
   const [dialogError, setDialogError] = useState<string | undefined>();
+  // Loading the latest policy after a version conflict; the flyout/modal stays busy meanwhile
+  const [isReloadingPolicy, setIsReloadingPolicy] = useState(false);
+  const isBusy = isSaving || isReloadingPolicy;
 
   const providers = useMemo(
     () => getExportProviders(policy.inputs[0].config.policy.value),
     [policy]
   );
   const isAtLimit = providers.length >= MAX_EXPORT_PROVIDERS_PER_POLICY;
-  const saveErrorMessage = saveError ? getServerErrorMessage(saveError) : undefined;
-  const dialogErrorMessage = dialogError ?? saveErrorMessage;
 
   // Whether a flyout or modal is open to show an update's error; false once this tab unmounts
   const isDialogOpenRef = useRef(false);
@@ -123,12 +128,25 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
     };
   }, [flyoutState, providerToDelete]);
 
+  /** Loads the latest policy into the store; undefined if that fails */
+  const loadLatestPolicy = useCallback(async (): Promise<PolicyData | undefined> => {
+    setIsReloadingPolicy(true);
+    try {
+      const { item: latestPolicy } = await sendGetPackagePolicy(http, policy.id);
+      dispatch({ type: 'serverReturnedPolicyDetailsData', payload: { policyItem: latestPolicy } });
+      return latestPolicy;
+    } catch {
+      return undefined;
+    } finally {
+      setIsReloadingPolicy(false);
+    }
+  }, [dispatch, http, policy.id]);
+
   /** Saves `nextProviders` into `policy`, the latest version from the store */
   const saveProviders = useCallback(
     (
       nextProviders: readonly ExportProvider[],
-      { successMessage, errorTitle }: SaveProvidersMessages,
-      onSuccess: () => void
+      { successMessage, errorTitle, onSuccess, onConflict }: SaveProvidersOptions
     ) => {
       const update = cloneDeep(policy as PolicyData);
       update.inputs[0].config.policy.value = setExportProviders(
@@ -150,45 +168,34 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
           onSuccess();
         })
         .catch(async (error: IHttpFetchError) => {
-          let conflictMessage: string | undefined;
           // Fleet rejects an update based on an older policy `version` (the policy was saved
           // elsewhere meanwhile). Without loading the latest policy, every retry would fail again.
-          if (error.response?.status === 409) {
-            try {
-              const { item: latestPolicy } = await sendGetPackagePolicy(http, policy.id);
-              dispatch({
-                type: 'serverReturnedPolicyDetailsData',
-                payload: { policyItem: latestPolicy },
-              });
-              conflictMessage = POLICY_CONFLICT_ERROR_MESSAGE;
-            } catch {
-              // Not reloaded: the server's error is shown
-            }
-          }
+          // If it can't be loaded, the server's error is shown.
+          const latestPolicy =
+            error.response?.status === 409 ? await loadLatestPolicy() : undefined;
 
           // An open flyout or modal shows the error; without one (the tab was left while the
           // request was pending), nothing would
-          if (isDialogOpenRef.current) {
-            setDialogError(conflictMessage);
-          } else {
+          if (!isDialogOpenRef.current) {
             toasts.addDanger({
               title: errorTitle,
-              text: conflictMessage ?? getServerErrorMessage(error),
+              text: latestPolicy ? POLICY_CONFLICT_ERROR_MESSAGE : getServerErrorMessage(error),
               'data-test-subj': 'storageProvidersSaveFailureToast',
             });
+          } else if (latestPolicy) {
+            onConflict(getExportProviders(latestPolicy.inputs[0].config.policy.value));
+          } else {
+            setDialogError(getServerErrorMessage(error));
           }
         });
     },
-    [dispatch, http, policy, sendPolicyUpdate, toasts]
+    [dispatch, loadLatestPolicy, policy, sendPolicyUpdate, toasts]
   );
 
   const closeFlyout = useCallback(() => setFlyoutState(undefined), []);
   const closeDeleteModal = useCallback(() => setProviderToDelete(undefined), []);
 
-  const resetDialogErrors = useCallback(() => {
-    resetSaveState();
-    setDialogError(undefined);
-  }, [resetSaveState]);
+  const resetDialogErrors = useCallback(() => setDialogError(undefined), []);
 
   const openAddFlyout = useCallback(() => {
     resetDialogErrors();
@@ -211,44 +218,88 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
     [resetDialogErrors]
   );
 
+  /**
+   * Checks the provider the edit flyout opened with against `latestProviders`. Removed or renamed:
+   * closes the flyout. Changed: the flyout shows its latest version instead of the user's edits.
+   * Returns whether it's unchanged.
+   */
+  const checkEditedProvider = useCallback(
+    (opened: ExportProvider, latestProviders: readonly ExportProvider[]): boolean => {
+      const latest = latestProviders.find(({ id }) => id === opened.id);
+      if (!latest) {
+        setFlyoutState(undefined);
+        toasts.addDanger({
+          title: SAVE_ERROR_TITLE,
+          text: getProviderRemovedMessage(opened.id),
+          'data-test-subj': 'storageProvidersSaveFailureToast',
+        });
+        return false;
+      }
+      if (!isEqual(latest, opened)) {
+        setFlyoutState({ provider: latest });
+        setDialogError(PROVIDER_CHANGED_ERROR_MESSAGE);
+        return false;
+      }
+      return true;
+    },
+    [toasts]
+  );
+
+  /** Whether the provider to delete is in `latestProviders`; if it isn't, closes the modal */
+  const checkProviderToDelete = useCallback(
+    (provider: ExportProvider, latestProviders: readonly ExportProvider[]): boolean => {
+      if (latestProviders.some(({ id }) => id === provider.id)) {
+        return true;
+      }
+      setProviderToDelete(undefined);
+      toasts.addDanger({
+        title: DELETE_ERROR_TITLE,
+        text: getProviderRemovedMessage(provider.id),
+        'data-test-subj': 'storageProvidersSaveFailureToast',
+      });
+      return false;
+    },
+    [toasts]
+  );
+
   const handleFlyoutSave = useCallback(
     (provider: ExportProvider) => {
-      if (flyoutState?.provider) {
-        // Matched by the saved id: a rename changes `id` in place, keeping the provider's position
-        const { id: savedId } = flyoutState.provider;
-        // Saving over a provider changed since the flyout opened (e.g. by an earlier save that
-        // finished after the tab was left) would silently undo that change
-        if (
-          !isEqual(
-            providers.find(({ id }) => id === savedId),
-            flyoutState.provider
-          )
-        ) {
-          setDialogError(PROVIDER_CHANGED_ERROR_MESSAGE);
+      const opened = flyoutState?.provider;
+      if (opened) {
+        // Saving over a provider changed since the flyout opened (elsewhere, or by an earlier save
+        // that finished after the tab was left) would silently undo that change
+        if (!checkEditedProvider(opened, providers)) {
           return;
         }
+        // Matched by the saved id: a rename changes `id` in place, keeping the provider's position
         saveProviders(
-          providers.map((existing) => (existing.id === savedId ? provider : existing)),
-          { successMessage: getEditSuccessMessage(provider.id), errorTitle: SAVE_ERROR_TITLE },
-          closeFlyout
+          providers.map((existing) => (existing.id === opened.id ? provider : existing)),
+          {
+            successMessage: getEditSuccessMessage(provider.id),
+            errorTitle: SAVE_ERROR_TITLE,
+            onSuccess: closeFlyout,
+            onConflict: (latestProviders) => {
+              if (checkEditedProvider(opened, latestProviders)) {
+                setDialogError(EDIT_CONFLICT_ERROR_MESSAGE);
+              }
+            },
+          }
         );
       } else {
-        saveProviders(
-          [...providers, provider],
-          { successMessage: getAddSuccessMessage(provider.id), errorTitle: SAVE_ERROR_TITLE },
-          closeFlyout
-        );
+        saveProviders([...providers, provider], {
+          successMessage: getAddSuccessMessage(provider.id),
+          errorTitle: SAVE_ERROR_TITLE,
+          onSuccess: closeFlyout,
+          // Nothing to overwrite; the name check now runs against the latest providers
+          onConflict: () => setDialogError(ADD_CONFLICT_ERROR_MESSAGE),
+        });
       }
     },
-    [closeFlyout, flyoutState?.provider, providers, saveProviders]
+    [checkEditedProvider, closeFlyout, flyoutState?.provider, providers, saveProviders]
   );
 
   const handleDeleteConfirm = useCallback(() => {
-    if (!providerToDelete) {
-      return;
-    }
-    if (!providers.some(({ id }) => id === providerToDelete.id)) {
-      setDialogError(PROVIDER_CHANGED_ERROR_MESSAGE);
+    if (!providerToDelete || !checkProviderToDelete(providerToDelete, providers)) {
       return;
     }
     saveProviders(
@@ -256,10 +307,15 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
       {
         successMessage: getDeleteSuccessMessage(providerToDelete.id),
         errorTitle: DELETE_ERROR_TITLE,
-      },
-      closeDeleteModal
+        onSuccess: closeDeleteModal,
+        onConflict: (latestProviders) => {
+          if (checkProviderToDelete(providerToDelete, latestProviders)) {
+            setDialogError(DELETE_CONFLICT_ERROR_MESSAGE);
+          }
+        },
+      }
     );
-  }, [closeDeleteModal, providerToDelete, providers, saveProviders]);
+  }, [checkProviderToDelete, closeDeleteModal, providerToDelete, providers, saveProviders]);
 
   const otherIds = useMemo(
     () => providers.map(({ id }) => id).filter((id) => id !== flyoutState?.provider?.id),
@@ -367,8 +423,8 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
         <StorageProviderFlyout
           provider={flyoutState.provider}
           otherIds={otherIds}
-          isSaving={isSaving}
-          errorMessage={dialogErrorMessage}
+          isSaving={isBusy}
+          errorMessage={dialogError}
           onSave={handleFlyoutSave}
           onClose={closeFlyout}
         />
@@ -376,8 +432,8 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
       {providerToDelete && (
         <DeleteStorageProviderModal
           provider={providerToDelete}
-          isDeleting={isSaving}
-          errorMessage={dialogErrorMessage}
+          isDeleting={isBusy}
+          errorMessage={dialogError}
           onConfirm={handleDeleteConfirm}
           onCancel={closeDeleteModal}
         />
