@@ -156,7 +156,8 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
     expect(managed.ready).toHaveBeenCalledTimes(1);
   });
 
-  it('still calls ready when threat intel install fails', async () => {
+  // ready() would delete the live TI workflows from earlier boots as orphans.
+  it('skips ready when threat intel install fails', async () => {
     const managed = createManagedClient();
     (threatIntelInstall.installThreatIntelManagedWorkflows as jest.Mock).mockRejectedValue(
       new Error('boom')
@@ -173,7 +174,30 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       core: coreMock.createStart(),
     });
 
-    expect(managed.ready).toHaveBeenCalledTimes(1);
+    expect(managed.ready).not.toHaveBeenCalled();
+  });
+
+  it('skips ready when threat intel bootstrap fails, before any install', async () => {
+    const managed = createManagedClient();
+    const workflowsExtensions = workflowsExtensionsMock.createStart();
+    workflowsExtensions.initManagedWorkflowsClient.mockResolvedValue(managed);
+    const bootstrapReady = Promise.reject(new Error('no_shard_available_action_exception'));
+    const logger = loggerMock.create();
+
+    await installSecurityManagedWorkflowsAndMarkReady({
+      workflowsExtensions,
+      logger,
+      threatIntelSupplyEnabled: true,
+      experimentalFeatures: { automaticTroubleshootingUniversalSkill: false },
+      bootstrapReady,
+      core: coreMock.createStart(),
+    });
+
+    expect(threatIntelInstall.installThreatIntelManagedWorkflows).not.toHaveBeenCalled();
+    expect(managed.ready).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Skipping securitySolution managed workflows ready()')
+    );
   });
 
   it('still calls ready when alert analysis install fails', async () => {

@@ -86,6 +86,7 @@ const setup = (
     getActions: () => ({ getActionsClientWithRequestInSpace }) as never,
     getIsomerRuntime: getTestIsomerRuntime,
     getRoutingClient,
+    getAutomationsSoClient: jest.fn(),
     getTriggerEmitter: () => emitter,
   });
   const controller = new AbortController();
@@ -296,6 +297,43 @@ describe('nightshift.sendNotifications step', () => {
         threadTs: '1.2',
         workspace: 'T1',
         summary: 'Latency',
+      });
+    });
+
+    it('records the claimed root post as the thread status message', async () => {
+      const { definition, context, execute, recordSlackThreadStatusMessage } = setup(
+        'default',
+        'elastic-apps-slack'
+      );
+      execute.mockResolvedValueOnce(rootResponse);
+      await definition.handler(context('started'));
+      expect(recordSlackThreadStatusMessage).toHaveBeenCalledTimes(1);
+      expect(recordSlackThreadStatusMessage).toHaveBeenCalledWith({
+        investigationId: 'inv-1',
+        channel: 'C123',
+        threadTs: '1.2',
+        messageTs: '1.2',
+      });
+    });
+
+    it('records no status message when another investigation holds the thread', async () => {
+      const { definition, context, execute, claimSlackThread, recordSlackThreadStatusMessage } =
+        setup('default', 'elastic-apps-slack');
+      execute.mockResolvedValueOnce(rootResponse);
+      claimSlackThread.mockResolvedValueOnce(false);
+      await definition.handler(context('started'));
+      expect(recordSlackThreadStatusMessage).not.toHaveBeenCalled();
+    });
+
+    it('keeps the delivery result when recording the root post fails', async () => {
+      const { definition, context, execute, recordSlackThreadStatusMessage } = setup(
+        'default',
+        'elastic-apps-slack'
+      );
+      execute.mockResolvedValueOnce(rootResponse);
+      recordSlackThreadStatusMessage.mockRejectedValueOnce(new Error('boom'));
+      expect(await definition.handler(context('started'))).toEqual({
+        output: { sent: 1, failed: 0, unconfirmed: 0 },
       });
     });
 

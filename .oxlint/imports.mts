@@ -202,7 +202,6 @@ const REDUX_TOOLKIT_V1_DIRS = [
   'x-pack/solutions/observability/plugins/uptime',
   'x-pack/solutions/search/plugins/enterprise_search',
   'x-pack/solutions/security/packages/data-table',
-  'x-pack/solutions/security/packages/expandable-flyout',
   'x-pack/solutions/security/plugins/security_solution',
   'x-pack/solutions/security/plugins/timelines',
 ];

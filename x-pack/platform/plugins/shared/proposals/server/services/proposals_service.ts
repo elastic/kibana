@@ -528,7 +528,10 @@ export class ProposalsService {
     );
     const settledAway = current.length - matching.length;
 
-    const proposals = await this.withMetadataBatch(matching, spaceId, request);
+    const proposals =
+      (query.includeActionMetadata ?? true)
+        ? await this.withMetadataBatch(matching, spaceId, request)
+        : matching;
 
     const total =
       typeof response.hits.total === 'number'
@@ -682,9 +685,21 @@ export class ProposalsService {
     if (isGatelessProposal(proposal)) {
       const current = await this.settleStaleRelease(stored, spaceId, request);
       if (approved && current.proposal.actionWorkflowId !== undefined) {
-        return this.releaseGatelessAction(current, { actionInput, rationale, spaceId, request });
+        return this.releaseGatelessAction(current, {
+          actionInput,
+          rationale,
+          spaceId,
+          request,
+          fastResume,
+        });
       }
-      return this.decideDirectly(current, { approved, dismissReason, rationale, request });
+      return this.decideDirectly(current, {
+        approved,
+        dismissReason,
+        rationale,
+        request,
+        fastResume,
+      });
     }
 
     // Every refusal comes first, so a rejected release never leaves an
@@ -730,7 +745,7 @@ export class ProposalsService {
 
     const released = await this.markReleased(
       proposal,
-      { dismissReason, rationale },
+      { dismissReason, rationale, fastResume },
       { seqNo, primaryTerm }
     );
 
@@ -783,7 +798,11 @@ export class ProposalsService {
       dismissReason,
       rationale,
       request,
-    }: Pick<ReleaseGateParams, 'approved' | 'dismissReason' | 'rationale' | 'request'>
+      fastResume,
+    }: Pick<
+      ReleaseGateParams,
+      'approved' | 'dismissReason' | 'rationale' | 'request' | 'fastResume'
+    >
   ): Promise<Proposal> {
     // Ahead of the write, so a refusal leaves no annotation behind, exactly as
     // on the gated path.
@@ -801,7 +820,8 @@ export class ProposalsService {
         decisionMode: 'manual',
         dismissReason,
         rationale,
-      }
+      },
+      { refresh: fastResume }
     );
   }
 
@@ -830,7 +850,8 @@ export class ProposalsService {
       rationale,
       spaceId,
       request,
-    }: Pick<ReleaseGateParams, 'actionInput' | 'rationale' | 'spaceId' | 'request'>
+      fastResume,
+    }: Pick<ReleaseGateParams, 'actionInput' | 'rationale' | 'spaceId' | 'request' | 'fastResume'>
   ): Promise<Proposal> {
     const { id, actionWorkflowId } = proposal;
     this.assertDecidable(proposal);
@@ -850,7 +871,11 @@ export class ProposalsService {
       );
     }
 
-    const released = await this.markReleased(proposal, { rationale }, { seqNo, primaryTerm });
+    const released = await this.markReleased(
+      proposal,
+      { rationale, fastResume },
+      { seqNo, primaryTerm }
+    );
 
     let resolveExecutionId: string;
     try {
@@ -1006,7 +1031,11 @@ export class ProposalsService {
    */
   private async markReleased(
     proposal: StoredProposalRecord,
-    { dismissReason, rationale }: Pick<ReleaseGateParams, 'dismissReason' | 'rationale'>,
+    {
+      dismissReason,
+      rationale,
+      fastResume,
+    }: Pick<ReleaseGateParams, 'dismissReason' | 'rationale' | 'fastResume'>,
     { seqNo, primaryTerm }: WriteVersion
   ): Promise<StoredProposal> {
     // Later than any mark a read lifted, even on an instance whose clock is
@@ -1022,7 +1051,14 @@ export class ProposalsService {
     };
     const { id, ...document } = released;
 
-    const version = await this.writeDocument(id, document, { seqNo, primaryTerm });
+    // Refreshed now rather than at the next refresh only when a person waits on the release: a
+    // close releases many gates at once, and one scheduled refresh serves them all.
+    const version = await this.writeDocument(
+      id,
+      document,
+      { seqNo, primaryTerm },
+      fastResume ? { refresh: true } : {}
+    );
 
     return { proposal: released, ...version };
   }
@@ -1095,8 +1131,13 @@ export class ProposalsService {
         ? caller.executionId
         : undefined;
     const update = { ...params, actionExecutionId, resolveExecutionId };
+    // A workflow cannot tell whether anyone waits on its write, so a decision a person made counts,
+    // along with every update after it: people decide far less often than a Worker auto-approves.
+    const refresh =
+      (params.decision !== undefined ? params.decisionMode : stored.proposal.decisionMode) ===
+      'manual';
     try {
-      return await this.applyUpdate(stored, update);
+      return await this.applyUpdate(stored, update, { refresh });
     } catch (error) {
       if (
         !(error instanceof ProposalWriteConflictError) ||
@@ -1116,7 +1157,7 @@ export class ProposalsService {
       ) {
         throw error;
       }
-      return this.applyUpdate(current, update);
+      return this.applyUpdate(current, update, { refresh });
     }
   }
 
@@ -1159,7 +1200,8 @@ export class ProposalsService {
   /** `update` against a record already loaded, written under that load's sequence number. */
   private async applyUpdate(
     { proposal, seqNo, primaryTerm }: StoredProposal,
-    params: UpdateProposalParams & { actionExecutionId?: string; resolveExecutionId?: string }
+    params: UpdateProposalParams & { actionExecutionId?: string; resolveExecutionId?: string },
+    { refresh = false }: { refresh?: boolean } = {}
   ): Promise<Proposal> {
     const { id } = params;
 
@@ -1233,7 +1275,13 @@ export class ProposalsService {
     };
     const { id: _id, ...document } = updated;
 
-    await this.writeDocument(id, document, { seqNo, primaryTerm });
+    // Refreshed now rather than at the next refresh only when a person waits on the outcome.
+    await this.writeDocument(
+      id,
+      document,
+      { seqNo, primaryTerm },
+      refresh ? { refresh: true } : {}
+    );
 
     // The one place a decision is recorded, whichever route reached it: the gate workflow's
     // update step, or a gateless proposal decided directly. Reported only after the write
@@ -2368,8 +2416,11 @@ export interface ReleaseGateParams {
   spaceId: string;
   request: KibanaRequest;
   /**
-   * Requests the engine's fast resume. Only for a single release a person
-   * watches settle; bulk releases leave it unset.
+   * Set for a single release a person watches settle, as on a proposal card: the engine
+   * fast-resumes the gate, and the release mark or decision this call writes refreshes at once.
+   * Left unset by a caller that releases many gates together, such as closing an investigation,
+   * so those writes share the next scheduled refresh. The resolve run's later writes refresh
+   * according to the decision's `decisionMode` either way.
    */
   fastResume?: boolean;
 }
