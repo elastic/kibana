@@ -998,7 +998,7 @@ describe('Detection Coverage review', () => {
                 evidence: 'Data sources: logs-*, winlogbeat-*\n~~~\n# Report',
               },
             },
-            create_investigation: { output: { conversation_id: 'c1' } },
+            find_or_create_investigation: { output: { investigationConversationId: 'c1' } },
           },
           workflow: { spaceId: 'default' },
         }
@@ -1172,32 +1172,44 @@ describe('Detection Coverage review', () => {
     });
 
     // The description is a single unfenced line, so a glob like `*.exe and *.bat`
-    // would render in italics. A trailing backslash must not cancel an escape, and
-    // inside a code span an escape would show, so a description with backticks is left as is.
-    describe.each([
-      ['the entry proposal', () => String(inputsOf(stepByName(ENTRY_STEP)).comment)],
-      ['the gap evidence', () => String(withOf('compose_evidence')?.gap_block)],
-    ])('the gap description in %s', (_name, template) => {
-      const render = (description: string) =>
-        createWorkflowLiquidEngine().parseAndRenderSync(template(), {
-          steps: {
-            gap: { output: { description } },
-            create_investigation: { output: { conversation_id: 'c1' } },
-            coverage_check: { output: { structured_output: { technique_matches: true } } },
-          },
-          workflow: { spaceId: 'default' },
-        });
-
-      it('escapes emphasis characters', () => {
-        expect(render(String.raw`Executes C:\Temp\*.exe and __init__ *.bat`)).toContain(
-          String.raw`Executes C:\\Temp\\\*.exe and \_\_init\_\_ \*.bat`
+    // would render in italics. A backslash must not cancel an escape, and inside a
+    // code span an escape would show, so only the text around code spans is escaped.
+    describe('the gap description in proposal markdown', () => {
+      const render = (title: string | undefined) =>
+        createWorkflowLiquidEngine().parseAndRenderSync(
+          String(withOf('gap')?.description_markdown),
+          { steps: { read_ki: { output: { hits: { hits: [{ _source: { title } }] } } } } }
         );
+
+      it.each([
+        [
+          'emphasis characters and backslashes',
+          String.raw`Executes C:\Temp\*.exe and __init__ *.bat`,
+          String.raw`Executes C:\\Temp\\\*.exe and \_\_init\_\_ \*.bat`,
+        ],
+        [
+          'only the text around code spans',
+          'Runs `cmd_*.exe` with *.bat and *.ps1',
+          'Runs `cmd_*.exe` with \\*.bat and \\*.ps1',
+        ],
+        [
+          'a title ending in a code span',
+          'Activity in `process_name`',
+          'Activity in `process_name`',
+        ],
+        ['a title starting with a code span', '`lsass*` read by *.exe', '`lsass*` read by \\*.exe'],
+        ['adjacent backticks', 'a``b_c', 'a``b\\_c'],
+        ['a missing title', undefined, ''],
+      ])('escapes %s', (_name, title, expected) => {
+        expect(render(title)).toBe(expected);
       });
 
-      it('keeps a description with inline code as written', () => {
-        expect(render('Activity in `process_name` and `*.exe`')).toContain(
-          'Activity in `process_name` and `*.exe`'
-        );
+      it.each([
+        ['the entry proposal', () => String(inputsOf(stepByName(ENTRY_STEP)).comment)],
+        ['the gap evidence', () => String(withOf('compose_evidence')?.gap_block)],
+      ])('is what %s renders', (_name, template) => {
+        expect(template()).toContain('{{ steps.gap.output.description_markdown }}');
+        expect(template()).not.toContain('{{ steps.gap.output.description }}');
       });
     });
 
