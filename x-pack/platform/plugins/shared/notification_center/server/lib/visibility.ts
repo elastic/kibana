@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
-import type { KibanaRequest, SecurityServiceStart } from '@kbn/core/server';
-import { apiPrivileges } from '../api_privileges';
+import type { QueryDslQueryContainer } from "@elastic/elasticsearch/lib/api/types";
+import type { KibanaRequest, SecurityServiceStart } from "@kbn/core/server";
 
 /**
  * Who the caller is allowed to see notifications for.
@@ -18,7 +17,7 @@ export interface NotificationVisibility {
   spaceId: string;
   /** Absent for API keys and other callers with no user profile. */
   profileUid?: string;
-  /** All privilege: also include notifications that name no target user. */
+  /** Superuser: also include notifications that name no target user (system/Elastic). */
   includeSystem: boolean;
 }
 
@@ -28,7 +27,7 @@ export interface NotificationVisibility {
  * A notification is in the current space when `space_ids` lists it, or when it
  * lists no spaces (visible everywhere). Notifications for other spaces are excluded.
  *
- * Read privilege matches `profile_uid`. All also matches documents with no
+ * A regular user matches `profile_uid`. A superuser also matches documents with no
  * `profile_uid`. A caller who is neither addressed nor an admin matches nothing.
  */
 export const buildNotificationVisibilityFilters = (
@@ -38,7 +37,7 @@ export const buildNotificationVisibilityFilters = (
     bool: {
       should: [
         { term: { space_ids: visibility.spaceId } },
-        { bool: { must_not: { exists: { field: 'space_ids' } } } },
+        { bool: { must_not: { exists: { field: "space_ids" } } } },
       ],
       minimum_should_match: 1,
     },
@@ -49,7 +48,7 @@ export const buildNotificationVisibilityFilters = (
     audience.push({ term: { profile_uid: visibility.profileUid } });
   }
   if (visibility.includeSystem) {
-    audience.push({ bool: { must_not: { exists: { field: 'profile_uid' } } } });
+    audience.push({ bool: { must_not: { exists: { field: "profile_uid" } } } });
   }
 
   const audienceFilter: QueryDslQueryContainer =
@@ -60,15 +59,19 @@ export const buildNotificationVisibilityFilters = (
   return [spaceFilter, audienceFilter];
 };
 
-/** Resolve visibility from the caller's space, profile, and feature privileges. */
+/** `system_indices_superuser` is the superset role local serverless dev clusters authenticate with. */
+const SUPERUSER_ROLES = ["superuser", "system_indices_superuser"];
+
+/** Resolve visibility from the caller's space, profile, and superuser role. */
 export const resolveNotificationVisibility = (
   request: KibanaRequest,
   security: SecurityServiceStart
 ): NotificationVisibility => {
-  const profileUid = security.authc.getCurrentUser(request)?.profile_uid;
+  const user = security.authc.getCurrentUser(request);
+  const profileUid = user?.profile_uid;
   return {
     spaceId: request.spaceId,
     ...(profileUid && { profileUid }),
-    includeSystem: request.authzResult?.[apiPrivileges.updateNotifications] === true,
+    includeSystem: SUPERUSER_ROLES.some((role) => user?.roles?.includes(role)),
   };
 };

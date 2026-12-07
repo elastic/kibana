@@ -11,7 +11,8 @@ import { apiPrivileges } from './api_privileges';
  * Read privilege is required to call the list and unread-status routes.
  * The All privilege's update API is checked and reported on `request.authzResult`
  * but does not gate the route: a read user still gets the notifications
- * addressed to them. All also includes system notifications that name no user.
+ * addressed to them. System notifications that name no user are visible to
+ * superusers only (see `resolveNotificationVisibility`).
  */
 export const NOTIFICATION_READ_AUTHZ = {
   authz: {
