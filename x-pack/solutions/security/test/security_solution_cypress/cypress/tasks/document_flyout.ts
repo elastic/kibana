@@ -8,6 +8,7 @@
 import {
   DOCUMENT_FLYOUT_ANALYZER_PREVIEW_TITLE_LINK,
   DOCUMENT_FLYOUT_CORRELATIONS_TITLE_LINK,
+  DOCUMENT_FLYOUT_INSIGHTS_SECTION_HEADER,
   DOCUMENT_FLYOUT_PREVALENCE_TITLE_LINK,
   DOCUMENT_FLYOUT_TABLE_TAB,
   DOCUMENT_FLYOUT_TABLE_TAB_SEARCH_INPUT,
@@ -48,22 +49,25 @@ export const openDocumentFlyoutAnalyzerTool = () => {
 };
 
 /**
- * Open the correlations tool from the Insights section of the overview tab
+ * Expand the Insights section of the overview tab (collapsed by default) and open the correlations tool
  */
 export const openDocumentFlyoutCorrelationsTool = () => {
+  cy.get(DOCUMENT_FLYOUT_INSIGHTS_SECTION_HEADER).click();
   cy.get(DOCUMENT_FLYOUT_CORRELATIONS_TITLE_LINK).click();
 };
 
 /**
- * Open the prevalence tool from the Insights section of the overview tab
+ * Expand the Insights section of the overview tab (collapsed by default) and open the prevalence tool
  */
 export const openDocumentFlyoutPrevalenceTool = () => {
+  cy.get(DOCUMENT_FLYOUT_INSIGHTS_SECTION_HEADER).click();
   cy.get(DOCUMENT_FLYOUT_PREVALENCE_TITLE_LINK).click();
 };
 
 /**
- * Open the threat intelligence tool from the Insights section of the overview tab
+ * Expand the Insights section of the overview tab (collapsed by default) and open the threat intelligence tool
  */
 export const openDocumentFlyoutThreatIntelligenceTool = () => {
+  cy.get(DOCUMENT_FLYOUT_INSIGHTS_SECTION_HEADER).click();
   cy.get(DOCUMENT_FLYOUT_THREAT_INTELLIGENCE_TITLE_LINK).click();
 };

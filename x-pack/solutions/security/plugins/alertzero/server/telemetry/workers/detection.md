@@ -4,17 +4,19 @@ Each Worker's global sweep reports the run, and each review reports its own rule
 
 | Workflow | Step | `event` | Where |
 |---|---|---|---|
-| `rule_tuning_worker.yaml` | `report_worker_run_completed` | `worker_run_completed` | Right before `emit_result` |
-| `rule_tuning_review.yaml` | `report_investigation_closed_declined`, `_applied`, `_dismissed` | `worker_investigation_closed` | Right after each close |
-| `rule_tuning_review.yaml` | `report_review_completed_declined` | `rule_tuning_review_completed` | Right before `stop_declined`, in the entry gate's `dismissed` arm |
-| `rule_tuning_review.yaml` | `report_review_completed_undecided` | `rule_tuning_review_completed` | Right before `stop_expired`, in the entry gate's `expired` arm |
-| `rule_tuning_review.yaml` | `report_review_completed` | `rule_tuning_review_completed` | Right before `emit_result` |
-| `coverage_worker.yaml` | `report_worker_run_completed` | `worker_run_completed` | Right before `emit_result` |
+| `tuning_sweep.yaml` | `report_worker_run_completed` | `worker_run_completed` | Right before `emit_result` |
+| `tuning_review.yaml` | `report_investigation_closed_declined`, `_applied`, `_dismissed` | `worker_investigation_closed` | Right after each close |
+| `tuning_review.yaml` | `report_review_completed_declined` | `rule_tuning_review_completed` | Right before `stop_declined`, in the entry gate's `dismissed` arm |
+| `tuning_review.yaml` | `report_review_completed_undecided` | `rule_tuning_review_completed` | Right before `stop_expired`, in the entry gate's `expired` arm |
+| `tuning_review.yaml` | `report_review_completed` | `rule_tuning_review_completed` | Right before `emit_result` |
+| `coverage_sweep.yaml` | `report_worker_run_completed` | `worker_run_completed` | Right before `emit_result` |
 | `coverage_review.yaml` | `report_investigation_closed_resolved`, `_dismissed` | `worker_investigation_closed` | Right after each close in the `close_investigation` switch |
 | `coverage_review.yaml` | `report_investigation_closed_declined` | `worker_investigation_closed` | Right after `close_investigation_declined`, in the entry gate's `dismissed` arm |
 | `coverage_review.yaml` | `report_review_completed_declined` | `rule_coverage_review_completed` | Right before `stop_declined`, in the entry gate's `dismissed` arm |
 | `coverage_review.yaml` | `report_review_completed_undecided` | `rule_coverage_review_completed` | Right before `stop_expired`, in the entry gate's `expired` arm |
 | `coverage_review.yaml` | `report_review_completed` | `rule_coverage_review_completed` | Right before `emit_result` |
+
+Both reviews find or create their Investigation through `routes/investigations/find_or_create_investigation.ts`, which reports `worker_investigation_reopened` from TypeScript when a re-review lands on an Investigation an earlier review closed (see the [telemetry README](../README.md)). The route counts the reopen only after reading the execution the body names from workflows management and finding it is a run of that Worker's review workflow; a reopen made by calling the route by hand is not a Worker's and is not reported.
 
 Both reviews report a manual entry gate the same way: the gate's own arm reports `entry_gate: declined` or `undecided` (with `decision: none`) right before the step that ends the run, and the review's main report sends `approved` or `skipped`.
 

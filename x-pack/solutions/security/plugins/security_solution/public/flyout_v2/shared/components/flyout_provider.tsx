@@ -14,7 +14,6 @@ import { useHistory } from 'react-router-dom';
 import type { Store } from 'redux-v4';
 import { Provider, useStore } from 'react-redux-v7';
 import { CellActionsProvider } from '@kbn/cell-actions';
-import { ExpandableFlyoutProvider } from '@kbn/expandable-flyout';
 import { NavigationProvider } from '@kbn/security-solution-navigation';
 import { EntityStoreEuidApiProvider } from '@kbn/entity-store/public';
 import type { StartServices } from '../../../types';
@@ -85,16 +84,12 @@ export const flyoutProviders = ({
   children: ReactNode;
   history?: History;
 }): ReactElement => {
-  // This is currently necessary because of Analyzer (which internally has the logic to open other flyouts)
-  // TODO remove ExpandableFlyoutProvider when we're ready to drop the expandable flyout
   // ConsoleManager and AssistantProvider must live inside the Router because the Respond
   // PageOverlay they render calls `useLocation()` (for `hideOnUrlPathnameChange`).
   const flyoutContent = (
     <FlyoutRouter history={history}>
       <ConsoleManager>
-        <AssistantProvider>
-          <ExpandableFlyoutProvider>{children}</ExpandableFlyoutProvider>
-        </AssistantProvider>
+        <AssistantProvider>{children}</AssistantProvider>
       </ConsoleManager>
     </FlyoutRouter>
   );

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type { ProposalsService } from '../services/proposals_service';
 import type { ResolveProposalUser } from '../services/resolve_proposal_user';
@@ -21,12 +22,14 @@ import { getUpdateProposalStepDefinition } from './update_proposal_step';
 export const registerStepDefinitions = ({
   workflowsExtensions,
   getProposalsService,
+  getSpaceId,
   resolveUser,
   resolveWorkerUser,
   privileges,
 }: {
   workflowsExtensions: WorkflowsExtensionsServerPluginSetup;
   getProposalsService: () => ProposalsService;
+  getSpaceId: (request: KibanaRequest) => string;
   resolveUser: ResolveProposalUser;
   resolveWorkerUser: ResolveWorkerUser;
   privileges: ProposalPrivilegesChecker;
@@ -34,6 +37,7 @@ export const registerStepDefinitions = ({
   workflowsExtensions.registerStepDefinition(
     getCreateProposalStepDefinition({
       getProposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
@@ -42,25 +46,26 @@ export const registerStepDefinitions = ({
   workflowsExtensions.registerStepDefinition(
     getUpdateProposalStepDefinition({
       getProposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
     })
   );
   workflowsExtensions.registerStepDefinition(
-    getSettleIncompleteProposalStepDefinition({ getProposalsService })
+    getSettleIncompleteProposalStepDefinition({ getProposalsService, getSpaceId })
   );
   workflowsExtensions.registerStepDefinition(
     getCheckDecidePrivilegesStepDefinition({ privileges })
   );
   workflowsExtensions.registerStepDefinition(
-    getGetProposalStepDefinition({ getProposalsService, privileges })
+    getGetProposalStepDefinition({ getProposalsService, getSpaceId, privileges })
   );
   workflowsExtensions.registerStepDefinition(
-    getCloneProposalStepDefinition({ getProposalsService, privileges })
+    getCloneProposalStepDefinition({ getProposalsService, getSpaceId, privileges })
   );
   workflowsExtensions.registerStepDefinition(
-    getGetLatestRevisionStepDefinition({ getProposalsService, privileges })
+    getGetLatestRevisionStepDefinition({ getProposalsService, getSpaceId, privileges })
   );
 };
 

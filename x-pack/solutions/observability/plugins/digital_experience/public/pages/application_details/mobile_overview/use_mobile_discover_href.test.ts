@@ -6,7 +6,11 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { mobilePanelDiscoverEsql } from '../../../../common/mobile/discover';
+import {
+  mobileCrashesDiscoverEsql,
+  mobilePanelDiscoverEsql,
+} from '../../../../common/mobile/discover';
+import type { MobileApplicationTabId } from '../../../../common/types/applications';
 import { useDiscoverHref } from '../../../hooks/use_discover_href';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useQueryParam } from '../../../hooks/use_query_param';
@@ -22,7 +26,8 @@ const mockUrl = ({
   environment,
   osName,
   release,
-}: { environment?: string; osName?: string; release?: string } = {}) => {
+  crashKind,
+}: { environment?: string; osName?: string; release?: string; crashKind?: 'freezes' } = {}) => {
   jest.mocked(useTimeRange).mockReturnValue({
     timeRange: { rangeFrom: 'now-2h', rangeTo: 'now' },
     isTimeRangeInUrl: true,
@@ -32,9 +37,9 @@ const mockUrl = ({
   jest.mocked(useQueryParam).mockImplementation(
     (key) =>
       ({
-        value: { osName, release }[key as 'osName' | 'release'],
+        value: { osName, release, crashKind }[key as 'osName' | 'release' | 'crashKind'],
         setValue: jest.fn(),
-      } as ReturnType<typeof useQueryParam>)
+      }) as ReturnType<typeof useQueryParam>
   );
 };
 
@@ -47,7 +52,7 @@ describe('useMobileDiscoverHref', () => {
   it("opens the page's events with every filter of its URL, over its time range", () => {
     mockUrl({ environment: 'production', osName: 'iOS', release: '2.0.0' });
 
-    const { result } = renderHook(() => useMobileDiscoverHref('shop-mobile'));
+    const { result } = renderHook(() => useMobileDiscoverHref('shop-mobile', 'overview'));
 
     expect(result.current).toBe('/app/discover');
     const [esql, timeRange] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
@@ -68,7 +73,7 @@ describe('useMobileDiscoverHref', () => {
   it('opens every event of the application without filters', () => {
     mockUrl();
 
-    renderHook(() => useMobileDiscoverHref('shop-mobile'));
+    renderHook(() => useMobileDiscoverHref('shop-mobile', 'overview'));
 
     const [esql] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
     expect(esql).toContain('`service.name` == "shop-mobile"');
@@ -78,7 +83,7 @@ describe('useMobileDiscoverHref', () => {
 
   it('follows a filter change, so it never opens the previous selection', () => {
     mockUrl({ osName: 'iOS' });
-    const { rerender } = renderHook(() => useMobileDiscoverHref('shop-mobile'));
+    const { rerender } = renderHook(() => useMobileDiscoverHref('shop-mobile', 'overview'));
 
     mockUrl({ osName: 'Android' });
     rerender();
@@ -87,10 +92,45 @@ describe('useMobileDiscoverHref', () => {
     expect(esql).toContain('`resource.attributes.os.name` == "Android"');
   });
 
+  it("opens the Crashes tab's crashes over its own range, still relative", () => {
+    mockUrl({ environment: 'production', release: '8.4.0' });
+
+    renderHook(() => useMobileDiscoverHref('ride-ios', 'crashes'));
+
+    const [esql, timeRange] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
+    expect(esql).toBe(
+      mobileCrashesDiscoverEsql(
+        { serviceName: 'ride-ios', release: '8.4.0' },
+        { environment: 'production' }
+      )
+    );
+    // Discover resolves "now" when the link opens, so it never shows an older window.
+    expect(timeRange).toEqual({ from: 'now-2h', to: 'now' });
+  });
+
+  it("opens the Crashes tab's freezes when it groups them, but not on another tab", () => {
+    mockUrl({ crashKind: 'freezes' });
+
+    const { rerender } = renderHook(
+      ({ tab }: { tab: MobileApplicationTabId }) => useMobileDiscoverHref('ride-ios', tab),
+      { initialProps: { tab: 'crashes' } }
+    );
+
+    const [esql] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
+    expect(esql).toBe(mobileCrashesDiscoverEsql({ serviceName: 'ride-ios' }, { kind: 'freezes' }));
+    expect(esql).toContain('`attributes.elastic.error.kind`');
+
+    rerender({ tab: 'overview' });
+    const [overviewEsql] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
+    expect(overviewEsql).toBe(mobilePanelDiscoverEsql({ serviceName: 'ride-ios' }, {}));
+  });
+
   it('has no link without access to Discover', () => {
     mockUrl();
     jest.mocked(useDiscoverHref).mockReturnValue(undefined);
 
-    expect(renderHook(() => useMobileDiscoverHref('shop-mobile')).result.current).toBeUndefined();
+    expect(
+      renderHook(() => useMobileDiscoverHref('shop-mobile', 'overview')).result.current
+    ).toBeUndefined();
   });
 });

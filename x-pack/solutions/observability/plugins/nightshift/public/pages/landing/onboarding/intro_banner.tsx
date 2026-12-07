@@ -16,7 +16,6 @@ import {
 import { IntroBannerVideo } from './intro_banner_video';
 
 const MEDIA_WIDTH_PX = 368;
-const MEDIA_HEIGHT_PX = 239;
 const COPY_PADDING_INLINE_PX = 32;
 
 const dismissLabel = i18n.translate('xpack.nightshift.onboarding.dismissIntroBanner', {
@@ -60,7 +59,8 @@ const IntroBanner = ({
         css={css`
           position: relative;
           flex: 0 0 ${MEDIA_WIDTH_PX}px;
-          height: ${MEDIA_HEIGHT_PX}px;
+          align-self: flex-start;
+          aspect-ratio: 16 / 9;
         `}
       >
         <IntroBannerVideo />

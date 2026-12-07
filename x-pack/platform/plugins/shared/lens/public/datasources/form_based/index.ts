@@ -6,7 +6,7 @@
  */
 
 import type { CoreSetup } from '@kbn/core/public';
-import { createStartServicesGetter, Storage } from '@kbn/kibana-utils-plugin/public';
+import { createStartServicesGetter, Storage } from '@kbn/kibana-utils-browser';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { ExpressionsSetup } from '@kbn/expressions-plugin/public';
@@ -51,9 +51,8 @@ export class FormBasedDatasource {
     }: FormBasedDatasourceSetupPlugins
   ) {
     editorFrame.registerDatasource(async () => {
-      const { getFormBasedDatasource, getSuffixFormatter, suffixFormatterId } = await import(
-        '../../async_services'
-      );
+      const { getFormBasedDatasource, getSuffixFormatter, suffixFormatterId } =
+        await import('../../async_services');
 
       if (!fieldFormatsSetup.has(suffixFormatterId)) {
         const startServices = createStartServicesGetter(core.getStartServices);
