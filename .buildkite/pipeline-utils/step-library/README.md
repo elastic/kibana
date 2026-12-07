@@ -62,8 +62,9 @@ renderSteps(cpsTests(), { cancelOnGateFailure: true });
 
 A new step needs no entry in `FRAGMENTS`. That registry holds steps ported from
 a YAML fragment, so that their rendered output is compared with the YAML's
-snapshot. It holds `merge_queue`, a whole pipeline whose entry also sets the
-document's top-level `env` and `agents`.
+snapshot. It holds `merge_queue`, which stays unported until its pipeline
+definition no longer reads the YAML; `merge_queue/pipeline.test.ts` compares
+the TypeScript with it until then.
 
 General rules and paradigms:
 
