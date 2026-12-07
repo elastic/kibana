@@ -1,0 +1,334 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`pull_request fragments merge_queue 1`] = `
+{
+  "agents": {
+    "diskSizeGb": 85,
+    "image": "family/kibana-ubuntu-2404",
+    "imageProject": "elastic-images-prod",
+    "provider": "gcp",
+  },
+  "env": {
+    "GITHUB_COMMIT_STATUS_CONTEXT": "kibana-ci",
+    "GITHUB_COMMIT_STATUS_ENABLED": "true",
+  },
+  "steps": [
+    {
+      "agents": {
+        "image": "family/kibana-minimal-ubuntu-2604",
+        "imageProject": "elastic-images-prod",
+        "machineType": "n2-standard-2",
+        "provider": "gcp",
+      },
+      "command": [
+        "buildkite-agent meta-data set cancel_on_gate_failure_batch:merge_queue \\
+  '["pick_test_group_run_order","build","check_oas_snapshot","quick_checks","checks","linting","linting_with_types","check_types"]'
+",
+        ".buildkite/scripts/lifecycle/pre_build.sh",
+      ],
+      "key": "pre_build",
+      "label": "Pre-Build",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
+      "timeout_in_minutes": 10,
+    },
+    {
+      "agents": {
+        "image": "family/kibana-ubuntu-2404",
+        "imageProject": "elastic-images-prod",
+        "machineType": "n2d-highcpu-8",
+        "provider": "gcp",
+        "zones": "us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c",
+      },
+      "command": ".buildkite/scripts/steps/test/pick_test_group_run_order.sh",
+      "env": {
+        "JEST_CONFIGS_DEPS": "pick_test_group_run_order",
+        "JEST_UNIT_MAX_MINUTES": "15.0",
+        "JEST_UNIT_SCRIPT": ".buildkite/scripts/steps/test/jest.sh",
+        "LIMIT_CONFIG_TYPE": "unit",
+      },
+      "key": "pick_test_group_run_order",
+      "label": "Pick Test Group Run Order and Store Cache",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
+      "timeout_in_minutes": 15,
+    },
+    {
+      "agents": {
+        "diskType": "hyperdisk-balanced",
+        "image": "family/kibana-ubuntu-2404",
+        "imageProject": "elastic-images-prod",
+        "machineType": "n4-highcpu-32",
+        "preemptible": true,
+        "provider": "gcp",
+        "spotZones": "us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c",
+      },
+      "command": ".buildkite/scripts/steps/typecheck/check_types.sh",
+      "env": {
+        "CHECK_GATE": "true",
+        "RESTORE_ARCHIVE": "true",
+        "UPLOAD_ARCHIVE": "true",
+      },
+      "key": "check_types",
+      "label": "Check Types",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "depends_on": "pre_build",
+      "wait": null,
+    },
+    {
+      "agents": {
+        "image": "family/kibana-minimal-ubuntu-2604",
+        "imageProject": "elastic-images-prod",
+        "machineType": "n2-standard-2",
+        "preemptible": true,
+        "provider": "gcp",
+        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
+      },
+      "command": ".buildkite/scripts/steps/spoof_status_checks.sh",
+      "env": {
+        "STATUS_CHECKS": "CLA
+prbot:backport labels
+prbot:outdated
+prbot:release note labels
+prbot:update required
+security/snyk (Application Experience)
+buildkite/docs-build-pr
+evals gate
+",
+      },
+      "label": "Spoof Status Checks",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
+      "timeout_in_minutes": 10,
+    },
+    {
+      "agents": {
+        "buildDirectory": "/dev/shm/bk",
+        "diskSizeGb": 50,
+        "image": "family/kibana-minimal-ubuntu-2604",
+        "imageProject": "elastic-images-prod",
+        "machineType": "n2d-custom-16-32768",
+        "provider": "gcp",
+        "zones": "us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c",
+      },
+      "command": ".buildkite/scripts/steps/on_merge_build_and_metrics.sh",
+      "key": "build",
+      "label": "Build Kibana Distribution",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "diskSizeGb": 130,
+        "image": "family/kibana-ubuntu-2404",
+        "imageProject": "elastic-images-prod",
+        "machineType": "n2-highmem-4",
+        "preemptible": true,
+        "provider": "gcp",
+        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
+      },
+      "command": ".buildkite/scripts/steps/checks/capture_oas_snapshot.sh",
+      "env": {
+        "CHECK_GATE": "true",
+      },
+      "key": "check_oas_snapshot",
+      "label": "Check OAS Snapshot",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "image": "family/kibana-ubuntu-2404",
+        "imageProject": "elastic-images-prod",
+        "machineType": "n2d-standard-8",
+        "provider": "gcp",
+        "zones": "us-central1-a,us-central1-b,us-central1-c,us-central1-f,us-east1-b,us-east1-c,us-east1-d,us-west1-a,us-west1-b,us-west1-c",
+      },
+      "command": ".buildkite/scripts/steps/quick_checks.sh",
+      "env": {
+        "CHECK_GATE": "true",
+      },
+      "key": "quick_checks",
+      "label": "Quick Checks",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "image": "family/kibana-ubuntu-2404",
+        "imageProject": "elastic-images-prod",
+        "machineType": "n2-standard-2",
+        "preemptible": true,
+        "provider": "gcp",
+        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
+      },
+      "command": ".buildkite/scripts/steps/checks.sh",
+      "env": {
+        "CHECK_GATE": "true",
+      },
+      "key": "checks",
+      "label": "Checks",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "diskType": "hyperdisk-balanced",
+        "image": "family/kibana-ubuntu-2404",
+        "imageProject": "elastic-images-prod",
+        "machineType": "n4-standard-16",
+        "preemptible": true,
+        "provider": "gcp",
+        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c",
+      },
+      "command": ".buildkite/scripts/steps/lint.sh",
+      "env": {
+        "CHECK_GATE": "true",
+      },
+      "key": "linting",
+      "label": "Linting",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "diskType": "hyperdisk-balanced",
+        "image": "family/kibana-ubuntu-2404",
+        "imageProject": "elastic-images-prod",
+        "machineType": "n4-standard-32",
+        "preemptible": true,
+        "provider": "gcp",
+        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,southamerica-east1-a,southamerica-east1-b,southamerica-east1-c",
+      },
+      "command": ".buildkite/scripts/steps/lint_with_types.sh",
+      "env": {
+        "CHECK_GATE": "true",
+      },
+      "key": "linting_with_types",
+      "label": "Linting (with types)",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": -1,
+            "limit": 3,
+          },
+        ],
+      },
+      "timeout_in_minutes": 60,
+    },
+    {
+      "agents": {
+        "image": "family/kibana-minimal-ubuntu-2604",
+        "imageProject": "elastic-images-prod",
+        "machineType": "n2-standard-2",
+        "provider": "gcp",
+      },
+      "command": ".buildkite/scripts/steps/ci_stats_ready.sh",
+      "depends_on": [
+        "build",
+      ],
+      "label": "Mark CI Stats as ready",
+      "retry": {
+        "automatic": [
+          {
+            "exit_status": "*",
+            "limit": 1,
+          },
+        ],
+      },
+      "timeout_in_minutes": 10,
+    },
+    {
+      "continue_on_failure": true,
+      "wait": null,
+    },
+    {
+      "agents": {
+        "image": "docker.elastic.co/ci-agent-images/kibana/ci-minimal",
+        "imageUID": 1000,
+        "provider": "k8s",
+      },
+      "command": ".buildkite/scripts/lifecycle/post_build.sh",
+      "label": "Post-Build",
+      "plugins": [
+        {
+          "sparse-checkout#v1.6.0": {
+            "cleanup_sparse_state": true,
+            "paths": [
+              ".buildkite",
+              ".nvmrc",
+              "package.json",
+              "tsconfig.base.json",
+              "versions.json",
+            ],
+          },
+        },
+      ],
+      "timeout_in_minutes": 10,
+    },
+  ],
+}
+`;
