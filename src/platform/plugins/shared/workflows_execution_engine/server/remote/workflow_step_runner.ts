@@ -9,9 +9,9 @@
 
 import { createHash } from 'node:crypto';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import { remotable } from '@kbn/core-remote-common';
+import { recordRemoteTiming, remotable } from '@kbn/core-remote-common';
 import type { ScopeLookup } from '@kbn/core-remote-server';
-import { getElasticsearchConnectors } from '@kbn/workflows';
+import { getElasticsearchConnectors, getKibanaRequestDefinition } from '@kbn/workflows';
 import type { AtomicGraphNode } from '@kbn/workflows/graph';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import type {
@@ -21,6 +21,7 @@ import type {
   WorkflowStepResult,
   WorkflowStepRunnerApi,
 } from './tokens';
+import { assertWorkflowRunScope } from './workflow_run_scope';
 import { ConnectorExecutor } from '../connector_executor';
 import { setupDependencies } from '../execution_functions/setup_dependencies';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
@@ -97,6 +98,7 @@ export class WorkflowStepRunner implements WorkflowStepRunnerApi {
     const metadata: Omit<WorkflowStepDescription, 'digest'> = {
       type,
       mode,
+      ...(type.startsWith('kibana.') ? { kibana: getKibanaRequestDefinition(type) } : {}),
       ...(mode === 'native'
         ? {
             elasticsearch: this.dependencies.runtimeMetadata.elasticsearchDefinition(type),
@@ -163,6 +165,7 @@ export class WorkflowStepRunner implements WorkflowStepRunnerApi {
             }));
         return { output };
       }
+      assertWorkflowRunScope(this.scopes, request.scopeId, request.executionId, request.spaceId);
       const [description] = await this.describe([request.description.type]);
       if (description.digest !== request.description.digest)
         throw new Error('Workflow step registration changed');
@@ -197,6 +200,21 @@ export class WorkflowStepRunner implements WorkflowStepRunnerApi {
       });
       if (runtime.node.stepType !== description.type)
         throw new Error('Workflow step reference mismatch');
+      if (process.env.KBN_REMOTE_TIMING_LOG) {
+        try {
+          const state = this.scopes.getRunState(request.scopeId);
+          const stepType = this.scopes.resolveStepType(request.scopeId, runtime.node.stepId);
+          recordRemoteTiming('generic_coordinator_handler', {
+            scopeId: request.scopeId,
+            executionId: state.workflowRunId,
+            stepType,
+          });
+        } catch (error) {
+          this.logger.warn(
+            `Could not record generic coordinator handler identity: ${error.message}`
+          );
+        }
+      }
       if (initialAbort.signal.aborted) runtime.abortController.abort(initialAbort.signal.reason);
       this.active.set(request.invocationId, runtime.abortController);
       if (request.phase !== 'onCancel' && request.phase !== 'nodeCancel')

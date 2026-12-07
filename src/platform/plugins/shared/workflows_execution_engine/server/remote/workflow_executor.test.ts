@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
 import {
   type EsWorkflow,
   type EsWorkflowExecution,
@@ -30,6 +31,205 @@ const GRAPH = 'security.buildAlertEntityGraph';
 const CASE = 'cases.createCase';
 
 describe('WorkflowExecutor', () => {
+  it('stamps every workflow and step event with the original logger context and coordinator-dispatched space', async () => {
+    const document = execution([
+      { name: 'native', type: GRAPH, with: { spaceId: 'worker-input-not-authority' } },
+    ]);
+    document.spaceId = 'trusted-dispatch-space';
+    const store = createStore(document);
+    const events: object[] = [];
+    const logs: WorkflowLogApi = {
+      info: jest.fn(),
+      write: async (batch) => {
+        events.push(...batch);
+      },
+    };
+    const outcome = await new WorkflowExecutor(catalog([]), store.storage, logs).run({
+      dependencyPlan: store.dependencyPlan,
+      scopeId: 'scope',
+      workflowRunId: document.id,
+      spaceId: 'trusted-dispatch-space',
+    });
+    expect(outcome.status).toBe(ExecutionStatus.COMPLETED);
+    expect(events.length).toBeGreaterThan(0);
+    for (const event of events)
+      expect(event).toMatchObject({
+        spaceId: 'trusted-dispatch-space',
+        workflow: {
+          id: document.workflowId,
+          name: document.workflowDefinition.name,
+          execution_id: document.id,
+        },
+      });
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ event: expect.objectContaining({ action: 'workflow-start' }) }),
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'step-start' }),
+          workflow: expect.objectContaining({ step_id: 'native' }),
+        }),
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'step-complete' }),
+          workflow: expect.objectContaining({ step_id: 'native' }),
+        }),
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'workflow-complete' }),
+        }),
+      ])
+    );
+  });
+  it('persists worker-assembled log events with the original execution Space context', async () => {
+    const store = createStore(execution([{ name: 'local', type: GRAPH, with: {} }]));
+    const events = { info: jest.fn(), write: jest.fn<void, [Array<{ spaceId?: string }>]>() };
+    const outcome = await new WorkflowExecutor(catalog([]), store.storage, events).run({
+      dependencyPlan: store.dependencyPlan,
+      scopeId: 'scope',
+      workflowRunId: 'run-1',
+      spaceId: 'default',
+    });
+    expect(outcome.status).toBe(ExecutionStatus.COMPLETED);
+    const persisted = events.write.mock.calls.flatMap(([batch]) => batch);
+    expect(persisted.length).toBeGreaterThan(0);
+    expect(persisted).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          spaceId: 'default',
+          workflow: expect.objectContaining({ execution_id: 'run-1' }),
+        }),
+      ])
+    );
+    expect(persisted.every(({ spaceId }) => spaceId === 'default')).toBe(true);
+  });
+
+  it('retains the explicit original placement for an uncarved inference backing', async () => {
+    const store = createStore(
+      execution([{ name: 'infer', type: 'ai.prompt', with: { prompt: 'legacy' } }])
+    );
+    const steps = catalog([]);
+    steps.supports.mockImplementation((type) => type === 'ai.prompt');
+    steps.run.mockImplementation(async (_type, _scope, _input, context) => {
+      if (!context.runUncarvedHandler) throw new Error('Missing original backing placement');
+      return context.runUncarvedHandler();
+    });
+    const runner: WorkflowStepRunnerApi = {
+      describe: jest.fn(async () => [
+        {
+          type: 'ai.prompt',
+          mode: 'handler' as const,
+          configKeys: [],
+          hasStart: false,
+          hasOnCancel: false,
+          digest: 'test',
+        },
+      ]),
+      invoke: jest.fn(async () => ({ output: { content: 'Original legacy result' } })),
+      cancel: jest.fn(),
+    };
+    const outcome = await new WorkflowExecutor(steps, store.storage, log(), undefined, runner).run({
+      dependencyPlan: store.dependencyPlan,
+      scopeId: 'scope',
+      workflowRunId: 'run-1',
+      spaceId: 'default',
+    });
+    expect(outcome.status).toBe(ExecutionStatus.COMPLETED);
+    expect(runner.invoke).toHaveBeenCalledTimes(1);
+    expect(runner.invoke).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: 'handler', scopeId: 'scope' })
+    );
+    const executionDoc = await store.storage.getExecution('scope', 'run-1', 'default');
+    const docs = await store.storage.getSteps('scope', executionDoc.stepExecutionIds ?? []);
+    expect(docs.find(({ stepId }) => stepId === 'infer')?.output).toEqual({
+      content: 'Original legacy result',
+    });
+  });
+
+  it('runs original Kibana request and named handlers locally, never reconstructing coordinator nodes', async () => {
+    const store = createStore(
+      execution([
+        {
+          name: 'create',
+          type: 'kibana.createCase',
+          with: { title: 'native case', owner: 'cases' },
+        },
+        { name: 'request', type: 'kibana.request', with: { method: 'GET', path: '/api/status' } },
+      ])
+    );
+    const http = httpServiceMock.createStartContract();
+    http.basePath.prepend.mockImplementation((path) => path);
+    const fetch = jest.mocked(http.selfClient.asScoped(httpServerMock.createKibanaRequest()).fetch);
+    fetch.mockResolvedValue({
+      request: new Request('http://kibana/api/status'),
+      response: new Response(JSON.stringify({ title: 'native case' }), {
+        headers: { 'content-type': 'application/json' },
+      }),
+    });
+    http.selfClient.asScoped.mockReturnValue({ fetch });
+    const close = jest.fn(async () => {});
+    const provider = {
+      create: jest.fn(async () => ({
+        basePath: http.basePath,
+        selfClient: { ...http.selfClient, close },
+      })),
+    };
+    const runner = {
+      describe: jest.fn(async () => [
+        {
+          type: 'kibana.createCase',
+          mode: 'node' as const,
+          configKeys: [],
+          hasStart: false,
+          hasOnCancel: false,
+          digest: 'test',
+          kibana: {
+            methods: ['POST' as const],
+            patterns: ['/api/cases'],
+            parameterTypes: {
+              bodyParams: ['title', 'owner'],
+              headerParams: [],
+              pathParams: [],
+              urlParams: [],
+            },
+          },
+        },
+      ]),
+      invoke: jest.fn(),
+      cancel: jest.fn(),
+    };
+    const executor = new WorkflowExecutor(
+      catalog([]),
+      store.storage,
+      log(),
+      undefined,
+      runner,
+      undefined,
+      provider
+    );
+    const result = await executor.run({
+      dependencyPlan: store.dependencyPlan,
+      scopeId: 'scope',
+      workflowRunId: 'run-1',
+      spaceId: 'default',
+      kibana: {
+        config: http.selfClient.getDispatchConfig(),
+        authorization: 'ApiKey run',
+        eventChainHeaders: {},
+      },
+    });
+    expect(result.status).toBe(ExecutionStatus.COMPLETED);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[0]).toEqual([
+      '/api/cases',
+      expect.objectContaining({
+        method: 'POST',
+        body: { title: 'native case', owner: 'cases' },
+        access: 'internal',
+      }),
+    ]);
+    expect(runner.invoke).not.toHaveBeenCalled();
+    expect(provider.create).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it('parks a long wait and resumes the case from the saved graph output', async () => {
     const store = createStore(execution());
     const caseTitles: string[] = [];
@@ -56,6 +256,87 @@ describe('WorkflowExecutor', () => {
 
     expect(continued.status).toBe(ExecutionStatus.COMPLETED);
     expect(caseTitles).toEqual(['Graph nodes 2']);
+  });
+
+  it('drains connector finalization before publishing terminal status and closes before returning', async () => {
+    const store = createStore(
+      execution([{ name: 'native', type: 'data.set', with: { value: 1 } }])
+    );
+    let acknowledge: () => void = () => {};
+    const durable = new Promise<void>((resolve) => {
+      acknowledge = resolve;
+    });
+    const connectors = {
+      run: jest.fn(),
+      drain: jest.fn(() => durable),
+      close: jest.fn(async () => {}),
+    };
+    const pending = new WorkflowExecutor(
+      catalog([]),
+      store.storage,
+      log(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      connectors
+    ).run({
+      dependencyPlan: store.dependencyPlan,
+      scopeId: 'scope',
+      workflowRunId: 'run-1',
+      spaceId: 'default',
+    });
+    for (let attempt = 0; attempt < 100 && connectors.drain.mock.calls.length === 0; attempt++)
+      await new Promise((resolve) => setImmediate(resolve));
+    expect(connectors.drain).toHaveBeenCalledWith('scope');
+    expect((await store.storage.getExecution('scope', 'run-1', 'default')).status).not.toBe(
+      ExecutionStatus.COMPLETED
+    );
+    expect(connectors.close).not.toHaveBeenCalled();
+    acknowledge();
+    await expect(pending).resolves.toMatchObject({ status: ExecutionStatus.COMPLETED });
+    expect(connectors.close).toHaveBeenCalledWith('scope');
+  });
+
+  it('surfaces connector drain failure and still closes data clients', async () => {
+    const store = createStore(
+      execution([{ name: 'native', type: 'data.set', with: { value: 1 } }])
+    );
+    const connectors = {
+      run: jest.fn(),
+      drain: jest.fn(async () => {
+        throw new Error('durable finalization failed');
+      }),
+      close: jest.fn(async () => {
+        throw new Error('durable finalization failed');
+      }),
+    };
+    const data = {
+      open: jest.fn(async () => {}),
+      close: jest.fn(async () => {}),
+      internal: jest.fn(),
+      user: jest.fn(),
+    };
+    await expect(
+      new WorkflowExecutor(
+        catalog([]),
+        store.storage,
+        log(),
+        data,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        connectors
+      ).run({
+        dependencyPlan: store.dependencyPlan,
+        scopeId: 'scope',
+        workflowRunId: 'run-1',
+        spaceId: 'default',
+      })
+    ).rejects.toThrow('durable finalization failed');
+    expect(data.close).toHaveBeenCalledWith('scope');
   });
 
   it('refuses to start a pending execution without a durable start barrier', async () => {
@@ -107,6 +388,121 @@ describe('WorkflowExecutor', () => {
     });
     expect(result.status).toBe(ExecutionStatus.COMPLETED);
     expect(stepRunner.describe).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { type: 'jenkins.getJob', connectorType: 'jenkins', system: false },
+    { type: 'http', connectorType: 'http-system', system: true },
+  ])(
+    'keeps the original ConnectorStepImpl normalization and limits for native $type',
+    async ({ type, connectorType, system }) => {
+      const store = createStore(
+        execution([
+          {
+            name: 'connector',
+            type,
+            'max-step-size': '1kb',
+            ...(!system ? { 'connector-id': 'saved-id' } : {}),
+            with: { value: 42 },
+          },
+        ])
+      );
+      const steps = catalog([]);
+      steps.supportsConnector.mockImplementation((candidate) => candidate === connectorType);
+      steps.runConnector.mockResolvedValue({ status: 'ok', data: { native: true } });
+      const runner: WorkflowStepRunnerApi = {
+        describe: jest.fn(async () => [
+          {
+            type,
+            mode: 'connector' as const,
+            isSpecConnector: !system,
+            configKeys: [],
+            hasStart: false,
+            hasOnCancel: false,
+            digest: 'connector',
+          },
+        ]),
+        invoke: jest.fn(),
+        cancel: jest.fn(),
+      };
+      const result = await new WorkflowExecutor(steps, store.storage, log(), undefined, runner).run(
+        {
+          dependencyPlan: store.dependencyPlan,
+          scopeId: 'scope',
+          workflowRunId: 'run-1',
+          spaceId: 'default',
+        }
+      );
+      expect(result.status).toBe(ExecutionStatus.COMPLETED);
+      expect(steps.run).not.toHaveBeenCalled();
+      expect(runner.invoke).not.toHaveBeenCalled();
+      expect(steps.runConnector).toHaveBeenCalledWith(
+        connectorType,
+        'scope',
+        {
+          connectorType: system ? '.http-system' : 'jenkins',
+          connectorNameOrId: system ? 'system-connector-.http-system' : 'saved-id',
+          input: system
+            ? { value: 42, fetcher: { max_content_length: 1024 } }
+            : {
+                subAction: 'getJob',
+                subActionParams: { value: 42 },
+                fetchOptions: { max_content_length: 1024 },
+              },
+          system,
+        },
+        { signal: expect.objectContaining({ aborted: false }) }
+      );
+      const executionDoc = await store.storage.getExecution('scope', 'run-1', 'default');
+      const docs = await store.storage.getSteps('scope', executionDoc.stepExecutionIds ?? []);
+      expect(docs.find(({ stepId }) => stepId === 'connector')?.output).toEqual({ native: true });
+    }
+  );
+
+  it('keeps original response-size rejection after a native connector returns', async () => {
+    const type = 'jenkins.getJob';
+    const store = createStore(
+      execution([
+        {
+          name: 'connector',
+          type,
+          'connector-id': 'saved-id',
+          'max-step-size': '1kb',
+          with: {},
+        },
+      ])
+    );
+    const steps = catalog([]);
+    steps.supportsConnector.mockReturnValue(true);
+    steps.runConnector.mockResolvedValue({ status: 'ok', data: { text: 'x'.repeat(2048) } });
+    const runner: WorkflowStepRunnerApi = {
+      describe: jest.fn(async () => [
+        {
+          type,
+          mode: 'connector' as const,
+          isSpecConnector: true,
+          configKeys: [],
+          hasStart: false,
+          hasOnCancel: false,
+          digest: 'connector',
+        },
+      ]),
+      invoke: jest.fn(),
+      cancel: jest.fn(),
+    };
+    const result = await new WorkflowExecutor(steps, store.storage, log(), undefined, runner).run({
+      dependencyPlan: store.dependencyPlan,
+      scopeId: 'scope',
+      workflowRunId: 'run-1',
+      spaceId: 'default',
+    });
+    expect(result.status).toBe(ExecutionStatus.FAILED);
+    expect(runner.invoke).not.toHaveBeenCalled();
+    const executionDoc = await store.storage.getExecution('scope', 'run-1', 'default');
+    const docs = await store.storage.getSteps('scope', executionDoc.stepExecutionIds ?? []);
+    expect(docs.find(({ stepId }) => stepId === 'connector')?.error).toEqual(
+      expect.objectContaining({ type: 'StepSizeLimitExceeded' })
+    );
   });
 
   it('passes executor-local synchronous helpers to native contributions', async () => {
@@ -568,6 +964,8 @@ function log(): WorkflowLogApi {
 function catalog(caseTitles: string[]): jest.Mocked<WorkflowStepCatalogApi> {
   return {
     supports: jest.fn((stepType: string) => stepType === GRAPH || stepType === CASE),
+    supportsConnector: jest.fn(() => false),
+    runConnector: jest.fn(),
     run: jest.fn(async (stepType: string, _scopeId: string, input: unknown) => {
       if (stepType === GRAPH) {
         return { output: { stats: { nodes: 2 }, alerts: [], nodes: [], edges: [] } };

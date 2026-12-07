@@ -21,6 +21,7 @@ import type {
 } from '@kbn/core/server';
 import { recordRemoteTiming } from '@kbn/core-remote-common';
 import type { ScopeLookup } from '@kbn/core-remote-server';
+import { GEN_AI_SETTINGS_INFERENCE_STREAMING } from '@kbn/management-settings-ids';
 import {
   ExecutionStatus,
   isTerminalStatus,
@@ -85,10 +86,14 @@ import {
 import { WorkflowsMeteringService } from './metering/metering_service';
 import { CoreDataPlane } from './remote/core_data_plane';
 import { dispatchWorkflow } from './remote/dispatch_workflow';
+import { NativeActions } from './remote/native_actions_api';
 import { NativeChildApi } from './remote/native_child_api';
 import {
+  NativeActionsToken,
   WorkflowChildToken,
+  WorkflowConnectorKind,
   WorkflowControlToken,
+  WorkflowCredentialsToken,
   WorkflowDataPlaneToken,
   WorkflowExecutorToken,
   WorkflowLogToken,
@@ -98,6 +103,7 @@ import {
   WorkflowStorageToken,
 } from './remote/tokens';
 import { WorkflowControl } from './remote/workflow_control';
+import { WorkflowCredentials } from './remote/workflow_credentials';
 import { WorkflowLog } from './remote/workflow_log';
 import { WorkflowStepRunner } from './remote/workflow_step_runner';
 import { WorkflowStorage } from './remote/workflow_storage';
@@ -295,7 +301,7 @@ export class WorkflowsExecutionEnginePlugin
         id: 'workflows',
         reuse: this.config.remoteExecution.reuse,
         root: WorkflowExecutorToken,
-        contributions: [WorkflowStepKind],
+        contributions: [WorkflowStepKind, WorkflowConnectorKind],
         dependencies: [WorkflowStepCatalogToken],
       });
     }
@@ -464,6 +470,8 @@ export class WorkflowsExecutionEnginePlugin
                   executeRemote: config.remoteExecution.enabled
                     ? (scopedRequest, workflowSignal, dependencyPlan) =>
                         dispatchWorkflow({
+                          coreStart,
+                          repositories: { workflowExecutionRepository, stepExecutionRepository },
                           remote: core.remote,
                           request: scopedRequest,
                           dependencyPlan,
@@ -772,6 +780,8 @@ export class WorkflowsExecutionEnginePlugin
                   executeRemote: config.remoteExecution.enabled
                     ? (scopedRequest, workflowSignal, dependencyPlan) =>
                         dispatchWorkflow({
+                          coreStart,
+                          repositories: { workflowExecutionRepository, stepExecutionRepository },
                           remote: core.remote,
                           request: scopedRequest,
                           dependencyPlan,
@@ -1212,6 +1222,8 @@ export class WorkflowsExecutionEnginePlugin
                     executeRemote: config.remoteExecution.enabled
                       ? (scopedRequest, workflowSignal, dependencyPlan) =>
                           dispatchWorkflow({
+                            coreStart,
+                            repositories: { workflowExecutionRepository, stepExecutionRepository },
                             remote: core.remote,
                             request: scopedRequest,
                             dependencyPlan,
@@ -1406,7 +1418,8 @@ export class WorkflowsExecutionEnginePlugin
                 signal.removeEventListener('abort', onAbort);
               }
             },
-          }
+          },
+          scopes
         );
       };
       this.coreSetup.remote.bindInProcess(WorkflowStorageToken, storageFactory);
@@ -1444,6 +1457,39 @@ export class WorkflowsExecutionEnginePlugin
 
     if (this.config.remoteExecution.enabled && this.coreSetup) {
       this.coreSetup.remote.bind(
+        NativeActionsToken,
+        (scopes) =>
+          new NativeActions(
+            scopes,
+            (request) => plugins.actions.getActionsClientWithRequest(request),
+            async (request) => {
+              try {
+                const enabled = await coreStart.uiSettings
+                  .asScopedToClient(coreStart.savedObjects.getScopedClient(request))
+                  .get<boolean>(GEN_AI_SETTINGS_INFERENCE_STREAMING);
+                const services =
+                  enabled === false
+                    ? await coreStart.elasticsearch.client.asInternalUser.transport.request<
+                        Array<
+                          Pick<
+                            import('@kbn/inference-common').InferenceProvider,
+                            'service' | 'features'
+                          >
+                        >
+                      >({ method: 'GET', path: '/_inference/_services' })
+                    : undefined;
+                return { enabled, services };
+              } catch (error) {
+                this.logger.warn(
+                  `Could not resolve native inference streaming facts: ${error.message}`
+                );
+                return {};
+              }
+            },
+            this.logger
+          )
+      );
+      this.coreSetup.remote.bind(
         WorkflowChildToken,
         (scopes) =>
           new NativeChildApi(
@@ -1459,8 +1505,14 @@ export class WorkflowsExecutionEnginePlugin
                 throw new Error('Workflow engine is not ready');
               return workflowsExecutionEngineForRemoteNodes;
             },
-            this.config
+            this.config,
+            (workflow, request, spaceId) =>
+              hasWorkflowAccess(workflow, request, coreStart, { id: workflow.id, spaceId })
           )
+      );
+      this.coreSetup.remote.bind(
+        WorkflowCredentialsToken,
+        (scopes) => new WorkflowCredentials(coreStart, scopes)
       );
       this.coreSetup.remote.bind(WorkflowStepRunnerToken, (scopes) => {
         const runner = new WorkflowStepRunner(
@@ -1778,6 +1830,8 @@ export class WorkflowsExecutionEnginePlugin
           executeRemote: this.config.remoteExecution.enabled
             ? (scopedRequest, workflowSignal, dependencyPlan) =>
                 dispatchWorkflow({
+                  coreStart,
+                  repositories: { workflowExecutionRepository, stepExecutionRepository },
                   remote,
                   request: scopedRequest,
                   dependencyPlan,

@@ -9,6 +9,7 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { createToken } from '@kbn/core-di';
+import type { HttpSelfClientDispatchConfig, HttpSelfRunCredential } from '@kbn/core-http-server';
 import type {
   EsWorkflow,
   EsWorkflowExecution,
@@ -35,6 +36,8 @@ export const WorkflowStepCatalogToken =
 
 export interface WorkflowStepCatalogApi {
   supports(stepType: string): boolean;
+  supportsConnector(connectorType: string): boolean;
+  runConnector: WorkflowStepCatalogApi['run'];
   run(
     stepType: string,
     scopeId: string,
@@ -42,6 +45,8 @@ export interface WorkflowStepCatalogApi {
     context: {
       /** Executor-local only; never forwarded to coordinator capabilities. */
       readonly handlerContext?: StepHandlerContext;
+      readonly runUncarvedHandler?: () => Promise<unknown>;
+      readonly signal?: AbortSignal;
       readonly attribution?: {
         readonly type: string;
         readonly id: string;
@@ -142,6 +147,7 @@ export interface WorkflowExecutorApi {
 
 /** Same stable id as the Workflows Extensions contribution kind. */
 export const WorkflowStepKind = createToken<unknown>('workflows.step');
+export const WorkflowConnectorKind = createToken<unknown>('workflows.connector');
 
 export const WorkflowStorageToken = createToken<WorkflowStorageApi>('workflows.storage');
 export const WorkflowLogToken = createToken<WorkflowLogApi>('workflows.log');
@@ -176,10 +182,12 @@ export interface WorkflowRunRequest {
   readonly spaceId: string;
   readonly credentials?: WorkflowDispatchCredentials;
   readonly facts?: WorkflowDispatchFacts;
+  readonly kibana?: WorkflowKibanaDispatch;
 }
 
 export interface WorkflowStepDescription {
   readonly elasticsearch?: ElasticsearchRequestDefinition;
+  readonly kibana?: import('@kbn/workflows').KibanaRequestDefinition;
   readonly isSpecConnector?: boolean;
   readonly type: string;
   readonly mode: 'handler' | 'poll' | 'native' | 'connector' | 'node';
@@ -268,3 +276,35 @@ export interface WorkflowChildApi {
 }
 
 export const WorkflowChildToken = createToken<WorkflowChildApi>('workflows.child');
+
+export const WorkflowHttpToken = createToken<WorkflowHttpApi>('workflows.http');
+export interface WorkflowHttpApi {
+  create(
+    config: HttpSelfClientDispatchConfig,
+    log: import('@kbn/logging').Logger,
+    identity: { readonly authorization: string; readonly uiamAttestation?: string },
+    refreshRunCredential?: () => Promise<HttpSelfRunCredential | null>
+  ): Promise<{
+    readonly basePath: import('@kbn/core-http-server').IBasePath;
+    readonly selfClient: import('@kbn/core-http-server').HttpSelfService & {
+      close(): Promise<void>;
+    };
+  }>;
+}
+
+export interface WorkflowKibanaDispatch {
+  readonly config: HttpSelfClientDispatchConfig;
+  readonly authorization: string;
+  readonly uiamAttestation?: string;
+  readonly eventChainHeaders: Readonly<Record<string, string>>;
+}
+
+export interface WorkflowCredentialsApi {
+  refreshRunCredential(scopeId: string): Promise<HttpSelfRunCredential | null>;
+}
+export const WorkflowCredentialsToken =
+  createToken<WorkflowCredentialsApi>('workflows.credentials');
+export const NativeActionsToken =
+  createToken<import('@kbn/actions-plugin/server').NativeActionsApi>('actions.native');
+export const SpecRuntimeToken =
+  createToken<import('@kbn/connector-specs').SpecRuntimeApi>('actions.specRuntime');

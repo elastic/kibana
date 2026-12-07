@@ -13,6 +13,7 @@ import * as childProcess from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { ScopeLookup } from '@kbn/core-remote-server';
 import type { Logger } from '@kbn/logging';
 import { RemoteService } from './remote_service';
 import { Echo } from './__fixtures__/demo_plugin/server/remote/echo';
@@ -602,5 +603,138 @@ it('rejects an invalid measurement delay before spawning a child', async () => {
     else process.env.KBN_REMOTE_MESSAGE_DELAY_MS = previous;
     spawn.mockRestore();
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it('uses the same declared-needs closure at runtime for a provider-only owner', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'remote-owner-needs-'));
+  const service = new RemoteService(logger, { maxOldGenerationSizeMb: 256 });
+  try {
+    const consumer = join(directory, 'consumer');
+    const owner = join(directory, 'owner');
+    for (const path of [consumer, owner])
+      mkdirSync(join(path, 'server/remote'), { recursive: true });
+    writeFileSync(
+      join(consumer, 'server/remote/index.js'),
+      `module.exports.remoteModule = {
+      providers: [
+        { token: Symbol.for('demo.value'), placement:'executor', modulePath:${JSON.stringify(
+          join(FIXTURE, 'server/remote/executor_value.ts')
+        )}, exportName:'ExecutorValue' },
+        { token: Symbol.for('demo.catalog'), role:'catalog', placement:'executor', modulePath:${JSON.stringify(
+          join(FIXTURE, 'server/remote/catalog.ts')
+        )}, exportName:'DemoCatalog' },
+        { token: Symbol.for('demo.root'), role:'root', placement:'executor', modulePath:${JSON.stringify(
+          join(FIXTURE, 'server/remote/root.ts')
+        )}, exportName:'Root' }
+      ],
+      contributions: [{ kind:Symbol.for('demo.step'), stepType:'demo.echoStep', modulePath:${JSON.stringify(
+        join(FIXTURE, 'server/remote/step.ts')
+      )}, exportName:'EchoStep', needs:[Symbol.for('demo.echo')] }]
+    };`
+    );
+    writeFileSync(
+      join(owner, 'server/remote/index.js'),
+      `module.exports.remoteModule = { providers:[{token:Symbol.for('demo.echo'),placement:'coordinator',modulePath:${JSON.stringify(
+        ECHO_MODULE
+      )},exportName:'Echo'}] };`
+    );
+    service.discover([consumer, owner]);
+    service.register({
+      id: 'demo',
+      root: DemoRootToken,
+      dependencies: [DemoCatalogToken],
+      contributions: [DemoStepKind],
+    });
+    service.bind(EchoToken, () => new Echo());
+    await service.start('in_process');
+    const session = await service.whenReady<{
+      run(request: {
+        scopeId: string;
+        steps: Array<{ type: string }>;
+      }): Promise<{ outputs: Array<{ marker: string }> }>;
+    }>('demo');
+    const scopeId = session.openScope({ request: { id: 'declared-needs' } });
+    const result = await session.stub.run({ scopeId, steps: [{ type: 'demo.echoStep' }] });
+    expect(result.outputs[0].marker).toBe('coordinator');
+    session.closeScope(scopeId);
+  } finally {
+    await service.stop();
+    rmSync(directory, { recursive: true });
+  }
+});
+
+it('owns run sidecars and admissions only on coordinator, and clears them when a scope closes', async () => {
+  const service = createService();
+  let scopes: ScopeLookup | undefined;
+  service.bind(EchoToken, (lookup) => {
+    scopes = lookup;
+    return new Echo();
+  });
+  await service.start('in_process');
+  const lease = await service.lease('demo');
+  try {
+    if (!scopes) throw new Error('Coordinator binding missing');
+    expect(() => scopes?.getRunState('unknown')).toThrow('scope');
+    const unconfiguredScope = lease.openScope({ request: true });
+    expect(() => scopes?.getRunDefinitionFacts(unconfiguredScope)).toThrow('definition facts');
+    lease.closeScope(unconfiguredScope);
+    const admittedChildren = new Set(['restored']);
+    const state = {
+      workflowRunId: 'run',
+      workflowId: 'workflow',
+      workflowName: 'Persisted',
+      spaceId: 'space',
+      admittedChildren,
+    };
+    const limits = new Map([['agent', 1024]]);
+    const types = new Map([['agent', 'ai.agent']]);
+    const definitionFacts = {
+      workflowVersion: 7,
+      metadata: { ki_verifier_chain: ['ancestor'], nested: { original: true } },
+      parent: { workflowId: 'parent', executionId: 'parent-run' },
+    };
+    const scopeId = lease.openScope({ request: true }, state, limits, types, definitionFacts);
+    definitionFacts.workflowVersion = 999;
+    definitionFacts.metadata.ki_verifier_chain.push('forged');
+    definitionFacts.metadata.nested.original = false;
+    definitionFacts.parent.executionId = 'forged';
+    const expectedDefinitionFacts = {
+      workflowVersion: 7,
+      metadata: { ki_verifier_chain: ['ancestor'], nested: { original: true } },
+      parent: { workflowId: 'parent', executionId: 'parent-run' },
+    };
+    expect(scopes.getRunDefinitionFacts(scopeId)).toEqual(expectedDefinitionFacts);
+    const returnedFacts = scopes.getRunDefinitionFacts(scopeId);
+    Object.assign(returnedFacts.metadata ?? {}, { ki_verifier_chain: ['mutated'] });
+    expect(scopes.getRunDefinitionFacts(scopeId)).toEqual(expectedDefinitionFacts);
+    expect(() => scopes?.getRunDefinitionFacts('unknown')).toThrow('definition facts');
+    expect(Object.keys(lease)).not.toContain('getRunDefinitionFacts');
+    expect(Object.keys(lease.stub as object)).not.toContain('getRunDefinitionFacts');
+    types.set('agent', 'forged');
+    expect(scopes.resolveStepType(scopeId, 'agent')).toBe('ai.agent');
+    expect(() => scopes?.resolveStepType(scopeId, 'foreign')).toThrow('definition');
+    expect(() => scopes?.resolveStepType('unknown', 'agent')).toThrow('definition');
+    expect(Object.keys(lease)).not.toContain('resolveStepType');
+    limits.set('agent', 999999);
+    expect(scopes.resolveStepOutputLimit(scopeId, 'agent')).toBe(1024);
+    expect(() => scopes?.resolveStepOutputLimit(scopeId, 'foreign')).toThrow('policy');
+    expect(Object.keys(lease)).not.toContain('resolveStepOutputLimit');
+    admittedChildren.add('not-admitted');
+    expect(scopes.getRunState(scopeId).admittedChildren).toEqual(new Set(['restored']));
+    scopes.admitChild(scopeId, 'started');
+    expect(scopes.getRunState(scopeId).admittedChildren).toEqual(new Set(['restored', 'started']));
+    expect(Object.keys(lease)).not.toContain('admitChild');
+    lease.closeScope(scopeId);
+    expect(() => scopes?.getRunState(scopeId)).toThrow('scope');
+    expect(() => scopes?.resolveStepOutputLimit(scopeId, 'agent')).toThrow('policy');
+    expect(() => scopes?.resolveStepType(scopeId, 'agent')).toThrow('definition');
+    expect(() => scopes?.getRunDefinitionFacts(scopeId)).toThrow('definition facts');
+    const releasedScope = lease.openScope({}, state, limits, types, expectedDefinitionFacts);
+    await lease.release();
+    expect(() => scopes?.getRunDefinitionFacts(releasedScope)).toThrow('definition facts');
+  } finally {
+    await lease.release();
+    await service.stop();
   }
 });

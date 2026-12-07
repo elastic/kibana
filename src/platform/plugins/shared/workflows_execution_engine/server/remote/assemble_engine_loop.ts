@@ -9,6 +9,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { CoreStart, ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
+import type { HttpSelfRunCredential } from '@kbn/core-http-server';
 import { recordRemoteTiming } from '@kbn/core-remote-common';
 import {
   type EsWorkflowExecution,
@@ -17,13 +18,17 @@ import {
 } from '@kbn/workflows';
 import { WorkflowGraph } from '@kbn/workflows/graph';
 import type { StepHandlerContext, StepHandlerResult } from '@kbn/workflows-extensions/server';
+import { isTerminalStatus } from '@kbn/workflows-runtime';
 import { createNativeChildNode } from './native_child_node';
+import { NativeKibanaHttp } from './native_kibana_http';
 import { noopLogger } from './noop_logger';
 import { createRemoteNode } from './remote_node';
 import { createRemoteStepDefinition } from './remote_step_definition';
 import type {
   WorkflowChildApi,
   WorkflowDispatchFacts,
+  WorkflowHttpApi,
+  WorkflowKibanaDispatch,
   WorkflowLogApi,
   WorkflowRunOutcome,
   WorkflowStepCatalogApi,
@@ -55,10 +60,12 @@ import { workflowExecutionLoop } from '../workflow_execution_loop/workflow_execu
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
 
 interface EngineLoopRequest {
+  finalize?: () => Promise<void>;
   children?: WorkflowChildApi;
   execution: EsWorkflowExecution;
   dependencyPlan: StepDependencyPlan;
   scopeId: string;
+  spaceId: string;
   steps: WorkflowStepCatalogApi;
   storage: WorkflowStorageApi;
   log: WorkflowLogApi;
@@ -66,6 +73,9 @@ interface EngineLoopRequest {
   signal: AbortSignal;
   esClient?: ElasticsearchClient;
   facts?: WorkflowDispatchFacts;
+  kibana?: WorkflowKibanaDispatch;
+  http?: WorkflowHttpApi;
+  refreshRunCredential?: () => Promise<HttpSelfRunCredential | null>;
   remoteSteps?: { runner: WorkflowStepRunnerApi; descriptions: WorkflowStepDescription[] };
 }
 
@@ -84,7 +94,7 @@ export async function runWorkflowEngineInWorker(
     defaultWorkflowSettings
   );
   const workflowExecutionGraph = new WorkflowRuntimeGraph(compiled, execution.scopeStack ?? []);
-  const workflowExecutionRepository = executionRepository(scopeId, storage);
+  const workflowExecutionRepository = executionRepository(scopeId, storage, request.finalize);
   const stepExecutionRepository = stepRepository(scopeId, storage);
   const logger = noopLogger();
   const workflowExecutionState = new WorkflowExecutionState(
@@ -103,11 +113,13 @@ export async function runWorkflowEngineInWorker(
   });
   const eventQueue = new WorkflowEventQueue(logsRepository(log), logger);
   const loggerFactory = new WorkflowEventLoggerFactory(logger, eventQueue, false);
-  const workflowLogger = loggerFactory.createExecutionLogger(
-    execution.workflowId,
-    execution.id,
-    execution.workflowDefinition?.name
-  );
+  const workflowLogger = loggerFactory.createLogger({
+    workflowId: execution.workflowId,
+    workflowName: execution.workflowDefinition?.name,
+    executionId: execution.id,
+    // Coordinator-dispatched request space, not a worker-supplied step field.
+    spaceId: request.spaceId,
+  });
   const fakeRequest = {} as KibanaRequest;
   const coreStart = {
     http: {
@@ -143,9 +155,23 @@ export async function runWorkflowEngineInWorker(
     coreStart,
     dependencies,
   });
-  if (request.remoteSteps) {
-    const { runner, descriptions } = request.remoteSteps;
-    dependencies.remoteNode = (runtime) => {
+  const kibana = new NativeKibanaHttp(
+    request.kibana,
+    execution.spaceId,
+    execution.id,
+    request.http,
+    request.refreshRunCredential
+  );
+  dependencies.callKibanaApi = (params) => kibana.call(params);
+  dependencies.remoteNode = (runtime) => {
+    if (runtime.node.stepType?.startsWith('kibana.')) {
+      const description = request.remoteSteps?.descriptions.find(
+        ({ type }) => type === runtime.node.stepType
+      );
+      return kibana.node(runtime, workflowRuntime, description?.kibana);
+    }
+    if (request.remoteSteps) {
+      const { runner, descriptions } = request.remoteSteps;
       if (
         request.children &&
         (runtime.node.stepType === 'workflow.execute' ||
@@ -175,8 +201,8 @@ export async function runWorkflowEngineInWorker(
         stepIoService,
         scopeId,
       });
-    };
-  }
+    }
+  };
   const stepExecutionRuntimeFactory = new StepExecutionRuntimeFactory({
     workflowExecutionState,
     stepIoService,
@@ -188,7 +214,7 @@ export async function runWorkflowEngineInWorker(
     dependencies,
   });
   const nodesFactory = new NodesFactory(
-    connectorStandIn(scopeId, storage, workflowLogger, request.remoteSteps?.runner),
+    connectorStandIn(scopeId, storage, workflowLogger, steps, request.remoteSteps?.runner),
     workflowRuntime,
     workflowLogger,
     workflowExecutionGraph,
@@ -203,23 +229,27 @@ export async function runWorkflowEngineInWorker(
     await workflowRuntime.start();
   }
 
-  await workflowExecutionLoop({
-    workflowExecutionGraph,
-    workflowRuntime,
-    workflowExecutionCursor,
-    stepExecutionRuntimeFactory,
-    workflowExecutionState,
-    stepIoService,
-    workflowLogger,
-    eventQueue,
-    workflowExecutionRepository,
-    nodesFactory,
-    esClient,
-    fakeRequest,
-    coreStart,
-    signal: request.signal,
-    workflowTaskManager: taskManagerStandIn(scopeId, storage, stepIoService),
-  });
+  try {
+    await workflowExecutionLoop({
+      workflowExecutionGraph,
+      workflowRuntime,
+      workflowExecutionCursor,
+      stepExecutionRuntimeFactory,
+      workflowExecutionState,
+      stepIoService,
+      workflowLogger,
+      eventQueue,
+      workflowExecutionRepository,
+      nodesFactory,
+      esClient,
+      fakeRequest,
+      coreStart,
+      signal: request.signal,
+      workflowTaskManager: taskManagerStandIn(scopeId, storage, stepIoService),
+    });
+  } finally {
+    await kibana.close();
+  }
 
   return {
     status: workflowRuntime.getWorkflowExecution().status,
@@ -229,13 +259,15 @@ export async function runWorkflowEngineInWorker(
 
 function executionRepository(
   scopeId: string,
-  storage: WorkflowStorageApi
+  storage: WorkflowStorageApi,
+  finalize?: () => Promise<void>
 ): WorkflowExecutionRepository {
   return {
     updateWorkflowExecution: async (update: Partial<EsWorkflowExecution>) => {
       if (!update.id) {
         throw new Error('Remote execution update is missing an id');
       }
+      if (update.status && isTerminalStatus(update.status)) await finalize?.();
       await storage.updateExecution(
         scopeId,
         update as Partial<EsWorkflowExecution> & { id: string }
@@ -319,9 +351,25 @@ function connectorStandIn(
   scopeId: string,
   storage: WorkflowStorageApi,
   logger: Pick<IWorkflowEventLogger, 'logWarn'>,
+  steps: WorkflowStepCatalogApi,
   runner?: WorkflowStepRunnerApi
 ): ConnectorExecutor {
   const execute = async (params: Parameters<ConnectorExecutor['execute']>[0], system = false) => {
+    const connectorType = params.connectorType.replace(/^\./, '');
+    if (steps.supportsConnector(connectorType)) {
+      params.abortController.signal.throwIfAborted();
+      return steps.runConnector(
+        connectorType,
+        scopeId,
+        {
+          connectorType: params.connectorType,
+          connectorNameOrId: params.connectorNameOrId,
+          input: params.input,
+          system,
+        },
+        { signal: params.abortController.signal }
+      );
+    }
     if (!runner) return storage.executeConnector(scopeId, { ...params, system });
     params.abortController.signal.throwIfAborted();
     const invocationId = randomUUID();
@@ -414,7 +462,11 @@ function contextDependencies({
                       stepType,
                       scopeId,
                       { with: context.input, config: context.config },
-                      { attribution, handlerContext: context }
+                      {
+                        attribution,
+                        handlerContext: context,
+                        runUncarvedHandler: () => definition.handler(context),
+                      }
                     )
                   ),
               };

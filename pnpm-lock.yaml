@@ -995,6 +995,9 @@ importers:
       '@kbn/connector-specs':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-connector-specs
+      '@kbn/connector-specs-runtime':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/kbn-connector-specs-runtime
       '@kbn/console-plugin':
         specifier: workspace:*
         version: link:src/platform/plugins/shared/console
@@ -3506,6 +3509,9 @@ importers:
       '@kbn/securitysolution-es-utils':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-securitysolution-es-utils
+      '@kbn/securitysolution-esql-runtime':
+        specifier: workspace:*
+        version: link:x-pack/solutions/security/packages/kbn-securitysolution-esql-runtime
       '@kbn/securitysolution-exception-list-components':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/kbn-securitysolution-exception-list-components
@@ -3749,6 +3755,9 @@ importers:
       '@kbn/significant-events-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/observability/plugins/significant_events
+      '@kbn/significant-events-runtime':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-significant-events-runtime
       '@kbn/significant-events-schema':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-significant-events-schema
@@ -3815,6 +3824,9 @@ importers:
       '@kbn/streamlang':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-streamlang
+      '@kbn/streamlang-conditions':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-streamlang-conditions
       '@kbn/streamlang-yaml-editor':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-streamlang-yaml-editor
@@ -4154,6 +4166,9 @@ importers:
       '@kbn/workflows':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-workflows
+      '@kbn/workflows-action-schema':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/kbn-workflows-action-schema
       '@kbn/workflows-execution-engine':
         specifier: workspace:*
         version: link:src/platform/plugins/shared/workflows_execution_engine
@@ -8078,6 +8093,8 @@ importers:
         specifier: 3.0.2
         version: 3.0.2
 
+  src/platform/packages/shared/kbn-connector-specs-runtime: {}
+
   src/platform/packages/shared/kbn-content-management-utils: {}
 
   src/platform/packages/shared/kbn-core-server-benchmarks: {}
@@ -8469,6 +8486,8 @@ importers:
   src/platform/packages/shared/kbn-visualizations-common: {}
 
   src/platform/packages/shared/kbn-workflows: {}
+
+  src/platform/packages/shared/kbn-workflows-action-schema: {}
 
   src/platform/packages/shared/kbn-workflows-library: {}
 
@@ -9218,6 +9237,8 @@ importers:
 
   x-pack/platform/packages/shared/kbn-shared-components: {}
 
+  x-pack/platform/packages/shared/kbn-significant-events-runtime: {}
+
   x-pack/platform/packages/shared/kbn-significant-events-schema: {}
 
   x-pack/platform/packages/shared/kbn-slo-constants: {}
@@ -9225,6 +9246,8 @@ importers:
   x-pack/platform/packages/shared/kbn-slo-schema: {}
 
   x-pack/platform/packages/shared/kbn-streamlang: {}
+
+  x-pack/platform/packages/shared/kbn-streamlang-conditions: {}
 
   x-pack/platform/packages/shared/kbn-streamlang-tests: {}
 
@@ -9885,6 +9908,8 @@ importers:
   x-pack/solutions/security/packages/kbn-securitysolution-autocomplete: {}
 
   x-pack/solutions/security/packages/kbn-securitysolution-endpoint-exceptions-common: {}
+
+  x-pack/solutions/security/packages/kbn-securitysolution-esql-runtime: {}
 
   x-pack/solutions/security/packages/kbn-securitysolution-exception-list-components: {}
 

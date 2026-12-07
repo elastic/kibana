@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+export { digestRemoteSources, verifyRemoteSourceDigest } from './src/source_digest';
+export type { RemoteSourceFile, RemoteContributionSourceDigest } from './src/source_digest';
 export { expose, wrapRpcResult } from './src/expose';
 export { recordRemoteHeap } from './src/remote_measurement';
 export { recordSeam } from './src/seam_log';
@@ -24,3 +26,11 @@ export type {
 
 export { recordRemoteTiming } from './src/remote_timing';
 export type { RemoteTimingContext } from './src/remote_timing';
+
+export { selectRemoteDeclarations } from './src/select_declarations';
+export type {
+  RemoteModuleData,
+  RemoteProviderData,
+  RemoteContributionData,
+  RemoteSelectionReport,
+} from './src/select_declarations';

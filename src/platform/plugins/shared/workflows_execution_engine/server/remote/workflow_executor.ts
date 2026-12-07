@@ -9,14 +9,20 @@
 
 import { inject } from 'inversify';
 import { isMainThread, threadId } from 'node:worker_threads';
+import type { SpecRuntimeApi } from '@kbn/connector-specs';
 import { recordRemoteHeap, recordRemoteTiming, remotable } from '@kbn/core-remote-common';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows-runtime';
 import {
+  SpecRuntimeToken,
   type WorkflowChildApi,
   WorkflowChildToken,
+  type WorkflowCredentialsApi,
+  WorkflowCredentialsToken,
   type WorkflowDataPlaneApi,
   WorkflowDataPlaneToken,
   type WorkflowExecutorApi,
+  type WorkflowHttpApi,
+  WorkflowHttpToken,
   type WorkflowLogApi,
   WorkflowLogToken,
   type WorkflowRunOutcome,
@@ -76,7 +82,10 @@ export class WorkflowExecutor implements WorkflowExecutorApi {
     private readonly log: WorkflowLogApi,
     @inject(WorkflowDataPlaneToken) private readonly data?: WorkflowDataPlaneApi,
     @inject(WorkflowStepRunnerToken) private readonly stepRunner?: WorkflowStepRunnerApi,
-    @inject(WorkflowChildToken) private readonly children?: WorkflowChildApi
+    @inject(WorkflowChildToken) private readonly children?: WorkflowChildApi,
+    @inject(WorkflowHttpToken) private readonly http?: WorkflowHttpApi,
+    @inject(WorkflowCredentialsToken) private readonly credentials?: WorkflowCredentialsApi,
+    @inject(SpecRuntimeToken) private readonly connectors?: SpecRuntimeApi
   ) {}
 
   async placement(): Promise<{
@@ -129,7 +138,11 @@ export class WorkflowExecutor implements WorkflowExecutorApi {
       return result;
     } finally {
       this.active.delete(request.scopeId);
-      await this.data?.close(request.scopeId);
+      try {
+        await this.connectors?.close(request.scopeId);
+      } finally {
+        await this.data?.close(request.scopeId);
+      }
       recordRemoteHeap('REMOTE_WORKER_HEAP', outcome);
     }
   }
@@ -171,18 +184,26 @@ export class WorkflowExecutor implements WorkflowExecutorApi {
         executionId: execution.id,
         durationMs: performance.now() - importStarted,
       });
+      const credentials = this.credentials;
       const outcome = await runWorkflowEngineInWorker({
         execution,
         dependencyPlan: request.dependencyPlan,
         signal,
         scopeId: request.scopeId,
+        spaceId: request.spaceId,
         steps: this.steps,
         storage: this.storage,
         log: this.log,
         resume,
         esClient: this.data?.user(request.scopeId),
         facts: request.facts,
+        kibana: request.kibana,
+        http: this.http,
+        refreshRunCredential: credentials
+          ? () => credentials.refreshRunCredential(request.scopeId)
+          : undefined,
         children: this.children,
+        finalize: () => this.connectors?.drain(request.scopeId) ?? Promise.resolve(),
         remoteSteps: this.stepRunner ? { runner: this.stepRunner, descriptions } : undefined,
       });
       return outcome;
@@ -219,6 +240,7 @@ export class WorkflowExecutor implements WorkflowExecutorApi {
         !this.stepRunner &&
         !CORE_STEP_TYPES.has(step.type) &&
         !step.type.startsWith('elasticsearch.') &&
+        !step.type.startsWith('kibana.') &&
         !this.steps.supports(step.type)
       ) {
         throw new Error(

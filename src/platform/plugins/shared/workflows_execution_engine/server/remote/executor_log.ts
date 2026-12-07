@@ -16,7 +16,7 @@ import {
   WorkflowDataPlaneToken,
   type WorkflowLogApi,
 } from './tokens';
-import { WORKFLOWS_EXECUTION_LOGS_DATA_STREAM } from '../repositories/logs_repository/constants';
+import type { WorkflowLogEvent } from '../repositories/logs_repository/data_stream';
 
 /** Persists execution events directly; tenant diagnostics stay on the coordinator, not fleet stdout. */
 @remotable()
@@ -37,16 +37,18 @@ export class ExecutorLog implements WorkflowLogApi {
       this.initialized = undefined;
       throw error;
     });
-    await this.initialized;
-    const result = await this.data.internal().bulk({
-      operations: events.flatMap((event) => [
-        { create: { _index: WORKFLOWS_EXECUTION_LOGS_DATA_STREAM } },
-        event,
-      ]),
-    });
-    if (result.errors) {
-      await this.control.info('Executor log bulk write failed');
-      throw new Error('Executor log bulk write failed');
+    try {
+      await this.initialized;
+      const { createExecutorLogsRepository } = await import('./executor_logs_repository');
+      await createExecutorLogsRepository(this.data.internal()).createLogs(
+        events as WorkflowLogEvent[]
+      );
+    } catch (error) {
+      // The original queue owns degradation; never forward tenant payloads or raw ES errors.
+      await Promise.resolve(
+        this.control.info('Executor log persistence failed after retries')
+      ).catch(() => {});
+      throw error;
     }
   }
 }

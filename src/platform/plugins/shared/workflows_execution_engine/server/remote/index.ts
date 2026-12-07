@@ -9,10 +9,13 @@
 
 import type { RemoteModule } from '@kbn/core-remote-common';
 import {
+  NativeActionsToken,
   WorkflowChildToken,
   WorkflowControlToken,
+  WorkflowCredentialsToken,
   WorkflowDataPlaneToken,
   WorkflowExecutorToken,
+  WorkflowHttpToken,
   WorkflowLogToken,
   WorkflowStepRunnerToken,
   WorkflowStorageToken,
@@ -30,6 +33,24 @@ export type { WorkflowExecutorApi, WorkflowLogApi, WorkflowStorageApi } from './
 
 export const remoteModule: RemoteModule = {
   providers: [
+    {
+      token: WorkflowCredentialsToken,
+      placement: 'coordinator',
+      modulePath: require.resolve('./workflow_credentials'),
+      exportName: 'WorkflowCredentials',
+    },
+    {
+      token: WorkflowHttpToken,
+      placement: 'executor',
+      modulePath: require.resolve('@kbn/core-http-server-internal/src/worker_http_provider'),
+      exportName: 'WorkerHttpProvider',
+    },
+    {
+      token: NativeActionsToken,
+      placement: 'coordinator',
+      modulePath: require.resolve('./native_actions_api'),
+      exportName: 'NativeActions',
+    },
     {
       token: WorkflowChildToken,
       placement: 'coordinator',
