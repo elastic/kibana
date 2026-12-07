@@ -170,8 +170,6 @@ export const threadWithoutParentHistory = (
 
 /** `_source` allowlist of a thread summary: no step data, only what the first message and the count need. */
 export const THREAD_SUMMARY_SOURCE_FIELDS = [
-  'user_id',
-  'user_name',
   'title',
   'created_at',
   'updated_at',
@@ -209,7 +207,6 @@ export const threadSummary = ({
     title: source.title,
     created_at: source.created_at,
     updated_at: source.updated_at,
-    user: { id: source.user_id, username: source.user_name },
     ...(firstMessage ? { user_message: firstMessage } : {}),
     message_count: ownEvents.filter(isMessage).length,
     participant_count: countParticipants(ownEvents),

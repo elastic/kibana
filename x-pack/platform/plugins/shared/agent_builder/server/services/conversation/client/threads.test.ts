@@ -279,8 +279,6 @@ describe('threadSummary', () => {
 
   const sourceOf = (events: TimelineEvent[]): ConversationProperties =>
     ({
-      user_id: 'user-1',
-      user_name: 'user1',
       title: 'Side question',
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
@@ -338,7 +336,6 @@ describe('threadSummary', () => {
       title: 'Side question',
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
-      user: { id: 'user-1', username: 'user1' },
       message_count: 0,
       participant_count: 0,
     });
