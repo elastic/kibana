@@ -9,6 +9,7 @@
 
 import type { ActionContext } from '../../connector_spec';
 import { getEntry, getPanosConfig, objectXpath } from './client';
+import { DEFAULT_VSYS } from './constants';
 
 /** Reads the device group (Panorama) or virtual system (firewall) the connection works in. */
 export const runTestConnectivity = async (ctx: ActionContext) => {
@@ -16,7 +17,7 @@ export const runTestConnectivity = async (ctx: ActionContext) => {
   const scope =
     config.connectionMode === 'panorama'
       ? `device group ${config.deviceGroup ?? ''}`
-      : `virtual system ${config.vsys ?? 'vsys1'}`;
+      : `virtual system ${config.vsys || DEFAULT_VSYS}`;
   const entry = await getEntry(ctx, 'test', objectXpath(ctx, 'test'));
   if (!entry) {
     throw new Error(

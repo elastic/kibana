@@ -231,7 +231,7 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 :   Read one predefined application by name, or a part of the list: at most `limit` applications (1 to 200, default 10) starting at `offset`, with `truncated` when more follow. The list has thousands of entries, so pass `name` when you can. Member lists, such as `use-applications`, are returned as names only, without attributes such as `minver`.
 
 `queryTrafficLogs`
-:   Query traffic logs in two calls: the first starts a query and returns `jobId`, and a call with that `jobId` returns the job status and, when it is `FIN`, the log entries. `nlogs` is 1 to 50 (default 10), and `skip` gets the next batch.
+:   Query traffic logs in two calls: the first starts a query and returns `jobId`, and a call with that `jobId` returns the job status and, when it is `FIN`, the log entries. `nlogs` is 1 to 50 (default 10), and `skip` gets the next batch. On a firewall connection, the connector limits the query to the virtual system of the connection, and it refuses a query with unbalanced parentheses or a parenthesis inside a quoted value.
 
 ## Usage notes [palo-alto-ngfw-usage-notes]
 

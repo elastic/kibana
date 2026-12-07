@@ -155,6 +155,12 @@ describe('pushToDeviceGroup', () => {
     expect(sent(plain)[0].form.cmd).toContain('<include-template>no</include-template>');
   });
 
+  it('treats a template the connector form saved empty as no template', async () => {
+    const ctx = mockCtx([enqueued('54')], { ...PANORAMA_CONFIG, template: '' });
+    await runAction('pushToDeviceGroup', ctx, {});
+    expect(sent(ctx)[0].form.cmd).toContain('<include-template>no</include-template>');
+  });
+
   it('refuses a firewall connection before sending', async () => {
     const ctx = mockCtx([], FIREWALL_CONFIG);
     await expect(runAction('pushToDeviceGroup', ctx, {})).rejects.toThrow(

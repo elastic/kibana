@@ -86,7 +86,7 @@ export const commitActions: ConnectorSpec['actions'] = {
             .map((serial) => `<entry name="${xmlEscape(serial)}"/>`)
             .join('')}</devices>`
         : '';
-      const includeTemplate = input.includeTemplate ?? config.template !== undefined;
+      const includeTemplate = input.includeTemplate ?? Boolean(config.template);
       const cmd =
         '<commit-all><shared-policy><device-group>' +
         `<entry name="${xmlEscape(deviceGroup)}">${devices}</entry></device-group>` +

@@ -28,7 +28,10 @@ export interface PanosConfig {
   targetSerial?: string;
 }
 
-/** The connector config; the config schema sets the defaults. */
+/**
+ * The connector config. The connector form saves an optional text field left empty as '', so the
+ * places that fall back to a default treat '' as unset.
+ */
 export const getPanosConfig = (ctx: ActionContext): PanosConfig =>
   ctx.config as unknown as PanosConfig;
 
@@ -72,7 +75,7 @@ export const objectXpath = (ctx: ActionContext, action: string, shared?: boolean
   if (shared) return SHARED_XPATH;
   const config = getPanosConfig(ctx);
   if (config.connectionMode === 'firewall') {
-    return entryXpath(`${DEVICE_XPATH}/vsys`, config.vsys ?? DEFAULT_VSYS);
+    return entryXpath(`${DEVICE_XPATH}/vsys`, config.vsys || DEFAULT_VSYS);
   }
   if (!config.deviceGroup) {
     throw new Error(
@@ -105,7 +108,7 @@ export const targetParam = (ctx: ActionContext): { target?: string } => {
 /** `vsys=<vsys>` on a firewall connection, for the requests that run in one virtual system. */
 export const vsysParam = (ctx: ActionContext): { vsys?: string } => {
   const config = getPanosConfig(ctx);
-  return config.connectionMode === 'firewall' ? { vsys: config.vsys ?? DEFAULT_VSYS } : {};
+  return config.connectionMode === 'firewall' ? { vsys: config.vsys || DEFAULT_VSYS } : {};
 };
 
 /**

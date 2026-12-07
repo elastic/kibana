@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { runTestConnectivity } from './test_connectivity';
 import {
   expectInputs,
   FIREWALL_CONFIG,
@@ -71,6 +72,33 @@ describe('securityPolicyMatch', () => {
   });
 });
 
+describe('a virtual system the connector form saved empty', () => {
+  const emptyVsys = { ...FIREWALL_CONFIG, vsys: '' };
+
+  it('falls back to vsys1 for the configuration, the operational requests and the test', async () => {
+    const ctx = mockCtx(
+      [
+        ok('<result><entry name="a"/></result>'),
+        ok('<result/>'),
+        ok('<result><job>1</job></result>'),
+        ok('<result><entry name="vsys1"/></result>'),
+      ],
+      emptyVsys
+    );
+    await runAction('getAddress', ctx, { name: 'a' });
+    await runAction('listRegisteredIps', ctx, {});
+    await runAction('queryTrafficLogs', ctx, {});
+    await expect(runTestConnectivity(ctx)).resolves.toEqual({
+      message: 'Connected to the PAN-OS firewall: virtual system vsys1 found.',
+    });
+    const [address, registered, logs, test] = sent(ctx).map((request) => request.form);
+    expect(address.xpath).toContain("/vsys/entry[@name='vsys1']/address/entry[@name='a']");
+    expect(registered.vsys).toBe('vsys1');
+    expect(logs.query).toBe('(vsys eq vsys1)');
+    expect(test.xpath).toMatch(/vsys\/entry\[@name='vsys1'\]$/);
+  });
+});
+
 describe('the virtual system of a firewall connection', () => {
   const vsys2 = { ...FIREWALL_CONFIG, vsys: 'vsys2' };
 
@@ -99,6 +127,35 @@ describe('the virtual system of a firewall connection', () => {
       '(vsys eq vsys2) and ((addr.src in 192.0.2.10))',
       '(vsys eq vsys2)',
     ]);
+  });
+
+  it.each([
+    'a) or (addr.src in 0.0.0.0/0',
+    "(app eq ')') or (addr.src in 0.0.0.0/0",
+    '(addr.src in 192.0.2.10',
+    "(app eq 'ssh)",
+  ])('refuses %s before sending, so the filter cannot leave the virtual system', async (query) => {
+    const ctx = mockCtx([], vsys2);
+    await expect(runAction('queryTrafficLogs', ctx, { query })).rejects.toThrow(
+      'cannot be limited to the virtual system of the connection; no request was sent.'
+    );
+    expect(ctx.client.request).not.toHaveBeenCalled();
+  });
+
+  it('keeps quoted values and nested groups that stay inside the filter', async () => {
+    const ctx = mockCtx([ok('<result><job>9</job></result>')], vsys2);
+    await runAction('queryTrafficLogs', ctx, {
+      query: '((app eq \'web-browsing\') or (app eq "ssl")) and (port.dst eq 443)',
+    });
+    expect(sent(ctx)[0].form.query).toBe(
+      '(vsys eq vsys2) and (((app eq \'web-browsing\') or (app eq "ssl")) and (port.dst eq 443))'
+    );
+  });
+
+  it('sends a Panorama filter as it is, even unbalanced', async () => {
+    const ctx = mockCtx([ok('<result><job>7</job></result>')], PANORAMA_CONFIG);
+    await runAction('queryTrafficLogs', ctx, { query: 'a) or (b' });
+    expect(sent(ctx)[0].form.query).toBe('a) or (b');
   });
 
   it('sends the traffic log filter as it is on Panorama', async () => {
