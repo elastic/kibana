@@ -1,0 +1,57 @@
+{
+  "verdict": "pass",
+  "smoke": true,
+  "summary": "A Nightshift investigation completes in this sandbox on Kibana main (0eee4c88f7). It finished in about 2 minutes (09:38:38 to 09:41:08 UTC) with a verdict that names the `paymentFailure` flag as the cause of the checkout errors. All 17 tool calls were sandbox bash commands, 14 of them queried ORCA data and returned results, and the Kibana log has no 403 on CONNECT to a sandbox-api host.",
+  "approach": "Ran /tmp/stack-up.sh, started one manual investigation through the internal API, polled the Agent Builder conversation until the round completed, then read the verdict, the tool calls and /tmp/stack/kibana.log.",
+  "setup": [
+    "/tmp/stack-up.sh passed every step (elasticsearch 48s, eis 4s, write config 10s, connector 28s, availability 1s) on the first run, no retries.",
+    "Housekeeping: 5 nightshift-e2e/* branches found, all newer than 3 hours, 0 deleted."
+  ],
+  "checks": [
+    {
+      "title": "Investigation finishes with a verdict",
+      "status": "pass",
+      "via": ["api"],
+      "details": "POST /internal/nightshift/investigations returned investigation_id f916ce83-3545-47d9-bf4f-987dfac25ea7. The conversation (GET /api/agent_builder/conversations/<id>) had one round with status `completed` after about 2.5 minutes, and metadata.severity `high`. The metadata.verdict says the payment failure test flag was raised (10% at 20:23:01Z, then 50% at 20:53:03Z), so payment rejected charges with 'Invalid token' and checkout returned errors; it says who changed the flag is unknown. The final message gives the same cause with high confidence: 13 failed charges out of 31 payment Charge spans between 20:45Z and 21:15Z. The cause is concrete, cites evidence and is plausible.",
+      "evidence": "round status: completed; title: Checkout Errors Analysis (2026-04-22); severity: high"
+    },
+    {
+      "title": "Tool calls include sandbox commands that returned data",
+      "status": "pass",
+      "via": ["api"],
+      "details": "The round has 17 tool calls, all `nightshift_sandbox_bash`. 14 of them used the `orcabench-es` connector (ES|QL over traces-orcabench.otel-2026-04-22-* and logs-orcabench.otel-2026-04-22-*) and returned data, for example spans and errors per service (frontend 3146/52, checkout 352/26). The other 3 read the workspace docs and cloned and read the OpenTelemetry demo source (src/payment/charge.js). One ORCA call returned the expected 403 on cluster:monitor/remote/info.",
+      "evidence": "checkout | 352 spans | 26 errs; payment 63 spans | 13 errs"
+    },
+    {
+      "title": "No 403 on CONNECT to a sandbox-api host in kibana.log",
+      "status": "pass",
+      "via": ["log"],
+      "details": "grep -E 'CONNECT|403' /tmp/stack/kibana.log returned no line. Kibana logged `Obtained sandbox default__f916ce83-...` at 09:39:07 and again at 09:41:13, so the sandbox was reached."
+    },
+    {
+      "title": "xpack.sandbox host used by Kibana",
+      "status": "pass",
+      "via": ["log", "script"],
+      "details": "grep -i xpack.sandbox on the startup log shows the command line `--xpack.sandbox.host=eval-sandbox-api.elastic-observability-ocp.elastic.dev --xpack.sandbox.port=9090`. These flags override the block that setup_local_dev.js wrote to config/kibana.dev.yml (`xpack.sandbox.host: sandbox-api.zt.qa.elastic.cloud`, port 443). So Kibana used eval-sandbox-api.elastic-observability-ocp.elastic.dev:9090. The plugin also logged `xpack.sandbox.ssl.certificate is not set — connecting to sandbox-api without mTLS, authenticated by api_key only`.",
+      "evidence": "--xpack.sandbox.host=eval-sandbox-api.elastic-observability-ocp.elastic.dev --xpack.sandbox.port=9090"
+    }
+  ],
+  "findings": [
+    {
+      "kind": "positive",
+      "title": "Investigation produced a grounded answer end to end",
+      "details": "LLM via EIS, ORCA through the orcabench-es connector and sandbox-api all worked in one run, and the answer separates what was verified from what was not (who changed the flag)."
+    },
+    {
+      "kind": "note",
+      "title": "Startup ERROR/WARN lines in kibana.log come from the sandbox",
+      "details": "During Kibana startup (before the investigation) the log has errors such as `fetch failed` for the OTel telemetry and indices metadata configuration (self-signed certificate), a missing CA certificate for connector_usage_reporting, a missing Fleet bundled package directory, and an unauthenticated /_security/_authenticate retry. They come from the blocked network and missing local assets, and none occurred during the investigation."
+    }
+  ],
+  "environmentChanges": [
+    "Serverless Elasticsearch, EIS, Kibana and the Nightshift connector are left running; investigation f916ce83-3545-47d9-bf4f-987dfac25ea7 exists in them."
+  ],
+  "notCovered": [
+    "Anything other than this single smoke investigation, as instructed (UI, Slack delivery, other investigation types)."
+  ]
+}
