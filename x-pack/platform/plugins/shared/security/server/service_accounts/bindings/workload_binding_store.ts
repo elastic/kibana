@@ -8,7 +8,12 @@
 import type { estypes } from '@elastic/elasticsearch';
 import Boom from '@hapi/boom';
 
-import type { Logger, SavedObjectsClientContract, SavedObjectsFindOptions } from '@kbn/core/server';
+import type {
+  Logger,
+  SavedObject,
+  SavedObjectsClientContract,
+  SavedObjectsFindOptions,
+} from '@kbn/core/server';
 import { isSavedObjectErrorResult, SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ALL_NAMESPACES_STRING } from '@kbn/core-saved-objects-utils-server';
 import type {
@@ -95,12 +100,19 @@ export interface WorkloadBindingSweepPage {
 /**
  * What re-reading a binding just before acting on it found.
  *
- * - `verified`: it passed integrity verification and still names the expected account and time.
+ * - `verified`: it passed integrity verification, still names the expected account and time, and
+ *   includes the version from that same read.
  * - `integrity_failed`: it failed integrity verification.
  * - `changed`: it was rebound since it was read.
  * - `absent`: it is gone.
+ * - `unverified`: it has no version metadata for a conditional delete.
  */
-export type WorkloadBindingVerification = 'verified' | 'integrity_failed' | 'changed' | 'absent';
+export type WorkloadBindingVerification =
+  | { status: 'verified'; version: string }
+  | 'integrity_failed'
+  | 'changed'
+  | 'absent'
+  | 'unverified';
 
 export interface WorkloadBindingStoreOptions {
   client: SavedObjectsClientContract;
@@ -118,6 +130,11 @@ const toBinding = (attributes: WorkloadBindingAttributes): ServiceAccountWorkloa
   boundBy: attributes.boundBy,
   boundAt: attributes.boundAt,
 });
+
+interface VerifiedWorkloadBindingRead {
+  binding: ServiceAccountWorkloadBinding;
+  version?: string;
+}
 
 /** The outcome of writing one binding in a bulk write. */
 export type WorkloadBindingWriteOutcome<T> =
@@ -247,15 +264,15 @@ export class WorkloadBindingStore {
   }
 
   /**
-   * Removes the binding. Resolves `false` when there was nothing to remove, so a repeated unbind
-   * is not an error: the caller's desired end state has been reached either way.
+   * Removes the binding only if it still has the version returned by the verified read. Resolves
+   * `false` when it is already gone.
    */
-  async delete(coordinates: WorkloadBindingCoordinates): Promise<boolean> {
+  async delete(coordinates: WorkloadBindingCoordinates, version: string): Promise<boolean> {
     try {
       await this.client.delete(
         SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
         getWorkloadBindingId(coordinates),
-        { namespace: coordinates.spaceId, refresh: 'wait_for' }
+        { namespace: coordinates.spaceId, refresh: 'wait_for', version }
       );
       return true;
     } catch (e) {
@@ -276,16 +293,22 @@ export class WorkloadBindingStore {
   async getVerified(
     coordinates: WorkloadBindingCoordinates
   ): Promise<ServiceAccountWorkloadBinding | null> {
+    return (await this.getVerifiedRead(coordinates))?.binding ?? null;
+  }
+
+  private async getVerifiedRead(
+    coordinates: WorkloadBindingCoordinates
+  ): Promise<VerifiedWorkloadBindingRead | null> {
     const id = getWorkloadBindingId(coordinates);
 
-    let attributes: WorkloadBindingAttributes;
+    let savedObject: SavedObject<WorkloadBindingAttributes>;
     try {
-      ({ attributes } =
+      savedObject =
         await this.encryptedClient.getDecryptedAsInternalUser<WorkloadBindingAttributes>(
           SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
           id,
           { namespace: coordinates.spaceId }
-        ));
+        );
     } catch (e) {
       if (SavedObjectsErrorHelpers.isNotFoundError(e)) {
         return null;
@@ -304,6 +327,8 @@ export class WorkloadBindingStore {
 
       throw e;
     }
+
+    const { attributes, version } = savedObject;
 
     // Decryption skips an encrypted attribute that is absent rather than failing, so a document
     // whose canary was stripped would "decrypt" without any of its other attributes having been
@@ -334,7 +359,7 @@ export class WorkloadBindingStore {
       throw Boom.forbidden('The service account binding for this workload is inconsistent.');
     }
 
-    return toBinding(attributes);
+    return { binding: toBinding(attributes), version };
   }
 
   /**
@@ -559,9 +584,9 @@ export class WorkloadBindingStore {
     coordinates: WorkloadBindingCoordinates,
     expected: Pick<ServiceAccountWorkloadBinding, 'serviceAccountId' | 'boundAt'>
   ): Promise<WorkloadBindingVerification> {
-    let binding: ServiceAccountWorkloadBinding | null;
+    let read: VerifiedWorkloadBindingRead | null;
     try {
-      binding = await this.getVerified(coordinates);
+      read = await this.getVerifiedRead(coordinates);
     } catch (e) {
       if (Boom.isBoom(e) && e.output.statusCode === 403) {
         return 'integrity_failed';
@@ -569,14 +594,21 @@ export class WorkloadBindingStore {
       throw e;
     }
 
-    if (!binding) {
+    if (!read) {
       return 'absent';
     }
 
-    return binding.serviceAccountId === expected.serviceAccountId &&
-      binding.boundAt === expected.boundAt
-      ? 'verified'
-      : 'changed';
+    const { binding, version } = read;
+    if (
+      binding.serviceAccountId !== expected.serviceAccountId ||
+      binding.boundAt !== expected.boundAt
+    ) {
+      return 'changed';
+    }
+    if (typeof version !== 'string' || version.length === 0) {
+      return 'unverified';
+    }
+    return { status: 'verified', version };
   }
 
   private async findForSweep({

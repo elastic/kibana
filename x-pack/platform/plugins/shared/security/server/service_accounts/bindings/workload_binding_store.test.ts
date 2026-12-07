@@ -25,6 +25,7 @@ const COORDINATES = {
   workloadId: 'rule-id',
   spaceId: 'default',
 };
+const VERSION = 'opaque-version';
 
 const attributes = (
   overrides: Partial<WorkloadBindingAttributes> = {}
@@ -305,23 +306,23 @@ describe('WorkloadBindingStore', () => {
   });
 
   describe('#delete', () => {
-    it('reports a removed binding', async () => {
-      await expect(store.delete(COORDINATES)).resolves.toBe(true);
+    it('reports a removed binding and requires the verified version', async () => {
+      await expect(store.delete(COORDINATES, VERSION)).resolves.toBe(true);
       expect(client.delete).toHaveBeenCalledWith(
         SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
         getWorkloadBindingId(COORDINATES),
-        { namespace: 'default', refresh: 'wait_for' }
+        { namespace: 'default', refresh: 'wait_for', version: VERSION }
       );
     });
 
     it('removes the binding from the workload’s own space', async () => {
       const coordinates = { ...COORDINATES, spaceId: 'marketing' };
-      await store.delete(coordinates);
+      await store.delete(coordinates, VERSION);
 
       expect(client.delete).toHaveBeenCalledWith(
         SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
         getWorkloadBindingId(coordinates),
-        expect.objectContaining({ namespace: 'marketing' })
+        expect.objectContaining({ namespace: 'marketing', version: VERSION })
       );
     });
 
@@ -333,12 +334,12 @@ describe('WorkloadBindingStore', () => {
         )
       );
 
-      await expect(store.delete(COORDINATES)).resolves.toBe(false);
+      await expect(store.delete(COORDINATES, VERSION)).resolves.toBe(false);
     });
 
     it('propagates any other failure', async () => {
       client.delete.mockRejectedValue(new Error('cluster unavailable'));
-      await expect(store.delete(COORDINATES)).rejects.toThrow('cluster unavailable');
+      await expect(store.delete(COORDINATES, VERSION)).rejects.toThrow('cluster unavailable');
     });
   });
 
@@ -641,17 +642,32 @@ describe('WorkloadBindingStore', () => {
       serviceAccountId: 'service-account-id',
       boundAt: '2026-08-21T00:00:00.000Z',
     };
-    const stored = (overrides: Partial<WorkloadBindingAttributes> = {}) =>
+    const stored = (
+      overrides: Partial<WorkloadBindingAttributes> = {},
+      version: string | null = VERSION
+    ) =>
       encryptedClient.getDecryptedAsInternalUser.mockResolvedValue({
         id: getWorkloadBindingId(COORDINATES),
         type: SERVICE_ACCOUNT_WORKLOAD_BINDING_TYPE,
         references: [],
         attributes: attributes(overrides),
+        ...(version === null ? {} : { version }),
       });
 
-    it('answers verified for the same account and bind time', async () => {
+    it('returns the version from the same decrypted read for an unchanged binding', async () => {
       stored();
-      await expect(store.verifyUnchanged(COORDINATES, expected)).resolves.toBe('verified');
+      await expect(store.verifyUnchanged(COORDINATES, expected)).resolves.toEqual({
+        status: 'verified',
+        version: VERSION,
+      });
+    });
+
+    it.each([
+      ['missing', null],
+      ['empty', ''],
+    ])('keeps an unchanged binding with %s version metadata', async (_description, version) => {
+      stored({}, version);
+      await expect(store.verifyUnchanged(COORDINATES, expected)).resolves.toBe('unverified');
     });
 
     it.each([

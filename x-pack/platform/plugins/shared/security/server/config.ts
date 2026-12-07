@@ -358,8 +358,8 @@ export const ConfigSchema = schema.object({
           }
         },
       }),
-      // How long a workload type must go unseen before its bindings are removed.
-      unregisteredTypeGracePeriod: schema.duration({
+      // How long an explicitly retired workload type must be observed before its bindings are removed.
+      retiredTypeGracePeriod: schema.duration({
         defaultValue: '7d',
         validate(value) {
           if (value.asMilliseconds() < 0) {

@@ -56,7 +56,7 @@ describe('StaleBindingCleanupTask', () => {
     taskManagerSetup = taskManagerMock.createSetup();
     taskManagerStart = taskManagerMock.createStart();
     online$ = new Subject();
-    reaper = { run: jest.fn().mockResolvedValue({ firstSeenUnregistered: {} }) };
+    reaper = { run: jest.fn().mockResolvedValue({ firstSeenRetired: {} }) };
     task.setup({ taskManager: taskManagerSetup });
   });
 
@@ -86,7 +86,7 @@ describe('StaleBindingCleanupTask', () => {
       scope: ['security'],
       schedule: { interval: '3600s' },
       params: {},
-      state: { firstSeenUnregistered: {} },
+      state: { firstSeenRetired: {} },
     });
   });
 
@@ -107,25 +107,37 @@ describe('StaleBindingCleanupTask', () => {
     await new Promise(process.nextTick);
 
     expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalled();
-    await expect(runTask({ firstSeenUnregistered: { a: 'b' } })).resolves.toEqual({
-      state: { firstSeenUnregistered: { a: 'b' } },
+    await expect(runTask({ firstSeenRetired: { a: 'b' } })).resolves.toEqual({
+      state: { firstSeenRetired: { a: 'b' } },
     });
   });
 
-  it('runs the reaper with the stored state and the task signal', async () => {
+  it('runs the reaper with the stored V1 cursor and retirement clock', async () => {
     start();
     const signal = new AbortController().signal;
+    const firstSeenRetired = {
+      '["workflows","workflow"]': '2026-09-01T00:00:00.000Z',
+    };
     const next = {
       sweep: { cutoff: '2026-10-25T00:00:00.000Z', afterKey: 'b' },
-      firstSeenUnregistered: {},
+      firstSeenRetired,
     };
     reaper.run.mockResolvedValue(next);
 
     await expect(
-      runTask({ sweep: { cutoff: '2026-10-25T00:00:00.000Z', afterKey: 'a' } }, signal)
+      runTask(
+        {
+          sweep: { cutoff: '2026-10-25T00:00:00.000Z', afterKey: 'a' },
+          firstSeenRetired,
+        },
+        signal
+      )
     ).resolves.toEqual({ state: next });
     expect(reaper.run).toHaveBeenCalledWith(
-      { sweep: { cutoff: '2026-10-25T00:00:00.000Z', afterKey: 'a' }, firstSeenUnregistered: {} },
+      {
+        sweep: { cutoff: '2026-10-25T00:00:00.000Z', afterKey: 'a' },
+        firstSeenRetired,
+      },
       signal
     );
   });
@@ -133,8 +145,8 @@ describe('StaleBindingCleanupTask', () => {
   it('skips a run while security or encryption is unavailable', async () => {
     start({ isAvailable: () => false });
 
-    await expect(runTask({ firstSeenUnregistered: {} })).resolves.toEqual({
-      state: { firstSeenUnregistered: {} },
+    await expect(runTask({ firstSeenRetired: {} })).resolves.toEqual({
+      state: { firstSeenRetired: {} },
     });
     expect(reaper.run).not.toHaveBeenCalled();
   });
@@ -142,7 +154,7 @@ describe('StaleBindingCleanupTask', () => {
   it('keeps the state it had when a run fails', async () => {
     start();
     reaper.run.mockRejectedValue(new Error('search failed'));
-    const state = { sweep: { cutoff: '2026-10-25T00:00:00.000Z' }, firstSeenUnregistered: {} };
+    const state = { sweep: { cutoff: '2026-10-25T00:00:00.000Z' }, firstSeenRetired: {} };
 
     await expect(runTask(state)).resolves.toEqual({ state });
     expect(logger.warn).toHaveBeenCalledWith('The stale binding cleanup failed: search failed');

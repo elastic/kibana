@@ -9,7 +9,7 @@ import type { Counter, Meter } from '@opentelemetry/api';
 import { metrics, ValueType } from '@opentelemetry/api';
 import pMap from 'p-map';
 
-import type { Logger } from '@kbn/core/server';
+import { type Logger, SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type {
   CoreSecurityDelegateServiceAccounts,
   ResolvedServiceAccountWorkload,
@@ -17,6 +17,8 @@ import type {
 } from '@kbn/core-security-server';
 import type { AuditServiceSetup } from '@kbn/security-plugin-types-server';
 
+import type { RetiredWorkloadType } from './retired_workload_types';
+import { RETIRED_WORKLOAD_TYPES } from './retired_workload_types';
 import type { WorkloadBindingStore, WorkloadBindingVerification } from './workload_binding_store';
 import type { ServiceAccountAuditReason } from '../../audit';
 import { ServiceAccountAuditAction, serviceAccountAuditEvent } from '../../audit';
@@ -38,12 +40,12 @@ export type StaleBindingReason = ServiceAccountAuditReason;
  * ending. `afterKey` is the binding key of the last binding of the last page that was fully
  * processed.
  *
- * `firstSeenUnregistered` maps a workload type, as `JSON.stringify([pluginId, workloadType])`, to
- * when a run first found a binding of that type with no plugin registering it.
+ * `firstSeenRetired` maps an explicitly retired workload type, as
+ * `JSON.stringify([pluginId, workloadType])`, to when cleanup first found one of its bindings.
  */
 export interface StaleBindingReaperState {
   sweep?: { cutoff: string; afterKey?: string };
-  firstSeenUnregistered: Record<string, string>;
+  firstSeenRetired: Record<string, string>;
 }
 
 export interface StaleBindingReaperLimits {
@@ -80,7 +82,8 @@ export interface StaleBindingReaperOptions {
   workloadTypes: CoreSecurityDelegateServiceAccounts;
   audit: Pick<AuditServiceSetup, 'withoutRequest'>;
   gracePeriodMs: number;
-  unregisteredTypeGracePeriodMs: number;
+  retiredTypeGracePeriodMs: number;
+  retiredWorkloadTypes?: readonly RetiredWorkloadType[];
   dryRun: boolean;
   limits?: Partial<StaleBindingReaperLimits>;
   now?: () => number;
@@ -174,7 +177,10 @@ const raceSignal = async <T>(promise: Promise<T>, signal: AbortSignal): Promise<
 /** What {@link StaleBindingReaper.callWithTimeout} resolves to. */
 type CallResult<T> = { timedOut: true } | { timedOut: false; value: T };
 
-const typeKey = ({ pluginId, workloadType }: ServiceAccountWorkloadBinding): string =>
+const typeKey = ({
+  pluginId,
+  workloadType,
+}: Pick<ServiceAccountWorkloadBinding, 'pluginId' | 'workloadType'>): string =>
   JSON.stringify([pluginId, workloadType]);
 
 /** Reads a key written by {@link typeKey}. Returns `undefined` for one that is not. */
@@ -210,7 +216,8 @@ export class StaleBindingReaper {
   private readonly workloadTypes: CoreSecurityDelegateServiceAccounts;
   private readonly audit: StaleBindingReaperOptions['audit'];
   private readonly gracePeriodMs: number;
-  private readonly unregisteredTypeGracePeriodMs: number;
+  private readonly retiredTypeGracePeriodMs: number;
+  private readonly retiredWorkloadTypeKeys: ReadonlySet<string>;
   private readonly dryRun: boolean;
   private readonly limits: StaleBindingReaperLimits;
   private readonly now: () => number;
@@ -223,7 +230,8 @@ export class StaleBindingReaper {
     workloadTypes,
     audit,
     gracePeriodMs,
-    unregisteredTypeGracePeriodMs,
+    retiredTypeGracePeriodMs,
+    retiredWorkloadTypes = RETIRED_WORKLOAD_TYPES,
     dryRun,
     limits = {},
     now = Date.now,
@@ -235,7 +243,8 @@ export class StaleBindingReaper {
     this.workloadTypes = workloadTypes;
     this.audit = audit;
     this.gracePeriodMs = gracePeriodMs;
-    this.unregisteredTypeGracePeriodMs = unregisteredTypeGracePeriodMs;
+    this.retiredTypeGracePeriodMs = retiredTypeGracePeriodMs;
+    this.retiredWorkloadTypeKeys = new Set(retiredWorkloadTypes.map(typeKey));
     this.dryRun = dryRun;
     this.limits = { ...DEFAULT_STALE_BINDING_REAPER_LIMITS, ...limits };
     this.now = now;
@@ -259,14 +268,10 @@ export class StaleBindingReaper {
   ): Promise<StaleBindingReaperState> {
     const counts: RunCounts = { scanned: 0, reaped: {} };
 
-    // Cleared first, before any binding is read, so a node where the type is registered resets
-    // the clock even when the run never reaches a binding of that type.
-    const firstSeenUnregistered = Object.fromEntries(
-      Object.entries(state.firstSeenUnregistered).filter(([key]) => {
+    const firstSeenRetired = Object.fromEntries(
+      Object.entries(state.firstSeenRetired).filter(([key]) => {
         const type = parseTypeKey(key);
-        return (
-          type !== undefined && !this.isRegistered({ pluginId: type[0], workloadType: type[1] })
-        );
+        return type !== undefined && this.isRetired({ pluginId: type[0], workloadType: type[1] });
       })
     );
 
@@ -300,7 +305,7 @@ export class StaleBindingReaper {
         );
 
         if (page.length > 0) {
-          await this.processPage(page, { accounts, firstSeenUnregistered, counts }, work.signal);
+          await this.processPage(page, { accounts, firstSeenRetired, counts }, work.signal);
           counts.scanned += page.length;
           sweep = { ...sweep, afterKey: nextAfterKey };
         }
@@ -311,7 +316,7 @@ export class StaleBindingReaper {
               this.dryRun ? ' (dry run)' : ''
             }.`
           );
-          return { firstSeenUnregistered };
+          return { firstSeenRetired };
         }
       }
     } catch (e) {
@@ -329,7 +334,7 @@ export class StaleBindingReaper {
       this.logSummary(counts);
     }
 
-    return { sweep, firstSeenUnregistered };
+    return { sweep, firstSeenRetired };
   }
 
   /**
@@ -341,11 +346,11 @@ export class StaleBindingReaper {
     page: ServiceAccountWorkloadBinding[],
     {
       accounts,
-      firstSeenUnregistered,
+      firstSeenRetired,
       counts,
     }: {
       accounts: Map<string, ServiceAccountLookup>;
-      firstSeenUnregistered: Record<string, string>;
+      firstSeenRetired: Record<string, string>;
       counts: RunCounts;
     },
     signal: AbortSignal
@@ -354,8 +359,8 @@ export class StaleBindingReaper {
 
     const registered = page.filter((binding) => this.isRegistered(binding));
     for (const binding of page) {
-      if (!this.isRegistered(binding)) {
-        firstSeenUnregistered[typeKey(binding)] ??= new Date(this.now()).toISOString();
+      if (this.isRetired(binding)) {
+        firstSeenRetired[typeKey(binding)] ??= new Date(this.now()).toISOString();
       }
     }
 
@@ -377,7 +382,7 @@ export class StaleBindingReaper {
       const reason = this.getReason(binding, {
         account: accounts.get(binding.serviceAccountId),
         workload: resolved.get(binding),
-        firstSeenUnregistered: firstSeenUnregistered[typeKey(binding)],
+        firstSeenRetired: firstSeenRetired[typeKey(binding)],
       });
       return reason ? [{ binding, reason }] : [];
     });
@@ -443,11 +448,11 @@ export class StaleBindingReaper {
     {
       account,
       workload,
-      firstSeenUnregistered,
+      firstSeenRetired,
     }: {
       account: ServiceAccountLookup | undefined;
       workload: ResolvedServiceAccountWorkload | undefined;
-      firstSeenUnregistered: string | undefined;
+      firstSeenRetired: string | undefined;
     }
   ): StaleBindingReason | undefined {
     if (account?.status === 'missing') {
@@ -473,12 +478,14 @@ export class StaleBindingReaper {
     }
 
     if (
-      firstSeenUnregistered !== undefined &&
-      this.now() - Date.parse(firstSeenUnregistered) > this.unregisteredTypeGracePeriodMs
+      firstSeenRetired !== undefined &&
+      this.now() - Date.parse(firstSeenRetired) > this.retiredTypeGracePeriodMs
     ) {
       return 'workload_type_unregistered';
     }
 
+    // A registration only exists in this process. Another node can register the type while this
+    // background-task node cannot see it, so a local registry miss is not evidence of staleness.
     return undefined;
   }
 
@@ -495,7 +502,7 @@ export class StaleBindingReaper {
     const coordinates = { pluginId, workloadType, workloadId, spaceId };
     const label = `[${pluginId}/${workloadType}/${workloadId}] in space [${spaceId}]`;
 
-    let verification: WorkloadBindingVerification | 'unverified';
+    let verification: WorkloadBindingVerification;
     try {
       const result = await this.callWithTimeout(
         () => this.store.verifyUnchanged(coordinates, binding),
@@ -521,7 +528,7 @@ export class StaleBindingReaper {
       this.logger.debug(`The binding of workload ${label} is already gone`);
       return false;
     }
-    if (verification !== 'verified') {
+    if (typeof verification === 'string') {
       this.metrics.retained.add(1, {
         'kibana.service_account.binding_cleanup.reason': reason,
         'kibana.service_account.binding_cleanup.retained_cause': verification,
@@ -541,15 +548,13 @@ export class StaleBindingReaper {
       return true;
     }
 
-    // Once verified, the delete goes ahead unless the run already stopped. A rebind between the
-    // check and the delete loses its binding. That fails closed: the workload runs as nothing
-    // until it is bound again.
+    // Once verified, the conditional delete goes ahead unless the run already stopped.
     if (signal.aborted) {
       return false;
     }
 
-    // Kibana makes this change on its own, so the audit log records the attempt either way, with
-    // the reason it was made.
+    // Audit an acknowledged removal and write failures other than a version conflict. A conflict
+    // only proves that this verified revision was not removed.
     const auditUnbind = (error?: Error) =>
       this.audit.withoutRequest.log(
         serviceAccountAuditEvent({
@@ -564,8 +569,17 @@ export class StaleBindingReaper {
 
     let deleted: boolean;
     try {
-      deleted = await this.store.delete(coordinates);
+      deleted = await this.store.delete(coordinates, verification.version);
     } catch (e) {
+      if (SavedObjectsErrorHelpers.isConflictError(e)) {
+        this.metrics.retained.add(1, {
+          'kibana.service_account.binding_cleanup.reason': reason,
+          'kibana.service_account.binding_cleanup.retained_cause': 'changed',
+        });
+        this.logger.debug(`Kept the binding of workload ${label}: changed before delete`);
+        return false;
+      }
+
       const error = e instanceof Error ? e : new Error(getDetailedErrorMessage(e));
       auditUnbind(error);
       this.logger.warn(
@@ -662,6 +676,12 @@ export class StaleBindingReaper {
     workloadType,
   }: Pick<ServiceAccountWorkloadBinding, 'pluginId' | 'workloadType'>): boolean {
     return this.workloadTypes.getWorkloadTypeName(pluginId, workloadType) !== undefined;
+  }
+
+  private isRetired(
+    type: Pick<ServiceAccountWorkloadBinding, 'pluginId' | 'workloadType'>
+  ): boolean {
+    return this.retiredWorkloadTypeKeys.has(typeKey(type));
   }
 
   private logSummary({ scanned, reaped }: RunCounts): void {

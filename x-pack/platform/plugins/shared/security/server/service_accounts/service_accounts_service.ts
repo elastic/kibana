@@ -213,7 +213,7 @@ export class ServiceAccountsService {
         workloadTypes,
         audit,
         gracePeriodMs: bindingCleanup.gracePeriod.asMilliseconds(),
-        unregisteredTypeGracePeriodMs: bindingCleanup.unregisteredTypeGracePeriod.asMilliseconds(),
+        retiredTypeGracePeriodMs: bindingCleanup.retiredTypeGracePeriod.asMilliseconds(),
         dryRun: bindingCleanup.dryRun,
       })
     );

@@ -7,6 +7,7 @@
 
 import type { Meter } from '@opentelemetry/api';
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type {
   ResolvedServiceAccountWorkload,
@@ -29,12 +30,13 @@ const NOW = Date.parse('2026-10-26T12:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const GRACE = DAY;
-const UNREGISTERED_GRACE = 7 * DAY;
+const RETIRED_TYPE_GRACE = 7 * DAY;
 const OLD = new Date(NOW - 2 * DAY).toISOString();
 
 interface StoredBinding extends ServiceAccountWorkloadBinding {
   bindingKey?: string;
   integrityFailed?: boolean;
+  version?: string;
 }
 
 const binding = (workloadId: string, overrides: Partial<StoredBinding> = {}): StoredBinding => {
@@ -64,10 +66,14 @@ class InMemoryStore {
   readonly deleted: string[] = [];
   beforeVerify?: (coordinates: WorkloadBindingCoordinates) => void | Promise<void>;
   afterVerify?: (coordinates: WorkloadBindingCoordinates) => void;
+  private nextVersion = 1;
 
   add(...bindings: StoredBinding[]) {
     for (const stored of bindings) {
-      this.bindings.set(getWorkloadBindingId(stored), stored);
+      this.bindings.set(getWorkloadBindingId(stored), {
+        ...stored,
+        version: String(this.nextVersion++),
+      });
     }
     return this;
   }
@@ -75,7 +81,7 @@ class InMemoryStore {
   findPageForSweep = jest.fn(
     async ({ cutoff, afterKey, size }: { cutoff: string; afterKey?: string; size: number }) => {
       const page = [...this.bindings.values()]
-        .flatMap(({ bindingKey, integrityFailed, ...rest }) =>
+        .flatMap(({ bindingKey, integrityFailed, version, ...rest }) =>
           bindingKey !== undefined ? [{ bindingKey, read: rest }] : []
         )
         .filter(({ read: { boundAt } }) => boundAt < cutoff)
@@ -93,7 +99,7 @@ class InMemoryStore {
     [...this.bindings.values()]
       .filter(({ bindingKey, boundAt }) => bindingKey === undefined && boundAt < cutoff)
       .slice(0, size)
-      .map(({ bindingKey, integrityFailed, ...rest }) => rest)
+      .map(({ bindingKey, integrityFailed, version, ...rest }) => rest)
   );
 
   verifyUnchanged = jest.fn(
@@ -108,12 +114,15 @@ class InMemoryStore {
         result = 'absent';
       } else if (stored.integrityFailed) {
         result = 'integrity_failed';
+      } else if (
+        stored.serviceAccountId !== expected.serviceAccountId ||
+        stored.boundAt !== expected.boundAt
+      ) {
+        result = 'changed';
+      } else if (!stored.version) {
+        result = 'unverified';
       } else {
-        result =
-          stored.serviceAccountId === expected.serviceAccountId &&
-          stored.boundAt === expected.boundAt
-            ? 'verified'
-            : 'changed';
+        result = { status: 'verified', version: stored.version };
       }
       this.afterVerify?.(coordinates);
       return result;
@@ -128,13 +137,22 @@ class InMemoryStore {
     return stored !== undefined;
   });
 
-  delete = jest.fn(async (coordinates: WorkloadBindingCoordinates) => {
+  delete = jest.fn(async (coordinates: WorkloadBindingCoordinates, version: string) => {
     const id = getWorkloadBindingId(coordinates);
-    const existed = this.bindings.delete(id);
-    if (existed) {
-      this.deleted.push(coordinates.workloadId);
+    const stored = this.bindings.get(id);
+    if (!stored) {
+      return false;
     }
-    return existed;
+    if (stored.version !== version) {
+      throw SavedObjectsErrorHelpers.createConflictError(
+        'service-account-workload-binding',
+        id,
+        'version conflict'
+      );
+    }
+    this.bindings.delete(id);
+    this.deleted.push(coordinates.workloadId);
+    return true;
   });
 }
 
@@ -154,8 +172,9 @@ const createMeterMock = () => {
   return { meter: meter as unknown as Meter, added };
 };
 
-const EMPTY_STATE: StaleBindingReaperState = { firstSeenUnregistered: {} };
+const EMPTY_STATE: StaleBindingReaperState = { firstSeenRetired: {} };
 const WORKFLOW_TYPE_KEY = JSON.stringify(['workflows', 'workflow']);
+const RETIRED_WORKFLOW_TYPE = [{ pluginId: 'workflows', workloadType: 'workflow' }] as const;
 
 describe('StaleBindingReaper', () => {
   let store: InMemoryStore;
@@ -164,6 +183,9 @@ describe('StaleBindingReaper', () => {
   let registeredTypes: Set<string>;
   let backend: { lookupAccountAsInternalUser: jest.Mock };
   let workloadTypes: ReturnType<typeof securityServiceMock.createDelegateHandle>['serviceAccounts'];
+  let uiWorkloadTypes: ReturnType<
+    typeof securityServiceMock.createDelegateHandle
+  >['serviceAccounts'];
   let audit: ReturnType<typeof auditServiceMock.create>;
   let logger: MockedLogger;
   let meterMock: ReturnType<typeof createMeterMock>;
@@ -179,7 +201,7 @@ describe('StaleBindingReaper', () => {
       workloadTypes,
       audit,
       gracePeriodMs: GRACE,
-      unregisteredTypeGracePeriodMs: UNREGISTERED_GRACE,
+      retiredTypeGracePeriodMs: RETIRED_TYPE_GRACE,
       dryRun: false,
       now: () => now,
       meter: meterMock.meter,
@@ -219,6 +241,7 @@ describe('StaleBindingReaper', () => {
           ({ workloadId }) => workloads.get(workloadId) ?? { status: 'present' as const }
         )
     );
+    uiWorkloadTypes = securityServiceMock.createDelegateHandle().serviceAccounts;
     audit = auditServiceMock.create();
     logger = loggingSystemMock.createLogger();
     meterMock = createMeterMock();
@@ -311,27 +334,94 @@ describe('StaleBindingReaper', () => {
       });
     });
 
-    it('starts the clock for an unregistered type, and removes its bindings once it runs out', async () => {
+    it('keeps a binding when a UI node registers its type but the background node does not', async () => {
+      uiWorkloadTypes.getWorkloadTypeName.mockReturnValue('Workflow');
       registeredTypes.clear();
       store.add(binding('w-1'));
+      const agedClock = new Date(NOW - 30 * DAY).toISOString();
 
-      const first = await run();
+      expect(uiWorkloadTypes.getWorkloadTypeName('workflows', 'workflow')).toBe('Workflow');
+      expect(workloadTypes.getWorkloadTypeName('workflows', 'workflow')).toBeUndefined();
+
+      const next = await run({ firstSeenRetired: { [WORKFLOW_TYPE_KEY]: agedClock } });
+
       expect(store.deleted).toEqual([]);
-      expect(first.firstSeenUnregistered).toEqual({
+      expect(store.verifyUnchanged).not.toHaveBeenCalled();
+      expect(workloadTypes.resolveBoundWorkloads).not.toHaveBeenCalled();
+      expect(audit.withoutRequest.log).not.toHaveBeenCalled();
+      expect(next.firstSeenRetired).toEqual({});
+    });
+
+    it('starts a fresh clock before removing a binding of an explicitly retired type', async () => {
+      registeredTypes.clear();
+      store.add(binding('w-1'));
+      const reaper = () =>
+        createReaper({
+          retiredWorkloadTypes: RETIRED_WORKFLOW_TYPE,
+        });
+
+      const first = await reaper().run(EMPTY_STATE, new AbortController().signal);
+      expect(store.deleted).toEqual([]);
+      expect(first.firstSeenRetired).toEqual({
         [WORKFLOW_TYPE_KEY]: new Date(NOW).toISOString(),
       });
-      expect(workloadTypes.resolveBoundWorkloads).not.toHaveBeenCalled();
 
-      now = NOW + UNREGISTERED_GRACE;
-      await run(first);
+      now = NOW + RETIRED_TYPE_GRACE;
+      const second = await reaper().run(first, new AbortController().signal);
       expect(store.deleted).toEqual([]);
 
-      now = NOW + UNREGISTERED_GRACE + 1;
-      await run(first);
+      now = NOW + RETIRED_TYPE_GRACE + 1;
+      await reaper().run(second, new AbortController().signal);
       expect(store.deleted).toEqual(['w-1']);
       expect(auditedUnbinds()[0].message).toContain(
         'because no plugin registers the workload type any more'
       );
+    });
+
+    it('still removes a missing account when the workload type is not registered on this node', async () => {
+      registeredTypes.clear();
+      store.add(binding('live'), binding('missing-account', { serviceAccountId: 'gone' }));
+      accounts.set('gone', { status: 'missing' });
+
+      await run();
+
+      expect(store.deleted).toEqual(['missing-account']);
+      expect(store.verifyUnchanged).toHaveBeenCalledTimes(1);
+      expect(workloadTypes.resolveBoundWorkloads).not.toHaveBeenCalled();
+      expect(meterMock.added('reaped')).toEqual([
+        [
+          1,
+          {
+            'kibana.service_account.binding_cleanup.reason': 'service_account_missing',
+            'kibana.service_account.binding_cleanup.dry_run': false,
+          },
+        ],
+      ]);
+    });
+
+    it('does not include a local registry miss in dry-run candidate counts', async () => {
+      registeredTypes.clear();
+      store.add(binding('live'), binding('missing-account', { serviceAccountId: 'gone' }));
+      accounts.set('gone', { status: 'missing' });
+      const agedClock = new Date(NOW - 30 * DAY).toISOString();
+
+      await createReaper({ dryRun: true }).run(
+        { firstSeenRetired: { [WORKFLOW_TYPE_KEY]: agedClock } },
+        new AbortController().signal
+      );
+
+      expect(store.delete).not.toHaveBeenCalled();
+      expect(store.verifyUnchanged).toHaveBeenCalledTimes(1);
+      expect(meterMock.added('reaped')).toEqual([
+        [
+          1,
+          {
+            'kibana.service_account.binding_cleanup.reason': 'service_account_missing',
+            'kibana.service_account.binding_cleanup.dry_run': true,
+          },
+        ],
+      ]);
+      expect(audit.withoutRequest.log).not.toHaveBeenCalled();
     });
 
     it('names the account reason first when several apply', async () => {
@@ -439,18 +529,23 @@ describe('StaleBindingReaper', () => {
     });
   });
 
-  it('clears the clock of a type that is registered again, before reading any binding', async () => {
+  it('keeps clocks only for types that remain explicitly retired', async () => {
     const otherKey = JSON.stringify(['other', 'job']);
 
-    const state = await run({
-      firstSeenUnregistered: {
-        [WORKFLOW_TYPE_KEY]: new Date(NOW - 30 * DAY).toISOString(),
-        [otherKey]: new Date(NOW - DAY).toISOString(),
-        'not json': new Date(NOW).toISOString(),
+    const state = await createReaper({
+      retiredWorkloadTypes: [{ pluginId: 'other', workloadType: 'job' }],
+    }).run(
+      {
+        firstSeenRetired: {
+          [WORKFLOW_TYPE_KEY]: new Date(NOW - 30 * DAY).toISOString(),
+          [otherKey]: new Date(NOW - DAY).toISOString(),
+          'not json': new Date(NOW).toISOString(),
+        },
       },
-    });
+      new AbortController().signal
+    );
 
-    expect(state.firstSeenUnregistered).toEqual({ [otherKey]: new Date(NOW - DAY).toISOString() });
+    expect(state.firstSeenRetired).toEqual({ [otherKey]: new Date(NOW - DAY).toISOString() });
   });
 
   describe('sweep', () => {
@@ -719,13 +814,58 @@ describe('StaleBindingReaper', () => {
       );
     });
 
-    it('loses a binding rebound between the check and the delete, which fails closed', async () => {
+    it('keeps a binding rebound between the check and the conditional delete', async () => {
       store.afterVerify = () => store.add(binding('w-1', { serviceAccountId: 'sa-2' }));
 
       await run();
 
-      // The accepted gap: a saved object delete cannot be made conditional on the version read.
-      expect(store.deleted).toEqual(['w-1']);
+      expect(store.deleted).toEqual([]);
+      expect(store.bindings.get(getWorkloadBindingId(binding('w-1')))?.serviceAccountId).toBe(
+        'sa-2'
+      );
+      expect(store.delete).toHaveBeenCalledTimes(1);
+      expect(audit.withoutRequest.log).not.toHaveBeenCalled();
+      expect(meterMock.added('reaped')).toEqual([]);
+      expect(meterMock.added('retained')).toEqual([
+        [
+          1,
+          {
+            'kibana.service_account.binding_cleanup.reason': 'workload_missing',
+            'kibana.service_account.binding_cleanup.retained_cause': 'changed',
+          },
+        ],
+      ]);
+      expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('changed before delete'));
+    });
+
+    it('keeps an identical binding rewritten between the check and the conditional delete', async () => {
+      store.afterVerify = () => store.add(binding('w-1'));
+
+      await run();
+
+      expect(store.deleted).toEqual([]);
+      expect(store.bindings.has(getWorkloadBindingId(binding('w-1')))).toBe(true);
+      expect(store.delete).toHaveBeenCalledTimes(1);
+      expect(audit.withoutRequest.log).not.toHaveBeenCalled();
+      expect(meterMock.added('reaped')).toEqual([]);
+      expect(meterMock.added('retained')[0]?.[1]).toMatchObject({
+        'kibana.service_account.binding_cleanup.retained_cause': 'changed',
+      });
+    });
+
+    it('keeps an unchanged binding without verification metadata', async () => {
+      const stored = store.bindings.get(getWorkloadBindingId(binding('w-1')));
+      if (stored) {
+        delete stored.version;
+      }
+
+      await run();
+
+      expect(store.delete).not.toHaveBeenCalled();
+      expect(store.deleted).toEqual([]);
+      expect(meterMock.added('retained')[0]?.[1]).toMatchObject({
+        'kibana.service_account.binding_cleanup.retained_cause': 'unverified',
+      });
     });
 
     it('does not count or audit a binding that is already gone', async () => {

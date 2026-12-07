@@ -33,10 +33,10 @@ const stateSchemaV1 = schema.object({
       afterKey: schema.maybe(schema.string()),
     })
   ),
-  firstSeenUnregistered: schema.recordOf(schema.string(), schema.string(), { defaultValue: {} }),
+  firstSeenRetired: schema.recordOf(schema.string(), schema.string(), { defaultValue: {} }),
 });
 
-const EMPTY_STATE: StaleBindingReaperState = { firstSeenUnregistered: {} };
+const EMPTY_STATE: StaleBindingReaperState = { firstSeenRetired: {} };
 
 /**
  * The Task Manager task that runs the {@link StaleBindingReaper} on a schedule. It is registered
@@ -59,7 +59,7 @@ export class StaleBindingCleanupTask {
       [SERVICE_ACCOUNT_BINDING_CLEANUP_TASK_TYPE]: {
         title: 'Remove stale service account workload bindings',
         description:
-          'Removes workload bindings whose service account, workload or workload type no longer exists.',
+          'Removes workload bindings whose service account or workload no longer exists, including bindings of explicitly retired workload types.',
         // A run stops starting work after two minutes, then waits for the deletes it already sent.
         timeout: '5m',
         cost: TaskCost.Normal,
@@ -69,15 +69,15 @@ export class StaleBindingCleanupTask {
             schema: stateSchemaV1,
             up: (state: Record<string, unknown>) => ({
               sweep: state.sweep,
-              firstSeenUnregistered: state.firstSeenUnregistered ?? {},
+              firstSeenRetired: state.firstSeenRetired ?? {},
             }),
           },
         },
         createTaskRunner: ({ taskInstance, signal }) => ({
           run: async () => {
             const state = stateSchemaV1.validate(taskInstance.state ?? {});
-            const { sweep, firstSeenUnregistered } = await this.runOnce(state, signal);
-            return { state: { sweep, firstSeenUnregistered } };
+            const { sweep, firstSeenRetired } = await this.runOnce(state, signal);
+            return { state: { sweep, firstSeenRetired } };
           },
         }),
       },
