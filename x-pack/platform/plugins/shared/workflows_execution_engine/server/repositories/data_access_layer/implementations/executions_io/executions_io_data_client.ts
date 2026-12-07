@@ -462,10 +462,7 @@ function stepSourceIncludes(
   return includes;
 }
 
-function projectionFields(
-  base: 'input' | 'output',
-  valueFields: string[]
-): StepSourceIncludes {
+function projectionFields(base: 'input' | 'output', valueFields: string[]): StepSourceIncludes {
   if (valueFields.length === 0) {
     return [base];
   }
