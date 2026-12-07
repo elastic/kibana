@@ -858,6 +858,80 @@ describe('useWorkflowLayout', () => {
         expect(continuedOf(out)).toBe(true);
       });
 
+      describe('with a fallback', () => {
+        // The failure goes down the fallback lane and the run then goes on because of `continue`,
+        // so the lane leads nowhere: only the edge leaving the step may be lit into the next one.
+        const withFallback = (
+          fallback: Array<{ name: string; type: string }>,
+          onFailure: Record<string, unknown> = { continue: true }
+        ) =>
+          minimal({
+            steps: [
+              { name: 'flaky', type: 'http', 'on-failure': { fallback, ...onFailure } },
+              { name: 'next', type: 'http' },
+            ] as unknown as WorkflowYaml['steps'],
+          });
+        const edgeBetween = (
+          edges: ReturnType<typeof useWorkflowLayout>['edges'],
+          source: string,
+          target: string
+        ) => edges.find((e) => e.source === source && e.target === target);
+
+        it('does not light the way out of the fallback lane when the step continued', () => {
+          const workflow = withFallback([{ name: 'notify', type: 'console' }]);
+          const stepExecutions = [
+            stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+            stepExec('flaky', ExecutionStatus.FAILED),
+            stepExec('notify', ExecutionStatus.COMPLETED),
+            stepExec('next', ExecutionStatus.COMPLETED),
+          ];
+          const { edges } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions })).result
+            .current;
+
+          const intoFallback = edgeBetween(edges, 'flaky', 'notify');
+          const fromStep = edgeBetween(edges, 'flaky', 'next');
+          const fromFallback = edgeBetween(edges, 'notify', 'next');
+          expect(traversedOf(intoFallback)).toBe(true);
+          expect(continuedOf(fromStep)).toBe(true);
+          expect(labelOf(fromStep)).toBe('continued');
+          expect(traversedOf(fromFallback)).toBe(false);
+          expect(continuedOf(fromFallback)).toBeFalsy();
+        });
+
+        it('still lights the edge into the lane for a step that did not continue', () => {
+          // Without `continue` the lane has no way out in the graph: the failure ends the run.
+          const workflow = withFallback([{ name: 'notify', type: 'console' }], {});
+          const stepExecutions = [
+            stepExec('flaky', ExecutionStatus.FAILED),
+            stepExec('notify', ExecutionStatus.COMPLETED),
+          ];
+          const { edges } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions })).result
+            .current;
+
+          expect(traversedOf(edgeBetween(edges, 'flaky', 'notify'))).toBe(true);
+          expect(continuedOf(edgeBetween(edges, 'flaky', 'next'))).toBeFalsy();
+        });
+
+        it('only unlights the edge that leaves a lane of several steps', () => {
+          const workflow = withFallback([
+            { name: 'notify', type: 'console' },
+            { name: 'cleanup', type: 'console' },
+          ]);
+          const stepExecutions = [
+            stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+            stepExec('flaky', ExecutionStatus.FAILED),
+            stepExec('notify', ExecutionStatus.COMPLETED),
+            stepExec('cleanup', ExecutionStatus.COMPLETED),
+            stepExec('next', ExecutionStatus.COMPLETED),
+          ];
+          const { edges } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions })).result
+            .current;
+
+          expect(traversedOf(edgeBetween(edges, 'notify', 'cleanup'))).toBe(true);
+          expect(traversedOf(edgeBetween(edges, 'cleanup', 'next'))).toBe(false);
+        });
+      });
+
       it('paints continued edges last, over the grey ones sharing their trunk', () => {
         const workflow = minimal({
           steps: [
