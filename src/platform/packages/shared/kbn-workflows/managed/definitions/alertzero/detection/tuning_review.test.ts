@@ -384,8 +384,7 @@ describe('tuning_review stale approved action', () => {
 
       // Posts to the investigation the review reuses. A stale reference to a renamed step
       // would leave the note unposted without any error.
-      const investigation =
-        'steps.find_or_create_investigation.output.investigationConversationId';
+      const investigation = 'steps.find_or_create_investigation.output.investigationConversationId';
       expect(note?.if).toContain(investigation);
       expect(JSON.stringify(note?.with?.inputs)).toContain(investigation);
 
