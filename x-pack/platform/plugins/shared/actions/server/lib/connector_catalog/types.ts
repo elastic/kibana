@@ -46,6 +46,8 @@ export interface ParsedCatalogManifest {
 
 export interface CatalogSource {
   getManifest(options?: CatalogRequestOptions): Promise<string>;
+  /** The base64 Ed25519 signature of the manifest last returned by `getManifest`. */
+  getManifestSignature?(options?: CatalogRequestOptions): Promise<string | undefined>;
   getDefinition(
     entry: CatalogManifestDefinitionEntry,
     options?: CatalogRequestOptions
@@ -54,7 +56,7 @@ export interface CatalogSource {
 }
 
 export interface CatalogVerifier {
-  verifyManifest(raw: string): Promise<void>;
+  verifyManifest(raw: string, signature: string | undefined): Promise<void>;
   verifyDefinition(entry: CatalogManifestDefinitionEntry, yaml: string): Promise<void>;
   verifyAsset(entry: CatalogManifestAssetEntry, content: Buffer): Promise<void>;
 }
@@ -74,12 +76,11 @@ export interface CatalogManifestUpdate {
 /** Throws when the incoming manifest must not be stored. Nothing is written then. */
 export type CheckCatalogManifestUpdate = (update: CatalogManifestUpdate) => void;
 
-/** A catalog source that another plugin registers with the actions plugin. */
+/** A catalog source that another plugin registers. The actions plugin verifies what it reads. */
 export interface ConnectorCatalogSourceRegistration {
   /** Names the source in logs. */
   name: string;
   source: CatalogSource;
-  verifier: CatalogVerifier;
   checkManifestUpdate?: CheckCatalogManifestUpdate;
 }
 
@@ -93,6 +94,8 @@ export interface CatalogSyncResult {
 export interface StoredCatalogManifest {
   /** Manifest JSON text as given. */
   raw: string | undefined;
+  /** The base64 Ed25519 signature of `raw`, checked again when the catalog is loaded. */
+  signature?: string;
   seqNo: number;
   primaryTerm: number;
 }
@@ -130,7 +133,7 @@ export interface ConnectorCatalogStorage {
   createDefinition(definition: StoredCatalogDefinition): Promise<{ created: boolean }>;
   createAsset(asset: StoredCatalogAsset): Promise<{ created: boolean }>;
   replaceManifest(
-    manifest: { raw: string },
+    manifest: { raw: string; signature?: string },
     expected?: Pick<StoredCatalogManifest, 'seqNo' | 'primaryTerm'>
   ): Promise<{ replaced: boolean }>;
 }

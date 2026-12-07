@@ -28,22 +28,15 @@ describe('ConnectorCatalogEprPlugin', () => {
     expect(actions.registerConnectorCatalogSource).not.toHaveBeenCalled();
   });
 
-  it('registers nothing and warns when no public key is configured', () => {
-    const { actions, logger } = setupPlugin({ enabled: true });
-
-    expect(actions.registerConnectorCatalogSource).not.toHaveBeenCalled();
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('xpack.connectorCatalogEpr.publicKeyPath is not set')
-    );
-  });
-
-  it('registers the EPR source with its verifier and update check', () => {
-    const { actions } = setupPlugin({ enabled: true, publicKeyPath: '/keys/epr.asc' });
+  it.each([
+    ['with', { publicKeyPath: '/keys/epr.asc' }],
+    ['without', {}],
+  ])('registers the EPR source and its update check %s a package key', (_, keyConfig) => {
+    const { actions } = setupPlugin({ enabled: true, ...keyConfig });
 
     expect(actions.registerConnectorCatalogSource).toHaveBeenCalledWith({
       name: 'EPR package kibana_connector_specs at https://epr.elastic.co',
-      source: expect.objectContaining({ getManifest: expect.any(Function) }),
-      verifier: expect.objectContaining({ verifyDefinition: expect.any(Function) }),
+      source: expect.objectContaining({ getManifestSignature: expect.any(Function) }),
       checkManifestUpdate: checkEprManifestUpdate,
     });
   });

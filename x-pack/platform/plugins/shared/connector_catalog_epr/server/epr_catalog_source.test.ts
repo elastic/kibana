@@ -5,12 +5,14 @@
  * 2.0.
  */
 
+import { verify } from 'crypto';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { createContentHashVerifier } from './content_hash_verifier';
+import type { EprCatalogSourceOptions } from './epr_catalog_source';
 import { createEprCatalogSource } from './epr_catalog_source';
 import type { SigningKey } from './test_utils/signed_package';
 import {
   buildCatalogPackageZip,
+  generateManifestSigningKey,
   generateSigningKey,
   sha256,
   signZip,
@@ -22,6 +24,7 @@ const KIBANA_VERSION = '9.5.0';
 
 const definitionYaml = 'id: .abuseipdb\nversion: "1.1"\n';
 const icon = Buffer.from('<svg/>');
+const manifestKey = generateManifestSigningKey();
 
 const buildZip = (version: string, catalogVersion = version): Promise<Buffer> =>
   buildCatalogPackageZip({
@@ -30,6 +33,7 @@ const buildZip = (version: string, catalogVersion = version): Promise<Buffer> =>
     catalogVersion,
     definitions: [{ id: '.abuseipdb', version: '1.1', yaml: definitionYaml }],
     icons: { '.abuseipdb': icon },
+    manifestSigningKey: manifestKey.privateKey,
   });
 
 interface ServedPackage {
@@ -58,7 +62,7 @@ describe('createEprCatalogSource', () => {
     return pkg;
   };
 
-  const createSource = (overrides: { maxPackageBytes?: number } = {}) =>
+  const createSource = (overrides: Partial<EprCatalogSourceOptions> = {}) =>
     createEprCatalogSource({
       registryUrl: REGISTRY_URL,
       packageName: PACKAGE_NAME,
@@ -126,27 +130,61 @@ describe('createEprCatalogSource', () => {
     );
     expect(logger.info).toHaveBeenCalledWith(
       expect.stringContaining(
-        `Loaded ${PACKAGE_NAME}-1.10.0 from ${REGISTRY_URL}: 3 catalog file(s)`
+        `Loaded ${PACKAGE_NAME}-1.10.0 from ${REGISTRY_URL}: 4 catalog file(s), package signature signed by key`
       )
     );
   });
 
-  it('serves definitions and assets that pass the content hash verifier', async () => {
+  it('serves the manifest signature, definitions and assets from the same package', async () => {
     await servePackage('1.0.0');
     const source = createSource();
-    const verifier = createContentHashVerifier();
-    const manifest = JSON.parse(await source.getManifest());
-    const [{ id, version, definitionUrl, contentHash }] = manifest.connectors;
-    const definitionEntry = { id, version, path: definitionUrl, contentHash };
-    const iconEntry = { path: 'icons/abuseipdb.svg', sha256: sha256(icon) };
+    const raw = await source.getManifest();
+    const [{ id, version, definitionUrl, contentHash }] = JSON.parse(raw).connectors;
 
-    const yaml = await source.getDefinition(definitionEntry);
-    const asset = await source.getAsset(iconEntry);
+    const signature = await source.getManifestSignature?.();
+    const yaml = await source.getDefinition({ id, version, path: definitionUrl, contentHash });
+    const asset = await source.getAsset({ path: 'icons/abuseipdb.svg', sha256: sha256(icon) });
 
+    expect(signature).toBeDefined();
+    expect(
+      verify(
+        null,
+        Buffer.from(raw),
+        manifestKey.publicKeyPem,
+        Buffer.from(signature ?? '', 'base64')
+      )
+    ).toBe(true);
+    expect(contentHash).toBe(`sha256:${sha256(definitionYaml)}`);
     expect(yaml).toBe(definitionYaml);
     expect(asset.equals(icon)).toBe(true);
-    await expect(verifier.verifyDefinition(definitionEntry, yaml)).resolves.toBeUndefined();
-    await expect(verifier.verifyAsset(iconEntry, asset)).resolves.toBeUndefined();
+  });
+
+  it('gives no manifest signature when the package has none, so the actions plugin refuses it', async () => {
+    const zip = await buildCatalogPackageZip({
+      packageName: PACKAGE_NAME,
+      version: '1.0.0',
+      definitions: [{ id: '.abuseipdb', version: '1.1', yaml: definitionYaml }],
+    });
+    served.push({ version: '1.0.0', zip, signature: await signZip(zip, keys) });
+    const source = createSource();
+    await source.getManifest();
+
+    await expect(source.getManifestSignature?.()).resolves.toBeUndefined();
+  });
+
+  it('skips the package signature check without an OpenPGP key', async () => {
+    const pkg = await servePackage('1.0.0', { signer: await generateSigningKey() });
+    delete pkg.signature;
+    const source = createSource({ readPublicKey: undefined });
+
+    await expect(source.getManifest()).resolves.toContain('"catalogVersion":"1.0.0"');
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining('.zip.sig'),
+      expect.anything()
+    );
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringContaining('package signature not checked')
+    );
   });
 
   it('rejects a package signed by another key and serves none of its files', async () => {

@@ -24,6 +24,7 @@ import type {
 interface ManifestSource {
   type: 'manifest';
   raw: string;
+  signature?: string;
 }
 
 interface DefinitionSource extends StoredCatalogDefinition {
@@ -35,7 +36,7 @@ const INDEX_NOT_FOUND_ERROR_TYPE = 'index_not_found_exception';
 const isResponseErrorWithStatus = (error: unknown, statusCode: number): boolean =>
   error instanceof errors.ResponseError && error.statusCode === statusCode;
 
-// `yaml`, `raw` and `content` are stored but not indexed, so they only live in `_source`.
+// `yaml`, `raw`, `signature` and `content` are stored but not indexed, so they only live in `_source`.
 const catalogStorageSettings = {
   name: CONNECTOR_TYPE_CATALOG_INDEX,
   schema: {
@@ -48,6 +49,7 @@ const catalogStorageSettings = {
       sha256: types.keyword({}),
       yaml: types.text({ index: false }),
       raw: types.text({ index: false }),
+      signature: types.text({ index: false }),
       content: types.text({ index: false }),
     },
   },
@@ -131,6 +133,7 @@ export const createConnectorCatalogStorage = ({
         }
         return {
           raw: typeof _source?.raw === 'string' ? _source.raw : undefined,
+          ...(typeof _source?.signature === 'string' && { signature: _source.signature }),
           seqNo: _seq_no,
           primaryTerm: _primary_term,
         };
@@ -187,11 +190,11 @@ export const createConnectorCatalogStorage = ({
     createAsset: ({ sha256, content }) =>
       createOnly(getCatalogAssetDocId(sha256), { type: 'asset', sha256, content }),
 
-    replaceManifest: async ({ raw }, expected) => {
+    replaceManifest: async ({ raw, signature }, expected) => {
       try {
         await client.index({
           id: CATALOG_MANIFEST_DOC_ID,
-          document: { type: 'manifest', raw },
+          document: { type: 'manifest', raw, ...(signature !== undefined && { signature }) },
           refresh: false,
           ...(expected
             ? { if_seq_no: expected.seqNo, if_primary_term: expected.primaryTerm }

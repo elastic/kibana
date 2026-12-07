@@ -13,7 +13,8 @@ const configSchema = schema.object({
   // Own setting. It does not read xpack.fleet.registryUrl.
   registryUrl: schema.uri({ scheme: ['http', 'https'], defaultValue: 'https://epr.elastic.co' }),
   packageName: schema.string({ defaultValue: 'kibana_connector_specs', maxLength: 256 }),
-  // Armored OpenPGP public key that signs the package. Without it nothing is fetched.
+  // Armored OpenPGP public key of the EPR package signature. Optional: the actions plugin checks
+  // the signed catalog manifest in any case.
   publicKeyPath: schema.maybe(schema.string({ maxLength: 4096 })),
   requestTimeout: schema.duration({ defaultValue: '30s' }),
   // Bounds each download and the unpacked size of the package.

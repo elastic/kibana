@@ -12,13 +12,18 @@ import { download, listPackageVersions, readZipFiles, verifyZipSignature } from 
 // The catalog sits in this folder of the package, in the same layout as the remote catalog.
 export const CATALOG_ROOT = 'catalog/';
 export const CATALOG_MANIFEST_PATH = 'manifest.json';
+export const CATALOG_MANIFEST_SIGNATURE_PATH = 'manifest.json.sig';
 
 export interface EprCatalogSourceOptions {
   registryUrl: string;
   packageName: string;
   kibanaVersion: string;
-  /** Reads the armored OpenPGP public key that signs the package. */
-  readPublicKey: () => Promise<string>;
+  /**
+   * Reads the armored OpenPGP public key of the EPR package signature. Optional: the actions
+   * plugin checks the signed manifest in any case. With a key, a package with a bad signature
+   * is refused before it is unpacked.
+   */
+  readPublicKey?: () => Promise<string>;
   timeoutMs: number;
   maxPackageBytes: number;
   logger: Logger;
@@ -42,9 +47,9 @@ const readManifestCatalogVersion = (raw: string): unknown => {
 };
 
 /**
- * Reads the connector catalog from a signed EPR package with plain HTTP, without the Fleet plugin.
- * `getManifest` downloads the latest compatible package and checks its signature. The definitions
- * and assets come from that same package.
+ * Reads the connector catalog from an EPR package with plain HTTP, without the Fleet plugin.
+ * `getManifest` downloads the latest compatible package. The manifest signature, the definitions
+ * and the assets come from that same package, and the actions plugin verifies them.
  */
 export const createEprCatalogSource = ({
   registryUrl,
@@ -67,9 +72,6 @@ export const createEprCatalogSource = ({
       );
     }
     const { version, download: zipPath, signaturePath } = latest;
-    if (!signaturePath) {
-      throw new Error(`${packageName}-${version} has no signature file`);
-    }
 
     // Paths from the registry are resolved against it, never against another host.
     const toRegistryUrl = (path: string) => {
@@ -80,18 +82,25 @@ export const createEprCatalogSource = ({
       return url.href;
     };
     const zip = await download(toRegistryUrl(zipPath), limits);
-    const armoredSignature = (await download(toRegistryUrl(signaturePath), limits)).toString(
-      'utf8'
-    );
-    const signature = await verifyZipSignature({
-      zip,
-      armoredSignature,
-      armoredPublicKey: await readPublicKey(),
-    });
-    if (!signature.verified) {
-      throw new Error(
-        `The signature of ${packageName}-${version} does not verify: ${signature.error}`
+    let packageSignature = 'not checked';
+    if (readPublicKey) {
+      if (!signaturePath) {
+        throw new Error(`${packageName}-${version} has no signature file`);
+      }
+      const armoredSignature = (await download(toRegistryUrl(signaturePath), limits)).toString(
+        'utf8'
       );
+      const signature = await verifyZipSignature({
+        zip,
+        armoredSignature,
+        armoredPublicKey: await readPublicKey(),
+      });
+      if (!signature.verified) {
+        throw new Error(
+          `The signature of ${packageName}-${version} does not verify: ${signature.error}`
+        );
+      }
+      packageSignature = `signed by key ${signature.keyId}`;
     }
 
     const files = await readZipFiles(zip, {
@@ -99,7 +108,7 @@ export const createEprCatalogSource = ({
       maxBytes: maxPackageBytes,
     });
     logger.info(
-      `Loaded ${packageName}-${version} from ${registryUrl}: ${files.size} catalog file(s), signed by key ${signature.keyId}`
+      `Loaded ${packageName}-${version} from ${registryUrl}: ${files.size} catalog file(s), package signature ${packageSignature}`
     );
     return { version, files };
   };
@@ -130,6 +139,9 @@ export const createEprCatalogSource = ({
       }
       return raw;
     },
+    // The actions plugin checks this signature against the keys in the Kibana build.
+    getManifestSignature: async () =>
+      current?.files.get(CATALOG_MANIFEST_SIGNATURE_PATH)?.toString('utf8').trim(),
     getDefinition: async ({ path }) => readFile(path).toString('utf8'),
     getAsset: async ({ path }) => readFile(path),
   };

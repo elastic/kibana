@@ -7,6 +7,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { createHash, generateKeyPairSync, sign } from 'crypto';
 import { errors } from '@elastic/elasticsearch';
 import moment from 'moment';
 import { BehaviorSubject, of } from 'rxjs';
@@ -54,7 +55,6 @@ import {
   CATALOG_START_LOAD_TIMEOUT_MS,
   CATALOG_REQUEST_WAIT_MS,
   CONNECTOR_TYPE_CATALOG_INDEX,
-  createAcceptAllCatalogVerifier,
 } from './lib/connector_catalog';
 import { loadFixture } from './lib/declarative_connectors/__fixtures__/load_fixture';
 
@@ -244,7 +244,6 @@ describe('Actions Plugin', () => {
       const registration = {
         name: 'first',
         source: { getManifest: jest.fn(), getDefinition: jest.fn(), getAsset: jest.fn() },
-        verifier: createAcceptAllCatalogVerifier(),
       };
 
       setupContract.registerConnectorCatalogSource(registration);
@@ -784,6 +783,21 @@ describe('Actions Plugin', () => {
       const SPEC_TYPE_ID = '.abuseipdb';
       const flush = () => new Promise((resolve) => setImmediate(resolve));
 
+      const specYaml = loadFixture('abuseipdb-1.1.yaml');
+      const contentHash = `sha256:${createHash('sha256').update(specYaml).digest('hex')}`;
+      const signingKeys = generateKeyPairSync('ed25519');
+      const devPublicKey = signingKeys.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+      const manifestRaw = JSON.stringify({
+        catalogVersion: '2026.11.1',
+        connectors: [
+          {
+            id: SPEC_TYPE_ID,
+            version: '1.1',
+            definitionUrl: 'definitions/abuseipdb/1.1.yaml',
+            contentHash,
+          },
+        ],
+      });
       const manifestDoc = {
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
         _id: 'manifest',
@@ -792,7 +806,10 @@ describe('Actions Plugin', () => {
         _primary_term: 1,
         _source: {
           type: 'manifest',
-          raw: JSON.stringify({ connectors: [{ id: SPEC_TYPE_ID, version: '1.1' }] }),
+          raw: manifestRaw,
+          signature: sign(null, Buffer.from(manifestRaw), signingKeys.privateKey).toString(
+            'base64'
+          ),
         },
       };
 
@@ -811,8 +828,8 @@ describe('Actions Plugin', () => {
                 type: 'definition',
                 connectorId: SPEC_TYPE_ID,
                 version: '1.1',
-                yaml: loadFixture('abuseipdb-1.1.yaml'),
-                contentHash: 'sha256:abuseipdb',
+                yaml: specYaml,
+                contentHash,
                 catalogVersion: '2026.11.1',
               },
             },
@@ -825,7 +842,7 @@ describe('Actions Plugin', () => {
         { catalogEnabled = true }: { catalogEnabled?: boolean } = {}
       ) => {
         context = coreMock.createPluginInitializerContext<ActionsConfig>({
-          ...getConfig({ catalog: { enabled: catalogEnabled } }),
+          ...getConfig({ catalog: { enabled: catalogEnabled, devPublicKeys: [devPublicKey] } }),
           ...(enabledActionTypes && { enabledActionTypes }),
         });
         plugin = new ActionsPlugin(context);
@@ -902,7 +919,6 @@ describe('Actions Plugin', () => {
           setupContract.registerConnectorCatalogSource({
             name: 'test source',
             source,
-            verifier: createAcceptAllCatalogVerifier(),
           });
 
           const pluginStart = plugin.start(coreStart, pluginsStart);
@@ -913,6 +929,42 @@ describe('Actions Plugin', () => {
             'The connector catalog sync failed: registry unreachable'
           );
           expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
+        });
+
+        it('registers nothing when the stored manifest does not match its signature', async () => {
+          seedCatalog();
+          const { _source: source } = manifestDoc;
+          getEsClient().get.mockResolvedValue({
+            ...manifestDoc,
+            _source: { ...source, raw: source.raw.replace('2026.11.1', '2026.11.2') },
+          });
+          await setupPlugin();
+
+          const pluginStart = plugin.start(coreStart, pluginsStart);
+          await pluginStart.whenCatalogReady();
+
+          expect(getTypeIds(pluginStart)).not.toContain(SPEC_TYPE_ID);
+          expect(getEsClient().mget).not.toHaveBeenCalled();
+          expect(context.logger.get().warn).toHaveBeenCalledWith(
+            'The first connector catalog load failed: The connector catalog manifest signature does not verify'
+          );
+        });
+
+        it('skips a stored definition that does not match its hash in the manifest', async () => {
+          seedCatalog();
+          const [doc] = (await getEsClient().mget()).docs;
+          getEsClient().mget.mockResolvedValue({
+            docs: [{ ...doc, _source: { ...doc._source, yaml: `${specYaml}\n# changed` } }],
+          });
+          await setupPlugin();
+
+          const pluginStart = plugin.start(coreStart, pluginsStart);
+          await pluginStart.whenCatalogReady();
+
+          expect(getTypeIds(pluginStart)).not.toContain(SPEC_TYPE_ID);
+          expect(context.logger.get().warn).toHaveBeenCalledWith(
+            `Skipping catalog connector "${SPEC_TYPE_ID}" version 1.1: "${SPEC_TYPE_ID}" version 1.1 does not match its contentHash`
+          );
         });
 
         it('resolves whenCatalogReady() when the read fails', async () => {
@@ -1178,7 +1230,6 @@ describe('Actions Plugin', () => {
           setupContract.registerConnectorCatalogSource({
             name: 'test source',
             source,
-            verifier: createAcceptAllCatalogVerifier(),
           });
 
           const pluginStart = plugin.start(coreStart, pluginsStart);

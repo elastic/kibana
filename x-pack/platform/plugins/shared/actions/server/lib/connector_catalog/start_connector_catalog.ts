@@ -10,7 +10,12 @@ import type { ActionTypeRegistry } from '../../action_type_registry';
 import { getErrorMessage } from './get_error_message';
 import { CATALOG_START_LOAD_TIMEOUT_MS } from './constants';
 import { loadCatalogConnectorTypes } from './load_catalog_connector_types';
-import type { CatalogActionType, ConnectorCatalogStorage, StoredCatalogDefinition } from './types';
+import type {
+  CatalogActionType,
+  CatalogVerifier,
+  ConnectorCatalogStorage,
+  StoredCatalogDefinition,
+} from './types';
 
 export interface ConnectorCatalogHandle {
   /** Resolves when the sync and load finish, fail, time out, or are skipped. Never rejects. */
@@ -25,6 +30,8 @@ interface StartConnectorCatalogDeps {
   storage: Pick<ConnectorCatalogStorage, 'getManifest' | 'getDefinitions'>;
   actionTypeRegistry: Pick<ActionTypeRegistry, 'has' | 'register'>;
   buildType: (definition: StoredCatalogDefinition) => CatalogActionType;
+  /** Checks the stored catalog again at load. */
+  verifier?: CatalogVerifier;
   logger: Logger;
   timeoutMs?: number;
   /** Runs once before the load, which still runs if sync fails. */
@@ -36,6 +43,7 @@ export const startConnectorCatalog = ({
   storage,
   actionTypeRegistry,
   buildType,
+  verifier,
   logger,
   timeoutMs = CATALOG_START_LOAD_TIMEOUT_MS,
   sync,
@@ -52,6 +60,7 @@ export const startConnectorCatalog = ({
       storage,
       actionTypeRegistry,
       buildType,
+      verifier,
       logger,
       signal,
     });

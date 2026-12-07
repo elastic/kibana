@@ -19,8 +19,13 @@ import {
   createTestServers,
   getSupertest,
 } from '@kbn/core-test-helpers-kbn-server';
-import type { SigningKey } from '../test_utils/signed_package';
-import { buildCatalogPackageZip, generateSigningKey, signZip } from '../test_utils/signed_package';
+import type { ManifestSigningKey, SigningKey } from '../test_utils/signed_package';
+import {
+  buildCatalogPackageZip,
+  generateManifestSigningKey,
+  generateSigningKey,
+  signZip,
+} from '../test_utils/signed_package';
 
 const PACKAGE_NAME = 'kibana_connector_specs';
 const CATALOG_INDEX = '.kibana_connector_type_catalog';
@@ -63,6 +68,8 @@ describe('Connector catalog synced from an EPR package', () => {
   let mockApi: Server;
   let keyDir: string;
   let signingKey: SigningKey;
+  // Stands in for the Ed25519 key in the Kibana build. Dev mode accepts it from config.
+  const manifestKey = generateManifestSigningKey();
   let served: ServedPackage[] = [];
   const registryRequests: string[] = [];
   const apiRequests: string[] = [];
@@ -72,11 +79,15 @@ describe('Connector catalog synced from an EPR package', () => {
     return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   };
 
-  const servePackage = async (version: string) => {
+  const servePackage = async (
+    version: string,
+    { manifestSigner = manifestKey }: { manifestSigner?: ManifestSigningKey } = {}
+  ) => {
     const zip = await buildCatalogPackageZip({
       packageName: PACKAGE_NAME,
       version,
       definitions: [{ id: CATALOG_TYPE_ID, version: '1.1', yaml: abuseIpdbYaml }],
+      manifestSigningKey: manifestSigner.privateKey,
     });
     served = [{ version, zip, signature: await signZip(zip, signingKey) }];
   };
@@ -86,7 +97,7 @@ describe('Connector catalog synced from an EPR package', () => {
       {
         xpack: {
           actions: {
-            catalog: { enabled: true },
+            catalog: { enabled: true, devPublicKeys: [manifestKey.publicKeyPem] },
             preconfigured: {
               [CONNECTOR_ID]: {
                 name: 'Connector from the EPR catalog',
@@ -193,7 +204,7 @@ describe('Connector catalog synced from an EPR package', () => {
     }
   });
 
-  it('registers a type from a signed package, runs it, and keeps it when an older package is served', async () => {
+  it('registers a type from a signed package, runs it, and refuses an older or untrusted catalog', async () => {
     const registryUrl = await listen(registry);
     const apiUrl = await listen(mockApi);
 
@@ -234,6 +245,18 @@ describe('Connector catalog synced from an EPR package', () => {
     await waitForType(second);
 
     expect(registryRequests).toContain(`/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.0.0.zip`);
+    expect(await getStoredCatalogVersion()).toBe('1.1.0');
+
+    await second.shutdown();
+    root = undefined;
+
+    // Third start: a newer package whose manifest is signed by a key Kibana does not trust.
+    await servePackage('1.2.0', { manifestSigner: generateManifestSigningKey() });
+    registryRequests.length = 0;
+    const third = await startKibana(registryUrl, apiUrl);
+    await waitForType(third);
+
+    expect(registryRequests).toContain(`/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.2.0.zip`);
     expect(await getStoredCatalogVersion()).toBe('1.1.0');
   });
 });

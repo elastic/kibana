@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash, generateKeyPairSync, sign } from 'crypto';
 import type { IncomingHttpHeaders, Server } from 'http';
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
@@ -37,6 +38,23 @@ jest.mock('../plugin', () => {
 });
 
 const CATALOG_TYPE_ID = '.declarative-abuseipdb';
+const CATALOG_YAML = loadFixture('abuseipdb-1.1.yaml').replace(
+  'id: .abuseipdb',
+  `id: ${CATALOG_TYPE_ID}`
+);
+const CATALOG_MANIFEST = JSON.stringify({
+  catalogVersion: '2026.11.1',
+  connectors: [
+    {
+      id: CATALOG_TYPE_ID,
+      version: '1.1',
+      definitionUrl: 'definitions/declarative-abuseipdb/1.1.yaml',
+      contentHash: `sha256:${createHash('sha256').update(CATALOG_YAML).digest('hex')}`,
+    },
+  ],
+});
+// The load checks the stored manifest against the catalog keys. Dev mode accepts this test key.
+const catalogKeys = generateKeyPairSync('ed25519');
 const CONNECTOR_ID = 'catalog-spec-connector';
 const EVENT_LOG_INDEX = '.kibana-event-log-*';
 
@@ -110,7 +128,12 @@ describe('Connector catalog at start', () => {
       {
         xpack: {
           actions: {
-            catalog: { enabled: true },
+            catalog: {
+              enabled: true,
+              devPublicKeys: [
+                catalogKeys.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+              ],
+            },
             preconfigured: {
               [CONNECTOR_ID]: {
                 name: 'Catalog spec connector',
@@ -133,15 +156,15 @@ describe('Connector catalog at start', () => {
           await storage.createDefinition({
             connectorId: CATALOG_TYPE_ID,
             version: '1.1',
-            yaml: loadFixture('abuseipdb-1.1.yaml').replace(
-              'id: .abuseipdb',
-              `id: ${CATALOG_TYPE_ID}`
-            ),
-            contentHash: 'sha256:abuseipdb',
+            yaml: CATALOG_YAML,
+            contentHash: JSON.parse(CATALOG_MANIFEST).connectors[0].contentHash,
             catalogVersion: '2026.11.1',
           });
           await storage.replaceManifest({
-            raw: JSON.stringify({ connectors: [{ id: CATALOG_TYPE_ID, version: '1.1' }] }),
+            raw: CATALOG_MANIFEST,
+            signature: sign(null, Buffer.from(CATALOG_MANIFEST), catalogKeys.privateKey).toString(
+              'base64'
+            ),
           });
           await esClient.indices.refresh({ index: CONNECTOR_TYPE_CATALOG_INDEX });
         },

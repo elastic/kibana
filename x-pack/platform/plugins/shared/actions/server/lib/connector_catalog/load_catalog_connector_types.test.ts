@@ -22,6 +22,7 @@ import { buildTypeFromStoredSpec } from './build_type_from_stored_spec';
 import { loadCatalogConnectorTypes } from './load_catalog_connector_types';
 import type {
   CatalogDefinitionRef,
+  CatalogVerifier,
   ConnectorCatalogStorage,
   StoredCatalogDefinition,
 } from './types';
@@ -53,7 +54,7 @@ const createStorage = ({
   manifest,
   definitions = [],
 }: {
-  manifest?: { raw: string };
+  manifest?: { raw: string; signature?: string };
   definitions?: StoredCatalogDefinition[];
 }): jest.Mocked<Pick<ConnectorCatalogStorage, 'getManifest' | 'getDefinitions'>> => ({
   getManifest: jest.fn().mockResolvedValue(manifest),
@@ -84,12 +85,14 @@ describe('loadCatalogConnectorTypes', () => {
 
   const load = (
     storage: ReturnType<typeof createStorage>,
-    signal: AbortSignal = new AbortController().signal
+    signal: AbortSignal = new AbortController().signal,
+    verifier?: CatalogVerifier
   ) =>
     loadCatalogConnectorTypes({
       storage,
       actionTypeRegistry: registry,
       buildType: (definition) => buildTypeFromStoredSpec(definition, actions),
+      verifier,
       logger,
       signal,
     });
@@ -344,5 +347,104 @@ describe('loadCatalogConnectorTypes', () => {
     await expect(load(storage, controller.signal)).resolves.toBe(0);
 
     expect(registry.has('.declarative-a')).toBe(false);
+  });
+
+  describe('with a verifier', () => {
+    const signedManifest = (refs: CatalogDefinitionRef[]) => ({
+      raw: JSON.stringify({
+        catalogVersion: '2026.11.1',
+        connectors: refs.map(({ id, version }) => ({
+          id,
+          version,
+          definitionUrl: `definitions/${id}/${version}.yaml`,
+          contentHash: `sha256:${id}${version}`,
+        })),
+      }),
+      signature: 'signature',
+    });
+    let verifier: jest.Mocked<CatalogVerifier>;
+
+    beforeEach(() => {
+      verifier = {
+        verifyManifest: jest.fn().mockResolvedValue(undefined),
+        verifyDefinition: jest.fn().mockResolvedValue(undefined),
+        verifyAsset: jest.fn(),
+      };
+    });
+
+    it('checks the stored manifest and each definition against its manifest row', async () => {
+      const manifest = signedManifest([{ id: '.declarative-a', version: '1.0' }]);
+      const storage = createStorage({
+        manifest,
+        definitions: [createDefinition('.declarative-a', '1.0')],
+      });
+
+      await expect(load(storage, undefined, verifier)).resolves.toBe(1);
+
+      expect(verifier.verifyManifest).toHaveBeenCalledWith(manifest.raw, 'signature');
+      expect(verifier.verifyDefinition).toHaveBeenCalledWith(
+        expect.objectContaining({ id: '.declarative-a', contentHash: 'sha256:.declarative-a1.0' }),
+        createYaml('.declarative-a', '1.0')
+      );
+    });
+
+    it('reads no definition when the stored manifest fails its check', async () => {
+      verifier.verifyManifest.mockRejectedValue(new Error('signature does not verify'));
+      const storage = createStorage({
+        manifest: signedManifest([{ id: '.declarative-a', version: '1.0' }]),
+        definitions: [createDefinition('.declarative-a', '1.0')],
+      });
+
+      await expect(load(storage, undefined, verifier)).rejects.toThrow('signature does not verify');
+
+      expect(storage.getDefinitions).not.toHaveBeenCalled();
+      expect(registry.has('.declarative-a')).toBe(false);
+    });
+
+    it('skips a definition that fails its check and registers the others', async () => {
+      verifier.verifyDefinition.mockImplementation(async ({ id }) => {
+        if (id === '.declarative-a') {
+          throw new Error('does not match its contentHash');
+        }
+      });
+      const storage = createStorage({
+        manifest: signedManifest([
+          { id: '.declarative-a', version: '1.0' },
+          { id: '.declarative-b', version: '1.0' },
+        ]),
+        definitions: [
+          createDefinition('.declarative-a', '1.0'),
+          createDefinition('.declarative-b', '1.0'),
+        ],
+      });
+
+      await expect(load(storage, undefined, verifier)).resolves.toBe(1);
+
+      expect(registry.has('.declarative-a')).toBe(false);
+      expect(registry.has('.declarative-b')).toBe(true);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Skipping catalog connector ".declarative-a" version 1.0: does not match its contentHash'
+      );
+    });
+
+    it('skips a definition whose manifest row has no content hash', async () => {
+      const storage = createStorage({
+        manifest: {
+          raw: JSON.stringify({
+            catalogVersion: '2026.11.1',
+            connectors: [{ id: '.declarative-a', version: '1.0' }],
+          }),
+          signature: 'signature',
+        },
+        definitions: [createDefinition('.declarative-a', '1.0')],
+      });
+
+      await expect(load(storage, undefined, verifier)).resolves.toBe(0);
+
+      expect(verifier.verifyDefinition).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Skipping catalog connector ".declarative-a" version 1.0: it is not a valid row of the stored manifest'
+      );
+    });
   });
 });
