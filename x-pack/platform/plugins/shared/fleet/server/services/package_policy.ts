@@ -1548,6 +1548,8 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         ),
         perPage: SO_SEARCH_LIMIT,
         namespaces: isSpacesEnabled ? options.spaceIds : undefined,
+        // Only the IDs are used, the content is read by ID below.
+        fields: ['name'],
       })
       .catch(
         catchAndSetErrorStackTrace.withMessage(
@@ -1555,23 +1557,31 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         )
       );
 
-    if (!packagePolicySO) {
+    if (!packagePolicySO || packagePolicySO.saved_objects.length === 0) {
       logger.debug(() => `No package policies found for agent policy id [${agentPolicyId}]`);
       return [];
     }
 
-    const packagePolicies = packagePolicySO.saved_objects.map((so) =>
-      mapPackagePolicySavedObjectToPackagePolicy(so)
-    );
-
-    for (const packagePolicy of packagePolicies) {
+    for (const so of packagePolicySO.saved_objects) {
       auditLoggingService.writeCustomSoAuditLog({
         action: 'find',
-        id: packagePolicy.id,
-        name: packagePolicy.name,
+        id: so.id,
+        name: so.attributes.name,
         savedObjectType,
       });
     }
+
+    // Search only sees writes up to the last index refresh, and package policy updates don't
+    // wait for one. Read the hits by ID, which is realtime, so the agent policy is always built
+    // from the latest content. Drop hits that were deleted or moved to other agent policies
+    // since the last refresh.
+    const packagePolicies = (
+      await this.getByIDs(
+        soClient,
+        packagePolicySO.saved_objects.map((so) => so.id),
+        { ignoreMissing: true, spaceIds: options.spaceIds }
+      )
+    ).filter((packagePolicy) => packagePolicy.policy_ids?.includes(agentPolicyId));
 
     logger.debug(
       () =>
@@ -2222,6 +2232,12 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         },
         {
           version,
+          // The agent policies are rebuilt below with findAllForAgentPolicy, which reads by ID,
+          // so the latest content is used without waiting for a refresh. When the policy moves
+          // to other agent policies, wait: searches for the new agent policies need to find it.
+          ...(xor(oldPackagePolicy.policy_ids, packagePolicyUpdate.policy_ids ?? []).length === 0
+            ? { refresh: false as const }
+            : {}),
         }
       )
       .catch(catchAndSetErrorStackTrace.withMessage(`update of package policy [${id}] failed`));
