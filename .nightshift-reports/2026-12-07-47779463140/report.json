@@ -1,0 +1,18 @@
+{
+  "smoke": true,
+  "verdict": "partial",
+  "summary": "Pipeline check only. No product behaviour was tested.",
+  "approach": "None: this is a fake report written by run 47779463140.",
+  "setup": ["Deleted 0 old nightshift-e2e/* branches (none existed)."],
+  "checks": [
+    {"title": "A passing step", "status": "pass", "via": ["script"], "details": "Fake."},
+    {"title": "A failing step", "status": "fail", "via": ["script"], "details": "Fake failure.", "evidence": "exit 1"}
+  ],
+  "findings": [
+    {"kind": "bug", "short": "Pipeline smoke test finding", "title": "Pipeline smoke test finding",
+     "details": "## Steps\n1. Run the River e2e workflow in handoff mode.\n\n## Expected\nOne issue is filed, or an existing one is commented on.\n\n## Actual\nA fake finding written by run 47779463140.",
+     "severity": "minor", "fingerprint": "pipeline/smoke-test", "area": "pipeline"},
+    {"kind": "concern", "short": "Fake concern", "title": "A fake concern", "details": "Only shows in the report and Slack."}
+  ],
+  "notCovered": ["Everything: this is a smoke test"]
+}
