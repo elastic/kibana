@@ -60,7 +60,8 @@ const resolveStatus = (
 ): ResolvedStatus => ({
   label: asPlainText(label),
   count: formatCount(count),
-  // EuiHealth only knows a few named colors, so pass the resolved CSS color instead of the key.
+  // The agreed palette is `euiTheme.colors.severity`, whose values differ from EuiHealth's named
+  // colors, so pass the resolved CSS color instead of the key.
   color: euiTheme.colors.severity[color],
   testSubj,
 });
@@ -105,7 +106,8 @@ const useStatusSummaryStyles = () => {
       flex: 1 1 auto;
       flex-wrap: wrap;
       align-items: center;
-      gap: ${euiTheme.size.m};
+      column-gap: ${euiTheme.size.m};
+      row-gap: ${euiTheme.size.xs};
       min-width: 0;
     `;
 
@@ -224,18 +226,22 @@ export const AppHeaderStatusSummary = React.memo<{
               {formattedTotal}
             </EuiText>
           </EuiText>
-          <EuiHorizontalRule margin="s" />
-          <ul css={styles.popoverList}>
-            {resolvedStatuses.map((status, index) => (
-              <li
-                css={styles.popoverItem}
-                data-test-subj={status.testSubj}
-                key={`${status.label}-${index}`}
-              >
-                <StatusEntry status={status} />
-              </li>
-            ))}
-          </ul>
+          {resolvedStatuses.length > 0 && (
+            <>
+              <EuiHorizontalRule margin="s" />
+              <ul css={styles.popoverList}>
+                {resolvedStatuses.map((status, index) => (
+                  <li
+                    css={styles.popoverItem}
+                    data-test-subj={status.testSubj}
+                    key={`${status.label}-${index}`}
+                  >
+                    <StatusEntry status={status} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       </EuiPopover>
       {showInlineStatuses && resolvedStatuses.length > 0 && (

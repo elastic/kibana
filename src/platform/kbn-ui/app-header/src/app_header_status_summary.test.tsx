@@ -202,4 +202,20 @@ describe('AppHeaderView status summary', () => {
 
     expect(getTrigger()).toBeInTheDocument();
   });
+
+  it('shows only the popover title and total when there are no statuses', async () => {
+    render(
+      <AppHeaderView
+        title="Agent policy"
+        statusSummary={{ total: 0, popoverTitle: 'Agent status', statuses: [] }}
+      />
+    );
+
+    expect(getInlineLabels()).toEqual([]);
+
+    const popover = await openPopover();
+    expect(within(popover).getByText('Agent status')).toBeInTheDocument();
+    expect(within(popover).queryByRole('separator')).not.toBeInTheDocument();
+    expect(within(popover).queryByRole('list')).not.toBeInTheDocument();
+  });
 });
