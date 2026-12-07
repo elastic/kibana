@@ -15,7 +15,6 @@
  */
 
 import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
-import { BooleanFromString } from '@kbn/zod-helpers/v4';
 
 export const MonitoringEntitySourceType = lazySchema(() =>
   z.enum(['index', 'entity_analytics_integration'])
@@ -128,78 +127,3 @@ export const MonitoringEntitySource = lazySchema(() =>
   )
 );
 export type MonitoringEntitySource = z.infer<typeof MonitoringEntitySource>;
-
-export const CreateEntitySourceRequestBody = lazySchema(() =>
-  z
-    .object({
-      type: MonitoringEntitySourceType,
-      name: z.string().max(256),
-      indexPattern: z.string().max(1000).optional(),
-      enabled: z.boolean().optional(),
-      matchers: z.array(Matcher).max(100).optional(),
-      filter: Filter.optional(),
-    })
-    .strict()
-);
-export type CreateEntitySourceRequestBody = z.infer<typeof CreateEntitySourceRequestBody>;
-export type CreateEntitySourceRequestBodyInput = z.input<typeof CreateEntitySourceRequestBody>;
-
-export const CreateEntitySourceResponse = lazySchema(() => MonitoringEntitySource);
-export type CreateEntitySourceResponse = z.infer<typeof CreateEntitySourceResponse>;
-
-export const DeleteEntitySourceRequestParams = lazySchema(() =>
-  z.object({
-    id: z.string().max(256),
-  })
-);
-export type DeleteEntitySourceRequestParams = z.infer<typeof DeleteEntitySourceRequestParams>;
-export type DeleteEntitySourceRequestParamsInput = z.input<typeof DeleteEntitySourceRequestParams>;
-
-export const GetEntitySourceRequestParams = lazySchema(() =>
-  z.object({
-    id: z.string().max(256),
-  })
-);
-export type GetEntitySourceRequestParams = z.infer<typeof GetEntitySourceRequestParams>;
-export type GetEntitySourceRequestParamsInput = z.input<typeof GetEntitySourceRequestParams>;
-
-export const GetEntitySourceResponse = lazySchema(() => MonitoringEntitySource);
-export type GetEntitySourceResponse = z.infer<typeof GetEntitySourceResponse>;
-export const ListEntitySourcesRequestQuery = lazySchema(() =>
-  z.object({
-    type: z.string().max(256).optional(),
-    managed: BooleanFromString.optional(),
-    name: z.string().max(256).optional(),
-    page: z.coerce.number().int().min(1).optional(),
-    per_page: z.coerce.number().int().min(1).max(10000).optional(),
-    sort_field: z.string().max(256).optional(),
-    sort_order: z.enum(['asc', 'desc']).optional(),
-  })
-);
-export type ListEntitySourcesRequestQuery = z.infer<typeof ListEntitySourcesRequestQuery>;
-export type ListEntitySourcesRequestQueryInput = z.input<typeof ListEntitySourcesRequestQuery>;
-
-export const ListEntitySourcesResponse = lazySchema(() =>
-  z.object({
-    sources: z.array(MonitoringEntitySource),
-    page: z.number().int().min(1),
-    per_page: z.number().int().min(1).max(10000),
-    total: z.number().int().min(0),
-  })
-);
-export type ListEntitySourcesResponse = z.infer<typeof ListEntitySourcesResponse>;
-
-export const UpdateEntitySourceRequestParams = lazySchema(() =>
-  z.object({
-    id: z.string().max(256),
-  })
-);
-export type UpdateEntitySourceRequestParams = z.infer<typeof UpdateEntitySourceRequestParams>;
-export type UpdateEntitySourceRequestParamsInput = z.input<typeof UpdateEntitySourceRequestParams>;
-
-export const UpdateEntitySourceRequestBody = lazySchema(() => UpdateEntitySourceNoadditionalProps);
-export type UpdateEntitySourceRequestBody = z.infer<typeof UpdateEntitySourceRequestBody>;
-export type UpdateEntitySourceRequestBodyInput = z.input<typeof UpdateEntitySourceRequestBody>;
-
-export const UpdateEntitySourceResponse = lazySchema(() => MonitoringEntitySource);
-export type UpdateEntitySourceResponse = z.infer<typeof UpdateEntitySourceResponse>;

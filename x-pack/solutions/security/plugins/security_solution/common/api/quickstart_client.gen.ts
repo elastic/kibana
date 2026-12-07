@@ -284,53 +284,6 @@ import type {
   EntityDetailsHighlightsResponse,
 } from './entity_analytics/entity_details/highlights.gen';
 import type { RunEntityAnalyticsMigrationsResponse } from './entity_analytics/migrations/run_migrations_route.gen';
-import type {
-  CreatePrivilegesImportIndexRequestBodyInput,
-  CreatePrivilegesImportIndexResponse,
-} from './entity_analytics/monitoring/create_index.gen';
-import type {
-  DeleteMonitoringEngineRequestQueryInput,
-  DeleteMonitoringEngineResponse,
-} from './entity_analytics/monitoring/engine/delete.gen';
-import type { DisableMonitoringEngineResponse } from './entity_analytics/monitoring/engine/disable.gen';
-import type { InitMonitoringEngineResponse } from './entity_analytics/monitoring/engine/init.gen';
-import type { ScheduleMonitoringEngineResponse } from './entity_analytics/monitoring/engine/schedule_now.gen';
-import type { PrivMonHealthResponse } from './entity_analytics/monitoring/health.gen';
-import type {
-  CreateEntitySourceRequestBodyInput,
-  CreateEntitySourceResponse,
-  DeleteEntitySourceRequestParamsInput,
-  GetEntitySourceRequestParamsInput,
-  GetEntitySourceResponse,
-  ListEntitySourcesRequestQueryInput,
-  ListEntitySourcesResponse,
-  UpdateEntitySourceRequestParamsInput,
-  UpdateEntitySourceRequestBodyInput,
-  UpdateEntitySourceResponse,
-} from './entity_analytics/monitoring/monitoring_entity_source/monitoring_entity_source.gen';
-import type { PrivMonPrivilegesResponse } from './entity_analytics/monitoring/privileges.gen';
-import type {
-  SearchPrivilegesIndicesRequestQueryInput,
-  SearchPrivilegesIndicesResponse,
-} from './entity_analytics/monitoring/search_indices.gen';
-import type {
-  CreatePrivMonUserRequestBodyInput,
-  CreatePrivMonUserResponse,
-} from './entity_analytics/monitoring/users/create.gen';
-import type {
-  DeletePrivMonUserRequestParamsInput,
-  DeletePrivMonUserResponse,
-} from './entity_analytics/monitoring/users/delete.gen';
-import type {
-  ListPrivMonUsersRequestQueryInput,
-  ListPrivMonUsersResponse,
-} from './entity_analytics/monitoring/users/list.gen';
-import type {
-  UpdatePrivMonUserRequestParamsInput,
-  UpdatePrivMonUserRequestBodyInput,
-  UpdatePrivMonUserResponse,
-} from './entity_analytics/monitoring/users/update.gen';
-import type { PrivmonBulkUploadUsersCSVResponse } from './entity_analytics/monitoring/users/upload_csv.gen';
 import type { CleanUpRiskEngineResponse } from './entity_analytics/risk_engine/engine_cleanup_route.gen';
 import type {
   ConfigureRiskEngineSavedObjectRequestBodyInput,
@@ -864,63 +817,6 @@ If a record already exists for the specified entity, that record is overwritten 
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-    * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Create a new entity source configuration.
-
-    */
-  async createEntitySource(props: CreateEntitySourceProps) {
-    this.log.info(`${new Date().toISOString()} Calling API CreateEntitySource`);
-    return this.kbnClient
-      .request<CreateEntitySourceResponse>({
-        path: '/api/entity_analytics/monitoring/entity_source',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
-        body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-    * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Create an index for Privileges Monitoring import.
-
-    */
-  async createPrivilegesImportIndex(props: CreatePrivilegesImportIndexProps) {
-    this.log.info(`${new Date().toISOString()} Calling API CreatePrivilegesImportIndex`);
-    return this.kbnClient
-      .request<CreatePrivilegesImportIndexResponse>({
-        path: '/api/entity_analytics/monitoring/privileges/indices',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'PUT',
-        body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-    * **Deprecated in 9.4.0.** Use the Watchlists API instead.
-
-Creates a new privileged user to be monitored by the Privilege Monitoring Engine.
-
-    */
-  async createPrivMonUser(props: CreatePrivMonUserProps) {
-    this.log.info(`${new Date().toISOString()} Calling API CreatePrivMonUser`);
-    return this.kbnClient
-      .request<CreatePrivMonUserResponse>({
-        path: '/api/entity_analytics/monitoring/users',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
-        body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
    * Parses QRadar XML export and adds rules to an existing migration
    */
   async createQRadarRuleMigrationRules(props: CreateQRadarRuleMigrationRulesProps) {
@@ -1217,24 +1113,6 @@ Delete the asset criticality record for a specific entity.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-    * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Delete an entity source configuration.
-
-    */
-  async deleteEntitySource(props: DeleteEntitySourceProps) {
-    this.log.info(`${new Date().toISOString()} Calling API DeleteEntitySource`);
-    return this.kbnClient
-      .request({
-        path: replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', props.params),
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'DELETE',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
     * Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
 
 Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
@@ -1251,23 +1129,6 @@ requirement every operation returns `403`.
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
         },
         method: 'DELETE',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-   * **Deprecated in 9.4.0.** Deletes the Privilege Monitoring Engine and optionally removes all associated privileged user data.
-   */
-  async deleteMonitoringEngine(props: DeleteMonitoringEngineProps) {
-    this.log.info(`${new Date().toISOString()} Calling API DeleteMonitoringEngine`);
-    return this.kbnClient
-      .request<DeleteMonitoringEngineResponse>({
-        path: '/api/entity_analytics/monitoring/engine/delete',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'DELETE',
-
-        query: props.query,
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -1289,24 +1150,6 @@ Requires the **Timeline and Notes** write privilege (`notes_write`).
         },
         method: 'DELETE',
         body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-    * **Deprecated in 9.4.0.** Use the Watchlists API instead.
-
-Removes a privileged user from monitoring by their document ID.
-
-    */
-  async deletePrivMonUser(props: DeletePrivMonUserProps) {
-    this.log.info(`${new Date().toISOString()} Calling API DeletePrivMonUser`);
-    return this.kbnClient
-      .request<DeletePrivMonUserResponse>({
-        path: replaceParams('/api/entity_analytics/monitoring/users/{id}', props.params),
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'DELETE',
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -1393,21 +1236,6 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
           [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
         method: 'DELETE',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-   * **Deprecated in 9.4.0.** Disables the Privilege Monitoring Engine, stopping all monitoring activity without removing data.
-   */
-  async disableMonitoringEngine() {
-    this.log.info(`${new Date().toISOString()} Calling API DisableMonitoringEngine`);
-    return this.kbnClient
-      .request<DisableMonitoringEngineResponse>({
-        path: '/api/entity_analytics/monitoring/engine/disable',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -2042,24 +1870,6 @@ finishes and then call this operation once.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-    * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Get an entity source configuration by ID.
-
-    */
-  async getEntitySource(props: GetEntitySourceProps) {
-    this.log.info(`${new Date().toISOString()} Calling API GetEntitySource`);
-    return this.kbnClient
-      .request<GetEntitySourceResponse>({
-        path: replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', props.params),
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'GET',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
     * Retrieve the gap auto fill scheduler of the current Kibana space.
 
 There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
@@ -2534,21 +2344,6 @@ response reports a result for each one.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
-   */
-  async initMonitoringEngine() {
-    this.log.info(`${new Date().toISOString()} Calling API InitMonitoringEngine`);
-    return this.kbnClient
-      .request<InitMonitoringEngineResponse>({
-        path: '/api/entity_analytics/monitoring/engine/init',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
    * Installs migration dashboards
    */
   async installMigrationDashboards(props: InstallMigrationDashboardsProps) {
@@ -2643,46 +2438,6 @@ Each row will match up to 10,000 entities.
         },
         method: 'POST',
         body: props.attachment,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-    * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-List all entity source configurations.
-
-    */
-  async listEntitySources(props: ListEntitySourcesProps) {
-    this.log.info(`${new Date().toISOString()} Calling API ListEntitySources`);
-    return this.kbnClient
-      .request<ListEntitySourcesResponse>({
-        path: '/api/entity_analytics/monitoring/entity_source/list',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'GET',
-
-        query: props.query,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-    * **Deprecated in 9.4.0.** Use the Watchlists API instead.
-
-Returns a list of all privileged users currently being monitored. Supports optional KQL filtering.
-
-    */
-  async listPrivMonUsers(props: ListPrivMonUsersProps) {
-    this.log.info(`${new Date().toISOString()} Calling API ListPrivMonUsers`);
-    return this.kbnClient
-      .request<ListPrivMonUsersResponse>({
-        path: '/api/entity_analytics/monitoring/users/list',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'GET',
-
-        query: props.query,
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -2903,58 +2658,6 @@ Requires the **Timeline and Notes** write privilege (`notes_write`).
         },
         method: 'POST',
         body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-    * **Deprecated in 9.4.0.** Use the Watchlists API instead.
-
-Bulk upserts privileged users by uploading a CSV file. Returns per-row errors and aggregate upload statistics.
-
-    */
-  async privmonBulkUploadUsersCsv(props: PrivmonBulkUploadUsersCSVProps) {
-    this.log.info(`${new Date().toISOString()} Calling API PrivmonBulkUploadUsersCSV`);
-    return this.kbnClient
-      .request<PrivmonBulkUploadUsersCSVResponse>({
-        path: '/api/entity_analytics/monitoring/users/_csv',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
-        body: props.attachment,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-   * **Deprecated in 9.4.0.** Returns the current health status of the Privilege Monitoring Engine, including engine status, error details, and user count statistics.
-   */
-  async privMonHealth() {
-    this.log.info(`${new Date().toISOString()} Calling API PrivMonHealth`);
-    return this.kbnClient
-      .request<PrivMonHealthResponse>({
-        path: '/api/entity_analytics/monitoring/privileges/health',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'GET',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-    * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Check if the current user has all required permissions for Privilege Monitoring.
-
-    */
-  async privMonPrivileges() {
-    this.log.info(`${new Date().toISOString()} Calling API PrivMonPrivileges`);
-    return this.kbnClient
-      .request<PrivMonPrivilegesResponse>({
-        path: '/api/entity_analytics/monitoring/privileges/privileges',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'GET',
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -3276,21 +2979,6 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
-   */
-  async scheduleMonitoringEngine() {
-    this.log.info(`${new Date().toISOString()} Calling API ScheduleMonitoringEngine`);
-    return this.kbnClient
-      .request<ScheduleMonitoringEngineResponse>({
-        path: '/api/entity_analytics/monitoring/engine/schedule_now',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
    * Find and/or aggregate detection alerts that match the given query.
    */
   async searchAlerts(props: SearchAlertsProps) {
@@ -3319,26 +3007,6 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
         },
         method: 'POST',
         body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-    * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Search Indices for Privileges Monitoring import.
-
-    */
-  async searchPrivilegesIndices(props: SearchPrivilegesIndicesProps) {
-    this.log.info(`${new Date().toISOString()} Calling API SearchPrivilegesIndices`);
-    return this.kbnClient
-      .request<SearchPrivilegesIndicesResponse>({
-        path: '/api/entity_analytics/monitoring/privileges/indices',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'GET',
-
-        query: props.query,
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -3710,44 +3378,6 @@ remain on the watchlist.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-    * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Update an entity source configuration.
-
-    */
-  async updateEntitySource(props: UpdateEntitySourceProps) {
-    this.log.info(`${new Date().toISOString()} Calling API UpdateEntitySource`);
-    return this.kbnClient
-      .request<UpdateEntitySourceResponse>({
-        path: replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', props.params),
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'PUT',
-        body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-    * **Deprecated in 9.4.0.** Use the Watchlists API instead.
-
-Updates the details of an existing monitored privileged user by their document ID.
-
-    */
-  async updatePrivMonUser(props: UpdatePrivMonUserProps) {
-    this.log.info(`${new Date().toISOString()} Calling API UpdatePrivMonUser`);
-    return this.kbnClient
-      .request<UpdatePrivMonUserResponse>({
-        path: replaceParams('/api/entity_analytics/monitoring/users/{id}', props.params),
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'PUT',
-        body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
     * Update a detection rule using the `rule_id` or `id` field. The original rule is replaced, and all unspecified fields are deleted.
 
 The difference between the `id` and `rule_id` is that the `id` is a unique rule identifier that is randomly generated when a rule is created and cannot be set, whereas `rule_id` is a stable rule identifier that can be assigned during rule creation.
@@ -4069,15 +3699,6 @@ export interface CreateDashboardMigrationDashboardsProps {
   params: CreateDashboardMigrationDashboardsRequestParamsInput;
   body: CreateDashboardMigrationDashboardsRequestBodyInput;
 }
-export interface CreateEntitySourceProps {
-  body: CreateEntitySourceRequestBodyInput;
-}
-export interface CreatePrivilegesImportIndexProps {
-  body: CreatePrivilegesImportIndexRequestBodyInput;
-}
-export interface CreatePrivMonUserProps {
-  body: CreatePrivMonUserRequestBodyInput;
-}
 export interface CreateQRadarRuleMigrationRulesProps {
   params: CreateQRadarRuleMigrationRulesRequestParamsInput;
   body: CreateQRadarRuleMigrationRulesRequestBodyInput;
@@ -4123,17 +3744,8 @@ export interface DeleteAssetCriticalityRecordProps {
 export interface DeleteDashboardMigrationProps {
   params: DeleteDashboardMigrationRequestParamsInput;
 }
-export interface DeleteEntitySourceProps {
-  params: DeleteEntitySourceRequestParamsInput;
-}
-export interface DeleteMonitoringEngineProps {
-  query: DeleteMonitoringEngineRequestQueryInput;
-}
 export interface DeleteNoteProps {
   body: DeleteNoteRequestBodyInput;
-}
-export interface DeletePrivMonUserProps {
-  params: DeletePrivMonUserRequestParamsInput;
 }
 export interface DeleteRuleProps {
   query: DeleteRuleRequestQueryInput;
@@ -4250,9 +3862,6 @@ export interface GetEndpointSuggestionsProps {
   params: GetEndpointSuggestionsRequestParamsInput;
   body: GetEndpointSuggestionsRequestBodyInput;
 }
-export interface GetEntitySourceProps {
-  params: GetEntitySourceRequestParamsInput;
-}
 export interface GetNotesProps {
   query: GetNotesRequestQueryInput;
 }
@@ -4337,12 +3946,6 @@ export interface InstallPrepackedTimelinesProps {
 export interface InternalUploadAssetCriticalityV2CsvProps {
   attachment: FormData;
 }
-export interface ListEntitySourcesProps {
-  query: ListEntitySourcesRequestQueryInput;
-}
-export interface ListPrivMonUsersProps {
-  query: ListPrivMonUsersRequestQueryInput;
-}
 export interface ListWatchlistEntitySourcesProps {
   query: ListWatchlistEntitySourcesRequestQueryInput;
   params: ListWatchlistEntitySourcesRequestParamsInput;
@@ -4371,9 +3974,6 @@ export interface PersistPinnedEventRouteProps {
 }
 export interface PreviewRiskScoreProps {
   body: PreviewRiskScoreRequestBodyInput;
-}
-export interface PrivmonBulkUploadUsersCSVProps {
-  attachment: FormData;
 }
 export interface ReadAlertsMigrationStatusProps {
   query: ReadAlertsMigrationStatusRequestQueryInput;
@@ -4418,9 +4018,6 @@ export interface SearchAlertsProps {
 }
 export interface SearchAttacksProps {
   body: SearchAttacksRequestBodyInput;
-}
-export interface SearchPrivilegesIndicesProps {
-  query: SearchPrivilegesIndicesRequestQueryInput;
 }
 export interface SearchRulesProps {
   body: SearchRulesRequestBodyInput;
@@ -4489,14 +4086,6 @@ export interface UnassignWatchlistEntitiesProps {
 export interface UpdateDashboardMigrationProps {
   params: UpdateDashboardMigrationRequestParamsInput;
   body: UpdateDashboardMigrationRequestBodyInput;
-}
-export interface UpdateEntitySourceProps {
-  params: UpdateEntitySourceRequestParamsInput;
-  body: UpdateEntitySourceRequestBodyInput;
-}
-export interface UpdatePrivMonUserProps {
-  params: UpdatePrivMonUserRequestParamsInput;
-  body: UpdatePrivMonUserRequestBodyInput;
 }
 export interface UpdateRuleProps {
   body: UpdateRuleRequestBodyInput;

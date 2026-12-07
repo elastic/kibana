@@ -30,24 +30,12 @@ import type {
 import type { BulkUpsertAssetCriticalityRecordsRequestBodyInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/bulk_upload_asset_criticality.gen';
 import type { ConfigureRiskEngineSavedObjectRequestBodyInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/engine_configure_saved_object_route.gen';
 import type { CreateAssetCriticalityRecordRequestBodyInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/create_asset_criticality.gen';
-import type {
-  CreateEntitySourceRequestBodyInput,
-  DeleteEntitySourceRequestParamsInput,
-  GetEntitySourceRequestParamsInput,
-  ListEntitySourcesRequestQueryInput,
-  UpdateEntitySourceRequestParamsInput,
-  UpdateEntitySourceRequestBodyInput,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/monitoring_entity_source/monitoring_entity_source.gen';
-import type { CreatePrivilegesImportIndexRequestBodyInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/create_index.gen';
-import type { CreatePrivMonUserRequestBodyInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/users/create.gen';
 import type { CreateWatchlistRequestBodyInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/management/create.gen';
 import type {
   CreateWatchlistEntitySourceRequestParamsInput,
   CreateWatchlistEntitySourceRequestBodyInput,
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/create.gen';
 import type { DeleteAssetCriticalityRecordRequestQueryInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/delete_asset_criticality.gen';
-import type { DeleteMonitoringEngineRequestQueryInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/engine/delete.gen';
-import type { DeletePrivMonUserRequestParamsInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/users/delete.gen';
 import type { DeleteWatchlistEntitySourceRequestParamsInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/delete.gen';
 import type { EntityDetailsHighlightsRequestBodyInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/entity_details/highlights.gen';
 import type { FindAssetCriticalityRecordsRequestQueryInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/list_asset_criticality.gen';
@@ -61,22 +49,16 @@ import type { GetAssetCriticalityRecordRequestQueryInput } from '@kbn/security-s
 import type { GetRiskScoreHistoryRequestQueryInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/risk_score_history_route.gen';
 import type { GetWatchlistRequestParamsInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/management/get.gen';
 import type { GetWatchlistEntitySourceRequestParamsInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/get.gen';
-import type { ListPrivMonUsersRequestQueryInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/users/list.gen';
 import type {
   ListWatchlistEntitySourcesRequestQueryInput,
   ListWatchlistEntitySourcesRequestParamsInput,
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/list.gen';
 import type { PreviewRiskScoreRequestBodyInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/preview_route.gen';
-import type { SearchPrivilegesIndicesRequestQueryInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/search_indices.gen';
 import type { SyncWatchlistRequestParamsInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/sync/sync.gen';
 import type {
   UnassignWatchlistEntitiesRequestParamsInput,
   UnassignWatchlistEntitiesRequestBodyInput,
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/entities/unassign.gen';
-import type {
-  UpdatePrivMonUserRequestParamsInput,
-  UpdatePrivMonUserRequestBodyInput,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/users/update.gen';
 import type {
   UpdateWatchlistRequestParamsInput,
   UpdateWatchlistRequestBodyInput,
@@ -190,51 +172,6 @@ If a record already exists for the specified entity, that record is overwritten 
       .send(props.body as object);
   },
   /**
-      * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Create a new entity source configuration.
-
-      */
-  createEntitySource(props: CreateEntitySourceProps, kibanaSpace: string = 'default') {
-    return supertest
-      .post(getRouteUrlForSpace('/api/entity_analytics/monitoring/entity_source', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
-      .send(props.body as object);
-  },
-  /**
-      * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Create an index for Privileges Monitoring import.
-
-      */
-  createPrivilegesImportIndex(
-    props: CreatePrivilegesImportIndexProps,
-    kibanaSpace: string = 'default'
-  ) {
-    return supertest
-      .put(getRouteUrlForSpace('/api/entity_analytics/monitoring/privileges/indices', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
-      .send(props.body as object);
-  },
-  /**
-      * **Deprecated in 9.4.0.** Use the Watchlists API instead.
-
-Creates a new privileged user to be monitored by the Privilege Monitoring Engine.
-
-      */
-  createPrivMonUser(props: CreatePrivMonUserProps, kibanaSpace: string = 'default') {
-    return supertest
-      .post(getRouteUrlForSpace('/api/entity_analytics/monitoring/users', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
-      .send(props.body as object);
-  },
-  /**
    * Creates a new entity analytics watchlist with an optional set of entity sources. Watchlists apply a risk score modifier to matched entities.
    */
   createWatchlist(props: CreateWatchlistProps, kibanaSpace: string = 'default') {
@@ -281,53 +218,6 @@ Delete the asset criticality record for a specific entity.
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .query(props.query);
   },
-  /**
-      * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Delete an entity source configuration.
-
-      */
-  deleteEntitySource(props: DeleteEntitySourceProps, kibanaSpace: string = 'default') {
-    return supertest
-      .delete(
-        getRouteUrlForSpace(
-          replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', props.params),
-          kibanaSpace
-        )
-      )
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
-   * **Deprecated in 9.4.0.** Deletes the Privilege Monitoring Engine and optionally removes all associated privileged user data.
-   */
-  deleteMonitoringEngine(props: DeleteMonitoringEngineProps, kibanaSpace: string = 'default') {
-    return supertest
-      .delete(getRouteUrlForSpace('/api/entity_analytics/monitoring/engine/delete', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
-      .query(props.query);
-  },
-  /**
-      * **Deprecated in 9.4.0.** Use the Watchlists API instead.
-
-Removes a privileged user from monitoring by their document ID.
-
-      */
-  deletePrivMonUser(props: DeletePrivMonUserProps, kibanaSpace: string = 'default') {
-    return supertest
-      .delete(
-        getRouteUrlForSpace(
-          replaceParams('/api/entity_analytics/monitoring/users/{id}', props.params),
-          kibanaSpace
-        )
-      )
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
   deleteWatchlistEntitySource(
     props: DeleteWatchlistEntitySourceProps,
     kibanaSpace: string = 'default'
@@ -342,16 +232,6 @@ Removes a privileged user from monitoring by their document ID.
           kibanaSpace
         )
       )
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
-   * **Deprecated in 9.4.0.** Disables the Privilege Monitoring Engine, stopping all monitoring activity without removing data.
-   */
-  disableMonitoringEngine(kibanaSpace: string = 'default') {
-    return supertest
-      .post(getRouteUrlForSpace('/api/entity_analytics/monitoring/engine/disable', kibanaSpace))
       .set('kbn-xsrf', 'true')
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
@@ -442,24 +322,6 @@ Removes a privileged user from monitoring by their document ID.
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
-      * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Get an entity source configuration by ID.
-
-      */
-  getEntitySource(props: GetEntitySourceProps, kibanaSpace: string = 'default') {
-    return supertest
-      .get(
-        getRouteUrlForSpace(
-          replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', props.params),
-          kibanaSpace
-        )
-      )
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
    * Returns time-ordered historical risk score entries from the risk score time-series index for a given entity.
    */
   getRiskScoreHistory(props: GetRiskScoreHistoryProps, kibanaSpace: string = 'default') {
@@ -501,16 +363,6 @@ Get an entity source configuration by ID.
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
-   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
-   */
-  initMonitoringEngine(kibanaSpace: string = 'default') {
-    return supertest
-      .post(getRouteUrlForSpace('/api/entity_analytics/monitoring/engine/init', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
       * Uploads a CSV file to assign asset criticality.
 
 CSV must contain header row with "type" and "criticality_level" columns, in addition to ECS fields used to match entities in the entity store (e.g. "host.name", "user.id", "user.email").
@@ -524,34 +376,6 @@ Each row will match up to 10,000 entities.
       .set('kbn-xsrf', 'true')
       .set(ELASTIC_HTTP_VERSION_HEADER, '1')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
-      * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-List all entity source configurations.
-
-      */
-  listEntitySources(props: ListEntitySourcesProps, kibanaSpace: string = 'default') {
-    return supertest
-      .get(getRouteUrlForSpace('/api/entity_analytics/monitoring/entity_source/list', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
-      .query(props.query);
-  },
-  /**
-      * **Deprecated in 9.4.0.** Use the Watchlists API instead.
-
-Returns a list of all privileged users currently being monitored. Supports optional KQL filtering.
-
-      */
-  listPrivMonUsers(props: ListPrivMonUsersProps, kibanaSpace: string = 'default') {
-    return supertest
-      .get(getRouteUrlForSpace('/api/entity_analytics/monitoring/users/list', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
-      .query(props.query);
   },
   listWatchlistEntitySources(
     props: ListWatchlistEntitySourcesProps,
@@ -593,44 +417,6 @@ Returns a list of all privileged users currently being monitored. Supports optio
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .send(props.body as object);
   },
-  /**
-      * **Deprecated in 9.4.0.** Use the Watchlists API instead.
-
-Bulk upserts privileged users by uploading a CSV file. Returns per-row errors and aggregate upload statistics.
-
-      */
-  privmonBulkUploadUsersCsv(kibanaSpace: string = 'default') {
-    return supertest
-      .post(getRouteUrlForSpace('/api/entity_analytics/monitoring/users/_csv', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
-   * **Deprecated in 9.4.0.** Returns the current health status of the Privilege Monitoring Engine, including engine status, error details, and user count statistics.
-   */
-  privMonHealth(kibanaSpace: string = 'default') {
-    return supertest
-      .get(getRouteUrlForSpace('/api/entity_analytics/monitoring/privileges/health', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
-      * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Check if the current user has all required permissions for Privilege Monitoring.
-
-      */
-  privMonPrivileges(kibanaSpace: string = 'default') {
-    return supertest
-      .get(
-        getRouteUrlForSpace('/api/entity_analytics/monitoring/privileges/privileges', kibanaSpace)
-      )
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
   readRiskEngineSettings(kibanaSpace: string = 'default') {
     return supertest
       .get(getRouteUrlForSpace('/internal/risk_score/engine/settings', kibanaSpace))
@@ -651,32 +437,6 @@ Check if the current user has all required permissions for Privilege Monitoring.
       .set('kbn-xsrf', 'true')
       .set(ELASTIC_HTTP_VERSION_HEADER, '1')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
-   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
-   */
-  scheduleMonitoringEngine(kibanaSpace: string = 'default') {
-    return supertest
-      .post(
-        getRouteUrlForSpace('/api/entity_analytics/monitoring/engine/schedule_now', kibanaSpace)
-      )
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
-  },
-  /**
-      * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Search Indices for Privileges Monitoring import.
-
-      */
-  searchPrivilegesIndices(props: SearchPrivilegesIndicesProps, kibanaSpace: string = 'default') {
-    return supertest
-      .get(getRouteUrlForSpace('/api/entity_analytics/monitoring/privileges/indices', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
-      .query(props.query);
   },
   syncWatchlist(props: SyncWatchlistProps, kibanaSpace: string = 'default') {
     return supertest
@@ -708,44 +468,6 @@ remain on the watchlist.
             '/api/entity_analytics/watchlists/{watchlist_id}/entities/unassign',
             props.params
           ),
-          kibanaSpace
-        )
-      )
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
-      .send(props.body as object);
-  },
-  /**
-      * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
-
-Update an entity source configuration.
-
-      */
-  updateEntitySource(props: UpdateEntitySourceProps, kibanaSpace: string = 'default') {
-    return supertest
-      .put(
-        getRouteUrlForSpace(
-          replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', props.params),
-          kibanaSpace
-        )
-      )
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
-      .send(props.body as object);
-  },
-  /**
-      * **Deprecated in 9.4.0.** Use the Watchlists API instead.
-
-Updates the details of an existing monitored privileged user by their document ID.
-
-      */
-  updatePrivMonUser(props: UpdatePrivMonUserProps, kibanaSpace: string = 'default') {
-    return supertest
-      .put(
-        getRouteUrlForSpace(
-          replaceParams('/api/entity_analytics/monitoring/users/{id}', props.params),
           kibanaSpace
         )
       )
@@ -878,15 +600,6 @@ export interface ConfigureRiskEngineSavedObjectProps {
 export interface CreateAssetCriticalityRecordProps {
   body: CreateAssetCriticalityRecordRequestBodyInput;
 }
-export interface CreateEntitySourceProps {
-  body: CreateEntitySourceRequestBodyInput;
-}
-export interface CreatePrivilegesImportIndexProps {
-  body: CreatePrivilegesImportIndexRequestBodyInput;
-}
-export interface CreatePrivMonUserProps {
-  body: CreatePrivMonUserRequestBodyInput;
-}
 export interface CreateWatchlistProps {
   body: CreateWatchlistRequestBodyInput;
 }
@@ -896,15 +609,6 @@ export interface CreateWatchlistEntitySourceProps {
 }
 export interface DeleteAssetCriticalityRecordProps {
   query: DeleteAssetCriticalityRecordRequestQueryInput;
-}
-export interface DeleteEntitySourceProps {
-  params: DeleteEntitySourceRequestParamsInput;
-}
-export interface DeleteMonitoringEngineProps {
-  query: DeleteMonitoringEngineRequestQueryInput;
-}
-export interface DeletePrivMonUserProps {
-  params: DeletePrivMonUserRequestParamsInput;
 }
 export interface DeleteWatchlistEntitySourceProps {
   params: DeleteWatchlistEntitySourceRequestParamsInput;
@@ -926,9 +630,6 @@ export interface GetAnomalySummaryProps {
 export interface GetAssetCriticalityRecordProps {
   query: GetAssetCriticalityRecordRequestQueryInput;
 }
-export interface GetEntitySourceProps {
-  params: GetEntitySourceRequestParamsInput;
-}
 export interface GetRiskScoreHistoryProps {
   query: GetRiskScoreHistoryRequestQueryInput;
 }
@@ -938,12 +639,6 @@ export interface GetWatchlistProps {
 export interface GetWatchlistEntitySourceProps {
   params: GetWatchlistEntitySourceRequestParamsInput;
 }
-export interface ListEntitySourcesProps {
-  query: ListEntitySourcesRequestQueryInput;
-}
-export interface ListPrivMonUsersProps {
-  query: ListPrivMonUsersRequestQueryInput;
-}
 export interface ListWatchlistEntitySourcesProps {
   query: ListWatchlistEntitySourcesRequestQueryInput;
   params: ListWatchlistEntitySourcesRequestParamsInput;
@@ -951,23 +646,12 @@ export interface ListWatchlistEntitySourcesProps {
 export interface PreviewRiskScoreProps {
   body: PreviewRiskScoreRequestBodyInput;
 }
-export interface SearchPrivilegesIndicesProps {
-  query: SearchPrivilegesIndicesRequestQueryInput;
-}
 export interface SyncWatchlistProps {
   params: SyncWatchlistRequestParamsInput;
 }
 export interface UnassignWatchlistEntitiesProps {
   params: UnassignWatchlistEntitiesRequestParamsInput;
   body: UnassignWatchlistEntitiesRequestBodyInput;
-}
-export interface UpdateEntitySourceProps {
-  params: UpdateEntitySourceRequestParamsInput;
-  body: UpdateEntitySourceRequestBodyInput;
-}
-export interface UpdatePrivMonUserProps {
-  params: UpdatePrivMonUserRequestParamsInput;
-  body: UpdatePrivMonUserRequestBodyInput;
 }
 export interface UpdateWatchlistProps {
   params: UpdateWatchlistRequestParamsInput;
