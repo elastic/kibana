@@ -29,6 +29,7 @@ dependsOn:
   - '@kbn/inference-common'
   - '@kbn/inference-prompt-utils'
   - '@kbn/lens-embeddable-utils'
+  - '@kbn/liquid-engine'
   - '@kbn/synthtrace'
   - '@kbn/synthtrace-client'
   - '@kbn/tooling-log'
