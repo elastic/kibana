@@ -165,6 +165,7 @@ export const ServicePanel = memo(function ServicePanel({
 
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: entityFromStoreResult.entityRecord ?? null,
+    entityId: entityStoreEntityId,
   });
 
   const tabsNode = tabs ? (

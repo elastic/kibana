@@ -402,6 +402,7 @@ const HostEntityFlyoutOverviewCanvas: React.FC<{
 
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: observedHost.entityRecord ?? null,
+    entityId: panelDisplayEntityId,
   });
 
   const tabsNode = tabs ? (
@@ -714,6 +715,7 @@ const UserEntityFlyoutOverviewCanvas: React.FC<{
 
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: entityFromStoreResult.entityRecord ?? null,
+    entityId: panelDisplayEntityId,
   });
 
   const tabsNode = tabs ? (
@@ -972,6 +974,7 @@ const ServiceEntityFlyoutOverviewCanvas: React.FC<{
 
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: entityFromStoreResult.entityRecord ?? null,
+    entityId: entityStoreEntityId,
   });
 
   const tabsNode = tabs ? (
@@ -992,6 +995,7 @@ const ServiceEntityFlyoutOverviewCanvas: React.FC<{
         serviceName={serviceName}
         observedService={observedService}
         isEntityInStore={!!entityFromStoreResult.entityRecord}
+        entityId={entityStoreEntityId}
         riskLevel={
           entityFromStoreResult.entityRecord
             ? ((getRiskFromEntityRecord(entityFromStoreResult.entityRecord)?.calculated_level ??

@@ -269,6 +269,7 @@ export const UserPanel = memo(function UserPanel({
 
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: entityFromStoreResult.entityRecord ?? null,
+    entityId: panelDisplayEntityId,
   });
 
   const tabsNode = tabs ? (

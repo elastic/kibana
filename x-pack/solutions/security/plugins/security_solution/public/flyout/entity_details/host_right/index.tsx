@@ -255,6 +255,7 @@ export const HostPanel = memo(function HostPanel({
 
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: observedHost.entityRecord ?? null,
+    entityId: panelDisplayEntityId,
   });
 
   const tabsNode = tabs ? (

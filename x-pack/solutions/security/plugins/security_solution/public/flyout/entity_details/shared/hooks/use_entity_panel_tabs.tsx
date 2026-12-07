@@ -7,7 +7,12 @@
 
 import React, { useMemo, useState } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
+import {
+  isFaceliftV8OrLater,
+  useActiveFaceliftVersion,
+} from '../../../../entity_analytics/components/home/facelift/active_version';
 import type { EntityPanelTabType } from '../components/entity_panel_tabs';
+import { useResolvedRawRecordCount } from '../components/resolved_records_badge';
 import type { EntityStoreRecord } from './use_entity_from_store';
 import {
   ENTITY_PANEL_OVERVIEW_TAB_TEST_ID,
@@ -20,6 +25,8 @@ export const TABLE_TAB_ID = 'table';
 interface UseEntityPanelTabsParams {
   /** The entity store record (used to determine if tabs should show) */
   entityRecord: EntityStoreRecord | null | undefined;
+  /** Same id the header uses for the source badge. */
+  entityId?: string;
 }
 
 interface UseEntityPanelTabsResult {
@@ -33,25 +40,37 @@ interface UseEntityPanelTabsResult {
 
 export const useEntityPanelTabs = ({
   entityRecord,
+  entityId,
 }: UseEntityPanelTabsParams): UseEntityPanelTabsResult => {
-  const [selectedTabId, setSelectedTabId] = useState<string>(OVERVIEW_TAB_ID);
+  const [requestedTabId, setSelectedTabId] = useState<string>(OVERVIEW_TAB_ID);
+  const resolvedRawRecordCount = useResolvedRawRecordCount(entityId);
+  const [faceliftVersion] = useActiveFaceliftVersion();
+  // v.8+ resolved identities replace the Entity Store badge with "Resolved from N records".
+  const replaceSourceWithResolved =
+    isFaceliftV8OrLater(faceliftVersion) && resolvedRawRecordCount != null;
 
   const tabs = useMemo<EntityPanelTabType[] | null>(() => {
     if (!entityRecord) {
       return null;
     }
 
+    const overviewTab: EntityPanelTabType = {
+      id: OVERVIEW_TAB_ID,
+      'data-test-subj': ENTITY_PANEL_OVERVIEW_TAB_TEST_ID,
+      name: (
+        <FormattedMessage
+          id="xpack.securitySolution.flyout.entityDetails.overviewTabLabel"
+          defaultMessage="Overview"
+        />
+      ),
+    };
+
+    if (replaceSourceWithResolved) {
+      return [overviewTab];
+    }
+
     return [
-      {
-        id: OVERVIEW_TAB_ID,
-        'data-test-subj': ENTITY_PANEL_OVERVIEW_TAB_TEST_ID,
-        name: (
-          <FormattedMessage
-            id="xpack.securitySolution.flyout.entityDetails.overviewTabLabel"
-            defaultMessage="Overview"
-          />
-        ),
-      },
+      overviewTab,
       {
         id: TABLE_TAB_ID,
         'data-test-subj': ENTITY_PANEL_TABLE_TAB_TEST_ID,
@@ -63,7 +82,11 @@ export const useEntityPanelTabs = ({
         ),
       },
     ];
-  }, [entityRecord]);
+  }, [entityRecord, replaceSourceWithResolved]);
+
+  const selectedTabId = tabs?.some((tab) => tab.id === requestedTabId)
+    ? requestedTabId
+    : OVERVIEW_TAB_ID;
 
   return { tabs, selectedTabId, setSelectedTabId };
 };

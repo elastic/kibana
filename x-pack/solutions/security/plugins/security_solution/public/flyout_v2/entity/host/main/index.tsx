@@ -243,6 +243,7 @@ export const Host: FC<HostProps> = memo(function Host({
 
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: observedHost.entityRecord ?? null,
+    entityId: panelDisplayEntityId,
   });
 
   const tabsNode = tabs ? (

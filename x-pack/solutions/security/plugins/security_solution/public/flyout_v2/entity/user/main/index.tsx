@@ -245,6 +245,7 @@ export const User: FC<UserProps> = memo(function User({
 
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: observedUser.entityRecord ?? null,
+    entityId: panelDisplayEntityId,
   });
 
   const tabsNode = tabs ? (
