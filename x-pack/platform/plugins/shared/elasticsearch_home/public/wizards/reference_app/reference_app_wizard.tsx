@@ -6,12 +6,7 @@
  */
 
 import React, { useState } from 'react';
-import {
-  EuiSpacer,
-  EuiText, 
-  EuiFlexGroup,
-  EuiFlexItem,
-} from '@elastic/eui';
+import { EuiSpacer, EuiText, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 
 import { i18n } from '@kbn/i18n';
 import { WizardPage } from '../wizard_page';
@@ -24,7 +19,7 @@ import { useEnvSnippet } from '../../hooks/use_env_snippet';
 import { DemoCards, MULTIMODAL_DEMO } from './components/demo_cards';
 import { MakeItYours } from './components/make_it_yours';
 import { Intro } from './components/intro';
-import { DemoCommands, Commands } from './components/setup_instructions';
+import { Commands } from './components/commands';
 import { ThingsToTry } from './components/things_to_try';
 import { SAMPLE_APP_WIZARD_TITLE } from '../translations';
 
@@ -74,18 +69,16 @@ export const ReferenceAppWizard = () => {
               {envSnippet}
             </Commands>
             <EuiSpacer size="s" />
-            
+
             <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
-              
-              
               <EuiFlexItem grow={false}>
                 <CreateApiKeyButton
                   size="s"
                   data-test-subj="elasticsearchHomeReferenceAppCreateApiKeyButton"
                   telemetryId={getTelemetryId('referenceApp-createApiKey')}
                 />
-                </EuiFlexItem>
-                <EuiFlexItem>
+              </EuiFlexItem>
+              <EuiFlexItem>
                 <EuiText size="xs" color="subdued">
                   <p>
                     {i18n.translate(
@@ -99,8 +92,7 @@ export const ReferenceAppWizard = () => {
                   </p>
                 </EuiText>
               </EuiFlexItem>
-              </EuiFlexGroup>
-              
+            </EuiFlexGroup>
           </EuiFlexItem>
           <EuiFlexItem>
             <Commands
@@ -125,17 +117,25 @@ export const ReferenceAppWizard = () => {
       }),
       children: (
         <>
-           <EuiText size="s" grow={false}>
+          <EuiText size="s" grow={false}>
             <p>
               {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.pickDemoDescription', {
-                defaultMessage: 'Each has its own demo folder in search-reference. Setup downloads a 24 MB dataset and loads a sample of it into your Elasticsearch cluster. ',
+                defaultMessage:
+                  'Each has its own demo folder in search-reference. Setup downloads a 24 MB dataset and loads a sample of it into your Elasticsearch cluster. ',
               })}
             </p>
           </EuiText>
           <EuiSpacer size="m" />
           <DemoCards selectedId={selectedDemo.id} onSelect={setSelectedDemo} />
           <EuiSpacer size="m" />
-          <DemoCommands demo={selectedDemo} />
+          <Commands
+            description={selectedDemo.setupDescription}
+            testSubj="elasticsearchHomeReferenceAppSetupCommands"
+          >
+            {[`cd ${selectedDemo.directory}`, 'npm install', 'npm run setup', 'npm run dev'].join(
+              '\n'
+            )}
+          </Commands>
           <EuiSpacer size="l" />
           <ThingsToTry items={selectedDemo.thingsToTry} />
         </>

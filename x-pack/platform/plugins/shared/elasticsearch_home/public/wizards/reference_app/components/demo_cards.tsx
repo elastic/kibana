@@ -16,6 +16,7 @@ export interface ReferenceAppDemo {
   description: string;
   features: string[];
   directory: string; // path inside the cloned search-reference repository
+  setupDescription: string;
   thingsToTry: string[];
 }
 
@@ -39,6 +40,13 @@ const SEMANTIC_DEMO: ReferenceAppDemo = {
     }),
   ],
   directory: 'use-cases/semantic/demo',
+  setupDescription: i18n.translate(
+    'xpack.elasticsearchHome.referenceAppWizard.semantic.setupDescription',
+    {
+      defaultMessage:
+        'From the repository root, install the demo, load the sample data into Elasticsearch, and start the app.',
+    }
+  ),
   thingsToTry: [
     i18n.translate('xpack.elasticsearchHome.referenceAppWizard.semantic.searchDescription', {
       defaultMessage: 'Search "stormy sea" and compare the semantic matches.',
@@ -66,6 +74,13 @@ export const MULTIMODAL_DEMO: ReferenceAppDemo = {
     }),
   ],
   directory: 'use-cases/multimodal/demo',
+  setupDescription: i18n.translate(
+    'xpack.elasticsearchHome.referenceAppWizard.multimodal.setupDescription',
+    {
+      defaultMessage:
+        'From the repository root, install the demo, load the sample data into Elasticsearch, and start the app.',
+    }
+  ),
   thingsToTry: [
     i18n.translate(
       'xpack.elasticsearchHome.referenceAppWizard.multimodal.bronzeHelmetDescription',
@@ -100,6 +115,13 @@ const RAG_DEMO: ReferenceAppDemo = {
     }),
   ],
   directory: 'use-cases/rag/demo',
+  setupDescription: i18n.translate(
+    'xpack.elasticsearchHome.referenceAppWizard.rag.setupDescription',
+    {
+      defaultMessage:
+        'From the repository root, install the demo, load the sample data into Elasticsearch, and start the app.',
+    }
+  ),
   thingsToTry: [
     i18n.translate('xpack.elasticsearchHome.referenceAppWizard.rag.askQuestionDescription', {
       defaultMessage: 'Ask a question about an artwork and read the cited answer.',
