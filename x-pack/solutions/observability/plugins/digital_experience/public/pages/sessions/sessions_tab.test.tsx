@@ -57,6 +57,7 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   lastError: null,
   enabledBy: 'elastic',
   retentionDays: 30,
+  retentionError: null,
   canEnable: false,
   autoEnable: false,
   canManage: true,
@@ -108,7 +109,6 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
   total: 1,
   page: 0,
   perPage: 25,
-  retentionDays: 30,
   facets: {
     browsers: [{ key: 'Chrome', count: 8 }],
     os: [{ key: 'macOS', count: 5 }],
@@ -951,13 +951,25 @@ describe('SessionsTab', () => {
     expect(searchParams(history).page).toBe('2');
   });
 
+  // The run itself is healthy, so no other callout says it, and a deployment that turned
+  // retention on to meet a policy is not meeting it.
+  it('says old sessions are not being deleted when the last deletion failed', async () => {
+    respondWith({
+      sessionsStatus: status({
+        retentionError: { message: 'security_exception', at: '2026-10-20T10:05:00.000Z' },
+      }),
+    });
+    renderTab();
+
+    expect(await screen.findByTestId('digitalExperienceSessionsRetentionError')).toHaveTextContent(
+      'Deleting them failed: security_exception'
+    );
+  });
+
   it('says sessions are not kept that far back when the range starts before then', async () => {
     mockTimeRange('now-10d');
-    // The list's retention wins over the status's.
-    respondWith({
-      sessionsStatus: status({ retentionDays: 30 }),
-      list: listResponse({ retentionDays: 7 }),
-    });
+    // The status answers for how far back the summaries go, from the weeks the task found.
+    respondWith({ sessionsStatus: status({ retentionDays: 7 }) });
     renderTab();
 
     expect(await screen.findByTestId('digitalExperienceSessionsRetention')).toHaveTextContent(
@@ -971,7 +983,7 @@ describe('SessionsTab', () => {
     renderTab();
 
     expect(await screen.findByTestId('digitalExperienceSessionsError')).toBeInTheDocument();
-    // The status's retention, as the list didn't answer.
+    // The callout stands on the status, so a list that failed does not take it with it.
     expect(screen.getByTestId('digitalExperienceSessionsRetention')).toHaveTextContent(
       'Sessions are built from the last 30 days of data'
     );

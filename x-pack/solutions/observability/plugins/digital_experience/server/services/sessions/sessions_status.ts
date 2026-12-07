@@ -12,7 +12,9 @@ import type {
 } from '@kbn/task-manager-plugin/server';
 import {
   SESSIONS_LOOKBACK_DAYS,
+  SESSIONS_RETENTION_TASK_ID,
   sessionsLagThresholdSeconds,
+  sessionsRetentionDays,
   type SessionsHealth,
   type SessionsRunError,
   type SessionsSettings,
@@ -39,6 +41,7 @@ const missingStatusOf = ({ version }: SessionsPlatform): SessionsStatus => ({
   lastRunAt: null,
   lastSuccessAt: null,
   lastError: null,
+  retentionError: null,
   enabledBy: null,
   retentionDays: SESSIONS_LOOKBACK_DAYS,
   canEnable: false,
@@ -50,7 +53,7 @@ const missingStatusOf = ({ version }: SessionsPlatform): SessionsStatus => ({
 /** A platform's summaries task, or undefined before sessions are set up. */
 export const getSessionsTask = async (
   taskManager: TaskManagerStartContract,
-  { taskId }: SessionsPlatform
+  { taskId }: { taskId: string }
 ): Promise<ConcreteTaskInstance | undefined> => {
   try {
     return await taskManager.get(taskId);
@@ -83,6 +86,8 @@ interface SessionsStatusParams {
   settings: SessionsSettings;
   canManage?: boolean;
   now?: number;
+  /** The retention task's last failure, which is every platform's: one task deletes for all. */
+  retentionError?: SessionsRunError | null;
 }
 
 /**
@@ -96,6 +101,7 @@ export const getSessionsStatus = async ({
   settings,
   canManage = false,
   now = Date.now(),
+  retentionError: recordedRetentionError = null,
 }: SessionsStatusParams & { platform: SessionsPlatform }): Promise<SessionsStatus> => {
   const missingStatus = { ...missingStatusOf(platform), canManage };
   const task = taskManager ? await getSessionsTask(taskManager, platform) : undefined;
@@ -109,10 +115,14 @@ export const getSessionsStatus = async ({
     summarizedUntil === null
       ? null
       : Math.max(0, Math.round((now - Date.parse(summarizedUntil)) / 1000));
+  // What readers compare a range against, from the oldest week the task found rather than from
+  // the retention period: a period raised back reaches no further than the weeks that are there.
+  const oldestWeek = Date.parse(state.summariesFrom ?? '');
   const shared = {
     ...missingStatus,
     installed: true,
     installedVersion,
+    retentionDays: sessionsRetentionDays(Number.isNaN(oldestWeek) ? null : oldestWeek, now),
     lagSeconds,
     summarizedUntil,
     lastRunAt: state.lastRunAt ?? null,
@@ -137,6 +147,10 @@ export const getSessionsStatus = async ({
   // only users who manage sessions are told why a run failed; the others just that one did.
   const lastError: SessionsRunError | null =
     recordedError && !canManage ? { ...recordedError, message: null } : recordedError;
+  const retentionError: SessionsRunError | null =
+    recordedRetentionError && !canManage
+      ? { ...recordedRetentionError, message: null }
+      : recordedRetentionError;
   const lagging =
     !rebuilding &&
     lagSeconds !== null &&
@@ -148,6 +162,7 @@ export const getSessionsStatus = async ({
     rebuilding,
     apiKeyInvalid,
     lastError,
+    retentionError,
   };
 };
 
@@ -155,9 +170,14 @@ export const getSessionsStatus = async ({
 export const getSessionsStatusResponse = async (
   params: SessionsStatusParams
 ): Promise<SessionsStatusResponse> => {
+  const retentionTask = params.taskManager
+    ? await getSessionsTask(params.taskManager, { taskId: SESSIONS_RETENTION_TASK_ID })
+    : undefined;
+  const retentionState: { lastError?: SessionsRunError | null } = retentionTask?.state ?? {};
+  const withRetention = { ...params, retentionError: retentionState.lastError ?? null };
   const [browser, mobile] = await Promise.all([
-    getSessionsStatus({ ...params, platform: BROWSER_SESSIONS_PLATFORM }),
-    getSessionsStatus({ ...params, platform: MOBILE_SESSIONS_PLATFORM }),
+    getSessionsStatus({ ...withRetention, platform: BROWSER_SESSIONS_PLATFORM }),
+    getSessionsStatus({ ...withRetention, platform: MOBILE_SESSIONS_PLATFORM }),
   ]);
   return { ...browser, mobile };
 };
