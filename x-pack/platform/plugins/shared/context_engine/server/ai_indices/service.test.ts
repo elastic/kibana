@@ -395,6 +395,41 @@ describe('AiIndexService', () => {
       expect(retryArgs.document?.dreaming_cursors).toEqual({ memories: cursor });
     });
 
+    it('retries against a history that a cursor save changed meanwhile, without losing an interval', async () => {
+      const interval = {
+        type: 'workflow' as const,
+        value: 'nightly-refresh',
+        attached_at: '2026-11-02T00:00:00.000Z',
+      };
+      mockSearchHitsOnce(
+        storedHit(aiIndexDocument, { id: 'auto-gen-1', seqNo: 7, primaryTerm: 2 })
+      );
+      mockSearchHitsOnce(
+        storedHit(
+          { ...aiIndexDocument, automation_history: [interval] },
+          { id: 'auto-gen-1', seqNo: 8, primaryTerm: 2 }
+        )
+      );
+      storageClient.index.mockRejectedValueOnce(createConflictError()).mockResolvedValueOnce({
+        _id: 'auto-gen-1',
+        _index: AI_INDICES_INDEX,
+        _seq_no: 9,
+        _primary_term: 2,
+        _shards: { total: 1, successful: 1, failed: 0 },
+        _version: 3,
+        result: 'updated',
+      } as Awaited<ReturnType<AiIndexStorageClient['index']>>);
+
+      await expect(service.put('customer_support', DEFAULT_SPACE, properties)).resolves.toBe(
+        'updated'
+      );
+
+      expect(storageClient.index).toHaveBeenCalledTimes(2);
+      const [retryArgs] = storageClient.index.mock.calls[1];
+      expect(retryArgs.if_seq_no).toBe(8);
+      expect(retryArgs.document?.automation_history).toEqual([interval]);
+    });
+
     it('throws AiIndexManagedError when the entry is managed', async () => {
       mockSearchHits(
         storedHit({ ...aiIndexDocument, managed: true }, { seqNo: 1, primaryTerm: 1 })

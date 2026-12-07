@@ -152,12 +152,20 @@ const keptFields = (
   }),
 });
 
-/** Whether two reads of an entry differ only in what `keptFields` carries over a replacement. */
+const IGNORED_BETWEEN_READS = [
+  'dreaming',
+  'dreaming_cursors',
+  'automation_history',
+  'date_modified',
+] as const;
+
+/**
+ * Whether two reads of an entry differ only in what `keptFields` carries over a replacement, or
+ * in what every write derives again from the stored entry (its attachment history and
+ * modification date). A retried replacement derives the history from the entry as it now is.
+ */
 const differOnlyInKeptFields = (before: AiIndexDocument, after: AiIndexDocument): boolean =>
-  isEqual(
-    omit(before, ['dreaming', 'dreaming_cursors', 'date_modified']),
-    omit(after, ['dreaming', 'dreaming_cursors', 'date_modified'])
-  );
+  isEqual(omit(before, IGNORED_BETWEEN_READS), omit(after, IGNORED_BETWEEN_READS));
 
 const ADD_AUTOMATION_CONFLICT_RETRIES = 2;
 
@@ -308,7 +316,8 @@ export class AiIndexService {
    * Creates or fully replaces an AI index, preserving `date_created` on update.
    * Concurrent writes are guarded with optimistic concurrency control. A write that loses
    * is retried only while the entry differs from the one the replacement was based on by
-   * its dreaming config and cursors alone, which a replacement keeps; any other concurrent
+   * its dreaming config and cursors, which a replacement keeps, or its attachment history, which
+   * is derived again from the entry as it now is; any other concurrent
    * change, including the entry being deleted, surfaces as an {@link AiIndexConflictError}
    * so it is never overwritten or recreated. Managed
    * entries (registered by a plugin at startup) are immutable via this method.
