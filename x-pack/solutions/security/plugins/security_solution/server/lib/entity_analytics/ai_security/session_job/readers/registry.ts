@@ -9,6 +9,7 @@ import type { SourceReader } from './types';
 import { claudeCodeReader } from './claude_code';
 import {
   agentBuilderReader,
+  chatGptEnterpriseReader,
   claudeDesktopReader,
   codexReader,
   googleAdkReader,
@@ -28,4 +29,5 @@ export const SOURCE_READERS: ReadonlyArray<SourceReader<any>> = [
   claudeDesktopReader,
   googleAdkReader,
   codexReader,
+  chatGptEnterpriseReader,
 ];

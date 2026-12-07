@@ -93,7 +93,8 @@ export type SessionSource =
   | 'agent_builder'
   | 'claude_desktop'
   | 'google_adk'
-  | 'codex';
+  | 'codex'
+  | 'chatgpt_enterprise';
 
 /** The domain of an email address, lower-cased. Absent when there is no address or no domain. */
 export const getEmailDomain = (email: string | undefined): string | undefined => {

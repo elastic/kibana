@@ -707,6 +707,10 @@ export const SOURCE_CODEX_NAME = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sources.codex',
   { defaultMessage: 'Codex' }
 );
+export const SOURCE_CHATGPT_ENTERPRISE_NAME = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.chatgptEnterprise',
+  { defaultMessage: 'ChatGPT Enterprise' }
+);
 
 export const MOCK_BADGE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.mockBadge',

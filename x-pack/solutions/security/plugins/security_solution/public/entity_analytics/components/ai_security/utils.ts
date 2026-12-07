@@ -45,6 +45,7 @@ const AGENT_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   claude_desktop: 'Claude Desktop',
   google_adk: 'Google ADK',
   codex: 'Codex',
+  chatgpt_enterprise: 'ChatGPT Enterprise',
 };
 
 /** Product name for `process.ai_agent.name`, falling back to the raw value. */

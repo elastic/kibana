@@ -8,7 +8,9 @@
 import { get } from 'lodash';
 import type { SourceDocument } from '../../../../../../common/entity_analytics/ai_security/sessions/readers/indexed_sources';
 import {
+  CHATGPT_RUN_ID_FIELD,
   normaliseAgentBuilderTrace,
+  normaliseChatGptEnterpriseRun,
   normaliseClaudeDesktopConnection,
   normaliseCodexSession,
   normaliseGoogleAdkRun,
@@ -22,14 +24,15 @@ export const getSourceIndex = (source: string, namespace: string): string =>
   `poc-v3-sources-${source}-${namespace}`;
 
 const readerFor = (
-  source: 'google_adk' | 'claude_desktop' | 'codex' | 'agent_builder',
+  source: 'google_adk' | 'claude_desktop' | 'codex' | 'agent_builder' | 'chatgpt_enterprise',
   groupField: string,
-  normalise: (docs: readonly SourceDocument[]) => ReturnType<typeof normaliseCodexSession>
+  normalise: (docs: readonly SourceDocument[]) => ReturnType<typeof normaliseCodexSession>,
+  getIndex: (namespace: string) => string = (namespace) => getSourceIndex(source, namespace)
 ): SourceReader<SourceDocument[]> => {
   const discoverChanged = async ({ esClient, namespace, signal }: ReadContext, since: string) => {
     const response = await esClient.search(
       {
-        index: getSourceIndex(source, namespace),
+        index: getIndex(namespace),
         ignore_unavailable: true,
         size: 0,
         query: { range: { '@timestamp': { gte: since } } },
@@ -50,7 +53,7 @@ const readerFor = (
     if (ids.length === 0) return bySession;
     const response = await esClient.search(
       {
-        index: getSourceIndex(source, namespace),
+        index: getIndex(namespace),
         ignore_unavailable: true,
         size: MAX,
         query: { terms: { [groupField]: [...ids] } },
@@ -88,6 +91,16 @@ export const claudeDesktopReader = readerFor(
 );
 /** Codex: one local session per rollout thread. */
 export const codexReader = readerFor('codex', 'session.id', normaliseCodexSession);
+/**
+ * ChatGPT Enterprise's compliance log, read from the integration's own stream in the space. Its events share a run ID,
+ * which is the group.
+ */
+export const chatGptEnterpriseReader = readerFor(
+  'chatgpt_enterprise',
+  CHATGPT_RUN_ID_FIELD,
+  normaliseChatGptEnterpriseRun,
+  (namespace) => `logs-openai_chatgpt_enterprise.custom_agents_log-${namespace}`
+);
 /** Agent Builder's traces: the spans of one invocation share a trace ID. */
 const agentBuilderTraces = readerFor('agent_builder', 'trace_id', normaliseAgentBuilderTrace);
 

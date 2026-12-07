@@ -80,6 +80,22 @@ export const SOURCE_CAPABILITIES: Readonly<Record<SessionSource, SourceCapabilit
     supplies: ['Agent runs', 'Authenticated requester', 'Executing service account', 'Tool calls'],
     cannot: ['Tokens', 'Creator'],
   },
+  chatgpt_enterprise: {
+    source: 'chatgpt_enterprise',
+    label: 'ChatGPT Enterprise',
+    unit: 'agent_run',
+    supplies: [
+      'Agent runs',
+      'Workspace account',
+      'Connector calls',
+      'First prompt, when the log carries it',
+    ],
+    cannot: [
+      'Machine',
+      'Model and tokens',
+      'Whether the user was authenticated beyond the workspace login',
+    ],
+  },
   codex: {
     source: 'codex',
     label: 'Codex',
@@ -97,4 +113,5 @@ export const SOURCE_ORDER: readonly SessionSource[] = [
   'claude_desktop',
   'google_adk',
   'codex',
+  'chatgpt_enterprise',
 ];

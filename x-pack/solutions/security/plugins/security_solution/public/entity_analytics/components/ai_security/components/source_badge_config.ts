@@ -16,6 +16,7 @@ import {
   SOURCE_CLAUDE_DESKTOP_NAME,
   SOURCE_GOOGLE_ADK_NAME,
   SOURCE_CODEX_NAME,
+  SOURCE_CHATGPT_ENTERPRISE_NAME,
 } from '../translations';
 
 /** A source the page names. Each is a Fleet package, and its value is the package name. */
@@ -27,7 +28,8 @@ export type SourceKey =
   | 'agent_builder'
   | 'claude_desktop'
   | 'google_adk'
-  | 'codex';
+  | 'codex'
+  | 'chatgpt_enterprise';
 
 export const SOURCE_CONFIG: Readonly<Record<SourceKey, { name: string; fallbackIcon: IconType }>> =
   {
@@ -42,6 +44,7 @@ export const SOURCE_CONFIG: Readonly<Record<SourceKey, { name: string; fallbackI
     },
     google_adk: { name: SOURCE_GOOGLE_ADK_NAME, fallbackIcon: 'logoGoogleG' },
     codex: { name: SOURCE_CODEX_NAME, fallbackIcon: 'sparkles' },
+    chatgpt_enterprise: { name: SOURCE_CHATGPT_ENTERPRISE_NAME, fallbackIcon: 'sparkles' },
   };
 
 export const SOURCE_PACKAGE_NAMES: readonly string[] = Object.keys(SOURCE_CONFIG);
@@ -56,5 +59,6 @@ export const getSourceKey = (dataSource: string): SourceKey | undefined => {
   if (dataSource.startsWith('claude_desktop')) return 'claude_desktop';
   if (dataSource.startsWith('google_adk')) return 'google_adk';
   if (dataSource.startsWith('codex')) return 'codex';
+  if (dataSource.startsWith('openai_chatgpt_enterprise')) return 'chatgpt_enterprise';
   return undefined;
 };

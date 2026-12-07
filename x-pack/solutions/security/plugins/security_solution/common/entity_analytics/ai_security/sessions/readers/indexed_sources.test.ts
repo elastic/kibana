@@ -7,6 +7,7 @@
 
 import {
   normaliseAgentBuilderTrace,
+  normaliseChatGptEnterpriseRun,
   normaliseClaudeDesktopConnection,
   normaliseCodexSession,
   normaliseGoogleAdkRun,
@@ -170,5 +171,83 @@ describe('normaliseAgentBuilderTrace', () => {
     expect(group).toMatchObject({ kind: 'agent_run', nativeId: 'trace-1' });
     expect(group?.facts).not.toHaveProperty('requesterEmail');
     expect(group?.facts).not.toHaveProperty('requests');
+  });
+});
+
+describe('normaliseChatGptEnterpriseRun', () => {
+  const event = (action: string, at: string, extra: Record<string, unknown> = {}) =>
+    doc(
+      {
+        '@timestamp': at,
+        tags: ['poc-mock'],
+        event: { action },
+        user: { email: 'jordan.blake@example.org' },
+        organization: { id: 'workspace-1' },
+        gen_ai: { agent: { id: 'agent-1' } },
+        openai_chatgpt_enterprise: {
+          custom_agents_log: {
+            actor: { type: 'ACCOUNT_USER' },
+            event_details: { run_id: 'run-1' },
+          },
+        },
+        ...extra,
+      },
+      `${action}-${at}`
+    );
+  const created = event('agent_run_created', '2026-12-07T08:00:00Z', {
+    gen_ai: {
+      agent: { id: 'agent-1' },
+      input: {
+        messages: [{ role: 'user', parts: [{ type: 'text', content: 'Summarize the blockers.' }] }],
+      },
+    },
+  });
+  const call = (action: string, at: string) =>
+    event(action, at, {
+      gen_ai: { agent: { id: 'agent-1' }, tool: { name: 'Jira', call: { id: 'call-1' } } },
+    });
+
+  it('is an agent run by the workspace account, with the agent, the connector calls and the first prompt', () => {
+    const group = normaliseChatGptEnterpriseRun([
+      created,
+      call('connector_call_requested', '2026-12-07T08:00:07Z'),
+      call('connector_call_completed', '2026-12-07T08:00:09Z'),
+      event('agent_run_completed', '2026-12-07T08:00:22Z'),
+    ]);
+    expect(group).toMatchObject({
+      source: 'chatgpt_enterprise',
+      kind: 'agent_run',
+      toolName: 'chatgpt_enterprise',
+      nativeId: 'run-1',
+      facts: {
+        start: '2026-12-07T08:00:00Z',
+        end: '2026-12-07T08:00:22Z',
+        requesterEmail: 'jordan.blake@example.org',
+        requesterAuthenticated: true,
+        agentId: 'agent-1',
+        tenantId: 'workspace-1',
+        prompts: 1,
+        firstPrompt: 'Summarize the blockers.',
+        toolNames: ['Jira'],
+        mock: true,
+      },
+    });
+    // A requested call and its completion are one call.
+    expect(group?.facts.toolCalls).toBe(1);
+    // Nothing the log doesn't carry is written.
+    expect(group?.facts).not.toHaveProperty('models');
+    expect(group?.facts).not.toHaveProperty('inputTokens');
+    expect(group?.facts).not.toHaveProperty('localAccount');
+  });
+
+  it('has no agent ID when the events carry none, so the asset is the account', () => {
+    const bare = event('agent_run_completed', '2026-12-07T08:00:22Z', { gen_ai: {} });
+    expect(normaliseChatGptEnterpriseRun([bare])?.facts).not.toHaveProperty('agentId');
+  });
+
+  it('is nothing without a run ID', () => {
+    expect(
+      normaliseChatGptEnterpriseRun([doc({ '@timestamp': '2026-12-07T08:00:00Z' })])
+    ).toBeUndefined();
   });
 });

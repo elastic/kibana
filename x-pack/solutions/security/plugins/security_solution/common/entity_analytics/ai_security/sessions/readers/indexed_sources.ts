@@ -283,3 +283,69 @@ const extractFirstUserText = (messages: string): string | undefined => {
     return undefined;
   }
 };
+
+const CHATGPT_DETAILS = 'openai_chatgpt_enterprise.custom_agents_log';
+
+/** The field a ChatGPT Enterprise run's events share: the run's ID. */
+export const CHATGPT_RUN_ID_FIELD = `${CHATGPT_DETAILS}.event_details.run_id`;
+
+/**
+ * ChatGPT Enterprise's compliance log for custom agents (the `openai_chatgpt_enterprise` integration's
+ * `custom_agents_log` stream): one event per step, all sharing a run ID. A run is an agent run. The workspace account
+ * that started it is the requester, and the log records connector calls with a call ID, which are the tools. The first
+ * prompt is read only where the run-created event carries the message, as the package's sample does. Nothing here is
+ * a machine, a model or a token count, so none is written.
+ */
+export const normaliseChatGptEnterpriseRun = (
+  docs: readonly SourceDocument[]
+): NormalisedGroup | undefined => {
+  const first = docs[0];
+  const nativeId = first && str(first, CHATGPT_RUN_ID_FIELD);
+  const stamps = docs
+    .map((doc) => str(doc, '@timestamp'))
+    .filter((v): v is string => !!v)
+    .sort();
+  if (!nativeId || stamps.length === 0) return undefined;
+  const created = docs.find((doc) => str(doc, 'event.action') === 'agent_run_created');
+  const requester = docs.map((doc) => str(doc, 'user.email')).find(Boolean);
+  const calls = new Map<string, string>();
+  docs.forEach((doc, index) => {
+    const name = str(doc, 'gen_ai.tool.name');
+    if (name && str(doc, 'event.action')?.startsWith('connector_call')) {
+      calls.set(str(doc, 'gen_ai.tool.call.id') ?? `no-id-${index}`, name);
+    }
+  });
+  const messages = get(created?.source ?? {}, 'gen_ai.input.messages') as
+    | Array<{ role?: string; parts?: Array<{ content?: string }> }>
+    | undefined;
+  const firstPrompt = messages
+    ?.find(({ role }) => role === 'user')
+    ?.parts?.find(({ content }) => !!content)?.content;
+  const agentId = docs.map((doc) => str(doc, 'gen_ai.agent.id')).find(Boolean);
+  const tenantId = docs.map((doc) => str(doc, 'organization.id')).find(Boolean);
+  const rootDoc = created ?? first;
+  return {
+    source: 'chatgpt_enterprise',
+    kind: 'agent_run',
+    toolName: 'chatgpt_enterprise',
+    nativeId,
+    ...(rootDoc.id && rootDoc.index && { rootRef: { index: rootDoc.index, id: rootDoc.id } }),
+    facts: {
+      start: stamps[0],
+      end: stamps[stamps.length - 1],
+      ...(requester && { requesterEmail: requester }),
+      // The compliance log names the workspace member who acted. That is the workspace's own login, which is
+      // authenticated, so a user actor is an authenticated requester and an agent actor is not.
+      ...(requester &&
+        docs.some((doc) => str(doc, `${CHATGPT_DETAILS}.actor.type`) === 'ACCOUNT_USER') && {
+          requesterAuthenticated: true,
+        }),
+      ...(agentId && { agentId }),
+      ...(tenantId && { tenantId }),
+      ...(firstPrompt && { prompts: 1, firstPrompt }),
+      toolCalls: calls.size,
+      ...(calls.size > 0 && { toolNames: [...new Set(calls.values())] }),
+      ...(isMock(docs) && { mock: true }),
+    },
+  };
+};
