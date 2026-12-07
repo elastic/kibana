@@ -716,8 +716,17 @@ export class LensPlugin {
       VISUALIZE_EDITOR_TRIGGER,
       ACTION_CONVERT_TO_LENS,
       async () => {
-        const { visualizeTSVBAction } = await import('./async_services');
-        return visualizeTSVBAction(core.application);
+        const { convertToLensActionFactory } = await import('./async_services');
+        const action = convertToLensActionFactory(
+          ACTION_CONVERT_TO_LENS,
+          i18n.translate('xpack.lens.visualizeTSVBLegend', {
+            defaultMessage: 'Visualize TSVB chart',
+          }),
+          i18n.translate('xpack.lens.TSVBLabel', {
+            defaultMessage: 'TSVB',
+          })
+        );
+        return action(core.application);
       }
     );
 

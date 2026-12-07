@@ -10,8 +10,8 @@ import { EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { isValidNamespace } from '../../../../../common';
-import { NamespaceComboBox } from '../../../..';
+import { isValidNamespace } from '../../../../../common/services/is_valid_namespace';
+import { NamespaceComboBox } from '../../../../components/namespace_combo_box';
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 
 const INHERITED_NAMESPACE_PLACEHOLDER = 'default';

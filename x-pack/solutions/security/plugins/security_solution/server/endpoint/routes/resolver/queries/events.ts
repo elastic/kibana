@@ -8,12 +8,28 @@
 import type { IScopedClusterClient } from '@kbn/core/server';
 import type { AlertsClient } from '@kbn/rule-registry-plugin/server';
 import type { JsonObject, JsonValue } from '@kbn/utility-types';
+import { expandFlatSource } from '../../../../../common/utils/expand_flat_source';
 import { parseFilterQuery } from '../../../../utils/serialized_query';
 import type { SafeResolverEvent } from '../../../../../common/endpoint/types';
 import type { PaginationBuilder } from '../utils/pagination';
 import { BaseResolverQuery } from '../tree/queries/base';
 import type { ResolverQueryParams } from '../tree/queries/base';
 import { createEventKindFilter } from '../utils/event_kind_filters';
+
+/**
+ * Returns a hit as a resolver event in the nested shape the client and the pagination cursor expect.
+ */
+const toResolverEvent = (hit: {
+  _id?: string;
+  _index: string;
+  _source?: object;
+}): SafeResolverEvent => {
+  return {
+    ...expandFlatSource((hit._source ?? {}) as Record<string, unknown>),
+    _id: hit._id,
+    _index: hit._index,
+  } as SafeResolverEvent;
+};
 
 /**
  * Builds a query for retrieving events.
@@ -129,29 +145,15 @@ export class EventsQuery extends BaseResolverQuery {
       const response = await client.asCurrentUser.search<SafeResolverEvent>(
         this.buildSearch(parsedFilters)
       );
-      return response.hits.hits.map((hit) => ({
-        ...hit._source,
-        _id: hit._id,
-        _index: hit._index,
-      }));
+      return response.hits.hits.map(toResolverEvent);
     } else {
       const { eventID, entityType, agentId } = body;
       if (entityType === 'alertDetail') {
         const response = await alertsClient.find(this.alertDetailQuery(eventID));
-        // @ts-expect-error @elastic/elasticsearch _source is optional
-        return response.hits.hits.map((hit) => ({
-          ...hit._source,
-          _id: hit._id,
-          _index: hit._index,
-        }));
+        return response.hits.hits.map(toResolverEvent);
       } else {
         const response = await alertsClient.find(this.alertsForProcessQuery(eventID, agentId));
-        // @ts-expect-error @elastic/elasticsearch _source is optional
-        return response.hits.hits.map((hit) => ({
-          ...hit._source,
-          _id: hit._id,
-          _index: hit._index,
-        }));
+        return response.hits.hits.map(toResolverEvent);
       }
     }
   }

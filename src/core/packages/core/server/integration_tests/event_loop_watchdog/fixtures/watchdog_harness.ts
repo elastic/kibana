@@ -13,11 +13,13 @@
  * stderr, which also carries whatever Node and the require hook print.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import Os from 'node:os';
 import Path from 'node:path';
 import type { Logger } from '@kbn/logging';
-import { EventLoopWatchdog } from '@kbn/core-metrics-server-internal';
+import { EventLoopWatchdog, type EventLoopWatchdogParams } from '@kbn/core-metrics-server-internal';
+import type { ReadableExecutionContext } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/execution_context_reader';
 import type { WatchdogProfilingData } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/types';
 
 // The last argument: `node -e <code> <scenario>` puts it at argv[1].
@@ -108,18 +110,25 @@ const PROFILING: WatchdogProfilingData = {
   diagnosticDir: process.env.WATCHDOG_PROFILE_DIR,
 };
 
-const create = (workerEntry?: string, profiling = NO_PROFILING) =>
+const LOGGING: EventLoopWatchdogParams['logging'] = {
+  context: 'metrics.event_loop_watchdog',
+  level: 'info',
+  format: 'json',
+  service: { node: { roles: ['background_tasks'] }, version: 'harness', type: 'kibana' },
+};
+
+const create = (
+  workerEntry?: string,
+  profiling = NO_PROFILING,
+  overrides: Partial<EventLoopWatchdogParams> = {}
+) =>
   new EventLoopWatchdog({
     logger,
     thresholdsMs: { starting: 200, running: 200 },
-    logging: {
-      context: 'metrics.event_loop_watchdog',
-      level: 'info',
-      format: 'json',
-      service: { node: { roles: ['background_tasks'] }, version: 'harness', type: 'kibana' },
-    },
+    logging: LOGGING,
     profiling,
     workerEntry,
+    ...overrides,
   });
 
 /** Starts the watchdog, marks running and waits a moment, so the next block is a running one. */
@@ -155,6 +164,21 @@ const loadDeepCode = async (functionCount: number, depth: number) => {
   rmSync(dir, { recursive: true, force: true });
   return run;
 };
+
+/**
+ * Execution contexts kept the way Core's execution context service keeps them: in an
+ * AsyncLocalStorage, with a nested context as the `child` of the one it runs in.
+ */
+interface NestableExecutionContext extends ReadableExecutionContext {
+  readonly child?: ReadableExecutionContext;
+}
+const executionContexts = new AsyncLocalStorage<NestableExecutionContext>();
+const withContext = <T>(context: ReadableExecutionContext, fn: () => T): T => {
+  const parent = executionContexts.getStore();
+  return executionContexts.run(parent ? { ...parent, child: context } : context, fn);
+};
+const TASK_CONTEXT = { type: 'task manager', name: 'run harness', id: 'task-1' };
+const RULE_CONTEXT = { type: 'alert', name: 'execute harness', id: 'rule-1' };
 
 const scenarios: Record<string, () => Promise<void>> = {
   // 1 long block while starting, then a short one and 2 long ones while running. Long blocks are
@@ -300,6 +324,76 @@ const scenarios: Record<string, () => Promise<void>> = {
     await watchdog.stop();
     await sleep(1_000);
     writeProfilerThreadLine();
+  },
+  // Three blocks long enough for a warning: in a task, outside any execution context, and in a rule
+  // nested in a task while the block is also profiled; that one is sampled as the task, the outer
+  // context. Each blocks after an await, so its context reaches the blocking code through the
+  // async chain, as it does in a task run.
+  sample_contexts: async () => {
+    const watchdog = create(undefined, PROFILING, {
+      readExecutionContext: () => executionContexts.getStore(),
+    });
+    watchdog.setContextSampling(true);
+    watchdog.start();
+    await waitForLogLine('ready', 30_000);
+    watchdog.markRunning();
+    await sleep(BLOCK_GAP_MS);
+    await withContext(TASK_CONTEXT, async () => {
+      await sleep(10);
+      blockFor(LONG_BLOCK_MS);
+    });
+    await sleep(BLOCK_GAP_MS);
+    blockFor(LONG_BLOCK_MS);
+    await sleep(BLOCK_GAP_MS);
+    watchdog.setProfiling(true);
+    await withContext(TASK_CONTEXT, () =>
+      withContext(RULE_CONTEXT, async () => {
+        await sleep(10);
+        blockFor(LONG_BLOCK_MS);
+      })
+    );
+    await sleep(BLOCK_GAP_MS);
+    await watchdog.stop();
+  },
+  // A block that is sampled, but too short for a warning, with the worker's logger at debug level.
+  sample_short_block: async () => {
+    const watchdog = create(undefined, NO_PROFILING, {
+      readExecutionContext: () => executionContexts.getStore(),
+      logging: { ...LOGGING, level: 'debug' },
+    });
+    watchdog.setContextSampling(true);
+    watchdog.start();
+    await waitForLogLine('ready', 30_000);
+    watchdog.markRunning();
+    await sleep(BLOCK_GAP_MS);
+    await withContext(TASK_CONTEXT, async () => {
+      await sleep(10);
+      blockFor(2_000);
+    });
+    await sleep(BLOCK_GAP_MS);
+    await watchdog.stop();
+  },
+  // The same block in a task three times: with sampling off, as it is by default, then turned on
+  // and off again while the worker runs.
+  sample_toggle: async () => {
+    const watchdog = create(undefined, NO_PROFILING, {
+      readExecutionContext: () => executionContexts.getStore(),
+    });
+    watchdog.start();
+    await waitForLogLine('ready', 30_000);
+    watchdog.markRunning();
+    for (const enabled of [undefined, true, false]) {
+      if (enabled !== undefined) {
+        watchdog.setContextSampling(enabled);
+      }
+      await sleep(BLOCK_GAP_MS);
+      await withContext(TASK_CONTEXT, async () => {
+        await sleep(10);
+        blockFor(LONG_BLOCK_MS);
+      });
+    }
+    await sleep(BLOCK_GAP_MS);
+    await watchdog.stop();
   },
   // A short block that gets no warning, then a block that never ends: the test kills the process
   // once the worker reports it.

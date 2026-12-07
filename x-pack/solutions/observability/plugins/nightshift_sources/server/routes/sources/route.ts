@@ -74,7 +74,7 @@ const createSourceRoute = createNightshiftSourcesServerRoute({
     access: 'internal',
     summary: 'Create a nightshift source',
     description:
-      'Validates the ES|QL query (FROM or TS, optionally narrowed by WHERE, targeting one kind of data), stores the source and creates its ES|QL view.',
+      'Validates the ES|QL query (FROM, optionally narrowed by WHERE, targeting one kind of data), stores the source and creates its ES|QL view.',
   },
   security: {
     authz: {
