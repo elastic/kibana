@@ -53,9 +53,9 @@ const OVERBROAD_QUERY = 'process.name:*';
  * the model is real, so the tests check that the flow works for whatever change it proposes, not
  * which change that is.
  *
- * Local only, and excluded from CI in `.buildkite/scout_ci_config.yml`:
+ * Local only, and excluded from CI in `.buildkite/scout_ci_config.yml`. `run-tests` starts the
+ * `alertzero_real_llm` servers itself, so stop any running Scout server first:
  *   export KIBANA_EIS_CCM_API_KEY="$(vault read -field key secret/kibana-issues/dev/inference/kibana-eis-ccm)"
- *   node scripts/scout start-server --arch stateful --domain classic --serverConfigSet alertzero_real_llm
  *   node scripts/scout run-tests --arch stateful --domain classic --config <this folder>/playwright.config.ts
  */
 apiTest.describe('Rule Tuning review - real model', { tag: [...tags.stateful.classic] }, () => {
