@@ -21,6 +21,7 @@ import { ImpactContent } from '../../../../impact/attachments/impact_view';
 import { SubjectList } from '../../../../subjects/attachments/subject_view';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
 import { getInvestigationDisplayTitle } from '../to_view_model';
+import { InvestigationTagsEditor } from './tags_editor';
 
 const readMetadataString = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim().length > 0 ? value : undefined;
@@ -147,15 +148,18 @@ export const InvestigationOverview: React.FC<
     (data?.in_progress ?? false) && !impact && !conclusion && (data?.proposals.length ?? 0) === 0;
 
   return (
-    <OverviewTab
-      investigation={investigation}
-      attachments={conversation.attachments}
-      groupedAttachments={groupedAttachments}
-      proposedActionsContent={proposedActionsContent}
-      proposedActionsCount={proposedActionsCount}
-      sections={sections}
-      isSummaryLoading={awaitingFindings && !hasSummary}
-      showLoadingSection={awaitingFindings && hasSummary}
-    />
+    <>
+      <InvestigationTagsEditor conversationId={conversation.id} />
+      <OverviewTab
+        investigation={investigation}
+        attachments={conversation.attachments}
+        groupedAttachments={groupedAttachments}
+        proposedActionsContent={proposedActionsContent}
+        proposedActionsCount={proposedActionsCount}
+        sections={sections}
+        isSummaryLoading={awaitingFindings && !hasSummary}
+        showLoadingSection={awaitingFindings && hasSummary}
+      />
+    </>
   );
 };

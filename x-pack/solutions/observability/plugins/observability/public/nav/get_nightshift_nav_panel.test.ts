@@ -38,6 +38,7 @@ describe('getNightshiftNavPanel', () => {
         'nightshift:detections',
         'nightshift:knowledge',
       ],
+      ['nightshift:settings'],
     ]);
   });
 
@@ -53,5 +54,6 @@ describe('getNightshiftNavPanel', () => {
     expect(isActiveAt('nightshift:detections', '/app/nightshift/sources')).toBe(true);
     expect(isActiveAt('nightshift:knowledge', '/app/nightshift/knowledge/memory')).toBe(true);
     expect(isActiveAt('nightshift:knowledge', '/app/nightshift/detections/events')).toBe(false);
+    expect(isActiveAt('nightshift:settings', '/app/nightshift/settings/investigations')).toBe(true);
   });
 });

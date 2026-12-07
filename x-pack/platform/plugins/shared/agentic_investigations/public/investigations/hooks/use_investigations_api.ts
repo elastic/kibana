@@ -13,6 +13,7 @@ import {
   INVESTIGATION_ASSIGN_URL,
   INVESTIGATION_STATUS_URL,
   INVESTIGATION_SEVERITY_URL,
+  INVESTIGATION_TAGS_URL,
   INVESTIGATION_CLOSE_PREVIEW_URL,
 } from '../../../common';
 import type {
@@ -20,6 +21,8 @@ import type {
   SetInvestigationSeverityResponse,
   SetInvestigationStatusRequest,
   SetInvestigationStatusResponse,
+  UpdateInvestigationTagsRequest,
+  UpdateInvestigationTagsResponse,
   InvestigationClosePreviewResponse,
 } from '../../../common';
 
@@ -62,6 +65,28 @@ export const useSetInvestigationSeverity = () => {
     }): Promise<SetInvestigationSeverityResponse> =>
       services.http.put<SetInvestigationSeverityResponse>(
         INVESTIGATION_SEVERITY_URL.replace('{id}', encodeURIComponent(investigationId)),
+        {
+          version: AGENTIC_INVESTIGATIONS_API_VERSION,
+          body: JSON.stringify(body),
+        }
+      ),
+  });
+};
+
+/** Adds and removes tags on an investigation. Adding a suggested tag confirms it. */
+export const useUpdateInvestigationTags = () => {
+  const { services } = useKibana<CoreStart>();
+
+  return useMutation({
+    mutationFn: ({
+      investigationId,
+      body,
+    }: {
+      investigationId: string;
+      body: UpdateInvestigationTagsRequest;
+    }): Promise<UpdateInvestigationTagsResponse> =>
+      services.http.put<UpdateInvestigationTagsResponse>(
+        INVESTIGATION_TAGS_URL.replace('{id}', encodeURIComponent(investigationId)),
         {
           version: AGENTIC_INVESTIGATIONS_API_VERSION,
           body: JSON.stringify(body),

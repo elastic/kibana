@@ -26,7 +26,7 @@ const getHomeIsActive: NonNullable<PanelOpenerChildDefinition['getIsActive']> = 
   pathNameSerialized === prepend(NIGHTSHIFT_PATH) ||
   pathNameSerialized === prepend(`${NIGHTSHIFT_PATH}/`);
 
-/** Nightshift side nav entry: a panel with Home, then Investigations, Automations, Detections and Knowledge. */
+/** Nightshift side nav entry: a panel with Home, then Investigations, Automations, Detections and Knowledge, then Settings. */
 export const getNightshiftNavPanel = (): RootNodeDefinition => ({
   id: 'nightshift',
   title: i18n.translate('xpack.observability.nav.nightshift', {
@@ -71,6 +71,16 @@ export const getNightshiftNavPanel = (): RootNodeDefinition => ({
         {
           link: 'nightshift:knowledge',
           getIsActive: startsWithNightshiftPath('/knowledge'),
+        },
+      ],
+    },
+    {
+      id: 'nightshift_settings',
+      breadcrumbStatus: 'hidden',
+      children: [
+        {
+          link: 'nightshift:settings',
+          getIsActive: startsWithNightshiftPath('/settings'),
         },
       ],
     },

@@ -11,6 +11,7 @@ import { useHistory, useLocation } from 'react-router-dom';
 import {
   EuiBadge,
   EuiBasicTable,
+  EuiButton,
   EuiFieldSearch,
   EuiFilterGroup,
   EuiFlexGroup,
@@ -34,7 +35,9 @@ import {
 } from '../../common/url_params';
 import { InvestigationCardActions } from '../../components/entities/investigation/investigation_card_actions';
 import { FilterPopover } from '../../components/ui/filter_popover';
+import { BulkEditTagsModal } from '../../components/ui/bulk_edit_tags_modal';
 import { TagBadges } from '../../components/ui/tag_badges';
+import { useUpdateInvestigationTags } from '../../data/investigations/use_update_investigation_tags';
 import { TagsFilter } from '../../components/ui/tags_filter';
 import { useFlyoutShareUrlCustomAction } from '../../components/ui/flyout_share_url_button';
 import { SeverityBadge, SIGNIFICANT_EVENT_SEVERITY } from '../../components/ui/severity_badge';
@@ -125,6 +128,9 @@ const INVESTIGATIONS_PAGE_FETCH_SIZE = 100;
 export function InvestigationsPage(): React.ReactElement {
   const { euiTheme } = useEuiTheme();
   const { agentBuilder } = useKibana().services;
+  const { updateTags, bulkUpdateTags } = useUpdateInvestigationTags();
+  const [selectedRows, setSelectedRows] = useState<InvestigationSummary[]>([]);
+  const [isBulkTagsOpen, setIsBulkTagsOpen] = useState(false);
   const history = useHistory();
   const { search } = useLocation();
   const urlState = useMemo(() => parseInvestigationsSearch(search), [search]);
@@ -338,7 +344,13 @@ export function InvestigationsPage(): React.ReactElement {
       }),
       width: '240px',
       render: (_value: unknown, investigation: InvestigationSummary) => (
-        <TagBadges tags={investigation.metadata.tags} />
+        <TagBadges
+          tags={investigation.metadata.tags}
+          suggestedTags={investigation.metadata.suggested_tags}
+          evidence={investigation.metadata.tag_evidence}
+          onConfirm={(tag) => void updateTags(investigation.id, { add: [tag] })}
+          onDismiss={(tag) => void updateTags(investigation.id, { remove: [tag] })}
+        />
       ),
     },
     {
@@ -460,6 +472,48 @@ export function InvestigationsPage(): React.ReactElement {
 
       <EuiSpacer size="s" />
 
+      {selectedRows.length > 0 ? (
+        <EuiFlexGroup
+          gutterSize="m"
+          alignItems="center"
+          responsive={false}
+          data-test-subj="nightshiftInvestigationsBulkBar"
+        >
+          <EuiFlexItem grow={false}>
+            <EuiText size="s">
+              {i18n.translate('xpack.nightshift.investigationsPage.selectedCount', {
+                defaultMessage: '{count} selected',
+                values: { count: selectedRows.length },
+              })}
+            </EuiText>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButton
+              size="s"
+              iconType="tag"
+              onClick={() => setIsBulkTagsOpen(true)}
+              data-test-subj="nightshiftInvestigationsBulkEditTags"
+            >
+              {i18n.translate('xpack.nightshift.investigationsPage.editTags', {
+                defaultMessage: 'Edit tags',
+              })}
+            </EuiButton>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ) : null}
+      {isBulkTagsOpen ? (
+        <BulkEditTagsModal
+          count={selectedRows.length}
+          onApply={(change) =>
+            bulkUpdateTags(
+              selectedRows.map(({ id }) => id),
+              change
+            )
+          }
+          onClose={() => setIsBulkTagsOpen(false)}
+        />
+      ) : null}
+
       <div
         css={css`
           /* Let the table shrink beside the flyout instead of overflowing the page. */
@@ -470,6 +524,12 @@ export function InvestigationsPage(): React.ReactElement {
       >
         <EuiBasicTable
           data-test-subj="nightshiftInvestigationsPageTable"
+          itemId="id"
+          selection={{
+            onSelectionChange: setSelectedRows,
+            selectable: () => true,
+            selectableMessage: () => '',
+          }}
           items={rows}
           columns={columns}
           tableLayout="fixed"
@@ -483,7 +543,13 @@ export function InvestigationsPage(): React.ReactElement {
           rowProps={(investigation) => ({
             isSelected: investigation.id === selectedInvestigationId,
             'data-test-subj': `nightshiftInvestigationsPageRow-${investigation.id}`,
-            onClick: () => openInvestigation(investigation),
+            onClick: (event: React.MouseEvent) => {
+              // Selecting a row or acting on a tag is not opening the investigation.
+              if ((event.target as HTMLElement).closest('input, button, label, .euiBadge')) {
+                return;
+              }
+              openInvestigation(investigation);
+            },
           })}
           noItemsMessage={i18n.translate('xpack.nightshift.investigationsPage.empty', {
             defaultMessage: 'No investigations match these filters',

@@ -107,6 +107,14 @@ export class NightshiftPlugin implements Plugin<
           visibleIn: [],
         },
         {
+          id: 'settings' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.settingsDeepLinkTitle', {
+            defaultMessage: 'Settings',
+          }),
+          path: '/settings',
+          visibleIn: [],
+        },
+        {
           id: 'knowledge' satisfies NightshiftLinkId,
           title: i18n.translate('xpack.nightshift.knowledgeDeepLinkTitle', {
             defaultMessage: 'Knowledge',

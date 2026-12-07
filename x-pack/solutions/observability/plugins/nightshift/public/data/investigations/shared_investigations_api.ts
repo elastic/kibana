@@ -17,3 +17,8 @@ export const SHARED_INVESTIGATIONS_API_VERSION = '1';
 
 /** The list API reaches at most this many investigations per filter. */
 export const MAX_SHARED_INVESTIGATIONS = 1000;
+
+export const sharedInvestigationTagsUrl = (id: string): string =>
+  `/internal/investigations/investigations/${encodeURIComponent(id)}/tags`;
+export const SHARED_INVESTIGATIONS_TAGS_BULK_UPDATE_URL =
+  '/internal/investigations/investigations/_tags/_bulk_update';

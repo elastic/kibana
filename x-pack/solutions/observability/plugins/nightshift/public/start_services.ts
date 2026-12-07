@@ -16,6 +16,7 @@ const SIDE_NAV_DEEP_LINK_IDS = new Set([
   'automations',
   'detections',
   'knowledge',
+  'settings',
 ]);
 
 /** Starts focused-event auto-attach and updates app visibility from the detection availability API. */
