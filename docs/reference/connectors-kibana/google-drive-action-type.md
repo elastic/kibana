@@ -25,8 +25,6 @@ edit the connector.
 Quick Connect OAuth 2.0 (recommended) {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+, experimental =9.5`
 :   Elastic's managed OAuth flow for Google Drive. This is the recommended option. Grants read-only access (`drive.readonly` and `drive.metadata.readonly`). No app setup is required. Select this option and authorize access through Elastic. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
-    {applies_to}`stack: experimental =9.5` To use it on self-managed {{kib}}, set `xpack.actions.auth.ears.enableExperimental` to `true`. The other required settings are in [Requirements on self-managed {{kib}}](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements).
-
 OAuth 2.0 Authorization Code
 :   Uses a **Web application** OAuth client in Google Cloud. In {{kib}} you provide:
 
@@ -98,7 +96,7 @@ serverless: preview
 stack: preview 9.6+, experimental =9.5
 ```
 
-No Google OAuth app registration is required. On self-managed {{kib}}, [configure the Elastic-managed OAuth service](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements) first. Then select **Quick Connect OAuth 2.0** when you create the connector in {{kib}} and follow the authorization prompt to grant Elastic access to your Google Drive. Your Google Workspace administrator might need to approve the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+No Google OAuth app registration is required. Select **Quick Connect OAuth 2.0** when you create the connector in {{kib}} and follow the authorization prompt to grant Elastic access to your Google Drive. Your Google Workspace administrator might need to approve the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
 ### OAuth 2.0 Authorization Code
 

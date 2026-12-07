@@ -37,7 +37,7 @@ stack: preview 9.5+
 
 Elastic's managed OAuth flow. No app registration is required. The connector acts as the signed-in user and has read-only access to sites and files. An administrator might need to approve the Elastic app and grant it access to specific sites.
 
-Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md). On self-managed {{kib}}, [configure the Elastic-managed OAuth service](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements) first.
+Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
 #### OAuth client credentials (app-only auth)
 

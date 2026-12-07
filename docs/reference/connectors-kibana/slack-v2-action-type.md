@@ -31,7 +31,7 @@ A connector created through the Elastic Slack app installation uses **Elastic Sl
 :::
 :::{applies-item} stack: preview 9.7+
 
-**Quick Connect OAuth 2.0** is recommended when `xpack.actions.auth.ears.enabled` is `true` (the default) and `xpack.actions.auth.ears.url` is set. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
+**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
 
 **OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
@@ -42,7 +42,7 @@ A connector created through the Elastic Slack app installation uses **Elastic Sl
 :::
 :::{applies-item} stack: preview =9.6
 
-**Quick Connect OAuth 2.0** is recommended when `xpack.actions.auth.ears.enabled` is `true` (the default) and `xpack.actions.auth.ears.url` is set. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
+**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
 
 **OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
@@ -57,7 +57,7 @@ You can select **OAuth 2.0 Authorization Code**. See [Get API credentials (OAuth
 
 {applies_to}`stack: preview 9.5.4` You can also select **Bot Token**. Enter a long-lived Slack bot token (`xoxb-...`) in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token).
 
-**Quick Connect OAuth 2.0** is available only when `xpack.actions.auth.ears.enabled` is `true`. It defaults to `false`. Set `xpack.actions.auth.ears.url` to an `https` URL so that authorization succeeds. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+You can also select **Quick Connect OAuth 2.0**. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
 The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
 

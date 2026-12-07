@@ -15,8 +15,8 @@ You can use this connector in **Agent Builder** and **Workflows**.
 
 Some capabilities of this connector are only available from a certain version:
 
-- {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Quick Connect OAuth 2.0. This is the recommended option. On self-managed {{kib}}, set `xpack.actions.auth.ears.url` to make it available. Refer to [Requirements on self-managed {{kib}}](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements).
-- {applies_to}`stack: preview =9.5` **Quick Connect OAuth 2.0** is included only when `xpack.actions.auth.ears.enabled` is `true`. It defaults to `false`. Set `xpack.actions.auth.ears.url` to an `https` URL so that authorization succeeds.
+- {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Quick Connect OAuth 2.0. This is the recommended option. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+- {applies_to}`stack: preview =9.5` **Quick Connect OAuth 2.0** is available.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.5` **OAuth Client Credentials (Private Key JWT)** is available. **Bearer token** is not offered for a new connector.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Send, update, and create actions to post channel and chat messages, edit a message, look up a user, and create a chat.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Workflow events from Microsoft Graph change notifications.
@@ -79,7 +79,7 @@ No setup required. Select **Quick Connect OAuth 2.0** when creating the connecto
 :::
 :::{applies-item} stack: preview =9.5
 
-Included only when `xpack.actions.auth.ears.enabled` is `true`. It defaults to `false`. Set `xpack.actions.auth.ears.url` to an `https` URL so that authorization succeeds. When Quick Connect is available, select **Quick Connect OAuth 2.0** and follow the authorization prompt. No app registration is required.
+No app registration is required. Select **Quick Connect OAuth 2.0** and follow the authorization prompt.
 
 :::
 ::::
@@ -184,12 +184,12 @@ You can create connectors in **{{stack-manage-app}} → {{connectors-ui}}**.
 :::
 :::{applies-item} stack: preview 9.6
 
-**Quick Connect OAuth 2.0** is recommended when `xpack.actions.auth.ears.enabled` is `true` (the default) and `xpack.actions.auth.ears.url` is set. You can also select **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working.
+**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working.
 
 :::
 :::{applies-item} stack: preview =9.5
 
-On a default installation, you can select **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working and shows **Token**. **Quick Connect OAuth 2.0** is recommended when `xpack.actions.auth.ears.enabled` is `true`. Authorization also needs `xpack.actions.auth.ears.url`.
+On a default installation, you can select **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working and shows **Token**. **Quick Connect OAuth 2.0** is recommended.
 
 :::
 :::{applies-item} stack: preview =9.4
@@ -205,7 +205,7 @@ serverless: preview
 stack: preview 9.5+
 ```
 
-Elastic's managed OAuth flow for Microsoft Teams. No app setup is required. Select this option and authorize access to your Microsoft Teams workspace through Elastic. Provides delegated access (the connector acts as the authenticated user) with the same permissions as the OAuth 2.0 Authorization Code method. Your Microsoft 365 administrator might need to grant consent for the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md). On self-managed {{kib}}, [configure the Elastic-managed OAuth service](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements) first.
+Elastic's managed OAuth flow for Microsoft Teams. No app setup is required. Select this option and authorize access to your Microsoft Teams workspace through Elastic. Provides delegated access (the connector acts as the authenticated user) with the same permissions as the OAuth 2.0 Authorization Code method. Your Microsoft 365 administrator might need to grant consent for the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
 #### Bearer token (delegated auth)
 
