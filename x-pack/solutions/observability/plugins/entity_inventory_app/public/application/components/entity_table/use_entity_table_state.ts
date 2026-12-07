@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { EuiDataGridSorting } from '@elastic/eui';
 import type { InventoryRow } from '@kbn/entity-inventory-plugin/common';
 
@@ -26,6 +26,8 @@ export interface EntityTablePreferences {
 }
 
 export const NO_PREFERENCES: EntityTablePreferences = {};
+
+const NO_SORT: SortingColumns = [];
 
 /**
  * The sort a user chose while the default was shown. EuiDataGrid adds a header sort after the
@@ -54,11 +56,11 @@ const withoutLeadingDefault = (
  * its first page whenever the rows, the sort or the page size change. `defaultSortingColumns`
  * applies only until the user sorts, and a sort chosen from a column header replaces it; a user who
  * clears the sort gets no sort. Adding a field in the toolbar's sort popover, where the default is
- * listed, also replaces the default.
+ * listed, also replaces the default. The default applies only while all its columns are visible.
  */
 export const useEntityTableState = ({
   defaultVisibleColumns,
-  defaultSortingColumns = [],
+  defaultSortingColumns = NO_SORT,
   rows,
   preferences,
   onPreferencesChange,
@@ -69,12 +71,17 @@ export const useEntityTableState = ({
   preferences: EntityTablePreferences;
   onPreferencesChange: (preferences: EntityTablePreferences) => void;
 }) => {
+  const { visibleColumns = defaultVisibleColumns, pageSize = DEFAULT_PAGE_SIZE } = preferences;
+  // A hidden column does not drive the default sort.
+  const shownDefaultSortingColumns = useMemo(
+    () =>
+      defaultSortingColumns.every(({ id }) => visibleColumns.includes(id))
+        ? defaultSortingColumns
+        : NO_SORT,
+    [defaultSortingColumns, visibleColumns]
+  );
   // No sort keeps the server order: last seen, newest first.
-  const {
-    visibleColumns = defaultVisibleColumns,
-    sortingColumns = defaultSortingColumns,
-    pageSize = DEFAULT_PAGE_SIZE,
-  } = preferences;
+  const { sortingColumns = shownDefaultSortingColumns } = preferences;
   const [pageIndex, setPageIndex] = useState(0);
 
   // Adjusting state while rendering, rather than in an effect, avoids a frame at a stale page.
@@ -96,12 +103,12 @@ export const useEntityTableState = ({
         ...preferences,
         sortingColumns:
           preferences.sortingColumns === undefined
-            ? withoutLeadingDefault(nextSortingColumns, defaultSortingColumns)
+            ? withoutLeadingDefault(nextSortingColumns, shownDefaultSortingColumns)
             : nextSortingColumns,
       });
       setPageIndex(0);
     },
-    [preferences, onPreferencesChange, defaultSortingColumns]
+    [preferences, onPreferencesChange, shownDefaultSortingColumns]
   );
 
   const onChangeItemsPerPage = useCallback(

@@ -22,7 +22,7 @@ const renderState = (
   const hook = renderHook(
     ({ nextPreferences }: { nextPreferences: EntityTablePreferences }) =>
       useEntityTableState({
-        defaultVisibleColumns: ['name'],
+        defaultVisibleColumns: ['name', 'alert_count'],
         defaultSortingColumns,
         rows: ROWS,
         preferences: nextPreferences,
@@ -71,6 +71,30 @@ describe('useEntityTableState sorting', () => {
     expect(result.current.sortingColumns).toEqual(DEFAULT_SORT);
   });
 
+  it('has no sort when a default sort column is hidden', () => {
+    const { result } = renderState({ visibleColumns: ['name'] }, DEFAULT_SORT);
+
+    expect(result.current.sortingColumns).toEqual([]);
+  });
+
+  it('uses the default sort again when its column is shown', () => {
+    const { result, rerender } = renderState({ visibleColumns: ['name'] }, DEFAULT_SORT);
+
+    rerender({ nextPreferences: { visibleColumns: ['name', 'alert_count'] } });
+
+    expect(result.current.sortingColumns).toEqual(DEFAULT_SORT);
+  });
+
+  it('keeps the user sort on a hidden column', () => {
+    const userSort: EuiDataGridSorting['columns'] = [{ id: 'size', direction: 'asc' }];
+    const { result } = renderState(
+      { visibleColumns: ['name'], sortingColumns: userSort },
+      DEFAULT_SORT
+    );
+
+    expect(result.current.sortingColumns).toEqual(userSort);
+  });
+
   // EuiDataGrid's header sort adds the column after the shown sort, which starts with the default.
   it('stores only the sort added after the default when the user has not chosen one', () => {
     const { result, onPreferencesChange } = renderState(NO_PREFERENCES, DEFAULT_SORT);
@@ -81,7 +105,10 @@ describe('useEntityTableState sorting', () => {
   });
 
   it('adds a sort after the one the user chose', () => {
-    const { result, onPreferencesChange } = renderState({ sortingColumns: USER_SORT }, DEFAULT_SORT);
+    const { result, onPreferencesChange } = renderState(
+      { sortingColumns: USER_SORT },
+      DEFAULT_SORT
+    );
     const nextSort: EuiDataGridSorting['columns'] = [
       ...USER_SORT,
       { id: 'size', direction: 'desc' },
@@ -93,7 +120,10 @@ describe('useEntityTableState sorting', () => {
   });
 
   it('keeps the default when the user chose it again after their own sort', () => {
-    const { result, onPreferencesChange } = renderState({ sortingColumns: USER_SORT }, DEFAULT_SORT);
+    const { result, onPreferencesChange } = renderState(
+      { sortingColumns: USER_SORT },
+      DEFAULT_SORT
+    );
     const nextSort = [...DEFAULT_SORT, ...USER_SORT];
 
     act(() => result.current.onSort(nextSort));

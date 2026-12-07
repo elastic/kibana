@@ -857,6 +857,36 @@ describe('EntityDataGrid', () => {
         expect(getNames(4)).toEqual(SERVER_NAMES);
       });
 
+      it('keeps the server order while the user hides the column', () => {
+        renderWidgetTable(
+          { visibleColumns: ['widget.name', 'widget.size', 'last_seen'] },
+          tiedList(TIED_COUNTS)
+        );
+
+        expect(getNames(4)).toEqual(SERVER_NAMES);
+      });
+
+      it('sorts by the count again when the user shows the hidden column', async () => {
+        renderStatefulWidgetTable(tiedList(TIED_COUNTS));
+        const hideColumn = within(openColumnActions(ALERT_COUNT_COLUMN_ID))
+          .getAllByRole('button')
+          .find((button) => button.textContent === 'Hide column');
+        if (!hideColumn) {
+          throw new Error('No hide action');
+        }
+        fireEvent.click(hideColumn);
+        await waitFor(() => expect(getNames(4)).toEqual(SERVER_NAMES));
+
+        getColumnSelectorIds();
+        fireEvent.click(
+          screen.getByTestId(
+            `dataGridColumnSelectorToggleColumnVisibility-${ALERT_COUNT_COLUMN_ID}`
+          )
+        );
+
+        await waitFor(() => expect(getNames(4)).toEqual(['gear', 'cog', 'bolt', 'sprocket']));
+      });
+
       it('replaces the default with a sort chosen from another column header', async () => {
         renderStatefulWidgetTable(tiedList(TIED_COUNTS));
         expect(getSortedFieldCount()).toBe('1');
