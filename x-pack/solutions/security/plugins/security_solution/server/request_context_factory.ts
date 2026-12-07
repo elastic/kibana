@@ -100,6 +100,10 @@ export class RequestContextFactory implements IRequestContextFactory {
     const getSpaceId = (): string =>
       startPlugins.spaces?.spacesService?.getSpaceId(request) || DEFAULT_SPACE_ID;
 
+    const getInternalSoClient = memoize(() =>
+      coreStart.savedObjects.getUnsafeInternalClient().asScopedToNamespace(getSpaceId())
+    );
+
     appClientFactory.setup({
       getSpaceId: startPlugins.spaces?.spacesService?.getSpaceId,
       config,
@@ -180,17 +184,17 @@ export class RequestContextFactory implements IRequestContextFactory {
       getDataViewsService: () => dataViewsService,
 
       getInternalDataViewsService: memoize(async () => {
-        const spaceId = getSpaceId();
-        const internalSoClient = coreStart.savedObjects
-          .getUnsafeInternalClient()
-          .asScopedToNamespace(spaceId);
         return startPlugins.dataViews.dataViewsServiceFactory(
-          internalSoClient,
+          getInternalSoClient(),
           coreContext.elasticsearch.client.asInternalUser,
           undefined,
           true
         );
       }),
+
+      getInternalUiSettingsClient: memoize(() =>
+        coreStart.uiSettings.asScopedToClient(getInternalSoClient())
+      ),
 
       getPrivilegedUserMonitoringApiKeyManager,
 

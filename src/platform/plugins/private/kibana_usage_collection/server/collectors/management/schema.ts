@@ -174,6 +174,10 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
     type: 'boolean',
     _meta: { description: 'Allows users to enable/disable the SIEM Readiness feature.' },
   },
+  'securitySolution:defaultFieldFormatsVersion': {
+    type: 'long',
+    _meta: { description: 'Latest default field formats version added to the default data view.' },
+  },
   'securitySolution:enableCloudConnector': {
     type: 'boolean',
     _meta: { description: 'Non-default value of setting.' },
