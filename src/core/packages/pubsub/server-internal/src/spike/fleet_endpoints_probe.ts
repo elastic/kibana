@@ -44,6 +44,8 @@ export interface FleetEndpointsProbeReports {
   readonly regularIndex: FleetEndpointsProbeReport;
   /** `.kibana_*` names match Elasticsearch's Kibana system index descriptor. */
   readonly systemIndex: FleetEndpointsProbeReport;
+  /** Refresh settings of an index Kibana already uses, to compare with the two above. */
+  readonly controlIndex: FleetEndpointsProbeReport;
 }
 
 const REGULAR_INDEX_PREFIX = '.kibana-pubsub-spike-';
@@ -113,6 +115,38 @@ const seqNoRangeQuery = (
 const hitSeqNos = (hits: ReadonlyArray<estypes.SearchHit<unknown>>) =>
   hits.map(({ _seq_no }) => _seq_no);
 
+const REFRESH_SETTINGS = ['index.fast_refresh', 'index.refresh_interval', 'index.hidden'] as const;
+
+/** Explicit and default values of the settings that decide how soon writes become searchable. */
+const readRefreshSettings = async (
+  esClient: ElasticsearchClient,
+  index: string
+): Promise<Record<string, unknown>> => {
+  const response = await esClient.indices.getSettings({
+    index,
+    flat_settings: true,
+    include_defaults: true,
+  });
+  return Object.fromEntries(
+    Object.entries(response).map(([concreteIndex, { settings, defaults }]) => {
+      const explicit = (settings ?? {}) as Record<string, unknown>;
+      const implicit = (defaults ?? {}) as Record<string, unknown>;
+      return [
+        concreteIndex,
+        Object.fromEntries(
+          REFRESH_SETTINGS.map((key) => [
+            key,
+            { explicit: explicit[key] ?? null, default: implicit[key] ?? null },
+          ])
+        ),
+      ];
+    })
+  );
+};
+
+/** An index Kibana already uses, for comparison with the spike's indices. */
+const CONTROL_INDEX = '.kibana_task_manager';
+
 /**
  * Checks, with the caller's client, that the Fleet checkpoint APIs behave as the durable event bus
  * needs: a single-shard index, a long poll that wakes up on writes, and a search that waits until
@@ -170,6 +204,13 @@ export const probeFleetEndpoints = async (
           },
         };
       }
+    );
+
+    await runStep(
+      steps,
+      'readRefreshSettings',
+      () => readRefreshSettings(esClient, index),
+      (result) => ({ ok: true, result })
     );
 
     const baseline = await runStep(
@@ -285,6 +326,19 @@ export const probeFleetEndpoints = async (
         result: { seqNos: hitSeqNos(hits.hits) },
       })
     );
+
+    await runStep(
+      steps,
+      'writeThenExplicitRefresh',
+      async () => {
+        await esClient.index({ index, document: EVENTS[0] });
+        const refreshStartedAt = Date.now();
+        await esClient.indices.refresh({ index });
+        return Date.now() - refreshStartedAt;
+      },
+      // Informational only: the cost of refreshing on demand instead of waiting for a refresh.
+      (refreshMs) => ({ ok: true, result: { refreshMs } })
+    );
   } finally {
     await runStep(
       steps,
@@ -308,6 +362,18 @@ export const probeFleetEndpointsOnBothIndexKinds = async (
 ): Promise<FleetEndpointsProbeReports> => {
   const regularIndex = await probeFleetEndpoints(esClient, REGULAR_INDEX_PREFIX);
   const systemIndex = await probeFleetEndpoints(esClient, SYSTEM_INDEX_PREFIX);
+  const controlSteps: FleetEndpointsProbeStep[] = [];
+  await runStep(
+    controlSteps,
+    'readRefreshSettings',
+    () => readRefreshSettings(esClient, CONTROL_INDEX),
+    (result) => ({ ok: true, result })
+  );
 
-  return { ok: regularIndex.ok && systemIndex.ok, regularIndex, systemIndex };
+  return {
+    ok: regularIndex.ok && systemIndex.ok,
+    regularIndex,
+    systemIndex,
+    controlIndex: { index: CONTROL_INDEX, ok: true, steps: controlSteps },
+  };
 };
