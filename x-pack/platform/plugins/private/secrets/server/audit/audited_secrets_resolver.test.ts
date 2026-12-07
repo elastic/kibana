@@ -6,7 +6,11 @@
  */
 
 import type { AuditEvent, AuditLogger } from '@kbn/core/server';
-import { SecretsUnavailableError } from '@kbn/secrets';
+import {
+  SECRETS_MAX_PER_RESOLVE,
+  SecretsUnavailableError,
+  SecretValidationError,
+} from '@kbn/secrets';
 import { createAuditedSecretsResolver } from './audited_secrets_resolver';
 import type { ResolvedSecrets, SecretsResolver } from '../resolver/types';
 
@@ -98,6 +102,20 @@ describe('createAuditedSecretsResolver', () => {
 
     expect(events()).toHaveLength(2);
     expect(events().every(({ event }) => event?.outcome === 'failure')).toBe(true);
+  });
+
+  it('refuses more distinct names than it reads at a time, before reading or recording any', async () => {
+    const inner = { resolve: jest.fn(async () => FOUND) };
+    const { resolver, events } = setup(inner);
+    const names = Array.from({ length: SECRETS_MAX_PER_RESOLVE }, (_, index) => `name_${index}`);
+
+    await resolver.resolve({ names: [...names, ...names] });
+    await expect(resolver.resolve({ names: [...names, 'one_too_many'] })).rejects.toThrow(
+      SecretValidationError
+    );
+
+    expect(inner.resolve).toHaveBeenCalledTimes(1);
+    expect(events()).toHaveLength(1);
   });
 
   it('never records a value', async () => {

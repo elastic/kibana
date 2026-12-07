@@ -6,7 +6,13 @@
  */
 
 import type { AuditLogger } from '@kbn/core/server';
-import { isValidSecretName, SecretNotFoundError, SecretUndecryptableError } from '@kbn/secrets';
+import {
+  isValidSecretName,
+  SECRETS_MAX_PER_RESOLVE,
+  SecretNotFoundError,
+  SecretUndecryptableError,
+  SecretValidationError,
+} from '@kbn/secrets';
 import { createSecretAuditLog, toError } from './secret_audit_log';
 import type { SecretAuditWorkload } from './secret_audit_log';
 import type { ResolvedSecrets, SecretsResolver } from '../resolver/types';
@@ -35,14 +41,19 @@ export const createAuditedSecretsResolver = ({
 
   return {
     resolve: async ({ names }) => {
+      const distinctNames = [...new Set(names)];
+      // Checked before the read so that a refused list writes no event per name.
+      if (distinctNames.length > SECRETS_MAX_PER_RESOLVE) {
+        throw new SecretValidationError(
+          `Secrets can be read at most ${SECRETS_MAX_PER_RESOLVE} at a time, not ${distinctNames.length}.`
+        );
+      }
       let resolved: ResolvedSecrets;
       try {
         resolved = await resolver.resolve({ names });
       } catch (thrown) {
         const error = toError(thrown);
-        [...new Set(names)]
-          .filter(isValidSecretName)
-          .forEach((name) => log({ action, name, error }));
+        distinctNames.filter(isValidSecretName).forEach((name) => log({ action, name, error }));
         throw thrown;
       }
       // Only the names: this code never reads a value. Invalid names are not recorded.
