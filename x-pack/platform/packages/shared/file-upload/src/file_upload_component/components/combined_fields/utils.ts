@@ -26,24 +26,38 @@ const DEFAULT_INFERENCE_ENDPOINTS_PRIORITY: readonly string[] = [
   defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL,
 ];
 
+const EIS_SERVICE = 'elastic';
+const ML_NODE_SERVICE = 'elasticsearch';
+
+const hasEisEndpoint = (endpoints: readonly InferenceInferenceEndpointInfo[]): boolean =>
+  endpoints.some(({ service }) => service === EIS_SERVICE);
+
 /** Hides endpoints running on ML nodes when any Elastic Inference Service endpoint is available. */
 export function filterInferenceEndpoints(
   endpoints: readonly InferenceInferenceEndpointInfo[]
 ): InferenceInferenceEndpointInfo[] {
-  const hasEisEndpoints = endpoints.some(({ service }) => service === 'elastic');
-  return hasEisEndpoints
-    ? endpoints.filter(({ service }) => service !== 'elasticsearch')
+  return hasEisEndpoint(endpoints)
+    ? endpoints.filter(({ service }) => service !== ML_NODE_SERVICE)
     : [...endpoints];
 }
 
-/** Picks the highest priority preconfigured endpoint, falling back to the first available one. */
+/**
+ * Picks the default endpoint: without EIS, the first external endpoint wins, otherwise the highest
+ * priority preconfigured endpoint, falling back to the first available one.
+ */
 export function getDefaultInferenceEndpoint(
   endpoints: readonly InferenceInferenceEndpointInfo[]
 ): string | undefined {
+  const externalEndpoint = hasEisEndpoint(endpoints)
+    ? undefined
+    : endpoints.find(({ service }) => service !== ML_NODE_SERVICE);
+
   return (
+    externalEndpoint?.inference_id ??
     DEFAULT_INFERENCE_ENDPOINTS_PRIORITY.find((id) =>
       endpoints.some(({ inference_id: inferenceId }) => inferenceId === id)
-    ) ?? endpoints[0]?.inference_id
+    ) ??
+    endpoints[0]?.inference_id
   );
 }
 

@@ -289,13 +289,33 @@ describe('getDefaultInferenceEndpoint', () => {
     ).toBe('.elser-2-elasticsearch');
   });
 
-  test('falls back to the first endpoint when no preconfigured endpoint is available', () => {
+  test('prefers an external endpoint over ML node endpoints when EIS is not available', () => {
     expect(
       getDefaultInferenceEndpoint([
+        createEndpoint('.elser-2-elasticsearch'),
+        createEndpoint('.multilingual-e5-small-elasticsearch'),
         createEndpoint('my-openai', 'openai'),
         createEndpoint('my-cohere', 'cohere'),
       ])
     ).toBe('my-openai');
+  });
+
+  test('prefers EIS endpoints over external endpoints', () => {
+    expect(
+      getDefaultInferenceEndpoint([
+        createEndpoint('.elser-2-elastic', 'elastic'),
+        createEndpoint('my-openai', 'openai'),
+      ])
+    ).toBe('.elser-2-elastic');
+  });
+
+  test('falls back to the first endpoint when no preconfigured endpoint is available', () => {
+    expect(
+      getDefaultInferenceEndpoint([
+        createEndpoint('my-custom-elser'),
+        createEndpoint('my-custom-e5'),
+      ])
+    ).toBe('my-custom-elser');
   });
 
   test('returns undefined when there are no endpoints', () => {
