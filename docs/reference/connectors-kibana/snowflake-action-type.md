@@ -3,8 +3,8 @@ navigation_title: "Snowflake"
 type: reference
 description: "Use the Snowflake connector to run SQL, discover databases, schemas, tables, and views, and run semantic searches through Cortex Search."
 applies_to:
-  stack: preview 9.5
   serverless: preview
+  stack: preview 9.5
 ---
 
 # Snowflake connector [snowflake-action-type]
@@ -149,7 +149,7 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 ## Get API credentials [snowflake-api-credentials]
 
-Select one of these authentication types when you create the connector. The picker lists **OAuth 2.0 Authorization Code** first.
+Select one of these authentication types when you create the connector.
 
 OAuth 2.0 Authorization Code
 :   Each user authorizes the connector with their own Snowflake account.

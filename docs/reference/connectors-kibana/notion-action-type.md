@@ -3,8 +3,8 @@ navigation_title: "Notion"
 type: reference
 description: "Use the Notion connector to search pages and databases, retrieve content, and query databases in your Notion workspace."
 applies_to:
-  stack: preview 9.3
   serverless: preview
+  stack: preview 9.3
 ---
 
 # Notion connector [notion-action-type]
@@ -20,9 +20,18 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 ### Connector configuration [notion-connector-configuration]
 
 ::::{applies-switch}
-:::{applies-item} stack: preview =9.3
+:::{applies-item} serverless: preview
 
-Notion connectors support **Bearer token**, a static API token from an internal integration. See [Internal integration (Bearer token)](#notion-internal-integration).
+Notion connectors offer **OAuth 2.0 Authorization Code** when you create a connector. Notion signs the user in through {{kib}}, and {{kib}} stores the tokens it receives.
+
+**Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working. See [Internal integration (Bearer token)](#notion-internal-integration).
+
+:::
+:::{applies-item} stack: preview 9.5
+
+Notion connectors offer **OAuth 2.0 Authorization Code** when you create a connector. Notion signs the user in through {{kib}}, and {{kib}} stores the tokens it receives.
+
+**Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working. See [Internal integration (Bearer token)](#notion-internal-integration).
 
 :::
 :::{applies-item} stack: preview =9.4
@@ -33,18 +42,9 @@ Bearer token
 :   A Notion internal integration token. See [Internal integration (Bearer token)](#notion-internal-integration).
 
 :::
-:::{applies-item} stack: preview 9.5
+:::{applies-item} stack: preview =9.3
 
-Notion connectors offer **OAuth 2.0 Authorization Code** when you create a connector. Notion signs the user in through {{kib}}, and {{kib}} stores the tokens it receives.
-
-**Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working. See [Internal integration (Bearer token)](#notion-internal-integration).
-
-:::
-:::{applies-item} serverless: preview
-
-Notion connectors offer **OAuth 2.0 Authorization Code** when you create a connector. Notion signs the user in through {{kib}}, and {{kib}} stores the tokens it receives.
-
-**Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working. See [Internal integration (Bearer token)](#notion-internal-integration).
+Notion connectors support **Bearer token**, a static API token from an internal integration. See [Internal integration (Bearer token)](#notion-internal-integration).
 
 :::
 ::::
@@ -94,8 +94,8 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 ### OAuth 2.0 Authorization Code
 
 ```{applies_to}
-stack: preview 9.4
 serverless: preview
+stack: preview 9.4
 ```
 
 This matches the **OAuth 2.0 Authorization Code** authentication type in {{kib}}. You need to create a **public integration** in Notion.

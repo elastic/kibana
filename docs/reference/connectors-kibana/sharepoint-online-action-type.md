@@ -3,8 +3,8 @@ navigation_title: "SharePoint Online"
 type: reference
 description: "Use the SharePoint Online connector to search across SharePoint sites, pages, drives, and lists using the Microsoft Graph API."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # SharePoint Online connector [sharepoint-online-action-type]
@@ -19,14 +19,14 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
 ### Connector configuration [sharepoint-online-connector-configuration]
 
-Select an authentication type when you create the connector. When it's available, the picker lists **Quick Connect OAuth 2.0** first and marks it **Recommended**.
+Select an authentication type when you create the connector. When it's available, **Quick Connect OAuth 2.0** is recommended.
 
 | Authentication type | Acts as | Credentials |
 | --- | --- | --- |
-| **Quick Connect OAuth 2.0** {applies_to}`stack: preview 9.5+` {applies_to}`serverless: preview` | The signed-in user (read-only) | None. Elastic manages the app. |
+| **Quick Connect OAuth 2.0** {applies_to}`serverless: preview` {applies_to}`stack: preview 9.5+` | The signed-in user (read-only) | None. Elastic manages the app. |
 | **OAuth 2.0 Authorization Code** | The signed-in user | Authorization URL, token URL, client ID, and client secret from your Microsoft Entra app |
 | **OAuth Client Credentials** | The app (no user sign-in) | Token URL, client ID, and client secret from your Microsoft Entra app |
-| **OAuth Client Credentials (Private Key JWT)** {applies_to}`stack: preview 9.5+` {applies_to}`serverless: preview` | The app (no user sign-in) | Token URL and client ID from your Microsoft Entra app, plus a certificate and private key (PEM files) and an optional private key passphrase |
+| **OAuth Client Credentials (Private Key JWT)** {applies_to}`serverless: preview` {applies_to}`stack: preview 9.5+` | The app (no user sign-in) | Token URL and client ID from your Microsoft Entra app, plus a certificate and private key (PEM files) and an optional private key passphrase |
 
 #### Quick Connect OAuth 2.0
 
@@ -37,7 +37,7 @@ stack: preview 9.5+
 
 Elastic's managed OAuth flow. No app registration is required. The connector acts as the signed-in user and has read-only access to sites and files. An administrator might need to approve the Elastic app and grant it access to specific sites.
 
-Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md). On self-managed {{kib}}, it needs extra settings. Refer to [Requirements on self-managed {{kib}}](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements).
+Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md). On self-managed {{kib}}, [configure the Elastic-managed OAuth service](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements) first.
 
 #### OAuth client credentials (app-only auth)
 
@@ -53,8 +53,8 @@ Client secret
 #### OAuth Client Credentials (Private Key JWT) [sharepoint-online-connector-cert-config]
 
 ```{applies_to}
-stack: preview 9.5+
 serverless: preview
+stack: preview 9.5+
 ```
 
 Token URL
@@ -189,8 +189,8 @@ To use app-only authentication, register an application in Microsoft Entra (form
 ### OAuth Client Credentials (Private Key JWT) [sharepoint-online-cert-credentials]
 
 ```{applies_to}
-stack: preview 9.5+
 serverless: preview
+stack: preview 9.5+
 ```
 
 To use certificate-based app-only authentication, register an application in Microsoft Entra:

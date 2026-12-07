@@ -1,10 +1,10 @@
 ---
 navigation_title: "Gmail"
 type: reference
-description: "Use the Gmail connector to search and read emails in Gmail and, in 9.6 and later, to label, reply to, and send them."
+description: "Use the Gmail connector to search, read, label, reply to, and send emails in Gmail."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # Gmail connector [gmail-action-type]
@@ -23,14 +23,16 @@ You can create a Gmail connector in **{{stack-manage-app}} > {{connectors-ui}}**
 
 Gmail connectors support the following authentication types:
 
-Quick Connect OAuth 2.0 (recommended, read-only) {applies_to}`serverless: preview` {applies_to}`stack: experimental =9.5, preview 9.6+`
-:   Elastic's managed OAuth flow for Gmail. The picker shows a **Recommended** badge on this option. Grants `gmail.readonly` access only. **Write actions are not available** with this authentication type. No app setup is required. Select this option and authorize access through Elastic. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md). On self-managed 9.5, it's experimental and also needs `xpack.actions.auth.ears.enableExperimental`. Refer to [Requirements on self-managed {{kib}}](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements).
+Quick Connect OAuth 2.0 (recommended, read-only) {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+, experimental =9.5`
+:   Elastic's managed OAuth flow for Gmail. This is the recommended option. Grants `gmail.readonly` access only. **Write actions are not available** with this authentication type. No app setup is required. Select this option and authorize access through Elastic. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+    {applies_to}`stack: experimental =9.5` To use it on self-managed {{kib}}, set `xpack.actions.auth.ears.enableExperimental` to `true`. The other required settings are in [Requirements on self-managed {{kib}}](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements).
 
 ::::{applies-switch}
-:::{applies-item} stack: preview 9.4-9.5
+:::{applies-item} serverless: preview
 
-OAuth 2.0 Authorization Code
-:   Uses your own Google OAuth 2.0 app. The connector requests `gmail.readonly`. See [Get API credentials](#gmail-api-credentials) for setup instructions.
+OAuth 2.0 Authorization Code (required for write actions)
+:   Uses your own Google OAuth 2.0 app. Grants `gmail.modify`. Required for the write actions listed in [Available actions](#gmail-available-actions). See [Get API credentials](#gmail-api-credentials) for setup instructions.
 
 :::
 :::{applies-item} stack: preview 9.6
@@ -39,19 +41,19 @@ OAuth 2.0 Authorization Code (required for write actions)
 :   Uses your own Google OAuth 2.0 app. Grants `gmail.modify`, which covers reads, label changes, trash, and send. Required for `modifyLabels`, `trashMessage`, `untrashMessage`, `sendMessage`, `replyMessage`, `markAsRead`, and `markAsUnread`. See [Get API credentials](#gmail-api-credentials) for setup instructions.
 
 :::
-:::{applies-item} serverless: preview
+:::{applies-item} stack: preview 9.4-9.5
 
-OAuth 2.0 Authorization Code (required for write actions)
-:   Uses your own Google OAuth 2.0 app. Grants `gmail.modify`. Required for the write actions listed in [Available actions](#gmail-available-actions). See [Get API credentials](#gmail-api-credentials) for setup instructions.
+OAuth 2.0 Authorization Code
+:   Uses your own Google OAuth 2.0 app. The connector requests `gmail.readonly`. See [Get API credentials](#gmail-api-credentials) for setup instructions.
 
 :::
 ::::
 
 ::::{applies-switch}
-:::{applies-item} stack: preview =9.4
+:::{applies-item} serverless: preview
 
 Bearer token
-:   A Google OAuth 2.0 access token. Select **Bearer token** when you create the connector.
+:   Not offered when you create a new connector. A Gmail connector that already uses a bearer token keeps working.
 
 :::
 :::{applies-item} stack: preview 9.5
@@ -60,10 +62,10 @@ Bearer token
 :   Not offered when you create a new connector. A Gmail connector that already uses a bearer token keeps working.
 
 :::
-:::{applies-item} serverless: preview
+:::{applies-item} stack: preview =9.4
 
 Bearer token
-:   Not offered when you create a new connector. A Gmail connector that already uses a bearer token keeps working.
+:   A Google OAuth 2.0 access token. Select **Bearer token** when you create the connector.
 
 :::
 ::::
@@ -125,8 +127,8 @@ Retrieve an attachment by message ID and attachment ID. Call `getMessage` with `
 ### Labels and read state
 
 ```{applies_to}
-stack: preview 9.6+
 serverless: preview
+stack: preview 9.6+
 ```
 
 #### List labels
@@ -163,8 +165,8 @@ Add or remove labels on a message. The quarantine primitive: pass the quarantine
 ### Quarantine and rollback
 
 ```{applies_to}
-stack: preview 9.6+
 serverless: preview
+stack: preview 9.6+
 ```
 
 #### Trash message
@@ -184,8 +186,8 @@ Restore a message from Trash. Rolls back a `trashMessage` call. Only effective w
 ### Compose
 
 ```{applies_to}
-stack: preview 9.6+
 serverless: preview
+stack: preview 9.6+
 ```
 
 #### Send message
@@ -232,8 +234,8 @@ Send a reply to an existing message, preserving the thread. The connector fetche
 ## Limitations [gmail-limitations]
 
 ```{applies_to}
-stack: preview 9.6+
 serverless: preview
+stack: preview 9.6+
 ```
 
 - **Write actions require OAuth 2.0 Authorization Code.** Quick Connect OAuth 2.0 is limited to `gmail.readonly`. The `modifyLabels`, `trashMessage`, `untrashMessage`, `sendMessage`, `replyMessage`, `markAsRead`, and `markAsUnread` actions are not available with Quick Connect OAuth 2.0.
@@ -250,18 +252,18 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 ### Quick Connect OAuth 2.0
 
 ```{applies_to}
-stack: experimental =9.5, preview 9.6+
 serverless: preview
+stack: preview 9.6+, experimental =9.5
 ```
 
-No setup required. Select **Quick Connect OAuth 2.0** when you create the connector in {{kib}} and follow the authorization prompt to grant Elastic read-only access to your Gmail. Your Google Workspace administrator might need to approve the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+No Google OAuth app registration is required. On self-managed {{kib}}, [configure the Elastic-managed OAuth service](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements) first. Then select **Quick Connect OAuth 2.0** when you create the connector in {{kib}} and follow the authorization prompt to grant Elastic read-only access to your Gmail. Your Google Workspace administrator might need to approve the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
 ### OAuth 2.0 Authorization Code
 
 ::::{applies-switch}
-:::{applies-item} stack: preview 9.4-9.5
+:::{applies-item} serverless: preview
 
-Create a Google OAuth 2.0 app. The connector requests `gmail.readonly`.
+To use write actions, create a Google OAuth 2.0 app and authorize it with the `gmail.modify` scope.
 
 :::
 :::{applies-item} stack: preview 9.6
@@ -269,9 +271,9 @@ Create a Google OAuth 2.0 app. The connector requests `gmail.readonly`.
 To use write actions, create a Google OAuth 2.0 app and authorize it with the `gmail.modify` scope.
 
 :::
-:::{applies-item} serverless: preview
+:::{applies-item} stack: preview 9.4-9.5
 
-To use write actions, create a Google OAuth 2.0 app and authorize it with the `gmail.modify` scope.
+Create a Google OAuth 2.0 app. The connector requests `gmail.readonly`.
 
 :::
 ::::
@@ -280,7 +282,10 @@ To use write actions, create a Google OAuth 2.0 app and authorize it with the `g
 2. Enable the **Gmail API** for the project.
 3. Under **APIs & Services → Credentials**, create an OAuth 2.0 client ID of type **Web application**. Add your Kibana instance URL as an authorized redirect URI.
 4. Note the **Client ID** and **Client secret**.
-5. When creating the Gmail connector in {{kib}}, select **OAuth 2.0 Authorization Code**, enter the client ID and secret, and authorize the connector. On 9.6 and Serverless, Google prompts you to grant `gmail.modify` access. On 9.4 and 9.5, the connector requests `gmail.readonly`.
+5. When creating the Gmail connector in {{kib}}, select **OAuth 2.0 Authorization Code**, enter the client ID and secret, and authorize the connector. Google prompts you to grant the scope that the connector requests:
+
+   - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` `gmail.modify`
+   - {applies_to}`stack: preview 9.4-9.5` `gmail.readonly`
 
 ::::{note}
 :applies_to: {"stack": "preview 9.6", "serverless": "preview"}

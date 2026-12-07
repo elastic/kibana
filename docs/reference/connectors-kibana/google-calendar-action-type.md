@@ -3,8 +3,8 @@ navigation_title: "Google Calendar"
 type: reference
 description: "Use the Google Calendar connector to search and access events and calendars in Google Calendar."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # Google Calendar connector [google-calendar-action-type]
@@ -21,8 +21,10 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
 Google Calendar connectors support the following authentication types:
 
-Quick Connect OAuth 2.0 (recommended) {applies_to}`serverless: preview` {applies_to}`stack: experimental =9.5, preview 9.6+`
-:   Elastic's managed OAuth flow for Google Calendar. The picker shows a **Recommended** badge on this option. Grants `calendar.readonly` access. No app setup is required. Select this option and authorize access through Elastic. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md). On self-managed 9.5, it's experimental and also needs `xpack.actions.auth.ears.enableExperimental`. Refer to [Requirements on self-managed {{kib}}](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements).
+Quick Connect OAuth 2.0 (recommended) {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+, experimental =9.5`
+:   Elastic's managed OAuth flow for Google Calendar. This is the recommended option. Grants `calendar.readonly` access. No app setup is required. Select this option and authorize access through Elastic. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+    {applies_to}`stack: experimental =9.5` To use it on self-managed {{kib}}, set `xpack.actions.auth.ears.enableExperimental` to `true`. The other required settings are in [Requirements on self-managed {{kib}}](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements).
 
 OAuth 2.0 Authorization Code
 :   Uses a **Web application** OAuth client in Google Cloud. In {{kib}} you provide:
@@ -33,10 +35,10 @@ OAuth 2.0 Authorization Code
     The connector automatically uses the correct Google OAuth endpoints and scope (`https://www.googleapis.com/auth/calendar.readonly`).
 
 ::::{applies-switch}
-:::{applies-item} stack: preview =9.4
+:::{applies-item} serverless: preview
 
 Bearer token
-:   A Google OAuth 2.0 access token with Google Calendar API scopes. Select **Bearer token** when you create the connector. See **Get API credentials**.
+:   Not offered when you create a new connector. A connector that already uses a bearer token keeps working. See [Bearer token (manual, short-lived)](#google-calendar-bearer-token).
 
 :::
 :::{applies-item} stack: preview 9.5
@@ -45,10 +47,10 @@ Bearer token
 :   Not offered when you create a new connector. A connector that already uses a bearer token keeps working. See [Bearer token (manual, short-lived)](#google-calendar-bearer-token).
 
 :::
-:::{applies-item} serverless: preview
+:::{applies-item} stack: preview =9.4
 
 Bearer token
-:   Not offered when you create a new connector. A connector that already uses a bearer token keeps working. See [Bearer token (manual, short-lived)](#google-calendar-bearer-token).
+:   A Google OAuth 2.0 access token with Google Calendar API scopes. Select **Bearer token** when you create the connector. See **Get API credentials**.
 
 :::
 ::::
@@ -103,11 +105,11 @@ such as proxies, certificates, or TLS settings. You can set configurations that 
 ### Quick Connect OAuth 2.0
 
 ```{applies_to}
-stack: experimental =9.5, preview 9.6+
 serverless: preview
+stack: preview 9.6+, experimental =9.5
 ```
 
-No setup required. Select **Quick Connect OAuth 2.0** when creating the connector in {{kib}} and follow the 
+No Google OAuth app registration is required. On self-managed {{kib}}, [configure the Elastic-managed OAuth service](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements) first. Then select **Quick Connect OAuth 2.0** when creating the connector in {{kib}} and follow the 
 authorization prompt to grant Elastic access to your Google Calendar.
 
 ### OAuth 2.0 Authorization Code

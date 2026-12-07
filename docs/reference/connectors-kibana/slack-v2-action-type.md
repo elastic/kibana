@@ -3,8 +3,8 @@ navigation_title: "Slack (v2)"
 type: reference
 description: "Use the Slack (v2) connector to search messages, list channels, fetch channel history, look up channel and user metadata, list and look up files, send and edit messages, create channels, and invite users to Slack channels using the Slack Web API."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # Slack (v2) connector [slack-v2-action-type]
@@ -18,51 +18,53 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 ### Connector configuration [slack-v2-connector-configuration]
 
 ::::{applies-switch}
-:::{applies-item} stack: preview =9.4
+:::{applies-item} serverless: preview
 
-Slack (v2) connectors use **OAuth 2.0 Authorization Code**. Slack's OAuth v2 flow uses your own Slack app. You are redirected to Slack to authorize access to your workspace. You need a Slack app with a **Client ID**, a **Client secret**, and the appropriate user token scopes. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth).
-
-:::
-:::{applies-item} stack: preview =9.5
-
-The picker offers **OAuth 2.0 Authorization Code**. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). Starting with 9.5.4, it also offers **Bot Token**. Enter a long-lived Slack bot token (`xoxb-...`) in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token).
-
-**Quick Connect OAuth 2.0** is included, listed first with a **Recommended** badge, only when `xpack.actions.auth.ears.enabled` is `true`. It defaults to `false`. Set `xpack.actions.auth.ears.url` to an `https` URL so that authorization succeeds. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
-
-The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
-
-:::
-:::{applies-item} stack: preview =9.6
-
-The picker lists **Quick Connect OAuth 2.0** first and shows a **Recommended** badge when `xpack.actions.auth.ears.enabled` is `true` (the default) and `xpack.actions.auth.ears.url` is set. It also offers **OAuth 2.0 Authorization Code** and **Bot Token**.
+**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
 
 **OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
 The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
 
-A connector created through the Elastic Slack app installation uses **Elastic Slack app (Bot Token)**. That option is not offered when you create a connector in the picker. It supports only **Send message**, **Update message**, **List channels**, and **Resolve channel ID**. The other actions, including **Search messages**, are not available with it.
+A connector created through the Elastic Slack app installation uses **Elastic Slack app (Bot Token)**. That option is not offered when you create a connector manually. It supports only **Send message**, **Update message**, **List channels**, **Resolve channel ID**, **Get conversation history**, and **Get conversation replies**. The other actions, including **Search messages**, are not available with it.
 
 :::
 :::{applies-item} stack: preview 9.7+
 
-The picker lists **Quick Connect OAuth 2.0** first and shows a **Recommended** badge when `xpack.actions.auth.ears.enabled` is `true` (the default) and `xpack.actions.auth.ears.url` is set. It also offers **OAuth 2.0 Authorization Code** and **Bot Token**.
+**Quick Connect OAuth 2.0** is recommended when `xpack.actions.auth.ears.enabled` is `true` (the default) and `xpack.actions.auth.ears.url` is set. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
 
 **OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
 The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
 
-A connector created through the Elastic Slack app installation uses **Elastic Slack app (Bot Token)**. That option is not offered when you create a connector in the picker. It supports only **Send message**, **Update message**, **List channels**, **Resolve channel ID**, **Get conversation history**, and **Get conversation replies**. The other actions, including **Search messages**, are not available with it.
+A connector created through the Elastic Slack app installation uses **Elastic Slack app (Bot Token)**. That option is not offered when you create a connector manually. It supports only **Send message**, **Update message**, **List channels**, **Resolve channel ID**, **Get conversation history**, and **Get conversation replies**. The other actions, including **Search messages**, are not available with it.
 
 :::
-:::{applies-item} serverless: preview
+:::{applies-item} stack: preview =9.6
 
-The picker lists **Quick Connect OAuth 2.0** first and shows a **Recommended** badge. It also offers **OAuth 2.0 Authorization Code** and **Bot Token**.
+**Quick Connect OAuth 2.0** is recommended when `xpack.actions.auth.ears.enabled` is `true` (the default) and `xpack.actions.auth.ears.url` is set. You can also select **OAuth 2.0 Authorization Code** and **Bot Token**.
 
 **OAuth 2.0 Authorization Code** uses your own Slack app. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth). **Bot Token** is a long-lived Slack bot token (`xoxb-...`) that you enter in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token). Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
 The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
 
-A connector created through the Elastic Slack app installation uses **Elastic Slack app (Bot Token)**. That option is not offered when you create a connector in the picker. It supports only **Send message**, **Update message**, **List channels**, **Resolve channel ID**, **Get conversation history**, and **Get conversation replies**. The other actions, including **Search messages**, are not available with it.
+A connector created through the Elastic Slack app installation uses **Elastic Slack app (Bot Token)**. That option is not offered when you create a connector manually. It supports only **Send message**, **Update message**, **List channels**, and **Resolve channel ID**. The other actions, including **Search messages**, are not available with it.
+
+:::
+:::{applies-item} stack: preview =9.5
+
+You can select **OAuth 2.0 Authorization Code**. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth).
+
+{applies_to}`stack: preview 9.5.4` You can also select **Bot Token**. Enter a long-lived Slack bot token (`xoxb-...`) in **Slack Bot Token**. See [Get API credentials (Bot Token)](#slack-v2-api-credentials-bot-token).
+
+**Quick Connect OAuth 2.0** is available only when `xpack.actions.auth.ears.enabled` is `true`. It defaults to `false`. Set `xpack.actions.auth.ears.url` to an `https` URL so that authorization succeeds. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+The **Search messages** action requires a user token. It is not available with **Bot Token**. Use **Get conversation history** to read messages from a specific channel instead.
+
+:::
+:::{applies-item} stack: preview =9.4
+
+Slack (v2) connectors use **OAuth 2.0 Authorization Code**. Slack's OAuth v2 flow uses your own Slack app. You are redirected to Slack to authorize access to your workspace. You need a Slack app with a **Client ID**, a **Client secret**, and the appropriate user token scopes. See [Get API credentials (OAuth)](#slack-v2-api-credentials-oauth).
 
 :::
 ::::
@@ -352,10 +354,8 @@ Additional scopes may be required for certain actions. For example, `channels:wr
 ## Get API credentials (Bot Token) [slack-v2-api-credentials-bot-token]
 ```{applies_to}
 serverless: preview
-stack: preview 9.5+
+stack: preview 9.5.4+
 ```
-
-Bot Token authentication is available from 9.5.4.
 
 To use Bot Token authentication, you need a Slack app with a bot token.
 

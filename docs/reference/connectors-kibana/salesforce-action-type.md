@@ -3,8 +3,8 @@ navigation_title: "Salesforce"
 type: reference
 description: "Use the Salesforce connector to run SOQL and SOSL queries, fetch records, describe sobject metadata, and download files from your Salesforce org."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # Salesforce connector [salesforce-action-type]
@@ -21,7 +21,7 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
 Select an authentication type when you create the connector: **OAuth Client Credentials** or **OAuth 2.0 Authorization Code**. The fields you fill in depend on the type.
 
-{applies_to}`stack: preview 9.5+` {applies_to}`serverless: preview` The picker lists **OAuth 2.0 Authorization Code** first and marks it **Recommended**.
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.5+` **OAuth 2.0 Authorization Code** is recommended.
 
 Token URL
 :   The OAuth 2.0 token endpoint for your Salesforce instance. Use your **domain** plus `/services/oauth2/token`.

@@ -3,8 +3,8 @@ navigation_title: "GitHub"
 type: reference
 description: "Use the GitHub data source to search code, issues, and pull requests, retrieve file contents, access repository metadata, and start a workflow from repository webhooks."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # GitHub connector [github-action-type]
@@ -22,6 +22,24 @@ You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 GitHub connectors have the following configuration properties:
 
 ::::{applies-switch}
+:::{applies-item} serverless: preview
+
+Authentication
+:   GitHub connectors support the following authentication types:
+
+    - **OAuth 2.0 Authorization Code**. Uses a GitHub OAuth App. {{kib}} fills the authorization URL, token URL, and scope (`repo`). Enter **Client ID** and **Client secret**.
+    - **Personal Access Token (PAT)**. A GitHub personal access token. Enter it in **Token**.
+
+:::
+:::{applies-item} stack: preview 9.5
+
+Authentication
+:   GitHub connectors support the following authentication types:
+
+    - **OAuth 2.0 Authorization Code**. Uses a GitHub OAuth App. {{kib}} fills the authorization URL, token URL, and scope (`repo`). Enter **Client ID** and **Client secret**. Refer to [OAuth credentials](#github-oauth-credentials).
+    - **Personal Access Token (PAT)**. A GitHub personal access token. Refer to [Get API credentials](#github-api-credentials). Enter it in **Token**.
+
+:::
 :::{applies-item} stack: preview =9.4
 
 MCP Server URL
@@ -29,24 +47,6 @@ MCP Server URL
 
 Authentication
 :   **Bearer token**. A GitHub personal access token. Refer to [Get API credentials](#github-api-credentials). In {{kib}}, enter it in **Token**.
-
-:::
-:::{applies-item} stack: preview 9.5
-
-Authentication
-:   Select one of the following. The picker lists **OAuth 2.0 Authorization Code** first. It does not show a **Recommended** badge.
-
-    - **OAuth 2.0 Authorization Code**. Uses a GitHub OAuth App. {{kib}} fills the authorization URL, token URL, and scope (`repo`). Enter **Client ID** and **Client secret**. Refer to [OAuth credentials](#github-oauth-credentials).
-    - **Personal Access Token (PAT)**. A GitHub personal access token. Refer to [Get API credentials](#github-api-credentials). Enter it in **Token**.
-
-:::
-:::{applies-item} serverless: preview
-
-Authentication
-:   Select one of the following. The picker lists **OAuth 2.0 Authorization Code** first.
-
-    - **OAuth 2.0 Authorization Code**. Uses a GitHub OAuth App. {{kib}} fills the authorization URL, token URL, and scope (`repo`). Enter **Client ID** and **Client secret**.
-    - **Personal Access Token (PAT)**. A GitHub personal access token. Enter it in **Token**.
 
 :::
 ::::
@@ -302,9 +302,9 @@ To use the GitHub connector with a personal access token:
 7. In {{kib}}, select the authentication type, then enter the token in the **Token** field.
 
    ::::{applies-switch}
-   :::{applies-item} stack: preview =9.4
+   :::{applies-item} serverless: preview
 
-   Select **Bearer token**.
+   Select **Personal Access Token (PAT)**.
 
    :::
    :::{applies-item} stack: preview 9.5
@@ -312,9 +312,9 @@ To use the GitHub connector with a personal access token:
    Select **Personal Access Token (PAT)**.
 
    :::
-   :::{applies-item} serverless: preview
+   :::{applies-item} stack: preview =9.4
 
-   Select **Personal Access Token (PAT)**.
+   Select **Bearer token**.
 
    :::
    ::::
@@ -326,8 +326,8 @@ Classic personal access tokens also work. When using a classic token, select the
 ## Get OAuth credentials [github-oauth-credentials]
 
 ```{applies_to}
-stack: preview 9.5
 serverless: preview
+stack: preview 9.5
 ```
 
 To use the GitHub connector with OAuth:

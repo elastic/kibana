@@ -3,8 +3,8 @@ navigation_title: "Microsoft Teams"
 type: reference
 description: "Use the Microsoft Teams connector to send messages, search conversations, and browse teams, channels, and chats using the Microsoft Graph API, and to start workflows from channel, chat, and team events."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # Microsoft Teams connector [microsoft-teams-connector]
@@ -15,7 +15,7 @@ You can use this connector in **Agent Builder** and **Workflows**.
 
 Some capabilities of this connector are only available from a certain version:
 
-- {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Quick Connect OAuth 2.0. The picker lists it first and shows a **Recommended** badge. On self-managed {{kib}}, it requires `xpack.actions.auth.ears.enabled` (default `true`) and `xpack.actions.auth.ears.url`.
+- {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Quick Connect OAuth 2.0. This is the recommended option. On self-managed {{kib}}, set `xpack.actions.auth.ears.url` to make it available. Refer to [Requirements on self-managed {{kib}}](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements).
 - {applies_to}`stack: preview =9.5` **Quick Connect OAuth 2.0** is included only when `xpack.actions.auth.ears.enabled` is `true`. It defaults to `false`. Set `xpack.actions.auth.ears.url` to an `https` URL so that authorization succeeds.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.5` **OAuth Client Credentials (Private Key JWT)** is available. **Bearer token** is not offered for a new connector.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Send, update, and create actions to post channel and chat messages, edit a message, look up a user, and create a chat.
@@ -24,14 +24,9 @@ Some capabilities of this connector are only available from a certain version:
 ## Prerequisites [microsoft-teams-prerequisites]
 
 ::::{applies-switch}
-:::{applies-item} stack: preview =9.4
+:::{applies-item} serverless: preview
 
-In Microsoft Entra ID, you need an app registration for **Bearer token**, **OAuth 2.0 Authorization Code**, or **OAuth Client Credentials**.
-
-:::
-:::{applies-item} stack: preview =9.5
-
-In Microsoft Entra ID, you need an app registration for **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, or **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working. With `xpack.actions.auth.ears.enabled` set to `true`, **Quick Connect OAuth 2.0** is also offered and does not need an app registration. Authorization also needs `xpack.actions.auth.ears.url`.
+In Microsoft Entra ID, you need an app registration for **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, or **OAuth Client Credentials (Private Key JWT)**. **Quick Connect OAuth 2.0** does not need an app registration. **Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working.
 
 :::
 :::{applies-item} stack: preview 9.6
@@ -39,9 +34,14 @@ In Microsoft Entra ID, you need an app registration for **OAuth 2.0 Authorizatio
 In Microsoft Entra ID, you need an app registration for **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, or **OAuth Client Credentials (Private Key JWT)**. **Quick Connect OAuth 2.0** does not need an app registration. **Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working.
 
 :::
-:::{applies-item} serverless: preview
+:::{applies-item} stack: preview =9.5
 
-In Microsoft Entra ID, you need an app registration for **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, or **OAuth Client Credentials (Private Key JWT)**. **Quick Connect OAuth 2.0** does not need an app registration. **Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working.
+In Microsoft Entra ID, you need an app registration for **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, or **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered for a new connector. A connector that already uses a bearer token keeps working. With `xpack.actions.auth.ears.enabled` set to `true`, **Quick Connect OAuth 2.0** is also offered and does not need an app registration. Authorization also needs `xpack.actions.auth.ears.url`.
+
+:::
+:::{applies-item} stack: preview =9.4
+
+In Microsoft Entra ID, you need an app registration for **Bearer token**, **OAuth 2.0 Authorization Code**, or **OAuth Client Credentials**.
 
 :::
 ::::
@@ -62,14 +62,14 @@ To use the connector, set up credentials in Microsoft Entra ID (or use Quick Con
 #### Quick Connect OAuth 2.0
 
 ```{applies_to}
-stack: preview 9.5
 serverless: preview
+stack: preview 9.5
 ```
 
 ::::{applies-switch}
-:::{applies-item} stack: preview =9.5
+:::{applies-item} serverless: preview
 
-Included only when `xpack.actions.auth.ears.enabled` is `true`. It defaults to `false`. Set `xpack.actions.auth.ears.url` to an `https` URL so that authorization succeeds. When Quick Connect is available, select **Quick Connect OAuth 2.0** and follow the authorization prompt. No app registration is required.
+No setup required. Select **Quick Connect OAuth 2.0** when creating the connector in {{kib}} and follow the authorization prompt to grant Elastic access to your Microsoft Teams workspace.
 
 :::
 :::{applies-item} stack: preview 9.6
@@ -77,9 +77,9 @@ Included only when `xpack.actions.auth.ears.enabled` is `true`. It defaults to `
 No setup required. Select **Quick Connect OAuth 2.0** when creating the connector in {{kib}} and follow the authorization prompt to grant Elastic access to your Microsoft Teams workspace.
 
 :::
-:::{applies-item} serverless: preview
+:::{applies-item} stack: preview =9.5
 
-No setup required. Select **Quick Connect OAuth 2.0** when creating the connector in {{kib}} and follow the authorization prompt to grant Elastic access to your Microsoft Teams workspace.
+Included only when `xpack.actions.auth.ears.enabled` is `true`. It defaults to `false`. Set `xpack.actions.auth.ears.url` to an `https` URL so that authorization succeeds. When Quick Connect is available, select **Quick Connect OAuth 2.0** and follow the authorization prompt. No app registration is required.
 
 :::
 ::::
@@ -101,7 +101,7 @@ No setup required. Select **Quick Connect OAuth 2.0** when creating the connecto
    - `ChannelMessage.Send` — Send channel messages (required for `sendChannelMessage`)
    - `Chat.ReadWrite` — Send and create chats (required for `sendChatMessage` and `createChat`)
 4. Obtain a user access token through the OAuth delegated flow (for example, Authorization Code flow).
-5. Enter the user access token in the token field. On 9.4 the field is **Microsoft API token**. From 9.5, and on Serverless, edit a connector that already uses **Bearer token** and enter the token in **Token**.
+5. Enter the user access token in the token field of a connector that uses **Bearer token**.
 
 #### OAuth 2.0 Authorization Code (delegated auth)
 
@@ -149,8 +149,8 @@ After you add a permission, sign in to the connector again so the stored token i
 #### OAuth client credentials with certificate (app-only auth using private key JWT) [microsoft-teams-private-key-jwt]
 
 ```{applies_to}
-stack: preview 9.5+
 serverless: preview
+stack: preview 9.5+
 ```
 
 Use this method when you want to authenticate without a client secret, using a certificate registered with your Entra app.
@@ -177,24 +177,24 @@ Use this method when you want to authenticate without a client secret, using a c
 You can create connectors in **{{stack-manage-app}} → {{connectors-ui}}**.
 
 ::::{applies-switch}
-:::{applies-item} stack: preview =9.4
+:::{applies-item} serverless: preview
 
-Microsoft Teams connectors support **Bearer token**, **OAuth 2.0 Authorization Code**, and **OAuth Client Credentials**. Select the authentication type when you create or edit the connector.
-
-:::
-:::{applies-item} stack: preview =9.5
-
-On a default installation the picker offers **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working and shows **Token**. **Quick Connect OAuth 2.0** is listed first, with a **Recommended** badge, only when `xpack.actions.auth.ears.enabled` is `true`. Authorization also needs `xpack.actions.auth.ears.url`.
+**Quick Connect OAuth 2.0** is recommended. You can also select **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working.
 
 :::
 :::{applies-item} stack: preview 9.6
 
-When you create a connector, the picker lists **Quick Connect OAuth 2.0** first and marks it with a **Recommended** badge when `xpack.actions.auth.ears.enabled` is `true` (the default) and `xpack.actions.auth.ears.url` is set. It also offers **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working.
+**Quick Connect OAuth 2.0** is recommended when `xpack.actions.auth.ears.enabled` is `true` (the default) and `xpack.actions.auth.ears.url` is set. You can also select **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working.
 
 :::
-:::{applies-item} serverless: preview
+:::{applies-item} stack: preview =9.5
 
-When you create a connector, the picker lists **Quick Connect OAuth 2.0** first and marks it with a **Recommended** badge. It also offers **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working.
+On a default installation, you can select **OAuth 2.0 Authorization Code**, **OAuth Client Credentials**, and **OAuth Client Credentials (Private Key JWT)**. **Bearer token** is not offered. A connector that already uses a bearer token keeps working and shows **Token**. **Quick Connect OAuth 2.0** is recommended when `xpack.actions.auth.ears.enabled` is `true`. Authorization also needs `xpack.actions.auth.ears.url`.
+
+:::
+:::{applies-item} stack: preview =9.4
+
+Microsoft Teams connectors support **Bearer token**, **OAuth 2.0 Authorization Code**, and **OAuth Client Credentials**. Select the authentication type when you create or edit the connector.
 
 :::
 ::::
@@ -205,7 +205,7 @@ serverless: preview
 stack: preview 9.5+
 ```
 
-Elastic's managed OAuth flow for Microsoft Teams. No app setup is required. On self-managed 9.5, it's offered only when `xpack.actions.auth.ears.enabled` is `true`. Select this option and authorize access to your Microsoft Teams workspace through Elastic. Provides delegated access (the connector acts as the authenticated user) with the same permissions as the OAuth 2.0 Authorization Code method. Your Microsoft 365 administrator might need to grant consent for the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+Elastic's managed OAuth flow for Microsoft Teams. No app setup is required. Select this option and authorize access to your Microsoft Teams workspace through Elastic. Provides delegated access (the connector acts as the authenticated user) with the same permissions as the OAuth 2.0 Authorization Code method. Your Microsoft 365 administrator might need to grant consent for the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md). On self-managed {{kib}}, [configure the Elastic-managed OAuth service](/reference/connectors-kibana/quick-connect-oauth.md#quick-connect-oauth-requirements) first.
 
 #### Bearer token (delegated auth)
 
@@ -215,10 +215,10 @@ Shown only when you edit a connector that already uses **Bearer token**.
 :::
 
 ::::{applies-switch}
-:::{applies-item} stack: preview =9.4
+:::{applies-item} serverless: preview
 
-Microsoft API token
-:   A Microsoft bearer token obtained through the delegated OAuth flow. In the **Microsoft API token** field, enter the user access token.
+Token
+:   Shown only when you edit a connector that already uses **Bearer token**. Enter the user access token in **Token**.
 
 :::
 :::{applies-item} stack: preview 9.5
@@ -227,10 +227,10 @@ Token
 :   Shown only when you edit a connector that already uses **Bearer token**. Enter the user access token in **Token**.
 
 :::
-:::{applies-item} serverless: preview
+:::{applies-item} stack: preview =9.4
 
-Token
-:   Shown only when you edit a connector that already uses **Bearer token**. Enter the user access token in **Token**.
+Microsoft API token
+:   A Microsoft bearer token obtained through the delegated OAuth flow. In the **Microsoft API token** field, enter the user access token.
 
 :::
 ::::
@@ -257,11 +257,11 @@ Client secret
 #### OAuth Client Credentials (Private Key JWT)
 
 ```{applies_to}
-stack: preview 9.5+
 serverless: preview
+stack: preview 9.5+
 ```
 
-Use a certificate instead of a client secret. The picker label is **OAuth Client Credentials (Private Key JWT)**. Defaults are PS256 for **Signing algorithm** and `x5t#S256` for **Certificate binding header**. Refer to [OAuth client credentials with certificate](#microsoft-teams-private-key-jwt).
+Use a certificate instead of a client secret. It's labeled **OAuth Client Credentials (Private Key JWT)** in {{kib}}. Defaults are PS256 for **Signing algorithm** and `x5t#S256` for **Certificate binding header**. Refer to [OAuth client credentials with certificate](#microsoft-teams-private-key-jwt).
 
 Token URL
 :   The Microsoft Entra ID token endpoint. Use `https://login.microsoftonline.com/{tenant-id}/oauth2/v2.0/token`.

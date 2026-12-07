@@ -3,8 +3,8 @@ navigation_title: "ServiceNow"
 type: reference
 description: "Use the ServiceNow connector to search, read, and write records, incidents, security incidents, events, and attachments in ServiceNow, and to start workflows from incident, journal, and change-approval events."
 applies_to:
-  stack: preview 9.4
   serverless: preview
+  stack: preview 9.4
 ---
 
 # ServiceNow connector [servicenow-search-action-type]
@@ -86,7 +86,7 @@ You can create connectors in **{{stack-manage-app}} → {{connectors-ui}}**.
 
 Select an authentication type when you create the connector: **OAuth Client Credentials** or **OAuth 2.0 Authorization Code**.
 
-{applies_to}`stack: preview 9.5+` {applies_to}`serverless: preview` The picker lists **OAuth 2.0 Authorization Code** first and marks it **Recommended**.
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.5+` **OAuth 2.0 Authorization Code** is recommended.
 
 Instance URL
 :   The URL of your {{sn}} instance (for example, `https://your-instance.service-now.com`).
