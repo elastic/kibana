@@ -1,10 +1,3 @@
-  - name: send_slack_message
-    type: slack2.sendMessage
-    if: "${{ steps.scorecard.output.should_send == true }}"
-    connector-id: __SLACK_CONNECTOR_ID__
-    with:
-      channel: __SLACK_CHANNEL__
-      text: '{{ steps.scorecard.output.slack_summary }}'
   - name: send_slack_pdf
     type: slack2.uploadFile
     if: "${{ steps.scorecard.output.should_send == true }}"

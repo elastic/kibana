@@ -112,8 +112,10 @@ const describeScope = (serviceName: string, environment?: string): string => {
   return `${serviceName} (${label})`;
 };
 
+// Every Slack connector posts the summary. A Slack (v2) connector with a token of its own then also
+// uploads the PDF, with a snippet of its own.
 const SLACK_DELIVERY_FILES = {
-  '.slack2': 'delivery_slack_v2.yaml',
+  '.slack2': 'delivery_slack_v2_message.yaml',
   '.slack_api': 'delivery_slack_api.yaml',
   '.slack': 'delivery_slack_webhook.yaml',
 } as const satisfies Record<DigitalExperienceReportSlackConnectorType, string>;
@@ -129,10 +131,10 @@ const slackAttachesPdf = ({
 const readsPdf = (sendsEmail: boolean, slack?: DigitalExperienceReportSlackDelivery): boolean =>
   sendsEmail || (slack !== undefined && slackAttachesPdf(slack));
 
-const getSlackDeliveryFile = (slack: DigitalExperienceReportSlackDelivery): string =>
-  slack.connectorTypeId === '.slack2' && !slackAttachesPdf(slack)
-    ? 'delivery_slack_v2_message.yaml'
-    : SLACK_DELIVERY_FILES[slack.connectorTypeId];
+const getSlackDeliveryFiles = (slack: DigitalExperienceReportSlackDelivery): string[] => [
+  SLACK_DELIVERY_FILES[slack.connectorTypeId],
+  ...(slackAttachesPdf(slack) ? ['delivery_slack_v2_upload.yaml'] : []),
+];
 
 const joinWithAnd = (items: string[]): string =>
   items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
@@ -210,15 +212,15 @@ const renderScorecardReportYaml = ({
         ]
       : []),
     ...(slack
-      ? [
-          render(getSlackDeliveryFile(slack), {
+      ? getSlackDeliveryFiles(slack).map((fileName) =>
+          render(fileName, {
             __SLACK_CONNECTOR_ID__: slack.connectorId,
             __SLACK_CHANNEL__: slackChannel,
             // The Slack API connector takes a channel name or an ID, each in its own field.
             __SLACK_CHANNEL_FIELD__: slackChannel.startsWith('#') ? 'channelNames' : 'channelIds',
             __SLACK_CHANNEL_LIST__: [slackChannel],
-          }),
-        ]
+          })
+        )
       : []),
     ...(teams
       ? [render('delivery_teams.yaml', { __TEAMS_CONNECTOR_ID__: teams.connectorId })]
