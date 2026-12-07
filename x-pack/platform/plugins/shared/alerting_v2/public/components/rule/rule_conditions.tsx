@@ -97,7 +97,7 @@ export const RuleConditions: React.FC<RuleConditionsProps> = ({ rule, variant = 
             title: i18n.translate('xpack.alertingV2.ruleDetails.reasonTemplate', {
               defaultMessage: 'Reason template',
             }),
-            description: reasonTemplate ?? EMPTY_VALUE,
+            description: reasonTemplate ? <span dir="auto">{reasonTemplate}</span> : EMPTY_VALUE,
             'data-test-subj': 'alertingV2RuleDetailsReason',
           },
         ]

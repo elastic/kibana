@@ -145,6 +145,14 @@ describe('RuleConditions', () => {
       expect(reasonRow.compareDocumentPosition(timeField)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
+    it('lets the direction of the template follow the text', () => {
+      renderConditions({ ...alertRule, reason });
+
+      expect(
+        screen.getByTestId('alertingV2RuleDetailsReason').querySelector('[dir="auto"]')
+      ).toHaveTextContent(reason.template);
+    });
+
     it('renders a template as text, not as HTML', () => {
       renderConditions({ ...alertRule, reason: { template: '<img src=x onerror=alert(1)>' } });
 
