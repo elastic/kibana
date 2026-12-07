@@ -115,6 +115,39 @@ describe('LayoutConfigContext', () => {
     expect(result.current.config.sidebarWidth).toBe(350);
   });
 
+  it('drops removed prop keys and clears their overrides while keeping other overrides', () => {
+    let config: LayoutConfig = {
+      ...defaultConfig,
+      applicationMarginRight: 8,
+    };
+
+    const Wrapper = ({ children }: { children: React.ReactNode }) => (
+      <LayoutConfigProvider value={config}>{children}</LayoutConfigProvider>
+    );
+
+    const { result, rerender } = renderHook(
+      () => ({
+        config: useLayoutConfig(),
+        updateLayout: useLayoutUpdate(),
+      }),
+      { wrapper: Wrapper }
+    );
+
+    act(() => {
+      result.current.updateLayout({ applicationMarginRight: 16, sidebarWidth: 500 });
+    });
+
+    expect(result.current.config.applicationMarginRight).toBe(16);
+    expect(result.current.config.sidebarWidth).toBe(500);
+
+    // Omit applicationMarginRight from props - both base and override should clear
+    config = { ...defaultConfig };
+    rerender();
+
+    expect(result.current.config.applicationMarginRight).toBeUndefined();
+    expect(result.current.config.sidebarWidth).toBe(500);
+  });
+
   it('useLayoutUpdate consumers do not re-render when config changes', () => {
     let configRenderCount = 0;
     let updateRenderCount = 0;
