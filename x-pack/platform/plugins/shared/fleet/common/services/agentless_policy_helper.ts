@@ -152,8 +152,9 @@ export type IntegrationDeploymentMode = 'default' | 'agentless';
 
 /**
  * Whether a policy template can be deployed in the given mode, by the rules the add integration
- * form applies: agentless must be enabled explicitly, and a template that enables agentless without
- * also declaring `default` is agentless-only. A template without `deployment_modes` is agent-only.
+ * form applies: agentless must be enabled explicitly; default is supported unless it is explicitly
+ * disabled, or the template enables agentless without also declaring `default` (agentless-only).
+ * A template without `deployment_modes` is agent-only.
  */
 export const policyTemplateSupportsDeploymentMode = (
   policyTemplate: RegistryPolicyTemplate,
@@ -162,7 +163,10 @@ export const policyTemplateSupportsDeploymentMode = (
   if (deploymentMode === 'agentless') {
     return policyTemplate.deployment_modes?.agentless?.enabled === true;
   }
-  return !isOnlyAgentlessPolicyTemplate(policyTemplate);
+  return (
+    policyTemplate.deployment_modes?.default?.enabled !== false &&
+    !isOnlyAgentlessPolicyTemplate(policyTemplate)
+  );
 };
 
 /*

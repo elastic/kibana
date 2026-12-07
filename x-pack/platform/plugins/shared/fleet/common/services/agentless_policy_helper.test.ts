@@ -906,6 +906,12 @@ describe('agentless_policy_helper', () => {
           'default'
         )
       ).toBe(false);
+      expect(
+        policyTemplateSupportsDeploymentMode(
+          template({ agentless: { enabled: false }, default: { enabled: false } }),
+          'default'
+        )
+      ).toBe(false);
     });
   });
 });
