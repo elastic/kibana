@@ -6,7 +6,7 @@
   ],
   "group": "platform",
   "visibility": "shared",
-  "description": "PoC: reads signed packages from the Elastic Package Registry (EPR) for any Kibana consumer, without the Fleet plugin.",
+  "description": "Reads signed packages from the Elastic Package Registry (EPR) for any Kibana consumer, without the Fleet plugin.",
   "plugin": {
     "id": "packageRegistry",
     "browser": false,

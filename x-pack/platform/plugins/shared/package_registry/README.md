@@ -1,6 +1,6 @@
-# Package registry (PoC)
+# Package registry
 
-Proof of concept. Reads signed packages from the Elastic Package Registry (EPR), or from a folder for air-gapped installs, for any Kibana consumer, without the Fleet plugin. It owns how Kibana talks to EPR; each consumer decides what a package's files mean. The connector catalog (`connector_catalog_epr`) is the first consumer.
+Reads signed packages from the Elastic Package Registry (EPR), or from a folder for air-gapped installs, for any Kibana consumer, without the Fleet plugin. It owns how Kibana talks to EPR; each consumer decides what a package's files mean. The connector catalog (`connector_catalog_epr`) is the first consumer.
 
 ## Architecture
 
@@ -73,7 +73,7 @@ When Elastic rotates its key, update both the file and Fleet's pinned hash.
 
 `@kbn/package-registry-plugin/server/test_utils` builds package zips, signs them with a test key, and serves them from a fake registry reader.
 
-## Moving Fleet onto it (not in this PoC)
+## Moving Fleet onto it (not done yet)
 
 1. Signature checks: Fleet's `package_verification.ts` calls `verifyPackageSignature`, and keeps its `unknown` handling. Fleet installs unverified packages in production when the user forces it, so the dev-mode-only `optional` policy would need an explicit, per-call way to accept them.
 2. Search and download: `fetchList`, `fetchFindLatestPackage`, `fetchInfo` and `fetchArchiveBuffer` call the client. Fleet keeps its archive cache and bundled packages.

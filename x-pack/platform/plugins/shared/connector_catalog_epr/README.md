@@ -1,6 +1,6 @@
-# Connector catalog from EPR (PoC)
+# Connector catalog from EPR
 
-Proof of concept. Syncs the connector catalog from an Elastic Package Registry (EPR) package. It does not use the Fleet plugin or its settings. Registry access, signature checks and Kibana version checks come from the package registry plugin (`package_registry`); this plugin holds only the catalog rules. With `xpack.packageRegistry.backend: folder`, the package comes from a folder instead, for air-gapped installs. The EPR package signature, made with Elastic's GPG key, is the trust root, as in Fleet.
+Syncs the connector catalog from an Elastic Package Registry (EPR) package. It does not use the Fleet plugin or its settings. Registry access, signature checks and Kibana version checks come from the package registry plugin (`package_registry`); this plugin holds only the catalog rules. With `xpack.packageRegistry.backend: folder`, the package comes from a folder instead, for air-gapped installs. The EPR package signature, made with Elastic's GPG key, is the trust root, as in Fleet.
 
 ## How it works
 

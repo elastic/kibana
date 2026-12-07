@@ -6,7 +6,7 @@
   ],
   "group": "platform",
   "visibility": "private",
-  "description": "PoC: syncs the connector catalog from a signed Elastic Package Registry package through the package registry plugin, without the Fleet plugin.",
+  "description": "Syncs the connector catalog from a signed Elastic Package Registry package through the package registry plugin, without the Fleet plugin.",
   "plugin": {
     "id": "connectorCatalogEpr",
     "browser": false,
