@@ -56,7 +56,6 @@ import {
   CATALOG_REQUEST_WAIT_MS,
   CONNECTOR_TYPE_CATALOG_INDEX,
 } from './lib/connector_catalog';
-import { createCatalogSigningKey } from './lib/connector_catalog/catalog_signing_key.mock';
 import { loadFixture } from './lib/declarative_connectors/__fixtures__/load_fixture';
 
 function getConfig(overrides = {}) {
@@ -790,8 +789,6 @@ describe('Actions Plugin', () => {
 
       const specYaml = loadFixture('abuseipdb-1.1.yaml');
       const contentHash = `sha256:${createHash('sha256').update(specYaml).digest('hex')}`;
-      // Set in beforeAll: the test key signs the seeded manifest, and dev mode trusts it.
-      let devPublicKey = '';
       const manifestRaw = JSON.stringify({
         catalogVersion: '2026.11.1',
         connectors: [
@@ -812,15 +809,8 @@ describe('Actions Plugin', () => {
         _source: {
           type: 'manifest',
           raw: manifestRaw,
-          signature: '',
         },
       };
-
-      beforeAll(async () => {
-        const signingKey = await createCatalogSigningKey();
-        devPublicKey = signingKey.armoredPublicKey;
-        manifestDoc._source.signature = await signingKey.sign(manifestRaw);
-      });
 
       const getEsClient = () => coreStart.elasticsearch.client.asInternalUser as jest.Mocked<any>;
 
@@ -851,7 +841,7 @@ describe('Actions Plugin', () => {
         { catalogEnabled = true }: { catalogEnabled?: boolean } = {}
       ) => {
         context = coreMock.createPluginInitializerContext<ActionsConfig>({
-          ...getConfig({ catalog: { enabled: catalogEnabled, devPublicKeys: [devPublicKey] } }),
+          ...getConfig({ catalog: { enabled: catalogEnabled } }),
           ...(enabledActionTypes && { enabledActionTypes }),
         });
         plugin = new ActionsPlugin(context);
@@ -938,42 +928,6 @@ describe('Actions Plugin', () => {
             'The connector catalog sync failed: registry unreachable'
           );
           expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
-        });
-
-        it('registers nothing when the stored manifest does not match its signature', async () => {
-          seedCatalog();
-          const { _source: source } = manifestDoc;
-          getEsClient().get.mockResolvedValue({
-            ...manifestDoc,
-            _source: { ...source, raw: source.raw.replace('2026.11.1', '2026.11.2') },
-          });
-          await setupPlugin();
-
-          const pluginStart = plugin.start(coreStart, pluginsStart);
-          await pluginStart.whenCatalogReady();
-
-          expect(getTypeIds(pluginStart)).not.toContain(SPEC_TYPE_ID);
-          expect(getEsClient().mget).not.toHaveBeenCalled();
-          expect(context.logger.get().warn).toHaveBeenCalledWith(
-            'The first connector catalog load failed: The connector catalog manifest signature does not verify'
-          );
-        });
-
-        it('skips a stored definition that does not match its hash in the manifest', async () => {
-          seedCatalog();
-          const [doc] = (await getEsClient().mget()).docs;
-          getEsClient().mget.mockResolvedValue({
-            docs: [{ ...doc, _source: { ...doc._source, yaml: `${specYaml}\n# changed` } }],
-          });
-          await setupPlugin();
-
-          const pluginStart = plugin.start(coreStart, pluginsStart);
-          await pluginStart.whenCatalogReady();
-
-          expect(getTypeIds(pluginStart)).not.toContain(SPEC_TYPE_ID);
-          expect(context.logger.get().warn).toHaveBeenCalledWith(
-            `Skipping catalog connector "${SPEC_TYPE_ID}" version 1.1: "${SPEC_TYPE_ID}" version 1.1 does not match its contentHash`
-          );
         });
 
         it('resolves whenCatalogReady() when the read fails', async () => {
@@ -1201,8 +1155,6 @@ describe('Actions Plugin', () => {
           expect(request.settled).toBe(false);
 
           catalogRead.resolve(manifestDoc);
-          // The signature check takes a few async steps, all far below the 10 s cap.
-          await pluginStart.whenCatalogReady();
           await jest.advanceTimersByTimeAsync(0);
 
           expect(request.settled).toBe(true);

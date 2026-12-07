@@ -7,7 +7,7 @@
 
 export { createConnectorCatalogStorage } from './connector_catalog_storage';
 export { createAcceptAllCatalogVerifier } from './catalog_verifier';
-export { CATALOG_PUBLIC_KEYS, createSignedCatalogVerifier } from './signed_catalog_verifier';
+export { createContentHashVerifier } from './content_hash_verifier';
 export { createCatalogFileReader } from './create_catalog_file_reader';
 export { parseCatalogManifest } from './parse_catalog_manifest';
 export { syncConnectorCatalog } from './sync_connector_catalog';

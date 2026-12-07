@@ -86,7 +86,7 @@ describe('syncConnectorCatalog', () => {
     const definition = { id, version, path: definitionUrl, contentHash };
     const asset = { sha256, path: iconPath };
     expect(source.getManifest).toHaveBeenCalledWith(options);
-    expect(verifier.verifyManifest).toHaveBeenCalledWith(manifest, undefined);
+    expect(verifier.verifyManifest).toHaveBeenCalledWith(manifest);
     expect(storage.getManifest).toHaveBeenCalledWith(options);
     expect(storage.getMissingDefinitions).toHaveBeenCalledWith([{ id, version }], options);
     expect(storage.getMissingAssets).toHaveBeenCalledWith([sha256], options);
@@ -388,41 +388,6 @@ describe('syncConnectorCatalog', () => {
       expect(source.getDefinition).not.toHaveBeenCalled();
       expect(storage.createDefinition).not.toHaveBeenCalled();
       expect(storage.createAsset).not.toHaveBeenCalled();
-      expect(storage.replaceManifest).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('manifest signature', () => {
-    it('verifies the manifest with the signature from the source and stores both', async () => {
-      source.getManifestSignature = jest.fn().mockResolvedValue('signature');
-
-      await run();
-
-      expect(verifier.verifyManifest).toHaveBeenCalledWith(manifest, 'signature');
-      expect(storage.replaceManifest).toHaveBeenCalledWith(
-        { raw: manifest, signature: 'signature' },
-        undefined
-      );
-    });
-
-    it('stores a new signature for the stored manifest', async () => {
-      storage.getManifest.mockResolvedValue({ ...storedManifest, signature: 'old' });
-      source.getManifestSignature = jest.fn().mockResolvedValue('new');
-
-      await run();
-
-      expect(storage.replaceManifest).toHaveBeenCalledWith(
-        { raw: manifest, signature: 'new' },
-        { ...storedManifest, signature: 'old' }
-      );
-    });
-
-    it('writes nothing when the signature does not verify', async () => {
-      source.getManifestSignature = jest.fn().mockResolvedValue('forged');
-      verifier.verifyManifest.mockRejectedValue(new Error('signature does not verify'));
-
-      await expect(run()).rejects.toThrow('signature does not verify');
-      expect(storage.createDefinition).not.toHaveBeenCalled();
       expect(storage.replaceManifest).not.toHaveBeenCalled();
     });
   });

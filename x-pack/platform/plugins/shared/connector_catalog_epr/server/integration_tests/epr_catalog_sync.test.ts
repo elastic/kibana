@@ -68,9 +68,9 @@ describe('Connector catalog synced from an EPR package', () => {
   let proxyUrl: string;
   const proxyRequests: string[] = [];
   let keyDir: string;
+  // Stands in for Elastic's GPG key: it signs the packages, and Kibana reads its public half
+  // from xpack.connectorCatalogEpr.gpgKeyPath, as Fleet reads its key.
   let signingKey: SigningKey;
-  // Stands in for the catalog key in the Kibana build. Dev mode accepts it from config.
-  let manifestKey: SigningKey;
   let served: ServedPackage[] = [];
   const registryRequests: string[] = [];
   const apiRequests: string[] = [];
@@ -82,15 +82,14 @@ describe('Connector catalog synced from an EPR package', () => {
 
   const servePackage = async (
     version: string,
-    { manifestSigner = manifestKey }: { manifestSigner?: SigningKey } = {}
+    { signer = signingKey }: { signer?: SigningKey } = {}
   ) => {
     const zip = await buildCatalogPackageZip({
       packageName: PACKAGE_NAME,
       version,
       definitions: [{ id: CATALOG_TYPE_ID, version: '1.1', yaml: abuseIpdbYaml }],
-      manifestSigningKey: manifestSigner,
     });
-    served = [{ version, zip, signature: await signZip(zip, signingKey) }];
+    served = [{ version, zip, signature: await signZip(zip, signer) }];
   };
 
   const startKibana = async (registryUrl: string, apiUrl: string): Promise<Root> => {
@@ -99,7 +98,7 @@ describe('Connector catalog synced from an EPR package', () => {
         xpack: {
           actions: {
             proxyUrl,
-            catalog: { enabled: true, devPublicKeys: [manifestKey.publicKey.armor()] },
+            catalog: { enabled: true },
             preconfigured: {
               [CONNECTOR_ID]: {
                 name: 'Connector from the EPR catalog',
@@ -112,7 +111,7 @@ describe('Connector catalog synced from an EPR package', () => {
           connectorCatalogEpr: {
             enabled: true,
             registryUrl,
-            publicKeyPath: join(keyDir, 'public.asc'),
+            gpgKeyPath: join(keyDir, 'GPG-KEY-elasticsearch'),
           },
         },
         // Logs go to a file, as in Fleet's multi-instance tests. Plugins of the earlier,
@@ -159,9 +158,9 @@ describe('Connector catalog synced from an EPR package', () => {
 
   beforeAll(async () => {
     axios.defaults.adapter = 'http';
-    [signingKey, manifestKey] = await Promise.all([generateSigningKey(), generateSigningKey()]);
+    signingKey = await generateSigningKey();
     keyDir = await mkdtemp(join(tmpdir(), 'epr-catalog-'));
-    await writeFile(join(keyDir, 'public.asc'), signingKey.publicKey.armor());
+    await writeFile(join(keyDir, 'GPG-KEY-elasticsearch'), signingKey.publicKey.armor());
 
     registry = createServer((request, response) => {
       const url = new URL(request.url ?? '/', 'http://registry');
@@ -276,8 +275,8 @@ describe('Connector catalog synced from an EPR package', () => {
     await second.shutdown();
     root = undefined;
 
-    // Third start: a newer package whose manifest is signed by a key Kibana does not trust.
-    await servePackage('1.2.0', { manifestSigner: await generateSigningKey() });
+    // Third start: a newer package signed by a key Kibana does not trust.
+    await servePackage('1.2.0', { signer: await generateSigningKey() });
     registryRequests.length = 0;
     const third = await startKibana(registryUrl, apiUrl);
     await waitForType(third);

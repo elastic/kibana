@@ -44,10 +44,13 @@ export interface ParsedCatalogManifest {
   hasSkippedEntries: boolean;
 }
 
+/**
+ * Where the catalog comes from. The source vouches for the manifest it returns: the EPR source
+ * returns it only from a package whose signature verified against Elastic's key, as Fleet does.
+ * The actions plugin then checks each definition and asset against its hash in the manifest.
+ */
 export interface CatalogSource {
   getManifest(options?: CatalogRequestOptions): Promise<string>;
-  /** The armored detached OpenPGP signature of the manifest last returned by `getManifest`. */
-  getManifestSignature?(options?: CatalogRequestOptions): Promise<string | undefined>;
   getDefinition(
     entry: CatalogManifestDefinitionEntry,
     options?: CatalogRequestOptions
@@ -56,7 +59,7 @@ export interface CatalogSource {
 }
 
 export interface CatalogVerifier {
-  verifyManifest(raw: string, signature: string | undefined): Promise<void>;
+  verifyManifest(raw: string): Promise<void>;
   verifyDefinition(entry: CatalogManifestDefinitionEntry, yaml: string): Promise<void>;
   verifyAsset(entry: CatalogManifestAssetEntry, content: Buffer): Promise<void>;
 }
@@ -101,8 +104,6 @@ export interface CatalogSyncResult {
 export interface StoredCatalogManifest {
   /** Manifest JSON text as given. */
   raw: string | undefined;
-  /** The armored detached OpenPGP signature of `raw`, checked again when the catalog is loaded. */
-  signature?: string;
   seqNo: number;
   primaryTerm: number;
 }
@@ -140,7 +141,7 @@ export interface ConnectorCatalogStorage {
   createDefinition(definition: StoredCatalogDefinition): Promise<{ created: boolean }>;
   createAsset(asset: StoredCatalogAsset): Promise<{ created: boolean }>;
   replaceManifest(
-    manifest: { raw: string; signature?: string },
+    manifest: { raw: string },
     expected?: Pick<StoredCatalogManifest, 'seqNo' | 'primaryTerm'>
   ): Promise<{ replaced: boolean }>;
 }

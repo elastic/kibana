@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import * as openpgp from 'openpgp';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { EprCatalogSourceOptions } from './epr_catalog_source';
 import { createEprCatalogSource } from './epr_catalog_source';
@@ -23,8 +22,6 @@ const KIBANA_VERSION = '9.5.0';
 
 const definitionYaml = 'id: .abuseipdb\nversion: "1.1"\n';
 const icon = Buffer.from('<svg/>');
-// Signs the catalog manifest. Separate from the EPR package key, as in production.
-let manifestKey: SigningKey;
 
 const buildZip = (version: string, catalogVersion = version): Promise<Buffer> =>
   buildCatalogPackageZip({
@@ -33,7 +30,6 @@ const buildZip = (version: string, catalogVersion = version): Promise<Buffer> =>
     catalogVersion,
     definitions: [{ id: '.abuseipdb', version: '1.1', yaml: definitionYaml }],
     icons: { '.abuseipdb': icon },
-    manifestSigningKey: manifestKey,
   });
 
 interface ServedPackage {
@@ -75,7 +71,7 @@ describe('createEprCatalogSource', () => {
     });
 
   beforeAll(async () => {
-    [keys, manifestKey] = await Promise.all([generateSigningKey(), generateSigningKey()]);
+    keys = await generateSigningKey();
   });
 
   beforeEach(() => {
@@ -129,61 +125,37 @@ describe('createEprCatalogSource', () => {
     );
     expect(logger.info).toHaveBeenCalledWith(
       expect.stringContaining(
-        `Loaded ${PACKAGE_NAME}-1.10.0 from ${REGISTRY_URL}: 4 catalog file(s), package signature signed by key`
+        `Loaded ${PACKAGE_NAME}-1.10.0 from ${REGISTRY_URL}: 3 catalog file(s), package signed by key ${keys.publicKey.getKeyID().toHex()}`
       )
     );
   });
 
-  it('serves the manifest signature, definitions and assets from the same package', async () => {
+  it('serves the manifest, definitions and assets from the same verified package', async () => {
     await servePackage('1.0.0');
     const source = createSource();
     const raw = await source.getManifest();
     const [{ id, version, definitionUrl, contentHash }] = JSON.parse(raw).connectors;
 
-    const signature = await source.getManifestSignature?.();
     const yaml = await source.getDefinition({ id, version, path: definitionUrl, contentHash });
     const asset = await source.getAsset({ path: 'icons/abuseipdb.svg', sha256: sha256(icon) });
 
-    expect(signature).toBeDefined();
-    const {
-      signatures: [manifestSignature],
-    } = await openpgp.verify({
-      message: await openpgp.createMessage({ binary: Uint8Array.from(Buffer.from(raw)) }),
-      signature: await openpgp.readSignature({ armoredSignature: signature ?? '' }),
-      verificationKeys: manifestKey.publicKey,
-    });
-    await expect(manifestSignature.verified).resolves.toBe(true);
     expect(contentHash).toBe(`sha256:${sha256(definitionYaml)}`);
     expect(yaml).toBe(definitionYaml);
     expect(asset.equals(icon)).toBe(true);
   });
 
-  it('gives no manifest signature when the package has none, so the actions plugin refuses it', async () => {
-    const zip = await buildCatalogPackageZip({
-      packageName: PACKAGE_NAME,
-      version: '1.0.0',
-      definitions: [{ id: '.abuseipdb', version: '1.1', yaml: definitionYaml }],
+  it('refuses the catalog when the key cannot be read, unlike Fleet', async () => {
+    await servePackage('1.0.0');
+    const source = createSource({
+      readPublicKey: async () => {
+        throw new Error('Unable to read the GPG key');
+      },
     });
-    served.push({ version: '1.0.0', zip, signature: await signZip(zip, keys) });
-    const source = createSource();
-    await source.getManifest();
 
-    await expect(source.getManifestSignature?.()).resolves.toBeUndefined();
-  });
-
-  it('skips the package signature check without an OpenPGP key', async () => {
-    const pkg = await servePackage('1.0.0', { signer: await generateSigningKey() });
-    delete pkg.signature;
-    const source = createSource({ readPublicKey: undefined });
-
-    await expect(source.getManifest()).resolves.toContain('"catalogVersion":"1.0.0"');
-    expect(readMock).not.toHaveBeenCalledWith(
-      expect.stringContaining('.zip.sig'),
-      expect.anything()
-    );
-    expect(logger.info).toHaveBeenCalledWith(
-      expect.stringContaining('package signature not checked')
-    );
+    await expect(source.getManifest()).rejects.toThrow('Unable to read the GPG key');
+    await expect(
+      source.getAsset({ path: 'icons/abuseipdb.svg', sha256: sha256(icon) })
+    ).rejects.toThrow('Read the connector catalog manifest before its files');
   });
 
   it('rejects a package signed by another key and serves none of its files', async () => {
@@ -205,13 +177,14 @@ describe('createEprCatalogSource', () => {
     await expect(createSource().getManifest()).rejects.toThrow('does not verify');
   });
 
-  it('rejects a package without a signature file', async () => {
+  it('rejects a package without a signature file before downloading it, unlike Fleet', async () => {
     const pkg = await servePackage('1.0.0');
     delete pkg.signature;
 
     await expect(createSource().getManifest()).rejects.toThrow(
       `${PACKAGE_NAME}-1.0.0 has no signature file`
     );
+    expect(readMock).not.toHaveBeenCalledWith(expect.stringMatching(/\.zip$/), expect.anything());
   });
 
   it('rejects a manifest whose catalogVersion is not the package version', async () => {

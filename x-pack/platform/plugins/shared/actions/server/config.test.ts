@@ -857,27 +857,6 @@ describe('config validation', () => {
     });
   });
 
-  describe('catalog.devPublicKeys', () => {
-    const pem =
-      '-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nxjMEZ\n-----END PGP PUBLIC KEY BLOCK-----\n';
-
-    test('is not set by default', () => {
-      expect(configSchema.validate({}, { dev: true }).catalog.devPublicKeys).toBeUndefined();
-      expect(configSchema.validate({}, { dev: false }).catalog.devPublicKeys).toBeUndefined();
-    });
-
-    test('accepts keys in development mode', () => {
-      const result = configSchema.validate({ catalog: { devPublicKeys: [pem] } }, { dev: true });
-      expect(result.catalog.devPublicKeys).toEqual([pem]);
-    });
-
-    test('rejects keys in production mode', () => {
-      expect(() =>
-        configSchema.validate({ catalog: { devPublicKeys: [pem] } }, { dev: false })
-      ).toThrow("[catalog.devPublicKeys]: a value wasn't expected to be present");
-    });
-  });
-
   describe('relay.url', () => {
     test('accepts an https URL in production mode', () => {
       const result = configSchema.validate(

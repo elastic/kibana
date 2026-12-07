@@ -25,8 +25,6 @@ export interface CatalogPackageContent {
   /** Defaults to the package version. */
   catalogVersion?: string;
   icons?: Record<string, Buffer>;
-  /** Signs `catalog/manifest.json` into `catalog/manifest.json.sig`. */
-  manifestSigningKey?: SigningKey;
 }
 
 /** Builds a catalog manifest in the layout the actions sync step reads. */
@@ -59,11 +57,8 @@ export const buildCatalogManifest = ({
 
 /** Builds an EPR package zip with the catalog under `catalog/`. */
 export const buildCatalogPackageZip = async (content: CatalogPackageContent): Promise<Buffer> => {
-  const { packageName, version, definitions, icons = {}, manifestSigningKey } = content;
+  const { packageName, version, definitions, icons = {} } = content;
   const manifest = buildCatalogManifest(content);
-  const manifestSignature = manifestSigningKey
-    ? await signDetached(Buffer.from(manifest, 'utf8'), manifestSigningKey)
-    : undefined;
   return new Promise((resolve, reject) => {
     const root = `${packageName}-${version}`;
     const zip = new yazl.ZipFile();
@@ -72,9 +67,6 @@ export const buildCatalogPackageZip = async (content: CatalogPackageContent): Pr
       `${root}/manifest.yml`
     );
     zip.addBuffer(Buffer.from(manifest), `${root}/catalog/manifest.json`);
-    if (manifestSignature) {
-      zip.addBuffer(Buffer.from(manifestSignature), `${root}/catalog/manifest.json.sig`);
-    }
     for (const { id, version: specVersion, yaml } of definitions) {
       zip.addBuffer(
         Buffer.from(yaml),
@@ -111,18 +103,12 @@ export const generateSigningKey = async (): Promise<SigningKey> => {
   return { privateKey, publicKey };
 };
 
-/** Returns an armored detached OpenPGP signature over binary content. */
-export const signDetached = async (
-  content: Buffer,
-  { privateKey }: SigningKey
-): Promise<string> => {
+/** Returns an armored detached signature, like the `.zip.sig` files EPR serves. */
+export const signZip = async (zip: Buffer, { privateKey }: SigningKey): Promise<string> => {
   const openpgp = await loadOpenpgp();
   return openpgp.sign({
-    message: await openpgp.createMessage({ binary: Uint8Array.from(content) }),
+    message: await openpgp.createMessage({ binary: Uint8Array.from(zip) }),
     signingKeys: privateKey,
     detached: true,
   });
 };
-
-/** Returns an armored detached signature, like the `.zip.sig` files EPR serves. */
-export const signZip = signDetached;

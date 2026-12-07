@@ -8,14 +8,10 @@
 module.exports = {
   preset: '@kbn/jest',
   rootDir: '../../../../..',
-  // Server tests have their own config in server/jest.config.js.
-  roots: [
-    '<rootDir>/x-pack/platform/plugins/shared/actions/common',
-    '<rootDir>/x-pack/platform/plugins/shared/actions/public',
-  ],
+  roots: ['<rootDir>/x-pack/platform/plugins/shared/actions'],
   coverageDirectory: '<rootDir>/target/kibana-coverage/jest/x-pack/platform/plugins/shared/actions',
   coverageReporters: ['text', 'html'],
   collectCoverageFrom: [
-    '<rootDir>/x-pack/platform/plugins/shared/actions/{common,public}/**/*.{js,ts,tsx}',
+    '<rootDir>/x-pack/platform/plugins/shared/actions/{common,server}/**/*.{js,ts,tsx}',
   ],
 };

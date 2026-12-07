@@ -165,7 +165,7 @@ describe('custom_host_settings', () => {
       expect(expConfig).toMatchObject(resConfig);
       expect(warningLogs()).toMatchInlineSnapshot(`
         Array [
-          "In configuration xpack.actions.customHosts, invalid URL \\"this! is! not! a! url!\\", ignoring; error: Invalid URL",
+          "In configuration xpack.actions.customHosts, invalid URL \\"this! is! not! a! url!\\", ignoring; error: Invalid URL: this! is! not! a! url!",
         ]
       `);
     });

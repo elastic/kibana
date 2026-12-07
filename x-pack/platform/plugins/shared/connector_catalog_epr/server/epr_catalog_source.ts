@@ -16,18 +16,16 @@ import { listPackageVersions, readZipFiles, verifyZipSignature } from './epr_cli
 // The catalog sits in this folder of the package, in the same layout as the remote catalog.
 export const CATALOG_ROOT = 'catalog/';
 export const CATALOG_MANIFEST_PATH = 'manifest.json';
-export const CATALOG_MANIFEST_SIGNATURE_PATH = 'manifest.json.sig';
 
 export interface EprCatalogSourceOptions {
   registryUrl: string;
   packageName: string;
   kibanaVersion: string;
   /**
-   * Reads the armored OpenPGP public key of the EPR package signature. Optional: the actions
-   * plugin checks the signed manifest in any case. With a key, a package with a bad signature
-   * is refused before it is unpacked.
+   * Reads Elastic's armored OpenPGP public key. The package signature is the trust root, as in
+   * Fleet: a package without a verified signature is refused before it is unpacked.
    */
-  readPublicKey?: () => Promise<string>;
+  readPublicKey: () => Promise<string>;
   /** From the actions plugin: applies its proxy, TLS and allowedHosts settings. */
   read: CatalogFileReader;
   maxUnpackedBytes: number;
@@ -52,9 +50,10 @@ const readManifestCatalogVersion = (raw: string): unknown => {
 };
 
 /**
- * Reads the connector catalog from an EPR package with plain HTTP, without the Fleet plugin.
- * `getManifest` downloads the latest compatible package. The manifest signature, the definitions
- * and the assets come from that same package, and the actions plugin verifies them.
+ * Reads the connector catalog from an EPR package, without the Fleet plugin. `getManifest`
+ * downloads the latest compatible package and checks its signature against Elastic's key, as
+ * Fleet does. The definitions and assets come from that same package, and the actions plugin
+ * checks them against their hashes in the manifest.
  */
 export const createEprCatalogSource = ({
   registryUrl,
@@ -88,26 +87,23 @@ export const createEprCatalogSource = ({
       }
       return url.href;
     };
+    // Unlike Fleet, a package that cannot be verified is refused, not installed as "unknown".
+    if (!signaturePath) {
+      throw new Error(`${packageName}-${version} has no signature file`);
+    }
     const zip = await read(toRegistryUrl(zipPath), { signal });
-    let packageSignature = 'not checked';
-    if (readPublicKey) {
-      if (!signaturePath) {
-        throw new Error(`${packageName}-${version} has no signature file`);
-      }
-      const armoredSignature = (await read(toRegistryUrl(signaturePath), { signal })).toString(
-        'utf8'
+    const armoredSignature = (await read(toRegistryUrl(signaturePath), { signal })).toString(
+      'utf8'
+    );
+    const signature = await verifyZipSignature({
+      zip,
+      armoredSignature,
+      armoredPublicKey: await readPublicKey(),
+    });
+    if (!signature.verified) {
+      throw new Error(
+        `The signature of ${packageName}-${version} does not verify: ${signature.error}`
       );
-      const signature = await verifyZipSignature({
-        zip,
-        armoredSignature,
-        armoredPublicKey: await readPublicKey(),
-      });
-      if (!signature.verified) {
-        throw new Error(
-          `The signature of ${packageName}-${version} does not verify: ${signature.error}`
-        );
-      }
-      packageSignature = `signed by key ${signature.keyId}`;
     }
 
     const files = await readZipFiles(zip, {
@@ -115,7 +111,7 @@ export const createEprCatalogSource = ({
       maxBytes: maxUnpackedBytes,
     });
     logger.info(
-      `Loaded ${packageName}-${version} from ${registryUrl}: ${files.size} catalog file(s), package signature ${packageSignature}`
+      `Loaded ${packageName}-${version} from ${registryUrl}: ${files.size} catalog file(s), package signed by key ${signature.keyId}`
     );
     return { version, files };
   };
@@ -146,9 +142,6 @@ export const createEprCatalogSource = ({
       }
       return raw;
     },
-    // The actions plugin checks this signature against the keys in the Kibana build.
-    getManifestSignature: async () =>
-      current?.files.get(CATALOG_MANIFEST_SIGNATURE_PATH)?.toString('utf8').trim(),
     getDefinition: async ({ path }) => readFile(path).toString('utf8'),
     getAsset: async ({ path }) => readFile(path),
   };

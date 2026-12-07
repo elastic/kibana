@@ -9,14 +9,10 @@ import type { Logger } from '@kbn/core/server';
 import type { ActionTypeRegistry } from '../../action_type_registry';
 import { ensureSufficientLicense } from '../ensure_sufficient_license';
 import { isExactSpecVersion } from '../resolve_connector_spec_version';
-import { CATALOG_MAX_MANIFEST_ENTRIES } from './constants';
 import { getErrorMessage } from './get_error_message';
-import { parseCatalogManifest } from './parse_catalog_manifest';
 import type {
   CatalogActionType,
   CatalogDefinitionRef,
-  CatalogManifestDefinitionEntry,
-  CatalogVerifier,
   ConnectorCatalogStorage,
   StoredCatalogDefinition,
 } from './types';
@@ -53,22 +49,17 @@ const parseManifestRows = (raw: string, logger: Logger): CatalogDefinitionRef[] 
   });
 };
 
-const getKey = ({ id, version }: CatalogDefinitionRef) => `${id}@${version}`;
-
 /** Builds and attempts to register every stored catalog definition. Returns the registered count. */
 export const loadCatalogConnectorTypes = async ({
   storage,
   actionTypeRegistry,
   buildType,
-  verifier,
   logger,
   signal,
 }: {
   storage: Pick<ConnectorCatalogStorage, 'getManifest' | 'getDefinitions'>;
   actionTypeRegistry: Pick<ActionTypeRegistry, 'has' | 'register'>;
   buildType: (definition: StoredCatalogDefinition) => CatalogActionType;
-  /** Checks the stored manifest and each stored definition again before anything registers. */
-  verifier?: CatalogVerifier;
   logger: Logger;
   signal: AbortSignal;
 }): Promise<number> => {
@@ -82,17 +73,6 @@ export const loadCatalogConnectorTypes = async ({
   }
   if (manifest?.raw === undefined) {
     return 0;
-  }
-
-  // The index is not trusted more than the source: a failed check registers nothing.
-  let entriesByKey: Map<string, CatalogManifestDefinitionEntry> | undefined;
-  if (verifier) {
-    await verifier.verifyManifest(manifest.raw, manifest.signature);
-    const { definitions } = parseCatalogManifest(manifest.raw, {
-      maxEntries: CATALOG_MAX_MANIFEST_ENTRIES,
-      logger,
-    });
-    entriesByKey = new Map(definitions.map((entry) => [getKey(entry), entry]));
   }
 
   const rows = parseManifestRows(manifest.raw, logger);
@@ -110,13 +90,6 @@ export const loadCatalogConnectorTypes = async ({
     }
     const { connectorId, version } = definition;
     try {
-      if (entriesByKey) {
-        const entry = entriesByKey.get(getKey({ id: connectorId, version }));
-        if (!entry) {
-          throw new Error('it is not a valid row of the stored manifest');
-        }
-        await verifier?.verifyDefinition(entry, definition.yaml);
-      }
       const actionType = buildType(definition);
       if (actionTypeRegistry.has(actionType.id)) {
         logger.warn(

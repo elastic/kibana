@@ -144,11 +144,10 @@ import { RelayClient, type RelayClientContract } from './lib/relay';
 import {
   buildTypeFromStoredSpec,
   CATALOG_MAX_MANIFEST_ENTRIES,
-  CATALOG_PUBLIC_KEYS,
   CATALOG_REQUEST_WAIT_MS,
   createConnectorCatalogStorage,
   createCatalogFileReader,
-  createSignedCatalogVerifier,
+  createContentHashVerifier,
   CATALOG_MAX_RESPONSE_BYTES,
   CATALOG_REQUEST_TIMEOUT_MS,
   startConnectorCatalog,
@@ -1275,11 +1274,9 @@ export class ActionsPlugin implements Plugin<
 
   private startConnectorCatalog(core: CoreStart): ConnectorCatalogHandle {
     const { setupContract, actionTypeRegistry, logger, connectorCatalogSource } = this;
-    const { enabled: isEnabled, devPublicKeys = [] } = this.actionsConfig.catalog;
-    // One verifier for every source and for the load: the trust root is the keys in the build.
-    const verifier = createSignedCatalogVerifier({
-      publicKeys: [...CATALOG_PUBLIC_KEYS, ...devPublicKeys],
-    });
+    const isEnabled = this.actionsConfig.catalog.enabled;
+    // The source vouches for the manifest; every definition and icon is checked against its hash.
+    const verifier = createContentHashVerifier();
     const storage = createConnectorCatalogStorage({
       esClient: core.elasticsearch.client.asInternalUser,
       logger,
@@ -1321,7 +1318,6 @@ export class ActionsPlugin implements Plugin<
               }
             }
           : undefined,
-      verifier,
       actionTypeRegistry: actionTypeRegistry!,
       buildType: (definition) => {
         if (!setupContract) {

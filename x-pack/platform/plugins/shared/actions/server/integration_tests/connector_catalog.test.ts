@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { createHash } from 'crypto';
 import type { IncomingHttpHeaders, Server } from 'http';
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
@@ -20,8 +19,6 @@ import {
   createConnectorCatalogStorage,
 } from '../lib/connector_catalog';
 import { loadFixture } from '../lib/declarative_connectors/__fixtures__/load_fixture';
-import type { CatalogSigningKeyMock } from '../lib/connector_catalog/catalog_signing_key.mock';
-import { createCatalogSigningKey } from '../lib/connector_catalog/catalog_signing_key.mock';
 import { retry, setupTestServers } from './lib';
 
 const mockCaptured: { start?: PluginStartContract } = {};
@@ -40,22 +37,6 @@ jest.mock('../plugin', () => {
 });
 
 const CATALOG_TYPE_ID = '.declarative-abuseipdb';
-const CATALOG_YAML = loadFixture('abuseipdb-1.1.yaml').replace(
-  'id: .abuseipdb',
-  `id: ${CATALOG_TYPE_ID}`
-);
-const CATALOG_MANIFEST = JSON.stringify({
-  catalogVersion: '2026.11.1',
-  connectors: [
-    {
-      id: CATALOG_TYPE_ID,
-      version: '1.1',
-      definitionUrl: 'definitions/declarative-abuseipdb/1.1.yaml',
-      contentHash: `sha256:${createHash('sha256').update(CATALOG_YAML).digest('hex')}`,
-    },
-  ],
-});
-
 const CONNECTOR_ID = 'catalog-spec-connector';
 const EVENT_LOG_INDEX = '.kibana-event-log-*';
 
@@ -111,9 +92,6 @@ describe('Connector catalog at start', () => {
   };
 
   beforeAll(async () => {
-    // The load checks the stored manifest against the catalog keys. Dev mode accepts this test key.
-    const catalogKey: CatalogSigningKeyMock = await createCatalogSigningKey();
-
     // needed to prevent the dreaded Error: Cross origin http://localhost forbidden
     // see: https://github.com/axios/axios/issues/1754#issuecomment-572778305
     savedAxiosDefaultsAdapter = axios.defaults.adapter;
@@ -132,10 +110,7 @@ describe('Connector catalog at start', () => {
       {
         xpack: {
           actions: {
-            catalog: {
-              enabled: true,
-              devPublicKeys: [catalogKey.armoredPublicKey],
-            },
+            catalog: { enabled: true },
             preconfigured: {
               [CONNECTOR_ID]: {
                 name: 'Catalog spec connector',
@@ -158,13 +133,15 @@ describe('Connector catalog at start', () => {
           await storage.createDefinition({
             connectorId: CATALOG_TYPE_ID,
             version: '1.1',
-            yaml: CATALOG_YAML,
-            contentHash: JSON.parse(CATALOG_MANIFEST).connectors[0].contentHash,
+            yaml: loadFixture('abuseipdb-1.1.yaml').replace(
+              'id: .abuseipdb',
+              `id: ${CATALOG_TYPE_ID}`
+            ),
+            contentHash: 'sha256:abuseipdb',
             catalogVersion: '2026.11.1',
           });
           await storage.replaceManifest({
-            raw: CATALOG_MANIFEST,
-            signature: await catalogKey.sign(CATALOG_MANIFEST),
+            raw: JSON.stringify({ connectors: [{ id: CATALOG_TYPE_ID, version: '1.1' }] }),
           });
           await esClient.indices.refresh({ index: CONNECTOR_TYPE_CATALOG_INDEX });
         },

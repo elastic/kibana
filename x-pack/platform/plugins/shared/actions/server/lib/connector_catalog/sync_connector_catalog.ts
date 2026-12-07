@@ -61,8 +61,7 @@ export const syncConnectorCatalog = async ({
   const storedManifest = await storage.getManifest(options);
   signal.throwIfAborted();
   const raw = await source.getManifest(options);
-  const signature = await source.getManifestSignature?.(options);
-  await verifier.verifyManifest(raw, signature);
+  await verifier.verifyManifest(raw);
   const parsed = parseCatalogManifest(raw, { maxEntries: maxManifestEntries, logger });
   const { catalogVersion, definitions, assets, hasSkippedEntries } = parsed;
   checkManifestUpdate?.({
@@ -120,8 +119,7 @@ export const syncConnectorCatalog = async ({
   }
 
   signal.throwIfAborted();
-  // A new signature for the same manifest, after a key rotation, is stored too.
-  const manifestChanged = storedManifest?.raw !== raw || storedManifest?.signature !== signature;
+  const manifestChanged = storedManifest?.raw !== raw;
   let manifestReplaced = false;
   if (manifestChanged) {
     if (hasSkippedEntries) {
@@ -129,10 +127,7 @@ export const syncConnectorCatalog = async ({
         'Skipped publishing the new connector catalog manifest because it contains invalid definitions or icons.'
       );
     } else {
-      ({ replaced: manifestReplaced } = await storage.replaceManifest(
-        { raw, ...(signature !== undefined && { signature }) },
-        storedManifest
-      ));
+      ({ replaced: manifestReplaced } = await storage.replaceManifest({ raw }, storedManifest));
     }
   }
   return {

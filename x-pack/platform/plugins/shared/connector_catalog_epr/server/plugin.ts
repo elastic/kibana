@@ -12,6 +12,16 @@ import { checkEprManifestUpdate } from './check_manifest_update';
 import type { ConnectorCatalogEprConfig } from './config';
 import { createEprCatalogSource } from './epr_catalog_source';
 
+const readGpgKey = async (path: string): Promise<string> => {
+  try {
+    return await readFile(path, 'utf8');
+  } catch (error) {
+    throw new Error(
+      `Unable to read the GPG key that checks the EPR package signature at ${path} (xpack.connectorCatalogEpr.gpgKeyPath): ${error.code ?? error.message}`
+    );
+  }
+};
+
 export interface ConnectorCatalogEprPluginSetupDeps {
   actions: ActionsPluginSetupContract;
 }
@@ -32,7 +42,7 @@ export class ConnectorCatalogEprPlugin implements Plugin<
   }
 
   public setup(_core: CoreSetup, { actions }: ConnectorCatalogEprPluginSetupDeps) {
-    const { enabled, registryUrl, packageName, publicKeyPath, maxPackageSize } = this.config;
+    const { enabled, registryUrl, packageName, gpgKeyPath, maxPackageSize } = this.config;
     if (!enabled) {
       return;
     }
@@ -45,7 +55,7 @@ export class ConnectorCatalogEprPlugin implements Plugin<
           registryUrl,
           packageName,
           kibanaVersion: this.kibanaVersion,
-          readPublicKey: publicKeyPath ? () => readFile(publicKeyPath, 'utf8') : undefined,
+          readPublicKey: () => readGpgKey(gpgKeyPath),
           read,
           maxUnpackedBytes: maxPackageSize.getValueInBytes(),
           logger: this.logger,

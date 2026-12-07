@@ -7,6 +7,8 @@
 
 import { coreMock } from '@kbn/core/server/mocks';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
+import { join } from 'path';
+import { REPO_ROOT } from '@kbn/repo-info';
 import type { ConnectorCatalogEprConfig } from './config';
 import { config } from './config';
 import { checkEprManifestUpdate } from './check_manifest_update';
@@ -28,20 +30,40 @@ describe('ConnectorCatalogEprPlugin', () => {
     expect(actions.registerConnectorCatalogSource).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['with', { publicKeyPath: '/keys/epr.asc' }],
-    ['without', {}],
-  ])('registers the EPR source and its update check %s a package key', (_, keyConfig) => {
-    const { actions } = setupPlugin({ enabled: true, ...keyConfig });
+  it('registers the EPR source and its update check', () => {
+    const { actions } = setupPlugin({ enabled: true });
 
     expect(actions.registerConnectorCatalogSource).toHaveBeenCalledWith({
       name: 'EPR package kibana_connector_specs at https://epr.elastic.co',
       createSource: expect.any(Function),
       checkManifestUpdate: checkEprManifestUpdate,
     });
+  });
+
+  it("checks the package with Fleet's Elastic GPG key by default", () => {
+    expect(config.schema.validate({}).gpgKeyPath).toBe(
+      join(REPO_ROOT, 'x-pack/platform/plugins/shared/fleet/target/keys/GPG-KEY-elasticsearch')
+    );
+  });
+
+  it('refuses the catalog when the GPG key file is missing', async () => {
+    const { actions } = setupPlugin({ enabled: true, gpgKeyPath: '/missing/GPG-KEY' });
     const [[{ createSource }]] = actions.registerConnectorCatalogSource.mock.calls;
-    expect(createSource({ read: jest.fn() })).toEqual(
-      expect.objectContaining({ getManifestSignature: expect.any(Function) })
+    const read = jest.fn().mockResolvedValue(
+      Buffer.from(
+        JSON.stringify([
+          {
+            name: 'kibana_connector_specs',
+            version: '1.0.0',
+            download: '/epr/kibana_connector_specs/kibana_connector_specs-1.0.0.zip',
+            signature_path: '/epr/kibana_connector_specs/kibana_connector_specs-1.0.0.zip.sig',
+          },
+        ])
+      )
+    );
+
+    await expect(createSource({ read }).getManifest()).rejects.toThrow(
+      'Unable to read the GPG key that checks the EPR package signature at /missing/GPG-KEY (xpack.connectorCatalogEpr.gpgKeyPath): ENOENT'
     );
   });
 });
