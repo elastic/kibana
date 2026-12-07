@@ -226,10 +226,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
     const [save] = checkpoint.steps ?? [];
     const engine = createWorkflowLiquidEngine();
     const evaluate = (expression: unknown, variables: Record<string, unknown>) =>
-      engine.parseAndRenderSync(String(expression), {
-        variables,
-        execution: { startedAt: new Date('2026-11-09T12:00:00.000Z') },
-      });
+      engine.parseAndRenderSync(String(expression), { variables });
 
     expect(names.indexOf('checkpoint')).toBeGreaterThan(names.indexOf('dream'));
     expect(names.indexOf('checkpoint')).toBeLessThan(names.indexOf('clock'));
@@ -240,9 +237,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
       evaluate(save.with?.from, { resume_from: '2026-11-05T00:00:00Z', resume_after: 'trace-9' })
     ).toBe('2026-11-05T00:00:00Z');
     expect(evaluate(save.with?.after, { resume_after: 'trace-9' })).toBe('trace-9');
-    expect(evaluate(save.with?.from, { resume_from: '', resume_after: '' })).toBe(
-      '2026-11-09T12:00:00.000Z'
-    );
+    expect(evaluate(save.with?.from, { resume_from: '', resume_after: '' })).toBe('');
   });
 
   it('fails the run when a batch fails, so the page is not checkpointed and read again', () => {
