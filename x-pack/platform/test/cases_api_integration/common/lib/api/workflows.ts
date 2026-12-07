@@ -174,9 +174,7 @@ export const searchTriggerEvents = async ({
     .send({ kql: `triggerId: "${triggerId}"`, from, size: TRIGGER_EVENTS_PAGE_SIZE })
     .expect(200);
 
-  return (body as { hits: Array<{ source: LoggedTriggerEvent }> }).hits.map(
-    ({ source }) => source
-  );
+  return (body as { hits: Array<{ source: LoggedTriggerEvent }> }).hits.map(({ source }) => source);
 };
 
 /**
