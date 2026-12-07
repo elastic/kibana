@@ -28,7 +28,7 @@ import {
   getOwningStrategy,
   getWatchedSource,
 } from './rule_identity';
-import { DetectionRulesClient } from './tokens';
+import { DetectionRulesClient, MaxRunsPerMinute } from './tokens';
 import type { ReconcileRulesResult, RuleOperation, StrategyError } from '../../../common/reconcile';
 
 /** An `alerting_rule` resource and the strategy that wants it. */
@@ -87,8 +87,11 @@ const VERB_BY_CHANGE: Record<RuleChange, string> = {
 };
 
 /** How many runs a minute a rule adds to Alerting's schedule budget once it is on. */
-const getRunsPerMinute = ({ data }: DesiredRule): number =>
-  60_000 / parseDurationToMs(data.schedule.every);
+const getRunsPerMinute = (every: string): number => 60_000 / parseDurationToMs(every);
+
+/** The runs per minute a desired rule would add. */
+const getRuleRunsPerMinute = ({ data }: DesiredRule): number =>
+  getRunsPerMinute(data.schedule.every);
 
 /** Why a rule is skipped without asking: the budget refused one that runs no more often. */
 const getBudgetRefusal = ({
@@ -98,7 +101,7 @@ const getBudgetRefusal = ({
   budget: ScheduleBudget;
   rule: DesiredRule;
 }): string | undefined =>
-  rule.enabled && refusal !== undefined && getRunsPerMinute(rule) >= refusal.runsPerMinute
+  rule.enabled && refusal !== undefined && getRuleRunsPerMinute(rule) >= refusal.runsPerMinute
     ? refusal.reason
     : undefined;
 
@@ -214,6 +217,75 @@ const getAlertingErrorCode = (error: unknown): string | undefined =>
     ? error.data.code
     : undefined;
 
+/** Absorbs float noise when summing runs per minute, so a budget filled exactly still fits. */
+const BUDGET_TOLERANCE_RUNS_PER_MINUTE = 1e-9;
+
+/** Rounds a runs per minute figure for a message. */
+const formatRuns = (runsPerMinute: number): number => Number(runsPerMinute.toFixed(2));
+
+/**
+ * Skips the rules to create or turn on past this space's own budget of runs per minute, cheapest
+ * first, then by id. Only the rules in `removed`, the ones Alerting confirmed it deleted or turned
+ * off, free their runs: a removal that failed still counts.
+ */
+const fitRulesToBudget = ({
+  existing,
+  changes,
+  removed,
+  maxRunsPerMinute,
+}: {
+  existing: ManagedRule[];
+  changes: RuleChanges;
+  removed: ReadonlySet<string>;
+  maxRunsPerMinute: number;
+}): { changes: RuleChanges; skipped: Array<{ rule_id: string; reason: string }> } => {
+  // A schedule that cannot be measured counts as nothing here; Alerting answers for it.
+  let used = existing
+    .filter(({ id, enabled }) => enabled && !removed.has(id))
+    .map(({ every }) => getRunsPerMinute(every))
+    .filter(Number.isFinite)
+    .reduce((sum, runsPerMinute) => sum + runsPerMinute, 0);
+
+  // A rule to turn on runs on the schedule Alerting holds, which a hand edit may have changed.
+  const everyById = new Map(existing.map(({ id, every }) => [id, every]));
+  const withCost = (rule: DesiredRule) => ({
+    rule,
+    cost: getRunsPerMinute(everyById.get(rule.id) ?? rule.data.schedule.every),
+  });
+  const byCostThenId = (a: ReturnType<typeof withCost>, b: ReturnType<typeof withCost>) =>
+    a.cost - b.cost || (a.rule.id < b.rule.id ? -1 : 1);
+  // A rule whose schedule cannot be measured goes to Alerting, which rejects it with its own error
+  // instead of the engine retrying a skip for ever.
+  const candidates = [...changes.toCreate.filter(({ enabled }) => enabled), ...changes.toEnable]
+    .map(withCost)
+    .filter(({ cost }) => Number.isFinite(cost))
+    .sort(byCostThenId);
+
+  const skipped: Array<{ rule_id: string; reason: string }> = [];
+  candidates.forEach(({ rule, cost }) => {
+    if (used + cost <= maxRunsPerMinute + BUDGET_TOLERANCE_RUNS_PER_MINUTE) {
+      used += cost;
+      return;
+    }
+    skipped.push({
+      rule_id: rule.id,
+      reason: `Over the budget of ${maxRunsPerMinute} rule runs per minute: ${formatRuns(
+        used
+      )} are in use and this rule adds ${formatRuns(cost)}`,
+    });
+  });
+  const skippedIds = new Set(skipped.map(({ rule_id: ruleId }) => ruleId));
+
+  return {
+    changes: {
+      ...changes,
+      toCreate: changes.toCreate.filter(({ id }) => !skippedIds.has(id)),
+      toEnable: changes.toEnable.filter(({ id }) => !skippedIds.has(id)),
+    },
+    skipped,
+  };
+};
+
 /**
  * Errors Alerting answers a whole create request with although they come from some of its rules: a
  * schedule budget the request does not fit, or rule data that fails validation. A chunk refused with
@@ -249,7 +321,8 @@ export class AlertingRuleReconciler {
     >,
     @inject(ManagedRuleReader) private readonly reader: Pick<ManagedRuleReader, 'listManaged'>,
     @inject(ActivityLog) private readonly activity: ActivityLog,
-    @inject(CoreLogger) private readonly logger: Logger
+    @inject(CoreLogger) private readonly logger: Logger,
+    @inject(MaxRunsPerMinute) private readonly maxRunsPerMinute: number
   ) {}
 
   /** Name and tags of every rule the current reconciliation knows, for its activity log entries. */
@@ -260,8 +333,10 @@ export class AlertingRuleReconciler {
    * 1. List every managed rule of the space.
    * 2. Plan the changes against the desired rules.
    * 3. Delete and turn off first, so a space at its schedule budget frees room before adding.
-   * 4. Create what is missing.
-   * 5. Turn on what should run.
+   * 4. Skip the rules to create or turn on past the space's budget, counting only the removals
+   *    Alerting confirmed as freed.
+   * 5. Create what is missing.
+   * 6. Turn on what should run.
    * An aborted call stops before its next request to Alerting, so it lets go of the space soon.
    */
   public async reconcile({
@@ -313,7 +388,7 @@ export class AlertingRuleReconciler {
     ]);
 
     // 2.
-    const changes = planRuleChanges({
+    const planned = planRuleChanges({
       existing,
       desired: desiredRules,
       paused,
@@ -321,24 +396,36 @@ export class AlertingRuleReconciler {
       skippedSources: new Set(skippedSources.map(toSourceKey)),
     });
 
-    // 3 to 5. Sequential: deleting and turning off before adding is what frees the schedule budget.
+    // 3 to 6. Sequential: deleting and turning off before adding is what frees the schedule budget.
     // An aborted call still records the skips and failures it saw before it stopped.
     try {
       const budget: ScheduleBudget = {};
-      result.deleted = await this.runBulk({
+      const deleted = await this.runBulk({
         result,
         operation: 'delete',
-        ids: changes.toDelete,
+        ids: planned.toDelete,
         abortSignal,
         run: (ids) => this.rulesClient.bulkDeleteRules({ ids }),
       });
-      result.disabled = await this.runBulk({
+      const disabled = await this.runBulk({
         result,
         operation: 'disable',
-        ids: changes.toDisable,
+        ids: planned.toDisable,
         abortSignal,
         run: (ids) => this.rulesClient.bulkDisableRules({ ids }),
       });
+      result.deleted = deleted.changed;
+      result.disabled = disabled.changed;
+
+      // 4.
+      const { changes, skipped: overBudget } = fitRulesToBudget({
+        existing,
+        changes: planned,
+        removed: new Set([...deleted.settled, ...disabled.settled]),
+        maxRunsPerMinute: this.maxRunsPerMinute,
+      });
+      result.skipped.push(...overBudget);
+
       // One chunk at a time, so a failure is reported against the rules of its own chunk.
       for (const batch of chunk(changes.toCreate, MAX_BULK_ITEMS)) {
         abortSignal.throwIfAborted();
@@ -366,7 +453,10 @@ export class AlertingRuleReconciler {
     return result;
   }
 
-  /** Runs a by-id bulk operation chunk by chunk and returns how many rules it changed. */
+  /**
+   * Runs a by-id bulk operation chunk by chunk. Returns how many rules it changed, and the ids of
+   * the rules that no longer need it: the changed ones and the tolerated deletes, not the failures.
+   */
   private async runBulk({
     result,
     operation,
@@ -379,8 +469,9 @@ export class AlertingRuleReconciler {
     ids: string[];
     abortSignal: AbortSignal;
     run: (ids: string[]) => Promise<BulkResponse>;
-  }): Promise<number> {
+  }): Promise<{ changed: number; settled: string[] }> {
     let changed = 0;
+    const settled: string[] = [];
 
     // One chunk at a time, so a failure is reported against the rules of its own chunk.
     for (const batch of chunk(ids, MAX_BULK_ITEMS)) {
@@ -398,15 +489,15 @@ export class AlertingRuleReconciler {
             .filter(({ error }) => error.code === ALERTING_ERROR_CODES.RULE_NOT_FOUND)
             .map(({ id }) => id)
         );
-        batch
-          .filter((id) => !failedIds.has(id))
-          .forEach((ruleId) =>
-            this.recordRule(
-              goneIds.has(ruleId)
-                ? { ruleId, change: 'skipped', detail: 'it was already gone' }
-                : { ruleId, change: CHANGE_BY_OPERATION[operation] }
-            )
-          );
+        const done = batch.filter((id) => !failedIds.has(id));
+        settled.push(...done);
+        done.forEach((ruleId) =>
+          this.recordRule(
+            goneIds.has(ruleId)
+              ? { ruleId, change: 'skipped', detail: 'it was already gone' }
+              : { ruleId, change: CHANGE_BY_OPERATION[operation] }
+          )
+        );
         result.failures.push(
           ...failed.map(({ id, error }) => ({ rule_id: id, operation, message: error.message }))
         );
@@ -417,7 +508,7 @@ export class AlertingRuleReconciler {
       }
     }
 
-    return changed;
+    return { changed, settled };
   }
 
   /**
@@ -453,7 +544,7 @@ export class AlertingRuleReconciler {
         if (
           getAlertingErrorCode(error) === ALERTING_ERROR_CODES.MAX_SCHEDULES_PER_MINUTE_EXCEEDED
         ) {
-          budget.refusal = { reason, runsPerMinute: getRunsPerMinute(rule) };
+          budget.refusal = { reason, runsPerMinute: getRuleRunsPerMinute(rule) };
           result.skipped.push({ rule_id: rule.id, reason });
         } else {
           result.failures.push({ rule_id: rule.id, operation: 'enable', message: reason });
@@ -535,7 +626,7 @@ export class AlertingRuleReconciler {
       if (code === ALERTING_ERROR_CODES.MAX_SCHEDULES_PER_MINUTE_EXCEEDED) {
         // A single rule by now: the split above leaves a refused chunk of one.
         const reason = getErrorMessage(error);
-        budget.refusal = { reason, runsPerMinute: getRunsPerMinute(toCreate[0]) };
+        budget.refusal = { reason, runsPerMinute: getRuleRunsPerMinute(toCreate[0]) };
         result.skipped.push(...toCreate.map(({ id }) => ({ rule_id: id, reason })));
         return;
       }
