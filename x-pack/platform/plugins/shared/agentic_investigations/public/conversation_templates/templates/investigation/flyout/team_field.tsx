@@ -143,7 +143,13 @@ export const InvestigationTeamField: React.FC<{ conversationId: string }> = ({
             <EuiFlexItem grow={false}>
               <EuiToolTip content={metadata.team_source}>
                 <EuiText size="s" data-test-subj="investigationTeamName">
-                  <strong>{teamName}</strong>
+                  {provider?.getTeamUrl ? (
+                    <EuiLink href={provider.getTeamUrl(team)}>
+                      <strong>{teamName}</strong>
+                    </EuiLink>
+                  ) : (
+                    <strong>{teamName}</strong>
+                  )}
                 </EuiText>
               </EuiToolTip>
             </EuiFlexItem>

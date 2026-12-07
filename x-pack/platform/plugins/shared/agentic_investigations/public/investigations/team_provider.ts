@@ -28,6 +28,8 @@ export interface TeamProvider {
   applyOwnership: (services?: string[]) => Promise<void>;
   /** Where a service's wiki entry is. */
   getServiceUrl?: (service: string) => string;
+  /** Where a team's wiki entry is. */
+  getTeamUrl?: (team: string) => string;
 }
 
 let provider: TeamProvider | undefined;

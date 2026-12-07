@@ -6,11 +6,12 @@
  */
 
 import { css } from '@emotion/react';
-import { EuiBadge, EuiText, EuiToolTip } from '@elastic/eui';
+import { EuiBadge, EuiToolTip } from '@elastic/eui';
 import type { InvestigationMetadata } from '@kbn/agentic-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
 import { useTeams } from '../../data/ownership/use_ownership';
+import { TeamLink } from './team_link';
 
 interface TeamCellProps {
   metadata: Pick<InvestigationMetadata, 'team' | 'team_status' | 'team_source'>;
@@ -33,9 +34,9 @@ export const TeamCell = ({ metadata, onAccept }: TeamCellProps) => {
   if (metadata.team_status !== 'suggested') {
     return (
       <EuiToolTip content={metadata.team_source}>
-        <EuiText size="s" data-test-subj="nightshiftTeamCell">
-          {name}
-        </EuiText>
+        <span data-test-subj="nightshiftTeamCell">
+          <TeamLink slug={team} name={name} />
+        </span>
       </EuiToolTip>
     );
   }

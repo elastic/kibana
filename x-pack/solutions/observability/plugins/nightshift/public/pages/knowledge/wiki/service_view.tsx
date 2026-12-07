@@ -11,6 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import React from 'react';
 import { SeverityBadge } from '../../../components/ui/severity_badge';
+import { TeamLink } from '../../../components/ui/team_link';
 import { useFetchInvestigations } from '../../../data/investigations/use_fetch_investigations';
 import { useTeams } from '../../../data/ownership/use_ownership';
 import { useKibana } from '../../../hooks/use_kibana';
@@ -91,9 +92,12 @@ const ServiceInvestigations = ({ service }: { service: string }) => {
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiText size="xs" color="subdued">
-                {investigation.metadata.team
-                  ? (names.get(investigation.metadata.team) ?? investigation.metadata.team)
-                  : ''}
+                {investigation.metadata.team ? (
+                  <TeamLink
+                    slug={investigation.metadata.team}
+                    name={names.get(investigation.metadata.team)}
+                  />
+                ) : null}
               </EuiText>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>

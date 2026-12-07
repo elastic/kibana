@@ -12,6 +12,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { TeamCell } from './team_cell';
 import { TeamFilter } from './team_filter';
 import { ServiceLink } from './service_link';
+import { TeamLink } from './team_link';
 import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_investigation_teams';
 import { useTeams } from '../../data/ownership/use_ownership';
 
@@ -100,6 +101,17 @@ describe('TeamCell', () => {
     const { container } = wrap(<TeamCell metadata={{}} />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('TeamLink', () => {
+  it('links to the team entry in the wiki', () => {
+    wrap(<TeamLink slug="opex-team" name="Opex Team" />);
+
+    expect(screen.getByTestId('nightshiftTeamLink-opex-team')).toHaveAttribute(
+      'href',
+      '/app/nightshift/knowledge/wiki?team=opex-team'
+    );
   });
 });
 

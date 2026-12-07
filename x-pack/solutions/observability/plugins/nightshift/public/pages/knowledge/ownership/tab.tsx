@@ -31,6 +31,7 @@ import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo, useState } from 'react';
 import { ServiceLink } from '../../../components/ui/service_link';
+import { TeamLink } from '../../../components/ui/team_link';
 import { useFetchInvestigationServices } from '../../../data/investigations/use_fetch_investigation_services';
 import { useOwnershipActions, useTeams } from '../../../data/ownership/use_ownership';
 import { useKibana } from '../../../hooks/use_kibana';
@@ -190,7 +191,7 @@ export const OwnershipTab = () => {
             {entry.owners.map((owner) => (
               <EuiFlexGroup key={owner.team} gutterSize="s" alignItems="center" responsive={false}>
                 <EuiFlexItem grow={false}>
-                  <EuiText size="s">{owner.teamName}</EuiText>
+                  <TeamLink slug={owner.team} name={owner.teamName} />
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   <StatusBadge status={owner.status} />

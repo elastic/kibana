@@ -15,6 +15,9 @@ import { OwnershipTab } from './tab';
 
 jest.mock('../../../data/investigations/use_fetch_investigation_services');
 jest.mock('../../../data/ownership/use_ownership');
+jest.mock('../../../components/ui/team_link', () => ({
+  TeamLink: ({ name, slug }: { name?: string; slug: string }) => <span>{name ?? slug}</span>,
+}));
 jest.mock('../../../components/ui/service_link', () => ({
   ServiceLink: ({ service }: { service: string }) => <span>{service}</span>,
 }));

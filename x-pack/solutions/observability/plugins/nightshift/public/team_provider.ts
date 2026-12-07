@@ -42,6 +42,10 @@ export const registerNightshiftTeamProvider = (
         body: JSON.stringify(services?.length ? { services } : {}),
       });
     },
+    getTeamUrl: (team) =>
+      application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+        path: `/knowledge/wiki?team=${encodeURIComponent(team)}`,
+      }),
     getServiceUrl: (service) =>
       application.getUrlForApp(NIGHTSHIFT_APP_ID, {
         path: `/knowledge/wiki?service=${encodeURIComponent(service)}`,

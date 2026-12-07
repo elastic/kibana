@@ -23,6 +23,7 @@ import { WikiActivity } from './activity';
 import { WikiHome } from './home';
 import { WikiPageView } from './page_view';
 import { ServiceView } from './service_view';
+import { TeamView } from './team_view';
 import { WikiSidebar, type WikiSidebarSelection } from './sidebar';
 import { useWikiPages } from './use_wiki';
 import type { WikiStatusFilter } from './types';
@@ -38,8 +39,13 @@ export function WikiTab() {
   const [statusFilter, setStatusFilter] = useState<WikiStatusFilter>('all');
   const { search } = useLocation();
   const serviceFromUrl = new URLSearchParams(search).get('service') ?? undefined;
+  const teamFromUrl = new URLSearchParams(search).get('team') ?? undefined;
   const [selection, setSelection] = useState<WikiSidebarSelection>(
-    serviceFromUrl ? { kind: 'service', name: serviceFromUrl } : { kind: 'home' }
+    serviceFromUrl
+      ? { kind: 'service', name: serviceFromUrl }
+      : teamFromUrl
+        ? { kind: 'team', slug: teamFromUrl }
+        : { kind: 'home' }
   );
   // A link to a service (from anywhere in Nightshift) selects it, also when the tab is already open.
   useEffect(() => {
@@ -47,6 +53,11 @@ export function WikiTab() {
       setSelection({ kind: 'service', name: serviceFromUrl });
     }
   }, [serviceFromUrl]);
+  useEffect(() => {
+    if (teamFromUrl) {
+      setSelection({ kind: 'team', slug: teamFromUrl });
+    }
+  }, [teamFromUrl]);
   const [archiveCount, setArchiveCount] = useState(0);
   const homeTitleRef = useRef<HTMLHeadingElement>(null);
   const { data, isLoading, isError } = useWikiPages();
@@ -137,6 +148,15 @@ export function WikiTab() {
               <ServiceView
                 key={selection.name}
                 service={selection.name}
+                pages={pages}
+                canManage={canManage}
+                onSelectPage={(id) => setSelection({ kind: 'page', id })}
+              />
+            )}
+            {selection.kind === 'team' && (
+              <TeamView
+                key={selection.slug}
+                slug={selection.slug}
                 pages={pages}
                 canManage={canManage}
                 onSelectPage={(id) => setSelection({ kind: 'page', id })}

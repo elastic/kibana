@@ -27,6 +27,7 @@ import { i18n } from '@kbn/i18n';
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import React, { useMemo, useState } from 'react';
 import { ServiceLink } from '../../../components/ui/service_link';
+import { TeamLink } from '../../../components/ui/team_link';
 import { useOwnershipActions, useTeams } from '../../../data/ownership/use_ownership';
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -447,7 +448,7 @@ export const ServiceOwnerPanel = ({
           owners.map(({ team, status }) => (
             <React.Fragment key={team.slug}>
               <EuiFlexItem grow={false}>
-                <EuiText size="s">{team.name}</EuiText>
+                <TeamLink slug={team.slug} name={team.name} />
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <StatusBadge status={status} />
