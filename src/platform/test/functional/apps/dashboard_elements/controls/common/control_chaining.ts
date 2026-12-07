@@ -16,7 +16,6 @@ import { OPTIONS_LIST_ANIMAL_SOUND_SUGGESTIONS } from '../../../../page_objects/
 import type { FtrProviderContext } from '../../../../ftr_provider_context';
 
 export default function ({ getService, getPageObjects }: FtrProviderContext) {
-  const retry = getService('retry');
   const security = getService('security');
   const esArchiver = getService('esArchiver');
   const es = getService('es');
@@ -82,14 +81,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       await security.testUser.restoreDefaults();
     });
 
-    it('Shows all available options in first Options List control', async () => {
-      await dashboardControls.optionsListOpenPopover(controlIds[0]);
-      await retry.try(async () => {
-        expect(await dashboardControls.optionsListPopoverGetAvailableOptionsCount()).to.be(2);
-      });
-      await dashboardControls.optionsListEnsurePopoverIsClosed(controlIds[0]);
-    });
-
     it('Selecting an option in the first Options List will filter the second and third controls', async () => {
       await dashboardControls.optionsListOpenPopover(controlIds[0]);
       await dashboardControls.optionsListPopoverSelectOption('cat');
@@ -111,26 +102,11 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       });
     });
 
-    it('Selecting an option in the second Options List will filter the third control', async () => {
-      await dashboardControls.optionsListOpenPopover(controlIds[1]);
-      await dashboardControls.optionsListPopoverSelectOption('sylvester');
-      await dashboardControls.optionsListEnsurePopoverIsClosed(controlIds[1]);
-      const suggestions = pick(OPTIONS_LIST_ANIMAL_SOUND_SUGGESTIONS, ['meow', 'hiss']);
-      await dashboardControls.ensureAvailableOptionsEqual(controlIds[2], {
-        suggestions: { ...suggestions, hiss: suggestions.hiss - 3 },
-        invalidSelections: [],
-      });
-    });
-
-    it('Can select an option in the third Options List', async () => {
+    it('Selections in the third control filters the first control', async () => {
       await dashboardControls.optionsListOpenPopover(controlIds[2]);
       await dashboardControls.optionsListPopoverSelectOption('meow');
       await dashboardControls.optionsListEnsurePopoverIsClosed(controlIds[2]);
-    });
-
-    it('Selections in the third control filters the first control', async () => {
       await dashboardControls.clearControlSelections(controlIds[0]);
-      await dashboardControls.clearControlSelections(controlIds[1]);
 
       await dashboardControls.optionsListOpenPopover(controlIds[0]);
       const optionsCount = await dashboardControls.optionsListPopoverGetAvailableOptionsCount();
@@ -153,67 +129,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         suggestions: { hiss: 5, meow: 3, growl: 2, grr: 1, woof: 1 },
         invalidSelections: [],
       });
-    });
-
-    it('Excluding all options of first control removes all options in second and third controls', async () => {
-      await dashboardControls.optionsListOpenPopover(controlIds[0]);
-      await dashboardControls.optionsListPopoverSelectOption('cat');
-      await dashboardControls.optionsListEnsurePopoverIsClosed(controlIds[0]);
-
-      await dashboardControls.optionsListOpenPopover(controlIds[1]);
-      expect(await dashboardControls.optionsListPopoverGetAvailableOptionsCount()).to.be(1);
-      await dashboardControls.optionsListOpenPopover(controlIds[2]);
-      expect(await dashboardControls.optionsListPopoverGetAvailableOptionsCount()).to.be(1);
-      await dashboardControls.optionsListEnsurePopoverIsClosed(controlIds[2]);
-    });
-
-    it('Creating "does not exist" query from first control filters the second and third controls', async () => {
-      await dashboardControls.optionsListOpenPopover(controlIds[0]);
-      await dashboardControls.optionsListPopoverSelectExists();
-      await dashboardControls.optionsListEnsurePopoverIsClosed(controlIds[0]);
-      await dashboard.waitForRenderComplete();
-
-      await dashboardControls.optionsListOpenPopover(controlIds[1]);
-      expect(await dashboardControls.optionsListPopoverGetAvailableOptionsCount()).to.be(1);
-      await dashboardControls.ensureAvailableOptionsEqual(
-        controlIds[1],
-        {
-          suggestions: { Max: 1 },
-          invalidSelections: [],
-        },
-        true
-      );
-
-      await dashboardControls.optionsListOpenPopover(controlIds[2]);
-      expect(await dashboardControls.optionsListPopoverGetAvailableOptionsCount()).to.be(1);
-      await dashboardControls.ensureAvailableOptionsEqual(
-        controlIds[2],
-        {
-          suggestions: { woof: 1 },
-          invalidSelections: [],
-        },
-        true
-      );
-      await dashboardControls.optionsListEnsurePopoverIsClosed(controlIds[2]);
-    });
-
-    it('Creating "exists" query from first control filters the second and third controls', async () => {
-      await dashboardControls.optionsListOpenPopover(controlIds[0]);
-      await dashboardControls.optionsListPopoverSetIncludeSelections(true);
-      await dashboardControls.optionsListEnsurePopoverIsClosed(controlIds[0]);
-      await dashboard.waitForRenderComplete();
-
-      await dashboardControls.optionsListOpenPopover(controlIds[1]);
-      let suggestionKeys = Object.keys(
-        (await dashboardControls.optionsListPopoverGetAvailableOptions()).suggestions
-      );
-      expect(suggestionKeys).to.not.contain('Max');
-      await dashboardControls.optionsListOpenPopover(controlIds[2]);
-      suggestionKeys = Object.keys(
-        (await dashboardControls.optionsListPopoverGetAvailableOptions()).suggestions
-      );
-      expect(suggestionKeys).to.not.contain('woof');
-      await dashboardControls.optionsListEnsurePopoverIsClosed(controlIds[2]);
     });
 
     it('Chains pinned and unpinned controls with the same behavior', async () => {

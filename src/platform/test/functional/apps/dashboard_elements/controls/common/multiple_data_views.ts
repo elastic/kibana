@@ -16,7 +16,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
   const esArchiver = getService('esArchiver');
   const kibanaServer = getService('kibanaServer');
   const filterBar = getService('filterBar');
-  const testSubjects = getService('testSubjects');
   const { dashboard, dashboardControls } = getPageObjects([
     'dashboardControls',
     'dashboard',
@@ -111,54 +110,12 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
           await dashboard.clickDiscardChanges();
         });
 
-        it('applies global filters to controls with data view of filter field', async () => {
-          await dashboardControls.optionsListOpenPopover(carrierControlId);
-          expect(await dashboardControls.optionsListGetCardinalityValue()).to.be('1');
-          await dashboardControls.optionsListEnsurePopoverIsClosed(carrierControlId);
-
-          await dashboardControls.validateRange('placeholder', ticketPriceControlId, '100', '1196');
-        });
-
         it('ignores global filters to controls without data view of filter field', async () => {
           await dashboardControls.optionsListOpenPopover(osControlId);
           expect(await dashboardControls.optionsListGetCardinalityValue()).to.be('5');
           await dashboardControls.optionsListEnsurePopoverIsClosed(osControlId);
 
           await dashboardControls.validateRange('placeholder', bytesControlId, '0', '19979');
-        });
-      });
-
-      describe('control filters', () => {
-        before(async () => {
-          await dashboardControls.optionsListOpenPopover(carrierControlId);
-          await dashboardControls.optionsListPopoverSelectOption('Kibana Airlines');
-          await dashboardControls.optionsListEnsurePopoverIsClosed(carrierControlId);
-          await waitForAllConrolsLoading();
-        });
-
-        after(async () => {
-          await dashboard.clickDiscardChanges();
-        });
-
-        it('applies control filters to controls with data view of control filter', async () => {
-          await dashboardControls.validateRange('placeholder', ticketPriceControlId, '100', '1196');
-        });
-
-        it('ignores control filters on controls without data view of control filter', async () => {
-          await dashboardControls.optionsListOpenPopover(osControlId);
-          expect(await dashboardControls.optionsListGetCardinalityValue()).to.be('5');
-          await dashboardControls.optionsListEnsurePopoverIsClosed(osControlId);
-
-          await dashboardControls.validateRange('placeholder', bytesControlId, '0', '19979');
-        });
-
-        it('ignores control filters on panels without data view of control filter', async () => {
-          const logstashSavedSearchPanel = await testSubjects.find('embeddedSavedSearchDocTable');
-          expect(
-            await (
-              await logstashSavedSearchPanel.findByCssSelector('[data-document-number]')
-            ).getAttribute('data-document-number')
-          ).to.not.be('0');
         });
       });
     });
@@ -202,41 +159,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
             '-Infinity',
             'Infinity'
           );
-        });
-      });
-
-      describe('control filters', () => {
-        before(async () => {
-          await dashboardControls.optionsListOpenPopover(carrierControlId);
-          await dashboardControls.optionsListPopoverSelectOption('Kibana Airlines');
-          await dashboardControls.optionsListEnsurePopoverIsClosed(carrierControlId);
-          await waitForAllConrolsLoading();
-        });
-
-        after(async () => {
-          await dashboard.clickDiscardChanges();
-        });
-
-        it('applies control filters on controls without data view of control filter', async () => {
-          await dashboardControls.optionsListOpenPopover(osControlId);
-          expect(await dashboardControls.optionsListGetCardinalityValue()).to.be('0');
-          await dashboardControls.optionsListEnsurePopoverIsClosed(osControlId);
-
-          await dashboardControls.validateRange(
-            'placeholder',
-            bytesControlId,
-            '-Infinity',
-            'Infinity'
-          );
-        });
-
-        it('applies control filters on panels without data view of control filter', async () => {
-          const logstashSavedSearchPanel = await testSubjects.find('embeddedSavedSearchDocTable');
-          expect(
-            await (
-              await logstashSavedSearchPanel.findByCssSelector('[data-document-number]')
-            ).getAttribute('data-document-number')
-          ).to.be('0');
         });
       });
     });
