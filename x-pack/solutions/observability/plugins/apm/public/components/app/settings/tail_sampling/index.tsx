@@ -2535,7 +2535,7 @@ function SamplingDiagram() {
             defaultMessage: 'Every trace',
           })}
           anchor="middle"
-          size="14"
+          size="16"
           fontFamily={fontFamily}
         />
         <DotGrid x={36} y={42} columns={5} dots={incoming} />
@@ -2559,7 +2559,7 @@ function SamplingDiagram() {
             defaultMessage: 'Policies',
           })}
           anchor="middle"
-          size="15"
+          size="17"
           weight="600"
           fontFamily={fontFamily}
         />
@@ -2570,7 +2570,7 @@ function SamplingDiagram() {
             defaultMessage: 'Error: keep',
           })}
           anchor="middle"
-          size="13"
+          size="15"
           fontFamily={fontFamily}
         />
         <DiagramLabel
@@ -2580,7 +2580,7 @@ function SamplingDiagram() {
             defaultMessage: 'Slow: keep',
           })}
           anchor="middle"
-          size="13"
+          size="15"
           fontFamily={fontFamily}
         />
         <DiagramLabel
@@ -2590,7 +2590,7 @@ function SamplingDiagram() {
             defaultMessage: 'Random 10%: keep',
           })}
           anchor="middle"
-          size="13"
+          size="15"
           fontFamily={fontFamily}
         />
 
@@ -2602,7 +2602,7 @@ function SamplingDiagram() {
             defaultMessage: 'Kept',
           })}
           anchor="middle"
-          size="14"
+          size="16"
           fontFamily={fontFamily}
         />
         <DotGrid x={492} y={42} columns={4} dots={kept} />
@@ -2615,9 +2615,8 @@ function SamplingDiagram() {
             defaultMessage: 'Dropped',
           })}
           anchor="middle"
-          size="14"
+          size="16"
           fontFamily={fontFamily}
-          strike
         />
         <DotGrid x={492} y={146} columns={4} dots={dropped} />
 
@@ -2676,7 +2675,6 @@ function DiagramLabel({
   weight = '400',
   fill = DIAGRAM_INK,
   fontFamily,
-  strike = false,
 }: {
   x: number;
   y: number;
@@ -2686,7 +2684,6 @@ function DiagramLabel({
   weight?: string;
   fill?: string;
   fontFamily: string;
-  strike?: boolean;
 }) {
   return (
     <text
@@ -2697,7 +2694,6 @@ function DiagramLabel({
       fontWeight={weight}
       fontFamily={fontFamily}
       fill={fill}
-      textDecoration={strike ? 'line-through' : undefined}
     >
       {text}
     </text>
@@ -2737,7 +2733,7 @@ function Legend({ fontFamily }: { fontFamily: string }) {
               x={x + 14}
               y={219}
               text={item.label}
-              size="13"
+              size="15"
               fill="#69707d"
               fontFamily={fontFamily}
             />
