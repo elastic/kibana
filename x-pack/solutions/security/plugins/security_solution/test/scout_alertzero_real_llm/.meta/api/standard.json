@@ -1,5 +1,5 @@
 {
-  "sha1": "3ce0b3b35a61354e28798a0baa68860ccdd45ac3",
+  "sha1": "087e175dabdafb745e2a34dfeddf8c2b7d37bc95",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero_real_llm/api/tests/rule_tuning_review_real_llm.spec.ts",
-        "line": 110,
-        "column": 30
+        "line": 124,
+        "column": 25
       }
     },
     {
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero_real_llm/api/tests/rule_tuning_review_real_llm.spec.ts",
-        "line": 124,
-        "column": 12
+        "line": 143,
+        "column": 59
       }
     }
   ]
