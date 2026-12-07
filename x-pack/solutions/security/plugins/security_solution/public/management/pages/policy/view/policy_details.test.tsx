@@ -459,7 +459,7 @@ describe('Policy Details', () => {
 
         await userEvent.click(
           await renderResult.findByTestId(
-            getPolicySettingsFormTestSubjects().perOsMalware.enableDisableSwitch
+            getPolicySettingsFormTestSubjects().malware.enableDisableSwitch
           )
         );
         await userEvent.click(renderResult.getByTestId('policyEventFiltersTab'));

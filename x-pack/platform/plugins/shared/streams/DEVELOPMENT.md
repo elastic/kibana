@@ -2,7 +2,7 @@
 
 This document explains how to develop Streams V2 — unit-scoped map, YAML unit model, and the Kibana unit APIs.
 
-Legacy wired / classic / query streams are documented in [`LEGACY_DEVELOPMENT.md`](./LEGACY_DEVELOPMENT.md).
+Legacy wired / classic streams are documented in [`LEGACY_DEVELOPMENT.md`](./LEGACY_DEVELOPMENT.md).
 
 Also consult the [streams-spec](https://github.com/elastic/streams-spec/tree/main/docs) repo for up to date ADRs, the official schema etc.
 
@@ -23,6 +23,10 @@ xpack.streams.distributor.url: "https://localhost:18443"
 xpack.streams.distributor.ssl.certificate: /path/to/streams-config-distributor/.tilt/kibana/client.crt
 xpack.streams.distributor.ssl.key: /path/to/streams-config-distributor/.tilt/kibana/client.key
 xpack.streams.distributor.ssl.certificateAuthorities: /path/to/streams-config-distributor/.tilt/kibana/ca.crt
+# Optional: the pipeline preview service. It reuses the distributor.ssl.* certificate above.
+# No local service exists yet, so leave it unset; the preview routes then answer 503.
+# See "Preview APIs".
+# xpack.streams.preview.url: "https://<preview-service-host>"
 # Needed only to publish units with secrets. See "Credentials".
 xpack.streams.encryptionKey.path: /tmp/streams-encryption-key
 
@@ -37,7 +41,7 @@ To run the distributor and the rest of the backend locally, follow [dev/full_dev
 | Flag | What it actually gates |
 | --- | --- |
 | `xpack.streams.canvas.enabled` | Saved object **registration** for `streams-configuration` and `streams-ui-metadata` ([Scenario B WIP](https://www.elastic.co/docs/extend/kibana/key-concepts/saved-objects/validate#saved-objects-wip-types-scenario-b)). |
-| `observability:streamsEnableCanvas` | Unit HTTP APIs (`GET`/`PUT`/`POST …/_reset` on `/internal/streams/unit/{id}`), the component catalogue APIs (`GET /internal/streams/components`, `POST /internal/streams/components/_validate`) and the Map UI. |
+| `observability:streamsEnableCanvas` | Unit HTTP APIs (`GET`/`PUT`/`POST …/_reset` on `/internal/streams/unit/{id}`), the preview APIs (`POST …/_sample` and `POST …/_simulate` on the same path), the component catalogue APIs (`GET /internal/streams/components`, `POST /internal/streams/components/_validate`) and the Map UI. |
 
 You need both on for a working local Map. If only the uiSetting is on, the APIs return 404-style "not enabled" or fail when writing because the types were never registered.
 
@@ -59,7 +63,7 @@ With the feature flags enabled you can then access V2 via `/app/streams/v2/unit/
 
 1. **Kibana feature privileges** (Streams V2 `read` / `all`) gate every V2 route and the V2 UI.
 2. **The user's Elasticsearch privileges** apply where Kibana calls Elasticsearch as the user: destination indices and stats, and minting API keys.
-3. **Kibana's own credentials** cover the unit saved objects, the config distributor and key revocation, so the user needs nothing for those.
+3. **Kibana's own credentials** cover the unit saved objects, the config distributor, the pipeline preview service and key revocation, so the user needs nothing for those.
 
 ### Kibana features
 
@@ -88,7 +92,9 @@ With the feature flags enabled you can then access V2 via `/app/streams/v2/unit/
 | `PUT /internal/streams/unit/{id}` | `manage_streams_v2` | The unit saved object, the distributor (Kibana's mTLS client certificate), `DELETE /_security/api_key` as Kibana for removed components, and an empty `POST <endpoint>/_prometheus/api/v1/write` with the user's key for new or changed remote Elasticsearch destinations | None |
 | `GET /internal/streams/components` | `read_streams_v2` | The distributor | None |
 | `POST /internal/streams/components/_validate` | `manage_streams_v2` | The distributor | None |
-| `GET /internal/streams/unit/{id}/_resolve_indices` | `read_streams_v2` | `GET /_resolve/index/<destination targets>`, `GET /_data_stream/<names>`, `POST /_security/user/_has_privileges` | `view_index_metadata` on the destination targets (see "Destination targets"). Indices the user can't see are left out. |
+| `POST /internal/streams/unit/{id}/_sample` | `manage_streams_v2` | The pipeline preview service (Kibana's mTLS client certificate). No saved object is read. | None |
+| `POST /internal/streams/unit/{id}/_simulate` | `manage_streams_v2` | The pipeline preview service (Kibana's mTLS client certificate). No saved object is read. | None |
+| `GET /internal/streams/unit/{id}/_resolve_indices?start=&end=` | `read_streams_v2` | `POST /_query` (ES\|QL) on `metrics-streams.otel-default` for the indices each local Elasticsearch destination wrote to in the range, then `GET /_resolve/index/<those names>`, `GET /_data_stream/<names>`, `POST /_security/user/_has_privileges` | `read` on `metrics-streams.otel-default`, which fails the request as `forbidden` without it, and `view_index_metadata` on the destination targets (see "Destination targets"). Indices the user can't see are left out. |
 | `GET /internal/streams/indices/{name}` | `read_streams_v2` | `GET /_data_stream/<name>`, `GET /<name>`, `POST /_security/user/_has_privileges` | `view_index_metadata`. The response reports `monitor` and `read_failure_store`, which the UI uses to show or hide panels. |
 | `POST /internal/streams/unit/{id}/_stats` | `read_streams_v2` | `POST /_query` (ES\|QL) on `metrics-streams.otel-default` | `read` on `metrics-streams.otel-default`. Without it, the stats fail as `forbidden`. |
 | `/internal/streams/doc_counts/{total,degraded,failed,ingestion}`, `/internal/streams/storage_stats` | `read_stream` or `read_streams_v2` | `GET /_data_stream`, `_search`, ES\|QL on `<name>::failures`, and `_metering/stats` on Serverless | `view_index_metadata` and `read`, plus `read_failure_store` for failed-document counts |
@@ -168,7 +174,7 @@ POST /_security/api_key
 
 ### Destination targets
 
-Index privileges are on the targets of a local Elasticsearch destination, which depend on its configuration. The key, `_resolve_indices` and the indices table all use the same targets (`getSignalTargetsWritePatterns` in `@kbn/streams-schema`). For each signal the destination sends, the first of these that is set wins:
+Index privileges are on the targets of a local Elasticsearch destination, which depend on its configuration. The key and the privilege checks use the same targets (`getSignalTargetsWritePatterns` in `@kbn/streams-schema`). For each signal the destination sends, the first of these that is set wins:
 
 1. `index`: that index. A metrics `index` also covers the data stream Prometheus remote write lands in (`getPrometheusDataStream`): `metrics-<dataset>.prometheus-<namespace>`, or `metrics-generic.prometheus-default` when the name doesn't split.
 2. `write_patterns`: those patterns.
@@ -185,6 +191,9 @@ The create form enforces those shapes. The unit `PUT` rejects (400) a new or cha
 - A wildcard target needs a role covering every name it could match. `logs-*` covers `logs-*-*`; `logs-billing-*` doesn't, so that user can't create an Auto destination.
 - Grant write (`create_doc`, `auto_configure`) and read (`view_index_metadata`, `read`, `monitor`, `read_failure_store`) on the same names, covering the union of the targets the user manages. Otherwise they can create destinations whose indices they can't see.
 - The key covers the targets at the time the destination is created.
+- `_resolve_indices`, and the indices table and index count built on it, list only the indices the destination wrote to in the page time range, not every index its targets match. They come from `streams.destination.items` grouped by `db.collection.name`, and an index is listed when its `success` items less its `failure_store: used` items are above zero. `metrics-streams.otel-default` is never listed.
+- Each listed index carries that difference as `documents`, and `ingestion_rate` as `documents` per second over the range. The table's Docs written and Ingestion columns show them, so other writers to a shared data stream, such as another destination, aren't counted. Storage, quality, health and retention are of the whole index.
+- The flyout of a local Elasticsearch destination shows its delivery from the same metrics, as for S3 and remote Elasticsearch, with totals above it. Docs written is the sum of the listed indices' `documents`, so it adds up with the table. It can be lower than the delivery chart, because an index that was deleted since, or that the user can't see, isn't listed. Peak delivery rate is the busiest bucket of the delivery series. Storage size is of the listed indices.
 
 ### Non-admin V2 managers
 
@@ -531,6 +540,42 @@ POST kbn:/internal/streams/components/_validate
 The local snapshot `streams_app/public/services/component_catalogue/catalogue_snapshot/components_v1.json` is a test, Storybook and Scout fixture only. Scout UI specs mock both routes through `streams_app/test/scout/common/ui/fixtures/component_catalogue_mocks.ts`.
 
 Scout specs for V2 live in `test/scout_streams_v2/` (`streams` for API, `streams_app` for UI). That directory name selects the `streams_v2` config set, which boots Kibana with `xpack.streams.canvas.enabled=true`. V2 ships only on Serverless, so the set and the specs target Serverless Observability (complete) only. `v2_privileges.spec.ts` in each holds the privilege tests. Scout gives each test user one role, so both log in as a non-admin V2 manager with the one-role form from "Non-admin V2 managers".
+
+## Preview APIs
+
+The preview shows the records that reach a processing node and what the node's processors do to them. Both calls go to the pipeline preview service (`streams-pipeline-preview`), which runs next to the distributor. The contract is the streams-spec decision [Pipeline preview API and execution](https://github.com/elastic/streams-spec/blob/main/docs/decisions/2026-11-17-pipeline-preview-api-and-execution.md). No UI calls these routes yet.
+
+```
+POST kbn:/internal/streams/unit/{id}/_sample
+POST kbn:/internal/streams/unit/{id}/_simulate
+```
+
+Both need `observability:streamsEnableCanvas` and Streams V2 `all`, like saving a unit. Kibana adds no logic of its own: it checks the request, forwards it to `POST /v1/units/{id}/preview/sample` or `POST /v1/units/{id}/preview/simulate`, and returns the service's answer. The draft does not have to be saved, and no saved object is read.
+
+- **Body (JSON).** `unit` is the draft, as in the unit `PUT` envelope. `node` is `{ pipeline, route? }`; leave `route` out for the pipeline's own processors. `signal` is one of `logs`, `docs`, `metrics` or `traces`.
+- **`_sample`** adds `limit` (1 to 500; the service returns 100 without it) and `cursor`. Its body can be up to 4 MiB.
+- **`_simulate`** adds `records` (at most 1,000, as `_sample` returned them) and `output_at: { step }`. Its body can be up to 8 MiB.
+- **What Kibana sends.** The draft as `unit_yaml`, serialised like a publish, and never credentials. The service reads the target from Kibana's client certificate.
+- **Size and depth.** Kibana checks the size of the body it receives. The service checks the one Kibana sends, where the draft is YAML inside a JSON string, so a body just under the limit can still get the service's `413`. `unit` can nest at most 128 levels of objects and arrays; deeper is a `400`. A record can nest at most 512 levels, itself included, which is more than a hundred maps inside each other in a log body. The record limit is higher because a record `_sample` returned has to be accepted back; one that is deeper still cannot be simulated.
+- **Types.** The request schemas and the response types are in `common/unit_preview.ts`. The response is not checked: it is whatever the service answers.
+
+The service is configured with `xpack.streams.preview.url`. The client presents the certificate of `xpack.streams.distributor.ssl.*`, so there are no TLS settings of its own. In a cluster the service is at `https://streams-pipeline-preview-service.streams-pipeline-preview.svc.cluster.local`. It is not part of the local Tilt setup, and its endpoints answer `501` for now, so the routes are covered by unit tests against a mocked service only.
+
+| Kibana answers | When |
+| --- | --- |
+| `400` with `attributes.data.diagnostics` | The draft does not compile. Same shape as a rejected unit `PUT`, except that the message does not repeat the diagnostics. |
+| `400` without diagnostics | Kibana's request checks rejected the request (the message says why), or the service did (`attributes.data.detail` says why). |
+| `404` | `observability:streamsEnableCanvas` is off, or the service answered `404`. |
+| `429` | The service has no free preview slot for the project. |
+| `501` | "The pipeline preview is not available yet." The service is deployed but the call is not implemented. |
+| `502` | The service could not be reached, rejected Kibana's client certificate (`401` or `403`), answered `5xx`, or returned a result Kibana cannot read. |
+| `503` | `xpack.streams.preview.url` is not set. A `503` of the service itself is answered as `502`. |
+
+A `413` of the service keeps its status. Any other `4xx` of the service (for example `405` or `422`) is answered as `502`.
+
+What the service says in an error can quote the draft or a record, and every error message of a Streams route is reported to analytics. So the message of these errors only names the call and the service's status, and the service's own text is in `attributes.data.detail`, which is not reported.
+
+The service has no API spec yet, so the mapping assumes the distributor's conventions (plain text errors, `{ valid, diagnostics }` on the `400` of an invalid draft). The mapping of the service's answers is in `server/lib/unit_preview/preview_service_errors.ts`. A status only reaches the browser if `createServerRoute` (`server/routes/create_server_route.ts`) also has a case for it; without one Kibana answers `500`. So a new status needs a change in both files.
 
 ## Managed `_bulk` sources and the docs signal
 

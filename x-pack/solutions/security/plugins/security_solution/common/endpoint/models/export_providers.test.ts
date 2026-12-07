@@ -200,7 +200,7 @@ describe('hasExportProviders', () => {
 
 describe('getExportProviderKeyIds', () => {
   const withKeyId = (keyId: unknown): ExportProvider =>
-    ({ ...AZURE_PROVIDER, credentials: { type: 'account_key', key_id: keyId } } as ExportProvider);
+    ({ ...AZURE_PROVIDER, credentials: { type: 'account_key', key_id: keyId } }) as ExportProvider;
 
   it('returns an empty set for a policy without export providers', () => {
     expect(getExportProviderKeyIds(policyFactory())).toEqual(new Set());

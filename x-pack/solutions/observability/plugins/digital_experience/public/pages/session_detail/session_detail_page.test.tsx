@@ -18,18 +18,29 @@ import { RouterProvider } from '@kbn/typed-react-router-config';
 import { emptyFrustration } from '../../../common/frustration';
 import {
   emptyWebVitals,
+  type SessionActivityCounts,
+  type SessionActivityKind,
   type SessionDetailResponse,
+  type SessionPageVisit,
   type SessionRequest,
+  type SessionSummary,
   type SessionTimelineEvent,
+  type SessionVisitMatchesResponse,
+  type SessionVisitsResponse,
 } from '../../../common/sessions';
 import { useRouteBreadcrumb } from '../../breadcrumbs/use_route_breadcrumb';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useDigitalExperienceRouter } from '../../hooks/use_digital_experience_router';
-import { digitalExperienceRouter } from '../../routes';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../../route_definitions';
 import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
 import { SessionDetailPage } from './session_detail_page';
+import {
+  AUTO_OPEN_ISSUE_VISITS,
+  AUTO_OPEN_ISSUES_UP_TO_VISITS,
+  VIRTUALIZE_ABOVE_VISITS,
+} from './utils/journey_navigation';
 
 jest.mock('../../breadcrumbs/use_route_breadcrumb');
 jest.mock('../../hooks/use_kibana_services');
@@ -41,6 +52,10 @@ const mockDetail = jest.fn();
 const mockList = jest.fn();
 const DETAIL_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}';
+const VISITS_ENDPOINT =
+  'POST /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/visits';
+const MATCHES_ENDPOINT =
+  'POST /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/visit_matches';
 jest.mock('@kbn/server-route-repository-client', () => ({
   createRepositoryClient: jest.fn(() => ({ fetch: (...args: unknown[]) => mockFetch(...args) })),
 }));
@@ -48,6 +63,106 @@ jest.mock('@kbn/server-route-repository-client', () => ({
 const START = '2026-10-20T10:00:00.000Z';
 const at = (offsetMs: number) => new Date(Date.parse(START) + offsetMs).toISOString();
 const TIME_QUERY = 'rangeFrom=now-15m&rangeTo=now';
+
+/**
+ * A session as the tests describe it, all in one place: the API serves it in two parts, the
+ * visits with their counts and then what happened in the visits that are opened.
+ */
+interface Fixture {
+  session: SessionSummary;
+  timeline: SessionTimelineEvent[];
+  timelineTruncated: boolean;
+  pageVisits: Array<Omit<SessionPageVisit, 'requestCount' | 'failedRequestCount' | 'transferSize'>>;
+  requests: SessionRequest[];
+  requestsTruncated: boolean;
+}
+
+/** The visit an event happened in: the last one that started at or before it. */
+const visitIndexOf = (fixture: Fixture, { timestamp }: SessionTimelineEvent): number =>
+  Math.max(
+    0,
+    fixture.pageVisits.findLastIndex(
+      ({ startTime }) => Date.parse(startTime) <= Date.parse(timestamp)
+    )
+  );
+
+const toSkeleton = (fixture: Fixture): SessionDetailResponse => {
+  const counts: SessionActivityCounts = {
+    request: fixture.requests.length,
+    click: 0,
+    error: 0,
+    frustration: 0,
+    web_vital: 0,
+  };
+  fixture.timeline.forEach(({ kind }) => {
+    if (kind === 'click' || kind === 'error' || kind === 'frustration' || kind === 'web_vital') {
+      counts[kind] += 1;
+    }
+  });
+  return {
+    session: fixture.session,
+    pageVisits: fixture.pageVisits.map((visit, index) => {
+      const own = fixture.requests.filter(({ visitIndex }) => visitIndex === index);
+      return {
+        ...visit,
+        requestCount: own.length,
+        failedRequestCount: own.filter(({ failed }) => failed).length,
+        transferSize: own.reduce((sum, { transferSize }) => sum + (transferSize ?? 0), 0),
+      };
+    }),
+    pageVisitsTruncated: fixture.timelineTruncated,
+    markers: fixture.timeline.filter(({ kind }) => kind === 'error' || kind === 'frustration'),
+    markersTruncated: false,
+    counts,
+  };
+};
+
+const toVisits = (fixture: Fixture, startTimes: string[]): SessionVisitsResponse => ({
+  visits: startTimes.flatMap((startTime) => {
+    const index = fixture.pageVisits.findIndex((visit) => visit.startTime === startTime);
+    if (index < 0) {
+      return [];
+    }
+    return [
+      {
+        startTime,
+        events: fixture.timeline.filter((event) => visitIndexOf(fixture, event) === index),
+        eventsTruncated: false,
+        requests: fixture.requests.filter(({ visitIndex }) => visitIndex === index),
+        requestsTruncated: fixture.requestsTruncated,
+      },
+    ];
+  }),
+});
+
+/** The visits with a request or an event of the kinds that holds the text, as the API searches them. */
+const toMatches = (
+  fixture: Fixture,
+  search: string,
+  kinds: SessionActivityKind[]
+): SessionVisitMatchesResponse => {
+  const text = search.toLowerCase();
+  const holds = (...values: Array<string | null>) =>
+    values.some((value) => value?.toLowerCase().includes(text));
+  return {
+    startTimes: fixture.pageVisits
+      .filter(
+        ({ startTime }, index) =>
+          (kinds.includes('request') &&
+            fixture.requests.some(
+              (request) => request.visitIndex === index && holds(request.url, request.method)
+            )) ||
+          fixture.timeline.some(
+            (item) =>
+              visitIndexOf(fixture, item) === index &&
+              item.kind !== 'page_view' &&
+              kinds.includes(item.kind as SessionActivityKind) &&
+              holds(item.name, item.detail)
+          )
+      )
+      .map(({ startTime }) => startTime),
+  };
+};
 
 const event = (
   kind: SessionTimelineEvent['kind'],
@@ -79,7 +194,7 @@ const frustrationEvent = (
   clickCount,
 });
 
-const withFrustration = (): SessionDetailResponse => {
+const withFrustration = (): Fixture => {
   const base = detail();
   return {
     ...base,
@@ -89,8 +204,8 @@ const withFrustration = (): SessionDetailResponse => {
     },
     timeline: [
       ...base.timeline,
-      frustrationEvent('browser.frustration.rage_click', 40_000, '#pay', 5),
-      frustrationEvent('browser.frustration.dead_click', 42_000, 'a.help'),
+      frustrationEvent('elastic.frustration.rage_click', 40_000, '#pay', 5),
+      frustrationEvent('elastic.frustration.dead_click', 42_000, 'a.help'),
     ],
     pageVisits: [base.pageVisits[0], { ...base.pageVisits[1], frustrationCount: 2 }],
   };
@@ -122,7 +237,7 @@ const request = (
   ...overrides,
 });
 
-const detail = (overrides: Partial<SessionDetailResponse> = {}): SessionDetailResponse => ({
+const detail = (overrides: Partial<Fixture> = {}): Fixture => ({
   session: {
     sessionId: 'abcdef123456',
     serviceName: 'shop',
@@ -138,6 +253,7 @@ const detail = (overrides: Partial<SessionDetailResponse> = {}): SessionDetailRe
     failedRequestCount: 2,
     frustration: emptyFrustration(),
     bounced: false,
+    hasReplay: null,
     entryPage: '/',
     exitPage: '/cart',
     journey: ['/', '/cart'],
@@ -148,7 +264,7 @@ const detail = (overrides: Partial<SessionDetailResponse> = {}): SessionDetailRe
     webVitals: { ...emptyWebVitals(), lcp: 1800, cls: 0.3 },
   },
   timeline: [
-    event('page_view', 0, 'documentLoad', 'https://shop.example.com/'),
+    event('page_view', 0, 'browser.navigation', 'https://shop.example.com/'),
     event('click', 5_000, 'click', 'button#add'),
     event('page_view', 30_000, 'navigation', 'https://shop.example.com/cart'),
     event(
@@ -219,6 +335,18 @@ const detail = (overrides: Partial<SessionDetailResponse> = {}): SessionDetailRe
   requestsTruncated: false,
   ...overrides,
 });
+
+/** The page visit cards, once the details of the open ones have loaded. */
+const findVisits = async () => {
+  const visits = await screen.findAllByTestId('digitalExperiencePageVisit');
+  await waitFor(() => expect(screen.queryByTestId('digitalExperienceVisitLoading')).toBeNull());
+  return visits;
+};
+
+/** Makes the visits endpoint fail, while set. */
+let visitsFail = false;
+/** Makes the search of the visits fail, while set. */
+let matchesFail = false;
 
 const httpError = (status: number, message: string) =>
   Object.assign(new Error(message), { response: { status } });
@@ -296,11 +424,40 @@ const listedSession = (sessionId: string, user: string | null, jsErrorCount = 0)
 
 beforeEach(() => {
   jest.clearAllMocks();
+  visitsFail = false;
+  matchesFail = false;
   window.localStorage.clear();
   // The session, and the sessions list beside it.
-  mockFetch.mockImplementation((endpoint: string, options: unknown) =>
-    endpoint === DETAIL_ENDPOINT ? mockDetail(endpoint, options) : mockList(endpoint, options)
-  );
+  const fixtures = new Map<string, Fixture>();
+  interface Options {
+    params: {
+      path: { sessionId: string };
+      body: { startTimes: string[]; search: string; kinds: SessionActivityKind[] };
+    };
+  }
+  mockFetch.mockImplementation(async (endpoint: string, options: Options) => {
+    if (endpoint === DETAIL_ENDPOINT) {
+      const fixture: Fixture = await mockDetail(endpoint, options);
+      fixtures.set(options.params.path.sessionId, fixture);
+      return toSkeleton(fixture);
+    }
+    if (endpoint === MATCHES_ENDPOINT) {
+      if (matchesFail) {
+        throw new Error('boom');
+      }
+      const fixture = fixtures.get(options.params.path.sessionId);
+      const { search, kinds } = options.params.body;
+      return fixture ? toMatches(fixture, search, kinds) : { startTimes: [] };
+    }
+    if (endpoint === VISITS_ENDPOINT) {
+      if (visitsFail) {
+        throw new Error('boom');
+      }
+      const fixture = fixtures.get(options.params.path.sessionId);
+      return fixture ? toVisits(fixture, options.params.body.startTimes) : { visits: [] };
+    }
+    return mockList(endpoint, options);
+  });
   mockList.mockResolvedValue({
     sessions: [
       listedSession('first111', 'sam@example.com', 2),
@@ -438,8 +595,8 @@ describe('SessionDetailPage', () => {
     ]);
     expect(segments[1]).toHaveAccessibleName('/cart: 30 s, 0 clicks, 1 error');
     const marker = within(waterfall).getByTestId('digitalExperienceSessionWaterfallError');
-    // Focusable, with the error in its name, as its tooltip shows it.
-    expect(marker).toHaveAttribute('tabindex', '0');
+    // With the error in its name, as its tooltip shows it, and out of the tab order.
+    expect(marker).toHaveAttribute('tabindex', '-1');
     expect(marker).toHaveAccessibleName('0:45 TypeError: cart is undefined');
     // At the error's offset, shifted back by the same share of its width so it stays in the bar.
     expect(marker.parentElement).toHaveStyle({ left: '75%', transform: 'translateX(-75%)' });
@@ -457,7 +614,7 @@ describe('SessionDetailPage', () => {
       'Rage click (5 clicks) on #pay',
       'Dead click on a.help',
     ]);
-    expect(markers[0]).toHaveAttribute('tabindex', '0');
+    expect(markers[0]).toHaveAttribute('tabindex', '-1');
     expect(within(waterfall).getAllByTestId('digitalExperienceSessionWaterfallError')).toHaveLength(
       1
     );
@@ -467,12 +624,12 @@ describe('SessionDetailPage', () => {
     mockDetail.mockResolvedValue(withFrustration());
     renderPage();
 
-    const [home, cart] = await screen.findAllByTestId('digitalExperiencePageVisit');
+    const [home, cart] = await findVisits();
     expect(within(home).queryByTestId('digitalExperienceSessionEvent-frustration')).toBeNull();
     const [rage, dead] = within(cart).getAllByTestId('digitalExperienceSessionEvent-frustration');
     expect(rage).toHaveTextContent('Rage click (5 clicks)');
     expect(rage).toHaveTextContent('#pay');
-    expect(rage).not.toHaveTextContent('browser.frustration');
+    expect(rage).not.toHaveTextContent('elastic.frustration');
     expect(dead).toHaveTextContent('Dead click');
     expect(dead).not.toHaveTextContent('clicks');
     expect(within(cart).getByTestId('digitalExperienceVisitFrustration')).toHaveTextContent(
@@ -547,9 +704,10 @@ describe('SessionDetailPage', () => {
     mockDetail.mockResolvedValue(withFrustration());
     renderPage();
 
-    await screen.findAllByTestId('digitalExperiencePageVisit');
+    await findVisits();
     const chip = screen.getByTestId('digitalExperienceActivityFilter-frustration');
-    expect(chip).toHaveTextContent('Frustration');
+    // The icon and the count are what shows; the name and the count are what it is called.
+    expect(chip).toHaveAccessibleName('Frustration: 2');
     expect(chip).toHaveTextContent('2');
     expect(screen.getAllByTestId('digitalExperienceSessionEvent-frustration')).toHaveLength(2);
     expect(screen.getAllByTestId('digitalExperienceSessionEvent-click').length).toBeGreaterThan(0);
@@ -564,7 +722,7 @@ describe('SessionDetailPage', () => {
     window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
     renderPage();
 
-    const visits = await screen.findAllByTestId('digitalExperiencePageVisit');
+    const visits = await findVisits();
     expect(visits).toHaveLength(2);
     expect(visits[0]).toHaveTextContent('/');
     expect(within(visits[0]).getByTestId('digitalExperienceVisitLoad')).toHaveTextContent(
@@ -582,7 +740,7 @@ describe('SessionDetailPage', () => {
     expect(
       within(visits[0]).getByTestId('digitalExperienceSessionEvent-page_view')
     ).toHaveTextContent('Page view');
-    expect(visits[0]).not.toHaveTextContent('documentLoad');
+    expect(visits[0]).not.toHaveTextContent('browser.navigation');
     const error = within(visits[1]).getByTestId('digitalExperienceSessionEvent-error');
     // From the start of the page, to a hundredth of a second.
     expect(error).toHaveTextContent('15.00 s');
@@ -612,7 +770,7 @@ describe('SessionDetailPage', () => {
     mockDetail.mockResolvedValue(detail());
     renderPage();
 
-    const [home, cart] = await screen.findAllByTestId('digitalExperiencePageVisit');
+    const [home, cart] = await findVisits();
     const rows = within(home).getAllByTestId(/^digitalExperience(ActivityRequest|SessionEvent-)/);
     expect(rows.map((row) => row.getAttribute('data-test-subj'))).toEqual([
       'digitalExperienceSessionEvent-page_view',
@@ -672,7 +830,7 @@ describe('SessionDetailPage', () => {
       timeline: [
         ...base.timeline,
         {
-          ...frustrationEvent('browser.frustration.error_click', 44_000, '#checkout'),
+          ...frustrationEvent('elastic.frustration.error_click', 44_000, '#checkout'),
           exception: {
             type: 'TypeError',
             message: 'cart is undefined',
@@ -685,7 +843,7 @@ describe('SessionDetailPage', () => {
     });
     renderPage();
 
-    const [, cart] = await screen.findAllByTestId('digitalExperiencePageVisit');
+    const [, cart] = await findVisits();
     const [rage, dead, errorClick] = within(cart).getAllByTestId(
       'digitalExperienceSessionEvent-frustration'
     );
@@ -717,14 +875,14 @@ describe('SessionDetailPage', () => {
       timeline: [
         ...base.timeline,
         {
-          ...frustrationEvent('browser.frustration.error_click', 44_000, '#checkout'),
+          ...frustrationEvent('elastic.frustration.error_click', 44_000, '#checkout'),
           exception: { type: null, message: 'out of stock', stacktrace: null },
         },
       ],
     });
     renderPage();
 
-    const [, cart] = await screen.findAllByTestId('digitalExperiencePageVisit');
+    const [, cart] = await findVisits();
     const errorClick = within(cart).getAllByTestId('digitalExperienceSessionEvent-frustration')[2];
     fireEvent.click(within(errorClick).getByRole('button'));
     expect(
@@ -739,7 +897,7 @@ describe('SessionDetailPage', () => {
     mockDetail.mockResolvedValue(detail());
     renderPage();
 
-    await screen.findAllByTestId('digitalExperiencePageVisit');
+    await findVisits();
     expect(screen.getByTestId('digitalExperienceActivityFilter-request')).toHaveTextContent('5');
     fireEvent.click(screen.getByTestId('digitalExperienceActivityFilter-request'));
     expect(screen.queryAllByTestId('digitalExperienceActivityRequest')).toHaveLength(0);
@@ -748,6 +906,7 @@ describe('SessionDetailPage', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceActivityFilter-request'));
     const requestRows = () => screen.queryAllByTestId('digitalExperienceActivityRequest');
     const before = requestRows().length;
+    fireEvent.click(screen.getByTestId('digitalExperienceActivitySearchToggle'));
     fireEvent.change(screen.getByTestId('digitalExperienceActivitySearch'), {
       target: { value: 'api/cart' },
     });
@@ -757,7 +916,11 @@ describe('SessionDetailPage', () => {
 
     await waitFor(() => expect(requestRows()).toHaveLength(1));
     expect(screen.queryByTestId('digitalExperienceSessionEvent-click')).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('digitalExperienceActivityEmpty')).toHaveLength(1);
+    // The journey keeps the visits with a match, and so no page says it has none.
+    expect(screen.getAllByTestId('digitalExperiencePageVisit')).toHaveLength(1);
+    expect(screen.queryByTestId('digitalExperienceActivityEmpty')).not.toBeInTheDocument();
+    // While the search is open the count sits in its field: the visits that match, of all.
+    expect(screen.getByTestId('digitalExperienceExpandedCount')).toHaveTextContent('1 / 2');
   });
 
   it('shows the first rows of a busy page, and all of them on demand', async () => {
@@ -769,7 +932,7 @@ describe('SessionDetailPage', () => {
     mockDetail.mockResolvedValue(detail({ requests: polls }));
     renderPage();
 
-    const [, cart] = await screen.findAllByTestId('digitalExperiencePageVisit');
+    const [, cart] = await findVisits();
     expect(within(cart).getAllByTestId('digitalExperienceActivityRequest')).toHaveLength(14);
     const showAll = within(cart).getByTestId('digitalExperienceActivityShowAll');
     expect(showAll).toHaveTextContent('Show all 23 rows (8 more)');
@@ -790,7 +953,7 @@ describe('SessionDetailPage', () => {
     mockDetail.mockResolvedValue(detail({ requests: polls }));
     renderPage();
 
-    const [home] = await screen.findAllByTestId('digitalExperiencePageVisit');
+    const [home] = await findVisits();
     const run = within(home).getByTestId('digitalExperienceActivityRepeatedRequests');
     expect(run).toHaveTextContent('×5');
 
@@ -822,7 +985,7 @@ describe('SessionDetailPage', () => {
     );
     renderPage();
 
-    const [home, cart] = await screen.findAllByTestId('digitalExperiencePageVisit');
+    const [home, cart] = await findVisits();
     expect(home).not.toHaveTextContent('In-app navigation');
     expect(within(home).queryByTestId('digitalExperienceVisitLoad')).not.toBeInTheDocument();
     expect(cart).toHaveTextContent('In-app navigation');
@@ -851,7 +1014,7 @@ describe('SessionDetailPage', () => {
     );
     renderPage();
 
-    const [home] = await screen.findAllByTestId('digitalExperiencePageVisit');
+    const [home] = await findVisits();
     const row = within(home).getByTestId('digitalExperienceActivityRequest');
     expect(row).toHaveTextContent('failed · 120 ms');
     expect(row).not.toHaveTextContent('0 · 120 ms');
@@ -1005,7 +1168,7 @@ describe('SessionDetailPage', () => {
   });
 
   it('moves to another session without loading the list again, keeping the previous one until it loads', async () => {
-    let resolveNext: (value: SessionDetailResponse) => void = () => {};
+    let resolveNext: (value: Fixture) => void = () => {};
     mockDetail
       .mockResolvedValueOnce(detail())
       .mockReturnValueOnce(new Promise((resolve) => (resolveNext = resolve)));
@@ -1038,22 +1201,534 @@ describe('SessionDetailPage', () => {
     expect(mockList).toHaveBeenCalledTimes(1);
   });
 
-  it('says when the requests are cut short', async () => {
+  it('says on a page when its requests are cut short', async () => {
     mockDetail.mockResolvedValue(detail({ requestsTruncated: true }));
     renderPage();
 
-    expect(
-      await screen.findByTestId('digitalExperienceSessionRequestsTruncated')
-    ).toBeInTheDocument();
+    const visits = await findVisits();
+    expect(within(visits[0]).getByTestId('digitalExperienceVisitTruncated')).toBeInTheDocument();
   });
 
-  it('says when the timeline is cut short', async () => {
+  it('says when the page views are cut short, and how many are shown', async () => {
     mockDetail.mockResolvedValue(detail({ timelineTruncated: true }));
     renderPage();
 
     expect(
       await screen.findByTestId('digitalExperienceSessionTimelineTruncated')
-    ).toBeInTheDocument();
+    ).toHaveTextContent('showing the first 2 of 2');
+  });
+
+  describe('a session of many page visits', () => {
+    const VISITS = 25;
+    /** A visit in three, from the first, has an error. */
+    const longSession = (count = VISITS): Fixture => {
+      const base = detail();
+      const pageVisits = Array.from({ length: count }, (_, index) => ({
+        ...base.pageVisits[0],
+        page: `/p${index}`,
+        url: `https://shop.example.com/p${index}`,
+        startTime: at(index * 1_000),
+        endTime: at(index * 1_000 + 1_000),
+        durationMs: 1_000,
+        clickCount: 0,
+        errorCount: index % 3 === 0 ? 1 : 0,
+        load: null,
+      }));
+      return {
+        ...base,
+        session: { ...base.session, pageViewCount: count },
+        pageVisits,
+        timeline: pageVisits.flatMap((visit, index) => [
+          event('page_view', index * 1_000, 'navigation', visit.url),
+          ...(visit.errorCount > 0
+            ? [event('error', index * 1_000 + 500, 'TypeError', 'boom')]
+            : []),
+        ]),
+        requests: [],
+      };
+    };
+    const visitsCalls = () =>
+      mockFetch.mock.calls.filter(([endpoint]) => endpoint === VISITS_ENDPOINT);
+    const expandedCount = () => screen.getByTestId('digitalExperienceExpandedCount');
+    const activities = () => screen.queryAllByTestId('digitalExperienceVisitActivity');
+    /** The journey as it is after Collapse all: a medium one starts with its issue visits open. */
+    const renderClosed = async () => {
+      renderPage();
+      await screen.findByTestId('digitalExperienceJourneyToolbar');
+      fireEvent.click(screen.getByTestId('digitalExperienceCollapseAllVisits'));
+    };
+
+    beforeEach(() => {
+      window.HTMLElement.prototype.scrollIntoView = jest.fn();
+      window.scrollTo = jest.fn();
+      mockDetail.mockResolvedValue(longSession());
+    });
+
+    it('starts a medium journey with only its visits with issues open', async () => {
+      renderPage();
+
+      // Every third visit, from the first, has an error: nine of the twenty-five.
+      await screen.findByTestId('digitalExperienceJourneyToolbar');
+      expect(expandedCount()).toHaveTextContent('9 of 25 expanded');
+      await waitFor(() => expect(activities()).toHaveLength(9));
+      const toggles = screen.getAllByTestId('digitalExperienceVisitToggle');
+      expect(toggles[0]).toHaveAttribute('aria-expanded', 'true');
+      expect(toggles[1]).toHaveAttribute('aria-expanded', 'false');
+      expect(toggles[3]).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('opens no more than the first few visits with issues of a medium journey', async () => {
+      const everyVisitFails = longSession();
+      everyVisitFails.pageVisits = everyVisitFails.pageVisits.map((visit) => ({
+        ...visit,
+        errorCount: 1,
+      }));
+      mockDetail.mockResolvedValue(everyVisitFails);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceJourneyToolbar');
+      expect(expandedCount()).toHaveTextContent(`${AUTO_OPEN_ISSUE_VISITS} of 25 expanded`);
+    });
+
+    it('starts a long journey with every visit closed', async () => {
+      mockDetail.mockResolvedValue(longSession(AUTO_OPEN_ISSUES_UP_TO_VISITS + 10));
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceJourneyToolbar');
+      expect(expandedCount()).toHaveTextContent(
+        `0 of ${AUTO_OPEN_ISSUES_UP_TO_VISITS + 10} expanded`
+      );
+      expect(activities()).toHaveLength(0);
+    });
+
+    it('loads what a visit did when it is opened', async () => {
+      await renderClosed();
+
+      expect(expandedCount()).toHaveTextContent('0 of 25 expanded');
+      expect(screen.getAllByTestId('digitalExperiencePageVisit')).toHaveLength(VISITS);
+      expect(activities()).toHaveLength(0);
+      // The visits with issues that it started with are asked for in one request; the visit
+      // opened now is the next.
+      await waitFor(() => expect(visitsCalls()).toHaveLength(1));
+      const before = visitsCalls().length;
+
+      fireEvent.click(screen.getAllByTestId('digitalExperienceVisitToggle')[1]);
+
+      await waitFor(() => expect(activities()).toHaveLength(1));
+      expect(expandedCount()).toHaveTextContent('1 of 25 expanded');
+      expect(visitsCalls()).toHaveLength(before + 1);
+      expect(visitsCalls()[before][1].params.body.startTimes).toEqual([at(1_000)]);
+      expect(screen.getAllByTestId('digitalExperienceVisitToggle')[1]).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+    });
+
+    it('loads the visits opened together in one request, and each only once', async () => {
+      renderPage();
+      await screen.findByTestId('digitalExperienceJourneyToolbar');
+      // The visits with issues it started with are asked for first, in one request.
+      await waitFor(() => expect(visitsCalls()).toHaveLength(1));
+      const startedWith = visitsCalls()[0][1].params.body.startTimes.length;
+      expect(startedWith).toBe(9);
+
+      fireEvent.click(screen.getByTestId('digitalExperienceExpandAllVisits'));
+      await waitFor(() => expect(activities()).toHaveLength(VISITS));
+
+      expect(expandedCount()).toHaveTextContent('25 of 25 expanded');
+      // The others, and none twice: the nine it already has are not asked for again.
+      expect(visitsCalls()).toHaveLength(2);
+      expect(visitsCalls()[1][1].params.body.startTimes).toHaveLength(VISITS - startedWith);
+
+      // Closing and opening them again loads nothing more.
+      fireEvent.click(screen.getByTestId('digitalExperienceCollapseAllVisits'));
+      expect(expandedCount()).toHaveTextContent('0 of 25 expanded');
+      expect(activities()).toHaveLength(0);
+      fireEvent.click(screen.getByTestId('digitalExperienceExpandAllVisits'));
+      await waitFor(() => expect(activities()).toHaveLength(VISITS));
+      expect(visitsCalls()).toHaveLength(2);
+    });
+
+    it('expands every visit of a journey so long that it draws only those near the screen', async () => {
+      const total = VIRTUALIZE_ABOVE_VISITS + 10;
+      mockDetail.mockResolvedValue(longSession(total));
+      renderPage();
+      await screen.findByTestId('digitalExperienceJourneyToolbar');
+      // Only what is near the screen is in the page.
+      expect(cards().length).toBeGreaterThan(0);
+      expect(cards().length).toBeLessThan(total);
+
+      fireEvent.click(screen.getByTestId('digitalExperienceExpandAllVisits'));
+
+      expect(expandedCount()).toHaveTextContent(`${total} of ${total} expanded`);
+      // The cards drawn load what they hold, and the others when they are drawn.
+      await waitFor(() => expect(activities().length).toBeGreaterThan(0));
+      expect(activities().length).toBeLessThan(total);
+    });
+
+    it('brings a far visit of a windowed journey into range when the timeline is clicked on it', async () => {
+      const total = VIRTUALIZE_ABOVE_VISITS + 10;
+      mockDetail.mockResolvedValue(longSession(total));
+      renderPage();
+      const bar = await sizedBar();
+
+      // Past the middle of the minute the session lasts, which no card drawn at the top is. Where
+      // the page scrolls to is the browser's to lay out: here it is asked to, and the visit opens.
+      fireEvent.click(bar, { clientX: 900 });
+
+      expect(expandedCount()).toHaveTextContent(`1 of ${total} expanded`);
+      expect(window.scrollTo).toHaveBeenCalledWith(
+        expect.objectContaining({ top: expect.any(Number) })
+      );
+    });
+
+    it('opens only the visits with issues', async () => {
+      renderPage();
+      await screen.findByTestId('digitalExperienceJourneyToolbar');
+
+      fireEvent.click(screen.getByTestId('digitalExperienceExpandIssueVisits'));
+
+      // Every third visit, from the first.
+      await waitFor(() => expect(activities()).toHaveLength(9));
+      expect(expandedCount()).toHaveTextContent('9 of 25 expanded');
+    });
+
+    it('steps through the visits with issues, opening each and scrolling to it', async () => {
+      await renderClosed();
+      const scrollIntoView = jest.mocked(window.HTMLElement.prototype.scrollIntoView);
+      expect(screen.getByTestId('digitalExperienceIssuePosition')).toHaveTextContent('– / 9');
+
+      fireEvent.click(screen.getByTestId('digitalExperienceNextIssue'));
+      expect(screen.getByTestId('digitalExperienceIssuePosition')).toHaveTextContent('1 / 9');
+      fireEvent.click(screen.getByTestId('digitalExperienceNextIssue'));
+      expect(screen.getByTestId('digitalExperienceIssuePosition')).toHaveTextContent('2 / 9');
+      // The second issue is the fourth visit.
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'start' });
+      await waitFor(() => expect(activities()).toHaveLength(2));
+      expect(screen.getAllByTestId('digitalExperienceVisitToggle')[3]).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+
+      // Back past the first goes round to the last.
+      fireEvent.click(screen.getByTestId('digitalExperiencePreviousIssue'));
+      fireEvent.click(screen.getByTestId('digitalExperiencePreviousIssue'));
+      expect(screen.getByTestId('digitalExperienceIssuePosition')).toHaveTextContent('9 / 9');
+    });
+
+    it('opens the visit of a waterfall segment, and scrolls to it', async () => {
+      await renderClosed();
+      const waterfall = await screen.findByTestId('digitalExperienceSessionWaterfall');
+      const scrollIntoView = jest.mocked(window.HTMLElement.prototype.scrollIntoView);
+
+      fireEvent.click(
+        within(waterfall).getAllByTestId('digitalExperienceSessionWaterfallSegment')[4]
+      );
+
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+      await waitFor(() => expect(activities()).toHaveLength(1));
+      expect(screen.getAllByTestId('digitalExperienceVisitToggle')[4]).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+    });
+
+    /** The timeline bar, 1000 px wide, which a jsdom element has no layout to say. */
+    const sizedBar = async () => {
+      const bar = await screen.findByTestId('digitalExperienceSessionWaterfallBar');
+      jest
+        .spyOn(bar, 'getBoundingClientRect')
+        .mockReturnValue({ left: 0, width: 1_000 } as DOMRect);
+      return bar;
+    };
+
+    it('goes to the visit under a click on the timeline bar, wherever on it', async () => {
+      await renderClosed();
+      const bar = await sizedBar();
+      const scrollIntoView = jest.mocked(window.HTMLElement.prototype.scrollIntoView);
+
+      // A fifth of the minute the session lasts is 12 s, when the thirteenth visit began.
+      fireEvent.click(bar, { clientX: 200 });
+
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+      await waitFor(() => expect(activities()).toHaveLength(1));
+      expect(screen.getAllByTestId('digitalExperienceVisitToggle')[12]).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+    });
+
+    it('is one stop in the tab order, and the arrow keys move between the visits', async () => {
+      await renderClosed();
+      const waterfall = await screen.findByTestId('digitalExperienceSessionWaterfall');
+      const segments = () =>
+        within(waterfall).getAllByTestId('digitalExperienceSessionWaterfallSegment');
+      const tabbable = () => segments().filter((segment) => segment.tabIndex === 0);
+      const markers = within(waterfall).getAllByTestId('digitalExperienceSessionWaterfallError');
+
+      // One stop of the 25 segments, and none of the markers.
+      expect(tabbable()).toEqual([segments()[0]]);
+      markers.forEach((marker) => expect(marker).toHaveAttribute('tabindex', '-1'));
+
+      act(() => segments()[0].focus());
+      fireEvent.keyDown(segments()[0], { key: 'ArrowRight' });
+      expect(segments()[1]).toHaveFocus();
+      // The stop goes with the focus.
+      expect(tabbable()).toEqual([segments()[1]]);
+      fireEvent.keyDown(segments()[1], { key: 'ArrowLeft' });
+      expect(segments()[0]).toHaveFocus();
+      fireEvent.keyDown(segments()[0], { key: 'End' });
+      expect(segments()[24]).toHaveFocus();
+      // Not past either end.
+      fireEvent.keyDown(segments()[24], { key: 'ArrowRight' });
+      expect(segments()[24]).toHaveFocus();
+      fireEvent.keyDown(segments()[24], { key: 'Home' });
+      expect(segments()[0]).toHaveFocus();
+    });
+
+    it('goes to the visit of an error marker by where the marker is, not where the pointer is', async () => {
+      await renderClosed();
+      const waterfall = await screen.findByTestId('digitalExperienceSessionWaterfall');
+
+      // The fourth error is in the tenth visit; the pointer of a click event is at the start of the bar.
+      fireEvent.click(
+        within(waterfall).getAllByTestId('digitalExperienceSessionWaterfallError')[3]
+      );
+
+      await waitFor(() => expect(activities()).toHaveLength(1));
+      expect(screen.getAllByTestId('digitalExperienceVisitToggle')[9]).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+    });
+
+    it('says which visit a click would go to, as the pointer moves over the bar', async () => {
+      renderPage();
+      const bar = await sizedBar();
+
+      fireEvent.mouseMove(bar, { clientX: 500 });
+
+      // Half way is 0:30, past the last visit, which stays the one the click goes to.
+      const tooltip = await screen.findByTestId('digitalExperienceWaterfallVisitTooltip');
+      expect(tooltip).toHaveTextContent('/p24');
+      expect(tooltip).toHaveTextContent('Visit 25 of 25 · 0:30 into the session');
+      fireEvent.mouseLeave(bar);
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId('digitalExperienceWaterfallVisitTooltip')
+        ).not.toBeInTheDocument()
+      );
+    });
+
+    it('draws the timeline without times when the summary has no valid start', async () => {
+      const base = detail();
+      mockDetail.mockResolvedValue({ ...base, session: { ...base.session, startTime: '' } });
+      renderPage();
+
+      expect(await screen.findByTestId('digitalExperienceSessionWaterfall')).toBeInTheDocument();
+      expect(screen.queryByTestId('digitalExperienceTimelineStart')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('digitalExperienceTimelineEnd')).not.toBeInTheDocument();
+    });
+
+    it('shows when the session started and ended, beside the timeline, with the day under each', async () => {
+      renderPage();
+      await screen.findByTestId('digitalExperienceSessionWaterfall');
+
+      // The session starts at the fixture's START and lasts the minute that its summary says.
+      const start = screen.getByTestId('digitalExperienceTimelineStart');
+      const end = screen.getByTestId('digitalExperienceTimelineEnd');
+      expect(start).toHaveTextContent('Oct 20');
+      expect(end).toHaveTextContent('Oct 20');
+      expect(start.textContent).not.toEqual(end.textContent);
+      // Beside the bar, not under it.
+      const waterfall = screen.getByTestId('digitalExperienceSessionWaterfall');
+      expect(waterfall).toContainElement(start);
+      expect(
+        start.compareDocumentPosition(screen.getByTestId('digitalExperienceSessionWaterfallBar'))
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(
+        end.compareDocumentPosition(screen.getByTestId('digitalExperienceSessionWaterfallBar'))
+      ).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    });
+
+    it('shows what the visit under the pointer did, and not for a marker, which has its own tooltip', async () => {
+      renderPage();
+      const bar = await sizedBar();
+
+      fireEvent.mouseMove(bar, { clientX: 100 });
+
+      // A tenth of the minute is 6 s, the seventh visit, which the first third have an error in.
+      const tooltip = await screen.findByTestId('digitalExperienceWaterfallVisitTooltip');
+      expect(tooltip).toHaveTextContent('/p6');
+      expect(tooltip).toHaveTextContent('Visit 7 of 25');
+      expect(tooltip).toHaveTextContent('Clicks');
+      expect(tooltip).toHaveTextContent('Errors');
+      expect(tooltip).toHaveTextContent('Click to go to this visit');
+      expect(screen.getAllByTestId('digitalExperienceSessionWaterfallSegment').length).toBe(25);
+
+      fireEvent.mouseLeave(bar);
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId('digitalExperienceWaterfallVisitTooltip')
+        ).not.toBeInTheDocument()
+      );
+    });
+
+    it('lets a click through the line that follows the pointer, to the bar under it', async () => {
+      renderPage();
+      const bar = await sizedBar();
+
+      fireEvent.mouseMove(bar, { clientX: 200 });
+
+      // The line is drawn in the bar, under the pointer: it must not be what a click lands on.
+      const guide = await screen.findByTestId('digitalExperienceWaterfallGuide');
+      expect(window.getComputedStyle(guide).pointerEvents).toBe('none');
+    });
+
+    it('keeps the timeline in a sticky block, and its legend out of it', async () => {
+      renderPage();
+      await screen.findByTestId('digitalExperienceJourneyToolbar');
+
+      const sticky = screen.getByTestId('digitalExperienceStickyTimeline');
+      expect(sticky).toContainElement(screen.getByTestId('digitalExperienceSessionWaterfall'));
+      expect(sticky).not.toContainElement(screen.getByTestId('digitalExperienceTimelineLegend'));
+      expect(window.getComputedStyle(sticky).position).toBe('sticky');
+    });
+
+    /** Searches the whole session for the text, as typed into the toolbar. */
+    const search = async (text: string) => {
+      await screen.findByTestId('digitalExperienceJourneyToolbar');
+      fireEvent.click(screen.getByTestId('digitalExperienceActivitySearchToggle'));
+      fireEvent.change(screen.getByTestId('digitalExperienceActivitySearch'), {
+        target: { value: text },
+      });
+    };
+    const cards = () => screen.queryAllByTestId('digitalExperiencePageVisit');
+
+    it('narrows the journey to the visits with a match, though none is open', async () => {
+      await renderClosed();
+
+      // Every third visit, from the first, has the error.
+      await search('boom');
+
+      await waitFor(() => expect(cards()).toHaveLength(9));
+      expect(expandedCount()).toHaveTextContent('9 / 25');
+      expect(activities()).toHaveLength(0);
+      expect(
+        mockFetch.mock.calls.filter(([endpoint]) => endpoint === MATCHES_ENDPOINT)
+      ).toHaveLength(1);
+      expect(mockFetch).toHaveBeenCalledWith(
+        MATCHES_ENDPOINT,
+        expect.objectContaining({
+          params: expect.objectContaining({
+            body: {
+              search: 'boom',
+              kinds: ['request', 'click', 'error', 'frustration', 'web_vital'],
+            },
+          }),
+        })
+      );
+
+      // The visits show again once the search is cleared.
+      fireEvent.change(screen.getByTestId('digitalExperienceActivitySearch'), {
+        target: { value: '' },
+      });
+      await waitFor(() => expect(cards()).toHaveLength(VISITS));
+    });
+
+    it('says when no visit matches', async () => {
+      renderPage();
+
+      await search('no such thing');
+
+      expect(await screen.findByTestId('digitalExperienceNoVisitMatches')).toBeInTheDocument();
+      expect(cards()).toHaveLength(0);
+    });
+
+    it('opens only the visits shown with expand all, and dims the others on the timeline', async () => {
+      renderPage();
+      await search('boom');
+      await waitFor(() => expect(cards()).toHaveLength(9));
+
+      fireEvent.click(screen.getByTestId('digitalExperienceExpandAllVisits'));
+
+      await waitFor(() => expect(activities()).toHaveLength(9));
+      expect(expandedCount()).toHaveTextContent('9 / 25');
+      const segments = screen.getAllByTestId('digitalExperienceSessionWaterfallSegment');
+      expect(segments[0]).not.toHaveStyle({ opacity: '0.2' });
+      expect(segments[1]).toHaveStyle({ opacity: '0.2' });
+    });
+
+    it('goes to the nearest visit shown when the timeline is clicked on one the search left out', async () => {
+      await renderClosed();
+      await search('boom');
+      await waitFor(() => expect(cards()).toHaveLength(9));
+      const bar = await sizedBar();
+
+      // 13% of the minute is 7.8 s, in the eighth visit, which has no match: the seventh does.
+      fireEvent.click(bar, { clientX: 130 });
+
+      await waitFor(() => expect(activities()).toHaveLength(1));
+      expect(screen.getAllByTestId('digitalExperienceVisitToggle')[2]).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+      // The third card shown is the visit of the seventh page view, which is numbered 7.
+      expect(cards()[2]).toHaveTextContent('/p6');
+    });
+
+    it('says the search failed, and searches again on request', async () => {
+      matchesFail = true;
+      renderPage();
+      await search('boom');
+
+      expect(await screen.findByTestId('digitalExperienceSearchError')).toBeInTheDocument();
+      // The visits stay as they were while the search fails.
+      expect(cards()).toHaveLength(VISITS);
+
+      matchesFail = false;
+      fireEvent.click(screen.getByTestId('digitalExperienceSearchRetry'));
+
+      await waitFor(() => expect(cards()).toHaveLength(9));
+      expect(screen.queryByTestId('digitalExperienceSearchError')).not.toBeInTheDocument();
+    });
+
+    it('jumps to the top and to the end of the page', async () => {
+      renderPage();
+      await screen.findByTestId('digitalExperienceJourneyToolbar');
+
+      fireEvent.click(screen.getByTestId('digitalExperienceJumpToEnd'));
+      expect(window.scrollTo).toHaveBeenLastCalledWith(
+        expect.objectContaining({ behavior: 'smooth' })
+      );
+      fireEvent.click(screen.getByTestId('digitalExperienceJumpToTop'));
+      expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' });
+    });
+
+    it('says a visit could not be loaded, and loads it again on request', async () => {
+      visitsFail = true;
+      await renderClosed();
+
+      fireEvent.click(screen.getAllByTestId('digitalExperienceVisitToggle')[0]);
+      expect(await screen.findByTestId('digitalExperienceVisitError')).toBeInTheDocument();
+
+      visitsFail = false;
+      fireEvent.click(screen.getByTestId('digitalExperienceVisitRetry'));
+
+      await waitFor(() => expect(activities()).toHaveLength(1));
+      expect(screen.queryByTestId('digitalExperienceVisitError')).not.toBeInTheDocument();
+    });
+  });
+
+  it('starts a short session with its visits open', async () => {
+    mockDetail.mockResolvedValue(detail());
+    renderPage();
+
+    await findVisits();
+    expect(screen.getByTestId('digitalExperienceExpandedCount')).toHaveTextContent(
+      '2 of 2 expanded'
+    );
+    expect(screen.getAllByTestId('digitalExperienceVisitActivity')).toHaveLength(2);
   });
 
   it('explains a session without page views', async () => {

@@ -8,10 +8,9 @@
 import {
   emptyWebVitals,
   type SessionPageVisit,
-  type SessionRequest,
   type SessionTimelineEvent,
 } from '../../../../common/sessions';
-import { formatOffset, groupEventsByVisit, layoutWaterfall } from './session_timeline';
+import { formatOffset, layoutWaterfall, visitIndexAtPercent } from './session_timeline';
 
 const START = '2026-10-20T10:00:00.000Z';
 const at = (offsetMs: number) => new Date(Date.parse(START) + offsetMs).toISOString();
@@ -27,6 +26,9 @@ const visit = (page: string, startMs: number, durationMs: number): SessionPageVi
   frustrationCount: 0,
   webVitals: emptyWebVitals(),
   load: null,
+  requestCount: 0,
+  failedRequestCount: 0,
+  transferSize: 0,
 });
 
 const event = (
@@ -44,86 +46,6 @@ const event = (
   stacktrace: null,
   traceId: null,
   spanId: null,
-});
-
-describe('groupEventsByVisit', () => {
-  const visits = [visit('/', 0, 10_000), visit('/cart', 10_000, 5_000)];
-
-  it('puts each event in the visit it happened in', () => {
-    const groups = groupEventsByVisit(visits, [
-      event('page_view', 0),
-      event('click', 4_000),
-      event('page_view', 10_000),
-      event('error', 12_000),
-      event('web_vital', 14_000),
-    ]);
-
-    expect(
-      groups.map(({ visit: { page }, events }) => [page, events.map(({ kind }) => kind)])
-    ).toEqual([
-      ['/', ['page_view', 'click']],
-      ['/cart', ['page_view', 'error', 'web_vital']],
-    ]);
-  });
-
-  it('puts a late web vital on the page it measured, where the visit counts it', () => {
-    const groups = groupEventsByVisit(visits, [
-      // Settled when `/` was left, so it arrives during `/cart`, naming `/`.
-      { ...event('web_vital', 11_000, 'LCP'), page: '/' },
-      { ...event('web_vital', 12_000, 'CLS'), page: '/cart' },
-      event('web_vital', 13_000, 'INP'),
-      // A page with no visit before it stays with the open one.
-      { ...event('web_vital', 14_000, 'FCP'), page: '/checkout' },
-    ]);
-
-    expect(
-      groups.map(({ visit: { page }, events }) => [page, events.map(({ name }) => name)])
-    ).toEqual([
-      ['/', ['LCP']],
-      ['/cart', ['CLS', 'INP', 'FCP']],
-    ]);
-  });
-
-  it('puts events before the first visit in it', () => {
-    const [first] = groupEventsByVisit(visits, [event('click', -2_000)]);
-    expect(first.events.map(({ kind }) => kind)).toEqual(['click']);
-  });
-
-  it('puts each request in the visit the API attributed it to', () => {
-    const request = (url: string, visitIndex: number): SessionRequest => ({
-      url,
-      initiatorType: 'script',
-      method: null,
-      statusCode: null,
-      failed: false,
-      startTime: START,
-      durationMs: 10,
-      phases: null,
-      timingWithheld: false,
-      cached: false,
-      transferSize: null,
-      decodedBodySize: null,
-      renderBlocking: false,
-      protocol: null,
-      traceId: null,
-      spanId: null,
-      visitIndex,
-    });
-    const groups = groupEventsByVisit(
-      visits,
-      [],
-      [request('/app.js', 0), request('/api/cart', 1), request('/lost', 5)]
-    );
-
-    expect(groups.map(({ requests }) => requests.map(({ url }) => url))).toEqual([
-      ['/app.js'],
-      ['/api/cart'],
-    ]);
-  });
-
-  it('returns no groups without page visits', () => {
-    expect(groupEventsByVisit([], [event('click', 0)])).toEqual([]);
-  });
 });
 
 describe('layoutWaterfall', () => {
@@ -148,7 +70,7 @@ describe('layoutWaterfall', () => {
     const layout = layoutWaterfall(
       { startTime: START, durationMs: 20_000 },
       [visit('/', 0, 20_000)],
-      [event('error', 5_000), event('frustration', 15_000, 'browser.frustration.rage_click')]
+      [event('error', 5_000), event('frustration', 15_000, 'elastic.frustration.rage_click')]
     );
 
     expect(layout.errorMarkers).toHaveLength(1);
@@ -184,5 +106,30 @@ describe('formatOffset', () => {
     [3_725_000, '62:05'],
   ])('formats %d ms as %s', (offsetMs, expected) => {
     expect(formatOffset(offsetMs)).toBe(expected);
+  });
+});
+
+describe('visitIndexAtPercent', () => {
+  const segments = [
+    { index: 0, offsetPercent: 0 },
+    { index: 1, offsetPercent: 25 },
+    { index: 2, offsetPercent: 60 },
+  ];
+
+  it('finds the visit that started last at or before the position', () => {
+    expect(visitIndexAtPercent(segments, 0)).toBe(0);
+    expect(visitIndexAtPercent(segments, 24.9)).toBe(0);
+    expect(visitIndexAtPercent(segments, 25)).toBe(1);
+    expect(visitIndexAtPercent(segments, 59)).toBe(1);
+    expect(visitIndexAtPercent(segments, 100)).toBe(2);
+  });
+
+  it('takes a position before the first visit for the first, as events before it belong to it', () => {
+    expect(visitIndexAtPercent([{ index: 0, offsetPercent: 10 }], 2)).toBe(0);
+  });
+
+  it('finds none without visits, or for a position that is not a number', () => {
+    expect(visitIndexAtPercent([], 50)).toBeNull();
+    expect(visitIndexAtPercent(segments, NaN)).toBeNull();
   });
 });

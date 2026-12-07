@@ -270,7 +270,7 @@ describe('filterExportProviderKeyReferences()', () => {
   const buildStoredPolicy = (policy: PolicyConfig): Pick<PackagePolicy, 'inputs'> =>
     ({
       inputs: [{ config: { policy: { value: policy } } }],
-    } as unknown as Pick<PackagePolicy, 'inputs'>);
+    }) as unknown as Pick<PackagePolicy, 'inputs'>;
 
   const buildMetadata = (
     overrides: Partial<ExportProviderKeyMetadata> = {}
