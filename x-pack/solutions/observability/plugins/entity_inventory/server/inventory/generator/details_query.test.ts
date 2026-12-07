@@ -133,9 +133,9 @@ describe('generateDetailsQueries', () => {
       expect(where).toContain(DEPLOYMENT_ENTITIES_FILTER);
       expect(where.includes('(k8s.container.name IS NOT NULL)')).toBe(hasMetricFilter);
       expect(extractEsqlCommand(esql, 'STATS')).toContain(
-        'BY `bucket` = TBUCKET(100, ?from, ?to), `kubernetes.namespace`, `kubernetes.deployment.name`'
+        'BY `tbucket` = TBUCKET(100, ?from, ?to), `kubernetes.namespace`, `kubernetes.deployment.name`'
       );
-      expect(lineStartingWith(esql, '| KEEP ')).toMatch(/`bucket`$/);
+      expect(lineStartingWith(esql, '| KEEP ')).toMatch(/`tbucket`$/);
       expect(Parser.parse(esql).errors).toEqual([]);
     });
 
@@ -247,8 +247,8 @@ describe('generateDetailsQueries', () => {
     expect(params).toContainEqual({ id_0_0: 'node-1' });
 
     // One row per entity and bucket: the STATS groups by the bucket and the raw entity.id only.
-    expect(stats).toContain('BY `bucket` = TBUCKET(100, ?from, ?to), `entity.id`');
-    expect(stats.split('BY ')[1].trim()).toBe('`bucket` = TBUCKET(100, ?from, ?to), `entity.id`');
+    expect(stats).toContain('BY `tbucket` = TBUCKET(100, ?from, ?to), `entity.id`');
+    expect(stats.split('BY ')[1].trim()).toBe('`tbucket` = TBUCKET(100, ?from, ?to), `entity.id`');
 
     // The raw value is kept as its own column, and entity.id is composed only after the STATS.
     expect(extractEsqlCommand(esql, 'EVAL')).toContain('`raw:entity.id` = `entity.id`');

@@ -1427,8 +1427,8 @@ describe('InventoryService.details', () => {
   const CART_API_ID = 'k8s.deployment:scout-cluster/checkout/cart-api';
   const FIRST_BUCKET = '2026-11-01T00:00:00.000Z';
   const SECOND_BUCKET = '2026-11-01T00:14:24.000Z';
-  const STATE_DETAILS_COLUMNS = ['entity.id', 'available_replicas', 'bucket'];
-  const OTEL_DETAILS_COLUMNS = ['entity.id', 'available_replicas', 'desired_replicas', 'bucket'];
+  const STATE_DETAILS_COLUMNS = ['entity.id', 'available_replicas', 'tbucket'];
+  const OTEL_DETAILS_COLUMNS = ['entity.id', 'available_replicas', 'desired_replicas', 'tbucket'];
 
   const sentDetailsQueries = (esClient: ReturnType<typeof createService>['esClient']) =>
     esClient.esql.query.mock.calls.map(([body]) => body).filter(({ query }) => !isProbe(query));
@@ -1437,15 +1437,15 @@ describe('InventoryService.details', () => {
     const { service, esClient } = createService([deploymentWithMetrics]);
     answerByPattern(esClient, {
       [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, [
-        { 'entity.id': PAYMENTS_ID, available_replicas: 2, bucket: FIRST_BUCKET },
-        { 'entity.id': PAYMENTS_ID, available_replicas: 3, bucket: SECOND_BUCKET },
+        { 'entity.id': PAYMENTS_ID, available_replicas: 2, tbucket: FIRST_BUCKET },
+        { 'entity.id': PAYMENTS_ID, available_replicas: 3, tbucket: SECOND_BUCKET },
       ]),
       [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, [
         {
           'entity.id': CART_API_ID,
           available_replicas: 1,
           desired_replicas: 2,
-          bucket: FIRST_BUCKET,
+          tbucket: FIRST_BUCKET,
         },
       ]),
     });
@@ -1491,7 +1491,7 @@ describe('InventoryService.details', () => {
       `FROM ${OTEL_PATTERN} METADATA _index_mode`,
     ]);
     sent.forEach(({ query, params }) => {
-      expect(query).toContain('`bucket` = TBUCKET(100, ?from, ?to)');
+      expect(query).toContain('`tbucket` = TBUCKET(100, ?from, ?to)');
       expect(query).toContain('| LIMIT 10000');
       expect(params).toEqual([
         { from: WINDOW.from },
@@ -1513,14 +1513,14 @@ describe('InventoryService.details', () => {
     const { service, esClient } = createService([deploymentWithMetrics]);
     answerByPattern(esClient, {
       [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, [
-        { 'entity.id': PAYMENTS_ID, available_replicas: 2, bucket: FIRST_BUCKET },
+        { 'entity.id': PAYMENTS_ID, available_replicas: 2, tbucket: FIRST_BUCKET },
       ]),
       [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, [
         {
           'entity.id': PAYMENTS_ID,
           available_replicas: 5,
           desired_replicas: 6,
-          bucket: FIRST_BUCKET,
+          tbucket: FIRST_BUCKET,
         },
       ]),
     });
@@ -1548,7 +1548,7 @@ describe('InventoryService.details', () => {
           'entity.id': CART_API_ID,
           available_replicas: 1,
           desired_replicas: 2,
-          bucket: FIRST_BUCKET,
+          tbucket: FIRST_BUCKET,
         },
       ]),
     });
@@ -1661,7 +1661,7 @@ describe('InventoryService.details', () => {
     const tenThousandRows = Array.from({ length: 10000 }, (_unused, position) => ({
       'entity.id': PAYMENTS_ID,
       available_replicas: position,
-      bucket: new Date(Date.parse(FIRST_BUCKET) + position * 1000).toISOString(),
+      tbucket: new Date(Date.parse(FIRST_BUCKET) + position * 1000).toISOString(),
     }));
     answerByPattern(esClient, {
       [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, tenThousandRows),
@@ -1729,7 +1729,7 @@ describe('InventoryService.details', () => {
     const { service, esClient } = createService([deploymentWithMetrics]);
     answerByPattern(esClient, {
       [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, [
-        { 'entity.id': PAYMENTS_ID, available_replicas: 2, bucket: FIRST_BUCKET },
+        { 'entity.id': PAYMENTS_ID, available_replicas: 2, tbucket: FIRST_BUCKET },
       ]),
       [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, []),
     });

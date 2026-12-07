@@ -41,8 +41,8 @@ describe('mergeMetricSeries', () => {
     const { timeseries, droppedRows } = mergeMetricSeries(
       [
         result(0, [
-          { 'entity.id': 'a', 'host.name': 'h', cpu: 0.2, memory: 0.5, bucket: T1 },
-          { 'entity.id': 'a', 'host.name': 'h', cpu: 0.1, memory: 0.4, bucket: T0 },
+          { 'entity.id': 'a', 'host.name': 'h', cpu: 0.2, memory: 0.5, tbucket: T1 },
+          { 'entity.id': 'a', 'host.name': 'h', cpu: 0.1, memory: 0.4, tbucket: T0 },
         ]),
       ],
       columns
@@ -65,11 +65,11 @@ describe('mergeMetricSeries', () => {
   it('takes the whole series from the first plan, even where a later plan has other buckets', () => {
     const { timeseries } = mergeMetricSeries(
       [
-        result(0, [{ 'entity.id': 'a', cpu: 1, bucket: T1 }]),
+        result(0, [{ 'entity.id': 'a', cpu: 1, tbucket: T1 }]),
         result(1, [
-          { 'entity.id': 'a', cpu: 10, bucket: T0 },
-          { 'entity.id': 'a', cpu: 11, bucket: T1 },
-          { 'entity.id': 'a', cpu: 12, bucket: T2 },
+          { 'entity.id': 'a', cpu: 10, tbucket: T0 },
+          { 'entity.id': 'a', cpu: 11, tbucket: T1 },
+          { 'entity.id': 'a', cpu: 12, tbucket: T2 },
         ]),
       ],
       columns
@@ -81,12 +81,12 @@ describe('mergeMetricSeries', () => {
     const { timeseries } = mergeMetricSeries(
       [
         result(0, [
-          { 'entity.id': 'a', cpu: null, bucket: T0 },
-          { 'entity.id': 'a', cpu: null, bucket: T1 },
+          { 'entity.id': 'a', cpu: null, tbucket: T0 },
+          { 'entity.id': 'a', cpu: null, tbucket: T1 },
         ]),
         result(1, [
-          { 'entity.id': 'a', cpu: 5, bucket: T0 },
-          { 'entity.id': 'a', cpu: 6, bucket: T1 },
+          { 'entity.id': 'a', cpu: 5, tbucket: T0 },
+          { 'entity.id': 'a', cpu: 6, tbucket: T1 },
         ]),
       ],
       columns
@@ -104,8 +104,8 @@ describe('mergeMetricSeries', () => {
   it('takes two metrics of one entity from different plans', () => {
     const { timeseries } = mergeMetricSeries(
       [
-        result(0, [{ 'entity.id': 'a', cpu: 1, memory: null, bucket: T0 }]),
-        result(1, [{ 'entity.id': 'a', cpu: 2, memory: 3, bucket: T0 }]),
+        result(0, [{ 'entity.id': 'a', cpu: 1, memory: null, tbucket: T0 }]),
+        result(1, [{ 'entity.id': 'a', cpu: 2, memory: 3, tbucket: T0 }]),
       ],
       columns
     );
@@ -116,10 +116,10 @@ describe('mergeMetricSeries', () => {
     const { timeseries } = mergeMetricSeries(
       [
         result(0, [
-          { 'entity.id': 'a', cpu: 1, bucket: T0 },
-          { 'entity.id': 'a', cpu: null, bucket: T1 },
-          { 'entity.id': 'a', cpu: 2, bucket: T2 },
-          { 'entity.id': 'b', cpu: null, memory: null, bucket: T0 },
+          { 'entity.id': 'a', cpu: 1, tbucket: T0 },
+          { 'entity.id': 'a', cpu: null, tbucket: T1 },
+          { 'entity.id': 'a', cpu: 2, tbucket: T2 },
+          { 'entity.id': 'b', cpu: null, memory: null, tbucket: T0 },
         ]),
       ],
       columns
@@ -136,14 +136,27 @@ describe('mergeMetricSeries', () => {
     expect(Object.keys(timeseries.a)).toEqual(['cpu']);
   });
 
+  it('returns the series of a metric named bucket next to the bucket start', () => {
+    const bucketColumns: OutputColumn[] = [
+      { name: 'entity.id', kind: 'id' },
+      { name: 'bucket', kind: 'metric', fieldByPlan: { 0: 'queue.bucket' } },
+    ];
+    const { timeseries, droppedRows } = mergeMetricSeries(
+      [result(0, [{ 'entity.id': 'a', bucket: 7, tbucket: T0 }])],
+      bucketColumns
+    );
+    expect(timeseries).toEqual({ a: { bucket: [{ x: T0, y: 7 }] } });
+    expect(droppedRows).toBe(0);
+  });
+
   it('drops and counts rows without a string entity.id or bucket', () => {
     const { timeseries, droppedRows } = mergeMetricSeries(
       [
         result(0, [
-          { 'entity.id': null, cpu: 1, bucket: T0 },
-          { cpu: 1, bucket: T0 },
+          { 'entity.id': null, cpu: 1, tbucket: T0 },
+          { cpu: 1, tbucket: T0 },
           { 'entity.id': 'a', cpu: 1 },
-          { 'entity.id': 'a', cpu: 2, bucket: T1 },
+          { 'entity.id': 'a', cpu: 2, tbucket: T1 },
         ]),
       ],
       columns
@@ -156,10 +169,10 @@ describe('mergeMetricSeries', () => {
     const { timeseries } = mergeMetricSeries(
       [
         result(1, [
-          { 'entity.id': 'b', cpu: 20, bucket: T0 },
-          { 'entity.id': 'a', cpu: 10, bucket: T0 },
+          { 'entity.id': 'b', cpu: 20, tbucket: T0 },
+          { 'entity.id': 'a', cpu: 10, tbucket: T0 },
         ]),
-        result(0, [{ 'entity.id': 'a', cpu: 1, bucket: T0 }]),
+        result(0, [{ 'entity.id': 'a', cpu: 1, tbucket: T0 }]),
       ],
       columns
     );
@@ -180,7 +193,7 @@ describe('mergeMetricSeries', () => {
             ['entity.id', 'a'],
             ['constructor', 1],
             ['__proto__', 2],
-            ['bucket', T0],
+            ['tbucket', T0],
           ]),
         ]),
       ],
@@ -201,7 +214,7 @@ describe('mergeMetricSeries', () => {
 
   it('keeps an entity id named __proto__ as an own key', () => {
     const { timeseries } = mergeMetricSeries(
-      [result(0, [{ 'entity.id': '__proto__', cpu: 1, bucket: T0 }])],
+      [result(0, [{ 'entity.id': '__proto__', cpu: 1, tbucket: T0 }])],
       columns
     );
     expect(Object.keys(timeseries)).toEqual(['__proto__']);

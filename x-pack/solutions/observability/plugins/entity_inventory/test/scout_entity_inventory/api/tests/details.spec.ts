@@ -8,7 +8,7 @@
 import type { ApiClientFixture } from '@kbn/scout-oblt';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import { apiTest, INTERNAL_HEADERS } from '../fixtures';
+import { apiTest, INTERNAL_HEADERS, K8S_FIXTURE_READER_ROLE } from '../fixtures';
 
 interface DetailsResponse {
   timeseries: Record<string, Record<string, Array<{ x: string; y: number }>>>;
@@ -24,16 +24,18 @@ apiTest.describe(
   'POST /internal/entity_inventory/entities/{type}/_details',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
-    let adminCookieHeader: Record<string, string>;
+    let readerCookieHeader: Record<string, string>;
 
-    // Internal routes are called by the browser with a session cookie, not an API key.
+    // Internal routes are called by the browser with a session cookie, not an API key. The reader
+    // role sees only the archive, so indices other suites leave on the cluster cannot add buckets.
     apiTest.beforeAll(async ({ samlAuth }) => {
-      ({ cookieHeader: adminCookieHeader } = await samlAuth.asInteractiveUser('admin'));
+      ({ cookieHeader: readerCookieHeader } =
+        await samlAuth.asInteractiveUser(K8S_FIXTURE_READER_ROLE));
     });
 
     const postDetails = (apiClient: ApiClientFixture, url: string, body: Record<string, unknown>) =>
       apiClient.post(url, {
-        headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
+        headers: { ...INTERNAL_HEADERS, ...readerCookieHeader },
         body,
         responseType: 'json',
       });

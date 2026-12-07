@@ -21,7 +21,7 @@ import { hasComputableMetrics, sourceCommandOf } from './utils';
 import type { GeneratedQuery, QueryPlan, TimeWindow } from './types';
 
 /** The details query column holding each time bucket's start. */
-export const BUCKET_COLUMN = 'bucket';
+export const BUCKET_COLUMN = 'tbucket';
 
 /** The row cap of every details query. */
 export const DETAILS_ROW_LIMIT = 10000;
