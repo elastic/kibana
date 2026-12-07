@@ -7,9 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createHash, randomBytes } from 'crypto';
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import { createLocalDirDiskCacheStore } from '@kbn/cache-cli';
+import { REPO_ROOT } from '@kbn/repo-info';
+import { createCache } from 'cache-manager';
 import type { ToolingLog } from '@kbn/tooling-log';
 
 /**
@@ -24,20 +27,17 @@ export const CLOUD_SESSION_CACHE_TTL_ENV_VAR = 'TEST_CLOUD_SESSION_CACHE_TTL_MIN
 
 const DEFAULT_TTL_MINUTES = 30;
 const MINUTE_MS = 60_000;
+const DEFAULT_CACHE_DIR = 'cloud_sessions';
 
-interface CloudSessionCacheEntry {
+export interface CloudSessionKey {
   hostname: string;
   email: string;
-  token: string;
-  createdAt: number;
-  expiresAt: number;
 }
 
-export interface CloudSessionCacheParams {
-  cacheDir: string;
-  hostname: string;
-  email: string;
-  log: ToolingLog;
+export interface CloudSessionCache {
+  get(key: CloudSessionKey): Promise<string | undefined>;
+  set(key: CloudSessionKey, token: string): Promise<void>;
+  delete(key: CloudSessionKey): Promise<void>;
 }
 
 let isInvalidTtlReported = false;
@@ -65,128 +65,69 @@ export const getCloudSessionCacheTtlMs = (log: ToolingLog): number => {
   return minutes * MINUTE_MS;
 };
 
-// Hashing the key keeps the user email out of the file name and the name filesystem-safe.
-const getCacheFilePath = (cacheDir: string, hostname: string, email: string) =>
-  path.resolve(
-    cacheDir,
-    `${createHash('sha256').update(`${hostname}|${email}`).digest('hex')}.json`
-  );
-
-const readCacheEntry = (
-  filePath: string,
-  hostname: string,
-  email: string,
-  log: ToolingLog
-): CloudSessionCacheEntry | undefined => {
-  let entry: Partial<CloudSessionCacheEntry>;
-  try {
-    entry = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<CloudSessionCacheEntry>;
-  } catch (err) {
-    if (err.code !== 'ENOENT') {
-      log.debug(`Failed to read the cached cloud session from ${filePath}: ${err.message}`);
-    }
-    return undefined;
-  }
-
-  const isValid =
-    typeof entry.token === 'string' &&
-    entry.token.length > 0 &&
-    typeof entry.createdAt === 'number' &&
-    typeof entry.expiresAt === 'number' &&
-    entry.hostname === hostname &&
-    entry.email === email;
-
-  if (!isValid) {
-    log.debug(`Ignoring the malformed cloud session cache entry ${filePath}`);
-    return undefined;
-  }
-
-  return entry as CloudSessionCacheEntry;
-};
-
-export const readCachedCloudSession = ({
-  cacheDir,
-  hostname,
-  email,
-  log,
-}: CloudSessionCacheParams): string | undefined => {
-  const ttlMs = getCloudSessionCacheTtlMs(log);
-  if (ttlMs === 0) {
-    return undefined;
-  }
-
-  const entry = readCacheEntry(getCacheFilePath(cacheDir, hostname, email), hostname, email, log);
-  if (!entry) {
-    return undefined;
-  }
-
-  // Applying the current lifetime as well as the persisted one, so that lowering it takes effect
-  // on the entries written before the change.
-  if (Math.min(entry.expiresAt, entry.createdAt + ttlMs) <= Date.now()) {
-    log.debug(`Cached cloud session for '${email}' has expired`);
-    deleteCachedCloudSession({ cacheDir, hostname, email, log });
-    return undefined;
-  }
-
-  log.debug(`Reusing the cached cloud session for '${email}'`);
-  return entry.token;
-};
-
 /**
- * Persists the Cloud session, failures are logged and ignored.
+ * Returns the disk cache for Cloud sessions, or nothing when caching is disabled or the cache
+ * directory is not writable. Cache failures are logged and never thrown: a test run must work the
+ * same way with and without the cache.
  */
-export const writeCachedCloudSession = ({
-  cacheDir,
-  hostname,
-  email,
-  token,
+export const createCloudSessionCache = ({
   log,
-}: CloudSessionCacheParams & { token: string }): void => {
+  dir = DEFAULT_CACHE_DIR,
+}: {
+  log: ToolingLog;
+  dir?: string;
+}): CloudSessionCache | undefined => {
   const ttlMs = getCloudSessionCacheTtlMs(log);
   if (ttlMs === 0) {
-    return;
+    return undefined;
   }
 
-  const createdAt = Date.now();
-  const entry: CloudSessionCacheEntry = {
-    hostname,
-    email,
-    token,
-    createdAt,
-    expiresAt: createdAt + ttlMs,
-  };
-
-  const filePath = getCacheFilePath(cacheDir, hostname, email);
-  // Writing to a temporary file first, so that a process reading the cache concurrently never
-  // picks up a partially written entry.
-  const tempFilePath = `${filePath}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-
+  const cacheDir = path.resolve(REPO_ROOT, 'data', dir);
   try {
+    // The store writes entries with the default umask, so the directory is what keeps the session
+    // tokens out of reach of the other users of the machine.
     fs.mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(tempFilePath, JSON.stringify(entry), { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tempFilePath, filePath);
-    log.debug(
-      `Cached the cloud session for '${email}' for the next ${ttlMs / MINUTE_MS} minute(s)`
-    );
+    fs.chmodSync(cacheDir, 0o700);
   } catch (err) {
-    log.debug(`Failed to cache the cloud session for '${email}': ${err.message}`);
-    try {
-      fs.rmSync(tempFilePath, { force: true });
-    } catch (cleanupErr) {
-      log.debug(`Failed to remove ${tempFilePath}: ${cleanupErr.message}`);
-    }
+    log.warning(`Cloud sessions are not cached, ${cacheDir} is not writable: ${err.message}`);
+    return undefined;
   }
-};
 
-export const deleteCachedCloudSession = ({
-  cacheDir,
-  hostname,
-  email,
-  log,
-}: CloudSessionCacheParams): void => {
-  try {
-    fs.rmSync(getCacheFilePath(cacheDir, hostname, email), { force: true });
-  } catch (err) {
-    log.debug(`Failed to remove the cached cloud session for '${email}': ${err.message}`);
-  }
+  const cache = createCache({ stores: [createLocalDirDiskCacheStore({ dir, ttl: ttlMs })] });
+  // Hashing the key keeps the user email out of the file name and the name filesystem-safe.
+  const toCacheKey = ({ hostname, email }: CloudSessionKey) =>
+    createHash('sha256').update(`${hostname}|${email}`).digest('hex');
+
+  return {
+    async get(key) {
+      try {
+        const token = await cache.get<string>(toCacheKey(key));
+        if (token) {
+          log.debug(`Reusing the cached cloud session for '${key.email}'`);
+          return token;
+        }
+      } catch (err) {
+        log.debug(`Failed to read the cached cloud session for '${key.email}': ${err.message}`);
+      }
+    },
+
+    async set(key, token) {
+      try {
+        await cache.set(toCacheKey(key), token, ttlMs);
+        log.debug(
+          `Cached the cloud session for '${key.email}' for the next ${ttlMs / MINUTE_MS} minute(s)`
+        );
+      } catch (err) {
+        log.debug(`Failed to cache the cloud session for '${key.email}': ${err.message}`);
+      }
+    },
+
+    async delete(key) {
+      try {
+        await cache.del(toCacheKey(key));
+      } catch (err) {
+        log.debug(`Failed to remove the cached cloud session for '${key.email}': ${err.message}`);
+      }
+    },
+  };
 };

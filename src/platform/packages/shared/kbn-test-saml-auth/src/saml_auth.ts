@@ -19,11 +19,6 @@ import type { Cookie } from 'tough-cookie';
 import { parse as parseCookie } from 'tough-cookie';
 import Url from 'url';
 import { randomInt } from 'crypto';
-import {
-  deleteCachedCloudSession,
-  readCachedCloudSession,
-  writeCachedCloudSession,
-} from './cloud_session_cache';
 import { isValidUrl } from './helper';
 import type {
   CloudSamlSessionParams,
@@ -351,10 +346,8 @@ export const getSecurityProfile = async ({
 };
 
 export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => {
-  const { hostname, email, password, kbnHost, kbnVersion, log, sessionCacheDir } = params;
-  const cacheParams = sessionCacheDir
-    ? { cacheDir: sessionCacheDir, hostname, email, log }
-    : undefined;
+  const { hostname, email, password, kbnHost, kbnVersion, log, sessionCache } = params;
+  const cacheKey = { hostname, email };
 
   // Returns nothing when Cloud rejected the session, e.g. because it was revoked before the cached
   // lifetime was over. Only 'createSAMLResponse' sends the session, so failures of the Kibana
@@ -376,22 +369,18 @@ export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => 
     return new Session(cookie, email);
   };
 
-  if (cacheParams) {
-    const cachedSession = readCachedCloudSession(cacheParams);
-    if (cachedSession) {
-      const session = await createSessionFromCachedToken(cachedSession);
-      if (session) {
-        return session;
-      }
-
-      deleteCachedCloudSession(cacheParams);
+  const cachedSession = await sessionCache?.get(cacheKey);
+  if (cachedSession) {
+    const session = await createSessionFromCachedToken(cachedSession);
+    if (session) {
+      return session;
     }
+
+    await sessionCache?.delete(cacheKey);
   }
 
   const ecSession = await createCloudSession({ hostname, email, password, log });
-  if (cacheParams) {
-    writeCachedCloudSession({ ...cacheParams, token: ecSession });
-  }
+  await sessionCache?.set(cacheKey, ecSession);
 
   const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log);
   const samlResponse = await createSAMLResponse({ location, ecSession, email, kbnHost, log });

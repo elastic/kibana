@@ -354,7 +354,7 @@ TEST_CLOUD=1 TEST_CLOUD_HOST_NAME="CLOUD_HOST_NAME" TEST_ES_URL="https://testing
 
 Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
 processes authenticate at once. The session token depends on the console hostname and the user
-credentials only, so it is cached in `.ftr/cloud_sessions` and reused by every test process started
+credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
 from the same checkout. The cache is only used when running against Cloud, and a token rejected by
 Cloud is dropped and recreated.
 

@@ -84,6 +84,15 @@ module.exports = (request, options) => {
     });
   }
 
+  // 'keyv' only points its 'main' field at the ESM build, the CJS build is behind an export
+  // condition that the 'resolve' package does not read.
+  if (request === 'keyv') {
+    return resolve.sync('keyv/dist/index.cjs', {
+      basedir: options.basedir,
+      extensions: options.extensions,
+    });
+  }
+
   if (request === 'just-bash') {
     return resolve.sync('just-bash/dist/bundle/index.cjs', {
       basedir: options.basedir,
