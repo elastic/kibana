@@ -14,6 +14,7 @@ export const WIKI_AI_INDEX_DEST = 'ai-index-idx-nightshift-wiki';
 export const WIKI_ENTITY_TYPES = [
   'integration',
   'service',
+  'team',
   'alert',
   'runbook',
   'query',
@@ -49,6 +50,7 @@ export type WikiEditAction = (typeof WIKI_EDIT_ACTIONS)[number];
 export const WIKI_ENTITY_TYPE_BUCKETS: Record<WikiEntityType, string> = {
   integration: 'integrations',
   service: 'services',
+  team: 'teams',
   alert: 'alerts',
   runbook: 'runbooks',
   query: 'queries',
@@ -72,7 +74,8 @@ export const WIKI_SECTIONS_BY_TYPE: Record<WikiEntityType, readonly string[]> = 
     'Tool failures',
     'Common pitfalls',
   ],
-  service: ['Overview', 'Dependencies', 'Telemetry', 'Failure modes', 'Related links'],
+  service: ['Overview', 'Ownership', 'Dependencies', 'Telemetry', 'Failure modes', 'Related links'],
+  team: ['Overview', 'Names', 'Owned services', 'Contact'],
   alert: ['Symptom', 'Likely causes', 'First-look checks', 'Related links'],
   runbook: ['Trigger', 'Investigation steps', 'Resolution'],
   query: ['Purpose', 'Query', 'Notes'],

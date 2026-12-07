@@ -18,6 +18,10 @@ export const getWikiEntityTypeSingularLabel = (entityType: WikiEntityType): stri
       return i18n.translate('xpack.nightshift.knowledge.wiki.entityType.serviceSingularLabel', {
         defaultMessage: 'Service',
       });
+    case 'team':
+      return i18n.translate('xpack.nightshift.knowledge.wiki.entityType.teamSingularLabel', {
+        defaultMessage: 'Team',
+      });
     case 'alert':
       return i18n.translate('xpack.nightshift.knowledge.wiki.entityType.alertSingularLabel', {
         defaultMessage: 'Alert',
@@ -62,6 +66,10 @@ export const getWikiEntityTypeLabel = (entityType: WikiEntityType): string => {
     case 'service':
       return i18n.translate('xpack.nightshift.knowledge.wiki.entityType.serviceLabel', {
         defaultMessage: 'Services',
+      });
+    case 'team':
+      return i18n.translate('xpack.nightshift.knowledge.wiki.entityType.teamLabel', {
+        defaultMessage: 'Teams',
       });
     case 'alert':
       return i18n.translate('xpack.nightshift.knowledge.wiki.entityType.alertLabel', {
