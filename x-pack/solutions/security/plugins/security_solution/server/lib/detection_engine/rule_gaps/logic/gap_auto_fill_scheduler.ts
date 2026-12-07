@@ -293,14 +293,17 @@ export const upsertGapAutoFillScheduler = async ({
       if (!isConflictError(err)) {
         throw err;
       }
+      // Alerting checks the (rule type, consumer) pairs before it creates the saved object, so a
+      // create overtaken by another node's create of this same scheduler fails as a pair conflict
+      // too: look for the scheduler first, since that one can be managed here
+      if (await findGapAutoFillScheduler({ rulesClient, spaceId })) {
+        throw Boom.conflict(GAP_AUTO_FILL_SCHEDULER_CONCURRENT_WRITE_MESSAGE);
+      }
       if (err.message.includes('(rule type, consumer) pairs')) {
         throw Boom.conflict(GAP_AUTO_FILL_SCHEDULER_RULE_TYPES_CONFLICT_MESSAGE);
       }
       if (err.message.includes('in another space')) {
         throw Boom.conflict(GAP_AUTO_FILL_SCHEDULER_TASK_CONFLICT_MESSAGE);
-      }
-      if (await findGapAutoFillScheduler({ rulesClient, spaceId })) {
-        throw Boom.conflict(GAP_AUTO_FILL_SCHEDULER_CONCURRENT_WRITE_MESSAGE);
       }
       throw err;
     }

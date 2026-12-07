@@ -292,9 +292,11 @@ export default ({ getService }: FtrProviderContext) => {
     });
 
     it('returns 409 with recovery guidance when a scheduler created through the internal API covers Security rule types', async () => {
+      // Serverless restricts internal APIs to requests that declare an internal origin
       const { body: internalScheduler } = await supertest
         .post(INTERNAL_SCHEDULER_URL)
         .set('kbn-xsrf', 'true')
+        .set('x-elastic-internal-origin', 'Kibana')
         .send({
           name: 'internal scheduler',
           enabled: false,
@@ -320,6 +322,7 @@ export default ({ getService }: FtrProviderContext) => {
         await supertest
           .delete(`${INTERNAL_SCHEDULER_URL}/${internalScheduler.id}`)
           .set('kbn-xsrf', 'true')
+          .set('x-elastic-internal-origin', 'Kibana')
           .expect(204);
       }
 

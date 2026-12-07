@@ -229,6 +229,26 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     expect(response.body.message).toEqual(GAP_AUTO_FILL_SCHEDULER_RULE_TYPES_CONFLICT_MESSAGE);
   });
 
+  it('reports a concurrent write, not an unmanageable sibling, when the pair conflict comes from this scheduler created by another node', async () => {
+    clients.rulesClient.getGapAutoFillScheduler
+      .mockRejectedValueOnce(Boom.notFound('missing'))
+      .mockResolvedValueOnce(getGapAutoFillSchedulerMock());
+    // Alerting checks the (rule type, consumer) pairs before it creates the saved object
+    clients.rulesClient.createGapAutoFillScheduler.mockRejectedValue(
+      Boom.conflict(
+        'Failed to create gap auto fill scheduler: A gap auto fill scheduler already exists for at least one of the specified (rule type, consumer) pairs'
+      )
+    );
+
+    const response = await server.inject(
+      getRequest({ enabled: false }),
+      requestContextMock.convertContext(context)
+    );
+
+    expect(response.status).toEqual(409);
+    expect(response.body.message).toEqual(GAP_AUTO_FILL_SCHEDULER_CONCURRENT_WRITE_MESSAGE);
+  });
+
   it('returns 409 with recovery guidance when creating over a task owned by a same-id scheduler in another space', async () => {
     clients.rulesClient.createGapAutoFillScheduler.mockRejectedValue(
       Boom.conflict(

@@ -110,34 +110,27 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
       // Only write the scheduler when its current state is known: after a failed fetch a
       // create would silently replace an existing scheduler with defaults.
       if (canAccessGapAutoFill && canEditGapAutoFill && !hasSchedulerFetchError) {
-        const create = () =>
-          // No scheduler: the server fills in the Security Solution defaults
-          upsertMutation.mutateAsync({
-            enabled,
-            excluded_reasons: buildExcludedReasons([], includeDisabledGaps),
-          });
-        if (gapAutoFillScheduler) {
+        // With no scheduler and the switch off there is nothing to write
+        if (gapAutoFillScheduler || enabled) {
+          const excludedReasons = buildExcludedReasons(
+            gapAutoFillScheduler?.excludedReasons.filter(isGapReason) ?? [],
+            includeDisabledGaps
+          );
           try {
-            // PATCH changes only the settings the modal edits; the rest keep their stored values
-            await patchMutation.mutateAsync({
-              enabled,
-              excluded_reasons: buildExcludedReasons(
-                gapAutoFillScheduler.excludedReasons.filter(isGapReason),
-                includeDisabledGaps
-              ),
-            });
+            // PATCH changes only the settings the modal edits and keeps the rest, even on a
+            // scheduler created through the API since the modal last fetched (a PUT would
+            // replace that scheduler's settings with the defaults)
+            await patchMutation.mutateAsync({ enabled, excluded_reasons: excludedReasons });
           } catch (err) {
-            // The scheduler was deleted since it was fetched (e.g. through the API): the modal
-            // still expresses the wanted state, so create it when that state is enabled
             if (!isNotFoundError(err)) {
               throw err;
             }
+            // No scheduler exists (or it was deleted since it was fetched): create it when the
+            // wanted state is enabled; the server fills in the Security Solution defaults
             if (enabled) {
-              await create();
+              await upsertMutation.mutateAsync({ enabled, excluded_reasons: excludedReasons });
             }
           }
-        } else if (enabled) {
-          await create();
         }
       }
 

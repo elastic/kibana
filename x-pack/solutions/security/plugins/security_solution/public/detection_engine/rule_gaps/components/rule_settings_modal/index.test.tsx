@@ -317,6 +317,14 @@ describe('RuleSettingsModal', () => {
       },
     });
 
+    patchMutateAsync.mockRejectedValueOnce(
+      Object.assign(new Error('not found'), {
+        name: 'HttpFetchError',
+        request: {},
+        response: { status: 404 },
+      })
+    );
+
     render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
 
     fireEvent.click(screen.getByTestId('rule-settings-enable-switch'));
@@ -329,9 +337,43 @@ describe('RuleSettingsModal', () => {
       });
     });
 
+    // The create is attempted only once a PATCH has confirmed that no scheduler exists
+    expect(patchMutateAsync).toHaveBeenCalledWith({
+      enabled: true,
+      excluded_reasons: [gapReasonType.RULE_DISABLED],
+    });
     expect(upsertMutateAsync).toHaveBeenCalledTimes(1);
-    expect(patchMutateAsync).not.toHaveBeenCalled();
     expect(uiSettingsSet).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not replace a scheduler created through the API since the modal last saw none', async () => {
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: true,
+      hasEnterpriseLicense: true,
+      scheduler: undefined,
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    fireEvent.click(screen.getByTestId('rule-settings-enable-switch'));
+    fireEvent.click(screen.getByTestId('rule-settings-save'));
+
+    // The PATCH succeeds against the scheduler that now exists, so no PUT may follow
+    await waitFor(() => {
+      expect(patchMutateAsync).toHaveBeenCalledWith({
+        enabled: true,
+        excluded_reasons: [gapReasonType.RULE_DISABLED],
+      });
+    });
+    expect(upsertMutateAsync).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
