@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { UnitHealthClient, UnitHealthResult } from './unit_health_client';
+import type { UnitHealthClient, UnitLiveness } from './unit_health_client';
 
 export type HealthFixtureScenario =
   | 'up'
@@ -19,15 +19,15 @@ const LAST_SEEN = '2026-12-04T12:00:00.000Z';
 
 const HEALTH_FIXTURE_RESULTS: Record<
   Exclude<HealthFixtureScenario, 'requestFailure'>,
-  UnitHealthResult
+  UnitLiveness | null
 > = {
-  up: { kind: 'liveness', liveness: { state: 'up', last_seen: LAST_SEEN } },
-  down: { kind: 'liveness', liveness: { state: 'down', last_seen: LAST_SEEN } },
+  up: { state: 'up', last_seen: LAST_SEEN },
+  down: { state: 'down', last_seen: LAST_SEEN },
   // A new unit that never sent a heartbeat.
-  downNeverCameUp: { kind: 'liveness', liveness: { state: 'down', last_seen: null } },
-  noHeartbeat: { kind: 'liveness', liveness: { state: 'no_heartbeat', last_seen: null } },
+  downNeverCameUp: { state: 'down', last_seen: null },
+  noHeartbeat: { state: 'no_heartbeat', last_seen: null },
   // The unit was never saved.
-  notFound: { kind: 'none' },
+  notFound: null,
 };
 
 const createAbortError = () => new DOMException('The request was aborted', 'AbortError');

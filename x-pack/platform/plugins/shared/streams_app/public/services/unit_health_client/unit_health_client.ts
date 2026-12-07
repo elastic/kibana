@@ -12,14 +12,14 @@ import type { StreamsUnit } from '@kbn/streams-schema';
 // `as const` keeps the literal type, which the route repository client uses to type the call.
 const UNIT_HEALTH_ENDPOINT = 'GET /internal/streams/unit/{id}/_health' as const;
 
-/** The liveness of the unit, or `none` when the unit was never saved (a 404). */
-export type UnitHealthResult =
-  | { kind: 'liveness'; liveness: StreamsUnit.HealthResponse['liveness'] }
-  | { kind: 'none' };
+export type UnitLiveness = StreamsUnit.HealthResponse['liveness'];
 
 export interface UnitHealthClient {
-  /** Rejects for any failure except a 404, and rejects when the signal aborts. */
-  fetchHealth: (options: { signal: AbortSignal }) => Promise<UnitHealthResult>;
+  /**
+   * The liveness of the unit, or null when the unit was never saved (a 404). Rejects for any other
+   * failure, and when the signal aborts.
+   */
+  fetchHealth: (options: { signal: AbortSignal }) => Promise<UnitLiveness | null>;
 }
 
 export const isNotFoundError = (error: unknown): boolean =>
@@ -38,10 +38,10 @@ export const createUnitHealthClient = ({
         params: { path: { id: unitId } },
         signal,
       });
-      return { kind: 'liveness', liveness };
+      return liveness;
     } catch (error) {
       if (!signal.aborted && isNotFoundError(error)) {
-        return { kind: 'none' };
+        return null;
       }
       throw error;
     }
