@@ -6,6 +6,10 @@
  */
 
 export {
+  nightshiftOwnershipSavedObjectType,
+  NIGHTSHIFT_OWNERSHIP_SO_TYPE,
+} from './ownership_saved_object';
+export {
   nightshiftCustomContextSavedObjectType,
   NIGHTSHIFT_CUSTOM_CONTEXT_SO_TYPE,
   NIGHTSHIFT_CUSTOM_CONTEXT_SO_ID,

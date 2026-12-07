@@ -321,3 +321,13 @@ export {
   type InvestigationQuotasResponse,
   type InvestigationQuotasUpdate,
 } from './investigation_quotas';
+export {
+  OWNERSHIP_STATUSES,
+  teamSlug,
+  type ListTeamsResponse,
+  type OwnedService,
+  type OwnershipChange,
+  type OwnershipStatus,
+  type ServiceOwnerResponse,
+  type Team,
+} from './ownership';

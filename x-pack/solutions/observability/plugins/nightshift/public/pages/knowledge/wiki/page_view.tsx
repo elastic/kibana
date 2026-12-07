@@ -25,6 +25,8 @@ import { FormattedMessage, FormattedRelative } from '@kbn/i18n-react';
 import { getWikiEntityTypeLabel, getWikiStatusLabel } from './entity_type_labels';
 import { useArchiveWikiPage, useRestoreWikiPage, useWikiPage } from './use_wiki';
 import { contentWithoutDuplicateTitle, pageMarkdownCss } from '../page_markdown';
+import { ServiceOwnerPanel, TeamOwnershipPanel } from './ownership_panel';
+import { useTeams } from '../../../data/ownership/use_ownership';
 
 interface WikiPageViewProps {
   pageId: string;
@@ -40,6 +42,7 @@ export function WikiPageView({ pageId, canManage, onArchived }: WikiPageViewProp
   const archiveTitleId = useGeneratedHtmlId();
   const { mutate: archivePage, isLoading: isArchiving } = useArchiveWikiPage();
   const { mutate: restorePage, isLoading: isRestoring } = useRestoreWikiPage();
+  const { data: ownership } = useTeams();
 
   if (isLoading) {
     return <EuiLoadingSpinner size="l" data-test-subj="nightshiftWikiPageLoading" />;
@@ -70,6 +73,12 @@ export function WikiPageView({ pageId, canManage, onArchived }: WikiPageViewProp
   }
 
   const { version } = page;
+  // A team that exists as an ownership record is edited through its controls; the wiki text
+  // for it is only a description of the same facts.
+  const ownedTeam =
+    page.entity_type === 'team'
+      ? ownership?.teams.find((team) => team.slug === page.slug)
+      : undefined;
   const canWrite = canManage && version !== undefined;
 
   return (
@@ -124,42 +133,53 @@ export function WikiPageView({ pageId, canManage, onArchived }: WikiPageViewProp
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      <EuiFlexGroup gutterSize="s" alignItems="center" wrap>
-        <EuiFlexItem grow={false}>
-          <EuiBadge color="hollow">{getWikiEntityTypeLabel(page.entity_type)}</EuiBadge>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiBadge color={page.status === 'established' ? 'success' : 'hollow'}>
-            {getWikiStatusLabel(page.status)}
-          </EuiBadge>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiText size="xs" color="subdued">
-            <FormattedMessage
-              id="xpack.nightshift.knowledge.wiki.pageCorroborationsLabel"
-              defaultMessage="{count, plural, one {# corroboration} other {# corroborations}}"
-              values={{ count: page.corroborations }}
-            />
-            {' · '}
-            <FormattedMessage
-              id="xpack.nightshift.knowledge.wiki.pageUpdatedLabel"
-              defaultMessage="Updated {when}"
-              values={{ when: <FormattedRelative value={page.updated_at} /> }}
-            />
-          </EuiText>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {page.description !== undefined && page.description.length > 0 && (
+      {ownedTeam ? null : (
         <>
           <EuiSpacer size="s" />
-          <EuiText size="s" color="subdued">
-            <p>{page.description}</p>
-          </EuiText>
+          <EuiFlexGroup gutterSize="s" alignItems="center" wrap>
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="hollow">{getWikiEntityTypeLabel(page.entity_type)}</EuiBadge>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiBadge color={page.status === 'established' ? 'success' : 'hollow'}>
+                {getWikiStatusLabel(page.status)}
+              </EuiBadge>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued">
+                <FormattedMessage
+                  id="xpack.nightshift.knowledge.wiki.pageCorroborationsLabel"
+                  defaultMessage="{count, plural, one {# corroboration} other {# corroborations}}"
+                  values={{ count: page.corroborations }}
+                />
+                {' · '}
+                <FormattedMessage
+                  id="xpack.nightshift.knowledge.wiki.pageUpdatedLabel"
+                  defaultMessage="Updated {when}"
+                  values={{ when: <FormattedRelative value={page.updated_at} /> }}
+                />
+              </EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+          {page.description !== undefined && page.description.length > 0 && (
+            <>
+              <EuiSpacer size="s" />
+              <EuiText size="s" color="subdued">
+                <p>{page.description}</p>
+              </EuiText>
+            </>
+          )}
         </>
       )}
       <EuiSpacer />
-      {page.content.length > 0 ? (
+      {ownedTeam ? <TeamOwnershipPanel team={ownedTeam} canManage={canManage} /> : null}
+      {page.entity_type === 'service' ? (
+        <>
+          <ServiceOwnerPanel service={page.title} canManage={canManage} />
+          <EuiSpacer />
+        </>
+      ) : null}
+      {ownedTeam ? null : page.content.length > 0 ? (
         <div className={pageMarkdownCss}>
           <EuiMarkdownFormat textSize="s">
             {contentWithoutDuplicateTitle(page.title, page.content)}

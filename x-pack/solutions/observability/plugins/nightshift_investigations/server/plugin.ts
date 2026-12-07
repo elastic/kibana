@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createOwnershipClient } from './ownership/ownership_client';
 import { getInvestigationRoundJudges } from '@kbn/nightshift-investigation-evaluators';
 import type {
   CoreSetup,
@@ -128,6 +129,7 @@ import {
 } from './tools/sandbox_bash/sandbox_tool_availability';
 import {
   nightshiftCustomContextSavedObjectType,
+  nightshiftOwnershipSavedObjectType,
   nightshiftSandboxAllowlistSavedObjectType,
   nightshiftAutomationSavedObjectType,
   nightshiftAutomationBudgetSavedObjectType,
@@ -310,6 +312,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     core.savedObjects.registerType(nightshiftAutomationSavedObjectType);
     core.savedObjects.registerType(nightshiftAutomationBudgetSavedObjectType);
     core.savedObjects.registerType(nightshiftCustomContextSavedObjectType);
+    core.savedObjects.registerType(nightshiftOwnershipSavedObjectType);
     core.savedObjects.registerType(nightshiftSandboxAllowlistSavedObjectType);
     core.savedObjects.registerType(nightshiftInvestigationQuotaSettingsSavedObjectType);
     core.savedObjects.registerType(nightshiftInvestigationQuotaLedgerSavedObjectType);
@@ -323,6 +326,14 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       logger: this.logger.get('investigation_quotas'),
     });
     this.investigationQuotaCallback = (trigger) => investigationQuotaClient.consume(trigger);
+
+    const ownershipClient = createOwnershipClient({
+      getDeps: () => ({
+        savedObjects: this.savedObjects,
+        security: this.security,
+        spaces: this.spaces,
+      }),
+    });
 
     const customContextClient = createCustomContextClient({
       getDeps: () => ({
@@ -807,6 +818,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           listSandboxConnectorTypes,
           sandboxAllowlistClient,
           customContextClient,
+          ownershipClient,
           investigationQuotaClient,
           onboardingClient,
           getWikiPageStore: (request: KibanaRequest) => {

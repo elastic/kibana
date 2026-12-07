@@ -19,6 +19,7 @@ import { getSandboxConnectorsRoute } from './get_sandbox_connectors';
 import { getSandboxConnectorTypesRoute } from './get_sandbox_connector_types';
 import { sandboxAllowlistRoutes } from './sandbox_allowlist';
 import { customContextRoutes } from './custom_context';
+import { ownershipRoutes } from './ownership';
 import { investigationQuotaRoutes } from './investigation_quotas';
 import { onboardingRoutes } from './onboarding';
 import { getDecisionTreesAvailabilityRoute } from './get_decision_trees_availability';
@@ -72,6 +73,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...getSandboxConnectorTypesRoute,
   ...sandboxAllowlistRoutes,
   ...customContextRoutes,
+  ...ownershipRoutes,
   ...investigationQuotaRoutes,
   ...onboardingRoutes,
   ...getDecisionTreesAvailabilityRoute,

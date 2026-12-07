@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { OwnershipClient } from '../ownership/ownership_client';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { CoreStart, ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/server';
 import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
@@ -76,6 +77,7 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   listSandboxConnectorTypes: ListSandboxConnectorTypes;
   sandboxAllowlistClient: SandboxAllowlistClient;
   customContextClient: CustomContextClient;
+  ownershipClient: OwnershipClient;
   investigationQuotaClient: InvestigationQuotaClient;
   onboardingClient: OnboardingClient;
   getDecisionTreeStore: GetDecisionTreeStore;
