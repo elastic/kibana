@@ -144,8 +144,11 @@ import { RelayClient, type RelayClientContract } from './lib/relay';
 import {
   buildTypeFromStoredSpec,
   CATALOG_REQUEST_WAIT_MS,
+  createAcceptAllCatalogVerifier,
   createConnectorCatalogStorage,
+  createEprCatalogSource,
   startConnectorCatalog,
+  syncConnectorCatalog,
   type ConnectorCatalogHandle,
 } from './lib/connector_catalog';
 
@@ -277,7 +280,7 @@ export interface PluginStartContract {
     connectorIds: string[]
   ) => Promise<Set<string>>;
 
-  /** Resolves when the first connector catalog load is done, failed, or timed out. Never rejects. */
+  /** Resolves after the first connector catalog sync and load finish, fail, time out, or are skipped. Never rejects. */
   whenCatalogReady(): Promise<void>;
 }
 
@@ -323,6 +326,7 @@ export class ActionsPlugin implements Plugin<
 > {
   private readonly logger: Logger;
   private readonly actionsConfig: ActionsConfig;
+  private readonly kibanaVersion: string;
   private taskRunnerFactory?: TaskRunnerFactory;
   private actionTypeRegistry?: ActionTypeRegistry;
   private authTypeRegistry?: AuthTypeRegistry;
@@ -365,6 +369,7 @@ export class ActionsPlugin implements Plugin<
       this.logger,
       resolveCustomHosts(this.logger, initContext.config.get<ActionsConfig>())
     );
+    this.kibanaVersion = initContext.env.packageInfo.version;
     this.telemetryLogger = initContext.logger.get('usage');
     this.inMemoryConnectors = [];
     this.inMemoryMetrics = new InMemoryMetrics(initContext.logger.get('in_memory_metrics'));
@@ -1251,14 +1256,61 @@ export class ActionsPlugin implements Plugin<
   };
 
   private startConnectorCatalog(core: CoreStart): ConnectorCatalogHandle {
-    const { setupContract, actionTypeRegistry, logger } = this;
-    const isEnabled = this.actionsConfig.catalog.enabled;
+    const { setupContract, actionTypeRegistry, logger, actionsConfig, kibanaVersion } = this;
+    const {
+      enabled: isEnabled,
+      registryUrl,
+      packageName,
+      responseTimeout,
+      maxResponseContentLength,
+      maxManifestEntries,
+    } = actionsConfig.catalog;
+    const storage = createConnectorCatalogStorage({
+      esClient: core.elasticsearch.client.asInternalUser,
+      logger,
+    });
     const handle = startConnectorCatalog({
       isEnabled,
-      storage: createConnectorCatalogStorage({
-        esClient: core.elasticsearch.client.asInternalUser,
-        logger,
-      }),
+      storage,
+      sync:
+        isEnabled && registryUrl
+          ? async (signal) => {
+              const { raw } = (await storage.getManifest({ signal })) ?? {};
+              if (raw !== undefined) {
+                logger.debug(
+                  'A connector catalog manifest is stored. Skipping the catalog sync at start.'
+                );
+                return;
+              }
+              const { definitionsCreated, assetsCreated, manifestReplaced, manifestUpdateSkipped } =
+                await syncConnectorCatalog({
+                  source: createEprCatalogSource({
+                    registryUrl,
+                    packageName,
+                    kibanaVersion,
+                    timeoutMs: responseTimeout.asMilliseconds(),
+                    maxResponseBytes: maxResponseContentLength.getValueInBytes(),
+                    configurationUtilities: getActionsConfigurationUtilities(actionsConfig),
+                    logger,
+                  }),
+                  storage,
+                  verifier: createAcceptAllCatalogVerifier(),
+                  maxManifestEntries,
+                  logger,
+                  signal,
+                });
+              if (signal.aborted || manifestUpdateSkipped) {
+                return;
+              }
+              if (manifestReplaced || definitionsCreated > 0 || assetsCreated > 0) {
+                logger.info(
+                  `Synced the connector catalog: created ${definitionsCreated} definition(s) and ${assetsCreated} asset(s).`
+                );
+              } else {
+                logger.debug('The connector catalog is up to date.');
+              }
+            }
+          : undefined,
       actionTypeRegistry: actionTypeRegistry!,
       buildType: (definition) => {
         if (!setupContract) {

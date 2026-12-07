@@ -54,8 +54,19 @@ import {
   CATALOG_START_LOAD_TIMEOUT_MS,
   CATALOG_REQUEST_WAIT_MS,
   CONNECTOR_TYPE_CATALOG_INDEX,
+  createEprCatalogSource,
+  syncConnectorCatalog,
 } from './lib/connector_catalog';
 import { loadFixture } from './lib/declarative_connectors/__fixtures__/load_fixture';
+
+jest.mock('./lib/connector_catalog', () => {
+  const actual = jest.requireActual('./lib/connector_catalog');
+  return {
+    ...actual,
+    createEprCatalogSource: jest.fn(),
+    syncConnectorCatalog: jest.fn(actual.syncConnectorCatalog),
+  };
+});
 
 function getConfig(overrides = {}) {
   return {
@@ -768,6 +779,15 @@ describe('Actions Plugin', () => {
     describe('connector catalog', () => {
       const SPEC_TYPE_ID = '.abuseipdb';
       const flush = () => new Promise((resolve) => setImmediate(resolve));
+      const registryUrl = 'https://epr.test';
+      const createSource = jest.mocked(createEprCatalogSource);
+      const source = { getManifest: jest.fn(), getDefinition: jest.fn(), getAsset: jest.fn() };
+
+      beforeEach(() => {
+        createSource.mockReset().mockReturnValue(source);
+        jest.mocked(syncConnectorCatalog).mockClear();
+        source.getManifest.mockReset();
+      });
 
       const manifestDoc = {
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
@@ -780,6 +800,15 @@ describe('Actions Plugin', () => {
           raw: JSON.stringify({ connectors: [{ id: SPEC_TYPE_ID, version: '1.1' }] }),
         },
       };
+
+      const notFound = () =>
+        new errors.ResponseError({
+          statusCode: 404,
+          body: { found: false },
+          headers: {},
+          warnings: [],
+          meta: {} as never,
+        });
 
       const getEsClient = () => coreStart.elasticsearch.client.asInternalUser as jest.Mocked<any>;
 
@@ -807,10 +836,15 @@ describe('Actions Plugin', () => {
 
       const setupPlugin = async (
         enabledActionTypes?: string[],
-        { catalogEnabled = true }: { catalogEnabled?: boolean } = {}
+        {
+          catalogEnabled = true,
+          registryUrl: url,
+        }: { catalogEnabled?: boolean; registryUrl?: string } = {}
       ) => {
         context = coreMock.createPluginInitializerContext<ActionsConfig>({
-          ...getConfig({ catalog: { enabled: catalogEnabled } }),
+          ...getConfig({
+            catalog: { ...defaultCatalogConfigs, enabled: catalogEnabled, registryUrl: url },
+          }),
           ...(enabledActionTypes && { enabledActionTypes }),
         });
         plugin = new ActionsPlugin(context);
@@ -850,8 +884,83 @@ describe('Actions Plugin', () => {
 
           expect(registerSpy).toHaveBeenCalledWith(expect.objectContaining({ id: SPEC_TYPE_ID }));
           expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
+          expect(createSource).not.toHaveBeenCalled();
           expect(() => pluginStart.isActionTypeEnabled(SPEC_TYPE_ID)).not.toThrow();
           registerSpy.mockRestore();
+        });
+
+        it('returns from start while sync is pending and registers the type before ready', async () => {
+          seedCatalog();
+          const remoteManifest = JSON.stringify({
+            catalogVersion: '2026.11.1',
+            connectors: [
+              {
+                id: SPEC_TYPE_ID,
+                version: '1.1',
+                definitionUrl: 'abuseipdb.yaml',
+                contentHash: `sha256:${'a'.repeat(64)}`,
+              },
+            ],
+          });
+          getEsClient()
+            .get.mockRejectedValueOnce(notFound())
+            .mockResolvedValue({
+              ...manifestDoc,
+              _source: { ...manifestDoc._source, raw: remoteManifest },
+            });
+          const { promise, resolve } = Promise.withResolvers<string>();
+          source.getManifest.mockReturnValue(promise);
+          await setupPlugin(undefined, { registryUrl });
+
+          const pluginStart = plugin.start(coreStart, pluginsStart);
+          const onReady = jest.fn();
+          const ready = pluginStart.whenCatalogReady().then(onReady);
+          await flush();
+
+          expect(createSource).toHaveBeenCalledWith(expect.objectContaining({ registryUrl }));
+          expect(syncConnectorCatalog).toHaveBeenCalledTimes(1);
+          expect(source.getManifest).toHaveBeenCalledTimes(1);
+          expect(onReady).not.toHaveBeenCalled();
+          // The stored manifest check at start and the stored manifest read of the sync step.
+          expect(getEsClient().get).toHaveBeenCalledTimes(2);
+          expect(getTypeIds(pluginStart)).not.toContain(SPEC_TYPE_ID);
+
+          resolve(remoteManifest);
+          await ready;
+
+          expect(getEsClient().get).toHaveBeenCalledTimes(3);
+          expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
+        });
+
+        it('skips the sync and the registry when a manifest is stored', async () => {
+          seedCatalog();
+          await setupPlugin(undefined, { registryUrl });
+
+          const pluginStart = plugin.start(coreStart, pluginsStart);
+          await pluginStart.whenCatalogReady();
+
+          expect(createSource).not.toHaveBeenCalled();
+          expect(syncConnectorCatalog).not.toHaveBeenCalled();
+          expect(context.logger.get().debug).toHaveBeenCalledWith(
+            'A connector catalog manifest is stored. Skipping the catalog sync at start.'
+          );
+          expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
+        });
+
+        it('warns and registers a stored type when sync fails', async () => {
+          seedCatalog();
+          getEsClient().get.mockRejectedValueOnce(notFound()).mockResolvedValue(manifestDoc);
+          source.getManifest.mockRejectedValue(new Error('source unavailable'));
+          await setupPlugin(undefined, { registryUrl });
+
+          const pluginStart = plugin.start(coreStart, pluginsStart);
+          await expect(pluginStart.whenCatalogReady()).resolves.toBeUndefined();
+
+          expect(context.logger.get().warn).toHaveBeenCalledWith(
+            'The connector catalog sync failed: source unavailable'
+          );
+          expect(getTypeIds(pluginStart)).toContain(SPEC_TYPE_ID);
+          expect(getEsClient().index).not.toHaveBeenCalled();
         });
 
         it('registers no catalog types and writes nothing when the catalog index is missing', async () => {
@@ -1135,12 +1244,15 @@ describe('Actions Plugin', () => {
 
         it('does not call Elasticsearch for the catalog index, even when the flag is on', async () => {
           seedCatalog();
-          await setupPlugin(undefined, { catalogEnabled: false });
+          await setupPlugin(undefined, { catalogEnabled: false, registryUrl });
 
           const pluginStart = plugin.start(coreStart, pluginsStart);
           await pluginStart.whenCatalogReady();
 
           const esClient = getEsClient();
+          expect(createSource).not.toHaveBeenCalled();
+          expect(syncConnectorCatalog).not.toHaveBeenCalled();
+          expect(source.getManifest).not.toHaveBeenCalled();
           expect(esClient.get).not.toHaveBeenCalled();
           expect(esClient.mget).not.toHaveBeenCalled();
           expect(esClient.index).not.toHaveBeenCalled();

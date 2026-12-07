@@ -13,9 +13,9 @@ import { loadCatalogConnectorTypes } from './load_catalog_connector_types';
 import type { CatalogActionType, ConnectorCatalogStorage, StoredCatalogDefinition } from './types';
 
 export interface ConnectorCatalogHandle {
-  /** Resolves when the load is done, failed, timed out, or skipped. Never rejects. */
+  /** Resolves when the sync and load finish, fail, time out, or are skipped. Never rejects. */
   ready: Promise<void>;
-  /** Aborts a running load and resolves ready without logs. */
+  /** Aborts a running sync or load and resolves ready without logs. */
   stop: () => void;
 }
 
@@ -27,6 +27,8 @@ interface StartConnectorCatalogDeps {
   buildType: (definition: StoredCatalogDefinition) => CatalogActionType;
   logger: Logger;
   timeoutMs?: number;
+  /** Runs once before the load, which still runs if sync fails. */
+  sync?: (signal: AbortSignal) => Promise<void>;
 }
 
 export const startConnectorCatalog = ({
@@ -36,6 +38,7 @@ export const startConnectorCatalog = ({
   buildType,
   logger,
   timeoutMs = CATALOG_START_LOAD_TIMEOUT_MS,
+  sync,
 }: StartConnectorCatalogDeps): ConnectorCatalogHandle => {
   if (!isEnabled) {
     return { ready: Promise.resolve(), stop: () => {} };
@@ -43,12 +46,6 @@ export const startConnectorCatalog = ({
 
   const controller = new AbortController();
   const { signal } = controller;
-
-  let timedOut = false;
-  const deadline = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
 
   const firstLoad = async () => {
     const count = await loadCatalogConnectorTypes({
@@ -64,12 +61,30 @@ export const startConnectorCatalog = ({
     }
   };
 
-  // Ends the wait at once on abort, even if a read hangs.
+  // Ends the wait at once on abort, even if the source or a read hangs.
   const aborted = new Promise<void>((resolve) => {
     signal.addEventListener('abort', () => resolve(), { once: true });
   });
 
   const run = async (): Promise<void> => {
+    if (sync) {
+      try {
+        await Promise.race([sync(signal), aborted]);
+      } catch (error) {
+        if (!signal.aborted) {
+          logger.warn(`The connector catalog sync failed: ${getErrorMessage(error)}`);
+        }
+      }
+      if (signal.aborted) {
+        return;
+      }
+    }
+
+    let timedOut = false;
+    const deadline = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
     try {
       await Promise.race([firstLoad(), aborted]);
     } catch (error) {
