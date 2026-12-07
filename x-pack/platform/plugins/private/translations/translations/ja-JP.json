@@ -72521,7 +72521,6 @@
     "xpack.synthetics.server.monitors.invalidAuthConfigurationError": "モニターの認証構成が無効です",
     "xpack.synthetics.server.monitors.invalidConfigurationError": "無効な設定のため、モニターを保存または更新できませんでした。",
     "xpack.synthetics.server.monitors.invalidKerberosConfigDetails": "Kerberosでは、config_path（エージェント上のファイル）またはkrb5_conf（インラインのkrb5.conf本文）のいずれか一方のみが必要です。",
-    "xpack.synthetics.server.monitors.invalidKerberosHostFilePublicLocationDetails": "Kerberosホストファイル設定（config_pathまたはkeytab）は、プライベートな場所でのみサポートされます。パブリックな場所ではインラインのkrb5_confを使用するか、キータブ認証にはプライベートな場所を使用してください。",
     "xpack.synthetics.server.monitors.invalidKerberosKeytabCredentialsDetails": "Kerberosのキータブ認証には、ユーザー名とキータブのパスの両方が必要です。",
     "xpack.synthetics.server.monitors.invalidKerberosPasswordCredentialsDetails": "Kerberosのパスワード認証には、ユーザー名とパスワードの両方が必要です。",
     "xpack.synthetics.server.monitors.invalidNtlmCredentialsDetails": "NTLM認証には、ユーザー名とパスワードの両方が必要です。",

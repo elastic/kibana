@@ -72067,7 +72067,6 @@
     "xpack.synthetics.server.monitors.invalidAuthConfigurationError": "La configuration de l'authentification du moniteur n'est pas valide",
     "xpack.synthetics.server.monitors.invalidConfigurationError": "Impossible d’enregistrer ou de mettre à jour le moniteur en raison d’une configuration non valide.",
     "xpack.synthetics.server.monitors.invalidKerberosConfigDetails": "Kerberos nécessite exactement l'un des paramètres suivants : config_path (fichier sur l'agent) ou krb5_conf (contenu intégré du fichier krb5.conf).",
-    "xpack.synthetics.server.monitors.invalidKerberosHostFilePublicLocationDetails": "Les paramètres du fichier hôte Kerberos (config_path ou keytab) sont pris en charge uniquement sur les emplacements privés. Utilisez un krb5_conf intégré sur les emplacements publics, ou un emplacement privé pour l'authentification par keytab.",
     "xpack.synthetics.server.monitors.invalidKerberosKeytabCredentialsDetails": "L'authentification Kerberos par fichier keytab nécessite à la fois un nom d'utilisateur et un chemin d'accès au fichier keytab.",
     "xpack.synthetics.server.monitors.invalidKerberosPasswordCredentialsDetails": "L'authentification Kerberos par mot de passe nécessite à la fois un nom d'utilisateur et un mot de passe.",
     "xpack.synthetics.server.monitors.invalidNtlmCredentialsDetails": "L'authentification NTLM nécessite à la fois un nom d'utilisateur et un mot de passe.",

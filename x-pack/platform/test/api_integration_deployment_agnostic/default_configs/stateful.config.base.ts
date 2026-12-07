@@ -66,7 +66,7 @@ export function createStatefulTestConfig<T extends DeploymentAgnosticCommonServi
       require.resolve('@kbn/security-api-integration-helpers/saml/idp_metadata_mock_idp.xml');
     const samlIdPPlugin = path.resolve(
       __dirname,
-      '../../security_api_integration/plugins/saml_provider'
+      '../../../test_plugins/security_api_integration/plugins/saml_provider'
     );
 
     const servers = {
