@@ -39,6 +39,9 @@ Time window
 Template name
 :   Select a specific case template to apply when the Cases action is triggered (optional).
 
+Template version {applies_to}`stack: ga 9.7+` 
+:   Choose which version of the selected case template the Cases action uses. Select **Latest** to always apply the newest version, so later changes to the template are reflected in new cases. Select a specific version to keep using that version even after the template is updated. New actions default to **Latest**; actions created before this option existed stay pinned to the version that was selected at the time. If the selected version doesn't exist or the template is later deleted, cases are created with the default case fields.
+
 Auto-push case to connected external system {applies_to}`stack: ga 9.4+` 
 :   If the selected case template is connected to an external incident management system, select **Auto-push case to connected external system** to automatically create a case in that external system whenever the Cases action is triggered (optional).
 
