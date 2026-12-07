@@ -16,7 +16,7 @@ import type { GetDrilldownsSchemaFnType } from '../drilldowns/types';
 
 export type EmbeddableTransforms<
   StoredEmbeddableState extends object = object,
-  EmbeddableState extends object = object
+  EmbeddableState extends object = object,
 > = {
   /**
    * Converts StoredEmbeddableState and injects references into EmbeddableState
@@ -47,7 +47,7 @@ export type EmbeddableTransforms<
 
 export type EmbeddableServerDefinition<
   StoredEmbeddableState extends object = object,
-  EmbeddableState extends object = object
+  EmbeddableState extends object = object,
 > = {
   /**
    * Title displayed in Open API documenation
@@ -76,6 +76,12 @@ export type EmbeddableServerDefinition<
    */
   // TODO - make required once all embeddables have schemas
   getSchema?: (getDrilldownsSchema: GetDrilldownsSchemaFnType) => ZodObjectType | undefined;
+
+  /**
+   * Optional schema used instead of `getSchema` when the embeddable can be pinned.
+   * Only provide this when pinned panels support state that non-pinned panels do not
+   */
+  getPinnedSchema?: (getDrilldownsSchema: GetDrilldownsSchemaFnType) => ZodObjectType | undefined;
 
   /**
    * Returns comparators used to determine whether two states are equal.

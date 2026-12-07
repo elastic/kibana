@@ -15,7 +15,7 @@ import type {
   Plugin,
   PublicAppInfo,
 } from '@kbn/core/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { EmbeddableStateTransfer } from './state_transfer';
 import { setKibanaServices } from './kibana_services';
 import { registerEmbeddablePublicDefinition } from './react_embeddable_system';
@@ -91,9 +91,8 @@ export class EmbeddablePublicPlugin implements Plugin<EmbeddableSetup, Embeddabl
         return AddFromLibraryFlyout;
       },
       getAddFromLibraryContentComponent: async () => {
-        const { AddFromLibraryContent } = await import(
-          './add_from_library/add_from_library_flyout'
-        );
+        const { AddFromLibraryContent } =
+          await import('./add_from_library/add_from_library_flyout');
         return AddFromLibraryContent;
       },
       // @ts-ignore

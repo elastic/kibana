@@ -21,6 +21,7 @@ import type { CreateScopedRunnerDepsMock, MockedTool, ToolRegistryMock } from '.
 import {
   createScopedRunnerDepsMock,
   createMockedTool,
+  createMockedExecutableTool,
   createToolRegistryMock,
 } from '../../../test_utils';
 import type { AnalyticsService } from '../../../telemetry';
@@ -35,6 +36,8 @@ import {
   HookLifecycle,
   AgentExecutionMode,
   ConversationOriginType,
+  ToolOrigin,
+  ToolType,
 } from '@kbn/agent-builder-common';
 
 jest.mock('@kbn/agent-builder-server/tools/utils', () => ({
@@ -258,6 +261,34 @@ describe('runTool', () => {
     );
   });
 
+  it('exposes the tools of the run to the tool handler through its tool scope', async () => {
+    const subTool = createMockedExecutableTool({
+      id: 'sub-tool',
+      execute: async () => ({ results: [] }),
+    });
+    runnerDeps.toolManager.getExecutable.mockImplementation((toolId) =>
+      toolId === subTool.id ? subTool : undefined
+    );
+    runnerDeps.toolManager.getToolMeta.mockReturnValue({
+      origin: ToolOrigin.registry,
+      type: ToolType.builtin,
+    });
+    toolHandler.mockImplementation(async (_params, { toolScope }) => {
+      const { results = [] } = await toolScope.execute({
+        toolId: 'sub-tool',
+        toolParams: { q: 'x' },
+      });
+      return { results };
+    });
+
+    await runTool({
+      toolExecutionParams: { toolId: 'test-tool', toolParams: { foo: 'bar' } },
+      parentManager: runnerManager,
+    });
+
+    expect(subTool.execute).toHaveBeenCalledWith({ toolParams: { q: 'x' }, source: 'agent' });
+  });
+
   it('records attachment changes made by the tool handler under its tool call id', async () => {
     const attachmentStateManager = createAttachmentStateManager([], {
       getTypeDefinition: () =>
@@ -265,7 +296,7 @@ describe('runTool', () => {
           id: 'text',
           validate: (input: unknown) => ({ valid: true, data: input }),
           format: () => ({ getRepresentation: () => ({ type: 'text', value: '' }) }),
-        } as unknown as AttachmentTypeDefinition),
+        }) as unknown as AttachmentTypeDefinition,
     });
     const manager = new RunnerManager({ ...runnerDeps, attachmentStateManager });
 

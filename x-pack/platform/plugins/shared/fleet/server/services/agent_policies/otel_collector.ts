@@ -26,13 +26,14 @@ import {
   FLEET_UNMANAGED_DATA_STREAM_TYPES,
   OTEL_COLLECTOR_INPUT_TYPE,
   otlpProtocol,
+  OTLP_AZURE_AUTH_EXTENSION,
   outputType,
   USE_APM_VAR_NAME,
 } from '../../../common/constants';
 import { FleetError } from '../../errors';
 import { getOutputIdForAgentPolicy } from '../../../common/services/output_helpers';
 import { pkgToPkgKey } from '../epm/registry';
-import { getOtlpAuthHeaders } from '../outputs/otlp_auth';
+import { getOtlpAuthHeaders, getOtlpAzureAuthExtension } from '../outputs/otlp_auth';
 import { hasDynamicSignalTypes } from '../../../common/services';
 
 import { buildOtelEsExporterConfig, parseYamlRecord } from './otel_output_settings';
@@ -58,6 +59,10 @@ import { buildOtelEsExporterConfig, parseYamlRecord } from './otel_output_settin
 // Recursively removes null and undefined values from a plain object so that
 // SO-layer cleanup sentinels (written when switching OTLP protocols) never
 // reach compiled collector config where the strict decoder would reject them.
+// A `null` OTLP `sending_queue` or `batch` is left out too, so the exporter uses its
+// defaults. Batching turned off therefore relies on the exporterhelper not batching by
+// default, which only holds while the `pkg.exporterhelper.queueBatchEnabled` feature
+// gate is off: once it is on by default, a left-out batch enables batching.
 const deepStripNulls = (obj: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(obj)
@@ -853,11 +858,20 @@ function generateOtelcolExporter(
         dataOutput.secrets?.auth?.credential,
         dataOutput.otlp_exporter
       );
+      // the collector requests the Azure token itself, with the client secret Fleet Server resolves
+      const azureAuthExtension = getOtlpAzureAuthExtension(
+        dataOutput.auth,
+        dataOutput.secrets?.auth?.azure_client_secret,
+        dataOutput.otlp_exporter
+      );
+      const azureAuthID = `${OTLP_AZURE_AUTH_EXTENSION}/${outputID}`;
       return {
-        extensions: {},
+        extensions: azureAuthExtension ? { [azureAuthID]: azureAuthExtension } : {},
         exporters: {
           [exporterID]: {
             ...exporterConfig,
+            // the authenticator always takes precedence over the exporter settings
+            ...(azureAuthExtension ? { auth: { authenticator: azureAuthID } } : {}),
             ...(authHeaders
               ? {
                   headers: {
