@@ -404,7 +404,7 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       const thread = await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r2::user_message' },
+        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
         { source: 'http_api' }
       );
 
@@ -422,6 +422,7 @@ describe('ConversationClient', () => {
         completedRoundTimeline('r1')
       );
       expect(types?.at(-1)).toBe(TimelineEventType.threadStarted);
+      expect(document?.events?.at(-1)?.id).toBe(`thread_started::${THREAD_ID}`);
       expect(types).not.toContain(ConversationActivityEventType.conversationCreated);
       expect(document?.events?.at(-1)?.created_at).toBe(document?.created_at);
       expect(new Date(document?.created_at ?? 0).getTime()).toBeGreaterThan(
@@ -471,7 +472,7 @@ describe('ConversationClient', () => {
       const threadCreated = indexedDocument(PARENT_ID)?.events?.at(-1);
 
       expect(threadCreated).toMatchObject({
-        id: `thread_created-${THREAD_ID}`,
+        id: `thread_created::${THREAD_ID}`,
         type: TimelineEventType.threadCreated,
       });
       expect(threadCreated?.data).toEqual({
@@ -483,11 +484,11 @@ describe('ConversationClient', () => {
       );
     });
 
-    it('records the last copied event as the cut of a thread cut before a message', async () => {
+    it('records the given agent response as the cut', async () => {
       serveParentAndIndexed(parentDocument());
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r2::user_message' },
+        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
         { source: 'http_api' }
       );
 
@@ -2590,6 +2591,20 @@ describe('ConversationClient', () => {
       mockEsClient.index.mockResolvedValue({});
     });
 
+    it('refuses a thread, whose template follows its parent', async () => {
+      getTemplateMock.mockReturnValue(makeTemplate('tmpl-a', {}));
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.applyTemplate('conversation-1', 'tmpl-a', { source: 'http_api' })
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
+    });
+
     it('throws a bad-request error when the template id is unknown', async () => {
       getTemplateMock.mockReturnValue(undefined);
       mockGetDocumentResponse(createConversationDocumentWithTemplate());
@@ -2790,6 +2805,19 @@ describe('ConversationClient', () => {
     beforeEach(() => {
       jest.clearAllMocks();
       mockEsClient.index.mockResolvedValue({ _seq_no: 2, _primary_term: 1 });
+    });
+
+    it('refuses a thread, whose metadata follows its parent', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.patchMetadata('conversation-1', { severity: 'high' }, { source: 'http_api' })
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
     });
 
     it('throws when the conversation has no template', async () => {
