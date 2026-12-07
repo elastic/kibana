@@ -16,7 +16,6 @@ import {
   EuiButtonGroup,
   EuiCallOut,
   EuiCodeBlock,
-  EuiComboBox,
   EuiFieldNumber,
   EuiFieldText,
   EuiFlexGroup,
@@ -36,9 +35,10 @@ import {
   EuiSuperSelect,
   EuiText,
   EuiTitle,
+  EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import type { EuiBasicTableColumn, EuiComboBoxOptionOption } from '@elastic/eui';
+import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
@@ -86,6 +86,7 @@ import {
   thresholdToDisplayNumber,
 } from './alert_template_meta';
 import type { CreateAlertPrefill } from './create_alert_context';
+import { RoutingTagsField } from './routing_tags_field';
 
 const PREVIEW_DEBOUNCE_MS = 350;
 
@@ -127,7 +128,8 @@ export function CreateAlertFlyout({
   onCreated: () => void;
 }) {
   const apiClient = useApiClient();
-  const { notifications } = useKibanaServices();
+  const { notifications, alertingVTwo } = useKibanaServices();
+  const [isHandedOff, setIsHandedOff] = useState<boolean>(false);
   const flyoutTitleId = useGeneratedHtmlId({ prefix: 'digitalExperienceCreateAlertTitle' });
 
   const isMobile =
@@ -566,18 +568,6 @@ export function CreateAlertFlyout({
     [templateChoices]
   );
 
-  const routingTagOptions = useMemo<Array<EuiComboBoxOptionOption<string>>>(
-    () => routingTags.map((tag) => ({ label: tag })),
-    [routingTags]
-  );
-
-  const handleCreateRoutingTag = (value: string) => {
-    const tag = value.trim();
-    if (tag && !routingTags.includes(tag)) {
-      setRoutingTags([...routingTags, tag]);
-    }
-  };
-
   const discoverTimeRange = useMemo(() => ({ from: `now-${lookback}`, to: 'now' }), [lookback]);
   const discoverHref = useDiscoverHref(generatedQuery, discoverTimeRange);
   const queryAccordionId = useGeneratedHtmlId({ prefix: 'digitalExperienceAlertQuery' });
@@ -775,6 +765,10 @@ export function CreateAlertFlyout({
       </EuiAccordion>
     </EuiPanel>
   );
+
+  if (isHandedOff && alertingVTwo) {
+    return <alertingVTwo.CreateRuleOptionsFlyout initialQuery={generatedQuery} onClose={onClose} />;
+  }
 
   return (
     <EuiFlyout
@@ -1083,33 +1077,7 @@ export function CreateAlertFlyout({
                 onChange={(event) => setName(event.target.value)}
               />
             </EuiFormRow>
-            <EuiFormRow
-              label={i18n.translate(
-                'xpack.digitalExperience.alerts.createFlyout.routingTagsLabel',
-                { defaultMessage: 'Routing tags' }
-              )}
-              helpText={i18n.translate(
-                'xpack.digitalExperience.alerts.createFlyout.routingTagsHelp',
-                {
-                  defaultMessage: 'Type a tag and press Enter. Defaults to {defaultTag}.',
-                  values: { defaultTag: DIGITAL_EXPERIENCE_ALERT_TAG },
-                }
-              )}
-              fullWidth
-            >
-              <EuiComboBox
-                fullWidth
-                noSuggestions
-                aria-label={i18n.translate(
-                  'xpack.digitalExperience.alerts.createFlyout.routingTagsAriaLabel',
-                  { defaultMessage: 'Routing tags' }
-                )}
-                data-test-subj="digitalExperienceAlertRoutingTagsInput"
-                selectedOptions={routingTagOptions}
-                onChange={(options) => setRoutingTags(options.map(({ label }) => label))}
-                onCreateOption={handleCreateRoutingTag}
-              />
-            </EuiFormRow>
+            <RoutingTagsField routingTags={routingTags} onChange={setRoutingTags} />
           </AlertFormSection>
         </EuiForm>
 
@@ -1133,17 +1101,44 @@ export function CreateAlertFlyout({
             </EuiButtonEmpty>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiButton
-              fill
-              isLoading={isSubmitting}
-              isDisabled={isInvalid}
-              onClick={handleSubmit}
-              data-test-subj="digitalExperienceAlertCreateSubmit"
-            >
-              {i18n.translate('xpack.digitalExperience.alerts.createFlyout.submit', {
-                defaultMessage: 'Create alert rule',
-              })}
-            </EuiButton>
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+              {alertingVTwo && (
+                <EuiFlexItem grow={false}>
+                  <EuiToolTip
+                    content={i18n.translate(
+                      'xpack.digitalExperience.alerts.createFlyout.editAsEsqlTooltip',
+                      {
+                        defaultMessage:
+                          'Continue in the Universal Alerting rule form with this query, for recovery, no-data, and other advanced settings. Rules created there are not listed on the Alerts tab.',
+                      }
+                    )}
+                  >
+                    <EuiButtonEmpty
+                      iconType="code"
+                      onClick={() => setIsHandedOff(true)}
+                      data-test-subj="digitalExperienceAlertEditAsEsql"
+                    >
+                      {i18n.translate('xpack.digitalExperience.alerts.createFlyout.editAsEsql', {
+                        defaultMessage: 'Edit as ES|QL rule',
+                      })}
+                    </EuiButtonEmpty>
+                  </EuiToolTip>
+                </EuiFlexItem>
+              )}
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  fill
+                  isLoading={isSubmitting}
+                  isDisabled={isInvalid}
+                  onClick={handleSubmit}
+                  data-test-subj="digitalExperienceAlertCreateSubmit"
+                >
+                  {i18n.translate('xpack.digitalExperience.alerts.createFlyout.submit', {
+                    defaultMessage: 'Create alert rule',
+                  })}
+                </EuiButton>
+              </EuiFlexItem>
+            </EuiFlexGroup>
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutFooter>

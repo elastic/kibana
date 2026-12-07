@@ -50,8 +50,11 @@ describe('CreateAlertFlyout', () => {
   const addSuccess = jest.fn();
   const getRedirectUrl = jest.fn(() => '/app/discover#/esql');
   const onCreated = jest.fn();
+  const httpGet = jest.fn();
+  const httpFetch = jest.fn();
+  const CreateRuleOptionsFlyout = jest.fn(() => <div data-test-subj="platformCreateRuleFlyout" />);
 
-  const renderFlyout = (prefill: CreateAlertPrefill) =>
+  const renderFlyout = async (prefill: CreateAlertPrefill) => {
     render(
       <I18nProvider>
         <EuiProvider>
@@ -59,6 +62,13 @@ describe('CreateAlertFlyout', () => {
         </EuiProvider>
       </I18nProvider>
     );
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId('digitalExperienceAlertRoutingMatchedPolicies') ??
+          screen.queryByTestId('digitalExperienceAlertRoutingNoPolicies')
+      ).toBeInTheDocument();
+    });
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -67,7 +77,24 @@ describe('CreateAlertFlyout', () => {
       notifications: { toasts: { addSuccess } },
       share: { url: { locators: { get: () => ({ getRedirectUrl }) } } },
       application: { capabilities: { discover_v2: { show: true } } },
+      http: { get: httpGet, fetch: httpFetch },
+      alertingVTwo: {
+        CreateRuleOptionsFlyout,
+        createAlertingV2HostApp: (app: string, paths: { actionPolicies: string }) => ({
+          actionPolicies: { app, pathPrefix: paths.actionPolicies },
+        }),
+      },
     } as never);
+    httpGet.mockResolvedValue({
+      items: [{ tag: 'oncall', policy_count: 1, policies: [{ id: 'p-1', name: 'Pager' }] }],
+      total_tags: 1,
+      is_truncated: false,
+    });
+    httpFetch.mockResolvedValue({
+      items: [{ action_policy: { id: 'p-2', name: 'Frontend Slack' }, category: 'tags' }],
+      evaluated_count: 2,
+      is_truncated: false,
+    });
     fetch.mockImplementation(async (endpoint: string) => {
       if (endpoint === 'POST /internal/digital_experience/alerts/preview') {
         return PREVIEW_RESPONSE;
@@ -80,7 +107,7 @@ describe('CreateAlertFlyout', () => {
   });
 
   it('shows prefilled context, generated ES|QL, live preview, and creates a rule on submit', async () => {
-    renderFlyout({
+    await renderFlyout({
       serviceName: 'otel-shop',
       templateId: 'web_vital',
       vital: 'lcp',
@@ -121,7 +148,7 @@ describe('CreateAlertFlyout', () => {
   });
 
   it('shows the vital ratings and the worst recent value next to the threshold', async () => {
-    renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
+    await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
 
     expect(screen.getByText(/Good ≤ .*2,500.*, poor > .*4,000/)).toBeInTheDocument();
     await waitFor(() => {
@@ -129,8 +156,8 @@ describe('CreateAlertFlyout', () => {
     });
   });
 
-  it('links the generated query to Discover over the lookback window', () => {
-    renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
+  it('links the generated query to Discover over the lookback window', async () => {
+    await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
 
     expect(screen.getByTestId('digitalExperienceAlertQueryOpenInDiscover')).toHaveAttribute(
       'href',
@@ -142,8 +169,8 @@ describe('CreateAlertFlyout', () => {
     });
   });
 
-  it('blocks submit when the lookback window is shorter than the check interval', () => {
-    renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
+  it('blocks submit when the lookback window is shorter than the check interval', async () => {
+    await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
 
     fireEvent.change(screen.getByTestId('digitalExperienceAlertEverySelect'), {
       target: { value: '1h' },
@@ -153,15 +180,56 @@ describe('CreateAlertFlyout', () => {
     expect(screen.getByTestId('digitalExperienceAlertCreateSubmit')).toBeDisabled();
   });
 
-  it('labels the page dimension as Screen for mobile templates', () => {
-    renderFlyout({ serviceName: 'otel-android', isMobile: true });
+  it('labels the page dimension as Screen for mobile templates', async () => {
+    await renderFlyout({ serviceName: 'otel-android', isMobile: true });
 
     expect(screen.getByTestId('digitalExperienceAlertGroupBy-page')).toHaveTextContent('Screen');
     expect(screen.getByText('Min sessions')).toBeInTheDocument();
   });
 
-  it('hides the sample floor for templates that do not use one', () => {
-    renderFlyout({ serviceName: 'otel-shop', templateId: 'error_group_spike' });
+  it('shows which action policies the routing tags notify through', async () => {
+    await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('digitalExperienceAlertRoutingMatchedPolicies')).toHaveTextContent(
+        'Notifies through 1 action policy: Frontend Slack'
+      );
+    });
+    expect(httpFetch).toHaveBeenCalledWith(
+      '/internal/alerting/v2/action_policies/_match',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ rule: { routing_tags: ['digital-experience'] } }),
+      })
+    );
+  });
+
+  it('warns when no action policy matches the routing tags', async () => {
+    httpFetch.mockResolvedValue({ items: [], evaluated_count: 2, is_truncated: false });
+    await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('digitalExperienceAlertRoutingNoPolicies')).toHaveTextContent(
+        "won't notify anyone"
+      );
+    });
+  });
+
+  it('hands the generated query off to the Universal Alerting rule form', async () => {
+    await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
+
+    fireEvent.click(screen.getByTestId('digitalExperienceAlertEditAsEsql'));
+
+    expect(screen.getByTestId('platformCreateRuleFlyout')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceCreateAlertFlyout')).not.toBeInTheDocument();
+    expect(CreateRuleOptionsFlyout).toHaveBeenCalledWith(
+      expect.objectContaining({ initialQuery: expect.stringContaining('PERCENTILE') }),
+      expect.anything()
+    );
+  });
+
+  it('hides the sample floor for templates that do not use one', async () => {
+    await renderFlyout({ serviceName: 'otel-shop', templateId: 'error_group_spike' });
 
     expect(screen.queryByTestId('digitalExperienceAlertMinSamplesInput')).not.toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceAlertCreateSubmit')).toBeEnabled();

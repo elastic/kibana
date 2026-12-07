@@ -33,13 +33,10 @@ import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useFormatters } from '../../hooks/use_formatters';
+import { useAlertingRuleHrefOf } from '../../hooks/use_alerting_rule_href';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { CREATE_ALERT_LABEL } from '../../labels';
-import {
-  ALERT_TEMPLATE_LABELS,
-  formatAlertValue,
-  getAlertingRuleHref,
-} from './alert_template_meta';
+import { ALERT_TEMPLATE_LABELS, formatAlertValue } from './alert_template_meta';
 import { useCreateAlert } from './create_alert_context';
 
 const formatSessionId = (sessionId: string): string =>
@@ -179,10 +176,7 @@ export function AlertsTab({
     }
   }, [apiClient, deletingRule, notifications.toasts]);
 
-  const prependBasePath = useCallback(
-    (path: string) => http.basePath.prepend(path),
-    [http.basePath]
-  );
+  const ruleHrefOf = useAlertingRuleHrefOf();
 
   // Server-generated alert/session URLs already carry `/s/{spaceId}` when in a non-default space.
   const prependServerBasePath = useCallback(
@@ -199,10 +193,7 @@ export function AlertsTab({
         }),
         render: (ruleName: string, rule: AlertRuleSummary) => (
           <div>
-            <EuiLink
-              href={getAlertingRuleHref(prependBasePath, rule.id)}
-              data-test-subj="digitalExperienceAlertRuleLink"
-            >
+            <EuiLink href={ruleHrefOf(rule.id)} data-test-subj="digitalExperienceAlertRuleLink">
               {ruleName}
             </EuiLink>
             {rule.description && (
@@ -291,7 +282,7 @@ export function AlertsTab({
         ),
       },
     ],
-    [prependBasePath, togglingRuleId, handleToggleEnabled]
+    [ruleHrefOf, togglingRuleId, handleToggleEnabled]
   );
 
   if (!isStatusLoading && !available) {
@@ -446,7 +437,7 @@ export function AlertsTab({
                           <EuiFlexItem grow={false}>
                             <EuiLink
                               data-test-subj="digitalExperienceAlertsTabLink"
-                              href={getAlertingRuleHref(prependBasePath, alert.ruleId)}
+                              href={ruleHrefOf(alert.ruleId)}
                             >
                               <strong>{alert.ruleName}</strong>
                             </EuiLink>

@@ -36,6 +36,7 @@ describe('AlertsTab', () => {
   const openCreateAlert = jest.fn();
   const addSuccess = jest.fn();
   const addDanger = jest.fn();
+  const getRuleRedirectUrl = jest.fn(({ ruleId }: { ruleId: string }) => `/app/r?rule=${ruleId}`);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -52,6 +53,12 @@ describe('AlertsTab', () => {
         },
       },
       notifications: { toasts: { addSuccess, addDanger } },
+      share: { url: { locators: { get: () => ({ getRedirectUrl: getRuleRedirectUrl }) } } },
+      alertingVTwo: {
+        createAlertingV2HostApp: (app: string, paths: { rules: string }) => ({
+          rules: { app, pathPrefix: paths.rules },
+        }),
+      },
     } as never);
     jest.mocked(useCreateAlert).mockReturnValue({
       available: true,
@@ -155,6 +162,14 @@ describe('AlertsTab', () => {
       'href',
       '/kbn/s/obs/app/digital_experience/otel-shop?source=otel&rangeFrom=1&rangeTo=2'
     );
+    expect(screen.getByTestId('digitalExperienceAlertsTabLink')).toHaveAttribute(
+      'href',
+      '/app/r?rule=rule-1'
+    );
+    expect(getRuleRedirectUrl).toHaveBeenCalledWith({
+      ruleId: 'rule-1',
+      host: { app: 'observabilityAlerting', pathPrefix: '/rules/universal' },
+    });
     expect(screen.getAllByTestId('digitalExperienceAlertSampleSessionLink')).toHaveLength(2);
     expect(screen.getByTestId('digitalExperienceAlertSampleReplayLink')).toHaveAttribute(
       'href',

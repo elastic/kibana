@@ -264,6 +264,3 @@ export const getFreezeKindLabel = (kind: MobileFreezeKind): string =>
     : i18n.translate('xpack.digitalExperience.alerts.freezeKind.anr', {
         defaultMessage: 'Android ANR rate',
       });
-
-export const getAlertingRuleHref = (prependBasePath: (path: string) => string, ruleId: string) =>
-  prependBasePath(`/app/alerting/rules/${encodeURIComponent(ruleId)}`);
