@@ -11,6 +11,7 @@ import React, { useContext, useEffect } from 'react';
 import { render, waitFor } from '@testing-library/react';
 import { BehaviorSubject } from 'rxjs';
 import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
+import { createDiscoverSessionMock } from '@kbn/saved-search-plugin/common/mocks';
 import { createDiscoverServicesMock } from '../../../../__mocks__/services';
 import { getDiscoverInternalStateMock } from '../../../../__mocks__/discover_state.mock';
 import { DiscoverToolkitTestProvider } from '../../../../__mocks__/test_provider';
@@ -69,6 +70,33 @@ describe('DiscoverSessionTopNavMenu', () => {
 
     await waitFor(() => {
       expect(services.application.navigateToApp).toHaveBeenCalledWith('discover');
+    });
+  });
+
+  it('adds the delete action for a persisted session', async () => {
+    const services = createDiscoverServicesMock();
+    services.application.currentAppId$ = new BehaviorSubject('discover');
+    services.capabilities.discover_v2 = { save: true, storeSearchSession: false };
+    const toolkit = getDiscoverInternalStateMock({ services });
+    await toolkit.initializeTabs({
+      persistedDiscoverSession: createDiscoverSessionMock({ id: 'test-session' }),
+    });
+
+    render(
+      <DiscoverToolkitTestProvider toolkit={toolkit}>
+        <DiscoverTopNavMenuProvider customizationContext={toolkit.customizationContext}>
+          <TopNavMenuCapture />
+          <DiscoverSessionTopNavMenu />
+        </DiscoverTopNavMenuProvider>
+      </DiscoverToolkitTestProvider>
+    );
+
+    await waitFor(() => {
+      expect(capturedTopNavMenu?.items?.map(({ id }) => id)).toEqual([
+        'new',
+        'open',
+        'deleteSession',
+      ]);
     });
   });
 });

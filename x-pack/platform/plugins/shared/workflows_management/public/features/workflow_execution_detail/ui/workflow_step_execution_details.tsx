@@ -48,6 +48,8 @@ interface WorkflowStepExecutionDetailsProps {
   resumeMessage?: string;
   resumeSchema?: JsonModelSchemaType;
   approvalLabels?: ApprovalLabels;
+  isBreakpointPause?: boolean;
+  pausedStepInput?: Record<string, unknown>;
   shouldAutoResume?: boolean;
   /** Shared with the tree-row Provide action so one submit disables both. */
   submitState?: React.ComponentProps<typeof ResumeExecutionButton>['submitState'];
@@ -75,6 +77,8 @@ export const WorkflowStepExecutionDetails = React.memo<WorkflowStepExecutionDeta
     resumeMessage,
     resumeSchema,
     approvalLabels,
+    isBreakpointPause,
+    pausedStepInput,
     shouldAutoResume = false,
     submitState,
     waitingStepExecutionId,
@@ -215,6 +219,8 @@ export const WorkflowStepExecutionDetails = React.memo<WorkflowStepExecutionDeta
                                 ? approvalLabels
                                 : (approvalLabelsForStepExecution(stepExecution) ?? approvalLabels)
                             }
+                            isBreakpointPause={isOwnWaitingStep && isBreakpointPause}
+                            pausedStepInput={isOwnWaitingStep ? pausedStepInput : undefined}
                             waitingStepExecutionId={stepExecution?.id}
                             submitState={submitState}
                           />

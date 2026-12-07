@@ -12,4 +12,4 @@ export type {
   ModelVersionSummary,
 } from './src/extract_migration_info';
 export { extractMigrationInfo } from './src/extract_migration_info';
-export { getTypeHashes, getMigrationHash } from './src/get_migration_hash';
+export { getMigrationHash } from './src/get_migration_hash';

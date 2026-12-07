@@ -208,4 +208,21 @@ describe('RuleEventsSignalStore reading from .rule-events', () => {
       6,
     ]);
   });
+
+  it('reads the newest signal of each series, the later minute of a tick first', async () => {
+    // One tick writes both minutes of a series under the same schedule time; minutes 9 and 10 are
+    // later than anything the other cases write, so these two series are the newest in the space.
+    await seed([
+      createSignal({ fingerprint: 'newest-a', minute: 0, value: 1, writtenAtMinute: 10 }),
+      createSignal({ fingerprint: 'newest-a', minute: 1, value: 2, writtenAtMinute: 10 }),
+      createSignal({ fingerprint: 'newest-b', minute: 0, value: 3, writtenAtMinute: 9 }),
+    ]);
+
+    const signals = await store.readNewest({ spaceId: 'default', limit: 2 });
+
+    expect(signals.map(({ data }) => [data.fingerprint, data.value])).toEqual([
+      ['newest-a', 2],
+      ['newest-b', 3],
+    ]);
+  });
 });
