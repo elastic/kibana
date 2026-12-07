@@ -19,6 +19,7 @@ export const CI_SUMMARY_PREFIX = 'ci-summary';
 export type CiSummaryFailureKind =
   | 'test_failures'
   | 'command_failed'
+  | 'triggered_build_failed'
   | 'timeout'
   | 'agent_lost'
   | 'canceled';
@@ -57,12 +58,16 @@ export interface CiSummaryJob {
   testFailures?: CiSummaryTestFailures;
   /** Buildkite artifact URL (auth required) holding the tail of the failing section. */
   logTailUrl?: string;
+  /** Trigger jobs: the downstream build, where the actual failures are. */
+  triggeredBuildUrl?: string;
 }
 
 export interface CiSummary {
   schemaVersion: typeof CI_SUMMARY_SCHEMA_VERSION;
   /** False when the producer hit a cap or a partial error; the manifest is still usable. */
   complete: boolean;
+  /** Job rows dropped to fit the size cap; `summary` still counts them. */
+  omittedJobs?: number;
   generatedAt: string;
   build: {
     id: string;

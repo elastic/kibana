@@ -98,6 +98,7 @@ const build = {
 interface RunCall {
   file: string;
   args: string[];
+  timeoutMs: number;
 }
 
 describe('runBuildSummary', () => {
@@ -152,8 +153,8 @@ describe('runBuildSummary', () => {
     },
   ];
 
-  const run = (file: string, args: string[]) => {
-    calls.push({ file, args });
+  const run = (file: string, args: string[], timeoutMs: number) => {
+    calls.push({ file, args, timeoutMs });
     if (file.endsWith('download_artifact.sh')) {
       const dir = args[args.length - 1];
       mkdirSync(dir, { recursive: true });
@@ -212,7 +213,9 @@ describe('runBuildSummary', () => {
       `buildkite-agent artifact upload '${OUT_DIR}/logs/*.txt'`,
       expect.anything()
     );
-    expect(calls).toEqual([
+    expect(calls.every((c) => c.timeoutMs > 0)).toBe(true);
+    // kibana-pull-request writes the PR pointer but never the shared schema.
+    expect(calls.map(({ file, args }) => ({ file, args }))).toEqual([
       {
         file: '.buildkite/scripts/common/download_artifact.sh',
         args: ['--include-retried-jobs', 'target/test_failures/*.json', `${OUT_DIR}/test_failures`],
@@ -229,16 +232,6 @@ describe('runBuildSummary', () => {
           '--no-user-output-enabled',
           `${OUT_DIR}/summary.json`,
           'gs://ci-artifacts.kibana.dev/ci-summary/build/build-uuid.json',
-        ],
-      },
-      {
-        file: 'gcloud',
-        args: [
-          'storage',
-          'cp',
-          '--no-user-output-enabled',
-          SCHEMA_PATH,
-          'gs://ci-artifacts.kibana.dev/ci-summary/schema/v1.json',
         ],
       },
       {
@@ -277,8 +270,8 @@ describe('runBuildSummary', () => {
 
     const { manifest } = await runBuildSummary({
       client,
-      run: (file, args) => {
-        calls.push({ file, args });
+      run: (file, args, timeoutMs) => {
+        calls.push({ file, args, timeoutMs });
         if (file.endsWith('download_artifact.sh')) {
           throw new Error('timeout: command not found');
         }
@@ -349,5 +342,81 @@ describe('runBuildSummary', () => {
     expect(byId.types.logTailUrl).toBeUndefined();
     expect(byId.types.failingSection).toBeNull();
     expect(byId.ftr).toMatchObject({ failingSection: '--- FTR', logTailUrl: expect.any(String) });
+  });
+
+  it('still publishes, without log tail URLs, when the log tail artifacts cannot be located', async () => {
+    nock(BASE_URL)
+      .get(`${BUILD_PATH}/artifacts`)
+      .query({ per_page: 100 })
+      .reply(200, [])
+      .get(`${BUILD_PATH}/artifacts`)
+      .query({ per_page: 100 })
+      .reply(500);
+
+    const { manifest } = await runBuildSummary({
+      client,
+      run,
+      env: ENV,
+      now: () => NOW,
+      schemaPath: SCHEMA_PATH,
+      outDir: OUT_DIR,
+      log: () => {},
+    });
+
+    expect(manifest.complete).toBe(false);
+    const byId = Object.fromEntries(manifest.jobs.map((j) => [j.id, j]));
+    expect(byId.types).toMatchObject({ failingSection: '--- Check Types' });
+    expect(byId.types.logTailUrl).toBeUndefined();
+    expect(calls.map((c) => c.args[c.args.length - 1])).toContain(
+      'gs://ci-artifacts.kibana.dev/ci-summary/build/build-uuid.json'
+    );
+  });
+
+  it.each([
+    [
+      'kibana-on-merge builds of main publish the schema',
+      'kibana-on-merge',
+      { branch: 'main', pull_request: null },
+      ['build/build-uuid.json', 'schema/v1.json'],
+    ],
+    [
+      'release-branch builds leave the schema alone',
+      'kibana-on-merge',
+      { branch: '9.4', pull_request: null },
+      ['build/build-uuid.json'],
+    ],
+    [
+      'child PR pipelines leave the PR pointer alone',
+      'kibana-evals-pr-llm-evals',
+      {},
+      ['build/build-uuid.json'],
+    ],
+  ])('%s', async (_title, pipeline, overrides, destinations) => {
+    nock.cleanAll();
+    const path = `/v2/organizations/elastic/pipelines/${pipeline}/builds/7`;
+    nock(BASE_URL)
+      .get(path)
+      .query({ include_retried_jobs: 'true' })
+      .reply(200, { ...build, ...overrides, pipeline: { slug: pipeline }, jobs: [build.jobs[0]] });
+    nock(BASE_URL).get(`${path}/artifacts`).query({ per_page: 100 }).reply(200, []);
+
+    await runBuildSummary({
+      client,
+      run,
+      env: { ...ENV, BUILDKITE_PIPELINE_SLUG: pipeline },
+      now: () => NOW,
+      schemaPath: SCHEMA_PATH,
+      outDir: OUT_DIR,
+      log: () => {},
+    });
+
+    expect(
+      calls
+        .filter((c) => c.file === 'gcloud')
+        .map((c) =>
+          c.args[c.args.length - 1].replace('gs://ci-artifacts.kibana.dev/ci-summary/', '')
+        )
+    ).toEqual(destinations);
+    expect(execFileSyncMock).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://ci-artifacts.kibana.dev/ci-summary/schema/v1.json",
   "title": "Kibana CI Summary",
-  "description": "Per-build summary of Buildkite job outcomes, produced by the Post-Build step while the build is still running. Published to https://ci-artifacts.kibana.dev/ci-summary/build/<BUILDKITE_BUILD_ID>.json and https://ci-artifacts.kibana.dev/ci-summary/pr/<PR_NUMBER>/latest.json. Contains no raw log bytes; logTailUrl requires Buildkite auth. Additive fields may appear within the same schemaVersion; consumers must ignore unknown properties.",
+  "description": "Per-build summary of Buildkite job outcomes, produced by the Post-Build step while the build is still running. Published to https://ci-artifacts.kibana.dev/ci-summary/build/<BUILDKITE_BUILD_ID>.json; kibana-pull-request builds also update https://ci-artifacts.kibana.dev/ci-summary/pr/<PR_NUMBER>/latest.json. This schema is published from kibana-on-merge builds of main. Contains no raw log bytes; logTailUrl requires Buildkite auth. Additive fields may appear within the same schemaVersion; consumers must ignore unknown properties.",
   "type": "object",
   "required": ["schemaVersion", "complete", "generatedAt", "build", "summary", "jobs"],
   "properties": {
@@ -10,6 +10,10 @@
     "complete": {
       "type": "boolean",
       "description": "False when the producer hit a cap or partial error. The manifest is still usable."
+    },
+    "omittedJobs": {
+      "type": "integer",
+      "description": "Job rows dropped to fit the 200 KB size cap: retried attempts first, then passed and skipped rows, then rows from the end of the list. The summary counts still include them."
     },
     "generatedAt": { "type": "string", "format": "date-time" },
     "build": {
@@ -126,7 +130,15 @@
         "durationMs": { "type": ["integer", "null"] },
         "url": { "type": "string", "format": "uri" },
         "failureKind": {
-          "enum": ["test_failures", "command_failed", "timeout", "agent_lost", "canceled", null]
+          "enum": [
+            "test_failures",
+            "command_failed",
+            "triggered_build_failed",
+            "timeout",
+            "agent_lost",
+            "canceled",
+            null
+          ]
         },
         "failingSection": {
           "type": ["string", "null"],
@@ -148,6 +160,11 @@
           "type": "string",
           "format": "uri",
           "description": "Buildkite artifact (auth required) with the tail of the failing section, ANSI stripped."
+        },
+        "triggeredBuildUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Trigger jobs only: the downstream build whose failures this job reflects."
         }
       }
     }

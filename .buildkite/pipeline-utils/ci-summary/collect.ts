@@ -53,8 +53,9 @@ export interface CollectInput {
   now: Date;
 }
 
-/** Script jobs only; wait/block/trigger jobs carry no outcome an agent needs. */
-export const isReportableJob = (job: Job): boolean => job.type === 'script';
+/** Script and trigger jobs; wait/block jobs carry no outcome an agent needs. */
+export const isReportableJob = (job: Job): boolean =>
+  job.type === 'script' || job.type === 'trigger';
 
 export const classifyJob = (job: Job, testFailureCount: number): CiSummaryFailureKind | null => {
   if (job.state === 'canceled' || job.state === 'canceling') {
@@ -65,6 +66,9 @@ export const classifyJob = (job: Job, testFailureCount: number): CiSummaryFailur
   }
   if (HARD_FAILURE_STATES[job.state] !== true) {
     return null;
+  }
+  if (job.type === 'trigger') {
+    return 'triggered_build_failed';
   }
   // Buildkite reports -1 when the agent was lost or the process was killed externally.
   if (job.exit_status === -1) {
@@ -105,12 +109,12 @@ export interface LogTailSelection {
   skipped: number;
 }
 
-/** Jobs whose logs are worth fetching: final attempts that did not pass, hard failures first. */
+/** Jobs whose logs are worth fetching: final script attempts that did not pass, hard failures first. */
 export const selectLogTailJobs = (jobs: Job[]): LogTailSelection => {
   const eligible = jobs
     .filter(
       (job) =>
-        isReportableJob(job) &&
+        job.type === 'script' &&
         !job.retried &&
         (HARD_FAILURE_STATES[job.state] === true || job.soft_failed)
     )
@@ -166,9 +170,9 @@ export const collectSummary = ({
       key: job.step_key,
       label: job.name,
       state,
-      exitStatus: job.exit_status,
+      exitStatus: job.exit_status ?? null,
       softFailed: job.soft_failed,
-      retried: job.retried,
+      retried: job.retried ?? false,
       retryCount: job.retries_count ?? 0,
       durationMs: durationMs(job.started_at, job.finished_at),
       url: job.web_url,
@@ -192,6 +196,10 @@ export const collectSummary = ({
 
     if (log?.logTailUrl) {
       entry.logTailUrl = log.logTailUrl;
+    }
+
+    if (job.triggered_build) {
+      entry.triggeredBuildUrl = job.triggered_build.web_url;
     }
 
     jobs.push(entry);
@@ -252,37 +260,61 @@ export const collectSummary = ({
 };
 
 /**
- * Enforces the public size cap by dropping optional per-job detail (issue links first,
- * then log tail URLs). Returns the serialized manifest and whether anything was dropped.
+ * Enforces the public size cap: drops issue links, then log tail URLs, then retried
+ * attempts, then passed/skipped rows, and finally keeps the longest prefix of the
+ * remaining rows that fits. Returns the serialized manifest and whether anything was dropped.
  */
 export const serializeWithinCap = (
   manifest: CiSummary,
   maxBytes = MAX_MANIFEST_BYTES
 ): { json: string; trimmed: boolean } => {
-  let json = JSON.stringify(manifest, null, 2);
+  const json = JSON.stringify(manifest, null, 2);
   if (Buffer.byteLength(json) <= maxBytes) {
     return { json, trimmed: false };
   }
 
-  const trimmed: CiSummary = {
-    ...manifest,
-    complete: false,
-    jobs: manifest.jobs.map((job) =>
-      job.testFailures ? { ...job, testFailures: { ...job.testFailures, githubIssues: [] } } : job
-    ),
-  };
-  json = JSON.stringify(trimmed, null, 2);
-  if (Buffer.byteLength(json) <= maxBytes) {
-    return { json, trimmed: true };
+  const serialize = (jobs: CiSummaryJob[]): string =>
+    JSON.stringify(
+      {
+        ...manifest,
+        complete: false,
+        ...(jobs.length < manifest.jobs.length
+          ? { omittedJobs: manifest.jobs.length - jobs.length }
+          : {}),
+        jobs,
+      },
+      null,
+      2
+    );
+
+  const reductions: Array<(jobs: CiSummaryJob[]) => CiSummaryJob[]> = [
+    (jobs) =>
+      jobs.map((job) =>
+        job.testFailures ? { ...job, testFailures: { ...job.testFailures, githubIssues: [] } } : job
+      ),
+    (jobs) => jobs.map(({ logTailUrl, ...job }) => job),
+    (jobs) => jobs.filter((job) => !job.retried),
+    (jobs) => jobs.filter((job) => job.state !== 'passed' && job.state !== 'skipped'),
+  ];
+  let rows = manifest.jobs;
+  for (const reduce of reductions) {
+    rows = reduce(rows);
+    const candidate = serialize(rows);
+    if (Buffer.byteLength(candidate) <= maxBytes) {
+      return { json: candidate, trimmed: true };
+    }
   }
 
-  trimmed.jobs = trimmed.jobs.map(({ logTailUrl, ...job }) => job);
-  json = JSON.stringify(trimmed, null, 2);
-  if (Buffer.byteLength(json) <= maxBytes) {
-    return { json, trimmed: true };
+  // Largest prefix that fits; zero rows when even the header alone exceeds the cap.
+  let low = 0;
+  let high = rows.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (Buffer.byteLength(serialize(rows.slice(0, mid))) <= maxBytes) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
   }
-
-  // Last resort: retried attempts are the least valuable rows.
-  trimmed.jobs = trimmed.jobs.filter((job) => !job.retried);
-  return { json: JSON.stringify(trimmed, null, 2), trimmed: true };
+  return { json: serialize(rows.slice(0, low)), trimmed: true };
 };

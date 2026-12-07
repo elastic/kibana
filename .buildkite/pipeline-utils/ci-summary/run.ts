@@ -37,11 +37,19 @@ const ACTIVATE_SA = '.buildkite/scripts/common/activate_service_account.sh';
 const DOWNLOAD_ARTIFACT = '.buildkite/scripts/common/download_artifact.sh';
 const TEST_FAILURE_ARTIFACT_RE = /^target\/test_failures\/.*\.json$/;
 const MAX_SINGLE_LOG_TIMEOUT_MS = 60 * 1000;
+// Post-Build has a 10 minute step timeout: 2 min download + 4 min logs + 5 x 30 s publish.
+const DOWNLOAD_TIMEOUT_MS = 2 * 60 * 1000;
+const PUBLISH_COMMAND_TIMEOUT_MS = 30 * 1000;
+/** Only this pipeline writes the per-PR pointer; child pipelines (e.g. evals) share the PR number. */
+const PR_POINTER_PIPELINE = 'kibana-pull-request';
+/** The canonical schema is published only from merged code. */
+const SCHEMA_PIPELINE = 'kibana-on-merge';
+const SCHEMA_BRANCH = 'main';
 
 export interface BuildSummaryDeps {
   client: BuildkiteClient;
-  /** Runs an executable; throws on non-zero exit. */
-  run: (file: string, args: string[]) => void;
+  /** Runs an executable; throws on non-zero exit or once `timeoutMs` elapses. */
+  run: (file: string, args: string[], timeoutMs: number) => void;
   env: NodeJS.ProcessEnv;
   now: () => Date;
   /** Absolute path to `schema.json`, uploaded alongside the manifest. */
@@ -66,7 +74,11 @@ const downloadTestFailures = (
   }
   mkdirSync(dir, { recursive: true });
   try {
-    deps.run(DOWNLOAD_ARTIFACT, ['--include-retried-jobs', 'target/test_failures/*.json', dir]);
+    deps.run(
+      DOWNLOAD_ARTIFACT,
+      ['--include-retried-jobs', 'target/test_failures/*.json', dir],
+      DOWNLOAD_TIMEOUT_MS
+    );
   } catch (ex) {
     deps.log(`Test failure artifacts exist but could not be downloaded: ${(ex as Error).message}`);
     return { failures: [], ok: false };
@@ -136,38 +148,33 @@ const publish = (
   run: BuildSummaryDeps['run'],
   summaryPath: string,
   schemaPath: string,
-  buildId: string,
-  prNumber: number | null
+  build: Build,
+  prPointer: number | null
 ): void => {
   const root = `gs://${CI_SUMMARY_BUCKET}/${CI_SUMMARY_PREFIX}`;
-  run(ACTIVATE_SA, [`gs://${CI_SUMMARY_BUCKET}`]);
+  const copy = (args: string[]) =>
+    run('gcloud', ['storage', 'cp', ...args], PUBLISH_COMMAND_TIMEOUT_MS);
+
+  run(ACTIVATE_SA, [`gs://${CI_SUMMARY_BUCKET}`], PUBLISH_COMMAND_TIMEOUT_MS);
   try {
-    run('gcloud', [
-      'storage',
-      'cp',
-      '--no-user-output-enabled',
-      summaryPath,
-      `${root}/build/${buildId}.json`,
-    ]);
-    run('gcloud', [
-      'storage',
-      'cp',
-      '--no-user-output-enabled',
-      schemaPath,
-      `${root}/schema/v${CI_SUMMARY_SCHEMA_VERSION}.json`,
-    ]);
-    if (prNumber !== null) {
-      run('gcloud', [
-        'storage',
-        'cp',
+    copy(['--no-user-output-enabled', summaryPath, `${root}/build/${build.id}.json`]);
+    if (build.pipeline.slug === SCHEMA_PIPELINE && build.branch === SCHEMA_BRANCH) {
+      copy([
+        '--no-user-output-enabled',
+        schemaPath,
+        `${root}/schema/v${CI_SUMMARY_SCHEMA_VERSION}.json`,
+      ]);
+    }
+    if (prPointer !== null) {
+      copy([
         '--cache-control=no-cache, max-age=0, no-transform',
         '--no-user-output-enabled',
         summaryPath,
-        `${root}/pr/${prNumber}/latest.json`,
+        `${root}/pr/${prPointer}/latest.json`,
       ]);
     }
   } finally {
-    run(ACTIVATE_SA, ['--unset-impersonation']);
+    run(ACTIVATE_SA, ['--unset-impersonation'], PUBLISH_COMMAND_TIMEOUT_MS);
   }
 };
 
@@ -198,14 +205,20 @@ export const runBuildSummary = async (deps: BuildSummaryDeps): Promise<BuildSumm
     log(`${selection.skipped} failed job(s) beyond the log tail cap; their logs were not fetched`);
   }
   const fetched = await fetchLogTails({ client, now, log }, build, selection.jobs, logsDir);
-  await resolveLogTailUrls(client, build, env.BUILDKITE_JOB_ID, logsDir, fetched.logs);
+  let logTailUrlsOk = true;
+  try {
+    await resolveLogTailUrls(client, build, env.BUILDKITE_JOB_ID, logsDir, fetched.logs);
+  } catch (ex) {
+    logTailUrlsOk = false;
+    log(`Could not upload or locate log tail artifacts: ${(ex as Error).message}`);
+  }
 
   const manifest = collectSummary({
     build,
     success,
     testFailures: testFailures.failures,
     logs: fetched.logs,
-    complete: testFailures.ok && fetched.ok && selection.skipped === 0,
+    complete: testFailures.ok && fetched.ok && logTailUrlsOk && selection.skipped === 0,
     now: now(),
   });
   const { json, trimmed } = serializeWithinCap(manifest);
@@ -215,12 +228,13 @@ export const runBuildSummary = async (deps: BuildSummaryDeps): Promise<BuildSumm
   writeFileSync(summaryPath, json);
 
   const { prNumber } = manifest.build;
-  publish(run, summaryPath, schemaPath, build.id, prNumber);
+  const prPointer = build.pipeline.slug === PR_POINTER_PIPELINE ? prNumber : null;
+  publish(run, summaryPath, schemaPath, build, prPointer);
 
-  if (prNumber !== null) {
+  if (prPointer !== null) {
     client.setMetadata(
       'pr_comment:ci_summary:head',
-      `* [CI Summary](${getCiSummaryPrUrl(prNumber)})`
+      `* [CI Summary](${getCiSummaryPrUrl(prPointer)})`
     );
   }
 

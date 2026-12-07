@@ -92,6 +92,7 @@ describe('classifyJob', () => {
     [{ state: 'failed', exit_status: 1 }, 2, 'test_failures'],
     [{ state: 'failed', exit_status: 1 }, 0, 'command_failed'],
     [{ state: 'failed', exit_status: 1, soft_failed: true }, 0, 'command_failed'],
+    [{ type: 'trigger', state: 'failed', exit_status: undefined }, 0, 'triggered_build_failed'],
   ])('%j with %d test failures -> %s', (overrides, failures, expected) => {
     expect(classifyJob(job(overrides), failures)).toBe(expected);
   });
@@ -104,6 +105,7 @@ describe('selectLogTailJobs', () => {
       job({ id: 'ok' }),
       job({ id: 'old', state: 'failed', retried: true }),
       job({ id: 'wait', type: 'waiter', state: 'failed' }),
+      job({ id: 'trigger', type: 'trigger', state: 'failed' }),
       job({ id: 'hard', state: 'failed' }),
     ]);
     expect(selected.map((j) => j.id)).toEqual(['hard', 'soft']);
@@ -141,6 +143,23 @@ describe('collectSummary', () => {
         job({ id: 'skip', state: 'broken', exit_status: null }),
         job({ id: 'wait', type: 'waiter' }),
         job({ id: 'post-build', name: 'Post-Build', state: 'running', exit_status: null }),
+        // Trigger jobs come back without exit_status, retried or retries_count.
+        {
+          id: 'trigger',
+          type: 'trigger',
+          name: 'Trigger Security Solution on-merge tests',
+          step_key: null,
+          state: 'failed',
+          soft_failed: false,
+          started_at: '2026-01-01T00:00:00.000Z',
+          finished_at: '2026-01-01T00:30:00.000Z',
+          web_url: 'https://buildkite.com/elastic/kibana-on-merge/builds/1#trigger',
+          triggered_build: {
+            id: 'child',
+            number: 5,
+            web_url: 'https://buildkite.com/elastic/kibana-security-solution-on-merge/builds/5',
+          },
+        } as Job,
       ],
       { pull_request: { id: '4242', base: 'main', repository: 'elastic/kibana' } }
     );
@@ -173,9 +192,9 @@ describe('collectSummary', () => {
       durationMs: 60 * 60 * 1000,
     });
     expect(manifest.summary).toEqual({
-      total: 7,
+      total: 8,
       passed: 2,
-      failed: 2,
+      failed: 3,
       softFailed: 1,
       skipped: 1,
       canceled: 0,
@@ -205,6 +224,21 @@ describe('collectSummary', () => {
     expect(byId.soft).toMatchObject({ state: 'soft_failed', failureKind: 'command_failed' });
     expect(byId['flaky-old']).toMatchObject({ state: 'failed', retried: true });
     expect(byId['flaky-new']).toMatchObject({ state: 'passed', retryCount: 1 });
+    expect(byId.trigger).toEqual({
+      id: 'trigger',
+      key: null,
+      label: 'Trigger Security Solution on-merge tests',
+      state: 'failed',
+      exitStatus: null,
+      softFailed: false,
+      retried: false,
+      retryCount: 0,
+      durationMs: 30 * 60 * 1000,
+      url: 'https://buildkite.com/elastic/kibana-on-merge/builds/1#trigger',
+      failureKind: 'triggered_build_failed',
+      failingSection: null,
+      triggeredBuildUrl: 'https://buildkite.com/elastic/kibana-security-solution-on-merge/builds/5',
+    });
   });
 
   it('reports a passed build with no PR', () => {
@@ -267,9 +301,54 @@ describe('serializeWithinCap', () => {
 
     const tighter = serializeWithinCap(manifest, 1);
     const smallest = JSON.parse(tighter.json);
-    expect(smallest.jobs.every((j: { logTailUrl?: string }) => j.logTailUrl === undefined)).toBe(
-      true
-    );
+    expect(smallest.jobs).toEqual([]);
+    expect(smallest.omittedJobs).toBe(40);
+    expect(smallest.summary.failed).toBe(40);
     expect(validate(smallest)).toBe(true);
+  });
+
+  it('drops passed rows, then truncates, so the output never exceeds the cap', () => {
+    const mixed = build([
+      ...Array.from({ length: 30 }, (_, i) => job({ id: `pass-${i}` })),
+      ...Array.from({ length: 10 }, (_, i) =>
+        job({ id: `fail-${i}`, state: 'failed', exit_status: 1 })
+      ),
+    ]);
+    const full = collectSummary({
+      build: mixed,
+      success: false,
+      testFailures: [],
+      logs: new Map(),
+      complete: true,
+      now: NOW,
+    });
+    const failedIds = Array.from({ length: 10 }, (_, i) => `fail-${i}`);
+    const failedOnlyBytes = Buffer.byteLength(
+      JSON.stringify(
+        {
+          ...full,
+          complete: false,
+          omittedJobs: 30,
+          jobs: full.jobs.filter((j) => j.state === 'failed'),
+        },
+        null,
+        2
+      )
+    );
+
+    const withoutPassed = serializeWithinCap(full, failedOnlyBytes);
+    expect(Buffer.byteLength(withoutPassed.json)).toBeLessThanOrEqual(failedOnlyBytes);
+    const kept = JSON.parse(withoutPassed.json);
+    expect(kept.jobs.map((j: { id: string }) => j.id)).toEqual(failedIds);
+    expect(kept.omittedJobs).toBe(30);
+    expect(kept.summary.total).toBe(40);
+    expect(validate(kept)).toBe(true);
+
+    const truncated = serializeWithinCap(full, failedOnlyBytes - 1);
+    expect(Buffer.byteLength(truncated.json)).toBeLessThanOrEqual(failedOnlyBytes - 1);
+    const prefix = JSON.parse(truncated.json);
+    expect(prefix.jobs.map((j: { id: string }) => j.id)).toEqual(failedIds.slice(0, 9));
+    expect(prefix.omittedJobs).toBe(31);
+    expect(validate(prefix)).toBe(true);
   });
 });

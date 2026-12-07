@@ -51,7 +51,8 @@ export interface Job {
   logs_url: string;
   raw_log_url: string;
   command: string | null;
-  exit_status: null | number;
+  /** Absent on trigger jobs. */
+  exit_status?: null | number;
   artifact_paths: string;
   artifacts_url: string;
   created_at: string;
@@ -62,10 +63,18 @@ export interface Job {
   agent: Agent;
   agent_query_rules: string[];
   web_url: string;
-  retried: boolean;
+  /** Absent on trigger jobs. */
+  retried?: boolean;
   retried_in_job_id: string;
-  retries_count: number;
+  /** Absent on trigger jobs. */
+  retries_count?: number;
   soft_failed: boolean;
+  /** Set on trigger jobs once the downstream build exists. */
+  triggered_build?: {
+    id: string;
+    number: number;
+    web_url: string;
+  };
   unblocked_by: {
     id: string;
     name: string;

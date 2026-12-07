@@ -15,9 +15,10 @@ import { BuildkiteClient, CiSummary } from '#pipeline-utils';
 (async () => {
   try {
     const { url } = await CiSummary.runBuildSummary({
-      client: new BuildkiteClient(),
-      run: (file, args) => {
-        execFileSync(file, args, { stdio: ['ignore', 'inherit', 'inherit'] });
+      // Bounds getBuild/getArtifacts; log fetches pass their own per-request timeout.
+      client: new BuildkiteClient({ timeoutMs: 60 * 1000 }),
+      run: (file, args, timeoutMs) => {
+        execFileSync(file, args, { stdio: ['ignore', 'inherit', 'inherit'], timeout: timeoutMs });
       },
       env: process.env,
       now: () => new Date(),
