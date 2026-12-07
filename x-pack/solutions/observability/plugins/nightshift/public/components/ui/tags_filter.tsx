@@ -10,7 +10,6 @@ import {
   EuiFilterButton,
   EuiNotificationBadge,
   EuiPopover,
-  EuiPopoverFooter,
   EuiSelectable,
   EuiText,
   useEuiTheme,
@@ -23,15 +22,15 @@ import { useFetchInvestigationTags } from '../../data/investigations/use_fetch_i
 const TAGS_LABEL = i18n.translate('xpack.nightshift.tagsFilter.label', { defaultMessage: 'Tags' });
 
 const SEARCH_PLACEHOLDER = i18n.translate('xpack.nightshift.tagsFilter.searchPlaceholder', {
-  defaultMessage: 'Filter tags, e.g. team: or checkout',
-});
-
-const SEMANTICS_NOTE = i18n.translate('xpack.nightshift.tagsFilter.semanticsNote', {
-  defaultMessage: 'Same key: matches any. Different keys: matches all.',
+  defaultMessage: 'Search tags',
 });
 
 const NO_TAGS = i18n.translate('xpack.nightshift.tagsFilter.empty', {
-  defaultMessage: 'No investigation has tags yet.',
+  defaultMessage: 'No tags yet',
+});
+
+const OTHER_TAGS = i18n.translate('xpack.nightshift.tagsFilter.otherTags', {
+  defaultMessage: 'Other tags',
 });
 
 interface TagsFilterProps {
@@ -42,7 +41,10 @@ interface TagsFilterProps {
 
 type TagOption = EuiSelectableOption<{ value?: string }>;
 
-const keyOf = (tag: string) => tag.slice(0, tag.indexOf(':'));
+const keyOf = (tag: string) => {
+  const separator = tag.indexOf(':');
+  return separator > 0 ? tag.slice(0, separator) : '';
+};
 
 /**
  * Filter by `key:value` tags. Type to narrow the list (matches anywhere in the tag, so `team:`
@@ -65,7 +67,7 @@ export const TagsFilter = ({ selected, onChange, testSubject }: TagsFilterProps)
       byKey.set(key, [...(byKey.get(key) ?? []), tag]);
     }
     return [...byKey.entries()].flatMap(([key, keyTags]): TagOption[] => [
-      { label: key, isGroupLabel: true, key: `group-${key}` },
+      { label: key || OTHER_TAGS, isGroupLabel: true, key: `group-${key}` },
       ...keyTags.map((tag): TagOption => ({
         key: tag,
         value: tag,
@@ -111,7 +113,11 @@ export const TagsFilter = ({ selected, onChange, testSubject }: TagsFilterProps)
         }}
         options={options}
         isLoading={isLoading}
-        emptyMessage={NO_TAGS}
+        emptyMessage={
+          <EuiText size="s" color="subdued" textAlign="center">
+            {NO_TAGS}
+          </EuiText>
+        }
         onChange={(nextOptions) =>
           onChange(
             nextOptions
@@ -139,11 +145,6 @@ export const TagsFilter = ({ selected, onChange, testSubject }: TagsFilterProps)
           </div>
         )}
       </EuiSelectable>
-      <EuiPopoverFooter data-test-subj={`${testSubject}Note`}>
-        <EuiText size="xs" color="subdued">
-          {SEMANTICS_NOTE}
-        </EuiText>
-      </EuiPopoverFooter>
     </EuiPopover>
   );
 };

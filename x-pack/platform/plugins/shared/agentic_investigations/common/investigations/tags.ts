@@ -47,7 +47,8 @@ export const DEFAULT_TAG_VOCABULARY: TagVocabulary = {
 /** Raw tag as typed or returned by a model; normalised later. */
 export const tagInputSchema = z.string().min(1).max(MAX_TAG_INPUT_LENGTH);
 
-const KEY_PATTERN = /^[a-z][a-z0-9_-]*$/;
+/** Longest tag kept, so a pasted paragraph does not become a tag. */
+export const MAX_TAG_LENGTH = 100;
 
 const normalizeValue = (value: string): string =>
   value
@@ -61,29 +62,39 @@ const normalizeValue = (value: string): string =>
 
 export type NormalizeTagResult = { tag: string } | { error: string };
 
+/**
+ * Any tag is allowed. Tags that follow the naming convention (`team:`, `service:`, `env:`,
+ * `component:`, or an alias such as `owner:`) are tidied so the same team is always spelled the
+ * same way: `Owner: Search Platform` becomes `team:search-platform`. Every other tag is kept as
+ * typed, with surrounding spaces trimmed.
+ */
 export const normalizeTag = (
   raw: string,
   vocabulary: TagVocabulary = DEFAULT_TAG_VOCABULARY
 ): NormalizeTagResult => {
-  const separator = raw.indexOf(':');
-  if (separator < 1) {
-    return { error: `"${raw}" must look like key:value, for example team:search` };
+  const trimmed = raw.trim().replace(/\s+/g, ' ');
+  if (trimmed.length === 0) {
+    return { error: 'A tag cannot be empty.' };
   }
-  const rawKey = raw.slice(0, separator).trim().toLowerCase().replace(/\s+/g, '-');
-  const key = vocabulary.aliases[rawKey] ?? rawKey;
-  if (!KEY_PATTERN.test(key) || !vocabulary.keys.includes(key)) {
-    return {
-      error: `unknown key "${rawKey}" in "${raw}"; allowed keys: ${vocabulary.keys.join(', ')}`,
-    };
+  if (trimmed.length > MAX_TAG_LENGTH) {
+    return { error: `Tags can be at most ${MAX_TAG_LENGTH} characters.` };
   }
-  const value = normalizeValue(raw.slice(separator + 1));
-  if (value.length === 0) {
-    return { error: `"${raw}" has no value after the colon` };
+  const separator = trimmed.indexOf(':');
+  if (separator > 0) {
+    const rawKey = trimmed.slice(0, separator).trim().toLowerCase().replace(/\s+/g, '-');
+    const key = vocabulary.aliases[rawKey] ?? rawKey;
+    if (vocabulary.keys.includes(key)) {
+      const value = normalizeValue(trimmed.slice(separator + 1));
+      if (value.length === 0) {
+        return { error: `Add a value after "${key}:", for example ${key}:search.` };
+      }
+      if (value.length > MAX_TAG_VALUE_LENGTH) {
+        return { error: `The ${key} name can be at most ${MAX_TAG_VALUE_LENGTH} characters.` };
+      }
+      return { tag: `${key}:${value}` };
+    }
   }
-  if (value.length > MAX_TAG_VALUE_LENGTH) {
-    return { error: `the value in "${raw}" is longer than ${MAX_TAG_VALUE_LENGTH} characters` };
-  }
-  return { tag: `${key}:${value}` };
+  return { tag: trimmed };
 };
 
 export interface NormalizeTagsResult {
@@ -109,9 +120,16 @@ export const normalizeTags = (
   return { tags: [...tags].sort().slice(0, MAX_TAGS_PER_INVESTIGATION), errors };
 };
 
-export const tagKey = (tag: string): string => tag.slice(0, tag.indexOf(':'));
+/** The part before the first colon; empty for a tag without one. */
+export const tagKey = (tag: string): string => {
+  const separator = tag.indexOf(':');
+  return separator > 0 ? tag.slice(0, separator) : '';
+};
 
-export const tagValue = (tag: string): string => tag.slice(tag.indexOf(':') + 1);
+export const tagValue = (tag: string): string => {
+  const separator = tag.indexOf(':');
+  return separator > 0 ? tag.slice(separator + 1) : tag;
+};
 
 /**
  * The tags people see and filter by: what Nightshift inferred minus what a person removed, plus

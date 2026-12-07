@@ -9,7 +9,7 @@ import type { ConversationTemplate } from '@kbn/agent-builder-common';
 
 export const investigationTemplate: ConversationTemplate = {
   id: 'investigation',
-  version: 5,
+  version: 6,
   name: 'Investigation',
   description: 'Use for investigations',
   fields: {
@@ -55,6 +55,37 @@ export const investigationTemplate: ConversationTemplate = {
       required: false,
       options: ['false_positive', 'benign', 'resolved', 'duplicate', 'other'],
       report_changes: true,
+    },
+    tags: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description:
+        'Tags people filter investigations by, such as team:search or service:checkout. Any tag is allowed.',
+    },
+    agent_tags: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description: 'Tags Nightshift inferred.',
+    },
+    user_tags: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description: 'Tags a person added.',
+    },
+    removed_tags: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description: 'Tags a person removed; they are not added again automatically.',
+    },
+    suggested_tags: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description: 'Tags Nightshift suggests for a person to add or dismiss.',
+    },
+    tag_evidence: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description: 'Where each tag came from, one line per tag.',
     },
     workflow_execution_ids: {
       input_type: 'TEXT_ARRAY',

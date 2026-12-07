@@ -29,24 +29,25 @@ describe('normalizeTag', () => {
     expect(normalizeTag('service:api.v2')).toEqual({ tag: 'service:api.v2' });
   });
 
-  it('rejects unknown keys and says which are allowed', () => {
-    const result = normalizeTag('owenr:x');
-    expect(result).toHaveProperty('error');
-    expect((result as { error: string }).error).toContain('allowed keys: team, service');
+  it('keeps any other tag as typed', () => {
+    expect(normalizeTag('  Payments incident  ')).toEqual({ tag: 'Payments incident' });
+    expect(normalizeTag('customer:Acme')).toEqual({ tag: 'customer:Acme' });
+    expect(normalizeTag('INC-1234')).toEqual({ tag: 'INC-1234' });
   });
 
-  it('rejects a missing colon, an empty value and a long value', () => {
-    expect(normalizeTag('search')).toHaveProperty('error');
+  it('rejects an empty tag, an empty convention value and a very long tag', () => {
+    expect(normalizeTag('   ')).toHaveProperty('error');
     expect(normalizeTag('team:  ')).toHaveProperty('error');
+    expect(normalizeTag('x'.repeat(101))).toHaveProperty('error');
     expect(normalizeTag(`team:${'a'.repeat(65)}`)).toHaveProperty('error');
   });
 });
 
 describe('normalizeTags', () => {
   it('dedupes, sorts and reports errors', () => {
-    expect(normalizeTags(['team:b', 'Team:B', 'service:a', 'bad'])).toEqual({
+    expect(normalizeTags(['team:b', 'Team:B', 'service:a', ' '])).toEqual({
       tags: ['service:a', 'team:b'],
-      errors: [{ input: 'bad', error: expect.stringContaining('key:value') }],
+      errors: [{ input: ' ', error: expect.stringContaining('empty') }],
     });
   });
 });
@@ -81,10 +82,11 @@ describe('matchesTagFilter', () => {
 });
 
 describe('groupTagsByKey', () => {
-  it('groups by key', () => {
-    expect(groupTagsByKey(['team:a', 'team:b', 'env:prod'])).toEqual({
+  it('groups by key, with tags that have no key together', () => {
+    expect(groupTagsByKey(['team:a', 'team:b', 'env:prod', 'urgent', 'p1'])).toEqual({
       team: ['team:a', 'team:b'],
       env: ['env:prod'],
+      '': ['urgent', 'p1'],
     });
   });
 });

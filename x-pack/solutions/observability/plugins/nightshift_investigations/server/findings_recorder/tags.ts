@@ -9,6 +9,7 @@ import {
   DEFAULT_TAG_VOCABULARY,
   computeEffectiveTags,
   normalizeTag,
+  tagKey,
   type TagVocabulary,
 } from '@kbn/agentic-investigations-plugin/common';
 
@@ -64,7 +65,8 @@ export const buildTagMetadata = ({
   for (const entry of modelTags ?? []) {
     const { tag: raw, status, evidence } = typeof entry === 'string' ? { tag: entry } : entry;
     const result = normalizeTag(raw, vocabulary);
-    if (!('tag' in result)) {
+    // People may add any tag; Nightshift only writes the convention keys (team, service, ...).
+    if (!('tag' in result) || !vocabulary.keys.includes(tagKey(result.tag))) {
       continue;
     }
     const line = evidenceLine(result.tag, evidence, 'agent answer');

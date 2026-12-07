@@ -19,7 +19,12 @@ jest.mock('../../../../investigations/hooks/use_investigation');
 jest.mock('../../../../investigations/hooks/use_investigations_api');
 jest.mock('../../../../investigations/hooks/use_can_manage_investigations');
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
-  useKibana: () => ({ services: { notifications: { toasts: { addDanger: jest.fn() } } } }),
+  useKibana: () => ({
+    services: {
+      http: { get: jest.fn().mockResolvedValue({ tags: [], truncated: false }) },
+      notifications: { toasts: { addDanger: jest.fn() } },
+    },
+  }),
 }));
 
 const mockUseInvestigation = useInvestigation as jest.Mock;
@@ -59,7 +64,8 @@ describe('InvestigationTagsEditor', () => {
   it('shows applied tags and suggested ones separately', () => {
     renderEditor();
 
-    expect(screen.getByText('service:eis-serve')).toBeInTheDocument();
+    expect(screen.getByText('Tags')).toBeInTheDocument();
+    expect(screen.getByTestId('investigationTag-service:eis-serve')).toBeInTheDocument();
     expect(screen.getByTestId('investigationSuggestedTag-team:streams')).toBeInTheDocument();
   });
 
@@ -85,6 +91,35 @@ describe('InvestigationTagsEditor', () => {
       expect(mutateAsync).toHaveBeenCalledWith({
         investigationId: 'c1',
         body: { remove: ['team:streams'] },
+      })
+    );
+  });
+
+  it('removes a tag with its cross', async () => {
+    renderEditor();
+
+    fireEvent.click(screen.getByLabelText('Remove tag service:eis-serve'));
+
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        investigationId: 'c1',
+        body: { remove: ['service:eis-serve'] },
+      })
+    );
+  });
+
+  it('adds any tag typed in, not only team and service ones', async () => {
+    renderEditor();
+
+    fireEvent.click(screen.getByTestId('investigationTagsAdd'));
+    const input = screen.getByLabelText('New tag');
+    fireEvent.change(input, { target: { value: 'Payments incident' } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        investigationId: 'c1',
+        body: { add: ['Payments incident'] },
       })
     );
   });

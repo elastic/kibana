@@ -618,7 +618,7 @@ describe('InvestigationStatusService tags', () => {
     const { service, client } = makeService();
 
     await expect(
-      service.updateTags(request, 'conv-1', { add: ['team:search', 'nope:x'] })
+      service.updateTags(request, 'conv-1', { add: ['team:search', 'team:  '] })
     ).rejects.toBeInstanceOf(InvalidTagsError);
     expect(client.patchMetadata).not.toHaveBeenCalled();
   });

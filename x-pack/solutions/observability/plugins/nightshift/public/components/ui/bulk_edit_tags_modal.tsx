@@ -77,16 +77,13 @@ export const BulkEditTagsModal = ({ count, onApply, onClose }: BulkEditTagsModal
       <EuiModalBody>
         <EuiFormRow
           label={i18n.translate('xpack.nightshift.tags.bulkAdd', { defaultMessage: 'Add tags' })}
-          helpText={i18n.translate('xpack.nightshift.tags.bulkAddHelp', {
-            defaultMessage: 'Type key:value, for example team:search, then press Enter.',
-          })}
           isInvalid={addError !== undefined}
           error={addError}
           fullWidth
         >
           <EuiComboBox<string>
             fullWidth
-            placeholder="team:search"
+            placeholder="Add a tag"
             options={suggestions}
             selectedOptions={add}
             onChange={(selected) => {
