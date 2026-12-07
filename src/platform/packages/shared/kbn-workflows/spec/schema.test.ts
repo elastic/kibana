@@ -611,6 +611,18 @@ describe('ConcurrencySettingsSchema', () => {
 });
 
 describe('WorkflowSettingsSchema', () => {
+  describe('timezone', () => {
+    it('still accepts the deprecated setting so existing workflows keep parsing', () => {
+      const result = WorkflowSettingsSchema.safeParse({ timezone: 'Europe/Rome' });
+      expect(result.success).toBe(true);
+    });
+
+    it('marks the setting as deprecated in the JSON schema', () => {
+      const jsonSchema = z.toJSONSchema(WorkflowSettingsSchema, { io: 'input' });
+      expect(jsonSchema.properties?.timezone).toMatchObject({ deprecated: true });
+    });
+  });
+
   describe('concurrency', () => {
     it('should accept valid concurrency settings', () => {
       const result = WorkflowSettingsSchema.safeParse({
