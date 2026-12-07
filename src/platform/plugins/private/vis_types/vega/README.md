@@ -38,3 +38,9 @@ changed.
 - A filter that cannot be converted, or a query stored as Elasticsearch DSL, is dropped with a
   warning log, as other panel types drop filters they cannot convert.
 - A panel with no spec cannot render, so the dashboard drops it with a `dropped_panel` warning.
+
+Editing a `vega` panel that references a legacy Vega visualization opens the Vega library editor,
+filled in with the visualization's spec, query, filters and title, and a warning that saving creates
+a new Vega visualization. Saving creates a Vega library item with a new id and links the panel to it,
+keeping the panel's title, description, time range and drilldowns. Closing without saving leaves the
+panel unchanged. The legacy Vega visualization is never changed.

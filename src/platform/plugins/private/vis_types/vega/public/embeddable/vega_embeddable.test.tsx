@@ -869,6 +869,7 @@ describe('vegaEmbeddableFactory', () => {
         );
         expect(fetchStarts).toBe(1);
         expect(specParses).toBe(0);
+        return undefined;
       });
 
       await api.onEdit();
@@ -892,6 +893,7 @@ describe('vegaEmbeddableFactory', () => {
             })
           )
         );
+        return undefined;
       });
 
       await api.onEdit();
@@ -997,6 +999,83 @@ describe('vegaEmbeddableFactory', () => {
         })
       );
       expect(byValueState).not.toHaveProperty('legacy_ref_id');
+    });
+
+    it('edits the legacy Vega visualization in the library editor as a new item', async () => {
+      const { api } = await buildByLegacyReference();
+
+      await api.onEdit();
+
+      expect(mockOpenVegaLibraryEditor).toHaveBeenCalledWith(
+        expect.objectContaining({
+          legacyId: 'legacy-vis',
+          panel: expect.objectContaining({ parentApi, uuid: api.uuid }),
+        })
+      );
+      expect(mockOpenVegaLibraryEditor.mock.lastCall?.[0]).not.toHaveProperty('id');
+      expect(mockOpenVegaEditor).not.toHaveBeenCalled();
+    });
+
+    it('links the panel to the library item that saving created, keeping the panel fields', async () => {
+      const timeRange = { from: 'now-7d', to: 'now' };
+      const { api } = await buildByLegacyReference({
+        title: 'Panel',
+        description: 'Panel description',
+        hide_title: true,
+        time_range: timeRange,
+      });
+      mockOpenVegaLibraryEditor.mockResolvedValueOnce({
+        id: 'new-item',
+        data: { ...legacyContent, title: 'Renamed' },
+      });
+
+      await api.onEdit();
+
+      expect(parentApi.replacePanel).toHaveBeenCalledTimes(1);
+      const [uuid, { panelType, serializedState }] = jest.mocked(parentApi.replacePanel).mock
+        .calls[0] as [string, { panelType: string; serializedState: object }];
+      expect(uuid).toBe(api.uuid);
+      expect(panelType).toBe(VEGA_EMBEDDABLE_TYPE);
+      expect(serializedState).toEqual(
+        expect.objectContaining({
+          title: 'Panel',
+          description: 'Panel description',
+          hide_title: true,
+          time_range: timeRange,
+          ref_id: 'new-item',
+        })
+      );
+      expect(serializedState).not.toHaveProperty('legacy_ref_id');
+      expect(serializedState).not.toHaveProperty('spec');
+      // The legacy Vega visualization is only ever read.
+      expect(coreStart.http.put).not.toHaveBeenCalled();
+      expect(coreStart.http.post).not.toHaveBeenCalled();
+      expect(coreStart.http.delete).not.toHaveBeenCalled();
+    });
+
+    it('keeps the panel and reverts the preview when the editor closes without saving', async () => {
+      const { api } = await buildByLegacyReference();
+      mockOpenVegaLibraryEditor.mockImplementationOnce(async ({ panel }) => {
+        panel?.onPreview({ spec: { format: 'hjson', value: '{ mark: area }' } });
+        await waitFor(() =>
+          expect(mockVegaRequestHandler).toHaveBeenLastCalledWith(
+            expect.objectContaining({ visParams: { spec: '{ mark: area }' } })
+          )
+        );
+        return undefined;
+      });
+
+      await api.onEdit();
+
+      expect(parentApi.replacePanel).not.toHaveBeenCalled();
+      expect(api.serializeState()).toEqual(
+        expect.objectContaining({ legacy_ref_id: 'legacy-vis' })
+      );
+      await waitFor(() =>
+        expect(mockVegaRequestHandler).toHaveBeenLastCalledWith(
+          expect.objectContaining({ visParams: { spec: legacyContent.spec.value } })
+        )
+      );
     });
   });
 });

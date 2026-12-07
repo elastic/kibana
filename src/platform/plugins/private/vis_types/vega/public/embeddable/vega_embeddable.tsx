@@ -392,6 +392,17 @@ export const vegaEmbeddableFactory = (
       );
     };
 
+    // The library editor previews its draft in this panel.
+    const libraryEditorPanel = {
+      parentApi,
+      uuid,
+      onPreview: ({ spec, query, filters }: VegaEditableState) => {
+        const libraryItem = libraryItem$.getValue();
+        if (!libraryItem) return;
+        libraryItem$.next({ ...libraryItem, spec, query, filters });
+      },
+    };
+
     const api = finalizeApi({
       ...titleManager.api,
       ...timeRangeManager.api,
@@ -420,18 +431,33 @@ export const vegaEmbeddableFactory = (
             core,
             deps: deps.libraryEditorDependencies,
             id: libraryId,
-            panel: {
-              parentApi,
-              uuid,
-              onPreview: ({ spec, query, filters }) => {
-                const libraryItem = libraryItem$.getValue();
-                if (!libraryItem) return;
-                libraryItem$.next({ ...libraryItem, spec, query, filters });
-              },
-            },
+            panel: libraryEditorPanel,
           });
           // Shows the saved item again, which also reverts a preview that wasn't saved.
           await reloadLibraryItem(libraryId);
+          returnFocus?.();
+          return;
+        }
+        if (legacyRefId !== undefined) {
+          const { openVegaLibraryEditor } = await import('../library/open_vega_library_editor');
+          const legacyContent = libraryItem$.getValue();
+          // Saving creates a new library item from the legacy content, and leaves the legacy Vega
+          // visualization unchanged.
+          const created = await openVegaLibraryEditor({
+            core,
+            deps: deps.libraryEditorDependencies,
+            legacyId: legacyRefId,
+            panel: libraryEditorPanel,
+          });
+          if (created && apiIsPresentationContainer(parentApi)) {
+            await parentApi.replacePanel<VegaByReferenceState>(uuid, {
+              panelType: VEGA_EMBEDDABLE_TYPE,
+              serializedState: serializeByReference(created.id),
+            });
+            return;
+          }
+          // Reverts a preview that wasn't saved.
+          libraryItem$.next(legacyContent);
           returnFocus?.();
           return;
         }
