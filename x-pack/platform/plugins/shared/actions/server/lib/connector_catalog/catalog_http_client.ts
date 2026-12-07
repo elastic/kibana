@@ -11,35 +11,29 @@ import type { Logger } from '@kbn/core/server';
 import { timeoutSignal } from '@kbn/std';
 import type { ActionsConfigurationUtilities } from '../../actions_config';
 import { request } from '../axios_utils';
-import { CATALOG_MANIFEST_FILE_NAME } from './constants';
 import { getErrorMessage } from './get_error_message';
-import type { CatalogRequestOptions, CatalogSource } from './types';
+import type { CatalogRequestOptions } from './types';
 
-export const createRemoteCatalogSource = ({
-  url,
+export interface CatalogHttpClient {
+  get(url: URL, options?: CatalogRequestOptions): Promise<Buffer>;
+}
+
+export const createCatalogHttpClient = ({
   timeoutMs,
   maxResponseBytes,
   configurationUtilities,
   logger,
 }: {
-  url: string;
   timeoutMs: number;
   maxResponseBytes: number;
   configurationUtilities: ActionsConfigurationUtilities;
   logger: Logger;
-}): CatalogSource => {
+}): CatalogHttpClient => {
   const client = axios.create();
-  const root = new URL(url);
-  root.pathname = `${root.pathname.replace(/\/+$/, '')}/`;
 
-  const read = async (path: string, { signal }: CatalogRequestOptions = {}): Promise<Buffer> => {
-    const file = new URL(path, root);
-    if (file.origin !== root.origin || !file.pathname.startsWith(root.pathname)) {
-      throw new Error(`Connector catalog file "${path}" is outside the catalog root`);
-    }
-
+  const get = async (url: URL, { signal }: CatalogRequestOptions = {}): Promise<Buffer> => {
     signal?.throwIfAborted();
-    const errorPrefix = `Failed to read connector catalog file "${path}"`;
+    const errorPrefix = `Connector catalog request to "${url.pathname}" failed`;
     const controller = new AbortController();
     const abortOnStop = () => controller.abort(signal?.reason);
     const timeoutReason = new Error(`request timed out after ${timeoutMs} ms`);
@@ -50,7 +44,7 @@ export const createRemoteCatalogSource = ({
       deadline.addEventListener('abort', abortOnTimeout, { once: true });
       const { data }: AxiosResponse<Buffer | ArrayBuffer> = await request({
         axios: client,
-        url: file.href,
+        url: url.href,
         configurationUtilities,
         logger,
         responseType: 'arraybuffer',
@@ -83,10 +77,5 @@ export const createRemoteCatalogSource = ({
     }
   };
 
-  return {
-    getManifest: async (options) =>
-      (await read(CATALOG_MANIFEST_FILE_NAME, options)).toString('utf8'),
-    getDefinition: async ({ path }, options) => (await read(path, options)).toString('utf8'),
-    getAsset: ({ path }, options) => read(path, options),
-  };
+  return { get };
 };

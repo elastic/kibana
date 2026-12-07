@@ -105,10 +105,11 @@ export const defaultInboundEventsLimitConfigs = {
   rateLimit: defaultInboundEventsRateLimitConfig,
 };
 
-export const defaultCatalogLimitConfigs = {
+export const defaultCatalogConfigs = {
   responseTimeout: momentDuration(30, 'seconds'),
   maxResponseContentLength: ByteSizeValue.parse('10mb'),
   maxManifestEntries: 1000,
+  packageName: 'kibana_connector_specs',
 };
 
 const inboundEventsAdmissionSchema = schema.object(
@@ -410,7 +411,7 @@ export const configSchema = schema.object({
         schema.boolean({ defaultValue: false }),
         schema.oneOf([schema.literal(false)], { defaultValue: false })
       ),
-      url: schema.conditional(
+      registryUrl: schema.conditional(
         schema.contextRef('dev'),
         true,
         schema.maybe(
@@ -427,24 +428,29 @@ export const configSchema = schema.object({
         ),
         schema.never()
       ),
+      packageName: schema.string({
+        defaultValue: defaultCatalogConfigs.packageName,
+        minLength: 1,
+        maxLength: 256,
+      }),
       responseTimeout: schema.duration({
-        defaultValue: defaultCatalogLimitConfigs.responseTimeout,
+        defaultValue: defaultCatalogConfigs.responseTimeout,
         min: '1s',
         max: '5m',
       }),
       maxResponseContentLength: schema.byteSize({
-        defaultValue: defaultCatalogLimitConfigs.maxResponseContentLength,
+        defaultValue: defaultCatalogConfigs.maxResponseContentLength,
         min: 1,
       }),
       maxManifestEntries: schema.number({
-        defaultValue: defaultCatalogLimitConfigs.maxManifestEntries,
+        defaultValue: defaultCatalogConfigs.maxManifestEntries,
         min: 1,
       }),
     },
     {
-      validate({ enabled, url }) {
-        if (enabled && !url) {
-          return 'must specify [catalog.url] when [catalog.enabled] is true';
+      validate({ enabled, registryUrl }) {
+        if (enabled && !registryUrl) {
+          return 'must specify [catalog.registryUrl] when [catalog.enabled] is true';
         }
       },
     }
