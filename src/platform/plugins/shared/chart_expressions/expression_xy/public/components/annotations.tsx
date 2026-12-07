@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import React, { Fragment } from 'react';
-import { snakeCase } from 'lodash';
+import { omit, snakeCase } from 'lodash';
 import type { CustomAnnotationTooltip } from '@elastic/charts';
 import { AnnotationDomainType, LineAnnotation, Position, RectAnnotation } from '@elastic/charts';
 import moment from 'moment';
@@ -37,10 +37,14 @@ import { css } from '@emotion/react';
 import type { MergedAnnotation } from '../../common';
 import { AnnotationIcon, hasIcon, Marker, MarkerBody } from '../helpers';
 import { mapVerticalToHorizontalPlacement, LINES_MARKER_SIZE } from '../helpers';
+import { getLineAnnotationChartId } from '../helpers/annotation_click';
+import { getExtraFields } from '../helpers/get_extra_fields';
 
 export interface AnnotationsProps {
   groupedLineAnnotations: MergedAnnotation[];
   rangeAnnotations: ManualRangeEventAnnotationRow[];
+  columns?: DatatableColumn[];
+  formatFactory: FormatFactory;
   timeFormat?: string;
   isHorizontal: boolean;
   paddingMap: Partial<Record<Position, number>>;
@@ -54,7 +58,7 @@ const TooltipAnnotationDetails = ({
   row,
   extraFields,
 }: {
-  row: PointEventAnnotationRow;
+  row: DatatableRow;
   extraFields: Array<{
     key: string;
     name: string;
@@ -75,23 +79,6 @@ const TooltipAnnotationDetails = ({
   ) : null;
 };
 
-const getExtraFields = (
-  row: PointEventAnnotationRow,
-  formatFactory: FormatFactory,
-  columns: DatatableColumn[] | undefined
-) => {
-  return Object.keys(row)
-    .filter((key) => key.startsWith('field:'))
-    .map((key) => {
-      const columnFormatter = columns?.find((c) => c.id === key)?.meta?.params;
-      return {
-        key,
-        name: key.replace('field:', ''),
-        formatter: columnFormatter && formatFactory(columnFormatter),
-      };
-    });
-};
-
 const DISPLAYED_COUNT_OF_ROWS = 5;
 
 const createCustomTooltip =
@@ -103,8 +90,8 @@ const createCustomTooltip =
     isDarkMode: boolean
   ): CustomAnnotationTooltip =>
   () => {
-    const lastElement = rows[rows.length - 1];
-    const skippedCountFromRequest = lastElement.skippedCount || 0;
+    // Each annotation reports its own overflow on one of its rows, so sum across the bucket.
+    const skippedCountFromRequest = rows.reduce((sum, row) => sum + (row.skippedCount || 0), 0);
     const displayedSkippedCount =
       rows.length > DISPLAYED_COUNT_OF_ROWS ? rows.length - DISPLAYED_COUNT_OF_ROWS : 0;
     const skippedCount = skippedCountFromRequest + displayedSkippedCount;
@@ -127,7 +114,8 @@ const createCustomTooltip =
             });
 
             return (
-              <Fragment key={row.time}>
+              // Rows of one bucket can share an id and a timestamp (several events at the same time).
+              <Fragment key={`${row.id}-${row.time}-${index}`}>
                 {index > 0 && (
                   <>
                     <EuiSpacer size="xs" />
@@ -244,13 +232,8 @@ export const getAnnotationsGroupedByInterval = (
     });
 
     const config = configs?.find((c) => c.id === firstRow.id);
-    const textField = config && 'textField' in config && config?.textField;
-    const columnFormatter = columns?.find((c) => c.id === `field:${textField}`)?.meta?.params;
-    const formatter = columnFormatter && formatFactory(columnFormatter);
-    const label =
-      textField && formatter && `field:${textField}` in firstRow
-        ? formatter.convertToText(firstRow[`field:${textField}`])
-        : firstRow.label;
+    const textField = firstRow.textField || (config && 'textField' in config && config.textField);
+    const label = getAnnotationLabel({ row: firstRow, textField, columns, formatFactory });
     const mergedAnnotation: MergedAnnotation = {
       ...firstRow,
       color: resolvedRowColor,
@@ -266,6 +249,7 @@ export const getAnnotationsGroupedByInterval = (
         isDarkMode
       ),
       isGrouped: false,
+      rows: rowsPerBucket,
     };
     if (rowsPerBucket.length > 1) {
       const commonStyles = getCommonStyles(rowsPerBucket, isDarkMode);
@@ -285,12 +269,31 @@ export const getAnnotationsGroupedByInterval = (
   });
 };
 
+const getAnnotationLabel = ({
+  row,
+  textField,
+  columns,
+  formatFactory,
+}: {
+  row: DatatableRow;
+  textField?: string;
+  columns?: DatatableColumn[];
+  formatFactory: FormatFactory;
+}): string => {
+  if (!textField || !(`field:${textField}` in row)) return row.label;
+  const params = columns?.find((column) => column.id === `field:${textField}`)?.meta.params;
+  if (params) return formatFactory(params).convertToText(row[`field:${textField}`]);
+  return row.textField ? String(row[`field:${textField}`] ?? '') : row.label;
+};
+
 // todo: remove when closed https://github.com/elastic/elastic-charts/issues/1647
 RectAnnotation.displayName = 'RectAnnotation';
 
 export const Annotations = ({
   groupedLineAnnotations,
   rangeAnnotations,
+  columns,
+  formatFactory,
   timeFormat,
   isHorizontal,
   paddingMap,
@@ -309,7 +312,7 @@ export const Annotations = ({
         const hasReducedPadding = paddingMap[markerPositionVertical] === LINES_MARKER_SIZE;
         const { timebucket, time, isGrouped, id: configId } = annotation;
         const strokeWidth = simpleView ? 1 : annotation.lineWidth || 1;
-        const id = snakeCase(`${configId}-${time}`);
+        const id = getLineAnnotationChartId(configId, time);
         const markerBodyLabel =
           !simpleView && !isGrouped && annotation.textVisibility && !hasReducedPadding
             ? annotation.label
@@ -323,7 +326,7 @@ export const Annotations = ({
               !simpleView ? (
                 <Marker
                   {...{
-                    config: annotation,
+                    config: omit(annotation, 'rows'),
                     isHorizontal: !isHorizontal,
                     hasReducedPadding,
                     label: !isGrouped ? annotation.label : undefined,
@@ -365,15 +368,18 @@ export const Annotations = ({
                   annotation.lineStyle === 'dashed'
                     ? [strokeWidth * 3, strokeWidth]
                     : annotation.lineStyle === 'dotted'
-                    ? [strokeWidth, strokeWidth]
-                    : undefined,
+                      ? [strokeWidth, strokeWidth]
+                      : undefined,
                 opacity: 1,
               },
             }}
           />
         );
       })}
-      {rangeAnnotations.map(({ id, label, time, color, endTime, outside }) => {
+      {rangeAnnotations.map((row) => {
+        const { id, time, color, endTime, outside } = row;
+        const label = getAnnotationLabel({ row, textField: row.textField, columns, formatFactory });
+        const extraFields = getExtraFields(row, formatFactory, columns);
         const resolvedColor = getResolvedAnnotationColor({
           color,
           isDarkMode,
@@ -404,9 +410,24 @@ export const Annotations = ({
                       <EuiFlexItem>{`${moment(time).format(timeFormat)} — ${moment(endTime).format(
                         timeFormat
                       )}`}</EuiFlexItem>
+                      <TooltipAnnotationDetails row={row} extraFields={extraFields} />
                     </EuiFlexItem>
                   </EuiFlexGroup>
                 </div>
+                {row.skippedCount ? (
+                  <div css={styles.tooltipSkippedCount}>
+                    <EuiSpacer size="xs" />
+                    <EuiHorizontalRule margin="none" />
+                    <EuiSpacer size="xs" />
+                    <div css={styles.tooltipRow}>
+                      <FormattedMessage
+                        id="expressionXY.annotations.skippedCount"
+                        defaultMessage="+{value} more…"
+                        values={{ value: row.skippedCount }}
+                      />
+                    </div>
+                  </div>
+                ) : null}
               </EuiPanel>
             )}
             dataValues={[

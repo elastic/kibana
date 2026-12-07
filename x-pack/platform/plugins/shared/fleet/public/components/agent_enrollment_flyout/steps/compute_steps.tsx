@@ -58,6 +58,7 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
   cloudSecurityIntegration,
   downloadSource,
   downloadSourceProxy,
+  onAgentPolicyCreated,
 }) => {
   const { yaml, onCreateApiKey, isCreatingApiKey, apiKey, downloadYaml } = useFetchFullPolicy(
     selectedPolicy,
@@ -83,6 +84,7 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
             setSelectedAPIKeyId,
             setSelectedPolicyId,
             refreshAgentPolicies,
+            onAgentPolicyCreated,
           }),
         ]
       : [];
@@ -128,6 +130,7 @@ export const StandaloneSteps: React.FunctionComponent<InstructionProps> = ({
     setSelectedPolicyId,
     selectedPolicyId,
     refreshAgentPolicies,
+    onAgentPolicyCreated,
     selectionType,
     isK8s,
     yaml,
@@ -168,6 +171,10 @@ export const ManagedSteps: React.FunctionComponent<InstructionProps> = ({
   isK8s,
   cloudSecurityIntegration,
   installedPackagePolicy,
+  hideIncomingDataStep,
+  onAgentPolicyCreated,
+  defaultAgentPolicyName,
+  forceCreatePolicy,
 }) => {
   const core = useStartServices();
   const { docLinks } = core;
@@ -212,6 +219,9 @@ export const ManagedSteps: React.FunctionComponent<InstructionProps> = ({
             setSelectedAPIKeyId,
             setSelectedPolicyId,
             refreshAgentPolicies,
+            onAgentPolicyCreated,
+            defaultAgentPolicyName,
+            forceCreatePolicy,
           }),
         ]
       : [
@@ -285,7 +295,7 @@ export const ManagedSteps: React.FunctionComponent<InstructionProps> = ({
         })
       );
     }
-    if (selectedPolicy) {
+    if (selectedPolicy && !hideIncomingDataStep) {
       steps.push(
         IncomingDataConfirmationStep({
           agentIds: enrolledAgentIds,
@@ -322,6 +332,10 @@ export const ManagedSteps: React.FunctionComponent<InstructionProps> = ({
     enrolledAgentIds,
     agentDataConfirmed,
     installedPackagePolicy,
+    hideIncomingDataStep,
+    onAgentPolicyCreated,
+    defaultAgentPolicyName,
+    forceCreatePolicy,
   ]);
 
   if (!agentVersion) {

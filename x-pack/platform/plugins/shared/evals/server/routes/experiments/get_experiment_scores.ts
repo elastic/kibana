@@ -19,16 +19,8 @@ import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { EVALS_API_PRIVILEGES } from '../../../common';
 import type { RouteDependencies } from '../register_routes';
 import { handleMaximumResponseSizeExceededError } from '../utils/handle_response_size_error';
-
-// example.input, example.metadata, task.output, and evaluator.metadata are
-// unbounded (additionalProperties: true, no ingest-time size limit) and can
-// hold ~100KB+ of raw data per document
-export const UNBOUNDED_SCORE_FIELDS = [
-  'task.output',
-  'example.input',
-  'example.metadata',
-  'evaluator.metadata',
-];
+import { UNBOUNDED_SCORE_FIELDS } from '../utils/score_source_fields';
+export { UNBOUNDED_SCORE_FIELDS };
 
 export const registerGetExperimentScoresRoute = ({
   router,
@@ -74,6 +66,11 @@ export const registerGetExperimentScoresRoute = ({
             query,
             sort: SCORES_SORT_ORDER,
             size: 10000,
+            // The compare CLI gates regression verdicts on these scores: an exact total
+            // lets it detect a truncated read, and a failed shard must be an error
+            // rather than a silently smaller result set.
+            track_total_hits: true,
+            allow_partial_search_results: false,
             _source_excludes: UNBOUNDED_SCORE_FIELDS,
           });
 
@@ -82,8 +79,12 @@ export const registerGetExperimentScoresRoute = ({
             .map((hit) => hit._source)
             .filter((source): source is Record<string, unknown> => source !== undefined);
 
+          const rawTotal = searchResponse.hits?.total;
+          const total =
+            (typeof rawTotal === 'number' ? rawTotal : rawTotal?.value) ?? scores.length;
+
           return response.ok({
-            body: { scores, total: scores.length },
+            body: { scores, total },
           });
         } catch (error) {
           const tooLarge = handleMaximumResponseSizeExceededError({

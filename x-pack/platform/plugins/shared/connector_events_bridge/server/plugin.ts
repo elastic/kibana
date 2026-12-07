@@ -19,9 +19,12 @@ export interface ConnectorEventsBridgeStartDeps {
   workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
 }
 
-export class ConnectorEventsBridgePlugin
-  implements Plugin<{}, {}, ConnectorEventsBridgeSetupDeps, ConnectorEventsBridgeStartDeps>
-{
+export class ConnectorEventsBridgePlugin implements Plugin<
+  {},
+  {},
+  ConnectorEventsBridgeSetupDeps,
+  ConnectorEventsBridgeStartDeps
+> {
   private readonly logger: Logger;
 
   constructor(initializerContext: PluginInitializerContext) {
@@ -40,11 +43,11 @@ export class ConnectorEventsBridgePlugin
     this.logger.info('Inbound events enabled; registering connector event emitter');
     registerWorkflowsConnectorEventEmitter({
       actions,
+      logger: this.logger,
       getWorkflowsExtensionsStart: async () => {
         const [, startPlugins] = await core.getStartServices();
         return startPlugins.workflowsExtensions;
       },
-      logger: this.logger.get('workflowsEmitter'),
     });
 
     return {};

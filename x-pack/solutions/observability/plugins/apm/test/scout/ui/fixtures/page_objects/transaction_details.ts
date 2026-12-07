@@ -18,7 +18,10 @@ import { type TraceWaterfallFlyout, createTraceWaterfallFlyout } from './trace_w
 export class TransactionDetailsPage {
   public readonly traceWaterfallFlyout: TraceWaterfallFlyout;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.traceWaterfallFlyout = createTraceWaterfallFlyout(page);
   }
 
@@ -38,7 +41,8 @@ export class TransactionDetailsPage {
           rangeFrom: start,
           rangeTo: end,
         }
-      )}`
+      )}`,
+      { waitUntil: 'commit' }
     );
     await waitForApmAppMenuReady(this.page);
   }
@@ -65,7 +69,8 @@ export class TransactionDetailsPage {
           kuery: '',
           serviceGroup: '',
         }
-      )}`
+      )}`,
+      { waitUntil: 'commit' }
     );
     await waitForApmAppMenuReady(this.page);
   }
@@ -79,7 +84,7 @@ export class TransactionDetailsPage {
   async removeTransactionNameFromUrlAndNavigate() {
     const url = new URL(this.page.url());
     url.searchParams.delete('transactionName');
-    await this.page.goto(url.toString());
+    await this.page.goto(url.toString(), { waitUntil: 'commit' });
     await waitForApmAppMenuReady(this.page);
   }
 
@@ -114,7 +119,8 @@ export class TransactionDetailsPage {
         transactionType: 'request',
         comparisonEnabled: 'true',
         offset: '1d',
-      })}`
+      })}`,
+      { waitUntil: 'commit' }
     );
     await this.waitForPageToLoad(this.page);
   }

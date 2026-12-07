@@ -6,8 +6,24 @@
  */
 
 import { z } from '@kbn/zod/v4';
+import { httpServerMock } from '@kbn/core/server/mocks';
 import { ToolOrigin, ToolType } from '@kbn/agent-builder-common';
+import type { AgentConfiguration } from '@kbn/agent-builder-common';
+import {
+  attachmentTools,
+  contextEngineAiIndexTools,
+  contextEngineMemoryTools,
+} from '@kbn/agent-builder-common/tools';
 import type { ExecutableTool } from '@kbn/agent-builder-server';
+import { createMockedExecutableTool, createToolProviderMock } from '../../../../test_utils';
+import {
+  createAttachmentStateManagerMock,
+  createAttachmentsService,
+  createScopedRunnerMock,
+  createSkillsServiceMock,
+} from '../../../../test_utils/runner';
+import { createAttachmentTools } from '../../../tools/builtin/attachments';
+import type { ProcessedConversation } from './prepare_conversation';
 import { selectTools } from './select_tools';
 
 jest.mock('../../../tools/builtin/attachments', () => {
@@ -36,7 +52,7 @@ const createExecutableTool = (id: string): ExecutableTool =>
     configuration: {},
     getSchema: () => z.object({}),
     execute: jest.fn(),
-  } as unknown as ExecutableTool);
+  }) as unknown as ExecutableTool;
 
 describe('selectTools', () => {
   it('returns origin metadata for internal, registry, and inline tools', async () => {
@@ -80,6 +96,7 @@ describe('selectTools', () => {
         tools: [{ tool_ids: ['registry.static'] }],
         enable_elastic_capabilities: false,
       } as any,
+      capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
       attachmentsService,
       spaceId: 'default',
       runner: {
@@ -141,6 +158,7 @@ describe('selectTools', () => {
       request: {} as any,
       toolProvider: { list: jest.fn().mockResolvedValue([]) } as any,
       agentConfiguration: { tools: [], enable_elastic_capabilities: false } as any,
+      capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
       attachmentsService,
       spaceId: 'default',
       runner: {
@@ -152,5 +170,141 @@ describe('selectTools', () => {
     expect(result.staticTools.find((tool) => tool.id === 'attachment.inline')?.origin).toBe(
       ToolOrigin.inline
     );
+  });
+
+  describe('attachment_tools capability', () => {
+    const genericAttachmentToolIds = Object.values(attachmentTools);
+
+    const selectStaticToolIds = async ({
+      attachmentToolsEnabled,
+    }: {
+      attachmentToolsEnabled: boolean;
+    }) => {
+      const typeToolId = 'text.type_tool';
+      const boundTool = { id: 'attachment.bound', type: ToolType.builtin };
+      const attachmentDefinition = {
+        getTools: () => [typeToolId],
+        format: jest.fn().mockResolvedValue({
+          getBoundedTools: jest.fn().mockResolvedValue([boundTool]),
+        }),
+      };
+      const attachmentsService = {
+        getTypeDefinition: jest.fn().mockReturnValue(attachmentDefinition),
+        convertAttachmentTool: jest.fn().mockReturnValue(createExecutableTool('attachment.bound')),
+      } as any;
+
+      const result = await selectTools({
+        conversation: {
+          attachmentTypes: [{ type: 'text' }],
+          attachmentStateManager: {
+            getActive: jest.fn().mockReturnValue([
+              {
+                id: 'a-1',
+                type: 'text',
+                active: true,
+                current_version: 1,
+                versions: [{ version: 1, data: 'hello', created_at: 'now', content_hash: 'h' }],
+              },
+            ]),
+          },
+        } as any,
+        previousDynamicToolIds: [],
+        filteredSkills: [],
+        skills: { convertSkillTool: jest.fn() } as any,
+        request: {} as any,
+        toolProvider: {
+          list: jest.fn().mockResolvedValue([createExecutableTool(typeToolId)]),
+        } as any,
+        agentConfiguration: { tools: [], enable_elastic_capabilities: false } as any,
+        capabilities: { attachmentTools: attachmentToolsEnabled, apiTools: true, bashTool: true },
+        attachmentsService,
+        spaceId: 'default',
+        runner: { runInternalTool: jest.fn() } as any,
+      });
+      return result.staticTools.map((tool) => tool.id);
+    };
+
+    beforeEach(() => {
+      jest.mocked(createAttachmentTools).mockClear();
+    });
+
+    it('leaves out the generic attachment tools but keeps type and bound tools when off', async () => {
+      const ids = await selectStaticToolIds({ attachmentToolsEnabled: false });
+
+      expect(createAttachmentTools).not.toHaveBeenCalled();
+      expect(ids.filter((id) => genericAttachmentToolIds.includes(id))).toEqual([]);
+      expect(ids).toEqual(expect.arrayContaining(['text.type_tool', 'attachment.bound']));
+    });
+
+    it('adds the generic attachment tools when on', async () => {
+      const ids = await selectStaticToolIds({ attachmentToolsEnabled: true });
+
+      expect(createAttachmentTools).toHaveBeenCalledTimes(1);
+      expect(ids).toEqual(
+        expect.arrayContaining(['attachments.read', 'text.type_tool', 'attachment.bound'])
+      );
+    });
+  });
+
+  describe("Context Engine's registry memory tools", () => {
+    const memoryToolIds = Object.values(contextEngineMemoryTools);
+    const readToolIds = Object.values(contextEngineAiIndexTools);
+
+    const select = async ({
+      tools,
+      previousDynamicToolIds = [],
+    }: {
+      tools: AgentConfiguration['tools'];
+      previousDynamicToolIds?: string[];
+    }) => {
+      const attachmentStateManager = createAttachmentStateManagerMock();
+      attachmentStateManager.getActive.mockReturnValue([]);
+      const toolProvider = createToolProviderMock();
+      toolProvider.list.mockResolvedValue(
+        [...readToolIds, ...memoryToolIds].map((id) => createMockedExecutableTool({ id }))
+      );
+
+      const { staticTools, dynamicTools } = await selectTools({
+        conversation: {
+          attachmentTypes: [],
+          attachmentStateManager,
+        } as unknown as ProcessedConversation,
+        previousDynamicToolIds,
+        filteredSkills: [],
+        skills: createSkillsServiceMock(),
+        request: httpServerMock.createKibanaRequest(),
+        toolProvider,
+        agentConfiguration: { tools, enable_elastic_capabilities: false },
+        capabilities: { attachmentTools: false, apiTools: true, bashTool: true },
+        attachmentsService: createAttachmentsService(),
+        spaceId: 'default',
+        runner: createScopedRunnerMock(),
+      });
+      return {
+        staticToolIds: staticTools.map(({ id }) => id),
+        dynamicToolIds: dynamicTools.map(({ id }) => id),
+      };
+    };
+
+    it('are not picked by an agent that selects all tools', async () => {
+      const { staticToolIds } = await select({ tools: [{ tool_ids: ['*'] }] });
+
+      expect(staticToolIds).toEqual(readToolIds);
+    });
+
+    it('are not picked by an agent that selects them by id', async () => {
+      const { staticToolIds } = await select({ tools: [{ tool_ids: memoryToolIds }] });
+
+      expect(staticToolIds).toEqual([]);
+    });
+
+    it('are not picked from the tools loaded in previous rounds', async () => {
+      const { dynamicToolIds } = await select({
+        tools: [],
+        previousDynamicToolIds: [...readToolIds, ...memoryToolIds],
+      });
+
+      expect(dynamicToolIds).toEqual(readToolIds);
+    });
   });
 });

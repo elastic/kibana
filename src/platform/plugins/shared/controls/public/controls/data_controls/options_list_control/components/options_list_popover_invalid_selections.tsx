@@ -37,12 +37,12 @@ const optionsListPopoverInvalidSelectionsStyles = {
 };
 
 export const OptionsListPopoverInvalidSelections = () => {
-  const { componentApi, customStrings } = useOptionsListContext();
+  const { componentApi, customStrings, displaySettings } = useOptionsListContext();
   const styles = useMemoCss(optionsListPopoverInvalidSelectionsStyles);
 
   const conditionalApiSubjects: [
     DSLOptionsListComponentApi['invalidSelections$'] | PublishingSubject<undefined>,
-    DSLOptionsListComponentApi['fieldFormatter'] | PublishingSubject<undefined>
+    DSLOptionsListComponentApi['fieldFormatter'] | PublishingSubject<undefined>,
   ] = useMemo(() => {
     const isDSLControl = isDSLOptionsListApi(componentApi);
     return [
@@ -80,10 +80,11 @@ export const OptionsListPopoverInvalidSelections = () => {
             </div>
           </EuiScreenReaderOnly>
         ),
+        disabled: !(displaySettings.isInteractive ?? true),
       };
     });
     setSelectableOptions(options);
-  }, [fieldFormatter, invalidSelections, customStrings]);
+  }, [fieldFormatter, invalidSelections, customStrings, displaySettings]);
 
   return (
     <>

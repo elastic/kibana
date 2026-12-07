@@ -70,12 +70,15 @@ async function unmuteAllWithOCC(context: RulesClientContext, params: UnmuteAllRu
   context.ruleTypeRegistry.ensureRuleTypeEnabled(attributes.alertTypeId);
 
   const indices = context.getAlertIndicesAlias([attributes.alertTypeId], context.spaceId);
+  const username = await context.getUserName();
+  const profileUid = await context.getProfileUid();
 
   const updateAttributes = updateMetaAttributes(context, {
     muteAll: false,
     mutedInstanceIds: [],
     snoozeSchedule: clearUnscheduledSnoozeAttributes(attributes),
-    updatedBy: await context.getUserName(),
+    updatedBy: username,
+    updatedByProfileUid: profileUid,
     updatedAt: new Date().toISOString(),
   });
   const updateOptions = { version };
@@ -91,6 +94,7 @@ async function unmuteAllWithOCC(context: RulesClientContext, params: UnmuteAllRu
     await context.alertsService?.unmuteAllAlerts({
       ruleId: id,
       indices,
+      spaceId: context.spaceId,
       logger: context.logger,
     });
   }

@@ -11,6 +11,7 @@ import type { IValidatedEvent } from '@kbn/event-log-plugin/server';
 import { setTimeout as setTimeoutAsync } from 'timers/promises';
 import type { Alert } from '@kbn/alerts-as-data-utils';
 import { omit } from 'lodash';
+import { v4 as uuidv4 } from 'uuid';
 import {
   ALERT_ACTION_GROUP,
   ALERT_DURATION,
@@ -33,6 +34,7 @@ import {
   ALERT_START,
   ALERT_STATUS,
   ALERT_TIME_RANGE,
+  ALERT_TRACKED,
   ALERT_UUID,
   ALERT_WORKFLOW_STATUS,
   EVENT_ACTION,
@@ -53,6 +55,7 @@ import { TEST_CACHE_EXPIRATION_TIME } from '../../create_test_data';
 export default function createAlertsAsDataInstallResourcesTest({ getService }: FtrProviderContext) {
   const es = getService('es');
   const retry = getService('retry');
+  const supertest = getService('supertest');
   const supertestWithoutAuth = getService('supertestWithoutAuth');
   const objectRemover = new ObjectRemover(supertestWithoutAuth);
 
@@ -131,7 +134,7 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
         const alertDocsRun1 = await queryForAlertDocs<PatternFiringAlert>(ruleId);
 
         // Get alert state from task document
-        let state: any = await getTaskState(ruleId);
+        let state: any = await getTaskState(ruleId, 0);
         expect(state.alertInstances.alertA.state.patternIndex).to.equal(0);
         expect(state.alertInstances.alertB.state.patternIndex).to.equal(0);
         expect(state.alertInstances.alertC.state.patternIndex).to.equal(0);
@@ -169,6 +172,9 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
 
           // status should be active
           expect(source[ALERT_STATUS]).to.equal('active');
+
+          // new alerts are in the executor working set
+          expect(source[ALERT_TRACKED]).to.equal(true);
 
           // flapping information for new alert
           expect(source[ALERT_FLAPPING]).to.equal(false);
@@ -222,7 +228,7 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
         const alertDocsRun2 = await queryForAlertDocs<PatternFiringAlert>(ruleId);
 
         // Get alert state from task document
-        state = await getTaskState(ruleId);
+        state = await getTaskState(ruleId, 1);
         expect(state.alertInstances.alertA.state.patternIndex).to.equal(1);
         expect(state.alertInstances.alertB).to.be(undefined);
         expect(state.alertInstances.alertC).to.be(undefined);
@@ -261,6 +267,7 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
         expect(alertADocRun2[ALERT_RULE_EXECUTION_TIMESTAMP]).to.equal(alertADocRun2['@timestamp']);
         // status should still be active
         expect(alertADocRun2[ALERT_STATUS]).to.equal('active');
+        expect(alertADocRun2[ALERT_TRACKED]).to.equal(true);
         // flapping false, flapping history updated with additional entry
         expect(alertADocRun2[ALERT_FLAPPING]).to.equal(false);
         expect(alertADocRun2[ALERT_FLAPPING_HISTORY]).to.eql(
@@ -301,6 +308,8 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
         expect(alertBDocRun2[ALERT_END]).to.match(timestampPattern);
         // status should be set to recovered
         expect(alertBDocRun2[ALERT_STATUS]).to.equal('recovered');
+        // stayed in task state only while flapping history still has state changes
+        expect(alertBDocRun2[ALERT_TRACKED]).to.equal(enableFlapping);
         // flapping false, flapping history updated with additional entry
         expect(alertBDocRun2[ALERT_FLAPPING]).to.equal(false);
         expect(alertBDocRun2[ALERT_FLAPPING_HISTORY]).to.eql(
@@ -343,6 +352,7 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
         expect(alertCDocRun2[ALERT_END]).to.match(timestampPattern);
         // status should be set to recovered
         expect(alertCDocRun2[ALERT_STATUS]).to.equal('recovered');
+        expect(alertCDocRun2[ALERT_TRACKED]).to.equal(enableFlapping);
         // flapping false, flapping history updated with additional entry
         expect(alertCDocRun2[ALERT_FLAPPING]).to.equal(false);
         expect(alertCDocRun2[ALERT_FLAPPING_HISTORY]).to.eql(
@@ -380,7 +390,7 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
         const alertDocsRun3 = await queryForAlertDocs<PatternFiringAlert>(ruleId);
 
         // Get alert state from task document
-        state = await getTaskState(ruleId);
+        state = await getTaskState(ruleId, 2);
         expect(state.alertInstances.alertA.state.patternIndex).to.equal(2);
         expect(state.alertInstances.alertB).to.be(undefined);
         expect(state.alertInstances.alertC.state.patternIndex).to.equal(2);
@@ -415,6 +425,7 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
         expect(alertADocRun3[ALERT_RULE_EXECUTION_TIMESTAMP]).to.equal(alertADocRun3['@timestamp']);
         // status should still be active
         expect(alertADocRun3[ALERT_STATUS]).to.equal('active');
+        expect(alertADocRun3[ALERT_TRACKED]).to.equal(true);
         // flapping false, flapping history updated with additional entry
         expect(alertADocRun3[ALERT_FLAPPING]).to.equal(false);
         expect(alertADocRun3[ALERT_FLAPPING_HISTORY]).to.eql(
@@ -439,6 +450,7 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
         expect(omit(alertBDocRun3, fieldsToOmitInComparison)).to.eql(
           omit(alertBDocRun2, fieldsToOmitInComparison)
         );
+        expect(alertBDocRun3[ALERT_TRACKED]).to.equal(enableFlapping);
 
         // execution uuid should be overwritten
         expect(alertBDocRun3[ALERT_RULE_EXECUTION_UUID]).to.eql(
@@ -462,11 +474,16 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
         const alertCDocs = alertDocsRun3.filter(
           (doc) => doc._source![ALERT_INSTANCE_ID] === 'alertC'
         );
-        // alertC recovered doc should be exactly the same as the alertC doc from prior run
+        // alertC recovered doc should match the prior recovered span, except tracked is
+        // cleared: the new active span uses a new UUID, so the old doc is no longer in
+        // this run's working set.
         const recoveredAlertCDoc = alertCDocs.find(
           (doc) => doc._source![ALERT_RULE_EXECUTION_UUID] !== executionUuid
         )!._source!;
-        expect(recoveredAlertCDoc).to.eql(alertCDocRun2);
+        expect(omit(recoveredAlertCDoc, [ALERT_TRACKED])).to.eql(
+          omit(alertCDocRun2, [ALERT_TRACKED])
+        );
+        expect(recoveredAlertCDoc[ALERT_TRACKED]).to.equal(false);
 
         // alertC doc from current execution
         const alertCDocRun3 = alertCDocs.find(
@@ -476,6 +493,7 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
         // uuid is the different from prior run]
         expect(alertCDocRun3[ALERT_UUID]).not.to.equal(alertCDocRun2[ALERT_UUID]);
         expect(alertCDocRun3[ALERT_ACTION_GROUP]).to.equal('default');
+        expect(alertCDocRun3[ALERT_TRACKED]).to.equal(true);
         // patternIndex should be 2 for the third run
         expect(alertCDocRun3.patternIndex).to.equal(2);
         // start time should be defined and different from the prior run
@@ -505,7 +523,287 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
         expect(alertCDocRun3[ALERT_PREVIOUS_ACTION_GROUP]).to.be(undefined);
       });
     }
+
+    // A rule run can persist its alert docs and then die before Task Manager saves its state.
+    // The next run must find those docs and reuse them instead of creating duplicates.
+    describe('when task state lost an alert that has an alert doc', () => {
+      it('should reuse the existing alert doc while the alert keeps firing', async () => {
+        const pattern = { alertA: [true, true, false] };
+        const ruleId = await createPatternFiringRule(pattern);
+
+        // RUN 1 - alertA is new
+        await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 1 }]]));
+        await getTaskState(ruleId, 0);
+        const alertDocsRun1 = await queryForAlertDocs<PatternFiringAlert>(ruleId);
+        expect(alertDocsRun1.length).to.equal(1);
+        const alertDocRun1 = alertDocsRun1[0];
+        const alertUuid = alertDocRun1._id;
+        expect(alertDocRun1._source![ALERT_STATUS]).to.equal('active');
+
+        // Simulate the died run: the doc exists but task state does not know the alert
+        await removeAlertFromTaskState(ruleId, 'alertA');
+
+        // RUN 2 - alertA still fires and must be treated as ongoing, not new
+        await runSoon(ruleId);
+        await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 2 }]]));
+        const state = await getTaskState(ruleId, 1);
+        expect(state.alertInstances.alertA.meta.uuid).to.equal(alertUuid);
+
+        const alertDocsRun2 = await queryForAlertDocs<PatternFiringAlert>(ruleId);
+        expect(alertDocsRun2.length).to.equal(1);
+        const alertDocRun2 = alertDocsRun2[0];
+        expect(alertDocRun2._id).to.equal(alertUuid);
+        expect(alertDocRun2._source![ALERT_STATUS]).to.equal('active');
+        expect(alertDocRun2._source![EVENT_ACTION]).to.equal('active');
+        expect(alertDocRun2._source![ALERT_START]).to.equal(alertDocRun1._source![ALERT_START]);
+        expect(alertDocRun2._source![ALERT_DURATION]).to.be.greaterThan(0);
+        expect(alertDocRun2._source![ALERT_TRACKED]).to.equal(true);
+
+        // The event log agrees: only run 1 logged new-instance. Every active alert also logs
+        // active-instance, so there is one from each run.
+        await waitForEventLogDocs(
+          ruleId,
+          new Map([
+            ['new-instance', { equal: 1 }],
+            ['active-instance', { equal: 2 }],
+          ])
+        );
+
+        // RUN 3 - alertA stops firing and the same doc recovers
+        await runSoon(ruleId);
+        await waitForEventLogDocs(
+          ruleId,
+          new Map([
+            ['execute', { equal: 3 }],
+            ['recovered-instance', { equal: 1 }],
+          ])
+        );
+
+        const alertDocsRun3 = await queryForAlertDocs<PatternFiringAlert>(ruleId);
+        expect(alertDocsRun3.length).to.equal(1);
+        const alertDocRun3 = alertDocsRun3[0];
+        expect(alertDocRun3._id).to.equal(alertUuid);
+        expect(alertDocRun3._source![ALERT_STATUS]).to.equal('recovered');
+        expect(alertDocRun3._source![EVENT_ACTION]).to.equal('close');
+        expect(alertDocRun3._source![ALERT_END]).to.match(timestampPattern);
+        expect(alertDocRun3._source![ALERT_START]).to.equal(alertDocRun1._source![ALERT_START]);
+      });
+
+      it('should recover the existing alert doc when the alert stops firing', async () => {
+        const pattern = { alertA: [true, false] };
+        const ruleId = await createPatternFiringRule(pattern);
+
+        // RUN 1 - alertA is new
+        await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 1 }]]));
+        await getTaskState(ruleId, 0);
+        const alertDocsRun1 = await queryForAlertDocs<PatternFiringAlert>(ruleId);
+        expect(alertDocsRun1.length).to.equal(1);
+        const alertUuid = alertDocsRun1[0]._id;
+
+        // Simulate the died run
+        await removeAlertFromTaskState(ruleId, 'alertA');
+
+        // RUN 2 - alertA does not fire; the lost alert must recover, not stay active forever
+        await runSoon(ruleId);
+        await waitForEventLogDocs(
+          ruleId,
+          new Map([
+            ['execute', { equal: 2 }],
+            ['recovered-instance', { equal: 1 }],
+          ])
+        );
+
+        const alertDocsRun2 = await queryForAlertDocs<PatternFiringAlert>(ruleId);
+        expect(alertDocsRun2.length).to.equal(1);
+        const alertDocRun2 = alertDocsRun2[0];
+        expect(alertDocRun2._id).to.equal(alertUuid);
+        expect(alertDocRun2._source![ALERT_STATUS]).to.equal('recovered');
+        expect(alertDocRun2._source![EVENT_ACTION]).to.equal('close');
+        expect(alertDocRun2._source![ALERT_END]).to.match(timestampPattern);
+        expect(alertDocRun2._source![ALERT_START]).to.equal(alertDocsRun1[0]._source![ALERT_START]);
+      });
+    });
+
+    // Versions that did not track alert docs yet could leave an active doc behind that task
+    // state does not know. No run loads such a doc, so it would stay active forever.
+    describe('when an earlier version left an active alert doc behind', () => {
+      for (const { description, tracked } of [
+        { description: 'without the tracked field', tracked: undefined },
+        { description: 'with tracked set to false', tracked: false },
+      ]) {
+        it(`should untrack an active alert doc ${description} that task state does not know`, async () => {
+          // The rule starts disabled so the doc is there before the rule runs for the first time
+          const ruleId = await createPatternFiringRule(
+            { alertA: [true, true] },
+            { enabled: false }
+          );
+          const { alertUuid: orphanedAlertUuid, start: orphanedAlertStart } =
+            await indexOrphanedAlertDoc(ruleId, tracked);
+          await enableRule(ruleId);
+
+          // RUN 1 - alertA is new and the orphaned doc is untracked
+          await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 1 }]]));
+          const stateRun1 = await getTaskState(ruleId, 0);
+          expect(Object.keys(stateRun1.alertInstances)).to.eql(['alertA']);
+          expect(Object.keys(stateRun1.alertRecoveredInstances ?? {})).to.eql([]);
+
+          const alertDocsRun1 = await queryForAlertDocs<PatternFiringAlert>(ruleId);
+          expect(alertDocsRun1.length).to.equal(2);
+
+          const orphanedAlertDocRun1 = alertDocsRun1.find(
+            (doc) => doc._id === orphanedAlertUuid
+          )!._source!;
+          expect(orphanedAlertDocRun1[ALERT_STATUS]).to.equal('untracked');
+          expect(orphanedAlertDocRun1[ALERT_TRACKED]).to.equal(false);
+          expect(orphanedAlertDocRun1[ALERT_END]).to.match(timestampPattern);
+          expect(orphanedAlertDocRun1[ALERT_TIME_RANGE]).to.eql({
+            gte: orphanedAlertStart,
+            lte: orphanedAlertDocRun1[ALERT_END],
+          });
+          // the rest of the doc is left as it was
+          expect(orphanedAlertDocRun1[ALERT_INSTANCE_ID]).to.equal('orphanedAlert');
+          expect(orphanedAlertDocRun1[ALERT_START]).to.equal(orphanedAlertStart);
+          expect(orphanedAlertDocRun1[EVENT_ACTION]).to.equal('active');
+
+          const alertADocRun1 = alertDocsRun1.find((doc) => doc._id !== orphanedAlertUuid)!;
+          expect(alertADocRun1._source![ALERT_INSTANCE_ID]).to.equal('alertA');
+          expect(alertADocRun1._source![ALERT_STATUS]).to.equal('active');
+          expect(alertADocRun1._source![ALERT_TRACKED]).to.equal(true);
+
+          // RUN 2 - alertA is ongoing and the untracked doc is not touched again
+          await runSoon(ruleId);
+          await waitForEventLogDocs(
+            ruleId,
+            new Map([
+              ['execute', { equal: 2 }],
+              ['new-instance', { equal: 1 }],
+              ['active-instance', { equal: 2 }],
+            ])
+          );
+          const stateRun2 = await getTaskState(ruleId, 1);
+          expect(Object.keys(stateRun2.alertInstances)).to.eql(['alertA']);
+
+          const alertDocsRun2 = await queryForAlertDocs<PatternFiringAlert>(ruleId);
+          expect(alertDocsRun2.length).to.equal(2);
+          expect(alertDocsRun2.find((doc) => doc._id === orphanedAlertUuid)!._source).to.eql(
+            orphanedAlertDocRun1
+          );
+          const alertADocRun2 = alertDocsRun2.find((doc) => doc._id === alertADocRun1._id)!;
+          expect(alertADocRun2._source![ALERT_STATUS]).to.equal('active');
+
+          // The cleanup is silent: the orphaned doc never became an alert of the rule, so
+          // neither run logged an event for it.
+          const eventActions = await getAlertingEventActions(ruleId);
+          expect(eventActions).not.to.contain('recovered-instance');
+          expect(eventActions).not.to.contain('untracked-instance');
+        });
+      }
+    });
   });
+
+  async function createPatternFiringRule(
+    pattern: Record<string, boolean[]>,
+    overwrites: Record<string, unknown> = {}
+  ): Promise<string> {
+    const createdRule = await supertestWithoutAuth
+      .post(`${getUrlPrefix(Spaces.space1.id)}/api/alerting/rule`)
+      .set('kbn-xsrf', 'foo')
+      .send(
+        getTestRuleData({
+          rule_type_id: 'test.patternFiringAad',
+          // set the schedule long so we can use "runSoon" to specify rule runs
+          schedule: { interval: '1d' },
+          throttle: null,
+          params: { pattern },
+          actions: [],
+          ...overwrites,
+        })
+      );
+    expect(createdRule.status).to.eql(200);
+    const ruleId = createdRule.body.id;
+    objectRemover.add(Spaces.space1.id, ruleId, 'rule', 'alerting');
+    return ruleId;
+  }
+
+  async function enableRule(ruleId: string) {
+    const response = await supertestWithoutAuth
+      .post(`${getUrlPrefix(Spaces.space1.id)}/api/alerting/rule/${ruleId}/_enable`)
+      .set('kbn-xsrf', 'foo');
+    expect(response.status).to.eql(204);
+  }
+
+  // Writes an active alert doc for an alert that is not in the rule's task state. Leaving
+  // `tracked` out gives the doc the shape it had before that field existed.
+  async function indexOrphanedAlertDoc(ruleId: string, tracked?: boolean) {
+    const alertUuid = uuidv4();
+    const start = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    // Kibana creates the alias while it starts. Indexing before that would create a plain
+    // index with the alias name and break the installation.
+    await retry.waitFor(`alias ${alertsAsDataIndex} to exist`, () =>
+      es.indices.existsAlias({ name: alertsAsDataIndex })
+    );
+    await es.index({
+      index: alertsAsDataIndex,
+      id: alertUuid,
+      refresh: true,
+      require_alias: true,
+      document: {
+        '@timestamp': start,
+        [EVENT_ACTION]: 'active',
+        [EVENT_KIND]: 'signal',
+        [ALERT_ACTION_GROUP]: 'default',
+        [ALERT_INSTANCE_ID]: 'orphanedAlert',
+        [ALERT_RULE_CATEGORY]: 'Test: Firing on a Pattern and writing Alerts as Data',
+        [ALERT_RULE_CONSUMER]: 'alertsFixture',
+        [ALERT_RULE_NAME]: 'abc',
+        [ALERT_RULE_PRODUCER]: 'alertsFixture',
+        [ALERT_RULE_TYPE_ID]: 'test.patternFiringAad',
+        [ALERT_RULE_UUID]: ruleId,
+        [ALERT_START]: start,
+        [ALERT_STATUS]: 'active',
+        [ALERT_TIME_RANGE]: { gte: start },
+        [ALERT_UUID]: alertUuid,
+        [ALERT_WORKFLOW_STATUS]: 'open',
+        [SPACE_IDS]: ['space1'],
+        ...(tracked === undefined ? {} : { [ALERT_TRACKED]: tracked }),
+      },
+    });
+    return { alertUuid, start };
+  }
+
+  // Reads every alerting event of the rule. `getEventLog` only returns the actions it waits
+  // for, so it cannot show that an action is absent.
+  async function getAlertingEventActions(ruleId: string): Promise<string[]> {
+    const { body } = await supertest
+      .get(`${getUrlPrefix(Spaces.space1.id)}/_test/event_log/alert/${ruleId}/_find?per_page=5000`)
+      .expect(200);
+    return (body.data as IValidatedEvent[])
+      .filter((event) => event?.event?.provider === 'alerting')
+      .flatMap((event) => (event?.event?.action ? [event.event.action] : []));
+  }
+
+  async function runSoon(ruleId: string) {
+    const response = await supertestWithoutAuth
+      .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
+      .set('kbn-xsrf', 'foo');
+    expect(response.status).to.eql(204);
+  }
+
+  // Drops one alert from the rule's task state, as if the run that created it never
+  // returned its state to Task Manager.
+  async function removeAlertFromTaskState(ruleId: string, alertId: string) {
+    const taskId = `task:${ruleId}`;
+    const task = await es.get<TaskManagerDoc>({ id: taskId, index: '.kibana_task_manager' });
+    const state = JSON.parse(task._source!.task.state);
+    expect(state.alertInstances[alertId]).not.to.be(undefined);
+    delete state.alertInstances[alertId];
+    await es.update({
+      id: taskId,
+      index: '.kibana_task_manager',
+      doc: { task: { state: JSON.stringify(state) } },
+      refresh: true,
+    });
+  }
 
   function testExpectRuleData(
     alertDocs: Array<SearchHit<PatternFiringAlert>>,
@@ -536,6 +834,9 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
   }
 
   async function queryForAlertDocs<T>(ruleId?: string): Promise<Array<SearchHit<T>>> {
+    // `es.search` is not realtime and the alerts-as-data bulk write isn't refresh-forced,
+    // so refresh first to make docs written during the just-completed run searchable.
+    await es.indices.refresh({ index: alertsAsDataIndex });
     const query: any = ruleId
       ? {
           bool: {
@@ -557,13 +858,23 @@ export default function createAlertsAsDataInstallResourcesTest({ getService }: F
     return searchResult.hits.hits as Array<SearchHit<T>>;
   }
 
-  async function getTaskState(ruleId: string) {
-    const task = await es.get<TaskManagerDoc>({
-      id: `task:${ruleId}`,
-      index: '.kibana_task_manager',
-    });
-
-    return JSON.parse(task._source!.task.state);
+  async function getTaskState(ruleId: string, expectedAlertAPatternIndex: number) {
+    // The `execute` event log doc is written before Task Manager persists the updated task
+    // state, so the `execute` count is not a valid barrier for this read. Poll the task doc
+    // until alertA's patternIndex reaches the just-completed run's value.
+    let state: any;
+    await retry.waitFor(
+      `task state for rule ${ruleId} to reach patternIndex ${expectedAlertAPatternIndex}`,
+      async () => {
+        const task = await es.get<TaskManagerDoc>({
+          id: `task:${ruleId}`,
+          index: '.kibana_task_manager',
+        });
+        state = JSON.parse(task._source!.task.state);
+        return state.alertInstances?.alertA?.state?.patternIndex === expectedAlertAPatternIndex;
+      }
+    );
+    return state;
   }
 
   async function waitForEventLogDocs(

@@ -63,18 +63,18 @@ function extractAlignment(legend: XYConfig['legend']):
 function isOutsideListLegendLayout(legend: XYConfig['legend']) {
   return Boolean(
     legend &&
-      legend.placement !== 'inside' &&
-      'layout' in legend &&
-      legend.layout?.type === 'list' &&
-      'position' in legend &&
-      (legend.position === 'top' || legend.position === 'bottom')
+    legend.placement !== 'inside' &&
+    'layout' in legend &&
+    legend.layout?.type === 'list' &&
+    'position' in legend &&
+    (legend.position === 'top' || legend.position === 'bottom')
   );
 }
 function isOutsideListLegendLayoutState(legend: XYVisualizationState['legend']) {
   return Boolean(
     !isLegendInside(legend) &&
-      legend.layout === LegendLayout.List &&
-      (legend.position === 'top' || legend.position === 'bottom')
+    legend.layout === LegendLayout.List &&
+    (legend.position === 'top' || legend.position === 'bottom')
   );
 }
 
@@ -130,7 +130,7 @@ export function convertLegendToStateFormat(legend: XYConfig['legend']): {
         }
       : {}),
     ...extractAlignment(legend),
-    ...(legend?.visibility === 'auto' ? { showSingleSeries: true } : {}),
+    ...(legend?.visibility === 'visible' ? { showSingleSeries: true } : {}),
     ...(legend?.placement === 'inside'
       ? {
           isInside: true,
@@ -259,7 +259,7 @@ function convertSeriesHeaderToAPIFormat(
 export function convertLegendToAPIFormat(
   legend: XYVisualizationState['legend']
 ): Pick<XYConfig, 'legend'> {
-  const visibility = !legend.isVisible ? 'hidden' : legend.showSingleSeries ? 'auto' : 'visible';
+  const visibility = !legend.isVisible ? 'hidden' : legend.showSingleSeries ? 'visible' : 'auto';
   const statistics = legend.legendStats?.length
     ? legend.legendStats.map((stat) => legendStatisticCompat.toAPI(stat))
     : undefined;

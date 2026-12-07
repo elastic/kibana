@@ -6,8 +6,16 @@
  */
 
 import type { Observable, Subscription } from 'rxjs';
-import { Subject, withLatestFrom, BehaviorSubject } from 'rxjs';
-import { distinctUntilChanged, startWith, pairwise } from 'rxjs';
+import { Subject, withLatestFrom, BehaviorSubject, combineLatest } from 'rxjs';
+import {
+  distinctUntilChanged,
+  startWith,
+  pairwise,
+  map as rxMap,
+  share,
+  shareReplay,
+  scan,
+} from 'rxjs';
 import { pipe } from 'fp-ts/pipeable';
 import { map as mapOptional, none } from 'fp-ts/Option';
 import { tap } from 'rxjs';
@@ -18,7 +26,11 @@ import type { FakeRequestEnricher } from '@kbn/core-security-server';
 import type { Result } from './lib/result_type';
 import { asErr, mapErr, asOk, map, mapOk, isOk } from './lib/result_type';
 import type { TaskManagerConfig } from './config';
-import { WORKER_UTILIZATION_RUNNING_AVERAGE_WINDOW_SIZE_MS } from './config';
+import {
+  CLAIM_STRATEGY_MGET,
+  LOW_UTILIZATION_POLL_INTERVAL,
+  WORKER_UTILIZATION_RUNNING_AVERAGE_WINDOW_SIZE_MS,
+} from './config';
 
 import type {
   TaskMarkRunning,
@@ -28,11 +40,13 @@ import type {
   TaskPollingCycle,
   TaskManagerStat,
   TaskManagerMetric,
+  TaskManagerBackpressure,
 } from './task_events';
 import {
   asTaskRunRequestEvent,
   asTaskPollingCycleEvent,
   asTaskManagerStatEvent,
+  asTaskManagerBackpressureEvent,
 } from './task_events';
 import type { TimedFillPoolResult } from './lib/fill_pool';
 import { fillPool, FillPoolResult } from './lib/fill_pool';
@@ -57,9 +71,14 @@ import {
   createPollIntervalScan,
   countErrors,
   ADJUST_THROUGHPUT_INTERVAL,
+  BACKPRESSURE_HOLD_INTERVALS,
+  isBackpressureActive,
 } from './lib/create_managed_configuration';
+import type { BackpressureReason } from './lib/backpressure_reason';
 import { createRunningAveragedStat } from './monitoring/task_run_calculators';
 import { resetInFlightTasksOwnedByThisNode } from './lib/task_reconciliation';
+import { recordTaskRun, TaskManagerCapacityMetrics } from './otel/capacity_telemetry';
+import type { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service';
 import type { TaskExecutionControlService, TaskExecutionControlState } from './execution_control';
 
 const MAX_BUFFER_OPERATIONS = 100;
@@ -83,6 +102,8 @@ export interface TaskPollingLifecycleOpts {
   apiKeyStrategy: ApiKeyStrategy;
   eventLogger: TaskEventLogger;
   enrichFakeRequest?: FakeRequestEnricher;
+  /** Requests extra claim cycles; ignored during Elasticsearch backpressure and its recovery. */
+  claimNudgeService?: TaskManagerClaimNudgeService;
 }
 
 export type TaskLifecycleEvent =
@@ -92,7 +113,8 @@ export type TaskLifecycleEvent =
   | TaskRunRequest
   | TaskPollingCycle
   | TaskManagerStat
-  | TaskManagerMetric;
+  | TaskManagerMetric
+  | TaskManagerBackpressure;
 
 /**
  * The public interface into the task manager system.
@@ -109,13 +131,18 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
   private poller: TaskPoller<string, TimedFillPoolResult>;
   private started = false;
   private stopped = false;
+  private areESAndSOAvailable = false;
   private readonly executionControlService: TaskExecutionControlService;
   private executionControlSubscription?: Subscription;
+  private backpressureSubscription?: Subscription;
 
   public pool: TaskPool;
 
   public capacityConfiguration$: Observable<number>;
   public pollIntervalConfiguration$: Observable<number>;
+
+  private readonly capacityMetrics: TaskManagerCapacityMetrics;
+  private currentCapacity: number;
 
   // all task related events (task claimed, task marked as running, etc.) are emitted through events$
   private events$ = new Subject<TaskLifecycleEvent>();
@@ -152,6 +179,7 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
     apiKeyStrategy,
     eventLogger,
     enrichFakeRequest,
+    claimNudgeService,
   }: TaskPollingLifecycleOpts) {
     this.logger = logger;
     this.middleware = middleware;
@@ -166,8 +194,11 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
     const { poll_interval: pollInterval, claim_strategy: claimStrategy } = config;
     this.currentPollInterval = pollInterval;
     this.eventLogger = eventLogger;
+    this.currentCapacity = startingCapacity;
 
-    const errorCheck$ = countErrors(taskStore.errors$, ADJUST_THROUGHPUT_INTERVAL);
+    // `countErrors` is cold, so share it: the capacity scan, poll-interval scan,
+    // and reason tracker must all react to the same windowed error counts.
+    const errorCheck$ = countErrors(taskStore.errors$, ADJUST_THROUGHPUT_INTERVAL).pipe(share());
     const window = WORKER_UTILIZATION_RUNNING_AVERAGE_WINDOW_SIZE_MS / this.currentPollInterval;
     const tmUtilizationQueue = createRunningAveragedStat<number>(window);
     this.capacityConfiguration$ = errorCheck$.pipe(
@@ -184,8 +215,77 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
     this.pollIntervalConfiguration$.subscribe((newPollInterval) => {
       this.currentPollInterval = newPollInterval;
     });
+    this.capacityConfiguration$.subscribe((newCapacity) => {
+      this.currentCapacity = newCapacity;
+    });
+
+    this.events$.subscribe((event) => recordTaskRun(event, this.definitions));
+
+    const claimNudgeSuppressed$ = new BehaviorSubject(false);
 
     const emitEvent = (event: TaskLifecycleEvent) => this.events$.next(event);
+
+    // Track windows since the last ES-pressure error (keeping the last cause) so
+    // `active` can be held across the sparse re-detections a cluster-block
+    // produces, rather than flapping with the raw config state.
+    const recentBackpressure$ = errorCheck$.pipe(
+      scan(
+        (
+          recent: { windowsSinceError: number; reason: BackpressureReason | null },
+          { count, reason }
+        ) =>
+          count > 0
+            ? { windowsSinceError: 0, reason: reason ?? recent.reason }
+            : {
+                windowsSinceError: Math.min(
+                  recent.windowsSinceError + 1,
+                  BACKPRESSURE_HOLD_INTERVALS
+                ),
+                reason: recent.reason,
+              },
+        { windowsSinceError: BACKPRESSURE_HOLD_INTERVALS, reason: null }
+      ),
+      startWith({ windowsSinceError: BACKPRESSURE_HOLD_INTERVALS, reason: null })
+    );
+
+    const normalPollInterval =
+      claimStrategy === CLAIM_STRATEGY_MGET
+        ? Math.max(pollInterval, LOW_UTILIZATION_POLL_INTERVAL)
+        : pollInterval;
+    // `active` is the current managed-config state OR a recent ES-pressure error,
+    // so a sustained block reads as one period; distinctUntilChanged emits on change.
+    const backpressureState$ = combineLatest([
+      this.capacityConfiguration$,
+      this.pollIntervalConfiguration$,
+      recentBackpressure$,
+    ]).pipe(
+      rxMap(([capacity, currentPollInterval, recent]) => {
+        const active =
+          isBackpressureActive(capacity, startingCapacity, currentPollInterval) ||
+          recent.windowsSinceError < BACKPRESSURE_HOLD_INTERVALS;
+        return {
+          active,
+          reason: active ? recent.reason : null,
+          // Nudges also wait for the error-raised poll interval to recover.
+          suppressNudges: active || currentPollInterval > normalPollInterval,
+        };
+      }),
+      shareReplay({ bufferSize: 1, refCount: true })
+    );
+    this.backpressureSubscription = backpressureState$
+      .pipe(
+        distinctUntilChanged((a, b) => a.active === b.active && a.reason === b.reason),
+        rxMap(({ active, reason }) => asTaskManagerBackpressureEvent(asOk({ active, reason })))
+      )
+      .subscribe(emitEvent);
+    this.backpressureSubscription.add(
+      backpressureState$
+        .pipe(
+          rxMap(({ suppressNudges }) => suppressNudges),
+          distinctUntilChanged()
+        )
+        .subscribe((suppressNudges) => claimNudgeSuppressed$.next(suppressNudges))
+    );
 
     this.bufferedStore = new BufferedTaskStore(this.store, {
       bufferMaxOperations: MAX_BUFFER_OPERATIONS,
@@ -200,11 +300,17 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
     });
     this.pool.load.subscribe(emitEvent);
 
+    this.capacityMetrics = new TaskManagerCapacityMetrics({
+      getConfiguredCapacity: () => startingCapacity,
+      getEffectiveCapacity: () => this.currentCapacity,
+    });
+
     this.taskClaiming = new TaskClaiming({
       taskStore,
       strategy: config.claim_strategy,
       maxAttempts: config.max_attempts,
       excludedTaskTypes: config.unsafe.exclude_task_types,
+      excludedTaskIds: config.execution_control.paused_task_ids,
       definitions,
       logger: this.logger,
       getAvailableCapacity: (taskType?: string) => this.pool.availableCapacity(taskType),
@@ -233,6 +339,11 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
       logger,
       initialPollInterval: pollInterval,
       pollInterval$: this.pollIntervalConfiguration$,
+      claimNudge$: claimNudgeService?.claimNudge$,
+      backpressure$: claimNudgeSuppressed$,
+      // Claiming needs ES and SO, so skip cycles while they are unavailable instead of failing each one.
+      // Pausing rather than stopping the poller keeps its poll interval backoff if their status flaps.
+      isPaused: () => !this.areESAndSOAvailable,
       getCapacity: () => {
         const capacity = this.pool.availableCapacity();
         if (!capacity) {
@@ -252,16 +363,29 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
 
     this.subscribeToPoller(this.poller.events$);
 
-    elasticsearchAndSOAvailability$.subscribe((areESAndSOAvailable) => {
-      if (areESAndSOAvailable && !this.started) {
-        // set synchronously so repeat availability emissions (e.g. ES
-        // reconnects) can never trigger a second reconciliation or poller start
-        this.started = true;
-        // fire-and-forget: reconcileAndStartPolling never rejects (it handles
-        // its own errors) and starts the poller when it settles
-        void this.reconcileAndStartPolling();
-      }
-    });
+    elasticsearchAndSOAvailability$
+      .pipe(distinctUntilChanged())
+      .subscribe((areESAndSOAvailable) => {
+        this.areESAndSOAvailable = areESAndSOAvailable;
+        if (areESAndSOAvailable && !this.started) {
+          // set synchronously so repeat availability emissions (e.g. ES
+          // reconnects) can never trigger a second reconciliation or poller start
+          this.started = true;
+          // fire-and-forget: reconcileAndStartPolling never rejects (it handles
+          // its own errors) and starts the poller when it settles
+          void this.reconcileAndStartPolling();
+        } else if (this.started && !this.stopped) {
+          if (areESAndSOAvailable) {
+            this.logger.info(
+              'Elasticsearch and saved objects are available, resuming task claiming.'
+            );
+          } else {
+            this.logger.warn(
+              'Elasticsearch or saved objects are unavailable, pausing task claiming until they are available again.'
+            );
+          }
+        }
+      });
   }
 
   private handleExecutionControlTransition(
@@ -321,6 +445,8 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
   public stop() {
     this.stopped = true;
     this.executionControlSubscription?.unsubscribe();
+    this.backpressureSubscription?.unsubscribe();
+    this.capacityMetrics.stop();
     this.poller.stop();
   }
 

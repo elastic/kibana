@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { TEST_SUITE_TYPES } from './constants';
+import { TEST_SUITE_TYPES } from './constants.ts';
 import { BuildkiteClient, getGithubClient } from '#pipeline-utils';
 
 interface TestSuiteResult {
@@ -113,18 +113,21 @@ function formatTestGroupResult(result: TestSuiteResult) {
 }
 
 function groupBy<T>(field: keyof T, values: T[]): Record<string, T[]> {
-  return values.reduce((acc, value) => {
-    const key = value[field];
-    if (typeof key !== 'string') {
-      throw new Error('Cannot group by non-string value field');
-    }
+  return values.reduce(
+    (acc, value) => {
+      const key = value[field];
+      if (typeof key !== 'string') {
+        throw new Error('Cannot group by non-string value field');
+      }
 
-    if (!acc[key]) {
-      acc[key] = [];
-    }
-    acc[key].push(value);
-    return acc;
-  }, {} as Record<string, T[]>);
+      if (!acc[key]) {
+        acc[key] = [];
+      }
+      acc[key].push(value);
+      return acc;
+    },
+    {} as Record<string, T[]>
+  );
 }
 
 function extractPRNumberFromBranch(branch: string | undefined) {

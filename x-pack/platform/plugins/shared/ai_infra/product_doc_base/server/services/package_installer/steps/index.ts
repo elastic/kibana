@@ -7,5 +7,16 @@
 
 export { createIndex } from './create_index';
 export { populateIndex } from './populate_index';
-export { validateArtifactArchive } from './validate_artifact_archive';
-export { fetchArtifactVersions, fetchSecurityLabsVersions } from './fetch_artifact_versions';
+export {
+  validateArtifactArchive,
+  validateEncryptedArtifactContent,
+  validateOpenApiArtifactArchive,
+} from './validate_artifact_archive';
+export {
+  fetchArtifactVersions,
+  fetchSecurityLabsArtifacts,
+  fetchSecurityLabsVersions,
+  fetchLocalRepositoryVersion,
+  type ArtifactRepositoryVersions,
+  type SecurityLabsArtifact,
+} from './fetch_artifact_versions';

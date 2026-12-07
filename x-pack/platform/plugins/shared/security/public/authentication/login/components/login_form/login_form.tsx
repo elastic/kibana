@@ -86,13 +86,15 @@ const cardCss = (theme: UseEuiTheme, isLoading: boolean) => css`
     pointer-events: none;
   }
   /* disabled + not‐loading → fade title & hint */
-  ${!isLoading &&
-  css`
-    &:disabled p[data-title],
-    &:disabled p[data-hint] {
-      color: ${theme.euiTheme.colors.mediumShade};
-    }
-  `}
+  ${
+    !isLoading &&
+    css`
+      &:disabled p[data-title],
+      &:disabled p[data-hint] {
+        color: ${theme.euiTheme.colors.mediumShade};
+      }
+    `
+  }
   &:focus {
     border-color: transparent;
     border-radius: ${theme.euiTheme.border.radius.medium};
@@ -247,7 +249,7 @@ export class LoginForm extends Component<LoginFormProps, State> {
     ) : null;
 
     return (
-      <EuiPanel data-test-subj="loginForm" color="transparent">
+      <EuiPanel data-test-subj="loginForm" color="plain">
         <form onSubmit={this.submitLoginForm}>
           <EuiFormRow
             label={

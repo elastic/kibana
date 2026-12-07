@@ -13,7 +13,11 @@ import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
 import { isFilters } from '@kbn/es-query';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { PLUGIN_ID, OSQUERY_INTEGRATION_NAME } from '../../../common';
-import { API_VERSIONS, DEFAULT_MAX_TABLE_QUERY_SIZE } from '../../../common/constants';
+import {
+  API_VERSIONS,
+  DEFAULT_MAX_TABLE_QUERY_SIZE,
+  MAX_FILTER_PARAM_LENGTH,
+} from '../../../common/constants';
 import type {
   ResultsRequestOptions,
   ResultsStrategyResponse,
@@ -45,19 +49,19 @@ export const getScheduledQueryResultsRoute = (
         validate: {
           request: {
             params: schema.object({
-              scheduleId: schema.string(),
+              scheduleId: schema.string({ maxLength: 1024 }),
               executionCount: schema.number(),
             }),
             query: schema.object({
               page: schema.maybe(schema.number()),
               pageSize: schema.maybe(schema.number()),
-              sort: schema.maybe(schema.string()),
+              sort: schema.maybe(schema.querySortField()),
               sortOrder: schema.maybe(
                 schema.oneOf([schema.literal('asc'), schema.literal('desc')])
               ),
-              kuery: schema.maybe(schema.string()),
-              esFilters: schema.maybe(schema.string()),
-              startDate: schema.maybe(schema.string()),
+              kuery: schema.maybe(schema.searchFilter({ maxLength: MAX_FILTER_PARAM_LENGTH })),
+              esFilters: schema.maybe(schema.searchFilter({ maxLength: MAX_FILTER_PARAM_LENGTH })),
+              startDate: schema.maybe(schema.string({ maxLength: 64 })),
             }),
           },
         },
@@ -66,6 +70,7 @@ export const getScheduledQueryResultsRoute = (
         const abortSignal = getRequestAbortedSignal(request.events.aborted$);
 
         try {
+          const cpsActive = await osqueryContext.isCpsActive(request);
           const { scheduleId, executionCount } = request.params;
           const page = request.query.page ?? 0;
           const pageSize = request.query.pageSize ?? 100;
@@ -83,7 +88,7 @@ export const getScheduledQueryResultsRoute = (
           const logger = osqueryContext.logFactory.get('scheduled_query_results');
 
           const spaceId = osqueryContext?.service?.getActiveSpace
-            ? (await osqueryContext.service.getActiveSpace(request))?.id ?? DEFAULT_SPACE_ID
+            ? ((await osqueryContext.service.getActiveSpace(request))?.id ?? DEFAULT_SPACE_ID)
             : DEFAULT_SPACE_ID;
 
           if (osqueryContext?.service?.getIntegrationNamespaces) {
@@ -120,7 +125,7 @@ export const getScheduledQueryResultsRoute = (
           const search = await getScopedSearch(
             context,
             request,
-            osqueryContext.cpsEnabled,
+            cpsActive,
             osqueryContext.getStartServices
           );
           const res = await lastValueFrom(
@@ -142,7 +147,7 @@ export const getScheduledQueryResultsRoute = (
                   },
                 ],
                 integrationNamespaces: namespacesOrUndefined,
-                ...(osqueryContext.cpsEnabled ? { matchMissingSpaceId: false } : {}),
+                ...(cpsActive ? { matchMissingSpaceId: false } : {}),
               },
               { abortSignal, strategy: OSQUERY_SEARCH_STRATEGY }
             )

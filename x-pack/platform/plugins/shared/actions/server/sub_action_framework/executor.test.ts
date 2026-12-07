@@ -16,6 +16,7 @@ import { TestSecretsSchema, TestConfigSchema, TestNoSubActions, TestExecutor } f
 import type { IService, ServiceParams } from './types';
 import { getErrorSource, TaskErrorSource } from '@kbn/task-manager-plugin/server/task_running';
 import { ConnectorUsageCollector } from '../usage';
+import { asWorkflowExecutionSource } from '../lib';
 
 describe('Executor', () => {
   const actionId = 'test-action-id';
@@ -159,7 +160,7 @@ describe('Executor', () => {
         logger,
         connectorUsageCollector,
       })
-    ).rejects.toThrowError('You should register at least one subAction for your connector type');
+    ).rejects.toThrow('You should register at least one subAction for your connector type');
   });
 
   it('throws if the sub action is not registered', async () => {
@@ -176,7 +177,7 @@ describe('Executor', () => {
         logger,
         connectorUsageCollector,
       })
-    ).rejects.toThrowError(
+    ).rejects.toThrow(
       'Sub action "not-exist" is not registered. Connector id: test-action-id. Connector name: Test. Connector type: .test'
     );
   });
@@ -217,7 +218,7 @@ describe('Executor', () => {
         logger,
         connectorUsageCollector,
       })
-    ).rejects.toThrowError(
+    ).rejects.toThrow(
       'Method "not-exist" does not exists in service. Sub action: "testUrl". Connector id: test-action-id. Connector name: Test. Connector type: .test'
     );
   });
@@ -236,7 +237,7 @@ describe('Executor', () => {
         logger,
         connectorUsageCollector,
       })
-    ).rejects.toThrowError(
+    ).rejects.toThrow(
       'Method "notAFunction" must be a function. Connector id: test-action-id. Connector name: Test. Connector type: .test'
     );
   });
@@ -301,6 +302,50 @@ describe('Executor', () => {
       expect(error.message).toMatch(/✖|Invalid input|expected string|received/);
       expect(error.message).toMatch(/→ at|id/);
     });
+  });
+
+  it('forwards connectorVersion and source from executor options to getService', async () => {
+    const getService = jest.fn(
+      (serviceParams: ServiceParams<TestConfig, TestSecrets>) => new TestExecutor(serviceParams)
+    );
+    const connector = {
+      id: '.test',
+      name: 'Test',
+      minimumLicenseRequired: 'basic' as const,
+      supportedFeatureIds: ['alerting'],
+      schema: {
+        config: TestConfigSchema,
+        secrets: TestSecretsSchema,
+      },
+      getService,
+    };
+
+    const executor = buildExecutor({
+      configurationUtilities: mockedActionsConfig,
+      logger,
+      connector,
+    });
+
+    await executor({
+      actionId,
+      params: { subAction: 'echo', subActionParams: { id: 'test-id' } },
+      config,
+      secrets,
+      services,
+      configurationUtilities: mockedActionsConfig,
+      logger,
+      connectorUsageCollector,
+      connectorVersion: 'WzEsMV0=',
+      source: asWorkflowExecutionSource({ workflowId: 'wf-1', executionId: 'exec-1' }),
+    });
+
+    expect(getService).toHaveBeenCalledWith(
+      expect.objectContaining({
+        connector: { id: actionId, type: '.test' },
+        connectorVersion: 'WzEsMV0=',
+        source: asWorkflowExecutionSource({ workflowId: 'wf-1', executionId: 'exec-1' }),
+      })
+    );
   });
 
   it('Passes connectorUsageCollector to the subAction method as a second param', async () => {

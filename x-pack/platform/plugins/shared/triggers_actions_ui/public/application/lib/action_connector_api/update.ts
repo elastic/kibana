@@ -23,6 +23,8 @@ const rewriteBodyRes: RewriteRequestCase<
   is_system_action: isSystemAction,
   is_connector_type_deprecated: isConnectorTypeDeprecated,
   auth_mode: authMode,
+  is_inbound_events_enabled: isInboundEventsEnabled,
+  spec_version: specVersion,
   ...res
 }) => ({
   ...res,
@@ -33,6 +35,8 @@ const rewriteBodyRes: RewriteRequestCase<
   isSystemAction,
   isConnectorTypeDeprecated,
   ...(authMode !== undefined ? { authMode } : {}),
+  ...(isInboundEventsEnabled !== undefined ? { isInboundEventsEnabled } : {}),
+  ...(specVersion !== undefined ? { specVersion } : {}),
 });
 
 export async function updateActionConnector({
@@ -41,7 +45,10 @@ export async function updateActionConnector({
   id,
 }: {
   http: HttpSetup;
-  connector: Pick<ActionConnectorWithoutId, 'name' | 'config' | 'secrets'>;
+  connector: Pick<
+    ActionConnectorWithoutId,
+    'name' | 'config' | 'secrets' | 'isInboundEventsEnabled' | 'specVersion'
+  >;
   id: string;
 }): Promise<ActionConnector> {
   const res = await http.put<Parameters<typeof rewriteBodyRes>[0]>(
@@ -51,6 +58,10 @@ export async function updateActionConnector({
         name: connector.name,
         config: connector.config,
         secrets: connector.secrets,
+        ...(connector.isInboundEventsEnabled !== undefined
+          ? { is_inbound_events_enabled: connector.isInboundEventsEnabled }
+          : {}),
+        ...(connector.specVersion !== undefined ? { spec_version: connector.specVersion } : {}),
       }),
     }
   );

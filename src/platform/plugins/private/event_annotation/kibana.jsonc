@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/event-annotation-plugin",
   "owner": [
-    "@elastic/kibana-visualizations"
+    "@elastic/kibana-dashboards"
   ],
   "group": "platform",
   "visibility": "private",
@@ -17,7 +17,6 @@
       "visualizations",
       "dataViews",
       "unifiedSearch",
-      "kibanaUtils",
       "contentManagement"
     ],
     "optionalPlugins": [

@@ -170,7 +170,7 @@ describe('#get', () => {
         id: string,
         options?: SavedObjectsBaseOptions
       ) => {
-        await expect(repository.get(type, id, options)).rejects.toThrowError(
+        await expect(repository.get(type, id, options)).rejects.toThrow(
           createGenericNotFoundErrorPayload(type, id)
         );
       };
@@ -178,7 +178,7 @@ describe('#get', () => {
       it(`throws when options.namespace is '*'`, async () => {
         await expect(
           repository.get(type, id, { namespace: ALL_NAMESPACES_STRING })
-        ).rejects.toThrowError(createBadRequestErrorPayload('"options.namespace" cannot be "*"'));
+        ).rejects.toThrow(createBadRequestErrorPayload('"options.namespace" cannot be "*"'));
       });
 
       it(`throws when type is invalid`, async () => {
@@ -273,10 +273,9 @@ describe('#get', () => {
     });
 
     it('migrates the fetched document', async () => {
-      migrator.migrateDocument.mockReturnValueOnce(
-        'migrated' as unknown as ReturnType<typeof migrator.migrateDocument>
-      );
-      await expect(getSuccess(client, repository, registry, type, id)).resolves.toBe('migrated');
+      const migrated = { id: 'migrated' } as unknown as ReturnType<typeof migrator.migrateDocument>;
+      migrator.migrateDocument.mockReturnValueOnce(migrated);
+      await expect(getSuccess(client, repository, registry, type, id)).resolves.toBe(migrated);
       expect(migrator.migrateDocument).toHaveBeenCalledTimes(1);
       expectMigrationArgs({
         id,

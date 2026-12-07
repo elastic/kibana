@@ -1,3 +1,8 @@
+/**
+ * @jest-environment node
+ */
+
+/* eslint-disable @kbn/eslint/require-license-header */
 /*
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
  * or more contributor license agreements. Licensed under the Elastic License
@@ -51,6 +56,20 @@ describe('PdfMaker', () => {
 
       expect(isUint8Array(await pdf.generate())).toBe(true);
     });
+
+    it('rejects a logo outside the bundled assets', async () => {
+      const maker = new PdfMaker(layout, '/etc/passwd', packageInfo, logger);
+      maker.addImage(imageBase64, { title: 'viz', description: '' });
+
+      await expect(maker.generate()).rejects.toThrow(/Access to local file denied/);
+    });
+
+    it('rejects a remote logo URL', async () => {
+      const maker = new PdfMaker(layout, 'https://example.com/logo.png', packageInfo, logger);
+      maker.addImage(imageBase64, { title: 'viz', description: '' });
+
+      await expect(maker.generate()).rejects.toThrow(/denied by resource access policy/);
+    });
   });
 
   describe('worker', () => {
@@ -78,9 +97,9 @@ describe('PdfMaker', () => {
         protected workerModulePath = path.resolve(__dirname, './buggy_worker.js');
       })(layout, undefined, packageInfo, logger);
 
-      await expect(buggyMaker.generate()).rejects.toThrowError(new Error('This is a bug'));
-      await expect(buggyMaker.generate()).rejects.toThrowError(new Error('This is a bug'));
-      await expect(buggyMaker.generate()).rejects.toThrowError(new Error('This is a bug'));
+      await expect(buggyMaker.generate()).rejects.toThrow(new Error('This is a bug'));
+      await expect(buggyMaker.generate()).rejects.toThrow(new Error('This is a bug'));
+      await expect(buggyMaker.generate()).rejects.toThrow(new Error('This is a bug'));
     });
   });
 

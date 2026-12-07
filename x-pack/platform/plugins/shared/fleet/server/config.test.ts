@@ -40,6 +40,38 @@ const applyConfigDeprecations = (fleetSettings: Record<string, any> = {}) => {
 };
 
 describe('Config schema', () => {
+  it('takes a provisioning callback verifier URL per cloud provider, for tests', () => {
+    const validated = config.schema.validate({
+      developer: { provisioningCallbackVerifierUrls: { aws: 'http://localhost:8091/' } },
+    });
+    expect(validated.developer.provisioningCallbackVerifierUrls).toEqual({
+      aws: 'http://localhost:8091/',
+    });
+  });
+
+  it('refuses a provisioning callback verifier URL that is not on the loopback interface', () => {
+    // Whoever answers there decides which account a report is accepted from: a test stand-in on
+    // the same host, never a service somewhere else.
+    expect(() =>
+      config.schema.validate({
+        developer: { provisioningCallbackVerifierUrls: { aws: 'https://sts.example.com/' } },
+      })
+    ).toThrow(/loopback/);
+    expect(
+      config.schema.validate({
+        developer: { provisioningCallbackVerifierUrls: { aws: 'http://127.0.0.1:8091/' } },
+      }).developer.provisioningCallbackVerifierUrls
+    ).toEqual({ aws: 'http://127.0.0.1:8091/' });
+  });
+
+  it('refuses a provisioning callback verifier URL for something that is not a cloud provider', () => {
+    expect(() =>
+      config.schema.validate({
+        developer: { provisioningCallbackVerifierUrls: { lambda: 'http://localhost:8091/' } },
+      })
+    ).toThrow(/provisioningCallbackVerifierUrls/);
+  });
+
   it('should not allow to specify both default output in xpack.fleet.ouputs and xpack.fleet.agents.elasticsearch.hosts ', () => {
     expect(() => {
       config.schema.validate({
@@ -140,6 +172,49 @@ describe('Config schema', () => {
         },
       });
     }).not.toThrow();
+  });
+
+  it('should only allow an HTTPS agentless.api.rumUrl', () => {
+    expect(() =>
+      config.schema.validate({ agentless: { api: { rumUrl: 'https://rum.agentless.api.url' } } })
+    ).not.toThrow();
+    expect(() =>
+      config.schema.validate({ agentless: { api: { rumUrl: 'http://rum.agentless.api.url' } } })
+    ).toThrow();
+  });
+
+  it('should allow to specify iacProvisioner.api.url and tls with a single CA path', () => {
+    expect(() => {
+      config.schema.validate({
+        iacProvisioner: {
+          api: {
+            url: 'https://iac-provisioner.api.url',
+            tls: {
+              certificate: 'config/certs/kibana.crt',
+              key: 'config/certs/kibana.key',
+              ca: 'config/certs/ca.crt',
+            },
+          },
+        },
+      });
+    }).not.toThrow();
+  });
+
+  it('should reject iacProvisioner.api.tls.ca as a list of CA paths', () => {
+    expect(() => {
+      config.schema.validate({
+        iacProvisioner: {
+          api: {
+            url: 'https://iac-provisioner.api.url',
+            tls: {
+              certificate: 'config/certs/kibana.crt',
+              key: 'config/certs/kibana.key',
+              ca: ['config/certs/cluster-ca.crt', 'config/certs/mki-ca.crt'],
+            },
+          },
+        },
+      });
+    }).toThrow();
   });
 
   it('should allow to specify packageInstallation configuration', () => {

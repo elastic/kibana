@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toStoredFilters } from '@kbn/as-code-filters-transforms';
 import { toStoredQuery } from '@kbn/as-code-shared-transforms';
-import { getStateFromKbnUrl, setStateToKbnUrl, unhashUrl } from '@kbn/kibana-utils-plugin/public';
+import { getStateFromKbnUrl, setStateToKbnUrl, unhashUrl } from '@kbn/kibana-utils-browser';
 import { omit } from 'lodash';
 import type { QueryState } from '@kbn/data-plugin/common';
 import { DASHBOARD_APP_LOCATOR } from '@kbn/deeplinks-analytics';
@@ -18,11 +18,12 @@ import { i18n } from '@kbn/i18n';
 import moment from 'moment';
 import { useBatchedPublishingSubjects } from '@kbn/presentation-publishing';
 import type { LocatorPublic } from '@kbn/share-plugin/common';
+import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import { useDashboardApi } from '../../../dashboard_api/use_dashboard_api';
 import { getDashboardCapabilities } from '../../../utils/get_dashboard_capabilities';
 import { DASHBOARD_STATE_STORAGE_KEY } from '../../../utils/urls';
 import { shareService } from '../../../services/kibana_services';
-import type { DashboardLocatorParams, DashboardState } from '../../../../common';
+import type { DashboardLocatorParams } from '../../../../common';
 import { useDashboardInternalApi } from '../../../dashboard_api/use_dashboard_internal_api';
 import { logger } from '../../../services/logger';
 

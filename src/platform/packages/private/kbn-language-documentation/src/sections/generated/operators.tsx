@@ -31,11 +31,11 @@ export const functions = {
           'languageDocumentation.documentationESQL.add (+).markdown',
           {
             defaultMessage: `
-  ### ADD \`+\`
-  Add two values. In case of numeric fields, if either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
-  For dense_vector operations, both arguments should be dense_vectors. Inequal vector dimensions generate null result.
+### ADD \`+\`
+Add two values. In case of numeric fields, if either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
+For dense_vector operations, both arguments should be dense_vectors. Inequal vector dimensions generate null result.
 
-  `,
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -55,13 +55,13 @@ export const functions = {
           'languageDocumentation.documentationESQL.cast (::).markdown',
           {
             defaultMessage: `
-  ### CAST \`::\`
-  The \`::\` operator provides a convenient alternative syntax to the TO_<type> [conversion functions](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/type-conversion-functions).
+### CAST \`::\`
+The \`::\` operator provides a convenient alternative syntax to the TO_<type> [conversion functions](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/type-conversion-functions).
 
-  \`\`\`esql
-  ROW ver = CONCAT(("0"::INT + 1)::STRING, ".2.3")::VERSION
-  \`\`\`
-  `,
+\`\`\`esql
+ROW ver = CONCAT(("0"::INT + 1)::STRING, ".2.3")::VERSION
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -81,15 +81,15 @@ export const functions = {
           'languageDocumentation.documentationESQL.divide (/).markdown',
           {
             defaultMessage: `
-  ### DIVIDE \`/\`
-  Divide one value by another. For numeric operands, if either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields)
-  then the result is \`null\`.
+### DIVIDE \`/\`
+Divide one value by another. For numeric operands, if either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields)
+then the result is \`null\`.
 
-  Note: Division of two integer types will yield an integer result, rounding towards 0. "
-  If you need floating point division, [\`Cast (::)\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/operators#esql-cast-operator) one of the arguments to a \`DOUBLE\`.
-  For dense_vector operations, both arguments should be dense_vectors. Inequal vector dimensions generate null result.
+Note: Division of two integer types will yield an integer result, rounding towards 0. "
+If you need floating point division, [\`Cast (::)\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/operators#esql-cast-operator) one of the arguments to a \`DOUBLE\`.
+For dense_vector operations, both arguments should be dense_vectors. Inequal vector dimensions generate null result.
 
-  `,
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -109,11 +109,11 @@ export const functions = {
           'languageDocumentation.documentationESQL.equals (==).markdown',
           {
             defaultMessage: `
-  ### EQUALS \`==\`
-  Check if two fields are equal. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
+### EQUALS \`==\`
+Check if two fields are equal. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
 
-  Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
-  `,
+Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -133,11 +133,11 @@ export const functions = {
           'languageDocumentation.documentationESQL.greater_than (>).markdown',
           {
             defaultMessage: `
-  ### GREATER THAN \`>\`
-  Check if one field is greater than another. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
+### GREATER THAN \`>\`
+Check if one field is greater than another. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
 
-  Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
-  `,
+Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -157,11 +157,11 @@ export const functions = {
           'languageDocumentation.documentationESQL.greater_than_or_equal (>=).markdown',
           {
             defaultMessage: `
-  ### GREATER THAN OR EQUAL \`>=\`
-  Check if one field is greater than or equal to another. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
+### GREATER THAN OR EQUAL \`>=\`
+Check if one field is greater than or equal to another. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
 
-  Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
-  `,
+Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -181,14 +181,14 @@ export const functions = {
           'languageDocumentation.documentationESQL.in (IN).markdown',
           {
             defaultMessage: `
-  ### IN
-  The \`IN\` operator allows testing whether a field or expression equals an element in a list of literals, fields or expressions.
+### IN
+The \`IN\` operator allows testing whether a field or expression equals an element in a list of literals, fields or expressions.
 
-  \`\`\`esql
-  ROW a = 1, b = 4, c = 3
-  | WHERE c-a IN (3, b / 2, a)
-  \`\`\`
-  `,
+\`\`\`esql
+ROW a = 1, b = 4, c = 3
+| WHERE c-a IN (3, b / 2, a)
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -208,17 +208,17 @@ export const functions = {
           'languageDocumentation.documentationESQL.is_not_null (IS NOT NULL).markdown',
           {
             defaultMessage: `
-  ### IS NOT NULL
-  Returns \`false\` if the value is \`NULL\`, \`true\` otherwise.
+### IS NOT NULL
+Returns \`false\` if the value is \`NULL\`, \`true\` otherwise.
 
-  Note: If a field is only in some documents it will be \`NULL\` in the documents that did not contain it.
+Note: If a field is only in some documents it will be \`NULL\` in the documents that did not contain it.
 
-  \`\`\`esql
-  FROM employees
-  | WHERE is_rehired IS NOT NULL
-  | STATS COUNT(emp_no)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| WHERE is_rehired IS NOT NULL
+| STATS COUNT(emp_no)
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -238,16 +238,16 @@ export const functions = {
           'languageDocumentation.documentationESQL.is_null (IS NULL).markdown',
           {
             defaultMessage: `
-  ### IS NULL
-  Returns \`true\` if the value is \`NULL\`, \`false\` otherwise.
+### IS NULL
+Returns \`true\` if the value is \`NULL\`, \`false\` otherwise.
 
-  Note: If a field is only in some documents it will be \`NULL\` in the documents that did not contain it.
+Note: If a field is only in some documents it will be \`NULL\` in the documents that did not contain it.
 
-  \`\`\`esql
-  FROM employees
-  | WHERE birth_date IS NULL
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| WHERE birth_date IS NULL
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -267,11 +267,11 @@ export const functions = {
           'languageDocumentation.documentationESQL.less_than (<).markdown',
           {
             defaultMessage: `
-  ### LESS THAN \`<\`
-  Check if one field is less than another. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
+### LESS THAN \`<\`
+Check if one field is less than another. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
 
-  Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
-  `,
+Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -291,11 +291,11 @@ export const functions = {
           'languageDocumentation.documentationESQL.less_than_or_equal (<=).markdown',
           {
             defaultMessage: `
-  ### LESS THAN OR EQUAL \`<=\`
-  Check if one field is less than or equal to another. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
+### LESS THAN OR EQUAL \`<=\`
+Check if one field is less than or equal to another. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
 
-  Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
-  `,
+Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -315,23 +315,24 @@ export const functions = {
           'languageDocumentation.documentationESQL.like (LIKE).markdown',
           {
             defaultMessage: `
-  ### LIKE
-  Use \`LIKE\` to filter data based on string patterns using wildcards. \`LIKE\`
-  usually acts on a field placed on the left-hand side of the operator, but it can
-  also act on a constant (literal) expression. The right-hand side of the operator
-  represents the pattern.
+### LIKE
+Use \`LIKE\` to filter data based on string patterns using wildcards. \`LIKE\`
+usually acts on a field placed on the left-hand side of the operator, but it can
+also act on a constant (literal) expression. The right-hand side of the operator
+represents the pattern, which can be a string literal, a query parameter, or any
+constant expression such as a call to \`CONCAT\` or \`TO_LOWER\`.
 
-  The following wildcard characters are supported:
+The following wildcard characters are supported:
 
-  * \`*\` matches zero or more characters.
-  * \`?\` matches one character.
+* \`*\` matches zero or more characters.
+* \`?\` matches one character.
 
-  \`\`\`esql
-  FROM employees
-  | WHERE first_name LIKE """?b*"""
-  | KEEP first_name, last_name
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| WHERE first_name LIKE """?b*"""
+| KEEP first_name, last_name
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -351,22 +352,22 @@ export const functions = {
           'languageDocumentation.documentationESQL.match_operator (:).markdown',
           {
             defaultMessage: `
-  ### MATCH OPERATOR \`:\`
-  Use the match operator (\`:\`) to perform a [match query](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-match-query) on the specified field.
-  Using \`:\` is equivalent to using the \`match\` query in the Elasticsearch Query DSL.
+### MATCH OPERATOR \`:\`
+Use the match operator (\`:\`) to perform a [match query](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-match-query) on the specified field or expression.
+Using \`:\` is equivalent to using the \`match\` query in the Elasticsearch Query DSL.
 
-  The match operator is equivalent to the [match function](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/search-functions/match).
+The match operator is equivalent to the [match function](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/search-functions/match).
 
-  For using the function syntax, or adding [match query parameters](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-match-query#match-field-params), you can use the
-  [match function](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/search-functions/match).
+For using the function syntax, or adding [match query parameters](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-match-query#match-field-params), you can use the
+[match function](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/search-functions/match).
 
-  \`:\` returns true if the provided query matches the row.
+\`:\` returns true if the provided query matches the row.
 
-  \`\`\`esql
-  FROM books
-  | WHERE author:"Faulkner"
-  \`\`\`
-  `,
+\`\`\`esql
+FROM books
+| WHERE author:"Faulkner"
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -386,9 +387,9 @@ export const functions = {
           'languageDocumentation.documentationESQL.modulo (%).markdown',
           {
             defaultMessage: `
-  ### MODULO \`%\`
-  Divide one number by another and return the remainder. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
-  `,
+### MODULO \`%\`
+Divide one number by another and return the remainder. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -408,12 +409,12 @@ export const functions = {
           'languageDocumentation.documentationESQL.multiply (*).markdown',
           {
             defaultMessage: `
-  ### MULTIPLY \`*\`
-  Multiply two values together. For numeric fields, if either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields)
-  then the result is \`null\`. For dense_vector operations, both arguments should be dense_vectors. Inequal vector dimensions generate
-  null result.
+### MULTIPLY \`*\`
+Multiply two values together. For numeric fields, if either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields)
+then the result is \`null\`. For dense_vector operations, both arguments should be dense_vectors. Inequal vector dimensions generate
+null result.
 
-  `,
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -433,9 +434,9 @@ export const functions = {
           'languageDocumentation.documentationESQL.negate (-).markdown',
           {
             defaultMessage: `
-  ### NEGATE \`-\`
-  Returns the negation of the argument.
-  `,
+### NEGATE \`-\`
+Returns the negation of the argument.
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -455,11 +456,91 @@ export const functions = {
           'languageDocumentation.documentationESQL.not_equals (!=).markdown',
           {
             defaultMessage: `
-  ### NOT EQUALS \`!=\`
-  Check if two fields are unequal. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
+### NOT EQUALS \`!=\`
+Check if two fields are unequal. If either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields) then the result is \`null\`.
 
-  Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
-  `,
+Note: This is pushed to the underlying search index if one side of the comparison is constant and the other side is a field in the index that has both an [mapping-index](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/mapping-index) and [doc-values](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/doc-values).
+`,
+            description:
+              'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
+            ignoreTag: true,
+          }
+        ),
+      },
+    },
+    // Do not edit manually... automatically generated by scripts/generate_esql_docs.ts
+    {
+      label: i18n.translate('languageDocumentation.documentationESQL.not_in (not in)', {
+        defaultMessage: 'NOT_IN (NOT IN)',
+      }),
+      preview: false,
+      license: undefined,
+      description: {
+        markdownContent: i18n.translate(
+          'languageDocumentation.documentationESQL.not_in (not in).markdown',
+          {
+            defaultMessage: `
+### NOT IN
+The \`NOT IN\` operator allows testing whether a field or expression does *not* equal any element in a list of literals, fields or expressions.
+`,
+            description:
+              'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
+            ignoreTag: true,
+          }
+        ),
+      },
+    },
+    // Do not edit manually... automatically generated by scripts/generate_esql_docs.ts
+    {
+      label: i18n.translate('languageDocumentation.documentationESQL.not_like (not like)', {
+        defaultMessage: 'NOT_LIKE (NOT LIKE)',
+      }),
+      preview: false,
+      license: undefined,
+      description: {
+        markdownContent: i18n.translate(
+          'languageDocumentation.documentationESQL.not_like (not like).markdown',
+          {
+            defaultMessage: `
+### NOT LIKE
+Use \`LIKE\` to filter data based on string patterns using wildcards. \`LIKE\`
+usually acts on a field placed on the left-hand side of the operator, but it can
+also act on a constant (literal) expression. The right-hand side of the operator
+represents the pattern, which can be a string literal, a query parameter, or any
+constant expression such as a call to \`CONCAT\` or \`TO_LOWER\`.
+
+The following wildcard characters are supported:
+
+* \`*\` matches zero or more characters.
+* \`?\` matches one character.
+`,
+            description:
+              'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
+            ignoreTag: true,
+          }
+        ),
+      },
+    },
+    // Do not edit manually... automatically generated by scripts/generate_esql_docs.ts
+    {
+      label: i18n.translate('languageDocumentation.documentationESQL.not_rlike (not rlike)', {
+        defaultMessage: 'NOT_RLIKE (NOT RLIKE)',
+      }),
+      preview: false,
+      license: undefined,
+      description: {
+        markdownContent: i18n.translate(
+          'languageDocumentation.documentationESQL.not_rlike (not rlike).markdown',
+          {
+            defaultMessage: `
+### NOT RLIKE
+Use \`RLIKE\` to filter data based on string patterns using
+[regular expressions](https://www.elastic.co/docs/reference/query-languages/query-dsl/regexp-syntax). \`RLIKE\` usually acts on a field placed on
+the left-hand side of the operator, but it can also act on a constant (literal)
+expression. The right-hand side of the operator represents the pattern, which can
+be a string literal, a query parameter, or any constant expression such as a call
+to \`CONCAT\` or \`TO_UPPER\`.
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -479,18 +560,20 @@ export const functions = {
           'languageDocumentation.documentationESQL.rlike (RLIKE).markdown',
           {
             defaultMessage: `
-  ### RLIKE
-  Use \`RLIKE\` to filter data based on string patterns using
-  [regular expressions](https://www.elastic.co/docs/reference/query-languages/query-dsl/regexp-syntax). \`RLIKE\` usually acts on a field placed on
-  the left-hand side of the operator, but it can also act on a constant (literal)
-  expression. The right-hand side of the operator represents the pattern.
+### RLIKE
+Use \`RLIKE\` to filter data based on string patterns using
+[regular expressions](https://www.elastic.co/docs/reference/query-languages/query-dsl/regexp-syntax). \`RLIKE\` usually acts on a field placed on
+the left-hand side of the operator, but it can also act on a constant (literal)
+expression. The right-hand side of the operator represents the pattern, which can
+be a string literal, a query parameter, or any constant expression such as a call
+to \`CONCAT\` or \`TO_UPPER\`.
 
-  \`\`\`esql
-  FROM employees
-  | WHERE first_name RLIKE """.leja.*"""
-  | KEEP first_name, last_name
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| WHERE first_name RLIKE """.leja.*"""
+| KEEP first_name, last_name
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -510,12 +593,12 @@ export const functions = {
           'languageDocumentation.documentationESQL.subtract (-).markdown',
           {
             defaultMessage: `
-  ### SUBTRACT \`-\`
-  Subtract one value from another. In case of numeric fields, if either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields)
-  then the result is \`null\`. For dense_vector fields, both arguments should be dense_vectors. Inequal vector dimensions generate
-  null result.
+### SUBTRACT \`-\`
+Subtract one value from another. In case of numeric fields, if either field is [multivalued](https://www.elastic.co/docs/reference/query-languages/esql/esql-multivalued-fields)
+then the result is \`null\`. For dense_vector fields, both arguments should be dense_vectors. Inequal vector dimensions generate
+null result.
 
-  `,
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,

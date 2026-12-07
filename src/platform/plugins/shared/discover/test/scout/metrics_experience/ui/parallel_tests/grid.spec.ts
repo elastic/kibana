@@ -59,6 +59,15 @@ spaceTest.describe(
       });
     });
 
+    spaceTest('should render metrics grid with wildcard', async ({ pageObjects }) => {
+      await pageObjects.discover.writeAndSubmitEsqlQuery(
+        testData.ESQL_QUERIES.TS_WILDCARD_UNBOUNDED
+      );
+      const { metricsExperience } = pageObjects;
+      await expect(metricsExperience.grid).toBeVisible();
+      await expect(metricsExperience.getCardByIndex(0)).toBeVisible();
+    });
+
     spaceTest('should render grid with WHERE filter', async ({ pageObjects }) => {
       await pageObjects.discover.writeAndSubmitEsqlQuery(
         `${testData.ESQL_QUERIES.TS} | WHERE @timestamp > "${DEFAULT_TIME_RANGE.from}" - 100 DAYS`
@@ -97,7 +106,7 @@ spaceTest.describe(
 
       await datePicker.setAbsoluteRange({
         from: 'Jan 1, 2025 @ 00:00:00.000',
-        to: 'Jun 30, 2025 @ 23:59:59.000',
+        to: 'Jan 1, 2025 @ 12:00:00.000',
       });
 
       await expect(metricsExperience.grid).toBeVisible();

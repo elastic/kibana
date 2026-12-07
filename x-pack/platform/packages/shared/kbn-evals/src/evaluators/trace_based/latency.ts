@@ -22,6 +22,7 @@ export function createLatencyEvaluator({
     log,
     config: {
       name: 'Latency',
+      direction: 'minimize',
       buildQuery: (traceId) => `FROM traces-*
 | WHERE trace.id == "${traceId}"
 | STATS total_duration_ns = MAX(duration)
@@ -35,13 +36,16 @@ export function createLatencyEvaluator({
 }
 
 type SpanLatencyFilter =
-  | { spanName: string; operationName?: undefined }
-  | { operationName: string; spanName?: undefined };
+  | { spanName: string; spanNamePattern?: undefined; operationName?: undefined }
+  /** Matched with ES|QL `LIKE`, so wildcards are `*` and `?` rather than SQL's `%` and `_`. */
+  | { spanNamePattern: string; spanName?: undefined; operationName?: undefined }
+  | { operationName: string; spanName?: undefined; spanNamePattern?: undefined };
 
 export function createSpanLatencyEvaluator({
   traceEsClient,
   log,
   spanName,
+  spanNamePattern,
   operationName,
 }: {
   traceEsClient: EsClient;
@@ -49,13 +53,16 @@ export function createSpanLatencyEvaluator({
 } & SpanLatencyFilter): Evaluator {
   const spanFilter = spanName
     ? `name == "${spanName}"`
-    : `attributes.gen_ai.operation.name == "${operationName}"`;
+    : spanNamePattern
+      ? `name LIKE "${spanNamePattern}"`
+      : `attributes.gen_ai.operation.name == "${operationName}"`;
 
   return createTraceBasedEvaluator({
     traceEsClient,
     log,
     config: {
       name: 'Latency',
+      direction: 'minimize',
       buildQuery: (traceId) => `FROM traces-*
 | WHERE trace.id == "${traceId}" AND ${spanFilter}
 | STATS total_duration_ns = SUM(duration)

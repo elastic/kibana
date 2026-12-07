@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ESQLCallbacks } from '@kbn/esql-types';
+import { clearESQLSourceInfoCache } from '@kbn/esql-utils';
 import { ESQLLang, monaco, type MonacoMessage } from '@kbn/code-editor';
 import type { MapCache } from 'lodash';
 import {
@@ -79,7 +80,7 @@ export const useQueryValidation = ({
     errors: MonacoMessage[];
     warnings: MonacoMessage[];
   }>({
-    errors: serverErrors ? parseErrors(serverErrors, code) : [],
+    errors: serverErrors ? parseErrors(serverErrors) : [],
     warnings: serverWarning ? parseWarning(serverWarning) : [],
   });
 
@@ -134,8 +135,8 @@ export const useQueryValidation = ({
           const clientParserStatus = errors?.length
             ? 'error'
             : warnings.length
-            ? 'warning'
-            : 'success';
+              ? 'warning'
+              : 'success';
 
           addQueriesToCache({
             queryString: code,
@@ -194,7 +195,7 @@ export const useQueryValidation = ({
 
       // Only merge external messages if the flag is enabled
       if (mergeExternalMessages) {
-        const externalErrorsParsedErrors = serverErrors ? parseErrors(serverErrors, code) : [];
+        const externalErrorsParsedErrors = serverErrors ? parseErrors(serverErrors) : [];
         const externalErrorsParsedWarnings = serverWarning ? parseWarning(serverWarning) : [];
 
         allErrors = [...parserErrors, ...externalErrorsParsedErrors];
@@ -237,7 +238,6 @@ export const useQueryValidation = ({
     [
       parseMessages,
       serverErrors,
-      code,
       serverWarning,
       dataErrorsControl?.enabled,
       mergeExternalMessages,
@@ -283,9 +283,11 @@ export const useQueryValidation = ({
     queryValidationRef.current();
   }, [pickerProjectRouting]);
 
-  // Refresh the fields cache when a new field has been added to the lookup index
+  // Refresh the fields caches when a new field has been added to the lookup index; the
+  // editor's fields cache sits on top of the shared source info cache, so clear both.
   const onNewFieldsAddedToLookupIndex = useCallback(async () => {
     esqlFieldsCache.clear?.();
+    clearESQLSourceInfoCache();
 
     await queryValidation({ invalidateColumnsCache: true });
   }, [esqlFieldsCache, queryValidation]);
@@ -309,7 +311,7 @@ export const useQueryValidation = ({
         if (code === lastErroredCode && (serverErrors || serverWarning)) {
           resetValidationTracking();
 
-          const parsedErrors = parseErrors(serverErrors || [], code);
+          const parsedErrors = parseErrors(serverErrors || []);
           const parsedWarning = serverWarning ? parseWarning(serverWarning) : [];
           setEditorMessages({
             errors: parsedErrors,

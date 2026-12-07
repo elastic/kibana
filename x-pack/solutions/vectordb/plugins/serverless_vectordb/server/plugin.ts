@@ -17,8 +17,6 @@ import { VECTORDB_PROJECT_SETTINGS } from '@kbn/serverless-vectordb-settings';
 
 import type { ServerlessVectordbConfig } from './config';
 import { registerCreateApiKeyRoute } from './routes/api_key';
-import { registerDeploymentStatsRoute } from './routes/deployment_stats';
-import { registerStarredDashboardsCountRoute } from './routes/starred_dashboards_count';
 import type {
   ServerlessVectordbPluginSetup,
   ServerlessVectordbPluginStart,
@@ -26,15 +24,12 @@ import type {
   StartDependencies,
 } from './types';
 
-export class ServerlessVectordbPlugin
-  implements
-    Plugin<
-      ServerlessVectordbPluginSetup,
-      ServerlessVectordbPluginStart,
-      SetupDependencies,
-      StartDependencies
-    >
-{
+export class ServerlessVectordbPlugin implements Plugin<
+  ServerlessVectordbPluginSetup,
+  ServerlessVectordbPluginStart,
+  SetupDependencies,
+  StartDependencies
+> {
   // @ts-ignore config is not used for now
   private readonly config: ServerlessVectordbConfig;
   private readonly logger: Logger;
@@ -48,8 +43,6 @@ export class ServerlessVectordbPlugin
     serverless.setupProjectSettings(VECTORDB_PROJECT_SETTINGS);
 
     const router = core.http.createRouter();
-    registerDeploymentStatsRoute(router, this.logger);
-    registerStarredDashboardsCountRoute(router, this.logger);
     registerCreateApiKeyRoute(router, this.logger);
 
     return {};

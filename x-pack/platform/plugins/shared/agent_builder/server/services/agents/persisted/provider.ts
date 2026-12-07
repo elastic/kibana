@@ -11,13 +11,15 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import {
   agentBuilderDefaultAgentId,
+  chatAgentTypeId,
   createBadRequestError,
   isAgentNotFoundError,
+  SYSTEM_USER_ID,
 } from '@kbn/agent-builder-common';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { GetAgentOptions, WritableAgentProvider, AgentProviderFn } from '../agent_source';
 import type { ToolsServiceStart } from '../../tools';
-import { AgentAvailabilityCache } from '../builtin/availability_cache';
+import type { AvailabilityCache } from '../../common/availability_cache';
 import { createClient } from './client';
 import type { AgentClient } from './client';
 import type { InternalAgentDefinition } from '../agent_registry';
@@ -30,14 +32,15 @@ export const createPersistedProviderFn = (opts: {
   toolsService: ToolsServiceStart;
   logger: Logger;
   availabilityByAgentId: Map<string, AgentAvailabilityConfig>;
+  hiddenByAgentId: Map<string, boolean>;
+  /** Owned by the caller, so that availability results are reused across requests. */
+  availabilityCache: AvailabilityCache;
 }): AgentProviderFn<false> => {
-  const availabilityCache = new AgentAvailabilityCache();
   return ({ request, space }) => {
     return createPersistedProvider({
       ...opts,
       request,
       space,
-      availabilityCache,
     });
   };
 };
@@ -56,6 +59,7 @@ const createPersistedProvider = async ({
   toolsService,
   logger,
   availabilityByAgentId,
+  hiddenByAgentId,
   availabilityCache,
 }: {
   space: string;
@@ -65,7 +69,8 @@ const createPersistedProvider = async ({
   toolsService: ToolsServiceStart;
   logger: Logger;
   availabilityByAgentId: Map<string, AgentAvailabilityConfig>;
-  availabilityCache: AgentAvailabilityCache;
+  hiddenByAgentId: Map<string, boolean>;
+  availabilityCache: AvailabilityCache;
 }): Promise<WritableAgentProvider> => {
   const client = await createClient({
     elasticsearch,
@@ -90,12 +95,26 @@ const createPersistedProvider = async ({
     get: async (agentId: string, opts?: GetAgentOptions) => {
       const access = opts?.access ?? 'read';
       try {
-        const definition = await client.getWithAccess(agentId, access);
-        return toInternalDefinition({ definition, availabilityByAgentId, availabilityCache });
+        const definition = await client.getWithAccess(agentId, { access, runAs: opts?.runAs });
+        return toInternalDefinition({
+          definition,
+          availabilityByAgentId,
+          hiddenByAgentId,
+          availabilityCache,
+        });
       } catch (e) {
-        if (agentId === agentBuilderDefaultAgentId && isAgentNotFoundError(e)) {
+        if (
+          agentId === agentBuilderDefaultAgentId &&
+          opts?.runAs === undefined &&
+          isAgentNotFoundError(e)
+        ) {
           const definition = await ensureDefaultAgent(client);
-          return toInternalDefinition({ definition, availabilityByAgentId, availabilityCache });
+          return toInternalDefinition({
+            definition,
+            availabilityByAgentId,
+            hiddenByAgentId,
+            availabilityCache,
+          });
         }
         throw e;
       }
@@ -110,7 +129,12 @@ const createPersistedProvider = async ({
       }
 
       return definitions.map((definition) =>
-        toInternalDefinition({ definition, availabilityByAgentId, availabilityCache })
+        toInternalDefinition({
+          definition,
+          availabilityByAgentId,
+          hiddenByAgentId,
+          availabilityCache,
+        })
       );
     },
     getIds: async (opts) => {
@@ -128,11 +152,30 @@ const createPersistedProvider = async ({
         throw createBadRequestError('The default agent cannot be manually created');
       }
       const definition = await client.create(createRequest);
-      return toInternalDefinition({ definition, availabilityByAgentId, availabilityCache });
+      return toInternalDefinition({
+        definition,
+        availabilityByAgentId,
+        hiddenByAgentId,
+        availabilityCache,
+      });
     },
     update: async (agentId, update) => {
       const definition = await client.update(agentId, update);
-      return toInternalDefinition({ definition, availabilityByAgentId, availabilityCache });
+      return toInternalDefinition({
+        definition,
+        availabilityByAgentId,
+        hiddenByAgentId,
+        availabilityCache,
+      });
+    },
+    setServiceAccount: async (agentId, serviceAccountId) => {
+      const definition = await client.setServiceAccount(agentId, serviceAccountId);
+      return toInternalDefinition({
+        definition,
+        availabilityByAgentId,
+        hiddenByAgentId,
+        availabilityCache,
+      });
     },
     delete: (agentId: string) => {
       return client.delete({ id: agentId });
@@ -150,14 +193,25 @@ const createPersistedProvider = async ({
 export const toInternalDefinition = ({
   definition,
   availabilityByAgentId,
+  hiddenByAgentId,
   availabilityCache,
 }: {
   definition: PersistedAgentDefinitionWithPermissions;
   availabilityByAgentId: Map<string, AgentAvailabilityConfig>;
-  availabilityCache: AgentAvailabilityCache;
+  hiddenByAgentId: Map<string, boolean>;
+  availabilityCache: AvailabilityCache;
 }): InternalAgentDefinition => {
+  const type = definition.type ?? chatAgentTypeId;
+  const isSystemCreated = definition.created_by?.username === SYSTEM_USER_ID;
   return {
     ...definition,
+    // System-installed non-chat agents (Nightshift, SigEvents, AlertZero…) are hidden by default.
+    // Chat-typed system agents (e.g. the default elastic-ai-agent) remain visible.
+    // An `ensure` caller can override the default for its own agent id.
+    hidden:
+      definition.hidden ??
+      hiddenByAgentId.get(definition.id) ??
+      (isSystemCreated && type !== chatAgentTypeId),
     readonly: false,
     isAvailable: async (ctx) => {
       const availability = availabilityByAgentId.get(definition.id);

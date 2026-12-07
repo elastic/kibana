@@ -67,13 +67,13 @@ describe('CreateSourceEditor', () => {
     const onSourceConfigChange = jest.fn();
     render(<CreateSourceEditor onSourceConfigChange={onSourceConfigChange} />);
     await waitFor(() =>
-      expect(onSourceConfigChange).toBeCalledWith({
-        dateField: '@timestamp',
+      expect(onSourceConfigChange).toHaveBeenCalledWith({
+        date_field: '@timestamp',
         esql: 'from logs | keep location | limit 10000',
-        geoField: 'location',
-        narrowByGlobalSearch: true,
-        narrowByGlobalTime: true,
-        narrowByMapBounds: true,
+        geo_field: 'location',
+        narrow_by_global_search: true,
+        narrow_by_global_time: true,
+        narrow_by_map_bounds: true,
       })
     );
   });
@@ -87,13 +87,13 @@ describe('CreateSourceEditor', () => {
       />
     );
     await waitFor(() =>
-      expect(onSourceConfigChange).toBeCalledWith({
-        dateField: undefined,
+      expect(onSourceConfigChange).toHaveBeenCalledWith({
+        date_field: undefined,
         esql: 'from world_countries | keep geometry | limit 10000',
-        geoField: 'geometry',
-        narrowByGlobalSearch: true,
-        narrowByGlobalTime: false,
-        narrowByMapBounds: true,
+        geo_field: 'geometry',
+        narrow_by_global_search: true,
+        narrow_by_global_time: false,
+        narrow_by_map_bounds: true,
       })
     );
   });

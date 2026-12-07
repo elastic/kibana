@@ -6,24 +6,34 @@
  */
 
 import React from 'react';
-import { css } from '@emotion/react';
-import { EuiButtonIcon, EuiPanel, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import { EuiPanel, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { Position, type NodeProps } from '@xyflow/react';
+import { ConnectionHandle } from './connection_handle';
 import type { DestinationNode as DestinationNodeType } from '../types';
 import { DESTINATION_NODE_WIDTH } from '../canvas_constants';
-import { getNodeCardStyles } from './node_card_styles';
-
-const processingLabel = i18n.translate('xpack.streams.canvas.destinationNode.processingLabel', {
-  defaultMessage: 'Processing',
-});
+import { DestinationNodeStats } from './destination_node_stats';
+import { DESTINATION_TYPES_WITH_STATS } from './destination_stats_status';
+import { NodeCardLayout } from './node_card_layout';
+import { getCompactCardPaddingStyles, getNodeCardStyles } from './node_card_styles';
 
 export function DestinationNode({ data, selected, dragging }: NodeProps<DestinationNodeType>) {
   const { euiTheme } = useEuiTheme();
+  const indexCountLabel =
+    typeof data.indexCount === 'number' && data.indexCount > 0
+      ? i18n.translate('xpack.streams.canvas.destinationNode.indexCount', {
+          defaultMessage: '{indexCount, plural, one {# index} other {# indices}}',
+          values: { indexCount: data.indexCount },
+        })
+      : undefined;
 
   return (
     <>
-      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <ConnectionHandle
+        type="target"
+        position={Position.Left}
+        isConnectable={Boolean(data.destinationId)}
+      />
       <EuiPanel
         // `nokey` stops React Flow from arming a marquee when a Shift+drag starts
         // on the card, so Shift+click multi-select stays stable.
@@ -32,41 +42,32 @@ export function DestinationNode({ data, selected, dragging }: NodeProps<Destinat
         hasBorder
         paddingSize="m"
         data-test-subj="streamsCanvasDestinationNode"
-        css={getNodeCardStyles(euiTheme, { width: DESTINATION_NODE_WIDTH, selected, dragging })}
+        css={[
+          getNodeCardStyles(euiTheme, { width: DESTINATION_NODE_WIDTH, selected, dragging }),
+          getCompactCardPaddingStyles(euiTheme),
+        ]}
       >
-        <div
-          css={css`
-            display: flex;
-            align-items: flex-start;
-            gap: ${euiTheme.size.s};
-          `}
+        <NodeCardLayout
+          title={data.title}
+          caption={indexCountLabel}
+          captionTestSubj="streamsCanvasDestinationIndexCount"
+          subtitle={data.subtitle}
+          notice={data.notice}
+          noticeTestSubj="streamsCanvasDestinationNotice"
+          iconType={data.iconType}
+          signals={data.signals}
+          signalBadgeTestSubj="streamsCanvasDestinationSignalBadge"
+          subtitleTestSubj="streamsCanvasDestinationSubtitle"
         >
-          <EuiText
-            size="xs"
-            css={css`
-              flex: 1 1 auto;
-              min-width: 0;
-              overflow-wrap: anywhere;
-            `}
-          >
-            <strong>{data.title}</strong>
-          </EuiText>
-          {data.hasProcessing && (
-            <EuiToolTip content={processingLabel} disableScreenReaderOutput>
-              <EuiButtonIcon
-                iconType="processor"
-                size="xs"
-                color="text"
-                aria-label={processingLabel}
-                data-test-subj="streamsCanvasProcessingButton"
-                onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
-                  event.stopPropagation();
-                  data.onProcessingClick?.(data.streamName);
-                }}
+          {data.destinationId &&
+            data.destinationType &&
+            DESTINATION_TYPES_WITH_STATS.includes(data.destinationType) && (
+              <DestinationNodeStats
+                destinationId={data.destinationId}
+                hasSavedSource={data.hasSavedSource}
               />
-            </EuiToolTip>
-          )}
-        </div>
+            )}
+        </NodeCardLayout>
       </EuiPanel>
     </>
   );

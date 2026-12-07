@@ -114,6 +114,7 @@ apiTest.describe(
         expect(configuration?.metricAlias).toBe('metrics-*');
         expect(configuration?.anomalyThreshold).toBe(50);
         expect(status?.metricIndicesExist).toBe(true);
+        expect(status?.metricIndicesStatus).toBe('available');
       }
     );
 
@@ -146,6 +147,7 @@ apiTest.describe(
         expect(updatedAt ?? 0).toBeGreaterThan(createdAt || 0);
         expect(configuration?.metricAlias).toBe('metrics-*');
         expect(status?.metricIndicesExist).toBe(true);
+        expect(status?.metricIndicesStatus).toBe('available');
       }
     );
 
@@ -168,6 +170,7 @@ apiTest.describe(
       expect(body.source.configuration?.metricAlias).toBe(DEFAULT_METRIC_ALIAS);
       expect(body.source.status).toBeDefined();
       expect(body.source.status?.metricIndicesExist).toBe(true);
+      expect(body.source.status?.metricIndicesStatus).toBe('available');
     });
 
     apiTest('GET source hasData by id should just work', async ({ apiClient }) => {
@@ -177,9 +180,16 @@ apiTest.describe(
       });
 
       expect(response).toHaveStatusCode(200);
-      const body = response.body as { hasData?: boolean };
+      const body = response.body as {
+        hasData?: boolean;
+        configuration?: { metricAlias?: string };
+      };
       expect(body.hasData).toBeDefined();
       expect(body.hasData).toBe(true);
+      // `createMetricsHasData` reads `configuration.metricAlias` off this payload
+      // to populate the Observability Overview's `indices` field, so the shape is
+      // part of the contract, not just the boolean.
+      expect(body.configuration?.metricAlias).toBe(DEFAULT_METRIC_ALIAS);
     });
 
     // The FTR suite queried `?modules=system|nginx`, which the route's query codec no longer

@@ -23,6 +23,12 @@ const DATE_UNIT_LABELS: Record<DateUnitSelector, string> = {
   [DateUnitSelector.Hours]: 'Hours',
 };
 
+const MS_PER_DATE_UNIT: Record<DateUnitSelector, number> = {
+  [DateUnitSelector.Seconds]: 1_000,
+  [DateUnitSelector.Minutes]: 60_000,
+  [DateUnitSelector.Hours]: 3_600_000,
+};
+
 export interface RefreshConfig {
   interval: string;
   units: string;
@@ -240,7 +246,7 @@ export class DatePicker {
     // Dialog elements render as a portal at the page root
     await this.page.testSubj.locator(`dateRangePicker${side}AbsoluteTab`).click();
     const input = this.page.testSubj.locator(`dateRangePicker${side}AbsoluteInput`);
-    await input.clear();
+    // Don't clear first: that commits an empty bound, which the parser coerces to `now` and unmounts this input.
     await input.fill(value);
   }
 
@@ -278,23 +284,66 @@ export class DatePicker {
     }
   }
 
-  private async openDateRangePickerSettingsPanel() {
+  private async openDateRangePickerAutoRefreshPanel() {
     await this.page.testSubj.locator('dateRangePickerControlButton').click();
     await this.page.testSubj.locator('dateRangePickerMainPanel').waitFor({ state: 'visible' });
-    await this.page.testSubj.locator('dateRangePickerSettingsButton').click();
-    await this.page.testSubj.locator('dateRangePickerSettingsPanel').waitFor({ state: 'visible' });
+    await this.page.testSubj.locator('dateRangePickerAutoRefreshNavItem').click();
+    await this.page.testSubj
+      .locator('dateRangePickerAutoRefreshPanel')
+      .waitFor({ state: 'visible' });
   }
 
-  private async closeDateRangePickerSettingsPanel() {
-    await this.page.testSubj.locator('dateRangePickerSubPanelBackButton').click();
-    await this.page.testSubj.locator('dateRangePickerMainPanel').waitFor({ state: 'visible' });
-    await this.page.keyboard.press('Escape');
+  private async closeDateRangePickerAutoRefreshPanel() {
+    await this.page.testSubj.locator('dateRangePickerAutoRefreshDoneButton').click();
     await this.page.testSubj.locator('dateRangePickerPopoverPanel').waitFor({ state: 'hidden' });
   }
 
   private async openLegacyQuickMenu() {
     await this.quickMenuButton.click();
     await this.refreshIntervalInput.waitFor({ state: 'visible' });
+  }
+
+  async openCalendarPanel(): Promise<void> {
+    if (!(await this.isNewDateRangePicker())) {
+      throw new Error('openCalendarPanel is only supported by the new DateRangePicker');
+    }
+
+    await this.ensurePickerVisible();
+
+    await this.page.testSubj.locator('dateRangePickerControlButton').click();
+    await this.page.testSubj.locator('dateRangePickerMainPanel').waitFor({ state: 'visible' });
+
+    await this.page.testSubj.locator('dateRangePickerCalendarNavItem').getByRole('button').click();
+
+    await this.page.testSubj.locator('dateRangePickerCalendarPanel').waitFor({ state: 'visible' });
+  }
+
+  private getCalendarMonth(monthLabel: string): Locator {
+    return this.page.testSubj
+      .locator('dateRangePickerCalendarScroller')
+      .getByRole('grid', { name: monthLabel });
+  }
+
+  getCalendarWeekdayHeaders(monthLabel: string): Locator {
+    return this.getCalendarMonth(monthLabel).getByRole('columnheader', {
+      includeHidden: true,
+    });
+  }
+
+  getCalendarDay(monthLabel: string, day: number): Locator {
+    return this.getCalendarMonth(monthLabel)
+      .getByRole('button')
+      .filter({ hasText: new RegExp(`^${day}$`) });
+  }
+
+  async selectCalendarDay(monthLabel: string, day: number): Promise<void> {
+    await this.getCalendarDay(monthLabel, day).click();
+  }
+
+  async applyCalendarSelection(): Promise<void> {
+    await this.page.testSubj.locator('dateRangePickerCalendarApplyButton').click();
+
+    await this.page.testSubj.locator('dateRangePickerPopoverPanel').waitFor({ state: 'hidden' });
   }
 
   // ---------------------------------------------------------------------------
@@ -459,26 +508,28 @@ export class DatePicker {
 
   async getRefreshConfig(): Promise<RefreshConfig> {
     if (await this.isNewDateRangePicker()) {
-      await this.openDateRangePickerSettingsPanel();
+      const button = this.page.testSubj.locator('dateRangePickerControlButton');
+      const intervalMsAttr = await button.getAttribute('data-refresh-interval');
+      const intervalUnitAttr = await button.getAttribute('data-refresh-interval-unit');
+      const isPausedAttr = await button.getAttribute('data-refresh-paused');
 
-      const interval =
-        (await this.page.testSubj
-          .locator('dateRangePickerAutoRefreshIntervalCount')
-          .getAttribute('value')) ?? '';
-      const unit = (await this.page.testSubj
-        .locator('dateRangePickerAutoRefreshIntervalUnit')
-        .inputValue()) as DateUnitSelector;
-      const toggleChecked =
-        (await this.page.testSubj
-          .locator('dateRangePickerAutoRefreshToggle')
-          .getAttribute('aria-checked')) === 'true';
+      if (intervalMsAttr === null || intervalUnitAttr === null || isPausedAttr === null) {
+        throw new Error(`Refresh config was requested but not found`);
+      }
 
-      await this.closeDateRangePickerSettingsPanel();
+      const unit = Object.hasOwn(DATE_UNIT_LABELS, intervalUnitAttr ?? '')
+        ? (intervalUnitAttr as DateUnitSelector)
+        : DateUnitSelector.Seconds;
+
+      const interval = Math.round(Number(intervalMsAttr) / MS_PER_DATE_UNIT[unit]);
+      if (!Number.isInteger(interval) || interval <= 0) {
+        throw new Error(`Unexpected data-refresh-interval value: "${intervalMsAttr}"`);
+      }
 
       return {
-        interval,
+        interval: String(interval),
         units: DATE_UNIT_LABELS[unit],
-        isPaused: !toggleChecked,
+        isPaused: isPausedAttr !== 'false',
       };
     }
 
@@ -532,7 +583,7 @@ export class DatePicker {
 
   async startAutoRefresh(interval: number, dateUnit: DateUnitSelector = DateUnitSelector.Seconds) {
     if (await this.isNewDateRangePicker()) {
-      await this.openDateRangePickerSettingsPanel();
+      await this.openDateRangePickerAutoRefreshPanel();
 
       const toggle = this.page.testSubj.locator('dateRangePickerAutoRefreshToggle');
       const isPaused = (await toggle.getAttribute('aria-checked')) !== 'true';
@@ -547,7 +598,7 @@ export class DatePicker {
         .locator('dateRangePickerAutoRefreshIntervalUnit')
         .selectOption({ value: dateUnit });
 
-      await this.closeDateRangePickerSettingsPanel();
+      await this.closeDateRangePickerAutoRefreshPanel();
     } else {
       await this.openLegacyQuickMenu();
       const isPaused = (await this.toggleRefreshButton.getAttribute('aria-checked')) === 'false';
@@ -564,7 +615,7 @@ export class DatePicker {
 
   async pauseAutoRefresh() {
     if (await this.isNewDateRangePicker()) {
-      await this.openDateRangePickerSettingsPanel();
+      await this.openDateRangePickerAutoRefreshPanel();
 
       const toggle = this.page.testSubj.locator('dateRangePickerAutoRefreshToggle');
       const isRunning = (await toggle.getAttribute('aria-checked')) === 'true';
@@ -573,7 +624,7 @@ export class DatePicker {
         await toggle.click();
       }
 
-      await this.closeDateRangePickerSettingsPanel();
+      await this.closeDateRangePickerAutoRefreshPanel();
     } else {
       await this.openLegacyQuickMenu();
       const isRunning = (await this.toggleRefreshButton.getAttribute('aria-checked')) === 'true';
@@ -607,11 +658,12 @@ export class DatePicker {
   }
 
   async timePickerExists(): Promise<boolean> {
-    // Some views have no time picker at all (e.g. a data view without a time
-    // field), so this must resolve to `false` rather than throw. Don't delegate
-    // to `isNewDateRangePicker()`: it waits up to 10s for a picker to mount and
-    // throws when none does. Probe both variant markers directly with a short,
-    // non-throwing wait — either one present means a time picker exists.
+    // Resolves to false when no picker is mounted (for example rollup data views
+    // or consumers that still hide it). A disabled picker (no time field) still
+    // counts as present. Don't delegate to `isNewDateRangePicker()`: it waits up
+    // to 10s for a picker to mount and throws when none does. Probe both variant
+    // markers directly with a short, non-throwing wait — either one present
+    // means a time picker exists.
     return this.getTimePickerControl()
       .waitFor({ state: 'visible', timeout: 1000 })
       .then(() => true)

@@ -56,17 +56,46 @@ export class TimePickerPageObject extends FtrService {
   }
 
   /**
+   * Converts a date string typed into the picker to the ISO string Kibana
+   * stores in the URL, parsing it in the configured timezone so it matches what
+   * the picker itself produces. Falls back to moment's auto-detection so
+   * callers can pass dates in any format (e.g. a custom `dateFormat`).
+   */
+  private toIsoInTimezone(value: string, timezone: string): string {
+    const parsed = moment.tz(value, TimePickerPageObject.LEGACY_DATE_FORMAT, true, timezone);
+    return (parsed.isValid() ? parsed : moment.tz(value, timezone)).toISOString();
+  }
+
+  /**
+   * The `_g` time segment Kibana writes to the URL once an absolute range has
+   * been committed, used both to skip redundant work and to confirm that an
+   * apply click actually landed.
+   */
+  private async getGlobalTimeUrlSegment(fromTime: string, toTime: string): Promise<string> {
+    const timezone = await this.getConfiguredTimezone();
+    return `time:(from:'${this.toIsoInTimezone(fromTime, timezone)}',to:'${this.toIsoInTimezone(
+      toTime,
+      timezone
+    )}'`;
+  }
+
+  /**
    * Detects whether the page is using the new DateRangePicker or the legacy
    * EuiSuperDatePicker. Not cached because different apps may use different
    * picker variants within the same test suite.
    */
-  private async isNewDateRangePicker(): Promise<boolean> {
+  public async isNewDateRangePicker(): Promise<boolean> {
     // Wait for the page to settle before detecting, otherwise a stale picker
     // from a previous app may briefly appear during navigation.
     await this.header.awaitGlobalLoadingIndicatorHidden();
-    const isNew = await this.testSubjects.exists('dateRangePickerControlButton', {
-      timeout: 5000,
-    });
+    const variant = await this.testSubjects.waitForFirst(
+      ['dateRangePickerControlButton', 'superDatePickerToggleQuickMenuButton'],
+      { timeout: 5000 }
+    );
+    if (!variant) {
+      throw new Error('Date picker has not rendered');
+    }
+    const isNew = variant === 'dateRangePickerControlButton';
     this.log.debug(
       `Detected date picker variant: ${isNew ? 'DateRangePicker' : 'EuiSuperDatePicker'}`
     );
@@ -86,9 +115,9 @@ export class TimePickerPageObject extends FtrService {
     await this.testSubjects.find('noDataPopoverDismissButton');
   }
 
-  async ensureHiddenNoDataPopover() {
-    const isVisible = await this.testSubjects.exists('noDataPopoverDismissButton', {
-      timeout: 100,
+  async ensureHiddenNoDataPopover(timeout = 100) {
+    const isVisible = await this.testSubjects.waitForExists('noDataPopoverDismissButton', {
+      timeout,
     });
     if (isVisible) {
       await this.testSubjects.click('noDataPopoverDismissButton');
@@ -120,10 +149,13 @@ export class TimePickerPageObject extends FtrService {
   }
 
   public async timePickerExists() {
-    if (await this.isNewDateRangePicker()) {
-      return await this.testSubjects.exists('dateRangePickerControlButton');
+    try {
+      await this.isNewDateRangePicker();
+      return true;
+    } catch (error) {
+      this.log.debug(`Time picker not found: ${error}`);
+      return false;
     }
-    return await this.testSubjects.exists('superDatePickerToggleQuickMenuButton');
   }
 
   /**
@@ -133,18 +165,22 @@ export class TimePickerPageObject extends FtrService {
   async setCommonlyUsedTime(option: CommonlyUsed | string) {
     if (await this.isNewDateRangePicker()) {
       await this.testSubjects.click('dateRangePickerControlButton');
-      await this.testSubjects.exists('dateRangePickerMainPanel', { timeout: 5000 });
+      await this.testSubjects.existOrFail('dateRangePickerMainPanel', { timeout: 5000 });
       // The component's toTestSubj replaces all whitespace with underscores
       const presetTestSubj = `dateRangePickerPresetItem-${option.replace(/\s+/g, '_')}`;
-      await this.testSubjects.exists(presetTestSubj, { timeout: 5000 });
+      await this.testSubjects.existOrFail(presetTestSubj, { timeout: 5000 });
       await this.testSubjects.scrollIntoView(presetTestSubj);
       await this.testSubjects.click(presetTestSubj);
       await this.testSubjects.missingOrFail('dateRangePickerPopoverPanel', { timeout: 5000 });
       await this.browser.pressKeys(this.browser.keys.ESCAPE);
     } else {
-      await this.testSubjects.exists('superDatePickerToggleQuickMenuButton', { timeout: 5000 });
+      await this.testSubjects.existOrFail('superDatePickerToggleQuickMenuButton', {
+        timeout: 5000,
+      });
       await this.testSubjects.click('superDatePickerToggleQuickMenuButton');
-      await this.testSubjects.exists(`superDatePickerCommonlyUsed_${option}`, { timeout: 5000 });
+      await this.testSubjects.existOrFail(`superDatePickerCommonlyUsed_${option}`, {
+        timeout: 5000,
+      });
       await this.testSubjects.click(`superDatePickerCommonlyUsed_${option}`);
     }
   }
@@ -165,7 +201,9 @@ export class TimePickerPageObject extends FtrService {
       }
       await this.setAbsoluteRangeNewPicker(parts[0].trim(), parts[1].trim());
     } else {
-      await this.testSubjects.exists('superDatePickerToggleQuickMenuButton', { timeout: 5000 });
+      await this.testSubjects.existOrFail('superDatePickerToggleQuickMenuButton', {
+        timeout: 5000,
+      });
       await this.testSubjects.click('superDatePickerToggleQuickMenuButton');
       const panel = await this.testSubjects.find('superDatePickerQuickMenu');
       const buttonByOptionText = await panel.findByXpath(`.//button[text()='${option}']`);
@@ -185,23 +223,51 @@ export class TimePickerPageObject extends FtrService {
     await this.testSubjects.pressEnter(dataTestSubj);
   }
 
+  /**
+   * Reveals the legacy SuperDatePicker's start/end date popover buttons.
+   *
+   * The picker hides those buttons whenever it is collapsed (a single "Show
+   * dates" button, shown for pretty relative ranges) or disabled by its consumer
+   * (rendered as a disabled display node). The disabled state can be transient —
+   * e.g. Discover in ES|QL mode disables the picker until the ad-hoc data view's
+   * time field resolves asynchronously. Retry until the popover buttons are
+   * actually shown so callers can rely on them being present.
+   */
   private async showStartEndTimes() {
     // This first await makes sure the superDatePicker has loaded before we check for the ShowDatesButton
-    await this.testSubjects.exists('superDatePickerToggleQuickMenuButton', { timeout: 20000 });
-    await this.retry.tryForTime(5000, async () => {
-      const isShowDatesButton = await this.testSubjects.exists('superDatePickerShowDatesButton', {
-        timeout: 50,
-      });
-      if (isShowDatesButton) {
-        await this.testSubjects.moveMouseTo('superDatePickerShowDatesButton');
-        await this.testSubjects.click('superDatePickerShowDatesButton', 50);
+    await this.testSubjects.existOrFail('superDatePickerToggleQuickMenuButton', {
+      timeout: 20000,
+    });
+
+    await this.retry.waitForWithTimeout(
+      'start and end date popover buttons to be shown',
+      20000,
+      async () => {
+        // Already expanded: the popover buttons are present.
+        if (await this.testSubjects.exists('superDatePickerstartDatePopoverButton')) {
+          return true;
+        }
+        // Otherwise the picker is collapsed to a single "Show dates" button. In
+        // ES|QL mode that button is rendered disabled while the time field is
+        // resolved asynchronously, so wait until it exists and is enabled before
+        // expanding it.
+        if (!(await this.testSubjects.exists('superDatePickerShowDatesButton'))) {
+          return false;
+        }
+        const showDatesButton = await this.testSubjects.find('superDatePickerShowDatesButton');
+        if (!(await showDatesButton.isEnabled())) {
+          return false;
+        }
+        await showDatesButton.moveMouseTo();
+        await showDatesButton.click();
         // Close the start date popover which opens automatically
         await this.testSubjects.existOrFail('superDatePickerstartDatePopoverButton', {
           timeout: 1000,
         });
         await this.testSubjects.click('superDatePickerstartDatePopoverButton');
+        return true;
       }
-    });
+    );
   }
 
   /**
@@ -210,24 +276,26 @@ export class TimePickerPageObject extends FtrService {
    * @param {Boolean} force time picker force update, default is false
    */
   public async setAbsoluteRange(fromTime: string, toTime: string, force = false) {
-    if (!force) {
-      const currentUrl = decodeURI(await this.browser.getCurrentUrl());
-      const DEFAULT_DATE_FORMAT = 'MMM D, YYYY @ HH:mm:ss.SSS';
-      const startMoment = moment.utc(fromTime, DEFAULT_DATE_FORMAT).toISOString();
-      const endMoment = moment.utc(toTime, DEFAULT_DATE_FORMAT).toISOString();
-      if (currentUrl.includes(`time:(from:'${startMoment}',to:'${endMoment}'`)) {
-        this.log.debug(
-          `We already have the desired start (${fromTime}) and end (${toTime}) in the URL, returning from setAbsoluteRange`
-        );
-        return;
-      }
+    const expectedTimeInUrl = await this.getGlobalTimeUrlSegment(fromTime, toTime);
+    const currentUrl = decodeURI(await this.browser.getCurrentUrl());
+    if (!force && currentUrl.includes(expectedTimeInUrl)) {
+      this.log.debug(
+        `We already have the desired start (${fromTime}) and end (${toTime}) in the URL, returning from setAbsoluteRange`
+      );
+      return;
     }
     this.log.debug(`Setting absolute range to ${fromTime} to ${toTime}`);
 
     if (await this.isNewDateRangePicker()) {
       await this.setAbsoluteRangeNewPicker(fromTime, toTime);
     } else {
-      await this.setAbsoluteRangeLegacyPicker(fromTime, toTime);
+      // Neither a forced re-apply nor an app that keeps global time out of the
+      // URL (hashed `_g`, embedded pickers) leaves a committed value to wait on.
+      await this.setAbsoluteRangeLegacyPicker(
+        fromTime,
+        toTime,
+        !force && currentUrl.includes('time:(') ? expectedTimeInUrl : undefined
+      );
     }
 
     await this.header.awaitGlobalLoadingIndicatorHidden();
@@ -239,14 +307,8 @@ export class TimePickerPageObject extends FtrService {
     // contain ISO strings. Convert the expected start time to ISO for matching,
     // using the configured timezone so it matches what the picker's parser produces.
     const tz = await this.getConfiguredTimezone();
-    // Try the legacy format first; fall back to moment's auto-detection
-    // so callers can pass dates in any format (e.g. custom dateFormat).
-    const parsedFrom = moment.tz(fromTime, TimePickerPageObject.LEGACY_DATE_FORMAT, true, tz);
-    const parsedTo = moment.tz(toTime, TimePickerPageObject.LEGACY_DATE_FORMAT, true, tz);
-    const expectedFromISO = (
-      parsedFrom.isValid() ? parsedFrom : moment.tz(fromTime, tz)
-    ).toISOString();
-    const expectedToISO = (parsedTo.isValid() ? parsedTo : moment.tz(toTime, tz)).toISOString();
+    const expectedFromISO = this.toIsoInTimezone(fromTime, tz);
+    const expectedToISO = this.toIsoInTimezone(toTime, tz);
     await this.retry.waitFor(`date range to be set to ${rangeText}`, async () => {
       // Tooltips can sometimes hide the picker, so move mouse directly to it instead of direct click
       const picker = await this.testSubjects.find('dateRangePickerControlButton');
@@ -261,7 +323,7 @@ export class TimePickerPageObject extends FtrService {
       await picker.moveMouseTo();
       await picker.click();
 
-      if (!(await this.testSubjects.exists('dateRangePickerInput', { timeout: 5000 }))) {
+      if (!(await this.testSubjects.waitForExists('dateRangePickerInput', { timeout: 5000 }))) {
         this.log.debug('dateRangePickerInput did not appear after opening the picker, retrying');
         return false;
       }
@@ -269,7 +331,6 @@ export class TimePickerPageObject extends FtrService {
       await this.inputValue('dateRangePickerInput', rangeText);
       // Pressing Enter in inputValue applies the range and closes the popover.
       // Verify the button reflects the new range.
-      await this.testSubjects.exists('dateRangePickerControlButton', { timeout: 5000 });
       const actualRange = await this.testSubjects.getAttribute(
         'dateRangePickerControlButton',
         'data-date-range'
@@ -288,11 +349,14 @@ export class TimePickerPageObject extends FtrService {
     await this.browser.pressKeys(this.browser.keys.ESCAPE);
   }
 
-  private async setAbsoluteRangeLegacyPicker(fromTime: string, toTime: string) {
-    await this.showStartEndTimes();
-
+  private async setAbsoluteRangeLegacyPicker(
+    fromTime: string,
+    toTime: string,
+    expectedTimeInUrl?: string
+  ) {
     // set to time
     await this.retry.waitFor(`endDate is set to ${toTime}`, async () => {
+      await this.showStartEndTimes();
       await this.testSubjects.click('superDatePickerendDatePopoverButton');
       await this.testSubjects.click('superDatePickerAbsoluteTab');
       await this.testSubjects.click('superDatePickerAbsoluteDateInput');
@@ -307,6 +371,7 @@ export class TimePickerPageObject extends FtrService {
 
     // set from time
     await this.retry.waitFor(`startDate is set to ${fromTime}`, async () => {
+      await this.showStartEndTimes();
       await this.testSubjects.click('superDatePickerstartDatePopoverButton');
       await this.testSubjects.click('superDatePickerAbsoluteTab');
       await this.testSubjects.click('superDatePickerAbsoluteDateInput');
@@ -321,22 +386,43 @@ export class TimePickerPageObject extends FtrService {
 
     await this.retry.waitFor('Timepicker popover to close', async () => {
       await this.browser.pressKeys(this.browser.keys.ESCAPE);
-      return !(await this.testSubjects.exists('superDatePickerAbsoluteDateInput', { timeout: 50 }));
+      return !(await this.testSubjects.exists('superDatePickerAbsoluteDateInput'));
     });
 
-    const superDatePickerApplyButtonExists = await this.testSubjects.exists(
-      'superDatePickerApplyTimeButton',
-      { timeout: 100 }
+    // top nav renders `superDatePickerApplyTimeButton`, the query bar `querySubmitButton`
+    const submitButton = await this.testSubjects.waitForFirst(
+      ['superDatePickerApplyTimeButton', 'querySubmitButton'],
+      { timeout: 10_000 }
     );
-    if (superDatePickerApplyButtonExists) {
-      // Timepicker is in top nav
-      // Click super date picker apply button to apply time range
-      await this.testSubjects.click('superDatePickerApplyTimeButton');
-    } else {
-      // Timepicker is embedded in query bar
-      // click query bar submit button to apply time range
-      await this.testSubjects.click('querySubmitButton');
+    if (!submitButton) {
+      throw new Error(
+        'Neither the time picker apply button nor the query bar submit button rendered'
+      );
     }
+    // The picker re-renders as its date popover closes, so a bare resolve-and-click can be swallowed.
+    await this.testSubjects.clickWhenNotDisabled(submitButton);
+
+    if (!expectedTimeInUrl) {
+      return;
+    }
+
+    // A click racing a consumer that disables the button (ML feeds its in-flight
+    // HTTP count into the picker) is dropped silently; re-applying is idempotent.
+    await this.retry.tryForTime(
+      20_000,
+      async () => {
+        const currentUrl = decodeURI(await this.browser.getCurrentUrl());
+        if (!currentUrl.includes(expectedTimeInUrl)) {
+          throw new Error(
+            `Applying the absolute range ${fromTime} to ${toTime} did not commit it: expected the URL to contain "${expectedTimeInUrl}", got "${currentUrl}"`
+          );
+        }
+      },
+      async () => {
+        await this.testSubjects.clickWhenNotDisabled(submitButton);
+      },
+      1_000
+    );
   }
 
   public async isOff() {
@@ -360,8 +446,7 @@ export class TimePickerPageObject extends FtrService {
   }
 
   private async getRefreshConfigNewPicker() {
-    // Open popover → navigate to Settings panel
-    await this.openNewPickerSettingsPanel();
+    await this.openNewPickerAutoRefreshPanel();
 
     const interval = await this.testSubjects.getAttribute(
       'dateRangePickerAutoRefreshIntervalCount',
@@ -385,7 +470,7 @@ export class TimePickerPageObject extends FtrService {
       'aria-checked'
     );
 
-    await this.closeNewPickerSettingsPanel();
+    await this.closeNewPickerAutoRefreshPanel();
 
     return {
       interval,
@@ -432,44 +517,24 @@ export class TimePickerPageObject extends FtrService {
   }
 
   /**
-   * Opens the DateRangePicker settings panel by clicking the control button,
-   * then navigating to the settings sub-panel.
+   * Opens the DateRangePicker Auto-refresh sub-panel by clicking the control
+   * button, then the Auto-refresh nav item in the main panel.
    */
-  private async openNewPickerSettingsPanel() {
-    // If the settings panel is already visible, nothing to do.
-    const alreadyOpen = await this.testSubjects.exists('dateRangePickerSettingsPanel', {
-      timeout: 500,
-    });
-    if (alreadyOpen) return;
+  private async openNewPickerAutoRefreshPanel() {
+    if (await this.testSubjects.exists('dateRangePickerAutoRefreshPanel')) return;
 
     await this.testSubjects.click('dateRangePickerControlButton');
-    await this.testSubjects.exists('dateRangePickerMainPanel', { timeout: 5000 });
-    await this.testSubjects.click('dateRangePickerSettingsButton');
-    await this.testSubjects.exists('dateRangePickerSettingsPanel', { timeout: 5000 });
+    await this.testSubjects.existOrFail('dateRangePickerMainPanel', { timeout: 5000 });
+    await this.testSubjects.click('dateRangePickerAutoRefreshNavItem');
+    await this.testSubjects.existOrFail('dateRangePickerAutoRefreshPanel', { timeout: 5000 });
   }
 
   /**
-   * Closes the DateRangePicker after settings-panel interactions and waits for
-   * idle state (control button visible, popover gone, tooltip dismissed).
-   *
-   * `browser.pressKeys(ESCAPE)` sends to `document.body` after focus drifts
-   * away from panel elements (WebDriver behaviour), so it never reaches
-   * `onPanelKeyDown` and the popover stays open. Fix: navigate back to the main
-   * panel via the back button, focus the text input (which is in the control,
-   * not the popover), then press Escape so `onInputKeyDown` fires and calls
-   * `setIsEditing(false)`.
+   * Closes the DateRangePicker from the Auto-refresh sub-panel with its Done
+   * button and waits for idle state (popover gone, tooltip dismissed).
    */
-  private async closeNewPickerSettingsPanel() {
-    // Navigate back from settings sub-panel to main panel if still there.
-    if (await this.testSubjects.exists('dateRangePickerSubPanelBackButton', { timeout: 500 })) {
-      await this.testSubjects.click('dateRangePickerSubPanelBackButton');
-      await this.testSubjects.exists('dateRangePickerMainPanel', { timeout: 3000 });
-    }
-    // Focus the text input (always visible in editing mode) and press Escape.
-    // onInputKeyDown handles Escape → setIsEditing(false) → popover closes.
-    await this.testSubjects.click('dateRangePickerInput');
-    await this.browser.pressKeys(this.browser.keys.ESCAPE);
-    // Wait for popover to close and button to reappear.
+  private async closeNewPickerAutoRefreshPanel() {
+    await this.testSubjects.click('dateRangePickerAutoRefreshDoneButton');
     await this.testSubjects.missingOrFail('dateRangePickerPopoverPanel', { timeout: 5000 });
     // Blur the control button to dismiss the EuiToolTip that appears when it regains focus.
     await this.browser.pressKeys(this.browser.keys.ESCAPE);
@@ -610,7 +675,7 @@ export class TimePickerPageObject extends FtrService {
   }
 
   private async startAutoRefreshNewPicker(intervalS = 3) {
-    await this.openNewPickerSettingsPanel();
+    await this.openNewPickerAutoRefreshPanel();
 
     // Enable auto-refresh if not already enabled
     const toggleChecked = await this.testSubjects.getAttribute(
@@ -633,7 +698,7 @@ export class TimePickerPageObject extends FtrService {
       );
     });
 
-    await this.closeNewPickerSettingsPanel();
+    await this.closeNewPickerAutoRefreshPanel();
   }
 
   private async startAutoRefreshLegacy(intervalS = 3) {
@@ -659,10 +724,10 @@ export class TimePickerPageObject extends FtrService {
   public async pauseAutoRefresh() {
     this.log.debug('pauseAutoRefresh');
     if (await this.isNewDateRangePicker()) {
-      // Disable auto-refresh via the settings panel toggle so that
-      // onRefreshChange fires with isPaused: true (the play/pause button
-      // only toggles isPaused locally without notifying the timefilter).
-      await this.openNewPickerSettingsPanel();
+      // Turn off the auto-refresh switch instead of clicking the play/pause
+      // button: getRefreshConfig reports isPaused from the switch, so a paused
+      // but still enabled auto-refresh would read as running.
+      await this.openNewPickerAutoRefreshPanel();
       const toggleChecked = await this.testSubjects.getAttribute(
         'dateRangePickerAutoRefreshToggle',
         'aria-checked'
@@ -670,7 +735,7 @@ export class TimePickerPageObject extends FtrService {
       if (toggleChecked === 'true') {
         await this.testSubjects.click('dateRangePickerAutoRefreshToggle');
       }
-      await this.closeNewPickerSettingsPanel();
+      await this.closeNewPickerAutoRefreshPanel();
     } else {
       const refreshConfig = await this.getRefreshConfig(true);
       if (!refreshConfig.isPaused) {
@@ -685,9 +750,12 @@ export class TimePickerPageObject extends FtrService {
     this.log.debug('resumeAutoRefresh');
     if (await this.isNewDateRangePicker()) {
       // The auto-refresh button is only rendered when isEnabled=true.
-      const buttonExists = await this.testSubjects.exists('dateRangePickerAutoRefreshButton', {
-        timeout: 1000,
-      });
+      const buttonExists = await this.testSubjects.waitForExists(
+        'dateRangePickerAutoRefreshButton',
+        {
+          timeout: 1000,
+        }
+      );
       if (buttonExists) {
         // Button is visible — only click it if it's in the "resume" (paused) state;
         // if it's already showing "pause", auto-refresh is running and we do nothing.
@@ -700,8 +768,8 @@ export class TimePickerPageObject extends FtrService {
           await this.testSubjects.click('dateRangePickerAutoRefreshButton');
         }
       } else {
-        // Auto-refresh is not enabled at all — enable it via the settings panel.
-        await this.openNewPickerSettingsPanel();
+        // Auto-refresh is not enabled at all — enable it via the auto-refresh switch.
+        await this.openNewPickerAutoRefreshPanel();
         const toggleChecked = await this.testSubjects.getAttribute(
           'dateRangePickerAutoRefreshToggle',
           'aria-checked'
@@ -709,7 +777,7 @@ export class TimePickerPageObject extends FtrService {
         if (toggleChecked !== 'true') {
           await this.testSubjects.click('dateRangePickerAutoRefreshToggle');
         }
-        await this.closeNewPickerSettingsPanel();
+        await this.closeNewPickerAutoRefreshPanel();
       }
     } else {
       const refreshConfig = await this.getRefreshConfig(true);

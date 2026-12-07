@@ -6,12 +6,19 @@
  */
 
 import type { CoreStart, PluginInitializerContext } from '@kbn/core/public';
-import { OPEN_DASHBOARD_CHAT_ACTION_ID } from '@kbn/dashboard-plugin/public';
+import {
+  OPEN_DASHBOARD_CHAT_ACTION_ID,
+  ENHANCE_DASHBOARD_ACTION_ID,
+} from '@kbn/dashboard-plugin/public';
 import { AgentBuilderDashboardsPlugin } from './plugin';
 import type { AgentBuilderDashboardsPluginPublicStartDependencies } from './types';
 
 jest.mock('./attachment_types', () => ({
   registerDashboardAttachmentUiDefinition: jest.fn(() => jest.fn()),
+  createIdGenerator: () => ({
+    current: 'draft-id',
+    next: jest.fn(),
+  }),
 }));
 
 describe('AgentBuilderDashboardsPlugin', () => {
@@ -27,11 +34,15 @@ describe('AgentBuilderDashboardsPlugin', () => {
         },
       },
       chrome: {},
-    } as unknown as CoreStart);
+      notifications: { toasts: {} },
+    }) as unknown as CoreStart;
 
   const createStartDependencies = () =>
     ({
-      agentBuilder: { openChat },
+      agentBuilder: {
+        openChat,
+        getAgentBuilderAccess: jest.fn(),
+      },
       dashboard: {},
       share: {
         url: {
@@ -43,14 +54,14 @@ describe('AgentBuilderDashboardsPlugin', () => {
       uiActions: {
         registerActionAsync,
       },
-    } as unknown as AgentBuilderDashboardsPluginPublicStartDependencies);
+    }) as unknown as AgentBuilderDashboardsPluginPublicStartDependencies;
 
   beforeEach(() => {
     registerActionAsync.mockClear();
     openChat.mockClear();
   });
 
-  it('registers a lazy open-dashboard-chat action when Agent Builder is available', async () => {
+  it('registers the lazy chat and enhance actions when Agent Builder is available', async () => {
     const plugin = new AgentBuilderDashboardsPlugin({} as PluginInitializerContext);
 
     plugin.start(createCoreStart(true), createStartDependencies());
@@ -59,11 +70,15 @@ describe('AgentBuilderDashboardsPlugin', () => {
       OPEN_DASHBOARD_CHAT_ACTION_ID,
       expect.any(Function)
     );
+    expect(registerActionAsync).toHaveBeenCalledWith(
+      ENHANCE_DASHBOARD_ACTION_ID,
+      expect.any(Function)
+    );
 
-    const action = await registerActionAsync.mock.calls[0][1]();
-    expect(action.id).toBe(OPEN_DASHBOARD_CHAT_ACTION_ID);
+    const openChatAction = await registerActionAsync.mock.calls[0][1]();
+    expect(openChatAction.id).toBe(OPEN_DASHBOARD_CHAT_ACTION_ID);
 
-    await action.execute({
+    await openChatAction.execute({
       trigger: { id: OPEN_DASHBOARD_CHAT_ACTION_ID },
     });
     expect(openChat).toHaveBeenCalled();

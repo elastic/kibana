@@ -24,7 +24,7 @@ import type {
   AlertInstanceContext as AlertContext,
   AlertInstanceState as AlertState,
 } from '@kbn/alerting-plugin/common';
-import { RecoveredActionGroup } from '@kbn/alerting-plugin/common';
+import { parseDuration, RecoveredActionGroup } from '@kbn/alerting-plugin/common';
 import type { RuleExecutorOptions, RuleTypeState } from '@kbn/alerting-plugin/server';
 import { AlertsClientError } from '@kbn/alerting-plugin/server';
 import type { TimeUnitChar } from '@kbn/observability-plugin/common';
@@ -66,6 +66,7 @@ import { getEvaluationValues, getThresholds } from '../common/get_values';
 import type { EvaluatedRuleParams, Evaluation } from './lib/evaluate_rule';
 import { evaluateRule } from './lib/evaluate_rule';
 import type { MissingGroupsRecord } from './lib/check_missing_group';
+import { shouldTrackMissingGroups } from './lib/should_track_missing_groups';
 import { convertStringsToMissingGroupsRecord } from './lib/convert_strings_to_missing_groups_record';
 import { isCustom } from './lib/metric_expression_params';
 
@@ -140,7 +141,7 @@ export const createMetricThresholdExecutor =
       startedAt,
       executionId,
       spaceId,
-      rule: { id: ruleId },
+      rule: { id: ruleId, schedule },
     } = options;
 
     const { criteria } = params;
@@ -253,9 +254,10 @@ export const createMetricThresholdExecutor =
       }
     }
 
-    // For backwards-compatibility, interpret undefined alertOnGroupDisappear as true
-    const alertOnGroupDisappear =
-      _alertOnGroupDisappear !== false && params.noDataBehavior !== 'recover';
+    const alertOnGroupDisappear = shouldTrackMissingGroups(
+      params.noDataBehavior,
+      _alertOnGroupDisappear
+    );
 
     const config = source.configuration;
     const compositeSize = libs.configuration.alerting.metric_threshold.group_by_page_size;
@@ -299,7 +301,8 @@ export const createMetricThresholdExecutor =
       dataView,
       state.lastRunTimestamp,
       { end: startedAt.valueOf() },
-      convertStringsToMissingGroupsRecord(previousMissingGroups)
+      convertStringsToMissingGroupsRecord(previousMissingGroups),
+      parseDuration(schedule.interval)
     );
 
     const resultGroupSet = new Set<string>();
@@ -347,12 +350,12 @@ export const createMetricThresholdExecutor =
         isNoDataFound && isAlertOnNoDataEnabled
           ? AlertStates.NO_DATA
           : isIndeterminateState
-          ? AlertStates.ALERT
-          : shouldAlertFire
-          ? AlertStates.ALERT
-          : shouldAlertWarn
-          ? AlertStates.WARNING
-          : AlertStates.OK;
+            ? AlertStates.ALERT
+            : shouldAlertFire
+              ? AlertStates.ALERT
+              : shouldAlertWarn
+                ? AlertStates.WARNING
+                : AlertStates.OK;
 
       let reason;
       if (
@@ -415,14 +418,14 @@ export const createMetricThresholdExecutor =
           nextState === AlertStates.OK
             ? RecoveredActionGroup.id
             : nextState === AlertStates.NO_DATA
-            ? NO_DATA_ACTIONS_ID
-            : nextState === AlertStates.WARNING
-            ? WARNING_ACTIONS_ID
-            : FIRED_ACTIONS_ID;
+              ? NO_DATA_ACTIONS_ID
+              : nextState === AlertStates.WARNING
+                ? WARNING_ACTIONS_ID
+                : FIRED_ACTIONS_ID;
 
         const additionalContext = hasAdditionalContext(params.groupBy, validGroupByForContext)
           ? alertResults && alertResults.length > 0
-            ? alertResults[0][group].context ?? {}
+            ? (alertResults[0][group].context ?? {})
             : {}
           : {};
 
@@ -539,7 +542,7 @@ export const createMetricThresholdExecutor =
         originalAlertState: translateActionGroupToAlertState(originalActionGroup),
         originalAlertStateWasALERT: originalActionGroup === FIRED_ACTIONS.id,
         originalAlertStateWasWARNING: originalActionGroup === WARNING_ACTIONS.id,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line @kbn/compat/typescript-naming-convention
         originalAlertStateWasNO_DATA: originalActionGroup === NO_DATA_ACTIONS.id,
         ...additionalContext,
       });
@@ -603,10 +606,13 @@ const mapToConditionsLookup = (
   list: any[],
   mapFn: (value: any, index: number, array: any[]) => unknown
 ) =>
-  list.map(mapFn).reduce((result: Record<string, any>, value, i) => {
-    result[`condition${i}`] = value;
-    return result;
-  }, {} as Record<string, unknown>);
+  list.map(mapFn).reduce(
+    (result: Record<string, any>, value, i) => {
+      result[`condition${i}`] = value;
+      return result;
+    },
+    {} as Record<string, unknown>
+  );
 
 const shouldCreateDataView = (criteria: MetricExpressionParams[]) =>
   criteria.some((criterion) => {

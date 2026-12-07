@@ -9,5 +9,8 @@ import { createPlaywrightEvalsConfig } from '@kbn/evals';
 
 export default createPlaywrightEvalsConfig({
   testDir: `${__dirname}/evals`,
+  // The batch and behavior specs are their own suites (batch.playwright.config.ts and
+  // behavior.playwright.config.ts): they are long, so they run on request.
+  testIgnore: ['**/alert_analysis_batch.spec.ts', '**/alert_analysis_behavior.spec.ts'],
   timeout: 30 * 60_000,
 });

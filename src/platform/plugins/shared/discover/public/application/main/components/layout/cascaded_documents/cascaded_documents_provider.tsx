@@ -12,12 +12,14 @@ import type { ESQLControlVariable } from '@kbn/esql-types';
 import { createContext, useContext } from 'react';
 import type { BehaviorSubject } from 'rxjs';
 import type { UnifiedDataTableProps } from '@kbn/unified-data-table';
-import type { DataTableColumnsMeta, DataTableRecord } from '@kbn/discover-utils';
+import type { DataTableRecord } from '@kbn/discover-utils';
+import type { DataSource } from '@kbn/data-source';
 import type { DataCascadeRestorableState } from '@kbn/shared-ux-document-data-cascade';
 import type { UnifiedDataTableRestorableState } from '@kbn/unified-data-table';
 import type {
   CascadedDocumentsState,
   DiscoverAppState,
+  ExpandedDocCascadePath,
   internalStateActions,
 } from '../../../state_management/redux';
 import type { UpdateESQLQueryFn } from '../../../../../context_awareness';
@@ -29,10 +31,12 @@ export type CascadedDocumentsDataGridUiStateMap = Record<
   Partial<UnifiedDataTableRestorableState>
 >;
 
-export interface CascadedDocumentsContext
-  extends Pick<CascadedDocumentsState, 'availableCascadeGroups' | 'selectedCascadeGroups'> {
+export interface CascadedDocumentsContext extends Pick<
+  CascadedDocumentsState,
+  'availableCascadeGroups' | 'selectedCascadeGroups'
+> {
   cascadedDocumentsFetcher: CascadedDocumentsFetcher;
-  cascadedColumnsMeta: DataTableColumnsMeta;
+  cascadedLeafDataSource: DataSource | undefined;
   esqlQuery: AggregateQuery;
   esqlVariables: ESQLControlVariable[] | undefined;
   timeRange: TimeRange | undefined;
@@ -40,7 +44,10 @@ export interface CascadedDocumentsContext
   renderViewModeToggle: RenderViewModeToggle | undefined;
   expandedDoc$: BehaviorSubject<DataTableRecord | undefined>;
   expandedDocOwner$: BehaviorSubject<string | undefined>;
-  getExpandedDocSetter: (owner: string) => NonNullable<UnifiedDataTableProps['setExpandedDoc']>;
+  getExpandedDocSetter: (
+    owner: string,
+    expandedDocCascadePath?: ExpandedDocCascadePath
+  ) => NonNullable<UnifiedDataTableProps['setExpandedDoc']>;
   getRenderDocumentViewMetaSetter: (
     owner: string
   ) => UnifiedDataTableProps['setRenderDocumentViewMeta'] | undefined;
@@ -66,7 +73,7 @@ export const isCascadedDocumentsVisible = (
   const isEsqlQuery = isOfAggregateQueryType(query);
   const isValidState = Boolean(
     availableCascadeGroups.length > 0 &&
-      availableCascadeGroups.length <= SUPPORTED_CASCADE_GROUPING_COUNT
+    availableCascadeGroups.length <= SUPPORTED_CASCADE_GROUPING_COUNT
   );
 
   return isEsqlQuery && isValidState;

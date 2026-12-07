@@ -16,16 +16,14 @@ export const SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW_ID =
 export const SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW_ID =
   'system-significant-events-scheduled-review';
 
-export interface SignificantEventsScheduledDetectionWorkflowTemplateValues
-  extends ManagedWorkflowTemplateValues {
+export interface SignificantEventsScheduledDetectionWorkflowTemplateValues extends ManagedWorkflowTemplateValues {
   detectionIntervalMinutes: number;
   detectionBucketIntervalMinutes: number;
   detectionLookbackMinutes: number;
   targetCoverageMinutes: number;
 }
 
-export interface SignificantEventsScheduledReviewWorkflowTemplateValues
-  extends ManagedWorkflowTemplateValues {
+export interface SignificantEventsScheduledReviewWorkflowTemplateValues extends ManagedWorkflowTemplateValues {
   reviewIntervalMinutes: number;
   discoveryBatchSize: number;
   maxReviewPasses: number;
@@ -79,7 +77,7 @@ export const SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW = {
 export const SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW = {
   id: SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW_ID,
   pluginId: 'significantEvents',
-  version: 5,
+  version: 6,
   billable: false,
   // Defaults on the 3 flaky-rule fields only matter on a Kibana restart with a pre-upgrade
   // install: this workflow re-renders from old persisted values on boot, and without a

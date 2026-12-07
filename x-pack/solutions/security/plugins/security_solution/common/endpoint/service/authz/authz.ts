@@ -9,13 +9,14 @@ import type { ENDPOINT_PRIVILEGES, FleetAuthz } from '@kbn/fleet-plugin/common';
 
 import { omit } from 'lodash';
 import type { Capabilities } from '@kbn/core-capabilities-common';
+import { SECURITY_FEATURE_ID } from '../../../constants';
 import type { ProductFeaturesService } from '../../../../server/lib/product_features_service';
 import {
   RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
   CANCELLABLE_RESPONSE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
 } from '../response_actions/constants';
 import type { LicenseService } from '../../../license';
-import type { EndpointAuthz } from '../../types/authz';
+import type { EndpointAuthz, EndpointAuthzKeyList } from '../../types/authz';
 import type { MaybeImmutable } from '../../types';
 
 /**
@@ -276,6 +277,40 @@ export const getEndpointAuthzInitialState = (): EndpointAuthz => {
   };
 };
 
+export interface EndpointAuthzRequirement {
+  all?: EndpointAuthzKeyList;
+  any?: EndpointAuthzKeyList;
+}
+
+export const ENDPOINT_METADATA_LIST_REQUIRED_AUTHZ: EndpointAuthzRequirement = {
+  all: ['canReadSecuritySolution'],
+};
+
+export const ENDPOINT_POLICY_READ_REQUIRED_AUTHZ: EndpointAuthzRequirement = {
+  all: ['canReadPolicyManagement'],
+};
+
+export const ENDPOINT_POLICY_WRITE_REQUIRED_AUTHZ: EndpointAuthzRequirement = {
+  all: ['canWritePolicyManagement', 'canReadPolicyManagement', 'canReadSecuritySolution'],
+};
+
+export const ENDPOINT_POLICY_AND_METADATA_READ_REQUIRED_AUTHZ: EndpointAuthzRequirement = {
+  all: ['canReadPolicyManagement', 'canReadSecuritySolution'],
+};
+
+export const satisfiesEndpointAuthzRequirement = (
+  authz: EndpointAuthz,
+  requirement: EndpointAuthzRequirement
+): boolean => {
+  const needAll = requirement.all ?? [];
+  const needAny = requirement.any ?? [];
+
+  return (
+    needAll.every((key) => authz[key]) &&
+    (needAny.length === 0 || needAny.some((key) => authz[key]))
+  );
+};
+
 /**
  * Duplicate logic to calculate if user has privilege to fetch Agent Policies,
  * working only with Capabilities, in order to be able to use it e.g. in middleware.
@@ -285,7 +320,7 @@ export const getEndpointAuthzInitialState = (): EndpointAuthz => {
  * @param capabilities Capabilities from coreStart.application
  */
 export const canFetchPackageAndAgentPolicies = (capabilities: Capabilities): boolean => {
-  const canReadPolicyManagement = Boolean(capabilities.siem?.readPolicyManagement);
+  const canReadPolicyManagement = Boolean(capabilities[SECURITY_FEATURE_ID]?.readPolicyManagement);
 
   const fleetv2 = capabilities.fleetv2;
   const canReadFleetAgentPolicies = Boolean(

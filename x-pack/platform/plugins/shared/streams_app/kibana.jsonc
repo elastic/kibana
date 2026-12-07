@@ -35,15 +35,12 @@
       "cps",
       "spaces",
       "indexLifecycleManagement",
-      "evals",
-      "significantEvents",
-      "significantEventsApp"
+      "evals"
     ],
     "requiredBundles": [
       "discover",
       "esql",
       "kibanaReact",
-      "kibanaUtils",
       "observabilityAIAssistant",
       "esUiShared",
       "stackConnectors"

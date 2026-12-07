@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/canvas-plugin",
   "owner": [
-    "@elastic/kibana-presentation"
+    "@elastic/kibana-dashboards"
   ],
   "group": "platform",
   "visibility": "private",
@@ -36,11 +36,11 @@
     ],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils",
       "maps",
       "fieldFormats",
       "savedSearch",
-      "presentationUtil"
+      "presentationUtil",
+      "visTypeVega"
     ]
   }
 }

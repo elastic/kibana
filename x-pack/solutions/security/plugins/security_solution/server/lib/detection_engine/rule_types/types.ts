@@ -22,6 +22,7 @@ import type {
   AlertInstanceState,
   AlertInstanceContext,
   RuleExecutorServices,
+  CpsData,
 } from '@kbn/alerting-plugin/server';
 import type { WithoutReservedActionGroups } from '@kbn/alerting-plugin/common';
 import type { ListClient } from '@kbn/lists-plugin/server';
@@ -114,13 +115,16 @@ export interface SecuritySharedParams<TParams extends RuleParams = RuleParams> {
   eventsTelemetry: ITelemetryEventsSender | undefined;
   licensing: LicensingPluginSetup;
   scheduleNotificationResponseActionsService: ScheduleNotificationResponseActionsService;
+  analytics?: AnalyticsServiceSetup;
+  /** Cross-project search scope of the rule run, when CPS is enabled */
+  cpsData?: CpsData;
 }
 
 type SecurityActionGroupId = 'default';
 
 export type SecurityExecutorOptions<
   TParams extends RuleParams,
-  TState extends RuleTypeState
+  TState extends RuleTypeState,
 > = RuleExecutorOptions<
   TParams,
   TState,
@@ -256,7 +260,7 @@ export type EventHit = Exclude<TypeOfFieldMap<EcsFieldMap>, '@timestamp'> & {
 export type WrappedEventHit = BaseHit<EventHit>;
 
 export type SignalSearchResponse<
-  TAggregations = Record<estypes.AggregateName, estypes.AggregationsAggregate>
+  TAggregations = Record<estypes.AggregateName, estypes.AggregationsAggregate>,
 > = estypes.SearchResponse<SignalSource, TAggregations>;
 export type SignalSourceHit = estypes.SearchHit<SignalSource>;
 export type AlertSourceHit = estypes.SearchHit<DetectionAlert800>;

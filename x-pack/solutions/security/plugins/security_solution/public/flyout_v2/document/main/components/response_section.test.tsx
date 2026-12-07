@@ -52,7 +52,7 @@ const createMockHit = (flattened: DataTableRecord['flattened']): DataTableRecord
     raw: { _id: '1', _index: 'test-index', _source: {} },
     flattened,
     isAnchor: false,
-  } as DataTableRecord);
+  }) as DataTableRecord;
 
 const alertMockHit = createMockHit({ 'event.kind': 'signal' });
 
@@ -79,6 +79,7 @@ describe('<ResponseSection />', () => {
         overlays: {
           openSystemFlyout: mockOpenSystemFlyout,
         },
+        storage: { get: jest.fn(), set: jest.fn(), remove: jest.fn() },
         telemetry: { reportEvent: jest.fn() },
       },
     } as unknown as ReturnType<typeof useKibana>);

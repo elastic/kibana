@@ -14,10 +14,11 @@ import { DefaultEditorSize } from '@kbn/vis-default-editor-plugin/public';
 import type { VisTypeDefinition } from '@kbn/visualizations-plugin/public';
 import { VIS_EVENT_TO_TRIGGER, VisGroups } from '@kbn/visualizations-plugin/public';
 
+import { VEGA_VIS_NAME } from '@kbn/vega-constants';
 import { getDefaultSpec } from './default_spec';
 import { extractIndexPatternsFromSpec } from './lib/extract_index_pattern';
 import { extractProjectRoutingOverrides } from './lib/extract_project_routing_overrides';
-import { specUsesEsql } from './lib/spec_uses_esql';
+import { getPublishedEsqlQuery } from './lib/spec_uses_esql';
 import { createInspectorAdapters } from './vega_inspector';
 import { toExpressionAst } from './to_ast';
 import { getInfoMessage } from './components/vega_info_message';
@@ -27,7 +28,7 @@ import type { VisParams } from './vega_fn';
 import { VegaIcon, vegaTitleInWizard } from './vega_icon';
 
 export const vegaVisType: VisTypeDefinition<VisParams> = {
-  name: 'vega',
+  name: VEGA_VIS_NAME,
   title: 'Vega',
   getInfoMessage,
   description: i18n.translate('visTypeVega.type.vegaDescription', {
@@ -71,15 +72,15 @@ export const vegaVisType: VisTypeDefinition<VisParams> = {
     }
     return undefined;
   },
-  usesEsql: (visParams) => {
+  getEsqlQuery: (visParams) => {
     try {
       const spec = parse(visParams.spec, { legacyRoot: false, keepWsc: true });
 
-      return specUsesEsql(spec);
+      return getPublishedEsqlQuery(spec);
     } catch (e) {
       // spec is invalid
     }
-    return false;
+    return undefined;
   },
   inspectorAdapters: createInspectorAdapters,
   /**

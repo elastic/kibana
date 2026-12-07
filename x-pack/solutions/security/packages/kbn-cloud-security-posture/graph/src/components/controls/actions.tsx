@@ -84,6 +84,9 @@ export interface ActionsProps extends CommonProps {
    */
   onInvestigateInTimeline?: () => void;
 
+  /** Whether the origin event filters are unavailable. */
+  investigateInTimelineDisabled?: boolean;
+
   /**
    * Whether search is toggled or not. Defaults value is false.
    */
@@ -100,6 +103,7 @@ export const Actions = ({
   showToggleSearch = true,
   showInvestigateInTimeline = true,
   onInvestigateInTimeline,
+  investigateInTimelineDisabled = false,
   onSearchToggle,
   searchFilterCounter = 0,
   searchToggled,
@@ -132,8 +136,8 @@ export const Actions = ({
     !isSearchBarTourOpen && hasSearchWarning
       ? searchWarningMessage.content
       : !isSearchBarTourOpen
-      ? toggleSearchBarTooltip
-      : undefined;
+        ? toggleSearchBarTooltip
+        : undefined;
 
   return (
     <EuiFlexGroup direction="column" gutterSize="none" {...props}>
@@ -194,7 +198,9 @@ export const Actions = ({
                       position: absolute;
                       left: ${-4.5 + (searchToggled ? 1 : 0)}px;
                       bottom: ${14 + (searchToggled ? 1 : 0)}px;
-                      transition: all ${euiTheme.animation.fast} ease-in, right 0s linear,
+                      transition:
+                        all ${euiTheme.animation.fast} ease-in,
+                        right 0s linear,
                         bottom 0s linear !important;
                     `}
                     color="warning"
@@ -206,7 +212,9 @@ export const Actions = ({
                       position: absolute;
                       right: ${-4.5 + (searchToggled ? 1 : 0)}px;
                       bottom: ${-4.5 + (searchToggled ? 1 : 0)}px;
-                      transition: all ${euiTheme.animation.fast} ease-in, right 0s linear,
+                      transition:
+                        all ${euiTheme.animation.fast} ease-in,
+                        right 0s linear,
                         bottom 0s linear !important;
                     `}
                   >
@@ -232,6 +240,7 @@ export const Actions = ({
           >
             <EuiButtonIcon
               iconType="timeline"
+              isDisabled={investigateInTimelineDisabled}
               display="base"
               size="m"
               aria-label={investigateInTimelineTooltip}

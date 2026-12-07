@@ -16,6 +16,7 @@ import {
   EuiLink,
   EuiLoadingSpinner,
   EuiSpacer,
+  EuiTitle,
 } from '@elastic/eui';
 
 import { i18n } from '@kbn/i18n';
@@ -38,6 +39,8 @@ import { ConvertConnectorLogic } from '../search_index/connector/native_connecto
 import { ConvertConnectorModal } from '../shared/convert_connector_modal/convert_connector_modal';
 import { docLinks } from '../shared/doc_links';
 import { useAppContext } from '../../app_context';
+import { ConnectorDescription } from './connector_description';
+import { DESCRIPTION_LABEL } from '../connectors/translations';
 
 export const ConnectorDetailOverview: React.FC = () => {
   const {
@@ -54,6 +57,16 @@ export const ConnectorDetailOverview: React.FC = () => {
 
   return (
     <>
+      {connector && (
+        <>
+          <EuiTitle size="xs">
+            <h2>{DESCRIPTION_LABEL}</h2>
+          </EuiTitle>
+          <EuiSpacer size="s" />
+          <ConnectorDescription connector={connector} />
+          <EuiSpacer />
+        </>
+      )}
       {isWaitingOnAgentlessDeployment && (
         <>
           <KbnWarningCallout
@@ -76,7 +89,8 @@ export const ConnectorDetailOverview: React.FC = () => {
             text={i18n.translate(
               'xpack.contentConnectors.content.connectors.overview.agentlessDeploymentNotReadyCallOut.description',
               {
-                defaultMessage: 'Setting up the agentless infrastructure to run the connector.',
+                defaultMessage:
+                  'Setting up the agentless infrastructure to run the content crawler.',
               }
             )}
           />
@@ -90,7 +104,7 @@ export const ConnectorDetailOverview: React.FC = () => {
             title={i18n.translate(
               'xpack.contentConnectors.content.connectors.overview.connectorErrorCallOut.title',
               {
-                defaultMessage: 'Your connector has reported an error',
+                defaultMessage: 'Your content crawler has reported an error',
               }
             )}
             text={error}
@@ -105,14 +119,14 @@ export const ConnectorDetailOverview: React.FC = () => {
             title={i18n.translate(
               'xpack.contentConnectors.content.connectors.overview.connectorNoIndexCallOut.title',
               {
-                defaultMessage: 'Connector has no attached index',
+                defaultMessage: 'Content crawler has no attached index',
               }
             )}
             text={i18n.translate(
               'xpack.contentConnectors.content.connectors.overview.connectorNoIndexCallOut.description',
               {
                 defaultMessage:
-                  "You won't be able to start syncing content until your connector is attached to an index.",
+                  "You won't be able to start syncing until your content crawler is attached to an index.",
               }
             )}
           >
@@ -149,7 +163,7 @@ export const ConnectorDetailOverview: React.FC = () => {
             text={
               <FormattedMessage
                 id="xpack.contentConnectors.content.connectors.overview.connectorIndexDoesntExistCallOut.description"
-                defaultMessage="The connector will create the index on its next sync, or you can manually create the index {indexName} with your desired settings and mappings."
+                defaultMessage="The content crawler will create the index on its next sync, or you can manually create the index {indexName} with your desired settings and mappings."
                 values={{
                   indexName: <EuiCode>{connector.index_name}</EuiCode>,
                 }}
@@ -165,16 +179,16 @@ export const ConnectorDetailOverview: React.FC = () => {
           <KbnWarningCallout
             announceOnMount
             title={i18n.translate(
-              'xpack.enterpriseSearch.content.connectors.overview.nativeCloudCallout.title',
+              'xpack.contentConnectors.content.connectors.overview.nativeCloudCallout.title',
               {
                 defaultMessage:
-                  'Elastic managed connectors (formerly native connectors) are no longer supported outside Elastic Cloud',
+                  'Elastic managed content crawlers (formerly native connectors) are no longer supported outside Elastic Cloud',
               }
             )}
             text={
               <FormattedMessage
-                id="xpack.enterpriseSearch.content.connectors.overview.nativeCloudCallout.content"
-                defaultMessage="Convert it to a {link}, to be self-hosted on your own infrastructure. Elastic managed connectors are available only in your Elastic Cloud deployment."
+                id="xpack.contentConnectors.content.connectors.overview.nativeCloudCallout.content"
+                defaultMessage="Convert it to a {link}, to be self-hosted on your own infrastructure. Elastic managed content crawlers are available only in your Elastic Cloud deployment."
                 values={{
                   link: (
                     <EuiLink
@@ -184,8 +198,8 @@ export const ConnectorDetailOverview: React.FC = () => {
                       target="_blank"
                     >
                       {i18n.translate(
-                        'xpack.enterpriseSearch.content.connectors.overview.nativeCloudCallout.connectorClient',
-                        { defaultMessage: 'self-managed connector' }
+                        'xpack.contentConnectors.content.connectors.overview.nativeCloudCallout.connectorClient',
+                        { defaultMessage: 'self-managed content crawler' }
                       )}
                     </EuiLink>
                   ),
@@ -198,8 +212,8 @@ export const ConnectorDetailOverview: React.FC = () => {
                   'entSearchContent-connectorDetailOverview-nativeCloudCallout-convertToSelfManagedClientButton',
                 onClick: () => showModal(),
                 children: i18n.translate(
-                  'xpack.enterpriseSearch.content.indices.connectors.overview.convertConnector.buttonLabel',
-                  { defaultMessage: 'Convert connector' }
+                  'xpack.contentConnectors.content.indices.connectors.overview.convertConnector.buttonLabel',
+                  { defaultMessage: 'Convert content crawler' }
                 ),
               },
             }}

@@ -5,19 +5,28 @@
  * 2.0.
  */
 
+import { useState } from 'react';
 import type { RenderHookResult } from '@testing-library/react';
 import { act, waitFor } from '@testing-library/react';
 
 import type { TestRenderer } from '../../../../../../../mock';
 import { createFleetTestRendererMock } from '../../../../../../../mock';
-import type { PackageInfo } from '../../../../../types';
+import type { NewAgentPolicy, PackageInfo } from '../../../../../types';
+import { SetupTechnology } from '../../../../../types';
+import { sendCreateAgentlessPolicy } from '../../../../../../../hooks/use_request/agentless_policy';
+import {
+  sendUpdateCloudConnector,
+  sendVerifyCloudConnectorIacKey,
+} from '../../../../../../../hooks/use_request/cloud_connector';
 
-import { sendGetPackagePolicies, useConfig } from '../../../../../hooks';
-import { ExperimentalFeaturesService } from '../../../../../services';
-
+import { sendBulkInstallPackages, sendGetPackagePolicies, useConfig } from '../../../../../hooks';
 import { SelectedPolicyTab } from '../../components';
 
-import { useOnSubmit, updateAgentlessCloudConnectorConfig } from './form';
+import {
+  createAgentPolicyIfNeeded,
+  useOnSubmit,
+  updateAgentlessCloudConnectorConfig,
+} from './form';
 import { useAwsOnboardingTelemetry } from './aws_onboarding_telemetry';
 
 type MockFn = jest.MockedFunction<any>;
@@ -28,6 +37,15 @@ jest.mock('./aws_onboarding_telemetry', () => ({
     reportDeployClicked: jest.fn(),
     reportEnrollmentSucceeded: jest.fn(),
   })),
+}));
+
+jest.mock('../../../../../../../hooks/use_request/cloud_connector', () => ({
+  sendUpdateCloudConnector: jest.fn(),
+  sendVerifyCloudConnectorIacKey: jest.fn(),
+}));
+
+jest.mock('../../../../../services/ensure_kibana_assets_installed', () => ({
+  ensurePackageKibanaAssetsInstalled: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('../../../../../../../hooks/use_request/agentless_policy', () => ({
@@ -48,6 +66,7 @@ jest.mock('../../../../../hooks', () => {
       .fn()
       .mockResolvedValue({ data: { isReady: true, missing_requirements: [] } }),
     useConfig: jest.fn(),
+    sendBulkInstallPackages: jest.fn().mockResolvedValue({}),
   };
 });
 
@@ -291,6 +310,31 @@ describe('useOnSubmit', () => {
   });
 
   describe('copy source (defaultPolicyData) field carry-over', () => {
+    it.each(["${host.os.type} == 'linux'", null])(
+      'carries the integration condition %p onto the copied base policy',
+      async (condition) => {
+        renderResult = testRenderer.renderHook(() =>
+          useOnSubmit({
+            agentCount: 0,
+            packageInfo,
+            withSysMonitoring: false,
+            selectedPolicyTab: SelectedPolicyTab.NEW,
+            newAgentPolicy: { name: 'test', namespace: '' },
+            queryParamsPolicyId: undefined,
+            hasFleetAddAgentsPrivileges: true,
+            setNewAgentPolicy: jest.fn(),
+            setSelectedPolicyTab: jest.fn(),
+            defaultPolicyData: { name: 'copied-policy', condition },
+          })
+        );
+
+        await waitFor(() => {
+          expect(renderResult.result.current.packagePolicy.name).toBe('copied-policy');
+          expect(renderResult.result.current.packagePolicy.condition).toBe(condition);
+        });
+      }
+    );
+
     // Copying a policy seeds the create form from `defaultPolicyData` via a `pick` allowlist.
     // Agentless copies hydrate that source through `agentlessPolicyToPackagePolicy`, which carries
     // `global_data_tags` and `var_group_selections`; the allowlist must forward them or they are
@@ -328,14 +372,37 @@ describe('useOnSubmit', () => {
         expect(packagePolicy.additional_datastreams_permissions).toEqual(['logs-test-*']);
       });
     });
+
+    // `elasticsearch` is server-owned: the create API rejects it, so a copy must not send it back.
+    it('does not carry elasticsearch over from the copy source', async () => {
+      renderResult = testRenderer.renderHook(() =>
+        useOnSubmit({
+          agentCount: 0,
+          packageInfo,
+          withSysMonitoring: false,
+          selectedPolicyTab: SelectedPolicyTab.NEW,
+          newAgentPolicy: { name: 'test', namespace: '' },
+          queryParamsPolicyId: undefined,
+          hasFleetAddAgentsPrivileges: true,
+          setNewAgentPolicy: jest.fn(),
+          setSelectedPolicyTab: jest.fn(),
+          defaultPolicyData: {
+            name: 'copied-policy',
+            elasticsearch: { privileges: { cluster: ['monitor'] }, index_mode: 'time_series' },
+          },
+        })
+      );
+
+      await waitFor(() => {
+        expect(renderResult.result.current.packagePolicy.name).toBe('copied-policy');
+      });
+      expect(renderResult.result.current.packagePolicy.elasticsearch).toBeUndefined();
+    });
   });
 
   describe('input deployment mode filtering', () => {
     beforeEach(() => {
       jest.clearAllMocks();
-      jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-        enableVarGroups: true,
-      } as any);
     });
 
     it('should disable inputs that are not allowed for agentless deployment mode', async () => {
@@ -820,6 +887,47 @@ describe('useOnSubmit', () => {
   });
 
   describe('updateAgentlessCloudConnectorConfig', () => {
+    // The setters receive functional updates, so apply them on top of the given state
+    const applyUpdate = (setter: jest.Mock, prev: any) => {
+      const update = setter.mock.calls[0][0];
+      return typeof update === 'function' ? update(prev) : update;
+    };
+
+    it('should keep changes queued earlier in the same render, e.g. supports_agentless', () => {
+      const setNewAgentPolicy = jest.fn();
+      const setPackagePolicy = jest.fn();
+
+      // `packagePolicy` is the state of this render, without the agentless flag that was queued
+      // by the setup technology hook in the same render
+      const packagePolicy = {
+        inputs: [
+          {
+            type: 'aws',
+            enabled: true,
+            streams: [{ vars: { 'aws.supports_cloud_connectors': { value: true } } }],
+          },
+        ],
+        supports_cloud_connector: true,
+      } as any;
+      const newAgentPolicy = { supports_agentless: true } as any;
+
+      updateAgentlessCloudConnectorConfig(
+        packagePolicy,
+        newAgentPolicy,
+        setNewAgentPolicy,
+        setPackagePolicy
+      );
+
+      expect(applyUpdate(setPackagePolicy, { ...packagePolicy, supports_agentless: true })).toEqual(
+        expect.objectContaining({ supports_agentless: true, supports_cloud_connector: true })
+      );
+      expect(
+        applyUpdate(setNewAgentPolicy, { ...newAgentPolicy, name: 'Agentless policy for aws-1' })
+      ).toEqual(
+        expect.objectContaining({ name: 'Agentless policy for aws-1', supports_agentless: true })
+      );
+    });
+
     it('should update agentless cloud connector config when enabled and target CSP is aws', () => {
       const setNewAgentPolicy = jest.fn();
       const setPackagePolicy = jest.fn();
@@ -860,7 +968,7 @@ describe('useOnSubmit', () => {
         setPackagePolicy
       );
 
-      expect(setNewAgentPolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setNewAgentPolicy, newAgentPolicy)).toEqual({
         ...newAgentPolicy,
         agentless: {
           ...newAgentPolicy.agentless,
@@ -870,7 +978,7 @@ describe('useOnSubmit', () => {
           },
         },
       });
-      expect(setPackagePolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setPackagePolicy, packagePolicy)).toEqual({
         ...packagePolicy,
         supports_cloud_connector: true,
       });
@@ -914,7 +1022,7 @@ describe('useOnSubmit', () => {
         setPackagePolicy
       );
 
-      expect(setNewAgentPolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setNewAgentPolicy, newAgentPolicy)).toEqual({
         ...newAgentPolicy,
         agentless: {
           ...newAgentPolicy.agentless,
@@ -924,7 +1032,7 @@ describe('useOnSubmit', () => {
           },
         },
       });
-      expect(setPackagePolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setPackagePolicy, packagePolicy)).toEqual({
         ...packagePolicy,
         supports_cloud_connector: false,
       });
@@ -970,7 +1078,7 @@ describe('useOnSubmit', () => {
         setPackagePolicy
       );
 
-      expect(setNewAgentPolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setNewAgentPolicy, newAgentPolicy)).toEqual({
         ...newAgentPolicy,
         agentless: {
           ...newAgentPolicy.agentless,
@@ -980,7 +1088,7 @@ describe('useOnSubmit', () => {
           },
         },
       });
-      expect(setPackagePolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setPackagePolicy, packagePolicy)).toEqual({
         ...packagePolicy,
         supports_cloud_connector: true,
       });
@@ -1024,7 +1132,7 @@ describe('useOnSubmit', () => {
         setPackagePolicy
       );
 
-      expect(setNewAgentPolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setNewAgentPolicy, newAgentPolicy)).toEqual({
         ...newAgentPolicy,
         agentless: {
           ...newAgentPolicy.agentless,
@@ -1034,7 +1142,7 @@ describe('useOnSubmit', () => {
           },
         },
       });
-      expect(setPackagePolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setPackagePolicy, packagePolicy)).toEqual({
         ...packagePolicy,
         supports_cloud_connector: false,
       });
@@ -1078,7 +1186,7 @@ describe('useOnSubmit', () => {
         setPackagePolicy
       );
 
-      expect(setNewAgentPolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setNewAgentPolicy, newAgentPolicy)).toEqual({
         ...newAgentPolicy,
         agentless: {
           ...newAgentPolicy.agentless,
@@ -1088,7 +1196,7 @@ describe('useOnSubmit', () => {
           },
         },
       });
-      expect(setPackagePolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setPackagePolicy, packagePolicy)).toEqual({
         ...packagePolicy,
         supports_cloud_connector: true,
       });
@@ -1132,7 +1240,7 @@ describe('useOnSubmit', () => {
         setPackagePolicy
       );
 
-      expect(setNewAgentPolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setNewAgentPolicy, newAgentPolicy)).toEqual({
         ...newAgentPolicy,
         agentless: {
           ...newAgentPolicy.agentless,
@@ -1142,7 +1250,7 @@ describe('useOnSubmit', () => {
           },
         },
       });
-      expect(setPackagePolicy).toHaveBeenCalledWith({
+      expect(applyUpdate(setPackagePolicy, packagePolicy)).toEqual({
         ...packagePolicy,
         supports_cloud_connector: false,
       });
@@ -1274,6 +1382,407 @@ describe('useOnSubmit', () => {
       });
     });
 
+    it.each([
+      { isDefineStepReplaced: true, writesSelections: false },
+      { isDefineStepReplaced: false, writesSelections: true },
+    ])(
+      'writes var group selections only when the define step is not replaced ($isDefineStepReplaced)',
+      async ({ isDefineStepReplaced, writesSelections }) => {
+        const awsFederationPackage: PackageInfo = {
+          ...awsPackageInfo,
+          var_groups: [
+            {
+              name: 'credential_type',
+              title: 'Setup Access',
+              selector_title: 'Preferred method',
+              options: [
+                {
+                  name: 'identity_federation',
+                  title: 'Identity Federation',
+                  provider: 'aws',
+                  vars: ['role_arn'],
+                  hide_in_deployment_modes: ['default'],
+                },
+                { name: 'direct_access_key', title: 'Direct Access Keys', vars: [] },
+              ],
+            },
+          ],
+        };
+        renderResult = testRenderer.renderHook(() => {
+          const [newAgentPolicy, setNewAgentPolicy] = useState<NewAgentPolicy>({
+            name: 'test',
+            namespace: 'default',
+          });
+          return useOnSubmit({
+            agentCount: 0,
+            packageInfo: awsFederationPackage,
+            withSysMonitoring: false,
+            selectedPolicyTab: SelectedPolicyTab.NEW,
+            newAgentPolicy,
+            queryParamsPolicyId: undefined,
+            hasFleetAddAgentsPrivileges: true,
+            setNewAgentPolicy,
+            setSelectedPolicyTab: jest.fn(),
+            isDefineStepReplaced,
+          });
+        });
+        await waitFor(() => expect(renderResult.result.current.isInitialized).toBe(true));
+        act(() => {
+          renderResult.result.current.handleSetupTechnologyChange(SetupTechnology.AGENTLESS);
+        });
+        await waitFor(() => expect(renderResult.result.current.isAgentlessSelected).toBe(true));
+
+        if (writesSelections) {
+          await waitFor(() =>
+            expect(renderResult.result.current.packagePolicy.var_group_selections).toBeDefined()
+          );
+        } else {
+          expect(renderResult.result.current.packagePolicy.var_group_selections).toBeUndefined();
+          expect(renderResult.result.current.identityFederationProvider).toBeUndefined();
+          expect(renderResult.result.current.isIdentityFederationSaveBlocked).toBe(false);
+        }
+      }
+    );
+
+    it.each([
+      [{}, false],
+      [{ skipConfirmModal: true }, false],
+      [{ force: true }, false],
+      [{}, true],
+    ])(
+      'submits through the identity guard only once the AWS identity is ready (%j, ready=%s)',
+      async (submitOptions, isReady) => {
+        const awsFederationPackage: PackageInfo = {
+          ...awsPackageInfo,
+          var_groups: [
+            {
+              name: 'credential_type',
+              title: 'Setup Access',
+              selector_title: 'Preferred method',
+              options: [
+                {
+                  name: 'identity_federation',
+                  title: 'Identity Federation',
+                  provider: 'aws',
+                  vars: ['role_arn'],
+                  hide_in_deployment_modes: ['default'],
+                },
+                { name: 'direct_access_key', title: 'Direct Access Keys', vars: [] },
+              ],
+            },
+          ],
+        };
+        renderResult = testRenderer.renderHook(() => {
+          const [newAgentPolicy, setNewAgentPolicy] = useState<NewAgentPolicy>({
+            name: 'test',
+            namespace: 'default',
+          });
+          return useOnSubmit({
+            agentCount: 0,
+            packageInfo: awsFederationPackage,
+            withSysMonitoring: false,
+            selectedPolicyTab: SelectedPolicyTab.NEW,
+            newAgentPolicy,
+            queryParamsPolicyId: undefined,
+            hasFleetAddAgentsPrivileges: true,
+            setNewAgentPolicy,
+            setSelectedPolicyTab: jest.fn(),
+          });
+        });
+        await waitFor(() => expect(renderResult.result.current.isInitialized).toBe(true));
+        act(() => {
+          renderResult.result.current.handleSetupTechnologyChange(SetupTechnology.AGENTLESS);
+          renderResult.result.current.updatePackagePolicy({
+            var_group_selections: { credential_type: 'identity_federation' },
+            cloud_connector_id: 'copied-connector',
+          });
+        });
+        await waitFor(() => expect(renderResult.result.current.isAgentlessSelected).toBe(true));
+        act(() => {
+          renderResult.result.current.onIdentityFederationReadyChange?.(isReady);
+        });
+        expect(renderResult.result.current.isIdentityFederationSaveBlocked).toBe(!isReady);
+
+        await act(async () => {
+          await renderResult.result.current.onSubmit(submitOptions);
+        });
+
+        // Not ready: the guard returns before any submit side effect. Ready: the submit runs
+        // and reaches validation (the identity's attachment is covered by its own tests).
+        expect(renderResult.result.current.submitAttempted).toBe(isReady);
+        if (!isReady) {
+          expect(sendCreateAgentlessPolicy).not.toHaveBeenCalled();
+          expect(mockReportDeployClicked).not.toHaveBeenCalled();
+        }
+      }
+    );
+
+    it('keeps Save blocked while a ready identity is not yet on the policy', async () => {
+      const federationPackage: PackageInfo = {
+        ...awsPackageInfo,
+        var_groups: [
+          {
+            name: 'credential_type',
+            title: 'Setup Access',
+            selector_title: 'Preferred method',
+            options: [
+              {
+                name: 'identity_federation',
+                title: 'Identity Federation',
+                provider: 'aws',
+                vars: [],
+                hide_in_deployment_modes: ['default'],
+              },
+            ],
+          },
+        ],
+      };
+      renderResult = testRenderer.renderHook(() => {
+        const [newAgentPolicy, setNewAgentPolicy] = useState<NewAgentPolicy>({
+          name: 'test',
+          namespace: 'default',
+        });
+        return useOnSubmit({
+          agentCount: 0,
+          packageInfo: federationPackage,
+          withSysMonitoring: false,
+          selectedPolicyTab: SelectedPolicyTab.NEW,
+          newAgentPolicy,
+          queryParamsPolicyId: undefined,
+          hasFleetAddAgentsPrivileges: true,
+          setNewAgentPolicy,
+          setSelectedPolicyTab: jest.fn(),
+        });
+      });
+      await waitFor(() => expect(renderResult.result.current.isInitialized).toBe(true));
+      act(() => {
+        renderResult.result.current.handleSetupTechnologyChange(SetupTechnology.AGENTLESS);
+        renderResult.result.current.updatePackagePolicy({
+          var_group_selections: { credential_type: 'identity_federation' },
+        });
+      });
+      await waitFor(() => expect(renderResult.result.current.isAgentlessSelected).toBe(true));
+      // The setup can report ready before the page has copied the identity onto the policy.
+      act(() => {
+        renderResult.result.current.onIdentityFederationReadyChange?.(true);
+      });
+
+      expect(renderResult.result.current.isIdentityFederationSaveBlocked).toBe(true);
+
+      act(() => {
+        renderResult.result.current.updatePackagePolicy({ cloud_connector_id: 'connector-1' });
+      });
+
+      expect(renderResult.result.current.isIdentityFederationSaveBlocked).toBe(false);
+    });
+
+    describe('template details recorded by an Existing Identity stack update', () => {
+      const recordedTemplate = {
+        iac_key: 'sha256:updated-template',
+        iac_blueprint_id: 'aws/workload_identity_federation',
+        iac_blueprint_version: '1.4.0',
+      };
+      const cloudwatchIntegrations = [
+        {
+          name: 'aws_cloudwatch_input_otel',
+          policyTemplates: [{ name: 'aws', enabledInputs: ['cloudwatch'] }],
+        },
+      ];
+
+      const renderReadyIdentity = async () => {
+        const federationPackage: PackageInfo = {
+          ...awsPackageInfo,
+          var_groups: [
+            {
+              name: 'credential_type',
+              title: 'Setup Access',
+              selector_title: 'Preferred method',
+              options: [
+                {
+                  name: 'identity_federation',
+                  title: 'Identity Federation',
+                  provider: 'aws',
+                  vars: ['role_arn'],
+                  hide_in_deployment_modes: ['default'],
+                },
+              ],
+            },
+          ],
+        };
+        renderResult = testRenderer.renderHook(() => {
+          const [newAgentPolicy, setNewAgentPolicy] = useState<NewAgentPolicy>({
+            name: 'test',
+            namespace: 'default',
+          });
+          return useOnSubmit({
+            agentCount: 0,
+            packageInfo: federationPackage,
+            withSysMonitoring: false,
+            selectedPolicyTab: SelectedPolicyTab.NEW,
+            newAgentPolicy,
+            queryParamsPolicyId: undefined,
+            hasFleetAddAgentsPrivileges: true,
+            setNewAgentPolicy,
+            setSelectedPolicyTab: jest.fn(),
+          });
+        });
+        await waitFor(() => expect(renderResult.result.current.isInitialized).toBe(true));
+        act(() => {
+          renderResult.result.current.handleSetupTechnologyChange(SetupTechnology.AGENTLESS);
+        });
+        await waitFor(() => expect(renderResult.result.current.isAgentlessSelected).toBe(true));
+        act(() => {
+          renderResult.result.current.updatePackagePolicy({
+            var_group_selections: { credential_type: 'identity_federation' },
+            cloud_connector_id: 'connector-1',
+            inputs: [{ type: 'cloudwatch', policy_template: 'aws', enabled: true, streams: [] }],
+          });
+          renderResult.result.current.onIdentityFederationReadyChange?.(true);
+        });
+        // The render completes after the identity and inputs are on the policy, as on the page.
+        act(() => {
+          renderResult.result.current.onIacTemplateRecorded?.(recordedTemplate, {
+            cloudConnectorId: 'connector-1',
+            integrations: cloudwatchIntegrations,
+          });
+        });
+      };
+
+      beforeEach(() => {
+        jest.mocked(sendUpdateCloudConnector).mockResolvedValue({ data: {}, error: null } as any);
+        jest
+          .mocked(sendVerifyCloudConnectorIacKey)
+          .mockResolvedValue({ data: {}, error: null } as any);
+      });
+
+      it('stores them on the identity once the policy saves', async () => {
+        jest.mocked(sendCreateAgentlessPolicy).mockResolvedValueOnce({
+          item: {
+            id: 'policy-1',
+            name: 'aws_cloudwatch_input_otel-1',
+            namespace: 'default',
+            package: { name: 'aws_cloudwatch_input_otel', title: 'AWS', version: '0.5.0' },
+            cloud_connector: { cloud_connector_id: 'connector-1' },
+          },
+        } as any);
+        await renderReadyIdentity();
+
+        await act(async () => {
+          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+        });
+
+        expect(sendUpdateCloudConnector).toHaveBeenCalledWith('connector-1', recordedTemplate);
+      });
+
+      it('stores the details for the saved identity even when a later render for another one arrives', async () => {
+        jest.mocked(sendCreateAgentlessPolicy).mockResolvedValueOnce({
+          item: {
+            id: 'policy-1',
+            name: 'aws_cloudwatch_input_otel-1',
+            namespace: 'default',
+            package: { name: 'aws_cloudwatch_input_otel', title: 'AWS', version: '0.5.0' },
+            cloud_connector: { cloud_connector_id: 'connector-1' },
+          },
+        } as any);
+        await renderReadyIdentity();
+        // An earlier launch, for another identity and input set, completes after this one.
+        act(() => {
+          renderResult.result.current.onIacTemplateRecorded?.(
+            { ...recordedTemplate, iac_key: 'sha256:other-identity-template' },
+            {
+              cloudConnectorId: 'connector-2',
+              integrations: [
+                {
+                  name: 'aws_cloudwatch_input_otel',
+                  policyTemplates: [{ name: 'aws', enabledInputs: [] }],
+                },
+              ],
+            }
+          );
+        });
+
+        await act(async () => {
+          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+        });
+
+        expect(sendUpdateCloudConnector).toHaveBeenCalledTimes(1);
+        expect(sendUpdateCloudConnector).toHaveBeenCalledWith('connector-1', recordedTemplate);
+      });
+
+      it('stores the details for the saved inputs even when a later render for other inputs of the same identity arrives', async () => {
+        jest.mocked(sendCreateAgentlessPolicy).mockResolvedValueOnce({
+          item: {
+            id: 'policy-1',
+            name: 'aws_cloudwatch_input_otel-1',
+            namespace: 'default',
+            package: { name: 'aws_cloudwatch_input_otel', title: 'AWS', version: '0.5.0' },
+            cloud_connector: { cloud_connector_id: 'connector-1' },
+          },
+        } as any);
+        await renderReadyIdentity();
+        act(() => {
+          renderResult.result.current.onIacTemplateRecorded?.(
+            { ...recordedTemplate, iac_key: 'sha256:other-inputs-template' },
+            {
+              cloudConnectorId: 'connector-1',
+              integrations: [
+                {
+                  name: 'aws_cloudwatch_input_otel',
+                  policyTemplates: [{ name: 'aws', enabledInputs: [] }],
+                },
+              ],
+            }
+          );
+        });
+
+        await act(async () => {
+          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+        });
+
+        expect(sendUpdateCloudConnector).toHaveBeenCalledTimes(1);
+        expect(sendUpdateCloudConnector).toHaveBeenCalledWith('connector-1', recordedTemplate);
+      });
+
+      it('drops an abandoned update when the user switches identity and comes back', async () => {
+        jest.mocked(sendCreateAgentlessPolicy).mockResolvedValueOnce({
+          item: {
+            id: 'policy-1',
+            name: 'aws_cloudwatch_input_otel-1',
+            namespace: 'default',
+            package: { name: 'aws_cloudwatch_input_otel', title: 'AWS', version: '0.5.0' },
+            cloud_connector: { cloud_connector_id: 'connector-1' },
+          },
+        } as any);
+        await renderReadyIdentity();
+        // The user moves to another identity, then back; the first launch was never applied, and
+        // the identity now verifies on its own, so its old template must not be written.
+        act(() => {
+          renderResult.result.current.updatePackagePolicy({ cloud_connector_id: 'connector-2' });
+        });
+        act(() => {
+          renderResult.result.current.updatePackagePolicy({ cloud_connector_id: 'connector-1' });
+        });
+
+        await act(async () => {
+          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+        });
+
+        expect(sendCreateAgentlessPolicy).toHaveBeenCalled();
+        expect(sendUpdateCloudConnector).not.toHaveBeenCalled();
+      });
+
+      it('leaves the identity untouched when the policy does not save', async () => {
+        await renderReadyIdentity();
+
+        await act(async () => {
+          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+        });
+
+        expect(sendCreateAgentlessPolicy).toHaveBeenCalled();
+        expect(sendUpdateCloudConnector).not.toHaveBeenCalled();
+      });
+    });
+
     it('calls reportCredentialsAdded and reportDeployClicked with enabled input types on agentless submit', async () => {
       renderResult = testRenderer.renderHook(() =>
         useOnSubmit({
@@ -1327,5 +1836,31 @@ describe('useOnSubmit', () => {
       expect(mockReportCredentialsAdded).not.toHaveBeenCalled();
       expect(mockReportDeployClicked).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('createAgentPolicyIfNeeded', () => {
+  const awsPackageInfo = { name: 'aws', version: '8.17.0', type: 'integration' } as PackageInfo;
+
+  beforeEach(() => {
+    jest.mocked(sendBulkInstallPackages).mockClear();
+  });
+
+  it('pre-installs nothing for an agentless policy, which the managed integrations API creates', async () => {
+    const created = await createAgentPolicyIfNeeded({
+      selectedPolicyTab: SelectedPolicyTab.NEW,
+      withSysMonitoring: true,
+      newAgentPolicy: {
+        name: 'Agentless policy for aws-1',
+        namespace: 'default',
+        supports_agentless: true,
+        monitoring_enabled: ['logs', 'metrics'],
+      } as NewAgentPolicy,
+      packagePolicy: { name: 'aws-1' } as never,
+      packageInfo: awsPackageInfo,
+    });
+
+    expect(created).toBeUndefined();
+    expect(sendBulkInstallPackages).not.toHaveBeenCalled();
   });
 });

@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { XY_VIS_RENDERER } from '../constants';
-import type { LayeredXyVisFn } from '../types';
+import { isObservable, type Observable } from 'rxjs';
+import { XY_OVERLAYS_VARIABLE, XY_VIS_RENDERER } from '../constants';
+import type { LayeredXyVisFn, XYOverlay } from '../types';
 import { type XYRender } from '../types';
 import { logDatatables, logDatatable } from '../utils';
 import {
@@ -20,10 +21,19 @@ import {
   validateAxes,
 } from './validate';
 import { appendLayerIds, getDataLayers } from '../helpers';
+import {
+  applyAxisFormatPolicies,
+  applyYAxisExtentPolicies,
+  resolveAxisFormatPolicies,
+} from '../axis_format_policy';
+
+// Lens is the only writer of this variable, so the observable's values are trusted without a runtime check.
+const getOverlays$ = (value: unknown): Observable<readonly XYOverlay[]> | undefined =>
+  isObservable(value) ? (value as Observable<readonly XYOverlay[]>) : undefined;
 
 export const layeredXyVisFn: LayeredXyVisFn['fn'] = async (data, args, handlers) => {
   const layers = appendLayerIds(args.layers ?? [], 'layers');
-  const dataLayers = getDataLayers(layers);
+  const axisFormatPolicies = resolveAxisFormatPolicies(layers, args.yAxisConfigs);
 
   if (args.singleTable) {
     logDatatable(data, layers, handlers, args.splitColumnAccessor, args.splitRowAccessor);
@@ -37,6 +47,9 @@ export const layeredXyVisFn: LayeredXyVisFn['fn'] = async (data, args, handlers)
     );
   }
 
+  const chartLayers = applyAxisFormatPolicies(layers, axisFormatPolicies);
+  const yAxisConfigs = applyYAxisExtentPolicies(args.yAxisConfigs, axisFormatPolicies);
+  const dataLayers = getDataLayers(chartLayers);
   const hasBar = hasBarLayer(dataLayers);
   validateAddTimeMarker(dataLayers, args.addTimeMarker);
   validateMarkSizeRatioLimits(args.markSizeRatio);
@@ -48,7 +61,7 @@ export const layeredXyVisFn: LayeredXyVisFn['fn'] = async (data, args, handlers)
     throw new Error(errors.markSizeRatioWithoutAccessor());
   }
 
-  validateAxes(dataLayers, args.yAxisConfigs);
+  validateAxes(dataLayers, yAxisConfigs);
 
   return {
     type: 'render',
@@ -56,7 +69,9 @@ export const layeredXyVisFn: LayeredXyVisFn['fn'] = async (data, args, handlers)
     value: {
       args: {
         ...args,
-        layers,
+        layers: chartLayers,
+        yAxisConfigs,
+        axisFormatPolicies,
         minBarHeight: args.minBarHeight ?? 1,
         markSizeRatio: hasMarkSizeAccessors && !args.markSizeRatio ? 10 : args.markSizeRatio,
         ariaLabel:
@@ -69,6 +84,7 @@ export const layeredXyVisFn: LayeredXyVisFn['fn'] = async (data, args, handlers)
       syncTooltips: handlers?.isSyncTooltipsEnabled?.() ?? false,
       syncCursor: handlers?.isSyncCursorEnabled?.() ?? true,
       overrides: handlers.variables?.overrides as XYRender['value']['overrides'],
+      overlays$: getOverlays$(handlers.variables?.[XY_OVERLAYS_VARIABLE]),
     },
   };
 };

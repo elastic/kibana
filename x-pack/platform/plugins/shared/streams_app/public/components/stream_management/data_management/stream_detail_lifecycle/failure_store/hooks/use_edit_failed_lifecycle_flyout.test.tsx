@@ -19,6 +19,10 @@ import { useEditFailedLifecycleFlyout } from './use_edit_failed_lifecycle_flyout
 let mockInheritedValue: unknown = null;
 let mockInheritedLoading = false;
 
+jest.mock('../../../../../../hooks/use_streams_privileges', () => ({
+  useStreamsPrivileges: jest.fn(() => ({ features: { canvas: { enabled: false } } })),
+}));
+
 jest.mock('../../../../../../hooks/use_streams_app_fetch', () => ({
   useStreamsAppFetch: () => ({
     value: mockInheritedValue,
@@ -55,7 +59,7 @@ const createDefinition = (): Streams.ingest.all.GetResponse =>
       name: 'logs-test',
       ingest: { failure_store: { disabled: {} } },
     },
-  } as unknown as Streams.ingest.all.GetResponse);
+  }) as unknown as Streams.ingest.all.GetResponse;
 
 const createKibana = (
   isServerless: boolean,
@@ -73,7 +77,7 @@ const createKibana = (
     },
     isServerless,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } as any);
+  }) as any;
 
 const Harness = ({
   isServerless,

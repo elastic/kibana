@@ -54,16 +54,15 @@ const defaultApplyButtonLabel = i18n.translate('cpsUtils.projectPicker.flyout.ap
   defaultMessage: 'Apply changes',
 });
 
-export interface ProjectPickerFlyoutProps
-  extends Pick<
-    ProjectPickerStateProviderProps,
-    | 'availableProjects'
-    | 'defaultProjectRoutingGetter'
-    | 'controlsState'
-    | 'originProjectId'
-    | 'fetchProjectsByRouting'
-    | 'projectRoutingStrategy'
-  > {
+export interface ProjectPickerFlyoutProps extends Pick<
+  ProjectPickerStateProviderProps,
+  | 'availableProjects'
+  | 'defaultProjectRoutingGetter'
+  | 'controlsState'
+  | 'originProjectId'
+  | 'fetchProjectsByRouting'
+  | 'projectRoutingStrategy'
+> {
   projectRouting: ProjectRouting;
   onApplyChanges: (projectRouting: NonNullable<ProjectRouting>) => void;
   onClose: () => void;
@@ -221,8 +220,13 @@ export function ProjectPickerFlyoutContent({
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <ProjectPickerFrameBody scrollContainerRef={scrollContainerRef}>
+      <EuiFlyoutBody
+        css={{
+          '& .euiFlyoutBody__overflowContent': { padding: 0, height: 'inherit' },
+        }}
+        scrollContainerRef={scrollContainerRef}
+      >
+        <ProjectPickerFrameBody>
           <ProjectPickerList scrollContainerRef={scrollContainerRef} />
         </ProjectPickerFrameBody>
       </EuiFlyoutBody>
@@ -251,6 +255,7 @@ export function ProjectPickerFlyout(props: ProjectPickerFlyoutProps) {
       hideCloseButton
       onClose={props.onClose}
       size="m"
+      paddingSize="m"
     >
       <ProjectPickerFlyoutContent {...props} titleId={titleId} />
     </EuiFlyout>

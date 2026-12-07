@@ -11,8 +11,17 @@ import * as path from 'path';
 import { promises as fs, existsSync } from 'fs';
 import { REPO_ROOT } from '@kbn/repo-info';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { findProductionDependencies, readYarnLock } from '@kbn/yarn-lock-validator';
+import { findProductionDependencies, readPnpmLock } from '@kbn/yarn-lock-validator';
 import { loadPackageJson } from './helpers';
+
+// Production dependencies that ship native binaries but never load them, with the reason. The build removes the
+// binaries from the distributable (see CleanExtraFilesFromModules), so none ships.
+const ALLOWED_PROD_NATIVE_MODULES = new Map([
+  [
+    'oracledb',
+    'Ships prebuilt Thick-mode binaries; the Oracle connector uses Thin mode (pure JS), which loads none of them',
+  ],
+]);
 
 // Checks if a given path contains a native module or not recursively
 async function isNativeModule(modulePath: string, log: ToolingLog): Promise<boolean> {
@@ -65,7 +74,7 @@ async function checkDependencies(
 
         const entryPath = path.join(currentDir, entry.name);
         if (entry.name.startsWith('@')) {
-          // Handle scoped packages (e.g., @scope/package)
+          // Handle scoped packages (e.g., @elastic/package)
           stack.push(entryPath);
           continue;
         }
@@ -75,7 +84,10 @@ async function checkDependencies(
           const packageJson = loadPackageJson(packageJsonPath);
           const dependencyKey = `${packageJson.name}@${packageJson.version}`;
 
-          if (productionDependencies.has(dependencyKey)) {
+          if (
+            productionDependencies.has(dependencyKey) &&
+            !ALLOWED_PROD_NATIVE_MODULES.has(packageJson.name)
+          ) {
             const isNative = await isNativeModule(entryPath, log);
             if (isNative) {
               prodNativeModulesFound.push({
@@ -107,7 +119,7 @@ async function checkProdNativeModules(log: ToolingLog) {
 
   try {
     // Gets all production dependencies based on package.json and then searches across transient dependencies using lock file
-    const rawProductionDependencies = findProductionDependencies(log, await readYarnLock(), true);
+    const rawProductionDependencies = findProductionDependencies(log, await readPnpmLock(), true);
 
     // Converts rawProductionDependencies into a simple Map of production dependencies
     const productionDependencies: Map<string, boolean> = new Map();

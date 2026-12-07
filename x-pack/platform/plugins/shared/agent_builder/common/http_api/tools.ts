@@ -89,6 +89,7 @@ export interface WorkflowItem {
   id: string;
   name: string;
   description: string;
+  enabled: boolean;
 }
 
 export interface GetWorkflowResponse {
@@ -145,6 +146,8 @@ export interface BulkCreateMcpToolsRequest {
   tags?: string[];
   /** Skip tools that already exist (default: true) */
   skip_existing?: boolean;
+  /** Send the user, agent, and conversation of each call to the MCP server in `_meta` */
+  include_metadata?: boolean;
 }
 
 interface BulkCreateMcpToolResultBase {
@@ -275,4 +278,30 @@ export interface ListMcpToolsHealthResponse {
 export interface ValidateNamespaceResponse {
   isValid: boolean;
   conflictingNamespaces: string[];
+}
+
+/** Lightweight connector summary returned by the agent-scoped list endpoint. */
+export interface AgentConnectorSummary {
+  id: string;
+  name: string;
+  type: string;
+  description: string;
+}
+
+export type ListAgentConnectorsResponse = AgentConnectorSummary[];
+
+/** A single sub-action with its human-readable parameter schema string. */
+export interface AgentConnectorSubActionDetail {
+  name: string;
+  description: string;
+  params: string;
+}
+
+/** Full connector detail returned by the sub-actions endpoint. */
+export interface AgentConnectorDetailResponse {
+  id: string;
+  name: string;
+  type: string;
+  description: string;
+  subActions: AgentConnectorSubActionDetail[];
 }

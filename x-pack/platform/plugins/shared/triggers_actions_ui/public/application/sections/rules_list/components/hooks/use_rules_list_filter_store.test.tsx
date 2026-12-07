@@ -9,8 +9,8 @@ import { renderHook, act } from '@testing-library/react';
 import * as useLocalStorage from 'react-use/lib/useLocalStorage';
 import { useRulesListFilterStore } from './use_rules_list_filter_store';
 
-jest.mock('@kbn/kibana-utils-plugin/public');
-const { createKbnUrlStateStorage } = jest.requireMock('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser');
+const { createKbnUrlStateStorage } = jest.requireMock('@kbn/kibana-utils-browser');
 
 const useUrlStateStorageGetMock = jest.fn();
 const useUrlStateStorageSetMock = jest.fn();
@@ -222,8 +222,8 @@ describe('useRulesListFilterStore', () => {
       types: [],
     });
     expect(result.current.numberOfFiltersStore).toEqual(0);
-    expect(useUrlStateStorageSetMock).toBeCalledTimes(1);
-    expect(setRulesListFilterLocalMock).toBeCalledTimes(1);
+    expect(useUrlStateStorageSetMock).toHaveBeenCalledTimes(1);
+    expect(setRulesListFilterLocalMock).toHaveBeenCalledTimes(1);
   });
 
   it('Should set filter when setFiltersStore has been called', async () => {
@@ -261,7 +261,7 @@ describe('useRulesListFilterStore', () => {
       types: [],
     });
     expect(result.current.numberOfFiltersStore).toEqual(1);
-    expect(useUrlStateStorageSetMock).toBeCalledTimes(1);
-    expect(setRulesListFilterLocalMock).toBeCalledTimes(1);
+    expect(useUrlStateStorageSetMock).toHaveBeenCalledTimes(1);
+    expect(setRulesListFilterLocalMock).toHaveBeenCalledTimes(1);
   });
 });

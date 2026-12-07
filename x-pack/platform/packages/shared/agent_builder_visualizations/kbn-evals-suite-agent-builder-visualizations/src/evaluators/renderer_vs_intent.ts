@@ -7,6 +7,7 @@
 
 import type { EvaluationResult, Evaluator, Example, TaskOutput } from '@kbn/evals';
 import type { ExtractedVisualization } from '../extract_visualization';
+import { skippedResult } from '../evaluator_utils';
 
 export const RENDERER_VS_INTENT_EVALUATOR_NAME = 'Renderer vs Intent';
 
@@ -16,7 +17,7 @@ export const RENDERER_VS_INTENT_EVALUATOR_NAME = 'Renderer vs Intent';
  */
 export function createRendererVsIntentEvaluator<
   TExample extends Example = Example,
-  TTaskOutput extends TaskOutput = TaskOutput
+  TTaskOutput extends TaskOutput = TaskOutput,
 >(config: {
   visualizationExtractor: (output: TTaskOutput) => ExtractedVisualization[];
   expectedRendererExtractor: (expected: TExample['output']) => 'lens' | 'vega' | undefined;
@@ -31,14 +32,11 @@ export function createRendererVsIntentEvaluator<
   return {
     name,
     kind: 'CODE',
+    direction: 'maximize',
     evaluate: async ({ output, expected }): Promise<EvaluationResult> => {
       const expectedRenderer = expectedRendererExtractor(expected);
       if (!expectedRenderer) {
-        return {
-          score: 1,
-          label: 'skipped',
-          explanation: 'No expected renderer declared for this example.',
-        };
+        return skippedResult('No expected renderer declared for this example.');
       }
 
       let visualizations: ExtractedVisualization[];

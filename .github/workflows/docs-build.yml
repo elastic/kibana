@@ -5,11 +5,41 @@ on:
     types: [opened, synchronize, reopened]
   push:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
 permissions:
   contents: read
   pull-requests: read
 jobs:
+  # The OpenAPI specs are committed, so the API Explorer preview only needs to copy them under the names docs-builder expects.
+  api-preview-specs:
+    # Only pull requests render the preview, so pushes and merge-queue runs skip the job.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: oas_docs/output
+      - name: Collect API Explorer specs
+        run: |
+          mkdir -p api-preview
+          cp oas_docs/output/kibana.yaml api-preview/kibana.yaml
+          cp oas_docs/output/kibana.serverless.yaml api-preview/kibana-serverless.yaml
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: api-preview-specs
+          path: api-preview
+          retention-days: 7 # deploy reruns reuse this artifact
+          if-no-files-found: error
   build:
+    needs: api-preview-specs
+    if: ${{ !cancelled() }}
     uses: elastic/docs-actions/.github/workflows/docs-build.yml@v1
     with:
       enable-vale-linting: true
+      # Also build when only the specs change, since they are what the API Explorer preview renders.
+      path-pattern: |
+        docs/**
+        oas_docs/output/**
+      pre-build-artifact: ${{ needs.api-preview-specs.result == 'success' && 'api-preview-specs' || '' }}
+      pre-build-artifact-path: docs/api-preview

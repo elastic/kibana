@@ -67,6 +67,10 @@ components:
                       $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/ScheduleTypeOrUndefined'
                     rrule_schedule:
                       $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/RRuleScheduleConfigOrUndefined'
+                    enabled:
+                      $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/QueryEnabled'
+                    result_type:
+                      $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/ResultType'
               version:
                 description: 'The pack version number.'
                 type: integer
@@ -88,6 +92,11 @@ components:
                 nullable: true
               updated_by_profile_uid:
                 type: string
+              effective_policy_ids:
+                description: 'Agent policies that receive this pack through Fleet, including those that share an Osquery Manager integration with a selected agent policy. Returned only when the request sets `withEffectivePolicyIds=true`, and absent when Fleet state is unavailable.'
+                type: array
+                items:
+                  type: string
               policy_ids:
                 $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/PolicyIdsOrUndefined'
               read_only:
@@ -99,6 +108,13 @@ components:
                 $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/PackIntervalOrUndefined'
               rrule_schedule:
                 $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/RRuleScheduleConfigOrUndefined'
+              # V5: Pack-level execution defaults. Absent when not set.
+              min_osquery_version:
+                $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/MinOsqueryVersion'
+              result_type:
+                $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/ResultType'
+              platform:
+                $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/PackPlatform'
       example:
         page: 1
         per_page: 10
@@ -167,6 +183,11 @@ components:
               nullable: true
             updated_by_profile_uid:
               type: string
+            effective_policy_ids:
+              description: 'Agent policies that receive this pack through Fleet, including those that share an Osquery Manager integration with a selected agent policy. Returned only when the request sets `withEffectivePolicyIds=true`, and absent when Fleet state is unavailable.'
+              type: array
+              items:
+                type: string
             policy_ids:
               $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/PolicyIdsOrUndefined'
             shards:
@@ -188,6 +209,13 @@ components:
               $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/PackIntervalOrUndefined'
             rrule_schedule:
               $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/RRuleScheduleConfigOrUndefined'
+            # V5: Pack-level execution defaults. Absent when not set.
+            min_osquery_version:
+              $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/MinOsqueryVersion'
+            result_type:
+              $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/ResultType'
+            platform:
+              $ref: '../model/schema/common_attributes.schema.yaml#/components/schemas/PackPlatform'
       example:
         data:
           saved_object_id: "3c42c847-eb30-4452-80e0-728584042334"

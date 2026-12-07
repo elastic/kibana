@@ -215,15 +215,15 @@ export const workflowExecutor = async ({
         alert_retrieval_mode: alertRetrievalMode,
         alert_retrieval_workflow_ids: alertRetrievalWorkflowIds,
         alert_retrieval_workflows_enabled: isComposite
-          ? paramsWorkflowConfig?.alertRetrievalWorkflowsEnabled ?? false
+          ? (paramsWorkflowConfig?.alertRetrievalWorkflowsEnabled ?? false)
           : alertRetrievalWorkflowIds.length > 0,
         default_retrieval_enabled: isComposite
-          ? paramsWorkflowConfig?.defaultRetrievalEnabled ?? false
+          ? (paramsWorkflowConfig?.defaultRetrievalEnabled ?? false)
           : !isCustomOnly,
         ...(paramsWorkflowConfig?.esqlQuery != null
           ? { esql_query: paramsWorkflowConfig.esqlQuery }
           : {}),
-        skill_enabled: isComposite ? paramsWorkflowConfig?.skillEnabled ?? true : true,
+        skill_enabled: isComposite ? (paramsWorkflowConfig?.skillEnabled ?? true) : true,
         validation_workflow_id:
           paramsWorkflowConfig?.validationWorkflowId ??
           getDefaultWorkflowConfig().validation_workflow_id,
@@ -273,6 +273,12 @@ export const workflowExecutor = async ({
 
       const attacks = await Promise.all(
         attackDiscoveries.map(async (attackDiscovery) => {
+          // IMPORTANT: `generationSource` is deliberately omitted. Kibana Attack
+          // Discovery schedules must keep the hashes they have already persisted —
+          // contributing a value here would shift every existing attack id and
+          // produce a duplicate wave on upgrade. It must also stay in step with
+          // the de-duplication lookup in `deduplicateScheduledDiscoveries`, which
+          // omits it for the same reason.
           const alertInstanceId = generateAttackDiscoveryAlertHash({
             attackDiscovery,
             computeSha256Hash,

@@ -26,6 +26,7 @@ import type { CancellationToken, ReportingError } from '@kbn/reporting-common';
 import {
   AuthenticationExpiredError,
   byteSizeValueToNumber,
+  CsvMissingIndexPatternError,
   ReportingSavedObjectNotFoundError,
 } from '@kbn/reporting-common';
 import type { TaskInstanceFields, TaskRunResult } from '@kbn/reporting-common/types';
@@ -37,6 +38,7 @@ import type { JobParamsCSV } from '../types';
 import { overrideTimeRange } from './lib/override_time_range';
 import { getExportSettings, type CsvExportSettings } from './lib/get_export_settings';
 import { i18nTexts } from './lib/i18n_texts';
+import { isResponseTooLargeError } from './lib/is_response_too_large_error';
 import { MaxSizeStringBuilder } from './lib/max_size_string_builder';
 import type { SearchCursor } from './lib/search_cursor';
 import { SearchCursorPit } from './lib/search_cursor_pit';
@@ -283,7 +285,10 @@ export class CsvGenerator {
     const index = searchSource.getField('index');
 
     if (!index) {
-      throw new Error(`The search must have a reference to an index pattern!`);
+      throw createTaskRunError(
+        new CsvMissingIndexPatternError(`The search must have a reference to an index pattern!`),
+        TaskErrorSource.USER
+      );
     }
 
     if (this.job.forceNow) {
@@ -325,16 +330,18 @@ export class CsvGenerator {
     this.cancellationToken.on(() => abortController.abort());
 
     // use a class to internalize the paging strategy
+    // Internal-user reports always use PIT: the internal user bypasses alias/index-level
+    // permissions (removing the only reason to prefer scroll), and INTERNAL_ENHANCED_ES_SEARCH_STRATEGY
+    // submits via _async_search which does not accept a `scroll` param in the request body.
     let cursor: SearchCursor;
-    if (this.job.pagingStrategy === 'scroll') {
+    if (this.job.pagingStrategy === 'scroll' && !this.useInternalUser) {
       // Optional strategy: scan-and-scroll
       cursor = new SearchCursorScroll(
         indexPatternTitle,
         settings,
         this.clients,
         abortController,
-        this.logger,
-        this.useInternalUser
+        this.logger
       );
       logger.debug('Using search strategy: scroll', { tags: [this.jobId] });
     } else {
@@ -466,16 +473,22 @@ export class CsvGenerator {
         warnings.push(i18nTexts.escapedFormulaValuesMessage);
       }
     } catch (err) {
-      logger.error(err, { tags: [this.jobId] });
-      if (err instanceof esErrors.ResponseError) {
-        if ([401, 403].includes(err.statusCode ?? 0)) {
-          reportingError = new AuthenticationExpiredError();
-          warnings.push(i18nTexts.authenticationError.partialResultsMessage);
-        } else {
-          warnings.push(i18nTexts.esErrorMessage(err.statusCode ?? 0, String(err.body)));
-        }
+      if (isResponseTooLargeError(err)) {
+        // The user can fix this by exporting less data, so it is not logged as an error.
+        logger.warn(err.message, { tags: [this.jobId] });
+        warnings.push(i18nTexts.responseTooLargeError);
       } else {
-        warnings.push(i18nTexts.unknownError(err?.message ?? err));
+        logger.error(err, { tags: [this.jobId] });
+        if (err instanceof esErrors.ResponseError) {
+          if ([401, 403].includes(err.statusCode ?? 0)) {
+            reportingError = new AuthenticationExpiredError();
+            warnings.push(i18nTexts.authenticationError.partialResultsMessage);
+          } else {
+            warnings.push(i18nTexts.esErrorMessage(err.statusCode ?? 0, String(err.body)));
+          }
+        } else {
+          warnings.push(i18nTexts.unknownError(err?.message ?? err));
+        }
       }
     } finally {
       try {

@@ -68,7 +68,7 @@ describe('validateMonitorPrivateLocationSpaces', () => {
     ({
       [ConfigKey.LOCATIONS]: locations,
       [ConfigKey.KIBANA_SPACES]: spaces,
-    } as unknown as MonitorFields);
+    }) as unknown as MonitorFields;
 
   const makePrivateLocations = (
     locs: Array<{ id: string; label: string; spaces?: string[] }>
@@ -109,6 +109,21 @@ describe('validateMonitorPrivateLocationSpaces', () => {
       { id: 'private-loc-1', label: 'Private Location 1', spaces: ['space-a', 'space-b'] },
     ]);
     expect(validateMonitorPrivateLocationSpaces(monitor, privateLocations)).toBeNull();
+  });
+
+  it('accepts a private-location lookup map', () => {
+    const monitor = makeMonitor(
+      [{ id: 'private-loc-1', label: 'Private Location 1', isServiceManaged: false }],
+      ['space-a']
+    );
+    const privateLocations = makePrivateLocations([
+      { id: 'private-loc-1', label: 'Private Location 1', spaces: ['space-a'] },
+    ]);
+    const privateLocationsById = new Map(
+      privateLocations.map((location) => [location.id, location])
+    );
+
+    expect(validateMonitorPrivateLocationSpaces(monitor, privateLocationsById)).toBeNull();
   });
 
   it('returns null when private location has * spaces', () => {

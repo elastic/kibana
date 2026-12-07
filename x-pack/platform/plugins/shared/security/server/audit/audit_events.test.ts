@@ -12,6 +12,8 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import {
   httpRequestEvent,
   savedObjectEvent,
+  ServiceAccountAuditAction,
+  serviceAccountAuditEvent,
   sessionCleanupConcurrentLimitEvent,
   sessionCleanupEvent,
   SpaceAuditAction,
@@ -360,6 +362,8 @@ describe('#userLoginEvent', () => {
         },
         "message": "User [user] has logged in using basic provider [name=basic1]",
         "user": Object {
+          "email": "email",
+          "full_name": "full name",
           "id": "uid",
           "name": "user",
           "roles": Array [
@@ -742,6 +746,574 @@ describe('#spaceAuditEvent', () => {
           },
         },
         "message": "Failed attempt to create space [id=SPACE_ID]",
+      }
+    `);
+  });
+});
+
+describe('#serviceAccountAuditEvent', () => {
+  test('creates a `success` create event naming the account', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.CREATE,
+        serviceAccount: { id: 'kibana/nightshift-relay', name: 'nightshift-relay' },
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": undefined,
+        "event": Object {
+          "action": "service_account_create",
+          "category": Array [
+            "iam",
+          ],
+          "outcome": "success",
+          "type": Array [
+            "user",
+            "creation",
+          ],
+        },
+        "message": "User has created service account [id=kibana/nightshift-relay, name=nightshift-relay]",
+        "user": Object {
+          "target": Object {
+            "id": "kibana/nightshift-relay",
+            "name": "nightshift-relay",
+          },
+        },
+      }
+    `);
+  });
+
+  test('creates a `failure` create event with the name when it is known', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.CREATE,
+        serviceAccount: { name: 'nightshift-relay' },
+        error: new Error('ERROR_MESSAGE'),
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": Object {
+          "code": "Error",
+          "message": "ERROR_MESSAGE",
+        },
+        "event": Object {
+          "action": "service_account_create",
+          "category": Array [
+            "iam",
+          ],
+          "outcome": "failure",
+          "type": Array [
+            "user",
+            "creation",
+          ],
+        },
+        "message": "Failed attempt to create service account [name=nightshift-relay]",
+        "user": Object {
+          "target": Object {
+            "name": "nightshift-relay",
+          },
+        },
+      }
+    `);
+  });
+
+  test('creates an `unknown` create event when the failed create may have left the account behind', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.CREATE,
+        serviceAccount: { id: 'kibana/nightshift-relay', name: 'nightshift-relay' },
+        outcome: 'unknown',
+        error: new Error('ERROR_MESSAGE'),
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": Object {
+          "code": "Error",
+          "message": "ERROR_MESSAGE",
+        },
+        "event": Object {
+          "action": "service_account_create",
+          "category": Array [
+            "iam",
+          ],
+          "outcome": "unknown",
+          "type": Array [
+            "user",
+            "creation",
+          ],
+        },
+        "message": "Failed attempt to create service account [id=kibana/nightshift-relay, name=nightshift-relay], which might have been left behind",
+        "user": Object {
+          "target": Object {
+            "id": "kibana/nightshift-relay",
+            "name": "nightshift-relay",
+          },
+        },
+      }
+    `);
+  });
+
+  test('creates a `failure` create event without `user.target` when the name is unknown', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.CREATE,
+        error: new Error('ERROR_MESSAGE'),
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": Object {
+          "code": "Error",
+          "message": "ERROR_MESSAGE",
+        },
+        "event": Object {
+          "action": "service_account_create",
+          "category": Array [
+            "iam",
+          ],
+          "outcome": "failure",
+          "type": Array [
+            "user",
+            "creation",
+          ],
+        },
+        "message": "Failed attempt to create service account",
+      }
+    `);
+  });
+
+  test('creates an `unknown` bind event with the target and the workload', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.WORKLOAD_BIND,
+        serviceAccount: { id: 'kibana/nightshift-relay' },
+        workload: { plugin_id: 'workflowsManagement', type: 'workflow', id: 'WORKFLOW_ID' },
+        outcome: 'unknown',
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": undefined,
+        "event": Object {
+          "action": "service_account_workload_bind",
+          "category": Array [
+            "iam",
+          ],
+          "outcome": "unknown",
+          "type": Array [
+            "user",
+            "change",
+          ],
+        },
+        "kibana": Object {
+          "workload": Object {
+            "id": "WORKFLOW_ID",
+            "plugin_id": "workflowsManagement",
+            "type": "workflow",
+          },
+        },
+        "message": "User is binding service account [id=kibana/nightshift-relay] to workload [workflowsManagement/workflow/WORKFLOW_ID]",
+        "user": Object {
+          "target": Object {
+            "id": "kibana/nightshift-relay",
+          },
+        },
+      }
+    `);
+  });
+
+  test('creates a `failure` bind event', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.WORKLOAD_BIND,
+        serviceAccount: { id: 'kibana/nightshift-relay' },
+        workload: { plugin_id: 'workflowsManagement', type: 'workflow', id: 'WORKFLOW_ID' },
+        error: new Error('ERROR_MESSAGE'),
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": Object {
+          "code": "Error",
+          "message": "ERROR_MESSAGE",
+        },
+        "event": Object {
+          "action": "service_account_workload_bind",
+          "category": Array [
+            "iam",
+          ],
+          "outcome": "failure",
+          "type": Array [
+            "user",
+            "change",
+          ],
+        },
+        "kibana": Object {
+          "workload": Object {
+            "id": "WORKFLOW_ID",
+            "plugin_id": "workflowsManagement",
+            "type": "workflow",
+          },
+        },
+        "message": "Failed attempt to bind service account [id=kibana/nightshift-relay] to workload [workflowsManagement/workflow/WORKFLOW_ID]",
+        "user": Object {
+          "target": Object {
+            "id": "kibana/nightshift-relay",
+          },
+        },
+      }
+    `);
+  });
+
+  test('creates an `unknown` unbind event without `user`', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.WORKLOAD_UNBIND,
+        workload: { plugin_id: 'workflowsManagement', type: 'workflow', id: 'WORKFLOW_ID' },
+        outcome: 'unknown',
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": undefined,
+        "event": Object {
+          "action": "service_account_workload_unbind",
+          "category": Array [
+            "iam",
+          ],
+          "outcome": "unknown",
+          "type": Array [
+            "user",
+            "change",
+          ],
+        },
+        "kibana": Object {
+          "workload": Object {
+            "id": "WORKFLOW_ID",
+            "plugin_id": "workflowsManagement",
+            "type": "workflow",
+          },
+        },
+        "message": "User is unbinding service account from workload [workflowsManagement/workflow/WORKFLOW_ID]",
+      }
+    `);
+  });
+
+  test('creates an unbind event made by Kibana, with its reason and the space of the binding', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.WORKLOAD_UNBIND,
+        serviceAccount: { id: 'kibana/nightshift-relay' },
+        workload: { plugin_id: 'workflowsManagement', type: 'workflow', id: 'WORKFLOW_ID' },
+        spaceId: 'marketing',
+        reason: 'workload_missing',
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": undefined,
+        "event": Object {
+          "action": "service_account_workload_unbind",
+          "category": Array [
+            "iam",
+          ],
+          "outcome": "success",
+          "type": Array [
+            "user",
+            "change",
+          ],
+        },
+        "kibana": Object {
+          "space_id": "marketing",
+          "workload": Object {
+            "id": "WORKFLOW_ID",
+            "plugin_id": "workflowsManagement",
+            "type": "workflow",
+          },
+        },
+        "message": "Kibana has unbound service account [id=kibana/nightshift-relay] from workload [workflowsManagement/workflow/WORKFLOW_ID], because the workload no longer exists",
+        "user": Object {
+          "target": Object {
+            "id": "kibana/nightshift-relay",
+          },
+        },
+      }
+    `);
+  });
+
+  test.each([
+    ['service_account_missing', 'because the service account no longer exists'],
+    [
+      'service_account_recreated',
+      'because the service account was deleted and created again since the bind',
+    ],
+    ['workload_missing', 'because the workload no longer exists'],
+    ['workload_type_unregistered', 'because no plugin registers the workload type any more'],
+  ] as const)('explains the %s reason in the message', (reason, explanation) => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.WORKLOAD_UNBIND,
+        serviceAccount: { id: 'sa-1' },
+        reason,
+      }).message
+    ).toBe(`Kibana has unbound service account [id=sa-1], ${explanation}`);
+  });
+
+  test('names Kibana and the reason in a record written before the unbind', () => {
+    const event = serviceAccountAuditEvent({
+      action: ServiceAccountAuditAction.WORKLOAD_UNBIND,
+      serviceAccount: { id: 'sa-1' },
+      reason: 'workload_missing',
+      outcome: 'unknown',
+    });
+
+    expect(event.message).toBe(
+      'Kibana is unbinding service account [id=sa-1], because the workload no longer exists'
+    );
+    expect(event.event?.outcome).toBe('unknown');
+  });
+
+  test('names Kibana and the reason in a record of a failed unbind', () => {
+    const event = serviceAccountAuditEvent({
+      action: ServiceAccountAuditAction.WORKLOAD_UNBIND,
+      serviceAccount: { id: 'sa-1' },
+      reason: 'service_account_missing',
+      error: new Error('unavailable'),
+    });
+
+    expect(event.message).toBe(
+      'Kibana failed to unbind service account [id=sa-1], because the service account no longer exists'
+    );
+    expect(event.event?.outcome).toBe('failure');
+    expect(event.error).toEqual({ code: 'Error', message: 'unavailable' });
+  });
+
+  test('names Kibana and the reason in a record of an unbind that may have been left behind', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.WORKLOAD_UNBIND,
+        serviceAccount: { id: 'sa-1' },
+        reason: 'workload_missing',
+        outcome: 'unknown',
+        error: new Error('unavailable'),
+      }).message
+    ).toBe(
+      'Kibana failed to unbind service account [id=sa-1], which might have been left behind, because the workload no longer exists'
+    );
+  });
+
+  test('creates a `success` assume event with the account as the actor', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.ASSUME,
+        serviceAccount: { id: 'kibana/nightshift-relay' },
+        workload: { plugin_id: 'workflowsManagement', type: 'workflow', id: 'WORKFLOW_ID' },
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": undefined,
+        "event": Object {
+          "action": "service_account_assume",
+          "category": Array [
+            "authentication",
+          ],
+          "outcome": "success",
+          "type": Array [
+            "start",
+          ],
+        },
+        "kibana": Object {
+          "workload": Object {
+            "id": "WORKFLOW_ID",
+            "plugin_id": "workflowsManagement",
+            "type": "workflow",
+          },
+        },
+        "message": "Workload [workflowsManagement/workflow/WORKFLOW_ID] is executing as service account [id=kibana/nightshift-relay]",
+        "user": Object {
+          "id": "kibana/nightshift-relay",
+          "name": "kibana/nightshift-relay",
+        },
+      }
+    `);
+  });
+
+  test('creates a `failure` assume event carrying the space when logged without a request', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.ASSUME,
+        serviceAccount: { id: 'kibana/nightshift-relay' },
+        workload: { plugin_id: 'workflowsManagement', type: 'workflow', id: 'WORKFLOW_ID' },
+        spaceId: 'marketing',
+        error: new Error('ERROR_MESSAGE'),
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": Object {
+          "code": "Error",
+          "message": "ERROR_MESSAGE",
+        },
+        "event": Object {
+          "action": "service_account_assume",
+          "category": Array [
+            "authentication",
+          ],
+          "outcome": "failure",
+          "type": Array [
+            "start",
+          ],
+        },
+        "kibana": Object {
+          "space_id": "marketing",
+          "workload": Object {
+            "id": "WORKFLOW_ID",
+            "plugin_id": "workflowsManagement",
+            "type": "workflow",
+          },
+        },
+        "message": "Workload [workflowsManagement/workflow/WORKFLOW_ID] failed to execute as service account [id=kibana/nightshift-relay]",
+        "user": Object {
+          "id": "kibana/nightshift-relay",
+          "name": "kibana/nightshift-relay",
+        },
+      }
+    `);
+  });
+
+  test('creates a `failure` assume event without `user` when the account is unknown', () => {
+    const event = serviceAccountAuditEvent({
+      action: ServiceAccountAuditAction.ASSUME,
+      workload: { plugin_id: 'workflowsManagement', type: 'workflow', id: 'WORKFLOW_ID' },
+      error: new Error('ERROR_MESSAGE'),
+    });
+
+    expect(event).not.toHaveProperty('user');
+    expect(event.kibana).not.toHaveProperty('space_id');
+    expect(event.message).toBe(
+      'Workload [workflowsManagement/workflow/WORKFLOW_ID] failed to execute as its service account'
+    );
+  });
+
+  test('names the run of the workload when it has an execution id', () => {
+    const workload = {
+      plugin_id: 'workflowsManagement',
+      type: 'workflow',
+      id: 'WORKFLOW_ID',
+      execution_id: 'EXECUTION_ID',
+    };
+    const event = serviceAccountAuditEvent({
+      action: ServiceAccountAuditAction.ASSUME,
+      serviceAccount: { id: 'kibana/nightshift-relay' },
+      workload,
+    });
+
+    expect(event.kibana).toEqual({ workload });
+    expect(event.message).toBe(
+      'Workload [workflowsManagement/workflow/WORKFLOW_ID] [executionId=EXECUTION_ID] is executing as service account [id=kibana/nightshift-relay]'
+    );
+  });
+
+  test('creates an `unknown` delete event', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.DELETE,
+        serviceAccount: { id: 'kibana/nightshift-relay' },
+        outcome: 'unknown',
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": undefined,
+        "event": Object {
+          "action": "service_account_delete",
+          "category": Array [
+            "iam",
+          ],
+          "outcome": "unknown",
+          "type": Array [
+            "user",
+            "deletion",
+          ],
+        },
+        "message": "User is deleting service account [id=kibana/nightshift-relay]",
+        "user": Object {
+          "target": Object {
+            "id": "kibana/nightshift-relay",
+          },
+        },
+      }
+    `);
+  });
+
+  test('records the platform assumers of a create in the message', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.CREATE,
+        serviceAccount: { id: 'service-account-id', name: 'nightshift-relay' },
+        platformAssumers: ['relay', 'sandbox'],
+      }).message
+    ).toBe(
+      'User has created service account [id=service-account-id, name=nightshift-relay] [platformAssumers=relay,sandbox]'
+    );
+  });
+
+  test('records a forced delete in the message', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.DELETE,
+        serviceAccount: { id: 'kibana/nightshift-relay' },
+        force: true,
+        outcome: 'unknown',
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": undefined,
+        "event": Object {
+          "action": "service_account_delete",
+          "category": Array [
+            "iam",
+          ],
+          "outcome": "unknown",
+          "type": Array [
+            "user",
+            "deletion",
+          ],
+        },
+        "message": "User is deleting service account [id=kibana/nightshift-relay] [force=true]",
+        "user": Object {
+          "target": Object {
+            "id": "kibana/nightshift-relay",
+          },
+        },
+      }
+    `);
+  });
+
+  test('creates a `failure` delete event', () => {
+    expect(
+      serviceAccountAuditEvent({
+        action: ServiceAccountAuditAction.DELETE,
+        serviceAccount: { id: 'kibana/nightshift-relay' },
+        force: true,
+        error: new Error('ERROR_MESSAGE'),
+      })
+    ).toMatchInlineSnapshot(`
+      Object {
+        "error": Object {
+          "code": "Error",
+          "message": "ERROR_MESSAGE",
+        },
+        "event": Object {
+          "action": "service_account_delete",
+          "category": Array [
+            "iam",
+          ],
+          "outcome": "failure",
+          "type": Array [
+            "user",
+            "deletion",
+          ],
+        },
+        "message": "Failed attempt to delete service account [id=kibana/nightshift-relay] [force=true]",
+        "user": Object {
+          "target": Object {
+            "id": "kibana/nightshift-relay",
+          },
+        },
       }
     `);
   });

@@ -7,12 +7,12 @@
 
 import React, { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
-import type { EuiFormRowProps, EuiComboBoxOptionOption } from '@elastic/eui';
+import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import { EuiSpacer, EuiComboBox } from '@elastic/eui';
 import type { IUiSettingsClient, HttpSetup } from '@kbn/core/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type {
   FormBasedLayer,
@@ -83,7 +83,6 @@ export interface ReferenceEditorProps {
   operationDefinitionMap: Record<string, GenericOperationDefinition>;
   isInline?: boolean;
   dateRange: DateRange;
-  labelAppend?: EuiFormRowProps['labelAppend'];
   isFullscreen: boolean;
   toggleFullscreen: () => void;
   paramEditorCustomProps?: ParamEditorCustomProps;
@@ -113,7 +112,6 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
     currentIndexPattern,
     validation,
     selectionStyle,
-    labelAppend,
     column,
     incompleteColumn,
     functionLabel,
@@ -195,8 +193,8 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
   const selectedOption = incompleteOperation
     ? [functionOptions?.find(({ value }) => value === incompleteOperation)!]
     : column
-    ? [functionOptions?.find(({ value }) => value === column.operationType)!]
-    : [];
+      ? [functionOptions?.find(({ value }) => value === column.operationType)!]
+      : [];
 
   // what about a field changing type and becoming invalid?
   // Let's say this change makes the indexpattern without any number field but the operation was set to a numeric operation.
@@ -254,6 +252,9 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
               compressed
               isClearable={false}
               data-test-subj="indexPattern-reference-function"
+              // Functional tests wait on the committed sub-function label, not the input value
+              // (setElement types the filter before the option click lands).
+              data-selected-function={selectedOption[0]?.label}
               placeholder={functionPlaceholder}
               options={functionOptions}
               isInvalid={showOperationInvalid || showSelectionFunctionInvalid}
@@ -318,7 +319,6 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
           }
           fullWidth
           isInvalid={showFieldInvalid || showFieldMissingInvalid}
-          labelAppend={labelAppend}
         >
           <FieldSelect
             fieldIsInvalid={showFieldInvalid || showFieldMissingInvalid}

@@ -28,6 +28,7 @@ export const search = {
       defaultMessage: 'Filter by Field, Value, or Description...',
     }),
     schema: true,
+    'data-test-subj': 'alertFieldsTableFilterInput',
   },
 };
 
@@ -103,7 +104,7 @@ export const AlertFieldsTable = memo(({ alert, fields }: AlertFieldsTableProps) 
         ({
           key,
           value,
-        } as AlertField)
+        }) as AlertField
     );
     if (fields?.length) {
       _items = _items.filter((f) => fields.includes(f.key));

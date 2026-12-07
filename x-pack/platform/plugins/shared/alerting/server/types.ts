@@ -65,6 +65,7 @@ import type {
   RuleAlertData,
   Artifacts,
   GapReason,
+  RuleExecutionStatusErrorReasons,
 } from '../common';
 import type { PublicAlertFactory } from './alert/create_alert_factory';
 import type { RulesSettingsFlappingProperties } from '../common/rules_settings';
@@ -112,7 +113,7 @@ export interface RuleExecutorServices<
   State extends AlertInstanceState = AlertInstanceState,
   Context extends AlertInstanceContext = AlertInstanceContext,
   ActionGroupIds extends string = never,
-  AlertData extends RuleAlertData = RuleAlertData
+  AlertData extends RuleAlertData = RuleAlertData,
 > {
   /**
    * Only available when framework alerts are enabled and rule
@@ -160,7 +161,7 @@ export interface RuleExecutorOptions<
   InstanceState extends AlertInstanceState = never,
   InstanceContext extends AlertInstanceContext = never,
   ActionGroupIds extends string = never,
-  AlertData extends RuleAlertData = never
+  AlertData extends RuleAlertData = never,
 > {
   executionId: string;
   logger: Logger;
@@ -191,7 +192,7 @@ export type ExecutorType<
   InstanceState extends AlertInstanceState = never,
   InstanceContext extends AlertInstanceContext = never,
   ActionGroupIds extends string = never,
-  AlertData extends RuleAlertData = never
+  AlertData extends RuleAlertData = never,
 > = (
   options: RuleExecutorOptions<
     Params,
@@ -346,7 +347,7 @@ export interface RuleType<
   InstanceContext extends AlertInstanceContext = never,
   ActionGroupIds extends string = never,
   RecoveryActionGroupId extends string = never,
-  AlertData extends RuleAlertData = never
+  AlertData extends RuleAlertData = never,
 > {
   id: string;
   name: string;
@@ -421,10 +422,10 @@ export interface RuleType<
   autoRecoverAlerts?: boolean;
   getViewInAppRelativeUrl?: GetViewInAppRelativeUrlFn<Params>;
   /**
-   * Task priority allowing for tasks to be ran at lower priority (NormalLongRunning vs Normal), defaults to
-   * normal priority.
+   * Task priority allowing rule type tasks to be claimed at a lower priority
+   * (`Deferrable` vs `Standard`), defaults to `TaskPriority.Standard`.
    */
-  priority?: TaskPriority.Normal | TaskPriority.NormalLongRunning;
+  priority?: TaskPriority.Standard | TaskPriority.Deferrable;
   /**
    * Indicates that the rule type is managed internally by a Kibana plugin.
    * Alerts of internally managed rule types are not returned by the APIs and thus not shown in the alerts table.
@@ -508,7 +509,12 @@ export interface CpsLinkedProject {
 
 export interface CpsData {
   resolvedExpression?: string;
-  linkedProjects: CpsLinkedProject[];
+  /**
+   * Linked projects visible to the rule's execution principal. `undefined` means resolution
+   * failed (unknown scope), while an empty array means the resolved scope genuinely contains
+   * no linked projects.
+   */
+  linkedProjects?: CpsLinkedProject[];
 }
 
 export interface ConsumerExecutionMetrics {
@@ -533,7 +539,11 @@ export interface PublicRuleMonitoringService {
 }
 
 export interface PublicLastRunSetters {
-  addLastRunError: (message: string, userError?: boolean) => void;
+  addLastRunError: (
+    message: string,
+    userError?: boolean,
+    reason?: RuleExecutionStatusErrorReasons
+  ) => void;
   addLastRunWarning: (outcomeMsg: string) => void;
   setLastRunOutcomeMessage: (warning: string) => void;
 }

@@ -8,11 +8,11 @@
  */
 
 import type { RestEndpointMethodTypes } from '@octokit/rest';
-import { isAutomatedVersionBumpPR } from './utils';
+import { isAutomatedVersionBumpPR } from './utils.ts';
 
 type PrChanges = RestEndpointMethodTypes['pulls']['listFiles']['response']['data'];
 
-const change = (filename: string): PrChanges[number] => ({ filename } as PrChanges[number]);
+const change = (filename: string): PrChanges[number] => ({ filename }) as PrChanges[number];
 
 describe('isAutomatedVersionBumpPR', () => {
   const originalEnv = process.env;

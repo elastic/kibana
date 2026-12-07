@@ -148,7 +148,7 @@ const contextRowActions: Array<
     name: i18n.translate('discover.dataCascade.row.action.viewDocs', {
       defaultMessage: 'Open in new tab',
     }),
-    icon: 'discoverApp',
+    icon: 'productDiscover',
     'data-test-subj': 'dscCascadeRowContextActionOpenInNewTab',
     onClick(this: RowClickActionContext, e) {
       e.preventDefault();
@@ -169,16 +169,15 @@ const contextRowActions: Array<
   },
 ];
 
-interface ContextMenuProps
-  extends Pick<
-    RowClickActionContext,
-    | 'editorQuery'
-    | 'openInNewTab'
-    | 'dataView'
-    | 'esqlVariables'
-    | 'statsFieldSummary'
-    | 'updateESQLQuery'
-  > {
+interface ContextMenuProps extends Pick<
+  RowClickActionContext,
+  | 'editorQuery'
+  | 'openInNewTab'
+  | 'dataView'
+  | 'esqlVariables'
+  | 'statsFieldSummary'
+  | 'updateESQLQuery'
+> {
   row: RowContext;
   close: RowClickActionContext['closeActionMenu'];
 }

@@ -426,7 +426,7 @@ test('should validate when custom validator is defined', () => {
   result = validateSecrets(actionType, testValue, { configurationUtilities });
   expect(result).toEqual(testValue);
 
-  expect(customValidator).toBeCalledTimes(3);
+  expect(customValidator).toHaveBeenCalledTimes(3);
 });
 
 test('should throw an error when custom validators fail', () => {
@@ -493,13 +493,11 @@ describe('validateSecrets', () => {
   };
 
   test('should not run validation when secrets are undefined', () => {
-    expect(() =>
-      validateSecrets(actionType, undefined, { configurationUtilities })
-    ).not.toThrowError();
+    expect(() => validateSecrets(actionType, undefined, { configurationUtilities })).not.toThrow();
   });
 
   test('should not run validation when secrets are null', () => {
-    expect(() => validateSecrets(actionType, null, { configurationUtilities })).not.toThrowError();
+    expect(() => validateSecrets(actionType, null, { configurationUtilities })).not.toThrow();
   });
 
   test('should throw when a required field is null', () => {
@@ -667,6 +665,120 @@ describe('validateConnectors', () => {
       validateConnector(actionType, { config: testValue, secrets: undefined })
     ).toThrowErrorMatchingInlineSnapshot(
       `"error validating action type connector: secrets must be defined"`
+    );
+  });
+});
+
+describe('resolveSchema', () => {
+  const buildType = (key: 'params' | 'config' | 'secrets') => {
+    const schemaParse = jest.fn((value: Record<string, unknown>) => ({ from: 'schema', ...value }));
+    const resolvedParse = jest.fn((value: Record<string, unknown>) => ({
+      from: 'resolved',
+      ...value,
+    }));
+    const resolveSchema = jest.fn(() => ({ parse: resolvedParse }));
+    const customValidator = jest.fn();
+    const actionType = getConnectorType({
+      id: 'foo',
+      name: 'bar',
+      validate: {
+        config: { schema: z.object({}).passthrough() },
+        secrets: { schema: z.object({}).passthrough() },
+        params: { schema: z.object({}).passthrough() },
+        [key]: { schema: { parse: schemaParse }, resolveSchema, customValidator },
+      },
+    });
+    return { actionType, schemaParse, resolvedParse, resolveSchema, customValidator };
+  };
+
+  const validators = {
+    params: validateParams,
+    config: validateConfig,
+    secrets: validateSecrets,
+  } as const;
+
+  const keys = ['params', 'config', 'secrets'] as const;
+
+  test.each(keys)('uses resolveSchema for %s and passes the validator services', (key) => {
+    const { actionType, schemaParse, resolvedParse, resolveSchema, customValidator } =
+      buildType(key);
+    const services: ValidatorServices = { configurationUtilities, specVersion: '1.1' };
+
+    const result = validators[key](actionType, { a: 1 }, services);
+
+    expect(result).toEqual({ from: 'resolved', a: 1 });
+    expect(resolveSchema).toHaveBeenCalledWith(services);
+    expect(resolvedParse).toHaveBeenCalledWith({ a: 1 });
+    expect(schemaParse).not.toHaveBeenCalled();
+    expect(customValidator).toHaveBeenCalledWith({ from: 'resolved', a: 1 }, services);
+  });
+
+  test.each(keys)('uses schema for %s when resolveSchema is absent', (key) => {
+    const schemaParse = jest.fn((value: Record<string, unknown>) => ({ from: 'schema', ...value }));
+    const customValidator = jest.fn();
+    const actionType = getConnectorType({
+      id: 'foo',
+      name: 'bar',
+      validate: {
+        config: { schema: z.object({}).passthrough() },
+        secrets: { schema: z.object({}).passthrough() },
+        params: { schema: z.object({}).passthrough() },
+        [key]: { schema: { parse: schemaParse }, customValidator },
+      },
+    });
+    const services: ValidatorServices = { configurationUtilities };
+
+    const result = validators[key](actionType, { a: 1 }, services);
+
+    expect(result).toEqual({ from: 'schema', a: 1 });
+    expect(customValidator).toHaveBeenCalledWith({ from: 'schema', a: 1 }, services);
+  });
+
+  test.each(keys)('does not read the schema getter for %s when resolveSchema is present', (key) => {
+    const resolvedParse = jest.fn((value: Record<string, unknown>) => ({
+      from: 'resolved',
+      ...value,
+    }));
+    const actionType = getConnectorType({
+      id: 'foo',
+      name: 'bar',
+      validate: {
+        config: { schema: z.object({}).passthrough() },
+        secrets: { schema: z.object({}).passthrough() },
+        params: { schema: z.object({}).passthrough() },
+        [key]: {
+          get schema() {
+            throw new Error('default schema read');
+          },
+          resolveSchema: () => ({ parse: resolvedParse }),
+        },
+      },
+    });
+
+    const result = validators[key](actionType, { a: 1 }, { configurationUtilities });
+
+    expect(result).toEqual({ from: 'resolved', a: 1 });
+    expect(resolvedParse).toHaveBeenCalledWith({ a: 1 });
+  });
+
+  test('wraps an error thrown by resolveSchema in a bad request', () => {
+    const actionType = getConnectorType({
+      id: 'foo',
+      name: 'bar',
+      validate: {
+        config: { schema: z.object({}).passthrough() },
+        secrets: { schema: z.object({}).passthrough() },
+        params: {
+          schema: z.object({}).passthrough(),
+          resolveSchema: () => {
+            throw new Error('no such version');
+          },
+        },
+      },
+    });
+
+    expect(() => validateParams(actionType, {}, { configurationUtilities })).toThrow(
+      'error validating action params: no such version'
     );
   });
 });

@@ -12,17 +12,13 @@ export const helpLabel = i18n.translate('esqlEditor.menu.helpLabel', {
   defaultMessage: 'ES|QL help',
 });
 
-export const searchTooltipLabel = (commandKey: string) =>
-  i18n.translate('esqlEditor.menu.searchTooltipLabel', {
-    defaultMessage: 'Search your data using KQL ({commandKey}+K)',
-    values: { commandKey },
-  });
+export const searchTooltipLabel = i18n.translate('esqlEditor.menu.searchTooltipLabel', {
+  defaultMessage: 'Search your data using KQL',
+});
 
-export const searchWithNlTooltipLabel = (commandKey: string) =>
-  i18n.translate('esqlEditor.menu.searchWithNlTooltipLabel', {
-    defaultMessage: 'Search your data using KQL or natural language ({commandKey}+K)',
-    values: { commandKey },
-  });
+export const searchWithNlTooltipLabel = i18n.translate('esqlEditor.menu.searchWithNlTooltipLabel', {
+  defaultMessage: 'Search your data using KQL or natural language',
+});
 
 export const showHistoryLabel = i18n.translate('esqlEditor.query.showQueriesLabel', {
   defaultMessage: 'Show recent queries',
@@ -45,3 +41,11 @@ export const removeStarredQueryLabel = i18n.translate(
     defaultMessage: 'Remove ES|QL query from Starred',
   }
 );
+
+export const moreActionsLabel = i18n.translate('esqlEditor.menu.moreActionsLabel', {
+  defaultMessage: 'More actions',
+});
+
+export const documentationLabel = i18n.translate('esqlEditor.menu.documentation', {
+  defaultMessage: 'Documentation',
+});

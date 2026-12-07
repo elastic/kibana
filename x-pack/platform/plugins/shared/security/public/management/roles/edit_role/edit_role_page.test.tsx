@@ -5,10 +5,12 @@
  * 2.0.
  */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import React from 'react';
 
+import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
+import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import type { BuildFlavor } from '@kbn/config';
 import type { Capabilities } from '@kbn/core/public';
 import { CoreScopedHistory } from '@kbn/core/public';
@@ -64,13 +66,6 @@ jest.mock('./privileges/kibana/space_aware_privilege_section', () => ({
 
 jest.mock('./privileges/kibana/transform_error_section', () => ({
   TransformErrorSection: () => <div data-test-subj="transformErrorSectionMock" />,
-}));
-
-jest.mock('./reserved_role_badge', () => ({
-  ReservedRoleBadge: ({ role }: any) =>
-    role?.metadata?._reserved ? (
-      <span data-test-subj="reservedRoleBadgeTooltip">Reserved</span>
-    ) : null,
 }));
 
 const spacesManager = spacesManagerMock.create();
@@ -169,12 +164,20 @@ const buildSpaces = () => {
   ] as Space[];
 };
 
+const TestProviders = ({ children }: { children: React.ReactNode }) => (
+  <MockAppHeaderProvider>
+    <I18nProvider>{children}</I18nProvider>
+  </MockAppHeaderProvider>
+);
+
 const expectReadOnlyFormButtons = () => {
-  expect(screen.queryByTestId('roleFormReturnButton')).toBeInTheDocument();
+  expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.back)).toBeInTheDocument();
+  expect(screen.queryByTestId('roleFormReturnButton')).not.toBeInTheDocument();
   expect(screen.queryByTestId('roleFormSaveButton')).not.toBeInTheDocument();
 };
 
 const expectSaveFormButtons = () => {
+  expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.back)).toBeInTheDocument();
   expect(screen.queryByTestId('roleFormReturnButton')).not.toBeInTheDocument();
   expect(screen.queryByTestId('roleFormSaveButton')).toBeInTheDocument();
 };
@@ -252,7 +255,11 @@ function getProps({
     docLinks,
     fatalErrors,
     uiCapabilities: buildUICapabilities(canManageSpaces),
-    history: scopedHistoryMock.create(),
+    history: (() => {
+      const history = scopedHistoryMock.create();
+      history.createHref.mockImplementation((location) => location.pathname ?? '/');
+      return history;
+    })(),
     overlays,
     navigateToUrl: jest.fn(),
     spacesApiUi,
@@ -278,7 +285,289 @@ describe('<EditRolePage />', () => {
     };
   });
 
+  const renderEditor = (props: ReturnType<typeof getProps>) =>
+    render(
+      <TestProviders>
+        <KibanaContextProvider services={coreStart}>
+          <EditRolePage {...props} />
+        </KibanaContextProvider>
+      </TestProviders>
+    );
+
+  it('shows a failed security feature check and retries it', async () => {
+    const props = getProps({ action: 'edit' });
+    const originalGet = props.http.get.getMockImplementation();
+    let failed = false;
+    props.http.get.mockImplementation((options) => {
+      const path = typeof options === 'string' ? options : options.path;
+      if (path === '/internal/security/_check_security_features' && !failed) {
+        failed = true;
+        return Promise.reject(new Error('unavailable'));
+      }
+      if (!originalGet) {
+        throw new Error('Expected HTTP mock');
+      }
+      return originalGet(options);
+    });
+    renderEditor(props);
+    await screen.findByText('Unable to load the role editor');
+    expect(
+      screen.getByText(
+        "Kibana couldn't check which role settings are available. Try again. If the problem continues, contact your administrator."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('sectionLoading')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByTestId('roleFormNameInput');
+    expect(screen.queryByText('Unable to load the role editor')).not.toBeInTheDocument();
+  });
+
+  it('prevents duplicate submissions and allows retrying a failed save', async () => {
+    const props = getProps({ action: 'edit' });
+    const pending = Promise.withResolvers<void>();
+    props.rolesAPIClient.saveRole.mockReturnValueOnce(pending.promise);
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'new-role' } });
+    const save = screen.getByTestId('roleFormSaveButton');
+    fireEvent.click(save);
+    fireEvent.click(save);
+    expect(props.rolesAPIClient.saveRole).toHaveBeenCalledTimes(1);
+    expect(save).toBeDisabled();
+    await act(async () => pending.reject(new Error('unavailable')));
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(props.rolesAPIClient.saveRole).toHaveBeenCalledTimes(2));
+  });
+
+  it.each(['exists', 'missing', 'failure'])(
+    'ignores an obsolete name lookup with outcome %s',
+    async (outcome) => {
+      const props = getProps({ action: 'edit' });
+      const oldName = Promise.withResolvers<Role>();
+      props.rolesAPIClient.getRole.mockReturnValueOnce(oldName.promise);
+      if (outcome === 'missing') {
+        props.rolesAPIClient.getRole.mockResolvedValue({
+          name: 'new-name',
+          kibana: [],
+          elasticsearch: { cluster: [], indices: [], run_as: [] },
+        });
+      } else {
+        props.rolesAPIClient.getRole.mockRejectedValue({ body: { statusCode: 404 } });
+      }
+      renderEditor(props);
+      const name = await screen.findByTestId('roleFormNameInput');
+      fireEvent.change(name, { target: { value: 'old-name' } });
+      fireEvent.blur(name);
+      fireEvent.change(name, { target: { value: 'new-name' } });
+      fireEvent.blur(name);
+      await waitFor(() => expect(props.rolesAPIClient.getRole).toHaveBeenCalledWith('new-name'));
+      await act(async () => {
+        if (outcome === 'exists') {
+          oldName.resolve({
+            name: 'old-name',
+            kibana: [],
+            elasticsearch: { cluster: [], indices: [], run_as: [] },
+          });
+        } else {
+          oldName.reject({ body: { statusCode: outcome === 'missing' ? 404 : 500 } });
+        }
+      });
+      if (outcome === 'missing') {
+        expect(screen.getByText('A role with this name already exists.')).toBeInTheDocument();
+        expect(screen.getByTestId('roleFormSaveButton')).toBeDisabled();
+      } else {
+        expect(screen.queryByText('A role with this name already exists.')).not.toBeInTheDocument();
+        expect(screen.getByTestId('roleFormSaveButton')).toBeEnabled();
+      }
+      expect(
+        screen.queryByText('Unable to check whether this role name is available. Try again.')
+      ).not.toBeInTheDocument();
+    }
+  );
+
+  it('invalidates a name lookup as soon as the name changes', async () => {
+    const props = getProps({ action: 'edit' });
+    const pending = Promise.withResolvers<Role>();
+    props.rolesAPIClient.getRole.mockReturnValueOnce(pending.promise);
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'old-name' } });
+    fireEvent.blur(name);
+    fireEvent.change(name, { target: { value: 'new-name' } });
+    await act(async () =>
+      pending.resolve({
+        name: 'old-name',
+        kibana: [],
+        elasticsearch: { cluster: [], indices: [], run_as: [] },
+      })
+    );
+    expect(screen.queryByText('A role with this name already exists.')).not.toBeInTheDocument();
+    expect(screen.getByTestId('roleFormSaveButton')).toBeEnabled();
+  });
+
+  it('reports lookup failures and retries the same name on blur', async () => {
+    const props = getProps({ action: 'edit' });
+    props.rolesAPIClient.getRole
+      .mockRejectedValueOnce({ body: { statusCode: 500 } })
+      .mockRejectedValueOnce({ body: { statusCode: 404 } });
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'new-role' } });
+    fireEvent.blur(name);
+    await screen.findByText('Unable to check whether this role name is available. Try again.');
+    expect(screen.getByTestId('roleFormSaveButton')).toBeEnabled();
+    fireEvent.blur(name);
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Unable to check whether this role name is available. Try again.')
+      ).not.toBeInTheDocument()
+    );
+    expect(props.rolesAPIClient.getRole).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows saving after a lookup failure and clears the lookup error', async () => {
+    const props = getProps({ action: 'edit' });
+    props.rolesAPIClient.getRole.mockRejectedValueOnce({ body: { statusCode: 500 } });
+    props.rolesAPIClient.saveRole.mockRejectedValueOnce(new Error('unavailable'));
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'new-role' } });
+    fireEvent.blur(name);
+    await screen.findByText('Unable to check whether this role name is available. Try again.');
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    await waitFor(() => expect(props.notifications.toasts.addDanger).toHaveBeenCalledTimes(1));
+    expect(props.rolesAPIClient.saveRole).toHaveBeenCalledWith(
+      expect.objectContaining({ createOnly: true })
+    );
+    expect(
+      screen.queryByText('Unable to check whether this role name is available. Try again.')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('roleFormSaveButton')).toBeEnabled();
+  });
+
+  it('shows the existing name error when saving after a lookup failure conflicts', async () => {
+    const props = getProps({ action: 'edit' });
+    props.rolesAPIClient.getRole.mockRejectedValueOnce({ body: { statusCode: 500 } });
+    props.rolesAPIClient.saveRole.mockRejectedValueOnce({ body: { statusCode: 409 } });
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'existing-role' } });
+    fireEvent.blur(name);
+    await screen.findByText('Unable to check whether this role name is available. Try again.');
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    await screen.findByText('A role with this name already exists.');
+    expect(
+      screen.queryByText('Unable to check whether this role name is available. Try again.')
+    ).not.toBeInTheDocument();
+    expect(props.notifications.toasts.addDanger).not.toHaveBeenCalled();
+    expect(screen.getByTestId('roleFormSaveButton')).toBeDisabled();
+  });
+
+  it('keeps a confirmed name conflict when a later lookup fails', async () => {
+    const props = getProps({ action: 'edit' });
+    props.rolesAPIClient.saveRole.mockRejectedValueOnce({ body: { statusCode: 409 } });
+    props.rolesAPIClient.getRole
+      .mockRejectedValueOnce({ body: { statusCode: 404 } })
+      .mockRejectedValueOnce({ body: { statusCode: 500 } });
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'existing-role' } });
+    await act(async () => fireEvent.blur(name));
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    await screen.findByText('A role with this name already exists.');
+
+    await act(async () => fireEvent.blur(name));
+
+    expect(props.rolesAPIClient.getRole).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('A role with this name already exists.')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Unable to check whether this role name is available. Try again.')
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('roleFormSaveButton')).toBeDisabled();
+  });
+
+  it('clears a confirmed name conflict when a later lookup finds no role', async () => {
+    const props = getProps({ action: 'edit' });
+    props.rolesAPIClient.saveRole.mockRejectedValueOnce({ body: { statusCode: 409 } });
+    props.rolesAPIClient.getRole.mockRejectedValue({ body: { statusCode: 404 } });
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'existing-role' } });
+    await act(async () => fireEvent.blur(name));
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    await screen.findByText('A role with this name already exists.');
+
+    await act(async () => fireEvent.blur(name));
+
+    expect(props.rolesAPIClient.getRole).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('A role with this name already exists.')).not.toBeInTheDocument();
+    expect(screen.getByTestId('roleFormSaveButton')).toBeEnabled();
+  });
+
+  it('locks the role name while saving so a conflict applies to the submitted name', async () => {
+    const props = getProps({ action: 'edit' });
+    const pending = Promise.withResolvers<void>();
+    props.rolesAPIClient.saveRole.mockReturnValueOnce(pending.promise);
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'existing-role' } });
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    expect(name).toBeDisabled();
+    await act(async () => pending.reject({ body: { statusCode: 409 } }));
+    expect(name).toBeEnabled();
+    expect(name).toHaveValue('existing-role');
+    expect(screen.getByText('A role with this name already exists.')).toBeInTheDocument();
+  });
+
+  it('shows local name validation instead of a failed lookup error on save', async () => {
+    const props = getProps({ action: 'edit' });
+    props.rolesAPIClient.getRole.mockRejectedValueOnce({ body: { statusCode: 500 } });
+    renderEditor(props);
+    const name = await screen.findByTestId('roleFormNameInput');
+    fireEvent.change(name, { target: { value: 'new-role ' } });
+    fireEvent.blur(name);
+    await screen.findByText('Unable to check whether this role name is available. Try again.');
+    fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+    expect(
+      await screen.findByText('Name must not contain leading or trailing spaces.')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Unable to check whether this role name is available. Try again.')
+    ).not.toBeInTheDocument();
+    expect(props.rolesAPIClient.saveRole).not.toHaveBeenCalled();
+  });
+
   describe('with spaces enabled', () => {
+    it('keeps the header and shows a loading body while the page loads', async () => {
+      const props = getProps({
+        action: 'edit',
+        role: {
+          name: 'my custom role',
+          metadata: {},
+          elasticsearch: { cluster: ['all'], indices: [], run_as: ['*'] },
+          kibana: [{ spaces: ['*'], base: ['all'], feature: {} }],
+        },
+      });
+      props.rolesAPIClient.getRole.mockReturnValue(new Promise(() => {}));
+
+      render(
+        <TestProviders>
+          <KibanaContextProvider services={coreStart}>
+            <EditRolePage {...props} />
+          </KibanaContextProvider>
+        </TestProviders>
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent(
+          'Viewing role'
+        );
+        expect(screen.getByTestId('sectionLoading')).toBeInTheDocument();
+      });
+      expect(screen.queryByTestId('roleFormNameInput')).not.toBeInTheDocument();
+    });
+
     it('can render readonly view when not enough privileges', async () => {
       coreStart.application.capabilities = {
         ...coreStart.application.capabilities,
@@ -288,7 +577,7 @@ describe('<EditRolePage />', () => {
       };
 
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -302,7 +591,7 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -313,7 +602,7 @@ describe('<EditRolePage />', () => {
 
     it('can render a reserved role', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -327,12 +616,15 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
 
-      expect(screen.getByTestId('reservedRoleBadgeTooltip')).toBeInTheDocument();
+      expect(screen.getByTestId('reservedRoleBadge')).toHaveTextContent('Reserved');
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.description)).toHaveTextContent(
+        'Reserved roles are built-in and cannot be removed or modified.'
+      );
       expect(screen.getByTestId('spaceAwarePrivilegeSectionMock')).toBeInTheDocument();
       expect(screen.queryByTestId('userCannotManageSpacesCallout')).not.toBeInTheDocument();
       expect((screen.getByTestId('roleFormNameInput') as HTMLInputElement).disabled).toBe(true);
@@ -343,7 +635,7 @@ describe('<EditRolePage />', () => {
 
     it('can render a user defined role', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -357,12 +649,14 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
 
-      expect(screen.queryByTestId('reservedRoleBadgeTooltip')).not.toBeInTheDocument();
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.description)).toHaveTextContent(
+        'Set privileges on your Elasticsearch data and control access to your Kibana spaces.'
+      );
       expect(screen.getByTestId('spaceAwarePrivilegeSectionMock')).toBeInTheDocument();
       expect(screen.queryByTestId('userCannotManageSpacesCallout')).not.toBeInTheDocument();
       expect((screen.getByTestId('roleFormNameInput') as HTMLInputElement).disabled).toBe(true);
@@ -371,13 +665,60 @@ describe('<EditRolePage />', () => {
       expectSaveFormButtons();
     });
 
+    it('preserves existing data source privileges when data federation is disabled and the role is saved', async () => {
+      const roleWithDataSourcePrivileges: Role = {
+        name: 'my custom role',
+        description: 'a role',
+        metadata: {},
+        elasticsearch: {
+          cluster: ['all'],
+          indices: [],
+          run_as: ['*'],
+          global: {
+            application: { manage: { applications: [] } },
+            data_source: [{ names: ['acme_*'], privileges: ['read'] }],
+          },
+        },
+        kibana: [{ spaces: ['*'], base: ['all'], feature: {} }],
+      };
+
+      const props = getProps({ action: 'edit', role: roleWithDataSourcePrivileges });
+
+      render(
+        <TestProviders>
+          <KibanaContextProvider services={coreStart}>
+            <EditRolePage {...props} />
+          </KibanaContextProvider>
+        </TestProviders>
+      );
+
+      await waitForRender();
+
+      const elasticsearchPrivilegesProps = MockedElasticsearchPrivileges.mock.calls.at(-1)?.[0];
+      expect(elasticsearchPrivilegesProps?.isDataFederationEnabled).toBe(false);
+
+      fireEvent.change(screen.getByTestId('roleFormDescriptionInput'), {
+        target: { value: 'a different role' },
+      });
+      fireEvent.click(screen.getByTestId('roleFormSaveButton'));
+
+      await waitFor(() => {
+        expect(props.rolesAPIClient.saveRole).toHaveBeenCalled();
+      });
+
+      const savedRole = props.rolesAPIClient.saveRole.mock.calls[0][0].role as Role;
+      expect(savedRole.elasticsearch.global?.data_source).toEqual(
+        roleWithDataSourcePrivileges.elasticsearch.global?.data_source
+      );
+    });
+
     it('can render when creating a new role', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage {...getProps({ action: 'edit' })} />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -400,11 +741,11 @@ describe('<EditRolePage />', () => {
 
       const props = getProps({ action: 'edit' });
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage {...props} />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -414,7 +755,7 @@ describe('<EditRolePage />', () => {
 
     it('can render when cloning an existing role', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -438,7 +779,7 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -451,7 +792,7 @@ describe('<EditRolePage />', () => {
 
     it('renders an auth error when not authorized to manage spaces', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -466,12 +807,12 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
 
-      expect(screen.queryByTestId('reservedRoleBadgeTooltip')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('reservedRoleBadge')).not.toBeInTheDocument();
 
       expect(screen.getByTestId('userCannotManageSpacesCallout')).toBeInTheDocument();
 
@@ -481,7 +822,7 @@ describe('<EditRolePage />', () => {
 
     it('renders a partial read-only view when there is a transform error', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -497,7 +838,7 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -517,7 +858,7 @@ describe('<EditRolePage />', () => {
       };
 
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -532,7 +873,7 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -543,7 +884,7 @@ describe('<EditRolePage />', () => {
 
     it('can render a reserved role', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -558,12 +899,15 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
 
-      expect(screen.getByTestId('reservedRoleBadgeTooltip')).toBeInTheDocument();
+      expect(screen.getByTestId('reservedRoleBadge')).toBeInTheDocument();
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.description)).toHaveTextContent(
+        'Reserved roles are built-in and cannot be removed or modified.'
+      );
       expect(screen.getByTestId('simplePrivilegeSectionMock')).toBeInTheDocument();
       expect(screen.queryByTestId('userCannotManageSpacesCallout')).not.toBeInTheDocument();
       expect((screen.getByTestId('roleFormNameInput') as HTMLInputElement).disabled).toBe(true);
@@ -574,7 +918,7 @@ describe('<EditRolePage />', () => {
 
     it('can render a user defined role', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -589,12 +933,12 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
 
-      expect(screen.queryByTestId('reservedRoleBadgeTooltip')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('reservedRoleBadge')).not.toBeInTheDocument();
       expect(screen.getByTestId('simplePrivilegeSectionMock')).toBeInTheDocument();
       expect(screen.queryByTestId('userCannotManageSpacesCallout')).not.toBeInTheDocument();
       expect((screen.getByTestId('roleFormNameInput') as HTMLInputElement).disabled).toBe(true);
@@ -605,7 +949,7 @@ describe('<EditRolePage />', () => {
 
     it('can render a user defined role with description', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -621,7 +965,7 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -634,7 +978,7 @@ describe('<EditRolePage />', () => {
 
     it('can render a reserved role with description', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -652,7 +996,7 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -665,11 +1009,11 @@ describe('<EditRolePage />', () => {
 
     it('can render when creating a new role', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage {...getProps({ action: 'edit', spacesEnabled: false })} />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -692,11 +1036,11 @@ describe('<EditRolePage />', () => {
 
       const props = getProps({ action: 'edit', spacesEnabled: false });
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage {...props} />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -706,7 +1050,7 @@ describe('<EditRolePage />', () => {
 
     it('can render when cloning an existing role', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -731,7 +1075,7 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -744,7 +1088,7 @@ describe('<EditRolePage />', () => {
 
     it('renders a partial read-only view when there is a transform error', async () => {
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage
               {...getProps({
@@ -761,7 +1105,7 @@ describe('<EditRolePage />', () => {
               })}
             />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -773,11 +1117,11 @@ describe('<EditRolePage />', () => {
 
   it('hides remote index privileges section when not supported', async () => {
     render(
-      <I18nProvider>
+      <TestProviders>
         <KibanaContextProvider services={coreStart}>
           <EditRolePage {...getProps({ action: 'edit', canUseRemoteIndices: false })} />
         </KibanaContextProvider>
-      </I18nProvider>
+      </TestProviders>
     );
 
     await waitForRender();
@@ -791,11 +1135,11 @@ describe('<EditRolePage />', () => {
     const getFeatures = jest.fn().mockRejectedValue(error);
     const props = getProps({ action: 'edit' });
     render(
-      <I18nProvider>
+      <TestProviders>
         <KibanaContextProvider services={coreStart}>
           <EditRolePage {...props} getFeatures={getFeatures} />
         </KibanaContextProvider>
-      </I18nProvider>
+      </TestProviders>
     );
 
     await waitForRender();
@@ -808,11 +1152,11 @@ describe('<EditRolePage />', () => {
     const getFeatures = jest.fn().mockRejectedValue(error);
     const props = getProps({ action: 'edit' });
     render(
-      <I18nProvider>
+      <TestProviders>
         <KibanaContextProvider services={coreStart}>
           <EditRolePage {...props} getFeatures={getFeatures} />
         </KibanaContextProvider>
-      </I18nProvider>
+      </TestProviders>
     );
 
     await waitForRender();
@@ -827,11 +1171,11 @@ describe('<EditRolePage />', () => {
     dataViews.getTitles = jest.fn().mockRejectedValue({ response: { status: 403 } });
 
     render(
-      <I18nProvider>
+      <TestProviders>
         <KibanaContextProvider services={coreStart}>
           <EditRolePage {...{ ...getProps({ action: 'edit' }), dataViews }} />
         </KibanaContextProvider>
-      </I18nProvider>
+      </TestProviders>
     );
 
     await waitForRender();
@@ -846,7 +1190,7 @@ describe('<EditRolePage />', () => {
     dataViews.getTitles = jest.fn().mockRejectedValue({ response: { status: 403 } });
 
     render(
-      <I18nProvider>
+      <TestProviders>
         <KibanaContextProvider services={coreStart}>
           <EditRolePage
             {...{
@@ -865,12 +1209,15 @@ describe('<EditRolePage />', () => {
             }}
           />
         </KibanaContextProvider>
-      </I18nProvider>
+      </TestProviders>
     );
 
     await waitForRender();
 
-    expect(screen.queryByTestId('reservedRoleBadgeTooltip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('reservedRoleBadge')).not.toBeInTheDocument();
+    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.description)).toHaveTextContent(
+      'Set privileges on your Elasticsearch data and control access to your Project spaces.'
+    );
     expect(screen.getByTestId('spaceAwarePrivilegeSectionMock')).toBeInTheDocument();
     expect(screen.queryByTestId('userCannotManageSpacesCallout')).not.toBeInTheDocument();
     expect((screen.getByTestId('roleFormNameInput') as HTMLInputElement).disabled).toBe(true);
@@ -884,7 +1231,7 @@ describe('<EditRolePage />', () => {
 
   it('render role with wildcard base privilege without edit/delete actions', async () => {
     render(
-      <I18nProvider>
+      <TestProviders>
         <KibanaContextProvider services={coreStart}>
           <EditRolePage
             {...getProps({
@@ -898,7 +1245,7 @@ describe('<EditRolePage />', () => {
             })}
           />
         </KibanaContextProvider>
-      </I18nProvider>
+      </TestProviders>
     );
 
     await waitForRender();
@@ -912,11 +1259,11 @@ describe('<EditRolePage />', () => {
     it('renders an error for existing role name', async () => {
       const props = getProps({ action: 'edit' });
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage {...props} />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();
@@ -938,11 +1285,11 @@ describe('<EditRolePage />', () => {
     it('renders an error on save of existing role name', async () => {
       const props = getProps({ action: 'edit' });
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage {...props} />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       props.rolesAPIClient.saveRole.mockRejectedValue({
@@ -966,7 +1313,7 @@ describe('<EditRolePage />', () => {
       expect(
         within(formRow).getByText('A role with this name already exists.')
       ).toBeInTheDocument();
-      expect(props.notifications.toasts.addDanger).toBeCalledTimes(0);
+      expect(props.notifications.toasts.addDanger).toHaveBeenCalledTimes(0);
       expectSaveFormButtons();
       expect(screen.getByTestId('roleFormSaveButton')).toBeDisabled();
     });
@@ -974,14 +1321,14 @@ describe('<EditRolePage />', () => {
     it('does not render an error for new role name', async () => {
       const props = getProps({ action: 'edit' });
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage {...props} />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
-      props.rolesAPIClient.getRole.mockRejectedValue(new Error('not found'));
+      props.rolesAPIClient.getRole.mockRejectedValue({ body: { statusCode: 404 } });
 
       await waitForRender();
 
@@ -1001,14 +1348,14 @@ describe('<EditRolePage />', () => {
     it('can render for serverless buildFlavor', async () => {
       const props = getProps({ action: 'edit', buildFlavor: 'serverless' });
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage {...props} />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
-      props.rolesAPIClient.getRole.mockRejectedValue(new Error('not found'));
+      props.rolesAPIClient.getRole.mockRejectedValue({ body: { statusCode: 404 } });
 
       await waitForRender();
 
@@ -1022,7 +1369,7 @@ describe('<EditRolePage />', () => {
       expect(
         within(formRow).queryByText('A role with this name already exists.')
       ).not.toBeInTheDocument();
-      expect(screen.queryByTestId('reservedRoleBadgeTooltip')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('reservedRoleBadge')).not.toBeInTheDocument();
       expect(screen.queryByTestId('userCannotManageSpacesCallout')).not.toBeInTheDocument();
       expect((screen.getByTestId('roleFormNameInput') as HTMLInputElement).disabled).toBe(false);
       expect(MockedElasticsearchPrivileges).toHaveBeenCalledWith(
@@ -1036,14 +1383,14 @@ describe('<EditRolePage />', () => {
     it('does not render a notification on save of new role name', async () => {
       const props = getProps({ action: 'edit' });
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage {...props} />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
-      props.rolesAPIClient.getRole.mockRejectedValue(new Error('not found'));
+      props.rolesAPIClient.getRole.mockRejectedValue({ body: { statusCode: 404 } });
 
       await waitForRender();
 
@@ -1059,7 +1406,7 @@ describe('<EditRolePage />', () => {
       expect(
         within(formRow).queryByText('A role with this name already exists.')
       ).not.toBeInTheDocument();
-      expect(props.notifications.toasts.addDanger).toBeCalledTimes(0);
+      expect(props.notifications.toasts.addDanger).toHaveBeenCalledTimes(0);
       expectSaveFormButtons();
     });
   });
@@ -1089,11 +1436,11 @@ describe('<EditRolePage />', () => {
       props.overlays.openConfirm.mockResolvedValue(false);
 
       render(
-        <I18nProvider>
+        <TestProviders>
           <KibanaContextProvider services={coreStart}>
             <EditRolePage {...props} />
           </KibanaContextProvider>
-        </I18nProvider>
+        </TestProviders>
       );
 
       await waitForRender();

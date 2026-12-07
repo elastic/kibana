@@ -13,10 +13,13 @@ import { HardcodedIcons } from './hardcoded_icons';
 describe('getTriggerTypeIconType', () => {
   it.each([
     ['trigger_manual', 'play'],
+    ['manual', 'play'],
     ['trigger_alert', 'warning'],
+    ['alert', 'warning'],
     ['trigger_document', 'document'],
     ['trigger_event', 'document'],
     ['trigger_scheduled', 'clock'],
+    ['scheduled', 'clock'],
   ] as const)('should return "%s" icon for %s', (triggerType, expectedIcon) => {
     expect(getTriggerTypeIconType(triggerType)).toBe(expectedIcon);
   });
@@ -40,8 +43,8 @@ describe('getStepIconType', () => {
     ['refresh', 'foreach'],
     ['refresh', 'while'],
     ['refresh', 'enter-while'],
-    ['tokenNumber', 'foreach-iteration'],
-    ['tokenNumber', 'while-iteration'],
+    ['list', 'foreach-iteration'],
+    ['list', 'while-iteration'],
     ['controls', 'loop.break'],
     ['controls', 'loop.continue'],
     ['controls', 'loop-break'],
@@ -56,6 +59,7 @@ describe('getStepIconType', () => {
     ['mail', 'email'],
     ['logoSlack', 'slack'],
     ['logoSlack', 'slack_api'],
+    ['logoSlack', 'slack2'],
     ['sparkles', 'inference'],
   ])('should return "%s" icon for the "%s" step type', (expectedIcon, nodeType) => {
     expect(getStepIconType(nodeType)).toBe(expectedIcon);

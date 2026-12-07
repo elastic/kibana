@@ -9,7 +9,7 @@ import type { z, ZodObject } from '@kbn/zod/v4';
 import type { MaybePromise } from '@kbn/utility-types';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ToolDefinition, ToolType } from '@kbn/agent-builder-common';
-import type { RunToolReturn, ScopedRunnerRunToolsParams } from './runner';
+import type { RequestBoundRunToolParams, RunToolReturn } from './runner';
 import type { ToolReturnSummarizerFn } from '../tools/builtin';
 
 /**
@@ -36,7 +36,7 @@ export interface ToolProvider {
  */
 export interface ExecutableTool<
   TConfig extends object = {},
-  TSchema extends ZodObject<any> = ZodObject<any>
+  TSchema extends ZodObject<any> = ZodObject<any>,
 > extends ToolDefinition<ToolType, TConfig> {
   /**
    * Tool's input schema, defined as a zod schema.
@@ -78,7 +78,7 @@ export type LlmDescriptionHandler<TConfig extends object = {}> = (
  * Param type for {@link ExecutableToolHandlerFn}
  */
 export type ExecutableToolHandlerParams<TParams = Record<string, unknown>> = Omit<
-  ScopedRunnerRunToolsParams<TParams>,
+  RequestBoundRunToolParams<TParams>,
   'toolId'
 >;
 

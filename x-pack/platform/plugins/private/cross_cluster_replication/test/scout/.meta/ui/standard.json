@@ -1,8 +1,7 @@
 {
-  "sha1": "d06a7cd1f0725db162cc2635bcdd8bf4e8b335ba",
+  "sha1": "6925aef02c98a90fa38cad3e0dad0b826e302b36",
   "testChannels": [
-    "ci-on-commit",
-    "ci-batch-3h"
+    "ci-on-commit"
   ],
   "tests": [
     {

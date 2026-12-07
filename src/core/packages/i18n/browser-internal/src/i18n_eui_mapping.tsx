@@ -181,6 +181,14 @@ export const getEuiContextMapping = (): EuiTokensObject => {
       defaultMessage: 'Select a color',
       description: 'ARIA label for the color picker button',
     }),
+    'euiColorPicker.openButtonLabel': i18n.translate('core.euiColorPicker.openButtonLabel', {
+      defaultMessage: 'Open color selection dialog',
+      description: 'ARIA label for the button that opens the color selection dialog',
+    }),
+    'euiColorPicker.closeButtonLabel': i18n.translate('core.euiColorPicker.closeButtonLabel', {
+      defaultMessage: 'Close color selection dialog',
+      description: 'ARIA label for the button that closes the color selection dialog',
+    }),
     'euiColorPicker.colorLabel': i18n.translate('core.euiColorPicker.colorLabel', {
       defaultMessage: 'Color value',
     }),
@@ -1310,6 +1318,10 @@ export const getEuiContextMapping = (): EuiTokensObject => {
     'euiQuickSelect.applyButton': i18n.translate('core.euiQuickSelect.applyButton', {
       defaultMessage: 'Apply',
     }),
+    'euiTimeWindowButtons.label': i18n.translate('core.euiTimeWindowButtons.label', {
+      defaultMessage: 'Time window controls',
+      description: 'ARIA legend for the SuperDatePicker time window shift and zoom buttons',
+    }),
     'euiTimeWindowButtons.invalidShiftLabel': i18n.translate(
       'core.euiTimeWindowButtons.invalidShiftLabel',
       { defaultMessage: 'Cannot shift invalid time window' }
@@ -1531,12 +1543,6 @@ export const getEuiContextMapping = (): EuiTokensObject => {
     'euiSelectable.placeholderName': i18n.translate('core.euiSelectable.placeholderName', {
       defaultMessage: 'Filter options',
     }),
-    'euiSelectableListItem.checkedOption': i18n.translate(
-      'core.euiSelectableListItem.checkedOption',
-      {
-        defaultMessage: 'Checked option.',
-      }
-    ),
     'euiSelectableListItem.excludedOption': i18n.translate(
       'core.euiSelectableListItem.excludedOption',
       {
@@ -1891,5 +1897,32 @@ export const getEuiContextMapping = (): EuiTokensObject => {
         defaultMessage: '{position} of {total}',
         values: { position, total },
       }),
+    'euiFlyoutMenu.back.tooltip': ({ previousPage }: EuiValues) =>
+      i18n.translate('core.euiFlyoutMenu.back.tooltip', {
+        defaultMessage: 'Back to {previousPage}',
+        values: { previousPage },
+      }),
+    'euiKeyboardShortcuts.cmd': i18n.translate('core.euiKeyboardShortcuts.cmd', {
+      defaultMessage: 'Cmd',
+    }),
+    'euiKeyboardShortcuts.copyDescription': i18n.translate(
+      'core.euiKeyboardShortcuts.copyDescription',
+      {
+        defaultMessage: 'Copy the focused cell value',
+      }
+    ),
+    'euiKeyboardShortcuts.copyTitle': i18n.translate('core.euiKeyboardShortcuts.copyTitle', {
+      defaultMessage: 'C',
+    }),
+    'euiFlyoutMenu.maximize': i18n.translate('core.euiFlyoutMenu.maximize', {
+      defaultMessage: 'Maximize',
+    }),
+    'euiFlyoutMenu.restore': i18n.translate('core.euiFlyoutMenu.restore', {
+      defaultMessage: 'Restore',
+    }),
+    'euiExpression.invalid': i18n.translate('core.euiExpression.invalid', {
+      defaultMessage: 'Invalid expression',
+      description: 'Screen reader label for the warning icon shown on an invalid EuiExpression',
+    }),
   };
 };

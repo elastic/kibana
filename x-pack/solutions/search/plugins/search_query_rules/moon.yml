@@ -29,7 +29,6 @@ dependsOn:
   - '@kbn/search-navigation'
   - '@kbn/doc-links'
   - '@kbn/core-http-server'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/logging'
   - '@kbn/shared-ux-page-kibana-template'
   - '@kbn/try-in-console'
@@ -42,20 +41,24 @@ dependsOn:
   - '@kbn/cloud-plugin'
   - '@kbn/react-query'
   - '@kbn/core-chrome-browser'
+  - '@kbn/app-header'
+  - '@kbn/core-chrome-browser-context-mocks'
   - '@kbn/ui-callout'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/scout-search'
 tags:
   - plugin
   - prod
   - group-search
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - __mocks__/**/*
     - common/**/*
     - public/**/*
     - server/**/*
+    - test/scout/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}
