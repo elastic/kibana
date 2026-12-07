@@ -83,6 +83,18 @@ describe('createHttpReader', () => {
     );
   });
 
+  it('leaves the user name and password out of its errors', async () => {
+    const withCredentials = registryUrl.replace('http://', 'http://user:secret@');
+
+    await expect(read()(`${withCredentials}/missing`)).rejects.toThrow(
+      `Failed to read ${registryUrl}/missing: HTTP 404`
+    );
+    // Nothing listens on port 1: node-fetch names the URL in its error.
+    const error = await read()('http://user:secret@127.0.0.1:1/file').catch((e: Error) => e);
+    expect(String(error)).toContain('http://127.0.0.1:1/file');
+    expect(String(error)).not.toContain('secret');
+  });
+
   it('gives up after the timeout, and when the caller aborts', async () => {
     await expect(read({ timeoutMs: 100 })(`${registryUrl}/slow`)).rejects.toThrow(
       `Failed to read ${registryUrl}/slow: no response after 100 ms`

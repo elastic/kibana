@@ -365,17 +365,22 @@ describe('syncConnectorCatalog', () => {
       );
     });
 
-    it('gives no stored manifest when the index has none or it no longer parses', async () => {
+    it('gives no stored manifest when the index has none', async () => {
       const check = jest.fn<void, Parameters<CheckCatalogManifestUpdate>>();
       await run(10, check);
       expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ stored: undefined }));
+    });
 
+    it('writes nothing when the stored manifest no longer parses', async () => {
+      const check = jest.fn<void, Parameters<CheckCatalogManifestUpdate>>();
       storage.getManifest.mockResolvedValue({ ...storedManifest, raw: '{' });
-      await run(10, check);
-      expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ stored: undefined }));
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('The stored connector catalog manifest cannot be parsed')
+
+      await expect(run(10, check)).rejects.toThrow(
+        'The stored connector catalog manifest cannot be parsed, so no update can be checked against it'
       );
+      expect(check).not.toHaveBeenCalled();
+      expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
+      expect(storage.replaceManifest).not.toHaveBeenCalled();
     });
 
     it('writes nothing when the check throws', async () => {

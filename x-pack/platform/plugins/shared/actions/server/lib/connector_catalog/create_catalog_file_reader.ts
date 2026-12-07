@@ -14,6 +14,18 @@ import { request } from '../axios_utils';
 import { getErrorMessage } from './get_error_message';
 import type { CatalogFileReader } from './types';
 
+// The URL without its user name and password, for error messages.
+const redactUrl = (url: string): string => {
+  try {
+    const parsed = new URL(url);
+    parsed.username = '';
+    parsed.password = '';
+    return parsed.href;
+  } catch {
+    return url;
+  }
+};
+
 /**
  * Returns a reader that GETs catalog files with the actions network settings: proxy, TLS,
  * custom hosts and `allowedHosts`. Each request has a timeout and a size limit, and follows no
@@ -35,7 +47,7 @@ export const createCatalogFileReader = ({
 
   return async (url, { signal } = {}) => {
     signal?.throwIfAborted();
-    const errorPrefix = `Failed to read connector catalog file ${url}`;
+    const errorPrefix = `Failed to read connector catalog file ${redactUrl(url)}`;
     const controller = new AbortController();
     const abortOnStop = () => controller.abort(signal?.reason);
     const timeoutReason = new Error(`request timed out after ${timeoutMs} ms`);
@@ -52,6 +64,8 @@ export const createCatalogFileReader = ({
         responseType: 'arraybuffer',
         maxContentLength: maxResponseBytes,
         maxRedirects: 0,
+        // Only a 200 carries the file: 204 or 206 would return no or partial content.
+        validateStatus: (status) => status === 200,
         timeout: timeoutMs,
         signal: controller.signal,
       });
@@ -71,7 +85,9 @@ export const createCatalogFileReader = ({
           );
         }
       }
-      throw new Error(`${errorPrefix}: ${getErrorMessage(error)}`, { cause: error });
+      throw new Error(`${errorPrefix}: ${getErrorMessage(error).split(url).join(redactUrl(url))}`, {
+        cause: error,
+      });
     } finally {
       signal?.removeEventListener('abort', abortOnStop);
       deadline.removeEventListener('abort', abortOnTimeout);

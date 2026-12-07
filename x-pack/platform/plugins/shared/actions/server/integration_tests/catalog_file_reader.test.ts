@@ -89,6 +89,11 @@ describe('createCatalogFileReader', () => {
         res.end();
         return;
       }
+      if (req.url === '/empty') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
       res.writeHead(req.url === '/file' ? 200 : 404);
       res.end(req.url === '/file' ? body : 'not found');
     });
@@ -141,9 +146,19 @@ describe('createCatalogFileReader', () => {
       `Failed to read connector catalog file ${registryUrl}/missing: HTTP 404`
     );
     await expect(createReader()(`${registryUrl}/redirect`)).rejects.toThrow('HTTP 302');
+    await expect(createReader()(`${registryUrl}/empty`)).rejects.toThrow('HTTP 204');
     await expect(createReader({}, 4)(`${registryUrl}/file`)).rejects.toThrow(
       'response exceeds the size limit of 4 bytes'
     );
+  });
+
+  it('leaves the user name and password out of its errors', async () => {
+    const withCredentials = registryUrl.replace('http://', 'http://user:secret@');
+
+    const error = await createReader()(`${withCredentials}/missing`).catch((e: Error) => e);
+
+    expect(String(error)).toContain(`${registryUrl}/missing: HTTP 404`);
+    expect(String(error)).not.toContain('secret');
   });
 
   it('stops when the caller aborts', async () => {

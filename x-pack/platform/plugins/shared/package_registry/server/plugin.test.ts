@@ -20,12 +20,15 @@ const createPlugin = (rawConfig: Record<string, unknown> = {}) =>
   );
 
 describe('PackageRegistryPlugin', () => {
-  it('defaults to the public registry and to the GPG key the build downloads for Fleet', () => {
+  it('defaults to the public registry and to the GPG key the build downloads for this plugin', () => {
     const { registryUrl, gpgKeyPath, isAirGapped } = config.schema.validate({});
 
     expect(registryUrl).toBe('https://epr.elastic.co');
     expect(gpgKeyPath).toBe(
-      join(REPO_ROOT, 'x-pack/platform/plugins/shared/fleet/target/keys/GPG-KEY-elasticsearch')
+      join(
+        REPO_ROOT,
+        'x-pack/platform/plugins/shared/package_registry/target/keys/GPG-KEY-elasticsearch'
+      )
     );
     expect(isAirGapped).toBe(false);
   });
@@ -35,6 +38,13 @@ describe('PackageRegistryPlugin', () => {
 
     expect(plugin.setup().registryUrl).toBe('http://registry.test');
     expect(plugin.start()).toBe(plugin.setup());
+  });
+
+  it('leaves the user name and password out of the registry URL it shows', () => {
+    const plugin = createPlugin({ registryUrl: 'https://user:secret@mirror.test/epr' });
+
+    expect(plugin.setup().registryUrl).toBe('https://mirror.test/epr');
+    expect(plugin.setup().createClient().registryUrl).toBe('https://mirror.test/epr');
   });
 
   it('uses the reader a consumer passes', async () => {

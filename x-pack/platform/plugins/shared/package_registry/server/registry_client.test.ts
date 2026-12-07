@@ -15,8 +15,8 @@ import {
   generateSigningKey,
   signZip,
 } from './test_utils';
+import { PackageSizeLimitError } from './errors';
 import type { BackendPackage, GetPackageOptions, RegistryBackend, RegistryReader } from './types';
-import { PackageSizeLimitError } from './types';
 
 const REGISTRY_URL = 'http://registry.test';
 const NAME = 'some_content';
@@ -32,12 +32,14 @@ describe('createRegistryClient', () => {
     {
       signer = keys,
       kibanaVersionRange,
-    }: { signer?: SigningKey; kibanaVersionRange?: string | null } = {}
+      manifestYaml,
+    }: { signer?: SigningKey; kibanaVersionRange?: string | null; manifestYaml?: string } = {}
   ): Promise<ServedPackage> => {
     const zip = await buildPackageZip({
       name: NAME,
       version,
       kibanaVersionRange,
+      manifestYaml,
       files: { 'content/a.txt': 'abcdefghijklmnopqrstuvwxyz', 'docs/README.md': 'docs' },
     });
     const pkg = { name: NAME, version, zip, signature: await signZip(zip, signer) };
@@ -100,6 +102,19 @@ describe('createRegistryClient', () => {
 
       const searchUrl = new URL(read.mock.calls[0][0]);
       expect(searchUrl.searchParams.get('kibana.version')).toBe(KIBANA_VERSION);
+    });
+
+    it.each([
+      ['not JSON', 'not json'],
+      ['not a list', '{"name":"x"}'],
+      ['a result without a download path', '[{"name":"x","version":"1.0.0"}]'],
+      ['a download path that is not a string', '[{"name":"x","version":"1.0.0","download":7}]'],
+    ])('rejects a search response that is %s', async (_, body) => {
+      read.mockResolvedValue(Buffer.from(body));
+
+      await expect(createClient().listVersions(NAME)).rejects.toThrow(
+        `The package search ${REGISTRY_URL}/search?`
+      );
     });
   });
 
@@ -191,6 +206,34 @@ describe('createRegistryClient', () => {
       await expect(getLatest()).rejects.toThrow(
         `${NAME}-1.0.0 has no valid Kibana version range in conditions.kibana.version`
       );
+    });
+
+    it('rejects a package whose manifest names another package or version', async () => {
+      await servePackage('1.0.0', {
+        manifestYaml: `name: ${NAME}\nversion: 0.9.0\nconditions:\n  kibana:\n    version: "^9.5.0"\n`,
+      });
+
+      await expect(getLatest()).rejects.toThrow(
+        `The manifest.yml of ${NAME}-1.0.0 names ${NAME}-0.9.0`
+      );
+    });
+
+    it('rejects a package with a manifest.yml over 1 MiB', async () => {
+      await servePackage('1.0.0', {
+        manifestYaml: `name: ${NAME}\nversion: 1.0.0\n# ${'x'.repeat(1024 * 1024)}\n`,
+      });
+
+      await expect(getLatest()).rejects.toThrow(`The manifest.yml of ${NAME}-1.0.0 is too large`);
+    });
+
+    it('does not download a package outside the registry path', async () => {
+      const client = createClient({ registryUrl: `${REGISTRY_URL}/epr` });
+      const pkg = { name: NAME, version: '1.0.0', locator: { download: '../other.zip' } };
+
+      await expect(client.getPackage(pkg, options({ verification: 'optional' }))).rejects.toThrow(
+        'Package path "../other.zip" is outside the registry'
+      );
+      expect(read).not.toHaveBeenCalled();
     });
 
     it('does not download a package from another host', async () => {
@@ -323,6 +366,20 @@ describe('createRegistryClient', () => {
       await expect(opened.readFile('b.txt')).rejects.toThrow(
         'The package files exceed the limit of 8 bytes'
       );
+    });
+
+    it('bounds the total size of files read in parallel', async () => {
+      const opened = await stubClient(backendPackage()).openPackage(
+        pkg,
+        options({ maxUnpackedBytes: 8 })
+      );
+
+      const results = await Promise.allSettled([
+        opened.readFile('a.txt'),
+        opened.readFile('b.txt'),
+      ]);
+
+      expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
     });
   });
 });

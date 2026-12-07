@@ -99,9 +99,11 @@ describe('checkEprManifestUpdate', () => {
     ).toThrow('The connector catalog version "latest" is not a semver version');
   });
 
-  it('skips the version comparison against a stored catalog with another version scheme', () => {
+  it('refuses an update of a stored catalog whose version is not semver', () => {
     const stored = manifest('2026-11', [row('.a', '1.0')]);
 
-    expect(() => checkEprManifestUpdate({ stored, incoming: v1 })).not.toThrow();
+    expect(() => checkEprManifestUpdate({ stored, incoming: v1 })).toThrow(
+      'The stored connector catalog version "2026-11" is not a semver version'
+    );
   });
 });

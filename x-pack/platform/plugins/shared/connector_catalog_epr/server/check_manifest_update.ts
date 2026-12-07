@@ -39,7 +39,7 @@ const toHashByKey = (definitions: CatalogManifestDefinitionEntry[]): Map<string,
 
 /**
  * Accepts a catalog from EPR only if no saved connector changes because of it.
- * - The catalogVersion is a semver version, and higher than the stored one. An older signed
+ * - Both catalogVersions are semver versions, and the incoming one is higher. An older signed
  *   package that a mirror still serves cannot roll back the catalog.
  * - Every stored id@version is still listed with the same content. Packages are cumulative,
  *   and a published version never changes.
@@ -56,18 +56,21 @@ export const checkEprManifestUpdate: CheckCatalogManifestUpdate = ({ stored, inc
   }
 
   const storedVersion = stored.parsed.catalogVersion;
-  // A stored catalog from another source may use another version scheme. It cannot be compared.
-  if (semver.valid(storedVersion) !== null) {
-    if (semver.lt(catalogVersion, storedVersion)) {
-      throw new Error(
-        `The connector catalog version ${catalogVersion} is older than the stored version ${storedVersion}`
-      );
-    }
-    if (semver.eq(catalogVersion, storedVersion)) {
-      throw new Error(
-        `The connector catalog version ${catalogVersion} is already stored with other content`
-      );
-    }
+  // A version that cannot be compared could hide a rollback, so it is refused, not skipped.
+  if (semver.valid(storedVersion) === null) {
+    throw new Error(
+      `The stored connector catalog version "${storedVersion}" is not a semver version, so ${catalogVersion} cannot be compared with it`
+    );
+  }
+  if (semver.lt(catalogVersion, storedVersion)) {
+    throw new Error(
+      `The connector catalog version ${catalogVersion} is older than the stored version ${storedVersion}`
+    );
+  }
+  if (semver.eq(catalogVersion, storedVersion)) {
+    throw new Error(
+      `The connector catalog version ${catalogVersion} is already stored with other content`
+    );
   }
 
   const dropped: string[] = [];

@@ -9,6 +9,7 @@ import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import fetch from 'node-fetch';
 import { timeoutSignal } from '@kbn/std';
+import { redactUrl, redactUrlIn } from './redact_url';
 import type { RegistryReader } from './types';
 
 export interface HttpReaderOptions {
@@ -48,10 +49,12 @@ export const createHttpReader = ({
     try {
       return await read(url, signal ? AbortSignal.any([signal, deadline]) : deadline);
     } catch (error) {
+      const target = redactUrl(url);
       if (deadline.aborted) {
-        throw new Error(`Failed to read ${url}: no response after ${timeoutMs} ms`);
+        throw new Error(`Failed to read ${target}: no response after ${timeoutMs} ms`);
       }
-      throw new Error(`Failed to read ${url}: ${error.message}`);
+      // node-fetch errors name the URL, with any user name and password in it.
+      throw new Error(`Failed to read ${target}: ${redactUrlIn(error.message, url)}`);
     } finally {
       deadline.dispose();
     }

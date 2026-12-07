@@ -29,11 +29,10 @@ const parseStoredManifest = (
   try {
     return { raw: stored.raw, parsed: parseCatalogManifest(stored.raw, { maxEntries, logger }) };
   } catch (error) {
-    // A stored manifest that no longer parses gives the check nothing to compare with.
-    logger.warn(
-      `The stored connector catalog manifest cannot be parsed: ${getErrorMessage(error)}`
+    // Treating it as no stored catalog would let an update drop what saved connectors use.
+    throw new Error(
+      `The stored connector catalog manifest cannot be parsed, so no update can be checked against it: ${getErrorMessage(error)}`
     );
-    return undefined;
   }
 };
 

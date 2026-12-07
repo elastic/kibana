@@ -31,7 +31,9 @@ The setup and start contracts are the same: `registryUrl` and `createClient({ re
 - A version is a zip with a detached OpenPGP signature (`.zip.sig`). With the `required` policy, a version without a signature is refused before the zip is downloaded.
 - The Kibana range is `conditions.kibana.version` in the package's `manifest.yml`.
 - Files are unpacked one at a time, when read.
-- Registry paths are resolved against the registry, never against another host.
+- Registry paths are resolved against the registry, never against another host or a parent path.
+- The `/search` response is validated, and the `name` and `version` in the signed `manifest.yml` must match the listed version.
+- A zip that lists a file twice is refused; yauzl refuses absolute paths and `..` in entry names.
 
 ## Settings
 
@@ -47,7 +49,9 @@ xpack.packageRegistry.isAirGapped: false                    # xpack.fleet.isAirG
 
 `proxyUrl` applies to the default reader only. A consumer can pass its own reader: the connector catalog passes the actions reader, so `xpack.actions.proxyUrl`, `ssl`, `customHosts` and `allowedHosts` apply to it.
 
-`gpgKeyPath` defaults to the key file that the Kibana build downloads for Fleet, `x-pack/platform/plugins/shared/fleet/target/keys/GPG-KEY-elasticsearch`. A development checkout does not have it; download https://artifacts.elastic.co/GPG-KEY-elasticsearch there, or set `gpgKeyPath`.
+`gpgKeyPath` defaults to the key file that the Kibana build downloads into this plugin, `x-pack/platform/plugins/shared/package_registry/target/keys/GPG-KEY-elasticsearch`, as it does for Fleet. A development checkout does not have it; download https://artifacts.elastic.co/GPG-KEY-elasticsearch there, or set `gpgKeyPath`.
+
+`registryUrl` may hold a user name and password for a mirror. They are left out of the `registryUrl` the contract shows, and out of the default reader's errors.
 
 ## Test helpers
 
@@ -58,7 +62,6 @@ xpack.packageRegistry.isAirGapped: false                    # xpack.fleet.isAirG
 1. Signature checks: Fleet's `package_verification.ts` calls `verifyPackageSignature`, and keeps its `unknown` handling.
 2. Search and download: `fetchList`, `fetchFindLatestPackage`, `fetchInfo` and `fetchArchiveBuffer` call the client. Fleet keeps its archive cache and bundled packages.
 3. Settings: Fleet's `registryUrl`, `registryProxyUrl`, `isAirGapped` and `packageVerification.gpgKeyPath` become deprecated aliases of these.
-4. The build downloads the key for this plugin instead of Fleet.
 
 ## Tests
 

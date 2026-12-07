@@ -19,6 +19,8 @@ export interface PackageZipContent {
   kibanaVersionRange?: string | null;
   /** Files by path relative to the package root, next to manifest.yml. */
   files?: Record<string, string | Buffer>;
+  /** Replaces the manifest.yml built from the fields above. */
+  manifestYaml?: string;
 }
 
 /** Builds an EPR package zip: `<name>-<version>/manifest.yml` and the given files. */
@@ -27,16 +29,18 @@ export const buildPackageZip = ({
   version,
   kibanaVersionRange = '^9.5.0',
   files = {},
+  manifestYaml,
 }: PackageZipContent): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     const root = `${name}-${version}`;
     const zip = new yazl.ZipFile();
     zip.addBuffer(
       Buffer.from(
-        `name: ${name}\nversion: ${version}\n` +
-          (kibanaVersionRange === null
-            ? ''
-            : `conditions:\n  kibana:\n    version: "${kibanaVersionRange}"\n`)
+        manifestYaml ??
+          `name: ${name}\nversion: ${version}\n` +
+            (kibanaVersionRange === null
+              ? ''
+              : `conditions:\n  kibana:\n    version: "${kibanaVersionRange}"\n`)
       ),
       `${root}/manifest.yml`
     );

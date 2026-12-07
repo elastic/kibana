@@ -24,6 +24,12 @@ export const openZip = (zip: Buffer): Promise<ZipArchive> =>
       const entries = new Map<string, yauzl.Entry>();
       zipFile.on('error', reject);
       zipFile.on('entry', (entry: yauzl.Entry) => {
+        // yauzl already refuses absolute paths, `..` segments and backslashes in names.
+        if (entries.has(entry.fileName)) {
+          zipFile.close();
+          reject(new Error(`The package zip lists ${entry.fileName} more than once`));
+          return;
+        }
         if (!entry.fileName.endsWith('/')) {
           entries.set(entry.fileName, entry);
         }

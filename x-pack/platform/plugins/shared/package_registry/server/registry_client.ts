@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { PackageSizeLimitError } from './errors';
 import { assertSupportsKibanaVersion } from './kibana_version';
+import { redactUrl } from './redact_url';
 import { verifyDetachedSignature } from './signature';
 import type {
   OpenedPackage,
@@ -13,7 +15,6 @@ import type {
   RegistryBackend,
   RegistryRequestOptions,
 } from './types';
-import { PackageSizeLimitError } from './types';
 
 export interface RegistryClientOptions {
   backend: RegistryBackend;
@@ -59,29 +60,36 @@ export const createRegistryClient = ({
     });
 
     let bytesRead = 0;
+    const readWithinLimit = async (path: string): Promise<Buffer> => {
+      try {
+        const content = await opened.readFile(path, maxUnpackedBytes - bytesRead);
+        bytesRead += content.length;
+        return content;
+      } catch (error) {
+        if (error instanceof PackageSizeLimitError) {
+          throw new Error(`The package files exceed the limit of ${maxUnpackedBytes} bytes`);
+        }
+        throw error;
+      }
+    };
+    // Reads run one at a time, so reads in parallel cannot together pass the limit.
+    let previousRead: Promise<unknown> = Promise.resolve();
     const result: OpenedPackage = {
       name: pkg.name,
       version: pkg.version,
       verification,
       listFiles: () => opened.listFiles(),
-      readFile: async (path) => {
-        try {
-          const content = await opened.readFile(path, maxUnpackedBytes - bytesRead);
-          bytesRead += content.length;
-          return content;
-        } catch (error) {
-          if (error instanceof PackageSizeLimitError) {
-            throw new Error(`The package files exceed the limit of ${maxUnpackedBytes} bytes`);
-          }
-          throw error;
-        }
+      readFile: (path) => {
+        const read = previousRead.then(() => readWithinLimit(path));
+        previousRead = read.catch(() => undefined);
+        return read;
       },
     };
     return result;
   };
 
   return {
-    registryUrl,
+    registryUrl: redactUrl(registryUrl),
 
     listVersions: async (name: string, { signal }: RegistryRequestOptions = {}) => {
       assertReachable();

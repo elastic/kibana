@@ -14,24 +14,28 @@ import type {
   RegistryBackendFactory,
   RegistryRequestOptions,
 } from '../../types';
-import { PackageSizeLimitError } from '../../types';
+import { PackageSizeLimitError } from '../../errors';
 import { searchPackageVersions } from './epr_search';
 import { openZip } from './zip';
 
-/** The package manifest, at the root of the package. */
-export const PACKAGE_MANIFEST_PATH = 'manifest.yml';
+// The package manifest, at the root of the package.
+const PACKAGE_MANIFEST_PATH = 'manifest.yml';
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const readKibanaVersionRange = (manifestYaml: string): unknown => {
+// The fields of manifest.yml that are used, unchecked.
+const readManifest = (
+  manifestYaml: string
+): { name: unknown; version: unknown; kibanaVersionRange: unknown } => {
   const manifest: unknown = parse(manifestYaml);
-  if (!isRecord(manifest) || !isRecord(manifest.conditions)) {
-    return undefined;
+  if (!isRecord(manifest)) {
+    return { name: undefined, version: undefined, kibanaVersionRange: undefined };
   }
-  const { kibana } = manifest.conditions;
-  return isRecord(kibana) ? kibana.version : undefined;
+  const { name, version, conditions } = manifest;
+  const kibana = isRecord(conditions) ? conditions.kibana : undefined;
+  return { name, version, kibanaVersionRange: isRecord(kibana) ? kibana.version : undefined };
 };
 
 /**
@@ -124,11 +128,17 @@ export const createEprBackend: RegistryBackendFactory = ({
       if (manifestEntry.uncompressedSize > MAX_MANIFEST_BYTES) {
         throw new Error(`The ${PACKAGE_MANIFEST_PATH} of ${label} is too large`);
       }
-      const manifestYaml = (await archive.read(manifestEntry)).toString('utf8');
+      const manifest = readManifest((await archive.read(manifestEntry)).toString('utf8'));
+      // Ties the signed package to the version the unsigned search listed.
+      if (manifest.name !== name || manifest.version !== version) {
+        throw new Error(
+          `The ${PACKAGE_MANIFEST_PATH} of ${label} names ${String(manifest.name)}-${String(manifest.version)}`
+        );
+      }
 
       return {
         verification,
-        kibanaVersionRange: readKibanaVersionRange(manifestYaml),
+        kibanaVersionRange: manifest.kibanaVersionRange,
         listFiles: () =>
           [...archive.entries.keys()]
             .filter((path) => path.startsWith(root))

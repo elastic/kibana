@@ -19,6 +19,9 @@ A catalog update must never change a saved connector. Elastic does not upgrade a
 - it drops or changes a stored `id@version`. Packages are cumulative, and a published version never changes.
 - it lists more than 1 version of a connector id. The actions plugin registers 1 version per id, so a second version would replace the one saved connectors run. This rule can go once each connector runs its pinned version (elastic/kibana#302078).
 - it lists an `id@version` twice.
+- the stored manifest no longer parses, or its `catalogVersion` is not a semver version. A catalog that cannot be compared could hide a rollback.
+
+Together, these rules mean a connector cannot move to a new version until each connector runs its pinned version (elastic/kibana#302078). Until then, a package can only add connector ids.
 
 ## Settings
 
@@ -34,7 +37,7 @@ xpack.packageRegistry.gpgKeyPath: /path/to/GPG-KEY-elasticsearch
 xpack.actions.proxyUrl: http://proxy.internal:3128
 ```
 
-`xpack.packageRegistry.gpgKeyPath` defaults to the key file that the Kibana build downloads for Fleet; see the package registry README.
+`xpack.packageRegistry.gpgKeyPath` defaults to the key file that the Kibana build downloads into the package registry plugin; see the package registry README.
 
 ## Tests
 

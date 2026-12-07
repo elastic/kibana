@@ -10,6 +10,7 @@ import type { Plugin, PluginInitializerContext } from '@kbn/core/server';
 import { REGISTRY_BACKENDS } from './backends';
 import type { PackageRegistryConfig } from './config';
 import { createHttpReader } from './http_reader';
+import { redactUrl } from './redact_url';
 import { createRegistryClient } from './registry_client';
 import type { PackageRegistryPluginSetup, PackageRegistryPluginStart } from './types';
 
@@ -43,7 +44,7 @@ export class PackageRegistryPlugin implements Plugin<
       maxResponseBytes: MAX_RESPONSE_BYTES,
     });
     this.contract = {
-      registryUrl,
+      registryUrl: redactUrl(registryUrl),
       createClient: ({ read = defaultRead } = {}) => {
         const readPublicKey = () => readGpgKey(gpgKeyPath);
         return createRegistryClient({

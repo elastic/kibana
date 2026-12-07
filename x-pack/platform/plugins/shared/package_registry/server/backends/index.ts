@@ -15,5 +15,3 @@ import { createEprBackend } from './epr/epr_backend';
 export const REGISTRY_BACKENDS = {
   epr: createEprBackend,
 } as const satisfies Record<string, RegistryBackendFactory>;
-
-export type RegistryBackendType = keyof typeof REGISTRY_BACKENDS;

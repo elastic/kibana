@@ -63,6 +63,7 @@ export interface RegistryPackage {
 }
 
 export interface PackageRegistryClient {
+  /** For display: without a user name or password. */
   readonly registryUrl: string;
   /** The versions that support this Kibana, highest first. */
   listVersions(name: string, options?: RegistryRequestOptions): Promise<RegistryPackageVersion[]>;
@@ -86,6 +87,7 @@ export interface CreateClientOptions {
 }
 
 export interface PackageRegistryPluginSetup {
+  /** For display: without a user name or password. */
   readonly registryUrl: string;
   createClient(options?: CreateClientOptions): PackageRegistryClient;
 }
@@ -101,7 +103,7 @@ export interface BackendPackage {
   /** The `conditions.kibana.version` range the package declares, unchecked. */
   kibanaVersionRange: unknown;
   listFiles(): string[];
-  /** Throws `PackageSizeLimitError` when the file is larger than `maxBytes`. */
+  /** Throws `PackageSizeLimitError` when the file is larger than `maxBytes`. Not called in parallel. */
   readFile(path: string, maxBytes: number): Promise<Buffer>;
 }
 
@@ -128,6 +130,3 @@ export interface RegistryBackendContext {
 }
 
 export type RegistryBackendFactory = (context: RegistryBackendContext) => RegistryBackend;
-
-/** Thrown by a backend when a file is larger than the size left to read. */
-export class PackageSizeLimitError extends Error {}

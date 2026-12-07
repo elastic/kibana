@@ -79,10 +79,10 @@ export interface CatalogManifestUpdate {
 /** Throws when the incoming manifest must not be stored. Nothing is written then. */
 export type CheckCatalogManifestUpdate = (update: CatalogManifestUpdate) => void;
 
-/** A catalog source that another plugin registers. The actions plugin verifies what it reads. */
 /** GETs a catalog file with the actions network settings, and returns its bytes. */
 export type CatalogFileReader = (url: string, options?: CatalogRequestOptions) => Promise<Buffer>;
 
+/** A catalog source that another plugin registers. The actions plugin verifies what it reads. */
 export interface ConnectorCatalogSourceRegistration {
   /** Names the source in logs. */
   name: string;
