@@ -71,6 +71,31 @@ const baseInvestigationSchema = lazySchema(() =>
       .enum(INVESTIGATION_TRIGGER_TYPES)
       .describe('What initiated the investigation: automatic or manual.'),
     started_at: z.string().describe('When the investigation started (ISO 8601 timestamp).'),
+    team: z
+      .string()
+      .max(200)
+      .optional()
+      .describe('Slug of the team that owns the investigation, when one does.'),
+    team_name: z.string().max(200).optional().describe('Display name of the owning team.'),
+    team_status: z
+      .enum(['suggested', 'confirmed'])
+      .optional()
+      .describe('Whether the owning team is confirmed or only suggested.'),
+    services: z
+      .array(z.string().max(200))
+      .max(20)
+      .optional()
+      .describe('Services the investigation concerns, the alerted one first.'),
+    team_slack_channel: z
+      .string()
+      .max(200)
+      .optional()
+      .describe('Slack channel the owning team receives its investigations in, when set.'),
+    team_pagerduty_routing_key: z
+      .string()
+      .max(200)
+      .optional()
+      .describe('PagerDuty routing key for the owning team, when set.'),
   })
 );
 

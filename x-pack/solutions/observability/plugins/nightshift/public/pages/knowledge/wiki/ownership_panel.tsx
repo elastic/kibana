@@ -76,6 +76,8 @@ export const TeamOwnershipPanel = ({ team, canManage }: { team: Team; canManage:
   const [isAdding, setIsAdding] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [reachedVia, setReachedVia] = useState(team.reached_via ?? '');
+  const [slackChannel, setSlackChannel] = useState(team.destinations?.slack_channel ?? '');
+  const [routingKey, setRoutingKey] = useState(team.destinations?.pagerduty_routing_key ?? '');
   const [aliases, setAliases] = useState(team.aliases.join(', '));
 
   // Services other teams hold, offered so a service can be moved here from its current owner.
@@ -295,6 +297,35 @@ export const TeamOwnershipPanel = ({ team, canManage }: { team: Team; canManage:
               onChange={(event) => setAliases(event.target.value)}
             />
           </EuiFormRow>
+          <EuiFormRow
+            fullWidth
+            label={i18n.translate('xpack.nightshift.ownership.slackChannel', {
+              defaultMessage: 'Slack channel',
+            })}
+          >
+            <EuiFieldText
+              fullWidth
+              compressed
+              placeholder="#team-oncall"
+              value={slackChannel}
+              onChange={(event) => setSlackChannel(event.target.value)}
+              data-test-subj="nightshiftTeamSlackChannel"
+            />
+          </EuiFormRow>
+          <EuiFormRow
+            fullWidth
+            label={i18n.translate('xpack.nightshift.ownership.pagerdutyKey', {
+              defaultMessage: 'PagerDuty routing key',
+            })}
+          >
+            <EuiFieldText
+              fullWidth
+              compressed
+              value={routingKey}
+              onChange={(event) => setRoutingKey(event.target.value)}
+              data-test-subj="nightshiftTeamPagerDutyKey"
+            />
+          </EuiFormRow>
           <EuiSpacer size="s" />
           <EuiFlexGroup gutterSize="s" responsive={false}>
             <EuiFlexItem grow={false}>
@@ -307,6 +338,10 @@ export const TeamOwnershipPanel = ({ team, canManage }: { team: Team; canManage:
                     slug: team.slug,
                     body: {
                       reached_via: reachedVia,
+                      destinations: {
+                        slack_channel: slackChannel,
+                        pagerduty_routing_key: routingKey,
+                      },
                       aliases: aliases
                         .split(',')
                         .map((alias) => alias.trim())
@@ -345,6 +380,24 @@ export const TeamOwnershipPanel = ({ team, canManage }: { team: Team; canManage:
               :
             </strong>{' '}
             {team.aliases.length ? team.aliases.join(', ') : '—'}
+          </EuiText>
+          <EuiText size="s">
+            <strong>
+              {i18n.translate('xpack.nightshift.ownership.slackChannel', {
+                defaultMessage: 'Slack channel',
+              })}
+              :
+            </strong>{' '}
+            {team.destinations?.slack_channel || '—'}
+          </EuiText>
+          <EuiText size="s">
+            <strong>
+              {i18n.translate('xpack.nightshift.ownership.pagerdutyKey', {
+                defaultMessage: 'PagerDuty routing key',
+              })}
+              :
+            </strong>{' '}
+            {team.destinations?.pagerduty_routing_key ? 'set' : '—'}
           </EuiText>
         </>
       )}

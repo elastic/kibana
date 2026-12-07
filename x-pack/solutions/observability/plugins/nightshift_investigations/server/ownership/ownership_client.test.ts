@@ -134,4 +134,23 @@ describe('ownership client', () => {
     expect(team.history[0].change).toBe('removed AUTOOPS');
     await expect(client.getTeam(request, 'nope')).rejects.toBeInstanceOf(OwnershipNotFoundError);
   });
+
+  it('stores where a teams investigations are sent and clears it when emptied', async () => {
+    const { client } = setup();
+    await client.upsertTeam(request, undefined, { name: 'Opex' });
+
+    const set = await client.upsertTeam(request, 'opex', {
+      destinations: { slack_channel: ' #opex-oncall ', pagerduty_routing_key: 'abc' },
+    });
+    expect(set.destinations).toEqual({
+      slack_channel: '#opex-oncall',
+      pagerduty_routing_key: 'abc',
+    });
+    expect(set.history[0].change).toContain('where its investigations are sent');
+
+    const cleared = await client.upsertTeam(request, 'opex', {
+      destinations: { slack_channel: '', pagerduty_routing_key: '' },
+    });
+    expect(cleared.destinations).toBeUndefined();
+  });
 });

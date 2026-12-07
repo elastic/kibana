@@ -21,6 +21,7 @@ import {
   type OwnershipStatus,
   type ServiceOwnerResponse,
   type Team,
+  type TeamDestinations,
 } from '../../common/ownership';
 import {
   NIGHTSHIFT_OWNERSHIP_SO_ID,
@@ -41,6 +42,7 @@ export interface TeamInput {
   name?: string;
   aliases?: string[];
   reached_via?: string;
+  destinations?: TeamDestinations;
   status?: OwnershipStatus;
   source?: string;
 }
@@ -227,6 +229,18 @@ export const createOwnershipClient = ({
         if (input.reached_via !== undefined && input.reached_via.trim() !== team.reached_via) {
           team.reached_via = input.reached_via.trim() || undefined;
           changes.push('changed where the team is reached');
+        }
+        if (input.destinations !== undefined) {
+          const next: TeamDestinations = {
+            ...(input.destinations.slack_channel?.trim()
+              ? { slack_channel: input.destinations.slack_channel.trim() }
+              : {}),
+            ...(input.destinations.pagerduty_routing_key?.trim()
+              ? { pagerduty_routing_key: input.destinations.pagerduty_routing_key.trim() }
+              : {}),
+          };
+          team.destinations = Object.keys(next).length > 0 ? next : undefined;
+          changes.push('changed where its investigations are sent');
         }
         if (input.status !== undefined && input.status !== team.status) {
           team.status = input.status;

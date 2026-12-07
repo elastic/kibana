@@ -330,4 +330,5 @@ export {
   type OwnershipStatus,
   type ServiceOwnerResponse,
   type Team,
+  type TeamDestinations,
 } from './ownership';

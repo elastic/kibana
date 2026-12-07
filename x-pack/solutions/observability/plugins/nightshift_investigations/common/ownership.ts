@@ -32,6 +32,17 @@ export interface OwnershipChange {
   change: string;
 }
 
+/**
+ * Where to send an investigation that belongs to a team. Nothing here is used to deliver yet: a
+ * workflow subscribed to the investigation events reads it from the event.
+ */
+export interface TeamDestinations {
+  /** A Slack channel name or id, e.g. `#payments-oncall`. */
+  slack_channel?: string;
+  /** The PagerDuty Events API routing key (or its reference), for Event Orchestration. */
+  pagerduty_routing_key?: string;
+}
+
 export interface Team {
   /** Stable id, also the team tag value (`team:<slug>`). */
   slug: string;
@@ -42,6 +53,7 @@ export interface Team {
   aliases: string[];
   /** Where the team is reached, e.g. a PagerDuty escalation policy or a Slack channel. */
   reached_via?: string;
+  destinations?: TeamDestinations;
   services: OwnedService[];
   history: OwnershipChange[];
 }

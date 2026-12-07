@@ -1940,6 +1940,57 @@ export class NightshiftInvestigationsClient {
    * any other subject to a Slack thread the investigation also reports in. Undefined when it has
    * no subject.
    */
+  /**
+   * The owning team and services of an investigation, with where the team is reached, for a
+   * workflow that routes on them. Empty when the investigation has none, and never fails the
+   * event it is added to.
+   */
+  async getLifecycleOwnership(investigationId: string): Promise<{
+    team?: string;
+    team_name?: string;
+    team_status?: 'suggested' | 'confirmed';
+    services?: string[];
+    team_slack_channel?: string;
+    team_pagerduty_routing_key?: string;
+  }> {
+    try {
+      const { agentBuilder } = this.requireWriteDeps();
+      const conversations = await agentBuilder.conversations.getScopedClient({
+        request: this.request,
+      });
+      const { metadata = {} } = await conversations.get(investigationId);
+      const team = typeof metadata.team === 'string' && metadata.team ? metadata.team : undefined;
+      const services = Array.isArray(metadata.services)
+        ? metadata.services.filter((service): service is string => typeof service === 'string')
+        : undefined;
+      const record =
+        team && this.ownership
+          ? await this.ownership.getTeam(this.request, team).catch(() => undefined)
+          : undefined;
+      return {
+        ...(team ? { team } : {}),
+        ...(record ? { team_name: record.name } : {}),
+        ...(team
+          ? {
+              team_status:
+                metadata.team_status === 'confirmed'
+                  ? ('confirmed' as const)
+                  : ('suggested' as const),
+            }
+          : {}),
+        ...(services?.length ? { services } : {}),
+        ...(record?.destinations?.slack_channel
+          ? { team_slack_channel: record.destinations.slack_channel }
+          : {}),
+        ...(record?.destinations?.pagerduty_routing_key
+          ? { team_pagerduty_routing_key: record.destinations.pagerduty_routing_key }
+          : {}),
+      };
+    } catch {
+      return {};
+    }
+  }
+
   async getLifecycleSubject(investigationId: string): Promise<LifecycleSubject | undefined> {
     const { agenticInvestigations } = this.requireWriteDeps();
     const subjects = await agenticInvestigations

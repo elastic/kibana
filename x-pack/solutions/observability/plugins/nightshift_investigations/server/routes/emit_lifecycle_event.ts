@@ -71,7 +71,9 @@ export const emitLifecycleEventRoute = createNightshiftInvestigationsServerRoute
     const correlation = executionId
       ? await client.getLifecycleCorrelation(params.path.id, executionId)
       : {};
+    const ownership = await client.getLifecycleOwnership(params.path.id);
     const base = {
+      ...ownership,
       investigation_id: params.path.id,
       workflow_execution_id: executionId,
       execution_id: executionId,

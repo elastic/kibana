@@ -21,6 +21,7 @@ const makeClient = (overrides: Record<string, unknown> = {}) => ({
     ...overrides,
   }),
   getLifecycleCorrelation: jest.fn().mockResolvedValue({}),
+  getLifecycleOwnership: jest.fn().mockResolvedValue({}),
   reportRunEnded: jest.fn().mockResolvedValue(undefined),
 });
 
@@ -226,4 +227,34 @@ it('reports the end of a completed run that has no emitter or subject', async ()
   await handler({ ...makeResources(jest.fn(), params, client), request: workflowRequest } as never);
 
   expect(client.reportRunEnded).toHaveBeenCalledTimes(2);
+});
+
+it('puts the owning team, its services and where it is reached on the event, so a workflow can route', async () => {
+  const emitter = jest.fn();
+  const client = makeClient();
+  client.getLifecycleOwnership.mockResolvedValue({
+    team: 'opex-team',
+    team_name: 'Opex Team',
+    team_status: 'confirmed',
+    services: ['autoops'],
+    team_slack_channel: '#opex-oncall',
+  });
+  const resources = makeResources(
+    emitter,
+    { path: { id: 'inv-1' }, body: { status: 'completed' } },
+    client
+  );
+
+  await handler(resources as never);
+
+  expect(emitter).toHaveBeenCalledWith(
+    'nightshift-investigations.completed',
+    expect.objectContaining({
+      team: 'opex-team',
+      team_name: 'Opex Team',
+      team_status: 'confirmed',
+      services: ['autoops'],
+      team_slack_channel: '#opex-oncall',
+    })
+  );
 });

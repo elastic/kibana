@@ -31,6 +31,7 @@ export interface TeamUpdate {
   name?: string;
   aliases?: string[];
   reached_via?: string;
+  destinations?: { slack_channel?: string; pagerduty_routing_key?: string };
   status?: 'suggested' | 'confirmed';
 }
 

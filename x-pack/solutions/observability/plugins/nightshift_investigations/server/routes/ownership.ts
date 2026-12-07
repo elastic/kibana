@@ -51,6 +51,12 @@ const teamBody = z.object({
   name: z.string().max(MAX_NAME_LENGTH).optional(),
   aliases: z.array(z.string().max(MAX_NAME_LENGTH)).max(MAX_ALIASES).optional(),
   reached_via: z.string().max(MAX_NAME_LENGTH).optional(),
+  destinations: z
+    .object({
+      slack_channel: z.string().max(MAX_NAME_LENGTH).optional(),
+      pagerduty_routing_key: z.string().max(MAX_NAME_LENGTH).optional(),
+    })
+    .optional(),
   status: z.enum(OWNERSHIP_STATUSES).optional(),
   source: z.string().max(100).optional(),
 });
