@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { useHistory, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 
@@ -25,7 +25,6 @@ const FleetProbe = () => {
   const kibanaVersion = useKibanaVersion();
   const { authz } = useStartServices();
   const { pathname } = useLocation();
-  const history = useHistory();
 
   return (
     <div>
@@ -33,9 +32,9 @@ const FleetProbe = () => {
       <span data-test-subj="agentsEnabled">{String(agents.enabled)}</span>
       <span data-test-subj="kibanaVersion">{kibanaVersion}</span>
       <span data-test-subj="canInstall">{String(authz.integrations.installPackages)}</span>
-      <button data-test-subj="navigate" onClick={() => history.push('/detail/nginx/overview')}>
+      <Link data-test-subj="navigate" to="/detail/nginx/overview">
         navigate
-      </button>
+      </Link>
     </div>
   );
 };
@@ -87,7 +86,7 @@ describe('EmbeddedIntegrationsProvider', () => {
     expect(screen.getByTestId('pathname')).toHaveTextContent('/browse');
   });
 
-  it('navigates inside the provider without changing the host URL', () => {
+  it('follows a router link inside the provider without changing the host URL', () => {
     const hostHref = window.location.href;
     renderInHost();
 
@@ -104,6 +103,7 @@ describe('EmbeddedIntegrationsProvider', () => {
 
     expect(startServices.chrome.setBreadcrumbs).not.toHaveBeenCalled();
     expect(startServices.chrome.docTitle.change).not.toHaveBeenCalled();
+    expect(startServices.chrome.docTitle.reset).not.toHaveBeenCalled();
   });
 
   it('shows a permission error instead of its children to users without Integrations access', () => {
