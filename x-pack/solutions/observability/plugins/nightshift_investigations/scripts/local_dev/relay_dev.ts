@@ -31,16 +31,19 @@ const READY_POLL_INTERVAL_MS = 1_000;
 interface RelayDevOptions {
   uiam: boolean;
   kibanaPort: number;
+  river: boolean;
 }
 
-const isLinux = process.platform === 'linux';
-
 /**
- * On native Linux Docker, `host-gateway` is a bridge address that cannot reach the host's
- * loopback, so the container shares the host network instead of forwarding ports.
+ * On native rootful Linux Docker, `host-gateway` is a bridge address that cannot reach the host's
+ * loopback, so the container shares the host network instead of forwarding ports. River's rootless
+ * Docker maps `host-gateway` to the VM's loopback, and host networking would cut the container off.
  */
-const getNetworkArgs = (): string[] =>
-  isLinux
+const usesHostNetwork = ({ river }: RelayDevOptions): boolean =>
+  process.platform === 'linux' && !river;
+
+const getNetworkArgs = (options: RelayDevOptions): string[] =>
+  usesHostNetwork(options)
     ? ['--network', 'host', '-e', 'DEV_SLACK_STUB_HOST=127.0.0.1', '-e', 'DEV_HOST_FORWARD_PORTS=']
     : [
         '-p',
@@ -51,50 +54,54 @@ const getNetworkArgs = (): string[] =>
         `${RELAY_DEV_HOST_NAME}:host-gateway`,
       ];
 
-export const getRelayDevRunArgs = ({ uiam, kibanaPort }: RelayDevOptions): string[] => [
-  'run',
-  '-d',
-  '--rm',
-  '--name',
-  RELAY_DEV_CONTAINER_NAME,
-  ...getNetworkArgs(),
-  '--label',
-  `${UIAM_LABEL}=${uiam}`,
-  '--label',
-  `${KIBANA_PORT_LABEL}=${kibanaPort}`,
-  ...(isLinux ? [] : ['-e', `DEV_HOST_FORWARD_PORTS=${kibanaPort}`]),
-  '-e',
-  'RELAY_DEV_SLACK_STUB=true',
-  '-e',
-  `RELAY_PUBLIC_URL=${RELAY_DEV_URL}`,
-  '-v',
-  `${RELAY_CERT_PATH}:${CONTAINER_CERTS_DIR}/relay.crt:ro`,
-  '-v',
-  `${RELAY_KEY_PATH}:${CONTAINER_CERTS_DIR}/relay.key:ro`,
-  '-v',
-  `${CA_CERT_PATH}:${CONTAINER_CERTS_DIR}/ca.crt:ro`,
-  '-e',
-  `RELAY_TLS_CERT_FILE=${CONTAINER_CERTS_DIR}/relay.crt`,
-  '-e',
-  `RELAY_TLS_KEY_FILE=${CONTAINER_CERTS_DIR}/relay.key`,
-  '-e',
-  `RELAY_TLS_CA_FILE=${CONTAINER_CERTS_DIR}/ca.crt`,
-  ...(uiam
-    ? [
-        '-e',
-        `RELAY_UIAM_URL=${
-          isLinux
-            ? RELAY_DEV_UIAM_URL.replace(RELAY_DEV_HOST_NAME, 'localhost')
-            : RELAY_DEV_UIAM_URL
-        }`,
-        '-e',
-        `DEV_TARGET_REF=project:${RELAY_UIAM_PROJECT_TYPE}:${RELAY_DEV_UIAM_PROJECT_ID}`,
-        '-e',
-        `DEV_ORG_REF=${LOCAL_SERVERLESS_UIAM_ORGANIZATION_ID}`,
-      ]
-    : []),
-  RELAY_DEV_IMAGE,
-];
+export const getRelayDevRunArgs = (options: RelayDevOptions): string[] => {
+  const { uiam, kibanaPort } = options;
+  const hostNetwork = usesHostNetwork(options);
+  return [
+    'run',
+    '-d',
+    '--rm',
+    '--name',
+    RELAY_DEV_CONTAINER_NAME,
+    ...getNetworkArgs(options),
+    '--label',
+    `${UIAM_LABEL}=${uiam}`,
+    '--label',
+    `${KIBANA_PORT_LABEL}=${kibanaPort}`,
+    ...(hostNetwork ? [] : ['-e', `DEV_HOST_FORWARD_PORTS=${kibanaPort}`]),
+    '-e',
+    'RELAY_DEV_SLACK_STUB=true',
+    '-e',
+    `RELAY_PUBLIC_URL=${RELAY_DEV_URL}`,
+    '-v',
+    `${RELAY_CERT_PATH}:${CONTAINER_CERTS_DIR}/relay.crt:ro`,
+    '-v',
+    `${RELAY_KEY_PATH}:${CONTAINER_CERTS_DIR}/relay.key:ro`,
+    '-v',
+    `${CA_CERT_PATH}:${CONTAINER_CERTS_DIR}/ca.crt:ro`,
+    '-e',
+    `RELAY_TLS_CERT_FILE=${CONTAINER_CERTS_DIR}/relay.crt`,
+    '-e',
+    `RELAY_TLS_KEY_FILE=${CONTAINER_CERTS_DIR}/relay.key`,
+    '-e',
+    `RELAY_TLS_CA_FILE=${CONTAINER_CERTS_DIR}/ca.crt`,
+    ...(uiam
+      ? [
+          '-e',
+          `RELAY_UIAM_URL=${
+            hostNetwork
+              ? RELAY_DEV_UIAM_URL.replace(RELAY_DEV_HOST_NAME, 'localhost')
+              : RELAY_DEV_UIAM_URL
+          }`,
+          '-e',
+          `DEV_TARGET_REF=project:${RELAY_UIAM_PROJECT_TYPE}:${RELAY_DEV_UIAM_PROJECT_ID}`,
+          '-e',
+          `DEV_ORG_REF=${LOCAL_SERVERLESS_UIAM_ORGANIZATION_ID}`,
+        ]
+      : []),
+    RELAY_DEV_IMAGE,
+  ];
+};
 
 const isRunning = async (): Promise<boolean> => {
   const { stdout } = await execa('docker', [
@@ -169,7 +176,9 @@ export const startRelayDev = async (
     throw new Error(
       [
         `Could not start the Relay dev container: ${stderr || shortMessage || String(error)}`,
-        'It needs Docker, and `docker login docker.elastic.co` for the image. Pass --skip-relay to set up without it.',
+        options.river
+          ? 'River sessions cannot pull images: relay-dev must be listed under `images:` in .river/config.yaml. Pass --skip-relay to set up without it.'
+          : 'It needs Docker, and `docker login docker.elastic.co` for the image. Pass --skip-relay to set up without it.',
       ].join('\n')
     );
   }

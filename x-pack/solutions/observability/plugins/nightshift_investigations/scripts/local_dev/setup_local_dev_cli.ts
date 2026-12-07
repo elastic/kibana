@@ -162,6 +162,7 @@ const writeConfigFile = async (path: string, content: string): Promise<void> => 
 interface RelayMode {
   uiam: boolean;
   kibanaPort: number;
+  river: boolean;
 }
 
 const getKibanaPort = async ({ kibanaUrl }: Flags): Promise<number> => {
@@ -199,7 +200,7 @@ const getRelayMode = async (
       ? 'Kibana is Serverless: the Relay will authenticate it with UIAM'
       : 'No Serverless Kibana found on the Kibana URL: the Relay will use API keys (start Kibana first and re-run for UIAM)'
   );
-  return { uiam, kibanaPort };
+  return { uiam, kibanaPort, river: flags.river };
 };
 
 const getUiamSettings = (uiam: boolean) => {

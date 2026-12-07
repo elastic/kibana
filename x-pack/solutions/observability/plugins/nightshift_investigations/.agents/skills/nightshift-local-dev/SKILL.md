@@ -77,7 +77,7 @@ observability UIAM certificate as `xpack.actions.relay.ssl`, and the container g
 `RELAY_UIAM_URL=https://host.docker.internal:8443`; re-run after switching between stateful and
 Serverless. The container forwards its loopback Kibana port (`DEV_HOST_FORWARD_PORTS`, taken from
 `--kibana-url`) to the host, so the Relay reaches Kibana at the `localhost` URL Kibana reports.
-The container publishes its ports on loopback only; on native Linux it uses host networking instead.
+The container publishes its ports on loopback only; on native Linux without `--river` it uses host networking instead.
 The setup skips the container and the Slack step when `xpack.actions.relay` is already set in
 `config/kibana.yml` or `kibana.dev.yml`, and `--remove` disconnects only the stub's workspace. Run
 `docker pull docker.elastic.co/cloud-ci/k8s-arch/relay-dev:latest` to update the image.
