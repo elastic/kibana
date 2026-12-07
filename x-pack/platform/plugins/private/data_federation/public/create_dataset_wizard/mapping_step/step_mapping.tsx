@@ -38,7 +38,7 @@ export function StepMapping() {
   const schemaResolutionIsValid = useWatch({ control, name: 'ui.schemaResolutionIsValid' });
   const datasetFormat = useWatch({ control, name: 'settings.format' }) as string;
   const [hasAttemptedValidation, setHasAttemptedValidation] = useState(false);
-  const [previewMode, setPreviewMode] = useState<PreviewMode>('inline');
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('integrated');
 
   const setMappings = useCallback(
     (next: SetStateAction<MappingEditorValue>) => {

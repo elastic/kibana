@@ -9,6 +9,7 @@ export { InferredSchemaPreviewTable, INFERRED_FIELDS_DROPPABLE_ID } from './infe
 export type { InferredSchemaPreviewTableProps, InferredSchemaPreviewRow } from './inferred_schema_preview_table';
 export { InferredSchemaPreviewFlyout } from './inferred_schema_preview_flyout';
 export type { InferredSchemaPreviewFlyoutProps } from './inferred_schema_preview_flyout';
+export { IntegratedInferredFieldCard } from './integrated_inferred_field_card';
 export { getMockInferredFields } from './mock_inferred_fields';
 export type { InferredField } from './mock_inferred_fields';
 export {

@@ -20,7 +20,7 @@ import type { DocLinksStart } from '@kbn/core-doc-links-browser';
 
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 
-export type PreviewMode = 'inline' | 'flyout';
+export type PreviewMode = 'inline' | 'flyout' | 'integrated';
 
 export interface MappingHeaderProps {
   docLinks: DocLinksStart;
@@ -31,13 +31,18 @@ export interface MappingHeaderProps {
 const PREVIEW_MODE_OPTIONS = [
   {
     id: 'inline' as const,
-    label: 'Inline',
+    label: '2 column',
     iconType: 'alignRight',
   },
   {
     id: 'flyout' as const,
     label: 'Flyout',
     iconType: 'menuRight',
+  },
+  {
+    id: 'integrated' as const,
+    label: 'Integrated',
+    iconType: 'list',
   },
 ];
 

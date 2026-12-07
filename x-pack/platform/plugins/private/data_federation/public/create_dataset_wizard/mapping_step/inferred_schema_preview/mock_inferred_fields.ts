@@ -71,15 +71,47 @@ const ORC_FIELDS: InferredField[] = [
   { name: 'location_lon', inferredType: 'double' },
 ];
 
-const DEFAULT_FIELDS: InferredField[] = CSV_FIELDS;
+// Extra fields appended to every format so long lists can be exercised in the prototype.
+const EXTRA_FIELDS: InferredField[] = [
+  { name: 'region', inferredType: 'keyword' },
+  { name: 'country', inferredType: 'keyword' },
+  { name: 'city', inferredType: 'keyword' },
+  { name: 'postal_code', inferredType: 'keyword' },
+  { name: 'user_agent', inferredType: 'keyword' },
+  { name: 'session_id', inferredType: 'keyword' },
+  { name: 'referrer', inferredType: 'keyword' },
+  { name: 'campaign', inferredType: 'keyword' },
+  { name: 'category', inferredType: 'keyword' },
+  { name: 'sub_category', inferredType: 'keyword' },
+  { name: 'sku', inferredType: 'keyword' },
+  { name: 'discount_rate', inferredType: 'double' },
+  { name: 'tax_amount', inferredType: 'double' },
+  { name: 'latitude', inferredType: 'double' },
+  { name: 'longitude', inferredType: 'double' },
+  { name: 'retry_count', inferredType: 'integer' },
+  { name: 'page_views', inferredType: 'integer' },
+  { name: 'file_size_bytes', inferredType: 'long' },
+  { name: 'updated_at', inferredType: 'date' },
+  { name: 'deleted_at', inferredType: 'date' },
+  { name: 'is_active', inferredType: 'boolean' },
+  { name: 'is_verified', inferredType: 'boolean' },
+  { name: 'gateway_ip', inferredType: 'ip' },
+  { name: 'notes', inferredType: 'keyword' },
+  { name: 'version', inferredType: 'keyword' },
+];
+
+const withExtraFields = (fields: InferredField[]): InferredField[] => {
+  const existing = new Set(fields.map((f) => f.name));
+  return [...fields, ...EXTRA_FIELDS.filter((f) => !existing.has(f.name))];
+};
 
 const FIELDS_BY_FORMAT: Record<string, InferredField[]> = {
-  csv: CSV_FIELDS,
-  tsv: TSV_FIELDS,
-  ndjson: NDJSON_FIELDS,
-  parquet: PARQUET_FIELDS,
-  orc: ORC_FIELDS,
+  csv: withExtraFields(CSV_FIELDS),
+  tsv: withExtraFields(TSV_FIELDS),
+  ndjson: withExtraFields(NDJSON_FIELDS),
+  parquet: withExtraFields(PARQUET_FIELDS),
+  orc: withExtraFields(ORC_FIELDS),
 };
 
 export const getMockInferredFields = (format: string): InferredField[] =>
-  FIELDS_BY_FORMAT[format] ?? DEFAULT_FIELDS;
+  FIELDS_BY_FORMAT[format] ?? FIELDS_BY_FORMAT.csv;
