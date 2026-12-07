@@ -183,7 +183,7 @@ const getNameValidationMessage = (
 
 type NameConflict = { type: 'existingView' } | { type: 'otherResource'; details: string };
 
-export interface CreateViewModalProps {
+interface CreateViewModalProps {
   query: string;
   onClose: () => void;
   onSaved?: (viewName: string) => void | Promise<void>;

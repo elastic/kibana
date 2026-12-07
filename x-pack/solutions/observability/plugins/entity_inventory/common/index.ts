@@ -99,6 +99,12 @@ export interface InventoryType {
   suggestedFilters: string[];
   /** The definition's `dynamic.sources`, in source order. */
   sources: InventoryTypeSource[];
+  /**
+   * Columns visible by default, in display order; absent shows every column. The first one leads
+   * the row and names the entity, and the app falls back to the first non-null identity field when
+   * it is empty. The app does not read it yet.
+   */
+  defaultColumns?: string[];
 }
 
 export interface GetTypesResponse {
@@ -171,6 +177,36 @@ export interface ListQueryDiagnostic extends QueryExecutionStats {
 }
 
 /**
+ * Why alert counts are missing or incomplete, safe to return to the caller; never a stack.
+ * - `failed`: Elasticsearch answered the count query with an error or did not answer.
+ * - `unusable`: no count query could be built, because the type's identity cannot be read from an alert.
+ * - `partial`: some shards or clusters did not answer, so counts may be missing.
+ * - `limitReached`: the query hit its entity limit, so entities with fewer alerts may show no count.
+ */
+export interface AlertCountsError {
+  indexPattern: string;
+  kind: 'failed' | 'unusable' | 'partial' | 'limitReached';
+  /** The HTTP status Elasticsearch answered with; null when there was no response, and for the other kinds. */
+  status: number | null;
+  reason: string;
+}
+
+/** The active alerts of the entities of a type, counted by one query over the alert indices. */
+export interface AlertCounts {
+  /**
+   * Entity id to the number of active classic alerts whose grouping fields reproduce the entity's
+   * identity. An entity with none is absent, and one whose alerts group by other fields than its
+   * identity is undercounted. Counts above the `COUNT_DISTINCT` precision threshold (3000) are
+   * approximate.
+   */
+  byEntityId: Record<string, number>;
+  /** The query sent, or null when none could be built; see `errors` for why. */
+  query: ListQueryDiagnostic | null;
+  /** Why counts are missing or incomplete, kept apart from the `error` of the list queries, which are about rows. */
+  errors: AlertCountsError[];
+}
+
+/**
  * What the probe of one source pattern decided: `time_series` and `no_time_series` plan queries,
  * `failed` runs none (see the probe's `error`).
  */
@@ -221,6 +257,8 @@ export interface ListResponse {
   unavailableColumns: UnavailableColumn[];
   /** Metrics omitted from a plan's STATS because the engine cannot compute them (e.g. rates on `FROM`). */
   unsupportedMetrics: UnsupportedMetric[];
+  /** Present only when the request set `includeAlertCounts`; covers the returned rows only. */
+  alertCounts?: AlertCounts;
 }
 
 /** The body the inventory sends to Elasticsearch's `POST /_query` for one query. */

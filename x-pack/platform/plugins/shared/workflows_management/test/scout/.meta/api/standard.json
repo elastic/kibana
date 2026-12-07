@@ -1,5 +1,5 @@
 {
-  "sha1": "40c4f1dbf88941909a783d217bdf215d3dc3da01",
+  "sha1": "cd6ac2a56d8ca328e305c541d8dd5506efe2d324",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -236,8 +236,28 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_admission_race.spec.ts",
-        "line": 171,
-        "column": 51
+        "line": 230,
+        "column": 33
+      }
+    },
+    {
+      "id": "20bfa74e873a00b-c8e9d6335db4a49",
+      "title": "Workflow execution concurrency admission race queue promotes queued runs of each input group in admission order as holders finish",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_admission_race.spec.ts",
+        "line": 244,
+        "column": 12
       }
     },
     {
@@ -256,8 +276,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_admission_race.spec.ts",
-        "line": 186,
-        "column": 12
+        "line": 284,
+        "column": 28
       }
     },
     {
@@ -276,8 +296,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_admission_race.spec.ts",
-        "line": 206,
-        "column": 32
+        "line": 249,
+        "column": 29
       }
     },
     {
@@ -296,68 +316,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_admission_race.spec.ts",
-        "line": 268,
-        "column": 32
-      }
-    },
-    {
-      "id": "f64b7cdb6d5a7e2-b402fd1accda876",
-      "title": "Workflow execution concurrency control cancel-in-progress strategy cancels previous executions and completes the latest",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-search",
-        "@cloud-serverless-search",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_control.spec.ts",
-        "line": 110,
-        "column": 33
-      }
-    },
-    {
-      "id": "f64b7cdb6d5a7e2-f33c86dd5c9b2b6",
-      "title": "Workflow execution concurrency control drop strategy drops new executions until there is an already running execution",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-search",
-        "@cloud-serverless-search",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_control.spec.ts",
-        "line": 139,
-        "column": 22
-      }
-    },
-    {
-      "id": "f64b7cdb6d5a7e2-352e475f30bcd04",
-      "title": "Workflow execution concurrency control queue strategy queues new executions and runs them sequentially until all complete",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-search",
-        "@cloud-serverless-search",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_control.spec.ts",
-        "line": 168,
-        "column": 87
+        "line": 366,
+        "column": 25
       }
     },
     {
@@ -783,6 +743,46 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_composition.spec.ts",
         "line": 290,
         "column": 12
+      }
+    },
+    {
+      "id": "2fc1385445bea4f-5a31998130be840",
+      "title": "Workflow debugger (mocks and breakpoints) executes mocked step outputs and errors with Liquid templating and on-failure fallback when debug is enabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_debugger.spec.ts",
+        "line": 83,
+        "column": 66
+      }
+    },
+    {
+      "id": "2fc1385445bea4f-39339cf870e5e63",
+      "title": "Workflow debugger (mocks and breakpoints) pauses before a breakpointed step and resumes it with edited input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_debugger.spec.ts",
+        "line": 121,
+        "column": 11
       }
     },
     {

@@ -10,6 +10,7 @@ import moment from 'moment-timezone';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { ApplicationsListPage } from './applications_list_page';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
@@ -116,6 +117,7 @@ const HEALTHY_SESSIONS: SessionsStatus = {
   lastRunAt: '2026-10-20T10:06:00.000Z',
   lastSuccessAt: '2026-10-20T10:06:00.000Z',
   lastError: null,
+  retentionError: null,
   enabledBy: null,
   retentionDays: 30,
   canEnable: false,
@@ -297,13 +299,29 @@ const mobileApp = (
 const webApp = () => app({ serviceName: 'web-app', source: 'otel', pageLoads: 5 });
 
 describe('ApplicationsListPage mobile applications', () => {
-  it('shows them alone, without tabs, when there are no web applications', async () => {
+  it('opens the Mobile tab, next to an empty Web one, when there are no web applications', async () => {
     respondWith([mobileApp()]);
     renderPage();
 
     expect(await screen.findByTestId('digitalExperienceMobileApplicationsTable')).toBeVisible();
-    expect(screen.queryByTestId('digitalExperienceApplicationTypeTabs')).toBeNull();
     expect(screen.queryByTestId('digitalExperienceApplicationsTable')).toBeNull();
+    expect(screen.getByTestId('digitalExperienceApplicationTypeTab-web')).toHaveTextContent('Web0');
+    expect(
+      screen.getByTestId('digitalExperienceApplicationTypeTab-mobile').getAttribute('aria-selected')
+    ).toBe('true');
+  });
+
+  it('shows both tabs, without counts, while the applications load', () => {
+    mockFetch.mockReturnValue(new Promise(() => {}));
+    renderPage();
+
+    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.tabs)).toBeVisible();
+    expect(screen.getByTestId('digitalExperienceApplicationTypeTab-web')).toHaveTextContent(
+      /^Web$/
+    );
+    expect(screen.getByTestId('digitalExperienceApplicationTypeTab-mobile')).toHaveTextContent(
+      /^Mobile$/
+    );
   });
 
   it.each([
@@ -366,15 +384,6 @@ describe('ApplicationsListPage mobile applications', () => {
       )
     ).toBeVisible();
     expect(mockFetch).toHaveBeenCalledTimes(2);
-  });
-
-  it('shows no empty Web tab on the Mobile tab the URL picks once sessions are known to be ready', async () => {
-    mockApplicationType('mobile');
-    respondWith([mobileApp()]);
-    renderPage();
-
-    expect(await screen.findByTestId('digitalExperienceMobileApplicationsTable')).toBeVisible();
-    expect(screen.queryByTestId('digitalExperienceApplicationTypeTabs')).toBeNull();
   });
 
   it.each([
@@ -440,6 +449,67 @@ describe('ApplicationsListPage mobile applications', () => {
       'href',
       '/app/digital_experience/shop-mobile?applicationType=mobile&rangeFrom=now-15m&rangeTo=now&source=otel'
     );
+  });
+
+  it('explains crash-free sessions, and shows two decimals with the pp change when available', async () => {
+    respondWith([
+      {
+        ...mobileApp('shop-mobile'),
+        crashFreeSessions: { value: 0.995, previous: 1, delta: -0.005 },
+      },
+      {
+        ...mobileApp('news-mobile'),
+        crashFreeSessions: { value: 1, previous: null, delta: null },
+      },
+    ]);
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceMobileApplicationsTable');
+    const cells = screen.getAllByTestId('digitalExperienceMobileCrashFree');
+    expect(cells[0]).toHaveTextContent('99.50% (-0.5 pp)');
+    expect(cells[1]).toHaveTextContent('100.00%');
+
+    const header = screen.getByRole('columnheader', { name: /Crash-free sessions/ });
+    fireEvent.mouseOver(within(header).getByTestId('tableHeaderSortButton'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      /ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes\./
+    );
+
+    fireEvent.click(within(header).getByTestId('tableHeaderSortButton'));
+    expect(
+      screen
+        .getAllByTestId('digitalExperienceMobileApplicationLink')
+        .map((link) => link.textContent)
+    ).toEqual(['shop-mobile', 'news-mobile']);
+  });
+
+  it('sorts the apps without enough data for a crash-free share last, in both directions', async () => {
+    respondWith([
+      mobileApp('quiet-mobile'),
+      {
+        ...mobileApp('crashy-mobile'),
+        crashFreeSessions: { value: 0, previous: null, delta: null },
+      },
+      {
+        ...mobileApp('steady-mobile'),
+        crashFreeSessions: { value: 0.5, previous: null, delta: null },
+      },
+    ]);
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceMobileApplicationsTable');
+    const sortButton = within(
+      screen.getByRole('columnheader', { name: /Crash-free sessions/ })
+    ).getByTestId('tableHeaderSortButton');
+    const rowNames = () =>
+      screen
+        .getAllByTestId('digitalExperienceMobileApplicationLink')
+        .map((link) => link.textContent);
+
+    fireEvent.click(sortButton);
+    expect(rowNames()).toEqual(['crashy-mobile', 'steady-mobile', 'quiet-mobile']);
+    fireEvent.click(sortButton);
+    expect(rowNames()).toEqual(['steady-mobile', 'crashy-mobile', 'quiet-mobile']);
   });
 
   it('explains the error rate, a ratio per session, in its column header', async () => {
@@ -529,15 +599,14 @@ describe('ApplicationsListPage mobile applications', () => {
     expect(screen.queryByText('trailmap-android')).toBeNull();
   });
 
-  it('keeps the mobile applications alone, without an empty Web tab, back from a mobile application', async () => {
+  it('keeps an empty Web tab back from a mobile application', async () => {
     // The way back from a mobile application keeps its type in the URL.
     mockApplicationType('mobile');
     respondWith([mobileApp()]);
     renderPage();
 
     expect(await screen.findByTestId('digitalExperienceMobileApplicationsTable')).toBeVisible();
-    expect(screen.queryByTestId('digitalExperienceApplicationTypeTabs')).toBeNull();
-    expect(screen.queryByTestId('digitalExperienceApplicationTypeTab-web')).toBeNull();
+    expect(screen.getByTestId('digitalExperienceApplicationTypeTab-web')).toHaveTextContent('Web0');
   });
 
   it('links to the mobile setup docs, not EDOT Browser, with a tab back, on the mobile tab without data', async () => {
@@ -599,7 +668,7 @@ describe('ApplicationsListPage mobile applications', () => {
     respondWith([webApp(), mobileApp()]);
     renderPage();
 
-    expect(await screen.findByTestId('digitalExperienceApplicationTypeTabs')).toBeVisible();
+    expect(await screen.findByTestId(APP_HEADER_TEST_SUBJECTS.tabs)).toBeVisible();
     expect(
       screen.getByTestId('digitalExperienceApplicationTypeTab-mobile').getAttribute('aria-selected')
     ).toBe('true');
@@ -619,7 +688,7 @@ describe('ApplicationsListPage mobile applications', () => {
   it('keeps the tabs, and offers a retry, when only the mobile search failed', async () => {
     respondWith([webApp()], [], [], null, [], 'unavailable');
     const { unmount } = renderPage();
-    expect(await screen.findByTestId('digitalExperienceApplicationTypeTabs')).toBeVisible();
+    expect(await screen.findByTestId(APP_HEADER_TEST_SUBJECTS.tabs)).toBeVisible();
     unmount();
 
     mockApplicationType('mobile');
@@ -634,7 +703,7 @@ describe('ApplicationsListPage mobile applications', () => {
     respondWith([], [], [], null, [], 'unavailable');
     renderPage();
 
-    expect(await screen.findByTestId('digitalExperienceApplicationTypeTabs')).toBeVisible();
+    expect(await screen.findByTestId(APP_HEADER_TEST_SUBJECTS.tabs)).toBeVisible();
     expect(screen.getByTestId('digitalExperienceApplicationTypeTab-mobile')).toBeVisible();
   });
 
@@ -678,7 +747,7 @@ describe('ApplicationsListPage mobile applications', () => {
     respondWith([mobileApp()], [], ['otel', 'classic']);
     renderPage();
 
-    expect(await screen.findByTestId('digitalExperienceApplicationTypeTabs')).toBeVisible();
+    expect(await screen.findByTestId(APP_HEADER_TEST_SUBJECTS.tabs)).toBeVisible();
     expect(screen.getByTestId('digitalExperienceUnavailableSources')).toBeVisible();
     expect(screen.getByTestId('digitalExperienceWebApplicationsError')).toBeVisible();
     expect(screen.getByTestId('digitalExperienceWebApplicationsRetry')).toBeVisible();
