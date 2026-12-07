@@ -36,6 +36,10 @@ export interface FetchInvestigationsParams {
   inProgress: boolean;
   severities?: InvestigationSeverityFilterValue[];
   status?: 'open' | 'closed';
+  /** Which timestamp the API sorts by. */
+  sortField?: 'created_at' | 'updated_at';
+  /** Overrides {@link INVESTIGATIONS_PAGE_SIZE} for non-in-progress lists. */
+  perPage?: number;
   query?: string;
   /** Only investigations last modified within this window (ISO 8601). */
   updatedAfter?: string;
@@ -96,6 +100,8 @@ export const useFetchInvestigations = ({
   inProgress,
   severities,
   status = 'open',
+  sortField = 'updated_at',
+  perPage = INVESTIGATIONS_PAGE_SIZE,
   query,
   updatedAfter,
   updatedBefore,
@@ -123,6 +129,8 @@ export const useFetchInvestigations = ({
       query,
       updatedAfter,
       updatedBefore,
+      sortField,
+      perPage,
     ],
     // The list API belongs to agenticInvestigations, an optional dependency.
     enabled: agenticInvestigations != null,
@@ -130,7 +138,7 @@ export const useFetchInvestigations = ({
       http.get<ListInvestigationsResponse>(SHARED_INVESTIGATIONS_URL, {
         version: SHARED_INVESTIGATIONS_API_VERSION,
         query: {
-          sort_field: 'updated_at',
+          sort_field: sortField,
           sort_order: 'desc',
           in_progress: inProgress,
           status,
@@ -138,7 +146,7 @@ export const useFetchInvestigations = ({
             ? { page: 1, per_page: IN_PROGRESS_CANDIDATES }
             : {
                 page: typeof pageParam === 'number' ? pageParam : 1,
-                per_page: INVESTIGATIONS_PAGE_SIZE,
+                per_page: perPage,
               }),
           ...(severities?.length ? { severity: severities } : {}),
           ...(query ? { query } : {}),
