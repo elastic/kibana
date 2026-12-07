@@ -5,5 +5,4 @@
  * 2.0.
  */
 
-export const RULE_NAME = `[data-test-subj="ruleName"]`;
-export const INSTALL_SINGLE_RULE_BUTTON = `[data-test-subj*="installSinglePrebuiltRuleButton"]`;
+export * from './export_provider_selector';
