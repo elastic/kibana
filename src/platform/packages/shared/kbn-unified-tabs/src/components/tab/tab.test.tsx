@@ -439,6 +439,37 @@ describe('Tab', () => {
     expect(screen.getByTestId(tabButtonTestSubj)).toHaveFocus();
   });
 
+  it('moves focus to the selected tab on Escape from an inactive tab actions button', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const selectedTab = document.createElement('div');
+    selectedTab.tabIndex = 0;
+    selectedTab.setAttribute('data-test-subj', 'unifiedTabs_selectTabBtn_selected-tab');
+    document.body.appendChild(selectedTab);
+
+    render(
+      <Tab
+        tabContentId={tabContentId}
+        tabsSizeConfig={tabsSizeConfig}
+        item={tabItem}
+        isSelected={false}
+        selectedItemId="selected-tab"
+        services={servicesMock}
+        getTabMenuItems={() => []}
+        getPreviewData={getPreviewDataMock}
+        onLabelEdited={jest.fn()}
+        onSelect={jest.fn()}
+        onClose={jest.fn()}
+      />
+    );
+
+    const button = screen.getByTestId(`unifiedTabs_tabMenuBtn_${tabItem.id}`);
+    act(() => button.focus());
+    await user.keyboard('{Escape}');
+
+    expect(selectedTab).toHaveFocus();
+    selectedTab.remove();
+  });
+
   it('renders custom menu button when customMenuButton is provided', () => {
     const customButton = <button data-test-subj="custom-menu-button">Custom Menu</button>;
     const tabItemWithCustomButton = {

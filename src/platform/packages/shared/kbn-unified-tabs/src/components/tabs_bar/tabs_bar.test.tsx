@@ -126,7 +126,7 @@ describe('TabsBar', () => {
     const tabIds = screen.getAllByRole('tab').map((tab) => tab.id);
     expect(ownedIds).toEqual(tabIds);
 
-    screen.getAllByRole('button', { name: 'Close tab' }).forEach((button) => {
+    screen.getAllByRole('button', { name: /^Close tab/ }).forEach((button) => {
       expect(tablist).not.toContainElement(button);
     });
   });

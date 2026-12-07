@@ -58,10 +58,6 @@ export interface TabProps {
   disableDragAndDrop?: boolean;
 }
 
-const closeButtonLabel = i18n.translate('unifiedTabs.closeTabButton', {
-  defaultMessage: 'Close tab',
-});
-
 const unsavedChangesIndicatorTitle = i18n.translate('unifiedTabs.unsavedChangesTabIndicatorTitle', {
   defaultMessage: 'Unsaved changes',
 });
@@ -90,6 +86,10 @@ export const Tab: React.FC<TabProps> = (props) => {
     disableDragAndDrop = false,
   } = props;
   const { euiTheme } = useEuiTheme();
+  const closeButtonLabel = i18n.translate('unifiedTabs.closeTabButton', {
+    defaultMessage: 'Close tab {tabLabel}',
+    values: { tabLabel: item.label },
+  });
   const tabLabelId = useGeneratedHtmlId({ prefix: 'tabLabel' });
   const tabInteractiveElementRef = useRef<HTMLDivElement | null>(null);
   const [isInlineEditActive, setIsInlineEditActive] = useState<boolean>(false);
@@ -186,15 +186,24 @@ export const Tab: React.FC<TabProps> = (props) => {
 
   // The actions are not part of the tab element, so Escape returns focus to the tab,
   // where the arrow keys switch between tabs.
-  const onActionsKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
-    // ignore events bubbling from portaled content, e.g. the actions popover
-    if (event.key !== keys.ESCAPE || !event.currentTarget.contains(event.target as Node)) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    tabInteractiveElementRef.current?.focus();
-  }, []);
+  // Only the selected tab handles arrow keys, so an inactive tab hands focus to the selected one.
+  // The event keeps propagating so that an open tab preview can still be dismissed by Escape.
+  const onActionsKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      // ignore events bubbling from portaled content, e.g. the actions popover
+      if (event.key !== keys.ESCAPE || !event.currentTarget.contains(event.target as Node)) {
+        return;
+      }
+      const selectedTab = selectedItemId
+        ? document.querySelector<HTMLElement>(
+            `[data-test-subj="unifiedTabs_selectTabBtn_${CSS.escape(selectedItemId)}"]`
+          )
+        : null;
+      const focusTarget = isSelected ? tabInteractiveElementRef.current : selectedTab;
+      (focusTarget ?? tabInteractiveElementRef.current)?.focus();
+    },
+    [isSelected, selectedItemId]
+  );
 
   const fontWeight = isSelected ? euiTheme.font.weight.semiBold : euiTheme.font.weight.regular;
 
