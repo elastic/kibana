@@ -49,6 +49,7 @@ export const RulesListPage = () => {
     confirmationModal,
     openCreateFlyout,
     openCreateBuilderFlyout,
+    openCreateFromTemplateFlyout,
     openEditFlyout,
     openCloneFlyout,
     isOpen: isAuthoringFlyoutOpen,
@@ -191,6 +192,7 @@ export const RulesListPage = () => {
           onCreateWithAgent={onCreateWithAgentFromOptionsFlyout}
           onCreateThresholdRule={onCreateThresholdRuleFromOptionsFlyout}
           onBuildSequence={showBuildSequence ? onBuildSequenceFromOptionsFlyout : undefined}
+          onSelectTemplate={openCreateFromTemplateFlyout}
           showSearch
         />
       ) : null}
