@@ -87,6 +87,8 @@ export const findingsOutputSchema = lazySchema(() => {
     summary: z.string().min(1),
     verdict: z.string().optional(),
     severity: z.enum(FINDINGS_SEVERITIES).optional(),
+    // `key:value` tags the agent's answer supports. Only the final pass records them.
+    tags: z.array(z.string().min(1)).max(10).optional(),
     impact_summary: z.string().min(1).optional(),
     // `null` retracts the stored impact evidence; omitting the field keeps it.
     impact_evidence: evidenceSchema.nullable().optional(),
@@ -425,6 +427,12 @@ export const FINDINGS_JSON_SCHEMA = {
       type: 'string',
       enum: FINDINGS_SEVERITIES,
       description: 'Severity of the situation investigated, decided from what was confirmed.',
+    },
+    tags: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        "Only when the agent has given its final answer: `key:value` tags its answer supports, for example team:search or service:checkout. Keys: team, service, env, component. Copy the ones on the agent's final 'Tags:' line; add none the agent did not support. Omit when it gave none.",
     },
     impact_summary: {
       type: 'string',

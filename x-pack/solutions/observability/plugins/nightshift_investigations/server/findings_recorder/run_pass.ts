@@ -42,6 +42,7 @@ import {
 } from './output_schema';
 import { buildRecorderSystemPrompt } from './prompt';
 import { RECORDER_MAX_TOOL_CALLS, RECORDER_MAX_TOOL_ROUNDS } from './constants';
+import { buildTagMetadata } from './tags';
 import {
   RECORDER_READ_FILE_SCHEMA,
   RECORDER_READ_FILE_TOOL,
@@ -202,7 +203,13 @@ interface ConversationLike {
   /** The rounds already finished. A run that starts with some is a follow-up. */
   rounds?: unknown[];
   events?: ConversationEventLike[];
-  metadata?: { summary?: unknown; severity?: unknown; verdict?: unknown };
+  metadata?: {
+    summary?: unknown;
+    severity?: unknown;
+    verdict?: unknown;
+    user_tags?: unknown;
+    removed_tags?: unknown;
+  };
 }
 
 const readConversation = async (
@@ -919,8 +926,8 @@ const runTrackedFindingsPass = async (
   const conversations = await agentBuilder.conversations.getScopedClient({ request });
   // A severity a user chose is theirs: the recorder is told so, and never replaces it either way.
   // Read again here, not before the model call: a user may change it while the model is answering.
-  const severityChosenByUser =
-    severityNotices(await readConversation(agentBuilder, request, conversationId)).length > 0;
+  const freshConversation = await readConversation(agentBuilder, request, conversationId);
+  const severityChosenByUser = severityNotices(freshConversation).length > 0;
   const verdict = final
     ? (record?.verdict ?? answer?.slice(0, MAX_METADATA_TEXT_LENGTH))
     : undefined;
@@ -928,6 +935,18 @@ const runTrackedFindingsPass = async (
   // evidence of what the pass lists again without any.
   const stored = record
     ? await writer.getFindings({ conversationId }).catch(() => undefined)
+    : undefined;
+
+  // Tags are written once, from the final pass. People's edits are read fresh, like the severity.
+  const tagMetadata = final
+    ? buildTagMetadata({
+        modelTags: record?.tags,
+        serviceNames:
+          record?.impact_entities?.map(({ name }) => name) ??
+          stored?.impactEntities?.map(({ id, name }) => name ?? id) ??
+          [],
+        metadata: freshConversation.metadata,
+      })
     : undefined;
 
   const writes: Array<[string, () => Promise<unknown>]> = [
@@ -945,6 +964,7 @@ const runTrackedFindingsPass = async (
             ? { severity: record.severity }
             : {}),
           ...(verdict ? { verdict } : {}),
+          ...(tagMetadata ?? {}),
         }),
     ],
   ];

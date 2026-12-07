@@ -345,6 +345,32 @@ describe('runFindingsPass', () => {
     expect(writer.setHypotheses).toHaveBeenCalled();
   });
 
+  it('writes the tags the final answer supports next to the service tags', async () => {
+    const { deps, patchMetadata, memory } = setup({
+      answers: [answerWith({ ...output, tags: ['Owner: Search', 'env:prod'] })] as unknown[],
+    });
+
+    await run(deps, memory, { answer: 'Root cause: bad deploy. Tags: owner:search' });
+
+    expect(patchMetadata).toHaveBeenCalledWith(
+      'c1',
+      expect.objectContaining({
+        agent_tags: ['env:prod', 'service:checkout', 'team:search'],
+        tags: ['env:prod', 'service:checkout', 'team:search'],
+      })
+    );
+  });
+
+  it('does not write tags from a live pass', async () => {
+    const { deps, patchMetadata, memory } = setup({
+      answers: [answerWith({ ...output, tags: ['team:search'] })] as unknown[],
+    });
+
+    await run(deps, memory);
+
+    expect(patchMetadata).toHaveBeenCalledWith('c1', { summary: output.summary });
+  });
+
   it('writes the summary, severity, verdict, hypotheses and impact from the final pass', async () => {
     const { deps, writer, patchMetadata, memory } = setup();
 
@@ -354,6 +380,9 @@ describe('runFindingsPass', () => {
       summary: output.summary,
       severity: 'high',
       verdict: output.verdict,
+      // The one impacted entity becomes a service tag.
+      agent_tags: ['service:checkout'],
+      tags: ['service:checkout'],
     });
     expect(writer.setHypotheses).toHaveBeenCalledWith({
       conversationId: 'c1',
