@@ -90,6 +90,16 @@ describe('getScorecardReport', () => {
   const run = () =>
     getScorecardReport({ esClient, serviceName: 'shop', start: 10 * HOUR, end: 12 * HOUR });
 
+  it('reads the KPIs from the events, like the baseline, not from the session summaries', async () => {
+    search.mockResolvedValue(response([]));
+
+    await run();
+
+    expect(getOtelOverviewKpis).toHaveBeenCalledWith(
+      expect.objectContaining({ start: 10 * HOUR, end: 12 * HOUR, summaries: null })
+    );
+  });
+
   it('searches the web vitals of the period and of the one before it, which end where it starts', async () => {
     search.mockResolvedValue(response([]));
 
@@ -103,6 +113,8 @@ describe('getScorecardReport', () => {
       expect.objectContaining({ gte: 8 * HOUR, lt: 10 * HOUR }),
       // The baseline: the four periods before this one.
       expect.objectContaining({ gte: 2 * HOUR, lt: 10 * HOUR }),
+      // The pages that fail the Core Web Vitals, in the period.
+      expect.objectContaining({ gte: 10 * HOUR, lt: 12 * HOUR }),
     ]);
     // The baseline's KPIs: one search per period, so each counts its own sessions.
     expect(
@@ -112,6 +124,59 @@ describe('getScorecardReport', () => {
       [4 * HOUR, 6 * HOUR],
       [6 * HOUR, 8 * HOUR],
       [8 * HOUR, 10 * HOUR],
+    ]);
+  });
+
+  it('lists the pages that fail the Core Web Vitals, found by a search of their own', async () => {
+    const vital = (value: number | null) => ({
+      doc_count: 1,
+      value: { values: [{ key: 75, value }] },
+    });
+    search.mockImplementation(async (_name: string, request: { aggs: Record<string, unknown> }) =>
+      'inEnvironment' in request.aggs &&
+      'pages' in (request.aggs.inEnvironment as { aggs: object }).aggs
+        ? {
+            aggregations: {
+              inEnvironment: {
+                pages: {
+                  buckets: [
+                    {
+                      key: '/slow',
+                      loads: { doc_count: 40 },
+                      lcp: vital(4500),
+                      inp: vital(100),
+                      cls: vital(0.01),
+                      jsErrors: { doc_count: 2 },
+                    },
+                  ],
+                },
+              },
+            },
+          }
+        : response([])
+    );
+
+    const report = await run();
+
+    expect(report.worstPages).toEqual([
+      {
+        page: '/slow',
+        pageLoads: 40,
+        lcpP75Ms: 4500,
+        inpP75Ms: 100,
+        clsP75: 0.01,
+        failing: ['lcp'],
+        jsErrors: 2,
+      },
+    ]);
+    // That is a search of the period, not the usage the Overview shows.
+    const ranges = search.mock.calls.map(([name, request]) => [
+      name,
+      request.query.bool.filter[0].range['@timestamp'],
+    ]);
+    expect(ranges).toContainEqual([
+      'get_scorecard_worst_pages',
+      expect.objectContaining({ gte: 10 * HOUR, lt: 12 * HOUR }),
     ]);
   });
 
@@ -219,7 +284,9 @@ describe('getScorecardReport', () => {
     search
       .mockResolvedValueOnce(response(['production']))
       .mockResolvedValueOnce(response(['production', 'staging']))
-      .mockResolvedValueOnce(response(['qa']));
+      .mockResolvedValueOnce(response(['qa']))
+      // The search for the worst pages, which lists no environment.
+      .mockResolvedValue(response([]));
 
     const report = await run();
 
