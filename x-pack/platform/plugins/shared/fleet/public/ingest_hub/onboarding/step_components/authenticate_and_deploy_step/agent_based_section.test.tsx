@@ -15,14 +15,26 @@ jest.mock('react-router-dom', () => ({
   useLocation: jest.fn(),
 }));
 
-jest.mock('../../../..', () => ({
+jest.mock('../../../lazy_fleet_components', () => ({
+  ...jest.requireActual('../../../lazy_fleet_components'),
   LazyAgentEnrollmentFlyout: jest.fn(),
   LazyAwsStaticKeysForm: jest.fn(),
   LazyAwsTemporaryKeysForm: jest.fn(),
   LazyAgentPolicyIntegrationForm: jest.fn(),
-  useGetAgentPoliciesQuery: jest.fn(),
-  agentPolicyFormValidation: jest.fn(),
 }));
+jest.mock('../../../../hooks/use_request/agent_policy', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/agent_policy'),
+  useGetAgentPoliciesQuery: jest.fn(),
+}));
+jest.mock(
+  '../../../../applications/fleet/sections/agent_policy/components/agent_policy_validation',
+  () => ({
+    ...jest.requireActual(
+      '../../../../applications/fleet/sections/agent_policy/components/agent_policy_validation'
+    ),
+    agentPolicyFormValidation: jest.fn(),
+  })
+);
 
 jest.mock('../../onboarding_flow_context', () => ({
   useOnboardingFlow: jest.fn(),
@@ -50,9 +62,9 @@ import {
   LazyAwsStaticKeysForm,
   LazyAwsTemporaryKeysForm,
   LazyAgentPolicyIntegrationForm,
-  useGetAgentPoliciesQuery,
-  agentPolicyFormValidation,
-} from '../../../..';
+} from '../../../lazy_fleet_components';
+import { useGetAgentPoliciesQuery } from '../../../../hooks/use_request/agent_policy';
+import { agentPolicyFormValidation } from '../../../../applications/fleet/sections/agent_policy/components/agent_policy_validation';
 import { useOnboardingFlow } from '../../onboarding_flow_context';
 import { useLocation } from 'react-router-dom';
 import { fetchPackagePolicySecretRefs } from './secret_refs';

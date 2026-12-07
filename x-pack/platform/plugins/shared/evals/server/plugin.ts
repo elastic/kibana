@@ -311,7 +311,11 @@ export class EvalsPlugin implements Plugin<
       coreStart.elasticsearch.client.asInternalUser,
       this.isServerless
     );
-    this.evaluationScoreService = new EvaluationScoreService(this.logger, coreStart.dataStreams);
+    this.evaluationScoreService = new EvaluationScoreService(
+      this.logger,
+      coreStart.dataStreams,
+      coreStart.elasticsearch.client.asInternalUser
+    );
     this.evaluatorDefinitionService = new EvaluatorDefinitionService(
       this.logger,
       coreStart.elasticsearch.client.asInternalUser,

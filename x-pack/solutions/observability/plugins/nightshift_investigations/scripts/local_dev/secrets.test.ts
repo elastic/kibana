@@ -12,8 +12,8 @@ describe('local dev secrets', () => {
     const secret = buildLocalDevSecret({ username: 'kibana-local-dev', password: 'pw-1234' });
 
     expect(parseLocalDevSecret(secret, 'path')).toEqual({
-      host: 'eval-sandbox-api.elastic-observability-ocp.elastic.dev',
-      port: 9090,
+      host: 'sandbox-api.zt.qa.elastic.cloud',
+      port: 443,
       apiKey: 'kibana-local-dev:pw-1234',
     });
   });

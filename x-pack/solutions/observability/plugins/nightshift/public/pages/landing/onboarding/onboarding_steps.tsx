@@ -20,6 +20,7 @@ export interface OnboardingStepState {
   isComplete?: boolean;
   /** Makes the step title a link to that step. */
   onClick?: () => void;
+  isDisabled?: boolean;
   /** Short line under the step title. */
   hint?: string;
 }
@@ -86,7 +87,7 @@ export function OnboardingStepsCard({
         `}
       >
         {ONBOARDING_STEP_IDS.map((stepId, index) => {
-          const { status, isComplete: isGoalMet, onClick, hint } = steps[stepId];
+          const { status, isComplete: isGoalMet, onClick, isDisabled, hint } = steps[stepId];
           const isComplete = status === 'complete' || isGoalMet === true;
           const isCurrent = status === 'current';
           const isLast = index === ONBOARDING_STEP_IDS.length - 1;
@@ -174,6 +175,7 @@ export function OnboardingStepsCard({
                     <EuiLink
                       color="text"
                       onClick={onClick}
+                      disabled={isDisabled}
                       data-test-subj={`nightshiftOnboardingStepLink-${stepId}`}
                     >
                       {title}
