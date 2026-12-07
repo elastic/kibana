@@ -2286,6 +2286,10 @@ class AgentPolicyService {
       message: `User deleting policy [id=${agentPolicyId}]`,
     });
 
+    // .fleet-policies writes don't wait for a refresh. Without one, the delete can see an older
+    // version of a document and fail with a version conflict.
+    await esClient.indices.refresh({ index: AGENT_POLICY_INDEX, ignore_unavailable: true });
+
     let hasMore = true;
     while (hasMore) {
       const res = await esClient.deleteByQuery({
@@ -2339,6 +2343,21 @@ class AgentPolicyService {
   }
 
   public async getFleetServerPolicy(
+    esClient: ElasticsearchClient,
+    agentPolicyId: string,
+    revision: number
+  ) {
+    const policy = await this.findFleetServerPolicy(esClient, agentPolicyId, revision);
+    if (policy) {
+      return policy;
+    }
+    // .fleet-policies writes don't wait for a refresh, so a revision deployed in the last second
+    // may not be searchable yet. Refresh and look again before reporting it missing.
+    await esClient.indices.refresh({ index: AGENT_POLICY_INDEX, ignore_unavailable: true });
+    return this.findFleetServerPolicy(esClient, agentPolicyId, revision);
+  }
+
+  private async findFleetServerPolicy(
     esClient: ElasticsearchClient,
     agentPolicyId: string,
     revision: number

@@ -4523,6 +4523,23 @@ describe('Agent policy', () => {
 
       expect(esClient.deleteByQuery).toHaveBeenCalledTimes(2);
     });
+
+    it('should refresh .fleet-policies before deleting', async () => {
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      const callOrder: string[] = [];
+      esClient.indices.refresh.mockImplementationOnce(async () => {
+        callOrder.push('refresh');
+        return {} as any;
+      });
+      esClient.deleteByQuery.mockImplementationOnce(async () => {
+        callOrder.push('deleteByQuery');
+        return {} as any;
+      });
+
+      await agentPolicyService.deleteFleetServerPoliciesForPolicyId(esClient, 'test-agent-policy');
+
+      expect(callOrder).toEqual(['refresh', 'deleteByQuery']);
+    });
   });
 
   describe('requireUniqueName', () => {
@@ -5300,11 +5317,13 @@ describe('Agent policy', () => {
 
     it('returns null for a specific variant id that does not exist (no fallback)', async () => {
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
-      esClient.search.mockResolvedValueOnce(makeSearchResponse([]) as any);
+      esClient.search.mockResolvedValue(makeSearchResponse([]) as any);
 
       const result = await agentPolicyService.getFleetServerPolicy(esClient, 'base-policy#9.2', 5);
       expect(result).toBeNull();
-      expect(esClient.search).toHaveBeenCalledTimes(1);
+      // One search, then one more after a refresh
+      expect(esClient.search).toHaveBeenCalledTimes(2);
+      expect(esClient.indices.refresh).toHaveBeenCalledTimes(1);
     });
 
     it('falls back to highest-semver variant when base id has no base doc at the revision', async () => {
@@ -5339,12 +5358,34 @@ describe('Agent policy', () => {
 
     it('returns null when base id has no docs at all at the revision', async () => {
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
-      esClient.search
-        .mockResolvedValueOnce(makeSearchResponse([], 0) as any)
-        .mockResolvedValueOnce(makeSearchResponse([], 0) as any);
+      esClient.search.mockResolvedValue(makeSearchResponse([], 0) as any);
 
       const result = await agentPolicyService.getFleetServerPolicy(esClient, 'base-policy', 5);
       expect(result).toBeNull();
+      expect(esClient.indices.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('refreshes .fleet-policies and searches again when the revision is not found yet', async () => {
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      esClient.search
+        .mockResolvedValueOnce(makeSearchResponse([], 0) as any)
+        .mockResolvedValueOnce(makeSearchResponse([], 0) as any)
+        .mockResolvedValueOnce(makeSearchResponse([makeEsHit('base-policy')]) as any);
+
+      const result = await agentPolicyService.getFleetServerPolicy(esClient, 'base-policy', 5);
+      expect(result).toEqual({ policy_id: 'base-policy', revision_idx: 5 });
+      expect(esClient.indices.refresh).toHaveBeenCalledWith(
+        expect.objectContaining({ index: AGENT_POLICY_INDEX })
+      );
+      expect(esClient.search).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not refresh when the revision is found', async () => {
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      esClient.search.mockResolvedValueOnce(makeSearchResponse([makeEsHit('base-policy')]) as any);
+
+      await agentPolicyService.getFleetServerPolicy(esClient, 'base-policy', 5);
+      expect(esClient.indices.refresh).not.toHaveBeenCalled();
     });
   });
 });
