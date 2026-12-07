@@ -9,6 +9,7 @@ import { DurationSchema } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
 import { PLATFORM_IDS } from '../../constants';
 import {
+  DEFAULT_MAX_ROWS,
   isWithinMaxWait,
   MAX_AGENT_IDS,
   MAX_AGENT_POLICY_ID_LENGTH,
@@ -20,18 +21,14 @@ import {
 export const STEP_STATUSES = ['success', 'partial', 'failed', 'timed_out'] as const;
 export type StepStatus = (typeof STEP_STATUSES)[number];
 
-export const COMMON_INPUT_DESCRIPTIONS: Readonly<
-  Record<'agent_ids' | 'agent_policy_ids' | 'agent_platforms' | 'wait_timeout' | 'max_rows', string>
-> = {
-  agent_ids:
-    'Fleet agent ids to run on (up to 250). Set exactly one of agent_ids, agent_policy_ids or agent_platforms.',
-  agent_policy_ids:
-    'Fleet agent policy ids (up to 10); runs on their agents. Set exactly one targeting input.',
+export const COMMON_INPUT_DESCRIPTIONS = {
+  agent_ids: `Fleet agent ids to run on (up to ${MAX_AGENT_IDS}). Set exactly one of agent_ids, agent_policy_ids or agent_platforms.`,
+  agent_policy_ids: `Fleet agent policy ids (up to ${MAX_AGENT_POLICY_IDS}); runs on their agents. Set exactly one targeting input.`,
   agent_platforms:
     'Osquery platforms to run on: linux, darwin or windows. Set exactly one targeting input.',
   wait_timeout:
     'How long to wait for results, as a duration such as 5m or 1m30s. Default 5m, maximum 30m.',
-  max_rows: 'Most rows returned per query, 1 to 10000. Default 1000.',
+  max_rows: `Most rows returned per query, 1 to ${MAX_ROWS}. Default ${DEFAULT_MAX_ROWS}.`,
 } as const;
 
 /** Raw input fields shared by both steps, to be spread into `z.object`. */

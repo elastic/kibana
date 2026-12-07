@@ -66,6 +66,28 @@ describe('resolvePack', () => {
       expect(contextManager.callKibanaApi).toHaveBeenCalledTimes(1);
     });
 
+    it('fails with MISSING_PRIVILEGE on a 403 reading the pack by id', async () => {
+      const contextManager = createContextManager({
+        [READ_PACK]: () => apiError(403, 'Forbidden'),
+      });
+
+      await expect(resolvePack(contextManager, { pack_id: 'pack-so-id' })).rejects.toMatchObject({
+        details: { code: 'MISSING_PRIVILEGE' },
+      });
+      expect(contextManager.callKibanaApi).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the pack by its id when it has no enabled queries', async () => {
+      const contextManager = createContextManager({
+        [READ_PACK]: () => ({ data: { queries: { off: { query: 'SELECT 1', enabled: false } } } }),
+      });
+
+      await expect(resolvePack(contextManager, { pack_id: 'pack-so-id' })).rejects.toMatchObject({
+        details: { code: 'PACK_HAS_NO_ENABLED_QUERIES' },
+        message: 'Pack "pack-so-id" has no enabled queries, so there is nothing to run.',
+      });
+    });
+
     it('rejects a blank id after template rendering without any API call', async () => {
       const contextManager = createContextManager({});
 

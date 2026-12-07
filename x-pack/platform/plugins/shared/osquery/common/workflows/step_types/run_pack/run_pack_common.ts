@@ -22,8 +22,7 @@ export const RunPackStepId = 'osquery.runPack' as const;
 
 export const EXACTLY_ONE_PACK_MESSAGE = 'Set exactly one of pack, pack_id or prebuilt_pack';
 
-export const PACK_DESCRIPTION =
-  'Name of the pack in this space. Prefer it in saved workflows. Set exactly one of pack, pack_id or prebuilt_pack.';
+export const PACK_DESCRIPTION = `Name of the pack in this space. Prefer it in saved workflows. ${EXACTLY_ONE_PACK_MESSAGE}.`;
 export const PACK_ID_DESCRIPTION =
   'Saved-object id of the pack in this space. Ids differ per space; use it when the caller already has the id.';
 export const PREBUILT_PACK_DESCRIPTION =

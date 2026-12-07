@@ -372,6 +372,47 @@ apiTest.describe('osquery.runPack workflow step', { tag: ['@local-stateful-class
     }
   );
 
+  apiTest('success when the pack is selected by pack_id', async ({ apiClient, esClient }) => {
+    const workflows = workflowsClient(apiClient, adminHeaders);
+    const workflowId = await workflows.create(
+      'osq-wf-pack-by-id',
+      runPackStep(`pack_id: ${packId}`)
+    );
+    const executionId = await workflows.run(workflowId);
+    const state = await workflows.waitForDispatch(executionId, 'p');
+    for (const { action_id: queryActionId } of state.queries) {
+      await answerQuery(esClient, {
+        queryActionId,
+        agent: AGENT,
+        rows: [{ pid: '1', name: 'systemd', uid: '0' }],
+      });
+    }
+
+    const { output } = stepOf(await workflows.waitForEnd(executionId), 'p');
+    expect(output).toMatchObject({ status: 'success' });
+    expect(output?.queries).toHaveLength(2);
+
+    await workflows.delete(workflowId);
+  });
+
+  apiTest(
+    'PACK_NOT_FOUND for an unknown pack_id, before anything is dispatched',
+    async ({ apiClient }) => {
+      const workflows = workflowsClient(apiClient, adminHeaders);
+      const workflowId = await workflows.create(
+        'osq-wf-pack-id-not-found',
+        runPackStep('pack_id: osq-wf-does-not-exist')
+      );
+      const before = await findAgentActionIds(systemEs, AGENT.id);
+      const execution = await workflows.waitForEnd(await workflows.run(workflowId));
+
+      expect(execution.status).toBe('failed');
+      expect(stepOf(execution, 'p').error?.details?.code).toBe('PACK_NOT_FOUND');
+      expect(await findAgentActionIds(systemEs, AGENT.id)).toStrictEqual(before);
+      await workflows.delete(workflowId);
+    }
+  );
+
   apiTest(
     'PACK_NOT_FOUND for a pack that exists only in another space, before anything is dispatched',
     async ({ apiClient }) => {

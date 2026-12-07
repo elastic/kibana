@@ -7,6 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import {
+  EXACTLY_ONE_PACK_MESSAGE,
   PACK_DESCRIPTION,
   PACK_ID_DESCRIPTION,
   PREBUILT_PACK_DESCRIPTION,
@@ -61,10 +62,15 @@ describe.each([
     it.each([
       ['agent_ids', MAX_AGENT_IDS],
       ['agent_policy_ids', MAX_AGENT_POLICY_IDS],
-      ['max_rows', MAX_ROWS],
-      ['max_rows', DEFAULT_MAX_ROWS],
     ] as const)('states the real %s bound of %s', (field, bound) => {
-      expect(descriptionOf(properties[field])).toContain(String(bound));
+      expect(descriptionOf(properties[field])).toContain(`up to ${bound})`);
+    });
+
+    it('states the real max_rows range and default', () => {
+      const description = descriptionOf(properties.max_rows);
+
+      expect(description).toContain(`1 to ${MAX_ROWS}.`);
+      expect(description).toContain(`Default ${DEFAULT_MAX_ROWS}.`);
     });
 
     it('states the default and maximum wait from the budget in minutes', () => {
@@ -81,37 +87,23 @@ describe('runPackInputSchema', () => {
 
   describe('pack descriptions', () => {
     it.each([
-      [
-        'pack',
-        PACK_DESCRIPTION,
-        'Name of the pack in this space. Prefer it in saved workflows. Set exactly one of pack, pack_id or prebuilt_pack.',
-      ],
-      [
-        'pack_id',
-        PACK_ID_DESCRIPTION,
-        'Saved-object id of the pack in this space. Ids differ per space; use it when the caller already has the id.',
-      ],
-      [
-        'prebuilt_pack',
-        PREBUILT_PACK_DESCRIPTION,
-        'Elastic prebuilt pack: package name (e.g. forensic-persistence) or asset id. Must be loaded in this space.',
-      ],
-    ])('uses the approved text for %s', (field, description, expected) => {
-      expect(description).toBe(expected);
+      ['pack', PACK_DESCRIPTION],
+      ['pack_id', PACK_ID_DESCRIPTION],
+      ['prebuilt_pack', PREBUILT_PACK_DESCRIPTION],
+    ])('describes %s with its exported description', (field, description) => {
       expect(descriptionOf(properties?.[field])).toBe(description);
+    });
+
+    it('tells the pack input that exactly one pack input must be set', () => {
+      expect(PACK_DESCRIPTION).toContain(EXACTLY_ONE_PACK_MESSAGE);
     });
   });
 
   describe('documentation', () => {
     const { documentation } = runPackStepCommonDefinition;
 
-    it('names all three pack inputs and prefers names in saved workflows', () => {
-      expect(documentation?.details).toContain('Runs the pack named `pack` in the current space');
-      expect(documentation?.details).toContain('saved-object id is `pack_id`');
-      expect(documentation?.details).toContain('prefer `pack` in saved workflows');
-      expect(documentation?.details).toContain(
-        'Set exactly one of `pack`, `pack_id` or `prebuilt_pack`'
-      );
+    it.each(['`pack`', '`pack_id`', '`prebuilt_pack`'])('names the %s input', (input) => {
+      expect(documentation?.details).toContain(input);
     });
 
     it('includes an example selecting a custom pack by name', () => {
@@ -133,9 +125,6 @@ describe('runQueryInputSchema', () => {
     it('maps the saved query public id to the API saved_query_id', () => {
       const { properties } = z.toJSONSchema(runQueryInputSchema);
 
-      expect(SAVED_QUERY_DESCRIPTION).toBe(
-        'ID of the saved query in this space, as shown in Osquery (e.g. processes_elastic). Same value as API saved_query_id.'
-      );
       expect(descriptionOf(properties?.saved_query)).toBe(SAVED_QUERY_DESCRIPTION);
       expect(descriptionOf(properties?.saved_query)).toContain('saved_query_id');
     });

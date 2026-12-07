@@ -114,7 +114,8 @@ const resolvePackIdByName = async (
   return packId;
 };
 
-const resolvePackIdInput = (id: string): string => {
+const assertPackIdNotBlank = (id: string): string => {
+  // Templates are rendered after schema validation, so the value can still be empty here.
   if (id.trim() === '') {
     throw stepError(
       PreDispatchErrorCode.PACK_NOT_FOUND,
@@ -196,7 +197,13 @@ const resolvePrebuiltPackId = async (
   }
 };
 
-/** Resolves `pack`, `pack_id` or `prebuilt_pack` in the workflow's space and validates enabled queries before dispatch. */
+/**
+ * Finds the pack (`pack`, `pack_id` or `prebuilt_pack`) in the workflow's space and checks it
+ * before anything is dispatched: no enabled query has `{{…}}` placeholders (the live-query route
+ * would send them to the agents literally, as it has no alert to fill them from) and at least one
+ * query is enabled. Disabled queries are skipped by the route, so they are skipped here. A
+ * disabled pack still runs: `enabled` only affects Fleet scheduling.
+ */
 export const resolvePack = async (
   contextManager: KibanaApiCaller,
   input: { pack?: string; pack_id?: string; prebuilt_pack?: string }
@@ -205,7 +212,7 @@ export const resolvePack = async (
     input.pack !== undefined
       ? await resolvePackIdByName(contextManager, input.pack)
       : input.pack_id !== undefined
-        ? resolvePackIdInput(input.pack_id)
+        ? assertPackIdNotBlank(input.pack_id)
         : await resolvePrebuiltPackId(contextManager, input.prebuilt_pack as string);
   // Messages name the pack the way the workflow does.
   const label = input.pack ?? input.pack_id ?? (input.prebuilt_pack as string);
