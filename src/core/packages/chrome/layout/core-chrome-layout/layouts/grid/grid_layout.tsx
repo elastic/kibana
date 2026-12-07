@@ -74,15 +74,8 @@ export class GridLayout implements LayoutService {
    * Returns a layout component with the provided dependencies
    */
   public getComponent(): React.ComponentType {
-    const {
-      application,
-      overlays,
-      http,
-      docLinks,
-      customBranding,
-      notifications,
-      featureFlags,
-    } = this.deps;
+    const { application, overlays, http, docLinks, customBranding, notifications, featureFlags } =
+      this.deps;
 
     const appComponent = application.getComponent();
     const appBannerComponent = overlays.banners.getComponent();
