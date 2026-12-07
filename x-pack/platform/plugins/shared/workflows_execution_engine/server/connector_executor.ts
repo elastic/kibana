@@ -17,6 +17,9 @@ import type { EsWorkflowExecution } from '@kbn/workflows';
 
 const stripLeadingDot = (type: string): string => type.replace(/^\./, '');
 
+const isSameConnectorType = (a: string, b: string): boolean =>
+  stripLeadingDot(a) === stripLeadingDot(b);
+
 type WorkflowRun = Pick<
   EsWorkflowExecution,
   'id' | 'workflowId' | 'executedByUser' | 'effectiveIdentity'
@@ -76,8 +79,11 @@ export class ConnectorExecutor {
       throw new Error('Connector type is required');
     }
 
-    const { id: actionId, actionTypeId } = await this.resolveConnector(connectorNameOrId);
-    if (stripLeadingDot(actionTypeId) !== stripLeadingDot(connectorType)) {
+    const { id: actionId, actionTypeId } = await this.resolveConnector(
+      connectorNameOrId,
+      connectorType
+    );
+    if (!isSameConnectorType(actionTypeId, connectorType)) {
       throw new Error(
         `Connector ${connectorNameOrId} has type "${actionTypeId}", but the step expects type "${connectorType}"`
       );
@@ -138,7 +144,10 @@ export class ConnectorExecutor {
     return new Error(`Action type "${actionTypeId}" with ID "${actionId}" execution was aborted`);
   }
 
-  private async resolveConnector(connectorNameOrId: string): Promise<ResolvedConnector> {
+  private async resolveConnector(
+    connectorNameOrId: string,
+    connectorType: string
+  ): Promise<ResolvedConnector> {
     if (this.allConnectorsCache) {
       const connector = this.allConnectorsCache.get(connectorNameOrId);
       if (connector) {
@@ -167,8 +176,10 @@ export class ConnectorExecutor {
     if (connectors.length === 0) {
       throw new Error(`Connector ${connectorNameOrId} not found`);
     }
-    // Do not throw if multiple connectors are found. We will use the first one.
+    // Names are not unique. Prefer a connector of the step's type, else use the first one.
+    const connector =
+      connectors.find((c) => isSameConnectorType(c.actionTypeId, connectorType)) ?? connectors[0];
 
-    return { id: connectors[0].id, actionTypeId: connectors[0].actionTypeId };
+    return { id: connector.id, actionTypeId: connector.actionTypeId };
   }
 }

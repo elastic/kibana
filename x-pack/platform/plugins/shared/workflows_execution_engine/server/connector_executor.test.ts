@@ -185,6 +185,26 @@ describe('ConnectorExecutor', () => {
       expect(mockActionsClient.execute).not.toHaveBeenCalled();
     });
 
+    it('should prefer the connector of the step type when several connectors share a name', async () => {
+      mockActionsClient.get.mockRejectedValue(new Error('Connector not found'));
+      mockActionsClient.getAll.mockResolvedValue([
+        { id: 'webhook-id', name: 'notify', actionTypeId: '.webhook' },
+        { id: 'slack-id', name: 'notify', actionTypeId: '.slack' },
+      ] as ConnectorWithExtraFindData[]);
+      mockActionsClient.execute.mockResolvedValue({ status: 'ok', actionId: 'slack-id' });
+
+      await connectorExecutor.execute({
+        connectorType: 'slack',
+        connectorNameOrId: 'notify',
+        input: { message: 'hello' },
+        abortController,
+      });
+
+      expect(mockActionsClient.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ actionId: 'slack-id' })
+      );
+    });
+
     it('should not execute when a connector resolved by name has a different type', async () => {
       mockActionsClient.get.mockRejectedValue(new Error('Connector not found'));
       mockActionsClient.getAll.mockResolvedValue([
