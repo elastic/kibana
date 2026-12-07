@@ -5,12 +5,7 @@
  * 2.0.
  */
 
-import {
-  ENVIRONMENT_ALL_VALUE,
-  ENVIRONMENT_NOT_DEFINED_VALUE,
-  SERVICE_ENVIRONMENT,
-  TELEMETRY_SDK_LANGUAGE,
-} from '@kbn/apm-types';
+import { SERVICE_ENVIRONMENT, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import {
@@ -36,6 +31,7 @@ import {
   SOURCE_SESSION_ID_FIELD,
   SOURCE_URL_FIELD,
 } from '../../../../common/otel_source_fields';
+import { esqlEnvironmentCondition, TIME_BUCKETS } from '../../../../common/esql_values';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../../common/session_attribute_fields';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 
@@ -73,7 +69,6 @@ const TOP_BROWSERS = 5;
 const TOP_DEVICES = 5;
 const ERROR_CLICK_ROWS = 20;
 const TOP_ACTIONS = 20;
-const TIME_BUCKETS = 50;
 /** Sessions with at least this many signals share the last bucket of the distribution. */
 export const MAX_SIGNALS_BUCKET = 10;
 
@@ -105,17 +100,8 @@ const environmentClause = (
   fields: readonly string[] = SESSION_ATTRIBUTE_FIELDS.environment,
   notDefinedField: string = SERVICE_ENVIRONMENT
 ): string => {
-  if (!environment || environment === ENVIRONMENT_ALL_VALUE) {
-    return '';
-  }
-  if (environment === ENVIRONMENT_NOT_DEFINED_VALUE) {
-    return `\n  AND (${notDefinedField} == ${escapeStringValue(
-      ENVIRONMENT_NOT_DEFINED_VALUE
-    )} OR (${fields.map((field) => `${field} IS NULL`).join(' AND ')}))`;
-  }
-  return `\n  AND (${fields
-    .map((field) => `${field} == ${escapeStringValue(environment)}`)
-    .join(' OR ')})`;
+  const condition = esqlEnvironmentCondition(environment, fields, notDefinedField);
+  return condition ? `\n  AND ${condition}` : '';
 };
 
 // The fields of the session summaries the per-session panels read.
@@ -175,7 +161,9 @@ export const frustrationBase = (params: FrustrationQueryParams): string =>
 
 const firstOf = (fields: readonly string[]): string => `COALESCE(${fields.join(', ')})`;
 
-const NON_EMPTY_SESSION = `${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""`;
+const nonEmpty = (field: string): string => `${field} IS NOT NULL AND ${field} != ""`;
+
+const NON_EMPTY_SESSION = nonEmpty(SOURCE_SESSION_ID_FIELD);
 
 /**
  * The page views and signals of the application's sessions, a session being a non-empty id, as in
@@ -396,18 +384,30 @@ const NO_EXCEPTION_LABEL = i18n.translate(
   'xpack.digitalExperience.frustrationDashboard.exceptions.noException',
   { defaultMessage: 'No exception' }
 );
+const UNKNOWN_EXCEPTION_LABEL = i18n.translate(
+  'xpack.digitalExperience.frustrationDashboard.exceptions.unknownType',
+  { defaultMessage: 'Unknown exception' }
+);
+// EDOT Browser copies `error.name` as is, which an error can set to "". An empty message is still
+// an exception, e.g. `throw ""`.
+const EXCEPTION_TYPE = `CASE(${nonEmpty(
+  SOURCE_EXCEPTION_TYPE_FIELD
+)}, ${SOURCE_EXCEPTION_TYPE_FIELD},
+          ${SOURCE_EXCEPTION_MESSAGE_FIELD} IS NOT NULL, ${escapeStringValue(
+            UNKNOWN_EXCEPTION_LABEL
+          )},
+          ${escapeStringValue(NO_EXCEPTION_LABEL)})`;
 
 /**
  * The most frequent error click exceptions, with their signals and sessions. Error clicks without
- * an exception, e.g. on a slow request, share a labeled row.
+ * an exception, e.g. on a slow request, share a labeled row; an exception without a type, e.g. a
+ * thrown string, has its message.
  */
 export const errorClicksQuery = (params: FrustrationQueryParams): string =>
   `${applicationEvents(params)}
   AND ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_ERROR_CLICK)}
 | STATS signals = COUNT(*),
         sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE ${NON_EMPTY_SESSION}
-    BY type = COALESCE(${SOURCE_EXCEPTION_TYPE_FIELD}, ${escapeStringValue(
-    NO_EXCEPTION_LABEL
-  )}), message = ${SOURCE_EXCEPTION_MESSAGE_FIELD}
+    BY type = ${EXCEPTION_TYPE}, message = ${SOURCE_EXCEPTION_MESSAGE_FIELD}
 | SORT signals DESC
 | LIMIT ${ERROR_CLICK_ROWS}`;

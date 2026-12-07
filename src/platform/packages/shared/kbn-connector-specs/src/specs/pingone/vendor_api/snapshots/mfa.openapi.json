@@ -1,0 +1,366 @@
+{
+  "components": {
+    "schemas": {
+      "P1Error": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/P1Error_details_inner"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "P1Error_details_inner": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "innerError": {
+            "$ref": "#/components/schemas/P1Error_details_inner_innerError"
+          },
+          "message": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "P1Error_details_inner_innerError": {
+        "properties": {
+          "allowedPattern": {
+            "type": "string"
+          },
+          "allowedValues": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "maximumValue": {
+            "type": "integer"
+          },
+          "rangeMaximumValue": {
+            "type": "integer"
+          },
+          "rangeMinimumValue": {
+            "type": "integer"
+          },
+          "referencedValues": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearer": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "PingOne Platform API - PingOne MFA"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/environments/{environmentID}/users/{userID}/devices": {
+      "get": {
+        "parameters": [
+          {
+            "explode": false,
+            "in": "header",
+            "name": "X-Ping-External-Transaction-ID",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "explode": false,
+            "in": "header",
+            "name": "X-Ping-External-Session-ID",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "explode": false,
+            "in": "path",
+            "name": "environmentID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "explode": false,
+            "in": "path",
+            "name": "userID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/environments/{environmentID}/users/{userID}/devices/{deviceID}": {
+      "delete": {
+        "parameters": [
+          {
+            "explode": false,
+            "in": "header",
+            "name": "X-Ping-External-Transaction-ID",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "explode": false,
+            "in": "header",
+            "name": "X-Ping-External-Session-ID",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "explode": false,
+            "in": "path",
+            "name": "environmentID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "explode": false,
+            "in": "path",
+            "name": "userID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          },
+          {
+            "explode": false,
+            "in": "path",
+            "name": "deviceID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "style": "simple"
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/P1Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "{protocol}://{baseDomain}.{suffix}/v1",
+      "variables": {
+        "baseDomain": {
+          "default": "api.pingone"
+        },
+        "protocol": {
+          "default": "https"
+        },
+        "suffix": {
+          "default": "com",
+          "enum": [
+            "asia",
+            "ca",
+            "com",
+            "com.au",
+            "eu"
+          ]
+        }
+      }
+    },
+    {
+      "url": "{protocol}://{baseHostname}/v1",
+      "variables": {
+        "baseHostname": {
+          "default": "api.pingone.com"
+        },
+        "protocol": {
+          "default": "https"
+        }
+      }
+    }
+  ]
+}

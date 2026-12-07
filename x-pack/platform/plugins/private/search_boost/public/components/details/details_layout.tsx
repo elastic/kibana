@@ -8,11 +8,12 @@
 import type { ReactNode } from 'react';
 import React, { useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
+import type { IconType } from '@elastic/eui';
 import { EuiSpacer } from '@elastic/eui';
-import type { AppHeaderBadge } from '@kbn/app-header';
+import type { AppHeaderBadge, AppHeaderMenu } from '@kbn/app-header';
 import { AppHeader } from '@kbn/app-header';
 import type { BoostProfileType } from '../../../common/types';
-import { PROFILE_TYPE_LABELS } from '../../translations';
+import { DELETE_LABEL, PROFILE_TYPE_LABELS } from '../../translations';
 import { PageContent } from '../page_content';
 
 export interface DetailsParent {
@@ -20,12 +21,40 @@ export interface DetailsParent {
   path: string;
 }
 
+/** An action in the header's overflow menu. */
+export interface DetailsHeaderAction {
+  id: string;
+  label: string;
+  iconType: IconType;
+  run: () => void;
+  isDestructive?: boolean;
+  /** Disables the action, explaining why in its tooltip. */
+  disabledReason?: string;
+  testId: string;
+}
+
+export const getDeleteHeaderAction = ({
+  run,
+  disabledReason,
+  testId,
+}: Pick<DetailsHeaderAction, 'run' | 'disabledReason' | 'testId'>): DetailsHeaderAction => ({
+  id: 'delete',
+  label: DELETE_LABEL,
+  iconType: 'trash',
+  isDestructive: true,
+  run,
+  disabledReason,
+  testId,
+});
+
 interface DetailsLayoutProps {
   title: string;
   parent: DetailsParent;
   showsHeader: boolean;
   type?: BoostProfileType;
   statusBadge?: string;
+  /** Memoized, like the header's other props. Empty when the user can't edit. */
+  actions?: readonly DetailsHeaderAction[];
   children: ReactNode;
 }
 
@@ -36,6 +65,7 @@ export const DetailsLayout = ({
   showsHeader,
   type,
   statusBadge,
+  actions,
   children,
 }: DetailsLayoutProps) => {
   const history = useHistory();
@@ -54,12 +84,33 @@ export const DetailsLayout = ({
         : [],
     [type, statusBadge]
   );
+  const menu = useMemo(
+    (): AppHeaderMenu | undefined =>
+      actions?.length
+        ? {
+            items: actions.map(
+              ({ id, label, iconType, run, isDestructive, disabledReason, testId }) => ({
+                id,
+                label,
+                iconType,
+                overflow: true,
+                isDestructive,
+                disableButton: disabledReason !== undefined,
+                tooltipContent: disabledReason,
+                testId,
+                run,
+              })
+            ),
+          }
+        : undefined,
+    [actions]
+  );
 
   return (
     <>
       {showsHeader && (
         <>
-          <AppHeader title={title} back={back} badges={badges} spacing="bleed" />
+          <AppHeader title={title} back={back} badges={badges} menu={menu} spacing="bleed" />
           <EuiSpacer size="l" />
         </>
       )}
