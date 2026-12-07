@@ -144,6 +144,8 @@ describe('useIdentityFederationSaveGate', () => {
         isIacUpdateOptional: false,
         newIdentityLaunch: undefined,
         onNewIdentityLaunchChange: expect.any(Function),
+        newIdentityDraft: undefined,
+        onNewIdentityDraftChange: expect.any(Function),
       });
     });
 
@@ -376,6 +378,39 @@ describe('useIdentityFederationSaveGate', () => {
       rerender(baseParams);
 
       expect(result.current.identityFederation?.newIdentityLaunch).toBeUndefined();
+    });
+  });
+
+  describe('new identity draft', () => {
+    const draft = {
+      connectorName: 'typed-identity',
+      roleArn: '',
+      stackArn: '',
+      tabId: 'new-connection',
+    };
+
+    it('holds what the user typed on New Identity across input changes', () => {
+      const { result, rerender } = renderHook((params) => useIdentityFederationSaveGate(params), {
+        initialProps: baseParams,
+      });
+      expect(result.current.identityFederation?.newIdentityDraft).toBeUndefined();
+
+      act(() => result.current.identityFederation?.onNewIdentityDraftChange?.(draft));
+      rerender({ ...baseParams, packagePolicy: { ...packagePolicy('connector-1'), inputs: [] } });
+
+      expect(result.current.identityFederation?.newIdentityDraft).toEqual(draft);
+    });
+
+    it('drops the draft when the identity federation setup goes away', () => {
+      const { result, rerender } = renderHook((params) => useIdentityFederationSaveGate(params), {
+        initialProps: baseParams,
+      });
+      act(() => result.current.identityFederation?.onNewIdentityDraftChange?.(draft));
+
+      rerender({ ...baseParams, isAgentless: false });
+      rerender(baseParams);
+
+      expect(result.current.identityFederation?.newIdentityDraft).toBeUndefined();
     });
   });
 

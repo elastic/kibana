@@ -108,6 +108,8 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
   // flyout on the identity's details captures the ARN (or launches a stack and records it), so
   // send the user there instead of offering an Update that cannot apply.
   const canUpdate = !isNewIdentity && Boolean(result.deploymentId);
+  // No handler while the verdict shown is a placeholder for a check still on its way.
+  const showUpdateAction = canUpdate && onUpdateStack !== undefined;
 
   const text = (
     <>
@@ -141,7 +143,7 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
       announceOnMount
       data-test-subj={CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.CALLOUT}
       text={text}
-      {...(canUpdate
+      {...(showUpdateAction
         ? {
             actionProps: {
               primary: {

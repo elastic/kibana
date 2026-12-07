@@ -431,9 +431,14 @@ test.describe(
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
-      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+      // As saved, the out-of-date template does not hold Save.
+      await expect(page.getByTestId(callout)).toContainText(
+        'CloudFormation stack update available'
+      );
 
+      // Changing the inputs does: the update is now required.
       await enableWideningInput(page);
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
       await expect(page.getByTestId(saveButton)).toBeDisabled();
 
       await launchUpdate(page, stackArnA);

@@ -1256,6 +1256,99 @@ describe('AwsIdentityFederationSetup', () => {
 
   // The host remounts the setup when the inputs change, so it holds the last launch that has not
   // made an identity yet (a cancelled or expired wait) and hands it back.
+  // The host remounts the setup when the enabled inputs change; what the user typed on New
+  // Identity, and the tab they were on, must outlive that.
+  describe('New Identity draft held by the host', () => {
+    const draft = {
+      connectorName: 'typed-identity',
+      roleArn: NEW_ROLE_ARN,
+      stackArn: VALID_STACK_ARN,
+      tabId: 'new-connection',
+    };
+
+    it('reports the name, ARNs and tab as the user types', async () => {
+      const user = userEvent.setup();
+      const onNewIdentityDraftChange = jest.fn();
+      mockGetConnectors({ data: [] });
+      renderSetup({ cloud, integrations, onNewIdentityDraftChange });
+
+      await user.type(
+        screen.getByTestId('awsIdentityFederationSetup-connectorName'),
+        'typed-identity'
+      );
+      await user.type(screen.getByTestId('awsIdentityFederationSetup-roleArn'), NEW_ROLE_ARN);
+      await user.type(screen.getByTestId('awsIdentityFederationSetup-stackArn'), VALID_STACK_ARN);
+
+      expect(onNewIdentityDraftChange).toHaveBeenLastCalledWith(draft);
+    });
+
+    it('restores the name, ARNs and New Identity tab after a remount, even when identities exist', () => {
+      renderSetup({ cloud, integrations, newIdentityDraft: draft });
+
+      expect(screen.getByRole('tab', { name: 'New Identity' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.getByTestId('awsIdentityFederationSetup-connectorName')).toHaveValue(
+        'typed-identity'
+      );
+      expect(screen.getByTestId('awsIdentityFederationSetup-roleArn')).toHaveValue(NEW_ROLE_ARN);
+      expect(screen.getByTestId('awsIdentityFederationSetup-stackArn')).toHaveValue(
+        VALID_STACK_ARN
+      );
+    });
+
+    it('restores Existing Identity when the user was on it', async () => {
+      renderSetup({
+        cloud,
+        integrations,
+        newIdentityDraft: { ...draft, tabId: 'existing-connection' },
+      });
+
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: 'Existing Identity' })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+      );
+    });
+
+    // The draft is newer than the launch: a name edited after Launch is the one kept.
+    it('prefers the drafted name over the name typed at launch', () => {
+      renderSetup({
+        cloud,
+        integrations,
+        newIdentityDraft: { ...draft, connectorName: 'renamed-after-launch' },
+        newIdentityLaunch: {
+          integrationsKey: JSON.stringify(integrations),
+          iac: RENDERED_IAC_CONFIRM,
+          connectorName: 'launched-identity',
+        },
+      });
+
+      expect(screen.getByTestId('awsIdentityFederationSetup-connectorName')).toHaveValue(
+        'renamed-after-launch'
+      );
+    });
+
+    it('ignores the draft on the edit page, which always opens on the saved identity', async () => {
+      renderSetup({
+        cloud,
+        integrations,
+        isEditPage: true,
+        initialConnectorId: 'connector-1',
+        newIdentityDraft: draft,
+      });
+
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: 'Existing Identity' })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+      );
+    });
+  });
+
   describe('a launch that has not created an identity (New Identity tab)', () => {
     const otherIntegrations: RenderIacTemplateIntegration[] = [
       { name: 'aws', policyTemplates: [{ name: 'cloudtrail', enabledInputs: ['aws-s3'] }] },

@@ -242,6 +242,67 @@ describe('IacKeyCheck', () => {
     });
   });
 
+  // Toggling an input remounts the check with a new query key. Until the new verdict lands, the
+  // identity's last callout stays in place instead of disappearing and coming back.
+  describe('while the check for a new input set is pending', () => {
+    const pending = () =>
+      mockUseVerifyIacKey.mockReturnValue({
+        data: undefined,
+        isInitialLoading: true,
+      } as unknown as ReturnType<typeof useVerifyIacKey>);
+    const otherSet = [
+      { name: 'aws', policyTemplates: [{ name: 'billing', enabledInputs: ['aws/metrics'] }] },
+    ];
+    const mismatch = {
+      matches: false,
+      reason: 'key_mismatch',
+      outcome: 'key_mismatch',
+      integrations: [],
+      deploymentId: STACK_ARN,
+    };
+
+    it("keeps showing the identity's last callout, without an Update to press", () => {
+      queryClient.setQueryData(
+        ['cloud-connector-verify-iac-key', 'connector-1', otherSet, undefined],
+        mismatch
+      );
+      pending();
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+      expect(
+        screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.CALLOUT)
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATE_STACK_BUTTON)
+      ).toBeNull();
+    });
+
+    it('shows nothing when the last verdict for the identity matched', () => {
+      queryClient.setQueryData(
+        ['cloud-connector-verify-iac-key', 'connector-1', otherSet, undefined],
+        { ...mismatch, matches: true, reason: undefined, outcome: 'match' }
+      );
+      pending();
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+      expect(screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.CALLOUT)).toBeNull();
+    });
+
+    it("never shows another identity's callout", () => {
+      queryClient.setQueryData(
+        ['cloud-connector-verify-iac-key', 'connector-2', otherSet, undefined],
+        mismatch
+      );
+      pending();
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} />);
+
+      expect(screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.CALLOUT)).toBeNull();
+    });
+  });
+
   describe('reporting validity', () => {
     const pendingFirstCheck = () =>
       mockUseVerifyIacKey.mockReturnValue({

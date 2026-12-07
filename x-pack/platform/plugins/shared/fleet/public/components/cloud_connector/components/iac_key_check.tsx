@@ -19,7 +19,8 @@ import {
 import type { RenderIacTemplateIntegration } from '../../../../common/types/rest_spec/iac_provisioner';
 import type { AccountType } from '../../../types';
 import { useIacProvisioner, useStartServices } from '../../../hooks';
-import { useVerifyIacKey } from '../hooks/use_verify_iac_key';
+import { useVerifyIacKey, VERIFY_IAC_KEY_QUERY_KEY } from '../hooks/use_verify_iac_key';
+import type { VerifyCloudConnectorIacKeyResponse } from '../../../../common/types/rest_spec/cloud_connector';
 import { updateCloudConnector } from '../hooks/use_update_cloud_connector';
 import {
   useCloudConnectorTemplate,
@@ -99,6 +100,22 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   });
 
   const queryClient = useQueryClient();
+
+  // The host remounts this check when the inputs change, with a new query key, so there is no
+  // verdict until the new one lands. Showing the identity's latest verdict for any input set in
+  // the meantime keeps its callout in place instead of it disappearing and coming back. It is
+  // only shown: it reports no validity and offers no Update, since it was computed for another set.
+  const pendingPlaceholder = useMemo(() => {
+    if (!isInitialLoading || !cloudConnectorId) return undefined;
+    const [latest] = queryClient
+      .getQueryCache()
+      .findAll([VERIFY_IAC_KEY_QUERY_KEY, cloudConnectorId], {
+        // Comparing checks only: the flyout's `compare: false` reads carry no verdict.
+        predicate: ({ queryKey, state }) => queryKey[3] === undefined && state.data !== undefined,
+      })
+      .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
+    return latest?.state.data as VerifyCloudConnectorIacKeyResponse | undefined;
+  }, [isInitialLoading, cloudConnectorId, queryClient]);
 
   // What the user launched the stack update for: the identity AND the integration set the
   // template was rendered for. Bound to both rather than a bare boolean so a change of either
@@ -238,21 +255,26 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
     [analytics, data, telemetrySurface]
   );
 
-  if (!data || data.matches) {
+  const shown = data ?? pendingPlaceholder;
+  if (!shown || shown.matches) {
     return null;
   }
 
   return (
     <>
       <IacKeyCheckCallout
-        result={data}
+        result={shown}
         integrationCount={integrations.length}
-        onUpdateStack={() => {
-          reportAction('update_stack_clicked');
-          if ('onClick' in launchButtonProps) {
-            launchButtonProps.onClick();
-          }
-        }}
+        onUpdateStack={
+          data
+            ? () => {
+                reportAction('update_stack_clicked');
+                if ('onClick' in launchButtonProps) {
+                  launchButtonProps.onClick();
+                }
+              }
+            : undefined
+        }
         isUpdating={isGeneratingTemplate}
         updateLaunched={updateLaunched}
         isUpdateOptional={isUpdateOptional}

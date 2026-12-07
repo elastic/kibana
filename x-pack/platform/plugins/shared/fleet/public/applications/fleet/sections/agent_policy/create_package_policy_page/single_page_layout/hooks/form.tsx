@@ -558,6 +558,8 @@ export function useOnSubmit({
     hasNoEnabledInputs: identityFederationHasNoEnabledInputs,
     newIdentityLaunch,
     onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
   } = useIdentityFederationSaveGate({
     packageInfo,
     packagePolicy,
@@ -1000,6 +1002,8 @@ export function useOnSubmit({
     identityFederationHasNoEnabledInputs,
     newIdentityLaunch,
     onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
     isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,

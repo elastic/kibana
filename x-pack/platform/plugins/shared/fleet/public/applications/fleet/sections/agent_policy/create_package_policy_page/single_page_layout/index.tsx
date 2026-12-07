@@ -249,6 +249,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     identityFederationHasNoEnabledInputs,
     newIdentityLaunch,
     onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
     isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,
@@ -692,6 +694,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
                 hasNoEnabledInputs: identityFederationHasNoEnabledInputs,
                 newIdentityLaunch,
                 onNewIdentityLaunchChange,
+                newIdentityDraft,
+                onNewIdentityDraftChange,
               }
             }
           />
@@ -755,6 +759,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       identityFederationHasNoEnabledInputs,
       newIdentityLaunch,
       onNewIdentityLaunchChange,
+      newIdentityDraft,
+      onNewIdentityDraftChange,
       setupTechnologySelector,
       useCheckableCardsForSetupTechnologySelector,
       createDatasetTemplates,

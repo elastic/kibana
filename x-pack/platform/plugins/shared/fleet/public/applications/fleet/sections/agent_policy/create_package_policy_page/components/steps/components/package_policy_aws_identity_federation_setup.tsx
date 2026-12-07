@@ -38,6 +38,8 @@ type Props = Pick<
   | 'onCallbackWaitingChange'
   | 'newIdentityLaunch'
   | 'isIacUpdateOptional'
+  | 'newIdentityDraft'
+  | 'onNewIdentityDraftChange'
   | 'onNewIdentityLaunchChange'
 > & {
   packageInfo: PackageInfo;

@@ -13,7 +13,10 @@ import type {
   IacRenderedTemplate,
   IacTemplateLaunchedFor,
 } from '../../../../../../../components/cloud_connector/components/iac_key_check';
-import type { NewIdentityLaunch } from '../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
+import type {
+  NewIdentityDraft,
+  NewIdentityLaunch,
+} from '../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
 import type {
   CloudProvider,
   NewPackagePolicy,
@@ -105,11 +108,18 @@ export const useIdentityFederationSaveGate = ({
   // inputs change, so it is held here; while the inputs differ from it, the setup asks for the
   // stack to be launched again.
   const [newIdentityLaunch, onNewIdentityLaunchChange] = useState<NewIdentityLaunch>();
+  // What the user typed on New Identity, and the tab they were on, held across the same remount.
+  const [newIdentityDraft, setNewIdentityDraft] = useState<NewIdentityDraft>();
+  const onNewIdentityDraftChange = useCallback(
+    (draft: NewIdentityDraft | undefined) => setNewIdentityDraft(draft),
+    []
+  );
   useEffect(() => {
     if (!identityFederationProvider) {
       onIdentityFederationReadyChange(false);
       onCallbackWaitingChange(false);
       onNewIdentityLaunchChange(undefined);
+      setNewIdentityDraft(undefined);
     }
   }, [identityFederationProvider]);
   const isInputToggleLocked = !!identityFederationProvider && isCallbackWaiting;
@@ -164,6 +174,8 @@ export const useIdentityFederationSaveGate = ({
         isIacUpdateOptional: isLoadedSelection,
         newIdentityLaunch,
         onNewIdentityLaunchChange,
+        newIdentityDraft,
+        onNewIdentityDraftChange,
       },
     [
       identityFederationProvider,
@@ -171,6 +183,8 @@ export const useIdentityFederationSaveGate = ({
       hasNoEnabledInputs,
       isLoadedSelection,
       newIdentityLaunch,
+      newIdentityDraft,
+      onNewIdentityDraftChange,
     ]
   );
 
@@ -188,5 +202,7 @@ export const useIdentityFederationSaveGate = ({
     hasNoEnabledInputs,
     newIdentityLaunch,
     onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
   };
 };

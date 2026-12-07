@@ -105,6 +105,8 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     onNewIdentityLaunchChange?: AwsIdentityFederationSetupProps['onNewIdentityLaunchChange'];
     /** Edit page: Save is not held on the check for this selection, so a failed check is a notice. */
     isIacUpdateOptional?: boolean;
+    newIdentityDraft?: AwsIdentityFederationSetupProps['newIdentityDraft'];
+    onNewIdentityDraftChange?: AwsIdentityFederationSetupProps['onNewIdentityDraftChange'];
   };
 }> = memo(
   ({
@@ -942,6 +944,8 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                                 identityFederation.onNewIdentityLaunchChange
                               }
                               isIacUpdateOptional={identityFederation.isIacUpdateOptional}
+                              newIdentityDraft={identityFederation.newIdentityDraft}
+                              onNewIdentityDraftChange={identityFederation.onNewIdentityDraftChange}
                             />
                           ) : (
                             <CloudConnectorSetup

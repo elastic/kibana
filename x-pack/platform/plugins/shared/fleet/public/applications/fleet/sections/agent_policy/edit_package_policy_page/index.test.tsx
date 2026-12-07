@@ -678,6 +678,8 @@ describe('edit package policy page', () => {
       isInputToggleLocked: false,
       newIdentityLaunch: undefined,
       onNewIdentityLaunchChange: jest.fn(),
+      newIdentityDraft: undefined,
+      onNewIdentityDraftChange: jest.fn(),
       ...overrides,
     });
 

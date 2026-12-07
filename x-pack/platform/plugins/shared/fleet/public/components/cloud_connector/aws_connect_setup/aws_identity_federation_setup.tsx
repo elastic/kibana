@@ -75,6 +75,17 @@ export interface NewIdentityLaunch {
   connectorName: string;
 }
 
+/**
+ * What the user has typed on New Identity, and the tab they are on, held by the host so it
+ * survives the remount on an input change.
+ */
+export interface NewIdentityDraft {
+  connectorName: string;
+  roleArn: string;
+  stackArn: string;
+  tabId: string;
+}
+
 export interface AwsIdentityFederationSetupProps {
   accountType?: AccountType;
   packageName?: string;
@@ -133,6 +144,14 @@ export interface AwsIdentityFederationSetupProps {
    * available update rather than a required one.
    */
   isIacUpdateOptional?: boolean;
+  /**
+   * Create page only (ignored on edit): the New Identity fields and tab as last reported through
+   * `onNewIdentityDraftChange`, restored when the setup is remounted. Its name wins over the one
+   * typed at Launch, since it is newer.
+   */
+  newIdentityDraft?: NewIdentityDraft;
+  /** Fired with the New Identity fields and the selected tab whenever any of them changes. */
+  onNewIdentityDraftChange?: (draft: NewIdentityDraft) => void;
 }
 
 export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProps> = ({
@@ -155,6 +174,8 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   newIdentityLaunch,
   onNewIdentityLaunchChange,
   isIacUpdateOptional = false,
+  newIdentityDraft,
+  onNewIdentityDraftChange,
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const isAwsIdentityFederationEnabled =
@@ -167,11 +188,28 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     packageName,
   });
 
-  const [selectedTabId, setSelectedTabId] = useState<string>(TABS.NEW_CONNECTION);
-  // Restored after a remount, so the name typed at Launch is not lost when the inputs change.
-  const [connectorName, setConnectorName] = useState(newIdentityLaunch?.connectorName ?? '');
-  const [roleArn, setRoleArn] = useState('');
-  const [stackArn, setStackArn] = useState('');
+  // The host remounts the setup when the inputs change. What the user typed on New Identity and
+  // the tab they were on come back from the host's draft (create page only), and the name typed
+  // at Launch from the held launch.
+  const restoredDraft = useRef(isEditPage ? undefined : newIdentityDraft).current;
+  const [selectedTabId, setSelectedTabId] = useState<string>(
+    restoredDraft?.tabId ?? TABS.NEW_CONNECTION
+  );
+  const [connectorName, setConnectorName] = useState(
+    restoredDraft?.connectorName ?? newIdentityLaunch?.connectorName ?? ''
+  );
+  const [roleArn, setRoleArn] = useState(restoredDraft?.roleArn ?? '');
+  const [stackArn, setStackArn] = useState(restoredDraft?.stackArn ?? '');
+  const onNewIdentityDraftChangeRef = useRef(onNewIdentityDraftChange);
+  onNewIdentityDraftChangeRef.current = onNewIdentityDraftChange;
+  useEffect(() => {
+    onNewIdentityDraftChangeRef.current?.({
+      connectorName,
+      roleArn,
+      stackArn,
+      tabId: selectedTabId,
+    });
+  }, [connectorName, roleArn, stackArn, selectedTabId]);
   const [selected, setSelected] = useState<{ id: string; name?: string } | undefined>(
     initialConnectorId ? { id: initialConnectorId } : undefined
   );
@@ -247,7 +285,8 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   // The initial tab is decided once, from the list as first loaded. Deciding again whenever the
   // list turns non-empty would move the user to Existing Identity the moment the stack creates
   // the first identity of a project, away from the stages still being shown.
-  const hasSetInitialTab = useRef(false);
+  // A restored draft already carries the tab the user was on.
+  const hasSetInitialTab = useRef(restoredDraft !== undefined);
   useEffect(() => {
     if (hasSetInitialTab.current) return;
     if (isEditPage) {
