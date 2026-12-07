@@ -9,6 +9,7 @@
 
 import { errors as EsErrors } from '@elastic/elasticsearch';
 import type { Logger } from '@kbn/logging';
+import pRetry from 'p-retry';
 import { isRetryableEsClientError } from './is_retryable_es_client_error';
 
 export interface RetryTransientEsErrorsOptions {
@@ -18,13 +19,11 @@ export interface RetryTransientEsErrorsOptions {
   readonly operation: string;
   /** Retries after the first attempt. Defaults to 3. */
   readonly maxRetries?: number;
-  /** Upper bound of the delay before the first retry. Defaults to 1 second. */
+  /** Delay before the first retry, before jitter. Defaults to 1 second. */
   readonly initialDelayMs?: number;
   /** Upper bound of the delay before any retry. Defaults to 30 seconds. */
   readonly maxDelayMs?: number;
 }
-
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const isTransient = (error: Error): boolean =>
   error instanceof EsErrors.ElasticsearchClientError && isRetryableEsClientError(error);
@@ -34,7 +33,7 @@ const isTransient = (error: Error): boolean =>
  * with an error {@link isRetryableEsClientError} considers transient. Any other error, and the
  * last transient one, is rethrown. The call must be safe to repeat.
  */
-export const retryTransientEsErrors = async <T>(
+export const retryTransientEsErrors = <T>(
   esCall: () => Promise<T>,
   {
     logger,
@@ -43,23 +42,20 @@ export const retryTransientEsErrors = async <T>(
     initialDelayMs = 1_000,
     maxDelayMs = 30_000,
   }: RetryTransientEsErrorsOptions
-): Promise<T> => {
-  for (let retry = 0; ; retry++) {
-    try {
-      return await esCall();
-    } catch (error) {
-      if (retry >= maxRetries || !isTransient(error)) {
+): Promise<T> =>
+  pRetry(() => esCall(), {
+    retries: maxRetries,
+    factor: 2,
+    minTimeout: initialDelayMs,
+    maxTimeout: maxDelayMs,
+    randomize: true,
+    onFailedAttempt: (error) => {
+      // Throwing here rejects with this error; otherwise p-retry rejects with the most frequent one.
+      if (!isTransient(error) || error.retriesLeft === 0) {
         throw error;
       }
-      // Half fixed, half random, so the nodes of a starting cluster do not retry in lockstep.
-      const ceilingMs = Math.min(initialDelayMs * 2 ** retry, maxDelayMs);
-      const delayMs = Math.round(ceilingMs / 2 + (Math.random() * ceilingMs) / 2);
       logger.warn(
-        `${operation} failed with a transient Elasticsearch error, retry ${
-          retry + 1
-        } of ${maxRetries} in ${delayMs}ms: ${error.message}`
+        `${operation} failed with a transient Elasticsearch error, retry ${error.attemptNumber} of ${maxRetries}: ${error.message}`
       );
-      await delay(delayMs);
-    }
-  }
-};
+    },
+  });
