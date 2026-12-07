@@ -45,6 +45,3 @@ export const AlertEventSchema = z.object({
   spaceId: z.string().describe('The space where the event was emitted.'),
 });
 export type AlertEvent = z.infer<typeof AlertEventSchema>;
-
-export const isAlertTrigger = (trigger: { type?: string }): trigger is AlertRuleTrigger =>
-  trigger.type === 'alert';
