@@ -69,9 +69,6 @@ export const CASE_INDEX_MAPPING: MappingTypeMapping = {
   dynamic_templates: CASE_DYNAMIC_TEMPLATES,
   properties: {
     '@timestamp': { type: 'date' },
-    // Only present during first publication; it is not a case activity timestamp.
-    mirror_reserved_at: { type: 'date' },
-    observable_preview_hash: { type: 'keyword' },
 
     // Top-level scoping fields for implicit-privileges DLS (see the
     // file-level comment). `space_id` is singular — cases are

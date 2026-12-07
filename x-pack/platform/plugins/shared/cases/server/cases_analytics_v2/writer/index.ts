@@ -13,8 +13,8 @@ import type {
 } from '@kbn/core/server';
 import type { CasePersistedAttributes } from '../../common/types/case';
 import { CASE_INDEX_NAME } from '../constants';
-import { sendByteBoundedBulk } from './byte_bounded_bulk';
-import { prepareCaseDeletes, prepareCaseWrites, type CaseLocation } from './prepare_case_writes';
+import { buildCaseDoc } from './case_doc_builder';
+import { getObservablePreviews } from './observables_preview';
 import { withRetry } from './retry';
 
 /**
@@ -64,10 +64,7 @@ export interface CasesAnalyticsV2WriterContract {
   deleteCase: (caseId: string) => void;
   bulkUpsertCases: (sos: Array<SavedObject<CasePersistedAttributes>>) => void;
   bulkDeleteCases: (caseIds: string[]) => void;
-  bulkUpsertCasesAwait: (
-    cases: CaseLocation[],
-    options?: { onlyChangedPreviews: boolean }
-  ) => Promise<void>;
+  bulkUpsertCasesAwait: (sos: Array<SavedObject<CasePersistedAttributes>>) => Promise<void>;
 }
 
 export class CasesAnalyticsV2Writer implements CasesAnalyticsV2WriterContract {
@@ -101,7 +98,12 @@ export class CasesAnalyticsV2Writer implements CasesAnalyticsV2WriterContract {
     void this.fireAndForget(`case[id=${caseId}]`, () => this.doDeleteCase(caseId));
   }
 
-  /** Mirrors a batch of committed case changes without blocking the originating request. */
+  /**
+   * Bulk-upsert N case docs in a single `_bulk` request. Called by
+   * `CasesService.bulkCreateCases` and `bulkPatchCases` post-success.
+   * Fire-and-forget. Single bulk keeps the per-cases-write amplification
+   * factor at 1× regardless of batch size.
+   */
   public bulkUpsertCases(sos: Array<SavedObject<CasePersistedAttributes>>): void {
     if (sos.length === 0) return;
     void this.fireAndForget(`bulk[count=${sos.length}]`, () => this.doBulkUpsertCases(sos));
@@ -134,13 +136,12 @@ export class CasesAnalyticsV2Writer implements CasesAnalyticsV2WriterContract {
    * subsequent tick.
    */
   public async bulkUpsertCasesAwait(
-    sos: CaseLocation[],
-    options?: { onlyChangedPreviews: boolean }
+    sos: Array<SavedObject<CasePersistedAttributes>>
   ): Promise<void> {
     if (sos.length === 0) return;
     try {
       await withRetry({
-        op: () => this.doBulkUpsertCases(sos, options?.onlyChangedPreviews),
+        op: () => this.doBulkUpsertCases(sos, { throwOnRetryableItemFailures: true }),
         maxRetries: this.maxRetries,
         initialDelayMs: this.retryInitialDelayMs,
       });
@@ -157,21 +158,18 @@ export class CasesAnalyticsV2Writer implements CasesAnalyticsV2WriterContract {
   // ----- Private "do" methods. Throw on failure so the retry wrapper can see. -----
 
   private async doUpsertCase(so: SavedObject<CasePersistedAttributes>): Promise<void> {
-    const [write] = await prepareCaseWrites(this.esClient, this.savedObjectsClient, [so]);
-    if (!write) return;
+    const previews = await getObservablePreviews(this.savedObjectsClient, [so]);
+    const doc = buildCaseDoc(so, previews.get(so));
     await this.esClient.index({
       index: CASE_INDEX_NAME,
-      id: write.id,
-      ...write.revision,
-      document: write.document,
+      id: so.id,
+      document: doc,
     });
   }
 
   private async doDeleteCase(caseId: string): Promise<void> {
-    const [target] = await prepareCaseDeletes(this.esClient, this.savedObjectsClient, [caseId]);
-    if (!target) return;
     try {
-      await this.esClient.delete({ index: CASE_INDEX_NAME, id: caseId, ...target.revision });
+      await this.esClient.delete({ index: CASE_INDEX_NAME, id: caseId });
     } catch (err) {
       // 404 is acceptable: the doc may never have been indexed (analytics
       // off at create time, or the upsert failed and reconciliation
@@ -182,55 +180,59 @@ export class CasesAnalyticsV2Writer implements CasesAnalyticsV2WriterContract {
     }
   }
 
-  /** Sends enriched case docs in byte-bounded bulks; reconciliation retries transient failures. */
-  private async doBulkUpsertCases(sos: CaseLocation[], onlyChangedPreviews = false): Promise<void> {
-    const writes = await prepareCaseWrites(
-      this.esClient,
-      this.savedObjectsClient,
-      sos,
-      onlyChangedPreviews
-    );
-    let retryableCount = 0;
-    await sendByteBoundedBulk({
-      esClient: this.esClient,
-      entries: writes.map(({ id, revision, document }) => ({
-        header: { index: { _index: CASE_INDEX_NAME, _id: id, ...revision } },
-        document,
-      })),
-      onResponse: (ids, { errors, items }) => {
-        if (errors)
-          retryableCount += this.logBulkItemErrors('upsert', ids, items, 'index').retryableCount;
-      },
-      onDocumentTooLarge: (id, bytes) =>
-        this.logger.warn(
-          `cases-analyticsV2: bulk-upsert item skipped [id=${id}, bytes=${bytes}, status=413, retryable=false]: full case document exceeds the HTTP content-length limit`
-        ),
-    });
+  /**
+   * Single `_bulk` request that indexes every supplied case as an upsert
+   * (operation type `index`, which overwrites by `_id`). The bulk-level
+   * promise resolves regardless of individual item failures; per-item
+   * errors (typically mapper exceptions on a single bad doc) are logged
+   * but don't trigger retry. Reconciliation is the backstop for those.
+   *
+   * Throws only on bulk-request-level failure (network, cluster down,
+   * etc.), which lets `withRetry` re-attempt the entire batch.
+   */
+  private async doBulkUpsertCases(
+    sos: Array<SavedObject<CasePersistedAttributes>>,
+    opts?: { throwOnRetryableItemFailures?: boolean }
+  ): Promise<void> {
+    // The ES `_bulk` API takes a flat array alternating between operation
+    // headers and document bodies. `operations` accepts arbitrary header
+    // shapes; plain object literals avoid pulling in estypes for one line
+    // each.
+    const previews = await getObservablePreviews(this.savedObjectsClient, sos);
+    const operations: object[] = [];
+    for (const so of sos) {
+      operations.push({ index: { _index: CASE_INDEX_NAME, _id: so.id } });
+      operations.push(buildCaseDoc(so, previews.get(so)));
+    }
+    const response = await this.esClient.bulk({ operations });
+    if (!response.errors) return;
 
-    if (retryableCount > 0) {
+    const ids: string[] = [];
+    for (const so of sos) ids.push(so.id);
+    const { retryableCount } = this.logBulkItemErrors('upsert', ids, response.items, 'index');
+
+    if (opts?.throwOnRetryableItemFailures && retryableCount > 0) {
       throw new Error(
         `cases-analyticsV2: bulk upsert had ${retryableCount}/${sos.length} retryable item failure(s)`
       );
     }
   }
 
-  /** Deletes confirmed-absent cases by mirror revision; retries conflicts against fresh state. */
+  /**
+   * Single `_bulk` request that deletes every supplied case id. Per-item
+   * 404s are swallowed (doc absent is the desired post-state). Other
+   * per-item errors are logged but don't trigger retry; reconciliation is
+   * the backstop. Throws on bulk-request-level failures so `withRetry`
+   * can re-attempt.
+   */
   private async doBulkDeleteCases(caseIds: string[]): Promise<void> {
-    const targets = await prepareCaseDeletes(this.esClient, this.savedObjectsClient, caseIds);
-    if (!targets.length) return;
-    const operations = targets.map(({ id, revision }) => ({
-      delete: { _index: CASE_INDEX_NAME, _id: id, ...revision },
-    }));
+    const operations: object[] = [];
+    for (const id of caseIds) {
+      operations.push({ delete: { _index: CASE_INDEX_NAME, _id: id } });
+    }
     const response = await this.esClient.bulk({ operations });
     if (response.errors) {
-      const { retryableCount } = this.logBulkItemErrors(
-        'delete',
-        targets.map(({ id }) => id),
-        response.items,
-        'delete'
-      );
-      if (retryableCount)
-        throw new Error(`Retrying ${retryableCount} failed case analytics deletes`);
+      this.logBulkItemErrors('delete', caseIds, response.items, 'delete');
     }
   }
 

@@ -90,10 +90,7 @@ export const getCasesTelemetryData = async ({
       getLatestCasesDates({ savedObjectsClient, logger }),
       getFilesTelemetry(savedObjectsClient),
       getTotalParticipants(savedObjectsClient),
-      getObservablesTelemetry(savedObjectsClient).catch((error) => {
-        logger.warn(`Omitting observable counts from Cases telemetry: ${error}`);
-        return undefined;
-      }),
+      getObservablesTelemetry(savedObjectsClient),
     ]);
 
     const aggregationsBuckets = getAggregationsBuckets({
@@ -116,16 +113,6 @@ export const getCasesTelemetryData = async ({
     });
 
     const { all: allTotalWithAlerts, byOwner: totalWithAlertsByOwner } = casesWithAlertsRes;
-
-    const forOwner = (owner: Owner) =>
-      getSolutionValues({
-        caseAggregations: casesRes.aggregations,
-        observableMetrics: observableMetrics?.[owner],
-        attachmentsByType,
-        filesAggregations: filesRes.aggregations,
-        totalWithAlertsByOwner,
-        owner,
-      });
 
     return {
       all: {
@@ -159,7 +146,7 @@ export const getCasesTelemetryData = async ({
           aggregationsBuckets.extractObservablesSource,
           'rule'
         ),
-        ...observableMetrics?.all,
+        ...observableMetrics.all,
         totalUsers: casesRes.aggregations?.users?.value ?? 0,
         totalParticipants,
         totalTags: casesRes.aggregations?.tags?.value ?? 0,
@@ -175,9 +162,30 @@ export const getCasesTelemetryData = async ({
         },
         ...allAttachmentFrameworkStats,
       },
-      sec: forOwner('securitySolution'),
-      obs: forOwner('observability'),
-      main: forOwner('cases'),
+      sec: getSolutionValues({
+        caseAggregations: casesRes.aggregations,
+        observableMetrics: observableMetrics.securitySolution,
+        attachmentsByType,
+        filesAggregations: filesRes.aggregations,
+        totalWithAlertsByOwner,
+        owner: 'securitySolution',
+      }),
+      obs: getSolutionValues({
+        caseAggregations: casesRes.aggregations,
+        observableMetrics: observableMetrics.observability,
+        attachmentsByType,
+        filesAggregations: filesRes.aggregations,
+        totalWithAlertsByOwner,
+        owner: 'observability',
+      }),
+      main: getSolutionValues({
+        caseAggregations: casesRes.aggregations,
+        observableMetrics: observableMetrics.cases,
+        attachmentsByType,
+        filesAggregations: filesRes.aggregations,
+        totalWithAlertsByOwner,
+        owner: 'cases',
+      }),
     };
   } catch (error) {
     logger.error(`Cases telemetry failed with error: ${error}`);

@@ -74,8 +74,8 @@ export async function waitForAnalyticsCase(
       // `get` will throw 404 and the catch below handles it.
     }
     try {
-      const { _source } = await es.get<AnalyticsCaseSource>({ index: CASE_INDEX, id: caseId });
-      if (expectState === 'present' && _source?.case?.id === caseId) return;
+      await es.get({ index: CASE_INDEX, id: caseId });
+      if (expectState === 'present') return;
     } catch (err) {
       const status =
         (err as { meta?: { statusCode?: number } })?.meta?.statusCode ??
@@ -401,8 +401,6 @@ export interface AnalyticsCaseSource {
     status: string;
     severity: string;
     tags?: string[];
-    observables?: Record<string, string[]>;
-    total_observables?: number;
     updated_at?: string | null;
     created_at?: string;
     [k: string]: unknown;

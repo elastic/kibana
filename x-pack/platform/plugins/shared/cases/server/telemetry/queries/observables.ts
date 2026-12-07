@@ -19,9 +19,10 @@ import {
 } from '../../../common/constants/observables';
 import type { Owner } from '../../../common/constants/types';
 import type { TelemetrySavedObjectsClient } from '../telemetry_saved_objects_client';
-import type { ObservableMetrics } from '../types';
+import type { SolutionTelemetry } from '../types';
 
 type Scope = Owner | 'all';
+type ScopeTelemetry = Pick<SolutionTelemetry, 'observables' | 'totalWithMaxObservables'>;
 type TypeGroup = 'default' | 'custom';
 
 interface ByType<AutoCount> {
@@ -49,7 +50,7 @@ const byType = (field: string, auto: estypes.AggregationsAggregationContainer) =
   },
 });
 
-const buildScope = (scope: ScopeAggregations): ObservableMetrics => {
+const buildScope = (scope: ScopeAggregations): ScopeTelemetry => {
   const counts = (type: TypeGroup) => {
     const embedded = scope.embedded.byType.buckets[type];
     const standalone = scope.standalone.byType.buckets[type];
@@ -72,7 +73,7 @@ const buildScope = (scope: ScopeAggregations): ObservableMetrics => {
 /** Counts both stores without returning observable values, descriptions, or custom type keys. */
 export const getObservablesTelemetry = async (
   savedObjectsClient: TelemetrySavedObjectsClient
-): Promise<Record<Scope, ObservableMetrics>> => {
+): Promise<Record<Scope, ScopeTelemetry>> => {
   const response = await savedObjectsClient.search<
     SavedObjectsRawDocSource,
     { scopes: { buckets: Record<Scope, ScopeAggregations> } }

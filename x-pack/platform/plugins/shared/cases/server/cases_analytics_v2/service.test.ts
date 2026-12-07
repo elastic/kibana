@@ -21,12 +21,7 @@ import { ensureCaseIndex } from './ensure_indices/case';
 import { ensureActivityIndex } from './ensure_indices/activity';
 import { RESET_TASK_ID, RESET_TASK_TYPE } from './reconciliation/reset_task';
 import * as reconciliation from './reconciliation';
-import {
-  makeCase,
-  makeObservablePreviewResponse,
-  makeUserAction,
-  stubExistingCaseMirrors,
-} from './__test_helpers__';
+import { makeCase, makeObservablePreviewResponse, makeUserAction } from './__test_helpers__';
 
 jest.mock('./ensure_indices/case');
 jest.mock('./ensure_indices/activity');
@@ -156,7 +151,6 @@ describe('CasesAnalyticsV2Service', () => {
     const startService = async (service: CasesAnalyticsV2Service) => {
       const esClient = elasticsearchServiceMock.createElasticsearchClient();
       const savedObjectsClient = savedObjectsClientMock.create();
-      stubExistingCaseMirrors(esClient, savedObjectsClient);
       savedObjectsClient.search.mockResolvedValue(makeObservablePreviewResponse());
       await service.start({
         esClient,
