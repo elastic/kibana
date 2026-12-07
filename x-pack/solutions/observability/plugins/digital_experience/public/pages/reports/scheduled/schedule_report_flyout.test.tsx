@@ -883,6 +883,8 @@ describe('ScheduleReportFlyout', () => {
         expect(
           screen.getByText('Choose one of the channels this connector is allowed to post to.')
         ).toBeInTheDocument();
+        // The error says what the help would, so it takes the help's place.
+        expect(screen.queryByText('The channels this connector is allowed to post to.')).toBeNull();
         expect(fetchMock).not.toHaveBeenCalled();
       });
 

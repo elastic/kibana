@@ -167,10 +167,17 @@ export function SlackChannelField({
     return (
       <EuiFormRow
         label={SLACK_CHANNEL_LABEL}
-        helpText={i18n.translate(
-          'xpack.digitalExperience.reports.scheduleForm.slackAllowedChannelsHelp',
-          { defaultMessage: 'The channels this connector is allowed to post to.' }
-        )}
+        // The error says the same, so it takes the place of the help.
+        helpText={
+          error
+            ? undefined
+            : i18n.translate(
+                'xpack.digitalExperience.reports.scheduleForm.slackAllowedChannelsHelp',
+                {
+                  defaultMessage: 'The channels this connector is allowed to post to.',
+                }
+              )
+        }
         isInvalid={Boolean(error)}
         error={error}
         fullWidth
