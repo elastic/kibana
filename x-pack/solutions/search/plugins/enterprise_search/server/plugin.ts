@@ -18,10 +18,8 @@ import { ENTERPRISE_SEARCH_APP_ID, SEARCH_GETTING_STARTED } from '@kbn/deeplinks
 import {
   ENTERPRISE_SEARCH_HOME_PLUGIN,
   ENTERPRISE_SEARCH_DATA_PLUGIN,
-  ANALYTICS_PLUGIN,
   ENTERPRISE_SEARCH_RELEVANCE_LOGS_SOURCE_ID,
   ENTERPRISE_SEARCH_AUDIT_LOGS_SOURCE_ID,
-  ENTERPRISE_SEARCH_ANALYTICS_LOGS_SOURCE_ID,
   APPLICATIONS_PLUGIN,
   SEARCH_PRODUCT_NAME,
   SEARCH_HOMEPAGE,
@@ -39,7 +37,6 @@ import { WS_TELEMETRY_NAME } from './collectors/workplace_search/telemetry';
 import { registerEnterpriseSearchIntegrations } from './integrations';
 
 import { registerEnterpriseSearchRoutes } from './routes/enterprise_search';
-import { registerAnalyticsRoutes } from './routes/enterprise_search/analytics';
 import { registerApiKeysRoutes } from './routes/enterprise_search/api_keys';
 import { registerConfigDataRoute } from './routes/enterprise_search/config_data';
 import { registerConnectorRoutes } from './routes/enterprise_search/connectors';
@@ -175,35 +172,6 @@ export class EnterpriseSearchPlugin implements Plugin<void, void, PluginsSetup, 
         },
       },
     });
-    features.registerKibanaFeature({
-      id: ANALYTICS_PLUGIN.ID,
-      name: ANALYTICS_PLUGIN.NAME,
-      order: 4,
-      category: DEFAULT_APP_CATEGORIES.enterpriseSearch,
-      app: ['kibana', ANALYTICS_PLUGIN.ID],
-      catalogue: [ANALYTICS_PLUGIN.ID],
-
-      privileges: {
-        all: {
-          app: ['kibana', ANALYTICS_PLUGIN.ID],
-          api: [],
-          catalogue: [ANALYTICS_PLUGIN.ID],
-          savedObject: {
-            all: [],
-            read: [],
-          },
-          ui: [],
-        },
-        read: {
-          disabled: true,
-          savedObject: {
-            all: [],
-            read: [],
-          },
-          ui: [],
-        },
-      },
-    });
 
     /**
      * Register Enterprise Search UI Settings
@@ -229,11 +197,6 @@ export class EnterpriseSearchPlugin implements Plugin<void, void, PluginsSetup, 
     // Enterprise Search Routes
     if (config.hasConnectors) registerConnectorRoutes(dependencies);
     registerStatsRoutes(dependencies);
-
-    // Analytics Routes (stand-alone product)
-    void getStartServices().then(([coreStart, { data }]) => {
-      registerAnalyticsRoutes({ ...dependencies, data, savedObjects: coreStart.savedObjects });
-    });
 
     registerApiKeysRoutes(dependencies);
 
@@ -273,14 +236,6 @@ export class EnterpriseSearchPlugin implements Plugin<void, void, PluginsSetup, 
         type: 'index_name',
       },
       name: 'Enterprise Search Audit Logs',
-    });
-
-    logsShared.logViews.defineInternalLogView(ENTERPRISE_SEARCH_ANALYTICS_LOGS_SOURCE_ID, {
-      logIndices: {
-        indexName: 'behavioral_analytics-events-*',
-        type: 'index_name',
-      },
-      name: 'Enterprise Search Behavioral Analytics Logs',
     });
 
     /**

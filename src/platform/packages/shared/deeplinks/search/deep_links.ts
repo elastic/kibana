@@ -12,7 +12,6 @@ import type {
   ENTERPRISE_SEARCH_APP_ID,
   ENTERPRISE_SEARCH_CONTENT_APP_ID,
   ENTERPRISE_SEARCH_APPLICATIONS_APP_ID,
-  ENTERPRISE_SEARCH_ANALYTICS_APP_ID,
   SEARCH_HOMEPAGE,
   ES_SEARCH_SYNONYMS_ID,
   SEARCH_QUERY_RULES_ID,
@@ -23,7 +22,6 @@ import type {
 export type EnterpriseSearchApp = typeof ENTERPRISE_SEARCH_APP_ID;
 export type EnterpriseSearchContentApp = typeof ENTERPRISE_SEARCH_CONTENT_APP_ID;
 export type EnterpriseSearchApplicationsApp = typeof ENTERPRISE_SEARCH_APPLICATIONS_APP_ID;
-export type EnterpriseSearchAnalyticsApp = typeof ENTERPRISE_SEARCH_ANALYTICS_APP_ID;
 export type ServerlessWebCrawlers = typeof SERVERLESS_ES_WEB_CRAWLERS_ID;
 export type SearchSynonymsId = typeof ES_SEARCH_SYNONYMS_ID;
 export type SearchQueryRulesId = typeof SEARCH_QUERY_RULES_ID;
@@ -41,7 +39,6 @@ export type DeepLinkId =
   | EnterpriseSearchApp
   | EnterpriseSearchContentApp
   | EnterpriseSearchApplicationsApp
-  | EnterpriseSearchAnalyticsApp
   | ServerlessWebCrawlers
   | SearchSynonymsId
   | SearchQueryRulesId

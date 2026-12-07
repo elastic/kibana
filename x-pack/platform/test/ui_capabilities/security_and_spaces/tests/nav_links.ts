@@ -59,7 +59,6 @@ export default function navLinksTests({ getService }: FtrProviderContext) {
                 'monitoring',
                 'observabilityAIAssistant',
                 'enterpriseSearchApplications',
-                'enterpriseSearchAnalytics',
                 'searchSynonyms',
                 'searchQueryRules',
                 { feature: 'enterpriseSearch', apps: ['elasticsearchIndexManagement'] },

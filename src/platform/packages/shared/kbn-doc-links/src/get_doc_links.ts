@@ -26,7 +26,6 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
   const API_DOCS = meta.apiDocsUrl;
   const ELASTIC_DOCS = meta.docsWebsiteUrl;
 
-  const ELASTICSEARCH_DOCS = `${ELASTIC_WEBSITE_URL}guide/en/elasticsearch/reference/${DOC_LINK_VERSION}/`;
   const ELASTICSEARCH_APIS = `${API_DOCS}doc/elasticsearch/`;
   const ELASTICSEARCH_SERVERLESS_APIS = `${API_DOCS}doc/elasticsearch-serverless/`;
   const KIBANA_APIS = `${API_DOCS}doc/kibana/`;
@@ -123,9 +122,6 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       aiSearchDoc: `${ESRE_DOCS}`,
       aiSearchHelp: `${ESRE_DOCS}help.html`,
       apiKeys: `${ELASTIC_DOCS}deploy-manage/api-keys/elasticsearch-api-keys`,
-      behavioralAnalytics: `${ELASTICSEARCH_DOCS}behavioral-analytics-overview.html`,
-      behavioralAnalyticsCORS: `${ELASTICSEARCH_DOCS}behavioral-analytics-cors.html`,
-      behavioralAnalyticsEvents: `${ELASTICSEARCH_DOCS}behavioral-analytics-event.html`,
       buildConnector: `${ELASTIC_DOCS}reference/search-connectors/self-managed-connectors`,
       bulkApi: isServerless
         ? `${ELASTICSEARCH_SERVERLESS_APIS}operation/operation-bulk`

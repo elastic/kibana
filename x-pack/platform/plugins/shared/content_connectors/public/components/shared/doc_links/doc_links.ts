@@ -12,9 +12,6 @@ class DocLinks {
   public aiSearchHelp: string;
   public apiKeyMetadata: string;
   public apiKeys: string;
-  public behavioralAnalytics: string;
-  public behavioralAnalyticsCORS: string;
-  public behavioralAnalyticsEvents: string;
   public buildConnector: string;
   public bulkApi: string;
   public clientsGoIndex: string;
@@ -128,9 +125,6 @@ class DocLinks {
     this.aiSearchHelp = '';
     this.apiKeyMetadata = '';
     this.apiKeys = '';
-    this.behavioralAnalytics = '';
-    this.behavioralAnalyticsCORS = '';
-    this.behavioralAnalyticsEvents = '';
     this.buildConnector = '';
     this.bulkApi = '';
     this.clientsGoIndex = '';
@@ -245,9 +239,6 @@ class DocLinks {
     this.aiSearchHelp = docLinks.links.enterpriseSearch.aiSearchHelp;
     this.apiKeys = docLinks.links.enterpriseSearch.apiKeys;
     this.apiKeyMetadata = docLinks.links.security.mappingRoles;
-    this.behavioralAnalytics = docLinks.links.enterpriseSearch.behavioralAnalytics;
-    this.behavioralAnalyticsCORS = docLinks.links.enterpriseSearch.behavioralAnalyticsCORS;
-    this.behavioralAnalyticsEvents = docLinks.links.enterpriseSearch.behavioralAnalyticsEvents;
     this.buildConnector = docLinks.links.enterpriseSearch.buildConnector;
     this.bulkApi = docLinks.links.enterpriseSearch.bulkApi;
     this.clientsGoIndex = docLinks.links.clients.goIndex;

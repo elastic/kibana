@@ -13,7 +13,6 @@ export {
   ENTERPRISE_SEARCH_CONNECTORS_ID,
   ENTERPRISE_SEARCH_WEB_CRAWLERS_ID,
   ENTERPRISE_SEARCH_APPLICATIONS_APP_ID,
-  ENTERPRISE_SEARCH_ANALYTICS_APP_ID,
   SEARCH_HOMEPAGE,
   SEARCH_GETTING_STARTED,
   SERVERLESS_ES_WEB_CRAWLERS_ID,
@@ -26,6 +25,5 @@ export type {
   EnterpriseSearchApp,
   EnterpriseSearchContentApp,
   EnterpriseSearchApplicationsApp,
-  EnterpriseSearchAnalyticsApp,
   DeepLinkId,
 } from './deep_links';

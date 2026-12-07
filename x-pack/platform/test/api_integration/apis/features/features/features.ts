@@ -110,7 +110,6 @@ export default function ({ getService }: FtrProviderContext) {
             'alerting_v2_rules',
             'enterpriseSearch',
             'enterpriseSearchApplications',
-            'enterpriseSearchAnalytics',
             'filesManagement',
             'filesSharedImage',
             'advancedSettings',

@@ -10,7 +10,6 @@ import type { FC } from 'react';
 import type { MakeLogicType } from 'kea';
 import { kea } from 'kea';
 
-import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { CloudSetup, CloudStart } from '@kbn/cloud-plugin/public';
 import type { ConsolePluginStart } from '@kbn/console-plugin/public';
 import type {
@@ -27,7 +26,6 @@ import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 
 import type { FleetStart } from '@kbn/fleet-plugin/public';
 import type { IndexMappingProps } from '@kbn/index-management-shared-types';
-import type { LensPublicStart } from '@kbn/lens-plugin/public';
 import type { MlPluginStart } from '@kbn/ml-plugin/public';
 import type { ConnectorDefinition } from '@kbn/search-connectors';
 import type { SearchNavigationPluginStart } from '@kbn/search-navigation/public';
@@ -51,7 +49,6 @@ type RequiredFieldsOnly<T> = {
 export interface KibanaLogicProps {
   application: ApplicationStart;
   capabilities: Capabilities;
-  charts?: ChartsPluginStart;
   cloud?: CloudSetup & CloudStart;
   config: ClientConfigType;
   connectorTypes?: ConnectorDefinition[];
@@ -66,7 +63,6 @@ export interface KibanaLogicProps {
   indexMappingComponent?: React.FC<IndexMappingProps>;
   isSidebarEnabled: boolean;
   kibanaVersion?: string;
-  lens?: LensPublicStart;
   ml?: MlPluginStart;
   navigateToUrl: RequiredFieldsOnly<ApplicationStart['navigateToUrl']>;
   notifications: NotificationsStart;
@@ -87,7 +83,6 @@ export interface KibanaLogicProps {
 export interface KibanaValues {
   application: ApplicationStart;
   capabilities: Capabilities;
-  charts: ChartsPluginStart | null;
   cloud: (CloudSetup & CloudStart) | null;
   config: ClientConfigType;
   connectorTypes: ConnectorDefinition[];
@@ -104,7 +99,6 @@ export interface KibanaValues {
   isServerless: boolean;
   isSidebarEnabled: boolean;
   kibanaVersion: string | null;
-  lens: LensPublicStart | null;
   ml: MlPluginStart | null;
   navigateToUrl(path: string, options?: CreateHrefOptions): Promise<void>;
   notifications: NotificationsStart;
@@ -131,7 +125,6 @@ export const KibanaLogic = kea<MakeLogicType<KibanaValues>>({
   reducers: ({ props }) => ({
     application: [props.application, {}],
     capabilities: [props.capabilities, {}],
-    charts: [props.charts || null, {}],
     cloud: [props.cloud || null, {}],
     config: [props.config || null, {}],
     connectorTypes: [props.connectorTypes || [], {}],
@@ -145,7 +138,6 @@ export const KibanaLogic = kea<MakeLogicType<KibanaValues>>({
     indexMappingComponent: [props.indexMappingComponent || null, {}],
     isSidebarEnabled: [props.isSidebarEnabled, {}],
     kibanaVersion: [props.kibanaVersion || null, {}],
-    lens: [props.lens || null, {}],
     ml: [props.ml || null, {}],
     navigateToUrl: [
       (url: string, options?: CreateHrefOptions) => {

@@ -7,7 +7,6 @@
 
 export {
   SetSearchChrome,
-  SetAnalyticsChrome,
   SetEnterpriseSearchContentChrome,
   SetEnterpriseSearchApplicationsChrome,
 } from './set_chrome';

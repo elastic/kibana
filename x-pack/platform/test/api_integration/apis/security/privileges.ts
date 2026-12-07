@@ -486,7 +486,6 @@ export default function ({ getService }: FtrProviderContext) {
       ],
       enterpriseSearch: ['all', 'read', 'minimal_all', 'minimal_read'],
       enterpriseSearchApplications: ['all', 'read', 'minimal_all', 'minimal_read'],
-      enterpriseSearchAnalytics: ['all', 'read', 'minimal_all', 'minimal_read'],
       filesManagement: ['all', 'read', 'minimal_all', 'minimal_read'],
       filesSharedImage: ['all', 'read', 'minimal_all', 'minimal_read'],
       rulesSettings: [

@@ -152,7 +152,6 @@ export const applicationUsageSchema = {
   searchQueryRules: commonSchema,
   elasticRamen: commonSchema,
   elasticsearchIndexManagement: commonSchema,
-  enterpriseSearchAnalytics: commonSchema,
   enterpriseSearchApplications: commonSchema,
   enterpriseSearchRedirect: commonSchema,
   searchGettingStarted: commonSchema,

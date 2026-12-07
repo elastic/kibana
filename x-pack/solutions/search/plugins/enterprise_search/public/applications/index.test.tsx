@@ -14,12 +14,10 @@ import { getContext } from 'kea';
 
 import { Observable } from 'rxjs';
 
-import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import { coreMock } from '@kbn/core/public/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { lensPluginMock } from '@kbn/lens-plugin/public/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import { mlPluginMock } from '@kbn/ml-plugin/public/mocks';
 import { navigationPluginMock } from '@kbn/navigation-plugin/public/mocks';
@@ -37,13 +35,11 @@ describe('renderApp', () => {
     core: coreMock.createStart(),
     params: coreMock.createAppMountParameters(),
     plugins: {
-      charts: chartPluginMock.createStartContract(),
       contentConnectors: searchConnectorsMock.createStart(),
       data: dataPluginMock.createStartContract(),
       indexManagement: {
         getIndexMappingComponent: jest.fn(),
       },
-      lens: lensPluginMock.createStartContract(),
       licensing: licensingMock.createStart(),
       navigation: navigationPluginMock.createStartContract(),
       searchNavigation: searchNavigationMock.createStart(),

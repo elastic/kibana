@@ -18,7 +18,6 @@ export enum LICENSING_FEATURE {
   INFERENCE = 'inference',
   PIPELINES = 'pipelines',
   SEARCH_APPLICATIONS = 'searchApplications',
-  ANALYTICS = 'analytics',
 }
 
 type ContentBlock = Record<LICENSING_FEATURE, string>;
@@ -60,13 +59,6 @@ export const LicensingCallout: React.FC<{ feature: LICENSING_FEATURE }> = ({ fea
           'Search applications require a Platinum license or higher and are not available to Standard license self-managed deployments. You need to upgrade to use this feature.',
       }
     ),
-    [LICENSING_FEATURE.ANALYTICS]: i18n.translate(
-      'xpack.enterpriseSearch.content.licensingCallout.analytics.contentOne',
-      {
-        defaultMessage:
-          'Behavioral Analytics require a Platinum license or higher and are not available to Standard license self-managed deployments. You need to upgrade to use this feature.',
-      }
-    ),
   };
 
   const secondContentBlock: ContentBlock = {
@@ -103,13 +95,6 @@ export const LicensingCallout: React.FC<{ feature: LICENSING_FEATURE }> = ({ fea
       {
         defaultMessage:
           "Did you know that search applications are available with a Standard Elastic Cloud license? Elastic Cloud gives you the flexibility to run where you want. Deploy our managed service on Google Cloud, Microsoft Azure, or Amazon Web Services and we'll handle the maintenance and upkeep for you.",
-      }
-    ),
-    [LICENSING_FEATURE.ANALYTICS]: i18n.translate(
-      'xpack.enterpriseSearch.content.licensingCallout.analytics.contentTwo',
-      {
-        defaultMessage:
-          "Did you know that Behavioral Analytics are available with a Standard Elastic Cloud license? Elastic Cloud gives you the flexibility to run where you want. Deploy our managed service on Google Cloud, Microsoft Azure, or Amazon Web Services and we'll handle the maintenance and upkeep for you.",
       }
     ),
   };

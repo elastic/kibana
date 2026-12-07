@@ -8,7 +8,6 @@
 import { i18n } from '@kbn/i18n';
 
 import {
-  ANALYTICS_PLUGIN,
   ENTERPRISE_SEARCH_DATA_PLUGIN,
   SEARCH_PRODUCT_NAME,
   SEARCH_APPS_TITLE,
@@ -33,8 +32,6 @@ export const generateTitle = (pages: Title) => pages.join(' - ');
  */
 
 export const searchTitle = (page: Title = []) => generateTitle([...page, SEARCH_PRODUCT_NAME]);
-
-export const analyticsTitle = (page: Title = []) => generateTitle([...page, ANALYTICS_PLUGIN.NAME]);
 
 export const elasticsearchTitle = (page: Title = []) =>
   generateTitle([

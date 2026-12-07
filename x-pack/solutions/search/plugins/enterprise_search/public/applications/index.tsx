@@ -62,10 +62,8 @@ export const renderApp = (
   const { application, chrome, http, notifications, uiSettings } = core;
   const { capabilities, navigateToUrl } = application;
   const {
-    charts,
     cloud,
     indexManagement: indexManagementPlugin,
-    lens,
     security,
     share,
     ml,
@@ -89,7 +87,6 @@ export const renderApp = (
   const unmountKibanaLogic = mountKibanaLogic({
     application,
     capabilities,
-    charts,
     cloud,
     config,
     connectorTypes,
@@ -104,7 +101,6 @@ export const renderApp = (
     indexMappingComponent,
     isSidebarEnabled,
     kibanaVersion,
-    lens,
     ml,
     navigateToUrl,
     notifications,

@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { CloudStart } from '@kbn/cloud-plugin/public';
 import type { ConsolePluginStart } from '@kbn/console-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
@@ -18,7 +17,6 @@ import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 
 export interface KibanaDeps {
-  charts: ChartsPluginStart;
   cloud: CloudStart;
   console?: ConsolePluginStart;
   data: DataPublicPluginStart;

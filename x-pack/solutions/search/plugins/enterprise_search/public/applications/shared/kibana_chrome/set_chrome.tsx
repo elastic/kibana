@@ -18,11 +18,9 @@ import {
   useGenerateBreadcrumbs,
   useSearchBreadcrumbs,
   useEnterpriseSearchApplicationsBreadcrumbs,
-  useAnalyticsBreadcrumbs,
   useEnterpriseSearchContentBreadcrumbs,
 } from './generate_breadcrumbs';
 import {
-  analyticsTitle,
   enterpriseSearchContentTitle,
   searchApplicationsTitle,
   searchTitle,
@@ -60,23 +58,6 @@ export const SetSearchChrome: React.FC<SetChromeProps> = ({ trail = [] }) => {
     setBreadcrumbs(breadcrumbs);
     setDocTitle(docTitle);
   }, [trail.join('|')]);
-
-  return null;
-};
-
-export const SetAnalyticsChrome: React.FC<SetChromeProps> = ({ trail = [] }) => {
-  const { setBreadcrumbs, setDocTitle } = useValues(KibanaLogic);
-
-  const title = reverseArray(trail);
-  const docTitle = analyticsTitle(title);
-
-  const crumbs = useGenerateBreadcrumbs(trail);
-  const breadcrumbs = useAnalyticsBreadcrumbs(crumbs);
-
-  useEffect(() => {
-    setBreadcrumbs(breadcrumbs);
-    setDocTitle(docTitle);
-  }, [trail]);
 
   return null;
 };

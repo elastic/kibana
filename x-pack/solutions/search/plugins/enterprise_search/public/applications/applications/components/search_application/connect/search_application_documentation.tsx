@@ -158,53 +158,6 @@ export const SearchApplicationDocumentation = () => {
               </EuiFlexGroup>
             </EuiPanel>
           </EuiFlexItem>
-          <EuiFlexItem grow>
-            <EuiPanel grow paddingSize="l">
-              <EuiFlexGroup direction="row">
-                <EuiFlexItem grow={false}>
-                  <EuiIcon aria-hidden type="radar" size="l" />
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiTitle size="s">
-                    <EuiText>
-                      {i18n.translate(
-                        'xpack.enterpriseSearch.searchApplications.searchApplication.documentation.searchInsights.title',
-                        { defaultMessage: 'Search insights' }
-                      )}
-                    </EuiText>
-                  </EuiTitle>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-              <EuiSpacer />
-              <EuiFlexGroup direction="column" justifyContent="spaceBetween" gutterSize="m">
-                <EuiFlexItem grow={false}>
-                  <EuiText>
-                    <p>
-                      {i18n.translate(
-                        'xpack.enterpriseSearch.searchApplications.searchApplication.documentation.searchInsights.description',
-                        {
-                          defaultMessage:
-                            'Gain insights into the performance of your search application with Behavioral Analytics.',
-                        }
-                      )}
-                    </p>
-                  </EuiText>
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiText>
-                    <EuiLink href={docLinks.behavioralAnalytics} external>
-                      {i18n.translate(
-                        'xpack.enterpriseSearch.searchApplications.searchApplication.documentation.searchInsights.learnMore',
-                        {
-                          defaultMessage: 'Learn more',
-                        }
-                      )}
-                    </EuiLink>
-                  </EuiText>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            </EuiPanel>
-          </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlexGroup>
     </EuiPanel>

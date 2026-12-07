@@ -104,7 +104,6 @@ export default function ({ getService }: FtrProviderContext) {
         digital_experience: 0,
         enterpriseSearch: 0,
         enterpriseSearchApplications: 0,
-        enterpriseSearchAnalytics: 0,
         searchInferenceEndpoints: 0,
         searchSynonyms: 0,
         searchQueryRules: 0,

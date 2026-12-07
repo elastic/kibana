@@ -7,7 +7,6 @@
 
 import { BehaviorSubject, firstValueFrom, type Subscription } from 'rxjs';
 
-import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { CloudSetup, CloudStart } from '@kbn/cloud-plugin/public';
 import type { ConsolePluginStart } from '@kbn/console-plugin/public';
 import type { SearchConnectorsPluginStart } from '@kbn/content-connectors-plugin/public';
@@ -29,7 +28,6 @@ import type {
   IndexManagementPluginSetup,
   IndexManagementPluginStart,
 } from '@kbn/index-management-shared-types';
-import type { LensPublicStart } from '@kbn/lens-plugin/public';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { MlPluginStart } from '@kbn/ml-plugin/public';
 import type { NavigationPublicPluginStart } from '@kbn/navigation-plugin/public';
@@ -41,7 +39,6 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { UiActionsSetup, UiActionsStart } from '@kbn/ui-actions-plugin/public';
 
 import {
-  ANALYTICS_PLUGIN,
   APPLICATIONS_PLUGIN,
   ENTERPRISE_SEARCH_DATA_PLUGIN,
   ENTERPRISE_SEARCH_HOME_PLUGIN,
@@ -78,14 +75,12 @@ interface PluginsSetup {
 }
 
 export interface PluginsStart {
-  charts?: ChartsPluginStart;
   cloud?: CloudSetup & CloudStart;
   console?: ConsolePluginStart;
   contentConnectors?: SearchConnectorsPluginStart;
   data?: DataPublicPluginStart;
   fleet?: FleetStart;
   indexManagement?: IndexManagementPluginStart;
-  lens?: LensPublicStart;
   licensing?: LicensingPluginStart;
   ml?: MlPluginStart;
   navigation: NavigationPublicPluginStart;
@@ -212,28 +207,6 @@ export class EnterpriseSearchPlugin implements Plugin {
     });
 
     core.application.register({
-      appRoute: ANALYTICS_PLUGIN.URL,
-      category: DEFAULT_APP_CATEGORIES.enterpriseSearch,
-      euiIconType: ENTERPRISE_SEARCH_HOME_PLUGIN.LOGO,
-      id: ANALYTICS_PLUGIN.ID,
-      mount: async (params: AppMountParameters) => {
-        const kibanaDeps = await this.getKibanaDeps(core, params, cloud);
-        const { chrome, http } = kibanaDeps.core;
-        chrome.docTitle.change(ANALYTICS_PLUGIN.NAME);
-
-        await this.getInitialData(http);
-        const pluginData = this.getPluginData();
-
-        const { renderApp } = await import('./applications');
-        const { Analytics } = await import('./applications/analytics');
-
-        return renderApp(Analytics, kibanaDeps, pluginData);
-      },
-      title: ANALYTICS_PLUGIN.NAME,
-      visibleIn: [],
-    });
-
-    core.application.register({
       appRoute: '/app/enterprise_search',
       category: DEFAULT_APP_CATEGORIES.enterpriseSearch,
       id: 'enterpriseSearchRedirect',
@@ -258,16 +231,6 @@ export class EnterpriseSearchPlugin implements Plugin {
         order: 100,
         path: ENTERPRISE_SEARCH_HOME_PLUGIN.URL,
         title: SEARCH_PRODUCT_NAME,
-      });
-
-      plugins.home.featureCatalogue.register({
-        category: 'data',
-        description: ANALYTICS_PLUGIN.DESCRIPTION,
-        icon: 'appAnalytics',
-        id: ANALYTICS_PLUGIN.ID,
-        path: ANALYTICS_PLUGIN.URL,
-        showOnHomePage: false,
-        title: ANALYTICS_PLUGIN.NAME,
       });
     }
 

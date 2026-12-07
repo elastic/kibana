@@ -80,7 +80,6 @@ export default function catalogueTests({ getService }: FtrProviderContext) {
               'ml_file_data_visualizer',
               'monitoring',
               'elasticsearchIndexManagement',
-              'enterpriseSearchAnalytics',
               'enterpriseSearchApplications',
               'searchSynonyms',
               'searchQueryRules',

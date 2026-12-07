@@ -11,7 +11,6 @@ import {
   ENTERPRISE_SEARCH_APP_ID,
   ENTERPRISE_SEARCH_CONTENT_APP_ID,
   ENTERPRISE_SEARCH_APPLICATIONS_APP_ID,
-  ENTERPRISE_SEARCH_ANALYTICS_APP_ID,
   SEARCH_HOMEPAGE,
   SEARCH_INDEX_MANAGEMENT,
 } from '@kbn/deeplinks-search';
@@ -59,23 +58,6 @@ export const ENTERPRISE_SEARCH_DATA_PLUGIN = {
   SUPPORT_URL: 'https://discuss.elastic.co/c/enterprise-search/',
 };
 
-export const ANALYTICS_PLUGIN = {
-  ID: ENTERPRISE_SEARCH_ANALYTICS_APP_ID,
-  NAME: i18n.translate('xpack.enterpriseSearch.analytics.productName', {
-    defaultMessage: 'Behavioral Analytics',
-  }),
-  DESCRIPTION: i18n.translate('xpack.enterpriseSearch.analytics.productDescription', {
-    defaultMessage:
-      'Dashboards and tools for visualizing end-user behavior and measuring the performance of your search applications.',
-  }),
-  CARD_DESCRIPTION: i18n.translate('xpack.enterpriseSearch.analytics.productCardDescription', {
-    defaultMessage:
-      'Dashboards and tools for visualizing end-user behavior and measuring the performance of your search applications.',
-  }),
-  URL: '/app/elasticsearch/analytics',
-  SUPPORT_URL: 'https://discuss.elastic.co/c/enterprise-search/',
-};
-
 export const APPLICATIONS_PLUGIN = {
   ID: ENTERPRISE_SEARCH_APPLICATIONS_APP_ID,
   LOGO: 'logoElasticsearch',
@@ -111,7 +93,6 @@ export const ENTERPRISE_SEARCH_KIBANA_COOKIE = '_enterprise_search';
 
 export const ENTERPRISE_SEARCH_RELEVANCE_LOGS_SOURCE_ID = 'ent-search-logs';
 export const ENTERPRISE_SEARCH_AUDIT_LOGS_SOURCE_ID = 'ent-search-audit-logs';
-export const ENTERPRISE_SEARCH_ANALYTICS_LOGS_SOURCE_ID = 'ent-search-analytics-logs';
 
 export const SEARCH_HOMEPAGE_URL = '/app/elasticsearch/home';
 

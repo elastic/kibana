@@ -113,9 +113,6 @@ export interface DocLinks {
     readonly aiSearchDoc: string;
     readonly aiSearchHelp: string;
     readonly apiKeys: string;
-    readonly behavioralAnalytics: string;
-    readonly behavioralAnalyticsCORS: string;
-    readonly behavioralAnalyticsEvents: string;
     readonly buildConnector: string;
     readonly bulkApi: string;
     readonly configuration: string;

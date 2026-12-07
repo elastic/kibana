@@ -14,7 +14,6 @@ import type {
   StartServicesAccessor,
 } from '@kbn/core/server';
 import type { CustomIntegrationsPluginSetup } from '@kbn/custom-integrations-plugin/server';
-import type { DataPluginStart } from '@kbn/data-plugin/server/plugin';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { FleetStartContract } from '@kbn/fleet-plugin/server';
 import type { GlobalSearchPluginSetup } from '@kbn/global-search-plugin/server';
@@ -45,7 +44,6 @@ export interface PluginsSetup {
 
 export interface PluginsStart {
   cloud?: CloudStart;
-  data: DataPluginStart;
   fleet?: FleetStartContract;
   spaces?: SpacesPluginStart;
 }

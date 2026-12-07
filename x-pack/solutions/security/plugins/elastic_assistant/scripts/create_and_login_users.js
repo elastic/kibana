@@ -84,7 +84,6 @@ const createRestrictedRole = async (roleName) => {
               enterpriseSearch: ['all'],
               searchInferenceEndpoints: ['all'],
               enterpriseSearchApplications: ['all'],
-              enterpriseSearchAnalytics: ['all'],
               discover_v2: ['all'],
               dashboard_v2: ['all'],
               canvas: ['all'],

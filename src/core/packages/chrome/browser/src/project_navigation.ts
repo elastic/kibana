@@ -22,7 +22,6 @@ import type {
 } from '@kbn/deeplinks-management';
 import type {
   DeepLinkId as SearchLink,
-  EnterpriseSearchAnalyticsApp,
   EnterpriseSearchApp,
   EnterpriseSearchApplicationsApp,
   EnterpriseSearchContentApp,
@@ -55,7 +54,6 @@ export type AppId =
   | EnterpriseSearchApp
   | EnterpriseSearchContentApp
   | EnterpriseSearchApplicationsApp
-  | EnterpriseSearchAnalyticsApp
   | ObservabilityApp
   | SecurityApp
   | FleetApp

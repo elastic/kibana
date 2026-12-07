@@ -10,7 +10,6 @@ import { useValues } from 'kea';
 import type { EuiBreadcrumb } from '@elastic/eui';
 
 import {
-  ANALYTICS_PLUGIN,
   ENTERPRISE_SEARCH_DATA_PLUGIN,
   ENTERPRISE_SEARCH_PRODUCT_NAME,
   SEARCH_PRODUCT_NAME,
@@ -114,13 +113,6 @@ export const useEnterpriseSearchBreadcrumbs = (breadcrumbs: Breadcrumbs = []) =>
       path: SEARCH_HOMEPAGE_URL,
       shouldNotCreateHref: true,
     },
-    ...breadcrumbs,
-  ]);
-
-export const useAnalyticsBreadcrumbs = (breadcrumbs: Breadcrumbs = []) =>
-  useSearchBreadcrumbs([
-    { text: APPLICATIONS_PLUGIN.NAV_TITLE },
-    { text: ANALYTICS_PLUGIN.NAME, path: '/' },
     ...breadcrumbs,
   ]);
 

@@ -59,7 +59,6 @@ export default function ({ getService }: FtrProviderContext) {
             osquery: ['all', 'read', 'minimal_all', 'minimal_read'],
             enterpriseSearch: ['all', 'read', 'minimal_all', 'minimal_read'],
             enterpriseSearchApplications: ['all', 'read', 'minimal_all', 'minimal_read'],
-            enterpriseSearchAnalytics: ['all', 'read', 'minimal_all', 'minimal_read'],
             ml: ['all', 'read', 'minimal_all', 'minimal_read'],
             siem: ['all', 'read', 'minimal_all', 'minimal_read'],
             siemV2: ['all', 'read', 'minimal_all', 'minimal_read'],
@@ -626,7 +625,6 @@ export default function ({ getService }: FtrProviderContext) {
             ],
             enterpriseSearch: ['all', 'read', 'minimal_all', 'minimal_read'],
             enterpriseSearchApplications: ['all', 'read', 'minimal_all', 'minimal_read'],
-            enterpriseSearchAnalytics: ['all', 'read', 'minimal_all', 'minimal_read'],
             rulesSettings: [
               'all',
               'read',

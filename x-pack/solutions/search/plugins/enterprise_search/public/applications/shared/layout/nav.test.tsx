@@ -15,11 +15,7 @@ import { renderHook } from '@testing-library/react';
 
 import { DEFAULT_PRODUCT_FEATURES } from '../../../../common/constants';
 
-import {
-  useEnterpriseSearchNav,
-  useEnterpriseSearchApplicationNav,
-  useEnterpriseSearchAnalyticsNav,
-} from './nav';
+import { useEnterpriseSearchNav, useEnterpriseSearchApplicationNav } from './nav';
 
 const baseNavItems = [
   expect.objectContaining({
@@ -94,11 +90,6 @@ const mockNavLinks = [
     url: '/app/elasticsearch/applications/search_applications',
   },
   {
-    id: 'enterpriseSearchAnalytics',
-    title: 'Behavioral Analytics',
-    url: '/app/elasticsearch/analytics',
-  },
-  {
     id: 'searchSynonyms:synonyms',
     title: 'Synonyms',
     url: '/app/elasticsearch/synonyms/',
@@ -143,53 +134,5 @@ describe('useEnterpriseSearchApplicationNav', () => {
   it('returns an array of top-level Enterprise Search nav items', () => {
     const { result } = renderHook(() => useEnterpriseSearchApplicationNav());
     expect(result.current).toEqual(baseNavItems);
-  });
-});
-
-describe('useEnterpriseSearchAnalyticsNav', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    setMockValues(defaultMockValues);
-    mockKibanaValues.getNavLinks.mockReturnValue(mockNavLinks);
-  });
-
-  it('returns basic nav all params are empty', () => {
-    const { result } = renderHook(() => useEnterpriseSearchAnalyticsNav());
-
-    expect(result.current).toEqual([
-      baseNavItems[0],
-      {
-        ...baseNavItems[1],
-        'data-test-subj': 'searchSideNav-Build',
-        id: 'build',
-        items: [
-          ...baseNavItems[1].items,
-          {
-            href: '/app/elasticsearch/analytics',
-            id: 'analyticsCollections',
-            items: undefined,
-            name: 'Behavioral Analytics',
-          },
-        ],
-        name: 'Build',
-      },
-      baseNavItems[2],
-    ]);
-  });
-
-  it('returns basic nav if only name provided', () => {
-    const {
-      result: { current: navItems },
-    } = renderHook(() => useEnterpriseSearchAnalyticsNav('my-test-collection'));
-    expect(navItems).toEqual(
-      baseNavItems.map((item) =>
-        item.id === 'content'
-          ? {
-              ...item,
-              items: item.items,
-            }
-          : item
-      )
-    );
   });
 });
