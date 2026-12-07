@@ -573,12 +573,8 @@ interface ResolvedDelivery {
   teams?: DeliveryConnectorOption;
 }
 
-const toDeliveryConnectorNames = ({ email, slack, teams }: ResolvedDelivery): Map<string, string> =>
-  new Map(
-    [email, slack, teams].flatMap((connector) =>
-      connector ? [[connector.id, connector.name] as const] : []
-    )
-  );
+const toDeliveryConnectorNames = (delivery: ResolvedDelivery): Map<string, string> =>
+  new Map(Object.values(delivery).map(({ id, name }) => [id, name] as const));
 
 const isSlackConnectorTypeId = (typeId: string): typeId is SlackConnectorTypeId =>
   SLACK_CONNECTOR_TYPE_IDS.some((slackTypeId) => slackTypeId === typeId);
@@ -617,16 +613,17 @@ const deliveryConnectorNotFoundError = (channelName: string) =>
   );
 
 const findDeliveryConnector = (
-  { enabled, connectors }: DeliveryChannelConnectors,
-  connectorId: string,
-  channelName: string
+  channels: Omit<DeliveryConnectorsResponse, 'available'>,
+  channel: ReportDeliveryChannel,
+  connectorId: string
 ): DeliveryConnectorOption => {
+  const { enabled, connectors } = channels[channel];
   if (!enabled) {
-    throw deliveryChannelDisabledError(channelName);
+    throw deliveryChannelDisabledError(getChannelName(channel));
   }
   const matched = connectors.find((connector) => connector.id === connectorId);
   if (!matched) {
-    throw deliveryConnectorNotFoundError(channelName);
+    throw deliveryConnectorNotFoundError(getChannelName(channel));
   }
   return matched;
 };
@@ -696,18 +693,10 @@ const resolveDelivery = async ({
 
   if (input.connectorId) {
     assertAllowedRecipients(active.validateEmailAddresses, recipients);
-    delivery.email = findDeliveryConnector(
-      channels.email,
-      input.connectorId,
-      getChannelName('email')
-    );
+    delivery.email = findDeliveryConnector(channels, 'email', input.connectorId);
   }
   if (input.slack) {
-    const connector = findDeliveryConnector(
-      channels.slack,
-      input.slack.connectorId,
-      getChannelName('slack')
-    );
+    const connector = findDeliveryConnector(channels, 'slack', input.slack.connectorId);
     if (!isSlackConnectorTypeId(connector.connectorTypeId)) {
       throw deliveryConnectorNotFoundError(getChannelName('slack'));
     }
@@ -715,18 +704,14 @@ const resolveDelivery = async ({
     delivery.slack = { ...connector, connectorTypeId: connector.connectorTypeId };
   }
   if (input.teams) {
-    delivery.teams = findDeliveryConnector(
-      channels.teams,
-      input.teams.connectorId,
-      getChannelName('teams')
-    );
+    delivery.teams = findDeliveryConnector(channels, 'teams', input.teams.connectorId);
   }
 
-  await assertCanExecuteConnectorTypes(active.actions, request, [
-    ...(delivery.email ? [delivery.email.connectorTypeId] : []),
-    ...(delivery.slack ? [delivery.slack.connectorTypeId] : []),
-    ...(delivery.teams ? [delivery.teams.connectorTypeId] : []),
-  ]);
+  await assertCanExecuteConnectorTypes(
+    active.actions,
+    request,
+    Object.values(delivery).map(({ connectorTypeId }) => connectorTypeId)
+  );
   return delivery;
 };
 
