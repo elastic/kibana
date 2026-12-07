@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { timeoutSignal } from '@kbn/std';
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import type { BuildkiteClient } from '../buildkite/client.ts';
@@ -85,11 +84,17 @@ const downloadTestFailures = async (
   }
   let artifacts: Artifact[];
   try {
-    const deadline2 = timeoutSignal(listRemaining);
+    // .buildkite runs before bootstrap and cannot import @kbn/std's timeoutSignal.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), listRemaining);
     try {
-      artifacts = await deps.client.getArtifacts(build.pipeline.slug, build.number, deadline2);
+      artifacts = await deps.client.getArtifacts(
+        build.pipeline.slug,
+        build.number,
+        controller.signal
+      );
     } finally {
-      deadline2.dispose();
+      clearTimeout(timer);
     }
   } catch (ex) {
     deps.log(`Could not list build artifacts: ${(ex as Error).message}`);
