@@ -36,6 +36,7 @@ import { createWikiTelemetry } from '../telemetry';
 import { materializeWiki } from './materialize';
 import { createLlmProposeWikiEdits, optimizeWiki } from './optimize';
 import { createWikiPageStore, type WikiPageStore } from './page_store';
+import { connectorIdsFromToolCalls } from './sources';
 import { classifyWikiRound, shouldOptimizeRound } from './round_kind';
 
 export const createWikiStore = ({
@@ -252,6 +253,9 @@ export const runWikiOptimize = async ({
       conversationId,
       roundId: resolvedRoundId,
       workflowExecutionId: interactionId,
+      // Every tool call of the round, not only the sandbox ones the optimizer reads: Slack and
+      // other tools are sources too.
+      sources: connectorIdsFromToolCalls(loadedRound.toolCalls),
     },
     logger,
   });

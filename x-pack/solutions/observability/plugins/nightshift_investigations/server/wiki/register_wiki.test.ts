@@ -353,6 +353,35 @@ describe('runWikiOptimize', () => {
     expect(optimizeWiki).toHaveBeenCalledWith(expect.objectContaining({ toolCalls }));
   });
 
+  it('records the connectors the round used as the sources of what it writes', async () => {
+    await run(NIGHTSHIFT_INVESTIGATION_AGENT_ID, {
+      calls: [
+        {
+          tool_id: 'nightshift_sandbox_bash',
+          params: { connector_id: 'customer-0', command: 'esql "FROM logs-* | LIMIT 5"' },
+        },
+        {
+          tool_id: 'nightshift_sandbox_bash',
+          params: { command: 'cat /workspace/wiki/README.md' },
+        },
+        {
+          tool_id: 'nightshift_sandbox_bash',
+          params: { connector_id: 'elastic-pagerduty', command: 'curl ...' },
+        },
+        // Not a sandbox call, but it is still where the knowledge came from.
+        { tool_id: 'platform.nightshift.slack_read', params: { subAction: 'listChannels' } },
+      ],
+    });
+
+    expect(optimizeWiki).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provenance: expect.objectContaining({
+          sources: ['customer-0', 'elastic-pagerduty', 'slack'],
+        }),
+      })
+    );
+  });
+
   it('does not count non-sandbox tool calls towards the minimum', async () => {
     await run(NIGHTSHIFT_INVESTIGATION_AGENT_ID, {
       calls: [...toolCalls.slice(0, 2), recordHypotheses, recordHypotheses],

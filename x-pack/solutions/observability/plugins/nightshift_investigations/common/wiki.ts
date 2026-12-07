@@ -102,6 +102,12 @@ export interface WikiPageSummary {
    * wrote it last, including a write that only corroborated it.
    */
   authored_by?: string[];
+  /**
+   * Where the knowledge came from: ids of the connectors the writing investigations used (for
+   * example `customer-0` or `elastic-pagerduty`), or `pagerduty-import` / `person`. Resolve a
+   * connector id to its name and type with `GET /internal/nightshift/sandbox_connectors`.
+   */
+  sources?: string[];
   doc_version?: number;
 }
 

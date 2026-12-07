@@ -392,6 +392,65 @@ describe('createWikiPageStore', () => {
     );
   });
 
+  it('adds the sources of a write to the stored ones and never drops them', async () => {
+    const withSources = {
+      ...source,
+      attributes: { ...source.attributes, sources: ['customer-0'] },
+    };
+    const esClient = {
+      get: jest.fn().mockResolvedValue({
+        found: true,
+        _id: 'wiki_service_checkout',
+        _source: withSources,
+      }),
+      index: jest.fn().mockResolvedValue({ _id: 'wiki_service_checkout' }),
+    };
+    const store = createWikiPageStore({ esClient: esClient as never, logger, spaceId: 'default' });
+
+    const corroborated = await store.corroborate('wiki_service_checkout', {
+      conversationId: 'conversation-2',
+      sources: ['elastic-pagerduty'],
+    });
+    expect(corroborated?.sources).toEqual(['customer-0', 'elastic-pagerduty']);
+
+    // A write that names no sources keeps what is stored.
+    const rewritten = await store.upsert({
+      entityType: 'service',
+      slug: 'checkout',
+      title: 'Checkout',
+      content: 'Checkout talks to Redis.',
+      status: 'established',
+    });
+    expect(rewritten.sources).toEqual(['customer-0']);
+  });
+
+  it('reads the sources of a stored page into the list', async () => {
+    const esClient = {
+      search: jest.fn().mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _id: 'default:wiki_service_checkout',
+              _source: {
+                ...source,
+                attributes: {
+                  ...source.attributes,
+                  space_id: 'default',
+                  sources: ['customer-0', 'pagerduty-import'],
+                },
+              },
+            },
+          ],
+        },
+      }),
+    };
+    const store = createWikiPageStore({ esClient: esClient as never, logger, spaceId: 'default' });
+
+    const { pages } = await store.list();
+
+    expect(pages[0].sources).toEqual(['customer-0', 'pagerduty-import']);
+  });
+
   // Corroborating revives an archived page, but it has to earn its way back rather than jumping
   // straight to the status the optimizer retired it from.
   it('revives an archived page as tentative, not established', async () => {

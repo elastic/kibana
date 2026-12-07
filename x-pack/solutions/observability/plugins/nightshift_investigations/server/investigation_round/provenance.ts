@@ -11,6 +11,8 @@ export interface WriteProvenance {
   conversationId?: string;
   roundId?: string;
   workflowExecutionId?: string;
+  /** Connector ids the round used; the wiki records them on the pages the round writes. */
+  sources?: string[];
 }
 
 export interface AppliedWriteRecord {

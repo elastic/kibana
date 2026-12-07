@@ -970,6 +970,33 @@ describe('authorship and page content', () => {
     );
   });
 
+  it('hands the connectors the round used to every kind of write', async () => {
+    const store = createStore({
+      get: jest.fn().mockResolvedValue(written('orders-consumer', ['conversation-0'])),
+    });
+    const provenance = { conversationId: 'conversation-1', sources: ['customer-0'] };
+
+    await applyWikiEdits({
+      store,
+      telemetry: createTelemetry(),
+      logger: loggerMock.create(),
+      provenance,
+      edits: [
+        {
+          action: 'upsert',
+          entity_type: 'service',
+          slug: 'orders-consumer',
+          title: 'orders-consumer',
+          content: '## Dependencies\n- orders-db',
+        },
+        { action: 'corroborate', entity_type: 'service', slug: 'payments', title: 'payments' },
+      ],
+    });
+
+    expect(store.upsert).toHaveBeenCalledWith(expect.objectContaining({ sources: ['customer-0'] }));
+    expect(store.corroborate).toHaveBeenCalledWith('wiki_service_payments', provenance);
+  });
+
   it('does not record an author when the page is only corroborated or archived', async () => {
     const store = createStore();
 

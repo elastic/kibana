@@ -6,6 +6,7 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import { mergeSources } from './sources';
 import {
   WIKI_AI_INDEX_DEST,
   WIKI_ENTITY_TYPES,
@@ -39,6 +40,7 @@ interface WikiKiSource {
     round_id?: string;
     workflow_execution_id?: string;
     authored_by?: string[] | string;
+    sources?: string[] | string;
   };
 }
 
@@ -49,6 +51,9 @@ const toAuthoredBy = (value: string[] | string | undefined): string[] =>
   (Array.isArray(value) ? value : value ? [value] : []).filter(
     (entry): entry is string => typeof entry === 'string' && entry.length > 0
   );
+
+const toSources = (value: string[] | string | undefined): string[] =>
+  mergeSources(undefined, Array.isArray(value) ? value : value ? [value] : []);
 
 interface WikiPageWrite {
   entityType: WikiEntityType;
@@ -66,6 +71,15 @@ interface WikiPageWrite {
   workflowExecutionId?: string;
   /** Replaces the stored list of authoring conversations; omit it to keep the stored one. */
   authoredBy?: string[];
+  /** Added to the stored sources; a write that omits them never drops the stored ones. */
+  sources?: string[];
+}
+
+interface WikiWriteProvenance {
+  conversationId?: string;
+  roundId?: string;
+  workflowExecutionId?: string;
+  sources?: string[];
 }
 
 export interface WikiPageStore {
@@ -77,14 +91,11 @@ export interface WikiPageStore {
   upsert: (page: WikiPageWrite) => Promise<WikiPage>;
   /** Writes a new page atomically; resolves undefined when the page already exists. */
   create: (page: WikiPageWrite) => Promise<WikiPage | undefined>;
-  corroborate: (
-    id: string,
-    provenance?: { conversationId?: string; roundId?: string; workflowExecutionId?: string }
-  ) => Promise<WikiPage | undefined>;
+  corroborate: (id: string, provenance?: WikiWriteProvenance) => Promise<WikiPage | undefined>;
   archive: (
     id: string,
     version?: string,
-    provenance?: { conversationId?: string; roundId?: string; workflowExecutionId?: string }
+    provenance?: WikiWriteProvenance
   ) => Promise<WikiPage | undefined>;
   pruneDuplicates: () => Promise<number>;
 }
@@ -212,6 +223,9 @@ const toSummary = (id: string, source: WikiKiSource): WikiPageSummary | undefine
       : {}),
     ...(toAuthoredBy(source.attributes?.authored_by).length > 0
       ? { authored_by: toAuthoredBy(source.attributes?.authored_by) }
+      : {}),
+    ...(toSources(source.attributes?.sources).length > 0
+      ? { sources: toSources(source.attributes?.sources) }
       : {}),
     ...(docVersion && docVersion > 0 ? { doc_version: docVersion } : {}),
   };
@@ -382,6 +396,7 @@ export const createWikiPageStore = ({
       roundId,
       workflowExecutionId,
       authoredBy,
+      sources,
     }: WikiPageWrite,
     corroborations: number,
     existingSource?: WikiKiSource
@@ -399,6 +414,7 @@ export const createWikiPageStore = ({
     const resolvedAuthoredBy = (authoredBy ?? toAuthoredBy(existingAttrs?.authored_by)).slice(
       -MAX_AUTHORED_BY
     );
+    const resolvedSources = mergeSources(toSources(existingAttrs?.sources), sources);
     return {
       id: toWikiPageId(entityType, slug),
       document: {
@@ -420,6 +436,7 @@ export const createWikiPageStore = ({
             ? { workflow_execution_id: resolvedWorkflowExecutionId }
             : {}),
           ...(resolvedAuthoredBy.length > 0 ? { authored_by: resolvedAuthoredBy } : {}),
+          ...(resolvedSources.length > 0 ? { sources: resolvedSources } : {}),
         },
       },
     };
@@ -548,6 +565,7 @@ export const createWikiPageStore = ({
         conversationId: provenance?.conversationId ?? page.conversation_id,
         roundId: provenance?.roundId ?? page.round_id,
         workflowExecutionId: provenance?.workflowExecutionId ?? page.workflow_execution_id,
+        ...(provenance?.sources?.length ? { sources: provenance.sources } : {}),
       });
     },
 
@@ -578,6 +596,7 @@ export const createWikiPageStore = ({
         conversationId: provenance?.conversationId ?? page.conversation_id,
         roundId: provenance?.roundId ?? page.round_id,
         workflowExecutionId: provenance?.workflowExecutionId ?? page.workflow_execution_id,
+        ...(provenance?.sources?.length ? { sources: provenance.sources } : {}),
       });
     },
 

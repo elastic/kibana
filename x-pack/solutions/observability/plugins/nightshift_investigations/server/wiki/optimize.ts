@@ -695,6 +695,8 @@ export const applyWikiEdits = async ({
         conversationId: provenance?.conversationId ?? existing?.conversation_id,
         roundId: provenance?.roundId ?? existing?.round_id,
         workflowExecutionId: provenance?.workflowExecutionId ?? existing?.workflow_execution_id,
+        // The connectors this round used; the store adds them to the ones already recorded.
+        ...(provenance?.sources?.length ? { sources: provenance.sources } : {}),
         // Only a write that creates or rewrites the page makes this conversation its author.
         ...(provenance?.conversationId
           ? {
