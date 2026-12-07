@@ -7,25 +7,29 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { hashCanonicalJson } from './canonical_json';
+import { toCanonicalJson } from './canonical_json';
 
-const hash = (data: unknown) => hashCanonicalJson(JSON.stringify(data));
+const canonical = (data: unknown) => toCanonicalJson(JSON.stringify(data));
 
-describe('hashCanonicalJson', () => {
+describe('toCanonicalJson', () => {
   it('ignores the order of object keys, at any depth', () => {
-    expect(hash({ a: 1, b: { c: [{ d: 1, e: 2 }] } })).toBe(
-      hash({ b: { c: [{ e: 2, d: 1 }] }, a: 1 })
+    expect(canonical({ a: 1, b: { c: [{ d: 1, e: 2 }] } })).toBe(
+      canonical({ b: { c: [{ e: 2, d: 1 }] }, a: 1 })
     );
   });
 
-  it('tells apart data that differs in values or in array order', () => {
-    expect(hash({ a: 1 })).not.toBe(hash({ a: 2 }));
-    expect(hash([1, 2])).not.toBe(hash([2, 1]));
+  it('sorts every key by code unit, integer-like keys included', () => {
+    expect(canonical({ b: 1, 10: 2, 9: 3, a: 4 })).toBe('{"10":2,"9":3,"a":4,"b":1}');
   });
 
-  it('hashes arrays and scalars, which phase 1 accepts as event data', () => {
-    expect(hash([1, 'two'])).toMatch(/^[0-9a-f]{64}$/);
-    expect(hash('text')).not.toBe(hash(42));
-    expect(hash(null)).not.toBe(hash(false));
+  it('tells apart data that differs in values or in array order', () => {
+    expect(canonical({ a: 1 })).not.toBe(canonical({ a: 2 }));
+    expect(canonical([1, 2])).not.toBe(canonical([2, 1]));
+  });
+
+  it('keeps arrays and scalars, which phase 1 accepts as event data', () => {
+    expect(canonical([1, 'two', { b: true, a: null }])).toBe('[1,"two",{"a":null,"b":true}]');
+    expect(canonical('text')).not.toBe(canonical(42));
+    expect(canonical(null)).not.toBe(canonical(false));
   });
 });

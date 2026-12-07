@@ -10,7 +10,7 @@
 import { errors as esErrors } from '@elastic/elasticsearch';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { EVENTS_INDEX } from './events_index';
+import { EVENTS_CONCRETE_INDEX } from './events_index';
 import { createEventStore } from './event_store';
 
 const connectionError = () =>
@@ -27,13 +27,11 @@ const alreadyExists = () =>
 describe('EventStore.ensureIndex', () => {
   it('creates the index once Elasticsearch recovers from a transient error', async () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
-    client.indices.create
-      .mockRejectedValueOnce(connectionError())
-      .mockResolvedValueOnce({
-        acknowledged: true,
-        shards_acknowledged: true,
-        index: EVENTS_INDEX,
-      });
+    client.indices.create.mockRejectedValueOnce(connectionError()).mockResolvedValueOnce({
+      acknowledged: true,
+      shards_acknowledged: true,
+      index: EVENTS_CONCRETE_INDEX,
+    });
 
     await expect(createEventStore(client, loggerMock.create()).ensureIndex()).resolves.toBe(
       undefined
@@ -44,8 +42,9 @@ describe('EventStore.ensureIndex', () => {
   it('fails at once, without retrying, when the existing index has several primary shards', async () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
     client.indices.create.mockRejectedValue(alreadyExists());
+    client.indices.existsAlias.mockResolvedValue(true);
     client.indices.getSettings.mockResolvedValue({
-      [EVENTS_INDEX]: { settings: { index: { number_of_shards: '2' } } },
+      [EVENTS_CONCRETE_INDEX]: { settings: { index: { number_of_shards: '2' } } },
     });
 
     await expect(createEventStore(client, loggerMock.create()).ensureIndex()).rejects.toThrow(

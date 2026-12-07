@@ -107,6 +107,8 @@ const caseUpdated = defineTopic<CaseUpdatedTopic>('cases.updated');
 
 `defineTopic` requires a type argument and checks the name against it. `Topic` data defaults to `never`, so a name-only topic (`Topic<never, 'orders'>`) cannot be published on. `registerTopic` and `subscribe` also validate the name at runtime.
 
+Treat a topic name as permanent: durable topics store their events under it, so renaming a durable topic loses its history.
+
 ### Setup and publication
 
 `CoreSetup.pubsub` exposes `registerTopic` and `subscribe`. Both are setup-only. In the registering plugin's setup:

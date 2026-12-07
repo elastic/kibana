@@ -15,4 +15,4 @@ export type {
   InternalPubSubTopicOptions,
   PubSubStartDeps,
 } from './src/internal_contracts';
-export { EVENTS_INDEX } from './src/durable/events_index';
+export { EVENTS_CONCRETE_INDEX, EVENTS_INDEX } from './src/durable/events_index';

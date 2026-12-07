@@ -11,7 +11,11 @@ import { Client } from '@elastic/elasticsearch';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { Topic } from '@kbn/core-pubsub-server';
-import { EVENTS_INDEX, PubSubService } from '@kbn/core-pubsub-server-internal';
+import {
+  EVENTS_CONCRETE_INDEX,
+  EVENTS_INDEX,
+  PubSubService,
+} from '@kbn/core-pubsub-server-internal';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { kibanaServerTestUser } from '@kbn/test';
@@ -28,7 +32,6 @@ interface StoredEventSource {
   event_id: string;
   accepted_at: string;
   data: string;
-  data_hash: string;
 }
 
 describe('durable pubsub topics on Elasticsearch', () => {
@@ -66,21 +69,53 @@ describe('durable pubsub topics on Elasticsearch', () => {
   });
 
   afterEach(async () => {
-    await client.indices.delete({ index: EVENTS_INDEX, ignore_unavailable: true });
+    await client.indices.delete({ index: EVENTS_CONCRETE_INDEX, ignore_unavailable: true });
   });
+
+  /** An events index as an earlier version, or an operator, could have left it. */
+  const createEventsIndex = (settings: Record<string, number>, properties = {}) =>
+    client.indices.create({
+      index: EVENTS_CONCRETE_INDEX,
+      aliases: { [EVENTS_INDEX]: {} },
+      settings,
+      mappings: { dynamic: 'strict', properties },
+    });
 
   afterAll(async () => {
     await client?.close();
     await esServer?.stop();
   });
 
-  it('creates a single-shard, strict events index at start', async () => {
+  it('creates a single-shard, strict events index behind its alias at start', async () => {
     await startPubSub();
 
     const settings = await client.indices.getSettings({ index: EVENTS_INDEX });
     const mappings = await client.indices.getMapping({ index: EVENTS_INDEX });
-    expect(settings[EVENTS_INDEX].settings?.index?.number_of_shards).toBe('1');
-    expect(mappings[EVENTS_INDEX].mappings.dynamic).toBe('strict');
+    expect(Object.keys(settings)).toEqual([EVENTS_CONCRETE_INDEX]);
+    expect(settings[EVENTS_CONCRETE_INDEX].settings?.index).toEqual(
+      expect.objectContaining({ number_of_shards: '1', auto_expand_replicas: '0-1' })
+    );
+    expect(mappings[EVENTS_CONCRETE_INDEX].mappings.dynamic).toBe('strict');
+  });
+
+  it('restores the alias of an events index that lost it', async () => {
+    await startPubSub();
+    await client.indices.deleteAlias({ index: EVENTS_CONCRETE_INDEX, name: EVENTS_INDEX });
+
+    const { publish } = await startPubSub();
+    await publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } });
+
+    expect(await storedEvents()).toHaveLength(1);
+  });
+
+  it('rejects publishes, instead of re-creating the index, once the events index is deleted', async () => {
+    const { publish } = await startPubSub();
+    await client.indices.delete({ index: EVENTS_CONCRETE_INDEX });
+
+    await expect(
+      publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } })
+    ).rejects.toThrow();
+    expect(await client.indices.exists({ index: EVENTS_INDEX })).toBe(false);
   });
 
   it('starts on several nodes at once, whichever creates the index', async () => {
@@ -90,19 +125,15 @@ describe('durable pubsub topics on Elasticsearch', () => {
   });
 
   it('refuses to start on an events index with several primary shards', async () => {
-    await client.indices.create({ index: EVENTS_INDEX, settings: { number_of_shards: 2 } });
+    await createEventsIndex({ number_of_shards: 2 });
 
     await expect(startPubSub()).rejects.toThrow(
-      `Index "${EVENTS_INDEX}" has 2 primary shards. Durable pubsub topics need exactly one`
+      `Index "${EVENTS_CONCRETE_INDEX}" has 2 primary shards. Durable pubsub topics need exactly one`
     );
   });
 
   it('adds new fields to an events index created by an older version', async () => {
-    await client.indices.create({
-      index: EVENTS_INDEX,
-      settings: { number_of_shards: 1 },
-      mappings: { dynamic: 'strict', properties: { topic: { type: 'keyword' } } },
-    });
+    await createEventsIndex({ number_of_shards: 1 }, { topic: { type: 'keyword' } });
 
     const { publish } = await startPubSub();
     await publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } });
@@ -126,7 +157,6 @@ describe('durable pubsub topics on Elasticsearch', () => {
         event_id: 'order-1',
         accepted_at: acceptedAt,
         data: '{"total":10}',
-        data_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
       },
     ]);
   });
@@ -167,6 +197,18 @@ describe('durable pubsub topics on Elasticsearch', () => {
     });
 
     expect(again.acceptedAt).toBe(first.acceptedAt);
+    expect(await storedEvents()).toHaveLength(1);
+  });
+
+  it('stores an event published twice at once a single time, and resolves both with one acceptedAt', async () => {
+    const { publish } = await startPubSub();
+
+    const [first, second] = await Promise.all([
+      publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } }),
+      publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } }),
+    ]);
+
+    expect(second.acceptedAt).toBe(first.acceptedAt);
     expect(await storedEvents()).toHaveLength(1);
   });
 

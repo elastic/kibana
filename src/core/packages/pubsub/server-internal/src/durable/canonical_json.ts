@@ -7,29 +7,24 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createHash } from 'crypto';
-
 type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 
 const isJsonObject = (value: Json): value is { readonly [key: string]: Json } =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const canonicalize = (value: Json): Json => {
+/** Built as a string: rebuilding an object would move integer-like keys back to the front. */
+const canonicalize = (value: Json): string => {
   if (Array.isArray(value)) {
-    return value.map(canonicalize);
+    return `[${value.map(canonicalize).join(',')}]`;
   }
   if (!isJsonObject(value)) {
-    return value;
+    return JSON.stringify(value);
   }
-  return Object.fromEntries(
-    Object.keys(value)
-      .sort()
-      .map((key) => [key, canonicalize(value[key])])
-  );
+  const members = Object.keys(value)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonicalize(value[key])}`);
+  return `{${members.join(',')}}`;
 };
 
-/** sha256 of serialized JSON with object keys sorted, so that key order does not change the hash. */
-export const hashCanonicalJson = (serialized: string): string =>
-  createHash('sha256')
-    .update(JSON.stringify(canonicalize(JSON.parse(serialized))))
-    .digest('hex');
+/** Serialized JSON with object keys sorted by code unit, so that key order does not matter. */
+export const toCanonicalJson = (serialized: string): string => canonicalize(JSON.parse(serialized));
