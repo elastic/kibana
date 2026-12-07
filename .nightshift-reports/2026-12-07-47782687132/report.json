@@ -1,0 +1,141 @@
+{
+ "verdict": "partial",
+ "summary": "#2569 [UX Scenario] Is my service OK? A first-time user can find nightshift (left-nav entry), see fraud-check's one open Medium problem, and see that an investigation exists. Two things get in the way: the investigation's status is contradictory (Detections says 'Completed', the chat shows 'Investigation run failed'), and the evidence lives only in a raw chat transcript. The failed run is probably caused by the sandbox blocking sandbox-api.zt.qa.elastic.cloud, so I could not judge the investigation's answer.",
+ "approach": "Brought up the serverless observability stack, seeded the claims app with the Discovery agent (fraud-check event 'Redis connection timeout'), started an investigation from that event and waited for it to finish. Then, as the fraud-check owner, I used only the browser (1280x800, mock IdP user 12345 as admin; the viewer/editor role was not used) starting from the Kibana home page.",
+ "setup": [
+  "Deleted 0 old nightshift-e2e/* branches (the two present were under 3 hours old).",
+  "stack-up.sh passed on the first run (ES, EIS, Kibana, connector, availability).",
+  "nightshift-setup.mjs and nightshift-discover.mjs do not exist in this checkout; I used stack-up.sh (which runs setup_local_dev.js --river) and scripts/seed_sigevents_env.js --clean --run-discovery instead.",
+  "The seed script first failed on a self-signed ES certificate (fixed with NODE_EXTRA_CA_CERTS pointing at the Kibana dev CA), then failed in runDiscovery because `FROM <view> METADATA _index, _id` returns no _index/_id. I temporarily edited steps/run_discovery.ts to query the data stream instead, re-ran with --clean, and reverted the edit. Discovery then produced the active event 'fraud-check \u2014 Redis connection timeout' (medium).",
+  "The investigation was started with the same POST /internal/nightshift/investigations call the UI button uses. The run failed with '14 UNAVAILABLE: No connection established'; Kibana's log shows 'Failed to connect to sandbox-api.zt.qa.elastic.cloud:443 through proxy 127.0.0.1:3001 with status 403', i.e. River blocked that host. Hostname for the sandbox owner: sandbox-api.zt.qa.elastic.cloud (the investigation's sandboxed run failed)."
+ ],
+ "checks": [
+  {
+   "title": "Start from the Kibana home page and find where nightshift shows problems",
+   "status": "warn",
+   "via": [
+    "ui"
+   ],
+   "details": "After login Kibana opened Discover; clicking the Elastic logo to reach the home page (/app/observability/landing) showed a blank page with a spinner for over a minute (dev-mode bundle loading in the sandbox, so possibly an environment effect; I could not tell). The left nav has a 'nightshift' entry right above Overview. Clicking it opens 'Elastic nightshift' after a slow load. Found in 3 actions once the page rendered.",
+   "screenshots": [
+    {
+     "file": "shots/01-landing.png",
+     "caption": "nightshift landing page: 1 investigation needs you, Medium 1"
+    }
+   ]
+  },
+  {
+   "title": "Say whether fraud-check has an open problem and how bad it is",
+   "status": "pass",
+   "via": [
+    "ui"
+   ],
+   "details": "The landing page says 'Good morning! 1 investigation needs you', with severity tiles Critical 0 / High 0 / Medium 1, and one row 'fraud-check \u2014 Redis connection timeout'. The row's flyout shows Status Open, Severity Medium. Answer: yes, one open Medium problem. The row's icon buttons have no visible labels (assign, open in chat, actions menu).",
+   "screenshots": [
+    {
+     "file": "shots/02-flyout.png",
+     "caption": "Investigation flyout: Open, Medium, trigger = significant event, no proposed actions"
+    }
+   ]
+  },
+  {
+   "title": "Find out whether an investigation exists and its state",
+   "status": "warn",
+   "via": [
+    "ui"
+   ],
+   "details": "The landing flyout does not state the investigation's state: it shows only the trigger card and 'No proposed actions for this investigation'. 'Open chat' opens the Agent Builder conversation, which ends in 'An error occurred' / 'Investigation run failed' with 'Failure reason: 14 UNAVAILABLE: No connection established. Last error: undefined. Resolution note:' (empty). Under Detections > Events, the same event shows Investigation = 'Completed' and the flyout says 'Investigation \u00b7 Completed'. So the two places disagree about the same investigation. The cause of the failure is most likely the sandbox blocking sandbox-api.zt.qa.elastic.cloud, but the 'Completed' label is shown by the product.",
+   "screenshots": [
+    {
+     "file": "shots/03-chat.png",
+     "caption": "Chat: Investigation run failed, 14 UNAVAILABLE, empty resolution note"
+    },
+    {
+     "file": "shots/04-detections.png",
+     "caption": "Detections > Events: Investigation column says Completed"
+    }
+   ]
+  },
+  {
+   "title": "Find where to see the evidence",
+   "status": "warn",
+   "via": [
+    "ui"
+   ],
+   "details": "Detections > Events > event flyout has an Overview (What happened, Investigation card) and a Timeline tab with the event's history and assessment text, which is a good place for evidence. The 'Investigation \u00b7 Completed' card opens the same nightshift flyout as before (no findings, no evidence). The only investigation content is the chat transcript, which begins with the raw alert_data JSON and, here, no findings. A new user would not know the Timeline tab is the best evidence view.",
+   "screenshots": [
+    {
+     "file": "shots/05-event-flyout.png",
+     "caption": "Event flyout: severity, confidence 85%, what happened, Investigation card"
+    },
+    {
+     "file": "shots/06-timeline.png",
+     "caption": "Timeline tab with assessment note"
+    },
+    {
+     "file": "shots/07-investigation-flyout.png",
+     "caption": "Clicking the Investigation card returns to the trigger flyout"
+    }
+   ]
+  }
+ ],
+ "findings": [
+  {
+   "kind": "concern",
+   "short": "Completed vs failed investigation",
+   "title": "The same investigation is 'Completed' in Detections but 'Investigation run failed' in its chat",
+   "details": "Event 'fraud-check \u2014 Redis connection timeout' has one investigation (6f4e3441-\u2026). Detections > Events column Investigation and the event flyout show 'Completed'. The Agent Builder conversation opened from nightshift ('Open chat') shows 'An error occurred' and 'Investigation run failed', failure reason '14 UNAVAILABLE: No connection established. Last error: undefined.', with an empty 'Resolution note:'. The failure was probably triggered by the sandbox blocking sandbox-api.zt.qa.elastic.cloud, but the owner of fraud-check cannot tell from nightshift whether anyone looked into the problem. Could not confirm whether 'Completed' means the workflow finished regardless of outcome.",
+   "area": "investigations",
+   "screenshots": [
+    {
+     "file": "shots/03-chat.png",
+     "caption": "Chat shows failure"
+    },
+    {
+     "file": "shots/04-detections.png",
+     "caption": "Detections shows Completed"
+    }
+   ]
+  },
+  {
+   "kind": "concern",
+   "short": "No evidence in investigation flyout",
+   "title": "The nightshift investigation flyout has no summary or findings, and the Investigation card loops back to it",
+   "details": "The flyout opened from the landing page shows only status, severity, assignees, a trigger card and 'No proposed actions for this investigation'. From Detections the 'Investigation \u00b7 Completed' card opens the same flyout. The only way to read investigation content is the raw chat transcript (starting with a block of alert_data JSON), so 'where do I see the evidence?' has no obvious answer. In this run the investigation failed, so I could not judge a successful result.",
+   "area": "investigations",
+   "screenshots": [
+    {
+     "file": "shots/07-investigation-flyout.png",
+     "caption": "Investigation card opens the trigger flyout"
+    }
+   ]
+  },
+  {
+   "kind": "concern",
+   "short": "Home page stays blank",
+   "title": "Kibana home page (/app/observability/landing) rendered a blank page with spinner for over a minute",
+   "details": "Clicking the Elastic logo loaded a blank white panel with a spinner for more than a minute, including after a reload, and later in a new browser session. Other apps (Discover, nightshift) rendered after 10-20 seconds. This is a dev-mode Kibana in a sandbox so it may be an environment effect; I did not see an error in the console. Also the post-login landing was Discover, not a home page, so the first-time user has no hint that nightshift exists other than the left-nav item.",
+   "area": "home"
+  },
+  {
+   "kind": "positive",
+   "title": "nightshift is discoverable and the landing page answers 'is it OK?' at a glance",
+   "details": "The left nav has a 'nightshift' entry, and the landing headline ('1 investigation needs you') with Critical/High/Medium/Low counts shows how many open problems exist and how bad. The Detections page also shows the event with confidence 85%, an assessment note and a timeline."
+  },
+  {
+   "kind": "note",
+   "title": "Low-level console warnings during the session",
+   "details": "Browser console showed navigation warnings ('ID management:maintenanceWindows is used 2 times', 'Panel opener node workflows has a href\u2026', etc.) and an EMS region map warning. Not shown to the user as UI errors; only recorded."
+  }
+ ],
+ "environmentChanges": [
+  "Kibana, Elasticsearch and EIS left running on localhost; seeded claims data, one significant event and one failed investigation.",
+  "The temporary edit to steps/run_discovery.ts was reverted (git checkout)."
+ ],
+ "notCovered": [
+  "The content of a successful investigation (the run failed because sandbox-api.zt.qa.elastic.cloud is blocked by River), so whether the investigation answer cites evidence was not assessed.",
+  "Viewer/editor roles: the mock IdP session used the admin role.",
+  "Slack delivery."
+ ],
+ "smoke": false
+}
