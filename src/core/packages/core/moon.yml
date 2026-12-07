@@ -83,6 +83,7 @@ dependsOn:
   - '@kbn/core-http-request-handler-context-server'
   - '@kbn/core-http-resources-server'
   - '@kbn/core-plugins-server-internal'
+  - '@kbn/core-rendering-server-internal'
   - '@kbn/core-root-server-internal'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-http-router-server-internal'
@@ -181,12 +182,16 @@ dependsOn:
   - '@kbn/core-pricing-server-internal'
   - '@kbn/core-pricing-common'
   - '@kbn/scout'
+  - '@kbn/repo-packages'
 tags:
   - core
   - package
   - prod
   - group-platform
   - shared
+  - jest-unit-tests
+  - jest-integration-tests
+  - scout-tests
 fileGroups:
   src:
     - public/**/*

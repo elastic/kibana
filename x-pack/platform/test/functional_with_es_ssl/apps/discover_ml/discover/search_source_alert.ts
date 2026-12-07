@@ -652,9 +652,8 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await testSubjects.click('clearSearchButton');
       }
       const dataViewsElem = await testSubjects.find('euiSelectableList');
-      const sourceDataViewOption = await dataViewsElem.findByCssSelector(
-        `[title="${SOURCE_DATA_VIEW}"]`
-      );
+      const sourceDataViewOption =
+        await dataViewsElem.findByCssSelector(`[title="${SOURCE_DATA_VIEW}"]`);
       await sourceDataViewOption.click();
 
       await retry.waitFor('selection to happen', async () => {

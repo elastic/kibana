@@ -27,11 +27,13 @@ dependsOn:
   - '@kbn/repo-packages'
   - '@kbn/stdio-dev-helpers'
   - '@kbn/std'
+  - '@kbn/plugin-generator'
 tags:
   - shared-server
   - package
   - dev
   - group-undefined
+  - jest-integration-tests
 fileGroups:
   src:
     - '**/*.ts'

@@ -30,6 +30,7 @@ dependsOn:
   - '@kbn/storybook'
   - '@kbn/std'
   - '@kbn/dev-utils'
+  - '@kbn/oxfmt'
   - '@kbn/utils'
   - '@kbn/optimizer'
   - '@kbn/peggy'
@@ -59,6 +60,7 @@ tags:
   - group-platform
   - private
   - jest-unit-tests
+  - jest-integration-tests
 fileGroups:
   src:
     - '**/*.js'
@@ -68,6 +70,4 @@ fileGroups:
     - '!target/**/*'
     - '!packages/**/*'
     - '!type_check_validation_loader.js'
-  jest-config:
-    - jest.config.js
 tasks: {}

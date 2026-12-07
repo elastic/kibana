@@ -48,18 +48,18 @@ dependsOn:
   - '@kbn/es-errors'
   - '@kbn/core-execution-context-server-mocks'
   - '@kbn/core-execution-context-common'
+  - '@kbn/core-security-server'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - jest-integration-tests
 fileGroups:
   src:
     - server/**/*
     - server/**/*.json
     - common/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

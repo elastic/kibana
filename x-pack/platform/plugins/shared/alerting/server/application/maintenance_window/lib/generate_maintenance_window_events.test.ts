@@ -161,4 +161,35 @@ describe('generateMaintenanceWindowEvents', () => {
     expect(result[result.length - 1].lte).toEqual('2023-03-30T01:00:00.000Z'); // events ended before expiration date
     expect(result[result.length - 1].gte).toEqual('2023-03-30T00:00:00.000Z');
   });
+
+  it('should generate a single event for a one-time rule without freq', () => {
+    const result = generateMaintenanceWindowEvents({
+      duration: 60 * 60 * 1000,
+      expirationDate: '2025-02-28T00:00:00.000Z',
+      rRule: {
+        dtstart: '2023-02-27T00:00:00.000Z',
+        tzid: 'UTC',
+      },
+    });
+
+    expect(result).toEqual([{ gte: '2023-02-27T00:00:00.000Z', lte: '2023-02-27T01:00:00.000Z' }]);
+  });
+
+  it('should keep generating events for a yearly rule (freq is 0)', () => {
+    const result = generateMaintenanceWindowEvents({
+      duration: 60 * 60 * 1000,
+      expirationDate: '2025-02-28T00:00:00.000Z',
+      rRule: {
+        dtstart: '2023-02-27T00:00:00.000Z',
+        tzid: 'UTC',
+        freq: Frequency.YEARLY,
+      },
+    });
+
+    expect(result).toEqual([
+      { gte: '2023-02-27T00:00:00.000Z', lte: '2023-02-27T01:00:00.000Z' },
+      { gte: '2024-02-27T00:00:00.000Z', lte: '2024-02-27T01:00:00.000Z' },
+      { gte: '2025-02-27T00:00:00.000Z', lte: '2025-02-27T01:00:00.000Z' },
+    ]);
+  });
 });
