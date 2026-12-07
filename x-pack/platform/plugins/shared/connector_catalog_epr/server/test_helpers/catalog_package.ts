@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { buildPackageZip, sha256 } from '@kbn/package-registry-plugin/server/test_utils';
+import { buildPackageZip, sha256 } from '@kbn/package-registry-plugin/server/test_helpers';
 
 export interface CatalogDefinitionFile {
   id: string;

@@ -10,8 +10,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { config } from '../../config';
 import { createRegistryClient } from '../../registry_client';
-import type { SigningKey } from '../../test_utils';
-import { buildPackageZip, generateSigningKey, signZip } from '../../test_utils';
+import type { SigningKey } from '../../test_helpers';
+import { buildPackageZip, generateSigningKey, signZip } from '../../test_helpers';
 import type { OpenPackageOptions } from '../../types';
 import { createFolderBackend } from './folder_backend';
 

@@ -7,16 +7,16 @@
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { PackageRegistryClient } from '@kbn/package-registry-plugin/server';
-import type { ServedPackage, SigningKey } from '@kbn/package-registry-plugin/server/test_utils';
+import type { ServedPackage, SigningKey } from '@kbn/package-registry-plugin/server/test_helpers';
 import {
   createFakeRegistryReader,
   createTestRegistryClient,
   generateSigningKey,
   sha256,
   signZip,
-} from '@kbn/package-registry-plugin/server/test_utils';
+} from '@kbn/package-registry-plugin/server/test_helpers';
 import { createEprCatalogSource } from './epr_catalog_source';
-import { buildCatalogPackageZip } from './test_utils/catalog_package';
+import { buildCatalogPackageZip } from './test_helpers/catalog_package';
 
 const REGISTRY_URL = 'http://registry.test';
 const PACKAGE_NAME = 'kibana_connector_specs';

@@ -71,7 +71,7 @@ When Elastic rotates its key, update both the file and Fleet's pinned hash.
 
 ## Test helpers
 
-`@kbn/package-registry-plugin/server/test_utils` builds package zips, signs them with a test key, and serves them from a fake registry reader.
+`@kbn/package-registry-plugin/server/test_helpers` builds package zips, signs them with a test key, and serves them from a fake registry reader.
 
 ## Moving Fleet onto it (not done yet)
 

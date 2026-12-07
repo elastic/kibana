@@ -12,7 +12,7 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import {
   createFakeRegistryReader,
   createTestRegistryClient,
-} from '@kbn/package-registry-plugin/server/test_utils';
+} from '@kbn/package-registry-plugin/server/test_helpers';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { ToolingLog } from '@kbn/tooling-log';
 import { createEprCatalogSource } from '../server/epr_catalog_source';

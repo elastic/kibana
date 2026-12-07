@@ -11,7 +11,7 @@ import { REPO_ROOT } from '@kbn/repo-info';
 import type { PackageRegistryConfig } from './config';
 import { config } from './config';
 import { PackageRegistryPlugin } from './plugin';
-import { buildPackageZip, createFakeRegistryReader } from './test_utils';
+import { buildPackageZip, createFakeRegistryReader } from './test_helpers';
 
 const createPlugin = (rawConfig: Record<string, unknown> = {}, { devMode = false } = {}) => {
   const context = coreMock.createPluginInitializerContext<PackageRegistryConfig>(

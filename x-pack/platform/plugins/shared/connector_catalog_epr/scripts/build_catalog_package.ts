@@ -9,15 +9,15 @@ import { existsSync } from 'fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'fs/promises';
 import { dirname, join, resolve } from 'path';
 import { parseDeclarativeConnectorSpec } from '@kbn/actions-plugin/server';
-import type { SigningKey } from '@kbn/package-registry-plugin/server/test_utils';
+import type { SigningKey } from '@kbn/package-registry-plugin/server/test_helpers';
 import {
   buildPackageZip,
   generateSigningKey,
   signZip,
-} from '@kbn/package-registry-plugin/server/test_utils';
+} from '@kbn/package-registry-plugin/server/test_helpers';
 import type { ToolingLog } from '@kbn/tooling-log';
-import type { CatalogDefinitionFile } from '../server/test_utils/catalog_package';
-import { buildCatalogFiles } from '../server/test_utils/catalog_package';
+import type { CatalogDefinitionFile } from '../server/test_helpers/catalog_package';
+import { buildCatalogFiles } from '../server/test_helpers/catalog_package';
 
 export interface BuildCatalogPackageOptions {
   /** Searched recursively for declarative connector spec YAML files. */

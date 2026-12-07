@@ -7,21 +7,15 @@
 
 import type { Server } from 'http';
 import { createServer } from 'http';
-import type { AddressInfo } from 'net';
-import * as proxy from 'proxy';
 import { createHttpReader } from './http_reader';
+import type { RecordingProxy } from './test_helpers';
+import { close, createRecordingProxy, listen } from './test_helpers';
 
 describe('createHttpReader', () => {
   let registry: Server;
-  let proxyServer: Server;
+  let proxy: RecordingProxy;
   let registryUrl: string;
   let proxyUrl: string;
-  const proxied: string[] = [];
-
-  const listen = async (server: Server): Promise<string> => {
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  };
 
   const read = (options: { proxyUrl?: string; timeoutMs?: number } = {}) =>
     createHttpReader({ timeoutMs: 5000, maxResponseBytes: 100, ...options });
@@ -40,35 +34,28 @@ describe('createHttpReader', () => {
         response.writeHead(404).end();
       }
     });
-    proxyServer = createServer();
-    proxy.createProxy(proxyServer);
-    proxyServer.prependListener('request', (request) => proxied.push(request.url ?? ''));
-    [registryUrl, proxyUrl] = await Promise.all([listen(registry), listen(proxyServer)]);
+    proxy = createRecordingProxy();
+    [registryUrl, proxyUrl] = await Promise.all([listen(registry), listen(proxy.server)]);
   });
 
   afterAll(async () => {
-    registry.closeAllConnections();
-    proxyServer.closeAllConnections();
-    await Promise.all([
-      new Promise((resolve) => registry.close(resolve)),
-      new Promise((resolve) => proxyServer.close(resolve)),
-    ]);
+    await Promise.all([close(registry), close(proxy.server)]);
   });
 
   beforeEach(() => {
-    proxied.length = 0;
+    proxy.requests.length = 0;
   });
 
   it('reads a file directly', async () => {
     await expect(read()(`${registryUrl}/file`)).resolves.toEqual(Buffer.from('content'));
-    expect(proxied).toEqual([]);
+    expect(proxy.requests).toEqual([]);
   });
 
   it('reads a file through the proxy', async () => {
     await expect(read({ proxyUrl })(`${registryUrl}/file`)).resolves.toEqual(
       Buffer.from('content')
     );
-    expect(proxied).toEqual([`${registryUrl}/file`]);
+    expect(proxy.requests).toEqual([`${registryUrl}/file`]);
   });
 
   it('rejects a status other than 200, a redirect and a response over the size limit', async () => {

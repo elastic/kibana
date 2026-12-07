@@ -8,13 +8,13 @@
 import { createEprBackend } from './backends/epr/epr_backend';
 import { config } from './config';
 import { createRegistryClient } from './registry_client';
-import type { ServedPackage, SigningKey } from './test_utils';
+import type { ServedPackage, SigningKey } from './test_helpers';
 import {
   buildPackageZip,
   createFakeRegistryReader,
   generateSigningKey,
   signZip,
-} from './test_utils';
+} from './test_helpers';
 import { PackageSizeLimitError } from './errors';
 import type { BackendPackage, GetPackageOptions, RegistryBackend, RegistryReader } from './types';
 

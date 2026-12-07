@@ -9,8 +9,6 @@ import { readFileSync } from 'fs';
 import { mkdtemp, rm, writeFile } from 'fs/promises';
 import type { Server } from 'http';
 import { createServer } from 'http';
-import type { AddressInfo } from 'net';
-import * as proxy from 'proxy';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
@@ -21,9 +19,15 @@ import {
   getSupertest,
 } from '@kbn/core-test-helpers-kbn-server';
 import { kibanaPackageJson } from '@kbn/repo-info';
-import type { SigningKey } from '@kbn/package-registry-plugin/server/test_utils';
-import { generateSigningKey, signZip } from '@kbn/package-registry-plugin/server/test_utils';
-import { buildCatalogPackageZip } from '../test_utils/catalog_package';
+import type { RecordingProxy, SigningKey } from '@kbn/package-registry-plugin/server/test_helpers';
+import {
+  close,
+  createRecordingProxy,
+  generateSigningKey,
+  listen,
+  signZip,
+} from '@kbn/package-registry-plugin/server/test_helpers';
+import { buildCatalogPackageZip } from '../test_helpers/catalog_package';
 
 const PACKAGE_NAME = 'kibana_connector_specs';
 const CATALOG_INDEX = '.kibana_connector_type_catalog';
@@ -65,9 +69,8 @@ describe('Connector catalog synced from an EPR package', () => {
   let registry: Server;
   let mockApi: Server;
   // Every registry request must go through xpack.actions.proxyUrl.
-  let proxyServer: Server;
+  let proxy: RecordingProxy;
   let proxyUrl: string;
-  const proxyRequests: string[] = [];
   let keyDir: string;
   // Stands in for Elastic's GPG key: it signs the packages, and Kibana reads its public half
   // from xpack.packageRegistry.gpgKeyPath, as Fleet reads its key.
@@ -75,11 +78,6 @@ describe('Connector catalog synced from an EPR package', () => {
   let served: ServedPackage[] = [];
   const registryRequests: string[] = [];
   const apiRequests: string[] = [];
-
-  const listen = async (server: Server): Promise<string> => {
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  };
 
   const servePackage = async (
     version: string,
@@ -191,13 +189,8 @@ describe('Connector catalog synced from an EPR package', () => {
       response.statusCode = 404;
       response.end();
     });
-    proxyServer = createServer();
-    proxy.createProxy(proxyServer);
-    // The proxy package forwards plain HTTP requests from this event, with the full target URL.
-    proxyServer.prependListener('request', (request) => {
-      proxyRequests.push(new URL(request.url ?? '/').pathname);
-    });
-    proxyUrl = await listen(proxyServer);
+    proxy = createRecordingProxy();
+    proxyUrl = await listen(proxy.server);
     mockApi = createServer((request, response) => {
       apiRequests.push(`${request.method} ${request.url?.split('?')[0]}`);
       response.setHeader('content-type', 'application/json');
@@ -211,15 +204,12 @@ describe('Connector catalog synced from an EPR package', () => {
     esServer = await startES();
   });
 
-  const close = (server: Server) =>
-    server?.listening ? new Promise((resolve) => server.close(resolve)) : undefined;
-
   afterAll(async () => {
     await root?.shutdown().catch(() => {});
     await esServer?.stop().catch(() => {});
     await close(registry);
     await close(mockApi);
-    await close(proxyServer);
+    await close(proxy?.server);
     if (keyDir) {
       await rm(keyDir, { recursive: true, force: true });
     }
@@ -241,7 +231,9 @@ describe('Connector catalog synced from an EPR package', () => {
     ];
     expect(registryRequests).toEqual(expect.arrayContaining(firstPackageRequests));
     // The EPR source reads through the actions network settings, so the proxy saw each request.
-    expect(proxyRequests).toEqual(expect.arrayContaining(firstPackageRequests));
+    expect(proxy.requests.map((url) => new URL(url).pathname)).toEqual(
+      expect.arrayContaining(firstPackageRequests)
+    );
     expect(await getStoredCatalogVersion()).toBe('1.1.0');
 
     const { status, body } = await getSupertest(

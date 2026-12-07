@@ -9,4 +9,6 @@ export type { ServedPackage } from './fake_registry';
 export { createFakeRegistryReader } from './fake_registry';
 export type { PackageZipContent, SigningKey } from './signed_package';
 export { buildPackageZip, generateSigningKey, sha256, signZip } from './signed_package';
+export type { RecordingProxy } from './local_servers';
+export { close, createRecordingProxy, listen } from './local_servers';
 export { createTestRegistryClient } from './test_client';
