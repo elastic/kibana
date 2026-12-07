@@ -73,6 +73,8 @@ describe('buildCatalogPackage', () => {
         armoredPublicKey: await readFile(publicKeyPath, 'utf8'),
       }),
       packageName: PACKAGE_NAME,
+      // Dev builds have a prerelease version.
+      includePrerelease: true,
       maxUnpackedBytes: 1024 * 1024,
       logger: loggingSystemMock.createLogger(),
     });

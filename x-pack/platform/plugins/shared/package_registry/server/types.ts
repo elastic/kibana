@@ -64,11 +64,18 @@ export interface RegistryPackage {
   verification: PackageVerification;
 }
 
+export interface ListVersionsOptions extends RegistryRequestOptions {
+  includePrerelease?: boolean;
+}
+
 export interface PackageRegistryClient {
   /** Where packages come from, for display: a registry URL without credentials, or a folder. */
   readonly location: string;
-  /** The versions that support this Kibana, highest first. */
-  listVersions(name: string, options?: RegistryRequestOptions): Promise<RegistryPackageVersion[]>;
+  /**
+   * The versions that support this Kibana, highest first. Versions with a prerelease tag, such
+   * as `2.0.0-beta.1`, are left out unless `includePrerelease` is true.
+   */
+  listVersions(name: string, options?: ListVersionsOptions): Promise<RegistryPackageVersion[]>;
   /**
    * Fetches a listed version and checks its signature by the given policy, then checks this
    * Kibana against the range the package declares. Files are read on demand.

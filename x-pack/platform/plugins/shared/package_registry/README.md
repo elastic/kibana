@@ -16,7 +16,7 @@ The plugin has a generic client and one backend per kind of registry.
 
 The setup and start contracts are the same: `location` (the registry URL without credentials, or the folder, for display) and `createClient({ read? })`. A client has:
 
-- `listVersions(name)`: the versions that support this Kibana, highest first.
+- `listVersions(name, { includePrerelease? })`: the versions that support this Kibana, highest first. Versions with a semver prerelease tag, such as `2.0.0-beta.1`, are left out unless `includePrerelease` is true. EPR's 0.x versions, which it also calls prereleases, are listed.
 - `openPackage(version, { verification, maxUnpackedBytes })`: fetches the version and checks its signature before anything is unpacked, then checks this Kibana against the package's range. Files are read on demand with `listFiles()` and `readFile(path)`, within `maxUnpackedBytes` in total.
   - `verification: 'required'` refuses a package that cannot be verified: no signature, or no key.
   - `verification: 'optional'` returns such a package with `status: 'unknown'`, as Fleet does, in dev mode only. Outside dev mode it acts as `required`, so a production Kibana only uses packages that verify.

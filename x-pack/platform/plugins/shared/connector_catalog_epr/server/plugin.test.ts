@@ -62,8 +62,10 @@ describe('ConnectorCatalogEprPlugin', () => {
       'No version of kibana_connector_specs in https://epr.elastic.co supports this Kibana'
     );
     expect(packageRegistry.createClient).toHaveBeenCalledWith({ read });
+    // Prereleases are left out by default.
     expect(client.listVersions).toHaveBeenCalledWith('kibana_connector_specs', {
       signal: undefined,
+      includePrerelease: false,
     });
   });
 });

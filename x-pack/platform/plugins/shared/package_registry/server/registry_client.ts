@@ -5,14 +5,15 @@
  * 2.0.
  */
 
+import semver from 'semver';
 import { PackageSizeLimitError } from './errors';
 import { assertSupportsKibanaVersion } from './kibana_version';
 import { verifyDetachedSignature } from './signature';
 import type {
+  ListVersionsOptions,
   OpenedPackage,
   PackageRegistryClient,
   RegistryBackend,
-  RegistryRequestOptions,
 } from './types';
 
 export interface RegistryClientOptions {
@@ -82,8 +83,15 @@ export const createRegistryClient = ({
   return {
     location: backend.location,
 
-    listVersions: (name: string, { signal }: RegistryRequestOptions = {}) =>
-      backend.listVersions(name, { signal }),
+    listVersions: async (
+      name: string,
+      { signal, includePrerelease = false }: ListVersionsOptions = {}
+    ) => {
+      const versions = await backend.listVersions(name, { signal });
+      return includePrerelease
+        ? versions
+        : versions.filter(({ version }) => semver.prerelease(version) === null);
+    },
 
     openPackage,
 

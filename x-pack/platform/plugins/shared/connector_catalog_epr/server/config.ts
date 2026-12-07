@@ -14,6 +14,9 @@ const configSchema = schema.object({
   packageName: schema.string({ defaultValue: 'kibana_connector_specs', maxLength: 256 }),
   // Bounds the unpacked size of the catalog. Downloads use the actions catalog request limits.
   maxPackageSize: schema.byteSize({ defaultValue: '10mb' }),
+  // Also syncs versions with a prerelease tag, such as 2.0.0-beta.1 or a dev build. Off, as in
+  // Fleet, where prereleases are opt-in.
+  includePrerelease: schema.boolean({ defaultValue: false }),
 });
 
 export type ConnectorCatalogEprConfig = TypeOf<typeof configSchema>;

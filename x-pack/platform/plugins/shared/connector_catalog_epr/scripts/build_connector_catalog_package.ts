@@ -59,6 +59,8 @@ run(
         '  xpack.actions.catalog.enabled: true',
         '  xpack.connectorCatalogEpr.enabled: true',
         `  xpack.connectorCatalogEpr.packageName: ${packageName}`,
+        // Dev builds are 1.0.0-dev.<timestamp>, a prerelease version.
+        '  xpack.connectorCatalogEpr.includePrerelease: true',
         '  xpack.packageRegistry.backend: folder',
         `  xpack.packageRegistry.packagesPath: ${outDir}`,
         `  xpack.packageRegistry.gpgKeyPath: ${publicKeyPath}`,

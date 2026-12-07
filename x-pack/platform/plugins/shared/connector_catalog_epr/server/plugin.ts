@@ -31,7 +31,7 @@ export class ConnectorCatalogEprPlugin implements Plugin<
   }
 
   public setup(_core: CoreSetup, { actions, packageRegistry }: ConnectorCatalogEprPluginSetupDeps) {
-    const { enabled, packageName, maxPackageSize } = this.config;
+    const { enabled, packageName, includePrerelease, maxPackageSize } = this.config;
     if (!enabled) {
       return;
     }
@@ -44,6 +44,7 @@ export class ConnectorCatalogEprPlugin implements Plugin<
         createEprCatalogSource({
           client: packageRegistry.createClient({ read }),
           packageName,
+          includePrerelease,
           maxUnpackedBytes: maxPackageSize.getValueInBytes(),
           logger: this.logger,
         }),

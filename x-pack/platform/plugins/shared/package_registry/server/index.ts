@@ -13,6 +13,7 @@ export type {
   BackendPackage,
   CreateClientOptions,
   GetPackageOptions,
+  ListVersionsOptions,
   OpenedPackage,
   OpenPackageOptions,
   PackageRegistryClient,

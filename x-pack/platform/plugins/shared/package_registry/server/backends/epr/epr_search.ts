@@ -51,7 +51,8 @@ export const searchPackageVersions = async (
   const url = new URL('search', `${registryUrl.replace(/\/+$/, '')}/`);
   url.searchParams.set('package', packageName);
   url.searchParams.set('all', 'true');
-  // EPR treats every version below 1.0.0 as a prerelease.
+  // EPR treats every version below 1.0.0 as a prerelease, so it is asked for all of them. The
+  // client leaves out versions with a semver prerelease tag unless the consumer asks for them.
   url.searchParams.set('prerelease', 'true');
   url.searchParams.set('kibana.version', kibanaVersion);
   const items = parseSearchResponse(await read(url.href, { signal }), url.href);

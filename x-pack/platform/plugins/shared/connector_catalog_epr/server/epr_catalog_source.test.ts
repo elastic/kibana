@@ -57,10 +57,11 @@ describe('createEprCatalogSource', () => {
       registryUrl: REGISTRY_URL,
     });
 
-  const createSource = (maxUnpackedBytes = 1024 * 1024) =>
+  const createSource = (maxUnpackedBytes = 1024 * 1024, includePrerelease = false) =>
     createEprCatalogSource({
       client: createClient(),
       packageName: PACKAGE_NAME,
+      includePrerelease,
       maxUnpackedBytes,
       logger,
     });
@@ -89,6 +90,16 @@ describe('createEprCatalogSource', () => {
     );
     expect(logger.info).toHaveBeenCalledWith(
       `Loaded ${PACKAGE_NAME}-1.10.0 from ${REGISTRY_URL}: 3 catalog file(s), package signed by key ${keys.publicKey.getKeyID().toHex()}`
+    );
+  });
+
+  it('skips a prerelease version unless includePrerelease is set', async () => {
+    await servePackage('1.9.0');
+    await servePackage('2.0.0-beta.1');
+
+    expect(JSON.parse(await createSource().getManifest()).catalogVersion).toBe('1.9.0');
+    expect(JSON.parse(await createSource(1024 * 1024, true).getManifest()).catalogVersion).toBe(
+      '2.0.0-beta.1'
     );
   });
 

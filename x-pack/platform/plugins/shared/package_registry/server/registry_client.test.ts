@@ -144,6 +144,21 @@ describe('createRegistryClient', () => {
       });
     });
 
+    it('lists prerelease versions only when asked', async () => {
+      await servePackage('1.9.0');
+      await servePackage('2.0.0-beta.1');
+      await servePackage('0.5.0');
+      const client = createClient();
+
+      expect((await client.listVersions(NAME)).map(({ version }) => version)).toEqual([
+        '1.9.0',
+        '0.5.0',
+      ]);
+      expect(
+        (await client.listVersions(NAME, { includePrerelease: true })).map(({ version }) => version)
+      ).toEqual(['2.0.0-beta.1', '1.9.0', '0.5.0']);
+    });
+
     it('reads the signature path from the package info when the search leaves it out', async () => {
       (await servePackage('1.0.0')).omitSignatureFromSearch = true;
 

@@ -17,6 +17,8 @@ export interface EprCatalogSourceOptions {
   /** From the package registry plugin, reading through the actions network settings. */
   client: PackageRegistryClient;
   packageName: string;
+  /** Also takes versions with a prerelease tag, such as dev builds (`1.0.0-dev.<timestamp>`). */
+  includePrerelease: boolean;
   maxUnpackedBytes: number;
   logger: Logger;
 }
@@ -49,6 +51,7 @@ const readManifestCatalogVersion = (raw: string): unknown => {
 export const createEprCatalogSource = ({
   client,
   packageName,
+  includePrerelease,
   maxUnpackedBytes,
   logger,
 }: EprCatalogSourceOptions): CatalogSource => {
@@ -56,7 +59,7 @@ export const createEprCatalogSource = ({
   let current: LoadedCatalog | undefined;
 
   const loadLatestCatalog = async (signal?: AbortSignal): Promise<LoadedCatalog> => {
-    const [latest] = await client.listVersions(packageName, { signal });
+    const [latest] = await client.listVersions(packageName, { signal, includePrerelease });
     if (!latest) {
       throw new Error(`No version of ${packageName} in ${location} supports this Kibana`);
     }
