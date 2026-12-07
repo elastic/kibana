@@ -30,6 +30,8 @@ import {
 import type { SessionEventInput, SessionEventsService } from '../session_events/types';
 import type { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
 import type { SessionMemoryScope, SessionMemoryService } from '../session_memory/types';
+import type { ContextEngineAnalyticsService } from '../telemetry';
+import { errorTypeForTelemetry } from '../telemetry';
 import { resolveCallerMemoryId } from '../utils/resolve_caller_memory_id';
 import { resolveSpaceId } from '../utils/resolve_space_id';
 import {
@@ -107,6 +109,10 @@ export interface SessionMemoryClientDeps {
   sessionEvents: Pick<SessionEventsService, 'saveEvents'>;
   sessionMemory: Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny'>;
   backgroundWrites: BackgroundWriteTracker;
+  analyticsService: Pick<
+    ContextEngineAnalyticsService,
+    'reportRemember' | 'reportSaveEvent' | 'reportForget'
+  >;
   logger: Logger;
 }
 
@@ -153,6 +159,7 @@ export const createSessionMemoryClient = (
     sessionEvents,
     sessionMemory,
     backgroundWrites,
+    analyticsService,
     logger,
   }: SessionMemoryClientDeps,
   request: KibanaRequest
@@ -249,6 +256,7 @@ export const createSessionMemoryClient = (
 
   return {
     async saveEvents({ sessionId, userId: requestedUserId, aiIndexIds = [], events }) {
+      const startedAt = Date.now();
       await assertEnabled({ memory: true });
       const uniqueAiIndexIds = unique(aiIndexIds);
       let targetUserId = requestedUserId;
@@ -265,11 +273,23 @@ export const createSessionMemoryClient = (
         );
       } catch (error) {
         audit({ error: toError(error) });
+        analyticsService.reportSaveEvent({
+          outcome: 'failure',
+          totalMs: Date.now() - startedAt,
+          errorType: errorTypeForTelemetry(error),
+        });
         throw error;
       }
 
       const failed = response.results.filter(({ status }) => status === 'failed').length;
-      audit({ saved: response.results.length - failed, failed });
+      const saved = response.results.length - failed;
+      audit({ saved, failed });
+      analyticsService.reportSaveEvent({
+        outcome: 'success',
+        totalMs: Date.now() - startedAt,
+        eventsSaved: saved,
+        eventsFailed: failed,
+      });
       return response;
     },
 
@@ -281,6 +301,7 @@ export const createSessionMemoryClient = (
       content,
       attributes,
     }) {
+      const startedAt = Date.now();
       await assertEnabled({ memory: true });
       const uniqueAiIndexIds = unique(aiIndexIds);
       let targetUserId = requestedUserId;
@@ -293,6 +314,14 @@ export const createSessionMemoryClient = (
             ...outcome,
           })
         );
+      const operation = id !== undefined ? 'revise' : 'create';
+      const reportFailure = (error: unknown) =>
+        analyticsService.reportRemember({
+          outcome: 'failure',
+          totalMs: Date.now() - startedAt,
+          operation,
+          errorType: errorTypeForTelemetry(error),
+        });
 
       let scope: SessionMemoryScope;
       try {
@@ -304,6 +333,7 @@ export const createSessionMemoryClient = (
         }
       } catch (error) {
         audit({ memoryId: id, error: toError(error) });
+        reportFailure(error);
         throw error;
       }
 
@@ -318,21 +348,29 @@ export const createSessionMemoryClient = (
             attributes,
           });
           audit({ memoryId });
+          analyticsService.reportRemember({
+            outcome: 'success',
+            totalMs: Date.now() - startedAt,
+            operation,
+          });
         } catch (error) {
           const safeError = toSafeWriteError(error);
           logger.error(`Failed to remember session memory [id=${memoryId}]: ${safeError.message}`);
           audit({ memoryId, error: safeError });
+          reportFailure(error);
         }
       };
       if (!backgroundWrites.tryStart(writeInBackground)) {
         const error = new RememberCapacityError();
         audit({ memoryId: id, error });
+        reportFailure(error);
         throw error;
       }
       return { id: memoryId };
     },
 
     async forget({ userId: requestedUserId, ids }) {
+      const startedAt = Date.now();
       await assertEnabled({ memory: false });
       const uniqueIds = unique(ids);
       let targetUserId = requestedUserId;
@@ -346,10 +384,25 @@ export const createSessionMemoryClient = (
       } catch (error) {
         const failure = toError(error);
         uniqueIds.forEach((memoryId) => audit(memoryId, failure));
+        analyticsService.reportForget({
+          outcome: 'failure',
+          totalMs: Date.now() - startedAt,
+          errorType: errorTypeForTelemetry(error),
+        });
         throw error;
       }
 
       results.forEach((result) => audit(result.id, auditFailureForResult(result)));
+      const countOf = (outcome: ForgetSessionMemoryResult['outcome']) =>
+        results.filter((result) => result.outcome === outcome).length;
+      analyticsService.reportForget({
+        outcome: 'success',
+        totalMs: Date.now() - startedAt,
+        memoriesForgotten: countOf('forgotten'),
+        memoriesAlreadyForgotten: countOf('already_forgotten'),
+        memoriesNotFound: countOf('not_found'),
+        memoriesFailed: countOf('failed'),
+      });
       return results;
     },
 
