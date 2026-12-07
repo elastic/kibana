@@ -28,3 +28,17 @@ describe('workflowsManagement config: import.maxPayloadBytes', () => {
     expect(config.exposeToBrowser).toMatchObject({ import: true });
   });
 });
+
+describe('workflowsManagement config: runAsModes.enabled', () => {
+  it('is off by default', () => {
+    expect(config.schema.validate({}).runAsModes.enabled).toBe(false);
+  });
+
+  it('can be turned on', () => {
+    expect(config.schema.validate({ runAsModes: { enabled: true } }).runAsModes.enabled).toBe(true);
+  });
+
+  it('is exposed to the browser', () => {
+    expect(config.exposeToBrowser).toMatchObject({ runAsModes: true });
+  });
+});
