@@ -1,0 +1,19 @@
+{
+  "verdict": "pass",
+  "smoke": true,
+  "summary": "Pipeline smoke test of bug filing; no stack was started and no product was tested. The Kibana-owned synthetic bug was filed as elastic/kibana#309771, the Nightshift-owned synthetic bug was left to the workflow, and the known invalidWorkflowOutput problem was matched to an existing issue instead of being filed.",
+  "approach": "Smoke test: treated three given findings as if observed, searched elastic/kibana for existing issues, and filed only the Kibana-owned bug.",
+  "setup": ["Housekeeping: deleted 3 old nightshift-e2e/* branches older than 3 hours (47791317213, 47794979457, pr-309035-47794973066); kept the rest because their tips were newer than 3 hours."],
+  "checks": [
+    {"title": "Search for existing issue for finding 1 and file it", "status": "pass", "via": ["api"], "details": "Searched for the title keywords and found no existing issue, then filed https://github.com/elastic/kibana/issues/309771 whose first line says it is a synthetic pipeline test and can be closed."},
+    {"title": "Finding 2 (Nightshift-owned) is not filed", "status": "pass", "via": ["script"], "details": "The bug is in x-pack/solutions/observability/plugins/nightshift_investigations, so it was left to the workflow to file from this report."},
+    {"title": "Search for existing issue for finding 3 (invalidWorkflowOutput)", "status": "pass", "via": ["api"], "details": "Searches for invalidWorkflowOutput found no issue with that exact rule. Issue 309517 describes the same symptom (managed Nightshift workflows show validator errors in the editor although they run fine; its rules are invalidInputType and invalidVariableReference). Nothing was filed. The match is approximate, as the rule name differs."}
+  ],
+  "findings": [
+    {"kind": "bug", "short": "Synthetic validator bug", "title": "[Workflows] [nightshift smoke test] Synthetic validator bug, please ignore", "details": "Steps: open any workflow. Expected: no errors. Actual: a synthetic error. Kibana-owned (shared Workflows validator), no existing issue found, so I filed it myself.", "severity": "minor", "area": "workflows", "filedIssue": "https://github.com/elastic/kibana/issues/309771"},
+    {"kind": "bug", "short": "Synthetic Nightshift bug", "title": "[nightshift smoke test] Synthetic Nightshift bug", "details": "Located in x-pack/solutions/observability/plugins/nightshift_investigations. Nightshift-owned, so I did not file it; the workflow files it from this report.", "severity": "minor", "area": "nightshift_investigations"},
+    {"kind": "bug", "short": "Managed workflows editor errors", "title": "Managed Nightshift workflows show invalidWorkflowOutput errors in the Workflows editor though they run fine", "details": "Steps: open a managed Nightshift workflow in the Workflows editor. Expected: no validation errors. Actual: validation errors although the workflow runs. Found existing issue https://github.com/elastic/kibana/issues/309517 (open; same symptom for managed Nightshift workflows, though it names invalidInputType and invalidVariableReference rather than invalidWorkflowOutput), so I did not file a new one.", "severity": "minor", "area": "workflows", "existingIssue": "https://github.com/elastic/kibana/issues/309517"}
+  ],
+  "environmentChanges": ["Created issue elastic/kibana#309771 (synthetic, can be closed).", "Deleted 3 old nightshift-e2e/* branches."],
+  "notCovered": ["Everything in the product: this is a pipeline smoke test and no stack was started."]
+}
