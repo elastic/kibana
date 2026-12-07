@@ -203,7 +203,7 @@ const ROWS_OPTIONS: ReadonlyArray<LabeledOption<RowsMode>> = [
     description: i18n.translate(
       'xpack.securitySolution.entityAnalytics.home.rows.resolvedDescription',
       {
-        defaultMessage: 'One row per resolved entity; its individual records are nested underneath',
+        defaultMessage: 'One row per resolved entity, with its entity records nested underneath',
       }
     ),
   },
@@ -215,7 +215,7 @@ const ROWS_OPTIONS: ReadonlyArray<LabeledOption<RowsMode>> = [
     description: i18n.translate(
       'xpack.securitySolution.entityAnalytics.home.rows.individualDescription',
       {
-        defaultMessage: 'One row per individual entity record; no resolution applied',
+        defaultMessage: 'One row per entity record, even for records resolved to the same entity',
       }
     ),
   },
@@ -1127,7 +1127,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
         description: i18n.translate(
           'xpack.securitySolution.entityAnalytics.home.tiles.entitiesWithAlerts.description',
           {
-            defaultMessage: 'Have at least one high- or critical-severity alert',
+            defaultMessage: 'Entities with at least one high- or critical-severity alert',
           }
         ),
         filterLabel: i18n.translate(
@@ -1166,7 +1166,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
         description: i18n.translate(
           'xpack.securitySolution.entityAnalytics.home.tiles.newlyHighCritical.description',
           {
-            defaultMessage: 'Risk level climbed to high or critical',
+            defaultMessage: 'Entities whose risk level climbed to high or critical',
           }
         ),
         filterLabel: i18n.translate(
@@ -1204,7 +1204,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
         description: i18n.translate(
           'xpack.securitySolution.entityAnalytics.home.tiles.riskMovers.description',
           {
-            defaultMessage: 'Risk score up by {points} or more',
+            defaultMessage: 'Entities whose risk score went up by {points} or more',
             values: { points: RISK_MOVER_MIN_SCORE_CHANGE },
           }
         ),
@@ -1238,7 +1238,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
         description: i18n.translate(
           'xpack.securitySolution.entityAnalytics.home.tiles.newEntity.description',
           {
-            defaultMessage: 'First seen in this period with at least one alert',
+            defaultMessage: 'Entities first seen in this period with at least one alert',
           }
         ),
         filterLabel: i18n.translate(
@@ -1278,7 +1278,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
         description: i18n.translate(
           'xpack.securitySolution.entityAnalytics.home.tiles.entitiesWithAnomalies.description',
           {
-            defaultMessage: 'Flagged by at least one ML anomaly',
+            defaultMessage: 'Entities with at least one behavioral anomaly',
           }
         ),
         filterLabel: i18n.translate(
@@ -1318,7 +1318,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
         description: i18n.translate(
           'xpack.securitySolution.entityAnalytics.home.tiles.watchlisted.description',
           {
-            defaultMessage: 'On a watchlist with at least one alert in this period',
+            defaultMessage: 'Entities on a watchlist with at least one alert',
           }
         ),
         filterLabel: i18n.translate(
