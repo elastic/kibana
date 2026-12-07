@@ -41,7 +41,6 @@ export const KibanaRenderContextProvider: FC<
     chrome,
     authc,
     mountElement,
-    responsiveAppArea,
   } = props;
   return (
     <KibanaRootContextProvider
@@ -57,7 +56,6 @@ export const KibanaRenderContextProvider: FC<
         chrome,
         authc,
         mountElement,
-        responsiveAppArea,
       }}
     >
       <KibanaErrorBoundaryProvider analytics={analytics}>

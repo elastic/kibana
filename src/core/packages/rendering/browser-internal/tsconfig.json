@@ -46,8 +46,7 @@
     "@kbn/core-doc-links-browser-mocks",
     "@kbn/core-custom-branding-browser-mocks",
     "@kbn/core-notifications-browser",
-    "@kbn/core-notifications-browser-mocks",
-    "@kbn/core-feature-flags-browser"
+    "@kbn/core-notifications-browser-mocks"
   ],
   "exclude": [
     "target/**/*"

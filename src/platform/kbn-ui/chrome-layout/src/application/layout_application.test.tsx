@@ -20,28 +20,10 @@ const BreakpointRuleProbe = () => {
 };
 
 describe('LayoutApplication', () => {
-  it('renders a plain div wrapper and viewport @media rules by default', () => {
+  it('renders EuiBreakpointContainer on #app-main-container and scopes @container rules', () => {
     const { getByTestId } = render(
       <EuiProvider>
         <LayoutConfigProvider value={{ appearance: 'plain' }}>
-          <LayoutApplication>
-            <BreakpointRuleProbe />
-          </LayoutApplication>
-        </LayoutConfigProvider>
-      </EuiProvider>
-    );
-
-    const container = document.getElementById(APP_MAIN_CONTAINER_ID);
-    expect(container).not.toBeNull();
-    expect(container?.hasAttribute('data-eui-breakpoint-container')).toBe(false);
-    expect(document.getElementById(APP_MAIN_SCROLL_CONTAINER_ID)).not.toBeNull();
-    expect(getByTestId('probe').textContent).toBe('@media only screen and (max-width: 767px)');
-  });
-
-  it('renders EuiBreakpointContainer on #app-main-container when responsiveAppArea is true', () => {
-    const { getByTestId } = render(
-      <EuiProvider>
-        <LayoutConfigProvider value={{ appearance: 'plain', responsiveAppArea: true }}>
           <LayoutApplication>
             <BreakpointRuleProbe />
           </LayoutApplication>

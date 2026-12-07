@@ -24,7 +24,7 @@ import type { UserProfileService } from '@kbn/core-user-profile-browser';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
 import type { KibanaTheme } from '@kbn/react-kibana-context-common';
 
-import { bindResponsiveAppArea$, KibanaEuiProvider } from './eui_provider';
+import { KibanaEuiProvider } from './eui_provider';
 
 // Mock the EuiProvider component to capture its props
 jest.mock('@elastic/eui', () => {
@@ -121,7 +121,7 @@ describe('KibanaEuiProvider', () => {
         componentDefaults: {
           EuiFlyout: {
             includeSelectorInFocusTrap: '[data-eui-includes-in-flyout-focus-trap="true"]',
-            container: '#app-main-scroll',
+            container: '#app-main-container',
           },
           EuiPopover: {
             repositionOnScroll: true,
@@ -140,11 +140,8 @@ describe('KibanaEuiProvider', () => {
     );
   });
 
-  it('scopes nested roots to EuiBreakpointContainer and #app-main-container when responsiveAppArea is enabled', async () => {
+  it('scopes nested roots mounted inside EuiBreakpointContainer without mountElement', async () => {
     const coreTheme: KibanaTheme = { darkMode: false, name: 'borealis' };
-    const flag$ = new BehaviorSubject(true);
-    const subscription = bindResponsiveAppArea$(flag$);
-
     const Probe: FC = () => {
       const theme = useEuiTheme();
       const maxRule = useEuiMaxBreakpoint('m');
@@ -184,32 +181,17 @@ describe('KibanaEuiProvider', () => {
     expect(nestedRender.getByTestId('max-rule').textContent).toBe(
       '@container euiBreakpointContainer (width < 768px)'
     );
-    expect(EuiProvider).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        componentDefaults: expect.objectContaining({
-          EuiFlyout: expect.objectContaining({
-            container: '#app-main-container',
-          }),
-        }),
-      }),
-      expect.anything()
-    );
 
     nestedRender.unmount();
     outerRender.unmount();
     outerHost.remove();
-    subscription.unsubscribe();
   });
 
-  it('renders children synchronously in renderToStaticMarkup when responsiveAppArea is enabled', () => {
+  it('renders children synchronously in renderToStaticMarkup without a marker span', () => {
     const coreTheme: KibanaTheme = { darkMode: false, name: 'borealis' };
 
     const html = renderToStaticMarkup(
-      <KibanaEuiProvider
-        theme={{ theme$: of(coreTheme) }}
-        userProfile={userProfile}
-        responsiveAppArea
-      >
+      <KibanaEuiProvider theme={{ theme$: of(coreTheme) }} userProfile={userProfile}>
         <span>static tooltip</span>
       </KibanaEuiProvider>
     );

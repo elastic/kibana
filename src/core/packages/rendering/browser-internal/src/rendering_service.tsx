@@ -27,7 +27,6 @@ import type { InternalHttpStart } from '@kbn/core-http-browser-internal';
 import type { DocLinksStart } from '@kbn/core-doc-links-browser';
 import type { CustomBrandingStart } from '@kbn/core-custom-branding-browser';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
-import type { FeatureFlagsStart } from '@kbn/core-feature-flags-browser';
 import type { RenderingService as IRenderingService } from '@kbn/core-rendering-browser';
 import type { LayoutService } from '@kbn/core-chrome-layout';
 import { GridLayout } from '@kbn/core-chrome-layout/layouts/grid';
@@ -55,7 +54,6 @@ export interface RenderingServiceRenderCoreDeps {
   docLinks: DocLinksStart;
   customBranding: CustomBrandingStart;
   notifications: NotificationsStart;
-  featureFlags?: Pick<FeatureFlagsStart, 'useBooleanValue'>;
 }
 
 export interface RenderingServiceInternalStart extends IRenderingService {

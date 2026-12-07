@@ -508,7 +508,6 @@ describe('#start()', () => {
         docLinks: expect.any(Object),
         customBranding: expect.any(Object),
         notifications: expect.any(Object),
-        featureFlags: expect.any(Object),
       },
       expect.any(HTMLElement)
     );

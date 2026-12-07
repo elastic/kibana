@@ -110,7 +110,7 @@ export const KibanaRootContextProvider: FC<PropsWithChildren<KibanaRootContextPr
     );
     return rootContextProvider;
   } else {
-    const { theme, globalStyles, colorMode, modify, mountElement, responsiveAppArea } = props;
+    const { theme, globalStyles, colorMode, modify, mountElement } = props;
     return (
       <KibanaEuiProvider
         {...{
@@ -120,7 +120,6 @@ export const KibanaRootContextProvider: FC<PropsWithChildren<KibanaRootContextPr
           colorMode,
           modify,
           mountElement,
-          responsiveAppArea,
         }}
       >
         {rootContextProvider}

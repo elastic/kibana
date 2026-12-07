@@ -8,9 +8,4 @@
  */
 
 export { KibanaRootContextProvider, type KibanaRootContextProviderProps } from './root_provider';
-export {
-  bindResponsiveAppArea$,
-  KibanaEuiProvider,
-  RESPONSIVE_APP_AREA_FEATURE_FLAG,
-  type KibanaEuiProviderProps,
-} from './eui_provider';
+export { KibanaEuiProvider, type KibanaEuiProviderProps } from './eui_provider';

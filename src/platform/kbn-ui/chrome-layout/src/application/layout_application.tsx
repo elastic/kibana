@@ -31,11 +31,10 @@ export const LayoutApplication = ({
   topBar?: ReactNode;
   bottomBar?: ReactNode;
 }) => {
-  const { appearance, responsiveAppArea } = useLayoutConfig();
-  const Wrapper = responsiveAppArea ? EuiBreakpointContainer : 'div';
+  const { appearance } = useLayoutConfig();
 
   return (
-    <Wrapper id={APP_MAIN_CONTAINER_ID} css={styles.root(appearance)}>
+    <EuiBreakpointContainer id={APP_MAIN_CONTAINER_ID} css={styles.root(appearance)}>
       <div
         css={styles.scrollContainer}
         id={APP_MAIN_SCROLL_CONTAINER_ID}
@@ -47,6 +46,6 @@ export const LayoutApplication = ({
         <div css={[styles.content]}>{children}</div>
         {bottomBar && <div css={styles.bottomBar}>{bottomBar}</div>}
       </div>
-    </Wrapper>
+    </EuiBreakpointContainer>
   );
 };
