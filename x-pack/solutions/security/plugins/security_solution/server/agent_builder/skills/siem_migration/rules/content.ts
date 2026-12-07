@@ -113,6 +113,11 @@ export const AUTOMATIC_MIGRATION_NAVIGATION_BLOCK = `
 The Automatic Migration feature is accessible via **LaunchPad → Manage Automatic Migrations** in the
 Kibana UI. When directing the user to the UI (e.g. to upload rules or create a new migration), always
 reference this path. Do not invent or guess alternative navigation paths.
+
+When the user wants to **create a new rule migration**, load the \`${RULE_MIGRATION_SKILLS.CREATE.id}\`
+skill and follow it: it shows a card in this chat that walks the user through the setup. Mention
+**LaunchPad → Manage Automatic Migrations** as the alternative. If that skill is not available, use
+the LaunchPad path only. Never show skill ids to the user.
 `;
 
 export const MIGRATION_TYPE_DISAMBIGUATION_BLOCK = `

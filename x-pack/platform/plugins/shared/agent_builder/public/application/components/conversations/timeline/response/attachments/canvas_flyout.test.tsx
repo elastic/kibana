@@ -9,7 +9,10 @@ import React from 'react';
 import { EuiFlyout } from '@elastic/eui';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
-import type { AttachmentRenderProps } from '@kbn/agent-builder-browser/attachments';
+import type {
+  AttachmentRenderProps,
+  CanvasRenderCallbacks,
+} from '@kbn/agent-builder-browser/attachments';
 import type { UnknownAttachment } from '@kbn/agent-builder-common/attachments';
 import { CanvasFlyout } from './canvas_flyout';
 
@@ -60,6 +63,11 @@ jest.mock('../../../../../hooks/use_agent_builder_service', () => ({
   useAgentBuilderServices: () => ({
     openSidebarConversation: mockOpenSidebarConversation,
   }),
+}));
+
+const mockSubmitMessage = jest.fn();
+jest.mock('../../../../../hooks/use_submit_message', () => ({
+  useSubmitMessage: () => ({ submitMessage: mockSubmitMessage, isCreatingConversation: false }),
 }));
 
 const mockAttachmentsService = {
@@ -227,6 +235,29 @@ describe('CanvasFlyout', () => {
         conversationId: 'conversation-1',
       });
     });
+  });
+
+  it('should send a message from the canvas content to the active conversation', () => {
+    mockAttachmentsService.getAttachmentUiDefinition.mockReturnValue({
+      getLabel: () => 'Test attachment',
+      renderCanvasContent: (
+        _props: AttachmentRenderProps<UnknownAttachment>,
+        { sendMessage }: CanvasRenderCallbacks
+      ) => (
+        <button type="button" onClick={() => sendMessage?.('How is it going?')}>
+          {'fake-send-message'}
+        </button>
+      ),
+    });
+    mockCanvasState = {
+      attachment: { id: 'attachment-1', type: 'test', data: {} },
+      isSidebar: false,
+    };
+    render(<CanvasFlyout attachmentsService={mockAttachmentsService} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'fake-send-message' }));
+
+    expect(mockSubmitMessage).toHaveBeenCalledWith('How is it going?');
   });
 
   it('forwards closeCanvas to getActionButtons when rendering canvas header actions', () => {

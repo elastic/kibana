@@ -117,6 +117,7 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   `${internalNamespaces.security}.siem_migration.delete_rule_migration`,
   `${internalNamespaces.security}.siem_migration.update_translated_rule`,
   `${internalNamespaces.security}.siem_migration.install_migration_rules`,
+  `${internalNamespaces.security}.siem_migration.show_create_rule_migration_card`,
   `${internalNamespaces.security}.alert-triage`,
 
   // Streams
@@ -299,6 +300,7 @@ export const AGENT_BUILDER_BUILTIN_SKILLS = [
   'siem-readiness',
   'automatic-migration-rules-start-migration',
   'automatic-migration-rules-install-rules',
+  'automatic-migration-rules-create-migration',
   'automatic-migration-rules-summarize',
   'automatic-migration-rules-stop-migration',
   'automatic-migration-rules-update-migration',
@@ -421,6 +423,8 @@ export const AGENT_BUILDER_BUILTIN_ATTACHMENTS = [
   'security.rule.preview',
   // gated behind !siemMigrationsDisabled && siemRuleMigrationsAgentBuilderEnabled
   'security.siem_migration.rule_migration_items',
+  // gated behind !siemMigrationsDisabled && siemRuleMigrationsAgentBuilderEnabled
+  'security.siem_migration.create_rule_migration',
 
   // Security Solution – Attack Discovery (discoveries plugin)
   // gated behind the workflows feature flag

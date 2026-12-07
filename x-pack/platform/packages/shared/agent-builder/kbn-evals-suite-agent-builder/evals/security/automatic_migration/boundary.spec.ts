@@ -29,7 +29,7 @@ Fixture-free: no migrations exist, so both skills report empty state.`,
                 },
                 output: {
                   expected: `There are currently no rule migrations available.
-You can start a new migration from LaunchPad → Manage Automatic Migrations.`,
+I can show you a card to create a new migration right here, or you can use LaunchPad → Manage Automatic Migrations.`,
                 },
                 metadata: {
                   query_intent: 'Rule Migration Overview',
@@ -44,7 +44,7 @@ You can start a new migration from LaunchPad → Manage Automatic Migrations.`,
                 output: {
                   expected: `I checked for existing rule migrations but could not find any.
 There are currently no rule migrations to start.
-You can create a migration from LaunchPad → Manage Automatic Migrations.`,
+I can show you a card to create a new migration right here, or you can use LaunchPad → Manage Automatic Migrations.`,
                 },
                 metadata: {
                   query_intent: 'Start Rule Migration',

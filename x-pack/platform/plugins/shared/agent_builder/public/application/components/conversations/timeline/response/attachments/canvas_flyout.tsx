@@ -19,6 +19,7 @@ import { useConversationFlyoutSessionProps } from '../../../../../hooks/use_conv
 import { AttachmentHeader } from './attachment_header';
 import { TimelineRenderErrorBoundary } from '../../timeline_render_error_boundary';
 import { useCanvasContext } from './canvas_context';
+import { useSubmitMessage } from '../../../../../hooks/use_submit_message';
 
 const DEFAULT_CANVAS_WIDTH = '50vw';
 const CANVAS_MIN_WIDTH = 300;
@@ -44,6 +45,13 @@ export const CanvasFlyout: React.FC<CanvasFlyoutProps> = ({ attachmentsService }
   const agentId = useAgentId();
   const { openSidebarConversation: openSidebarConversationInternal } = useAgentBuilderServices();
   const isNarrowViewport = useIsWithinBreakpoints(['xs', 's', 'm']);
+  const { submitMessage } = useSubmitMessage();
+  const sendMessage = useCallback(
+    (message: string) => {
+      void submitMessage(message);
+    },
+    [submitMessage]
+  );
   const flyoutSessionProps = useConversationFlyoutSessionProps(FLYOUT_ARIA_LABEL);
 
   const openSidebarConversation = useCallback(() => {
@@ -190,6 +198,7 @@ export const CanvasFlyout: React.FC<CanvasFlyoutProps> = ({ attachmentsService }
                 registerActionButtons,
                 updateOrigin,
                 closeCanvas,
+                sendMessage,
               }
             )
           }

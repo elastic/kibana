@@ -6,3 +6,8 @@
  */
 
 export { MigrationDataInputFlyout, type MigrationDataInputFlyoutProps } from './data_input_flyout';
+export { RuleMigrationDataInputBody, type RuleMigrationDataInputBodyProps } from './data_input_body';
+export {
+  useRuleMigrationDataInput,
+  type UseRuleMigrationDataInputParams,
+} from './use_rule_migration_data_input';

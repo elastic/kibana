@@ -31,7 +31,8 @@ Fixture-free: no migrations are seeded, so the agent reports no migrations found
                 output: {
                   expected: `I looked for a rule migration named "Splunk Q1" but could not find any
 rule migrations. There are currently no migrations available. Please verify the
-migration name or create one from LaunchPad → Manage Automatic Migrations.`,
+migration name. I can show you a card to create a new migration right here, or you can use
+LaunchPad → Manage Automatic Migrations.`,
                 },
                 metadata: {
                   query_intent: 'Start Rule Migration',
@@ -47,7 +48,8 @@ migration name or create one from LaunchPad → Manage Automatic Migrations.`,
                 output: {
                   expected: `I could not find a rule migration named "Splunk Q1".
 There are currently no rule migrations available. Please verify the migration
-name or create one from LaunchPad → Manage Automatic Migrations.`,
+name. I can show you a card to create a new migration right here, or you can use
+LaunchPad → Manage Automatic Migrations.`,
                 },
                 metadata: {
                   query_intent: 'Reprocess Rule Migration',
@@ -62,7 +64,8 @@ name or create one from LaunchPad → Manage Automatic Migrations.`,
                 output: {
                   expected: `I could not find a stopped Sentinel rule migration.
 There are currently no rule migrations available. Please verify the migration
-name or create one from LaunchPad → Manage Automatic Migrations.`,
+name. I can show you a card to create a new migration right here, or you can use
+LaunchPad → Manage Automatic Migrations.`,
                 },
                 metadata: {
                   query_intent: 'Resume Rule Migration',
