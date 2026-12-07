@@ -120,7 +120,7 @@ export const SELECT_ACTION = (action: string) =>
 
 export const OPEN_PERSON = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessionGraph.openPerson',
-  { defaultMessage: 'Open person' }
+  { defaultMessage: 'Open user' }
 );
 
 export const OPEN_HOST = i18n.translate(

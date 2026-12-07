@@ -59,7 +59,7 @@ export const AGENT_RISK_LABEL = i18n.translate(
 );
 export const PERSON_RISK_LABEL = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.personRisk',
-  { defaultMessage: "Person's risk" }
+  { defaultMessage: "User's risk" }
 );
 export const LINKED_BY_EMAIL_RULE = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.linkedByEmailRule',
@@ -71,7 +71,7 @@ export const AUTHENTICATED_BY_VENDOR = i18n.translate(
 );
 export const NOT_LINKED_TO_PERSON = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.notLinked',
-  { defaultMessage: 'Not linked to a person' }
+  { defaultMessage: 'Not linked to a user' }
 );
 export const REPORTED_BY_DEFEND = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.reportedByDefend',

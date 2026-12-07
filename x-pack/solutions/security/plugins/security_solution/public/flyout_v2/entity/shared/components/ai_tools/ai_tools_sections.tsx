@@ -19,12 +19,12 @@ const MATCHED_BY_EMAIL = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiTools.matchedByEmail',
   {
     defaultMessage:
-      'Through the person’s AI accounts in Entity Store, and by email where a source reported an account Entity Store has no row for.',
+      'Through the user’s AI accounts in Entity Store, and by email where a source reported an account Entity Store has no row for.',
   }
 );
 const LOCAL_ONLY = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.localOnly', {
   defaultMessage:
-    'Sessions run as this local account. Turn on Entity Store to see sessions this person requested.',
+    'Sessions run as this local account. Turn on Entity Store to see sessions this user requested.',
 });
 const HOST_NOTE = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.hostNote', {
   defaultMessage: 'AI tools that ran on this machine, from each source’s summaries.',

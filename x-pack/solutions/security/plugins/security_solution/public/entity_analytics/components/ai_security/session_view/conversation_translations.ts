@@ -21,7 +21,7 @@ export const AUTHENTICATION_UNVERIFIED = i18n.translate(
 );
 export const RESOLVED_PERSON = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.resolvedPerson',
-  { defaultMessage: 'Resolved person' }
+  { defaultMessage: 'Resolved user' }
 );
 export const UNRESOLVED = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.unresolved',

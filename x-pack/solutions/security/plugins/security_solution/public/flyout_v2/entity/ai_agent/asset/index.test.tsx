@@ -138,10 +138,10 @@ it('links the resolved person and shows their risk alongside the recorded accoun
     },
   });
   expect(screen.getByText('avery@example.org')).toBeInTheDocument();
-  expect(screen.getByText('Person risk score')).toBeInTheDocument();
+  expect(screen.getByText('User risk score')).toBeInTheDocument();
   expect(screen.getByText('57.05')).toBeInTheDocument();
   expect(screen.getByText('Moderate')).toBeInTheDocument();
-  expect(screen.getByText('Person asset criticality')).toBeInTheDocument();
+  expect(screen.getByText('User asset criticality')).toBeInTheDocument();
   expect(screen.getByText(/high impact/i)).toBeInTheDocument();
   expect(screen.queryByText('Host asset criticality')).not.toBeInTheDocument();
   fireEvent.click(screen.getByTestId('aiAssetRecordedAccount'));
@@ -337,7 +337,7 @@ it('shows explicit hosted execution and host metadata while keeping other locati
   expect(header).toHaveTextContent('Amazon Linux 2023 · aws');
   expect(header).toHaveTextContent(/Host risk score\s*Moderate\s*45.83/);
   expect(header).toHaveTextContent(/Host asset criticality\s*Medium impact/i);
-  expect(screen.queryByText('Person asset criticality')).not.toBeInTheDocument();
+  expect(screen.queryByText('User asset criticality')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '1 more location' }));
   expect(header).toHaveTextContent('Hosted service · release-agent');
 });

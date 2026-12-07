@@ -67,7 +67,7 @@ export const AUTHENTICATION_UNREPORTED = i18n.translate(
 );
 export const RESOLVED_PERSON = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAsset.resolvedPerson',
-  { defaultMessage: 'Resolved person' }
+  { defaultMessage: 'Resolved user' }
 );
 export const WHERE_IT_RAN = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAsset.whereItRan',
@@ -202,7 +202,7 @@ export const HOST_RISK_SCORE = i18n.translate(
 );
 export const PERSON_RISK_SCORE = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAsset.personRiskScore',
-  { defaultMessage: 'Person risk score' }
+  { defaultMessage: 'User risk score' }
 );
 export const HOST_ASSET_CRITICALITY = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAsset.hostAssetCriticality',
@@ -210,7 +210,7 @@ export const HOST_ASSET_CRITICALITY = i18n.translate(
 );
 export const PERSON_ASSET_CRITICALITY = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAsset.personAssetCriticality',
-  { defaultMessage: 'Person asset criticality' }
+  { defaultMessage: 'User asset criticality' }
 );
 export const RISK_SCORE_UPDATED = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAsset.riskScoreUpdated',

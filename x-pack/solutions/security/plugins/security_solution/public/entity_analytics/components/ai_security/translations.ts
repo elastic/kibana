@@ -94,7 +94,7 @@ export const UNSANCTIONED_SOURCES_DESCRIPTION = (names: readonly string[]) =>
   });
 export const TILE_PERSON_WATCHLISTS_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.personWatchlists.title',
-  { defaultMessage: 'Acting for people on watchlists' }
+  { defaultMessage: 'Acting for users on watchlists' }
 );
 export const TILE_PERSON_WATCHLISTS_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tiles.personWatchlists.description',
@@ -149,7 +149,7 @@ export const SETUP_CALLOUT_LINK = i18n.translate(
 
 export const GROUP_NO_MATCHING_PERSON = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.group.noMatchingPerson',
-  { defaultMessage: 'No matching person' }
+  { defaultMessage: 'No matching user' }
 );
 export const GROUP_NO_ACCOUNT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.group.noAccount',
@@ -165,7 +165,7 @@ export const GROUP_STAT_AGENTS = i18n.translate(
 );
 export const GROUP_STAT_PEOPLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.group.stat.people',
-  { defaultMessage: 'People:' }
+  { defaultMessage: 'Users:' }
 );
 export const GROUP_STAT_MAX_RISK = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.group.stat.maxRisk',
@@ -561,7 +561,7 @@ export const NO_TELEMETRY_FOR_PROMPT = i18n.translate(
 export const STORE_ADDS_LINE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.storeAdds',
   {
-    defaultMessage: 'Turn on Entity Store to add the person behind each account and their risk.',
+    defaultMessage: 'Turn on Entity Store to add the user behind each account and their risk.',
   }
 );
 export const STORE_ONLY_AGENTS = (count: number) =>
@@ -583,13 +583,13 @@ export const NO_PERSON_WHY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.noPersonWhy',
   {
     defaultMessage:
-      "No identity provider row in Entity Store has this account's email, so there is no person to link it to. The account is the vendor's record and not an authenticated person.",
+      "No identity provider row in Entity Store has this account's email, so there is no user to link it to. The account is the vendor's record and not a confirmed identity.",
   }
 );
 export const LINKED_ACCOUNTS = (linked: number, unlinked: number) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.linkedAccounts', {
     defaultMessage:
-      '{linked, plural, one {# account is} other {# accounts are}} linked to a person, and {unlinked} {unlinked, plural, one {is} other {are}} not.',
+      '{linked, plural, one {# account is} other {# accounts are}} linked to a user, and {unlinked} {unlinked, plural, one {is} other {are}} not.',
     values: { linked, unlinked },
   });
 export const SHOW_UNLINKED = i18n.translate(
@@ -623,25 +623,25 @@ export const GROUPED_BY_HOSTED = i18n.translate(
 
 export const COLUMN_PERSON = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.person',
-  { defaultMessage: 'Person' }
+  { defaultMessage: 'User' }
 );
 
 export const COLUMN_PERSON_RISK = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.personRisk',
-  { defaultMessage: 'Person risk' }
+  { defaultMessage: 'User risk' }
 );
 
 export const COLUMN_PERSON_RISK_TOOLTIP = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.personRiskTooltip',
   {
     defaultMessage:
-      'The risk of the person the account is linked to in Entity Store. It includes alerts from their other accounts.',
+      'The risk of the user the account is linked to in Entity Store. It includes alerts from their other accounts.',
   }
 );
 
 export const NO_PERSON_REASON = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.noPersonReason',
-  { defaultMessage: 'Account not linked to a person' }
+  { defaultMessage: 'Account not linked to a user' }
 );
 
 export const SESSION_KIND_COUNT = (
