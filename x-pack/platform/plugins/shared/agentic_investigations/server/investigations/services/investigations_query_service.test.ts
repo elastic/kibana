@@ -441,6 +441,52 @@ describe('InvestigationsQueryService', () => {
       expect(subjectsService.listByConversationIds).toHaveBeenCalledWith(['c'], SPACE_ID);
     });
 
+    it('pushes tag filters into the search: any value per key, all keys', async () => {
+      const { service, client } = setup({ searchResults: [] });
+
+      await service.list(
+        request,
+        parseQuery({ tag: ['team:search', 'team:payments', 'service:checkout'] })
+      );
+
+      const filter = searchFilter(client);
+      expect(filter).toContain('metadata.tags: team\\:search');
+      expect(filter).toContain('metadata.tags: team\\:payments');
+      expect(filter).toContain('metadata.tags: service\\:checkout');
+    });
+
+    it('filters by tags in memory: OR within a key, AND across keys', async () => {
+      const { service } = setup({
+        searchResults: [
+          conversation('both', { metadata: { tags: ['team:search', 'service:checkout'] } }),
+          conversation('team-only', { metadata: { tags: ['team:search'] } }),
+          conversation('other-team', { metadata: { tags: ['team:payments', 'service:checkout'] } }),
+          conversation('none'),
+        ],
+      });
+
+      const { results } = await service.list(
+        request,
+        parseQuery({ tag: ['team:search', 'team:payments', 'service:checkout'] })
+      );
+
+      expect(results.map(({ id }) => id).sort()).toEqual(['both', 'other-team']);
+    });
+
+    it('finds investigations with no tag for a key', async () => {
+      const { service } = setup({
+        searchResults: [
+          conversation('tagged', { metadata: { tags: ['team:search'] } }),
+          conversation('service-only', { metadata: { tags: ['service:checkout'] } }),
+          conversation('none'),
+        ],
+      });
+
+      const { results } = await service.list(request, parseQuery({ untagged_key: 'team' }));
+
+      expect(results.map(({ id }) => id).sort()).toEqual(['none', 'service-only']);
+    });
+
     it('sorts by severity rank, unknown severity last when descending', async () => {
       const { service, client } = setup({
         searchResults: [
@@ -851,6 +897,28 @@ describe('InvestigationsQueryService', () => {
 
       expect(client.search).toHaveBeenCalledTimes(1);
       expect(client.get).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('tagCounts', () => {
+    it('counts the tags of the filtered investigations, ignoring the tag filters', async () => {
+      const { service } = setup({
+        searchResults: [
+          conversation('a', { metadata: { tags: ['team:search', 'service:checkout'] } }),
+          conversation('b', { metadata: { tags: ['team:search'] } }),
+          conversation('c', { metadata: { tags: ['team:payments'] } }),
+          conversation('none'),
+        ],
+      });
+
+      await expect(service.tagCounts(request, { tag: ['team:payments'] })).resolves.toEqual({
+        tags: [
+          { tag: 'service:checkout', count: 1 },
+          { tag: 'team:payments', count: 1 },
+          { tag: 'team:search', count: 2 },
+        ],
+        truncated: false,
+      });
     });
   });
 

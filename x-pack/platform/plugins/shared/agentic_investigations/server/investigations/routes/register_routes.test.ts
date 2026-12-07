@@ -15,6 +15,7 @@ import {
   INVESTIGATIONS_INTERNAL_URL,
   INVESTIGATIONS_PRIVILEGES_URL,
   INVESTIGATIONS_SEVERITY_COUNTS_URL,
+  INVESTIGATIONS_TAGS_URL,
 } from '../../../common/investigations/constants';
 import { WrongTemplateError } from '../../assignments/assignments_service';
 import type { AssignmentsService } from '../../assignments/assignments_service';
@@ -283,6 +284,18 @@ describe('investigation query routes', () => {
     expect(
       find('get', INVESTIGATIONS_SEVERITY_COUNTS_URL).config.security?.authz?.requiredPrivileges
     ).toEqual(READ_AUTHZ);
+    expect(find('get', INVESTIGATIONS_TAGS_URL).config.security?.authz?.requiredPrivileges).toEqual(
+      READ_AUTHZ
+    );
+  });
+
+  it('registers the tags before the by-id route', () => {
+    const { routes } = register();
+    const paths = routes.map(({ config }) => config.path);
+
+    expect(paths.indexOf(INVESTIGATIONS_TAGS_URL)).toBeLessThan(
+      paths.indexOf(INVESTIGATION_BY_ID_URL)
+    );
   });
 
   it('registers the severity counts before the by-id route', () => {

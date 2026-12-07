@@ -6,6 +6,7 @@
  */
 
 import { z, isoDateTime, lazySchema } from '@kbn/zod/v4';
+import { MAX_TAGS_PER_INVESTIGATION, tagInputSchema } from './tags';
 import type { ProposalConfidence, ProposalImpact, ProposalStatus } from '@kbn/proposals-common';
 import type { InvestigationEvidence } from '../evidence/evidence';
 import type { Hypothesis } from '../hypotheses/hypotheses';
@@ -72,6 +73,13 @@ export const investigationFiltersSchema = lazySchema(() =>
     in_progress: z
       .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
       .optional(),
+    /**
+     * `key:value` tags. Values with the same key match any (OR); different keys must all match
+     * (AND). So `tag=team:a&tag=team:b&tag=service:x` is (a OR b) AND x.
+     */
+    tag: multiValued(tagInputSchema, MAX_TAGS_PER_INVESTIGATION),
+    /** Only investigations with no tag for this key (for example `team`). */
+    untagged_key: z.string().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
     subject_type: multiValued(z.enum(INVESTIGATION_SUBJECT_TYPES)),
     subject_id: multiValued(z.string().min(1).max(MAX_SUBJECT_ID_LENGTH)),
     /** Impacted entity id or name, matched exactly. */
@@ -220,3 +228,9 @@ export interface ListInvestigationsResponse {
 
 /** Filtered investigations per severity. Investigations without a severity are not counted. */
 export type InvestigationSeverityCounts = Record<InvestigationSeverity, number>;
+
+/** Tags used by the filtered investigations. `truncated` when the candidate cap was reached. */
+export interface InvestigationTagCounts {
+  tags: Array<{ tag: string; count: number }>;
+  truncated: boolean;
+}

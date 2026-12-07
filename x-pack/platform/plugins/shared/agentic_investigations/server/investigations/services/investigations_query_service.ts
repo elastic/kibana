@@ -34,6 +34,7 @@ import type {
   InvestigationProposalSummary,
   InvestigationSeverity,
   InvestigationSeverityCounts,
+  InvestigationTagCounts,
   InvestigationSubjectResponse,
   InvestigationSummary,
   ListInvestigationsQuery,
@@ -41,6 +42,7 @@ import type {
 } from '../../../common/investigations/investigation';
 import { countPendingProposals } from './count_pending_proposals';
 import { isInvestigationSeverity } from '../../../common/investigations/severity';
+import { groupTagsByKey, matchesTagFilter, tagKey } from '../../../common/investigations/tags';
 import { isInvestigationTitlePending } from '../../../common/investigations/title';
 import type {
   InvestigationSubject,
@@ -193,6 +195,40 @@ export class InvestigationsQueryService {
       }
     }
     return counts;
+  }
+
+  /**
+   * Tags in use by the investigations matching the other filters. The tag filters themselves are
+   * ignored so the filter can still list the tags that are not selected.
+   */
+  async tagCounts(
+    request: KibanaRequest,
+    filters: InvestigationFilters
+  ): Promise<InvestigationTagCounts> {
+    const spaceId = this.deps.getSpaceId(request);
+    const client = await this.deps.getConversationClient(request);
+
+    const { candidates } = await this.findCandidates({
+      request,
+      client,
+      spaceId,
+      filters: { ...filters, tag: undefined, untagged_key: undefined },
+      searchSort: { field: 'updated_at', order: 'desc' },
+      compare: compareConversations('updated_at', 'desc'),
+    });
+
+    const counts = new Map<string, number>();
+    for (const conversation of candidates) {
+      for (const tag of toMetadata(conversation.metadata).tags ?? []) {
+        counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+    }
+    return {
+      tags: [...counts.entries()]
+        .map(([tag, count]) => ({ tag, count }))
+        .sort((a, b) => a.tag.localeCompare(b.tag)),
+      truncated: candidates.length >= MAX_INVESTIGATION_CANDIDATES,
+    };
   }
 
   /**
@@ -605,6 +641,14 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
       )
     );
   }
+  // Same key: any value; different keys: all. The in-memory check below is the authority.
+  if (filters.tag) {
+    for (const values of Object.values(groupTagsByKey(filters.tag))) {
+      clauses.push(
+        nodeBuilder.or([...new Set(values)].map((tag) => nodeBuilder.is('metadata.tags', tag)))
+      );
+    }
+  }
   if (filters.created_after) {
     clauses.push(nodeTypes.function.buildNode('range', 'created_at', 'gte', filters.created_after));
   }
@@ -640,6 +684,15 @@ const matchesFilters = (
     !filters.severity.includes(metadata.severity ?? INVESTIGATION_SEVERITY_NONE)
   ) {
     return false;
+  }
+  if (filters.tag || filters.untagged_key) {
+    const tags = metadata.tags ?? [];
+    if (!matchesTagFilter(tags, filters.tag)) {
+      return false;
+    }
+    if (filters.untagged_key && tags.some((tag) => tagKey(tag) === filters.untagged_key)) {
+      return false;
+    }
   }
   const createdAt = Date.parse(conversation.created_at);
   if (filters.created_after && !(createdAt >= Date.parse(filters.created_after))) {
