@@ -8,7 +8,7 @@
 import type { HasLibraryTransforms } from '@kbn/presentation-publishing';
 import { getCore } from '../kibana_services';
 import type { MapAttributes } from '../../server';
-import { hasLibraryItemWithTitle } from '../content_management';
+import { hasLibraryItemWithTitle } from '../library/has_library_item_with_title';
 import { mapsLibraryClient } from '../library/maps_library_client';
 import type { MapByValueState, MapByReferenceState, MapEmbeddableState } from '../../common';
 
