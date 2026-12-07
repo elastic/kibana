@@ -7,6 +7,7 @@
 
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 
 import { agentPolicyService, appContextService, packagePolicyService } from '../../services';
 import { listFleetProxies } from '../../services/fleet_proxies';
@@ -1107,6 +1108,22 @@ describe('Agent policy API handlers', () => {
       await populateAssignedAgentsCount(agentClient, []);
 
       expect(listAgents).not.toHaveBeenCalled();
+    });
+
+    it('filters unprivileged and FIPS agents on the agent document fields', async () => {
+      const { agentClient, listAgents } = makeAgentClient(
+        jest.fn().mockResolvedValue({ aggregations: {} })
+      );
+
+      await populateAssignedAgentsCount(agentClient, [{ id: 'policy-1' } as AgentPolicy]);
+
+      const { unprivileged, fips } = listAgents.mock.calls[0][0].aggregations.policies.aggs;
+      expect(unprivileged.filter).toEqual(
+        toElasticsearchQuery(fromKueryExpression('local_metadata.elastic.agent.unprivileged: true'))
+      );
+      expect(fips.filter).toEqual(
+        toElasticsearchQuery(fromKueryExpression('local_metadata.elastic.agent.fips: true'))
+      );
     });
 
     it('populates counts for every policy from a single bucketed aggregation', async () => {

@@ -35,7 +35,9 @@ export default function ({ getService }: FtrProviderContext) {
   const endpointPolicyTestResources = getService('endpointPolicyTestResources');
   const kbnClient = getService('kibanaServer');
 
-  describe('@ess @serverless Export providers in the Elastic Defend policy', function () {
+  // @skipInServerlessMKI: needs the responseActionsEndpointFileExport feature flag, which MKI projects can't enable.
+  // Remove the tag when the flag is removed (elastic/security-team#19538).
+  describe('@ess @serverless @skipInServerlessMKI Export providers in the Elastic Defend policy', function () {
     let testData: PolicyTestResourceInfo;
 
     /** The stored Elastic Defend package policy (Fleet returns it as a generic package policy) */
