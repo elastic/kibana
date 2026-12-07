@@ -1,5 +1,5 @@
 {
-  "sha1": "5d83da215a4bae4ead98b6a4cb02d6801c84e8ec",
+  "sha1": "bef1376df280fc8aa662c2e08f362844570dec21",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -338,6 +338,22 @@
         "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/strategies.spec.ts",
         "line": 95,
         "column": 13
+      }
+    },
+    {
+      "id": "0fd0f3f4ab6873f-30a66df09e703e0",
+      "title": "POST /internal/nightshift/detection/_tick in a space without the detection account is refused and leaves a refused run summary",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/tick_refused.spec.ts",
+        "line": 31,
+        "column": 8
       }
     },
     {
