@@ -112,8 +112,33 @@ describe('RRule Scheduling Integration', () => {
 
     it('should validate required fields', () => {
       expect(() => convertRRuleToTaskSchedule({} as any)).toThrow(
-        'RRule configuration must include freq, interval, and tzid fields'
+        'RRule configuration must include freq and interval fields'
       );
+    });
+
+    describe('without tzid', () => {
+      const rruleConfig = { freq: 'DAILY' as const, interval: 1, byhour: [9], byminute: [0] };
+
+      it('runs in the workflow timezone', () => {
+        expect(convertRRuleToTaskSchedule(rruleConfig, 'America/Los_Angeles').rrule.tzid).toBe(
+          'America/Los_Angeles'
+        );
+      });
+
+      it('runs in UTC when the workflow has no timezone', () => {
+        expect(convertRRuleToTaskSchedule(rruleConfig).rrule.tzid).toBe('UTC');
+      });
+
+      it('runs in UTC when the stored workflow timezone is not a known zone', () => {
+        expect(convertRRuleToTaskSchedule(rruleConfig, 'not-a-zone').rrule.tzid).toBe('UTC');
+      });
+
+      it('keeps an explicit tzid over the workflow timezone', () => {
+        expect(
+          convertRRuleToTaskSchedule({ ...rruleConfig, tzid: 'Europe/Rome' }, 'America/Los_Angeles')
+            .rrule.tzid
+        ).toBe('Europe/Rome');
+      });
     });
 
     it('should validate frequency values', () => {
@@ -221,6 +246,23 @@ describe('RRule Scheduling Integration', () => {
   });
 
   describe('convertWorkflowScheduleToTaskSchedule', () => {
+    it('applies the workflow timezone to an rrule trigger without tzid', () => {
+      const trigger = {
+        type: 'scheduled' as const,
+        with: { rrule: { freq: 'DAILY', interval: 1, byhour: [9], byminute: [0] } },
+      };
+
+      expect(convertWorkflowScheduleToTaskSchedule(trigger, 'America/Los_Angeles')).toEqual({
+        rrule: {
+          freq: Frequency.DAILY,
+          interval: 1,
+          tzid: 'America/Los_Angeles',
+          byhour: [9],
+          byminute: [0],
+        },
+      });
+    });
+
     it('should convert RRule trigger to TaskManager schedule', () => {
       const trigger = {
         type: 'scheduled' as const,
@@ -491,7 +533,7 @@ describe('RRule Scheduling Integration', () => {
         {
           name: 'Missing required fields',
           config: {},
-          expectedError: 'RRule configuration must include freq, interval, and tzid fields',
+          expectedError: 'RRule configuration must include freq and interval fields',
         },
         {
           name: 'Invalid frequency',

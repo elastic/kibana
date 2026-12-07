@@ -129,6 +129,7 @@ export class StepExecutionRuntimeFactory {
     const contextManager = new WorkflowContextManager({
       templateEngine: new WorkflowTemplatingEngine({
         liquidSettings: workflowExecution.workflowDefinition?.settings?.liquid,
+        timezone: workflowExecution.workflowDefinition?.settings?.timezone,
       }),
       workflowExecutionGraph: this.params.workflowExecutionGraph,
       workflowExecutionState: this.params.workflowExecutionState,

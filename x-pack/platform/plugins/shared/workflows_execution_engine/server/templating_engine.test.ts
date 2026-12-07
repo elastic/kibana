@@ -192,6 +192,60 @@ describe('WorkflowTemplatingEngine', () => {
     });
   });
 
+  describe('workflow timezone', () => {
+    const dateTemplate = "{{ value | date: '%Y-%m-%d %H:%M %z' }}";
+
+    it.each([
+      {
+        timezone: 'Pacific/Kiritimati',
+        value: '2026-12-04T17:16:21Z',
+        expected: '2026-12-05 07:16 +1400',
+      },
+      {
+        timezone: 'America/Los_Angeles',
+        value: '2026-01-15T12:00:00Z',
+        expected: '2026-01-15 04:00 -0800',
+      },
+      {
+        timezone: 'America/Los_Angeles',
+        value: '2026-07-15T12:00:00Z',
+        expected: '2026-07-15 05:00 -0700',
+      },
+    ])('formats the date filter in $timezone at $value', ({ timezone, value, expected }) => {
+      const engine = new WorkflowTemplatingEngine({ timezone });
+      expect(engine.render(dateTemplate, { value })).toBe(expected);
+    });
+
+    it('formats in the zone of the offset when the template names none', () => {
+      const engine = new WorkflowTemplatingEngine({ timezone: 'Pacific/Kiritimati' });
+      expect(engine.render("{{ 'now' | date: '%z' }}", {})).toBe('+1400');
+    });
+
+    it('lets the filter argument override the workflow timezone', () => {
+      const engine = new WorkflowTemplatingEngine({ timezone: 'Pacific/Kiritimati' });
+      expect(
+        engine.render("{{ value | date: '%H:%M %z', 'UTC' }}", { value: '2026-12-04T17:16:21Z' })
+      ).toBe('17:16 +0000');
+    });
+
+    it('ignores a timezone that is not an IANA name instead of throwing', () => {
+      const withInvalid = new WorkflowTemplatingEngine({ timezone: 'not-a-zone' });
+      const withNone = new WorkflowTemplatingEngine();
+      const context = { value: '2026-12-04T17:16:21Z' };
+      expect(withInvalid.render(dateTemplate, context)).toBe(
+        withNone.render(dateTemplate, context)
+      );
+    });
+
+    it('formats dates of a KQL condition in the workflow timezone', () => {
+      const engine = new WorkflowTemplatingEngine({ timezone: 'Pacific/Kiritimati' });
+      const rendered = engine.renderCondition("event.day : {{ value | date: '%d' }}", {
+        value: '2026-12-04T17:16:21Z',
+      });
+      expect(evaluateKql(parseKqlTemplate(rendered), { event: { day: 5 } })).toBe(true);
+    });
+  });
+
   describe('custom json_parse filter', () => {
     it('should parse valid JSON string to object', () => {
       const template = '{{ jsonString | json_parse | json }}';

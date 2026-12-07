@@ -53,7 +53,8 @@ export class ConcurrencyManager {
   public evaluateConcurrencyKey(
     concurrencySettings: ConcurrencySettings | undefined,
     context: WorkflowContext,
-    liquidSettings?: LiquidSettings
+    liquidSettings?: LiquidSettings,
+    timezone?: string
   ): string | null {
     if (!concurrencySettings?.key) {
       return null;
@@ -62,7 +63,7 @@ export class ConcurrencyManager {
     const keyExpression = concurrencySettings.key.trim();
 
     try {
-      const templatingEngine = new WorkflowTemplatingEngine({ liquidSettings });
+      const templatingEngine = new WorkflowTemplatingEngine({ liquidSettings, timezone });
       const rendered = templatingEngine.render(keyExpression, context as Record<string, unknown>);
 
       if (rendered === '') {

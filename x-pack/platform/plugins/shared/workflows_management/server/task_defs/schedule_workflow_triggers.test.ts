@@ -49,7 +49,31 @@ describe('scheduleWorkflowTriggers', () => {
       'wf-1',
       'default',
       expect.objectContaining({ type: 'scheduled' }),
-      mockRequest
+      mockRequest,
+      undefined
+    );
+  });
+
+  it('passes the workflow timezone to the scheduler', async () => {
+    const scheduler = makeMockScheduler();
+
+    await scheduleWorkflowTriggers({
+      workflowId: 'wf-1',
+      definition: { ...baseDefinition, settings: { timezone: 'America/Los_Angeles' } },
+      enabled: true,
+      valid: true,
+      spaceId: 'default',
+      request: mockRequest,
+      taskScheduler: scheduler,
+      logger,
+    });
+
+    expect(scheduler.scheduleWorkflowTask).toHaveBeenCalledWith(
+      'wf-1',
+      'default',
+      expect.objectContaining({ type: 'scheduled' }),
+      mockRequest,
+      'America/Los_Angeles'
     );
   });
 

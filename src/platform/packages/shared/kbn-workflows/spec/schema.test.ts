@@ -642,6 +642,16 @@ describe('WorkflowSettingsSchema', () => {
       }
     });
 
+    it('should accept an IANA timezone', () => {
+      const result = WorkflowSettingsSchema.safeParse({ timezone: 'Europe/Rome' });
+      expect(result.success).toBe(true);
+    });
+
+    it('should reject a timezone that is not an IANA name', () => {
+      const result = WorkflowSettingsSchema.safeParse({ timezone: 'not-a-zone' });
+      expect(result.success).toBe(false);
+    });
+
     it('should allow concurrency to be omitted', () => {
       const result = WorkflowSettingsSchema.safeParse({});
       expect(result.success).toBe(true);

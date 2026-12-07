@@ -614,3 +614,19 @@ export const timezoneNames = [
   'WET',
   'Zulu',
 ];
+
+const TIMEZONE_NAMES_SET: ReadonlySet<string> = new Set(timezoneNames);
+
+/** Whether the value is one of the IANA zone names accepted by the workflow schema. */
+export const isTimezoneName = (value: unknown): value is string =>
+  typeof value === 'string' && TIMEZONE_NAMES_SET.has(value);
+
+/**
+ * The zone a scheduled `rrule` runs in: its own `tzid`, else the workflow's `settings.timezone`,
+ * else UTC. A workflow zone that is not a known name is ignored, so a definition saved before
+ * the setting was validated cannot break scheduling.
+ */
+export const resolveScheduleTimezone = (
+  tzid: string | undefined,
+  workflowTimezone: string | undefined
+): string => tzid ?? (isTimezoneName(workflowTimezone) ? workflowTimezone : 'UTC');

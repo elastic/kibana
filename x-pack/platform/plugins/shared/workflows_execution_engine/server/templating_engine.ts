@@ -10,7 +10,7 @@ import { toValue } from 'liquidjs';
 import { encodeKqlTemplateValue } from '@kbn/eval-kql';
 import { i18n } from '@kbn/i18n';
 import type { LiquidSettings } from '@kbn/workflows';
-import { createWorkflowLiquidEngine } from '@kbn/workflows';
+import { createWorkflowLiquidEngine, isTimezoneName } from '@kbn/workflows';
 import { yieldToEventLoop } from '@kbn/workflows/server';
 
 type TemplateVariableSegment = string | number;
@@ -18,6 +18,8 @@ type TemplateVariableSegments = TemplateVariableSegment[];
 
 interface WorkflowTemplatingEngineOptions {
   liquidSettings?: LiquidSettings;
+  /** The workflow `settings.timezone`; the zone the `date` filter formats in. */
+  timezone?: string;
 }
 
 /**
@@ -50,14 +52,17 @@ export class WorkflowTemplatingEngine {
 
   private readonly engine;
   private readonly liquidSettings?: LiquidSettings;
+  private readonly timezoneOffset?: string;
   private kqlConditionEngine?: Liquid;
   private readonly parsedTemplateCache = new Map<string, Template[]>();
   private readonly parsedKqlConditionCache = new Map<string, Template[]>();
   private readonly variableSegmentsCache = new Map<string, TemplateVariableSegments[] | null>();
 
   constructor(options?: WorkflowTemplatingEngineOptions) {
-    const { liquidSettings } = options ?? {};
+    const { liquidSettings, timezone } = options ?? {};
     this.liquidSettings = liquidSettings;
+    // A stored definition can carry a zone saved before it was validated; liquidjs would throw on it.
+    this.timezoneOffset = isTimezoneName(timezone) ? timezone : undefined;
 
     this.engine = createWorkflowLiquidEngine({
       strictFilters: true,
@@ -65,6 +70,7 @@ export class WorkflowTemplatingEngine {
       parseLimit: liquidSettings?.parseLimit,
       renderLimit: liquidSettings?.renderLimit,
       memoryLimit: liquidSettings?.memoryLimit,
+      timezoneOffset: this.timezoneOffset,
     });
   }
 
@@ -203,6 +209,7 @@ export class WorkflowTemplatingEngine {
         parseLimit: liquidSettings?.parseLimit,
         renderLimit: liquidSettings?.renderLimit,
         memoryLimit: liquidSettings?.memoryLimit,
+        timezoneOffset: this.timezoneOffset,
         outputEscape: encodeKqlTemplateValue,
       });
       KQL_CONDITION_UNSUPPORTED_TAGS.forEach((tag) => delete engine.tags[tag]);

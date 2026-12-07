@@ -62,7 +62,7 @@ const baseTriggerDefinitions: BaseTriggerDefinition[] = [
     schema: ScheduledTriggerSchema,
     documentation: {
       details:
-        'Supports two formats: simple interval (`every: "5m"`) for fixed-rate schedules, or `rrule` for calendar-based patterns with day-of-week, hour, and timezone control.',
+        'Supports two formats: simple interval (`every: "5m"`) for fixed-rate schedules, or `rrule` for calendar-based patterns with day-of-week, hour, and timezone control. An rrule without `tzid` runs in the workflow `settings.timezone`, or UTC when that is not set.',
       examples: [
         `triggers:
   - type: scheduled

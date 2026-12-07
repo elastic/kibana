@@ -106,6 +106,22 @@ describe('ConcurrencyManager', () => {
     });
 
     describe('template expression evaluation', () => {
+      it('should format dates in the workflow timezone', () => {
+        const settings: ConcurrencySettings = {
+          key: "{{ inputs.day | date: '%d' }}",
+        };
+        const context = { ...mockContext, inputs: { day: '2026-12-04T17:16:21Z' } };
+        expect(concurrencyManager.evaluateConcurrencyKey(settings, context)).toBe('04');
+        expect(
+          concurrencyManager.evaluateConcurrencyKey(
+            settings,
+            context,
+            undefined,
+            'Pacific/Kiritimati'
+          )
+        ).toBe('05');
+      });
+
       it('should evaluate template expression with inputs', () => {
         const settings: ConcurrencySettings = {
           key: '{{ inputs.serverName }}',

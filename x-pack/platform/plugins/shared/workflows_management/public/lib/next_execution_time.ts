@@ -9,14 +9,17 @@
 
 import { Frequency, RRule, Weekday } from '@kbn/rrule';
 import type { WorkflowExecutionHistoryModel } from '@kbn/workflows';
+import { resolveScheduleTimezone } from '@kbn/workflows';
 import { parseIntervalString, type WorkflowTrigger } from '../../common/lib/trigger_types';
 
 /**
- * Calculates the next execution time for a scheduled trigger
+ * Calculates the next execution time for a scheduled trigger. An `rrule` without `tzid` runs in
+ * `workflowTimezone`, as the scheduler does.
  */
 export function calculateNextExecutionTime(
   trigger: WorkflowTrigger,
-  lastRun: Date | null
+  lastRun: Date | null,
+  workflowTimezone?: string
 ): Date | null {
   if (trigger.type !== 'scheduled') {
     return null;
@@ -26,7 +29,7 @@ export function calculateNextExecutionTime(
 
   // Handle RRule-based scheduling
   if (config.rrule) {
-    return calculateRRuleNextExecution(config.rrule, lastRun);
+    return calculateRRuleNextExecution(config.rrule, lastRun, workflowTimezone);
   }
 
   // Handle interval-based scheduling format (e.g., every: "5m")
@@ -43,10 +46,14 @@ export function calculateNextExecutionTime(
 /**
  * Calculates next execution time for RRule-based schedules
  */
-function calculateRRuleNextExecution(rruleConfig: any, lastRun: Date | null): Date | null {
+function calculateRRuleNextExecution(
+  rruleConfig: any,
+  lastRun: Date | null,
+  workflowTimezone?: string
+): Date | null {
   try {
     // Validate required fields
-    if (!rruleConfig.freq || !rruleConfig.interval || !rruleConfig.tzid) {
+    if (!rruleConfig.freq || !rruleConfig.interval) {
       return null;
     }
 
@@ -66,7 +73,7 @@ function calculateRRuleNextExecution(rruleConfig: any, lastRun: Date | null): Da
     const rruleOptions: any = {
       freq,
       interval: rruleConfig.interval,
-      tzid: rruleConfig.tzid,
+      tzid: resolveScheduleTimezone(rruleConfig.tzid, workflowTimezone),
     };
 
     // Add dtstart - required by RRule library
@@ -180,7 +187,8 @@ function calculateIntervalNextExecution(
  */
 export function getWorkflowNextExecutionTime(
   triggers: WorkflowTrigger[],
-  history: WorkflowExecutionHistoryModel[]
+  history: WorkflowExecutionHistoryModel[],
+  workflowTimezone?: string
 ): Date | null {
   const scheduledTriggers = triggers.filter((trigger) => trigger.type === 'scheduled');
 
@@ -192,7 +200,7 @@ export function getWorkflowNextExecutionTime(
 
   // Calculate next execution times for all scheduled triggers
   const nextExecutionTimes = scheduledTriggers
-    .map((trigger) => calculateNextExecutionTime(trigger, lastRun))
+    .map((trigger) => calculateNextExecutionTime(trigger, lastRun, workflowTimezone))
     .filter((time): time is Date => time !== null);
 
   if (nextExecutionTimes.length === 0) {

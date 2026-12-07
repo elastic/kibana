@@ -121,6 +121,35 @@ describe('WorkflowTaskScheduler', () => {
       );
     });
 
+    it('schedules an rrule trigger without tzid in the workflow timezone', async () => {
+      const mockTm = makeMockTaskManager();
+      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+      const workflow = makeWorkflow({
+        definition: {
+          triggers: [
+            {
+              type: 'scheduled',
+              with: { rrule: { freq: 'DAILY', interval: 1, byhour: [9], byminute: [0] } },
+            },
+          ],
+          settings: { timezone: 'America/Los_Angeles' },
+          steps: [],
+          name: 'Test Workflow',
+          enabled: false,
+          version: '1',
+        },
+      });
+
+      await scheduler.scheduleWorkflowTasks(workflow, 'default', mockRequest);
+
+      expect(mockTm.schedule).toHaveBeenCalledWith(
+        expect.objectContaining({
+          schedule: { rrule: expect.objectContaining({ tzid: 'America/Los_Angeles' }) },
+        }),
+        { request: mockRequest }
+      );
+    });
+
     it('returns empty array when workflow has no scheduled triggers', async () => {
       const mockTm = makeMockTaskManager();
       const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);

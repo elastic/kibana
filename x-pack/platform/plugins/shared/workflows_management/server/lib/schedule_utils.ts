@@ -8,6 +8,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, complexity */
 
 import { Frequency } from '@kbn/rrule';
+import { resolveScheduleTimezone } from '@kbn/workflows';
 import { parseIntervalString, type WorkflowTrigger } from '../../common/lib/trigger_types';
 
 export type { WorkflowTrigger } from '../../common/lib/trigger_types';
@@ -17,7 +18,7 @@ export { parseIntervalString } from '../../common/lib/trigger_types';
 export interface WorkflowRRuleConfig {
   freq: 'DAILY' | 'WEEKLY' | 'MONTHLY';
   interval: number;
-  tzid: string;
+  tzid?: string;
   dtstart?: string;
   byhour?: number[];
   byminute?: number[];
@@ -28,7 +29,10 @@ export interface WorkflowRRuleConfig {
 /**
  * Converts a workflow scheduled trigger to a task manager schedule format
  */
-export function convertWorkflowScheduleToTaskSchedule(trigger: WorkflowTrigger) {
+export function convertWorkflowScheduleToTaskSchedule(
+  trigger: WorkflowTrigger,
+  workflowTimezone?: string
+) {
   if (trigger.type !== 'scheduled') {
     throw new Error(`Expected trigger type 'scheduled', got '${trigger.type}'`);
   }
@@ -37,7 +41,7 @@ export function convertWorkflowScheduleToTaskSchedule(trigger: WorkflowTrigger) 
 
   // Handle RRule-based scheduling (new)
   if (config.rrule) {
-    return convertRRuleToTaskSchedule(config.rrule as WorkflowRRuleConfig);
+    return convertRRuleToTaskSchedule(config.rrule as WorkflowRRuleConfig, workflowTimezone);
   }
 
   // Handle legacy interval-based scheduling (e.g., every 5 minutes)
@@ -97,17 +101,16 @@ export function getScheduledTriggers(triggers: WorkflowTrigger[]): WorkflowTrigg
 }
 
 /**
- * Converts RRule configuration from YAML to taskmanager format
+ * Converts RRule configuration from YAML to taskmanager format. A configuration without `tzid`
+ * runs in the workflow timezone, else UTC.
  */
-export function convertRRuleToTaskSchedule(rruleConfig: WorkflowRRuleConfig) {
+export function convertRRuleToTaskSchedule(
+  rruleConfig: WorkflowRRuleConfig,
+  workflowTimezone?: string
+) {
   // Validate required fields
-  if (
-    !rruleConfig.freq ||
-    rruleConfig.interval === undefined ||
-    rruleConfig.interval === null ||
-    !rruleConfig.tzid
-  ) {
-    throw new Error('RRule configuration must include freq, interval, and tzid fields');
+  if (!rruleConfig.freq || rruleConfig.interval === undefined || rruleConfig.interval === null) {
+    throw new Error('RRule configuration must include freq and interval fields');
   }
 
   // Convert frequency string to enum
@@ -131,7 +134,7 @@ export function convertRRuleToTaskSchedule(rruleConfig: WorkflowRRuleConfig) {
   const rrule: any = {
     freq,
     interval: rruleConfig.interval,
-    tzid: rruleConfig.tzid,
+    tzid: resolveScheduleTimezone(rruleConfig.tzid, workflowTimezone),
   };
 
   // Add optional fields

@@ -73,9 +73,12 @@ interface Props {
   triggers: WorkflowTrigger[];
   steps: Step[];
   history: WorkflowExecutionHistoryModel[];
+  /** The workflow `settings.timezone`, the zone of an `rrule` trigger that has no `tzid`. */
+  timezone?: string;
 }
 
-export const WorkflowTriggersAndSteps = React.memo(({ triggers, steps, history }: Props) => {
+export const WorkflowTriggersAndSteps = React.memo((props: Props) => {
+  const { triggers, steps, history, timezone } = props;
   const { euiTheme } = useEuiTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -84,9 +87,9 @@ export const WorkflowTriggersAndSteps = React.memo(({ triggers, steps, history }
   // The RRule evaluation walks from `dtstart`, so it runs only when a tooltip opens: not on render,
   // not on selection changes, and never from a cached value that has since elapsed.
   const getNextExecution = useCallback(() => {
-    const nextExecutionTime = getWorkflowNextExecutionTime(triggers, history);
+    const nextExecutionTime = getWorkflowNextExecutionTime(triggers, history, timezone);
     return nextExecutionTime ? getFormattedDateTime(nextExecutionTime) : undefined;
-  }, [triggers, history, getFormattedDateTime]);
+  }, [triggers, history, timezone, getFormattedDateTime]);
 
   const uniqueStepBaseTypes = useMemo(() => {
     const allSteps = collectAllSteps(steps);

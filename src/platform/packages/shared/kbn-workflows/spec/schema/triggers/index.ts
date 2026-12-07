@@ -12,6 +12,7 @@ import { AlertRuleTriggerSchema } from './alert_trigger_schema';
 import { ManualTriggerSchema } from './manual_trigger_schema';
 import { PageTriggerSchema } from './page_trigger_schema';
 import { ScheduledTriggerSchema } from './scheduled_trigger_schema';
+export { isTimezoneName, resolveScheduleTimezone } from './timezone_names';
 import { CONNECTOR_ID_MAX_LENGTH, IF_CONDITION_MAX_LENGTH } from '../../../common/constants';
 
 export { AlertRuleTriggerSchema } from './alert_trigger_schema';

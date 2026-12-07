@@ -29,6 +29,7 @@ export const getWorkflowExecutionName = (
   try {
     const engine = new WorkflowTemplatingEngine({
       liquidSettings: execution.workflowDefinition?.settings?.liquid,
+      timezone: execution.workflowDefinition?.settings?.timezone,
     });
     const context = buildWorkflowRenderContext(execution, coreStart, dependencies);
     const overrides: Partial<WorkflowContext> | undefined = execution.context?.contextOverride;

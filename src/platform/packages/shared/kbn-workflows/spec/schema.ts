@@ -19,6 +19,7 @@ import {
   LegacyWorkflowInputSchema,
 } from './schema/triggers/manual_trigger_schema';
 import { validatePageTriggers } from './schema/triggers/page_trigger_schema';
+import { timezoneNames } from './schema/triggers/timezone_names';
 import {
   CONNECTOR_ID_MAX_LENGTH,
   IF_CONDITION_MAX_LENGTH,
@@ -213,15 +214,22 @@ export const LiquidSettingsSchema = z.object({
 });
 export type LiquidSettings = z.infer<typeof LiquidSettingsSchema>;
 
-export const WorkflowSettingsSchema = z.object({
-  run_as: z.string().min(1).max(1024).optional(),
-  'on-failure': WorkflowOnFailureSchema.optional(),
-  timezone: z.string().optional(), // Should follow IANA TZ format
-  timeout: DurationSchema.optional(), // e.g., '5s', '1m', '2h'
-  concurrency: ConcurrencySettingsSchema.optional(),
-  'max-step-size': ByteSizeSchema.optional(), // e.g., '10mb', '15MB', '1gb'
-  liquid: LiquidSettingsSchema.optional(),
-});
+export const WorkflowSettingsSchema = lazySchema(() =>
+  z.object({
+    run_as: z.string().min(1).max(1024).optional(),
+    'on-failure': WorkflowOnFailureSchema.optional(),
+    timezone: z
+      .enum(timezoneNames as [string, ...string[]])
+      .optional()
+      .describe(
+        'IANA time zone of the workflow, such as Europe/Rome. It is the zone the Liquid `date` filter formats in, and the default `tzid` of `rrule` scheduled triggers.'
+      ),
+    timeout: DurationSchema.optional(), // e.g., '5s', '1m', '2h'
+    concurrency: ConcurrencySettingsSchema.optional(),
+    'max-step-size': ByteSizeSchema.optional(), // e.g., '10mb', '15MB', '1gb'
+    liquid: LiquidSettingsSchema.optional(),
+  })
+);
 export type WorkflowSettings = z.infer<typeof WorkflowSettingsSchema>;
 
 export function getWorkflowSettingsSchema(stepSchema: z.ZodType, loose: boolean = false) {

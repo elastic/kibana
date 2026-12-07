@@ -325,7 +325,14 @@ export const WorkflowListTable = ({
           const steps = item.definition?.steps ?? EMPTY_STEPS;
           const history = item.history ?? EMPTY_HISTORY;
 
-          return <WorkflowTriggersAndSteps triggers={triggers} steps={steps} history={history} />;
+          return (
+            <WorkflowTriggersAndSteps
+              triggers={triggers}
+              steps={steps}
+              history={history}
+              timezone={item.definition?.settings?.timezone}
+            />
+          );
         },
       },
       {

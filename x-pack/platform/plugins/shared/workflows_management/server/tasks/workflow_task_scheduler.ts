@@ -46,7 +46,13 @@ export class WorkflowTaskScheduler {
 
     for (const trigger of scheduledTriggers) {
       try {
-        const taskId = await this.scheduleWorkflowTask(workflow.id, spaceId, trigger, request);
+        const taskId = await this.scheduleWorkflowTask(
+          workflow.id,
+          spaceId,
+          trigger,
+          request,
+          workflow.definition?.settings?.timezone
+        );
         scheduledTaskIds.push(taskId);
         this.logger.debug(
           `Scheduled workflow task for workflow ${workflow.id}, trigger ${trigger.type}, task ID: ${taskId}`
@@ -67,14 +73,16 @@ export class WorkflowTaskScheduler {
    * Idempotent: if the task already exists (409 conflict), updates the schedule in place
    * via bulkUpdateSchedules instead of failing. If Task Manager skips the update, recreates
    * the deterministic task with the latest schedule and execution credentials.
+   * `workflowTimezone` is the zone of an `rrule` trigger that has no `tzid`.
    */
   async scheduleWorkflowTask(
     workflowId: string,
     spaceId: string,
     trigger: WorkflowTrigger,
-    request: KibanaRequest
+    request: KibanaRequest,
+    workflowTimezone?: string
   ): Promise<string> {
-    const schedule = convertWorkflowScheduleToTaskSchedule(trigger);
+    const schedule = convertWorkflowScheduleToTaskSchedule(trigger, workflowTimezone);
     const taskId = `workflow:${workflowId}:${trigger.type}`;
 
     // Log RRule-specific scheduling details

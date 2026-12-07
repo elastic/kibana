@@ -64,9 +64,38 @@ describe('WorkflowTriggersAndSteps', () => {
     expect(await screen.findByText('Scheduled')).toBeInTheDocument();
     expect(mockGetWorkflowNextExecutionTime).toHaveBeenCalledWith(
       [{ type: 'scheduled', with: { every: '5m' } }],
-      []
+      [],
+      undefined
     );
     expect(screen.queryByText(/Next execution/)).not.toBeInTheDocument();
+  });
+
+  it('should compute the next execution in the workflow timezone', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime.bind(jest) });
+    mockGetWorkflowNextExecutionTime.mockReturnValue(null);
+    const triggers: WorkflowTrigger[] = [
+      { type: 'scheduled', with: { rrule: { freq: 'DAILY', interval: 1, byhour: [9] } } },
+    ];
+
+    render(
+      <WorkflowTriggersAndSteps
+        triggers={triggers}
+        steps={[]}
+        history={[]}
+        timezone="America/Los_Angeles"
+      />,
+      { wrapper: TestProvider }
+    );
+
+    await user.hover(document.querySelector('.euiToolTipAnchor')!);
+    jest.runOnlyPendingTimers();
+
+    expect(await screen.findByText('Scheduled')).toBeInTheDocument();
+    expect(mockGetWorkflowNextExecutionTime).toHaveBeenCalledWith(
+      triggers,
+      [],
+      'America/Los_Angeles'
+    );
   });
 
   it('should render scheduled label and next execution in tooltip when data is available', async () => {

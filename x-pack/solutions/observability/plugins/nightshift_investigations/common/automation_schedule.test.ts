@@ -58,8 +58,11 @@ describe('preset schedules', () => {
     ['2026-03-28T00:00:00Z', '2026-03-28T08:30:00.000Z', '2026-03-29T07:30:00.000Z'],
     ['2026-10-24T00:00:00Z', '2026-10-24T07:30:00.000Z', '2026-10-25T08:30:00.000Z'],
   ])('keeps 09:30 Berlin local time across DST from %s', (start, first, second) => {
+    const rrule = parse({ schedulePreset: 'daily', time: '09:30', timezone: 'Europe/Berlin' });
     const rule = new RRule({
-      ...parse({ schedulePreset: 'daily', time: '09:30', timezone: 'Europe/Berlin' }),
+      ...rrule,
+      // A trigger's `tzid` is optional in the schema; the preset always sets it.
+      tzid: rrule.tzid ?? 'UTC',
       freq: Frequency.DAILY,
       dtstart: new Date(start),
     });

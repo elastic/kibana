@@ -443,13 +443,38 @@ describe('next_execution_time', () => {
         expect(result).toBeNull();
       });
 
+      describe('without tzid', () => {
+        const rrule = { freq: 'DAILY', interval: 1, byhour: [9], byminute: [0] };
+        const trigger: WorkflowTrigger = { type: 'scheduled', with: { rrule } };
+
+        it('runs in the workflow timezone', () => {
+          const result = calculateNextExecutionTime(trigger, null, 'America/Los_Angeles');
+          // 09:00 in Los Angeles (UTC-8 in January) is 17:00 UTC, later the same day.
+          expect(result?.toISOString()).toBe('2025-01-15T17:00:00.000Z');
+        });
+
+        it('runs in UTC when the workflow has no timezone', () => {
+          const result = calculateNextExecutionTime(trigger, null);
+          expect(result?.toISOString()).toBe('2025-01-16T09:00:00.000Z');
+        });
+
+        it('keeps an explicit tzid over the workflow timezone', () => {
+          const explicit: WorkflowTrigger = {
+            type: 'scheduled',
+            with: { rrule: { ...rrule, tzid: 'UTC' } },
+          };
+          const result = calculateNextExecutionTime(explicit, null, 'America/Los_Angeles');
+          expect(result?.toISOString()).toBe('2025-01-16T09:00:00.000Z');
+        });
+      });
+
       it('should return null for RRule missing required fields', () => {
         const trigger: WorkflowTrigger = {
           type: 'scheduled',
           with: {
             rrule: {
               freq: 'DAILY',
-              // missing interval and tzid
+              // missing interval
             },
           },
         };

@@ -2577,7 +2577,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     return this.concurrencyManager.evaluateConcurrencyKey(
       workflowSettings.concurrency,
       buildWorkflowRenderContext(normalizedWorkflowExecution, coreStart, dependencies),
-      workflowSettings.liquid
+      workflowSettings.liquid,
+      workflowSettings.timezone
     );
   }
 

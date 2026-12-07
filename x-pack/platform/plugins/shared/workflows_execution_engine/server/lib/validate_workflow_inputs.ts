@@ -66,6 +66,7 @@ export const validateWorkflowInputs = async (
   const renderContext = buildInputDefaultRenderContext(workflowExecution, coreStart, dependencies);
   const templateEngine = new WorkflowTemplatingEngine({
     liquidSettings: workflowExecution.workflowDefinition.settings?.liquid,
+    timezone: workflowExecution.workflowDefinition.settings?.timezone,
   });
 
   // Caller-provided values are data. Evaluate only the explicit whole-expression
