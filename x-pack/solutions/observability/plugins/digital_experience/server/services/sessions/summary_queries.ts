@@ -7,6 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import {
+  DURATION,
   HTTP_REQUEST_METHOD,
   HTTP_RESPONSE_STATUS_CODE,
   KIND,
@@ -39,6 +40,7 @@ import {
   SPAN_STATUS_ERROR,
 } from '../../../common/otel_data';
 import {
+  SESSIONS_HISTOGRAM_MAX_SAMPLES,
   SESSIONS_FRUSTRATION_URL_CANDIDATES,
   SESSIONS_FRUSTRATION_VALUES,
   SESSIONS_JOURNEY_URL_CANDIDATES,
@@ -48,6 +50,7 @@ import {
   SESSION_ATTRIBUTE_FIELDS,
   type SessionAttribute,
 } from '../../../common/session_attribute_fields';
+import { SESSION_RATE_COLUMN, sessionRateEval } from '../../../common/session_sampling';
 import {
   NULLIFY_UNMAPPED_FIELDS,
   SOURCE_CSS_SELECTOR_FIELD,
@@ -267,6 +270,13 @@ const VITAL_EVALS = CORE_WEB_VITALS.map(
   (vital) => `${vital} = CASE(vital == ${escapeStringValue(vital)}, vital_value, null)`
 );
 
+/**
+ * A session's latest values of `column`, up to `SESSIONS_HISTOGRAM_MAX_SAMPLES`, for its histogram:
+ * a longer session keeps its latest ones, not its lowest.
+ */
+const samplesOf = (column: string): string =>
+  `TOP(@timestamp, ${SESSIONS_HISTOGRAM_MAX_SAMPLES}, "desc", ${column}) WHERE ${column} IS NOT NULL`;
+
 const vitalStatsOf = (vital: CoreWebVital): Stat[] => {
   const { good, needsImprovement } = CORE_WEB_VITAL_THRESHOLDS[vital];
   return [
@@ -274,6 +284,7 @@ const vitalStatsOf = (vital: CoreWebVital): Stat[] => {
     [`${vital}_samples`, `COUNT(${vital})`],
     [`${vital}_good`, `COUNT(*) WHERE ${vital} <= ${asFloat(good)}`],
     [`${vital}_up_to_needs_improvement`, `COUNT(*) WHERE ${vital} <= ${asFloat(needsImprovement)}`],
+    [`${vital}_values`, samplesOf(vital)],
   ];
 };
 
@@ -313,6 +324,13 @@ const SESSION_STATS: Stat[] = [
   ['error_click_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_ERROR_CLICK)}`],
   ['frustration_count', 'COUNT(*) WHERE is_frustration'],
   ...HTTP_REQUEST_STATS,
+  // The duration of the HTTP requests that report one, in nanoseconds, as the spans store it: the
+  // Overview's average request latency adds these up over sessions.
+  ['http_request_duration_sum', `SUM(${DURATION}) WHERE is_http_request`],
+  ['http_timed_request_count', `COUNT(${DURATION}) WHERE is_http_request`],
+  // The share of sessions EDOT Browser records, which the session keeps. Its events without one,
+  // such as the replay records, read as 1, so the lowest is the session's.
+  ['sampling_rate', `MIN(${SESSION_RATE_COLUMN})`],
   ...ATTRIBUTE_STATS,
 ];
 
@@ -323,6 +341,7 @@ const VITAL_STATS: Stat[] = CORE_WEB_VITALS.flatMap(vitalStatsOf);
 const LOAD_TIME_STATS: Stat[] = [
   ['load_time_p75', 'PERCENTILE(load_time, 75)'],
   ['load_time_samples', 'COUNT(load_time)'],
+  ['load_time_values', samplesOf('load_time')],
 ];
 
 // A session without a web vital or a timed page load has no row in that branch.
@@ -330,9 +349,15 @@ const BRANCH_COUNT_EVALS = [...VITAL_STATS, ...LOAD_TIME_STATS].flatMap(([column
   aggregation.startsWith('COUNT(') ? [`${column} = COALESCE(${column}, 0)`] : []
 );
 
-// Only one branch has each of these columns, so its row is the only non-null value.
+// Only one branch has each of these columns, so its row is the only non-null value. The samples
+// are lists, which `TOP` keeps whole, duplicates included, where `MAX` would keep the highest.
 const MERGED_STATS: Stat[] = [...SESSION_STATS, ...VITAL_STATS, ...LOAD_TIME_STATS].map(
-  ([column]) => [column, `MAX(${column})`]
+  ([column, aggregation]) => [
+    column,
+    aggregation.startsWith('TOP(')
+      ? `TOP(${column}, ${SESSIONS_HISTOGRAM_MAX_SAMPLES}, "asc")`
+      : `MAX(${column})`,
+  ]
 );
 
 // The branch filters are on the source fields: the COALESCE of `event` and `span` keeps Lucene
@@ -385,6 +410,7 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
        is_click = event IN (${texts(CLICK_EVENTS)}) OR span IN (${texts(CLICK_EVENTS)}),
        is_frustration = event IN (${texts(FRUSTRATION_EVENTS)}),
        ${HTTP_REQUEST_EVALS},
+       ${sessionRateEval()},
        ${SEEN_EVALS.join(',\n       ')}
 | FORK (STATS ${renderStats(SESSION_STATS, '              ')}
           BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})

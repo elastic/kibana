@@ -61,7 +61,6 @@
     "esQuery": "src/platform/packages/shared/kbn-es-query/src",
     "kbnGridLayout": "src/platform/packages/private/kbn-grid-layout",
     "esUi": "src/platform/plugins/shared/es_ui_shared",
-    "expandableFlyout": "packages/kbn-expandable-flyout",
     "expressionGauge": "src/platform/plugins/shared/chart_expressions/expression_gauge",
     "expressionHeatmap": "src/platform/plugins/shared/chart_expressions/expression_heatmap",
     "expressionMetricVis": "src/platform/plugins/shared/chart_expressions/expression_metric",
@@ -127,6 +126,7 @@
     "newsfeed": "src/platform/plugins/shared/newsfeed",
     "presentationUtil": "src/platform/plugins/shared/presentation_util",
     "presentationUtils": "src/platform/packages/shared/presentation/presentation_util",
+    "presentationPanelMessage": "src/platform/packages/shared/presentation/presentation-panel-message",
     "randomSampling": "x-pack/platform/packages/private/kbn-random-sampling",
     "reactPackages": [
       "src/platform/packages/shared/react",
@@ -171,8 +171,7 @@
       "x-pack/solutions/security/packages/side-nav",
       "x-pack/solutions/security/packages/upselling",
       "x-pack/solutions/security/packages/distribution-bar",
-      "x-pack/solutions/security/packages/connectors",
-      "x-pack/solutions/security/packages/expandable-flyout"
+      "x-pack/solutions/security/packages/connectors"
     ],
     "sharedPlatformPackages": [
       "x-pack/platform/packages/shared/kbn-cloud-security-posture"
@@ -282,7 +281,7 @@
     "connectorSpecs": "src/platform/packages/shared/kbn-connector-specs",
     "connectorTopics": "src/platform/packages/shared/kbn-connector-topics",
     "esqlLanguage": "src/platform/packages/shared/esql/kbn-esql-language",
-    "indexEditor": "src/platform/packages/private/kbn-index-editor",
+    "indexEditor": "x-pack/platform/packages/private/kbn-index-editor",
     "palettes": "src/platform/packages/shared/kbn-palettes"
   },
   "exclude": [

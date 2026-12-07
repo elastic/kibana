@@ -116,6 +116,7 @@
     "xpack.main": "legacy/plugins/xpack_main",
     "xpack.maps": ["platform/plugins/shared/maps"],
     "xpack.metricsData": "solutions/observability/plugins/metrics_data_access",
+    "xpack.metricsExemplars": "platform/plugins/private/metrics_exemplars",
     "xpack.ml": [
       "platform/packages/shared/ml/anomaly_utils",
       "platform/packages/private/ml/creation_wizard_utils",
@@ -133,7 +134,9 @@
     "xpack.observability": "solutions/observability/plugins/observability",
     "xpack.observabilityAlerting": "solutions/observability/plugins/observability_alerting",
     "xpack.nightshift": "solutions/observability/plugins/nightshift",
+    "xpack.nightshiftDetection": ["solutions/observability/plugins/nightshift_detection"],
     "xpack.nightshiftInvestigations": ["solutions/observability/plugins/nightshift_investigations"],
+    "xpack.nightshiftSources": ["solutions/observability/plugins/nightshift_sources"],
     "xpack.observabilityAgentBuilder": "solutions/observability/plugins/observability_agent_builder",
     "xpack.observabilityAiAssistant": [
       "platform/plugins/shared/observability_ai_assistant",
@@ -162,8 +165,10 @@
     "xpack.resolverTest": "solutions/security/test_plugins/resolver_test",
     "xpack.rollupJobs": ["platform/packages/private/rollup", "platform/plugins/private/rollup"],
     "xpack.runtimeFields": "platform/plugins/private/runtime_fields",
+    "xpack.secretsUi": "platform/packages/private/kbn-secrets-ui",
     "xpack.screenshotting": "platform/plugins/shared/screenshotting",
     "xpack.searchSharedUI": "solutions/search/packages/shared-ui",
+    "xpack.sessionReplayPlayer": "solutions/observability/packages/kbn-session-replay-player",
     "xpack.searchGettingStarted": "solutions/search/plugins/search_getting_started",
     "xpack.searchHomepage": "solutions/search/plugins/search_homepage",
     "xpack.searchNavigation": "solutions/search/plugins/search_navigation",
@@ -237,7 +242,6 @@
     "xpack.elasticConsole": "platform/plugins/shared/elastic_console",
     "xpack.genAiSettings": "platform/plugins/private/gen_ai_settings",
     "xpack.inbox": "platform/plugins/shared/inbox",
-    "xpack.ingestHub": "platform/plugins/shared/ingest_hub",
     "xpack.maintenanceWindows": "platform/plugins/shared/maintenance_windows",
     "xpack.responseOps": [
       "platform/packages/shared/response-ops/detections-close-reason",

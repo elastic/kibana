@@ -94,6 +94,7 @@ dependsOn:
   - '@kbn/test'
   - '@kbn/ftr-llm-proxy'
   - '@kbn/dev-cli-errors'
+  - '@kbn/context-engine-common'
 tags:
   - plugin
   - prod
