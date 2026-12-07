@@ -12,6 +12,7 @@ import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 
 import { registerCreateRoute } from './create/register_create_route';
 import { registerDeleteRoute } from './delete/register_delete_route';
+import { registerLegacyVisualizationRoute } from './legacy_visualization/register_legacy_visualization_route';
 import { registerReadRoute } from './read/register_read_route';
 import { registerSearchRoute } from './search/register_search_route';
 import { registerUpdateRoute } from './update/register_update_route';
@@ -27,4 +28,5 @@ export const registerRoutes = (
   registerUpdateRoute(versionedRouter, usageCounter, logger);
   registerDeleteRoute(versionedRouter, usageCounter, logger);
   registerSearchRoute(versionedRouter, usageCounter, logger);
+  registerLegacyVisualizationRoute(versionedRouter, usageCounter, logger);
 };

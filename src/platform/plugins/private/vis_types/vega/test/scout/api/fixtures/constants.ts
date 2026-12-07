@@ -16,6 +16,13 @@ export const COMMON_HEADERS = {
   'Content-Type': 'application/json',
 } as const;
 
+export const LEGACY_VISUALIZATION_API_PATH = 'internal/vega/legacy_visualization';
+
+export const LEGACY_VISUALIZATION_HEADERS = {
+  'x-elastic-internal-origin': 'kibana',
+  'elastic-api-version': '1',
+} as const;
+
 export const VEGA_SPEC_HJSON = { format: 'hjson', value: '{}' } as const;
 export const VEGA_SPEC_JSON = {
   format: 'json',

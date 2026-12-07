@@ -43,6 +43,43 @@ export type LegacyVegaReplacementPanelResult<Drilldowns = unknown> =
   | { config: VegaReplacementPanelConfig<Drilldowns> }
   | { unsupportedReason: string };
 
+/** A legacy Vega visualization's spec, query and filters, converted for a `vega` panel or library item. */
+export type LegacyVegaContent = Pick<VegaByValuePanelState, 'spec' | 'query' | 'filters'>;
+
+/**
+ * Converts a legacy Vega visualization's spec, query and filters for a `vega` panel or library item,
+ * and throws when the visualization has no spec. A filter that cannot be converted and a query
+ * stored as Elasticsearch DSL are dropped, and the logger warns.
+ */
+export const getLegacyVegaContent = ({
+  savedVis,
+  logger,
+}: {
+  savedVis: LegacyVegaSavedVis;
+  logger?: Logger;
+}): LegacyVegaContent => {
+  const { spec } = savedVis.params;
+  if (typeof spec !== 'string') {
+    throw new Error('Legacy Vega visualization is missing spec');
+  }
+
+  const { query, filter: storedFilters = [] } = savedVis.data?.searchSource ?? {};
+  // Like other panel types, a filter that cannot be converted is dropped, and the logger warns.
+  const filters = fromStoredFilters(storedFilters, logger) ?? [];
+
+  // A `vega` panel query is KQL or Lucene text, so a query stored as Elasticsearch DSL is dropped,
+  // like a filter that cannot be converted.
+  if (isOfQueryType(query) && typeof query.query !== 'string') {
+    logger?.warn('Dropped a legacy Vega panel query stored as Elasticsearch DSL');
+  }
+  const asCodeQuery = isOfQueryType(query) ? toAsCodeQuery(query) : undefined;
+  return {
+    ...(asCodeQuery?.expression && { query: asCodeQuery }),
+    ...(filters.length && { filters }),
+    spec: specFromText(spec),
+  };
+};
+
 /**
  * Returns the `vega` panel config that replaces a by-value legacy Vega visualization panel, or an
  * `unsupportedReason` for a working panel that a `vega` panel cannot represent, and throws when the
@@ -59,40 +96,28 @@ export const getLegacyVegaReplacementPanel = <Drilldowns = unknown>({
 }): LegacyVegaReplacementPanelResult<Drilldowns> => {
   const { spec } = savedVis.params;
   if (typeof spec !== 'string') {
-    throw new Error('By-value Vega visualization is missing spec');
+    throw new Error('Legacy Vega visualization is missing spec');
   }
 
-  const { query, filter: storedFilters = [] } = savedVis.data?.searchSource ?? {};
-
-  const vegaSpec = specFromText(spec);
-  if (vegaSpec.format === 'hjson' && spec.length > VEGA_MAX_SPEC_LENGTH) {
+  if (specFromText(spec).format === 'hjson' && spec.length > VEGA_MAX_SPEC_LENGTH) {
     return {
       unsupportedReason: `its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`,
     };
   }
 
-  if (storedFilters.length > VEGA_MAX_FILTERS) {
+  const storedFilterCount = savedVis.data?.searchSource?.filter?.length ?? 0;
+  if (storedFilterCount > VEGA_MAX_FILTERS) {
     return {
-      unsupportedReason: `it has ${storedFilters.length} filters, over the limit of ${VEGA_MAX_FILTERS}`,
+      unsupportedReason: `it has ${storedFilterCount} filters, over the limit of ${VEGA_MAX_FILTERS}`,
     };
   }
-  // Like other panel types, a filter that cannot be converted is dropped, and the logger warns.
-  const filters = fromStoredFilters(storedFilters, logger) ?? [];
 
-  // A `vega` panel query is KQL or Lucene text, so a query stored as Elasticsearch DSL is dropped,
-  // like a filter that cannot be converted.
-  if (isOfQueryType(query) && typeof query.query !== 'string') {
-    logger?.warn('Dropped a legacy Vega panel query stored as Elasticsearch DSL');
-  }
-  const asCodeQuery = isOfQueryType(query) ? toAsCodeQuery(query) : undefined;
   return {
     config: {
       ...panelConfig,
       title: panelConfig.title ?? savedVis.title,
       description: panelConfig.description ?? savedVis.description,
-      ...(asCodeQuery?.expression && { query: asCodeQuery }),
-      ...(filters.length && { filters }),
-      spec: vegaSpec,
+      ...getLegacyVegaContent({ savedVis, logger }),
     },
   };
 };

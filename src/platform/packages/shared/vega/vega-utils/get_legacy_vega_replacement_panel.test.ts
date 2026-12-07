@@ -228,7 +228,7 @@ describe('getLegacyVegaReplacementPanel', () => {
         savedVis: { ...getSavedVis(), params: {} },
         panelConfig: {},
       })
-    ).toThrow('By-value Vega visualization is missing spec');
+    ).toThrow('Legacy Vega visualization is missing spec');
   });
 
   test('replaces a panel with an empty spec so the vega panel shows the spec error in place', () => {

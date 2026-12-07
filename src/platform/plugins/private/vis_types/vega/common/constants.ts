@@ -15,4 +15,9 @@ export const VEGA_API_PATH = '/api/vega';
 
 export const VEGA_API_VERSION = '2023-10-31';
 
+/** The internal route that returns a legacy Vega visualization's content, converted for a `vega` panel. */
+export const VEGA_LEGACY_VISUALIZATION_API_PATH = '/internal/vega/legacy_visualization';
+
+export const VEGA_LEGACY_VISUALIZATION_API_VERSION = '1';
+
 export const VEGA_SUPPORTED_TRIGGERS = [ON_APPLY_FILTER, ON_OPEN_PANEL_MENU];

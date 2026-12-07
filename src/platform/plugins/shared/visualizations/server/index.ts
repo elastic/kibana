@@ -19,3 +19,4 @@ export async function plugin(initializerContext: PluginInitializerContext) {
 
 export type { VisualizationsServerSetup, VisualizationsServerStart } from './types';
 export type { LegacyPanelReplacement } from './legacy_panel_replacements/types';
+export { toSerializedVis } from './saved_objects/to_serialized_vis';

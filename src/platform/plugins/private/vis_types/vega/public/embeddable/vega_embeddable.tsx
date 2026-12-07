@@ -75,21 +75,23 @@ import type { VegaRenderDescriptor } from '../data_model/types';
 import { parseSpec } from '../lib/parse_spec';
 import { extractIndexPatternsFromSpec } from '../lib/extract_index_pattern';
 import { getDefaultDataView } from '../lib/get_default_data_view';
-import { isVegaByReferenceState } from '../../common/utils';
+import {
+  isVegaByReferenceState,
+  isVegaLegacyReferenceState,
+  type VegaLegacyReferenceState,
+  type VegaPanelState,
+} from '../../common/utils';
 import { toPanelFilters, type VegaEditableState } from '../lib/editable_state';
 import {
   createVegaLibraryClient,
   hasVegaLibraryItemWithTitle,
 } from '../library/vega_library_client';
+import { getLegacyVegaVisualization } from '../library/legacy_vega_visualization_client';
 import { extractProjectRoutingOverrides } from '../lib/extract_project_routing_overrides';
 import { reportVegaRender } from '../lib/vega_render_telemetry';
 import { getDataViews } from '../services';
 import { createInspectorAdapters } from '../vega_inspector';
-import type {
-  VegaByReferenceState,
-  VegaByValueState,
-  VegaEmbeddableState,
-} from '../../server/embeddable/schema';
+import type { VegaByReferenceState, VegaByValueState } from '../../server/embeddable/schema';
 // Frame only. The spec editor stays a separate lazy chunk inside this module, so Edit does not
 // wait on `vega_editor_flyout` before the flyout can render.
 import { VegaEditorFlyout } from './vega_editor_flyout';
@@ -111,9 +113,9 @@ interface VegaRenderInput {
 
 /**
  * API of the dedicated Dashboard Vega panel. The panel stores its spec by value, or references a
- * Vega library item.
+ * Vega library item or a legacy Vega visualization.
  */
-export type VegaEmbeddableApi = DefaultEmbeddableApi<VegaEmbeddableState> &
+export type VegaEmbeddableApi = DefaultEmbeddableApi<VegaPanelState> &
   HasLibraryTransforms<VegaByReferenceState, VegaByValueState> &
   CanCancelRequests &
   HasDrilldowns &
@@ -138,11 +140,11 @@ export type VegaEmbeddableApi = DefaultEmbeddableApi<VegaEmbeddableState> &
     }) => Promise<JSX.Element | undefined>;
   };
 
-// The library item owns the query and filters of a by-reference panel.
+// The library item or legacy Vega visualization owns the query and filters of a by-reference panel.
 const getPanelSearch = (
-  state: VegaEmbeddableState
+  state: VegaPanelState
 ): { query?: Query | AggregateQuery; filters?: Filter[] } =>
-  isVegaByReferenceState(state)
+  isVegaByReferenceState(state) || isVegaLegacyReferenceState(state)
     ? {}
     : { query: toStoredQuery(state.query), filters: toPanelFilters(state.filters) };
 
@@ -160,7 +162,7 @@ interface VegaEmbeddableDependencies {
 export const vegaEmbeddableFactory = (
   core: CoreStart,
   deps: VegaEmbeddableDependencies
-): EmbeddablePublicDefinition<VegaEmbeddableState, VegaEmbeddableApi> => ({
+): EmbeddablePublicDefinition<VegaPanelState, VegaEmbeddableApi> => ({
   type: VEGA_EMBEDDABLE_TYPE,
   buildEmbeddable: async ({
     initializeDrilldownsManager,
@@ -172,11 +174,19 @@ export const vegaEmbeddableFactory = (
     const libraryClient = createVegaLibraryClient(core.http);
     // Linking and unlinking replace the panel, so a panel stays by value or by reference.
     const libraryId = isVegaByReferenceState(initialState) ? initialState.ref_id : undefined;
-    const isByReference = libraryId !== undefined;
+    const legacyRefId = isVegaLegacyReferenceState(initialState)
+      ? initialState.legacy_ref_id
+      : undefined;
+    // A legacy-referencing panel renders the legacy Vega visualization's content in place of a
+    // library item, so it behaves like a by-reference panel.
+    const isByReference = libraryId !== undefined || legacyRefId !== undefined;
     // Throws `SavedObjectNotFound` for a missing item, which the panel shows as an error.
-    const libraryItem$ = new BehaviorSubject(
-      isByReference ? (await libraryClient.get(libraryId)).data : undefined
-    );
+    const loadLibraryItem = async () => {
+      if (libraryId !== undefined) return (await libraryClient.get(libraryId)).data;
+      if (legacyRefId !== undefined) return getLegacyVegaVisualization(core.http, legacyRefId);
+      return undefined;
+    };
+    const libraryItem$ = new BehaviorSubject(await loadLibraryItem());
     const initialLibraryItem = libraryItem$.getValue();
 
     const titleManager = initializeTitleManager(initialState);
@@ -273,11 +283,19 @@ export const vegaEmbeddableFactory = (
       ref_id: refId,
     });
 
-    const stateApi = initializeStateApi<VegaEmbeddableState>({
+    const serializeByLegacyReference = (id: string): VegaLegacyReferenceState => ({
+      ...serializePanelOwnedState(),
+      legacy_ref_id: id,
+    });
+
+    const stateApi = initializeStateApi<VegaPanelState>({
       uuid,
       parentApi,
-      serializeState: () =>
-        isByReference ? serializeByReference(libraryId) : serializeOwnByValueState(),
+      serializeState: () => {
+        if (libraryId !== undefined) return serializeByReference(libraryId);
+        if (legacyRefId !== undefined) return serializeByLegacyReference(legacyRefId);
+        return serializeOwnByValueState();
+      },
       anyStateChange$: merge(
         titleManager.anyStateChange$,
         timeRangeManager.anyStateChange$,
@@ -297,6 +315,7 @@ export const vegaEmbeddableFactory = (
         // The library item's spec is saved by its editor, not with the dashboard.
         spec: isByReference ? 'skip' : 'deepEquality',
         ref_id: 'skip',
+        legacy_ref_id: 'skip',
       }),
       applySerializedState: (nextState) => {
         titleManager.reinitializeState(nextState);
@@ -395,7 +414,7 @@ export const vegaEmbeddableFactory = (
       ...libraryTransforms,
       getEditPanel,
       onEdit: async ({ isNewPanel = false, returnFocus } = {}) => {
-        if (isByReference) {
+        if (libraryId !== undefined) {
           const { openVegaLibraryEditor } = await import('../library/open_vega_library_editor');
           await openVegaLibraryEditor({
             core,

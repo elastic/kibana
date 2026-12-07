@@ -91,6 +91,16 @@ describe('VisTypeVegaPlugin (server)', () => {
     expect(schema!.parse({ ref_id: 'library-item', query })).toEqual({ ref_id: 'library-item' });
   });
 
+  test('rejects a stored panel that references a legacy Vega visualization', () => {
+    const { embeddable } = setupPlugin();
+
+    const [, serverDefinition] = embeddable.registerEmbeddableServerDefinition.mock.calls[0];
+    const schema = serverDefinition.getSchema(mockGetDrilldownsSchema);
+
+    // `legacy_ref_id` exists only in the browser, so it is never a stored `vega` panel.
+    expect(() => schema!.parse({ legacy_ref_id: 'legacy-vis', title: 'Legacy' })).toThrow();
+  });
+
   describe('legacy Vega panel replacement', () => {
     const args = {
       savedVis: {
