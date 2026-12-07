@@ -19,7 +19,12 @@ import { INITIAL_LIST_RESPONSE } from '../../hooks/use_entity_list';
 import { EntityTable } from './entity_table';
 import { ALERT_COUNT_COLUMN_ID } from '../../utils/alert_counts';
 import { UNKNOWN_ALERT_COUNT_PLACEHOLDER } from './entity_table_cells';
-import { ALERT_COUNTS_INCOMPLETE_TITLE, getActiveAlertsBadgeLabel } from './translations';
+import {
+  ALERT_COUNTS_FAILED_TEXT,
+  ALERT_COUNTS_FAILED_TITLE,
+  ALERT_COUNTS_INCOMPLETE_TITLE,
+  getActiveAlertsBadgeLabel,
+} from './translations';
 
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
 jest.setTimeout(30_000);
@@ -99,6 +104,7 @@ describe('EntityTable', () => {
 
   describe('alert counts warning', () => {
     const CALLOUT_TEST_SUBJ = 'entityInventoryAlertCountsIncompleteCallout';
+    const FAILED_CALLOUT_TEST_SUBJ = 'entityInventoryAlertCountsFailedCallout';
 
     const withCountErrors = (kinds: Array<AlertCountsError['kind']>): ListResponse => ({
       ...getHostList(),
@@ -163,14 +169,43 @@ describe('EntityTable', () => {
       expect(screen.queryByTestId(CALLOUT_TEST_SUBJ)).not.toBeInTheDocument();
     });
 
-    it.each(['failed', 'unusable'] as const)(
-      'does not warn when the counts %s, as every count shows as unknown',
-      (kind) => {
-        renderTable({ data: withCountErrors(['partial', kind]) });
+    it('says above the grid that the counts could not be loaded when they failed', () => {
+      renderTable({ data: withCountErrors(['partial', 'failed']) });
 
-        expect(screen.queryByTestId(CALLOUT_TEST_SUBJ)).not.toBeInTheDocument();
+      const callout = screen.getByTestId(FAILED_CALLOUT_TEST_SUBJ);
+      expect(callout).toHaveTextContent(ALERT_COUNTS_FAILED_TITLE);
+      expect(callout).toHaveTextContent(ALERT_COUNTS_FAILED_TEXT);
+      const order = Array.from(
+        document.querySelectorAll(
+          `[data-test-subj="${FAILED_CALLOUT_TEST_SUBJ}"], [data-test-subj="entityInventoryTable"]`
+        )
+      ).map((element) => element.getAttribute('data-test-subj'));
+      expect(order).toEqual([FAILED_CALLOUT_TEST_SUBJ, 'entityInventoryTable']);
+      expect(screen.queryByTestId(CALLOUT_TEST_SUBJ)).not.toBeInTheDocument();
+    });
+
+    it.each(['partial', 'limitReached'] as const)(
+      'does not say the counts could not be loaded when they are %s',
+      (kind) => {
+        renderTable({ data: withCountErrors([kind]) });
+
+        expect(screen.queryByTestId(FAILED_CALLOUT_TEST_SUBJ)).not.toBeInTheDocument();
       }
     );
+
+    it('shows no callout when the counts are unusable', () => {
+      renderTable({ data: withCountErrors(['partial', 'failed', 'unusable']) });
+
+      expect(screen.queryByTestId(CALLOUT_TEST_SUBJ)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(FAILED_CALLOUT_TEST_SUBJ)).not.toBeInTheDocument();
+    });
+
+    it('shows no callout when the response has no counts', () => {
+      renderTable({ data: getHostList() });
+
+      expect(screen.queryByTestId(CALLOUT_TEST_SUBJ)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(FAILED_CALLOUT_TEST_SUBJ)).not.toBeInTheDocument();
+    });
 
     it('does not warn when no entities match', () => {
       renderTable({ data: { ...withCountErrors(['partial']), rows: [] } });

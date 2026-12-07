@@ -26,7 +26,11 @@ import {
   ENTITY_INVENTORY_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useKibana } from '../../../hooks/use_kibana';
-import { ALERT_COUNT_COLUMN_ID, withAlertCounts } from '../../utils/alert_counts';
+import {
+  ALERT_COUNT_COLUMN_ID,
+  getAlertCountsProblem,
+  withAlertCounts,
+} from '../../utils/alert_counts';
 import { getDefaultVisibleColumns } from '../../utils/get_default_visible_columns';
 import { getEntityNameFallback } from '../../utils/get_entity_name_fallback';
 import { formatCellValue } from '../../utils/format_cell_value';
@@ -104,15 +108,13 @@ export const EntityDataGrid = ({
     [list.columns]
   );
   const shownColumnNames = useMemo(() => shownColumns.map(({ name }) => name), [shownColumns]);
-  // The alert counts go third among the default columns.
-  const defaultVisibleColumns = useMemo(
-    () =>
-      withAlertColumn(
-        getDefaultVisibleColumns(defaultColumns, shownColumnNames),
-        ALERT_COUNT_COLUMN_ID
-      ),
-    [defaultColumns, shownColumnNames]
-  );
+  // The alert counts go third among the default columns, unless the type's counts are unusable, as
+  // they can never show; the column stays in the column selector.
+  const areCountsUnusable = getAlertCountsProblem(list.alertCounts) === 'unusable';
+  const defaultVisibleColumns = useMemo(() => {
+    const defaults = getDefaultVisibleColumns(defaultColumns, shownColumnNames);
+    return areCountsUnusable ? defaults : withAlertColumn(defaults, ALERT_COUNT_COLUMN_ID);
+  }, [defaultColumns, shownColumnNames, areCountsUnusable]);
   // The first declared default column names the entity, when the response has it.
   const nameColumnId = useMemo(() => {
     const [firstDefault] = defaultColumns ?? [];

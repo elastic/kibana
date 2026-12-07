@@ -699,11 +699,15 @@ describe('EntityDataGrid', () => {
       });
     });
 
-    it.each(['failed', 'unusable'] as const)(
+    // Unusable counts leave the column out by default; turned on, it shows unknown counts too.
+    it.each([
+      ['failed', NO_PREFERENCES],
+      ['unusable', { visibleColumns: ['widget.name', ALERT_COUNT_COLUMN_ID] }],
+    ] as Array<[AlertCountsError['kind'], EntityTablePreferences]>)(
       'shows the count as unknown on every row when the counts %s',
-      (kind) => {
+      (kind, preferences) => {
         renderWidgetTable(
-          NO_PREFERENCES,
+          preferences,
           listWithCounts(alertCounts(COUNTS.byEntityId, [countError('partial'), countError(kind)]))
         );
 
@@ -713,6 +717,52 @@ describe('EntityDataGrid', () => {
         });
       }
     );
+
+    describe('when the counts are unusable', () => {
+      const UNUSABLE_LIST = listWithCounts(alertCounts({}, [countError('unusable')]));
+
+      it('leaves the column out of the default columns', () => {
+        renderWidgetTable(NO_PREFERENCES, UNUSABLE_LIST);
+
+        expect(getHeaderIds()).toEqual(['widget.name', 'widget.size', 'last_seen']);
+      });
+
+      it('keeps the column in the column selector', () => {
+        renderWidgetTable(NO_PREFERENCES, UNUSABLE_LIST);
+
+        expect(getColumnSelectorIds()).toContain(ALERT_COUNT_COLUMN_ID);
+      });
+
+      it('shows the count as unknown when the user turns the column on', async () => {
+        render(
+          <I18nProvider>
+            <KibanaContextProvider services={createAppServicesMock()}>
+              <StatefulEntityDataGrid entityType={WIDGET_TYPE} list={UNUSABLE_LIST} />
+            </KibanaContextProvider>
+          </I18nProvider>
+        );
+        getColumnSelectorIds();
+
+        fireEvent.click(
+          screen.getByTestId(
+            `dataGridColumnSelectorToggleColumnVisibility-${ALERT_COUNT_COLUMN_ID}`
+          )
+        );
+
+        expect(
+          await screen.findByTestId(`dataGridHeaderCell-${ALERT_COUNT_COLUMN_ID}`)
+        ).toBeInTheDocument();
+        getAlertCountCells(3).forEach((cell) =>
+          expect(cell).toHaveTextContent(UNKNOWN_ALERT_COUNT_PLACEHOLDER)
+        );
+      });
+
+      it('shows the column by default when the counts failed', () => {
+        renderWidgetTable(NO_PREFERENCES, listWithCounts(alertCounts({}, [countError('failed')])));
+
+        expect(getHeaderIds()).toContain(ALERT_COUNT_COLUMN_ID);
+      });
+    });
 
     it('sorts by the count as a number, ascending, with an unknown count last', () => {
       const list = listWithCounts(COUNTS);

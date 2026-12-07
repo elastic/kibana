@@ -6,7 +6,12 @@
  */
 
 import type { AlertCounts, AlertCountsError } from '@kbn/entity-inventory-plugin/common';
-import { ALERT_COUNT_COLUMN_ID, areAlertCountsIncomplete, withAlertCounts } from './alert_counts';
+import {
+  ALERT_COUNT_COLUMN_ID,
+  areAlertCountsIncomplete,
+  getAlertCountsProblem,
+  withAlertCounts,
+} from './alert_counts';
 
 const countError = (kind: AlertCountsError['kind']): AlertCountsError => ({
   indexPattern: '.alerts-*',
@@ -101,4 +106,34 @@ describe('areAlertCountsIncomplete', () => {
       );
     }
   );
+});
+
+describe('getAlertCountsProblem', () => {
+  it('is undefined when the counts are complete', () => {
+    expect(getAlertCountsProblem(counts())).toBeUndefined();
+  });
+
+  it('is undefined when there are no counts', () => {
+    expect(getAlertCountsProblem(undefined)).toBeUndefined();
+  });
+
+  it('is undefined when the counts have no errors list', () => {
+    expect(getAlertCountsProblem(withoutErrorsList(counts()))).toBeUndefined();
+  });
+
+  it.each(['partial', 'limitReached'] as const)('is incomplete when the counts are %s', (kind) => {
+    expect(getAlertCountsProblem(counts([countError(kind)]))).toBe('incomplete');
+  });
+
+  it('is failed when the counts failed, even when they are also partial', () => {
+    expect(getAlertCountsProblem(counts([countError('partial'), countError('failed')]))).toBe(
+      'failed'
+    );
+  });
+
+  it('is unusable when the counts are unusable, even when they also failed', () => {
+    expect(getAlertCountsProblem(counts([countError('failed'), countError('unusable')]))).toBe(
+      'unusable'
+    );
+  });
 });

@@ -27,9 +27,29 @@ const areCountsKnown = (alertCounts: AlertCounts | undefined): alertCounts is Al
   Array.isArray(alertCounts?.errors) &&
   !alertCounts.errors.some(({ kind }) => UNKNOWN_COUNT_ERROR_KINDS.has(kind));
 
+/**
+ * Why the counts fall short, when the response reports it: `unusable` when the type's identity
+ * cannot be read from alerts, so no count can ever show; `failed` when they could not be loaded;
+ * `incomplete` when they show but some may be missing. The first that applies wins.
+ */
+export type AlertCountsProblem = 'unusable' | 'failed' | 'incomplete';
+
+export const getAlertCountsProblem = (
+  alertCounts: AlertCounts | undefined
+): AlertCountsProblem | undefined => {
+  if (!Array.isArray(alertCounts?.errors) || alertCounts.errors.length === 0) {
+    return undefined;
+  }
+  const kinds = new Set(alertCounts.errors.map(({ kind }) => kind));
+  if (kinds.has('unusable')) {
+    return 'unusable';
+  }
+  return kinds.has('failed') ? 'failed' : 'incomplete';
+};
+
 /** Whether the counts are shown but some may be missing: a partial result or a hit limit. */
 export const areAlertCountsIncomplete = (alertCounts: AlertCounts | undefined): boolean =>
-  areCountsKnown(alertCounts) && alertCounts.errors.length > 0;
+  getAlertCountsProblem(alertCounts) === 'incomplete';
 
 /**
  * The rows with their active alert count under `ALERT_COUNT_COLUMN_ID`, so the count sorts like any
