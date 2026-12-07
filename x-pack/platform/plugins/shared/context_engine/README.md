@@ -229,11 +229,14 @@ only check the MCP server does. To use them, the caller also needs Context
 Engine's `read` privilege. Every tool checks this itself and returns an error
 result when it is missing.
 
-In Agent Builder chat, any agent with at least one AI Index gets these three
-tools automatically (while the `aiIndices` experimental feature is on). Its
-system prompt tells it to list, then describe, then query, and leaves space
-scoping to `query_ai_indices` rather than handing the agent a filter to copy.
-The `ki-retrieval` skill teaches the same steps with the same tools.
+In Agent Builder chat, any agent with at least one AI Index gets the
+`ki-retrieval` skill, and loading it gives the agent these three tools. When a
+run offers Agent Builder's `recall` tool, the agent searches its AI Indices with
+that, and the system prompt points it to `ki-retrieval` only to count or group
+knowledge indicators, or to filter them on exact field values. The skill takes
+each ES|QL target from an attached AI Index or from `list_ai_indices`, and
+leaves space scoping to `query_ai_indices` rather than handing the agent a
+filter to copy.
 
 The space always comes from the request; it cannot be passed as a parameter. In
 Agent Builder chat, it is the agent's space. Over MCP, it is the space in the
