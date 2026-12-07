@@ -20,11 +20,7 @@ import {
   OVERVIEW_STATUS_MAX_PER_PAGE,
 } from '../../common/constants/monitor_management';
 import { getAllLocations } from '../synthetics_service/get_all_locations';
-import {
-  ConfigKey,
-  type PrivateLocation,
-  type ServiceLocation,
-} from '../../common/runtime_types';
+import { ConfigKey, type PrivateLocation, type ServiceLocation } from '../../common/runtime_types';
 import { syntheticsMonitorAttributes } from '../../common/types/saved_objects';
 import {
   jsonArrayFromString,
