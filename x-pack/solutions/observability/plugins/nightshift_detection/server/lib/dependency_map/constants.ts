@@ -15,7 +15,10 @@ export const DEPENDENCY_MAP_SETTINGS = {
   refresh_minutes: 60,
   /** Minutes before retrying a non-complete read; doubles per failure in a row, up to `refresh_minutes`. */
   retry_after_minutes: 10,
-  /** Minutes the last complete map is served as `partial` while refreshes fail; then `unavailable`. */
+  /**
+   * Minutes the last complete map is served as `partial` while refreshes fail; then `unavailable`. Checked
+   * when a refresh settles, so a map can be served up to `refresh_minutes` past it.
+   */
   max_stale_minutes: 360,
   /** Seconds one refresh may run, on its own abort signal. */
   refresh_deadline_seconds: 120,

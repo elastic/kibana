@@ -10,6 +10,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { DependencyGraph, IDependencyMap } from '../../../common/dependency_map';
 import type { DetectionSignal } from '../../../common/detection_signal';
+import { getErrorMessage } from '../../lib/errors/get_error_message';
 
 const REPLAY_DEPENDENCY_DEPTH = 3;
 
@@ -33,10 +34,8 @@ export const readReplayedDependencies = async ({
       try {
         return await dependencyMap.neighborhoodOf(params);
       } catch (error) {
-        logger.debug(
-          `Could not read the dependencies of "${entity.name}" in source ${sourceId}: ${
-            error instanceof Error ? error.message : String(error)
-          }`
+        logger.warn(
+          `Could not read the dependencies of "${entity.name}" in source ${sourceId}: ${getErrorMessage(error)}`
         );
         return undefined;
       }

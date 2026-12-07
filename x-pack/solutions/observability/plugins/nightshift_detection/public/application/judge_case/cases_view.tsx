@@ -127,7 +127,8 @@ function EdgeColumn({ title, empty, edges, 'data-test-subj': dataTestSubj }: Edg
 
 const NO_EDGE_TEXT = {
   inTopology: 'No edge in the KI topology. Unproven, not "no dependencies".',
-  notInTopology: 'No service node with this exact name in the KI topology, or another spelling.',
+  notInTopology:
+    'No service node with this exact name in the KI topology; the topology may spell it differently.',
 } as const;
 
 interface DependenciesViewProps {

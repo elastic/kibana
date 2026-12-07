@@ -92,6 +92,6 @@ describe('readReplayedDependencies', () => {
       logger,
     });
     expect(result).toEqual([undefined, GRAPH]);
-    expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('boom'));
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
   });
 });
