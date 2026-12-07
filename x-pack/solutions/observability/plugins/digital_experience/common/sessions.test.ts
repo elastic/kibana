@@ -8,6 +8,8 @@
 import { PAGE_PATH_CASES } from './page_path_cases';
 import {
   sameSessionsRetention,
+  sessionsRetentionDays,
+  sessionsSummariesEarliest,
   sessionsIndexFor,
   sessionsSummariesFrom,
   toPagePath,
@@ -103,5 +105,43 @@ describe('sameSessionsRetention', () => {
 
   it('reads deleting them being turned on or off', () => {
     expect(sameSessionsRetention(kept(false, 30), kept(true, 30))).toBe(false);
+  });
+});
+
+describe('sessionsRetentionDays', () => {
+  it('is the lookback while nothing is deleted, whatever period is saved', () => {
+    expect(sessionsRetentionDays({ enabled: false, periodDays: 7 })).toBe(30);
+  });
+
+  it('is the period once sessions are deleted before the lookback runs out', () => {
+    expect(sessionsRetentionDays({ enabled: true, periodDays: 7 })).toBe(7);
+  });
+
+  // The summaries never reach further back than the lookback, so a longer period adds nothing.
+  it('never reaches past the lookback, however long the period', () => {
+    expect(sessionsRetentionDays({ enabled: true, periodDays: 365 })).toBe(30);
+  });
+});
+
+describe('sessionsSummariesEarliest', () => {
+  const NOW = Date.UTC(2026, 11, 3, 9); // A Thursday.
+  const MARGIN = 24 * 60 * 60 * 1000;
+
+  it('has no floor of its own while nothing is deleted', () => {
+    expect(sessionsSummariesEarliest({ enabled: false, periodDays: 7 }, MARGIN, NOW)).toBeNull();
+  });
+
+  // Retention drops a week once all of it has expired, so summarizing stops where it stops: a
+  // week left out here is one that would be dropped as soon as it was written.
+  it('is the start of the week holding the cutoff, which is the oldest one kept', () => {
+    expect(sessionsSummariesEarliest({ enabled: true, periodDays: 7 }, MARGIN, NOW)).toBe(
+      Date.UTC(2026, 10, 23)
+    );
+  });
+
+  it('follows a longer period further back', () => {
+    expect(sessionsSummariesEarliest({ enabled: true, periodDays: 21 }, MARGIN, NOW)).toBe(
+      Date.UTC(2026, 10, 9)
+    );
   });
 });

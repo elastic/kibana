@@ -14,6 +14,7 @@ import {
   SESSIONS_LOOKBACK_DAYS,
   SESSIONS_RETENTION_TASK_ID,
   sessionsLagThresholdSeconds,
+  sessionsRetentionDays,
   type SessionsHealth,
   type SessionsRunError,
   type SessionsSettings,
@@ -102,7 +103,13 @@ export const getSessionsStatus = async ({
   now = Date.now(),
   retentionError: recordedRetentionError = null,
 }: SessionsStatusParams & { platform: SessionsPlatform }): Promise<SessionsStatus> => {
-  const missingStatus = { ...missingStatusOf(platform), canManage };
+  const missingStatus = {
+    ...missingStatusOf(platform),
+    canManage,
+    // What readers compare a range against: once retention is shorter than the lookback, the
+    // summaries stop answering for a range that starts before it and it goes to the events.
+    retentionDays: sessionsRetentionDays(settings.retention),
+  };
   const task = taskManager ? await getSessionsTask(taskManager, platform) : undefined;
   if (!task) {
     return missingStatus;

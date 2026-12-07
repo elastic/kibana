@@ -96,6 +96,28 @@ describe('getSessionsStatus', () => {
     });
   };
 
+  // What readers compare a range against to tell whether the summaries still answer for it.
+  describe('how far back the sessions are kept', () => {
+    const daysOf = async (retention: { enabled: boolean; periodDays: number }) => {
+      mockTask(healthyState);
+      const { retentionDays } = await getSessionsStatus({
+        platform,
+        taskManager,
+        settings: { ...settings, retention },
+        now: NOW,
+      });
+      return retentionDays;
+    };
+
+    it('is the lookback while nothing is deleted', async () => {
+      expect(await daysOf({ enabled: false, periodDays: 7 })).toBe(SESSIONS_LOOKBACK_DAYS);
+    });
+
+    it('follows the period once sessions are deleted before the lookback runs out', async () => {
+      expect(await daysOf({ enabled: true, periodDays: 7 })).toBe(7);
+    });
+  });
+
   beforeEach(() => {
     taskManager = taskManagerMock.createStart();
   });

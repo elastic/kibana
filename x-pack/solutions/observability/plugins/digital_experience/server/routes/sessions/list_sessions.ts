@@ -14,7 +14,6 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
 import {
   SESSIONS_INDEX_PATTERN,
-  SESSIONS_LOOKBACK_DAYS,
   emptyWebVitals,
   type SessionListFacets,
   type SessionListResponse,
@@ -75,6 +74,8 @@ export interface ListSessionsParams {
   sortDirection: 'asc' | 'desc';
   page: number;
   perPage: number;
+  /** How many days of sessions are kept, from the retention setting, for the reader's callout. */
+  retentionDays: number;
 }
 
 /** A summary as read back; written by the summaries task, so missing fields are defensive. */
@@ -296,7 +297,7 @@ export type ListSessionsAggs = Record<FacetName, FacetAggregation> & {
 
 export const parseListSessionsResponse = (
   response: SearchResponse<StoredSessionDocument, ListSessionsAggs>,
-  { page, perPage }: Pick<ListSessionsParams, 'page' | 'perPage'>
+  { page, perPage, retentionDays }: Pick<ListSessionsParams, 'page' | 'perPage' | 'retentionDays'>
 ): SessionListResponse => {
   const aggs = response.aggregations;
   const kpis = aggs?.kpis;
@@ -315,7 +316,7 @@ export const parseListSessionsResponse = (
     total: totalHitsOf(response.hits.total),
     page,
     perPage,
-    retentionDays: SESSIONS_LOOKBACK_DAYS,
+    retentionDays,
     facets: {
       browsers: bucketCounts(aggs?.browsers.values),
       os: bucketCounts(aggs?.os.values),

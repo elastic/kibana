@@ -17,6 +17,8 @@ import type {
 import {
   MOBILE_SESSIONS_RECONCILE_HOURS,
   MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES,
+  sessionsSummariesEarliest,
+  type SessionsRetention,
   type SessionsSettings,
 } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
@@ -33,6 +35,8 @@ import {
   summarizeSessions,
   type SummarizeSessionsResult,
 } from './summarize_sessions';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /** No window starts after this much of a run, so it ends well before its timeout. */
 const RUN_BUDGET_MS = 45 * 1000;
@@ -108,6 +112,8 @@ export interface RunSessionsTaskParams {
   logger: Logger;
   now: number;
   concurrency: number;
+  /** Bounds how far back the run summarizes: retention deletes whatever is older. */
+  retention: SessionsRetention;
 }
 
 const API_KEY_ID = /^[\w-]{1,128}$/;
@@ -219,6 +225,7 @@ export const runSessionsTask = async ({
   logger,
   now,
   concurrency,
+  retention,
 }: RunSessionsTaskParams): Promise<{ state: SessionsTaskState; runAt?: Date }> => {
   const at = new Date(now).toISOString();
   if (!esClient) {
@@ -255,9 +262,14 @@ export const runSessionsTask = async ({
       await putSessionsIndexTemplate(internalClient, platform, signal);
     }
     indices = await getSessionsIndices(esClient, platform, signal);
-    // No index of this platform at all means the summaries were dropped, so there is nothing to
-    // carry on from. A single week going missing does not: retention drops weeks by design.
-    rebuild = rebuild || indices.length === 0;
+    // Elasticsearch creates a week on the first write to it, so a platform with no sessions at
+    // all never has one and nothing has gone missing. Having had weeks and having none now has:
+    // the checkpoint then stands for summaries that are no longer there. A single week going
+    // missing is not a drop either, as retention takes weeks away by design.
+    rebuild = rebuild || (indices.length === 0 && state.summariesFrom != null);
+    // Summarizing an event that retention would delete as soon as it was written only makes work
+    // for both tasks, and the week holding it would come straight back after every drop.
+    const earliest = sessionsSummariesEarliest(retention, platform.rebuildHours * HOUR_MS, now);
     // Once a run: the setting only changes with the cluster, and every query of the run is
     // split against it.
     const maxRows = await esqlMaxRows(internalClient, signal);
@@ -267,6 +279,7 @@ export const runSessionsTask = async ({
       signal,
       now,
       checkpoint: rebuild ? null : (state.checkpoint ?? null),
+      earliest,
       windowMs: rebuild ? INITIAL_WINDOW_MS : (state.windowMs ?? INITIAL_WINDOW_MS),
       budgetMs: RUN_BUDGET_MS,
       timeLimitMs: RUN_TIME_LIMIT_MS,
@@ -305,6 +318,7 @@ export const runSessionsTask = async ({
               signal,
               now,
               checkpoint: pass.from,
+              earliest,
               until: Date.parse(pass.until),
               rebuildUntil: Date.parse(result.checkpoint),
               windowMs: pass.windowMs,
@@ -462,7 +476,7 @@ export const registerSessionsTask = ({
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {
           const [coreStart] = await core.getStartServices();
-          const { frequency, concurrency } = await getSettings();
+          const { frequency, concurrency, retention } = await getSettings();
           const result = await runSessionsTask({
             platform,
             state: taskInstance.state,
@@ -475,6 +489,7 @@ export const registerSessionsTask = ({
             logger,
             now: Date.now(),
             concurrency,
+            retention,
           });
           return withConfiguredInterval(result, taskInstance.schedule?.interval, frequency);
         },

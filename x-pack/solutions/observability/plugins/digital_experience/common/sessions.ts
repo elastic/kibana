@@ -151,6 +151,27 @@ export const sessionsSummariesFrom = (
   );
 
 /**
+ * How many days of sessions are kept: the lookback the summaries are built from, or the retention
+ * period once that is shorter. What readers compare a range against to tell whether the summaries
+ * still answer for it, or whether it has to go to the events.
+ */
+export const sessionsRetentionDays = ({ enabled, periodDays }: SessionsRetention): number =>
+  enabled ? Math.min(periodDays, SESSIONS_LOOKBACK_DAYS) : SESSIONS_LOOKBACK_DAYS;
+
+/**
+ * The earliest event worth summarizing, on top of the lookback, or `null` while nothing is
+ * deleted. Retention drops a week once the whole of it has expired, so summarizing stops at the
+ * start of the oldest week it still keeps: every week left out is one that would be dropped as
+ * soon as it was written, and no week that is kept is left half summarized.
+ */
+export const sessionsSummariesEarliest = (
+  retention: SessionsRetention,
+  marginMs: number,
+  now: number = Date.now()
+): number | null =>
+  retention.enabled ? sessionsBucketStart(now - retention.periodDays * DAY_MS - marginMs) : null;
+
+/**
  * Longest `session.id` that is summarized. The detail route takes ids up to this, so a longer one
  * would be listed and then fail to open; it also bounds what a summary query inlines.
  */

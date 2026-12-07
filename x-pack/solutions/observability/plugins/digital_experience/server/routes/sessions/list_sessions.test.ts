@@ -29,6 +29,7 @@ const baseParams: ListSessionsParams = {
   sortDirection: 'desc',
   page: 0,
   perPage: 25,
+  retentionDays: 30,
 };
 
 const scopeFilters = [
@@ -408,7 +409,7 @@ describe('parseListSessionsResponse', () => {
       },
     });
 
-    const parsed = parseListSessionsResponse(response, { page: 2, perPage: 25 });
+    const parsed = parseListSessionsResponse(response, { page: 2, perPage: 25, retentionDays: 30 });
 
     expect(parsed).toEqual({
       sessions: [toSessionSummary(sessionDoc)],
@@ -462,7 +463,8 @@ describe('parseListSessionsResponse', () => {
     });
 
     expect(
-      parseListSessionsResponse(response, { page: 0, perPage: 25 }).kpis.bounceRate
+      parseListSessionsResponse(response, { page: 0, perPage: 25, retentionDays: 30 }).kpis
+        .bounceRate
     ).toBeNull();
   });
 
@@ -478,14 +480,20 @@ describe('parseListSessionsResponse', () => {
       },
     });
 
-    const { sessions } = parseListSessionsResponse(response, { page: 0, perPage: 25 });
+    const { sessions } = parseListSessionsResponse(response, {
+      page: 0,
+      perPage: 25,
+      retentionDays: 30,
+    });
     expect(sessions.map(({ sessionId }) => sessionId)).toEqual(['abc']);
   });
 
   it('handles an empty or missing sessions index', () => {
     const response = searchResponse({ _shards: { total: 0, successful: 0, failed: 0 } });
 
-    expect(parseListSessionsResponse(response, { page: 0, perPage: 25 })).toEqual({
+    expect(
+      parseListSessionsResponse(response, { page: 0, perPage: 25, retentionDays: 30 })
+    ).toEqual({
       sessions: [],
       total: 0,
       page: 0,
@@ -507,7 +515,9 @@ describe('parseListSessionsResponse', () => {
 
   it('reads a total that is a plain number', () => {
     const response = searchResponse({ hits: { total: 7, hits: [] } });
-    expect(parseListSessionsResponse(response, { page: 0, perPage: 25 }).total).toBe(7);
+    expect(
+      parseListSessionsResponse(response, { page: 0, perPage: 25, retentionDays: 30 }).total
+    ).toBe(7);
   });
 });
 

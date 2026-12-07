@@ -830,6 +830,17 @@ window in which the week can still be written to, so a session may be kept a few
 `periodDays`. The settings saved in the app override `kibana.yml`, as they do for the other
 sessions settings.
 
+Summarizing stops where retention does. A run never reaches back past the start of the oldest week
+retention keeps (`sessionsSummariesEarliest`), the same boundary the drops are planned against, so
+a week left out is one that would be dropped as soon as it was written and no week that is kept is
+half summarized. Without that floor the two tasks undo each other once `periodDays` is shorter than
+the lookback: the summaries task rebuilds the expired weeks and the retention task drops them again.
+
+A platform with no sessions at all has no week either, as Elasticsearch creates one on the first
+write to it, so having none is not by itself the summaries going missing. What says they were
+dropped is having had weeks and having none now (`summariesFrom` set and nothing listed), which
+is what makes a deleted index rebuild from the lookback.
+
 A deletion that fails is reported on its own (`retentionError` on the status, a callout on the
 Sessions page), never as a failing run: the summaries were built and are read as usual, and the
 only thing wrong is that what should have been deleted is still there, which nothing else would

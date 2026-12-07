@@ -14,6 +14,7 @@ import {
   SESSIONS_INDEX_PATTERN,
   sessionsIndexFor,
   SESSIONS_INDEX_TEMPLATE_NAME,
+  SESSIONS_RETENTION_TASK_ID,
   SESSIONS_TASK_ID,
   type SessionsStatus,
 } from '../../../../common/sessions';
@@ -268,11 +269,11 @@ const areSessionsInstalled = async (kbnClient: KbnClient): Promise<boolean> => {
 };
 
 /**
- * Removes the browser and mobile summaries tasks, which also invalidates their API keys; a missing
- * task is fine.
+ * Removes the browser and mobile summaries tasks and the retention task, which also invalidates
+ * their API keys; a missing task is fine.
  */
 export const removeSessionsTask = async (kbnClient: KbnClient) => {
-  for (const taskId of [SESSIONS_TASK_ID, MOBILE_SESSIONS_TASK_ID]) {
+  for (const taskId of [SESSIONS_TASK_ID, MOBILE_SESSIONS_TASK_ID, SESSIONS_RETENTION_TASK_ID]) {
     await kbnClient.request({
       method: 'DELETE',
       path: `/internal/task_manager/tasks/${encodeURIComponent(taskId)}`,
@@ -292,11 +293,14 @@ export const resetSessionsSettings = async (kbnClient: KbnClient) => {
   });
 };
 
-const deleteSessionsIndices = async (esClient: EsClient) => {
+const deleteSessionsIndices = async (
+  esClient: EsClient,
+  patterns: string[] = [SESSIONS_INDEX_PATTERN, MOBILE_SESSIONS_INDEX_PATTERN]
+) => {
   // Test clusters refuse wildcard deletes (`action.destructive_requires_name`), so by name.
   const indices = Object.keys(
     await esClient.indices.get({
-      index: [SESSIONS_INDEX_PATTERN, MOBILE_SESSIONS_INDEX_PATTERN],
+      index: patterns,
       ignore_unavailable: true,
       allow_no_indices: true,
     })
@@ -341,8 +345,11 @@ const ownedSessionIds = ({ idPrefix, count }: OwnedSessions): string[] => {
 /** What `setUpOwnedSessions` created, so `deleteOwnedSessions` removes only that. */
 export interface OwnedSessionsSetup {
   createdTask: boolean;
-  /** The indices that did not exist before, which it deletes by name. */
-  createdIndices: string[];
+  /**
+   * The index patterns that matched nothing before, so every week under them is this run's.
+   * Deleting resolves them to names: Elasticsearch refuses a wildcard delete by default.
+   */
+  createdPatterns: string[];
   createdTemplate: boolean;
 }
 
@@ -353,7 +360,7 @@ export const setUpOwnedSessions = async (
 ): Promise<OwnedSessionsSetup> => {
   const setup: OwnedSessionsSetup = {
     createdTask: !(await areSessionsInstalled(kbnClient)),
-    createdIndices: (
+    createdPatterns: (
       await Promise.all(
         [SESSIONS_INDEX_PATTERN, MOBILE_SESSIONS_INDEX_PATTERN].map(async (index) =>
           (await esClient.indices.exists({ index })) ? [] : [index]
@@ -451,8 +458,8 @@ export const deleteOwnedSessions = async (
   if (setup?.createdTask) {
     await removeSessionsTask(kbnClient);
   }
-  if (setup && setup.createdIndices.length > 0) {
-    await esClient.indices.delete({ index: setup.createdIndices }, { ignore: [404] });
+  if (setup && setup.createdPatterns.length > 0) {
+    await deleteSessionsIndices(esClient, setup.createdPatterns);
   }
   if (setup?.createdTemplate) {
     await deleteSessionsTemplate(esClient);

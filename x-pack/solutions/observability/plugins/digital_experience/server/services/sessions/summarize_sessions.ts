@@ -70,6 +70,11 @@ export interface SummarizeSessionsParams {
   now: number;
   /** Events before it are summarized; `null` to start from the lookback. */
   checkpoint: string | null;
+  /**
+   * Summarizes no event before it, on top of the lookback: retention would drop the week holding
+   * it as soon as it was written. `null` or missing while nothing is deleted.
+   */
+  earliest?: number | null;
   /** Summarizes no event from it on; the sync delay bounds it either way. */
   until?: number;
   /**
@@ -433,6 +438,7 @@ export const summarizeSessions = async ({
   signal,
   now,
   checkpoint,
+  earliest: earliestParam = null,
   until: untilParam = Infinity,
   rebuildUntil,
   windowMs,
@@ -443,7 +449,7 @@ export const summarizeSessions = async ({
   maxRows = ESQL_MAX_ROWS,
 }: SummarizeSessionsParams): Promise<SummarizeSessionsResult> => {
   const until = Math.min(untilParam, now - SESSIONS_SYNC_DELAY_SECONDS * 1000);
-  const earliest = lookbackStart(now);
+  const earliest = Math.max(lookbackStart(now), earliestParam ?? 0);
   const started = Date.now();
   const deadline = started + budgetMs;
   const stopAt = started + timeLimitMs;

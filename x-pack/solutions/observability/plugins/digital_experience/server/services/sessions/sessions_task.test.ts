@@ -22,6 +22,7 @@ import {
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
   SESSIONS_VERSION,
+  sessionsSummariesEarliest,
 } from '../../../common/sessions';
 import { ESQL_DEFAULT_MAX_ROWS } from './esql_max_rows';
 import {
@@ -103,6 +104,7 @@ describe('runSessionsTask', () => {
       logger,
       now: NOW,
       concurrency: 2,
+      retention: { enabled: false, periodDays: 30 },
       ...overrides,
     });
 
@@ -243,7 +245,7 @@ describe('runSessionsTask', () => {
       jest.mocked(getSessionsIndices).mockResolvedValue([]);
       jest.mocked(summarizeSessions).mockResolvedValue({ ...summarized, caughtUp: false });
 
-      const { state } = await run(caughtUpState);
+      const { state } = await run({ ...caughtUpState, summariesFrom: WEEK_START });
 
       expect(summarizeSessions).toHaveBeenCalledWith(
         expect.objectContaining({ checkpoint: null, windowMs: INITIAL_WINDOW_MS })
@@ -255,6 +257,38 @@ describe('runSessionsTask', () => {
         BROWSER_SESSIONS_PLATFORM,
         signal
       );
+    });
+
+    // Elasticsearch creates a week on the first write to it, so a platform nobody sends sessions
+    // for never has one: taking that for data loss rebuilt it from the lookback on every run.
+    it('carries on when a platform has no week because it has no sessions', async () => {
+      jest.mocked(getSessionsIndices).mockResolvedValue([]);
+
+      await run({ ...caughtUpState, summariesFrom: null });
+
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.objectContaining({ checkpoint: caughtUpState.checkpoint })
+      );
+    });
+
+    it('summarizes no event that retention would delete as soon as it was written', async () => {
+      await run(caughtUpState, { retention: { enabled: true, periodDays: 7 } });
+
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          earliest: sessionsSummariesEarliest(
+            { enabled: true, periodDays: 7 },
+            BROWSER_SESSIONS_PLATFORM.rebuildHours * 60 * 60 * 1000,
+            NOW
+          ),
+        })
+      );
+    });
+
+    it('has no floor of its own while sessions are kept', async () => {
+      await run(caughtUpState);
+
+      expect(summarizeSessions).toHaveBeenCalledWith(expect.objectContaining({ earliest: null }));
     });
 
     it('stays caught up when one run falls behind, and runs again right away', async () => {
@@ -344,7 +378,7 @@ describe('runSessionsTask', () => {
       jest.mocked(getSessionsIndices).mockResolvedValue([]);
       jest.mocked(summarizeSessions).mockRejectedValue(new Error('esql timed out'));
 
-      const { state } = await run(caughtUpState);
+      const { state } = await run({ ...caughtUpState, summariesFrom: WEEK_START });
 
       expect(state).toMatchObject({
         checkpoint: null,

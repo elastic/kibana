@@ -23,6 +23,7 @@ import {
   SESSION_ACTIVITY_KINDS,
   SESSION_SORT_FIELDS,
   SESSION_VISITS_MAX_PER_REQUEST,
+  sessionsRetentionDays,
   type SessionDetailResponse,
   type SessionListResponse,
   type SessionReplayEventsResponse,
@@ -420,7 +421,12 @@ const listRoute = createDigitalExperienceServerRoute({
         ),
     })
   ),
-  handler: async ({ context, params, logger }): Promise<SessionListResponse> => {
+  handler: async ({
+    context,
+    params,
+    logger,
+    getSessionsSettings,
+  }): Promise<SessionListResponse> => {
     const { elasticsearch } = await context.core;
     const {
       browser,
@@ -437,8 +443,10 @@ const listRoute = createDigitalExperienceServerRoute({
       ...query
     } = params.query;
     try {
+      const { retention } = await getSessionsSettings();
       return await listSessions(elasticsearch.client.asCurrentUser, {
         ...query,
+        retentionDays: sessionsRetentionDays(retention),
         serviceName: params.path.serviceName,
         facets: { browsers: browser, os, countries: country, entryPages: entryPage },
         filters: {

@@ -236,6 +236,27 @@ describe('SessionsSettingsFlyout', () => {
     );
   });
 
+  // The route turns a period out of range down whether or not it deletes, so leaving one behind
+  // would make turning deletion off the one thing that could not be saved.
+  it('puts it back when the period typed is out of range, not only when it is empty', async () => {
+    const defaults = { ...DEFAULTS, retention: { enabled: true, periodDays: 30 } };
+    respondWith(loaded({ retention: { enabled: true, periodDays: 60 } }, defaults));
+    renderFlyout();
+
+    await frequencySelect();
+    fireEvent.change(retentionDays()!, { target: { value: '400' } });
+    expect(saveButton()).toBeDisabled();
+
+    fireEvent.click(retentionSwitch());
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(mockFetch).toHaveBeenCalledWith(PUT_ENDPOINT, {
+        params: { body: { retention: { enabled: false, periodDays: 60 } } },
+      })
+    );
+  });
+
   it('goes back to the default settings', async () => {
     respondWith(loaded({ frequency: '15m', concurrency: 6 }));
     const { onSaved } = renderFlyout();
