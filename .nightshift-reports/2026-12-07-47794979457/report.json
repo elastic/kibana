@@ -1,0 +1,217 @@
+{
+ "verdict": "fail",
+ "summary": "I triaged 19 merged PRs and ran 4 charters on the pinned commit 1e8f35fdb4. The Nightshift core path held up: an investigation ran to completion with real ORCA data and a plausible, evidence-based answer, and the Context Engine dreaming setup and runs, the MCP `_meta` option and the new connector types all worked. The workflow editor reports validation errors on the managed Nightshift and dreaming workflows (3 and 11 errors); the dreaming workflow shows the same 11 errors and 3 warnings on the parent of #304409, so they predate it. Separately, the `_recall` route that #309464 audits is never registered, so it answers 404 and I could not test the audit logging.",
+ "approach": "Triage: #307500, #308561 and #309464 change the Context Engine, which Nightshift registers three AI indices with and uses for managed dreaming workflows. #309034 changes Agent Builder MCP tools, and Nightshift's agent runs on Agent Builder. #304409 and #309647 change the workflow editor and step schema, and Nightshift installs managed workflows. #309013 and #307992 add connector specs that Nightshift exposes as sandbox connector types. The rest (ES|QL, Discover, Fleet, Synthetics, Security Solution, unified search, kibanaUtils moves, dependency bumps, Scout manifests, session replay test) have no Nightshift import path. Charters, ranked: (1) Investigation end to end via the API and UI, with ORCA and the LLM: POST /internal/nightshift/investigations, check the conversation's tool calls, the answer and the flyout. Pass: completed round, orcabench-es tool calls returning data, concrete evidence. (2) Context Engine and dreaming (#307500, #308561): turn on contextEngine:enabled and memoryEnabled, confirm the 3 Nightshift AI indices, PUT dreaming config with settle_minutes (valid and invalid values), check the managed workflows install, and run dreaming. Pass: indices listed, 400s on bad input, workflows valid and the runs complete. (3) Agent Builder MCP tools (#309034): a local mock MCP server, one tool with include_metadata and one without; compare the tools/call _meta, and check the form checkbox. Pass: _meta only on the opted-in tool. (4) Workflows editor and managed workflows (#304409, #309647) plus connector types (#309013, #307992): open the Nightshift failure sweep and dreaming workflows in the editor, check the diagnostics, bisect against the parent of #304409, and list the connector types.",
+ "setup": [
+  "Housekeeping: deleted 0 old nightshift-e2e/* branches (all 6 existing tips were under 3 hours old).",
+  "Ran /tmp/stack-up.sh unchanged; every step passed (ES 42s, Kibana 49s).",
+  "Turned on contextEngine:enabled (space) and contextEngine:memoryEnabled (global) through the settings APIs to reach the Context Engine routes.",
+  "Started a local mock MCP server on port 4567 and created a .mcp connector and two MCP tools for charter 3.",
+  "For the bisect I stopped Kibana and restarted it on the first parent of #304409 (e5394a745c), then returned to the pinned commit."
+ ],
+ "checks": [
+  {
+   "title": "Charter 1 investigation: start a manual investigation with the orcabench-es connector",
+   "status": "pass",
+   "via": [
+    "api",
+    "log"
+   ],
+   "details": "POST /internal/nightshift/investigations returned an id. The conversation completed one round in about 1 minute with 15 steps. 8 of them were nightshift_sandbox_bash calls with connector orcabench-es, which returned data. Passing connector_id: orcabench-es returns 400 because it expects a chat model id; that is the documented behaviour of the field, not a bug.",
+   "evidence": "{\"investigation_id\":\"e2374d16-2a8e-47be-a83b-325d5cfea493\"}"
+  },
+  {
+   "title": "Charter 1 investigation: the answer cites concrete evidence",
+   "status": "pass",
+   "via": [
+    "api"
+   ],
+   "details": "The model answered that load-generator has 101,963 error logs, accounting 51,411, otelcol-contrib 483, cart 265 and shipping 25, with 101,962 of the load-generator errors being TargetClosedError. It also splits out two separate accounting causes (43,100 EF Core identity conflicts, 8,310 ArgumentOutOfRange), notes the 403 on GET /_remote/info and proposes next checks. Specific, plausible, and the tools were used."
+  },
+  {
+   "title": "Charter 1 investigation: flyout renders title, summary, status and an impact chart",
+   "status": "pass",
+   "via": [
+    "ui"
+   ],
+   "details": "The Nightshift page lists the investigation under Medium and the flyout shows 'What's happened', trigger and an error-log bar chart.",
+   "screenshots": [
+    {
+     "file": "shots/01-investigation.png",
+     "caption": "Investigation flyout after the run"
+    }
+   ]
+  },
+  {
+   "title": "Charter 2 Context Engine: AI indices registered and listed",
+   "status": "pass",
+   "via": [
+    "api"
+   ],
+   "details": "With contextEngine:enabled on, GET /api/context_engine/ai_index lists elastic, nightshift-decision-trees, nightshift-semantic-memory and nightshift-wiki as managed. Before the setting is on the routes return 404, as designed."
+  },
+  {
+   "title": "Charter 2 Context Engine: dreaming config validates settle_minutes (#308561)",
+   "status": "pass",
+   "via": [
+    "api"
+   ],
+   "details": "PUT .../nightshift-semantic-memory/dreaming with settle_minutes 0 returns 400 (must be at least 1), 1.5 returns 400 (whole number), and a valid body with settle_minutes 5, a 1h schedule and facts returns 200 with three workflow ids."
+  },
+  {
+   "title": "Charter 2 Context Engine: managed dreaming workflows run (#307500)",
+   "status": "pass",
+   "via": [
+    "api"
+   ],
+   "details": "The three managed workflows are enabled and valid and carry the explicit settings (timeout 30m, concurrency queue, drain budget, batch size, checkpoint delay). POST .../dreaming/run started the memory and transcript workflows (relationships skipped, as it is not configured). Both executions completed with every step completed, including the cursor, page and checkpoint steps from #307500."
+  },
+  {
+   "title": "Charter 2 Context Engine: _recall audit logging (#309464)",
+   "status": "skipped",
+   "via": [
+    "api"
+   ],
+   "details": "POST /api/context_engine/_recall returns 404 'Not Found' even with Context Engine and memory on, because registerRecallRoutes is only referenced from its own test file. I could not exercise the audit event. See the concern."
+  },
+  {
+   "title": "Charter 3 MCP include_metadata (#309034): _meta only for the opted-in tool",
+   "status": "pass",
+   "via": [
+    "api",
+    "script"
+   ],
+   "details": "Against a local mock MCP server (a mock, not a real MCP service), executing mock.echo.meta sent _meta {co.elastic.kibana/username: elastic_serverless} on tools/call, and mock.echo.plain sent no _meta.",
+   "evidence": "{\"name\":\"echo\",\"arguments\":{\"text\":\"hi\"},\"_meta\":{\"co.elastic.kibana/username\":\"elastic_serverless\"}}\n{\"name\":\"echo\",\"arguments\":{\"text\":\"hi\"}}"
+  },
+  {
+   "title": "Charter 3 MCP include_metadata (#309034): tool form shows the option",
+   "status": "pass",
+   "via": [
+    "ui"
+   ],
+   "details": "The MCP tool page shows 'Send call details to the MCP server' checked for the opted-in tool, with the explanation text and a Healthy status.",
+   "screenshots": [
+    {
+     "file": "shots/02-mcp-tool.png",
+     "caption": "MCP tool with the call-details option checked"
+    }
+   ]
+  },
+  {
+   "title": "Charter 4 workflows: Nightshift failure sweep workflow runs",
+   "status": "pass",
+   "via": [
+    "api"
+   ],
+   "details": "The managed system-nightshift-investigation-failure-sweep-default workflow is enabled and valid on the server and its executions completed (the two investigation workflow executions also completed with no failed steps)."
+  },
+  {
+   "title": "Charter 4 workflows: editor diagnostics on the Nightshift failure sweep workflow",
+   "status": "warn",
+   "via": [
+    "ui"
+   ],
+   "details": "The editor shows '3 errors': \"checked\": expected number, received string (Ln 36), \"errors\" (Ln 37) and \"checkpoint\": expected object, received string (Ln 38), all invalidWorkflowOutput. The values are templates like '${{ steps.sweep.output.checked }}', which are valid at run time (the executions completed). The server reports the workflow valid.",
+   "screenshots": [
+    {
+     "file": "shots/03-workflow-editor.png",
+     "caption": "Failure sweep workflow with 3 editor errors"
+    }
+   ]
+  },
+  {
+   "title": "Charter 4 workflows: editor diagnostics on a managed dreaming workflow, before and after #304409",
+   "status": "warn",
+   "via": [
+    "ui"
+   ],
+   "details": "The dreaming workflow shows 11 errors and 3 warnings: 8 invalidWorkflowOutput on templated numeric outputs, 'Workflow not found for id \"{{ consts.batch_workflow_id }}\"' (targetWorkflowNotFound), and 3 warnings (unknownVariableType x2 and foreachItemRuntimeType). On the first parent of #304409 (e5394a745c) the same workflow shows the same '11 errors, 3 warnings', so the diagnostics predate #304409. I could not repeat the failure sweep page on the parent because its workflow is installed only during investigation creation, which I had not repeated after restarting.",
+   "screenshots": [
+    {
+     "file": "shots/04-dreaming-editor.png",
+     "caption": "Dreaming workflow with 11 errors and 3 warnings"
+    }
+   ]
+  },
+  {
+   "title": "Charter 4 connectors: new Cisco ISE and Microsoft Entra ID types load (#309013, #307992)",
+   "status": "pass",
+   "via": [
+    "api"
+   ],
+   "details": "GET /api/actions/connector_types lists .cisco_ise and .microsoft_entra_id (with .cisco_duo and .sophos_central) with no startup errors from the connector specs. I did not create instances because they need vendor endpoints."
+  },
+  {
+   "title": "Kibana log during the run: warnings and errors",
+   "status": "warn",
+   "via": [
+    "log"
+   ],
+   "details": "One product WARN: managed workflow 'system-nightshift-investigation-failure-sweep-default' is 'installed by plugin nightshiftInvestigations after ready()'; static workflows should be installed before ready(). The other ERROR lines come from the sandbox (telemetry endpoint, ProductDocBase download fetch failed, connector usage reporting CA, synthetics manifestUrl) or my own deliberate 400 requests.",
+   "evidence": "[WARN ][plugins.workflowsManagement] Managed workflows: 'system-nightshift-investigation-failure-sweep-default' (static workflow 'system-nightshift-investigation-failure-sweep') installed by plugin 'nightshiftInvestigations' after ready(). Static workflows should be installed before calling ready()."
+  }
+ ],
+ "findings": [
+  {
+   "kind": "bug",
+   "short": "Editor flags templated workflow outputs",
+   "title": "Workflow editor reports invalidWorkflowOutput errors for templated outputs on managed Nightshift and dreaming workflows",
+   "details": "Steps to reproduce: (1) start the stack, run one investigation so the failure sweep workflow is installed (or configure dreaming via PUT /internal/context_engine/ai_index/nightshift-semantic-memory/dreaming); (2) open /app/workflows/system-nightshift-investigation-failure-sweep-default. Expected: no errors, since the workflow is valid and runs. Actual: '3 errors', each '\"checked\": expected number, received string' style (invalidWorkflowOutput) for workflow.output values written as '${{ steps.sweep.output.checked }}'. The dreaming workflow shows 11 errors and 3 warnings including targetWorkflowNotFound for a '{{ consts.batch_workflow_id }}' template. The server marks both valid and their runs complete, so these look like false positives in the editor validation. The dreaming workflow showed the same counts on the first parent of #304409, so that PR did not cause them; the validation code was last touched before the day's merges.",
+   "severity": "minor",
+   "fingerprint": "workflows/editor-invalid-workflow-output-on-templated-values",
+   "area": "workflows",
+   "suspectedPrs": [],
+   "introducedBy": "preexisting",
+   "screenshots": [
+    {
+     "file": "shots/03-workflow-editor.png",
+     "caption": "3 editor errors on the failure sweep workflow"
+    }
+   ]
+  },
+  {
+   "kind": "concern",
+   "short": "_recall route never registered",
+   "title": "POST /api/context_engine/_recall answers 404 because registerRecallRoutes is never called",
+   "details": "On the pinned commit registerRecallRoutes is defined in server/routes/recall.ts and used only by recall.test.ts; plugin.ts never calls it. With contextEngine:enabled and contextEngine:memoryEnabled on, a _recall request returns the generic 404 'Not Found'. #309464 (audit logging) and #309191 (reranking) change this route. This may be intended while the API is unreleased (the route is marked experimental, since 9.7.0), but its description documents it as public, so I report it as a concern. I did not check the PRs' history for a later wiring step.",
+   "area": "context-engine",
+   "suspectedPrs": [
+    309464,
+    309191
+   ]
+  },
+  {
+   "kind": "concern",
+   "short": "Static workflow installed after ready",
+   "title": "Failure sweep workflow is installed after ready(), which workflowsManagement warns about",
+   "details": "Kibana logs a WARN each time the managed Nightshift failure sweep workflow is installed: static workflows should be installed before ready(), or use lifecycle 'dynamic'. I saw it once during this run, when the first investigation was created. It did not affect behaviour here.",
+   "area": "nightshift-investigations",
+   "suspectedPrs": []
+  },
+  {
+   "kind": "note",
+   "title": "Sandbox: sandbox-api and ProductDocBase hosts blocked at startup",
+   "details": "setup-connector.log shows 403 on CONNECT to sandbox-api.zt.qa.elastic.cloud:443 (credential pre-check, continued), and ProductDocBase:InstallAll failed with fetch failed. Both are sandbox network limits; the investigation's sandboxed bash tool worked through the relayed host."
+  },
+  {
+   "kind": "positive",
+   "title": "Investigation, dreaming runs and MCP metadata all work end to end",
+   "details": "A real investigation completed with genuine ORCA data and a specific answer in about a minute; both dreaming workflow executions completed; MCP _meta is sent only for opted-in tools."
+  }
+ ],
+ "environmentChanges": [
+  "Kibana restarted twice (once on e5394a745c for the bisect, now on 1e8f35fdb4's checkout but left running the older code); the checkout is back on the pinned commit.",
+  "contextEngine:enabled and contextEngine:memoryEnabled set to true; nightshift-semantic-memory dreaming enabled with a 1h schedule.",
+  "Created a .mcp connector 'mock-mcp' and tools mock.echo.meta and mock.echo.plain; the local mock MCP server was stopped.",
+  "One investigation (e2374d16-2a8e-47be-a83b-325d5cfea493) left in the stack."
+ ],
+ "notCovered": [
+  "#309464: _recall audit events (route not registered, see concern).",
+  "#309647 (workflow step schema update) and #304409 debugger features (step mocks, breakpoints, resume): I only checked that the editor loads, not the debugger itself; no Nightshift workflow uses mocks.",
+  "#309013 and #307992: creating and testing Cisco ISE and Microsoft Entra ID connector instances (need vendor endpoints).",
+  "Slack delivery of Nightshift notifications (no Slack in the sandbox).",
+  "#309043, #309635, #306394, #308695, #309344 (ES|QL, Discover, unified search, kibanaUtils moves), #309375, #309621, #309624, #309626, #309648, #309655: no Nightshift import path."
+ ],
+ "smoke": false
+}
