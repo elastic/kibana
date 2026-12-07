@@ -243,16 +243,17 @@ export function ScheduleReportFlyout({
     setChannelsChanged(true);
     setChannels(next);
   };
-  const [connectorId, setConnectorId] = useState<string>(() => report?.connectorId ?? '');
+  // The connector chosen for each channel, empty when there is none.
+  const [connectorIds, setConnectorIds] = useState<Record<ReportDeliveryChannel, string>>(() => ({
+    email: report?.connectorId ?? '',
+    slack: report?.slack?.connectorId ?? '',
+    teams: report?.teams?.connectorId ?? '',
+  }));
+  const setConnectorId = (channel: ReportDeliveryChannel, id: string) =>
+    setConnectorIds((current) => ({ ...current, [channel]: id }));
   const [recipients, setRecipients] = useState<string[]>(() => report?.recipients ?? []);
   const [recipientInput, setRecipientInput] = useState('');
-  const [slackConnectorId, setSlackConnectorId] = useState<string>(
-    () => report?.slack?.connectorId ?? ''
-  );
   const [slackChannel, setSlackChannel] = useState<string>(() => report?.slack?.channel ?? '');
-  const [teamsConnectorId, setTeamsConnectorId] = useState<string>(
-    () => report?.teams?.connectorId ?? ''
-  );
   // Connectors created from this form, which the list loaded before it does not have yet.
   const [createdConnectors, setCreatedConnectors] = useState<
     Partial<Record<ReportDeliveryChannel, DeliveryConnectorOption[]>>
@@ -288,16 +289,6 @@ export function ScheduleReportFlyout({
   const [submitError, setSubmitError] = useState<string | undefined>();
   const [isSaving, setIsSaving] = useState(false);
 
-  // Auto-select the first non-deprecated connector of a channel when creating a new schedule.
-  const firstConnectorIds = Object.fromEntries(
-    REPORT_DELIVERY_CHANNELS.map((channel) => [
-      channel,
-      sortConnectors(channelConnectors[channel].connectors)[0]?.id,
-    ])
-  );
-  const firstEmailConnectorId = firstConnectorIds.email;
-  const firstSlackConnectorId = firstConnectorIds.slack;
-  const firstTeamsConnectorId = firstConnectorIds.teams;
   // A new schedule starts on email. Where only another channel has a connector, start on that one,
   // so Save is not disabled until email is unchecked.
   const firstUsableChannel = REPORT_DELIVERY_CHANNELS.find((channel) =>
@@ -309,21 +300,24 @@ export function ScheduleReportFlyout({
     }
     setChannels((current) => (current.includes('email') ? [firstUsableChannel] : current));
   }, [isEditing, channelsChanged, firstUsableChannel]);
+  // Auto-select the first non-deprecated connector of each channel when creating a new schedule.
   useEffect(() => {
-    if (!isEditing && !connectorId && firstEmailConnectorId) {
-      setConnectorId(firstEmailConnectorId);
+    if (isEditing) {
+      return;
     }
-  }, [isEditing, connectorId, firstEmailConnectorId]);
-  useEffect(() => {
-    if (!isEditing && !slackConnectorId && firstSlackConnectorId) {
-      setSlackConnectorId(firstSlackConnectorId);
-    }
-  }, [isEditing, slackConnectorId, firstSlackConnectorId]);
-  useEffect(() => {
-    if (!isEditing && !teamsConnectorId && firstTeamsConnectorId) {
-      setTeamsConnectorId(firstTeamsConnectorId);
-    }
-  }, [isEditing, teamsConnectorId, firstTeamsConnectorId]);
+    setConnectorIds((current) => {
+      const next = { ...current };
+      for (const channel of REPORT_DELIVERY_CHANNELS) {
+        const [first] = sortConnectors(channelConnectors[channel].connectors);
+        if (!next[channel] && first) {
+          next[channel] = first.id;
+        }
+      }
+      return REPORT_DELIVERY_CHANNELS.some((channel) => next[channel] !== current[channel])
+        ? next
+        : current;
+    });
+  }, [isEditing, channelConnectors]);
 
   // Selects the connector the user just created for its channel and reloads the list, which the
   // created connector stands in for until the reload has it.
@@ -335,13 +329,7 @@ export function ScheduleReportFlyout({
       ...current,
       [channel]: [...(current[channel] ?? []), connector],
     }));
-    if (channel === 'email') {
-      setConnectorId(connector.id);
-    } else if (channel === 'slack') {
-      setSlackConnectorId(connector.id);
-    } else {
-      setTeamsConnectorId(connector.id);
-    }
+    setConnectorId(channel, connector.id);
     refreshConnectors();
   };
 
@@ -462,13 +450,13 @@ export function ScheduleReportFlyout({
       .map((value) => ({ value: String(value), text: String(value).padStart(2, '0') }));
   }, [minute]);
 
-  const hasConnector = (channel: ReportDeliveryChannel, id: string): boolean =>
-    channelConnectors[channel].connectors.some((connector) => connector.id === id);
+  const hasChosenConnector = (channel: ReportDeliveryChannel): boolean =>
+    channelConnectors[channel].connectors.some(({ id }) => id === connectorIds[channel]);
   const emailChosen = channels.includes('email');
   const slackChosen = channels.includes('slack');
   const teamsChosen = channels.includes('teams');
   const selectedSlackConnector = channelConnectors.slack.connectors.find(
-    ({ id }) => id === slackConnectorId
+    ({ id }) => id === connectorIds.slack
   );
   const selectedSlackConnectorTypeId = selectedSlackConnector?.connectorTypeId;
   const slackTakesChannel = slackConnectorTakesChannel(selectedSlackConnectorTypeId);
@@ -692,11 +680,11 @@ export function ScheduleReportFlyout({
       channels.length === 0 ||
       !trimmedName ||
       (emailChosen &&
-        (!hasConnector('email', connectorId) ||
+        (!hasChosenConnector('email') ||
           !effectiveRecipients ||
           effectiveRecipients.length === 0)) ||
-      (slackChosen && (!hasConnector('slack', slackConnectorId) || Boolean(slackChannelIssue()))) ||
-      (teamsChosen && !hasConnector('teams', teamsConnectorId)) ||
+      (slackChosen && (!hasChosenConnector('slack') || Boolean(slackChannelIssue()))) ||
+      (teamsChosen && !hasChosenConnector('teams')) ||
       !effectiveFilters ||
       Boolean(kueryIssue) ||
       Boolean(filtersIssue)
@@ -719,16 +707,18 @@ export function ScheduleReportFlyout({
         minute,
         timeZone,
       },
-      ...(emailChosen ? { connectorId, recipients: effectiveRecipients ?? [] } : {}),
+      ...(emailChosen
+        ? { connectorId: connectorIds.email, recipients: effectiveRecipients ?? [] }
+        : {}),
       ...(slackChosen
         ? {
             slack: {
-              connectorId: slackConnectorId,
+              connectorId: connectorIds.slack,
               ...(slackTakesChannel ? { channel: slackChannel.trim() } : {}),
             },
           }
         : {}),
-      ...(teamsChosen ? { teams: { connectorId: teamsConnectorId } } : {}),
+      ...(teamsChosen ? { teams: { connectorId: connectorIds.teams } } : {}),
       ...(onlyOnRegression ? { onlyOnRegression: true } : {}),
       enabled,
     };
@@ -1261,8 +1251,8 @@ export function ScheduleReportFlyout({
                     channel="email"
                     connectors={channelConnectors.email}
                     isLoading={isLoadingConnectors}
-                    value={connectorId}
-                    onChange={setConnectorId}
+                    value={connectorIds.email}
+                    onChange={(id) => setConnectorId('email', id)}
                     submitted={submitted}
                     onRefresh={refreshConnectors}
                     onConnectorCreated={(connector) => handleConnectorCreated('email', connector)}
@@ -1316,8 +1306,8 @@ export function ScheduleReportFlyout({
                     channel="slack"
                     connectors={channelConnectors.slack}
                     isLoading={isLoadingConnectors}
-                    value={slackConnectorId}
-                    onChange={setSlackConnectorId}
+                    value={connectorIds.slack}
+                    onChange={(id) => setConnectorId('slack', id)}
                     submitted={submitted}
                     onRefresh={refreshConnectors}
                     onConnectorCreated={(connector) => handleConnectorCreated('slack', connector)}
@@ -1346,8 +1336,8 @@ export function ScheduleReportFlyout({
                     channel="teams"
                     connectors={channelConnectors.teams}
                     isLoading={isLoadingConnectors}
-                    value={teamsConnectorId}
-                    onChange={setTeamsConnectorId}
+                    value={connectorIds.teams}
+                    onChange={(id) => setConnectorId('teams', id)}
                     submitted={submitted}
                     onRefresh={refreshConnectors}
                     onConnectorCreated={(connector) => handleConnectorCreated('teams', connector)}
