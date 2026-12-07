@@ -210,6 +210,11 @@ export async function internalBulkResolve<T>(
   // Migrates the documents that can become the result. Without OLS, that is the exact match, or
   // the alias target when there is no exact match. With OLS, the alias target can also become the
   // result when OLS hides the exact match.
+  //
+  // This also decrypts them before RBAC and OLS decide, unlike `get`. A document is only returned
+  // when both allow it. Deciding first needs RBAC's authorization split from its redaction, as in
+  // `get`, before a type that uses `resolve` gets an access policy
+  // (https://github.com/elastic/kibana/issues/309732).
   const migrated = await pMap(
     matches,
     async ({ type, id, aliasInfo, exactMatchDoc, aliasMatchDoc, isOlsEnforced }) => {

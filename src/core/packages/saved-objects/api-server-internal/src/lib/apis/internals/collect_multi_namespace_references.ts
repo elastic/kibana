@@ -169,7 +169,11 @@ export async function collectMultiNamespaceReferences(
   // Known limit: the walk has already followed the references of objects that OLS hides, and RBAC
   // checks every type in the graph. If a hidden object references a type that the caller has no
   // privilege for, the whole call fails with 403, which shows that the hidden object references
-  // that type. Fix this before a type that stores references gets an access policy.
+  // that type. Today only a call with the default purpose can hit this: with `updateObjectsSpaces`,
+  // the graph keeps only shareable types, and a type with an access policy is never shareable. Fix
+  // this before a call with the default purpose reaches a type with an access policy that stores
+  // references, or before a shareable type gets an access policy
+  // (https://github.com/elastic/kibana/issues/309732).
   const olsObjects = filteredAndRedactedResults.flatMap(({ type, id, isMissing }) => {
     const source = olsSources.get(getObjectKey({ type, id }));
     return source && !isMissing ? [{ type, id, source }] : [];
