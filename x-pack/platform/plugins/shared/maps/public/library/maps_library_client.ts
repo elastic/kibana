@@ -9,6 +9,7 @@ import type { SavedObjectsResolveResponse } from '@kbn/core-saved-objects-api-se
 import { MAP_API_VERSION, MAPS_API_PATH } from '../../common/constants';
 import { getHttp } from '../kibana_services';
 import type { MapReadResponseBody } from '../../server/api/read';
+import type { MapCreateRequestBody, MapCreateResponseBody } from '../../server/api/create';
 
 export interface MapResolve {
   outcome: SavedObjectsResolveResponse['outcome'] | undefined;
@@ -32,5 +33,16 @@ export const mapsLibraryClient = {
         aliasPurpose: response?.headers.get('kbn-resolve-purpose') ?? undefined,
       },
     } as ReadBodyWithResolve;
+  },
+  create: async (data: MapCreateRequestBody): Promise<MapCreateResponseBody> => {
+    return await getHttp().post<MapCreateResponseBody>(MAPS_API_PATH, {
+      version: MAP_API_VERSION,
+      body: JSON.stringify(data),
+    });
+  },
+  delete: async (id: string): Promise<void> => {
+    await getHttp().delete(`${MAPS_API_PATH}/${encodeURIComponent(id)}`, {
+      version: MAP_API_VERSION,
+    });
   },
 };

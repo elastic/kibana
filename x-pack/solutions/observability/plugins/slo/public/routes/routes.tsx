@@ -16,6 +16,7 @@ import {
   SLO_CREATE_PATH,
   SLO_DETAIL_PATH,
   SLO_EDIT_PATH,
+  SLO_GLOBAL_SETTINGS_PATH,
   SLO_SETTINGS_PATH,
 } from '@kbn/slo-shared-plugin/common/locators/paths';
 import React from 'react';
@@ -67,7 +68,14 @@ export const getRoutes = (
     },
     [SLO_SETTINGS_PATH]: {
       handler: () => {
-        return <SloSettingsPage />;
+        return <SloSettingsPage tab="space" />;
+      },
+      params: {},
+      exact: true,
+    },
+    [SLO_GLOBAL_SETTINGS_PATH]: {
+      handler: () => {
+        return <SloSettingsPage tab="global" />;
       },
       params: {},
       exact: true,

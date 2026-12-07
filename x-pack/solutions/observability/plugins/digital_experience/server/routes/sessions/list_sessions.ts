@@ -52,6 +52,8 @@ export interface SessionListFilters {
   withJsErrors?: boolean;
   withFailedRequests?: boolean;
   withFrustration?: boolean;
+  /** Sessions with a recording. */
+  withReplay?: boolean;
   /** CSS selector of an element with a frustration signal. */
   frustrationTarget?: string;
   /** Path of a page with a frustration signal. */
@@ -124,11 +126,13 @@ const atLeastOne = (field: string): QueryDslQueryContainer => ({ range: { [field
 const WITH_JS_ERRORS = atLeastOne('js_error_count');
 const WITH_FAILED_REQUESTS = atLeastOne('http_failed_request_count');
 const WITH_FRUSTRATION = atLeastOne('frustration_count');
+const WITH_REPLAY: QueryDslQueryContainer = { term: { has_replay: true } };
 
 const sessionFilters = ({
   withJsErrors,
   withFailedRequests,
   withFrustration,
+  withReplay,
   frustrationTarget,
   frustrationPage,
   minDurationMs,
@@ -137,6 +141,7 @@ const sessionFilters = ({
   ...(withJsErrors ? [WITH_JS_ERRORS] : []),
   ...(withFailedRequests ? [WITH_FAILED_REQUESTS] : []),
   ...(withFrustration ? [WITH_FRUSTRATION] : []),
+  ...(withReplay ? [WITH_REPLAY] : []),
   ...(frustrationTarget ? [{ term: { frustration_targets: frustrationTarget } }] : []),
   ...(frustrationPage ? [{ term: { frustration_pages: frustrationPage } }] : []),
   ...(minDurationMs !== undefined || maxDurationMs !== undefined
@@ -215,6 +220,7 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
           with_js_errors: { filter: WITH_JS_ERRORS },
           with_failed_requests: { filter: WITH_FAILED_REQUESTS },
           with_frustration: { filter: WITH_FRUSTRATION },
+          with_replay: { filter: WITH_REPLAY },
           ...Object.fromEntries(
             CORE_WEB_VITALS.map((vital) => [
               vitalAggregationName(vital),
@@ -291,6 +297,7 @@ export type ListSessionsAggs = Record<FacetName, FacetAggregation> & {
     with_js_errors: DocCount;
     with_failed_requests: DocCount;
     with_frustration: DocCount;
+    with_replay: DocCount;
   } & Record<ReturnType<typeof vitalAggregationName>, PercentilesAggregation>;
 };
 
@@ -331,6 +338,7 @@ export const parseListSessionsResponse = (
       sessionsWithJsErrors: kpis?.with_js_errors.doc_count ?? 0,
       sessionsWithFailedRequests: kpis?.with_failed_requests.doc_count ?? 0,
       sessionsWithFrustration: kpis?.with_frustration.doc_count ?? 0,
+      sessionsWithReplay: kpis?.with_replay.doc_count ?? 0,
       webVitals,
     },
   };

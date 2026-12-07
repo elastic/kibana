@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getTeamByGithubHandle } from '@kbn/code-owners';
+import { getOwningTeamsForPath, getTeamByGithubHandle } from '@kbn/code-owners';
 import { rankTests, type FlakyTestReport } from '@kbn/scout-reporting';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
@@ -445,12 +445,36 @@ const fetchFailedTestIssues = async (
   return { issues: [...byNumber.values()], open: open.length, closed: closed.length };
 };
 
-/** `failed-test` plus the label of each owning team, the latter only in the Kibana repository. */
-export const issueLabels = (suite: Pick<FlakySuite, 'owners'>, githubRepo: string): string[] => {
+/**
+ * The teams that own the file in this checkout's CODEOWNERS, which is `main` for the daily report.
+ * None when it has no owner here, or its path can't be resolved.
+ */
+const currentOwners = (filePath: string): string[] => {
+  try {
+    return getOwningTeamsForPath(filePath);
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * `failed-test` plus the label of each owning team, the latter only in the Kibana repository.
+ *
+ * The owners are those of the suite's file in this checkout rather than the ones the report
+ * recorded, which are those on the branch each test failed on. The `failed-test-label` triage
+ * script labels the issue from CODEOWNERS on `main` once it is filed, and a team label that
+ * differs from ours gets the issue a second team ping and a second Slack alert. The recorded
+ * owners are used for a file that has no owner here.
+ */
+export const issueLabels = (
+  suite: Pick<FlakySuite, 'filePath' | 'owners'>,
+  githubRepo: string
+): string[] => {
   if (githubRepo !== DEFAULT_GITHUB_REPO) {
     return [FAILED_TEST_LABEL];
   }
-  const teamLabels = suite.owners
+  const owners = currentOwners(suite.filePath);
+  const teamLabels = (owners.length > 0 ? owners : suite.owners)
     .map((owner) => getTeamByGithubHandle(owner)?.github.label)
     .filter((label): label is string => label !== undefined);
   return [...new Set([FAILED_TEST_LABEL, ...teamLabels])];
