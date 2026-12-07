@@ -8,6 +8,7 @@
 import { z } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { createServerRoute } from '../../create_server_route';
+import { StatusError } from '../../../lib/errors/status_error';
 import { assertSignificantEventsAccess } from '../../utils/assert_significant_events_access';
 import {
   reconcileSourceCatalog,
@@ -134,9 +135,10 @@ const reconcileSourceRoute = createServerRoute({
         const message = `Failed to clean up the knowledge of deleted source ${params.path.sourceId}: ${error}`;
         if (isRetryableConflict(error)) {
           logger.warn(message);
-        } else {
-          logger.error(message);
+          // A retryable error without a status would be answered as a 500.
+          throw new StatusError(error instanceof Error ? error.message : String(error), 409);
         }
+        logger.error(message);
         throw error;
       }
       return { reconciled: true };

@@ -208,15 +208,16 @@ describe('reconcileSourceRoute', () => {
     expect(logger.error).not.toHaveBeenCalled();
   });
 
-  it('only warns when the cleanup of a deleted source hits a Task Manager task that is already running', async () => {
+  it('warns and answers 409 when the cleanup of a deleted source hits an already-running task', async () => {
     const { handlerParams, sourceKnowledgeState, logger } = makeReconcileParams({ sources: [] });
     handlerParams.workflowClients.streamsKIsOnboardingClient = {
       cancelBySource: jest.fn().mockRejectedValue(new TaskAlreadyRunningError('workflow-wake-1')),
     } as unknown as typeof handlerParams.workflowClients.streamsKIsOnboardingClient;
 
-    await expect(reconcileSource.handler(handlerParams)).rejects.toThrow(
-      'Failed to run task "workflow-wake-1" as it is currently running'
-    );
+    await expect(reconcileSource.handler(handlerParams)).rejects.toMatchObject({
+      message: 'Failed to run task "workflow-wake-1" as it is currently running',
+      output: { statusCode: 409 },
+    });
     expect(sourceKnowledgeState.retire).toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(SOURCE.id));
     expect(logger.error).not.toHaveBeenCalled();
