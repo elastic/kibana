@@ -23535,9 +23535,11 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, and `session_memory` for the memories of `user_id` in this space, narrowed to `session_ids` when given. Results from each store are most relevant first, AI index results before session memories. `session_events` is accepted but returns no results yet.
+        Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
 
         The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
+
+        After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, requests that read `session_events` or `session_memory` write one `memory_recall` audit event, including failures such as a forbidden `user_id`.
 
         Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.
 
@@ -164115,11 +164117,12 @@ components:
       additionalProperties: false
       properties:
         results:
-          description: 'The recalled results: AI index results, then session memories, each most relevant first.'
+          description: The recalled results from all included stores, most relevant first.
           items:
             anyOf:
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_ai_index_result'
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_memory_result'
+              - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_event_result'
           type: array
         took_ms:
           description: How long the recall took, in milliseconds.
@@ -164128,6 +164131,42 @@ components:
         - results
         - took_ms
       title: context_engine_recall_json_response
+      type: object
+    Kibana_HTTP_APIs_context_engine_recall_session_event_result:
+      additionalProperties: false
+      description: A recalled session event.
+      properties:
+        content:
+          description: The event text.
+          type: string
+        date:
+          description: When the agent created the event.
+          type: string
+        id:
+          description: The event id.
+          type: string
+        role:
+          description: 'Who spoke: `user` or `assistant`.'
+          enum:
+            - user
+            - assistant
+          type: string
+        session_id:
+          description: The session the event belongs to.
+          type: string
+        source:
+          description: Always `session_events`.
+          enum:
+            - session_events
+          type: string
+      required:
+        - id
+        - session_id
+        - source
+        - date
+        - role
+        - content
+      title: context_engine_recall_session_event_result
       type: object
     Kibana_HTTP_APIs_context_engine_recall_session_memory_result:
       additionalProperties: false
