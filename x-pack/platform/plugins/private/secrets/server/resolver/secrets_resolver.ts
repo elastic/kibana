@@ -5,9 +5,13 @@
  * 2.0.
  */
 
+import pMap from 'p-map';
 import { isValidSecretName, SecretUndecryptableError } from '@kbn/secrets';
 import type { SecretsStorage } from '../client/storage';
 import type { ResolvedSecrets, SecretsResolver, UnreadableSecret } from './types';
+
+/** Each name is its own read of Elasticsearch, so a long list must not send them all at once. */
+const READ_CONCURRENCY = 10;
 
 export interface CreateSecretsResolverParams {
   /** The secrets of one space. */
@@ -47,7 +51,7 @@ export const createSecretsResolver = ({
 
   return {
     resolve: async ({ names }): Promise<ResolvedSecrets> => {
-      const reads = await Promise.all([...new Set(names)].map(read));
+      const reads = await pMap(new Set(names), read, { concurrency: READ_CONCURRENCY });
       const values = new Map<string, string>();
       const missing: string[] = [];
       const unreadable: UnreadableSecret[] = [];

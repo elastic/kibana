@@ -82,6 +82,24 @@ describe('createSecretsResolver', () => {
     expect(storage.get).toHaveBeenCalledTimes(1);
   });
 
+  it('does not read every name at once', async () => {
+    let reading = 0;
+    let mostAtOnce = 0;
+    const storage = createStorage(async ({ name }) => {
+      reading++;
+      mostAtOnce = Math.max(mostAtOnce, reading);
+      await new Promise((resolve) => setImmediate(resolve));
+      reading--;
+      return stored(name, 'a-value');
+    });
+    const names = Array.from({ length: 50 }, (_, index) => `name_${index}`);
+
+    const resolved = await createSecretsResolver({ storage }).resolve({ names });
+
+    expect(resolved.values.size).toBe(names.length);
+    expect(mostAtOnce).toBeLessThan(names.length);
+  });
+
   it('lets any other failure through', async () => {
     const storage = createStorage(async () => {
       throw new Error('storage is down');
