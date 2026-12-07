@@ -23,11 +23,6 @@ describe('isAnySupportedForVariable', () => {
     ['FROM a | WHERE bytes > 10 AND (host == ?v OR os == "linux")', '?v'],
     ['FROM a | WHERE host == ?v | WHERE MV_CONTAINS(?v, tags)', '?v'],
     ['FROM a | FORK (WHERE host == ?v) (WHERE os == "linux")', '?v'],
-    ['FROM a | STATS c = COUNT(*) BY ??g', '??g'],
-    ['FROM a | STATS BY host, ??g', '??g'],
-    ['FROM a | STATS c = COUNT(*) BY ??g, ??h', '??g'],
-    ['FROM a | INLINE STATS c = COUNT(*) BY ??g', '??g'],
-    ['FROM a | STATS c = COUNT(*) BY BUCKET(@timestamp, 1 hour), ??g', '??g'],
     ['FROM a | WHERE host == "a"', '?v'],
     ['FROM a | WHERE host != ?other AND os == ?v', '?v'],
   ])('supports "Any" in %s', (query, variable) => {
@@ -44,11 +39,8 @@ describe('isAnySupportedForVariable', () => {
     ['FROM a | EVAL x = CASE(host == ?v, 1, 0)', '?v'],
     ['FROM a | STATS c = COUNT(*) WHERE host == ?v', '?v'],
     ['FROM a | LIMIT ?v', '?v'],
-    ['FROM a | STATS BY ??g', '??g'],
-    ['FROM a | STATS BY ??g, ??h', '??g'],
-    ['FROM a | STATS BY ??g, ??g', '??g'],
-    ['FROM a | STATS c = COUNT(*) BY key = ??g', '??g'],
-    ['FROM a | STATS c = COUNT(*) BY ??g | SORT ??g', '??g'],
+    ['FROM a | STATS c = COUNT(*) BY ??g', '??g'],
+    ['FROM a | STATS BY host, ??g', '??g'],
     ['FROM a | STATS AVG(??g)', '??g'],
     ['FROM a | KEEP ??g', '??g'],
     ['FROM a | WHERE ??g == "a"', '??g'],
@@ -68,35 +60,25 @@ describe('"Any" validation warning', () => {
     type: ESQLVariableType.VALUES,
     meta: { allowsAny: true },
   };
-  const field: ESQLControlVariable = {
-    key: 'field',
-    value: 'os',
-    type: ESQLVariableType.FIELDS,
-    meta: { allowsAny: true },
-  };
 
   it('warns on each use that does not support "Any", at the variable', async () => {
-    const query =
-      'FROM a | WHERE name == ?host AND bytes > ?host | STATS c = COUNT(*) BY ??field | SORT ??field';
-    const warnings = await getAnyWarnings(query, [host, field]);
+    const query = 'FROM a | WHERE name == ?host AND bytes > ?host | EVAL same = name == ?host';
+    const warnings = await getAnyWarnings(query, [host]);
 
     expect(warnings.map(({ location }) => query.slice(location.min, location.max + 1))).toEqual([
       '?host',
-      '??field',
+      '?host',
     ]);
     expect(warnings.map(({ location }) => location.min)).toEqual([
       query.indexOf('bytes > ?host') + 'bytes > '.length,
-      query.lastIndexOf('??field'),
+      query.lastIndexOf('?host'),
     ]);
     expect(warnings[0].text).toContain('The control of ?host allows "Any"');
   });
 
   it('does not warn when every use supports "Any"', async () => {
     expect(
-      await getAnyWarnings('FROM a | WHERE name == ?host | STATS c = COUNT(*) BY ??field', [
-        host,
-        field,
-      ])
+      await getAnyWarnings('FROM a | WHERE name == ?host | STATS c = COUNT(*) BY name', [host])
     ).toEqual([]);
   });
 

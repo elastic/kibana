@@ -219,21 +219,18 @@ export const getSelectedOptions = (
  * State of the "Allow Any" switch of a control form. A control being edited keeps what it was saved with.
  * @param isSupported Whether the variable type takes "Any" at all.
  * @param isSupportedInQuery Whether the query the control is created from takes it; `undefined` without a query.
- * @param defaultValue What a new control starts with when the query does not rule it out.
  */
 export const useAllowAny = ({
   isSupported,
   isSupportedInQuery,
-  defaultValue,
   initialState,
 }: {
   isSupported: boolean;
   isSupportedInQuery: boolean | undefined;
-  defaultValue: boolean;
   initialState?: OptionsListESQLControlState;
 }) => {
   const [isEnabled, setIsEnabled] = useState<boolean>(
-    initialState ? Boolean(initialState.allow_any) : defaultValue
+    initialState ? Boolean(initialState.allow_any) : true
   );
   const isDisabled = isSupportedInQuery === false;
   return {

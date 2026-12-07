@@ -143,7 +143,6 @@ export function ValueControlForm({
   const { allowAny, isAllowAnyDisabled, setAllowAny } = useAllowAny({
     isSupported: supportsAny,
     isSupportedInQuery: isAnySupportedInQuery,
-    defaultValue: true,
     initialState,
   });
 
@@ -431,7 +430,6 @@ export function ValueControlForm({
       {supportsAny && (
         <AllowAny
           allowAny={allowAny}
-          variableType={variableType}
           isDisabled={isAllowAnyDisabled}
           onAllowAnyChange={setAllowAny}
         />

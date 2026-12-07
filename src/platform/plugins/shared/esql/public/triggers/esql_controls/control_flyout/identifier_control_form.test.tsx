@@ -217,54 +217,6 @@ describe('IdentifierControlForm', () => {
     });
   });
 
-  describe('Allow "Any"', () => {
-    const renderFlyout = (props: Partial<React.ComponentProps<typeof ESQLControlsFlyout>>) =>
-      render(
-        <IntlProvider locale="en">
-          <KibanaContextProvider services={services}>
-            <ESQLControlsFlyout {...defaultProps} {...props} />
-          </KibanaContextProvider>
-        </IntlProvider>
-      );
-
-    it('should be off but available when the control is not created from a query', async () => {
-      const { findByTestId } = renderFlyout({ queryString: '', cursorPosition: undefined });
-      const allowAnySwitch = await findByTestId('esqlControlAllowAny');
-      expect(allowAnySwitch).not.toBeChecked();
-      expect(allowAnySwitch).not.toBeDisabled();
-    });
-
-    it('should be on when the field is a STATS grouping key', async () => {
-      const { findByTestId } = renderFlyout({
-        queryString: 'FROM foo | STATS COUNT(*) BY ',
-        cursorPosition: { column: 30, lineNumber: 1 } as monaco.Position,
-      });
-      const allowAnySwitch = await findByTestId('esqlControlAllowAny');
-      expect(allowAnySwitch).toBeChecked();
-      expect(allowAnySwitch).not.toBeDisabled();
-    });
-
-    it('should be off and disabled when the field is used anywhere else', async () => {
-      const { findByTestId } = renderFlyout({
-        queryString: 'FROM foo | KEEP ',
-        cursorPosition: { column: 17, lineNumber: 1 } as monaco.Position,
-      });
-      const allowAnySwitch = await findByTestId('esqlControlAllowAny');
-      expect(allowAnySwitch).not.toBeChecked();
-      expect(allowAnySwitch).toBeDisabled();
-    });
-
-    it('should not be offered for a function', async () => {
-      const { findByTestId, queryByTestId } = renderFlyout({
-        initialVariableType: ESQLVariableType.FUNCTIONS,
-        queryString: 'FROM foo | STATS ',
-        cursorPosition: { column: 17, lineNumber: 1 } as monaco.Position,
-      });
-      await findByTestId('esqlIdentifiersOptions');
-      expect(queryByTestId('esqlControlAllowAny')).not.toBeInTheDocument();
-    });
-  });
-
   describe('Functions type', () => {
     it('should default correctly if no initial state is given', async () => {
       const { findByTestId, findByTitle } = render(

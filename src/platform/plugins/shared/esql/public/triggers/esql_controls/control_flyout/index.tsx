@@ -259,7 +259,6 @@ export function ESQLControlsFlyout({
         initialState={initialState}
         search={search.search}
         cursorPosition={cursorPosition}
-        isAnySupportedInQuery={isAnySupportedInQuery}
       />
     );
 

@@ -542,10 +542,9 @@ export function getDataStateContainer({
           if (isEsqlQuery && services.discoverFeatureFlags.getCascadeLayoutEnabled()) {
             const { availableCascadeGroups, selectedCascadeGroups } =
               getCurrentTab().cascadedDocumentsState;
-            const newAvailableGroups = getESQLStatsQueryMeta(
-              query.esql,
-              getCurrentTab().esqlVariables
-            ).groupByFields.map((group) => group.field);
+            const newAvailableGroups = getESQLStatsQueryMeta(query.esql).groupByFields.map(
+              (group) => group.field
+            );
             const haveAvailableGroupsChanged = !isEqual(
               sortBy(availableCascadeGroups),
               sortBy(newAvailableGroups)
