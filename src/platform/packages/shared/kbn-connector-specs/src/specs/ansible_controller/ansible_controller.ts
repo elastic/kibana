@@ -448,7 +448,7 @@ export const AnsibleControllerConnector: ConnectorSpec = {
                 'connectorSpecs.ansibleController.auth.bearerWithTls.caHelpText',
                 {
                   defaultMessage:
-                    'Paste the PEM-encoded certificate authority used to verify the Controller / AWX server. Leave empty to rely on the system trust store or to disable verification.',
+                    'Upload the PEM-encoded certificate authority used to verify the Controller / AWX server. Leave empty to rely on the system trust store or to disable verification.',
                 }
               ),
             },
