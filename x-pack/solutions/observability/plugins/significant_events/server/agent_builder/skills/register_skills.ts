@@ -14,6 +14,7 @@ import type { GetScopedClients } from '../../routes/types';
 import type { SignificantEventsServer } from '../../types';
 import { createKIQueryGenerationSkill } from './ki_query_generation';
 import { kiDashboardGenerationSkill } from './ki_dashboard_generation';
+import { createKIVisualizationGenerationSkill } from './ki_visualization_generation';
 import { knowledgeIndicatorsManagementSkill } from './knowledge_indicators_management';
 import { nightshiftSourcesManagementSkill } from './nightshift_sources_management';
 import { createKiIdentificationManagementSkill } from './ki_identification_management';
@@ -76,6 +77,7 @@ export const registerSignificantEventsSkills = async ({
     nightshiftSourcesManagementSkill,
     createKIQueryGenerationSkill({ getScopedClients, server, logger, telemetry }),
     kiDashboardGenerationSkill,
+    createKIVisualizationGenerationSkill({ getScopedClients, server, logger, telemetry }),
     significantEventsKIGroundingSkill,
     significantEventsManagementSkill,
     featureIdentificationSkill,

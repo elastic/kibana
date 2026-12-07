@@ -126,6 +126,10 @@ import {
   installKIDashboardGenerationAgent,
   registerSignificantEventsKIDashboardGenerationAgentTypes,
 } from './agent_builder/agents/ki_dashboard_generation';
+import {
+  installKIVisualizationGenerationAgent,
+  registerSignificantEventsKIVisualizationGenerationAgentTypes,
+} from './agent_builder/agents/ki_visualization_generation';
 import { createSignificantEventsAvailability } from './agent_builder/tools/significant_events_availability';
 import { SIGNIFICANT_EVENT_TIERED_FEATURES } from '../common/constants';
 import { createEnqueueSourceReconciliation } from './lib/workflows/create_enqueue_source_reconciliation';
@@ -521,6 +525,9 @@ export class SignificantEventsPlugin implements Plugin<
       registerSignificantEventsKIDashboardGenerationAgentTypes({
         agentBuilder: plugins.agentBuilder,
       });
+      registerSignificantEventsKIVisualizationGenerationAgentTypes({
+        agentBuilder: plugins.agentBuilder,
+      });
       void core
         .getStartServices()
         .then(async () => {
@@ -849,6 +856,13 @@ export class SignificantEventsPlugin implements Plugin<
         availability,
       }).catch((error: unknown) => {
         this.logManagedResourceError('KI dashboard generation agent', error);
+      });
+      void installKIVisualizationGenerationAgent({
+        agentBuilder,
+        spaceId: DEFAULT_SPACE_ID,
+        availability,
+      }).catch((error: unknown) => {
+        this.logManagedResourceError('KI visualization generation agent', error);
       });
     }
 

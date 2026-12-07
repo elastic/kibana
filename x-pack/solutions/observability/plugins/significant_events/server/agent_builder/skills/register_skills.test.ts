@@ -13,6 +13,7 @@ import type { SignificantEventsMaintenanceService } from '../../lib/maintenance/
 import { registerSignificantEventsSkills } from './register_skills';
 import { KI_QUERY_GENERATION_SKILL_ID } from './ki_query_generation';
 import { KI_DASHBOARD_GENERATION_SKILL_ID } from './ki_dashboard_generation';
+import { KI_VISUALIZATION_GENERATION_SKILL_ID } from './ki_visualization_generation';
 import { knowledgeIndicatorsManagementSkill } from './knowledge_indicators_management';
 import { nightshiftSourcesManagementSkill } from './nightshift_sources_management';
 import { significantEventsManagementSkill } from './significant_events_management';
@@ -32,6 +33,7 @@ const CORE_SKILL_IDS = [
   nightshiftSourcesManagementSkill.id,
   KI_QUERY_GENERATION_SKILL_ID,
   KI_DASHBOARD_GENERATION_SKILL_ID,
+  KI_VISUALIZATION_GENERATION_SKILL_ID,
   significantEventsKIGroundingSkill.id,
   significantEventsManagementSkill.id,
   FEATURE_IDENTIFICATION_SKILL_ID,
