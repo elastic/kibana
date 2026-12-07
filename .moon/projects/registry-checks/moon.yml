@@ -1,0 +1,63 @@
+# Registry suites snapshot registrations from the plugins that consume the registry. Those
+# consumers sit downstream of the registry's own plugin, so the suites cannot depend on them
+# from the owning project without a cycle. This leaf project declares those edges instead.
+# The owning projects still model the same configs for their own changes.
+# Consumer tags are generated from kibana.jsonc by `node scripts/regenerate_moon_projects`.
+# Every task also hashes all plugin manifests: a plugin that drops its last registry
+# dependency loses its tag, so the graph alone would not select the suite.
+$schema: https://moonrepo.dev/schemas/v2/project.json
+id: registry-checks
+language: javascript
+toolchains:
+  default: node
+
+workspace:
+  inheritedTasks:
+    include: []
+
+tasks:
+  actionsConnectorTypes:
+    command: noop
+    args:
+      - x-pack/platform/plugins/shared/actions/server/integration_tests/registry_checks/jest.integration.config.js
+    tags:
+      - jest-integration-tests
+    deps:
+      - target: '#actions-registry-publisher:test-source-upstream'
+        cacheStrategy: hash
+    inputs:
+      - '/x-pack/platform/plugins/shared/actions/server/integration_tests/registry_checks/**/*'
+      - '/{examples,packages,src,x-pack}/**/kibana.jsonc'
+    options:
+      runFromWorkspaceRoot: true
+
+  workflowsExtensionsStepDefinitions:
+    command: noop
+    args:
+      - x-pack/platform/plugins/shared/workflows_extensions/test/scout/ui/playwright.config.ts
+    tags:
+      - scout-tests
+    deps:
+      - target: '#workflows-extensions-registry-publisher:test-source-upstream'
+        cacheStrategy: hash
+    inputs:
+      - '/x-pack/platform/plugins/shared/workflows_extensions/test/scout/ui/**/*'
+      - '/{examples,packages,src,x-pack}/**/kibana.jsonc'
+    options:
+      runFromWorkspaceRoot: true
+
+  # The trigger catalog queries server registrations, so browser-only source is excluded.
+  workflowsExtensionsTriggerDefinitions:
+    command: noop
+    args:
+      - x-pack/platform/plugins/shared/workflows_extensions/test/scout_nightshift_investigations/api/playwright.config.ts
+    tags:
+      - scout-tests
+    deps:
+      - target: '#workflows-extensions-registry-publisher:scout-api-source-upstream'
+        cacheStrategy: hash
+    inputs:
+      - '/x-pack/platform/plugins/shared/workflows_extensions/test/scout_nightshift_investigations/api/**/*'
+      - '/{examples,packages,src,x-pack}/**/kibana.jsonc'
+    options:
+      runFromWorkspaceRoot: true

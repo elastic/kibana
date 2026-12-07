@@ -29,6 +29,8 @@ tags:
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
 fileGroups:
   src:

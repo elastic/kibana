@@ -1,0 +1,5 @@
+# This manifest declares peer dependencies for the separately packaged One Console.
+fileGroups:
+  default:
+    - '**/*'
+    - '!packaging/package.json'

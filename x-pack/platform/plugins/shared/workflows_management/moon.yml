@@ -160,6 +160,8 @@ tags:
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests

@@ -190,6 +190,7 @@ tags:
   - prod
   - group-observability
   - private
+  - actions-registry-publisher
   - jest-unit-tests
   - scout-tests
 fileGroups:

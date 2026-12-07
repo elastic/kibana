@@ -93,6 +93,7 @@ tags:
   - prod
   - group-platform
   - private
+  - actions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
 fileGroups:

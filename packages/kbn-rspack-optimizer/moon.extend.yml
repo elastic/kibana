@@ -1,0 +1,5 @@
+# Build Kibana Distribution validates bundle limits.
+fileGroups:
+  default:
+    - '**/*'
+    - '!limits.yml'

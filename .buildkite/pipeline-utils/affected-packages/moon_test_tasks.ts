@@ -23,7 +23,9 @@ import { getMoonBinPath } from './strategy_moon.ts';
 import { getKibanaDir } from '../get_kibana_dir.ts';
 
 interface MoonTask {
-  args: string[];
+  // Moon omits args when a task's `@files` group matches nothing.
+  args?: string[];
+  tags: string[];
 }
 
 interface MoonTaskQuery {
@@ -41,28 +43,25 @@ export interface MoonTestSelection {
 
 export type MoonTestTag = 'jest-unit-tests' | 'jest-integration-tests' | 'scout-tests';
 
-const taskIdByTag = {
-  'jest-unit-tests': 'jest',
-  'jest-integration-tests': 'jestIntegrationConfigs',
-  'scout-tests': 'scoutConfigs',
-} as const;
-
 const tagPattern = (tags: readonly MoonTestTag[]): string => `^(${tags.join('|')})$`;
 
+/** Jest unit tasks pass their configs before the `--` separator; other runner tasks pass only configs. */
+const configArgs = (project: string, tag: MoonTestTag, { args = [] }: MoonTask): string[] => {
+  if (tag !== 'jest-unit-tests') return args;
+  const separator = args.indexOf('--');
+  if (separator < 1) throw new Error(`Moon project ${project} has no Jest config separator`);
+  return args.slice(1, separator);
+};
+
+/** Collects config paths from every task carrying the runner tag, grouped by project. */
 const taskConfigs = ({ tasks }: MoonTaskQuery, tag: MoonTestTag): Map<string, string[]> => {
   const configsByProject = new Map<string, string[]>();
   for (const [project, projectTasks] of Object.entries(tasks)) {
-    const task = projectTasks[taskIdByTag[tag]];
-    // A combined tag query also returns projects that only carry the other tags.
-    if (!task) continue;
-    if (tag !== 'jest-unit-tests') {
-      configsByProject.set(project, task.args);
-      continue;
-    }
-
-    const separator = task.args.indexOf('--');
-    if (separator < 1) throw new Error(`Moon project ${project} has no Jest config separator`);
-    configsByProject.set(project, task.args.slice(1, separator));
+    // A combined tag query also returns tasks that only carry the other tags.
+    const configs = Object.values(projectTasks)
+      .filter(({ tags }) => tags.includes(tag))
+      .flatMap((task) => configArgs(project, tag, task));
+    if (configs.length > 0) configsByProject.set(project, [...new Set(configs)]);
   }
   return configsByProject;
 };

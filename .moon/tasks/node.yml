@@ -32,9 +32,20 @@ tasks:
       - '!**/*.spec.{js,mjs,ts,tsx}'
       - '!**/__snapshots__/**/*'
       - '!test/scout*/**/*playwright.config.ts'
+      - '!test/scout*/**/.meta/{api,ui}/*.json'
       - '!tests/**/*'
     deps:
       - target: '^:test-source-upstream'
         cacheStrategy: hash
     options:
       internal: true
+
+  # Scout API tests consume server and shared runtime code. Browser-only packages
+  # override the inputs to this task while preserving its dependency edges.
+  scout-api-source-upstream:
+    extends: test-source-upstream
+    deps:
+      - target: '^:scout-api-source-upstream'
+        cacheStrategy: hash
+    options:
+      mergeDeps: replace
