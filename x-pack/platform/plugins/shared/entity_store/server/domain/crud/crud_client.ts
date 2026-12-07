@@ -320,6 +320,25 @@ export class CRUDClient {
       writable: true,
     });
 
+    const baseListEntityRiskInputs = this.listEntityRiskInputs.bind(this);
+    const tracedListEntityRiskInputs = (
+      params: ListEntityRiskInputsParams
+    ): Promise<ListEntityRiskInputsResult> =>
+      runWithSpan({
+        name: 'entityStore.crud.list_entity_risk_inputs',
+        namespace,
+        attributes: {
+          'entity_store.crud.operation': 'list_entity_risk_inputs',
+        },
+        cb: () => baseListEntityRiskInputs(params),
+      });
+
+    Object.defineProperty(this, 'listEntityRiskInputs', {
+      value: tracedListEntityRiskInputs,
+      configurable: true,
+      writable: true,
+    });
+
     const baseListEntitiesBatch = this.listEntitiesBatch.bind(this);
     const tracedListEntitiesBatch = (
       paramsList: ListEntitiesBatchParams[]
@@ -758,40 +777,31 @@ export class CRUDClient {
   }: ListEntityRiskInputsParams): Promise<ListEntityRiskInputsResult> {
     this.logger.debug('Listing entity risk inputs');
 
-    return runWithSpan({
-      name: 'entityStore.crud.list_entity_risk_inputs',
-      namespace: this.namespace,
-      attributes: {
-        'entity_store.crud.operation': 'list_entity_risk_inputs',
-      },
-      cb: async () => {
-        const resp = await this.esClient.search({
-          allow_no_indices: true,
-          ignore_unavailable: true,
-          index: await this.latestIndexName(),
-          query: filter
-            ? { bool: { filter: Array.isArray(filter) ? filter : [filter] } }
-            : { match_all: {} },
-          size,
-          sort,
-          search_after: searchAfter,
-          // `_none_` stops Elasticsearch from loading `_id` and `_source`, so only the doc values are read.
-          stored_fields: '_none_',
-          docvalue_fields: [...ENTITY_RISK_INPUT_FIELDS],
-        });
-
-        const hits = resp.hits.hits;
-        const entities: EntityRiskInput[] = [];
-        for (const hit of hits) {
-          const entity = buildEntityRiskInputFromDocValues(hit.fields);
-          if (entity) {
-            entities.push(entity);
-          }
-        }
-
-        return { entities, nextSearchAfter: hits[hits.length - 1]?.sort };
-      },
+    const resp = await this.esClient.search({
+      allow_no_indices: true,
+      ignore_unavailable: true,
+      index: await this.latestIndexName(),
+      query: filter
+        ? { bool: { filter: Array.isArray(filter) ? filter : [filter] } }
+        : { match_all: {} },
+      size,
+      sort,
+      search_after: searchAfter,
+      // `_none_` stops Elasticsearch from loading `_id` and `_source`, so only the doc values are read.
+      stored_fields: '_none_',
+      docvalue_fields: [...ENTITY_RISK_INPUT_FIELDS],
     });
+
+    const hits = resp.hits.hits;
+    const entities: EntityRiskInput[] = [];
+    for (const hit of hits) {
+      const entity = buildEntityRiskInputFromDocValues(hit.fields);
+      if (entity) {
+        entities.push(entity);
+      }
+    }
+
+    return { entities, nextSearchAfter: hits[hits.length - 1]?.sort };
   }
 
   // Runs several page-mode queries as one ES `_msearch` request instead of N
