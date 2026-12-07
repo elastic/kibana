@@ -146,7 +146,7 @@ import {
   CATALOG_REQUEST_WAIT_MS,
   createAcceptAllCatalogVerifier,
   createConnectorCatalogStorage,
-  createRemoteCatalogSource,
+  createEprCatalogSource,
   startConnectorCatalog,
   syncConnectorCatalog,
   type ConnectorCatalogHandle,
@@ -326,6 +326,7 @@ export class ActionsPlugin implements Plugin<
 > {
   private readonly logger: Logger;
   private readonly actionsConfig: ActionsConfig;
+  private readonly kibanaVersion: string;
   private taskRunnerFactory?: TaskRunnerFactory;
   private actionTypeRegistry?: ActionTypeRegistry;
   private authTypeRegistry?: AuthTypeRegistry;
@@ -368,6 +369,7 @@ export class ActionsPlugin implements Plugin<
       this.logger,
       resolveCustomHosts(this.logger, initContext.config.get<ActionsConfig>())
     );
+    this.kibanaVersion = initContext.env.packageInfo.version;
     this.telemetryLogger = initContext.logger.get('usage');
     this.inMemoryConnectors = [];
     this.inMemoryMetrics = new InMemoryMetrics(initContext.logger.get('in_memory_metrics'));
@@ -1254,10 +1256,11 @@ export class ActionsPlugin implements Plugin<
   };
 
   private startConnectorCatalog(core: CoreStart): ConnectorCatalogHandle {
-    const { setupContract, actionTypeRegistry, logger, actionsConfig } = this;
+    const { setupContract, actionTypeRegistry, logger, actionsConfig, kibanaVersion } = this;
     const {
       enabled: isEnabled,
-      url,
+      registryUrl,
+      packageName,
       responseTimeout,
       maxResponseContentLength,
       maxManifestEntries,
@@ -1270,12 +1273,21 @@ export class ActionsPlugin implements Plugin<
       isEnabled,
       storage,
       sync:
-        isEnabled && url
+        isEnabled && registryUrl
           ? async (signal) => {
+              const { raw } = (await storage.getManifest({ signal })) ?? {};
+              if (raw !== undefined) {
+                logger.debug(
+                  'A connector catalog manifest is stored. Skipping the catalog sync at start.'
+                );
+                return;
+              }
               const { definitionsCreated, assetsCreated, manifestReplaced, manifestUpdateSkipped } =
                 await syncConnectorCatalog({
-                  source: createRemoteCatalogSource({
-                    url,
+                  source: createEprCatalogSource({
+                    registryUrl,
+                    packageName,
+                    kibanaVersion,
                     timeoutMs: responseTimeout.asMilliseconds(),
                     maxResponseBytes: maxResponseContentLength.getValueInBytes(),
                     configurationUtilities: getActionsConfigurationUtilities(actionsConfig),

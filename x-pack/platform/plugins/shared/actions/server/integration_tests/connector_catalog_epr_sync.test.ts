@@ -12,6 +12,7 @@ import axios from 'axios';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { ActionsPlugin, PluginStartContract } from '../plugin';
 import { createConnectorCatalogStorage } from '../lib/connector_catalog';
+import { createCatalogZip } from '../lib/connector_catalog/__fixtures__/create_catalog_zip';
 import { loadFixture } from '../lib/declarative_connectors/__fixtures__/load_fixture';
 import { setupTestServers } from './lib';
 
@@ -31,7 +32,9 @@ jest.mock('../plugin', () => {
 
 const id = '.declarative-abuseipdb';
 const version = '1.1';
-const definitionUrl = 'definitions/abuseipdb.yaml';
+const definitionUrl = 'specs/.declarative-abuseipdb/1.1.yaml';
+const packageVersion = '0.1.0';
+const downloadPath = `/epr/kibana_connector_specs/kibana_connector_specs-${packageVersion}.zip`;
 const catalogVersion = '2026.11.1';
 const contentHash = `sha256:${'a'.repeat(64)}`;
 const yaml = loadFixture('abuseipdb-1.1.yaml').replace('id: .abuseipdb', `id: ${id}`);
@@ -40,15 +43,21 @@ const raw = JSON.stringify({
   connectors: [{ id, version, definitionUrl, contentHash }],
 });
 
-describe('Connector catalog remote sync at start', () => {
+describe('Connector catalog EPR sync at start', () => {
   const defaultAdapter = axios.defaults.adapter;
   const paths: string[] = [];
-  const catalogServer = createServer(({ url }, res) => {
+  let zip: Buffer;
+  const registryServer = createServer(({ url }, res) => {
     paths.push(url ?? '');
-    if (url === '/catalog/manifest.json') {
-      res.end(raw);
-    } else if (url === `/catalog/${definitionUrl}`) {
-      res.end(yaml);
+    const { pathname } = new URL(url ?? '/', 'http://localhost');
+    if (pathname === '/registry/search') {
+      res.end(
+        JSON.stringify([
+          { name: 'kibana_connector_specs', version: packageVersion, download: downloadPath },
+        ])
+      );
+    } else if (pathname === `/registry${downloadPath}`) {
+      res.end(zip);
     } else {
       res.writeHead(404).end();
     }
@@ -57,14 +66,15 @@ describe('Connector catalog remote sync at start', () => {
 
   beforeAll(async () => {
     axios.defaults.adapter = 'http';
-    await once(catalogServer.listen(0, '127.0.0.1'), 'listening');
-    const { port } = catalogServer.address() as AddressInfo;
+    zip = await createCatalogZip({ 'catalog.json': raw, [definitionUrl]: yaml });
+    await once(registryServer.listen(0, '127.0.0.1'), 'listening');
+    const { port } = registryServer.address() as AddressInfo;
     servers = await setupTestServers(
       {
         xpack: {
           // SLO's resource installer can retry after Elasticsearch shuts down.
           slo: { enabled: false },
-          actions: { catalog: { enabled: true, url: `http://127.0.0.1:${port}/catalog` } },
+          actions: { catalog: { enabled: true, registryUrl: `http://127.0.0.1:${port}/registry` } },
         },
       },
       { dev: true }
@@ -78,7 +88,7 @@ describe('Connector catalog remote sync at start', () => {
       axios.defaults.adapter = defaultAdapter;
       await Promise.all([
         servers?.esServer.stop(),
-        new Promise<void>((resolve) => catalogServer.close(() => resolve())),
+        new Promise<void>((resolve) => registryServer.close(() => resolve())),
       ]);
     }
   });
@@ -92,7 +102,9 @@ describe('Connector catalog remote sync at start', () => {
     await actionsStart.whenCatalogReady();
 
     expect(actionsStart.getAllTypes()).toContain(id);
-    expect(paths).toEqual(['/catalog/manifest.json', `/catalog/${definitionUrl}`]);
+    expect(paths).toHaveLength(2);
+    expect(paths[0]).toContain('/registry/search?');
+    expect(paths[1]).toBe(`/registry${downloadPath}`);
     const storage = createConnectorCatalogStorage({
       esClient: servers.esServer.es.getClient(),
       logger: loggingSystemMock.createLogger(),

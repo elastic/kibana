@@ -100,7 +100,7 @@ describe('Connector catalog at start', () => {
     mockApi = createServer((request, response) => {
       const { method, url = '', headers } = request;
       receivedRequests.push({ method, path: url.split('?')[0], headers });
-      if (url.startsWith('/catalog/')) {
+      if (url.startsWith('/registry/')) {
         response.writeHead(404).end();
         return;
       }
@@ -116,7 +116,7 @@ describe('Connector catalog at start', () => {
           // SLO's resource installer can retry after Elasticsearch shuts down.
           slo: { enabled: false },
           actions: {
-            catalog: { enabled: true, registryUrl: `http://127.0.0.1:${port}/catalog` },
+            catalog: { enabled: true, registryUrl: `http://127.0.0.1:${port}/registry` },
             preconfigured: {
               [CONNECTOR_ID]: {
                 name: 'Catalog spec connector',
@@ -179,9 +179,8 @@ describe('Connector catalog at start', () => {
     await actionsStart.whenCatalogReady();
 
     expect(actionsStart.getAllTypes()).toContain(CATALOG_TYPE_ID);
-    expect(receivedRequests).toContainEqual(
-      expect.objectContaining({ method: 'GET', path: '/catalog/manifest.json' })
-    );
+    // A stored manifest is the last known working state, so start does not call the registry.
+    expect(receivedRequests.filter(({ path }) => path.startsWith('/registry/'))).toEqual([]);
 
     const response = await actionsStart
       .getUnsecuredActionsClient()
