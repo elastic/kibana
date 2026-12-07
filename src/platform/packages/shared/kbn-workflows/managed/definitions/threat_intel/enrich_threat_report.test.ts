@@ -25,6 +25,15 @@ const findStepByName = (steps: unknown[], name: string): Record<string, unknown>
   return undefined;
 };
 
+const collectStepsByType = (steps: unknown[], type: string): Array<Record<string, unknown>> =>
+  steps.flatMap((step) => {
+    const s = step as Record<string, unknown>;
+    const nested = ['steps', 'else'].flatMap((key) =>
+      Array.isArray(s[key]) ? collectStepsByType(s[key] as unknown[], type) : []
+    );
+    return s.type === type ? [s, ...nested] : nested;
+  });
+
 /**
  * These assertions run against the static yaml the definition ships. There is no
  * workflow-execution harness in this package, so this cannot prove how the engine
@@ -200,23 +209,38 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     expect(step.if).toContain('steps.enrich_report_core.error == null');
   });
 
-  it('excludes hard-rejected reports from already-extracted fingerprint dedup', () => {
-    const step = findStepByName(workflow.steps, 'check_already_extracted') as {
-      with?: { query?: { bool?: { must_not?: unknown[] } } };
-    };
-    const mustNot = step.with?.query?.bool?.must_not ?? [];
-    // enrich_workflow_rejected is the current value, workflow_v4_rejected the legacy one.
-    // Object form is what the editor's ES connector schema requires for a boolean term.
-    expect(mustNot).toEqual(
-      expect.arrayContaining([
-        {
-          terms: {
-            'lineage.extraction_method': ['enrich_workflow_rejected', 'workflow_v4_rejected'],
-          },
-        },
-        { term: { 'extracted.gate.is_intelligence': { value: false } } },
-      ])
-    );
+  describe('pending report selection', () => {
+    it('has no fingerprint dedup step', () => {
+      expect(findStepByName(workflow.steps, 'check_already_extracted')).toBeUndefined();
+      expect(findStepByName(workflow.steps, 'skip_already_extracted')).toBeUndefined();
+      expect(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.yaml).not.toContain('already_extracted');
+    });
+
+    it('starts each report with load_full_doc', () => {
+      const foreach = findStepByName(workflow.steps, 'extract_each_report') as {
+        steps: Array<{ name?: string }>;
+      };
+      expect(foreach.steps[0].name).toBe('load_full_doc');
+    });
+
+    // A skip keyed on another document strands the report: it writes nothing, so the report
+    // stays pending and occupies the driver window on every run. Each continue below keys on
+    // the item's own state. Adding one means deciding that again, so it must touch this list.
+    it('only continues past a report on its own gate outcome or step failure', () => {
+      const names = collectStepsByType(workflow.steps, 'loop.continue').map((step) => step.name);
+      expect(names.sort()).toEqual([
+        'retry_gate_failure',
+        'retry_gate_rejection_persist_failure',
+        'stop_rejected_report',
+      ]);
+    });
+
+    it('does not fetch the fingerprint on the driver query', () => {
+      const load = findStepByName(workflow.steps, 'load_pending_reports') as {
+        with?: { _source?: string[] };
+      };
+      expect(load.with?._source).not.toContain('content_fingerprint');
+    });
   });
 
   it('skips a report on gate-rejection persist failure without aborting the foreach', () => {
