@@ -95,31 +95,29 @@ spaceTest.describe('Panel messages (dashboard)', { tag: tags.deploymentAgnostic 
     await scoutSpace.savedObjects.cleanStandardList();
   });
 
-  for (const { state, panelTitle, messageTestSubj, expectedTexts } of PANEL_MESSAGE_CASES) {
-    spaceTest(`shows a message for ${state}`, async ({ pageObjects }) => {
-      await pageObjects.dashboard.openDashboardWithId(dashboardId, { waitForRender: false });
+  spaceTest('each panel shows the message for its state', async ({ page, pageObjects }) => {
+    await pageObjects.dashboard.openDashboardWithId(dashboardId, { waitForRender: false });
 
-      const message = pageObjects.dashboard
-        .getPanelHoverActionsLocator(panelTitle)
-        .getByTestId(messageTestSubj);
-      await expect(message).toBeVisible();
-      for (const text of expectedTexts) {
-        await expect(message).toContainText(text);
-      }
-    });
-  }
+    for (const { state, panelTitle, messageTestSubj, expectedTexts } of PANEL_MESSAGE_CASES) {
+      await spaceTest.step(`shows a message for ${state}`, async () => {
+        const message = pageObjects.dashboard
+          .getPanelHoverActionsLocator(panelTitle)
+          .getByTestId(messageTestSubj);
+        await expect(message).toBeVisible();
+        for (const text of expectedTexts) {
+          await expect(message).toContainText(text);
+        }
+      });
+    }
 
-  spaceTest(
-    'view details opens the failed request in the inspector',
-    async ({ page, pageObjects }) => {
+    // The inspector covers the dashboard, so this runs after the panels are checked.
+    await spaceTest.step('view details opens the failed request in the inspector', async () => {
       const [{ panelTitle, messageTestSubj }] = PANEL_MESSAGE_CASES;
-      await pageObjects.dashboard.openDashboardWithId(dashboardId, { waitForRender: false });
-
       await pageObjects.dashboard
         .getPanelHoverActionsLocator(panelTitle)
         .getByTestId(`${messageTestSubj}-viewDetails`)
         .click();
       await expect(page.testSubj.locator('inspectorPanel')).toBeVisible();
-    }
-  );
+    });
+  });
 });
