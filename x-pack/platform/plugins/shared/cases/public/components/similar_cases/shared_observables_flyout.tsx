@@ -19,7 +19,9 @@ import {
   EuiFlyout,
   EuiFlyoutBody,
   EuiFlyoutHeader,
+  EuiScreenReaderLive,
   EuiScreenReaderOnly,
+  EuiSkeletonText,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -96,6 +98,12 @@ export const SharedObservablesFlyout = ({
     (event: React.ChangeEvent<HTMLInputElement>) => setSearchInput(event.target.value),
     []
   );
+
+  // Only the listed observables are searched while the list is partial, so say so.
+  const noMatchesMessage = list.isPartial
+    ? i18n.NO_MATCHING_LISTED_SHARED_OBSERVABLES(list.reachable)
+    : i18n.NO_MATCHING_SHARED_OBSERVABLES;
+  const showsNoMatches = !list.isLoading && !list.isError && list.total === 0;
 
   const columns = useMemo<Array<EuiBasicTableColumn<SharedObservable>>>(
     () => [
@@ -203,20 +211,27 @@ export const SharedObservablesFlyout = ({
           </EuiFlexItem>
         </EuiFlexGroup>
         <EuiSpacer size="s" />
-        <EuiBasicTable
-          tableCaption={i18n.SHARED_OBSERVABLES_FLYOUT_TITLE}
-          // Sizes the columns by their content, as the observables tab does: long values get the room.
-          tableLayout="auto"
-          items={list.observables}
-          columns={columns}
-          // Screen readers announce the value with each cell of its row, the copy button included.
-          rowHeader="value"
-          rowProps={rowProps}
-          loading={list.isFetching}
-          error={list.isError ? i18n.SHARED_OBSERVABLES_LOAD_ERROR : undefined}
-          noItemsMessage={i18n.NO_MATCHING_SHARED_OBSERVABLES}
-          data-test-subj={`${TEST_SUBJ}-table`}
-        />
+        {/* Without the empty message: a table with no rows yet would show it while loading. */}
+        {list.isLoading ? (
+          <EuiSkeletonText lines={10} data-test-subj={`${TEST_SUBJ}-loading`} />
+        ) : (
+          <EuiBasicTable
+            tableCaption={i18n.SHARED_OBSERVABLES_FLYOUT_TITLE}
+            // Sizes the columns by their content, as the observables tab does: long values get the room.
+            tableLayout="auto"
+            items={list.observables}
+            columns={columns}
+            // Screen readers announce the value with each cell of its row, the copy button included.
+            rowHeader="value"
+            rowProps={rowProps}
+            loading={list.isFetching}
+            error={list.isError ? i18n.SHARED_OBSERVABLES_LOAD_ERROR : undefined}
+            noItemsMessage={noMatchesMessage}
+            data-test-subj={`${TEST_SUBJ}-table`}
+          />
+        )}
+        {/* The page range announces results; with none, it is gone, so announce that instead. */}
+        <EuiScreenReaderLive>{showsNoMatches ? noMatchesMessage : ''}</EuiScreenReaderLive>
         {(list.total > 0 || list.hasPreviousPage) && (
           <>
             <EuiSpacer size="s" />
