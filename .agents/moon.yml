@@ -1,0 +1,21 @@
+$schema: https://moonrepo.dev/schemas/project.json
+id: 'kibana-agents'
+language: typescript
+toolchains:
+  default: node
+owners:
+  defaultOwner: '@elastic/kibana-operations'
+project:
+  title: 'kibana-agents'
+  description: Moon project for the .agents directory (agent skills and their checks)
+  sourceRoot: .agents
+workspace:
+  inheritedTasks:
+    include: []
+tasks:
+  jest:
+    command: node
+    args: ['scripts/jest', '--config', .agents/jest.config.js]
+    options:
+      runFromWorkspaceRoot: true
+    inputs: ['**/*', '/AGENTS.md']
