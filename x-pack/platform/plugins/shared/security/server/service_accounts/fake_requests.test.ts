@@ -398,9 +398,12 @@ describe('ServiceAccountFakeRequests', () => {
     });
 
     it.each([
-      new ServiceAccountTokenExchangeError(new Error('revoked'), { retryable: false }),
-      new Error('unclassified failure'),
-    ])('retains terminal failure and never returns a cached token: %s', async (error) => {
+      [
+        'token exchange failure',
+        new ServiceAccountTokenExchangeError(new Error('revoked'), { retryable: false }),
+      ],
+      ['unclassified failure', new Error('unclassified failure')],
+    ])('retains terminal failure and never returns a cached token: %s', async (_name, error) => {
       const request = await fakeRequests.create({ serviceAccountId: 'sa-id' });
       mintToken.mockRejectedValueOnce(error);
       await expect(fakeRequests.ensureFreshToken(request, 0, 'reauthenticate')).rejects.toBe(error);
@@ -1228,7 +1231,7 @@ describe('isTerminalMintFailure', () => {
     ['a rate limit', Boom.tooManyRequests('slow down'), false],
     ['a server error', Boom.serverUnavailable('store unavailable'), false],
     ['an unexpected exception', new Error('boom'), false],
-  ])('treats %s raised by the interceptor as terminal: %s', (_name, error, terminal) => {
+  ])('classifies %s raised by the interceptor', (_name, error, terminal) => {
     expect(isTerminalMintFailure(error, { raisedByInterceptor: true })).toBe(terminal);
   });
 

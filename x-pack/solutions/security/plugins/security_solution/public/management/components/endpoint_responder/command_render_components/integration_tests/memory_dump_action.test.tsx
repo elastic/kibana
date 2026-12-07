@@ -17,7 +17,10 @@ import {
   getConsoleManagerMockRenderResultQueriesAndActions,
 } from '../../../console/components/console_manager/mocks';
 import { enterConsoleCommand } from '../../../console/mocks';
-import type { EndpointPrivileges } from '../../../../../../common/endpoint/types';
+import type {
+  EndpointPrivileges,
+  ResponseActionMemoryDumpOutputContent,
+} from '../../../../../../common/endpoint/types';
 import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
 import { getEndpointConsoleCommands } from '../..';
 import React from 'react';
@@ -207,6 +210,37 @@ describe('Memory dump response action', () => {
           'memoryDump-actionResult-memoryDumpResults-failure-response-action-failure-info'
         )
       ).toHaveTextContent('memory dump failed on host');
+    });
+
+    it.each`
+      code                                             | message
+      ${'ra_memory-dump_error_too-big'}                | ${'The memory dump is too large to upload'}
+      ${'ra_memory-dump_error_upload-timeout'}         | ${'Memory dump upload timed out'}
+      ${'ra_memory-dump_error_upload-api-unreachable'} | ${'The upload service is unreachable'}
+    `('should display message for response code $code', async ({ code, message }) => {
+      apiMocks.responseProvider.actionDetails.mockReturnValue({
+        data: new EndpointActionGenerator(
+          'seed'
+        ).generateActionDetails<ResponseActionMemoryDumpOutputContent>({
+          agents: ['a.b.c'],
+          command: 'memory-dump',
+          wasSuccessful: false,
+          agentState: { 'a.b.c': { wasSuccessful: false } },
+          outputs: { 'a.b.c': { type: 'json', content: { code } } },
+        }),
+      });
+      await render();
+      await enterConsoleCommand(renderResult, user, 'memory-dump --kernel');
+
+      await waitFor(() => {
+        expect(renderResult.getByTestId('memoryDump-actionFailure')).toBeTruthy();
+      });
+
+      expect(
+        renderResult.getByTestId(
+          'memoryDump-actionResult-memoryDumpResults-failure-response-action-failure-info'
+        )
+      ).toHaveTextContent(message);
     });
 
     it.each`

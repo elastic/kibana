@@ -20,6 +20,7 @@ import {
   evalGuard,
   INVESTIGATION_ID,
   renderReport,
+  renderValue,
   stepNamed,
   stepsOf,
   topLevelSteps,
@@ -413,7 +414,9 @@ describe('Rule Tuning outcome reports', () => {
       expect(
         renderReport(getReport(), {
           steps: {
-            create_investigation: { output: { conversation_id: INVESTIGATION_ID } },
+            find_or_create_investigation: {
+              output: { investigationConversationId: INVESTIGATION_ID },
+            },
             fetch_rule: {
               output: {
                 enabled: true,
@@ -473,7 +476,9 @@ describe('Rule Tuning outcome reports', () => {
         steps: {
           ...(ruleAvailable
             ? {
-                create_investigation: { output: { conversation_id: INVESTIGATION_ID } },
+                find_or_create_investigation: {
+                  output: { investigationConversationId: INVESTIGATION_ID },
+                },
                 diagnose_rule: {
                   output: { structured_output: { change_type: changeType, confidence } },
                 },
@@ -714,22 +719,76 @@ describe('Rule Coverage outcome reports', () => {
     const steps = topLevelSteps(ALERTZERO_COVERAGE_WORKER_WORKFLOW.yaml);
     const report = stepNamed(steps, 'report_worker_run_completed');
 
-    describeReportStep(steps, 'report_worker_run_completed', 'worker_run_completed', 'emit_result');
+    describeReportStep(
+      steps,
+      'report_worker_run_completed',
+      'worker_run_completed',
+      'emit_search_failure'
+    );
+
+    // A failed dependency check ends the run before `report_worker_run_completed`, so the
+    // blocked run is reported on its own, right before the run fails.
+    describeReportStep(
+      steps,
+      'report_worker_blocked',
+      'worker_run_completed',
+      'fail_context_engine_unavailable'
+    );
+
+    it.each([
+      [
+        'Context Engine is unavailable',
+        { check_context_engine: { error: { message: 'HTTP 404' } } },
+        true,
+      ],
+      ['AlertZero is unavailable', { check_alertzero: { error: { message: 'HTTP 503' } } }, true],
+      [
+        'both checks pass',
+        { check_context_engine: { output: {} }, check_alertzero: { output: {} } },
+        false,
+      ],
+    ])('reports a blocked run when %s: %s', (_case, checks, reported) => {
+      expect(evalGuard(stepNamed(steps, 'report_worker_blocked'), { steps: checks })).toBe(
+        reported
+      );
+    });
 
     const MAX_OPEN_CHECKS = 100;
     const BATCH_SIZE = 5;
+
+    // The search step as it looks after a run: its error, or its hits. The sweep's own
+    // `resolve_search_error_type` and `resolve_search_unreadable` expressions turn an error
+    // into the `unreadable` flag.
+    const searchSteps = (pending: number, searchError?: string): Record<string, unknown> => {
+      const search = searchError
+        ? { error: { message: searchError } }
+        : { output: { hits: { hits: [], total: { value: pending } } } };
+      const type = renderValue(stepNamed(steps, 'resolve_search_error_type').with?.type, {
+        steps: { search_pending_indicators: search },
+      });
+      const resolved = {
+        search_pending_indicators: search,
+        resolve_search_error_type: { output: { type } },
+      };
+      const unreadable = renderValue(
+        stepNamed(steps, 'resolve_search_unreadable').with?.unreadable,
+        { steps: resolved }
+      );
+
+      return { ...resolved, resolve_search_unreadable: { output: { unreadable } } };
+    };
 
     const sweepContext = ({
       inFlight = 0,
       lookupFailed = false,
       pending = 0,
-      searchFailed = false,
+      searchError,
       started = 0,
     }: {
       inFlight?: number;
       lookupFailed?: boolean;
       pending?: number;
-      searchFailed?: boolean;
+      searchError?: string;
       started?: number;
     }): Record<string, unknown> => ({
       consts: { no_rows: [] },
@@ -745,9 +804,7 @@ describe('Rule Coverage outcome reports', () => {
           },
         },
         resolve_free_slots: { output: { free: Math.max(MAX_OPEN_CHECKS - inFlight, 0) } },
-        search_pending_indicators: searchFailed
-          ? { error: { message: 'index_not_found_exception' } }
-          : { output: { hits: { hits: [], total: { value: pending } } } },
+        ...searchSteps(pending, searchError),
       },
     });
 
@@ -819,8 +876,34 @@ describe('Rule Coverage outcome reports', () => {
         },
       ],
       [
+        'a missing gaps index, as an empty queue',
+        { searchError: 'index_not_found_exception' },
+        {
+          candidates_found: 0,
+          degraded_reason: 'none',
+          items_dispatched: 0,
+          items_in_flight: '0',
+          lookup_failed: false,
+          run_outcome: 'empty_nothing_pending',
+          source_read_failed: false,
+        },
+      ],
+      [
+        'a closed gaps index, as a failed search',
+        { searchError: 'index_closed_exception' },
+        {
+          candidates_found: 0,
+          degraded_reason: 'dependency_unavailable',
+          items_dispatched: 0,
+          items_in_flight: '0',
+          lookup_failed: false,
+          run_outcome: 'failed_source_unavailable',
+          source_read_failed: true,
+        },
+      ],
+      [
         'a failed search',
-        { searchFailed: true },
+        { searchError: 'search_phase_execution_exception' },
         {
           candidates_found: 0,
           degraded_reason: 'dependency_unavailable',
@@ -896,7 +979,9 @@ describe('Rule Coverage outcome reports', () => {
       expect(
         renderReport(getReport(), {
           steps: {
-            create_investigation: { output: { conversation_id: INVESTIGATION_ID } },
+            find_or_create_investigation: {
+              output: { investigationConversationId: INVESTIGATION_ID },
+            },
             ...outputs,
           },
         })
@@ -929,7 +1014,9 @@ describe('Rule Coverage outcome reports', () => {
     ): Record<string, unknown> => ({
       steps: {
         coverage_check: { output: { structured_output: { verdict } } },
-        create_investigation: verdict ? { output: { conversation_id: INVESTIGATION_ID } } : {},
+        find_or_create_investigation: verdict
+          ? { output: { investigationConversationId: INVESTIGATION_ID } }
+          : {},
         ...stepOutputs,
       },
     });
