@@ -1,21 +1,20 @@
 # Package registry (PoC)
 
-Proof of concept. Reads signed packages from the Elastic Package Registry (EPR) for any Kibana consumer, without the Fleet plugin. It owns how Kibana talks to EPR; each consumer decides what a package's files mean. The connector catalog (`connector_catalog_epr`) is the first consumer.
+Proof of concept. Reads signed packages from the Elastic Package Registry (EPR), or from a folder for air-gapped installs, for any Kibana consumer, without the Fleet plugin. It owns how Kibana talks to EPR; each consumer decides what a package's files mean. The connector catalog (`connector_catalog_epr`) is the first consumer.
 
 ## Architecture
 
 The plugin has a generic client and one backend per kind of registry.
 
-- **Backend** (`server/backends`): speaks the API of one kind of registry. It lists the versions of a package, fetches a version, checks its signature, and reads its files. EPR is the only backend today. Another one, such as the Workflows library CDN or a local folder for air-gapped installs, is a new `RegistryBackendFactory` in `REGISTRY_BACKENDS`.
+- **Backend** (`server/backends`): speaks the API of one kind of registry. It lists the versions of a package, fetches a version, checks its signature, and reads its files. `xpack.packageRegistry.backend` selects it: `epr` or `folder`. Both read the same signed zips, with the shared code in `backends/zip_package`. Another kind, such as the Workflows library CDN, is a new `RegistryBackendFactory` in `REGISTRY_BACKENDS`; it takes its own settings from the plugin config.
 - **Client** (`registry_client.ts`): applies the rules every backend shares:
-  - no request when air-gapped;
   - the verification policy;
   - the Kibana version range the package declares;
   - the total size of the files read.
 
 ## API
 
-The setup and start contracts are the same: `registryUrl` and `createClient({ read? })`. A client has:
+The setup and start contracts are the same: `location` (the registry URL without credentials, or the folder, for display) and `createClient({ read? })`. A client has:
 
 - `listVersions(name)`: the versions that support this Kibana, highest first.
 - `openPackage(version, { verification, maxUnpackedBytes })`: fetches the version and checks its signature before anything is unpacked, then checks this Kibana against the package's range. Files are read on demand with `listFiles()` and `readFile(path)`, within `maxUnpackedBytes` in total.
@@ -35,23 +34,33 @@ The setup and start contracts are the same: `registryUrl` and `createClient({ re
 - The `/search` response is validated, and the `name` and `version` in the signed `manifest.yml` must match the listed version.
 - A zip that lists a file twice is refused; yauzl refuses absolute paths and `..` in entry names.
 
+### The folder backend
+
+For air-gapped installs. `xpack.packageRegistry.packagesPath` is a folder on the Kibana host holding the files EPR serves, downloaded from it: `<name>-<version>.zip` and its signature `<name>-<version>.zip.sig`. To update, add a newer pair.
+
+- `listVersions` lists the zips named after the package, and leaves out a version whose `conditions.kibana.version` excludes this Kibana. That listing reads the range without the signature check; `openPackage` checks both.
+- Signatures, the Kibana range, the manifest name and version, and the size limits are checked as for EPR. A zip is at most 10 MB.
+- Only the file named after the package version is opened, in the folder itself.
+- It sends no network request, so it works with `isAirGapped: true`.
+
 ## Settings
 
 Independent of Fleet's settings for now. Each mirrors a Fleet setting.
 
 ```yaml
-xpack.packageRegistry.backend: epr                          # the kind of registry; only epr for now
+xpack.packageRegistry.backend: epr                          # epr, or folder for air-gapped installs
 xpack.packageRegistry.registryUrl: https://epr.elastic.co   # xpack.fleet.registryUrl
 xpack.packageRegistry.proxyUrl: http://proxy.internal:3128  # xpack.fleet.registryProxyUrl
 xpack.packageRegistry.gpgKeyPath: /path/to/GPG-KEY-elasticsearch   # xpack.fleet.packageVerification.gpgKeyPath
-xpack.packageRegistry.isAirGapped: false                    # xpack.fleet.isAirGapped
+xpack.packageRegistry.isAirGapped: false                    # xpack.fleet.isAirGapped: no network request, from any reader
+xpack.packageRegistry.packagesPath: /var/lib/kibana/packages # the folder backend's folder
 ```
 
 `proxyUrl` applies to the default reader only. A consumer can pass its own reader: the connector catalog passes the actions reader, so `xpack.actions.proxyUrl`, `ssl`, `customHosts` and `allowedHosts` apply to it.
 
 `gpgKeyPath` defaults to the key file that the Kibana build downloads into this plugin, `x-pack/platform/plugins/shared/package_registry/target/keys/GPG-KEY-elasticsearch`, as it does for Fleet. A development checkout does not have it; download https://artifacts.elastic.co/GPG-KEY-elasticsearch there, or set `gpgKeyPath`.
 
-`registryUrl` may hold a user name and password for a mirror. They are left out of the `registryUrl` the contract shows, and out of the default reader's errors.
+`registryUrl` may hold a user name and password for a mirror. They are left out of the `location` the contract shows, and out of the default reader's errors.
 
 ## Test helpers
 

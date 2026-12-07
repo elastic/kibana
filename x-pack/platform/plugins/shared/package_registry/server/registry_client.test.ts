@@ -6,7 +6,7 @@
  */
 
 import { createEprBackend } from './backends/epr/epr_backend';
-import type { RegistryClientOptions } from './registry_client';
+import { config } from './config';
 import { createRegistryClient } from './registry_client';
 import type { ServedPackage, SigningKey } from './test_utils';
 import {
@@ -48,16 +48,25 @@ describe('createRegistryClient', () => {
   };
 
   // The client over the EPR backend, as the plugin builds it.
-  const createClient = (overrides: Partial<Omit<RegistryClientOptions, 'backend'>> = {}) => {
-    const options = {
-      registryUrl: REGISTRY_URL,
-      kibanaVersion: KIBANA_VERSION,
-      isAirGapped: false,
-      readPublicKey: async () => keys.publicKey.armor(),
-      ...overrides,
-    };
-    return createRegistryClient({ ...options, backend: createEprBackend({ ...options, read }) });
-  };
+  const createClient = ({
+    registryUrl = REGISTRY_URL,
+    kibanaVersion = KIBANA_VERSION,
+    readPublicKey = async () => keys.publicKey.armor(),
+  }: {
+    registryUrl?: string;
+    kibanaVersion?: string;
+    readPublicKey?: () => Promise<string>;
+  } = {}) =>
+    createRegistryClient({
+      kibanaVersion,
+      readPublicKey,
+      backend: createEprBackend(config.schema.validate({ registryUrl }), {
+        kibanaVersion,
+        read,
+        readPublicKey,
+        maxPackageBytes: 1024 * 1024,
+      }),
+    });
 
   const options = (overrides: Partial<GetPackageOptions> = {}): GetPackageOptions => ({
     include: (path) => path.startsWith('content/'),
@@ -282,24 +291,6 @@ describe('createRegistryClient', () => {
     ).resolves.toEqual(expect.objectContaining({ verified: false }));
   });
 
-  it('sends no request when air-gapped', async () => {
-    const client = createClient({ isAirGapped: true });
-    const message = 'The package registry is not used: xpack.packageRegistry.isAirGapped is true';
-
-    await expect(client.listVersions(NAME)).rejects.toThrow(message);
-    await expect(
-      client.getPackage(
-        {
-          name: NAME,
-          version: '1.0.0',
-          locator: { download: '/x.zip', signaturePath: '/x.zip.sig' },
-        },
-        options()
-      )
-    ).rejects.toThrow(message);
-    expect(read).not.toHaveBeenCalled();
-  });
-
   describe('with any backend', () => {
     const backendPackage = (overrides: Partial<BackendPackage> = {}): BackendPackage => {
       const files = new Map([
@@ -322,14 +313,13 @@ describe('createRegistryClient', () => {
     };
     const stubClient = (opened: BackendPackage) => {
       const backend: RegistryBackend = {
+        location: 'stub',
         listVersions: async () => [],
         open: jest.fn(async () => opened),
       };
       return createRegistryClient({
         backend,
-        registryUrl: REGISTRY_URL,
         kibanaVersion: KIBANA_VERSION,
-        isAirGapped: false,
         readPublicKey: async () => '',
       });
     };

@@ -22,7 +22,7 @@ export type {
   PackageVerificationPolicy,
   RegistryPackage,
   RegistryBackend,
-  RegistryBackendContext,
+  RegistryBackendRuntime,
   RegistryBackendFactory,
   RegistryPackageVersion,
   RegistryReader,

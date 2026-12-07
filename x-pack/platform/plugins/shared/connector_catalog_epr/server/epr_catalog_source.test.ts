@@ -136,7 +136,7 @@ describe('createEprCatalogSource', () => {
 
   it('fails when no version supports this Kibana', async () => {
     await expect(createSource().getManifest()).rejects.toThrow(
-      `No version of ${PACKAGE_NAME} on ${REGISTRY_URL} supports this Kibana`
+      `No version of ${PACKAGE_NAME} in ${REGISTRY_URL} supports this Kibana`
     );
   });
 

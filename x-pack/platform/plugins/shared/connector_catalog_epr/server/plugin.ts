@@ -37,7 +37,7 @@ export class ConnectorCatalogEprPlugin implements Plugin<
     }
 
     actions.registerConnectorCatalogSource({
-      name: `EPR package ${packageName} at ${packageRegistry.registryUrl}`,
+      name: `Package ${packageName} from ${packageRegistry.location}`,
       // The package registry reads through `read`, which applies the actions network settings:
       // proxy, TLS and allowedHosts.
       createSource: ({ read }) =>

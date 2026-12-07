@@ -57,7 +57,7 @@ export const searchPackageVersions = async (
   const items = parseSearchResponse(await read(url.href, { signal }), url.href);
   return items
     .filter(({ name, version }) => name === packageName && semver.valid(version) !== null)
-    .map(({ name, version, download, signature_path: signaturePath }) => ({
+    .map(({ name, version, download, signature_path: signaturePath }): RegistryPackageVersion => ({
       name,
       version,
       locator: signaturePath ? { download, signaturePath } : { download },

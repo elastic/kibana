@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { PackageRegistryConfig } from './config';
+
 export interface RegistryRequestOptions {
   signal?: AbortSignal;
 }
@@ -63,8 +65,8 @@ export interface RegistryPackage {
 }
 
 export interface PackageRegistryClient {
-  /** For display: without a user name or password. */
-  readonly registryUrl: string;
+  /** Where packages come from, for display: a registry URL without credentials, or a folder. */
+  readonly location: string;
   /** The versions that support this Kibana, highest first. */
   listVersions(name: string, options?: RegistryRequestOptions): Promise<RegistryPackageVersion[]>;
   /**
@@ -87,8 +89,8 @@ export interface CreateClientOptions {
 }
 
 export interface PackageRegistryPluginSetup {
-  /** For display: without a user name or password. */
-  readonly registryUrl: string;
+  /** Where packages come from, for display: a registry URL without credentials, or a folder. */
+  readonly location: string;
   createClient(options?: CreateClientOptions): PackageRegistryClient;
 }
 
@@ -109,6 +111,8 @@ export interface BackendPackage {
 
 /** Speaks the API of one kind of registry. */
 export interface RegistryBackend {
+  /** Where packages come from, for display. */
+  location: string;
   listVersions(name: string, options: RegistryRequestOptions): Promise<RegistryPackageVersion[]>;
   /**
    * Fetches a version and checks its signature before anything is unpacked. With the `required`
@@ -120,13 +124,19 @@ export interface RegistryBackend {
   ): Promise<BackendPackage>;
 }
 
-export interface RegistryBackendContext {
-  registryUrl: string;
+export interface RegistryBackendRuntime {
   /** The running Kibana version, possibly with a build suffix such as -SNAPSHOT. */
   kibanaVersion: string;
+  /** Network reads. Refuses every request when xpack.packageRegistry.isAirGapped is true. */
   read: RegistryReader;
   /** Reads Elastic's armored OpenPGP public key. Rejects when it cannot be read. */
   readPublicKey: () => Promise<string>;
+  /** Bounds the size of a package zip that a backend reads without `read`. */
+  maxPackageBytes: number;
 }
 
-export type RegistryBackendFactory = (context: RegistryBackendContext) => RegistryBackend;
+/** Each backend takes its own settings from the plugin config. */
+export type RegistryBackendFactory = (
+  config: PackageRegistryConfig,
+  runtime: RegistryBackendRuntime
+) => RegistryBackend;

@@ -19,14 +19,14 @@ const setupPlugin = (rawConfig: Record<string, unknown>) => {
   );
   const actions = actionsMock.createSetup();
   const client: PackageRegistryClient = {
-    registryUrl: 'https://epr.elastic.co',
+    location: 'https://epr.elastic.co',
     listVersions: jest.fn().mockResolvedValue([]),
     openPackage: jest.fn(),
     getPackage: jest.fn(),
     verifyPackageSignature: jest.fn(),
   };
   const packageRegistry = {
-    registryUrl: 'https://epr.elastic.co',
+    location: 'https://epr.elastic.co',
     createClient: jest.fn(() => client),
   };
   new ConnectorCatalogEprPlugin(context).setup(coreMock.createSetup(), {
@@ -47,7 +47,7 @@ describe('ConnectorCatalogEprPlugin', () => {
     const { actions } = setupPlugin({ enabled: true });
 
     expect(actions.registerConnectorCatalogSource).toHaveBeenCalledWith({
-      name: 'EPR package kibana_connector_specs at https://epr.elastic.co',
+      name: 'Package kibana_connector_specs from https://epr.elastic.co',
       createSource: expect.any(Function),
       checkManifestUpdate: checkEprManifestUpdate,
     });
@@ -59,7 +59,7 @@ describe('ConnectorCatalogEprPlugin', () => {
     const read = jest.fn();
 
     await expect(createSource({ read }).getManifest()).rejects.toThrow(
-      'No version of kibana_connector_specs on https://epr.elastic.co supports this Kibana'
+      'No version of kibana_connector_specs in https://epr.elastic.co supports this Kibana'
     );
     expect(packageRegistry.createClient).toHaveBeenCalledWith({ read });
     expect(client.listVersions).toHaveBeenCalledWith('kibana_connector_specs', {

@@ -7,7 +7,6 @@
 
 import { PackageSizeLimitError } from './errors';
 import { assertSupportsKibanaVersion } from './kibana_version';
-import { redactUrl } from './redact_url';
 import { verifyDetachedSignature } from './signature';
 import type {
   OpenedPackage,
@@ -18,34 +17,21 @@ import type {
 
 export interface RegistryClientOptions {
   backend: RegistryBackend;
-  registryUrl: string;
   kibanaVersion: string;
-  isAirGapped: boolean;
   /** Reads Elastic's armored OpenPGP public key. */
   readPublicKey: () => Promise<string>;
 }
 
 /**
- * Applies the rules every backend shares: no request when air-gapped, the verification policy,
- * the Kibana version range the package declares, and the size limit on the files read.
+ * Applies the rules every backend shares: the verification policy, the Kibana version range the
+ * package declares, and the size limit on the files read.
  */
 export const createRegistryClient = ({
   backend,
-  registryUrl,
   kibanaVersion,
-  isAirGapped,
   readPublicKey,
 }: RegistryClientOptions): PackageRegistryClient => {
-  const assertReachable = () => {
-    if (isAirGapped) {
-      throw new Error(
-        'The package registry is not used: xpack.packageRegistry.isAirGapped is true'
-      );
-    }
-  };
-
   const openPackage: PackageRegistryClient['openPackage'] = async (pkg, options) => {
-    assertReachable();
     const { verification: policy, maxUnpackedBytes, signal } = options;
     const label = `${pkg.name}-${pkg.version}`;
     const opened = await backend.open(pkg, { verification: policy, signal });
@@ -89,12 +75,10 @@ export const createRegistryClient = ({
   };
 
   return {
-    registryUrl: redactUrl(registryUrl),
+    location: backend.location,
 
-    listVersions: async (name: string, { signal }: RegistryRequestOptions = {}) => {
-      assertReachable();
-      return backend.listVersions(name, { signal });
-    },
+    listVersions: (name: string, { signal }: RegistryRequestOptions = {}) =>
+      backend.listVersions(name, { signal }),
 
     openPackage,
 

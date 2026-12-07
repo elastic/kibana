@@ -36,15 +36,41 @@ describe('PackageRegistryPlugin', () => {
   it('gives the same contract at setup and start', () => {
     const plugin = createPlugin({ registryUrl: 'http://registry.test' });
 
-    expect(plugin.setup().registryUrl).toBe('http://registry.test');
+    expect(plugin.setup().location).toBe('http://registry.test');
     expect(plugin.start()).toBe(plugin.setup());
   });
 
   it('leaves the user name and password out of the registry URL it shows', () => {
     const plugin = createPlugin({ registryUrl: 'https://user:secret@mirror.test/epr' });
 
-    expect(plugin.setup().registryUrl).toBe('https://mirror.test/epr');
-    expect(plugin.setup().createClient().registryUrl).toBe('https://mirror.test/epr');
+    expect(plugin.setup().location).toBe('https://mirror.test/epr');
+    expect(plugin.setup().createClient().location).toBe('https://mirror.test/epr');
+  });
+
+  it('sends no request when air-gapped, through any reader', async () => {
+    const read = jest.fn();
+    const client = createPlugin({ isAirGapped: true }).setup().createClient({ read });
+
+    await expect(client.listVersions('some_content')).rejects.toThrow(
+      'No request is sent: xpack.packageRegistry.isAirGapped is true'
+    );
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('reads from a folder with the folder backend, also when air-gapped', () => {
+    const plugin = createPlugin({
+      backend: 'folder',
+      packagesPath: '/packages',
+      isAirGapped: true,
+    });
+
+    expect(plugin.setup().location).toBe('/packages');
+  });
+
+  it('needs packagesPath for the folder backend', () => {
+    expect(() => config.schema.validate({ backend: 'folder' })).toThrow(
+      'packagesPath is required when backend is "folder"'
+    );
   });
 
   it('uses the reader a consumer passes', async () => {

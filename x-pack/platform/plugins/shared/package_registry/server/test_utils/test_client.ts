@@ -6,6 +6,7 @@
  */
 
 import { createEprBackend } from '../backends/epr/epr_backend';
+import { config } from '../config';
 import { createRegistryClient } from '../registry_client';
 import type { PackageRegistryClient, RegistryReader } from '../types';
 
@@ -23,10 +24,13 @@ export const createTestRegistryClient = ({
 }): PackageRegistryClient => {
   const readPublicKey = async () => armoredPublicKey;
   return createRegistryClient({
-    backend: createEprBackend({ registryUrl, kibanaVersion, read, readPublicKey }),
-    registryUrl,
+    backend: createEprBackend(config.schema.validate({ registryUrl }), {
+      kibanaVersion,
+      read,
+      readPublicKey,
+      maxPackageBytes: 10 * 1024 * 1024,
+    }),
     kibanaVersion,
-    isAirGapped: false,
     readPublicKey,
   });
 };

@@ -52,13 +52,13 @@ export const createEprCatalogSource = ({
   maxUnpackedBytes,
   logger,
 }: EprCatalogSourceOptions): CatalogSource => {
-  const { registryUrl } = client;
+  const { location } = client;
   let current: LoadedCatalog | undefined;
 
   const loadLatestCatalog = async (signal?: AbortSignal): Promise<LoadedCatalog> => {
     const [latest] = await client.listVersions(packageName, { signal });
     if (!latest) {
-      throw new Error(`No version of ${packageName} on ${registryUrl} supports this Kibana`);
+      throw new Error(`No version of ${packageName} in ${location} supports this Kibana`);
     }
     const opened = await client.openPackage(latest, {
       // Unlike Fleet, a package that cannot be verified is refused, not used as "unknown".
@@ -76,7 +76,7 @@ export const createEprCatalogSource = ({
     );
     const signedBy = verification.status === 'verified' ? verification.keyId : 'unknown';
     logger.info(
-      `Loaded ${packageName}-${version} from ${registryUrl}: ${paths.size} catalog file(s), package signed by key ${signedBy}`
+      `Loaded ${packageName}-${version} from ${location}: ${paths.size} catalog file(s), package signed by key ${signedBy}`
     );
     return { version, opened, paths };
   };

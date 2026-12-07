@@ -10,12 +10,20 @@ import type { Plugin, PluginInitializerContext } from '@kbn/core/server';
 import { REGISTRY_BACKENDS } from './backends';
 import type { PackageRegistryConfig } from './config';
 import { createHttpReader } from './http_reader';
-import { redactUrl } from './redact_url';
 import { createRegistryClient } from './registry_client';
-import type { PackageRegistryPluginSetup, PackageRegistryPluginStart } from './types';
+import type {
+  CreateClientOptions,
+  PackageRegistryPluginSetup,
+  PackageRegistryPluginStart,
+  RegistryReader,
+} from './types';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+
+const refuseRead: RegistryReader = async () => {
+  throw new Error('No request is sent: xpack.packageRegistry.isAirGapped is true');
+};
 
 const readGpgKey = async (path: string): Promise<string> => {
   try {
@@ -34,8 +42,8 @@ export class PackageRegistryPlugin implements Plugin<
   private readonly contract: PackageRegistryPluginSetup;
 
   constructor(initializerContext: PluginInitializerContext<PackageRegistryConfig>) {
-    const { backend, registryUrl, proxyUrl, gpgKeyPath, isAirGapped } =
-      initializerContext.config.get();
+    const config = initializerContext.config.get();
+    const { backend, proxyUrl, gpgKeyPath, isAirGapped } = config;
     const createBackend = REGISTRY_BACKENDS[backend];
     const kibanaVersion = initializerContext.env.packageInfo.version;
     const defaultRead = createHttpReader({
@@ -43,19 +51,20 @@ export class PackageRegistryPlugin implements Plugin<
       timeoutMs: REQUEST_TIMEOUT_MS,
       maxResponseBytes: MAX_RESPONSE_BYTES,
     });
-    this.contract = {
-      registryUrl: redactUrl(registryUrl),
-      createClient: ({ read = defaultRead } = {}) => {
-        const readPublicKey = () => readGpgKey(gpgKeyPath);
-        return createRegistryClient({
-          backend: createBackend({ registryUrl, kibanaVersion, read, readPublicKey }),
-          registryUrl,
+    const readPublicKey = () => readGpgKey(gpgKeyPath);
+    const createClient = ({ read = defaultRead }: CreateClientOptions = {}) =>
+      createRegistryClient({
+        backend: createBackend(config, {
           kibanaVersion,
-          isAirGapped,
+          // Air-gapped applies to every reader, the default one and one a consumer passes.
+          read: isAirGapped ? refuseRead : read,
           readPublicKey,
-        });
-      },
-    };
+          maxPackageBytes: MAX_RESPONSE_BYTES,
+        }),
+        kibanaVersion,
+        readPublicKey,
+      });
+    this.contract = { location: createClient().location, createClient };
   }
 
   public setup(): PackageRegistryPluginSetup {

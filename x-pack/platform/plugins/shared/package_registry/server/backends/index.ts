@@ -7,11 +7,13 @@
 
 import type { RegistryBackendFactory } from '../types';
 import { createEprBackend } from './epr/epr_backend';
+import { createFolderBackend } from './folder/folder_backend';
 
 /**
  * The kinds of registry the plugin speaks, by the value of xpack.packageRegistry.backend.
- * Another one, such as the Workflows library CDN or a local folder, is a new entry here.
+ * Another one, such as the Workflows library CDN, is a new entry here.
  */
 export const REGISTRY_BACKENDS = {
   epr: createEprBackend,
+  folder: createFolderBackend,
 } as const satisfies Record<string, RegistryBackendFactory>;
