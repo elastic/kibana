@@ -103,7 +103,7 @@ export const getApprovalOutcomeBadge = (phase: ApprovalPhase): ApprovalOutcomeBa
     case 'aborted':
       return {
         color: 'warning',
-        iconType: 'stop',
+        iconType: 'crossCircle',
         label: APPROVAL_MODAL_TRANSLATIONS.abortedBadge,
         isLoading: false,
       };
