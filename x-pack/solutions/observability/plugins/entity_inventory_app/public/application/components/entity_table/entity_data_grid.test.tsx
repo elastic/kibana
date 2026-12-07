@@ -668,6 +668,29 @@ describe('EntityDataGrid', () => {
       );
     });
 
+    it('shows only its own alerts column when the response has a column with the same name', () => {
+      const list = listWithCounts(COUNTS);
+      renderWidgetTable(SERVER_ORDER, {
+        ...list,
+        columns: [...WIDGET_COLUMNS, { name: ALERT_COUNT_COLUMN_ID, kind: 'attribute' }],
+        rows: list.rows.map((row) => ({ ...row, [ALERT_COUNT_COLUMN_ID]: 'from the server' })),
+      });
+
+      expect(getHeaderIds()).toEqual([
+        'widget.name',
+        'widget.size',
+        ALERT_COUNT_COLUMN_ID,
+        'last_seen',
+      ]);
+      expect(screen.getByTestId(`dataGridHeaderCell-${ALERT_COUNT_COLUMN_ID}`)).toHaveTextContent(
+        ALERTS_COLUMN_LABEL
+      );
+      expect(getAlertCountCells(3).map((cell) => cell.textContent)).toEqual(
+        [0, 10, 2].map(getActiveAlertsBadgeLabel)
+      );
+      expect(getColumnSelectorIds().filter((id) => id === ALERT_COUNT_COLUMN_ID)).toHaveLength(1);
+    });
+
     it('aligns the count to the left like the other cells', () => {
       renderWidgetTable(NO_PREFERENCES, listWithCounts(COUNTS));
 

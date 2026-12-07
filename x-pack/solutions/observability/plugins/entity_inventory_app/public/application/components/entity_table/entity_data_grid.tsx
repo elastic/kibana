@@ -87,7 +87,8 @@ export interface EntityDataGridProps {
 /**
  * One entity type's results as a data grid. It shows the type's default columns in declared order,
  * or every column of the response in response order when the type declares none, with the
- * entities' active alert counts third; the entity id column is never shown. Headers use the type's
+ * entities' active alert counts third; the entity id column, and a response column named like the
+ * alerts column, are never shown. Headers use the type's
  * column labels. When the type declares default columns, the first one names the entity and falls
  * back to the first identity field with a value. Sorting and pagination run over the loaded rows,
  * most alerts first until the user sorts.
@@ -104,8 +105,9 @@ export const EntityDataGrid = ({
   const { type, name: typeName, identityFields, defaultColumns, columns: typeColumns } = entityType;
   const dateFormat: string = uiSettings.get(UI_SETTINGS.DATE_FORMAT);
 
+  // A response column named like the app's alerts column would give two columns the same id.
   const shownColumns = useMemo(
-    () => list.columns.filter(({ kind }) => kind !== 'id'),
+    () => list.columns.filter(({ name, kind }) => kind !== 'id' && name !== ALERT_COUNT_COLUMN_ID),
     [list.columns]
   );
   const shownColumnNames = useMemo(() => shownColumns.map(({ name }) => name), [shownColumns]);
