@@ -216,9 +216,7 @@ const extractResourceNames = (stories: readonly TinesStoryExport[]): TinesParsed
     }
   }
 
-  return [...names]
-    .sort((left, right) => left.localeCompare(right))
-    .map((name) => ({ name }));
+  return [...names].sort((left, right) => left.localeCompare(right)).map((name) => ({ name }));
 };
 
 const extractPages = (stories: readonly TinesStoryExport[]): TinesParsedPage[] =>
