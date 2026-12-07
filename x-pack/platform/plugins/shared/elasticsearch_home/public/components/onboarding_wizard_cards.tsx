@@ -17,7 +17,7 @@ import {
   SAMPLE_APP_PROJECT_DESCRIPTION,
   SAMPLE_APP_WIZARD_TITLE,
   UPLOAD_FILE_WIZARD_TITLE,
-} from '../wizards/wizard_titles';
+} from '../wizards/translations';
 
 export const OnboardingWizardCards = () => {
   const { cloud } = useHomeServices();

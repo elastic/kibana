@@ -11,7 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { WizardPage } from './wizard_page';
 import type { WizardDocumentationEntry, WizardStep } from './wizard_page';
 import { WizardStepPlaceholder } from './wizard_step_placeholder';
-import { GUIDED_API_WIZARD_TITLE } from './wizard_titles';
+import { GUIDED_API_WIZARD_TITLE } from './translations';
 
 const GUIDED_API_DOCUMENTATION: readonly WizardDocumentationEntry[] = [
   {

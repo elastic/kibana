@@ -16,7 +16,7 @@ import {
   SAMPLE_APP_CLUSTER_DESCRIPTION,
   SAMPLE_APP_PROJECT_DESCRIPTION,
   SAMPLE_APP_WIZARD_TITLE,
-} from './wizard_titles';
+} from './translations';
 
 const SAMPLE_APP_FEATURES = [
   i18n.translate('xpack.elasticsearchHome.sampleAppWizard.workingAppDescription', {

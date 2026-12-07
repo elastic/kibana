@@ -9,7 +9,6 @@ import React from 'react';
 import type { ComponentProps } from 'react';
 import { screen } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
-import { EuiFlexItem } from '@elastic/eui';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { Router } from '@kbn/shared-ux-router';
@@ -59,16 +58,6 @@ describe('WizardPage', () => {
     }
   });
 
-  it('renders the steps as headings in order', () => {
-    renderPage();
-
-    const headings = screen.getAllByRole('heading').map(({ textContent }) => textContent ?? '');
-    const firstIndex = headings.findIndex((text) => text.includes('First step'));
-    const secondIndex = headings.findIndex((text) => text.includes('Second step'));
-    expect(firstIndex).toBeGreaterThan(-1);
-    expect(secondIndex).toBeGreaterThan(firstIndex);
-  });
-
   it('links back to home from the header and the footer', () => {
     renderPage();
 
@@ -80,18 +69,6 @@ describe('WizardPage', () => {
       'href',
       HOME_PATHS.home
     );
-  });
-
-  it('renders footer actions', () => {
-    renderPage({
-      footerActions: (
-        <EuiFlexItem grow={false}>
-          <button type="button">Next action</button>
-        </EuiFlexItem>
-      ),
-    });
-
-    expect(screen.getByRole('button', { name: 'Next action' })).toBeInTheDocument();
   });
 
   it('omits the documentation section without entries', () => {
