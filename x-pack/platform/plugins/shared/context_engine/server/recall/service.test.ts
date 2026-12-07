@@ -8,11 +8,11 @@
 import { errors } from '@elastic/elasticsearch';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import {
+  DEFAULT_RECALL_TOKEN_BUDGET,
   MAX_RECALL_TOKEN_BUDGET,
   MIN_RECALL_TOKEN_BUDGET,
   type RecallRequest,
 } from '@kbn/context-engine-common';
-import { DEFAULT_RECALL_TOKEN_BUDGET } from '../../common/constants';
 import type { AiIndexSearchResult } from '../ai_indices/data_read_service';
 import type { SessionEventSearchResult, SessionEventsService } from '../session_events/types';
 import type { SessionMemory, SessionMemoryService } from '../session_memory/types';

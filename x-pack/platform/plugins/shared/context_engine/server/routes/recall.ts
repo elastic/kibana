@@ -10,6 +10,7 @@ import type { IRouter, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { isResponseError } from '@kbn/es-errors';
 import {
+  DEFAULT_RECALL_TOKEN_BUDGET,
   MAX_MEMORY_ID_LENGTH,
   MAX_RECALL_QUERY_LENGTH,
   MAX_RECALL_TOKEN_BUDGET,
@@ -19,7 +20,6 @@ import {
 } from '@kbn/context-engine-common';
 import {
   AI_INDEX_API_VERSION,
-  DEFAULT_RECALL_TOKEN_BUDGET,
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_RECALL_INCLUDE_ITEMS,

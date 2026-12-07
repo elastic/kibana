@@ -6,6 +6,7 @@
  */
 
 import {
+  DEFAULT_RECALL_TOKEN_BUDGET,
   MAX_RECALL_TOKEN_BUDGET,
   MIN_RECALL_TOKEN_BUDGET,
   RECALL_AI_INDEX_PREFIX,
@@ -16,7 +17,6 @@ import {
   type SessionEventRecallResult,
   type SessionMemoryRecallResult,
 } from '@kbn/context-engine-common';
-import { DEFAULT_RECALL_TOKEN_BUDGET } from '../../common/constants';
 import type {
   AiIndexDataReadServiceApi,
   AiIndexSearchResult,
