@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import type { MapSearchResponseBody } from '../../../server/api/search';
 import type { UserContentCommonSchema } from '@kbn/content-management-table-list-view-common';
 import type { TableListViewFindItemsFn } from '@kbn/content-list-provider-client';
 import { toStoredTags } from '@kbn/as-code-shared-transforms';
+import type { MapSearchResponseBody } from '../../../server/api/search';
 
 import { MAP_SAVED_OBJECT_TYPE } from '../../../common/constants';
 import { mapsLibraryClient } from '../../library';
