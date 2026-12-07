@@ -346,6 +346,10 @@ export const LINK_INFERRED_FROM_COMMAND = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.link.inferredFromCommand',
   { defaultMessage: 'Inferred from the command text' }
 );
+export const COLUMN_SEVERITY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.severity',
+  { defaultMessage: 'Severity' }
+);
 export const COLUMN_STARTED = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.columns.started',
   { defaultMessage: 'Started' }
@@ -414,7 +418,7 @@ export const ALERTS_UNREADABLE_REASON = i18n.translate(
 );
 export const SESSIONS_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.description',
-  { defaultMessage: 'Every session in the last 30 days. Those an alert fired in come first.' }
+  { defaultMessage: 'Every session in the last 30 days.' }
 );
 export const DETECTION_BADGE_TOOLTIP = (rule: string, severity: string, alerts: number) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.detectionBadgeTooltip', {

@@ -16,7 +16,9 @@ import {
   EuiText,
 } from '@elastic/eui';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { buildDataTableRecord } from '@kbn/discover-utils';
 import { INVENTORY_PARTIAL } from '../components/ai_security/hooks/inventory_translations';
+import { useStoreHosts } from '../components/ai_security/hooks/use_store_hosts';
 import { usePageUrlState } from '../components/ai_security/hooks/use_page_url_state';
 import {
   scopeSessionRows,
@@ -26,6 +28,7 @@ import { ActivityToolbar } from '../components/ai_security/activity/activity_too
 import { useInventoryData } from '../components/ai_security/hooks/use_inventory_data';
 import { InventoryHeader } from '../components/ai_security/components/inventory_header';
 import type { Lead } from '../components/ai_security/inventory/where_to_investigate';
+import type { SessionRecord } from '../components/ai_security/sessions/session_records';
 import type { SessionListRow } from '../components/ai_security/sessions/build_session_list';
 import { SecurityPageName } from '../../app/types';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
@@ -104,7 +107,7 @@ const getLeadActivityScope = (
 export const EntityAnalyticsAiSecurityPage = () => {
   const { tab, scope, sort, openTab, setScope, setSort } = usePageUrlState();
   const [openFinding, setOpenFinding] = useState<PolicyFinding | undefined>();
-  const { openAiAgentSessionFlyout, openAiAssetFlyout } = useFlyoutApi();
+  const { openAiAgentSessionFlyout, openAiAssetFlyout, openHostFlyout } = useFlyoutApi();
   const {
     inventory,
     approved,
@@ -146,8 +149,8 @@ export const EntityAnalyticsAiSecurityPage = () => {
   } = useInventoryData(tab === 'sessions');
 
   const sessionRows = useMemo(
-    () => scopeSessionRows(allSessionRows, scope, sort, findingCounts.bySession),
-    [allSessionRows, scope, sort, findingCounts.bySession]
+    () => scopeSessionRows(allSessionRows, scope, findingCounts.bySession),
+    [allSessionRows, scope, findingCounts.bySession]
   );
   const machines = useMemo(
     () =>
@@ -168,6 +171,25 @@ export const EntityAnalyticsAiSecurityPage = () => {
         .map(([value, label]) => ({ value, label }))
         .sort((a, b) => a.label.localeCompare(b.label)),
     [allSessionRows]
+  );
+  const storeHosts = useStoreHosts(
+    useMemo(() => sessionRows.flatMap(({ session }) => session.hostId ?? []), [sessionRows]),
+    storeInstalled
+  );
+  const onOpenHost = useCallback(
+    (session: SessionRecord) => {
+      // The same record the session flyout's header opens a machine with.
+      openHostFlyout({
+        hostName: session.hostName ?? session.hostId ?? '',
+        hit: buildDataTableRecord({
+          _id: session.id,
+          _index: '',
+          _source: { host: { id: session.hostId, name: session.hostName } },
+        }),
+        scopeId: AI_SECURITY_SCOPE_ID,
+      });
+    },
+    [openHostFlyout]
   );
   const scopedAsset = scope.assetKey ? groupsByKey.get(scope.assetKey) : undefined;
 
@@ -332,7 +354,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
             <EuiSpacer size="m" />
             <ActivityToolbar
               scope={scope}
-              sort={sort}
               machines={machines}
               assetLabel={
                 scopedAsset
@@ -342,7 +363,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
               shown={sessionRows.length}
               total={allSessionRows.length}
               onScope={setScope}
-              onSort={setSort}
             />
             <EuiSpacer size="s" />
             <SessionsTable
@@ -352,6 +372,10 @@ export const EntityAnalyticsAiSecurityPage = () => {
               findingsBySession={findingCounts.bySession}
               onOpenFinding={onOpenFinding}
               onOpenSession={onOpenSession}
+              sort={sort}
+              onSort={setSort}
+              storeHostIds={storeHosts}
+              onOpenHost={onOpenHost}
             />
           </EuiPanel>
         )

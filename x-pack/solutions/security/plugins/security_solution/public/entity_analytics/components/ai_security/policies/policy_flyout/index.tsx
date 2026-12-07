@@ -66,7 +66,14 @@ export const AiPolicyFlyout = ({ policyId, revision }: AiPolicyFlyoutProps) => {
     } else {
       setStandaloneFinding(openingFinding);
     }
-  }, [openingFinding, lookupId, sessionRead, sessionError, sessionData, openAiAgentSessionFlyoutAsChild]);
+  }, [
+    openingFinding,
+    lookupId,
+    sessionRead,
+    sessionError,
+    sessionData,
+    openAiAgentSessionFlyoutAsChild,
+  ]);
 
   if (isLoading) {
     return (

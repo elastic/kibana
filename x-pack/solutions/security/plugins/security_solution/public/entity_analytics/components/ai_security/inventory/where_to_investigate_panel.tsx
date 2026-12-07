@@ -121,7 +121,7 @@ const LeadRow = ({
           display: grid;
           grid-template-columns: ${SEVERITY_WIDTH}px minmax(0, 1fr);
           row-gap: 2px;
-          align-items: baseline;
+          align-items: center;
           min-width: 0;
         `}
       >

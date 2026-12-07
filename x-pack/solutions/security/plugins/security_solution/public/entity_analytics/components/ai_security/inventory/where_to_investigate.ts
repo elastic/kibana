@@ -196,7 +196,8 @@ export const buildLeads = ({
       {
         key: `alert|${top.id}`,
         title,
-        reasons: [{ kind: 'alert', name: title, severity: top.severity ?? '' }],
+        // The rule that raised the alert is what "a rule not yet shown" counts, so a wide rule's alerts don't crowd the list.
+        reasons: [{ kind: 'alert', name: top.ruleName ?? '', severity: top.severity ?? '' }],
         severity: top.severity ?? '',
         tool: match.toolName,
         who: group?.person

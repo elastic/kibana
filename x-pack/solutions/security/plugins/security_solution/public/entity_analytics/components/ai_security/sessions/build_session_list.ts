@@ -45,6 +45,8 @@ export interface SessionDetection {
   /** The detection the alert's own event names, when it does. */
   readonly eventRuleName?: string;
   readonly severity?: string;
+  /** The highest severity among the session's open alerts. Absent when none is open. */
+  readonly openSeverity?: string;
   readonly evidence?: string;
   readonly riskScore?: number;
   /** Alerts that fired in the session, open or not. */
@@ -115,6 +117,9 @@ export const buildSessionList = (
         rule: top.ruleName ?? '',
         eventRuleName: found.find(({ id }) => id === top.id)?.eventRuleName,
         severity: top.severity,
+        openSeverity: open
+          .map(({ severity }) => severity)
+          .sort((a, b) => severityRank(b) - severityRank(a))[0],
         evidence: found.find(({ id }) => id === top.id)?.evidence,
         riskScore: top.riskScore,
         alertCount: ranked.length,

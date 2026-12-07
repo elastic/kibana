@@ -13,12 +13,15 @@ import {
   EuiFlexItem,
   EuiIcon,
   EuiInMemoryTable,
+  EuiLink,
   EuiText,
   EuiToolTip,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { getAgentIconType } from '../components/agent_logo';
+import { getRowSeverity, getSortValue, type ActivitySort } from '../activity/activity_scope';
+import { shortenCommand } from '../inventory/where_to_investigate';
 import { DetectionSeverityBadge, getShortRuleName } from '../components/detection_badge';
 import { EmptyReason } from '../components/empty_reason';
 import type { AgentGroupRow } from '../types';
@@ -34,6 +37,7 @@ import {
   COLUMN_COMMANDS,
   COLUMN_DETECTION,
   COLUMN_MACHINE,
+  COLUMN_SEVERITY,
   COLUMN_FIRST_PROMPT,
   ACCOUNT_NOT_REPORTED,
   NO_TELEMETRY_FOR_PROMPT,
@@ -69,6 +73,12 @@ export interface SessionsTableProps {
   /** Opens the action a finding is on. */
   readonly onOpenFinding?: (finding: PolicyFinding) => void;
   readonly onOpenSession: (row: SessionListRow) => void;
+  /** The column the table is sorted by, and which way. A header click asks for another. */
+  readonly sort: ActivitySort;
+  readonly onSort: (sort: ActivitySort) => void;
+  /** The machines Entity Store has, by host ID. A machine in it opens its flyout. */
+  readonly storeHostIds?: ReadonlySet<string>;
+  readonly onOpenHost?: (session: SessionRecord) => void;
 }
 
 /** Whose session it is: the person where the store knows them, else the account as the source reported it. */
@@ -89,6 +99,10 @@ export const SessionsTable = memo(
     findingsBySession,
     onOpenFinding,
     onOpenSession,
+    sort,
+    onSort,
+    storeHostIds,
+    onOpenHost,
   }: SessionsTableProps) => {
     const columns = useMemo<Array<EuiBasicTableColumn<SessionListRow>>>(
       () => [
@@ -110,9 +124,22 @@ export const SessionsTable = memo(
           ),
         },
         {
+          field: 'severity',
+          name: COLUMN_SEVERITY,
+          width: '110px',
+          sortable: (row: SessionListRow) => getSortValue(row, 'severity', findingsBySession),
+          // A column with a field is rendered with the field's value first, then the row.
+          render: (_value: unknown, row: SessionListRow) => {
+            const severity = getRowSeverity(row, findingsBySession);
+            return severity ? <DetectionSeverityBadge severity={severity} /> : null;
+          },
+        },
+        {
+          field: 'started',
           name: COLUMN_STARTED,
+          sortable: (row: SessionListRow) => getSortValue(row, 'started'),
           width: '10%',
-          render: ({ session }: SessionListRow) => (
+          render: (_value: unknown, { session }: SessionListRow) => (
             <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
               <EuiFlexItem grow={false}>
                 <EuiToolTip
@@ -186,7 +213,16 @@ export const SessionsTable = memo(
                 session.headless ||
                 isUnattended(session)) && (
                 <EuiFlexItem grow={false}>
-                  <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+                  {/* A plain wrapping row with one gap, so a badge that wraps leaves no extra space under the row. */}
+                  <div
+                    css={({ euiTheme }) => ({
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: euiTheme.size.xs,
+                      alignItems: 'center',
+                    })}
+                    data-test-subj="aiSecuritySessionBadges"
+                  >
                     {isLaunch(session) && (
                       <EuiBadge color="hollow" data-test-subj="aiSecurityLaunchBadge">
                         {LAUNCH_BADGE}
@@ -216,7 +252,7 @@ export const SessionsTable = memo(
                     {isUnattended(session) && (
                       <EuiBadge color="hollow">{SESSION_UNATTENDED_BADGE}</EuiBadge>
                     )}
-                  </EuiFlexGroup>
+                  </div>
                 </EuiFlexItem>
               )}
             </EuiFlexGroup>
@@ -236,18 +272,17 @@ export const SessionsTable = memo(
               >
                 <EuiFlexItem grow={false}>
                   <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
-                    <EuiFlexItem grow={false}>
-                      <DetectionSeverityBadge severity={detection.severity} />
-                    </EuiFlexItem>
                     <EuiFlexItem css={{ minWidth: 0 }}>
+                      {/* The detection's name leads, as it does on a lead. The evidence is under it. */}
                       <EuiText
                         size="s"
                         className="eui-textTruncate"
-                        title={detection.evidence ?? detection.rule}
+                        title={detection.eventRuleName ?? detection.rule}
                         data-test-subj="aiSecuritySessionsWhy"
                       >
-                        {/* What happened and the command lead. The rule that fired is second. */}
-                        <strong>{detection.evidence ?? getShortRuleName(detection.rule)}</strong>
+                        <strong>
+                          {detection.eventRuleName ?? getShortRuleName(detection.rule)}
+                        </strong>
                       </EuiText>
                     </EuiFlexItem>
                     {detection.alertCount > 1 && (
@@ -266,15 +301,19 @@ export const SessionsTable = memo(
                 </EuiFlexItem>
                 {detection.evidence && (
                   <EuiFlexItem grow={false}>
-                    <EuiText
-                      size="xs"
-                      color="subdued"
+                    <code
                       className="eui-textTruncate"
-                      title={detection.rule}
+                      title={detection.evidence}
                       data-test-subj="aiSecuritySessionsEvidence"
+                      css={({ euiTheme }) => ({
+                        fontFamily: euiTheme.font.familyCode,
+                        fontSize: euiTheme.size.m,
+                        color: euiTheme.colors.textSubdued,
+                        display: 'block',
+                      })}
                     >
-                      {getShortRuleName(detection.rule)}
-                    </EuiText>
+                      {shortenCommand(detection.evidence)}
+                    </code>
                   </EuiFlexItem>
                 )}
               </EuiFlexGroup>
@@ -325,17 +364,30 @@ export const SessionsTable = memo(
           truncateText: true,
           render: ({ session }: SessionListRow) =>
             session.hostName || session.hostId ? (
-              <EuiToolTip content={LINK_REPORTED_BY_DEFEND} display="block">
-                <EuiText size="s" className="eui-textTruncate" tabIndex={0}>
+              session.hostId && storeHostIds?.has(session.hostId) ? (
+                <EuiLink
+                  onClick={(event: React.MouseEvent) => {
+                    event.stopPropagation();
+                    onOpenHost?.(session);
+                  }}
+                  className="eui-textTruncate"
+                  data-test-subj="aiSecuritySessionsHostLink"
+                >
                   {session.hostName ?? session.hostId}
-                </EuiText>
-              </EuiToolTip>
+                </EuiLink>
+              ) : (
+                <EuiToolTip content={LINK_REPORTED_BY_DEFEND} display="block">
+                  <EuiText size="s" className="eui-textTruncate" tabIndex={0}>
+                    {session.hostName ?? session.hostId}
+                  </EuiText>
+                </EuiToolTip>
+              )
             ) : (
               <EmptyReason text={NO_HOST_FOR_SESSION(getAgentDisplayName(session.agentName))} />
             ),
         },
       ],
-      [groupsByKey, findingsBySession, onOpenFinding, onOpenSession]
+      [groupsByKey, findingsBySession, onOpenFinding, onOpenSession, storeHostIds, onOpenHost]
     );
     const items = useMemo(() => [...rows], [rows]);
     return (
@@ -349,6 +401,11 @@ export const SessionsTable = memo(
           onClick: () => onOpenSession(row),
           'data-test-subj': `aiSecuritySessionsRow-${row.session.id}`,
         })}
+        sorting={{ sort: { field: sort.field, direction: sort.direction } }}
+        onTableChange={({ sort: next }) => {
+          if (next)
+            onSort({ field: next.field as ActivitySort['field'], direction: next.direction });
+        }}
         tableLayout="fixed"
         data-test-subj={SESSIONS_TABLE_TEST_ID}
         tableCaption={COLUMN_DETECTION}

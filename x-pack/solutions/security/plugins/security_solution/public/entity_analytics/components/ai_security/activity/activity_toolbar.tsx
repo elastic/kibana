@@ -9,16 +9,14 @@ import React from 'react';
 import {
   EuiBadge,
   EuiButtonEmpty,
-  EuiButtonGroup,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiFormRow,
   EuiSelect,
   EuiSwitch,
   EuiText,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { ActivityScope, ActivitySort } from './activity_scope';
+import type { ActivityScope } from './activity_scope';
 import { hasScope } from './activity_scope';
 
 const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.activityToolbar';
@@ -40,23 +38,19 @@ export interface MachineOption {
  */
 export const ActivityToolbar = ({
   scope,
-  sort,
   machines,
   assetLabel,
   shown,
   total,
   onScope,
-  onSort,
 }: {
   scope: ActivityScope;
-  sort: ActivitySort;
   machines: readonly MachineOption[];
   /** The name of the asset the list is scoped to, when it is. */
   assetLabel?: string;
   shown: number;
   total: number;
   onScope: (next: ActivityScope) => void;
-  onSort: (next: ActivitySort) => void;
 }) => {
   const machine = scope.hostId ?? scope.hostName ?? ALL_MACHINES;
   const machineLabel =
@@ -103,57 +97,38 @@ export const ActivityToolbar = ({
   ];
   return (
     <div data-test-subj={ACTIVITY_TOOLBAR_TEST_ID}>
-      <EuiFlexGroup gutterSize="m" alignItems="flexEnd" wrap responsive={false}>
+      {/* One line at the Inventory's density: the machine and the one switch. Sorting is on the column headers. */}
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
         <EuiFlexItem grow={false} css={{ minWidth: 220 }}>
-          <EuiFormRow label={t('machine', 'Machine')} display="rowCompressed">
-            <EuiSelect
-              compressed
-              fullWidth
-              value={machine}
-              options={[
-                { value: ALL_MACHINES, text: t('allMachines', 'All machines') },
-                ...machines.map(({ value, label }) => ({ value, text: label })),
-              ]}
-              onChange={({ target }) =>
-                onScope({
-                  ...scope,
-                  hostId: target.value || undefined,
-                  hostName: undefined,
-                })
-              }
-              aria-label={t('machine', 'Machine')}
-              data-test-subj="aiSecurityActivityMachine"
-            />
-          </EuiFormRow>
+          <EuiSelect
+            compressed
+            fullWidth
+            value={machine}
+            options={[
+              { value: ALL_MACHINES, text: t('allMachines', 'All machines') },
+              ...machines.map(({ value, label }) => ({ value, text: label })),
+            ]}
+            onChange={({ target }) =>
+              onScope({
+                ...scope,
+                hostId: target.value || undefined,
+                hostName: undefined,
+              })
+            }
+            aria-label={t('machine', 'Machine')}
+            data-test-subj="aiSecurityActivityMachine"
+          />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiFormRow display="rowCompressed" hasEmptyLabelSpace>
-            <EuiSwitch
-              compressed
-              label={t('evidence', 'Has alert or finding')}
-              checked={!!scope.withEvidence}
-              onChange={({ target }) =>
-                onScope({ ...scope, withEvidence: target.checked || undefined })
-              }
-              data-test-subj="aiSecurityActivityEvidence"
-            />
-          </EuiFormRow>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFormRow label={t('sort', 'Sort by')} display="rowCompressed">
-            <EuiButtonGroup
-              isDisabled={false}
-              buttonSize="compressed"
-              legend={t('sort', 'Sort by')}
-              options={[
-                { id: 'started', label: t('sort.started', 'Started') },
-                { id: 'severity', label: t('sort.severity', 'Highest severity') },
-              ]}
-              idSelected={sort}
-              onChange={(id) => onSort(id as ActivitySort)}
-              data-test-subj="aiSecurityActivitySort"
-            />
-          </EuiFormRow>
+          <EuiSwitch
+            compressed
+            label={t('evidence', 'Has alert or finding')}
+            checked={!!scope.withEvidence}
+            onChange={({ target }) =>
+              onScope({ ...scope, withEvidence: target.checked || undefined })
+            }
+            data-test-subj="aiSecurityActivityEvidence"
+          />
         </EuiFlexItem>
       </EuiFlexGroup>
       {hasScope(scope) && (

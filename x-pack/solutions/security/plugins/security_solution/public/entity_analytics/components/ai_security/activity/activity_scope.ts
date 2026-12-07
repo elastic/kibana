@@ -26,7 +26,13 @@ export interface ActivityScope {
   readonly sessionIds?: readonly string[];
 }
 
-export type ActivitySort = 'severity' | 'started';
+export type ActivitySortField = 'severity' | 'started';
+export interface ActivitySort {
+  readonly field: ActivitySortField;
+  readonly direction: 'asc' | 'desc';
+}
+/** The highest severity first, and the newest first within a severity. */
+export const DEFAULT_ACTIVITY_SORT: ActivitySort = { field: 'severity', direction: 'desc' };
 
 export interface PageUrlState {
   readonly tab: PageTab;
@@ -45,7 +51,7 @@ const TABS = Object.fromEntries(
 );
 
 /** The query parameters this page owns. Any other parameter in the URL is left as it was. */
-const PARAMS = ['tab', 'asset', 'host', 'hostName', 'evidence', 'sessions', 'sort'] as const;
+const PARAMS = ['tab', 'asset', 'host', 'hostName', 'evidence', 'sessions', 'sort', 'dir'] as const;
 const MAX_SESSION_IDS = 20;
 
 export const parsePageUrl = (search: string): PageUrlState => {
@@ -63,7 +69,10 @@ export const parsePageUrl = (search: string): PageUrlState => {
       ...(params.get('evidence') === '1' && { withEvidence: true }),
       ...(sessionIds.length > 0 && { sessionIds }),
     },
-    sort: params.get('sort') === 'started' ? 'started' : 'severity',
+    sort: {
+      field: params.get('sort') === 'started' ? 'started' : 'severity',
+      direction: params.get('dir') === 'asc' ? 'asc' : 'desc',
+    },
   };
 };
 
@@ -81,7 +90,8 @@ export const buildPageUrl = (search: string, { tab, scope, sort }: PageUrlState)
     if (scope.sessionIds?.length) {
       params.set('sessions', scope.sessionIds.slice(0, MAX_SESSION_IDS).join(','));
     }
-    if (sort === 'started') params.set('sort', 'started');
+    if (sort.field !== DEFAULT_ACTIVITY_SORT.field) params.set('sort', sort.field);
+    if (sort.direction !== DEFAULT_ACTIVITY_SORT.direction) params.set('dir', sort.direction);
   }
   const query = params.toString();
   return query ? `?${query}` : '';
@@ -96,7 +106,7 @@ export const getMachineActivityPath = (host: { hostId?: string; hostName?: strin
       hostId: host.hostId,
       hostName: host.hostName !== host.hostId ? host.hostName : undefined,
     },
-    sort: 'severity',
+    sort: DEFAULT_ACTIVITY_SORT,
   });
 
 export const hasScope = (scope: ActivityScope): boolean =>
@@ -108,27 +118,43 @@ export const hasScope = (scope: ActivityScope): boolean =>
     scope.sessionIds?.length
   );
 
-/** The highest severity on a session: its alert's or its policy findings'. */
-export const getRowSeverityRank = (
+/**
+ * The highest severity on a session, among its open alerts and the policy findings that still match. A session with
+ * neither has none.
+ */
+export const getRowSeverity = (
   { session, detection }: SessionListRow,
   findings?: ReadonlyMap<string, FindingSummary>
-): number => {
-  const policy = findings?.get(session.id)?.newest;
-  return Math.max(
-    severityRank(detection?.severity),
-    policy ? severityRank(getPolicy(policy.policyId)?.severity) : 0
-  );
+): string | undefined => {
+  const candidates = [
+    detection?.openSeverity,
+    ...[...(findings?.get(session.id)?.policies ?? [])].map(
+      (policyId) => getPolicy(policyId)?.severity
+    ),
+  ].filter((severity): severity is string => !!severity);
+  return candidates.sort((a, b) => severityRank(b) - severityRank(a))[0];
 };
 
-/** The rows a scope leaves in, in the order the sort gives. Rows with nothing in common with the scope are dropped. */
+/** What a column sorts by. Severity sorts by its rank, then the start, so within a severity the newest is first. */
+export const getSortValue = (
+  row: SessionListRow,
+  sort: ActivitySortField,
+  findings?: ReadonlyMap<string, FindingSummary>
+): number => {
+  const started = Date.parse(row.session.start) || 0;
+  return sort === 'started'
+    ? started
+    : severityRank(getRowSeverity(row, findings)) * 1e14 + started;
+};
+
+/** The rows a scope leaves in. */
 export const scopeSessionRows = (
   rows: readonly SessionListRow[],
   scope: ActivityScope,
-  sort: ActivitySort,
   findings?: ReadonlyMap<string, FindingSummary>
 ): SessionListRow[] => {
   const ids = scope.sessionIds ? new Set(scope.sessionIds) : undefined;
-  const kept = rows.filter(({ session, detection }) => {
+  return rows.filter(({ session, detection }) => {
     if (ids && !ids.has(session.id)) return false;
     if (scope.assetKey && getSessionGroup(session)?.key !== scope.assetKey) return false;
     if (
@@ -142,11 +168,4 @@ export const scopeSessionRows = (
     }
     return !scope.withEvidence || !!detection || !!findings?.has(session.id);
   });
-  const byStart = (a: SessionListRow, b: SessionListRow) =>
-    b.session.start.localeCompare(a.session.start);
-  return [...kept].sort(
-    sort === 'started'
-      ? byStart
-      : (a, b) => getRowSeverityRank(b, findings) - getRowSeverityRank(a, findings) || byStart(a, b)
-  );
 };

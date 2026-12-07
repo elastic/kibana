@@ -8,7 +8,10 @@
 import type { SessionListRow } from '../sessions/build_session_list';
 import type { FindingSummary } from '../sessions/policy_finding_counts';
 import {
+  DEFAULT_ACTIVITY_SORT,
   buildPageUrl,
+  getRowSeverity,
+  getSortValue,
   getMachineActivityPath,
   parsePageUrl,
   scopeSessionRows,
@@ -29,7 +32,13 @@ const row = (
       agentName: 'claude_code',
     },
     detection: overrides.severity
-      ? { rule: 'r', severity: overrides.severity, alertCount: 1, openAlerts: 1 }
+      ? {
+          rule: 'r',
+          severity: overrides.severity,
+          openSeverity: overrides.severity,
+          alertCount: 1,
+          openAlerts: 1,
+        }
       : undefined,
   } as unknown as SessionListRow);
 
@@ -38,7 +47,7 @@ describe('the page URL', () => {
     const state: PageUrlState = {
       tab: 'sessions',
       scope: { hostId: 'h1', hostName: 'ci-build-01', withEvidence: true, sessionIds: ['a', 'b'] },
-      sort: 'started',
+      sort: { field: 'started', direction: 'asc' },
     };
     expect(parsePageUrl(buildPageUrl('', state))).toEqual(state);
   });
@@ -47,7 +56,7 @@ describe('the page URL', () => {
     const search = buildPageUrl('?timeline=abc&host=h1', {
       tab: 'policies',
       scope: { hostId: 'h1' },
-      sort: 'severity',
+      sort: DEFAULT_ACTIVITY_SORT,
     });
     expect(search).toBe('?timeline=abc&tab=policies');
   });
@@ -56,7 +65,7 @@ describe('the page URL', () => {
     expect(parsePageUrl('?tab=nope&sort=nope')).toEqual({
       tab: 'agents',
       scope: {},
-      sort: 'severity',
+      sort: DEFAULT_ACTIVITY_SORT,
     });
   });
 
@@ -82,41 +91,58 @@ describe('scopeSessionRows', () => {
     row('quiet', '2026-12-05T10:00:00Z', { hostName: 'ci-build-01' }),
   ];
   const findings = new Map([
-    ['finding', { count: 1, newest: { policyId: 'tool-not-approved' } }],
+    [
+      'finding',
+      {
+        count: 1,
+        newest: { policyId: 'tool-not-approved' },
+        policies: new Set(['tool-not-approved']),
+      },
+    ],
   ]) as unknown as ReadonlyMap<string, FindingSummary>;
   const ids = (list: SessionListRow[]) => list.map(({ session }) => session.id);
 
   it('narrows to a machine by its ID or by its name', () => {
-    expect(ids(scopeSessionRows(rows, { hostId: 'h1' }, 'started'))).toEqual([
-      'finding',
-      'alert-high',
-      'old',
-    ]);
-    expect(ids(scopeSessionRows(rows, { hostName: 'ci-build-01' }, 'started'))).toEqual(['quiet']);
+    expect(ids(scopeSessionRows(rows, { hostId: 'h1' }))).toEqual(['old', 'alert-high', 'finding']);
+    expect(ids(scopeSessionRows(rows, { hostName: 'ci-build-01' }))).toEqual(['quiet']);
   });
 
   it('keeps the sessions with an alert, or a policy finding, when asked', () => {
-    expect(ids(scopeSessionRows(rows, { withEvidence: true }, 'started', findings))).toEqual([
-      'finding',
-      'alert-critical',
+    expect(ids(scopeSessionRows(rows, { withEvidence: true }, findings))).toEqual([
       'alert-high',
+      'alert-critical',
+      'finding',
     ]);
   });
 
   it('narrows to the sessions named, such as those behind the leads', () => {
-    expect(ids(scopeSessionRows(rows, { sessionIds: ['old', 'quiet'] }, 'started'))).toEqual([
-      'quiet',
-      'old',
-    ]);
+    expect(ids(scopeSessionRows(rows, { sessionIds: ['old', 'quiet'] }))).toEqual(['old', 'quiet']);
+  });
+});
+
+describe('severity of a session', () => {
+  const finding = new Map([
+    [
+      'f',
+      { count: 1, newest: {}, policies: new Set(['tool-not-approved', 'launch-outside-domain']) },
+    ],
+  ]) as unknown as ReadonlyMap<string, FindingSummary>;
+
+  it('is the highest among its open alerts and the policies of its findings, and none for neither', () => {
+    expect(getRowSeverity(row('a', '2026-12-01T10:00:00Z', { severity: 'high' }), finding)).toBe(
+      'high'
+    );
+    // A finding alone gives its policy's severity: medium for the launch policy, over low for the tool one.
+    expect(getRowSeverity(row('f', '2026-12-01T10:00:00Z'), finding)).toBe('medium');
+    expect(getRowSeverity(row('none', '2026-12-01T10:00:00Z'), finding)).toBeUndefined();
   });
 
-  it('sorts by the highest severity, a finding counting by its policy, and newest first within a severity', () => {
-    expect(ids(scopeSessionRows(rows, {}, 'severity', findings))).toEqual([
-      'alert-critical',
-      'alert-high',
-      'finding',
-      'quiet',
-      'old',
-    ]);
+  it('sorts by severity then newest, and by start alone for the Started column', () => {
+    const older = row('older', '2026-12-01T10:00:00Z', { severity: 'high' });
+    const newer = row('newer', '2026-12-02T10:00:00Z', { severity: 'high' });
+    const critical = row('critical', '2026-11-01T10:00:00Z', { severity: 'critical' });
+    expect(getSortValue(critical, 'severity')).toBeGreaterThan(getSortValue(newer, 'severity'));
+    expect(getSortValue(newer, 'severity')).toBeGreaterThan(getSortValue(older, 'severity'));
+    expect(getSortValue(critical, 'started')).toBeLessThan(getSortValue(older, 'started'));
   });
 });
