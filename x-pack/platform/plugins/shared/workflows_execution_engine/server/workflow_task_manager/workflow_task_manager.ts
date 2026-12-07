@@ -634,6 +634,16 @@ export class WorkflowTaskManager {
         : await this.taskManager.runSoon(taskId);
       if (!result.conflict) return;
     }
+    // Concurrent wake-ups conflict with each other; the winner already made the task due or a
+    // runner claimed it, and either fires after this caller's state change.
+    const { status, runAt } = await this.taskManager.get(taskId);
+    if (
+      status === TaskStatus.Claiming ||
+      status === TaskStatus.Running ||
+      (status === TaskStatus.Idle && runAt.getTime() <= Date.now() + RESUME_TASK_DUE_GRACE_MS)
+    ) {
+      return;
+    }
     throw SavedObjectsErrorHelpers.createConflictError(
       'task',
       taskId,
