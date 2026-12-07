@@ -1,0 +1,39 @@
+# PagerDuty
+
+Use for: who is on call for a service and which team owns it. Not for: acknowledging, resolving or
+creating incidents, or editing anything. PagerDuty is read-only for investigations.
+
+## Authentication
+
+Check `/workspace/connectors.md` for an HTTP connector whose base URL is `https://api.pagerduty.com`
+(its name usually says PagerDuty). Pass its id as `connector_id`. For that single command only the
+environment contains `CONNECTOR_HEADER_AUTHORIZATION` (the full `Authorization` header value,
+`Token token=<key>`). Run `env | grep ^CONNECTOR_ | cut -d= -f1` to see every name. Always send the
+version header:
+
+```bash
+curl --fail-with-body -sS --max-time 30 \
+  -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" \
+  -H "Accept: application/vnd.pagerduty+json;version=2" \
+  "https://api.pagerduty.com/services?query=<name>&include%5B%5D=teams&limit=10"
+```
+
+Without such a connector, skip PagerDuty.
+
+## Who owns a service
+
+- Find the service: `GET /services?query=<name>&include[]=teams&limit=10`. `query` matches the
+  service name, so try the service's own name first, then a shorter form (`checkout`, not
+  `checkout-service`). Each result has `name` and `teams` (`id`, `summary`).
+- A service can have several teams, or none. Prefer an exact name match. A service that only looks
+  similar is a suggestion, not a fact.
+- The team: `GET /teams/{id}` gives its `name`. `GET /teams?query=<name>` finds a team by name.
+- Who is on call now: `GET /oncalls?service_ids[]=<id>&include[]=users` (first level only).
+
+Lists return at most 100 items; page with `offset` while the response says `"more": true`. Keep
+lookups to the few services the investigation is about; do not list every service.
+
+## Using the answer for tags
+
+The team's tag is its `name` as a lowercase slug, for example `Opex Team` becomes `team:opex-team`.
+Quote the PagerDuty service name and team in the tag's evidence.

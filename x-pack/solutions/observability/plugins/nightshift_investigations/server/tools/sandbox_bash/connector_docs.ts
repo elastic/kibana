@@ -8,6 +8,7 @@
 import elasticDoc from './connector_docs/elastic.md.text';
 import githubDoc from './connector_docs/github.md.text';
 import newRelicDoc from './connector_docs/newrelic.md.text';
+import pagerDutyDoc from './connector_docs/pagerduty.md.text';
 
 export const CONNECTOR_MANIFEST_PATH = '/workspace/connectors.md';
 /** Per-connector usage guides, read on demand by the agent. */
@@ -25,4 +26,5 @@ export const CONNECTOR_DOCS: readonly ConnectorDoc[] = [
   { service: 'Elasticsearch', path: ELASTIC_MANIFEST_PATH, content: elasticDoc },
   { service: 'GitHub', path: `${CONNECTOR_DOCS_ROOT}/github.md`, content: githubDoc },
   { service: 'New Relic', path: `${CONNECTOR_DOCS_ROOT}/newrelic.md`, content: newRelicDoc },
+  { service: 'PagerDuty', path: `${CONNECTOR_DOCS_ROOT}/pagerduty.md`, content: pagerDutyDoc },
 ];

@@ -126,6 +126,7 @@ describe('createSandboxWorkspaceManager', () => {
       '/workspace/.connector-docs/elastic.md',
       '/workspace/.connector-docs/github.md',
       '/workspace/.connector-docs/newrelic.md',
+      '/workspace/.connector-docs/pagerduty.md',
     ]);
   });
 

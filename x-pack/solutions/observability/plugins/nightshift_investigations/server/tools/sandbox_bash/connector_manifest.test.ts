@@ -118,6 +118,7 @@ describe('writeConnectorManifest', () => {
         '/workspace/.connector-docs/elastic.md',
         '/workspace/.connector-docs/github.md',
         '/workspace/.connector-docs/newrelic.md',
+        '/workspace/.connector-docs/pagerduty.md',
       ]);
       expect(files[1].content.toString('utf8')).toContain('# Elasticsearch');
       expect(files[1].content.toString('utf8')).toContain('CONNECTOR_CONFIG_URL');
@@ -151,6 +152,7 @@ describe('writeConnectorManifest', () => {
       expect(content).toContain('- Elasticsearch: `/workspace/.connector-docs/elastic.md`');
       expect(content).toContain('- GitHub: `/workspace/.connector-docs/github.md`');
       expect(content).toContain('- New Relic: `/workspace/.connector-docs/newrelic.md`');
+      expect(content).toContain('- PagerDuty: `/workspace/.connector-docs/pagerduty.md`');
       expect(content).not.toContain('sentry.md');
     });
 
