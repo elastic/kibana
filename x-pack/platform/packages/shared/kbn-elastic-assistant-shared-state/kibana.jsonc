@@ -1,9 +1,0 @@
-{
-  "type": "shared-browser",
-  "id": "@kbn/elastic-assistant-shared-state",
-  "owner": [
-    "@elastic/security-investigations"
-  ],
-  "group": "platform",
-  "visibility": "shared"
-}

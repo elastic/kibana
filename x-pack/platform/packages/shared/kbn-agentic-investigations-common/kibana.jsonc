@@ -1,7 +1,0 @@
-{
-  "type": "shared-browser",
-  "id": "@kbn/agentic-investigations-common",
-  "owner": ["@elastic/alertzero-common-layer", "@elastic/nightshift"],
-  "group": "platform",
-  "visibility": "shared"
-}

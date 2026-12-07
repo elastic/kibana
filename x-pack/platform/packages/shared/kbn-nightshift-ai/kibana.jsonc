@@ -1,7 +1,0 @@
-{
-  "type": "shared-server",
-  "id": "@kbn/nightshift-ai",
-  "owner": "@elastic/nightshift",
-  "group": "platform",
-  "visibility": "shared"
-}

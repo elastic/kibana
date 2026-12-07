@@ -1,2 +1,0 @@
-node scripts/generate.js
-node ../../../../../scripts/oxfmt src/skills

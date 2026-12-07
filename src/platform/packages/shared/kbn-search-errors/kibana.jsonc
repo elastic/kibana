@@ -1,9 +1,0 @@
-{
-  "type": "shared-common",
-  "id": "@kbn/search-errors",
-  "owner": [
-    "@elastic/kibana-discover"
-  ],
-  "group": "platform",
-  "visibility": "shared"
-}

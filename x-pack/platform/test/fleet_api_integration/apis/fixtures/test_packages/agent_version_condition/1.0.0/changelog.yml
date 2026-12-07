@@ -1,5 +1,0 @@
-- version: "1.0.0"
-  changes:
-    - description: Initial release, without an agent version condition.
-      type: enhancement
-      link: https://github.com/elastic/kibana

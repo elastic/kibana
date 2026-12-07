@@ -1,9 +1,0 @@
-{
-  "type": "shared-server",
-  "id": "@kbn/langchain",
-  "owner": [
-    "@elastic/security-investigations"
-  ],
-  "group": "platform",
-  "visibility": "shared"
-}

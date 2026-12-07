@@ -1,9 +1,0 @@
-{
-  "type": "shared-server",
-  "id": "@kbn/langgraph-checkpoint-saver",
-  "owner": [
-    "@elastic/security-investigations"
-  ],
-  "group": "platform",
-  "visibility": "shared"
-}

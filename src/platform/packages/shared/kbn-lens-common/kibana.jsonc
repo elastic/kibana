@@ -1,7 +1,0 @@
-{
-  "type": "shared-common",
-  "id": "@kbn/lens-common",
-  "owner": "@elastic/kibana-dashboards",
-  "group": "platform",
-  "visibility": "shared"
-}

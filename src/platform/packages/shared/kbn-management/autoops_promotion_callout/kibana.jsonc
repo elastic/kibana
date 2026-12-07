@@ -1,7 +1,0 @@
-{
-  "type": "shared-browser",
-  "id": "@kbn/autoops-promotion-callout",
-  "owner": "@elastic/kibana-management",
-  "group": "platform",
-  "visibility": "shared"
-}

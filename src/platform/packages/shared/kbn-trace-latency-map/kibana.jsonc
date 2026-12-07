@@ -1,7 +1,0 @@
-{
-  "type": "shared-browser",
-  "id": "@kbn/trace-latency-map",
-  "owner": ["@elastic/obs-signals-traces-team"],
-  "group": "platform",
-  "visibility": "shared"
-}

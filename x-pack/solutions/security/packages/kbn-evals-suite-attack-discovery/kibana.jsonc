@@ -1,8 +1,0 @@
-{
-  "type": "functional-tests",
-  "id": "@kbn/evals-suite-attack-discovery",
-  "owner": "@elastic/security-investigations",
-  "group": "security",
-  "visibility": "private"
-}
-

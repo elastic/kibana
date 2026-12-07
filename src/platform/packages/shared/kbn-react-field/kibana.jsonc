@@ -1,7 +1,0 @@
-{
-  "type": "shared-browser",
-  "id": "@kbn/react-field",
-  "owner": ["@elastic/kibana-discover"],
-  "group": "platform",
-  "visibility": "shared"
-}

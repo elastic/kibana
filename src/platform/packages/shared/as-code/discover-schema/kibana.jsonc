@@ -1,7 +1,0 @@
-{
-  "type": "shared-server",
-  "id": "@kbn/as-code-discover-schema",
-  "owner": "@elastic/kibana-discover",
-  "group": "platform",
-  "visibility": "shared"
-}

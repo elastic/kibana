@@ -1,7 +1,0 @@
-{
-  "type": "shared-common",
-  "id": "@kbn/as-code-filters-schema",
-  "owner": "@elastic/kibana-dashboards",
-  "group": "platform",
-  "visibility": "shared"
-}

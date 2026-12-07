@@ -1,7 +1,0 @@
-{
-  "type": "shared-browser",
-  "id": "@kbn/flyout-info-blocks",
-  "owner": "@elastic/appex-sharedux",
-  "group": "platform",
-  "visibility": "shared"
-}

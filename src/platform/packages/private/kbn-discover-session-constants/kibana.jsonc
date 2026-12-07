@@ -1,7 +1,0 @@
-{
-  "type": "shared-common",
-  "id": "@kbn/discover-session-constants",
-  "owner": "@elastic/kibana-discover",
-  "group": "platform",
-  "visibility": "private"
-}

@@ -1,7 +1,0 @@
-{
-  "type": "shared-server",
-  "id": "@kbn/inbound-rate-limiter",
-  "owner": ["@elastic/workflows-eng", "@elastic/response-ops"],
-  "group": "platform",
-  "visibility": "shared"
-}

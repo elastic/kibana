@@ -1,7 +1,0 @@
-{
-  "type": "shared-server",
-  "id": "@kbn/vega-schemas",
-  "owner": "@elastic/kibana-dashboards",
-  "group": "platform",
-  "visibility": "shared"
-}
