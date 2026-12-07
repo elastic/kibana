@@ -442,6 +442,7 @@ kibana_vars=(
     xpack.security.authc.saml.maxRedirectURLSize
     xpack.security.authc.saml.realm
     xpack.security.authc.selector.enabled
+    xpack.security.authz.ols.enabled
     xpack.security.cookieName
     xpack.security.encryptionKey
     xpack.security.fipsMode.enabled

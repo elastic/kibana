@@ -84,17 +84,6 @@ export const apiPublishesPartialUnifiedSearch = (
   );
 };
 
-export const apiPublishesWritableUnifiedSearch = (
-  unknownApi: null | unknown
-): unknownApi is PublishesWritableUnifiedSearch => {
-  return (
-    apiPublishesUnifiedSearch(unknownApi) &&
-    typeof (unknownApi as PublishesWritableUnifiedSearch).setTimeRange === 'function' &&
-    typeof (unknownApi as PublishesWritableUnifiedSearch).setFilters === 'function' &&
-    typeof (unknownApi as PublishesWritableUnifiedSearch).setQuery === 'function'
-  );
-};
-
 /**
  * React hook that converts search props into search observable API
  */

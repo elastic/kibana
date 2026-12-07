@@ -17,7 +17,12 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** Summaries that stop at `until`, lagging past five minutes, as with the default schedule. */
-const reach = (until: number) => ({ until, lagThresholdMs: 5 * MINUTE });
+const reach = (until: number) => ({
+  until,
+  lagThresholdMs: 5 * MINUTE,
+  // The ranges here are early in the epoch, so the summaries reach back past all of them.
+  from: 0,
+});
 
 // The ranges are early in the epoch: now must be within the summaries' retention of them.
 beforeEach(() => {
