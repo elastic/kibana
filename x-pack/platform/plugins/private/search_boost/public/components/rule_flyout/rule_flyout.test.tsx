@@ -557,12 +557,32 @@ describe('RuleFlyout', () => {
 
       await userEvent.click(screen.getByTestId('searchBoostRuleFlyoutCreateProfile'));
 
-      expect(onCreateProfile).toHaveBeenCalledWith(undefined);
+      expect(onCreateProfile).toHaveBeenCalledWith({
+        type: undefined,
+        isTypeFixed: false,
+        ruleName: undefined,
+      });
       await waitFor(() =>
         expect(screen.getByTestId('searchBoostRuleFlyoutProfileType')).toHaveTextContent(
           'Data streams'
         )
       );
+      expect(screen.getByTestId('searchBoostRuleFlyoutCreateProfile')).toHaveFocus();
+    });
+
+    it("creates the profile with the selected profile's type and the entered name", async () => {
+      const onCreateProfile = jest.fn().mockResolvedValue(undefined);
+      renderFlyout({ onCreateProfile });
+
+      await userEvent.type(screen.getByTestId('searchBoostRuleFlyoutName'), 'clickstream');
+      await selectProfile('clickstream-recent');
+      await userEvent.click(screen.getByTestId('searchBoostRuleFlyoutCreateProfile'));
+
+      expect(onCreateProfile).toHaveBeenCalledWith({
+        type: 'data_streams',
+        isTypeFixed: false,
+        ruleName: 'clickstream',
+      });
     });
 
     it('keeps the selection when no profile is created', async () => {
@@ -572,6 +592,29 @@ describe('RuleFlyout', () => {
       await userEvent.click(screen.getByTestId('searchBoostRuleFlyoutCreateProfile'));
 
       expect(getProfileInput()).toHaveValue('storefront-search');
+      await waitFor(() =>
+        expect(screen.getByTestId('searchBoostRuleFlyoutCreateProfile')).toHaveFocus()
+      );
+    });
+
+    it('starts with the given profile selected', () => {
+      renderFlyout({ initialProfileName: 'clickstream-recent' });
+
+      expect(getProfileInput()).toHaveValue('clickstream-recent');
+      expect(screen.getByTestId('searchBoostRuleFlyoutProfileType')).toHaveTextContent(
+        'Data streams'
+      );
+    });
+
+    it('shows on the name field that saving found the name taken', async () => {
+      const { rerender } = renderFlyout({ isSaving: true });
+
+      rerender({ isSaving: false, isNameTaken: true });
+
+      expect(
+        await screen.findByText('A boost rule with this name already exists.')
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('searchBoostRuleFlyoutName')).toHaveFocus();
     });
   });
 
@@ -654,16 +697,24 @@ describe('RuleFlyout', () => {
       ]);
 
       await userEvent.click(screen.getByTestId('searchBoostRuleFlyoutCreateProfile'));
-      expect(onCreateProfile).toHaveBeenCalledWith('indices');
+      expect(onCreateProfile).toHaveBeenCalledWith({
+        type: 'indices',
+        isTypeFixed: true,
+        ruleName: 'storefront-catalogs',
+      });
     });
 
-    it('opens the profile flyout with the type fixed', async () => {
+    it('opens the profile form with the type fixed', async () => {
       const onCreateProfile = jest.fn().mockResolvedValue(undefined);
       renderFlyout({ rule: indicesRule, onCreateProfile });
 
       await userEvent.click(screen.getByTestId('searchBoostRuleFlyoutCreateProfile'));
 
-      expect(onCreateProfile).toHaveBeenCalledWith('indices');
+      expect(onCreateProfile).toHaveBeenCalledWith({
+        type: 'indices',
+        isTypeFixed: true,
+        ruleName: 'storefront-archive',
+      });
     });
 
     it('shows the timeline of the profile for a data streams rule', () => {

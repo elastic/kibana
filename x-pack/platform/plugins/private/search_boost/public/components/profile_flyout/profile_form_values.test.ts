@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import type { DataStreamsBoostProfile, IndicesBoostProfile } from '../../../common/types';
+import type { BoostLimits } from '../../../common/profile_validation';
+import type {
+  BoostLimitsByType,
+  DataStreamsBoostProfile,
+  IndicesBoostProfile,
+} from '../../../common/types';
 import {
   getDefaultMinBoost,
   getDefaultValues,
@@ -14,7 +19,12 @@ import {
   withProfileSettings,
 } from './profile_form_values';
 
-const LIMITS = { minBoost: 1, maxBoost: 19 };
+const bothTypes = (limits: BoostLimits): BoostLimitsByType => ({
+  indices: limits,
+  data_streams: limits,
+});
+
+const LIMITS = bothTypes({ minBoost: 1, maxBoost: 19 });
 
 const indicesProfile: IndicesBoostProfile = {
   name: 'storefront-search',
@@ -68,12 +78,24 @@ describe('getDefaultValues', () => {
   });
 
   it('keeps the defaults within the limits and the ratio', () => {
-    expect(getDefaultValues('indices', { minBoost: 2, maxBoost: 19, maxRatio: 3 }).indices).toEqual(
-      expect.objectContaining({ minBoost: '2', maxBoost: '6' })
-    );
-    expect(getDefaultValues('indices', { minBoost: 0, maxBoost: 0.5 }).indices).toEqual(
+    expect(
+      getDefaultValues('indices', bothTypes({ minBoost: 2, maxBoost: 19, maxRatio: 3 })).indices
+    ).toEqual(expect.objectContaining({ minBoost: '2', maxBoost: '6' }));
+    expect(getDefaultValues('indices', bothTypes({ minBoost: 0, maxBoost: 0.5 })).indices).toEqual(
       expect.objectContaining({ minBoost: '0.5', maxBoost: '0.5' })
     );
+  });
+
+  it('starts the fields of each type within the limits of that type', () => {
+    const values = getDefaultValues('indices', {
+      indices: { minBoost: 1, maxBoost: 20 },
+      data_streams: { minBoost: 1, maxBoost: 1 },
+    });
+
+    expect(values.indices).toEqual(expect.objectContaining({ minBoost: '1', maxBoost: '20' }));
+    expect(values.recent).toEqual(expect.objectContaining({ minBoost: '1', maxBoost: '1' }));
+    expect(values.standard).toEqual(expect.objectContaining({ minBoost: '1', maxBoost: '1' }));
+    expect(values.background).toEqual({ minBoost: '1', maxBoost: '1' });
   });
 });
 

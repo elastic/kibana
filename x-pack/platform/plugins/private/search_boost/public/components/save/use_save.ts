@@ -1,0 +1,59 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { useState } from 'react';
+import { useQueryClient } from '@kbn/react-query';
+import type { BoostProfileInput, BoostRuleInput } from '../../../common/types';
+import { useSearchBoostServices } from '../../services_context';
+import type { SaveOutcome } from './save_actions';
+import { saveProfileWithToasts, saveRuleWithToasts } from './save_actions';
+
+const getRejectedCode = (outcome: SaveOutcome) =>
+  outcome.status === 'rejected' ? outcome.attributes.code : undefined;
+
+/** Saves a profile from a flyout, keeping what the flyout shows while and after saving. */
+export const useProfileSave = () => {
+  const services = useSearchBoostServices();
+  const queryClient = useQueryClient();
+  const [isSaving, setIsSaving] = useState(false);
+  const [isNameTaken, setIsNameTaken] = useState(false);
+
+  /** Resolves with whether the profile was saved. */
+  const save = async (profile: BoostProfileInput, isNew: boolean): Promise<boolean> => {
+    setIsSaving(true);
+    setIsNameTaken(false);
+    const outcome = await saveProfileWithToasts({ services, queryClient }, profile, isNew);
+    setIsSaving(false);
+    setIsNameTaken(getRejectedCode(outcome) === 'name_in_use');
+    return outcome.status === 'saved';
+  };
+
+  return { isSaving, isNameTaken, save };
+};
+
+/** Saves a rule from a flyout, keeping what the flyout shows while and after saving. */
+export const useRuleSave = () => {
+  const services = useSearchBoostServices();
+  const queryClient = useQueryClient();
+  const [isSaving, setIsSaving] = useState(false);
+  const [isNameTaken, setIsNameTaken] = useState(false);
+  const [tiedRuleName, setTiedRuleName] = useState<string>();
+
+  /** Resolves with whether the rule was saved. */
+  const save = async (rule: BoostRuleInput, isNew: boolean): Promise<boolean> => {
+    setIsSaving(true);
+    setIsNameTaken(false);
+    setTiedRuleName(undefined);
+    const outcome = await saveRuleWithToasts({ services, queryClient }, rule, isNew);
+    setIsSaving(false);
+    setIsNameTaken(getRejectedCode(outcome) === 'name_in_use');
+    setTiedRuleName(outcome.status === 'rejected' ? outcome.attributes.tiedRuleName : undefined);
+    return outcome.status === 'saved';
+  };
+
+  return { isSaving, isNameTaken, tiedRuleName, save };
+};
