@@ -558,7 +558,12 @@ export class ContextEnginePlugin implements Plugin<
         baseUrl: this.priceCatalogBaseUrl,
         logger: this.logger.get('spend', 'pricing'),
       }),
-      sources: [createWorkflowExecutionsSpendSource({ getEsClient: () => internalEsClient })],
+      sources: [
+        createWorkflowExecutionsSpendSource({
+          getEsClient: () => internalEsClient,
+          logger: this.logger.get('spend', 'workflow_executions'),
+        }),
+      ],
     });
 
     const sessionMemory = createSessionMemoryService(this.esClient);

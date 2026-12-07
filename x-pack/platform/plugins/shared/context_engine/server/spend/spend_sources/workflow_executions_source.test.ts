@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { createWorkflowExecutionsSpendSource } from './workflow_executions_source';
 
 const sum = (value: number | null) => ({ value });
@@ -502,7 +502,9 @@ describe('createWorkflowExecutionsSpendSource', () => {
               output: sum(23),
               cached: sum(5),
               steps: {
-                value: { haiku: [10, 1, 0], sonnet: [200, 20, 5], __unknown__: [0, 2, 0] },
+                by_connector: {
+                  value: { haiku: [10, 1, 0], sonnet: [200, 20, 5], __unknown__: [0, 2, 0] },
+                },
               },
             },
           ])) as never);
@@ -539,7 +541,8 @@ describe('createWorkflowExecutionsSpendSource', () => {
         ).aggs.whole.aggs.by_workflow.aggs.steps
     );
     expect(plain).toHaveProperty('nested.path', 'stepUsage');
-    expect(stream).toHaveProperty('scripted_metric');
+    expect(stream).toHaveProperty('aggs.by_connector.scripted_metric');
+    expect(stream).toHaveProperty('filter.bool.should');
     expect(stream).not.toHaveProperty('nested');
   });
 
@@ -566,6 +569,80 @@ describe('createWorkflowExecutionsSpendSource', () => {
     });
 
     expect(usage).toEqual([expect.objectContaining({ inputTokens: 7 })]);
+  });
+
+  describe('when the data stream search fails', () => {
+    const plainBucket = {
+      key: 'wf-tickets',
+      input: sum(7),
+      output: sum(1),
+      cached: sum(0),
+      steps: emptySteps,
+    };
+    const tickets = {
+      ...query,
+      aiIndices: [{ id: 'tickets', automations: [{ workflowId: 'wf-tickets' }] }],
+    };
+    const stepsOf = (request: SearchRequest) =>
+      (request as unknown as { aggs: { whole: { aggs: { by_workflow: { aggs: object } } } } }).aggs
+        .whole.aggs.by_workflow.aggs;
+
+    it('retries it without the step usage, counting its totals as unpriced, and keeps the plain index', async () => {
+      const logger = loggingSystemMock.createLogger();
+      const logged = createWorkflowExecutionsSpendSource({
+        getEsClient: () => esClient,
+        logger,
+      });
+      esClient.search.mockImplementation((async (request: SearchRequest) => {
+        if (request.index === '.workflows-executions') {
+          return wholeResponse([plainBucket]);
+        }
+        if ('steps' in stepsOf(request)) {
+          throw new Error('scripts are disabled');
+        }
+        return wholeResponse([
+          { key: 'wf-tickets', input: sum(30), output: sum(3), cached: sum(0) },
+        ]);
+      }) as never);
+
+      const usage = await logged.getUsage(tickets);
+
+      expect(usage).toEqual([expect.objectContaining({ inputTokens: 37, outputTokens: 4 })]);
+      expect(usage[0]).not.toHaveProperty('connectorId');
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips the data stream, with a warning, when the retry fails too', async () => {
+      const logger = loggingSystemMock.createLogger();
+      const logged = createWorkflowExecutionsSpendSource({
+        getEsClient: () => esClient,
+        logger,
+      });
+      esClient.search.mockImplementation((async (request: SearchRequest) => {
+        if (request.index === '.workflows-executions') {
+          return wholeResponse([plainBucket]);
+        }
+        throw new Error('boom');
+      }) as never);
+
+      const usage = await logged.getUsage(tickets);
+
+      expect(usage).toEqual([expect.objectContaining({ inputTokens: 7 })]);
+      expect(logger.warn).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not let a data stream failure change the plain index search', async () => {
+      esClient.search.mockImplementation((async (request: SearchRequest) => {
+        if (request.index === '.workflows-executions') {
+          return wholeResponse([plainBucket]);
+        }
+        throw new Error('boom');
+      }) as never);
+
+      await expect(source.getUsage(tickets)).resolves.toEqual([
+        expect.objectContaining({ inputTokens: 7 }),
+      ]);
+    });
   });
 
   it('skips the query when no AI index has automations', async () => {
