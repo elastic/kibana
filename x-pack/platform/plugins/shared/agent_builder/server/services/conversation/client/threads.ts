@@ -187,6 +187,12 @@ const isMessage = (event: ConversationEvent): boolean =>
   isUserMessageEvent(event) ||
   (isExecutionTerminatedEvent(event) && event.data.outcome.type === 'responded');
 
+/** The number of distinct users who wrote a message among the given events. */
+const countParticipants = (events: ConversationEvent[]): number =>
+  new Set(
+    events.filter(({ type }) => type === TimelineEventType.userMessage).map(({ actor }) => actor.id)
+  ).size;
+
 /** What a parent shows of a thread, read from the thread's own events after `thread_started`. */
 export const threadSummary = ({
   id,
@@ -206,5 +212,6 @@ export const threadSummary = ({
     user: { id: source.user_id, username: source.user_name },
     ...(firstMessage ? { user_message: firstMessage } : {}),
     message_count: ownEvents.filter(isMessage).length,
+    participant_count: countParticipants(ownEvents),
   };
 };

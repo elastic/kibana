@@ -312,6 +312,24 @@ describe('threadSummary', () => {
 
     expect(summary.user_message).toBeUndefined();
     expect(summary.message_count).toBe(0);
+    expect(summary.participant_count).toBe(0);
+  });
+
+  it('counts the distinct users who wrote after thread_started', () => {
+    const fromOther = {
+      ...userMessageEvent('r4'),
+      actor: { type: EventActorType.user, id: 'user-2' },
+    } as TimelineEvent;
+
+    const summary = summaryOfEvents([
+      ...twoRounds,
+      started,
+      ...completedRoundTimeline('r3'),
+      fromOther,
+      userMessageEvent('r5'),
+    ]);
+
+    expect(summary.participant_count).toBe(2);
   });
 
   it('returns the thread fields a bubble shows', () => {
@@ -322,6 +340,7 @@ describe('threadSummary', () => {
       updated_at: '2026-01-01T00:03:00.000Z',
       user: { id: 'user-1', username: 'user1' },
       message_count: 0,
+      participant_count: 0,
     });
   });
 });

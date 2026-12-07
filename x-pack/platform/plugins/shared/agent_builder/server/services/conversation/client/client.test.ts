@@ -686,6 +686,7 @@ describe('ConversationClient', () => {
           title: 'Side question',
           user_message: expect.objectContaining({ id: 'r2::user_message' }),
           message_count: 2,
+          participant_count: 1,
         }),
       ]);
     });

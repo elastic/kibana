@@ -226,6 +226,7 @@ apiTest.describe(
           type: TimelineEventType.userMessage,
           data: { message: threadInput },
         });
+        expect(summary?.participant_count).toBe(1);
       }
     );
 

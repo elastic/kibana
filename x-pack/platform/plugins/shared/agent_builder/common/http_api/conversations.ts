@@ -104,6 +104,8 @@ export type ThreadSummary = Pick<
   user_message?: UserMessageEvent;
   /** User messages and agent responses after `thread_started`. */
   message_count: number;
+  /** Distinct users who wrote a message after `thread_started`. */
+  participant_count: number;
 };
 
 export interface ListThreadsResponse {
