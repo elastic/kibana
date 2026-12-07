@@ -12,7 +12,9 @@ import { createActor, createMachine } from 'xstate';
 import type { ProcessingNodeRef } from '../../services/unit_graph';
 import type { Unit } from '../../services/unit_repository';
 import { singleProcessorCatalogue } from '../component_definition_form/test_helpers';
+import { createFixtureUnitPreviewClient } from '../../services/unit_preview_client/fixture_unit_preview_client';
 import { ProcessingFlyout } from '.';
+import { UnitPreviewClientProvider } from './preview/unit_preview_client_provider';
 import { processingFlyoutMachine } from './state_management/processing_flyout_machine';
 
 const mockCloseProcessingFlyout = jest.fn();
@@ -25,6 +27,9 @@ const emptyUnit: Unit = {
 const mockStagedUnit = { current: emptyUnit };
 const mockSavedUnit = { current: emptyUnit };
 const mockCatalogue = singleProcessorCatalogue('set');
+// The preview pane samples through this client, so `mockFetch` only sees the calls of the editor.
+const previewClient = createFixtureUnitPreviewClient({ scenario: 'noData' });
+const mockSample = jest.spyOn(previewClient, 'sample');
 
 jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({
@@ -49,7 +54,7 @@ jest.mock('../stream_management/data_management/stream_detail_canvas/state_manag
 
 const slot: ProcessingNodeRef = { kind: 'pipeline', pipelineId: 'p-source' };
 
-const renderFlyout = ({ initialCreate = true } = {}) => {
+const renderFlyout = ({ initialCreate = true, readOnly = false } = {}) => {
   const parentRef = createActor(createMachine({})).start();
   const ref = createActor(processingFlyoutMachine, {
     input: {
@@ -64,13 +69,16 @@ const renderFlyout = ({ initialCreate = true } = {}) => {
   const flyout = { slot, ref };
   render(
     <EuiProvider>
-      <ProcessingFlyout flyout={flyout} readOnly={false} />
+      <UnitPreviewClientProvider client={previewClient}>
+        <ProcessingFlyout flyout={flyout} readOnly={readOnly} />
+      </UnitPreviewClientProvider>
     </EuiProvider>
   );
 };
 
 beforeEach(() => {
   mockCloseProcessingFlyout.mockReset();
+  mockSample.mockClear();
   mockOpenConfirm.mockReset().mockResolvedValue(false);
   mockFetch.mockReset().mockResolvedValue({ valid: true, diagnostics: [] });
   mockSavedUnit.current = emptyUnit;
@@ -162,4 +170,60 @@ it('checks a new processor under an ID that is free in both the saved and staged
       signal: expect.any(AbortSignal),
     })
   );
+});
+
+describe('preview pane', () => {
+  const connectedUnit: Unit = {
+    ...emptyUnit,
+    unit: {
+      sources: [{ id: 'source', type: 'otlp', supported_telemetry: ['logs'] }],
+      destinations: [{ id: 'es', type: 'elasticsearch', supported_telemetry: ['logs'] }],
+      processors: [{ id: 'set-1', type: 'set', supported_telemetry: ['logs'] }],
+      pipelines: [
+        {
+          id: slot.pipelineId,
+          supported_telemetry: ['logs'],
+          config: [
+            { name: 'sources', value: ['source'] },
+            { name: 'processors', value: ['set-1'] },
+            { name: 'destinations', value: ['es'] },
+          ],
+        },
+      ],
+    },
+  };
+
+  it('samples the node of the flyout next to its processors', async () => {
+    mockSavedUnit.current = connectedUnit;
+    mockStagedUnit.current = connectedUnit;
+    renderFlyout({ initialCreate: false });
+
+    expect(
+      within(screen.getByTestId('streamsProcessingFlyoutProcessors')).getByTestId(
+        'streamsProcessingFlyoutStepTitle'
+      )
+    ).toBeInTheDocument();
+    expect(await screen.findByTestId('streamsSamplePreviewEmpty-noData')).toBeInTheDocument();
+    expect(mockSample).toHaveBeenCalledTimes(1);
+    expect(mockSample).toHaveBeenCalledWith(
+      expect.objectContaining({ node: { pipeline: slot.pipelineId }, signal: 'logs' }),
+      { signal: expect.any(AbortSignal) }
+    );
+  });
+
+  it('does not sample for a node that is not in the unit yet', () => {
+    renderFlyout();
+
+    expect(screen.getByTestId('streamsSamplePreviewEmpty-notConnected')).toBeInTheDocument();
+    expect(mockSample).not.toHaveBeenCalled();
+  });
+
+  it('does not sample for a read-only user', () => {
+    mockSavedUnit.current = connectedUnit;
+    mockStagedUnit.current = connectedUnit;
+    renderFlyout({ initialCreate: false, readOnly: true });
+
+    expect(screen.getByTestId('streamsSamplePreviewEmpty-cannotSample')).toBeInTheDocument();
+    expect(mockSample).not.toHaveBeenCalled();
+  });
 });

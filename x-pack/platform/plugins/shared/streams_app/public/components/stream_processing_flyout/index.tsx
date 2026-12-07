@@ -13,7 +13,6 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyout,
-  EuiFlyoutBody,
   EuiFlyoutFooter,
   EuiFlyoutHeader,
   EuiLoadingSpinner,
@@ -22,6 +21,7 @@ import {
   EuiToolTip,
   useEuiTheme,
   useGeneratedHtmlId,
+  useIsWithinMaxBreakpoint,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -47,12 +47,19 @@ import {
   discardProcessingChangesPromptOptions,
 } from './prompt_options';
 import { ApplyToMapButton } from './apply_to_map_button';
+import { SamplePreviewPane } from './preview/sample_preview_pane';
 
 const deleteAllLabel = i18n.translate('xpack.streams.processingFlyout.deleteAll', {
   defaultMessage: 'Delete all processors',
 });
 
 const noop = () => {};
+
+// The widths of the design: the processors keep a fixed column and the preview takes the rest.
+const FLYOUT_MAX_WIDTH = 1200;
+const PROCESSOR_PANE_WIDTH = 500;
+// The height the preview keeps when the two columns stack on a narrow screen.
+const STACKED_PREVIEW_MIN_HEIGHT = 480;
 
 const closeLabel = i18n.translate('xpack.streams.processingFlyout.close', {
   defaultMessage: 'Close',
@@ -67,6 +74,7 @@ export function ProcessingFlyout({
   readOnly?: boolean;
 }) {
   const { euiTheme } = useEuiTheme();
+  const isStacked = useIsWithinMaxBreakpoint('m');
   const headerId = useGeneratedHtmlId();
   const { closeProcessingFlyout } = useCanvasEvents();
   const unit = useCanvasUnitDefinition();
@@ -217,7 +225,8 @@ export function ProcessingFlyout({
 
   return (
     <EuiFlyout
-      size="m"
+      size="l"
+      maxWidth={FLYOUT_MAX_WIDTH}
       aria-labelledby={headerId}
       onClose={requestClose}
       data-test-subj="streamsProcessingFlyout"
@@ -280,11 +289,24 @@ export function ProcessingFlyout({
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutHeader>
-      <EuiFlyoutBody>
+      <div
+        css={css`
+          display: flex;
+          flex: 1 1 auto;
+          flex-direction: ${isStacked ? 'column' : 'row'};
+          min-height: 0;
+          overflow-y: ${isStacked ? 'auto' : 'hidden'};
+        `}
+        data-test-subj="streamsProcessingFlyoutBody"
+      >
         <div
           css={css`
+            box-sizing: border-box;
+            flex: 0 0 ${isStacked ? 'auto' : `${PROCESSOR_PANE_WIDTH}px`};
             padding: ${euiTheme.size.l};
+            overflow-y: ${isStacked ? 'visible' : 'auto'};
           `}
+          data-test-subj="streamsProcessingFlyoutProcessors"
         >
           {!editable ? (
             <>
@@ -376,7 +398,20 @@ export function ProcessingFlyout({
           ) : null}
           {renderProcessors()}
         </div>
-      </EuiFlyoutBody>
+        <div
+          css={css`
+            flex: 1 1 auto;
+            min-width: 0;
+            ${
+              isStacked
+                ? `min-height: ${STACKED_PREVIEW_MIN_HEIGHT}px; border-top: ${euiTheme.border.thin};`
+                : `min-height: 0; border-left: ${euiTheme.border.thin};`
+            }
+          `}
+        >
+          <SamplePreviewPane unit={unit} slot={flyout.slot} readOnly={readOnly} />
+        </div>
+      </div>
       <EuiFlyoutFooter>
         <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
           <EuiFlexItem grow={false}>
