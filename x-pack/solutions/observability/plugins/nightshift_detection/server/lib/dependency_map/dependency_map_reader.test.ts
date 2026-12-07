@@ -427,6 +427,18 @@ describe('DependencyMapReader', () => {
     });
   });
 
+  it('is unavailable at once, with no edges, when a source with a stale map is no longer enabled', async () => {
+    const { reader, list, advanceMinutes } = setup();
+    await reader.edgesOf({ service: 'web', sourceId: 'src-1' });
+    list.mockResolvedValueOnce([]);
+    advanceMinutes(DEPENDENCY_MAP_SETTINGS.refresh_minutes);
+
+    expect(await reader.edgesOf({ service: 'web', sourceId: 'src-1' })).toEqual({
+      edges: [],
+      coverage: 'unavailable',
+    });
+  });
+
   it("is unavailable for a source that is not enabled, and drops the space's unlisted entries", async () => {
     const { reader, cache, topologyGet, record } = setup(['src-1']);
     cache.set('default', 'gone', { freshUntil: 0 });

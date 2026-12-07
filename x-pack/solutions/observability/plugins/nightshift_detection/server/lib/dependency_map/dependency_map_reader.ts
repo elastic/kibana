@@ -149,6 +149,10 @@ export class DependencyMapReader implements IDependencyMap {
     })();
     await waitUpTo(pending, DEPENDENCY_MAP_SETTINGS.first_read_wait_seconds * 1000);
 
+    if (this.deps.cache.get(spaceId, sourceId)?.unlisted) {
+      return { edges: [], coverage: 'unavailable' };
+    }
+
     // A caller that had a usable map is served it, so waiting on the list does not decide which map it gets.
     const { map: cachedMap } = hasUsableMap
       ? entry
@@ -263,6 +267,11 @@ export class DependencyMapReader implements IDependencyMap {
           notes.push(`source ${sourceId}: not an enabled source of the space, no map`);
           this.record({ notes });
         }
+        // Marked now, not only in `settle`, which runs after `answer` has stopped waiting on the list.
+        cache.set(spaceId, sourceId, {
+          freshUntil: this.now() + DEPENDENCY_MAP_SETTINGS.retry_after_minutes * MINUTE_MS,
+          unlisted: true,
+        });
         return { unlisted: true };
       }
 
