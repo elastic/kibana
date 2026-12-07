@@ -504,6 +504,51 @@ describe('findReferenceTargets', () => {
     });
   });
 
+  it('treats null privileges and null privilege entries as no privilege group', async () => {
+    esClient.search.mockResolvedValue(
+      searchResponse([
+        {
+          _id: 'fact-1',
+          _index: 'ai-index-idx-a',
+          _source: { id: 'fact-1', title: 'Null', permissions: { kibana: { privileges: null } } },
+        },
+        {
+          _id: 'fact-2',
+          _index: 'ai-index-idx-a',
+          _source: {
+            id: 'fact-2',
+            title: 'Nulls',
+            permissions: { kibana: { privileges: [null] } },
+          },
+        },
+        {
+          _id: 'fact-3',
+          _index: 'ai-index-idx-a',
+          _source: {
+            id: 'fact-3',
+            title: 'Elsewhere',
+            permissions: { kibana: { privileges: [null, { space: 'other-space' }] } },
+          },
+        },
+      ])
+    );
+
+    const targets = await findReferenceTargets(esClient, {
+      dest: INDEX_DEST,
+      spaceId: 'default',
+      references: [
+        { uri: 'ki://fact-1', relation: 'relates_to' },
+        { uri: 'ki://fact-2', relation: 'relates_to' },
+        { uri: 'ki://fact-3', relation: 'relates_to' },
+      ],
+    });
+
+    expect(targets).toEqual({
+      'ki://fact-1': { index: 'ai-index-idx-a', status: 'active', title: 'Null' },
+      'ki://fact-2': { index: 'ai-index-idx-a', status: 'active', title: 'Nulls' },
+    });
+  });
+
   it('does not search when references are stored as a single object', async () => {
     const references = {
       uri: 'ki://fact-1',

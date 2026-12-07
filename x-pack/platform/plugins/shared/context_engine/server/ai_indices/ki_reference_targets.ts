@@ -46,12 +46,12 @@ const kiIdsQuery = (kiIds: string[]): estypes.QueryDslQueryContainer => ({
 const hitKiId = ({ _id, _source: document }: TargetHit): string | undefined =>
   typeof document?.id === 'string' ? document.id : _id;
 
+/** Like the space filter, `null` privileges or entries count as no privilege group. */
 const isVisible = (document: KiDocument | undefined, spaceId: string): boolean => {
-  const privileges = document?.permissions?.kibana?.privileges;
-  return isVisibleInSpace(
-    { kibana: { privileges: privileges === undefined ? undefined : [privileges].flat() } },
-    spaceId
-  );
+  const privileges = [document?.permissions?.kibana?.privileges ?? []]
+    .flat()
+    .filter((group) => typeof group === 'object' && group !== null);
+  return isVisibleInSpace({ kibana: { privileges } }, spaceId);
 };
 
 const NEWEST_FIRST: estypes.Sort = [{ '@timestamp': { order: 'desc', unmapped_type: 'date' } }];
