@@ -11,25 +11,23 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { InvestigationsActivity, useActivityView } from './investigations_activity';
 
-const Harness = ({ onClear = jest.fn(), label }: { onClear?: () => void; label?: string }) => {
+const Harness = () => {
   const [view, setView] = useActivityView();
   return (
     <InvestigationsActivity
       view={view}
       onViewChange={setView}
-      selectionLabel={label}
-      onClearSelection={onClear}
       heatmap={<div data-test-subj="heatmapStub" />}
       bar={<div data-test-subj="barStub" />}
     />
   );
 };
 
-const renderHarness = (props: React.ComponentProps<typeof Harness> = {}) =>
+const renderHarness = () =>
   render(
     <EuiProvider>
       <I18nProvider>
-        <Harness {...props} />
+        <Harness />
       </I18nProvider>
     </EuiProvider>
   );
@@ -37,11 +35,22 @@ const renderHarness = (props: React.ComponentProps<typeof Harness> = {}) =>
 describe('InvestigationsActivity', () => {
   beforeEach(() => window.localStorage.clear());
 
-  it('starts on the heatmap with its hint', () => {
+  it('starts on the heatmap', () => {
     renderHarness();
 
     expect(screen.getByTestId('heatmapStub')).toBeInTheDocument();
-    expect(screen.getByText(/Click a square/)).toBeInTheDocument();
+  });
+
+  it('explains the chart from the help icon', async () => {
+    renderHarness();
+
+    fireEvent.mouseOver(screen.getByTestId('nightshiftInvestigationsActivityHelp'));
+
+    expect(
+      await screen.findByText(
+        'The number of new investigations opened in the selected time period, by severity.'
+      )
+    ).toBeInTheDocument();
   });
 
   it('switches to the bar chart and remembers it', () => {
@@ -49,21 +58,9 @@ describe('InvestigationsActivity', () => {
 
     fireEvent.click(screen.getByTestId('nightshiftInvestigationsChartBar'));
     expect(screen.getByTestId('barStub')).toBeInTheDocument();
-    expect(screen.getByText(/Drag across the bars/)).toBeInTheDocument();
 
     unmount();
     renderHarness();
     expect(screen.getByTestId('barStub')).toBeInTheDocument();
-  });
-
-  it('shows what a clicked square filters to, and clears it', () => {
-    const onClear = jest.fn();
-    renderHarness({ onClear, label: 'Critical · Wed 3 Dec 12:00–18:00' });
-
-    expect(screen.getByTestId('nightshiftInvestigationsActivitySelection')).toHaveTextContent(
-      'Critical · Wed 3 Dec 12:00–18:00'
-    );
-    fireEvent.click(screen.getByLabelText('Show all investigations again'));
-    expect(onClear).toHaveBeenCalled();
   });
 });

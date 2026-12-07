@@ -7,10 +7,10 @@
 
 import { css } from '@emotion/react';
 import {
-  EuiBadge,
   EuiButtonGroup,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIconTip,
   EuiPanel,
   EuiText,
   useEuiTheme,
@@ -47,21 +47,9 @@ export const useActivityView = (): [ActivityView, (view: ActivityView) => void] 
   return [view, update];
 };
 
-const HINTS: Record<ActivityView, string> = {
-  heatmap: i18n.translate('xpack.nightshift.investigationsActivity.heatmapHint', {
-    defaultMessage: 'By severity. Click a square to list those investigations.',
-  }),
-  bar: i18n.translate('xpack.nightshift.investigationsActivity.barHint', {
-    defaultMessage: 'By severity. Drag across the bars to zoom into a time range.',
-  }),
-};
-
 interface InvestigationsActivityProps {
   view: ActivityView;
   onViewChange: (view: ActivityView) => void;
-  /** What a clicked square filters the list to, for the clear chip. */
-  selectionLabel?: string;
-  onClearSelection: () => void;
   heatmap: React.ReactNode;
   bar: React.ReactNode;
 }
@@ -73,8 +61,6 @@ interface InvestigationsActivityProps {
 export const InvestigationsActivity = ({
   view,
   onViewChange,
-  selectionLabel,
-  onClearSelection,
   heatmap,
   bar,
 }: InvestigationsActivityProps) => {
@@ -96,37 +82,43 @@ export const InvestigationsActivity = ({
         responsive={false}
       >
         <EuiFlexItem grow>
-          <EuiText size="s">
-            <strong>
-              {i18n.translate('xpack.nightshift.investigationsActivity.title', {
-                defaultMessage: 'New investigations',
-              })}
-            </strong>
-          </EuiText>
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
             <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued">
-                {HINTS[view]}
+              <EuiText size="s">
+                <strong>
+                  {i18n.translate('xpack.nightshift.investigationsActivity.title', {
+                    defaultMessage: 'New investigations',
+                  })}
+                </strong>
               </EuiText>
             </EuiFlexItem>
-            {view === 'heatmap' && selectionLabel ? (
-              <EuiFlexItem grow={false}>
-                <EuiBadge
-                  color="primary"
-                  iconType="cross"
-                  iconSide="right"
-                  iconOnClick={onClearSelection}
-                  iconOnClickAriaLabel={i18n.translate(
-                    'xpack.nightshift.investigationsActivity.clearSelection',
-                    { defaultMessage: 'Show all investigations again' }
-                  )}
-                  data-test-subj="nightshiftInvestigationsActivitySelection"
-                >
-                  {selectionLabel}
-                </EuiBadge>
-              </EuiFlexItem>
-            ) : null}
+            <EuiFlexItem grow={false}>
+              <EuiText
+                size="xs"
+                color="subdued"
+                data-test-subj="nightshiftInvestigationsActivityBy"
+              >
+                {i18n.translate('xpack.nightshift.investigationsActivity.bySeverity', {
+                  defaultMessage: 'by severity',
+                })}
+              </EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiIconTip
+                type="question"
+                color="subdued"
+                aria-label={i18n.translate('xpack.nightshift.investigationsActivity.helpAria', {
+                  defaultMessage: 'About this chart',
+                })}
+                content={i18n.translate('xpack.nightshift.investigationsActivity.help', {
+                  defaultMessage:
+                    'The number of new investigations opened in the selected time period, by severity.',
+                })}
+                anchorProps={{ 'data-test-subj': 'nightshiftInvestigationsActivityHelp' }}
+              />
+            </EuiFlexItem>
           </EuiFlexGroup>
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap></EuiFlexGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiButtonGroup
@@ -140,17 +132,25 @@ export const InvestigationsActivity = ({
               {
                 id: 'heatmap',
                 label: i18n.translate('xpack.nightshift.investigationsActivity.heatmap', {
-                  defaultMessage: 'Heatmap',
+                  defaultMessage: 'View heatmap',
                 }),
                 iconType: 'chartHeatmap',
+                toolTipContent: i18n.translate(
+                  'xpack.nightshift.investigationsActivity.heatmapTooltip',
+                  { defaultMessage: 'View heatmap' }
+                ),
                 'data-test-subj': 'nightshiftInvestigationsChartHeatmap',
               },
               {
                 id: 'bar',
                 label: i18n.translate('xpack.nightshift.investigationsActivity.bar', {
-                  defaultMessage: 'Bar chart',
+                  defaultMessage: 'View trends',
                 }),
                 iconType: 'chartBarVerticalStack',
+                toolTipContent: i18n.translate(
+                  'xpack.nightshift.investigationsActivity.barTooltip',
+                  { defaultMessage: 'View trends' }
+                ),
                 'data-test-subj': 'nightshiftInvestigationsChartBar',
               },
             ]}

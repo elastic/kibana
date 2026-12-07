@@ -55,14 +55,9 @@ import {
 import { useFetchInvestigations } from '../../data/investigations/use_fetch_investigations';
 import { useKibana } from '../../hooks/use_kibana';
 import { InvestigationsActivity, useActivityView } from './investigations_activity';
-import {
-  InvestigationsHeatmap,
-  formatBucket,
-  severityLabel,
-  type HeatmapSelection,
-} from './investigations_heatmap';
+import { InvestigationsHeatmap } from './investigations_heatmap';
 import { InvestigationsHistogram } from './investigations_histogram';
-import { buildHeatmapSeries, matchesHeatmapCell } from './investigations_heatmap_series';
+import { buildHeatmapSeries } from './investigations_heatmap_series';
 import {
   DEFAULT_INVESTIGATIONS_TABLE_SORT,
   isInvestigationsTableSortField,
@@ -143,7 +138,6 @@ export function InvestigationsPage(): React.ReactElement {
   const urlState = useMemo(() => parseInvestigationsSearch(search), [search]);
   const [draftQuery, setDraftQuery] = useState(urlState.query);
   const [chartType, setChartTypeState] = useActivityView();
-  const [heatmapSelection, setHeatmapSelection] = useState<HeatmapSelection>();
   const [sort, setSort] = useState<InvestigationsTableSort>(DEFAULT_INVESTIGATIONS_TABLE_SORT);
   const selectedInvestigationId = useMemo(
     () => getNightshiftInvestigationIdFromSearch(search),
@@ -227,28 +221,8 @@ export function InvestigationsPage(): React.ReactElement {
     const inRange = filteredByAttributes.filter((investigation) =>
       matchesInvestigationUpdatedAtRange(investigation, urlState.rangeFrom, urlState.rangeTo)
     );
-    // A clicked heatmap square narrows the table to what that square counted.
-    const knownRowKeys = new Set(heatmapSeries.rows.map(({ key }) => key));
-    const inCell =
-      chartType === 'heatmap' && heatmapSelection
-        ? inRange.filter((investigation) =>
-            matchesHeatmapCell(
-              investigation,
-              { rows: 'severity', ...heatmapSelection },
-              knownRowKeys
-            )
-          )
-        : inRange;
-    return sortInvestigationsForTable(inCell, sort);
-  }, [
-    chartType,
-    filteredByAttributes,
-    heatmapSelection,
-    heatmapSeries.rows,
-    sort,
-    urlState.rangeFrom,
-    urlState.rangeTo,
-  ]);
+    return sortInvestigationsForTable(inRange, sort);
+  }, [filteredByAttributes, sort, urlState.rangeFrom, urlState.rangeTo]);
 
   const stateOf = useCallback(
     (investigation: InvestigationSummary) => investigationState(investigation),
@@ -497,25 +471,23 @@ export function InvestigationsPage(): React.ReactElement {
 
       <InvestigationsActivity
         view={chartType}
-        onViewChange={(next) => {
-          setChartTypeState(next);
-          setHeatmapSelection(undefined);
-        }}
-        selectionLabel={
-          heatmapSelection
-            ? `${severityLabel(heatmapSelection.rowKey as never)} · ${formatBucket(
-                heatmapSelection.start,
-                heatmapSelection.end,
-                heatmapSeries.bucketMs
-              )}`
-            : undefined
-        }
-        onClearSelection={() => setHeatmapSelection(undefined)}
+        onViewChange={setChartTypeState}
         heatmap={
           <InvestigationsHeatmap
             series={heatmapSeries}
-            selected={heatmapSelection}
-            onSelect={setHeatmapSelection}
+            // A square sets the page's own filters, Severity and the time range, like dragging
+            // across the bar chart, so the filter bar always says what the list shows.
+            onSelect={(selection) => {
+              if (!selection) {
+                return;
+              }
+              replaceUrl({
+                ...urlState,
+                severity: [selection.rowKey as InvestigationsSeverityFilter],
+                rangeFrom: new Date(selection.start).toISOString(),
+                rangeTo: new Date(selection.end).toISOString(),
+              });
+            }}
           />
         }
         bar={

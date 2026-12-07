@@ -50,15 +50,13 @@ const renderHeatmap = (props: Partial<React.ComponentProps<typeof Investigations
   );
 
 describe('InvestigationsHeatmap', () => {
-  it('shows a row per severity and a summary of the busiest square', () => {
+  it('shows a row per severity, with no summary line', () => {
     renderHeatmap();
 
     for (const label of ['Critical', 'High', 'Medium', 'Low', 'None']) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-    expect(screen.getByTestId('nightshiftHeatmapSummary')).toHaveTextContent(
-      '3 investigations opened. Busiest: critical'
-    );
+    expect(screen.queryByTestId('nightshiftHeatmapSummary')).not.toBeInTheDocument();
   });
 
   it('selects the clicked square, and clears it when clicked again', () => {

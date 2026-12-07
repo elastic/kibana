@@ -79,23 +79,33 @@ export const InvestigationsHeatmap = ({
 }: InvestigationsHeatmapProps) => {
   const { euiTheme } = useEuiTheme();
 
-  // A label under the first bucket of each local day (or each bucket when the buckets are days).
+  // A label under the first bucket of each local day (or each bucket when buckets are days),
+  // thinned so labels never run into each other: at most about ten across the chart.
   const axis = useMemo(() => {
     const dayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric' });
+    const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
     const hourFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+    const isDaily = series.bucketMs >= 24 * 3_600_000;
+    const minGap = Math.max(1, Math.ceil(series.buckets.length / 10));
     let lastDay = '';
-    return series.buckets.map(({ start }) => {
+    let lastKept = -Infinity;
+    return series.buckets.map(({ start }, index) => {
       const day = dayFormat.format(start);
-      if (series.bucketMs >= 24 * 3_600_000) {
-        return day;
+      let label = '';
+      if (isDaily) {
+        // Over many days, the date says more than the weekday.
+        label = series.buckets.length > 14 ? dateFormat.format(start) : day;
+      } else if (day !== lastDay) {
+        label = day;
+      } else if (series.bucketMs < 6 * 3_600_000 && new Date(start).getHours() % 6 === 0) {
+        label = hourFormat.format(start);
       }
-      if (day !== lastDay) {
-        lastDay = day;
-        return day;
+      lastDay = day;
+      if (!label || index - lastKept < minGap) {
+        return '';
       }
-      return series.bucketMs < 6 * 3_600_000 && new Date(start).getHours() % 6 === 0
-        ? hourFormat.format(start)
-        : '';
+      lastKept = index;
+      return label;
     });
   }, [series.bucketMs, series.buckets]);
 
@@ -246,6 +256,7 @@ export const InvestigationsHeatmap = ({
                   <EuiToolTip
                     key={cell.start}
                     position="top"
+                    display="block"
                     content={tooltipFor(columnIndex, cell.start, cell.end)}
                   >
                     <button
@@ -263,6 +274,8 @@ export const InvestigationsHeatmap = ({
                         )
                       }
                       css={css`
+                        display: block;
+                        inline-size: 100%;
                         block-size: 22px;
                         border: 0;
                         padding: 0;
@@ -294,29 +307,6 @@ export const InvestigationsHeatmap = ({
           ))}
         </div>
       )}
-
-      {series.total > 0 ? (
-        <EuiText
-          size="xs"
-          color="subdued"
-          css={css`
-            margin-top: ${euiTheme.size.s};
-          `}
-          data-test-subj="nightshiftHeatmapSummary"
-        >
-          {series.busiest
-            ? i18n.translate('xpack.nightshift.investigationsHeatmap.summary', {
-                defaultMessage:
-                  '{total, plural, one {# investigation} other {# investigations}} opened. Busiest: {row}, {when}.',
-                values: {
-                  total: series.total,
-                  row: series.busiest.rowKey,
-                  when: formatBucket(series.busiest.start, series.busiest.end, series.bucketMs),
-                },
-              })
-            : null}
-        </EuiText>
-      ) : null}
     </div>
   );
 };

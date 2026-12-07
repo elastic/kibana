@@ -40,4 +40,26 @@ describe('matchesInvestigationUpdatedAtRange', () => {
       )
     ).toBe(false);
   });
+
+  it('lists an investigation opened in the range and updated after it', () => {
+    const investigation = {
+      created_at: '2026-12-01T07:00:00.000Z',
+      updated_at: '2026-12-03T10:00:00.000Z',
+    } as never;
+
+    expect(
+      matchesInvestigationUpdatedAtRange(
+        investigation,
+        '2026-12-01T06:00:00.000Z',
+        '2026-12-01T12:00:00.000Z'
+      )
+    ).toBe(true);
+    expect(
+      matchesInvestigationUpdatedAtRange(
+        investigation,
+        '2026-12-04T00:00:00.000Z',
+        '2026-12-05T00:00:00.000Z'
+      )
+    ).toBe(false);
+  });
 });

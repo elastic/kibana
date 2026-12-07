@@ -23,10 +23,14 @@ export const matchesInvestigationUpdatedAtRange = (
   if (updated == null) {
     return false;
   }
+  const opened = Date.parse(investigation.created_at);
   const from = dateMath.parse(rangeFrom);
   const to = dateMath.parse(rangeTo, { roundUp: true });
   if (from == null || to == null || !from.isValid() || !to.isValid()) {
     return true;
   }
-  return updated >= from.valueOf() && updated <= to.valueOf();
+  // Active during the range: opened before it ended, and still worked on after it began. So a
+  // chart square's new investigations are listed even when they were updated later.
+  const openedBy = Number.isFinite(opened) ? opened : updated;
+  return openedBy <= to.valueOf() && updated >= from.valueOf();
 };
