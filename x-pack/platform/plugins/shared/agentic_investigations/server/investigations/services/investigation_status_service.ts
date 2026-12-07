@@ -30,7 +30,22 @@ import {
   type SetInvestigationSeverityResponse,
 } from '../../../common/investigations/severity_change';
 import { isInvestigationSeverity } from '../../../common/investigations/severity';
-import { MissingDismissReasonError } from './errors';
+import {
+  DEFAULT_TAG_VOCABULARY,
+  computeEffectiveTags,
+  normalizeTag,
+  normalizeTags,
+  type TagVocabulary,
+} from '../../../common/investigations/tags';
+import {
+  INVESTIGATION_TAGS_CHANGED_EVENT_TYPE,
+  type BulkUpdateInvestigationTagsResponse,
+  type InvestigationTagsChangedEventData,
+  type RenameInvestigationTagResponse,
+  type UpdateInvestigationTagsRequest,
+  type UpdateInvestigationTagsResponse,
+} from '../../../common/investigations/tags_change';
+import { InvalidTagsError, MissingDismissReasonError } from './errors';
 import { CloseTargetsChangedError } from './close_targets_changed_error';
 import { ProposalDismissFailedError } from './proposal_dismiss_failed_error';
 
@@ -122,21 +137,31 @@ export interface InvestigationStatusServiceDeps {
   getConversationClient: (request: KibanaRequest) => Promise<ConversationPublicClient>;
   getProposals: () => ProposalsPluginStart | undefined;
   getSpaceId: (request: KibanaRequest) => string;
+  /** The tag vocabulary for the caller. Falls back to the default keys and aliases. */
+  getTagVocabulary?: (request: KibanaRequest) => Promise<TagVocabulary>;
   logger: Logger;
 }
+
+const asStringList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 
 export class InvestigationStatusService {
   private readonly getConversationClient: InvestigationStatusServiceDeps['getConversationClient'];
   private readonly getProposals: InvestigationStatusServiceDeps['getProposals'];
   private readonly getSpaceId: InvestigationStatusServiceDeps['getSpaceId'];
+  private readonly getTagVocabulary: NonNullable<
+    InvestigationStatusServiceDeps['getTagVocabulary']
+  >;
   private readonly logger: Logger;
 
   constructor({
     getConversationClient,
     getProposals,
     getSpaceId,
+    getTagVocabulary,
     logger,
   }: InvestigationStatusServiceDeps) {
+    this.getTagVocabulary = getTagVocabulary ?? (async () => DEFAULT_TAG_VOCABULARY);
     this.getConversationClient = getConversationClient;
     this.getProposals = getProposals;
     this.getSpaceId = getSpaceId;
@@ -309,6 +334,203 @@ export class InvestigationStatusService {
     }
 
     return { conversation_id: conversationId, severity, previous_severity: previousSeverity };
+  }
+
+  /**
+   * Adds and removes tags a person chose. A removed tag the agent inferred stays removed, and the
+   * change is written to the timeline so the agent keeps the decision. Any invalid tag rejects the
+   * whole request.
+   */
+  async updateTags(
+    request: KibanaRequest,
+    conversationId: string,
+    change: UpdateInvestigationTagsRequest
+  ): Promise<UpdateInvestigationTagsResponse> {
+    const client = await this.getConversationClient(request);
+    const vocabulary = await this.getTagVocabulary(request);
+    const conversation = await client.get(conversationId);
+    if (conversation.template_id !== INVESTIGATION_TEMPLATE_ID) {
+      throw new WrongTemplateError(conversationId, INVESTIGATION_TEMPLATE_ID);
+    }
+    return this.applyTagChange({
+      client,
+      conversationId,
+      metadata: conversation.metadata,
+      change,
+      vocabulary,
+    });
+  }
+
+  /** Same change on many investigations. One failing does not stop the others. */
+  async bulkUpdateTags(
+    request: KibanaRequest,
+    ids: string[],
+    change: UpdateInvestigationTagsRequest
+  ): Promise<BulkUpdateInvestigationTagsResponse> {
+    const client = await this.getConversationClient(request);
+    const vocabulary = await this.getTagVocabulary(request);
+    // Reject bad tags once, before touching anything.
+    const checked = this.normalizeChange(change, vocabulary);
+    const results: BulkUpdateInvestigationTagsResponse['results'] = [];
+    for (const id of new Set(ids)) {
+      try {
+        const conversation = await client.get(id);
+        if (conversation.template_id !== INVESTIGATION_TEMPLATE_ID) {
+          throw new WrongTemplateError(id, INVESTIGATION_TEMPLATE_ID);
+        }
+        const { tags } = await this.applyTagChange({
+          client,
+          conversationId: id,
+          metadata: conversation.metadata,
+          change: checked,
+          vocabulary,
+        });
+        results.push({ id, ok: true, tags });
+      } catch (error) {
+        results.push({
+          id,
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return { results };
+  }
+
+  /**
+   * Replaces one tag with another on the given investigations, in every tag list, for fixing a
+   * misspelled or retired tag. The caller finds the ids.
+   */
+  async renameTag(
+    request: KibanaRequest,
+    ids: string[],
+    from: string,
+    to: string
+  ): Promise<RenameInvestigationTagResponse> {
+    const client = await this.getConversationClient(request);
+    const vocabulary = await this.getTagVocabulary(request);
+    const normalizedFrom = normalizeTag(from, vocabulary);
+    const normalizedTo = normalizeTag(to, vocabulary);
+    const errors = [
+      ...('error' in normalizedFrom ? [{ input: from, error: normalizedFrom.error }] : []),
+      ...('error' in normalizedTo ? [{ input: to, error: normalizedTo.error }] : []),
+    ];
+    if ('error' in normalizedFrom || 'error' in normalizedTo || errors.length > 0) {
+      throw new InvalidTagsError(errors);
+    }
+    const [source, target] = [normalizedFrom.tag, normalizedTo.tag];
+    const swap = (tags: string[] | undefined) =>
+      (tags ?? []).map((tag) => (tag === source ? target : tag));
+
+    let updated = 0;
+    let failed = 0;
+    for (const id of new Set(ids)) {
+      try {
+        const conversation = await client.get(id);
+        const metadata = conversation.metadata ?? {};
+        const agentTags = swap(asStringList(metadata.agent_tags));
+        const userTags = swap(asStringList(metadata.user_tags));
+        const removedTags = swap(asStringList(metadata.removed_tags));
+        await client.patchMetadata(
+          id,
+          {
+            agent_tags: [...new Set(agentTags)],
+            user_tags: [...new Set(userTags)],
+            removed_tags: [...new Set(removedTags)],
+            tags: computeEffectiveTags({ agentTags, userTags, removedTags }),
+          },
+          { access: 'converse', refresh: 'wait_for' }
+        );
+        updated += 1;
+      } catch (error) {
+        failed += 1;
+        this.logger.warn(
+          `Failed to rename tag ${source} on investigation ${id}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
+    }
+    return { from: source, to: target, updated, failed };
+  }
+
+  private normalizeChange(
+    { add, remove }: UpdateInvestigationTagsRequest,
+    vocabulary: TagVocabulary
+  ): UpdateInvestigationTagsRequest {
+    const added = normalizeTags(add, vocabulary);
+    const removed = normalizeTags(remove, vocabulary);
+    const errors = [...added.errors, ...removed.errors];
+    if (errors.length > 0) {
+      throw new InvalidTagsError(errors);
+    }
+    return { add: added.tags, remove: removed.tags };
+  }
+
+  private async applyTagChange({
+    client,
+    conversationId,
+    metadata,
+    change,
+    vocabulary,
+  }: {
+    client: ConversationPublicClient;
+    conversationId: string;
+    metadata: Record<string, unknown> | undefined;
+    change: UpdateInvestigationTagsRequest;
+    vocabulary: TagVocabulary;
+  }): Promise<UpdateInvestigationTagsResponse> {
+    const { add = [], remove = [] } = this.normalizeChange(change, vocabulary);
+    const agentTags = asStringList(metadata?.agent_tags);
+    const previousUserTags = asStringList(metadata?.user_tags);
+    const previousRemovedTags = asStringList(metadata?.removed_tags);
+
+    const userTags = [...new Set([...previousUserTags, ...add])].filter(
+      (tag) => !remove.includes(tag)
+    );
+    // Removing a tag the agent inferred keeps it out even if the agent infers it again.
+    const removedTags = [
+      ...new Set([...previousRemovedTags, ...remove.filter((tag) => agentTags.includes(tag))]),
+    ].filter((tag) => !add.includes(tag));
+    const tags = computeEffectiveTags({ agentTags, userTags, removedTags });
+
+    const previousTags = asStringList(metadata?.tags);
+    const added = tags.filter((tag) => !previousTags.includes(tag));
+    const removed = previousTags.filter((tag) => !tags.includes(tag));
+    if (added.length === 0 && removed.length === 0) {
+      return {
+        conversation_id: conversationId,
+        tags,
+        user_tags: userTags,
+        removed_tags: removedTags,
+      };
+    }
+
+    await client.patchMetadata(
+      conversationId,
+      { tags, user_tags: userTags, removed_tags: removedTags },
+      { access: 'converse', refresh: 'wait_for' }
+    );
+    const data: InvestigationTagsChangedEventData = { added, removed };
+    // Best-effort, like the severity note: the tags are already written.
+    try {
+      await client.addEvents({
+        conversationId,
+        events: [{ type: INVESTIGATION_TAGS_CHANGED_EVENT_TYPE, data }],
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to record the tag change of investigation ${conversationId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+    return {
+      conversation_id: conversationId,
+      tags,
+      user_tags: userTags,
+      removed_tags: removedTags,
+    };
   }
 
   async setStatus(

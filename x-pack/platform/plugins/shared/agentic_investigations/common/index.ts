@@ -155,6 +155,9 @@ export {
   INVESTIGATIONS_PRIVILEGES_URL,
   INVESTIGATIONS_SEVERITY_COUNTS_URL,
   INVESTIGATIONS_TAGS_URL,
+  INVESTIGATIONS_TAGS_BULK_UPDATE_URL,
+  INVESTIGATIONS_TAGS_RENAME_URL,
+  INVESTIGATION_TAGS_URL,
   INVESTIGATIONS_UI_CAPABILITY_MANAGE,
   INVESTIGATIONS_UI_CAPABILITY_READ,
   INVESTIGATIONS_UI_CAPABILITY_SHOW,
@@ -180,6 +183,22 @@ export {
   tagKey,
   tagValue,
 } from './investigations/tags';
+export {
+  INVESTIGATION_TAGS_CHANGED_EVENT_TYPE,
+  MAX_BULK_TAG_UPDATE_IDS,
+  bulkUpdateInvestigationTagsRequestSchema,
+  renameInvestigationTagRequestSchema,
+  updateInvestigationTagsRequestSchema,
+} from './investigations/tags_change';
+export type {
+  BulkUpdateInvestigationTagsRequest,
+  BulkUpdateInvestigationTagsResponse,
+  InvestigationTagsChangedEventData,
+  RenameInvestigationTagRequest,
+  RenameInvestigationTagResponse,
+  UpdateInvestigationTagsRequest,
+  UpdateInvestigationTagsResponse,
+} from './investigations/tags_change';
 export type { NormalizeTagResult, NormalizeTagsResult, TagVocabulary } from './investigations/tags';
 export { isInvestigationTitlePending } from './investigations/title';
 export {

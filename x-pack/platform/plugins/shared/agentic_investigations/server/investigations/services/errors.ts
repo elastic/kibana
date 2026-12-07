@@ -5,6 +5,13 @@
  * 2.0.
  */
 
+export class InvalidTagsError extends Error {
+  constructor(public readonly errors: Array<{ input: string; error: string }>) {
+    super(errors.map(({ error }) => error).join('; '));
+    this.name = 'InvalidTagsError';
+  }
+}
+
 export class MissingDismissReasonError extends Error {
   constructor() {
     super('dismiss_reason is required when closing an investigation that has pending proposals');

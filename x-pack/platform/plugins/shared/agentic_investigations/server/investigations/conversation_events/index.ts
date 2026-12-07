@@ -15,6 +15,10 @@ import {
   investigationSeverityChangedEventSchema,
 } from '../../../common/investigations/severity_change';
 import {
+  INVESTIGATION_TAGS_CHANGED_EVENT_TYPE,
+  investigationTagsChangedEventSchema,
+} from '../../../common/investigations/tags_change';
+import {
   INVESTIGATION_RUN_FAILED_EVENT_TYPE,
   INVESTIGATION_RUN_TIMED_OUT_EVENT_TYPE,
   investigationRunFailedEventSchema,
@@ -41,6 +45,23 @@ export const investigationSeverityChangedEventType: ConversationEventTypeDefinit
       }". ` +
       'Treat this as the authoritative severity: do not set a different one unless new findings ' +
       'clearly contradict it, and then say why in your answer.',
+  }),
+};
+
+/** Shown to the agent so it keeps what a person decided about the tags. */
+export const investigationTagsChangedEventType: ConversationEventTypeDefinition<
+  typeof INVESTIGATION_TAGS_CHANGED_EVENT_TYPE,
+  typeof investigationTagsChangedEventSchema
+> = {
+  type: INVESTIGATION_TAGS_CHANGED_EVENT_TYPE,
+  payloadSchema: investigationTagsChangedEventSchema,
+  format: ({ data, actor }) => ({
+    type: 'text',
+    value:
+      `${getEventActorDisplayName(actor) ?? 'A user'} (a human) changed the investigation tags` +
+      `${data.added.length ? `; added: ${data.added.join(', ')}` : ''}` +
+      `${data.removed.length ? `; removed: ${data.removed.join(', ')}` : ''}. ` +
+      'Keep the added tags and never add the removed tags again.',
   }),
 };
 
@@ -80,6 +101,7 @@ export const registerInvestigationConversationEvents = (
   agentBuilder: AgentBuilderPluginSetup
 ): void => {
   agentBuilder.conversationEvents.register(investigationSeverityChangedEventType);
+  agentBuilder.conversationEvents.register(investigationTagsChangedEventType);
   agentBuilder.conversationEvents.register(investigationRunFailedEventType);
   agentBuilder.conversationEvents.register(investigationRunTimedOutEventType);
 };

@@ -37,6 +37,12 @@ export const INVESTIGATIONS_SEVERITY_COUNTS_URL =
 /** Tags in use by the filtered investigations, with counts. Registered before `{id}`. */
 export const INVESTIGATIONS_TAGS_URL = `${INVESTIGATIONS_INTERNAL_URL}/_tags` as const;
 
+export const INVESTIGATION_TAGS_URL = `${INVESTIGATIONS_INTERNAL_URL}/{id}/tags` as const;
+export const INVESTIGATIONS_TAGS_BULK_UPDATE_URL =
+  `${INVESTIGATIONS_INTERNAL_URL}/_tags/_bulk_update` as const;
+export const INVESTIGATIONS_TAGS_RENAME_URL =
+  `${INVESTIGATIONS_INTERNAL_URL}/_tags/_rename` as const;
+
 export const INVESTIGATION_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
 
 /** Severity filter value for investigations whose severity has not been set. */

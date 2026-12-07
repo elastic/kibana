@@ -9,6 +9,7 @@ export * from './constants';
 export * from './status';
 export * from './severity_change';
 export * from './tags';
+export * from './tags_change';
 export * from './step_types';
 export * from './investigation';
 export * from './title';

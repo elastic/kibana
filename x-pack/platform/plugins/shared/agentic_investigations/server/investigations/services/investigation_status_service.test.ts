@@ -14,6 +14,7 @@ import {
   ProposalDismissFailedError,
 } from './investigation_status_service';
 import { CloseTargetsChangedError } from './close_targets_changed_error';
+import { InvalidTagsError } from './errors';
 import { INVESTIGATION_TEMPLATE_ID } from '../../../common/escalations/constants';
 
 const logger = loggingSystemMock.createLogger();
@@ -538,5 +539,130 @@ describe('InvestigationStatusService.setSeverity', () => {
 
     await expect(service.setSeverity(request, 'conv-1', { severity: 'low' })).rejects.toThrow();
     expect(client.patchMetadata).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// InvestigationStatusService tags
+// ---------------------------------------------------------------------------
+
+describe('InvestigationStatusService tags', () => {
+  const makeService = (metadata: Record<string, unknown> = {}) => {
+    const conversation = { ...MOCK_CONVERSATION, metadata };
+    const client = {
+      get: jest.fn().mockResolvedValue(conversation),
+      patchMetadata: jest.fn().mockResolvedValue({ conversation, changedFields: [] }),
+      addEvents: jest.fn().mockResolvedValue([]),
+    };
+    const service = new InvestigationStatusService({
+      getConversationClient: jest.fn().mockResolvedValue(client),
+      getProposals: jest.fn().mockReturnValue(undefined),
+      getSpaceId: jest.fn().mockReturnValue(SPACE_ID),
+      logger,
+    });
+    return { service, client };
+  };
+
+  it('adds a normalised user tag and records the change', async () => {
+    const { service, client } = makeService({
+      agent_tags: ['service:checkout'],
+      tags: ['service:checkout'],
+    });
+
+    const result = await service.updateTags(request, 'conv-1', { add: ['Owner: Search'] });
+
+    expect(result.tags).toEqual(['service:checkout', 'team:search']);
+    expect(client.patchMetadata).toHaveBeenCalledWith(
+      'conv-1',
+      {
+        tags: ['service:checkout', 'team:search'],
+        user_tags: ['team:search'],
+        removed_tags: [],
+      },
+      { access: 'converse', refresh: 'wait_for' }
+    );
+    expect(client.addEvents).toHaveBeenCalledWith({
+      conversationId: 'conv-1',
+      events: [
+        { type: 'investigation_tags_changed', data: { added: ['team:search'], removed: [] } },
+      ],
+    });
+  });
+
+  it('keeps a tag the agent inferred out once a person removes it', async () => {
+    const { service, client } = makeService({
+      agent_tags: ['team:serch', 'service:checkout'],
+      tags: ['service:checkout', 'team:serch'],
+    });
+
+    const result = await service.updateTags(request, 'conv-1', { remove: ['team:serch'] });
+
+    expect(result).toEqual({
+      conversation_id: 'conv-1',
+      tags: ['service:checkout'],
+      user_tags: [],
+      removed_tags: ['team:serch'],
+    });
+    expect(client.addEvents).toHaveBeenCalledWith(
+      expect.objectContaining({
+        events: [
+          { type: 'investigation_tags_changed', data: { added: [], removed: ['team:serch'] } },
+        ],
+      })
+    );
+  });
+
+  it('rejects the whole request when a tag is invalid', async () => {
+    const { service, client } = makeService();
+
+    await expect(
+      service.updateTags(request, 'conv-1', { add: ['team:search', 'nope:x'] })
+    ).rejects.toBeInstanceOf(InvalidTagsError);
+    expect(client.patchMetadata).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the tags are unchanged', async () => {
+    const { service, client } = makeService({ user_tags: ['team:search'], tags: ['team:search'] });
+
+    await service.updateTags(request, 'conv-1', { add: ['team:search'] });
+
+    expect(client.patchMetadata).not.toHaveBeenCalled();
+    expect(client.addEvents).not.toHaveBeenCalled();
+  });
+
+  it('bulk updates and reports the investigation that fails', async () => {
+    const { service, client } = makeService();
+    client.get.mockResolvedValueOnce({ ...MOCK_CONVERSATION, metadata: {} });
+    client.get.mockRejectedValueOnce(new Error('gone'));
+
+    const { results } = await service.bulkUpdateTags(request, ['a', 'b'], { add: ['env:prod'] });
+
+    expect(results).toEqual([
+      { id: 'a', ok: true, tags: ['env:prod'] },
+      { id: 'b', ok: false, error: 'gone' },
+    ]);
+  });
+
+  it('renames a tag in every list', async () => {
+    const { service, client } = makeService({
+      agent_tags: ['team:serch'],
+      user_tags: ['team:serch', 'env:prod'],
+      removed_tags: [],
+      tags: ['env:prod', 'team:serch'],
+    });
+
+    const result = await service.renameTag(request, ['conv-1'], 'team:serch', 'team:search');
+
+    expect(result).toEqual({ from: 'team:serch', to: 'team:search', updated: 1, failed: 0 });
+    expect(client.patchMetadata).toHaveBeenCalledWith(
+      'conv-1',
+      {
+        agent_tags: ['team:search'],
+        user_tags: ['team:search', 'env:prod'],
+        removed_tags: [],
+        tags: ['env:prod', 'team:search'],
+      },
+      { access: 'converse', refresh: 'wait_for' }
+    );
   });
 });
