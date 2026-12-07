@@ -12,6 +12,7 @@
     "@kbn/core-base-server-mocks",
     "@kbn/core-elasticsearch-client-server-mocks",
     "@kbn/core-elasticsearch-server",
+    "@kbn/core-elasticsearch-server-utils",
     "@kbn/core-pubsub-server",
     "@kbn/logging",
     "@kbn/logging-mocks"
