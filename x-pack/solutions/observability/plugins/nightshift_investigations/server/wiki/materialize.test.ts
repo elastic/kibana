@@ -47,6 +47,8 @@ describe('materializeWiki', () => {
       corroborate: jest.fn(),
       archive: jest.fn(),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
 
     const session = {
@@ -114,6 +116,8 @@ describe('materializeWiki', () => {
       corroborate: jest.fn(),
       archive: jest.fn(),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     } as never;
 
     const session = {

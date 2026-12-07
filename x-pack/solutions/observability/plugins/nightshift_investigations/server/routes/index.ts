@@ -14,6 +14,7 @@ import { listWikiPagesRoute } from './list_wiki_pages';
 import { getWikiPageRoute } from './get_wiki_page';
 import { createWikiPageRoute, updateWikiPageRoute } from './write_wiki_page';
 import { archiveWikiPageRoute } from './archive_wiki_page';
+import { confirmWikiPageRoute, withdrawWikiConfirmationRoute } from './confirm_wiki_page';
 import { getWikiAvailabilityRoute } from './get_wiki_availability';
 import { getSandboxConnectorsRoute } from './get_sandbox_connectors';
 import { getSandboxConnectorTypesRoute } from './get_sandbox_connector_types';
@@ -68,6 +69,8 @@ export const nightshiftInvestigationsRouteRepository = {
   ...createWikiPageRoute,
   ...updateWikiPageRoute,
   ...archiveWikiPageRoute,
+  ...confirmWikiPageRoute,
+  ...withdrawWikiConfirmationRoute,
   ...getWikiAvailabilityRoute,
   ...getSandboxConnectorsRoute,
   ...getSandboxConnectorTypesRoute,

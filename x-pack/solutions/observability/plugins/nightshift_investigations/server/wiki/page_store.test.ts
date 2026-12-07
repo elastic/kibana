@@ -451,6 +451,118 @@ describe('createWikiPageStore', () => {
     expect(pages[0].sources).toEqual(['customer-0', 'pagerduty-import']);
   });
 
+  describe('confirmations', () => {
+    const makeStore = (attributes: Record<string, unknown> = {}) => {
+      let stored = {
+        ...source,
+        attributes: { ...source.attributes, status: 'tentative', corroborations: 1, ...attributes },
+      };
+      const esClient = {
+        get: jest.fn().mockImplementation(async () => ({
+          found: true,
+          _id: 'default:wiki_service_checkout',
+          _seq_no: 4,
+          _primary_term: 1,
+          _source: stored,
+        })),
+        index: jest.fn().mockImplementation(async ({ document }) => {
+          stored = document;
+          return { _id: 'default:wiki_service_checkout', _seq_no: 5, _primary_term: 1 };
+        }),
+      };
+      return {
+        esClient,
+        store: createWikiPageStore({ esClient: esClient as never, logger, spaceId: 'default' }),
+      };
+    };
+
+    it('records a confirmation once per user, without touching status or corroborations', async () => {
+      const { store, esClient } = makeStore();
+
+      const first = await store.confirm(
+        'wiki_service_checkout',
+        'ada',
+        new Date('2026-09-26T13:00:00Z')
+      );
+      const again = await store.confirm('wiki_service_checkout', 'ada');
+      const other = await store.confirm(
+        'wiki_service_checkout',
+        'grace',
+        new Date('2026-09-26T14:00:00Z')
+      );
+
+      expect(first?.confirmed_by).toEqual([{ user: 'ada', at: '2026-09-26T13:00:00.000Z' }]);
+      expect(again?.confirmed_by).toHaveLength(1);
+      expect(other?.confirmed_by?.map((entry) => entry.user)).toEqual(['ada', 'grace']);
+      expect(other?.status).toBe('tentative');
+      expect(other?.corroborations).toBe(1);
+      // The second request by the same user wrote nothing; the writes are conditional on the version.
+      expect(esClient.index).toHaveBeenCalledTimes(2);
+      expect(esClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({ if_seq_no: 4, if_primary_term: 1 }),
+        expect.anything()
+      );
+    });
+
+    it('withdraws only the callers confirmation', async () => {
+      const { store } = makeStore({
+        confirmed_by: [
+          { user: 'ada', at: '2026-09-26T13:00:00.000Z' },
+          { user: 'grace', at: '2026-09-26T14:00:00.000Z' },
+        ],
+      });
+
+      const page = await store.withdrawConfirmation('wiki_service_checkout', 'ada');
+
+      expect(page?.confirmed_by).toEqual([{ user: 'grace', at: '2026-09-26T14:00:00.000Z' }]);
+    });
+
+    it('keeps the newest ten confirmations', async () => {
+      const many = Array.from({ length: 10 }, (_, index) => ({
+        user: `user-${index}`,
+        at: '2026-09-26T13:00:00.000Z',
+      }));
+      const { store } = makeStore({ confirmed_by: many });
+
+      const page = await store.confirm('wiki_service_checkout', 'newest');
+
+      expect(page?.confirmed_by).toHaveLength(10);
+      expect(page?.confirmed_by?.[9].user).toBe('newest');
+      expect(page?.confirmed_by?.[0].user).toBe('user-1');
+    });
+
+    it('is not dropped by a corroboration or an ordinary rewrite', async () => {
+      const { store } = makeStore({
+        confirmed_by: [{ user: 'ada', at: '2026-09-26T13:00:00.000Z' }],
+      });
+
+      const corroborated = await store.corroborate('wiki_service_checkout', {
+        conversationId: 'conversation-2',
+      });
+      const rewritten = await store.upsert({
+        entityType: 'service',
+        slug: 'checkout',
+        title: 'Checkout',
+        content: 'Checkout talks to Redis.',
+        status: 'tentative',
+      });
+
+      expect(corroborated?.confirmed_by).toEqual([{ user: 'ada', at: '2026-09-26T13:00:00.000Z' }]);
+      expect(rewritten.confirmed_by).toEqual([{ user: 'ada', at: '2026-09-26T13:00:00.000Z' }]);
+    });
+
+    it('resolves undefined for a page that does not exist', async () => {
+      const esClient = { get: jest.fn().mockResolvedValue({ found: false }) };
+      const store = createWikiPageStore({
+        esClient: esClient as never,
+        logger,
+        spaceId: 'default',
+      });
+
+      await expect(store.confirm('wiki_service_missing', 'ada')).resolves.toBeUndefined();
+    });
+  });
+
   // Corroborating revives an archived page, but it has to earn its way back rather than jumping
   // straight to the status the optimizer retired it from.
   it('revives an archived page as tentative, not established', async () => {

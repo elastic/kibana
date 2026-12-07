@@ -108,8 +108,24 @@ export interface WikiPageSummary {
    * connector id to its name and type with `GET /internal/nightshift/sandbox_connectors`.
    */
   sources?: string[];
+  /**
+   * People who said "this is correct", newest last, one entry per user. A confirmation is its own
+   * signal: it never changes `status` or `corroborations`, and does not count as an independent
+   * investigation.
+   */
+  confirmed_by?: WikiConfirmation[];
   doc_version?: number;
 }
+
+export interface WikiConfirmation {
+  /** Username of the person who confirmed the page. */
+  user: string;
+  /** When they confirmed it, ISO 8601. */
+  at: string;
+}
+
+/** A page keeps this many confirmations; the newest are kept. */
+export const MAX_WIKI_CONFIRMATIONS = 10;
 
 export interface WikiPage extends WikiPageSummary {
   content: string;

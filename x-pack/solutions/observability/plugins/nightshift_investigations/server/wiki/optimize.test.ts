@@ -30,6 +30,8 @@ const createStore = (overrides: Partial<WikiPageStore> = {}): WikiPageStore => (
   corroborate: jest.fn().mockResolvedValue({}),
   archive: jest.fn().mockResolvedValue({}),
   pruneDuplicates: jest.fn().mockResolvedValue(0),
+  confirm: jest.fn(),
+  withdrawConfirmation: jest.fn(),
   ...overrides,
 });
 
@@ -52,6 +54,8 @@ describe('applyWikiEdits', () => {
       corroborate: jest.fn().mockResolvedValue({}),
       archive: jest.fn().mockResolvedValue({}),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
 
     const telemetry = createTelemetry();
@@ -113,6 +117,8 @@ describe('applyWikiEdits', () => {
       corroborate: jest.fn().mockRejectedValue(new Error('request_timeout')),
       archive: jest.fn().mockResolvedValue({}),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
 
     const telemetry = createTelemetry();
@@ -165,6 +171,8 @@ describe('applyWikiEdits', () => {
       corroborate: jest.fn().mockResolvedValue(undefined),
       archive: jest.fn().mockResolvedValue(undefined),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
 
     const telemetry = createTelemetry();
@@ -215,6 +223,8 @@ describe('applyWikiEdits', () => {
       corroborate: jest.fn(),
       archive: jest.fn(),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
 
     await applyWikiEdits({
@@ -255,6 +265,8 @@ describe('applyWikiEdits', () => {
       corroborate: jest.fn().mockResolvedValue({}),
       archive: jest.fn(),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
 
     const telemetry = createTelemetry();
@@ -310,6 +322,8 @@ describe('applyWikiEdits', () => {
       corroborate: jest.fn().mockResolvedValue({}),
       archive: jest.fn(),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
 
     await applyWikiEdits({
@@ -538,6 +552,8 @@ describe('applyWikiEdits', () => {
       corroborate: jest.fn(),
       archive: jest.fn(),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
 
     await applyWikiEdits({
@@ -582,6 +598,8 @@ describe('applyWikiEdits', () => {
       corroborate: jest.fn().mockResolvedValue(revived),
       archive: jest.fn(),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
 
     await applyWikiEdits({
@@ -713,6 +731,8 @@ describe('optimizeWiki', () => {
       corroborate: jest.fn(),
       archive: jest.fn(),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
 
     await optimizeWiki({
@@ -756,6 +776,8 @@ describe('optimizeWiki', () => {
       corroborate: jest.fn(),
       archive: jest.fn(),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
     const proposeEdits = jest.fn().mockResolvedValue({ edits: [] });
 
@@ -809,6 +831,8 @@ describe('optimizeWiki', () => {
       corroborate: jest.fn(),
       archive: jest.fn(),
       pruneDuplicates: jest.fn().mockResolvedValue(0),
+      confirm: jest.fn(),
+      withdrawConfirmation: jest.fn(),
     };
 
     const telemetry = createTelemetry();

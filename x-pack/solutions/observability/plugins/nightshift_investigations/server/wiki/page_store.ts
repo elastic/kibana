@@ -12,6 +12,8 @@ import {
   WIKI_ENTITY_TYPES,
   WIKI_PAGE_STATUSES,
   WIKI_PROMOTION_CORROBORATIONS,
+  MAX_WIKI_CONFIRMATIONS,
+  type WikiConfirmation,
   type WikiEntityType,
   type WikiPage,
   type WikiPageStatus,
@@ -41,6 +43,7 @@ interface WikiKiSource {
     workflow_execution_id?: string;
     authored_by?: string[] | string;
     sources?: string[] | string;
+    confirmed_by?: Array<{ user?: unknown; at?: unknown }>;
   };
 }
 
@@ -51,6 +54,18 @@ const toAuthoredBy = (value: string[] | string | undefined): string[] =>
   (Array.isArray(value) ? value : value ? [value] : []).filter(
     (entry): entry is string => typeof entry === 'string' && entry.length > 0
   );
+
+const toConfirmedBy = (value: unknown): WikiConfirmation[] =>
+  (Array.isArray(value) ? value : [])
+    .filter(
+      (entry): entry is WikiConfirmation =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        typeof (entry as WikiConfirmation).user === 'string' &&
+        (entry as WikiConfirmation).user.length > 0 &&
+        typeof (entry as WikiConfirmation).at === 'string'
+    )
+    .slice(-MAX_WIKI_CONFIRMATIONS);
 
 const toSources = (value: string[] | string | undefined): string[] =>
   mergeSources(undefined, Array.isArray(value) ? value : value ? [value] : []);
@@ -73,6 +88,8 @@ interface WikiPageWrite {
   authoredBy?: string[];
   /** Added to the stored sources; a write that omits them never drops the stored ones. */
   sources?: string[];
+  /** Replaces the stored confirmations; omit it to keep them, so other writes never drop them. */
+  confirmedBy?: WikiConfirmation[];
 }
 
 interface WikiWriteProvenance {
@@ -97,6 +114,14 @@ export interface WikiPageStore {
     version?: string,
     provenance?: WikiWriteProvenance
   ) => Promise<WikiPage | undefined>;
+  /**
+   * Records that `user` confirmed the page, once per user. Changes nothing else: not the status,
+   * not the corroborations, not the authors. Fails with a version conflict if the page changed
+   * while it was being written; resolves undefined when the page does not exist.
+   */
+  confirm: (id: string, user: string, now?: Date) => Promise<WikiPage | undefined>;
+  /** Removes `user`'s confirmation of the page. */
+  withdrawConfirmation: (id: string, user: string) => Promise<WikiPage | undefined>;
   pruneDuplicates: () => Promise<number>;
 }
 
@@ -226,6 +251,9 @@ const toSummary = (id: string, source: WikiKiSource): WikiPageSummary | undefine
       : {}),
     ...(toSources(source.attributes?.sources).length > 0
       ? { sources: toSources(source.attributes?.sources) }
+      : {}),
+    ...(toConfirmedBy(source.attributes?.confirmed_by).length > 0
+      ? { confirmed_by: toConfirmedBy(source.attributes?.confirmed_by) }
       : {}),
     ...(docVersion && docVersion > 0 ? { doc_version: docVersion } : {}),
   };
@@ -397,6 +425,7 @@ export const createWikiPageStore = ({
       workflowExecutionId,
       authoredBy,
       sources,
+      confirmedBy,
     }: WikiPageWrite,
     corroborations: number,
     existingSource?: WikiKiSource
@@ -415,6 +444,9 @@ export const createWikiPageStore = ({
       -MAX_AUTHORED_BY
     );
     const resolvedSources = mergeSources(toSources(existingAttrs?.sources), sources);
+    const resolvedConfirmedBy = (confirmedBy ?? toConfirmedBy(existingAttrs?.confirmed_by)).slice(
+      -MAX_WIKI_CONFIRMATIONS
+    );
     return {
       id: toWikiPageId(entityType, slug),
       document: {
@@ -437,6 +469,7 @@ export const createWikiPageStore = ({
             : {}),
           ...(resolvedAuthoredBy.length > 0 ? { authored_by: resolvedAuthoredBy } : {}),
           ...(resolvedSources.length > 0 ? { sources: resolvedSources } : {}),
+          ...(resolvedConfirmedBy.length > 0 ? { confirmed_by: resolvedConfirmedBy } : {}),
         },
       },
     };
@@ -452,6 +485,54 @@ export const createWikiPageStore = ({
       throw new Error(`Failed to normalize Wiki page ${id}`);
     }
     return page;
+  };
+
+  // Rewrites the page with only the confirmations changed. The write is conditional on the version
+  // read, so two people confirming at once cannot lose one another's entry. `next` returns
+  // undefined when there is nothing to change, which skips the write.
+  const updateConfirmations = async (
+    id: string,
+    next: (stored: WikiConfirmation[]) => WikiConfirmation[] | undefined
+  ): Promise<WikiPage | undefined> => {
+    const found = await getSource(id);
+    if (!found) {
+      return undefined;
+    }
+    const page = toPage(found.id, found.source, found.version);
+    if (!page) {
+      return undefined;
+    }
+    const changed = next(toConfirmedBy(found.source.attributes?.confirmed_by));
+    if (changed === undefined) {
+      return page;
+    }
+    const { document } = buildDocument(
+      {
+        entityType: page.entity_type,
+        slug: page.slug,
+        title: page.title,
+        description: page.description,
+        content: page.content,
+        // The status and the count stay exactly as stored: a confirmation is not a corroboration.
+        status: page.status,
+        corroborations: page.corroborations,
+        confirmedBy: changed,
+        version: found.version,
+      },
+      page.corroborations,
+      found.source
+    );
+    const response = await esClient.index(
+      {
+        index: destValue,
+        id: toStoredId(found.id),
+        document,
+        refresh: 'wait_for',
+        ...toConcurrencyParams(found.version),
+      },
+      { signal }
+    );
+    return toWrittenPage(found.id, document, response);
   };
 
   return {
@@ -567,6 +648,22 @@ export const createWikiPageStore = ({
         workflowExecutionId: provenance?.workflowExecutionId ?? page.workflow_execution_id,
         ...(provenance?.sources?.length ? { sources: provenance.sources } : {}),
       });
+    },
+
+    async confirm(id, user, now = new Date()) {
+      return updateConfirmations(id, (stored) =>
+        stored.some((entry) => entry.user === user)
+          ? undefined
+          : [...stored, { user, at: now.toISOString() }]
+      );
+    },
+
+    async withdrawConfirmation(id, user) {
+      return updateConfirmations(id, (stored) =>
+        stored.some((entry) => entry.user === user)
+          ? stored.filter((entry) => entry.user !== user)
+          : undefined
+      );
     },
 
     async archive(id, version, provenance) {
