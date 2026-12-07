@@ -1331,6 +1331,25 @@ describe('AwsIdentityFederationSetup', () => {
       );
     });
 
+    // After the stack created the identity it is on the policy; its check runs on Existing
+    // Identity, and the reported ARNs must not reopen New Identity unlocked for a second Create.
+    it('does not restore the draft once an identity is selected, and opens Existing Identity', async () => {
+      renderSetup({
+        cloud,
+        integrations,
+        initialConnectorId: 'connector-1',
+        newIdentityDraft: draft,
+      });
+
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: 'Existing Identity' })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+      );
+      expect(lastIacKeyCheckProps()?.cloudConnectorId).toBe('connector-1');
+    });
+
     it('ignores the draft on the edit page, which always opens on the saved identity', async () => {
       renderSetup({
         cloud,

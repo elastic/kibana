@@ -190,8 +190,12 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
 
   // The host remounts the setup when the inputs change. What the user typed on New Identity and
   // the tab they were on come back from the host's draft (create page only), and the name typed
-  // at Launch from the held launch.
-  const restoredDraft = useRef(isEditPage ? undefined : newIdentityDraft).current;
+  // at Launch from the held launch. Once an identity is on the policy (selected, or created by the
+  // stack), the draft is not restored: that identity's check runs on Existing Identity, and New
+  // Identity must not reopen with the stack's reported ARNs, unlocked for a second Create.
+  const restoredDraft = useRef(
+    isEditPage || initialConnectorId ? undefined : newIdentityDraft
+  ).current;
   const [selectedTabId, setSelectedTabId] = useState<string>(
     restoredDraft?.tabId ?? TABS.NEW_CONNECTION
   );
