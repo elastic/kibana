@@ -17,6 +17,7 @@ import {
 } from './utils/application_source';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
 import { overviewQueryProps } from './utils/overview_filters_query';
+import { sessionDetailFocusRt } from './utils/session_detail_focus';
 import { boundedParamRt, sessionsListQueryRt } from './utils/sessions_list_query';
 import {
   MAX_ENVIRONMENT_LENGTH,
@@ -108,7 +109,13 @@ export const createDigitalExperienceRoutes = (
             '/{serviceName}/sessions/{sessionId}': {
               element: elements.sessionDetail,
               // The list's state too, so the Sessions breadcrumb leads back to the same list.
-              params: t.type({ path: t.type({ sessionId: t.string }), query: sessionsListQueryRt }),
+              params: t.type({
+                path: t.type({ sessionId: t.string }),
+                query: t.intersection([
+                  sessionsListQueryRt,
+                  t.partial({ focus: sessionDetailFocusRt }),
+                ]),
+              }),
             },
             '/{serviceName}/frustration': {
               element: elements.frustration,

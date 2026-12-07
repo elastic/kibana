@@ -12,6 +12,8 @@ import { i18n } from '@kbn/i18n';
 import { aiIndexIdSchema } from './ki';
 import {
   DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
+  MAX_TRANSCRIPT_SETTLE_MINUTES,
+  MIN_TRANSCRIPT_SETTLE_MINUTES,
   DEFAULT_TRANSCRIPTS_BATCH_TOKENS,
   DEFAULT_TRANSCRIPTS_READ_TOKENS,
   MAX_TRANSCRIPTS_BATCH_TOKENS,
@@ -93,8 +95,8 @@ export const readSessionTranscriptsInputSchema = lazySchema(() =>
       settle_minutes: z
         .number()
         .int()
-        .min(0)
-        .max(60)
+        .min(MIN_TRANSCRIPT_SETTLE_MINUTES)
+        .max(MAX_TRANSCRIPT_SETTLE_MINUTES)
         .optional()
         .describe(
           `Leave events saved this recently for the next run: their turn may still be running. Defaults to ${DEFAULT_TRANSCRIPT_SETTLE_MINUTES}.`

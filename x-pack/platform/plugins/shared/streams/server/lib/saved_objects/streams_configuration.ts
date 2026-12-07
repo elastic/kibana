@@ -67,14 +67,27 @@ export const streamsConfigurationSavedObjectAttributesV1 = schema.object({
   ),
   // Set on documents that only hold `api_keys` for a unit that has not been saved.
   key_only: schema.maybe(schema.boolean()),
-  // Server-only: source id to the id assigned when a unit write added the source. Never sent to the distributor.
-  source_creation_ids: schema.maybe(
-    schema.recordOf(schema.string({ maxLength: 256 }), schema.string({ maxLength: 64 }), {
-      validate: (ids) =>
-        Object.keys(ids).length > 2000 ? 'must have at most 2000 entries' : undefined,
-    })
-  ),
 });
+
+// Not searched, so it has no mapping. It is neither encrypted nor in AAD, so it can be written
+// with the rest of the document without changing how `secrets` decrypts.
+export const streamsConfigurationSavedObjectAttributesV2 =
+  streamsConfigurationSavedObjectAttributesV1.extends({
+    // When the distributor first accepted the unit. Set once, and kept by every later write.
+    first_published_at: schema.maybe(schema.string({ maxLength: 64 })),
+  });
+
+// Not searched and not in AAD, same as `first_published_at`.
+export const streamsConfigurationSavedObjectAttributesV3 =
+  streamsConfigurationSavedObjectAttributesV2.extends({
+    // Server-only: source id to the id assigned when a unit write added the source. Never sent to the distributor.
+    source_creation_ids: schema.maybe(
+      schema.recordOf(schema.string({ maxLength: 256 }), schema.string({ maxLength: 64 }), {
+        validate: (ids) =>
+          Object.keys(ids).length > 2000 ? 'must have at most 2000 entries' : undefined,
+      })
+    ),
+  });
 
 export const streamsConfigurationEncryptedType: EncryptedSavedObjectTypeRegistration = {
   type: STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
@@ -90,6 +103,7 @@ export type StreamsConfigurationSavedObjectAttributes =
     sealed_credentials?: StoredUnitCredential[];
     api_keys?: UnitApiKey[];
     key_only?: boolean;
+    first_published_at?: string;
     source_creation_ids?: StreamsUnit.SourceCreationIds;
   };
 
@@ -123,6 +137,26 @@ export const streamsConfigurationSavedObjectType: SavedObjectsType<StreamsConfig
             { unknowns: 'ignore' }
           ),
           create: streamsConfigurationSavedObjectAttributesV1,
+        },
+      },
+      '2': {
+        changes: [],
+        schemas: {
+          forwardCompatibility: streamsConfigurationSavedObjectAttributesV2.extends(
+            {},
+            { unknowns: 'ignore' }
+          ),
+          create: streamsConfigurationSavedObjectAttributesV2,
+        },
+      },
+      '3': {
+        changes: [],
+        schemas: {
+          forwardCompatibility: streamsConfigurationSavedObjectAttributesV3.extends(
+            {},
+            { unknowns: 'ignore' }
+          ),
+          create: streamsConfigurationSavedObjectAttributesV3,
         },
       },
     },

@@ -6,8 +6,8 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import type { PackageInfo } from '../../../common';
-import { useGetPackageInfoByKeyQuery } from '../..';
+import type { PackageInfo } from '../../../common/types/models/epm';
+import { useGetPackageInfoByKeyQuery } from '../../hooks/use_request/epm';
 
 import { AWS_SERVICES_STATIC, buildAwsServiceMatrix } from './aws_service_matrix';
 import type { AwsServiceMatrixEntry } from './aws_service_matrix';

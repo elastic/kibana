@@ -19,6 +19,7 @@ import { assertStreamsCanvasEnabled } from './assert_streams_canvas_enabled';
 import { indexMetadataRoute } from './index_metadata';
 import { assertUnitPutEnvelope, parseUnitPutBody } from './parse_unit_put_body';
 import { unitPreviewRoutes } from './preview_route';
+import { unitHealthRoutes } from './health_route';
 import { resolveUnitIndicesRoute } from './resolve_indices';
 import { unitStatsRoutes } from './stats_route';
 
@@ -53,11 +54,13 @@ const unitBodyParamsSchema = lazySchema(() =>
   })
 );
 
-const unitPathSchema = z.object({
-  path: z.object({
-    id: streamsUnitIdentifierSchema.describe('The unit id.'),
-  }),
-});
+const unitPathSchema = lazySchema(() =>
+  z.object({
+    path: z.object({
+      id: streamsUnitIdentifierSchema.describe('The unit id.'),
+    }),
+  })
+);
 
 export const getStreamsUnitRoute = createServerRoute({
   endpoint: 'GET /internal/streams/unit/{id}',
@@ -76,7 +79,9 @@ export const getStreamsUnitRoute = createServerRoute({
     getScopedClients,
     logger,
   }): Promise<StreamsUnit.GetResponse> => {
-    const { unitSoClient, uiSettingsClient } = await getScopedClients({ request });
+    const { unitSoClient, uiSettingsClient } = await getScopedClients({
+      request,
+    });
 
     await assertStreamsCanvasEnabled(uiSettingsClient);
 
@@ -85,7 +90,17 @@ export const getStreamsUnitRoute = createServerRoute({
       logger,
     });
 
-    return await streamsUnitService.getUnit(params.path.id);
+    const {
+      unit,
+      ui_metadata: uiMetadata,
+      source_creation_ids: sourceCreationIds,
+    } = await streamsUnitService.getUnit(params.path.id);
+
+    return {
+      unit,
+      ui_metadata: uiMetadata,
+      ...(sourceCreationIds ? { source_creation_ids: sourceCreationIds } : {}),
+    };
   },
 });
 
@@ -273,7 +288,10 @@ export const resetStreamsUnitRoute = createServerRoute({
 
     await streamsUnitService.resetUnit(params.path.id);
 
-    return { acknowledged: true, ...(apiKeysMayRemain ? { api_keys_may_remain: true } : {}) };
+    return {
+      acknowledged: true,
+      ...(apiKeysMayRemain ? { api_keys_may_remain: true } : {}),
+    };
   },
 });
 
@@ -286,4 +304,5 @@ export const unitRoutes = {
   ...indexMetadataRoute,
   ...unitStatsRoutes,
   ...unitPreviewRoutes,
+  ...unitHealthRoutes,
 };
