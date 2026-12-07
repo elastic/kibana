@@ -34,6 +34,7 @@ import {
   filterRuntimeMappings,
   pageLoadFilters,
 } from '../../../lib/otel/overview_filters';
+import { sessionWeightRuntimeMappings, sessionWeightSum } from '../../../lib/otel/session_weight';
 
 export interface OverviewSearchParams {
   serviceName: string;
@@ -49,6 +50,8 @@ export interface OverviewSearchParams {
   kuery?: estypes.QueryDslQueryContainer;
   /** The buckets of the trend. */
   histogram: HistogramParams;
+  /** Whether to aggregate the web vitals, which the session summaries can give instead. */
+  withWebVitals?: boolean;
 }
 
 /**
@@ -71,9 +74,10 @@ export const logsSearch = ({
   percentile = DEFAULT_OVERVIEW_PERCENTILE,
   kuery,
   histogram,
+  withWebVitals = true,
 }: OverviewSearchParams): estypes.SearchRequest => ({
   ...otelSearchDefaults(OTEL_LOGS_INDEX),
-  runtime_mappings: filterRuntimeMappings(),
+  runtime_mappings: { ...filterRuntimeMappings(), ...sessionWeightRuntimeMappings() },
   query: {
     bool: {
       filter: [
@@ -91,7 +95,7 @@ export const logsSearch = ({
       environment,
       {
         pageLoads: {
-          // The web vitals, errors and clicks carry no page URL yet, so only page loads have a page.
+          // The web vitals carry no URL, so only page loads have the URL text to match.
           filter: {
             bool: {
               filter: [
@@ -103,18 +107,27 @@ export const logsSearch = ({
           aggs: {
             // Page loads without a load event are counted but left out of the percentile.
             loadTime: percentileOf(NAVIGATION_TIMING_LOAD_EVENT_END, percentile),
+            // Each page load counts as the sessions it comes from stand for, as the KPI row does.
+            weight: sessionWeightSum(),
             // The counts of the trend sum to the page loads, and both charts share its buckets.
             trend: {
               ...dateHistogram({ start, end, histogram }),
-              aggs: { loadTime: percentileOf(NAVIGATION_TIMING_LOAD_EVENT_END, percentile) },
+              aggs: {
+                loadTime: percentileOf(NAVIGATION_TIMING_LOAD_EVENT_END, percentile),
+                weight: sessionWeightSum(),
+              },
             },
           },
         },
-        lcp: webVital(CORE_WEB_VITAL.lcp),
-        inp: webVital(CORE_WEB_VITAL.inp),
-        cls: webVital(CORE_WEB_VITAL.cls),
-        fcp: webVital(CORE_WEB_VITAL.fcp),
-        ttfb: webVital(CORE_WEB_VITAL.ttfb),
+        ...(withWebVitals
+          ? {
+              lcp: webVital(CORE_WEB_VITAL.lcp),
+              inp: webVital(CORE_WEB_VITAL.inp),
+              cls: webVital(CORE_WEB_VITAL.cls),
+              fcp: webVital(CORE_WEB_VITAL.fcp),
+              ttfb: webVital(CORE_WEB_VITAL.ttfb),
+            }
+          : {}),
       },
       documentFilters(filters)
     ),

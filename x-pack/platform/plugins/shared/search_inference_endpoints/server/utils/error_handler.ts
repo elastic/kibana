@@ -8,7 +8,7 @@
 import type { RequestHandlerWrapper } from '@kbn/core-http-server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
-import type { KibanaServerError } from '@kbn/kibana-utils-plugin/common';
+import type { KibanaServerError } from '@kbn/kibana-utils-common';
 import type { Logger } from '@kbn/logging';
 import type { RegionPolicyConflictAttributes } from '../../common/types';
 import { isRegionPolicyConflictAttributes } from '../../common/type_guards';

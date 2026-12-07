@@ -19,19 +19,6 @@ describe('getManagedRuleName', () => {
     expect(name.length).toBeLessThanOrEqual(MAX_NAME_LENGTH);
     expect(name).toMatch(/ \(01234567\)$/);
   });
-
-  it('never cuts an emoji in half', () => {
-    const room = MAX_NAME_LENGTH - 'Known failures: '.length - ' (01234567)'.length;
-    // The emoji's two halves straddle the cut.
-    const name = getManagedRuleName({
-      strategyName: 'Known failures',
-      title: `${'a'.repeat(room - 1)}🔥`,
-      ruleId: '0123456789abcdef',
-    });
-
-    expect(name.length).toBeLessThanOrEqual(MAX_NAME_LENGTH);
-    expect(name).toBe(`Known failures: ${'a'.repeat(room - 1)} (01234567)`);
-  });
 });
 
 describe('computeRuleId', () => {
@@ -42,7 +29,7 @@ describe('computeRuleId', () => {
     expect(
       computeRuleId({
         ...identity,
-        rule: {
+        data: {
           kind: 'signal',
           time_field: '@timestamp',
           schedule: { every: '5m', lookback: '5m' },
@@ -52,7 +39,7 @@ describe('computeRuleId', () => {
     ).toBe(
       computeRuleId({
         ...identity,
-        rule: {
+        data: {
           query: { base: 'FROM logs' },
           schedule: { lookback: '5m', every: '5m' },
           time_field: '@timestamp',

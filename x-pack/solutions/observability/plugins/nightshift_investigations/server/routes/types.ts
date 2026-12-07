@@ -24,7 +24,8 @@ import type { OnboardingClient } from '../onboarding/onboarding_client';
 import type { DecisionTreeStore } from '../decision_trees/store';
 import type { MemoryPageStore } from '../memory/page_store';
 import type { KnowledgePurgeClient } from '../purge/purge_client';
-import type { GetTriggerEmitter } from '../types';
+import type { KnowledgePurgeTasks } from '../purge/purge_task';
+import type { GetTriggerEmitter, SlackChannelBindingChecker } from '../types';
 import type { InvestigatorServiceAccountService } from '../lib/service_account/investigator_service_account';
 
 export type GetInvestigationsClient = (
@@ -59,8 +60,7 @@ export type GetMemoryPageStore = (request: KibanaRequest) => MemoryPageStore;
 
 export type GetKnowledgePurgeClient = (request: KibanaRequest) => KnowledgePurgeClient;
 
-export interface NightshiftInvestigationsRouteHandlerResources
-  extends DefaultRouteHandlerResources {
+export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRouteHandlerResources {
   getInvestigationsClient: GetInvestigationsClient;
   getTriggerEmitter: GetTriggerEmitter;
   getAlertsClient: GetAlertsClient;
@@ -69,6 +69,7 @@ export interface NightshiftInvestigationsRouteHandlerResources
   getWorkflowsManagement: GetWorkflowsManagement;
   getUserProfileService: () => Promise<CoreStart['userProfile']>;
   isUniversalAlertingAvailable: () => boolean;
+  getSlackChannelBindingChecker: () => SlackChannelBindingChecker | undefined;
   getWikiPageStore: GetWikiPageStore;
   isWikiEnabled: () => boolean;
   listSandboxConnectors: ListSandboxConnectors;
@@ -84,4 +85,5 @@ export interface NightshiftInvestigationsRouteHandlerResources
   getInvestigatorServiceAccountService: () => InvestigatorServiceAccountService;
   getSpaceId: (request: KibanaRequest) => string;
   getKnowledgePurgeClient: GetKnowledgePurgeClient;
+  knowledgePurgeTasks: KnowledgePurgeTasks;
 }
