@@ -76,6 +76,17 @@ describe('execution context reader', () => {
     });
   });
 
+  it('leaves out a field that is not a string, without converting it', () => {
+    const toString = jest.fn(() => 'task-1');
+    const context: ReadableExecutionContext = { type: 'task manager' };
+    // The fields are typed as strings, but nothing checks a context at runtime.
+    Reflect.set(context, 'name', 42);
+    Reflect.set(context, 'id', { toString });
+    installExecutionContextReader(() => context);
+    expect(sample()).toEqual({ type: 'task manager' });
+    expect(toString).not.toHaveBeenCalled();
+  });
+
   it('is not enumerable on the global object', () => {
     installExecutionContextReader(() => undefined);
     expect(Object.getOwnPropertyDescriptor(globalThis, READER)).toMatchObject({

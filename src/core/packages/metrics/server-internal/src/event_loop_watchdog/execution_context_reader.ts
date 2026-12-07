@@ -25,8 +25,9 @@ export type ReadExecutionContext = () => ReadableExecutionContext | undefined;
 
 const READER = Symbol.for(CONTEXT_READER_KEY);
 
+// A value that isn't a string is left out: converting it could run its own code in the interrupt.
 const cap = (value: string | undefined): string | undefined =>
-  value === undefined ? undefined : String(value).slice(0, MAX_CONTEXT_FIELD_LENGTH);
+  typeof value === 'string' ? value.slice(0, MAX_CONTEXT_FIELD_LENGTH) : undefined;
 
 /** Copies the sampled fields, so a sample's size doesn't depend on what a context carries. */
 const sample = ({ type, name, id }: ReadableExecutionContext): BlockExecutionContext => ({
