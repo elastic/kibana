@@ -10,7 +10,7 @@ import { redactUrl } from '../../redact_url';
 import type { RegistryBackendFactory } from '../../types';
 import { checkZipSignature } from '../zip_package/check_signature';
 import { openPackageZip } from '../zip_package/package_zip';
-import { searchPackageVersions } from './epr_search';
+import { readSignaturePath, searchPackageVersions } from './epr_search';
 
 /**
  * The Elastic Package Registry at xpack.packageRegistry.registryUrl: `/search` lists versions,
@@ -44,15 +44,22 @@ export const createEprBackend: RegistryBackendFactory = (
 
     open: async ({ name, version, locator }, { verification: policy, signal }) => {
       const label = `${name}-${version}`;
-      const { download, signaturePath } = locator;
+      const { download } = locator;
       if (!download) {
         throw new Error(`${label} has no download path`);
       }
+      const downloadUrl = toRegistryUrl(download);
+      const signaturePath =
+        locator.signaturePath ??
+        (await readSignaturePath(
+          toRegistryUrl(`package/${encodeURIComponent(name)}/${encodeURIComponent(version)}/`),
+          { read, signal }
+        ));
       // Refuse before downloading a zip that can never pass.
       if (policy === 'required' && !signaturePath) {
         throw new Error(`${label} has no signature file`);
       }
-      const zip = await read(toRegistryUrl(download), { signal });
+      const zip = await read(downloadUrl, { signal });
       // Checked before the zip is parsed.
       const verification = await checkZipSignature({
         label,

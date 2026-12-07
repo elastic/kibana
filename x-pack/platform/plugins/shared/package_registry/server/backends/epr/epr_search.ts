@@ -64,3 +64,27 @@ export const searchPackageVersions = async (
     }))
     .sort((a, b) => semver.rcompare(a.version, b.version));
 };
+
+// The package info response: only its signature path is used.
+const packageInfoSchema = schema.object(
+  { signature_path: schema.maybe(schema.string({ maxLength: MAX_PATH_LENGTH })) },
+  { unknowns: 'ignore' }
+);
+
+/**
+ * Reads the signature path from `/package/<name>/<version>/`, where Fleet reads it. EPR also
+ * lists it in `/search`; this covers a registry that does not.
+ */
+export const readSignaturePath = async (
+  url: string,
+  { read, signal }: { read: RegistryReader; signal?: AbortSignal }
+): Promise<string | undefined> => {
+  const body = await read(url, { signal });
+  try {
+    return packageInfoSchema.validate(JSON.parse(body.toString('utf8'))).signature_path;
+  } catch (error) {
+    throw new Error(
+      `The package info ${redactUrl(url)} returned an unexpected response: ${error.message}`
+    );
+  }
+};

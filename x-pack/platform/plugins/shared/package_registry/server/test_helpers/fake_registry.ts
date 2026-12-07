@@ -15,13 +15,16 @@ export interface ServedPackage {
   signature?: string;
   /** Overrides the download path the search lists. */
   download?: string;
+  /** Leaves the signature path out of `/search`; the package info still has it. */
+  omitSignatureFromSearch?: boolean;
 }
 
 const packagePath = ({ name, version }: ServedPackage) => `/epr/${name}/${name}-${version}.zip`;
 
 /**
  * A registry reader that serves `packages` like EPR: `/search` lists them all (the Kibana
- * version filter is EPR's job and is not applied), and each zip and signature has its EPR path.
+ * version filter is EPR's job and is not applied), `/package/<name>/<version>/` has the
+ * signature path, and each zip and signature has its EPR path.
  */
 export const createFakeRegistryReader =
   (packages: ServedPackage[]): RegistryReader =>
@@ -34,12 +37,22 @@ export const createFakeRegistryReader =
             name: pkg.name,
             version: pkg.version,
             download: pkg.download ?? packagePath(pkg),
-            ...(pkg.signature && { signature_path: `${packagePath(pkg)}.sig` }),
+            ...(pkg.signature &&
+              !pkg.omitSignatureFromSearch && { signature_path: `${packagePath(pkg)}.sig` }),
           }))
         )
       );
     }
     for (const pkg of packages) {
+      if (pathname === `/package/${pkg.name}/${pkg.version}/`) {
+        return Buffer.from(
+          JSON.stringify({
+            name: pkg.name,
+            version: pkg.version,
+            ...(pkg.signature && { signature_path: `${packagePath(pkg)}.sig` }),
+          })
+        );
+      }
       if (pathname === packagePath(pkg)) {
         return pkg.zip;
       }

@@ -144,6 +144,18 @@ describe('createRegistryClient', () => {
       });
     });
 
+    it('reads the signature path from the package info when the search leaves it out', async () => {
+      (await servePackage('1.0.0')).omitSignatureFromSearch = true;
+
+      await expect(getLatest()).resolves.toEqual(
+        expect.objectContaining({ verification: expect.objectContaining({ status: 'verified' }) })
+      );
+      expect(read).toHaveBeenCalledWith(
+        `${REGISTRY_URL}/package/${NAME}/1.0.0/`,
+        expect.anything()
+      );
+    });
+
     it('rejects a package signed by another key, in both policies', async () => {
       await servePackage('1.0.0', { signer: await generateSigningKey() });
 
