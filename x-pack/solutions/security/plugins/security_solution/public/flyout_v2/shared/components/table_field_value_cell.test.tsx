@@ -14,6 +14,12 @@ import { TableFieldValueCell } from './table_field_value_cell';
 import { TestProviders } from '../../../common/mock';
 import { createTelemetryServiceMock } from '../../../common/lib/telemetry/telemetry_service.mock';
 import type { OpenFlyoutLinkRenderer } from './open_flyout_link';
+import type { DataTableRecord } from '@kbn/discover-utils';
+import type { DataView } from '@kbn/data-views-plugin/public';
+import {
+  FLYOUT_FORMATTED_LINK_TEST_ID,
+  FLYOUT_FORMATTED_VALUE_TEST_ID,
+} from './flyout_formatted_value';
 
 const mockedTelemetry = createTelemetryServiceMock();
 jest.mock('../../../common/lib/kibana', () => {
@@ -231,6 +237,139 @@ describe('TableFieldValueCell', () => {
 
     it('wraps each value with the injected flyout link renderer', () => {
       expect(screen.getAllByTestId('flyout-link-host.ip').length).toBe(hostIpValues.length);
+    });
+  });
+
+  describe('field formatters', () => {
+    const bytesData: EventFieldsData = {
+      aggregatable: true,
+      ariaRowindex: 1,
+      field: 'network.bytes',
+      isObjectArray: false,
+      name: 'network.bytes',
+      originalValue: ['1024'],
+      readFromDocValues: false,
+      searchable: true,
+      type: 'number',
+      values: ['1024'],
+    };
+    const bytesFieldFromBrowserField: FieldSpec = {
+      aggregatable: true,
+      name: 'network.bytes',
+      readFromDocValues: false,
+      searchable: true,
+      type: 'number',
+    };
+    const hit = {
+      id: eventId,
+      raw: {},
+      flattened: { 'network.bytes': 1024, 'event.reference': 'https://example.com/kb/1' },
+    } as unknown as DataTableRecord;
+
+    const renderCell = (
+      data: EventFieldsData,
+      values: string[],
+      formatDataView?: DataView,
+      fieldFromBrowserField?: FieldSpec
+    ) =>
+      render(
+        <TestProviders>
+          <TableFieldValueCell
+            scopeId={scopeId}
+            data={data}
+            eventId={eventId}
+            fieldFromBrowserField={fieldFromBrowserField}
+            values={values}
+            ruleId="ruleId"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+    it('should render the data view formatter output with the raw value', () => {
+      const convertToReact = jest.fn().mockReturnValue('1KB');
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({ type: { id: 'bytes' }, convertToReact }),
+        fields: { getByName: () => undefined },
+      } as unknown as DataView;
+
+      renderCell(bytesData, ['1024'], formatDataView, bytesFieldFromBrowserField);
+
+      expect(screen.getByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).toHaveTextContent('1KB');
+      expect(convertToReact).toHaveBeenCalledWith(1024, expect.anything());
+    });
+
+    it('should apply the formatter to fields missing from the browser fields', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'bytes' },
+          convertToReact: () => '1KB',
+        }),
+        fields: { getByName: () => undefined },
+      } as unknown as DataView;
+
+      renderCell(bytesData, ['1024'], formatDataView);
+
+      expect(screen.getByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).toHaveTextContent('1KB');
+    });
+
+    it('should render the existing value when the formatter is blocked', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({ type: { id: 'color' } }),
+      } as unknown as DataView;
+
+      renderCell(bytesData, ['1024'], formatDataView, bytesFieldFromBrowserField);
+
+      expect(screen.queryByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).not.toBeInTheDocument();
+      expect(screen.getByText('1024')).toBeInTheDocument();
+    });
+
+    const referenceData: EventFieldsData = {
+      ...bytesData,
+      field: 'event.reference',
+      name: 'event.reference',
+      type: 'string',
+      values: ['https://example.com/kb/1'],
+      originalValue: ['https://example.com/kb/1'],
+    };
+    const referenceFieldFromBrowserField: FieldSpec = {
+      ...bytesFieldFromBrowserField,
+      name: 'event.reference',
+      type: 'string',
+    };
+
+    it('should render event.reference as a link with a url formatter of link type', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'url' },
+          param: (name: string) => (name === 'type' ? 'a' : undefined),
+        }),
+      } as unknown as DataView;
+
+      renderCell(
+        referenceData,
+        ['https://example.com/kb/1'],
+        formatDataView,
+        referenceFieldFromBrowserField
+      );
+
+      expect(screen.getByTestId(FLYOUT_FORMATTED_LINK_TEST_ID)).toHaveAttribute(
+        'href',
+        'https://example.com/kb/1'
+      );
+    });
+
+    it('should render event.reference as plain text without a formatter', () => {
+      renderCell(
+        referenceData,
+        ['https://example.com/kb/1'],
+        undefined,
+        referenceFieldFromBrowserField
+      );
+
+      expect(screen.queryByTestId(FLYOUT_FORMATTED_LINK_TEST_ID)).not.toBeInTheDocument();
+      expect(screen.getByText('https://example.com/kb/1')).toBeInTheDocument();
     });
   });
 });

@@ -73,6 +73,8 @@ export const FLYOUT_TABLE_FIELD_NAME_CELL_ICON_TEST_ID =
 export const FLYOUT_TABLE_FIELD_NAME_CELL_TEXT_TEST_ID =
   `${FLYOUT_TABLE_TEST_ID}FieldNameCellText` as const;
 export const FLYOUT_TABLE_PIN_ACTION_TEST_ID = `${FLYOUT_TABLE_TEST_ID}PinAction` as const;
+export const VALUE_FORMAT_INFO_BUTTON_TEST_ID = `${PREFIX}ValueFormatInfoButton` as const;
+export const VALUE_FORMAT_INFO_LINK_TEST_ID = `${PREFIX}ValueFormatInfoLink` as const;
 export const TABLE_TAB_SETTING_BUTTON_TEST_ID = `${PREFIX}TableTabSettingButton` as const;
 export const TABLE_TAB_SETTING_HIGHLIGHTED_FIELDS_ONLY_TEST_ID =
   `${FLYOUT_TABLE_TEST_ID}HighlightedFieldsOnly` as const;
