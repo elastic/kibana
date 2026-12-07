@@ -4,7 +4,7 @@ type: overview
 description: "Use Quick Connect OAuth 2.0 to authorize supported Kibana connectors without registering your own OAuth app."
 applies_to:
   serverless: preview
-  stack: preview 9.6+, experimental =9.5
+  stack: preview 9.5+
 ---
 
 # Quick Connect OAuth 2.0 [quick-connect-oauth]
