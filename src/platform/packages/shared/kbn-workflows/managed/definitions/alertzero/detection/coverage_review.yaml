@@ -1031,14 +1031,15 @@ steps:
     on-failure:
       continue: true
 
-  # A stale enable only says the rule changed or is gone, so read it again: a 404 means
-  # it was deleted.
+  # A stale action only says the rule changed, is gone, or was installed meanwhile, so read
+  # it again. A 404 means it is not installed. An install proposal has no saved-object id,
+  # so it reads by signature id, like `refetch_rule`.
   - name: recheck_rule
     type: kibana.request
-    if: "${{ steps.propose_enable.output.status == 'failed' }}"
+    if: "${{ steps.propose_enable.output.status == 'failed' or steps.propose_install.output.status == 'failed' }}"
     with:
       method: GET
-      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?id={{ steps.resolve_rule.output.id | url_encode }}"
+      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?{% if steps.resolve_rule.output.id != null %}id={{ steps.resolve_rule.output.id | url_encode }}{% else %}rule_id={{ steps.coverage_check.output.structured_output.rule_id | url_encode }}{% endif %}"
       headers:
         kbn-xsrf: string
         elastic-api-version: "2023-10-31"
@@ -1056,8 +1057,10 @@ steps:
   # `*_gap_pending` says the gap stays pending for the next sweep, and feeds
   # `close_investigation`, `mark_processed` and the note. They differ for an action that
   # failed as non-retryable (status `failed`): its target is stale, so the change did not
-  # land but the gap is done. The exception is an enable whose rule was deleted or could
-  # not be re-read, where the gap stays pending.
+  # land but the gap may be done. After a stale enable, the gap stays pending when the rule
+  # was deleted or could not be re-read. After a stale install, it stays pending unless the
+  # rule is now installed and enabled. A rule installed by hand starts disabled, and the next
+  # sweep can then propose enabling it.
   #
   # `decided` is the no-decision hole for the proposal paths: an expired gate
   # completes with neither `approved` nor `dismissed`. `creation_unreviewed` is the
@@ -1090,10 +1093,13 @@ steps:
             and steps.recheck_rule.output.id != null) }}
       install_gap_pending: >-
         ${{ steps.propose_install.output.decision == 'approved'
-          and steps.propose_install.output.status != 'failed'
           and not (steps.refetch_rule.error == null
             and steps.refetch_rule.output.id != null
-            and steps.refetch_rule.output.enabled == true) }}
+            and steps.refetch_rule.output.enabled == true)
+          and not (steps.propose_install.output.status == 'failed'
+            and steps.recheck_rule.error == null
+            and steps.recheck_rule.output.id != null
+            and steps.recheck_rule.output.enabled == true) }}
       action_failed: >-
         ${{ steps.propose_enable.output.status == 'failed'
           or steps.propose_install.output.status == 'failed' }}

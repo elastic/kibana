@@ -1184,6 +1184,7 @@ describe('Detection Coverage review', () => {
       'readd_rule_attachment',
       'run_rule_creation',
       'refetch_rule',
+      'recheck_rule',
       'refresh_rule_attachment',
       'attach_installed_rule',
       'close_investigation_resolved',
@@ -1377,21 +1378,48 @@ describe('Detection Coverage review', () => {
       );
     });
 
-    // Every stale install case, such as a rule installed meanwhile or a version change,
-    // leaves nothing to propose, so the gap is done.
+    // A stale install is done only when the rule is now installed and enabled. A rule
+    // installed by hand starts disabled, so the gap stays pending and the next sweep can
+    // propose enabling it. A rule that is not installed, such as a newer version or one
+    // removed from the package, also leaves the gap for the next sweep.
     it.each([
-      ['an install that failed on a stale target', 'failed', false],
-      ['an install that completed without the rule', 'succeeded', true],
-    ])('install_gap_pending for %s', (_scenario, gateStatus, expected) => {
+      ['a rule installed and enabled since', 'failed', null, { id: 'r1', enabled: true }, false],
+      [
+        'a rule installed since and left disabled',
+        'failed',
+        null,
+        { id: 'r1', enabled: false },
+        true,
+      ],
+      ['a rule that is not installed', 'failed', { message: 'HTTP 404: Not Found' }, {}, true],
+      ['a rule that could not be read', 'failed', { message: 'HTTP 500: boom' }, {}, true],
+      ['an install that completed without the rule', 'succeeded', null, {}, true],
+    ])('install_gap_pending for %s', (_scenario, gateStatus, recheckError, rechecked, expected) => {
       const steps = {
         propose_install: { output: { decision: 'approved', status: gateStatus } },
         refetch_rule: { error: { message: 'HTTP 404: not found' }, output: {} },
+        recheck_rule: { error: recheckError, output: rechecked },
       };
 
       expect(evaluateExpression(String(outcome?.install_gap_pending), { steps })).toBe(expected);
       expect(evaluateExpression(String(outcome?.install_approved_not_applied), { steps })).toBe(
         true
       );
+    });
+
+    // An install proposal has no saved-object id, so the re-read falls back to the signature id.
+    it('reads the rule again after a stale enable or install', () => {
+      const recheck = stepByName('recheck_rule');
+
+      expect(recheck?.if).toContain("steps.propose_enable.output.status == 'failed'");
+      expect(recheck?.if).toContain("steps.propose_install.output.status == 'failed'");
+      expect(String(recheck?.with?.path)).toContain(
+        'id={{ steps.resolve_rule.output.id | url_encode }}'
+      );
+      expect(String(recheck?.with?.path)).toContain(
+        'rule_id={{ steps.coverage_check.output.structured_output.rule_id | url_encode }}'
+      );
+      expect(stepIndex('recheck_rule')).toBeLessThan(stepIndex('resolve_outcome'));
     });
 
     it.each([
