@@ -64,7 +64,10 @@ const LeadRow = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const policy = lead.reasons.find(({ kind }) => kind === 'policy');
-  const title = leadTitle(lead);
+  const reason = leadTitle(lead);
+  // What happened leads. The rule or policy that raised it sits under it, and the lead is named by it when the
+  // source recorded nothing to say.
+  const title = lead.what ?? reason;
   return (
     // One keyboard stop opens the lead, and the whole row is its target.
     <button
@@ -109,9 +112,24 @@ const LeadRow = ({
     >
       <EuiIcon type={getAgentIconType(lead.tool)} size="m" aria-hidden={true} />
       <div css={{ minWidth: 0 }}>
-        <EuiText size="s" data-test-subj="aiSecurityLeadTitle">
+        <EuiText
+          size="s"
+          className="eui-textTruncate"
+          title={title}
+          data-test-subj="aiSecurityLeadTitle"
+        >
           <strong>{title}</strong>
         </EuiText>
+        {lead.what && (
+          <EuiText
+            size="xs"
+            color="subdued"
+            css={{ marginTop: 2 }}
+            data-test-subj="aiSecurityLeadReason"
+          >
+            {reason}
+          </EuiText>
+        )}
         <EuiText
           size="xs"
           color="subdued"

@@ -92,6 +92,7 @@ export const HostAiToolsSection = ({
       sessions={sessions.data ?? []}
       partial={sessions.partial}
       entityIds={hostId ? [`host:${hostId}`] : undefined}
+      machine={{ hostId, hostName }}
       note={HOST_NOTE}
     />
   );

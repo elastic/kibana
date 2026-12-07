@@ -8,11 +8,11 @@
 import React, { useMemo } from 'react';
 import {
   EuiBasicTable,
-  EuiHealth,
   EuiLink,
   EuiLoadingSpinner,
   EuiText,
   EuiTitle,
+  EuiToolTip,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -21,6 +21,7 @@ import {
   SOURCE_ORDER,
   type SourceCapabilities,
 } from '../../../../../common/entity_analytics/ai_security/sessions/source_capabilities';
+import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { useSessionsRead } from '../hooks/use_session_summaries';
 import { useSourceData, type SourceProbe } from '../hooks/use_source_data';
 
@@ -39,7 +40,7 @@ const UNIT: Record<SourceCapabilities['unit'], string> = {
   audit_event: t('unit.audit', 'audit events, no sessions'),
 };
 
-type Status = 'collecting' | 'no_data' | 'mock';
+type Status = 'observed' | 'no_data' | 'mock';
 
 type SourceRow = Readonly<{
   capabilities: SourceCapabilities;
@@ -73,7 +74,7 @@ export const SourcesTab = () => {
       const status: Status = stats?.mockOnly
         ? 'mock'
         : lastRecordAt || (stats?.sessions ?? 0) > 0 || (probe?.events ?? 0) > 0
-        ? 'collecting'
+        ? 'observed'
         : 'no_data';
       return {
         capabilities: SOURCE_CAPABILITIES[source],
@@ -102,26 +103,29 @@ export const SourcesTab = () => {
       width: '14%',
     },
     {
-      name: t('column.status', 'Status'),
-      width: '12%',
-      render: ({ status }: SourceRow) => (
-        <EuiHealth
-          color={status === 'collecting' ? 'success' : status === 'mock' ? 'warning' : 'subdued'}
-          data-test-subj="aiSecuritySourceStatus"
-        >
-          {status === 'collecting'
-            ? t('status.collecting', 'Collecting')
-            : status === 'mock'
-            ? t('status.mock', 'Mock data')
-            : t('status.noData', 'No records in 30 days')}
-        </EuiHealth>
+      // Only what was recorded is said: when a record last arrived. A quiet source and a broken feed look the same here.
+      name: t('column.last', 'Last observed'),
+      width: '22%',
+      render: ({ status, lastRecordAt }: SourceRow) => (
+        <div data-test-subj="aiSecuritySourceStatus">
+          {lastRecordAt ? (
+            <EuiToolTip content={new Date(lastRecordAt).toLocaleString()} display="block">
+              <span tabIndex={0}>
+                <FormattedRelativePreferenceDate value={lastRecordAt} relativeThresholdInHrs={24} />
+              </span>
+            </EuiToolTip>
+          ) : (
+            <EuiText size="s" color="subdued">
+              {t('none', 'No records in 30 days')}
+            </EuiText>
+          )}
+          {status === 'mock' && (
+            <EuiText size="xs" color="subdued">
+              {t('status.mock', 'Mock data')}
+            </EuiText>
+          )}
+        </div>
       ),
-    },
-    {
-      name: t('column.last', 'Last record seen'),
-      width: '14%',
-      render: ({ lastRecordAt }: SourceRow) =>
-        lastRecordAt ? new Date(lastRecordAt).toLocaleString() : t('none', 'None in 30 days'),
     },
     {
       name: t('column.unit', 'In 30 days'),

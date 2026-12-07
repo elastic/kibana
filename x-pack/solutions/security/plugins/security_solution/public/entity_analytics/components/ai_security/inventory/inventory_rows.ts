@@ -27,10 +27,9 @@ export const placeInventoryAlerts = (
   const placed = new Map<string, ReviewAlert[]>();
   for (const alert of alerts) {
     const sessionId = sessions?.[alert.id]?.sessionId;
-    if (!sessionId) continue;
-    const group = placed.get(sessionId);
+    const group = sessionId ? placed.get(sessionId) : undefined;
     if (group) group.push(alert);
-    else placed.set(sessionId, [alert]);
+    else if (sessionId) placed.set(sessionId, [alert]);
   }
   return placed;
 };
@@ -43,9 +42,11 @@ export const getInventoryAlertStats = (
   const counts = new Map<string, GroupAlertCounts>();
   const detections = new Map<string, DetectionCount>();
   const since = now - ALERT_WINDOW_DAYS * DAY_MS;
-  for (const alert of [...placeInventoryAlerts(alerts, sessions).values()].flat()) {
-    const groupKey = sessions?.[alert.id]?.assetKey;
-    if (!groupKey || alert.workflowStatus === 'closed') continue;
+  const open = [...placeInventoryAlerts(alerts, sessions).values()]
+    .flat()
+    .filter(({ id, workflowStatus }) => !!sessions?.[id]?.assetKey && workflowStatus !== 'closed');
+  for (const alert of open) {
+    const groupKey = sessions?.[alert.id]?.assetKey ?? '';
     const severe = ['high', 'critical'].includes((alert.severity ?? '').toLowerCase());
     const recent = Date.parse(alert.timestamp) >= since;
     const known = counts.get(groupKey);
@@ -93,8 +94,10 @@ export const placeEvidence = (
   }
   const placedFindings: Record<string, InventoryAlertSession | undefined> = {};
   for (const finding of findings) {
-    if (Object.hasOwn(placedFindings, finding.actionKey)) continue;
-    const match = getEvidenceAsset(finding, index);
+    // A finding can carry several policies for one action. The first is the one that places it.
+    const match = Object.hasOwn(placedFindings, finding.actionKey)
+      ? undefined
+      : getEvidenceAsset(finding, index);
     if (match) placedFindings[finding.actionKey] = match;
   }
   return { alerts: placedAlerts, findings: placedFindings };

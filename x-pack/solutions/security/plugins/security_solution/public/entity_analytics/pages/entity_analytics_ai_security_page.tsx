@@ -7,10 +7,7 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  EuiButtonEmpty,
   EuiEmptyPrompt,
-  EuiFlexGroup,
-  EuiFlexItem,
   EuiNotificationBadge,
   EuiPanel,
   EuiSpacer,
@@ -20,6 +17,12 @@ import {
 } from '@elastic/eui';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { INVENTORY_PARTIAL } from '../components/ai_security/hooks/inventory_translations';
+import { usePageUrlState } from '../components/ai_security/hooks/use_page_url_state';
+import {
+  scopeSessionRows,
+  type ActivityScope,
+} from '../components/ai_security/activity/activity_scope';
+import { ActivityToolbar } from '../components/ai_security/activity/activity_toolbar';
 import { useInventoryData } from '../components/ai_security/hooks/use_inventory_data';
 import { InventoryHeader } from '../components/ai_security/components/inventory_header';
 import type { Lead } from '../components/ai_security/inventory/where_to_investigate';
@@ -44,15 +47,13 @@ import type { SessionKind } from '../../../common/entity_analytics/ai_security/s
 import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
 import type { AgentGroupRow } from '../components/ai_security/types';
 import { getAgentDisplayName } from '../components/ai_security/utils';
-import { getKindCounts, getSessionGroup } from '../components/ai_security/sessions/agent_groups';
+import { getKindCounts } from '../components/ai_security/sessions/agent_groups';
 import {
   AGENTS_EMPTY_BODY,
   AGENTS_EMPTY_TITLE,
   ALERTS_UNAVAILABLE,
   LOAD_ERROR,
   STORE_ADDS_LINE,
-  SHOWING_SESSIONS_OF,
-  CLEAR_GROUP_FILTER,
   PAGE_DESCRIPTION,
   PAGE_TITLE,
   POC_BADGE,
@@ -71,8 +72,6 @@ import {
 
 export const AI_SECURITY_PAGE_TEST_ID = 'entityAnalyticsAiSecurityPage';
 
-type PageTab = 'sessions' | 'agents' | 'policies' | 'sources';
-
 /** Sessions of each kind, in one pass. */
 const countByKind = (kinds: readonly SessionKind[]): Partial<Record<SessionKind, number>> =>
   kinds.reduce<Partial<Record<SessionKind, number>>>(
@@ -80,10 +79,31 @@ const countByKind = (kinds: readonly SessionKind[]): Partial<Record<SessionKind,
     {}
   );
 
+/**
+ * Activity for the leads on the opening screen: the sessions behind them, so the list shows what the leads are
+ * about and nothing else. A lead that no session holds is left out, and with none there is nothing to narrow to.
+ */
+const getLeadActivityScope = (
+  leads: readonly Lead[],
+  sessionForFinding: (finding: PolicyFinding) => { sessionId: string } | undefined
+): ActivityScope => {
+  const sessionIds = [
+    ...new Set(
+      leads.flatMap(({ target }) => {
+        const id =
+          target.kind === 'session'
+            ? target.row.session.id
+            : sessionForFinding(target.finding)?.sessionId;
+        return id ? [id] : [];
+      })
+    ),
+  ];
+  return sessionIds.length > 0 ? { sessionIds } : { withEvidence: true };
+};
+
 export const EntityAnalyticsAiSecurityPage = () => {
-  const [tab, setTab] = useState<PageTab>('agents');
+  const { tab, scope, sort, openTab, setScope, setSort } = usePageUrlState();
   const [openFinding, setOpenFinding] = useState<PolicyFinding | undefined>();
-  const [sessionGroup, setSessionGroup] = useState<AgentGroupRow | null>(null);
   const { openAiAgentSessionFlyout, openAiAssetFlyout } = useFlyoutApi();
   const {
     inventory,
@@ -126,12 +146,30 @@ export const EntityAnalyticsAiSecurityPage = () => {
   } = useInventoryData(tab === 'sessions');
 
   const sessionRows = useMemo(
-    () =>
-      sessionGroup
-        ? allSessionRows.filter(({ session }) => getSessionGroup(session)?.key === sessionGroup.key)
-        : allSessionRows,
-    [allSessionRows, sessionGroup]
+    () => scopeSessionRows(allSessionRows, scope, sort, findingCounts.bySession),
+    [allSessionRows, scope, sort, findingCounts.bySession]
   );
+  const machines = useMemo(
+    () =>
+      [
+        ...new Map(
+          allSessionRows.flatMap(({ session }) =>
+            session.hostId || session.hostName
+              ? [
+                  [
+                    session.hostId ?? session.hostName ?? '',
+                    session.hostName ?? session.hostId ?? '',
+                  ] as const,
+                ]
+              : []
+          )
+        ),
+      ]
+        .map(([value, label]) => ({ value, label }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [allSessionRows]
+  );
+  const scopedAsset = scope.assetKey ? groupsByKey.get(scope.assetKey) : undefined;
 
   const onOpenGroup = useCallback(
     (row: AgentGroupRow) => {
@@ -144,8 +182,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
         findings: policyFindings.data?.findings ?? [],
         onViewActivity: () => {
           asset.close();
-          setSessionGroup(row);
-          setTab('sessions');
+          openTab('sessions', { assetKey: row.key });
         },
       });
     },
@@ -156,6 +193,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
       inventory.alertsUnavailable,
       policyFindings.isError,
       storeInstalled,
+      openTab,
     ]
   );
 
@@ -211,7 +249,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
       <EuiTabs data-test-subj="aiSecurityTabs">
         <EuiTab
           isSelected={tab === 'agents'}
-          onClick={() => setTab('agents')}
+          onClick={() => openTab('agents')}
           append={
             isLoading || isError ? undefined : (
               <EuiNotificationBadge color="subdued">{countedRows.length}</EuiNotificationBadge>
@@ -223,21 +261,21 @@ export const EntityAnalyticsAiSecurityPage = () => {
         </EuiTab>
         <EuiTab
           isSelected={tab === 'sessions'}
-          onClick={() => setTab('sessions')}
+          onClick={() => openTab('sessions')}
           data-test-subj="aiSecurityTab-sessions"
         >
           {TAB_SESSIONS}
         </EuiTab>
         <EuiTab
           isSelected={tab === 'policies'}
-          onClick={() => setTab('policies')}
+          onClick={() => openTab('policies')}
           data-test-subj="aiSecurityTab-policies"
         >
           {TAB_POLICIES}
         </EuiTab>
         <EuiTab
           isSelected={tab === 'sources'}
-          onClick={() => setTab('sources')}
+          onClick={() => openTab('sources')}
           data-test-subj="aiSecurityTab-sources"
         >
           {TAB_SOURCES}
@@ -291,31 +329,21 @@ export const EntityAnalyticsAiSecurityPage = () => {
                 sessionRows.filter(({ detection }) => !!detection).length
               )}
             </EuiText>
-            {sessionGroup && (
-              <>
-                <EuiSpacer size="s" />
-                <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <EuiText size="s" data-test-subj="aiSecuritySessionsOfGroup">
-                      {SHOWING_SESSIONS_OF(
-                        `${getAgentDisplayName(sessionGroup.toolName)} ${getGroupLabel(
-                          sessionGroup
-                        )}`
-                      )}
-                    </EuiText>
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <EuiButtonEmpty
-                      size="xs"
-                      onClick={() => setSessionGroup(null)}
-                      data-test-subj="aiSecurityClearGroupFilter"
-                    >
-                      {CLEAR_GROUP_FILTER}
-                    </EuiButtonEmpty>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </>
-            )}
+            <EuiSpacer size="m" />
+            <ActivityToolbar
+              scope={scope}
+              sort={sort}
+              machines={machines}
+              assetLabel={
+                scopedAsset
+                  ? `${getAgentDisplayName(scopedAsset.toolName)} ${getGroupLabel(scopedAsset)}`
+                  : undefined
+              }
+              shown={sessionRows.length}
+              total={allSessionRows.length}
+              onScope={setScope}
+              onSort={setSort}
+            />
             <EuiSpacer size="s" />
             <SessionsTable
               rows={sessionRows}
@@ -355,10 +383,9 @@ export const EntityAnalyticsAiSecurityPage = () => {
             leads={leads}
             loading={leadsLoading}
             onOpen={onOpenLead}
-            onViewActivity={() => {
-              setSessionGroup(null);
-              setTab('sessions');
-            }}
+            onViewActivity={() =>
+              openTab('sessions', getLeadActivityScope(leads, sessionForFinding))
+            }
           />
           <EuiSpacer size="m" />
           {sourcesMissingData && sourceData.data && (

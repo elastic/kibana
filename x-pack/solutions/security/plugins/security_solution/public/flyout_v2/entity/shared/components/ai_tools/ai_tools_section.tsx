@@ -25,7 +25,10 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
+import { SecurityPageName } from '@kbn/security-solution-navigation';
 import { FormattedRelativePreferenceDate } from '../../../../../common/components/formatted_date';
+import { SecuritySolutionLinkAnchor } from '../../../../../common/components/links';
+import { getMachineActivityPath } from '../../../../../entity_analytics/components/ai_security/activity/activity_scope';
 import { useFlyoutApi } from '../../../../use_flyout_api';
 import {
   useApprovedLists,
@@ -113,6 +116,12 @@ const OPEN_SESSION = i18n.translate('xpack.securitySolution.flyout.entity.aiTool
   defaultMessage: 'Open session',
 });
 
+const VIEW_MACHINE_ACTIVITY = (machine: string) =>
+  i18n.translate('xpack.securitySolution.flyout.entity.aiTools.viewMachineActivity', {
+    defaultMessage: 'View AI activity on {machine}',
+    values: { machine },
+  });
+
 const OPEN_REVIEW_ITEM = (action: string, name: string) =>
   i18n.translate('xpack.securitySolution.flyout.entity.aiTools.openReviewItem', {
     defaultMessage: '{action} for {name}',
@@ -174,6 +183,8 @@ export interface AiToolsSectionProps {
   readonly partial?: boolean;
   /** A line under the title: how the sessions were found. */
   readonly note?: string;
+  /** The machine these sessions ran on, so the section can link to its AI activity. */
+  readonly machine?: { readonly hostId?: string; readonly hostName?: string };
   readonly 'data-test-subj'?: string;
 }
 
@@ -188,6 +199,7 @@ export const AiToolsSection = ({
   entityIds,
   partial,
   note,
+  machine,
   'data-test-subj': dataTestSubj = AI_TOOLS_SECTION_TEST_ID,
 }: AiToolsSectionProps) => {
   const { openAiAgentSessionFlyoutAsChild } = useFlyoutApi();
@@ -327,6 +339,26 @@ export const AiToolsSection = ({
               {note}
             </EuiText>
             <EuiSpacer size="xs" />
+          </>
+        )}
+        {machine && (machine.hostId || machine.hostName) && (
+          <>
+            <EuiText size="s">
+              <SecuritySolutionLinkAnchor
+                deepLinkId={SecurityPageName.aiSecurity}
+                path={getMachineActivityPath(machine)}
+                data-test-subj="aiToolsSectionViewActivity"
+              >
+                {VIEW_MACHINE_ACTIVITY(
+                  // The sessions say the machine's name even where the flyout was opened by its ID.
+                  sessions.find(({ hostName }) => !!hostName)?.hostName ??
+                    machine.hostName ??
+                    machine.hostId ??
+                    ''
+                )}
+              </SecuritySolutionLinkAnchor>
+            </EuiText>
+            <EuiSpacer size="s" />
           </>
         )}
         <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>

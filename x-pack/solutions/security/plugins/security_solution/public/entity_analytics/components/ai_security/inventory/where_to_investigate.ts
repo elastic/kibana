@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type {
@@ -40,6 +41,12 @@ export type LeadTarget =
 
 export interface Lead {
   readonly key: string;
+  /**
+   * What happened, in plain words, from the alert's or the finding's own fields: the command that ran, or the call
+   * and the account it went through. Absent when the source recorded nothing to say. The rule or policy name is
+   * `reasons`, shown under it.
+   */
+  readonly what?: string;
   readonly reasons: readonly LeadReason[];
   /** The highest severity among the reasons. */
   readonly severity: string;
@@ -51,6 +58,37 @@ export interface Lead {
   readonly isMock: boolean;
   readonly target: LeadTarget;
 }
+
+const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.lead';
+const CALL_THROUGH = (call: string, account: string) =>
+  i18n.translate(`${ID}.callThrough`, {
+    defaultMessage: '{call} through {account}',
+    values: { call, account },
+  });
+const LAUNCHED_THROUGH = (tool: string, account: string) =>
+  i18n.translate(`${ID}.launchedThrough`, {
+    defaultMessage: '{tool} launched through {account}',
+    values: { tool, account },
+  });
+const LAUNCHED_ON = (tool: string, machine: string) =>
+  i18n.translate(`${ID}.launchedOn`, {
+    defaultMessage: '{tool} launched on {machine}',
+    values: { tool, machine },
+  });
+const CALL = (name: string) =>
+  i18n.translate(`${ID}.call`, { defaultMessage: '{name} call', values: { name } });
+
+/** What a finding says happened, from the fields the source recorded for the action. */
+export const findingWhat = (finding: PolicyFinding): string | undefined => {
+  const tool = getAgentDisplayName(finding.tool ?? 'claude_code');
+  if (finding.source === 'claude_code') {
+    const call = CALL(finding.toolName ?? 'Tool');
+    return finding.account ? CALL_THROUGH(call, finding.account) : call;
+  }
+  const machine = finding.hostName ?? finding.hostId;
+  if (finding.account) return LAUNCHED_THROUGH(tool, finding.account);
+  return machine ? LAUNCHED_ON(tool, machine) : undefined;
+};
 
 const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
 
@@ -116,6 +154,7 @@ export const buildLeads = ({
     const session = sessionForFinding(first);
     return {
       key: `finding|${actionKey}`,
+      what: findingWhat(first),
       reasons,
       severity: reasons[0].severity,
       tool: first.tool ?? 'claude_code',
@@ -162,6 +201,7 @@ export const buildLeads = ({
     return [
       {
         key: `alert|${top.id}`,
+        what: row.detection?.evidence,
         reasons: [{ kind: 'alert', name: top.ruleName ?? '', severity: top.severity ?? '' }],
         severity: top.severity ?? '',
         tool: match.toolName,

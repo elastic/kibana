@@ -62,6 +62,35 @@ const build = (
   });
 
 describe('buildLeads', () => {
+  it("says what happened first: the alert's command, or the call and the account of a finding", () => {
+    const withCommand = alertRow('Rule A', 'critical', '2026-12-03T08:00:00.000Z');
+    withCommand.alert = {
+      ...withCommand.alert,
+      evidence: 'aws s3 rm s3://release-artifacts',
+    } as ReviewAlert;
+    const leads = build(
+      [
+        finding({
+          actionKey: 'call',
+          source: 'claude_code',
+          toolName: 'Bash',
+          account: 'shyanne.doyle.home@example.net',
+          policyId: 'claude-code-outside-domain',
+        }),
+        finding({ actionKey: 'launch', account: undefined, hostName: 'mac-1' }),
+      ],
+      [withCommand]
+    );
+    const whatOf = (key: string) => leads.find((lead) => lead.key === key)?.what;
+    expect(whatOf(`alert|${withCommand.alert.id}`)).toBe('aws s3 rm s3://release-artifacts');
+    expect(whatOf('finding|call')).toBe('Bash call through shyanne.doyle.home@example.net');
+    expect(whatOf('finding|launch')).toBe('Cursor launched on mac-1');
+    // The rule or policy stays on the lead, for the line under it.
+    expect(leads.find((lead) => lead.key === 'finding|call')?.reasons[0].name).toContain(
+      'outside the approved domains'
+    );
+  });
+
   it('puts the highest severity first and the newest first within a severity', () => {
     const leads = build(
       [

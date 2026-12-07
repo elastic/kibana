@@ -111,7 +111,6 @@ export const SessionsTable = memo(
         },
         {
           name: COLUMN_STARTED,
-          sortable: ({ session }: SessionListRow) => session.start,
           width: '10%',
           render: ({ session }: SessionListRow) => (
             <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>

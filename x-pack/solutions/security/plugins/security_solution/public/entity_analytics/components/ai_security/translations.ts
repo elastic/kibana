@@ -261,7 +261,7 @@ export const ALERTS_UNAVAILABLE = i18n.translate(
 export const SEARCH_PLACEHOLDER = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.searchPlaceholder',
   {
-    defaultMessage: 'Search assets or accounts',
+    defaultMessage: 'Search assets, accounts or machines',
   }
 );
 export const OPEN_FLYOUT = i18n.translate(
