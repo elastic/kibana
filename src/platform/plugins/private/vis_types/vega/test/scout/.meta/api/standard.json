@@ -1,5 +1,5 @@
 {
-  "sha1": "a0c228796c0159030f2f991dfe2d74b9365a7606",
+  "sha1": "8483659b56ba04235e4e05f06d664e4209cd4478",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -282,6 +282,71 @@
         "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/delete_vega.spec.ts",
         "line": 47,
         "column": 63
+      }
+    },
+    {
+      "id": "83761859ab8df03-a4609ca36bb544e",
+      "title": "vega - get legacy visualization should return the converted spec, query and filters with the title and description",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/get_legacy_vega_visualization.spec.ts",
+        "line": 88,
+        "column": 50
+      }
+    },
+    {
+      "id": "83761859ab8df03-5067c23d5ea77a1",
+      "title": "vega - get legacy visualization should return 404 for a non-existent id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/get_legacy_vega_visualization.spec.ts",
+        "line": 109,
+        "column": 41
+      }
+    },
+    {
+      "id": "83761859ab8df03-ad9c8260af134dd",
+      "title": "vega - get legacy visualization should return 404 for a visualization that is not Vega",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/get_legacy_vega_visualization.spec.ts",
+        "line": 110,
+        "column": 57
+      }
+    },
+    {
+      "id": "83761859ab8df03-6635387035d04bc",
+      "title": "vega - get legacy visualization should return an error for a Vega visualization without a spec",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/get_legacy_vega_visualization.spec.ts",
+        "line": 113,
+        "column": 14
+      }
+    },
+    {
+      "id": "83761859ab8df03-a6c342a21aff2b1",
+      "title": "vega - get legacy visualization should return 404 when vega.legacyPanelReplacement is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/get_legacy_vega_visualization.spec.ts",
+        "line": 115,
+        "column": 56
       }
     },
     {
