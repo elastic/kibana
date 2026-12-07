@@ -180,6 +180,7 @@ export const attachStepFragmentYamlSupport = (
   };
 
   const runValidation = async (): Promise<void> => {
+    if (isDisposed) return;
     abortController?.abort();
     lastCustom = undefined;
     const target = resolveTarget();
