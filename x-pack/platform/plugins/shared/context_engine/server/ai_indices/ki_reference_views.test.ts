@@ -28,6 +28,18 @@ describe('toKiReferenceViews', () => {
     ]);
   });
 
+  it('ignores a description that is not a string', () => {
+    const references = [
+      { uri: 'index://logs-*', relation: 'relates_to', description: ['Logs'] },
+      { uri: 'ki://b', relation: 'relates_to', description: 42 },
+    ] as unknown as KiDocument['references'];
+
+    expect(toKiReferenceViews(references, {})).toEqual([
+      { uri: 'index://logs-*', relation: 'relates_to', kind: 'other' },
+      { uri: 'ki://b', relation: 'relates_to', kind: 'ki', id: 'b' },
+    ]);
+  });
+
   it('keeps the stored order and puts a missing or unknown relation under other', () => {
     expect(
       toKiReferenceViews(

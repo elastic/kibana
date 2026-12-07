@@ -261,7 +261,10 @@ export const findReferenceTargets = async (
     const lifecycleStatus = document ? readKiDocumentLifecycleStatus(document) : undefined;
     targets[uri] = {
       index: _index,
-      status: resolveKiStatus(lifecycleStatus, document?.expires_at),
+      status: resolveKiStatus(
+        lifecycleStatus,
+        typeof document?.expires_at === 'string' ? document.expires_at : undefined
+      ),
       ...(typeof document?.title === 'string' && { title: document.title }),
     };
   }

@@ -31,7 +31,7 @@ const toKiReferenceView = (
   targets: Record<string, FoundKiReferenceTarget>
 ): KiReferenceView => {
   const relation = isKnownRelation(storedRelation) ? storedRelation : 'other';
-  const label = description?.trim() || undefined;
+  const label = (typeof description === 'string' && description.trim()) || undefined;
 
   const kiId = kiIdFromUri(uri);
   if (kiId !== undefined) {

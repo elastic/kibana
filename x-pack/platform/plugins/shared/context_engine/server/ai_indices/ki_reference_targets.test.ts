@@ -173,6 +173,28 @@ describe('findReferenceTargets', () => {
     });
   });
 
+  it('ignores an expiry that is not a string', async () => {
+    esClient.search.mockResolvedValue(
+      searchResponse([
+        {
+          _id: 'fact-1',
+          _index: 'ai-index-idx-a',
+          _source: { id: 'fact-1', title: 'Fact', expires_at: ['2000-01-01T00:00:00.000Z'] },
+        },
+      ])
+    );
+
+    const targets = await findReferenceTargets(esClient, {
+      dest: INDEX_DEST,
+      spaceId: 'default',
+      references: [{ uri: 'ki://fact-1', relation: 'relates_to' }],
+    });
+
+    expect(targets).toEqual({
+      'ki://fact-1': { index: 'ai-index-idx-a', status: 'active', title: 'Fact' },
+    });
+  });
+
   it('collapses data stream revisions by id and picks the current one of each', async () => {
     esClient.search.mockResolvedValue(
       searchResponse([
