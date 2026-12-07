@@ -612,7 +612,7 @@ describe('createWorkflowExecutionsSpendSource', () => {
       expect(logger.warn).toHaveBeenCalledTimes(1);
     });
 
-    it('skips the data stream, with a warning, when the retry fails too', async () => {
+    it('fails the request, with a warning, when the retry fails too, and leaves the plain index search alone', async () => {
       const logger = loggingSystemMock.createLogger();
       const logged = createWorkflowExecutionsSpendSource({
         getEsClient: () => esClient,
@@ -625,13 +625,12 @@ describe('createWorkflowExecutionsSpendSource', () => {
         throw new Error('boom');
       }) as never);
 
-      const usage = await logged.getUsage(tickets);
+      await expect(logged.getUsage(tickets)).rejects.toThrow('boom');
 
-      expect(usage).toEqual([expect.objectContaining({ inputTokens: 7 })]);
       expect(logger.warn).toHaveBeenCalledTimes(2);
     });
 
-    it('does not let a data stream failure change the plain index search', async () => {
+    it('fails the request without a logger as well', async () => {
       esClient.search.mockImplementation((async (request: SearchRequest) => {
         if (request.index === '.workflows-executions') {
           return wholeResponse([plainBucket]);
@@ -639,9 +638,55 @@ describe('createWorkflowExecutionsSpendSource', () => {
         throw new Error('boom');
       }) as never);
 
-      await expect(source.getUsage(tickets)).resolves.toEqual([
-        expect.objectContaining({ inputTokens: 7 }),
-      ]);
+      await expect(source.getUsage(tickets)).rejects.toThrow('boom');
+    });
+
+    it('still counts every chunk of concurrent searches as unpriced when the script is refused for all', async () => {
+      const bucket = (key: string) => ({ key, input: sum(10), output: sum(1), cached: sum(0) });
+      esClient.search.mockImplementation((async (request: SearchRequest) => {
+        const aggs = (request as unknown as { aggs: Record<string, { aggs?: object }> }).aggs;
+        const isPartial = 'partial' in aggs;
+        if (request.index === '.workflows-executions') {
+          return isPartial ? { aggregations: { partial: { buckets: {} } } } : wholeResponse([]);
+        }
+        // Gives the searches time to be in flight together before any of them fails.
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        if (JSON.stringify(aggs).includes('scripted_metric')) {
+          throw new Error('scripts are disabled');
+        }
+        if (isPartial) {
+          const filters = Object.keys(
+            (aggs.partial as unknown as { filters: { filters: object } }).filters.filters
+          );
+          return {
+            aggregations: {
+              partial: {
+                buckets: Object.fromEntries(
+                  filters.map((name) => [name, { input: sum(10), output: sum(1), cached: sum(0) }])
+                ),
+              },
+            },
+          };
+        }
+        return wholeResponse([bucket('wf-whole')]);
+      }) as never);
+      const attachedAt = new Date('2026-10-10T00:00:00Z');
+      const partialWorkflows = Array.from({ length: 250 }, (_, index) => ({
+        workflowId: `wf-partial-${index}`,
+        attachedAt,
+      }));
+
+      const usage = await source.getUsage({
+        ...query,
+        aiIndices: [
+          { id: 'tickets', automations: [{ workflowId: 'wf-whole' }, ...partialWorkflows] },
+        ],
+      });
+
+      expect(usage).toHaveLength(251);
+      expect(
+        usage.every(({ inputTokens, connectorId }) => inputTokens === 10 && !connectorId)
+      ).toBe(true);
     });
   });
 

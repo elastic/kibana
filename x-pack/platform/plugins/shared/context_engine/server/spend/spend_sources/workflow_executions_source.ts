@@ -371,9 +371,9 @@ export const createWorkflowExecutionsSpendSource = ({
       return response.aggregations;
     };
 
-    // The data stream is read through a script, which a cluster may refuse. A failure there is
-    // never allowed to affect the plain index: the data stream falls back to run totals, which
-    // count as unpriced, and is skipped if even that fails.
+    // The data stream is read through a script, which a cluster may refuse. Then it falls back to
+    // run totals, which count as unpriced. A failure of the totals alone is not hidden: it fails
+    // the request, as incomplete usage would otherwise look like zero spend.
     let dataStreamSteps = true;
     const searchTarget = async (
       target: StorageTarget,
@@ -383,19 +383,28 @@ export const createWorkflowExecutionsSpendSource = ({
       if (target === 'plain_index') {
         return search(target, workflowIds, buildAggs(true));
       }
+      const withSteps = dataStreamSteps;
       try {
-        return await search(target, workflowIds, buildAggs(dataStreamSteps));
+        return await search(target, workflowIds, buildAggs(withSteps));
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        if (!dataStreamSteps) {
-          logger?.warn(`Skipping the workflow executions data stream in the AI spend: ${reason}`);
-          return undefined;
+        if (!withSteps) {
+          logger?.warn(
+            `Reading the workflow executions data stream for the AI spend failed: ${reason}`
+          );
+          throw error;
         }
         logger?.warn(
           `Reading the step usage of the workflow executions data stream failed, counting its usage as unpriced: ${reason}`
         );
         dataStreamSteps = false;
-        return searchTarget(target, workflowIds, buildAggs);
+        return search(target, workflowIds, buildAggs(false)).catch((retryError) => {
+          const retryReason = retryError instanceof Error ? retryError.message : String(retryError);
+          logger?.warn(
+            `Reading the workflow executions data stream for the AI spend failed: ${retryReason}`
+          );
+          throw retryError;
+        });
       }
     };
 
