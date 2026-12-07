@@ -15,7 +15,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { fetchNotifications, fetchUnreadStatus } from './api';
 import { getNamespacePresentation } from './namespace_presentation';
 import { getCtaHref, navigateToCta } from './open_cta';
-import { markAllNotificationsRead, markNotificationRead } from './read_state_client';
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  markNotificationsSeen,
+} from './read_state_client';
 
 const UNREAD_POLL_INTERVAL_MS = 30_000;
 
@@ -68,7 +72,7 @@ const toViewItem = (
   };
 };
 
-/** Header bell. Mark-as-read writes `core.userStorage`. A call-to-action resolves through its locator. */
+/** Header bell. Clearing a notification (click, "Clear", "Clear all") writes `core.userStorage` and removes it from the list. A call-to-action resolves through its locator. */
 export const NotificationCenterChrome = ({
   http,
   application,
@@ -117,6 +121,13 @@ export const NotificationCenterChrome = ({
     };
   }, [refreshUnread]);
 
+  const feature = application.capabilities.notificationCenter;
+  const canUpdate =
+    typeof feature === 'object' &&
+    feature !== null &&
+    feature.update === true &&
+    userStorage.isAvailable();
+
   useEffect(() => {
     if (!isOpen) {
       return;
@@ -160,6 +171,24 @@ export const NotificationCenterChrome = ({
           setHrefs(nextHrefs);
           setAvatars(nextAvatars);
           setListLoaded(true);
+          // Opening the bell clears the dot, but the items stay unread until clicked or cleared.
+          const newest = result.items.reduce<string | undefined>(
+            (latest, item) =>
+              !latest || Date.parse(item['@timestamp']) > Date.parse(latest)
+                ? item['@timestamp']
+                : latest,
+            undefined
+          );
+          setHasUnread(false);
+          if (newest && canUpdate) {
+            markNotificationsSeen(userStorage, newest)
+              .catch(() => {
+                // The dot may reappear on the next poll. Nothing else depends on this marker.
+              })
+              .finally(() => {
+                void refreshUnread();
+              });
+          }
         }
       })
       .catch(() => {
@@ -175,14 +204,7 @@ export const NotificationCenterChrome = ({
     return () => {
       cancelled = true;
     };
-  }, [http, isOpen, locators, userProfile]);
-
-  const feature = application.capabilities.notificationCenter;
-  const canUpdate =
-    typeof feature === 'object' &&
-    feature !== null &&
-    feature.update === true &&
-    userStorage.isAvailable();
+  }, [http, isOpen, locators, userProfile, canUpdate, refreshUnread, userStorage]);
 
   const markRead = useCallback(
     async (id: string) => {
@@ -191,9 +213,8 @@ export const NotificationCenterChrome = ({
       }
       try {
         await markNotificationRead(userStorage, id);
-        setItems((current) =>
-          current.map((item) => (item.notification_id === id ? { ...item, isRead: true } : item))
-        );
+        // Cleared notifications leave the list. They stay in the index.
+        setItems((current) => current.filter((item) => item.notification_id !== id));
       } catch (error) {
         toasts.addError(toError(error), {
           title: i18n.translate('xpack.notificationCenterUi.chrome.markReadErrorMessage', {
@@ -241,7 +262,7 @@ export const NotificationCenterChrome = ({
     setIsMarkingAll(true);
     try {
       await markAllNotificationsRead(userStorage);
-      setItems((current) => current.map((item) => ({ ...item, isRead: true })));
+      setItems([]);
       setHasUnread(false);
       setPolledUnreadCount(0);
       setPolledUnreadCapped(false);

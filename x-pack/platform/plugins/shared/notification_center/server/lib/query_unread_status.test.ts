@@ -106,6 +106,56 @@ describe('UnreadStatusService', () => {
     });
   });
 
+  it('only counts notifications newer than the seen marker toward the dot', async () => {
+    const { service, search } = setup([]);
+
+    await service.query(
+      {
+        overrides: {},
+        readAllBefore: '2026-07-15T00:00:00.000Z',
+        seenBefore: '2026-07-17T00:00:00.000Z',
+      },
+      visibility
+    );
+
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: {
+          bool: {
+            filter: expect.arrayContaining([
+              { range: { '@timestamp': { gt: '2026-07-17T00:00:00.000Z' } } },
+            ]),
+          },
+        },
+      })
+    );
+  });
+
+  it('ignores a seen marker older than the read marker', async () => {
+    const { service, search } = setup([]);
+
+    await service.query(
+      {
+        overrides: {},
+        readAllBefore: '2026-07-15T00:00:00.000Z',
+        seenBefore: '2026-07-10T00:00:00.000Z',
+      },
+      visibility
+    );
+
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: {
+          bool: {
+            filter: expect.arrayContaining([
+              { range: { '@timestamp': { gt: '2026-07-15T00:00:00.000Z' } } },
+            ]),
+          },
+        },
+      })
+    );
+  });
+
   it('asks for the count cap plus one when the user has no overrides', async () => {
     const { service, search } = setup([]);
 

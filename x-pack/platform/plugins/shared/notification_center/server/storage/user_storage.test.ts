@@ -12,6 +12,7 @@ import {
   overridesSchema,
   MAX_OVERRIDES,
   READ_ALL_BEFORE_KEY,
+  SEEN_BEFORE_KEY,
   OVERRIDES_KEY,
   READ_ALL_BEFORE_DEFAULT,
   DISABLED_NAMESPACES_KEY,
@@ -31,6 +32,7 @@ describe('notification center user storage', () => {
     it('registers the read-state and preference keys in a single call', () => {
       expect(Object.keys(collectRegistrations())).toEqual([
         READ_ALL_BEFORE_KEY,
+        SEEN_BEFORE_KEY,
         OVERRIDES_KEY,
         DISABLED_NAMESPACES_KEY,
       ]);

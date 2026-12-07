@@ -14,6 +14,7 @@ import {
   OVERRIDES_KEY,
   READ_ALL_BEFORE_DEFAULT,
   READ_ALL_BEFORE_KEY,
+  SEEN_BEFORE_KEY,
   overridesSchema,
   readAllBeforeSchema,
 } from '../../common/read_state_storage';
@@ -23,6 +24,7 @@ export {
   OVERRIDES_KEY,
   READ_ALL_BEFORE_DEFAULT,
   READ_ALL_BEFORE_KEY,
+  SEEN_BEFORE_KEY,
   overridesSchema,
   readAllBeforeSchema,
   readOverrideSchema,
@@ -41,6 +43,11 @@ export type { DisabledNamespaces } from '../../common/notification_preferences';
 export const registerNotificationUserStorage = (userStorage: UserStorageServiceSetup) => {
   userStorage.register({
     [READ_ALL_BEFORE_KEY]: {
+      schema: readAllBeforeSchema,
+      defaultValue: READ_ALL_BEFORE_DEFAULT,
+      scope: 'global',
+    },
+    [SEEN_BEFORE_KEY]: {
       schema: readAllBeforeSchema,
       defaultValue: READ_ALL_BEFORE_DEFAULT,
       scope: 'global',

@@ -15,6 +15,7 @@ import {
   OVERRIDES_KEY,
   READ_ALL_BEFORE_DEFAULT,
   READ_ALL_BEFORE_KEY,
+  SEEN_BEFORE_KEY,
   withMarkedRead,
   type ReadOverrides,
 } from '../storage/user_storage';
@@ -29,6 +30,11 @@ import {
 export interface NotificationReadState {
   overrides: ReadOverrides;
   readAllBefore: string;
+  /**
+   * When the user last opened the bell. Only the bell dot honors it: items at or before it stay
+   * unread in the list but no longer count as new.
+   */
+  seenBefore?: string;
 }
 
 /**
@@ -73,15 +79,18 @@ export class ReadStateService {
       return undefined;
     }
     try {
-      const [overrides, stored] = await Promise.all([
+      const [overrides, stored, seen] = await Promise.all([
         this.client.get<ReadOverrides>(OVERRIDES_KEY),
         this.client.get<string>(READ_ALL_BEFORE_KEY),
+        this.client.get<string>(SEEN_BEFORE_KEY),
       ]);
       const readAllBefore =
         typeof stored !== 'string' || !stored || stored === READ_ALL_BEFORE_DEFAULT
           ? await this.initializeReadHorizon()
           : stored;
-      return { overrides, readAllBefore };
+      const seenBefore =
+        typeof seen === 'string' && seen !== READ_ALL_BEFORE_DEFAULT ? seen : undefined;
+      return { overrides, readAllBefore, seenBefore };
     } catch (error) {
       this.logger.debug('Failed to fetch read state.', { error });
       return undefined;

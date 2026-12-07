@@ -48,7 +48,11 @@ export class UnreadStatusService {
     visibility: NotificationVisibility,
     disabledNamespaces: readonly string[] = []
   ): Promise<NotificationUnreadStatus> {
-    const { overrides, readAllBefore } = readState;
+    const { overrides, readAllBefore, seenBefore } = readState;
+    // The dot only counts what arrived after the bell was last opened. Unseen-but-unread items
+    // stay unread in the list. `isReadAt` still checks overrides against the stricter read marker.
+    const dotHorizon =
+      seenBefore && Date.parse(seenBefore) > Date.parse(readAllBefore) ? seenBefore : readAllBefore;
     const response = await this.esClient.search<UnreadStatusSource>({
       index: NOTIFICATION_DATA_STREAM_NAME,
       // No stream until a producer submits the first notification, same as `NotificationQueryService`.
@@ -59,7 +63,7 @@ export class UnreadStatusService {
       query: {
         bool: {
           filter: [
-            { range: { '@timestamp': { gt: readAllBefore } } },
+            { range: { '@timestamp': { gt: dotHorizon } } },
             ...buildNotificationVisibilityFilters(visibility),
             ...buildDisabledNamespaceFilters(disabledNamespaces),
           ],

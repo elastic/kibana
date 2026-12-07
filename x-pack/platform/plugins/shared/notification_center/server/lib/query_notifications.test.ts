@@ -224,7 +224,7 @@ describe('NotificationQueryService', () => {
   describe('read-state annotation', () => {
     const readOverride = (markedAt: string) => ({ read: true, markedAt });
 
-    it('marks an id read from its own override', async () => {
+    it('leaves out an id cleared through its own override', async () => {
       const { service } = setup([
         doc('a', '2026-07-15T00:00:00.000Z'),
         doc('b', '2026-07-14T00:00:00.000Z'),
@@ -240,12 +240,11 @@ describe('NotificationQueryService', () => {
       );
 
       expect(result.items.map(({ notification_id: id, isRead }) => [id, isRead])).toEqual([
-        ['a', true],
         ['b', false],
       ]);
     });
 
-    it('resurfaces a re-push after readAllBefore as unread', async () => {
+    it('leaves out ids at or before readAllBefore and keeps a re-push after it', async () => {
       // The annotation anchors on the representative (the newest copy), so a copy pushed
       // after a mark-all-read is new activity and comes back unread.
       const { service } = setup([
@@ -261,7 +260,6 @@ describe('NotificationQueryService', () => {
 
       expect(result.items.map(({ notification_id: id, isRead }) => [id, isRead])).toEqual([
         ['re-pushed', false],
-        ['quiet', true],
       ]);
     });
 
@@ -283,9 +281,7 @@ describe('NotificationQueryService', () => {
       expect(result.items[0].isRead).toBe(false);
     });
 
-    it('orders by recency regardless of read state', async () => {
-      // The server reports `isRead` but never orders by it, so the sequence is identical
-      // for every caller and a client tracking read state locally has nothing to reconcile.
+    it('keeps recency order once cleared ids are left out', async () => {
       const { service } = setup([
         doc('read-new', '2026-07-20T00:00:00.000Z'),
         doc('unread-new', '2026-07-15T00:00:00.000Z'),
@@ -306,9 +302,7 @@ describe('NotificationQueryService', () => {
       );
 
       expect(result.items.map(({ notification_id: id }) => id)).toEqual([
-        'read-new',
         'unread-new',
-        'read-old',
         'unread-old',
       ]);
     });
@@ -325,7 +319,28 @@ describe('NotificationQueryService', () => {
         })
       );
 
-      expect(result.items[0].isRead).toBe(true);
+      expect(result.items).toEqual([]);
+    });
+
+    it('filters the search to notifications after readAllBefore', async () => {
+      const { service, search } = setup([]);
+
+      await service.query({}, visibility, {
+        overrides: {},
+        readAllBefore: '2026-07-15T00:00:00.000Z',
+      });
+
+      expect(search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: expect.arrayContaining([
+                { range: { '@timestamp': { gt: '2026-07-15T00:00:00.000Z' } } },
+              ]),
+            },
+          },
+        })
+      );
     });
 
     it('returns an unannotated list when the read-state promise resolves to undefined', async () => {

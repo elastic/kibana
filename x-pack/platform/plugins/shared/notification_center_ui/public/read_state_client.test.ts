@@ -6,8 +6,16 @@
  */
 
 import { coreMock } from '@kbn/core/public/mocks';
-import { OVERRIDES_KEY, READ_ALL_BEFORE_KEY } from '@kbn/notification-center-plugin/common';
-import { markAllNotificationsRead, markNotificationRead } from './read_state_client';
+import {
+  OVERRIDES_KEY,
+  READ_ALL_BEFORE_KEY,
+  SEEN_BEFORE_KEY,
+} from '@kbn/notification-center-plugin/common';
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  markNotificationsSeen,
+} from './read_state_client';
 
 describe('read state client', () => {
   const createStorage = (overrides: Record<string, unknown> = {}) => {
@@ -54,5 +62,22 @@ describe('read state client', () => {
 
     expect(userStorage.set).toHaveBeenCalledWith(READ_ALL_BEFORE_KEY, expect.any(String));
     expect(userStorage.set).toHaveBeenCalledWith(OVERRIDES_KEY, {});
+  });
+
+  it('records the seen marker without touching read state', async () => {
+    const { userStorage } = createStorage();
+
+    await markNotificationsSeen(userStorage, '2026-07-16T00:00:00.000Z');
+
+    expect(userStorage.set).toHaveBeenCalledTimes(1);
+    expect(userStorage.set).toHaveBeenCalledWith(SEEN_BEFORE_KEY, '2026-07-16T00:00:00.000Z');
+  });
+
+  it('never moves the seen marker backward', async () => {
+    const { userStorage } = createStorage({ [SEEN_BEFORE_KEY]: '2026-07-17T00:00:00.000Z' });
+
+    await markNotificationsSeen(userStorage, '2026-07-16T00:00:00.000Z');
+
+    expect(userStorage.set).not.toHaveBeenCalled();
   });
 });

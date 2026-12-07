@@ -118,7 +118,7 @@ describe('NotificationCenter', () => {
     const preview = screen.getByRole('button', {
       name: /Unread\. Info\. Reranking is available in preview/,
     });
-    expect(preview).toHaveAccessibleName(/Mark as read\./);
+    expect(preview).toHaveAccessibleName(/Clear\./);
     expect(screen.getByText(/Warning\./)).toBeInTheDocument();
     expect(screen.getByText(/Critical\./)).toBeInTheDocument();
     expect(screen.getAllByTestId('notificationCenterListItem')[0]).toHaveAttribute(

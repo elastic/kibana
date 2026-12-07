@@ -18,6 +18,12 @@ import { notificationIdSchema } from './notification_schema';
 export const READ_ALL_BEFORE_KEY = 'notificationCenter:readAllBefore';
 
 /**
+ * Timestamp marker: notifications at or before it have been seen (the bell was opened), so they
+ * no longer light the bell dot. They stay unread in the list until clicked or cleared.
+ */
+export const SEEN_BEFORE_KEY = 'notificationCenter:seenBefore';
+
+/**
  * Per-id read overrides keyed by `notification_id`.
  * Size limited by `MAX_OVERRIDES`. Mark-all-read clears this map.
  */

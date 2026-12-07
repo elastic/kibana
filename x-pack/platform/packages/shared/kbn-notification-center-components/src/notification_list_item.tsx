@@ -197,7 +197,7 @@ const NotificationRowActions = ({
                 >
                   <FormattedMessage
                     id="xpack.notificationCenterComponents.listItem.markReadButtonLabel"
-                    defaultMessage="Mark as read"
+                    defaultMessage="Clear"
                   />
                 </EuiContextMenuItem>,
               ]
@@ -283,7 +283,7 @@ export const NotificationListItemView = ({
             <span>
               <FormattedMessage
                 id="xpack.notificationCenterComponents.listItem.markReadRowActionLabel"
-                defaultMessage="Mark as read."
+                defaultMessage="Clear."
               />
             </span>
           </EuiScreenReaderOnly>
