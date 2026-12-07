@@ -22,6 +22,15 @@ export type {
   ServiceAccountPlatformAssumer,
 } from './src/service_accounts';
 export type {
+  CoreOlsService,
+  CoreScopedOlsService,
+  OlsFilterVisibleParams,
+  OlsGetPermissionsParams,
+  OlsGetReadFilterParams,
+  OlsObjectAccessParams,
+  OlsValidateInitialAclParams,
+} from './src/ols';
+export type {
   CoreServiceAccountsSetup,
   ServiceAccountWorkloadDetails,
   ServiceAccountWorkloadLocator,
@@ -57,6 +66,7 @@ export type {
   CoreSecurityDelegateContract,
   AuthenticationServiceContract,
   AuthorizationServiceContract,
+  OlsServiceContract,
   AuditServiceContract,
   ServiceAccountsServiceContract,
   CoreSecurityDelegateHandle,

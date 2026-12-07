@@ -5,15 +5,11 @@
  * 2.0.
  */
 
-import React from 'react';
 import { createPublicStepDefinition } from '@kbn/workflows-extensions/public';
 import { triggerInvestigationStepCommonDefinition } from '../../../common/workflows/steps/trigger_investigation';
+import { nightshiftIcon } from './nightshift_icon';
 
 export const triggerInvestigationPublicStepDefinition = createPublicStepDefinition({
   ...triggerInvestigationStepCommonDefinition,
-  icon: React.lazy(() =>
-    import('@elastic/eui/es/components/icon/assets/magnify').then(({ icon }) => ({
-      default: icon,
-    }))
-  ),
+  icon: nightshiftIcon,
 });
