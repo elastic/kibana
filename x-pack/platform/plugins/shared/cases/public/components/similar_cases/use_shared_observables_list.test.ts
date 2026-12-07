@@ -37,13 +37,13 @@ const similarCase = (similarities: SimilarCaseUI['similarities']): SimilarCaseUI
 
 const renderList = (theCase: SimilarCaseUI, searchTerm = '') =>
   renderHook(
-    ({ search }: { search: string }) =>
+    ({ search, similar }: { search: string; similar: SimilarCaseUI }) =>
       useSharedObservablesList({
         sourceCaseId: 'source-case-id',
-        similarCase: theCase,
+        similarCase: similar,
         searchTerm: search,
       }),
-    { initialProps: { search: searchTerm } }
+    { initialProps: { search: searchTerm, similar: theCase } }
   );
 
 const values = (observables: Array<{ value: string }>) => observables.map(({ value }) => value);
@@ -97,24 +97,48 @@ describe('useSharedObservablesList', () => {
   });
 
   it('goes back to the first page when the search, filter or page size changes', () => {
+    const theCase = similarCase({ observables: ips(30), totalObservables: 30 });
+    const { result, rerender } = renderList(theCase);
+
+    act(() => result.current.goToNextPage());
+    expect(result.current.pageIndex).toBe(1);
+    rerender({ search: '10.0.0.2', similar: theCase });
+    expect(result.current.pageIndex).toBe(0);
+
+    act(() => result.current.setSelectedTypeKeys([OBSERVABLE_TYPE_IPV4.key]));
+    act(() => result.current.goToNextPage());
+    act(() => result.current.setPageSize(10));
+    expect(result.current.pageIndex).toBe(0);
+    expect(result.current.observables).toHaveLength(10);
+  });
+
+  it('does not return to the page an earlier search was on', () => {
+    const theCase = similarCase({ observables: ips(30), totalObservables: 30 });
+    const { result, rerender } = renderList(theCase);
+
+    act(() => result.current.goToNextPage());
+    expect(result.current.pageIndex).toBe(1);
+
+    rerender({ search: '10.0.0.2', similar: theCase });
+    rerender({ search: '', similar: theCase });
+
+    expect(result.current.pageIndex).toBe(0);
+    expect(values(result.current.observables)).toEqual(values(ips(30).slice(0, 25)));
+  });
+
+  it('steps back to the last page when a refetch leaves fewer observables', () => {
     const { result, rerender } = renderList(
       similarCase({ observables: ips(30), totalObservables: 30 })
     );
 
     act(() => result.current.goToNextPage());
     expect(result.current.pageIndex).toBe(1);
-    rerender({ search: '10.0.0.2' });
-    expect(result.current.pageIndex).toBe(0);
 
-    rerender({ search: '' });
-    act(() => result.current.goToNextPage());
-    act(() => result.current.setSelectedTypeKeys([OBSERVABLE_TYPE_IPV4.key]));
-    expect(result.current.pageIndex).toBe(0);
+    rerender({ search: '', similar: similarCase({ observables: ips(20), totalObservables: 20 }) });
 
-    act(() => result.current.goToNextPage());
-    act(() => result.current.setPageSize(10));
     expect(result.current.pageIndex).toBe(0);
-    expect(result.current.observables).toHaveLength(10);
+    expect(result.current.observables).toHaveLength(20);
+    expect(result.current.hasPreviousPage).toBe(false);
   });
 
   it('says the list is partial when more observables are shared than listed', () => {

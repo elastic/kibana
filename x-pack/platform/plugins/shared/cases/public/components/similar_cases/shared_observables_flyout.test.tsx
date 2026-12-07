@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 
@@ -18,6 +18,7 @@ import { useGetCaseConfiguration } from '../../containers/configure/use_get_case
 import { mockCase } from '../../containers/mock';
 import { useCaseConfigureResponse } from '../configure_cases/__mock__';
 import { SharedObservablesFlyout } from './shared_observables_flyout';
+import * as sharedObservablesList from './use_shared_observables_list';
 
 jest.mock('../../containers/configure/use_get_case_configuration');
 jest.mock('../../common/navigation/hooks');
@@ -131,12 +132,30 @@ describe('SharedObservablesFlyout', () => {
     );
   });
 
-  it('searches values from their start, once typing pauses', async () => {
-    renderFlyout(similarCase({ observables: [host('ws-1'), host('ws-12'), host('srv-ws-1')] }));
+  describe('search', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
 
-    await userEvent.type(screen.getByTestId(`${TEST_SUBJ}-search`), 'WS-1');
+    afterEach(() => {
+      jest.useRealTimers();
+    });
 
-    await waitFor(() => expect(rowValues()).toEqual(['Host name:ws-1', 'Host name:ws-12']));
+    it('searches values from their start, once typing pauses', async () => {
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      renderFlyout(similarCase({ observables: [host('ws-1'), host('ws-12'), host('srv-ws-1')] }));
+
+      await user.type(screen.getByTestId(`${TEST_SUBJ}-search`), 'WS-1');
+      act(() => {
+        jest.advanceTimersByTime(299);
+      });
+      expect(rowValues()).toHaveLength(3);
+
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(rowValues()).toEqual(['Host name:ws-1', 'Host name:ws-12']);
+    });
   });
 
   it('filters by type', async () => {
@@ -151,14 +170,82 @@ describe('SharedObservablesFlyout', () => {
     expect(rowValues()).toEqual(['Host name:ws-1']);
   });
 
-  it('says when nothing matches the search', async () => {
+  it('says, and announces, when nothing matches the search', async () => {
     renderFlyout(similarCase({ observables: [ip('10.0.0.8')], totalObservables: 1 }));
+    const message = 'No shared observables match your search or type filter.';
 
     await userEvent.type(screen.getByTestId(`${TEST_SUBJ}-search`), 'no such value');
 
     expect(
-      await screen.findByText('No shared observables match your search or type filter.')
+      await within(screen.getByTestId(`${TEST_SUBJ}-table`)).findByText(message)
     ).toBeInTheDocument();
+    expect(screen.getAllByRole('status').some((region) => region.textContent === message)).toBe(
+      true
+    );
+  });
+
+  it('says only the listed observables were searched when the list is partial', async () => {
+    renderFlyout(similarCase({ observables: ips(3), totalObservables: 4353 }));
+
+    await userEvent.type(screen.getByTestId(`${TEST_SUBJ}-search`), 'no such value');
+
+    expect(
+      await within(screen.getByTestId(`${TEST_SUBJ}-table`)).findByText(
+        'None of the first 3 shared observables match your search or type filter.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  describe('while the list loads or fails', () => {
+    let listSpy: jest.SpyInstance | undefined;
+
+    const listState = (state: Partial<sharedObservablesList.SharedObservablesList>) => {
+      listSpy = jest.spyOn(sharedObservablesList, 'useSharedObservablesList').mockReturnValue({
+        observables: [],
+        total: 0,
+        totalShared: 3,
+        reachable: 3,
+        isPartial: false,
+        pageIndex: 0,
+        pageSize: 25,
+        selectedTypeKeys: [],
+        hasPreviousPage: false,
+        hasNextPage: false,
+        isLoading: false,
+        isFetching: false,
+        isPreviousData: false,
+        isError: false,
+        goToPreviousPage: jest.fn(),
+        goToNextPage: jest.fn(),
+        setPageSize: jest.fn(),
+        setSelectedTypeKeys: jest.fn(),
+        ...state,
+      });
+    };
+
+    afterEach(() => {
+      listSpy?.mockRestore();
+    });
+
+    it('shows a skeleton, not the empty message, before the first page loads', () => {
+      listState({ isLoading: true, isFetching: true });
+      renderFlyout(similarCase({ observables: ips(3), totalObservables: 3 }));
+
+      expect(screen.getByTestId(`${TEST_SUBJ}-loading`)).toBeInTheDocument();
+      expect(screen.queryByTestId(`${TEST_SUBJ}-table`)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('No shared observables match your search or type filter.')
+      ).not.toBeInTheDocument();
+    });
+
+    it('says the list could not load', () => {
+      listState({ isError: true });
+      renderFlyout(similarCase({ observables: ips(3), totalObservables: 3 }));
+
+      expect(screen.getByTestId(`${TEST_SUBJ}-table`)).toHaveTextContent(
+        'Shared observables could not be loaded. Close the flyout and try again.'
+      );
+    });
   });
 
   it('copies a value', async () => {

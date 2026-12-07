@@ -77,7 +77,6 @@ export const useSharedObservablesList = ({
 }): SharedObservablesList => {
   const [pageSize, setPageSize] = useState<number>(DEFAULT_SHARED_OBSERVABLES_PAGE_SIZE);
   const [selectedTypeKeys, setSelectedTypeKeys] = useState<string[]>([]);
-  const [page, setPage] = useState<PageState>({ queryKey: '', pageIndex: 0 });
 
   const { similarities } = similarCase;
   const listed = similarities.observables;
@@ -88,8 +87,14 @@ export const useSharedObservablesList = ({
     selectedTypeKeys,
     pageSize,
   });
-  // A new search, filter, page size or case starts on the first page, as the observables list does.
-  const pageIndex = page.queryKey === queryKey ? page.pageIndex : 0;
+
+  const [page, setPage] = useState<PageState>({ queryKey, pageIndex: 0 });
+  const isNewQuery = page.queryKey !== queryKey;
+  // A new search, filter, page size or case starts on the first page, in the same render, and
+  // forgets the page it was on, as the observables list does.
+  if (isNewQuery) {
+    setPage({ queryKey, pageIndex: 0 });
+  }
 
   const matching = useMemo(() => {
     const typeKeys = new Set(selectedTypeKeys);
@@ -102,6 +107,9 @@ export const useSharedObservablesList = ({
   }, [listed, searchTerm, selectedTypeKeys]);
 
   const total = matching.length;
+  // The case refetches while the flyout is open, so its list can shrink under the page shown.
+  const lastPageIndex = Math.max(Math.ceil(total / pageSize) - 1, 0);
+  const pageIndex = isNewQuery ? 0 : Math.min(page.pageIndex, lastPageIndex);
   const start = pageIndex * pageSize;
   const hasNextPage = start + pageSize < total;
   const totalShared = getTotalShared(similarities);

@@ -44,8 +44,10 @@ export const SharedObservablesCell = ({ similarCase, onOpen }: SharedObservables
 
   return (
     <div
+      // A table sized by its content gives a cell the width of its widest line, so the preview
+      // needs a cap to end in an ellipsis.
       css={css`
-        min-width: 0;
+        max-width: calc(${euiTheme.size.base} * 20);
       `}
       data-test-subj={TEST_SUBJ}
     >

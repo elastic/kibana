@@ -108,6 +108,31 @@ describe('SimilarCasesTable', () => {
     );
   });
 
+  it('keeps the open flyout on the latest data of its case', async () => {
+    const { rerender } = renderWithTestingProviders(<SimilarCasesTable {...props} />);
+
+    await userEvent.click(screen.getByTestId('similar-cases-table-column-similarities-open'));
+    expect(
+      await screen.findByTestId('similar-cases-shared-observables-flyout-subtitle')
+    ).toHaveTextContent('2 observables shared with');
+
+    rerender(
+      <SimilarCasesTable
+        {...props}
+        cases={[
+          {
+            ...props.cases[0],
+            similarities: { observables: mockSimilarObservables, totalObservables: 40 },
+          },
+        ]}
+      />
+    );
+
+    expect(
+      screen.getByTestId('similar-cases-shared-observables-flyout-subtitle')
+    ).toHaveTextContent('40 observables shared with');
+  });
+
   it('renders the createdAt column when selected', async () => {
     renderWithTestingProviders(<SimilarCasesTable {...props} />);
 

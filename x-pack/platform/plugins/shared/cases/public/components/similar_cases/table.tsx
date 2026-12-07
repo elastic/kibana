@@ -88,15 +88,22 @@ export const SimilarCasesTable: FunctionComponent<SimilarCasesTableProps> = ({
   const { data: userProfiles } = useBulkGetUserProfiles({ uids: profileUids });
 
   // The similar case whose shared observables the flyout shows, if it is open.
-  const [sharedObservablesCase, setSharedObservablesCase] = useState<SimilarCaseUI | null>(null);
-  const closeSharedObservables = useCallback(() => setSharedObservablesCase(null), []);
+  const [openedCase, setOpenedCase] = useState<SimilarCaseUI | null>(null);
+  const closeSharedObservables = useCallback(() => setOpenedCase(null), []);
+  // The cases refetch while the flyout is open, so it shows the latest data of its case, or the
+  // last data seen if the case left the results.
+  const sharedObservablesCase = useMemo(
+    () =>
+      openedCase == null ? null : (cases.find(({ id }) => id === openedCase.id) ?? openedCase),
+    [cases, openedCase]
+  );
 
-  const { columns } = useSimilarCasesColumns({
+  const { columns, rowHeader } = useSimilarCasesColumns({
     selectedColumns,
     customFields,
     userProfiles,
     connectors,
-    onShowSharedObservables: setSharedObservablesCase,
+    onShowSharedObservables: setOpenedCase,
   });
 
   const tableRowProps = useCallback(
@@ -134,6 +141,7 @@ export const SimilarCasesTable: FunctionComponent<SimilarCasesTableProps> = ({
             />
           }
           rowProps={tableRowProps}
+          rowHeader={rowHeader}
           tableLayout="auto"
           scrollableInline
           responsiveBreakpoint={false}
