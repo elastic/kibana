@@ -113,15 +113,6 @@ export class VegaPlugin implements Plugin<void, void> {
 
     inspector.registerView(getVegaInspectorView({ uiSettings: core.uiSettings }));
 
-    // Resolves when the editor closes.
-    const openLibraryEditor = async (id: string) => {
-      const [[coreStart, startDeps], { openVegaLibraryEditor }] = await Promise.all([
-        core.getStartServices(),
-        import('./library/open_vega_library_editor'),
-      ]);
-      await openVegaLibraryEditor({ core: coreStart, deps: startDeps, id });
-    };
-
     visualizations.createBaseVisualizationAsync(VEGA_VIS_NAME, async () => {
       const [[, startPlugins], { vegaVisType, createVegaFn, getVegaVisRenderer }] =
         await Promise.all([core.getStartServices(), import('./async_module')]);
@@ -148,7 +139,12 @@ export class VegaPlugin implements Plugin<void, void> {
     visualizations.registerLegacyPanelReplacementGate(() => this.legacyPanelReplacementEnabled);
 
     void import('./library/register_vega_library').then(({ registerVegaLibrary }) =>
-      registerVegaLibrary({ visualizations, embeddable, openLibraryEditor })
+      registerVegaLibrary({
+        core,
+        visualizations,
+        embeddable,
+        isLegacyListingEnabled: () => this.legacyPanelReplacementEnabled,
+      })
     );
   }
 

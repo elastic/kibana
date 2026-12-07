@@ -26,7 +26,9 @@ import type { MapsEmsPluginPublicStart } from '@kbn/maps-ems-plugin/public';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { ADD_VEGA_EMBEDDABLE_ACTION_ID } from './constants';
+import { LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG } from '../common/constants';
 import { VegaPlugin, type VegaPluginStartDependencies } from './plugin';
+import type { getVegaLibraryVisTypeAlias } from './vega_library_vis_type_alias';
 
 const mockOpenVegaLibraryEditor = jest.fn();
 const mockCreateVegaFn = jest.fn();
@@ -43,11 +45,11 @@ jest.mock('./library/open_vega_library_editor', () => ({
 
 const mockVegaLibraryVisTypeAlias = { name: 'vegaLibrary' };
 const mockGetVegaLibraryVisTypeAlias = jest.fn(
-  (_openLibraryEditor: (id: string) => Promise<void>) => mockVegaLibraryVisTypeAlias
+  (_params: Parameters<typeof getVegaLibraryVisTypeAlias>[0]) => mockVegaLibraryVisTypeAlias
 );
 jest.mock('./vega_library_vis_type_alias', () => ({
-  getVegaLibraryVisTypeAlias: (openLibraryEditor: (id: string) => Promise<void>) =>
-    mockGetVegaLibraryVisTypeAlias(openLibraryEditor),
+  getVegaLibraryVisTypeAlias: (params: Parameters<typeof getVegaLibraryVisTypeAlias>[0]) =>
+    mockGetVegaLibraryVisTypeAlias(params),
 }));
 
 const mockRegisterVegaAddFromLibrary = jest.fn();
@@ -185,10 +187,14 @@ describe('VegaPlugin', () => {
     expect(mockRegisterVegaAddFromLibrary).toHaveBeenCalledWith(embeddable);
   });
 
+  const getAliasParams = async () => {
+    await waitFor(() => expect(mockGetVegaLibraryVisTypeAlias).toHaveBeenCalled());
+    return mockGetVegaLibraryVisTypeAlias.mock.calls[0][0];
+  };
+
   it('opens the library editor with the start services', async () => {
     const { startCore, startDeps } = setup();
-    await waitFor(() => expect(mockGetVegaLibraryVisTypeAlias).toHaveBeenCalled());
-    const [openLibraryEditor] = mockGetVegaLibraryVisTypeAlias.mock.calls[0];
+    const { openLibraryEditor } = await getAliasParams();
 
     await openLibraryEditor('item-1');
 
@@ -197,5 +203,34 @@ describe('VegaPlugin', () => {
       deps: startDeps,
       id: 'item-1',
     });
+  });
+
+  it('opens a legacy Vega visualization in the library editor', async () => {
+    const { startCore, startDeps } = setup();
+    const { openLegacyVisualization } = await getAliasParams();
+
+    await openLegacyVisualization('legacy-1');
+
+    expect(mockOpenVegaLibraryEditor).toHaveBeenCalledWith({
+      core: startCore,
+      deps: startDeps,
+      legacyId: 'legacy-1',
+    });
+  });
+
+  it('lists legacy Vega visualizations as legacy entries while the flag is on', async () => {
+    const setupResult = setup();
+    const flag$ = new BehaviorSubject(false);
+    setupResult.startCore.featureFlags.getBooleanValue$.mockImplementation(
+      (flagName, fallbackValue) =>
+        flagName === LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG ? flag$ : of(fallbackValue)
+    );
+    const { plugin } = startPlugin(setupResult);
+    const { isLegacyListingEnabled } = await getAliasParams();
+
+    expect(isLegacyListingEnabled()).toBe(false);
+    flag$.next(true);
+    expect(isLegacyListingEnabled()).toBe(true);
+    plugin.stop();
   });
 });

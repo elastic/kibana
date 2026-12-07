@@ -64,3 +64,7 @@ filled in with the visualization's spec, query, filters and title, and a warning
 a new Vega visualization. Saving creates a Vega library item with a new id and links the panel to it,
 keeping the panel's title, description, time range and drilldowns. Closing without saving leaves the
 panel unchanged. The legacy Vega visualization is never changed.
+
+The Visualize library lists legacy Vega visualizations under the Vega type with a "Legacy" badge.
+Opening one opens the same editor with the same warning. Saving creates a Vega library item with a
+new id and switches the editor to it. The legacy entry stays listed and can still be deleted.

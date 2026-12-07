@@ -26,6 +26,8 @@ export interface VisualizationListItem {
   icon: IconType;
   id: string;
   stage?: VisualizationStage;
+  /** Shows a "Legacy" badge next to the type. */
+  isLegacy?: boolean;
   savedObjectType: string;
   title: string;
   description?: string;
@@ -101,6 +103,12 @@ export interface VisualizationsAppExtension {
     http: HttpStart
   ) => BasicVisualizationClient;
   toListItem: (savedObject: VisualizationSavedObject) => VisualizationListItem;
+  /** Lists `visualization` saved objects of these vis types with this extension. */
+  legacy?: {
+    visTypes: string[];
+    /** Returns `undefined` to list the saved object as a regular visualization. */
+    toListItem: (savedObject: VisualizationSavedObject) => VisualizationListItem | undefined;
+  };
 }
 
 export interface VisTypeAlias {

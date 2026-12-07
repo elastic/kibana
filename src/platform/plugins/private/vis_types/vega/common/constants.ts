@@ -20,7 +20,7 @@ export const VEGA_LEGACY_VISUALIZATION_API_PATH = '/internal/vega/legacy_visuali
 
 export const VEGA_LEGACY_VISUALIZATION_API_VERSION = '1';
 
-/** Replaces legacy Vega panels on dashboards with `vega` panels. */
+/** Replaces legacy Vega panels on dashboards with `vega` panels, and lists legacy Vega visualizations under the Vega type. */
 export const LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG = 'vega.legacyPanelReplacement';
 export const LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT = false;
 

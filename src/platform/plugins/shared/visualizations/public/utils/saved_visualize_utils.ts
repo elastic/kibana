@@ -53,6 +53,17 @@ const getDefaults = (opts: GetVisOptions) => ({
   version: 1,
 });
 
+const getVisTypeName = (attributes: VisualizationSavedObject['attributes']): string | undefined => {
+  if (!attributes.visState) {
+    return attributes.typeName;
+  }
+  try {
+    return JSON.parse(String(attributes.visState)).type;
+  } catch (e) {
+    return attributes.typeName;
+  }
+};
+
 async function mapHitSource(
   visTypes: Pick<TypesStart, 'get'>,
   { attributes, id, references, updatedAt, managed }: VisualizationSavedObject
@@ -80,15 +91,7 @@ async function mapHitSource(
     ...attributes,
   };
 
-  let typeName = attributes.typeName;
-  if (attributes.visState) {
-    try {
-      typeName = JSON.parse(String(attributes.visState)).type;
-    } catch (e) {
-      /* missing typename handled below */
-    }
-  }
-
+  const typeName = getVisTypeName(attributes);
   const visType = typeName ? await visTypes.get(typeName) : undefined;
   if (!typeName || !visType) {
     newAttributes.error = 'Unknown visualization type';
@@ -163,6 +166,11 @@ export async function findListItems(
     },
     {} as { [visType: string]: VisualizationsAppExtension }
   );
+  const legacyExtensionByVisType = new Map(
+    extensions.flatMap(({ legacy }) =>
+      legacy ? legacy.visTypes.map((visType) => [visType, legacy] as const) : []
+    )
+  );
   const searchOption = (field: string, ...defaults: string[]) =>
     _(extensions).map(field).concat(defaults).compact().flatten().uniq().value() as string[];
 
@@ -199,9 +207,18 @@ export async function findListItems(
           ...config.toListItem(visObject),
           references: savedObject.references,
         };
-      } else {
-        return await mapHitSource(visTypes, visObject);
       }
+
+      const legacyExtension =
+        savedObject.type === SAVED_VIS_TYPE
+          ? legacyExtensionByVisType.get(getVisTypeName(visObject.attributes) ?? '')
+          : undefined;
+      const legacyListItem = legacyExtension?.toListItem(visObject);
+      if (legacyListItem) {
+        return { ...legacyListItem, references: savedObject.references };
+      }
+
+      return await mapHitSource(visTypes, visObject);
     }),
   };
 }

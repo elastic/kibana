@@ -472,5 +472,90 @@ describe('saved_visualize_utils', () => {
         ],
       });
     });
+
+    describe('with an app extension that lists a legacy vis type', () => {
+      const legacyHit = {
+        id: 'legacy-1',
+        type: 'visualization',
+        attributes: { title: 'Legacy chart', visState: JSON.stringify({ type: 'wizardVis' }) },
+        references: [{ id: 'tag-1', type: 'tag', name: 'tag-ref-tag-1' }],
+      };
+      const otherHit = {
+        id: 'other-1',
+        type: 'visualization',
+        attributes: { title: 'Other chart', visState: JSON.stringify({ type: 'area' }) },
+      };
+
+      const setLegacyListItem = (
+        toListItem: NonNullable<
+          NonNullable<VisTypeAlias['appExtensions']>['visualizations']['legacy']
+        >['toListItem']
+      ) => {
+        visTypes = [
+          {
+            appExtensions: {
+              visualizations: {
+                docTypes: ['wizard'],
+                legacy: { visTypes: ['wizardVis'], toListItem },
+              },
+            },
+          } as VisTypeAlias,
+        ];
+        (mockFindContent as jest.Mock).mockImplementationOnce(async () => ({
+          total: 2,
+          hits: [legacyHit, otherHit],
+        }));
+      };
+
+      it('lists visualizations of that vis type with the extension', async () => {
+        setLegacyListItem(({ id, attributes }) => ({
+          id,
+          title: attributes.title,
+          icon: 'wizardIcon',
+          typeTitle: 'Wizard',
+          savedObjectType: 'visualization',
+          isLegacy: true,
+        }));
+
+        const { hits } = await findListItems(
+          { get: mockGetTypes, getAliases: mockGetAliases },
+          '',
+          10
+        );
+
+        expect(hits).toEqual([
+          {
+            id: 'legacy-1',
+            title: 'Legacy chart',
+            icon: 'wizardIcon',
+            typeTitle: 'Wizard',
+            savedObjectType: 'visualization',
+            isLegacy: true,
+            references: legacyHit.references,
+          },
+          expect.objectContaining({ id: 'other-1', editor: { editUrl: '/edit/other-1' } }),
+        ]);
+      });
+
+      it('lists them as regular visualizations when the extension declines', async () => {
+        setLegacyListItem(() => undefined);
+
+        const { hits } = await findListItems(
+          { get: mockGetTypes, getAliases: mockGetAliases },
+          '',
+          10
+        );
+
+        expect(hits).toEqual([
+          expect.objectContaining({
+            id: 'legacy-1',
+            savedObjectType: 'visualization',
+            type: 'wizardVis',
+            editor: { editUrl: '/edit/legacy-1' },
+          }),
+          expect.objectContaining({ id: 'other-1', editor: { editUrl: '/edit/other-1' } }),
+        ]);
+      });
+    });
   });
 });
