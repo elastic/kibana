@@ -405,7 +405,9 @@ test.describe(
       await expect(page.getByTestId(identitySelect)).toContainText('First');
       // Nothing the identity grants changes, so the out-of-date template does not hold Save, and
       // the callout says the update is available rather than required.
-      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update available');
+      await expect(page.getByTestId(callout)).toContainText(
+        'CloudFormation stack update available'
+      );
       await expect(page.getByTestId(callout)).toContainText('You can save.');
 
       await editDescription(page);
@@ -440,10 +442,7 @@ test.describe(
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
     });
 
-    test('saves an input turned off without a stack update', async ({
-      apiServices,
-      page,
-    }) => {
+    test('saves an input turned off without a stack update', async ({ apiServices, page }) => {
       await setFlags(apiServices);
       await mockIdentityStore(page, [identityA]);
       await mockVerify(page, {
@@ -723,7 +722,9 @@ test.describe(
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
-      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update available');
+      await expect(page.getByTestId(callout)).toContainText(
+        'CloudFormation stack update available'
+      );
       await expect(page.getByTestId(updateStackButton)).toHaveCount(0);
 
       // The identity's stack ARN is recorded from its details, as the callout says.

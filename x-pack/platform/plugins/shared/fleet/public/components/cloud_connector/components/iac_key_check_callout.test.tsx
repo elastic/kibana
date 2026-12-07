@@ -241,7 +241,9 @@ describe('IacKeyCheckCallout', () => {
         />
       );
 
-      expect(screen.getByText(/Add the stack ARN from the identity's details in Fleet/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Add the stack ARN from the identity's details in Fleet/)
+      ).toBeInTheDocument();
       expect(screen.queryByText(/come back to complete setup/)).not.toBeInTheDocument();
     });
 
