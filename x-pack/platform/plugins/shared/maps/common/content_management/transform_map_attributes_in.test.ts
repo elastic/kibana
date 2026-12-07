@@ -50,6 +50,71 @@ describe('transformMapIn', () => {
     `);
   });
 
+  describe('layer sources and joins', () => {
+    function getStoredLayers(layers: unknown[]) {
+      const { attributes } = transformMapAttributesIn({ title: 'my map', layers } as any);
+      return JSON.parse(attributes.layerListJSON!);
+    }
+
+    test.each([SOURCE_TYPES.ES_ML_ANOMALIES, SOURCE_TYPES.TABLE_SOURCE, SOURCE_TYPES.GEOJSON_FILE])(
+      'should store %s source as provided',
+      (type) => {
+        const sourceDescriptor = { type, some_key: 'value', nested_key: { inner_key: 1 } };
+        expect(getStoredLayers([{ sourceDescriptor }])[0].sourceDescriptor).toEqual(
+          sourceDescriptor
+        );
+      }
+    );
+
+    test('should convert maps owned source keys and skip query contents', () => {
+      const [layer] = getStoredLayers([
+        {
+          sourceDescriptor: {
+            type: SOURCE_TYPES.ES_SEARCH,
+            scaling_type: 'LIMIT',
+            query: { bool: { minimum_should_match: 1 } },
+          },
+        },
+      ]);
+      expect(layer.sourceDescriptor).toEqual({
+        type: SOURCE_TYPES.ES_SEARCH,
+        scalingType: 'LIMIT',
+        query: { bool: { minimum_should_match: 1 } },
+      });
+    });
+
+    test('should convert maps owned join right descriptors and skip where_query contents', () => {
+      const [layer] = getStoredLayers([
+        {
+          joins: [
+            {
+              left_field: 'iso2',
+              right: {
+                type: SOURCE_TYPES.ES_TERM_SOURCE,
+                where_query: { query: 'my_field: *', query_language: 'kuery' },
+              },
+            },
+          ],
+        },
+      ]);
+      expect(layer.joins).toEqual([
+        {
+          leftField: 'iso2',
+          right: {
+            type: SOURCE_TYPES.ES_TERM_SOURCE,
+            whereQuery: { query: 'my_field: *', query_language: 'kuery' },
+          },
+        },
+      ]);
+    });
+
+    test('should store non maps owned join right descriptors as provided', () => {
+      const right = { type: SOURCE_TYPES.TABLE_SOURCE, some_key: 'value' };
+      const [layer] = getStoredLayers([{ joins: [{ left_field: 'iso2', right }] }]);
+      expect(layer.joins).toEqual([{ leftField: 'iso2', right }]);
+    });
+  });
+
   test('should convert as code ad hoc data views and retain id', () => {
     const { attributes } = transformMapAttributesIn({
       title: 'my map',

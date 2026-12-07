@@ -127,6 +127,48 @@ export default function updateMaintenanceWindowTests({ getService }: FtrProvider
       expect(unarchived.status).eql('running');
     });
 
+    it('unarchiving an already ended one-time maintenance window without freq keeps the original event', async () => {
+      const space1 = UserAtSpaceScenarios[1].space.id;
+      const { body: createdMaintenanceWindow } = await supertest
+        .post(`${getUrlPrefix(space1)}/internal/alerting/rules/maintenance_window`)
+        .set('kbn-xsrf', 'foo')
+        .send({
+          title: 'ended-one-time-maintenance-window',
+          duration: 60 * 60 * 1000, // 1 hr
+          r_rule: {
+            dtstart: moment.utc().subtract(2, 'days').toISOString(),
+            tzid: 'UTC',
+          },
+        })
+        .expect(200);
+
+      objectRemover.add(
+        space1,
+        createdMaintenanceWindow.id,
+        'rules/maintenance_window',
+        'alerting',
+        true
+      );
+
+      expect(createdMaintenanceWindow.events.length).eql(1);
+      expect(createdMaintenanceWindow.status).eql('archived');
+
+      const { body: unarchived } = await supertest
+        .post(
+          `${getUrlPrefix(space1)}/internal/alerting/rules/maintenance_window/${
+            createdMaintenanceWindow.id
+          }/_archive`
+        )
+        .set('kbn-xsrf', 'foo')
+        .send({ archive: false })
+        .expect(200);
+
+      expect(unarchived.events.length).eql(1);
+      expect(unarchived.events[0].gte).eql(createdMaintenanceWindow.events[0].gte);
+      expect(unarchived.events[0].lte).eql(createdMaintenanceWindow.events[0].lte);
+      expect(unarchived.status).eql('finished');
+    });
+
     it('archiving a finished maintenance window deletes the events', async () => {
       const space1 = UserAtSpaceScenarios[1].space.id;
       const { body: createdMaintenanceWindow } = await supertest

@@ -303,6 +303,77 @@ export const putKiRevision = async ({
     });
 };
 
+export interface KiBulkWrite {
+  kiId: string;
+  document: StoredKi;
+  /** The revision that was read, to overwrite it with optimistic concurrency (index dest only). Omit to create a new document. */
+  existing?: Pick<KiRevision, 'index' | 'documentId' | 'seqNo' | 'primaryTerm'>;
+}
+
+export type KiBulkWriteResult =
+  | { kiId: string; status: 'written' }
+  | { kiId: string; status: 'conflict' }
+  | { kiId: string; status: 'failed'; error: string };
+
+/**
+ * Writes KIs in one bulk request that waits for a refresh. Index dests overwrite the revision that
+ * was read, guarded by its sequence number, or create the document; data streams append.
+ * Returns one result per write, in order.
+ */
+export const bulkPutKiRevisions = async ({
+  esClient,
+  dest,
+  writes,
+  abortSignal,
+}: {
+  esClient: ElasticsearchClient;
+  dest: AiIndexDest;
+  writes: readonly KiBulkWrite[];
+  abortSignal?: AbortSignal;
+}): Promise<KiBulkWriteResult[]> => {
+  if (writes.length === 0) {
+    return [];
+  }
+  const operations = writes.flatMap(({ kiId, document, existing }) => {
+    if (dest.type === 'data_stream') {
+      return [{ create: { _index: dest.value } }, document];
+    }
+    if (existing) {
+      return [
+        {
+          index: {
+            _index: existing.index,
+            _id: existing.documentId,
+            if_seq_no: existing.seqNo,
+            if_primary_term: existing.primaryTerm,
+          },
+        },
+        document,
+      ];
+    }
+    return [{ create: { _index: dest.value, _id: kiId } }, document];
+  });
+  const response = await esClient.bulk(
+    { operations, refresh: 'wait_for' },
+    { signal: abortSignal }
+  );
+
+  return writes.map(({ kiId }, index): KiBulkWriteResult => {
+    const [item] = Object.values(response.items[index] ?? {});
+    if (!item || item.status < 300) {
+      return item ? { kiId, status: 'written' } : { kiId, status: 'failed', error: 'no result' };
+    }
+    if (item.status === 409) {
+      return { kiId, status: 'conflict' };
+    }
+    return {
+      kiId,
+      status: 'failed',
+      error: item.error ? `${item.error.type}: ${item.error.reason}` : `status ${item.status}`,
+    };
+  });
+};
+
 /** Hard-deletes an index-backed KI document. Data-stream KIs use lifecycle tombstones instead. */
 export const hardDeleteKiRevision = async ({
   esClient,

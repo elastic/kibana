@@ -92,8 +92,8 @@ describe('calculateScoresWithESQLV2', () => {
     );
   });
 
-  it('discards preview scores for entities missing from the entity store', async () => {
-    const response = await calculateScoresWithESQLV2({
+  const calculateHostScores = () =>
+    calculateScoresWithESQLV2({
       afterKeys: {},
       identifierType: EntityType.host,
       index: 'test-index',
@@ -112,6 +112,20 @@ describe('calculateScoresWithESQLV2', () => {
       soClient,
       namespace: 'default',
     });
+
+  it('queries without an entity store join and fetches the entities separately', async () => {
+    await calculateHostScores();
+
+    const [{ query }] = jest.mocked(esClient.esql.query).mock.calls[0];
+    expect(query).not.toContain('LOOKUP JOIN');
+    expect(query).not.toContain('KEEP');
+    expect(fetchEntitiesByIds).toHaveBeenCalledWith(
+      expect.objectContaining({ entityIds: ['host:known', 'host:missing'] })
+    );
+  });
+
+  it('discards preview scores for entities missing from the entity store', async () => {
+    const response = await calculateHostScores();
 
     expect(applyScoreModifiersFromEntities).toHaveBeenCalledWith(
       expect.objectContaining({
