@@ -43,7 +43,12 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import { triggers } from '@kbn/ui-actions-plugin/public';
 import { CONTROL_MENU_TRIGGER } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { ControlValuesSource, DEFAULT_CONTROL_VALUES_SOURCE } from '@kbn/controls-constants';
-import { useStateFromPublishingSubject } from '@kbn/presentation-publishing';
+import {
+  apiCanPinPanels,
+  apiHasPinnedPanels,
+  apiSupportsRequiredFilters,
+  useStateFromPublishingSubject,
+} from '@kbn/presentation-publishing';
 import type { PublishesESQLVariables } from '@kbn/esql-types';
 import { type CreateControlTypeAction } from '../../../actions/control_panel_actions';
 import {
@@ -257,6 +262,14 @@ export const DataControlEditor = <State extends DataControlEditorState = DataCon
     selectedControlType,
   });
 
+  // existing controls ask the parent; new controls are created pinned whenever the parent supports pinning
+  const isPinned = controlId
+    ? apiHasPinnedPanels(parentApi) && parentApi.panelIsPinned(controlId)
+    : apiCanPinPanels(parentApi);
+
+  // only containers that await required filters (e.g. dashboards) act on `required`
+  const canBeRequired = isPinned && apiSupportsRequiredFilters(parentApi);
+
   const CustomSettingsComponent = useMemo(() => {
     if (!effectiveControlType) return;
     const CustomSettings =
@@ -272,12 +285,20 @@ export const DataControlEditor = <State extends DataControlEditorState = DataCon
         <CustomSettings
           initialState={initialState}
           field={field}
+          canBeRequired={canBeRequired}
           updateState={(newState) => setEditorState({ ...editorState, ...newState })}
           setControlEditorValid={setControlOptionsValid}
         />
       </div>
     );
-  }, [filterableSource, initialState, editorState, controlActionRegistry, effectiveControlType]);
+  }, [
+    filterableSource,
+    initialState,
+    editorState,
+    controlActionRegistry,
+    effectiveControlType,
+    canBeRequired,
+  ]);
 
   const valuesSourceValid = useMemo(() => {
     if (isESQLValuesSource) return esqlQueryValidation;

@@ -11,20 +11,16 @@ import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kb
 import type { ESQLSourceResult, EsqlView } from '@kbn/esql-types';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
-import type { UiActionsSetup, UiActionsStart } from '@kbn/ui-actions-plugin/public';
+import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { FieldsMetadataPublicStart } from '@kbn/fields-metadata-plugin/public';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 import type { KqlPluginStart } from '@kbn/kql/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import {
   registerESQLEditorAnalyticsEvents,
   type ESQLEditorTelemetryService,
 } from '@kbn/esql-editor';
-import { registerIndexEditorActions, registerIndexEditorAnalyticsEvents } from '@kbn/index-editor';
-import type { SharePluginStart } from '@kbn/share-plugin/public';
-import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
-import type { FileUploadPluginStart } from '@kbn/file-upload-plugin/public';
 import type { InferencePublicStart } from '@kbn/inference-plugin/public';
 import {
   ESQL_CONTROL_TRIGGER,
@@ -35,10 +31,6 @@ import { setKibanaServices } from './kibana_services';
 import { EsqlVariablesService } from './variables_service';
 import { EnricherService } from './enricher_service';
 
-interface EsqlPluginSetupDependencies {
-  uiActions: UiActionsSetup;
-}
-
 interface EsqlPluginStartDependencies {
   uiActions: UiActionsStart;
   fieldsMetadata: FieldsMetadataPublicStart;
@@ -46,11 +38,7 @@ interface EsqlPluginStartDependencies {
   usageCollection?: UsageCollectionStart;
   cps?: CPSPluginStart;
   inference?: InferencePublicStart;
-  // LOOKUP JOIN deps
-  share: SharePluginStart;
   data: DataPublicPluginStart;
-  fieldFormats: FieldFormatsStart;
-  fileUpload: FileUploadPluginStart;
   kql: KqlPluginStart;
 }
 
@@ -93,9 +81,8 @@ export class EsqlPlugin implements Plugin<EsqlPluginSetup, EsqlPluginStart> {
     );
   }
 
-  public setup(core: CoreSetup, { uiActions }: EsqlPluginSetupDependencies): EsqlPluginSetup {
+  public setup(core: CoreSetup): EsqlPluginSetup {
     registerESQLEditorAnalyticsEvents(core.analytics);
-    registerIndexEditorAnalyticsEvents(core.analytics);
 
     return {
       registerSourceEnricher: (enricher) => {
@@ -117,9 +104,6 @@ export class EsqlPlugin implements Plugin<EsqlPluginSetup, EsqlPluginStart> {
       cps,
       licensing,
       inference,
-      fileUpload,
-      fieldFormats,
-      share,
       kql,
     }: EsqlPluginStartDependencies
   ): EsqlPluginStart {
@@ -148,17 +132,6 @@ export class EsqlPlugin implements Plugin<EsqlPluginSetup, EsqlPluginStart> {
         data.query.timefilter.timefilter
       );
       return createESQLControlAction;
-    });
-
-    /** Async register the index editor UI actions */
-    registerIndexEditorActions({
-      data,
-      coreStart: core,
-      share,
-      uiActions,
-      fieldFormats,
-      fileUpload,
-      kql,
     });
 
     const variablesService = new EsqlVariablesService();

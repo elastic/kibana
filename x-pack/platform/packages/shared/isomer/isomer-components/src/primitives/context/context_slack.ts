@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import type { SlackContextBlock } from '@elastic/isomer-sdk/slack';
-import { SLACK_LIMITS } from '@elastic/isomer-sdk/slack';
+import { SLACK_LIMITS, clampEscapedMrkdwn } from '@elastic/isomer-sdk/slack';
 
-import { clampEscapedMrkdwn, oneLine } from '../../lib';
+import { oneLine, type SlackContextBlock } from '../../lib';
 import type { ContextNode } from './context';
 
 const SLACK_SEPARATOR = '  ·  ';
