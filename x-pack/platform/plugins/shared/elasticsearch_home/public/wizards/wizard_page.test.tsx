@@ -9,7 +9,6 @@ import React from 'react';
 import type { ComponentProps } from 'react';
 import { screen } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
-import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { Router } from '@kbn/shared-ux-router';
 import { HOME_PATHS } from '../../common/constants';
@@ -18,7 +17,8 @@ import { WizardPage } from './wizard_page';
 
 const renderPage = (props: Partial<ComponentProps<typeof WizardPage>> = {}) => {
   const history = createMemoryHistory({ initialEntries: [HOME_PATHS.sampleApp] });
-  renderWithHomeContext(
+  const chrome = chromeServiceMock.createStartContract();
+  const view = renderWithHomeContext(
     <Router history={history}>
       <WizardPage
         wizardId="testWizard"
@@ -30,8 +30,11 @@ const renderPage = (props: Partial<ComponentProps<typeof WizardPage>> = {}) => {
         ]}
         {...props}
       />
-    </Router>
+    </Router>,
+    { services: { chrome } }
   );
+
+  return { ...view, chrome };
 };
 
 describe('WizardPage', () => {
@@ -39,32 +42,24 @@ describe('WizardPage', () => {
     renderPage();
 
     expect(screen.getByTestId('elasticsearchHomeTestWizardWizard')).toBeInTheDocument();
-    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('Test wizard');
     expect(screen.getByRole('heading', { level: 1, name: 'Test wizard' })).toBeInTheDocument();
     expect(screen.getByText('Intro content')).toBeInTheDocument();
   });
 
-  it('registers the wizard title with chrome for the page announcer', () => {
-    const chrome = chromeServiceMock.createStartContract();
-    const createStartContract = jest
-      .spyOn(chromeServiceMock, 'createStartContract')
-      .mockReturnValue(chrome);
+  it('sets the document title for the page announcer and restores it on unmount', () => {
+    const { chrome, unmount } = renderPage();
 
-    try {
-      renderPage();
-      expect(chrome.inlineAppHeader.register).toHaveBeenCalledWith('Test wizard');
-    } finally {
-      createStartContract.mockRestore();
-    }
+    expect(chrome.docTitle.change).toHaveBeenCalledWith('Test wizard');
+
+    unmount();
+
+    expect(chrome.docTitle.reset).toHaveBeenCalled();
   });
 
   it('links back to home from the header and the footer', () => {
     renderPage();
 
-    expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute(
-      'href',
-      HOME_PATHS.home
-    );
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', HOME_PATHS.home);
     expect(screen.getByTestId('elasticsearchHomeTestWizardReturnHomeButton')).toHaveAttribute(
       'href',
       HOME_PATHS.home

@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import {
   EuiButton,
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexGrid,
   EuiFlexItem,
@@ -21,7 +22,6 @@ import {
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
-import { AppHeader, type AppHeaderBack } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { upperFirst } from 'lodash';
@@ -97,10 +97,12 @@ const WizardDocumentation = ({ entries }: { entries: readonly WizardDocumentatio
 };
 
 /**
- * Shared page chrome for Elasticsearch home wizards: app header (title and Home back link),
- * intro, steps, documentation, and a footer with "Return to home".
+ * Shared layout for Elasticsearch home wizards: back link, in-page title, intro, steps,
+ * documentation, and a footer with "Return to home".
  *
- * `AppHeader` registers the wizard title with project chrome so the page announcer reads it.
+ * The document title carries the wizard name for the browser tab and the Chrome page announcer,
+ * which falls back to it when no app header title is registered. `change` produces
+ * `[title, 'Elastic']`; `reset` on unmount restores the default so home falls back to the nav title.
  */
 export const WizardPage = ({
   wizardId,
@@ -111,19 +113,16 @@ export const WizardPage = ({
   documentation,
 }: WizardPageProps) => {
   const { solutionNav } = useHomeConfig();
+  const { chrome } = useHomeServices();
   const getAppHref = useHomeAppHref();
   const getTelemetryId = useTelemetryId();
   const homeHref = getAppHref(HOME_PATHS.home);
   const testSubjPrefix = `elasticsearchHome${upperFirst(wizardId)}`;
-  const back = useMemo<AppHeaderBack>(
-    () => ({
-      href: homeHref,
-      label: i18n.translate('xpack.elasticsearchHome.wizards.header.backLabel', {
-        defaultMessage: 'Home',
-      }),
-    }),
-    [homeHref]
-  );
+
+  useEffect(() => {
+    chrome.docTitle.change(title);
+    return () => chrome.docTitle.reset();
+  }, [chrome, title]);
 
   return (
     <KibanaPageTemplate
@@ -131,8 +130,17 @@ export const WizardPage = ({
       solutionNav={solutionNav}
       data-test-subj={`${testSubjPrefix}Wizard`}
     >
-      <AppHeader title={title} back={back} />
       <KibanaPageTemplate.Section paddingSize="xl" grow={false} restrictWidth>
+        <EuiButtonEmpty iconType="chevronSingleLeft" href={homeHref} flush="both">
+          {i18n.translate('xpack.elasticsearchHome.wizards.header.backLabel', {
+            defaultMessage: 'Home',
+          })}
+        </EuiButtonEmpty>
+        <EuiSpacer size="m" />
+        <EuiTitle>
+          <h1>{title}</h1>
+        </EuiTitle>
+        <EuiSpacer size="m" />
         {intro}
         <EuiSpacer size="xl" />
         <EuiSteps headingElement="h2" titleSize="xs" steps={steps} />
