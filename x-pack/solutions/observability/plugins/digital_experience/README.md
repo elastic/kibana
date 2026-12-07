@@ -674,15 +674,20 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   the search and filters.
 - **Filters:** a debounced search (session ID, user, pages, browser, OS, location), **JS errors**,
   **Failed requests**, **Frustrated** (sessions with a rage, dead or error click; `withFrustration`),
-  duration ranges, and browser, OS, country and entry page facets with their
+  **Has replay** (sessions with a recording; `withReplay`, which reads the summary's `has_replay`, so
+  it finds nothing on an index built before that field), duration ranges, and browser, OS, country and entry page facets with their
   counts. The environment picked in the app filters the sessions too.
 - **Table:** start time, user with browser and OS, journey (entry → number of pages in between →
   exit), duration, page views, clicks, JS errors and failed requests; sortable and paged on the
   server. A column selector, kept in local storage, adds frustration (the signals of the session,
   with their split by type on hover), environment, location, entry and exit page,
-  device, session ID, last activity, events, bounced, and LCP / INP / CLS colored by rating. The
+  device, session ID, last activity, events, bounced, has replay (empty for a summary that predates the
+  field), and LCP / INP / CLS colored by rating. The
   search, filters, sort and page are kept in the URL, and links to a session carry them so its
-  **Sessions** breadcrumb leads back to the same list. **Page views** count page loads and in-app
+  **Sessions** breadcrumb leads back to the same list. The duration of a session with a replay is a
+  play button: hovering it previews the recording's first frame, and it opens the session with the
+  player in view (`?focus=replay`, which the session page scrolls to and focuses, and a shared link
+  keeps). **Page views** count page loads and in-app
   navigations, unlike the applications list's page loads, and say so on hover.
 - **Frustration links:** a link from the Overview's Frustration panel also narrows the list to an
   element (`frustrationTarget`, a CSS selector) or a page (`frustrationPage`, a path), shown as a

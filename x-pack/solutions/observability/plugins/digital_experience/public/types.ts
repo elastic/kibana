@@ -16,6 +16,7 @@ import type {
   ObservabilitySharedPluginStart,
 } from '@kbn/observability-shared-plugin/public';
 import type { SharePluginSetup, SharePluginStart } from '@kbn/share-plugin/public';
+import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { UxPluginStart } from '@kbn/ux-plugin/public';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
@@ -47,6 +48,8 @@ export interface DigitalExperienceStartDeps {
   licensing?: LicensingPluginStart;
   /** Optional: present when Workflows is enabled in Kibana. */
   workflowsManagement?: WorkflowsPublicPluginStart;
+  /** Optional: lets a scheduled report create the connector it delivers through without leaving the flyout. */
+  triggersActionsUi?: TriggersAndActionsUIPublicPluginStart;
 }
 
 export type DigitalExperienceServices = CoreStart &
