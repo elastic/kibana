@@ -32,5 +32,4 @@ export const SERVERLESS_PRIVATE_FLEET_SERVER_HOST_ID = 'private-fleet-server';
 // Fleet Servers in serverless projects.
 export const SERVERLESS_SELF_MANAGED_FLEET_SERVER_FLAG =
   'fleet.serverlessSelfManagedFleetServerEnabled';
-// TODO: set to false before merging; true only for testing the draft PR.
-export const SERVERLESS_SELF_MANAGED_FLEET_SERVER_FLAG_DEFAULT = true;
+export const SERVERLESS_SELF_MANAGED_FLEET_SERVER_FLAG_DEFAULT = false;
