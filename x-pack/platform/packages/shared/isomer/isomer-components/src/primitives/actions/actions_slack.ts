@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import type { SlackActionsBlock, SlackBlock, SlackButtonElement } from '@elastic/isomer-sdk/slack';
+import type { SlackBlock } from '@elastic/isomer-sdk/slack';
 import { SLACK_LIMITS, clampSlackText, slackLinkUrl } from '@elastic/isomer-sdk/slack';
 import type { ActionsNode } from './actions';
-import { oneLine } from '../../lib';
+import { oneLine, type SlackActionsBlock, type SlackButtonElement } from '../../lib';
 import { slackAppHref } from '../link/resolve_link';
 
 type ActionsButton = ActionsNode['buttons'][number];
