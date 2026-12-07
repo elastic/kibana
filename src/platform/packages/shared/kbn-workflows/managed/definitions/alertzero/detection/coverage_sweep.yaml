@@ -223,12 +223,15 @@ steps:
   # sweep can't read the gaps. It starts no review and `emit_search_failure` ends the run
   # as failed. `on-failure: continue` lets `report_worker_run_completed` run first.
   # The search does not set `ignore_unavailable`: it would also hide a closed index.
+  # It rejects partial results, so failed shards or a timeout fail the search instead of
+  # reading as fewer gaps.
   - name: search_pending_indicators
     type: elasticsearch.search
     on-failure:
       continue: true
     with:
       index: "ai-index-idx-{{ inputs.ai_index_id | default: consts.ai_index_id }}"
+      allow_partial_search_results: false
       # A plain number. The step rejects a template in a number field. Set to the
       # maximum allowed batch_size input so the search always returns enough candidates.
       # consts.batch_size and the batch_size input maximum (50) must not exceed this.
@@ -254,12 +257,18 @@ steps:
             - ids:
                 values: "${{ steps.resolve_active_indicators.output.indicator_ids | default: consts.no_rows }}"
 
-  # True when the search failed and the index is not simply missing. A missing index has
-  # the error type `index_not_found_exception` at the start of the message.
+  # The Elasticsearch error type. It is the first line of the error message, so an index
+  # name or reason that mentions another type does not match.
+  - name: resolve_search_error_type
+    type: data.set
+    with:
+      type: "${{ steps.search_pending_indicators.error.message | split: '\n' | first }}"
+
+  # True when the search failed and the index is not simply missing.
   - name: resolve_search_unreadable
     type: data.set
     with:
-      unreadable: "${{ steps.search_pending_indicators.error != null and not steps.search_pending_indicators.error.message contains 'index_not_found_exception' }}"
+      unreadable: "${{ steps.search_pending_indicators.error != null and steps.resolve_search_error_type.output.type != 'index_not_found_exception' }}"
 
   # Step 7 of 8: cap results to the smaller of free slots and batch size. Two slices in
   # sequence take the minimum: the first limits by the space ceiling, the second by the

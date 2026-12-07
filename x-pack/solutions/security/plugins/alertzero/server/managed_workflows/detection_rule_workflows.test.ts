@@ -2465,28 +2465,50 @@ describe('detection rule workflows', () => {
         expect(search).not.toHaveProperty('allow_no_indices');
       });
 
-      // Only a missing index is not unreadable. The error message starts with the error type.
-      it.each([
-        [false, undefined],
-        [false, 'index_not_found_exception: no such index'],
-        [true, 'index_closed_exception: closed'],
-        [true, 'security_exception: no privilege'],
-        [true, 'search_phase_execution_exception'],
-      ])('sets unreadable to %s when the search error is %s', (unreadable, message) => {
-        const search = message ? { error: { message } } : { output: { hits: { hits: [] } } };
-        const flag = withOf('resolve_search_unreadable').unreadable;
-
-        expect(resolveExpression(flag, { steps: { search_pending_indicators: search } })).toBe(
-          unreadable
-        );
+      // Failed shards or a timeout would otherwise read as fewer gaps.
+      it('rejects partial search results', () => {
+        expect(withOf('search_pending_indicators').allow_partial_search_results).toBe(false);
       });
 
-      it('resolves the unreadable flag right after the search', () => {
-        const names = sweepSteps.map(({ name }) => name);
+      // Only a missing index is not unreadable. The Elasticsearch client puts the error type
+      // on the first line of the message, then its causes.
+      it.each([
+        [false, undefined],
+        [
+          false,
+          'index_not_found_exception\n\tRoot causes:\n\t\tindex_not_found_exception: no such index [x]',
+        ],
+        [true, 'index_closed_exception\n\tRoot causes:\n\t\tindex_closed_exception: closed'],
+        [
+          true,
+          'security_exception\n\tRoot causes:\n\t\tsecurity_exception: unauthorized on indices [ai-index-idx-index_not_found_exception]',
+        ],
+        [true, 'search_phase_execution_exception'],
+      ])('sets unreadable to %s when the search error is %j', (unreadable, message) => {
+        const search = message ? { error: { message } } : { output: { hits: { hits: [] } } };
+        const type = resolveExpression(withOf('resolve_search_error_type').type, {
+          steps: { search_pending_indicators: search },
+        });
+        const flag = withOf('resolve_search_unreadable').unreadable;
 
         expect(
-          names.indexOf('resolve_search_unreadable') - names.indexOf('search_pending_indicators')
-        ).toBe(1);
+          resolveExpression(flag, {
+            steps: {
+              search_pending_indicators: search,
+              resolve_search_error_type: { output: { type } },
+            },
+          })
+        ).toBe(unreadable);
+      });
+
+      it('resolves the error type, then the unreadable flag, right after the search', () => {
+        const names = sweepSteps.map(({ name }) => name);
+        const search = names.indexOf('search_pending_indicators');
+
+        expect(names.slice(search + 1, search + 3)).toEqual([
+          'resolve_search_error_type',
+          'resolve_search_unreadable',
+        ]);
       });
 
       // The dependency checks run before anything else, so a failed check starts no review,

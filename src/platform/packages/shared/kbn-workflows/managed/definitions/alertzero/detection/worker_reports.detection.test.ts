@@ -753,20 +753,25 @@ describe('Rule Coverage outcome reports', () => {
     const BATCH_SIZE = 5;
 
     // The search step as it looks after a run: its error, or its hits. The sweep's own
-    // `resolve_search_unreadable` expression turns an error into the `unreadable` flag.
+    // `resolve_search_error_type` and `resolve_search_unreadable` expressions turn an error
+    // into the `unreadable` flag.
     const searchSteps = (pending: number, searchError?: string): Record<string, unknown> => {
       const search = searchError
         ? { error: { message: searchError } }
         : { output: { hits: { hits: [], total: { value: pending } } } };
+      const type = renderValue(stepNamed(steps, 'resolve_search_error_type').with?.type, {
+        steps: { search_pending_indicators: search },
+      });
+      const resolved = {
+        search_pending_indicators: search,
+        resolve_search_error_type: { output: { type } },
+      };
       const unreadable = renderValue(
         stepNamed(steps, 'resolve_search_unreadable').with?.unreadable,
-        { steps: { search_pending_indicators: search } }
+        { steps: resolved }
       );
 
-      return {
-        search_pending_indicators: search,
-        resolve_search_unreadable: { output: { unreadable } },
-      };
+      return { ...resolved, resolve_search_unreadable: { output: { unreadable } } };
     };
 
     const sweepContext = ({
