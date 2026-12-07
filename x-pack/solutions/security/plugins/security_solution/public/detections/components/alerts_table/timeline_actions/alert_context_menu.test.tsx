@@ -116,6 +116,23 @@ const applyAlertTagsButton = 'alert-tags-context-menu-item';
 const applyAlertAssigneesButton = 'alert-assignees-context-menu-item';
 
 describe('Alert table context menu', () => {
+  test('it caps the popover panel height and lets it scroll so no items are clipped on short viewports (e.g. 400% zoom)', async () => {
+    const wrapper = render(
+      <TestProviders>
+        <AlertContextMenu {...props} scopeId={TableId.alertsOnAlertsPage} />
+      </TestProviders>
+    );
+
+    await userEvent.click(wrapper.getByTestId(actionMenuButton));
+
+    // Without a bounded, scrollable panel the first items can be positioned above the viewport
+    // top and cannot be reached (WCAG 1.4.10 Reflow).
+    await waitFor(() => {
+      const panel = document.querySelector('[data-popover-panel]') as HTMLElement;
+      expect(panel).toHaveStyle({ maxHeight: '80vh', overflowY: 'auto' });
+    });
+  });
+
   describe('Case actions', () => {
     test('it render AddToCase context menu item if timelineId === TimelineId.detectionsPage', async () => {
       const wrapper = render(
