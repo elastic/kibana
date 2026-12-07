@@ -379,10 +379,10 @@ export function registerInternalConversationRoutes({
   // create a thread from a conversation
   router.post(
     {
-      path: `${internalApiPath}/conversations/{parent_id}/threads`,
+      path: `${internalApiPath}/conversations/{parent_conversation_id}/threads`,
       validate: {
         params: schema.object({
-          parent_id: schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH }),
+          parent_conversation_id: schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH }),
         }),
         body: schema.object({
           conversation_id: schema.maybe(
@@ -404,12 +404,12 @@ export function registerInternalConversationRoutes({
     wrapHandler(
       async (ctx, request, response) => {
         const { conversations: conversationsService } = getInternalServices();
-        const { parent_id: parentId } = request.params;
+        const { parent_conversation_id: parentConversationId } = request.params;
         const { conversation_id: threadId, cut_event_id: cutEventId, title } = request.body;
 
         const client = await conversationsService.getScopedClient({ request });
         const thread = await client.createThread(
-          { parentId, threadId, cutEventId, title },
+          { parentConversationId, threadId, cutEventId, title },
           { source: 'http_api' }
         );
 
@@ -422,10 +422,10 @@ export function registerInternalConversationRoutes({
   // list the threads of a conversation
   router.get(
     {
-      path: `${internalApiPath}/conversations/{parent_id}/threads`,
+      path: `${internalApiPath}/conversations/{parent_conversation_id}/threads`,
       validate: {
         params: schema.object({
-          parent_id: schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH }),
+          parent_conversation_id: schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH }),
         }),
       },
       options: { access: 'internal' },
@@ -437,7 +437,7 @@ export function registerInternalConversationRoutes({
       async (ctx, request, response) => {
         const { conversations: conversationsService } = getInternalServices();
         const client = await conversationsService.getScopedClient({ request });
-        const threads = await client.listThreads(request.params.parent_id);
+        const threads = await client.listThreads(request.params.parent_conversation_id);
 
         return response.ok<ListThreadsResponse>({ body: threads });
       },

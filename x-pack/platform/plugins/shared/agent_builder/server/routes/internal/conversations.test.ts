@@ -545,7 +545,7 @@ describe('registerInternalConversationRoutes - _steer', () => {
   });
 });
 
-const THREAD_PATH = `${internalApiPath}/conversations/{parent_id}/threads`;
+const THREAD_PATH = `${internalApiPath}/conversations/{parent_conversation_id}/threads`;
 const THREAD_ID = '6f1f9a52-3c1e-4a3e-9d8f-1a2b3c4d5e6f';
 
 describe('registerInternalConversationRoutes - threads', () => {
@@ -571,7 +571,7 @@ describe('registerInternalConversationRoutes - threads', () => {
     httpServerMock.createKibanaRequest({
       method: 'post',
       path: THREAD_PATH,
-      params: { parent_id: 'parent-1' },
+      params: { parent_conversation_id: 'parent-1' },
       body: { conversation_id: THREAD_ID, ...body },
     });
 
@@ -624,7 +624,7 @@ describe('registerInternalConversationRoutes - threads', () => {
     httpServerMock.createKibanaRequest({
       method: 'get',
       path: THREAD_PATH,
-      params: { parent_id: 'parent-1' },
+      params: { parent_conversation_id: 'parent-1' },
     });
 
   it('answers not found while the threads setting is off', async () => {
@@ -646,7 +646,11 @@ describe('registerInternalConversationRoutes - threads', () => {
     );
 
     expect(createThread).toHaveBeenCalledWith(
-      { parentId: 'parent-1', threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
+      {
+        parentConversationId: 'parent-1',
+        threadId: THREAD_ID,
+        cutEventId: 'r1::execution_terminated',
+      },
       { source: 'http_api' }
     );
     expect(executeAgent).not.toHaveBeenCalled();
@@ -659,14 +663,14 @@ describe('registerInternalConversationRoutes - threads', () => {
       httpServerMock.createKibanaRequest({
         method: 'post',
         path: THREAD_PATH,
-        params: { parent_id: 'parent-1' },
+        params: { parent_conversation_id: 'parent-1' },
         body: { title: 'Side question' },
       }),
       kibanaResponseFactory
     );
 
     expect(createThread).toHaveBeenCalledWith(
-      { parentId: 'parent-1', title: 'Side question' },
+      { parentConversationId: 'parent-1', title: 'Side question' },
       { source: 'http_api' }
     );
   });

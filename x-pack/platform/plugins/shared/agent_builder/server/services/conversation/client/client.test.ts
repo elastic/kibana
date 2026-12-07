@@ -406,7 +406,11 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       const thread = await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
+        {
+          parentConversationId: PARENT_ID,
+          threadId: THREAD_ID,
+          cutEventId: 'r1::execution_terminated',
+        },
         { source: 'http_api' }
       );
 
@@ -451,7 +455,7 @@ describe('ConversationClient', () => {
       );
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { parentConversationId: PARENT_ID, threadId: THREAD_ID },
         { source: 'http_api' }
       );
 
@@ -465,7 +469,7 @@ describe('ConversationClient', () => {
 
       await client.createThread(
         {
-          parentId: PARENT_ID,
+          parentConversationId: PARENT_ID,
           threadId: THREAD_ID,
         },
         { source: 'http_api' }
@@ -490,7 +494,11 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
+        {
+          parentConversationId: PARENT_ID,
+          threadId: THREAD_ID,
+          cutEventId: 'r1::execution_terminated',
+        },
         { source: 'http_api' }
       );
 
@@ -506,7 +514,7 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       const thread = await client.createThread(
-        { parentId: PARENT_ID, title: 'Side question' },
+        { parentConversationId: PARENT_ID, title: 'Side question' },
         { source: 'http_api' }
       );
 
@@ -524,7 +532,7 @@ describe('ConversationClient', () => {
       );
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { parentConversationId: PARENT_ID, threadId: THREAD_ID },
         { source: 'http_api' }
       );
 
@@ -535,7 +543,7 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { parentConversationId: PARENT_ID, threadId: THREAD_ID },
         { source: 'http_api' }
       );
 
@@ -560,7 +568,10 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument(), 100);
 
       await expect(
-        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+        client.createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'http_api' }
+        )
       ).rejects.toThrow(/already has 100 threads/);
       expect(mockEsClient.index).not.toHaveBeenCalled();
     });
@@ -573,7 +584,10 @@ describe('ConversationClient', () => {
       );
 
       await expect(
-        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+        client.createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'http_api' }
+        )
       ).rejects.toThrow(/is a thread/);
       expect(mockEsClient.index).not.toHaveBeenCalled();
     });
@@ -582,7 +596,10 @@ describe('ConversationClient', () => {
       mockGetDocumentNotFound();
 
       await expect(
-        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+        client.createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'http_api' }
+        )
       ).rejects.toThrow(/not found/i);
     });
 
@@ -590,12 +607,15 @@ describe('ConversationClient', () => {
       serveParentAndIndexed(parentDocument());
 
       await client.createThread(
-        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { parentConversationId: PARENT_ID, threadId: THREAD_ID },
         { source: 'http_api' }
       );
 
       await expect(
-        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+        client.createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'http_api' }
+        )
       ).rejects.toThrow(/already exists/);
 
       const threadCreatedEvents = indexedDocument(PARENT_ID)?.events?.filter(
@@ -622,7 +642,10 @@ describe('ConversationClient', () => {
       mockEsClient.delete.mockResolvedValue({ result: 'deleted' });
 
       await expect(
-        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+        client.createThread(
+          { parentConversationId: PARENT_ID, threadId: THREAD_ID },
+          { source: 'http_api' }
+        )
       ).rejects.toThrow(parentWriteError);
 
       expect(mockEsClient.delete).toHaveBeenCalledWith(expect.objectContaining({ id: THREAD_ID }));
