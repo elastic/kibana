@@ -1507,7 +1507,7 @@ describe('Agent policy', () => {
             { name: 'nginx', title: 'Nginx', version_condition: '>=8.0.0' },
           ],
         }),
-        { refresh: false }
+        {}
       );
     });
 
@@ -1568,7 +1568,7 @@ describe('Agent policy', () => {
               { name: 'apache', title: 'Apache', version_condition: '>=8.12.0' },
             ],
           }),
-          { refresh: false }
+          {}
         );
       } finally {
         jest.mocked(getPackageInfo).mockReset();
@@ -1592,7 +1592,7 @@ describe('Agent policy', () => {
           min_agent_version: null,
           package_agent_version_conditions: null,
         }),
-        { refresh: false }
+        {}
       );
     });
 
@@ -1612,7 +1612,7 @@ describe('Agent policy', () => {
           min_agent_version: null,
           package_agent_version_conditions: null,
         }),
-        { refresh: false }
+        {}
       );
     });
 
@@ -1717,7 +1717,7 @@ describe('Agent policy', () => {
           min_agent_version: null,
           package_agent_version_conditions: null,
         }),
-        { refresh: false }
+        {}
       );
       expect(reassignAgentsFromVersionSpecificPolicies).toHaveBeenCalledWith(
         soClient,
@@ -1762,7 +1762,7 @@ describe('Agent policy', () => {
             has_agent_version_conditions: true,
             min_agent_version: '9.3.0',
           }),
-          { refresh: false }
+          {}
         );
       }
     );
@@ -2507,6 +2507,56 @@ describe('Agent policy', () => {
       expect(soClient.update.mock.calls[0][2]).not.toHaveProperty('id');
     });
 
+    describe('refresh', () => {
+      const setup = () => {
+        jest.spyOn(agentPolicyService, 'requireUniqueName').mockResolvedValue(undefined);
+        const soClient = createSavedObjectClientMock();
+        const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+        soClient.bulkGet.mockResolvedValue({
+          saved_objects: [
+            {
+              attributes: {
+                name: 'mocked',
+                namespace: 'default',
+                description: 'before',
+                revision: 1,
+                has_agent_version_conditions: false,
+                min_agent_version: null,
+              },
+              id: 'mocked',
+              type: 'mocked',
+              references: [],
+            },
+          ],
+        });
+        return { soClient, esClient };
+      };
+
+      it('should not wait for a refresh when no searched field changes', async () => {
+        const { soClient, esClient } = setup();
+
+        await agentPolicyService.update(soClient, esClient, 'mocked', {
+          name: 'mocked',
+          namespace: 'default',
+          description: 'after',
+        });
+
+        expect(soClient.update.mock.calls[0][3]).toEqual({ refresh: false });
+      });
+
+      it('should wait for a refresh when a searched field changes', async () => {
+        const { soClient, esClient } = setup();
+
+        await agentPolicyService.update(soClient, esClient, 'mocked', {
+          name: 'mocked',
+          namespace: 'default',
+          fleet_server_host_id: 'fleet-server-host-1',
+        });
+
+        expect(soClient.update.mock.calls[0][3]).toEqual({});
+      });
+    });
+
     it('should throw a HostedAgentRestrictionRelated error if user enables "is_protected" for a managed policy', async () => {
       jest.spyOn(licenseService, 'hasAtLeast').mockReturnValue(true);
       const soClient = createSavedObjectClientMock();
@@ -2849,7 +2899,7 @@ describe('Agent policy', () => {
         expect.anything(),
         'agent-policy',
         expect.objectContaining({ has_agent_version_conditions: true }),
-        { refresh: false }
+        {}
       );
     });
 
@@ -2872,7 +2922,7 @@ describe('Agent policy', () => {
         expect.anything(),
         'agent-policy',
         expect.objectContaining({ has_agent_version_conditions: false }),
-        { refresh: false }
+        {}
       );
     });
 

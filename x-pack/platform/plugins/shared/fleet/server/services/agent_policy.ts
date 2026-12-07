@@ -223,6 +223,44 @@ export async function getAgentPolicySavedObjectType() {
 // used to log the warning about the limit of agent policies with an inactivity timeout only once
 let inactivityTimeoutsLimitWarningLogged = false;
 
+/**
+ * Agent policy fields that Fleet finds agent policies by with a search, for example the unique
+ * name check and the checks that run before deleting an output or a Fleet Server host.
+ */
+const SEARCHED_AGENT_POLICY_FIELDS = [
+  'name',
+  'status',
+  'space_ids',
+  'is_default',
+  'is_default_fleet_server',
+  'is_managed',
+  'is_preconfigured',
+  'is_protected',
+  'is_verifier',
+  'supports_agentless',
+  'data_output_id',
+  'monitoring_output_id',
+  'fleet_server_host_id',
+  'download_source_id',
+  'download_source_ids',
+  'has_agent_version_conditions',
+  'required_versions',
+  'unenroll_timeout',
+  'inactivity_timeout',
+  'schema_version',
+] as const;
+
+function changesSearchedAgentPolicyField(
+  existing: AgentPolicy,
+  updated: Partial<AgentPolicySOAttributes>
+) {
+  return SEARCHED_AGENT_POLICY_FIELDS.some((field) => {
+    const value = updated[field as keyof AgentPolicySOAttributes];
+    // Undefined values are not written
+    return value !== undefined && !isEqual(value, existing[field as keyof AgentPolicy] ?? null);
+  });
+}
+
 class AgentPolicyService {
   protected getLogger(...childContextPaths: string[]): Logger {
     return appContextService.getLogger().get('AgentPolicyService', ...childContextPaths);
@@ -330,21 +368,28 @@ class AgentPolicyService {
 
     // Defense in depth: internal callers may pass full policy objects, never persist `id`
     agentPolicy = omit(this.normalizeDownloadSourceFields(agentPolicy), 'id');
+    const updatedAttributes: Partial<AgentPolicySOAttributes> = {
+      ...agentPolicy,
+      ...(options.bumpRevision ? { revision: existingAgentPolicy.revision + 1 } : {}),
+      ...(options.removeProtection
+        ? { is_protected: false }
+        : { is_protected: agentPolicy.is_protected }),
+      updated_at: new Date().toISOString(),
+      updated_by: user ? user.username : 'system',
+      ...agentVersionData,
+    };
     await soClient
-      .update<AgentPolicySOAttributes>(savedObjectType, id, {
-        ...agentPolicy,
-        ...(options.bumpRevision ? { revision: existingAgentPolicy.revision + 1 } : {}),
-        ...(options.removeProtection
-          ? { is_protected: false }
-          : { is_protected: agentPolicy.is_protected }),
-        updated_at: new Date().toISOString(),
-        updated_by: user ? user.username : 'system',
-        ...agentVersionData,
-      },
-      // Every read that follows (here, in the deploy, and in other saves) gets the agent
-      // policy by ID, which is realtime, so there is no need to wait for a refresh. Searches
-      // (the agent policies list, the unique name check) can trail by up to one refresh.
-      { refresh: false })
+      .update<AgentPolicySOAttributes>(
+        savedObjectType,
+        id,
+        updatedAttributes,
+        // Every read that follows (here, in the deploy, and in other saves) gets the agent policy
+        // by ID, which is realtime, so most updates don't need to wait for a refresh. Wait when a
+        // field that Fleet finds agent policies by changes, so those searches see the update.
+        changesSearchedAgentPolicyField(existingAgentPolicy, updatedAttributes)
+          ? {}
+          : { refresh: false }
+      )
       .catch(catchAndSetErrorStackTrace.withMessage(`SO update to agent policy [${id}] failed`));
 
     const newAgentPolicy = await this.get(soClient, id, false);
