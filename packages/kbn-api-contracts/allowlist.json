@@ -1348,6 +1348,76 @@
       "approvedBy": "@elastic/security-detection-engineering",
       "oasdiffId": "request-property-removed",
       "prUrl": "https://github.com/elastic/kibana/pull/309461"
+    },
+    {
+      "path": "/api/entity_analytics/monitoring/engine/delete",
+      "method": "all",
+      "reason": "Intentional removal of the legacy privileged user monitoring engine delete route. The route was marked deprecated in #281828 and is replaced by Watchlists (or removed with no replacement, as listed in elastic/dev#3471). Approved in elastic/dev#3471.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation"
+    },
+    {
+      "path": "/api/entity_analytics/monitoring/engine/disable",
+      "method": "all",
+      "reason": "Intentional removal of the legacy privileged user monitoring engine disable route. The route was marked deprecated in #281828 and is replaced by Watchlists (or removed with no replacement, as listed in elastic/dev#3471). Approved in elastic/dev#3471.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation"
+    },
+    {
+      "path": "/api/entity_analytics/monitoring/engine/init",
+      "method": "all",
+      "reason": "Intentional removal of the legacy privileged user monitoring engine init route. The route was marked deprecated in #281828 and is replaced by Watchlists (or removed with no replacement, as listed in elastic/dev#3471). Approved in elastic/dev#3471.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation"
+    },
+    {
+      "path": "/api/entity_analytics/monitoring/engine/schedule_now",
+      "method": "all",
+      "reason": "Intentional removal of the legacy privileged user monitoring engine schedule_now route. The route was marked deprecated in #281828 and is replaced by Watchlists (or removed with no replacement, as listed in elastic/dev#3471). Approved in elastic/dev#3471.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation"
+    },
+    {
+      "path": "/api/entity_analytics/monitoring/privileges/health",
+      "method": "all",
+      "reason": "Intentional removal of the legacy privileged user monitoring privileges health route. The route was marked deprecated in #281828 and is replaced by Watchlists (or removed with no replacement, as listed in elastic/dev#3471). Approved in elastic/dev#3471.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation"
+    },
+    {
+      "path": "/api/entity_analytics/monitoring/privileges/privileges",
+      "method": "all",
+      "reason": "Intentional removal of the legacy privileged user monitoring privileges check route. The route was marked deprecated in #281828 and is replaced by Watchlists (or removed with no replacement, as listed in elastic/dev#3471). Approved in elastic/dev#3471.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation"
+    },
+    {
+      "path": "/api/entity_analytics/monitoring/users",
+      "method": "all",
+      "reason": "Intentional removal of the legacy privileged user monitoring users create route. The route was marked deprecated in #281828 and is replaced by Watchlists (or removed with no replacement, as listed in elastic/dev#3471). Approved in elastic/dev#3471.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation"
+    },
+    {
+      "path": "/api/entity_analytics/monitoring/users/_csv",
+      "method": "all",
+      "reason": "Intentional removal of the legacy privileged user monitoring users CSV upload route. The route was marked deprecated in #281828 and is replaced by Watchlists (or removed with no replacement, as listed in elastic/dev#3471). Approved in elastic/dev#3471.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation"
+    },
+    {
+      "path": "/api/entity_analytics/monitoring/users/{id}",
+      "method": "all",
+      "reason": "Intentional removal of the legacy privileged user monitoring users update and delete route. The route was marked deprecated in #281828 and is replaced by Watchlists (or removed with no replacement, as listed in elastic/dev#3471). Approved in elastic/dev#3471.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation"
+    },
+    {
+      "path": "/api/entity_analytics/monitoring/users/list",
+      "method": "all",
+      "reason": "Intentional removal of the legacy privileged user monitoring users list route. The route was marked deprecated in #281828 and is replaced by Watchlists (or removed with no replacement, as listed in elastic/dev#3471). Approved in elastic/dev#3471.",
+      "approvedBy": "@elastic/security-entity-analytics",
+      "oasdiffId": "api-path-removed-without-deprecation"
     }
   ]
 }
