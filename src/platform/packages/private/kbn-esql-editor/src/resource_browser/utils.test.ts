@@ -394,6 +394,20 @@ describe('getBrowserPopoverPosition', () => {
     expect(position?.left).toBe(450);
   });
 
+  // A popover wider than the room left of the cursor must not end up left of the editor, or off
+  // the page: it opens at the left edge of the editor instead.
+  it.each([
+    ['an editor narrower than the popover', { top: 0, left: 0, width: 300, right: 300 }, 100, 0],
+    ['a cursor near the left edge', { top: 0, left: 50, width: 300, right: 350 }, 20, 50],
+    ['an editor next to a side bar', { top: 0, left: 300, width: 350, right: 650 }, 100, 300],
+  ])('opens at the left edge of the editor for %s', (_, domNode, cursorLeft, expected) => {
+    const position = getBrowserPopoverPosition(
+      createEditor({ domNode, scrolled: { top: 0, left: cursorLeft } })
+    );
+
+    expect(position?.left).toBe(expected);
+  });
+
   // The editor does not have to start at the left edge of the page, and the offset of the cursor
   // is relative to the editor, so its right edge decides, not the width of the editor.
   it.each([

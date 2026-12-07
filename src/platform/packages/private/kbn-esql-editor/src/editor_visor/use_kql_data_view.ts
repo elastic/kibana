@@ -7,10 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export enum VisorMode {
-  KQL = 'kql',
-  NaturalLanguage = 'nl',
-}
 import { useEffect, useState } from 'react';
 import type { HttpStart } from '@kbn/core/public';
 import type { DataView } from '@kbn/data-views-plugin/common';

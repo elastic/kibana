@@ -329,8 +329,9 @@ export const computeInsertionText = ({
 };
 
 /**
- * Where to open a browser popover: under the cursor, moved to its left when it would not fit
- * before the right edge of the editor. Nothing when the editor has no cursor.
+ * Where to open a browser popover: under the cursor, moved to its left (and no further than the
+ * left edge of the editor) when it would not fit before the right edge of the editor. Nothing
+ * when the editor has no cursor.
  */
 export const getBrowserPopoverPosition = (
   editor: monaco.editor.IStandaloneCodeEditor
@@ -345,9 +346,10 @@ export const getBrowserPopoverPosition = (
   const top = editorCoords.top + (editorPosition.top ?? 0) + BROWSER_POPOVER_VERTICAL_OFFSET;
   let left = editorCoords.left + (editorPosition.left ?? 0);
 
-  // Open to the left of the cursor when the popover would run past the right edge of the editor
+  // Open to the left of the cursor when the popover would run past the right edge of the editor,
+  // but never further left than the editor itself, however narrow it is
   if (left + BROWSER_POPOVER_WIDTH > editorCoords.right) {
-    left = left - BROWSER_POPOVER_WIDTH;
+    left = Math.max(editorCoords.left, left - BROWSER_POPOVER_WIDTH);
   }
 
   return { top, left };
