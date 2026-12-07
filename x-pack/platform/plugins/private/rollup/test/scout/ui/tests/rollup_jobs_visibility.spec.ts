@@ -6,39 +6,35 @@
  */
 
 import { expect } from '@kbn/scout/ui';
-import {
-  test,
-  createMockRollupIndex,
-  deleteAllRollupJobs,
-  cleanupRollupIndices,
-} from '../fixtures';
+import { test, createMockRollupIndex, cleanupRollupIndices } from '../fixtures';
 
-// Local + cloud stateful: rollup does not exist on serverless.
-test.describe(
-  'Rollup jobs - visibility',
-  { tag: ['@local-stateful-classic', '@cloud-stateful-classic'] },
-  () => {
-    test.beforeEach(async ({ browserAuth, esClient }) => {
-      // Rollup jobs and indices are cluster-global; clear leftovers from other suites and crashed
-      // runs, then add a rollup index to show it does not keep the app visible on its own.
-      await deleteAllRollupJobs(esClient);
-      await cleanupRollupIndices(esClient);
-      await createMockRollupIndex(esClient);
-      await browserAuth.loginAsAdmin();
-    });
+// Local stateful only: hiding the app needs a cluster with *no* rollup jobs at all, which only a
+// fresh local cluster guarantees without deleting jobs this suite does not own. Rollup does not
+// exist on serverless.
+test.describe('Rollup jobs - visibility', { tag: ['@local-stateful-classic'] }, () => {
+  test.beforeEach(async ({ browserAuth, esClient }) => {
+    // Add a rollup index to show it does not keep the app visible on its own.
+    await cleanupRollupIndices(esClient);
+    await createMockRollupIndex(esClient);
+    await browserAuth.loginAsAdmin();
+  });
 
-    test.afterEach(async ({ esClient }) => {
-      await cleanupRollupIndices(esClient);
-    });
+  test.afterEach(async ({ esClient }) => {
+    await cleanupRollupIndices(esClient);
+  });
 
-    test('hides Rollup Jobs from Stack Management when the cluster has no rollup jobs', async ({
-      pageObjects,
-    }) => {
-      const { rollup } = pageObjects;
+  test('hides Rollup Jobs from Stack Management when the cluster has no rollup jobs', async ({
+    esClient,
+    pageObjects,
+  }) => {
+    const { rollup } = pageObjects;
 
-      await rollup.gotoManagement();
-      await expect(rollup.managementSidebarLink('index_management')).toBeVisible();
-      await expect(rollup.managementSidebarLink('rollup_jobs')).toHaveCount(0);
-    });
-  }
-);
+    // Precondition: no rollup jobs anywhere in the cluster, otherwise the app stays visible.
+    const { jobs } = await esClient.rollup.getJobs({ id: '_all' });
+    expect(jobs).toStrictEqual([]);
+
+    await rollup.gotoManagement();
+    await expect(rollup.managementSidebarLink('index_management')).toBeVisible();
+    await expect(rollup.managementSidebarLink('rollup_jobs')).toHaveCount(0);
+  });
+});
