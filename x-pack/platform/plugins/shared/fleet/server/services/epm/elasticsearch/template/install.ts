@@ -61,6 +61,7 @@ import {
 } from './template';
 import { buildDefaultSettings, getILMMigrationStatus } from './default_settings';
 import { isUserSettingsTemplate } from './utils';
+import { removeLegacyOtelTemplates } from './remove_legacy_otel';
 
 const FLEET_COMPONENT_TEMPLATE_NAMES = FLEET_COMPONENT_TEMPLATES.map((tmpl) => tmpl.name);
 
@@ -72,6 +73,16 @@ export const prepareToInstallTemplates = async (
 ): Promise<{
   assetsToAdd: EsAssetReference[];
   assetsToRemove: EsAssetReference[];
+  /**
+   * Removes index and `@package` component templates that older versions installed under the
+   * unsuffixed name for OTel data streams. Run it before `install`: the suffixed index template
+   * can't be created while the old one has the same index patterns.
+   * Resolves to the references of the old assets that no longer belong to this package.
+   */
+  removeLegacyAssets: (
+    esClient: ElasticsearchClient,
+    logger: Logger
+  ) => Promise<EsAssetReference[]>;
   install: (esClient: ElasticsearchClient, logger: Logger) => Promise<IndexTemplateEntry[]>;
 }> => {
   const { packageInfo } = packageInstallContext;
@@ -97,7 +108,14 @@ export const prepareToInstallTemplates = async (
 
   // build templates per data stream from yml files
   const dataStreams = onlyForDataStreams || packageInfo.data_streams;
-  if (!dataStreams) return { assetsToAdd: [], assetsToRemove, install: () => Promise.resolve([]) };
+  if (!dataStreams) {
+    return {
+      assetsToAdd: [],
+      assetsToRemove,
+      removeLegacyAssets: () => Promise.resolve([]),
+      install: () => Promise.resolve([]),
+    };
+  }
 
   const templates = await prepareDataStreamTemplates(
     dataStreams,
@@ -111,6 +129,13 @@ export const prepareToInstallTemplates = async (
   return {
     assetsToAdd,
     assetsToRemove,
+    removeLegacyAssets: (esClient, logger) =>
+      removeLegacyOtelTemplates({
+        esClient,
+        logger,
+        packageName: packageInfo.name,
+        templates: templates.map((template) => template.indexTemplate),
+      }),
     install: async (esClient, logger) => {
       // install any pre-built index template assets,
       // atm, this is only the base package's global index templates
@@ -710,6 +735,7 @@ export function prepareTemplate({
     indexTemplate: {
       templateName,
       indexTemplate: template,
+      ...(isOtelInputType ? { legacyTemplateName: generateTemplateName(dataStream) } : {}),
     },
   };
 }

@@ -999,6 +999,12 @@ export type TemplateMap = Record<string, TemplateMapEntry>;
 export interface IndexTemplateEntry {
   templateName: string;
   indexTemplate: IndexTemplate;
+  /**
+   * For OTel data streams, the unsuffixed name that Fleet used for the index template before
+   * the `.otel` suffix was added to template names. Used to clean up templates left by older
+   * installs.
+   */
+  legacyTemplateName?: string;
 }
 
 export interface KnowledgeBaseItem {

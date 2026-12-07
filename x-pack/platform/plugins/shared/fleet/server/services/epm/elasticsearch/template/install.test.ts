@@ -755,6 +755,9 @@ describe('EPM index template install', () => {
 
         expect(ecs.indexTemplate.templateName).toBe('logs-nginx.access');
         expect(ecs.indexTemplate.indexTemplate.index_patterns).toEqual(['logs-nginx.access-*']);
+        // only OTel templates have an unsuffixed name from older versions to clean up
+        expect(ecs.indexTemplate.legacyTemplateName).toBeUndefined();
+        expect(otel.indexTemplate.legacyTemplateName).toBe('logs-nginx.access');
         expect(otel.indexTemplate.templateName).toBe('logs-nginx.access.otel');
         expect(otel.indexTemplate.indexTemplate.index_patterns).toEqual([
           'logs-nginx.access.otel-*',
@@ -789,6 +792,8 @@ describe('EPM index template install', () => {
 
         expect(indexTemplate.templateName).toBe('logs-nginx.access.otel');
         expect(indexTemplate.indexTemplate.index_patterns).toEqual(['logs-nginx.access.otel-*']);
+        // older versions named it with the dot prefix, which is what has to be cleaned up
+        expect(indexTemplate.legacyTemplateName).toBe('.logs-nginx.access');
       });
 
       it('keeps the unsuffixed name for a hidden ECS data stream', () => {
