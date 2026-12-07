@@ -234,8 +234,9 @@ export class AiIndexService {
 
   /**
    * Creates or fully replaces an AI index, preserving `date_created` on update.
-   * Concurrent writes are guarded with optimistic concurrency control; a losing
-   * writer gets an {@link AiIndexConflictError}. Managed entries (registered
+   * Concurrent writes are guarded with optimistic concurrency control and retried
+   * against the freshly read entry; a writer that keeps losing gets an
+   * {@link AiIndexConflictError}. Managed entries (registered
    * by a plugin at startup) are immutable via this method.
    */
   async put(
@@ -245,22 +246,37 @@ export class AiIndexService {
   ): Promise<'created' | 'updated'> {
     await this.assertValidDest(properties.dest);
 
-    const existing = await this.findDocument(aiIndexId, spaceId);
-    if (existing?.document.managed || (!existing && this.managedBootstrap?.isManaged(aiIndexId))) {
-      throw new AiIndexManagedError(aiIndexId);
-    }
+    return pRetry(
+      async () => {
+        const existing = await this.findDocument(aiIndexId, spaceId);
+        if (
+          existing?.document.managed ||
+          (!existing && this.managedBootstrap?.isManaged(aiIndexId))
+        ) {
+          throw new AiIndexManagedError(aiIndexId);
+        }
 
-    return this.writeDocument(
-      aiIndexId,
-      spaceId,
-      {
-        ...properties,
-        ...keptFields(existing?.document),
-        id: aiIndexId,
-        space: spaceId,
-        managed: false,
+        return this.writeDocument(
+          aiIndexId,
+          spaceId,
+          {
+            ...properties,
+            ...keptFields(existing?.document),
+            id: aiIndexId,
+            space: spaceId,
+            managed: false,
+          },
+          existing
+        );
       },
-      existing
+      {
+        retries: ADD_AUTOMATION_CONFLICT_RETRIES,
+        onFailedAttempt: (error) => {
+          if (!(error instanceof AiIndexConflictError)) {
+            throw error;
+          }
+        },
+      }
     );
   }
 
