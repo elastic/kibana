@@ -11,12 +11,12 @@ import { drilldownsComparators } from '@kbn/embeddable-plugin/common';
 import type { MapByReferenceState, MapByValueState, MapEmbeddableState } from './types';
 
 export function getComparators(state: MapEmbeddableState): StateComparators<MapEmbeddableState> {
+  const isByRef = 'savedObjectId' in state && state.savedObjectId !== undefined;
   const comparators: StateComparators<MapByReferenceState & MapByValueState> = {
     ...drilldownsComparators,
     ...titleComparators,
     ...timeRangeComparators,
-    attributes:
-      'savedObjectId' in state && state.savedObjectId !== undefined ? 'skip' : 'deepEquality',
+    attributes: isByRef ? 'skip' : 'deepEquality',
     filterByMapExtent: 'referenceEquality',
     hiddenLayers: 'deepEquality',
     isLayerTOCOpen: 'referenceEquality',
@@ -34,7 +34,7 @@ export function getComparators(state: MapEmbeddableState): StateComparators<MapE
     },
     mapSettings: 'deepEquality',
     openTOCDetails: 'deepEquality',
-    savedObjectId: 'skip',
+    savedObjectId: isByRef ? 'referenceEquality' : 'skip',
   };
   return comparators;
 }
