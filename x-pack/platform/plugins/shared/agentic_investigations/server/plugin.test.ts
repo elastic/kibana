@@ -269,6 +269,8 @@ describe('AgenticInvestigationsPlugin', () => {
         agentBuilder.conversationEvents.register.mock.calls.map(([definition]) => definition.type)
       ).toEqual([
         'investigation_severity_changed',
+        'investigation_tags_changed',
+        'investigation_team_changed',
         'investigation_run_failed',
         'investigation_run_timed_out',
         'escalation_created_from_investigation',
@@ -284,6 +286,8 @@ describe('AgenticInvestigationsPlugin', () => {
         agentBuilder.conversationEvents.register.mock.calls.map(([definition]) => definition.type)
       ).toEqual([
         'investigation_severity_changed',
+        'investigation_tags_changed',
+        'investigation_team_changed',
         'investigation_run_failed',
         'investigation_run_timed_out',
       ]);
