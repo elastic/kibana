@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AuthenticatedUser, CoreSetup, KibanaRequest } from '@kbn/core/server';
+import type { AuthenticatedUser, CoreSetup, KibanaRequest, Logger } from '@kbn/core/server';
 import { SavedObjectsClient } from '@kbn/core/server';
 import type { AuditServiceSetup } from '@kbn/security-plugin-types-server';
 
@@ -32,6 +32,8 @@ interface SetupSavedObjectsParams {
   license: SecurityLicense;
   /** Returns the OLS service, which exists once the plugin has started. */
   getOlsService: () => OlsService;
+  /** Logs operational errors of the Saved Objects extensions. */
+  logger: Logger;
 }
 
 export function setupSavedObjects({
@@ -42,6 +44,7 @@ export function setupSavedObjects({
   olsEnabled,
   license,
   getOlsService,
+  logger,
 }: SetupSavedObjectsParams) {
   savedObjects.setClientFactoryProvider(
     // This is not used by Kibana itself, but it can be leveraged for Kibana to use a third-party authentication header if there is a custom
@@ -84,7 +87,11 @@ export function setupSavedObjects({
 
     // While OLS is disabled, the extension reports `enabled: false`, and Core neither filters nor
     // checks objects. That is a deliberate state, so it is not left to the fail-closed default.
-    return new SavedObjectsOlsExtension(getOlsService().asScoped(request), audit.asScoped(request));
+    return new SavedObjectsOlsExtension(
+      getOlsService().asScoped(request),
+      audit.asScoped(request),
+      logger
+    );
   });
 
   savedObjects.setAccessControlTransforms({

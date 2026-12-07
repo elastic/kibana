@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
+import { coreMock, httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 
 import { setupSavedObjects } from '.';
 import { SavedObjectsOlsExtension } from './saved_objects_ols_extension';
@@ -38,6 +38,7 @@ describe('setupSavedObjects', () => {
         olsEnabled,
         license,
         getOlsService: () => olsService as unknown as OlsService,
+        logger: loggingSystemMock.createLogger(),
       });
 
       const [[factory]] = coreSetup.savedObjects.setOlsExtension.mock.calls;

@@ -6,6 +6,7 @@
  */
 
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { Acl, AclChange } from '@kbn/ols';
 import { AclChangeError } from '@kbn/ols';
 import type { AuditEvent } from '@kbn/security-plugin-types-server';
@@ -24,13 +25,15 @@ const ACL: Acl = {
 describe('SavedObjectsOlsExtension', () => {
   let olsService: ReturnType<typeof scopedOlsServiceMock.create>;
   let auditLogger: ReturnType<typeof auditLoggerMock.create>;
+  let logger: ReturnType<typeof loggingSystemMock.createLogger>;
   let extension: SavedObjectsOlsExtension;
   const auditScope = { defer: jest.fn() };
 
   beforeEach(() => {
     olsService = scopedOlsServiceMock.create();
     auditLogger = auditLoggerMock.create();
-    extension = new SavedObjectsOlsExtension(olsService, auditLogger);
+    logger = loggingSystemMock.createLogger();
+    extension = new SavedObjectsOlsExtension(olsService, auditLogger, logger);
   });
 
   it('reports whether the service enforces OLS', () => {
@@ -188,6 +191,30 @@ describe('SavedObjectsOlsExtension', () => {
       expect(auditLogger.log).not.toHaveBeenCalled();
       commitAudit();
       expect(auditLogger.log).toHaveBeenCalledWith(event);
+    });
+
+    // The change is stored when Core commits, so the request must not fail.
+    it('logs, rather than throws, a failure to write the events of a stored change', async () => {
+      olsService.authorizeChange.mockResolvedValue({
+        next: ACL,
+        warnings: [],
+        auditEvents: [event],
+      });
+      auditLogger.log.mockImplementation(() => {
+        throw new Error('audit log unavailable');
+      });
+
+      const { commitAudit } = await extension.authorizeAclChange({
+        type: 'widget',
+        id: '1',
+        current: undefined,
+        change,
+      });
+
+      expect(() => commitAudit()).not.toThrow();
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to write the audit events of an access change: audit log unavailable'
+      );
     });
 
     it.each([

@@ -130,7 +130,11 @@ describe('privilege requests with both Saved Objects extensions', () => {
       getCurrentUser: jest.fn(),
       typeRegistry: typeRegistryMock.create(),
     });
-    const olsExtension = new SavedObjectsOlsExtension(olsService.asScoped(request), auditLogger);
+    const olsExtension = new SavedObjectsOlsExtension(
+      olsService.asScoped(request),
+      auditLogger,
+      loggingSystemMock.createLogger()
+    );
 
     return { hasPrivileges, userProfiles, securityExtension, olsExtension };
   };

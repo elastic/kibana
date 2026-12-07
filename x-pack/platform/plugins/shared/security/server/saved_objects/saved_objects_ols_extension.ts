@@ -7,7 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 
-import type { ISavedObjectsOlsExtension, OlsObject } from '@kbn/core/server';
+import type { ISavedObjectsOlsExtension, Logger, OlsObject } from '@kbn/core/server';
 import { getOlsObjectKey, SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { AclChangeError, type AclObjectDecision } from '@kbn/ols';
@@ -27,10 +27,12 @@ export class SavedObjectsOlsExtension implements ISavedObjectsOlsExtension {
   /**
    * @param olsService The OLS service of the request.
    * @param auditLogger The audit logger of the request, for the events of an ACL change.
+   * @param logger Logs a failure to write the events of a stored ACL change.
    */
   constructor(
     private readonly olsService: ScopedOlsServiceContract,
-    private readonly auditLogger: AuditLogger
+    private readonly auditLogger: AuditLogger,
+    private readonly logger: Logger
   ) {}
 
   /**
@@ -127,10 +129,17 @@ export class SavedObjectsOlsExtension implements ISavedObjectsOlsExtension {
     return {
       next,
       warnings,
-      // Core calls it once the change is stored, so a change that fails to store logs nothing.
+      // Core calls it once the change is stored, so a change that fails to store logs nothing. The
+      // change is stored by then, so a failure to log must not fail the request.
       commitAudit: () => {
-        for (const event of auditEvents) {
-          this.auditLogger.log(event);
+        try {
+          for (const event of auditEvents) {
+            this.auditLogger.log(event);
+          }
+        } catch (error) {
+          this.logger.error(
+            `Failed to write the audit events of an access change: ${error.message}`
+          );
         }
       },
     };
