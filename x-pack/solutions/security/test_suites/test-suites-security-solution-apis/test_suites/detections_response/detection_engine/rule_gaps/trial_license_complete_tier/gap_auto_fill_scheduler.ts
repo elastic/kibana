@@ -20,6 +20,9 @@ import { createUserAndRole, deleteUserAndRole } from '../../../../../config/serv
 
 const API_VERSION = '2023-10-31';
 const EXPECTED_SCHEDULER_ID = 'security-solution-gap-auto-fill-scheduler-default';
+const INTERNAL_SCHEDULER_URL = '/internal/alerting/rules/gaps/auto_fill_scheduler';
+const schedulerIdFor = (spaceId: string) => `security-solution-gap-auto-fill-scheduler-${spaceId}`;
+const inSpace = (spaceId: string, path: string) => `/s/${spaceId}${path}`;
 const EXPECTED_RULE_TYPES = SECURITY_SOLUTION_RULE_TYPE_IDS.map((type) => ({
   type,
   consumer: SERVER_APP_ID,
@@ -30,31 +33,42 @@ export default ({ getService }: FtrProviderContext) => {
   const detectionsApi = getService('detectionsApi');
   const es = getService('es');
   const retry = getService('retry');
+  const spaces = getService('spaces');
 
-  const getScheduler = (agent: SuperTest.Agent = supertest) =>
-    agent
-      .get(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
-      .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
+  const getScheduler = (agent: SuperTest.Agent = supertest, path: string = DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL) =>
+    agent.get(path).set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
 
-  const upsertScheduler = (body: Record<string, unknown>, agent: SuperTest.Agent = supertest) =>
+  const upsertScheduler = (
+    body: Record<string, unknown>,
+    agent: SuperTest.Agent = supertest,
+    path: string = DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL
+  ) =>
     agent
-      .put(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
+      .put(path)
       .set('kbn-xsrf', 'true')
       .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION)
       .send(body);
 
-  const deleteScheduler = (agent: SuperTest.Agent = supertest) =>
-    agent
-      .delete(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
+  const deleteScheduler = (agent: SuperTest.Agent = supertest, path: string = DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL) =>
+    agent.delete(path).set('kbn-xsrf', 'true').set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
 
-  const getSchedulerTask = async () => {
-    const result = await es.get<{ task: { runAt: string; scheduledAt: string; status: string } }>(
-      { index: '.kibana_task_manager', id: `task:${EXPECTED_SCHEDULER_ID}` },
+  const getSchedulerTaskById = async (schedulerId: string) => {
+    const result = await es.get<{
+      task: { runAt: string; scheduledAt: string; status: string; schedule?: { interval: string } };
+    }>(
+      { index: '.kibana_task_manager', id: `task:${schedulerId}` },
       { ignore: [404] }
     );
     return result.found ? result._source?.task : undefined;
+  };
+  const getSchedulerTask = () => getSchedulerTaskById(EXPECTED_SCHEDULER_ID);
+
+  const customSettings = {
+    schedule: { interval: '10m' },
+    gap_fill_range: 'now-7d',
+    max_backfills: 25,
+    num_retries: 5,
+    excluded_reasons: [],
   };
 
   describe('@ess @serverless gap auto fill scheduler', () => {
@@ -146,6 +160,102 @@ export default ({ getService }: FtrProviderContext) => {
       );
     });
 
+    it('disables a customized scheduler with only `enabled` and keeps every other setting', async () => {
+      await upsertScheduler({ enabled: true, ...customSettings }).expect(200);
+
+      const { body } = await upsertScheduler({ enabled: false }).expect(200);
+
+      expect(body).toEqual(expect.objectContaining({ enabled: false, ...customSettings }));
+      expect(await getSchedulerTask()).toBeUndefined();
+      const { body: fetched } = await getScheduler().expect(200);
+      expect(fetched).toEqual(expect.objectContaining({ enabled: false, ...customSettings }));
+    });
+
+    it('changes only the setting the request sets', async () => {
+      await upsertScheduler({ enabled: true, ...customSettings }).expect(200);
+
+      const { body } = await upsertScheduler({
+        enabled: true,
+        schedule: { interval: '30m' },
+      }).expect(200);
+
+      expect(body).toEqual(
+        expect.objectContaining({ ...customSettings, enabled: true, schedule: { interval: '30m' } })
+      );
+    });
+
+    it('answers a request overtaken by a concurrent write with 409 and leaves the task matching the stored state', async () => {
+      await upsertScheduler({ enabled: false }).expect(200);
+
+      // The race is timing dependent, so drive it several times; every round must hold
+      for (let round = 0; round < 5; round++) {
+        const sent = [
+          { enabled: true, schedule: { interval: '1m' } },
+          { enabled: false },
+          { enabled: true, schedule: { interval: '3m' } },
+          { enabled: false },
+        ];
+        const responses = await Promise.all(sent.map((body) => upsertScheduler(body)));
+
+        responses.forEach((response, index) => {
+          if (response.status === 200) {
+            // A 200 always reflects the caller's own write
+            expect(response.body.enabled).toEqual(sent[index].enabled);
+          } else {
+            expect(response.status).toEqual(409);
+            expect(response.body.message).toContain('concurrent request');
+          }
+        });
+        expect(responses.some((response) => response.status === 200)).toBe(true);
+
+        // Whatever won, the stored scheduler and its task agree: no task for a disabled
+        // scheduler, and the task of an enabled one runs on the stored interval
+        const { body: fetched } = await getScheduler().expect(200);
+        const task = await getSchedulerTask();
+        if (fetched.enabled) {
+          expect(task?.schedule?.interval).toEqual(fetched.schedule.interval);
+        } else {
+          expect(task).toBeUndefined();
+        }
+      }
+    });
+
+    it('returns 409 with recovery guidance when a scheduler created through the internal API covers Security rule types', async () => {
+      const { body: internalScheduler } = await supertest
+        .post(INTERNAL_SCHEDULER_URL)
+        .set('kbn-xsrf', 'true')
+        .send({
+          name: 'internal scheduler',
+          enabled: false,
+          schedule: { interval: '5m' },
+          gap_fill_range: 'now-1d',
+          max_backfills: 10,
+          num_retries: 1,
+          scope: ['security_solution'],
+          rule_types: [{ type: 'siem.queryRule', consumer: SERVER_APP_ID }],
+        })
+        .expect(200);
+
+      try {
+        await getScheduler().expect(404);
+
+        for (const body of [{ enabled: false }, { enabled: true }]) {
+          const { body: conflict } = await upsertScheduler(body).expect(409);
+          expect(conflict.message).toContain('cannot be managed here');
+          expect(conflict.message).toContain('internal alerting gap auto fill scheduler API');
+        }
+        await getScheduler().expect(404);
+      } finally {
+        await supertest
+          .delete(`${INTERNAL_SCHEDULER_URL}/${internalScheduler.id}`)
+          .set('kbn-xsrf', 'true')
+          .expect(204);
+      }
+
+      // Once that scheduler is gone the Security scheduler can be created
+      await upsertScheduler({ enabled: false }).expect(200);
+    });
+
     it('rejects an invalid body', async () => {
       await upsertScheduler({}).expect(400);
       await upsertScheduler({ enabled: true, max_backfills: 0 }).expect(400);
@@ -167,6 +277,11 @@ export default ({ getService }: FtrProviderContext) => {
       expect(range.message).toEqual('gap_fill_range cannot look back more than 90 days');
 
       await upsertScheduler({ enabled: true, gap_fill_range: 'yesterday' }).expect(400);
+      const { body: zeroLookback } = await upsertScheduler({
+        enabled: true,
+        gap_fill_range: 'now',
+      }).expect(400);
+      expect(zeroLookback.message).toEqual('gap_fill_range must be in the past');
       await getScheduler().expect(404);
     });
 
@@ -235,18 +350,96 @@ export default ({ getService }: FtrProviderContext) => {
       expect(await getSchedulerTask()).toBeUndefined();
     });
 
+    describe('spaces', () => {
+      const spaceA = 'gap-auto-fill-space-a';
+      const spaceB = 'gap-auto-fill-space-b';
+
+      before(async () => {
+        for (const spaceId of [spaceA, spaceB]) {
+          await spaces.delete(spaceId);
+          await spaces.create({ id: spaceId, name: spaceId });
+        }
+      });
+
+      after(async () => {
+        for (const spaceId of [spaceA, spaceB]) {
+          await deleteScheduler(supertest, inSpace(spaceId, DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL));
+          await spaces.delete(spaceId);
+        }
+      });
+
+      it('manages the scheduler of a non-default space under a space-derived id', async () => {
+        const url = inSpace(spaceA, DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL);
+
+        const { body } = await upsertScheduler({ enabled: true }, supertest, url).expect(200);
+
+        expect(body.id).toEqual(schedulerIdFor(spaceA));
+        expect(await getSchedulerTaskById(schedulerIdFor(spaceA))).toBeDefined();
+        const { body: fetched } = await getScheduler(supertest, url).expect(200);
+        expect(fetched.id).toEqual(schedulerIdFor(spaceA));
+        // The default space is untouched
+        await getScheduler().expect(404);
+
+        const { body: deleted } = await deleteScheduler(supertest, url).expect(200);
+        expect(deleted.id).toEqual(schedulerIdFor(spaceA));
+        await getScheduler(supertest, url).expect(404);
+        expect(await getSchedulerTaskById(schedulerIdFor(spaceA))).toBeUndefined();
+      });
+
+      it('keeps the schedulers of two spaces independent', async () => {
+        const urlA = inSpace(spaceA, DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL);
+        const urlB = inSpace(spaceB, DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL);
+
+        await upsertScheduler({ enabled: true, schedule: { interval: '10m' } }, supertest, urlA).expect(200);
+        await upsertScheduler({ enabled: true, schedule: { interval: '5m' } }, supertest, urlB).expect(200);
+
+        // Disabling A leaves B running
+        await upsertScheduler({ enabled: false }, supertest, urlA).expect(200);
+        expect(await getSchedulerTaskById(schedulerIdFor(spaceA))).toBeUndefined();
+        expect(await getSchedulerTaskById(schedulerIdFor(spaceB))).toBeDefined();
+        const { body: schedulerB } = await getScheduler(supertest, urlB).expect(200);
+        expect(schedulerB).toEqual(
+          expect.objectContaining({ enabled: true, schedule: { interval: '5m' } })
+        );
+
+        // Deleting B leaves A with its own settings
+        await deleteScheduler(supertest, urlB).expect(200);
+        await getScheduler(supertest, urlB).expect(404);
+        const { body: schedulerA } = await getScheduler(supertest, urlA).expect(200);
+        expect(schedulerA).toEqual(
+          expect.objectContaining({ enabled: false, schedule: { interval: '10m' } })
+        );
+      });
+    });
+
     describe('@skipInServerless privileges', () => {
       const noSettingsRole = ROLES.rules_all_rules_management_settings_none;
       const readPlusSettingsRole = ROLES.rules_read_rules_management_settings_all;
+      const noRulesReadRole = ROLES.exceptions_all_no_rules_read;
 
       before(async () => {
         await createUserAndRole(getService, noSettingsRole);
         await createUserAndRole(getService, readPlusSettingsRole);
+        await createUserAndRole(getService, noRulesReadRole);
       });
 
       after(async () => {
         await deleteUserAndRole(getService, noSettingsRole);
         await deleteUserAndRole(getService, readPlusSettingsRole);
+        await deleteUserAndRole(getService, noRulesReadRole);
+      });
+
+      it('rejects GET, PUT and DELETE for a user without rules read', async () => {
+        await upsertScheduler({ enabled: true }).expect(200);
+        const noRulesApi = detectionsApi.withUser({ username: noRulesReadRole });
+
+        await noRulesApi.getGapAutoFillScheduler().expect(403);
+        await noRulesApi.upsertGapAutoFillScheduler({ body: { enabled: false } }).expect(403);
+        await noRulesApi.deleteGapAutoFillScheduler().expect(403);
+
+        // Nothing changed
+        const { body } = await getScheduler().expect(200);
+        expect(body.enabled).toBe(true);
       });
 
       it('rejects PUT and DELETE without the rule management settings privilege', async () => {

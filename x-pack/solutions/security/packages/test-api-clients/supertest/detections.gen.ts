@@ -786,10 +786,16 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
   /**
       * Create the gap auto fill scheduler of the current Kibana space, or update it if it already exists.
 
-The scheduler's id, name, scope and rule types are managed by the Security Solution and cannot
-be set. Every omitted optional parameter takes its default value, so sending the same request
-twice leaves the scheduler unchanged. There is no partial update: to change one setting of a
-customized scheduler, or to disable it without resetting it, send all of its current settings.
+The scheduler's id, name, scope and rule types are managed by the Security Solution: they
+cannot be set, are ignored when sent, and are written back to their Security Solution values on
+every request. Only `enabled` is required. When the scheduler already exists, every omitted parameter
+keeps its current value, so `{ "enabled": false }` disables a customized scheduler without
+resetting it and a request that sets one parameter changes only that parameter. When the
+scheduler is being created, every omitted parameter takes its Security Solution default.
+
+Two requests that write the scheduler at the same time are not serialized. A request whose
+write is overtaken by another returns `409` instead of the other request's state; retrieve
+the scheduler and retry.
 
 Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
 Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this

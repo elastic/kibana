@@ -103,12 +103,9 @@ describe('RuleSettingsModal', () => {
     fireEvent.click(screen.getByTestId('rule-settings-save'));
 
     await waitFor(() => {
+      // Only the fields the modal edits are sent; PUT keeps the stored schedule settings
       expect(upsertMutateAsync).toHaveBeenCalledWith({
         enabled: false,
-        schedule: { interval: scheduler.schedule.interval },
-        gap_fill_range: scheduler.gapFillRange,
-        max_backfills: scheduler.maxBackfills,
-        num_retries: scheduler.numRetries,
         excluded_reasons: [gapReasonType.RULE_DISABLED],
       });
     });
@@ -157,6 +154,53 @@ describe('RuleSettingsModal', () => {
     expect(uiSettingsSet).toHaveBeenCalledWith(EXCLUDED_GAP_REASONS_KEY, [
       gapReasonType.RULE_DID_NOT_RUN,
     ]);
+  });
+
+  it('initialises the checkbox from the scheduler, not the advanced setting, so an unchanged save keeps what the API set', async () => {
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: true,
+      hasEnterpriseLicense: true,
+      scheduler: { ...scheduler, enabled: true, excludedReasons: [] },
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+    uiSettingsGet.mockReturnValue([gapReasonType.RULE_DISABLED]);
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    expect(screen.getByTestId('include-disabled-gaps-checkbox')).toBeChecked();
+    fireEvent.click(screen.getByTestId('rule-settings-save'));
+
+    await waitFor(() => {
+      expect(upsertMutateAsync).toHaveBeenCalledWith({ enabled: true, excluded_reasons: [] });
+    });
+    // The advanced setting is brought in line with the scheduler rather than the other way round
+    expect(uiSettingsSet).toHaveBeenCalledWith(EXCLUDED_GAP_REASONS_KEY, []);
+  });
+
+  it('falls back to the advanced setting for the checkbox when no scheduler exists', () => {
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: true,
+      hasEnterpriseLicense: true,
+      scheduler: undefined,
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+    uiSettingsGet.mockReturnValue([]);
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    expect(screen.getByTestId('include-disabled-gaps-checkbox')).toBeChecked();
   });
 
   it('does not write the scheduler when it could not be fetched', async () => {

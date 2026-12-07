@@ -6,6 +6,10 @@
  */
 
 import { DEFAULT_EXCLUDED_GAP_REASONS } from '@kbn/alerting-plugin/common';
+import {
+  MAX_SCHEDULE_BACKFILL_LOOKBACK_WINDOW_DAYS,
+  gapAutoFillSchedulerLimits,
+} from '@kbn/alerting-plugin/common/constants';
 import { SECURITY_SOLUTION_RULE_TYPE_IDS } from '@kbn/securitysolution-rules';
 import { SERVER_APP_ID } from '../../constants';
 
@@ -25,11 +29,16 @@ export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX =
   'security-solution-gap-auto-fill-scheduler';
 
 /**
- * Limits mirrored from the internal alerting gap auto fill scheduler API: the scheduler
- * cannot run more often than once a minute and cannot look back further than 90 days.
+ * Limits taken from alerting so they cannot drift from the internal scheduler API: the
+ * scheduler cannot run more often than once a minute and cannot look back further than the
+ * backfill lookback window (90 days). The `max_backfills` and `num_retries` bounds come from
+ * the same source.
  */
-export const MIN_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS = 60 * 1000;
-export const MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS = 90;
+export const MIN_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS =
+  gapAutoFillSchedulerLimits.minScheduleIntervalInMs;
+export const MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS = MAX_SCHEDULE_BACKFILL_LOOKBACK_WINDOW_DAYS;
+export const GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS = gapAutoFillSchedulerLimits.maxBackfills;
+export const GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS = gapAutoFillSchedulerLimits.numRetries;
 /**
  * A scheduler that runs less often than it looks back would miss gaps, so the interval is
  * capped at the lookback window. This also keeps the interval within what task manager can

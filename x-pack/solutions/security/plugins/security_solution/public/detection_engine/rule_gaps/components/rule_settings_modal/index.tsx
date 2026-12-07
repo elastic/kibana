@@ -87,7 +87,11 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
       setEnabled(gapAutoFillScheduler.enabled ?? false);
     }
 
-    const excludedReasons = services.uiSettings.get<string[]>(EXCLUDED_GAP_REASONS_KEY);
+    // The scheduler's own exclusions win over the advanced setting: the two can differ once the
+    // scheduler is written through the API, and a Save must not overwrite what the API set
+    const excludedReasons =
+      gapAutoFillScheduler?.excludedReasons ??
+      services.uiSettings.get<string[]>(EXCLUDED_GAP_REASONS_KEY);
     setIncludeDisabledGaps(!excludedReasons.includes(gapReasonType.RULE_DISABLED));
   }, [isOpen, gapAutoFillScheduler, services.uiSettings]);
 
@@ -99,13 +103,9 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
       // upsert would silently replace an existing scheduler with defaults.
       if (canAccessGapAutoFill && canEditGapAutoFill && !hasSchedulerFetchError) {
         if (gapAutoFillScheduler) {
-          // Preserve the stored schedule settings so toggling does not reset them to defaults
+          // PUT is a partial update: omitted settings keep their stored values
           await upsertMutation.mutateAsync({
             enabled,
-            schedule: { interval: gapAutoFillScheduler.schedule.interval },
-            gap_fill_range: gapAutoFillScheduler.gapFillRange,
-            max_backfills: gapAutoFillScheduler.maxBackfills,
-            num_retries: gapAutoFillScheduler.numRetries,
             excluded_reasons: buildExcludedReasons(
               gapAutoFillScheduler.excludedReasons.filter(isGapReason),
               includeDisabledGaps

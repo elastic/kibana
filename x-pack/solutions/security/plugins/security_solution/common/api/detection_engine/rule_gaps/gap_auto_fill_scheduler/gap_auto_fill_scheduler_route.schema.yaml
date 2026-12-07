@@ -75,10 +75,16 @@ paths:
       description: |
         Create the gap auto fill scheduler of the current Kibana space, or update it if it already exists.
 
-        The scheduler's id, name, scope and rule types are managed by the Security Solution and cannot
-        be set. Every omitted optional parameter takes its default value, so sending the same request
-        twice leaves the scheduler unchanged. There is no partial update: to change one setting of a
-        customized scheduler, or to disable it without resetting it, send all of its current settings.
+        The scheduler's id, name, scope and rule types are managed by the Security Solution: they
+        cannot be set, are ignored when sent, and are written back to their Security Solution values on
+        every request. Only `enabled` is required. When the scheduler already exists, every omitted parameter
+        keeps its current value, so `{ "enabled": false }` disables a customized scheduler without
+        resetting it and a request that sets one parameter changes only that parameter. When the
+        scheduler is being created, every omitted parameter takes its Security Solution default.
+
+        Two requests that write the scheduler at the same time are not serialized. A request whose
+        write is overtaken by another returns `409` instead of the other request's state; retrieve
+        the scheduler and retry.
 
         Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
         Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
@@ -97,37 +103,32 @@ paths:
                   description: Whether the scheduler automatically fills execution gaps.
                 schedule:
                   type: object
-                  description: How often the scheduler looks for gaps to fill. Defaults to every 2 minutes.
+                  description: How often the scheduler looks for gaps to fill. Created with `2m` when omitted.
                   properties:
                     interval:
                       type: string
                       maxLength: 100
-                      description: Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute.
-                      default: '2m'
+                      description: Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
                 gap_fill_range:
                   type: string
                   maxLength: 100
-                  description: Date math expression for how far back gaps are filled, relative to now. Cannot look back more than 90 days.
-                  default: 'now-90d'
+                  description: Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days. Created with `now-90d` when omitted.
                 max_backfills:
                   type: integer
                   minimum: 1
                   maximum: 5000
-                  description: Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.
-                  default: 100
+                  description: Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete. Created with `100` when omitted.
                 num_retries:
                   type: integer
                   minimum: 1
                   maximum: 10
-                  description: How many times a gap is retried before it is skipped.
-                  default: 3
+                  description: How many times a gap is retried before it is skipped. Created with `3` when omitted.
                 excluded_reasons:
                   type: array
                   maxItems: 2
                   items:
                     $ref: '#/components/schemas/GapReason'
-                  description: Gaps detected for these reasons are not filled automatically.
-                  default: [rule_disabled]
+                  description: Gaps detected for these reasons are not filled automatically. Duplicates are removed. Created with `[rule_disabled]` when omitted.
               required:
                 - enabled
             examples:
@@ -146,21 +147,17 @@ paths:
                   num_retries: 5
                   excluded_reasons: []
               disable:
-                summary: Disable and reset to Security defaults
-                description: Omitted parameters take their defaults, so this also resets a customized schedule, gap fill range, limits and excluded reasons.
+                summary: Disable
+                description: Every omitted parameter keeps its current value, so a customized schedule, gap fill range, limits and excluded reasons survive the disable.
                 value:
                   enabled: false
-              disable_keep_settings:
-                summary: Disable but keep custom settings
-                description: "Send the scheduler's current settings together with `enabled: false` to disable it without resetting them."
+              change_one_setting:
+                summary: Change one setting of an existing scheduler
+                description: Only the parameters sent change. Here the schedule interval changes and everything else, including whether the scheduler is enabled, is sent as it currently is.
                 value:
-                  enabled: false
+                  enabled: true
                   schedule:
-                    interval: 10m
-                  gap_fill_range: now-7d
-                  max_backfills: 25
-                  num_retries: 5
-                  excluded_reasons: []
+                    interval: 30m
       responses:
         200:
           description: Indicates a successful call.
@@ -205,11 +202,16 @@ paths:
                     created_at: '2026-01-01T00:00:00.000Z'
                     updated_at: '2026-01-01T00:00:00.000Z'
         400:
-          description: The request body is invalid, for example a schedule interval under one minute or a gap fill range further back than 90 days.
+          description: The request body is invalid, for example a schedule interval under one minute or over 90 days, or a gap fill range that is not in the past or looks back further than 90 days.
         403:
           description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
         409:
-          description: The scheduler cannot be written because of another gap auto fill scheduler. Either a scheduler created through the internal alerting API in the current space covers one of the Security Solution rule types, which clears once that scheduler no longer covers them, or the request enables the scheduler while its task is owned by a scheduler created in another space, which clears once that scheduler is disabled or deleted. Disabling is never blocked this way. Retrying the same request does not help until then.
+          description: |
+            The scheduler could not be written. The message says which case applies:
+
+            - Another gap auto fill scheduler in the current space, created through the internal alerting API, already covers Security Solution rule types. There is at most one scheduler per rule type and space, and that scheduler cannot be managed through this API. Delete it through the API that created it, or remove the Security Solution rule types from it, then retry. This applies to creating the scheduler whether `enabled` is true or false; once the Security Solution scheduler exists it is never blocked this way.
+            - The scheduler's task id is owned by a scheduler created with the same id in another space through the internal alerting API. This blocks creating the scheduler, with `enabled` true or false, and enabling it; once the scheduler exists, disabling it is never blocked this way. Disable or delete that other scheduler, then retry.
+            - A concurrent request modified the scheduler. Retrieve it and retry.
     delete:
       x-labels: [ess, serverless]
       x-codegen-enabled: true

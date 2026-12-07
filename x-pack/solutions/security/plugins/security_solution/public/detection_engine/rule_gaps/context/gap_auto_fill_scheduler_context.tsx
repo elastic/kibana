@@ -71,14 +71,17 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     const latestErrorTimestamp = errorLogsData?.data?.[0]?.timestamp;
     const totalErrors = errorLogsData?.total ?? 0;
     const hasErrors = totalErrors > 0;
-    const hasSchedulerFetchError = schedulerError != null && !isNotFoundError(schedulerError);
+    const isSchedulerMissing = isNotFoundError(schedulerError);
+    const hasSchedulerFetchError = schedulerError != null && !isSchedulerMissing;
 
     return {
       canAccessGapAutoFill,
       canEditGapAutoFill,
       hasEnterpriseLicense,
 
-      scheduler,
+      // react-query keeps the previous data when a refetch fails, and a 404 is a failed fetch,
+      // so after a DELETE through the API the stale scheduler would otherwise still show
+      scheduler: isSchedulerMissing ? undefined : scheduler,
       isSchedulerLoading,
       isSchedulerFetching,
       hasSchedulerFetchError,

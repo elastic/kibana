@@ -6,33 +6,42 @@
  */
 
 import {
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_EXCLUDED_REASONS,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_GAP_FILL_RANGE,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_INTERVAL,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
+  GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS,
+  GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS,
 } from '../../../../detection_engine/rule_gaps/constants';
 import { UpsertGapAutoFillSchedulerRequestBody } from './gap_auto_fill_scheduler_route.gen';
 
 describe('UpsertGapAutoFillSchedulerRequestBody', () => {
-  it('documents the same defaults the server applies', () => {
-    const body = UpsertGapAutoFillSchedulerRequestBody.parse({
+  it('leaves omitted fields undefined so the server can keep stored values', () => {
+    expect(UpsertGapAutoFillSchedulerRequestBody.parse({ enabled: false })).toEqual({
+      enabled: false,
+    });
+    expect(UpsertGapAutoFillSchedulerRequestBody.parse({ enabled: true, schedule: {} })).toEqual({
       enabled: true,
       schedule: {},
-    });
-
-    expect(body).toEqual({
-      enabled: true,
-      schedule: { interval: DEFAULT_GAP_AUTO_FILL_SCHEDULER_INTERVAL },
-      gap_fill_range: DEFAULT_GAP_AUTO_FILL_SCHEDULER_GAP_FILL_RANGE,
-      max_backfills: DEFAULT_GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS,
-      num_retries: DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
-      excluded_reasons: DEFAULT_GAP_AUTO_FILL_SCHEDULER_EXCLUDED_REASONS,
     });
   });
 
   it('requires enabled', () => {
     expect(UpsertGapAutoFillSchedulerRequestBody.safeParse({}).success).toBe(false);
+  });
+
+  it('bounds max_backfills and num_retries to the alerting limits', () => {
+    const parse = (body: Record<string, unknown>) =>
+      UpsertGapAutoFillSchedulerRequestBody.safeParse({ enabled: true, ...body }).success;
+
+    expect(parse({ max_backfills: GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS.min })).toBe(true);
+    expect(parse({ max_backfills: GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS.max })).toBe(true);
+    expect(parse({ max_backfills: GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS.min - 1 })).toBe(
+      false
+    );
+    expect(parse({ max_backfills: GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS.max + 1 })).toBe(
+      false
+    );
+    expect(parse({ num_retries: GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS.min })).toBe(true);
+    expect(parse({ num_retries: GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS.max })).toBe(true);
+    expect(parse({ num_retries: GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS.min - 1 })).toBe(false);
+    expect(parse({ num_retries: GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS.max + 1 })).toBe(false);
   });
 
   it('bounds the schedule interval and gap fill range length', () => {

@@ -67,37 +67,35 @@ export const UpsertGapAutoFillSchedulerRequestBody = lazySchema(() =>
      */
     enabled: z.boolean().describe('Whether the scheduler automatically fills execution gaps.'),
     /**
-     * How often the scheduler looks for gaps to fill. Defaults to every 2 minutes.
+     * How often the scheduler looks for gaps to fill. Created with `2m` when omitted.
      */
     schedule: z
       .object({
         /**
-         * Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute.
+         * Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
          */
         interval: z
           .string()
           .max(100)
           .optional()
-          .default('2m')
           .describe(
-            'Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute.'
+            'Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.'
           ),
       })
       .optional()
-      .describe('How often the scheduler looks for gaps to fill. Defaults to every 2 minutes.'),
+      .describe('How often the scheduler looks for gaps to fill. Created with `2m` when omitted.'),
     /**
-     * Date math expression for how far back gaps are filled, relative to now. Cannot look back more than 90 days.
+     * Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days. Created with `now-90d` when omitted.
      */
     gap_fill_range: z
       .string()
       .max(100)
       .optional()
-      .default('now-90d')
       .describe(
-        'Date math expression for how far back gaps are filled, relative to now. Cannot look back more than 90 days.'
+        'Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days. Created with `now-90d` when omitted.'
       ),
     /**
-     * Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.
+     * Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete. Created with `100` when omitted.
      */
     max_backfills: z
       .number()
@@ -105,12 +103,11 @@ export const UpsertGapAutoFillSchedulerRequestBody = lazySchema(() =>
       .min(1)
       .max(5000)
       .optional()
-      .default(100)
       .describe(
-        'Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.'
+        'Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete. Created with `100` when omitted.'
       ),
     /**
-     * How many times a gap is retried before it is skipped.
+     * How many times a gap is retried before it is skipped. Created with `3` when omitted.
      */
     num_retries: z
       .number()
@@ -118,17 +115,19 @@ export const UpsertGapAutoFillSchedulerRequestBody = lazySchema(() =>
       .min(1)
       .max(10)
       .optional()
-      .default(3)
-      .describe('How many times a gap is retried before it is skipped.'),
+      .describe(
+        'How many times a gap is retried before it is skipped. Created with `3` when omitted.'
+      ),
     /**
-     * Gaps detected for these reasons are not filled automatically.
+     * Gaps detected for these reasons are not filled automatically. Duplicates are removed. Created with `[rule_disabled]` when omitted.
      */
     excluded_reasons: z
       .array(GapReason)
       .max(2)
       .optional()
-      .default(['rule_disabled'])
-      .describe('Gaps detected for these reasons are not filled automatically.'),
+      .describe(
+        'Gaps detected for these reasons are not filled automatically. Duplicates are removed. Created with `[rule_disabled]` when omitted.'
+      ),
   })
 );
 export type UpsertGapAutoFillSchedulerRequestBody = z.infer<

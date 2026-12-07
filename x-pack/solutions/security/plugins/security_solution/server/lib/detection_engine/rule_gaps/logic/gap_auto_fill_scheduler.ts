@@ -7,9 +7,11 @@
 
 import Boom from '@hapi/boom';
 import dateMath from '@kbn/datemath';
+import { isEqual } from 'lodash';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 import { parseDuration } from '@kbn/alerting-plugin/common';
+import { validateGapAutoFillSchedulerPayload } from '@kbn/alerting-plugin/common/routes/gaps/apis/gap_auto_fill_scheduler';
 import type { GapAutoFillSchedulerResponse } from '@kbn/alerting-plugin/server/application/gaps/auto_fill_scheduler/result/types';
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
 import type { ILicense } from '@kbn/licensing-types';
@@ -28,7 +30,6 @@ import {
   DEFAULT_GAP_AUTO_FILL_SCHEDULER_SCOPE,
   MAX_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS,
   MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS,
-  MIN_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS,
   getGapAutoFillSchedulerId,
   getGapAutoFillSchedulerRuleTypes,
 } from '../../../../../common/detection_engine/rule_gaps/constants';
@@ -40,6 +41,15 @@ export const GAP_AUTO_FILL_SCHEDULER_LICENSE_ERROR_MESSAGE =
 
 export const GAP_AUTO_FILL_SCHEDULER_PRODUCT_FEATURE_ERROR_MESSAGE =
   'Gap auto fill scheduler is not available in this product tier';
+
+export const GAP_AUTO_FILL_SCHEDULER_CONCURRENT_WRITE_MESSAGE =
+  'The gap auto fill scheduler was modified by a concurrent request. Retrieve it and retry.';
+
+export const GAP_AUTO_FILL_SCHEDULER_TASK_CONFLICT_MESSAGE =
+  'The task id of this space\'s gap auto fill scheduler is owned by a scheduler created with the same id in another space through the internal alerting gap auto fill scheduler API. Disable or delete that scheduler, then retry.';
+
+export const GAP_AUTO_FILL_SCHEDULER_RULE_TYPES_CONFLICT_MESSAGE =
+  'Another gap auto fill scheduler in this space already covers Security Solution rule types. It was not created through this API and cannot be managed here: delete it through the API that created it (the internal alerting gap auto fill scheduler API), or remove the Security Solution rule types from it, then retry.';
 
 /**
  * The gap auto fill scheduler is an Enterprise feature gated behind the
@@ -62,9 +72,8 @@ export const ensureGapAutoFillSchedulerAccess = ({
 };
 
 /**
- * The full set of scheduler attributes the Security Solution manages. Everything the caller
- * does not provide takes its Security default; id, name, scope and rule types are never
- * taken from the request.
+ * The full set of scheduler attributes the Security Solution manages. Id, name, scope and rule
+ * types are never taken from the request.
  */
 export interface SecurityGapAutoFillSchedulerAttributes {
   name: string;
@@ -78,90 +87,102 @@ export interface SecurityGapAutoFillSchedulerAttributes {
   excludedReasons: GapAutoFillScheduler['excluded_reasons'];
 }
 
+type StoredGapAutoFillScheduler = Pick<
+  GapAutoFillSchedulerResponse,
+  'enabled' | 'schedule' | 'gapFillRange' | 'maxBackfills' | 'numRetries' | 'excludedReasons'
+>;
+
+/**
+ * `PUT` is a partial update: every field the request omits keeps its stored value when the
+ * scheduler exists, and takes its Security default when the scheduler is being created. So
+ * `{ "enabled": false }` disables a customized scheduler without resetting it.
+ */
 export const buildGapAutoFillSchedulerAttributes = (
-  body: UpsertGapAutoFillSchedulerRequestBody
+  body: UpsertGapAutoFillSchedulerRequestBody,
+  existing?: StoredGapAutoFillScheduler
 ): SecurityGapAutoFillSchedulerAttributes => ({
   name: DEFAULT_GAP_AUTO_FILL_SCHEDULER_NAME,
   enabled: body.enabled,
-  schedule: { interval: body.schedule?.interval ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_INTERVAL },
-  gapFillRange: body.gap_fill_range ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_GAP_FILL_RANGE,
-  maxBackfills: body.max_backfills ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS,
-  numRetries: body.num_retries ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
+  schedule: {
+    interval:
+      body.schedule?.interval ??
+      existing?.schedule.interval ??
+      DEFAULT_GAP_AUTO_FILL_SCHEDULER_INTERVAL,
+  },
+  gapFillRange:
+    body.gap_fill_range ?? existing?.gapFillRange ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_GAP_FILL_RANGE,
+  maxBackfills:
+    body.max_backfills ?? existing?.maxBackfills ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS,
+  numRetries:
+    body.num_retries ?? existing?.numRetries ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
   scope: DEFAULT_GAP_AUTO_FILL_SCHEDULER_SCOPE,
   ruleTypes: getGapAutoFillSchedulerRuleTypes(),
-  excludedReasons: body.excluded_reasons ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_EXCLUDED_REASONS,
+  // Neither schema enforces uniqueness, so `["rule_disabled", "rule_disabled"]` is deduplicated
+  excludedReasons: Array.from(
+    new Set(
+      body.excluded_reasons ??
+        existing?.excludedReasons ??
+        DEFAULT_GAP_AUTO_FILL_SCHEDULER_EXCLUDED_REASONS
+    )
+  ),
 });
 
 /**
- * Applies the same semantic checks as the internal alerting scheduler API, plus upper bounds
- * it lacks: the schedule interval must be a valid duration between one minute and the lookback
- * window, and the gap fill range must be a valid date math expression in the past that does not
- * look back further than the backfill limit. Throws a 400 otherwise.
+ * Applies the semantic checks of the internal alerting scheduler API through its exported
+ * validator (valid date math, lookback within the backfill window, interval of at least one
+ * minute) plus two bounds it lacks: the gap fill range must be in the past (a range of `now`
+ * would look back zero seconds) and the interval cannot exceed the lookback window. Throws a
+ * 400 otherwise.
  *
- * Values the request leaves unchanged on an existing scheduler are not re-checked, except when
- * the request re-enables a disabled scheduler. A stored value was accepted when it was written
- * (possibly by the internal API, which has fewer bounds); rejecting it on every write would
- * leave a scheduler that can no longer be disabled through this API, while re-enabling it is
- * the moment an invalid schedule would start doing harm.
+ * On an existing scheduler only the values the request sets are checked, except when the
+ * request re-enables a disabled scheduler, which checks everything: a stored value was accepted
+ * when it was written (possibly by the internal API, which has fewer bounds), and rejecting it
+ * on every write would leave a scheduler that can no longer be disabled through this API,
+ * while re-enabling it is the moment an invalid schedule would start doing harm.
  */
-export const validateGapAutoFillSchedulerAttributes = (
-  {
-    enabled,
-    schedule,
-    gapFillRange,
-  }: Pick<SecurityGapAutoFillSchedulerAttributes, 'enabled' | 'schedule' | 'gapFillRange'>,
-  existing?: Pick<GapAutoFillSchedulerResponse, 'enabled' | 'schedule' | 'gapFillRange'>
-): void => {
-  const isReenabling = existing !== undefined && !existing.enabled && enabled;
-  const keepsStoredValue = (stored: string | undefined, requested: string): boolean =>
-    existing !== undefined && !isReenabling && stored === requested;
+export const validateGapAutoFillSchedulerAttributes = ({
+  attributes,
+  body,
+  existing,
+}: {
+  attributes: Pick<SecurityGapAutoFillSchedulerAttributes, 'schedule' | 'gapFillRange' | 'ruleTypes'>;
+  body: Pick<UpsertGapAutoFillSchedulerRequestBody, 'enabled' | 'schedule' | 'gap_fill_range'>;
+  existing?: Pick<GapAutoFillSchedulerResponse, 'enabled'>;
+}): void => {
+  const checksEverything = existing === undefined || (!existing.enabled && body.enabled);
+  const interval = checksEverything || body.schedule?.interval !== undefined;
+  const range = checksEverything || body.gap_fill_range !== undefined;
+  if (!interval && !range) {
+    return;
+  }
 
-  if (!keepsStoredValue(existing?.schedule.interval, schedule.interval)) {
-    validateScheduleInterval(schedule.interval);
+  const alertingError = validateGapAutoFillSchedulerPayload(
+    range ? attributes.gapFillRange : DEFAULT_GAP_AUTO_FILL_SCHEDULER_GAP_FILL_RANGE,
+    interval ? attributes.schedule : { interval: DEFAULT_GAP_AUTO_FILL_SCHEDULER_INTERVAL },
+    attributes.ruleTypes
+  );
+  if (alertingError) {
+    throw Boom.badRequest(alertingError);
   }
-  if (!keepsStoredValue(existing?.gapFillRange, gapFillRange)) {
-    validateGapFillRange(gapFillRange);
-  }
-};
-
-const validateScheduleInterval = (interval: string): void => {
-  let intervalMs: number;
-  try {
-    intervalMs = parseDuration(interval);
-  } catch (err) {
-    throw Boom.badRequest(`schedule.interval is invalid: ${(err as Error).message}`);
-  }
-  if (intervalMs < MIN_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS) {
-    throw Boom.badRequest('schedule.interval must be at least 1 minute');
-  }
-  if (intervalMs > MAX_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS) {
+  if (interval && parseDuration(attributes.schedule.interval) > MAX_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS) {
     throw Boom.badRequest(
       `schedule.interval cannot exceed ${MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS} days`
     );
   }
-};
-
-const validateGapFillRange = (gapFillRange: string): void => {
-  const now = new Date();
-  const parsedRange = dateMath.parse(gapFillRange, { forceNow: now });
-  if (!parsedRange || !parsedRange.isValid()) {
-    throw Boom.badRequest('gap_fill_range is invalid');
-  }
-  if (parsedRange.isAfter(now)) {
-    throw Boom.badRequest('gap_fill_range cannot be in the future');
-  }
-  const lookbackLimit = dateMath.parse(`now-${MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS}d`, {
-    forceNow: now,
-  });
-  if (lookbackLimit && parsedRange.isBefore(lookbackLimit)) {
-    throw Boom.badRequest(
-      `gap_fill_range cannot look back more than ${MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS} days`
-    );
+  if (range) {
+    const now = new Date();
+    const parsedRange = dateMath.parse(attributes.gapFillRange, { forceNow: now });
+    if (!parsedRange?.isBefore(now)) {
+      throw Boom.badRequest('gap_fill_range must be in the past');
+    }
   }
 };
 
 const isNotFoundError = (err: unknown): boolean =>
   Boom.isBoom(err) && err.output.statusCode === 404;
+
+const isConflictError = (err: unknown): err is Boom.Boom =>
+  Boom.isBoom(err) && err.output.statusCode === 409;
 
 /**
  * Returns the scheduler of the given space, or `undefined` when none exists.
@@ -185,11 +206,54 @@ export const findGapAutoFillScheduler = async ({
   }
 };
 
+const reflectsRequest = (
+  scheduler: GapAutoFillSchedulerResponse,
+  attributes: SecurityGapAutoFillSchedulerAttributes
+): boolean =>
+  scheduler.enabled === attributes.enabled &&
+  scheduler.schedule.interval === attributes.schedule.interval &&
+  scheduler.gapFillRange === attributes.gapFillRange &&
+  scheduler.maxBackfills === attributes.maxBackfills &&
+  scheduler.numRetries === attributes.numRetries &&
+  isEqual(
+    scheduler.excludedReasons ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_EXCLUDED_REASONS,
+    attributes.excludedReasons
+  );
+
+/**
+ * Alerting writes a scheduler's configuration and then reconciles its task in separate steps,
+ * so two writes to the same scheduler can interleave into a stored state whose task does not
+ * match it. Writes to a space's scheduler are therefore run one at a time within this Kibana
+ * process; writes from other nodes are still caught by the read-back checks below.
+ */
+const spaceWriteQueues = new Map<string, Promise<unknown>>();
+
+const serializeSpaceWrite = async <T>(spaceId: string, write: () => Promise<T>): Promise<T> => {
+  const previous = spaceWriteQueues.get(spaceId) ?? Promise.resolve();
+  const current = previous.then(write, write);
+  const settled = current.then(
+    () => undefined,
+    () => undefined
+  );
+  spaceWriteQueues.set(spaceId, settled);
+  try {
+    return await current;
+  } finally {
+    if (spaceWriteQueues.get(spaceId) === settled) {
+      spaceWriteQueues.delete(spaceId);
+    }
+  }
+};
+
 /**
  * Creates the space's scheduler if it does not exist and otherwise updates it. Both go through
  * alerting's rules client, which owns the scheduler task: it keeps an unchanged task's schedule,
- * refreshes the task's API key to the caller's, removes the task on disable and refuses with a
- * 409 to enable over a task owned by a scheduler in another space.
+ * refreshes the task's API key to the caller's, removes the task on disable and refuses to
+ * enable over a task owned by a scheduler in another space.
+ *
+ * The read and the write are not atomic, so two concurrent requests are detected rather than
+ * serialized: a create that finds the scheduler already created, or an update whose result does
+ * not reflect the request, fails with a 409 instead of returning another caller's state.
  */
 export const upsertGapAutoFillScheduler = async ({
   rulesClient,
@@ -201,16 +265,109 @@ export const upsertGapAutoFillScheduler = async ({
   spaceId: string;
   request: KibanaRequest;
   body: UpsertGapAutoFillSchedulerRequestBody;
+}): Promise<GapAutoFillSchedulerResponse> =>
+  serializeSpaceWrite(spaceId, () => writeGapAutoFillScheduler({ rulesClient, spaceId, request, body }));
+
+const writeGapAutoFillScheduler = async ({
+  rulesClient,
+  spaceId,
+  request,
+  body,
+}: {
+  rulesClient: RulesClient;
+  spaceId: string;
+  request: KibanaRequest;
+  body: UpsertGapAutoFillSchedulerRequestBody;
 }): Promise<GapAutoFillSchedulerResponse> => {
   const id = getGapAutoFillSchedulerId(spaceId);
-  const attributes = buildGapAutoFillSchedulerAttributes(body);
   const existing = await findGapAutoFillScheduler({ rulesClient, spaceId });
-  validateGapAutoFillSchedulerAttributes(attributes, existing);
+  const attributes = buildGapAutoFillSchedulerAttributes(body, existing);
+  validateGapAutoFillSchedulerAttributes({ attributes, body, existing });
 
   if (!existing) {
-    return rulesClient.createGapAutoFillScheduler({ id, ...attributes, request });
+    try {
+      return await rulesClient.createGapAutoFillScheduler({ id, ...attributes, request });
+    } catch (err) {
+      if (!isConflictError(err)) {
+        throw err;
+      }
+      if (err.message.includes('(rule type, consumer) pairs')) {
+        throw Boom.conflict(GAP_AUTO_FILL_SCHEDULER_RULE_TYPES_CONFLICT_MESSAGE);
+      }
+      if (err.message.includes('in another space')) {
+        throw Boom.conflict(GAP_AUTO_FILL_SCHEDULER_TASK_CONFLICT_MESSAGE);
+      }
+      if (await findGapAutoFillScheduler({ rulesClient, spaceId })) {
+        throw Boom.conflict(GAP_AUTO_FILL_SCHEDULER_CONCURRENT_WRITE_MESSAGE);
+      }
+      throw err;
+    }
   }
-  return rulesClient.updateGapAutoFillScheduler({ id, ...attributes, request });
+
+  let updated: GapAutoFillSchedulerResponse;
+  try {
+    updated = await rulesClient.updateGapAutoFillScheduler({ id, ...attributes, request });
+  } catch (err) {
+    if (isConflictError(err) && err.message.includes('in another space')) {
+      throw Boom.conflict(GAP_AUTO_FILL_SCHEDULER_TASK_CONFLICT_MESSAGE);
+    }
+    if (!isTaskUpdatedConcurrentlyError(err)) {
+      throw err;
+    }
+    // The configuration was written but task manager refused to re-key the task because another
+    // writer touched it at the same time, so the task may not match what is stored any more
+    const stored = await findGapAutoFillScheduler({ rulesClient, spaceId });
+    if (stored) {
+      await reapplyStoredState({ rulesClient, stored, request });
+    }
+    throw Boom.conflict(GAP_AUTO_FILL_SCHEDULER_CONCURRENT_WRITE_MESSAGE);
+  }
+  if (!reflectsRequest(updated, attributes)) {
+    // Alerting's update writes the configuration first and reconciles the task afterwards, so
+    // the losing write can still have scheduled (or removed) the task after the winner settled
+    // it: a scheduler stored as disabled with a live task would keep filling gaps. Re-apply the
+    // winning state through alerting once so the task matches it, then report the conflict.
+    await reapplyStoredState({ rulesClient, stored: updated, request });
+    throw Boom.conflict(GAP_AUTO_FILL_SCHEDULER_CONCURRENT_WRITE_MESSAGE);
+  }
+  return updated;
+};
+
+const isTaskUpdatedConcurrentlyError = (err: unknown): boolean =>
+  isConflictError(err) && err.message.includes('updated concurrently');
+
+/**
+ * Writes the stored scheduler back through alerting so its task is reconciled with it. A second
+ * concurrent-task conflict means another writer is settling the same task and is ignored.
+ */
+const reapplyStoredState = async ({
+  rulesClient,
+  stored,
+  request,
+}: {
+  rulesClient: RulesClient;
+  stored: GapAutoFillSchedulerResponse;
+  request: KibanaRequest;
+}): Promise<void> => {
+  try {
+    await rulesClient.updateGapAutoFillScheduler({
+      id: stored.id,
+      name: stored.name,
+      enabled: stored.enabled,
+      schedule: { interval: stored.schedule.interval },
+      gapFillRange: stored.gapFillRange,
+      maxBackfills: stored.maxBackfills,
+      numRetries: stored.numRetries,
+      scope: stored.scope,
+      ruleTypes: stored.ruleTypes,
+      excludedReasons: stored.excludedReasons ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_EXCLUDED_REASONS,
+      request,
+    });
+  } catch (err) {
+    if (!isTaskUpdatedConcurrentlyError(err)) {
+      throw err;
+    }
+  }
 };
 
 /**
@@ -223,14 +380,15 @@ export const deleteGapAutoFillScheduler = async ({
 }: {
   rulesClient: RulesClient;
   spaceId: string;
-}): Promise<GapAutoFillSchedulerResponse | undefined> => {
-  const existing = await findGapAutoFillScheduler({ rulesClient, spaceId });
-  if (!existing) {
-    return undefined;
-  }
-  await rulesClient.deleteGapAutoFillScheduler({ id: existing.id });
-  return existing;
-};
+}): Promise<GapAutoFillSchedulerResponse | undefined> =>
+  serializeSpaceWrite(spaceId, async () => {
+    const existing = await findGapAutoFillScheduler({ rulesClient, spaceId });
+    if (!existing) {
+      return undefined;
+    }
+    await rulesClient.deleteGapAutoFillScheduler({ id: existing.id });
+    return existing;
+  });
 
 export const transformGapAutoFillScheduler = (
   scheduler: GapAutoFillSchedulerResponse
