@@ -200,7 +200,7 @@ const assertDetailsEntities = (
   identity: IdentityPlan,
   entities: DetailsRequest['entities']
 ): void => {
-  const { groupingFields, rawIdentityColumns } = identity;
+  const { groupingFields, compositions, rawIdentityColumns } = identity;
   if (entities.length === 0) {
     throw new InventoryRequestError(
       `At least one entity is required to get the details of type "${type}"`
@@ -219,18 +219,18 @@ const assertDetailsEntities = (
         `"${unknownField}" is not an identity field of type "${type}"`
       );
     }
-    const hasIdentityValue = groupingFields.some(
-      (field) => Object.hasOwn(entity, field) && entity[field] !== null
+    // An entity missing a field of every composition contradicts the presence filter and matches nothing.
+    const fillsComposition = compositions.some((fields) =>
+      fields.every((field) => Object.hasOwn(entity, field) && entity[field] !== null)
     );
-    if (!hasIdentityValue) {
+    if (!fillsComposition) {
       throw new InventoryRequestError(
-        `The entity at position ${position} has no non-null value for any identity field of type "${type}"`
+        `The entity at position ${position} does not have a non-null value for every field of any identity of type "${type}"`
       );
     }
   });
 };
 
-const restrictProvenance = (provenance: Provenance, rows: InventoryRow[]): Provenance =>
 // Keeps the entries of `byEntityId` whose entity id is the `entity.id` of one of the returned rows.
 const restrictToRows = <T>(
   byEntityId: Record<string, T>,
@@ -428,6 +428,8 @@ export class InventoryService {
       },
       unsupportedMetrics: unsupportedMetricsForPlans(probedPlans),
     };
+  };
+
   /**
    * Counts the active classic alerts of every entity of the definition's type with one query. A
    * definition whose identity cannot be read from an alert, or a query that fails, is reported in

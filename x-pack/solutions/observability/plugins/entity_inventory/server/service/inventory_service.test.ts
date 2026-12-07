@@ -1689,7 +1689,19 @@ describe('InventoryService.details', () => {
       'an entity without a non-null identity value',
       deploymentWithMetrics,
       [AGENT_ENTITY, { 'kubernetes.namespace': null }],
-      'The entity at position 1 has no non-null value for any identity field of type "k8s.deployment"',
+      'The entity at position 1 does not have a non-null value for every field of any identity of type "k8s.deployment"',
+    ],
+    [
+      'an empty entity',
+      deploymentWithMetrics,
+      [{}],
+      'The entity at position 0 does not have a non-null value for every field of any identity of type "k8s.deployment"',
+    ],
+    [
+      'an entity with only some fields of each identity',
+      deploymentWithMetrics,
+      [AGENT_ENTITY, { 'kubernetes.namespace': 'partner-api' }],
+      'The entity at position 1 does not have a non-null value for every field of any identity of type "k8s.deployment"',
     ],
     [
       'a type whose identity is the entity.id field',
@@ -1713,6 +1725,27 @@ describe('InventoryService.details', () => {
     }
   );
 
+  it('accepts an entity that fills one identity of a ranking and leaves the other null', async () => {
+    const { service, esClient } = createService([deploymentWithMetrics]);
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esqlResponse(STATE_DETAILS_COLUMNS, [
+        { 'entity.id': PAYMENTS_ID, available_replicas: 2, bucket: FIRST_BUCKET },
+      ]),
+      [OTEL_PATTERN]: esqlResponse(OTEL_DETAILS_COLUMNS, []),
+    });
+
+    const response = await service.details({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      entities: [{ ...AGENT_ENTITY, 'k8s.cluster.name': null, 'k8s.namespace.name': 'checkout' }],
+    });
+
+    expect(sentDetailsQueries(esClient)).toHaveLength(2);
+    expect(response.timeseries).toEqual({
+      [PAYMENTS_ID]: { available_replicas: [{ x: FIRST_BUCKET, y: 2 }] },
+    });
+  });
+
   it('throws InventoryRequestError for no entities without querying', async () => {
     const { service, esClient } = createService([deploymentWithMetrics]);
 
@@ -1733,6 +1766,9 @@ describe('InventoryService.details', () => {
       service.details({ type: 'k8s.unknown', window: WINDOW, entities: [AGENT_ENTITY] })
     ).rejects.toMatchObject({ name: 'InventoryTypeNotFoundError', statusCode: 404 });
     expect(esClient.esql.query).not.toHaveBeenCalled();
+  });
+});
+
 describe('InventoryService.list with includeAlertCounts', () => {
   const CART = 'k8s.deployment:scout-cluster/checkout/cart-api';
   const ORPHAN = 'k8s.deployment:scout-cluster/payments/not-listed';

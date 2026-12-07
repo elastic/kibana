@@ -99,6 +99,67 @@ apiTest.describe(
       }
     );
 
+    apiTest(
+      'reads no other deployment for an unmatched requested entity',
+      async ({ apiClient }) => {
+        // The archive holds cart-api, payments and ingress in this window; none of them may come back.
+        const response = await postDetails(
+          apiClient,
+          'internal/entity_inventory/entities/k8s.deployment/_details',
+          {
+            from: '2026-11-01T09:00:00.000Z',
+            to: '2026-11-01T11:00:00.000Z',
+            entities: [
+              { 'kubernetes.namespace': 'checkout', 'kubernetes.deployment.name': 'not-deployed' },
+            ],
+          }
+        );
+
+        expect(response).toHaveStatusCode(200);
+        const { timeseries, queries }: DetailsResponse = response.body;
+
+        expect(queries.map(({ error }) => error)).toStrictEqual(queries.map(() => null));
+        expect(timeseries).toStrictEqual({});
+      }
+    );
+
+    apiTest('rejects an empty entity with 400', async ({ apiClient }) => {
+      const response = await postDetails(
+        apiClient,
+        'internal/entity_inventory/entities/k8s.deployment/_details',
+        {
+          from: '2026-11-01T09:00:00.000Z',
+          to: '2026-11-01T11:00:00.000Z',
+          entities: [{}],
+        }
+      );
+
+      expect(response).toHaveStatusCode(400);
+      expect(response.body.message).toBe(
+        'The entity at position 0 does not have a non-null value for every field of any identity of type "k8s.deployment"'
+      );
+    });
+
+    apiTest('rejects an entity missing a field of its identity with 400', async ({ apiClient }) => {
+      const response = await postDetails(
+        apiClient,
+        'internal/entity_inventory/entities/k8s.deployment/_details',
+        {
+          from: '2026-11-01T09:00:00.000Z',
+          to: '2026-11-01T11:00:00.000Z',
+          entities: [
+            { 'kubernetes.namespace': 'checkout', 'kubernetes.deployment.name': 'cart-api' },
+            { 'kubernetes.namespace': 'partner-api' },
+          ],
+        }
+      );
+
+      expect(response).toHaveStatusCode(400);
+      expect(response.body.message).toBe(
+        'The entity at position 1 does not have a non-null value for every field of any identity of type "k8s.deployment"'
+      );
+    });
+
     apiTest('rejects a field that is not an identity field with 400', async ({ apiClient }) => {
       const response = await postDetails(
         apiClient,

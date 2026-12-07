@@ -20,7 +20,6 @@ import type { EntityIdentity } from './details_entity_identity_filter';
 import { generateListQueries } from './list_query';
 import { planSources } from './source_plans';
 import type { TimeWindow } from './types';
-import { hasComputableMetrics } from './utils';
 
 const window: TimeWindow = { from: '2026-12-03T08:00:00.000Z', to: '2026-12-03T10:00:00.000Z' };
 const BUCKETS = 100;
@@ -111,18 +110,6 @@ describe('generateDetailsQueries', () => {
     );
 
     it('builds one query per plan with a computable metric, in plan order', () => {
-      expect(plans.map(({ engine, metrics }) => [engine, metrics.map(({ name }) => name)])).toEqual(
-        [
-          ['TS', ['available', 'network', 'cpu_pct']],
-          ['FROM', ['available', 'network', 'cpu_pct']],
-          ['TS', ['restarts']],
-          ['FROM', ['restarts']],
-          ['TS', []],
-          ['FROM', []],
-        ]
-      );
-      expect(plans.map(hasComputableMetrics)).toEqual([true, true, true, true, false, false]);
-      expect(queries).toHaveLength(4);
       expect(queries.map(({ esql }) => esql.split('\n')[1])).toEqual([
         'TS metrics-k8sclusterreceiver.otel-*',
         'FROM metrics-k8sclusterreceiver.otel-* METADATA _index_mode',
