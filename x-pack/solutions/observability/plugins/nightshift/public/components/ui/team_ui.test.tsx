@@ -18,10 +18,12 @@ import { useTeams } from '../../data/ownership/use_ownership';
 
 jest.mock('../../data/investigations/use_fetch_investigation_teams');
 jest.mock('../../data/ownership/use_ownership');
+const mockNavigateToUrl = jest.fn();
 jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
       application: {
+        navigateToUrl: (url: string) => mockNavigateToUrl(url),
         getUrlForApp: (_app: string, { path }: { path: string }) => `/app/nightshift${path}`,
       },
     },
@@ -112,6 +114,24 @@ describe('TeamLink', () => {
       'href',
       '/app/nightshift/knowledge/wiki?team=opex-team'
     );
+  });
+
+  it('opens the team entry inside the app without reloading the page', () => {
+    mockNavigateToUrl.mockClear();
+    wrap(<TeamLink slug="opex-team" name="Opex Team" />);
+
+    fireEvent.click(screen.getByTestId('nightshiftTeamLink-opex-team'));
+
+    expect(mockNavigateToUrl).toHaveBeenCalledWith('/app/nightshift/knowledge/wiki?team=opex-team');
+  });
+
+  it('leaves a new-tab click to the browser', () => {
+    mockNavigateToUrl.mockClear();
+    wrap(<TeamLink slug="opex-team" name="Opex Team" />);
+
+    fireEvent.click(screen.getByTestId('nightshiftTeamLink-opex-team'), { metaKey: true });
+
+    expect(mockNavigateToUrl).not.toHaveBeenCalled();
   });
 });
 

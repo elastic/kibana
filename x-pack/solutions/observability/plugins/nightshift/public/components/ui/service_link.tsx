@@ -19,6 +19,19 @@ export const useServiceUrl = (): ((service: string) => string) => {
     });
 };
 
+/** Follows a wiki link inside the app, leaving modified clicks (new tab, etc.) to the browser. */
+export const useInAppClick = () => {
+  const { application } = useKibana().services;
+  return (href: string) => (event: React.MouseEvent) => {
+    event.stopPropagation();
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    application.navigateToUrl(href);
+  };
+};
+
 /**
  * A service name wherever it is shown. It always links to the service's wiki entry, so ownership
  * and the service's investigations are one click from anywhere.
@@ -31,12 +44,13 @@ export const ServiceLink = ({
   size?: 'xs' | 's' | 'm';
 }) => {
   const serviceUrl = useServiceUrl();
+  const inAppClick = useInAppClick();
   return (
     <EuiLink
       href={serviceUrl(service)}
       data-test-subj={`nightshiftServiceLink-${service}`}
       css={{ fontSize: size === 'xs' ? '12px' : undefined }}
-      onClick={(event: React.MouseEvent) => event.stopPropagation()}
+      onClick={inAppClick(serviceUrl(service))}
     >
       {service}
     </EuiLink>
