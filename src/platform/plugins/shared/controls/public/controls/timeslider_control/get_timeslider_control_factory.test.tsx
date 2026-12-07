@@ -316,6 +316,35 @@ describe('TimeSliderControlApi', () => {
       const hasUnsavedChanges = await firstValueFrom(embeddable.api.hasUnsavedChanges$);
       expect(hasUnsavedChanges).toBe(false);
     });
+
+    test('should have unsaved changes once the time slice moves, until it is reset', async () => {
+      const lastSavedState = timeSliderControlSchema.parse({
+        start_percentage_of_time_range: 0.25,
+        end_percentage_of_time_range: 0.5,
+      });
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: lastSavedState,
+        finalizeApi,
+        uuid,
+        parentApi: {
+          ...dashboardApi,
+          lastSavedStateForChild$: () => of(lastSavedState),
+          getLastSavedStateForChild: () => lastSavedState,
+        },
+      });
+      if (!api.CustomPrependComponent) {
+        throw new Error('API does not return CustomPrependComponent');
+      }
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
+
+      const { findByTestId } = render(<api.CustomPrependComponent />);
+      fireEvent.click(await findByTestId('timeSlider-nextTimeWindow'));
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(true);
+
+      await api.applySerializedState(lastSavedState);
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
+    });
   });
 
   describe('anyStateChange$', () => {

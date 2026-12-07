@@ -83,13 +83,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await dashboardControls.clearAllControls();
       });
 
-      it('with range slider - default title', async () => {
-        await replaceWithRangeSlider(controlId, 'weightLbs');
-        const titles = await dashboardControls.getAllControlTitles();
-        expect(titles[0]).to.be('weightLbs');
-      });
-
-      it('with options list - custom title', async () => {
+      it('with range slider - custom title', async () => {
         await dashboardControls.editExistingControl(controlId);
         await dashboardControls.controlEditorSetTitle('Custom title');
         await dashboardControls.controlEditorSave();
@@ -119,16 +113,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await replaceWithOptionsList(controlId, 'sound.keyword');
         const titles = await dashboardControls.getAllControlTitles();
         expect(titles[0]).to.be('sound.keyword');
-      });
-
-      it('with options list - custom title', async () => {
-        await dashboardControls.editExistingControl(controlId);
-        await dashboardControls.controlEditorSetTitle('Custom title');
-        await dashboardControls.controlEditorSave();
-
-        await replaceWithOptionsList(controlId, 'sound.keyword');
-        const titles = await dashboardControls.getAllControlTitles();
-        expect(titles[0]).to.be('Custom title');
       });
     });
   });

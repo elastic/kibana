@@ -51,6 +51,14 @@ describe('ClearControlAction', () => {
     hasSelections$.next(true);
   });
 
+  test('should clear the selections of a control that has selections', async () => {
+    hasSelections$.next(true);
+
+    await clearControlAction.execute({ embeddable: controlApi });
+
+    expect(controlApi.clearSelections).toHaveBeenCalledTimes(1);
+  });
+
   describe('Clear control button compatibility', () => {
     test('should be incompatible if there is no selection', async () => {
       const nothingIsSelected = { ...controlApi, hasSelections$: false };

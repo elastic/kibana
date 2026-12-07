@@ -96,12 +96,14 @@ describe('Data control editor', () => {
     controlType,
     initialDefaultPanelTitle,
     parentApi = dashboardApi,
+    onUpdate = () => {},
   }: {
     initialState?: Partial<DataControlState>;
     controlId?: string;
     controlType?: string;
     initialDefaultPanelTitle?: string;
     parentApi?: unknown;
+    onUpdate?: (newState: Partial<DataControlState>) => void;
   }) => {
     dataViewsService.get = jest.fn().mockResolvedValue(mockDataView);
     (uiActionsService as Writable<typeof uiActionsService>).getTriggerActions = jest
@@ -125,7 +127,7 @@ describe('Data control editor', () => {
           controlId={controlId}
           controlType={controlType}
           initialDefaultPanelTitle={initialDefaultPanelTitle}
-          onUpdate={() => {}}
+          onUpdate={onUpdate}
         />
       </I18nProvider>
     );
@@ -284,6 +286,73 @@ describe('Data control editor', () => {
       expect(getPressedAttribute(controlEditor, 'create__optionsList')).toBe('false');
       expect(getPressedAttribute(controlEditor, 'create__rangeSlider')).toBe('true');
       expect(getPressedAttribute(controlEditor, 'create__search')).toBe('false');
+    });
+  });
+
+  describe('saving an existing control', () => {
+    const getCreateAction = (type: string) => {
+      const action = mockRegisteredTriggerActions.find(({ id }) => id === type);
+      if (!action) throw new Error(`No mocked action for control type ${type}`);
+      return action.execute as jest.Mock;
+    };
+
+    const mountExistingRangeSlider = async (title?: string) => {
+      getCreateAction('optionsList').mockClear();
+      getCreateAction('rangeSlider').mockClear();
+      const onUpdate = jest.fn();
+      const controlEditor = await mountComponent({
+        initialState: { field_name: 'bytes', title },
+        controlType: 'rangeSlider',
+        controlId: 'testId',
+        onUpdate,
+      });
+      const save = () =>
+        act(async () => {
+          fireEvent.click(controlEditor.getByTestId('control-editor-save'));
+        });
+      return { controlEditor, onUpdate, save };
+    };
+
+    test('updates the control in place when its type stays the same', async () => {
+      const { onUpdate, save } = await mountExistingRangeSlider('Custom title');
+      await save();
+
+      expect(onUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ field_name: 'bytes', title: 'Custom title' })
+      );
+      expect(getCreateAction('rangeSlider')).not.toHaveBeenCalled();
+      expect(getCreateAction('optionsList')).not.toHaveBeenCalled();
+    });
+
+    test('replaces the control, keeping its custom title, when its type changes', async () => {
+      const { controlEditor, onUpdate, save } = await mountExistingRangeSlider('Custom title');
+      await act(async () => {
+        fireEvent.click(controlEditor.getByTestId('create__optionsList'));
+      });
+      await save();
+
+      // the id of the existing control tells the action of the new type which control to replace
+      expect(getCreateAction('optionsList')).toHaveBeenCalledWith(
+        expect.objectContaining({
+          embeddable: dashboardApi,
+          controlId: 'testId',
+          state: expect.objectContaining({ field_name: 'bytes', title: 'Custom title' }),
+        })
+      );
+      expect(getCreateAction('rangeSlider')).not.toHaveBeenCalled();
+      expect(onUpdate).not.toHaveBeenCalled();
+    });
+
+    test('replaces the control without a title, so that it takes the default one, when it has no custom title', async () => {
+      const { controlEditor, save } = await mountExistingRangeSlider();
+      await act(async () => {
+        fireEvent.click(controlEditor.getByTestId('create__optionsList'));
+      });
+      await save();
+
+      const [{ state }] = getCreateAction('optionsList').mock.calls[0];
+      expect(state.field_name).toBe('bytes');
+      expect(state.title).toBeUndefined();
     });
   });
 
