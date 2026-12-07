@@ -34,6 +34,7 @@ dependsOn:
   - '@kbn/logging'
   - '@kbn/ml-server-schemas'
   - '@kbn/timerange'
+  - '@kbn/presentation-publishing-schemas'
   - '@kbn/zod'
 tags:
   - shared-server
