@@ -25,7 +25,7 @@ import {
   waitForAlertsToBePresent,
   waitForRuleSuccess,
 } from '@kbn/detections-response-ftr-services';
-import { setAlertAssignees, setAlertAssigneesByQuery } from '../../../../utils';
+import { setAlertAssignees } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { EsArchivePathBuilder } from '../../../../../../es_archive_path_builder';
 
@@ -98,7 +98,7 @@ export default ({ getService }: FtrProviderContext) => {
           .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
           .set('kbn-xsrf', 'true')
           .send({
-            ...setAlertAssigneesByQuery({
+            ...setAlertAssignees({
               assigneesToAdd: ['user-1'],
               assigneesToRemove: [],
               query,
@@ -132,7 +132,7 @@ export default ({ getService }: FtrProviderContext) => {
           .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
           .set('kbn-xsrf', 'true')
           .send(
-            setAlertAssigneesByQuery({
+            setAlertAssignees({
               assigneesToAdd: ['test-1'],
               assigneesToRemove: ['test-1'],
               query,
@@ -156,7 +156,7 @@ export default ({ getService }: FtrProviderContext) => {
           .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
           .set('kbn-xsrf', 'true')
           .send(
-            setAlertAssigneesByQuery({
+            setAlertAssignees({
               assigneesToAdd: ['user-1'],
               assigneesToRemove: [],
               query: deepQuery,
@@ -174,7 +174,7 @@ export default ({ getService }: FtrProviderContext) => {
           .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
           .set('kbn-xsrf', 'true')
           .send(
-            setAlertAssigneesByQuery({
+            setAlertAssignees({
               assigneesToAdd: ['user-1'],
               assigneesToRemove: [],
               query: { unknown_query_type: {} },
@@ -190,7 +190,7 @@ export default ({ getService }: FtrProviderContext) => {
           .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
           .set('kbn-xsrf', 'true')
           .send(
-            setAlertAssigneesByQuery({
+            setAlertAssignees({
               assigneesToAdd: ['user-1'],
               assigneesToRemove: [],
               query: { match: { 'host.name': 'x'.repeat(64 * 1024) } },
@@ -660,7 +660,7 @@ export default ({ getService }: FtrProviderContext) => {
             .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
             .set('kbn-xsrf', 'true')
             .send(
-              setAlertAssigneesByQuery({
+              setAlertAssignees({
                 assigneesToAdd: ['user-1', 'user-2'],
                 assigneesToRemove: [],
                 query: { bool: { filter: [{ term: { 'kibana.alert.rule.uuid': ruleId } }] } },
@@ -692,9 +692,7 @@ export default ({ getService }: FtrProviderContext) => {
           await supertest
             .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
             .set('kbn-xsrf', 'true')
-            .send(
-              setAlertAssigneesByQuery({ assigneesToAdd: [], assigneesToRemove: ['user-2'], query })
-            )
+            .send(setAlertAssignees({ assigneesToAdd: [], assigneesToRemove: ['user-2'], query }))
             .expect(200);
 
           const alerts = await getAssignees(alertIds);
@@ -711,7 +709,7 @@ export default ({ getService }: FtrProviderContext) => {
             .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
             .set('kbn-xsrf', 'true')
             .send(
-              setAlertAssigneesByQuery({
+              setAlertAssignees({
                 assigneesToAdd: ['user-1'],
                 assigneesToRemove: [],
                 query: { ids: { values: [matchedId] } },
@@ -733,7 +731,7 @@ export default ({ getService }: FtrProviderContext) => {
             .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
             .set('kbn-xsrf', 'true')
             .send(
-              setAlertAssigneesByQuery({
+              setAlertAssignees({
                 assigneesToAdd: ['user-1'],
                 assigneesToRemove: [],
                 query: { ids: { values: ['no-such-alert'] } },

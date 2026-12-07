@@ -19,7 +19,7 @@ import {
   waitForRuleSuccess,
 } from '@kbn/detections-response-ftr-services';
 import { createUserAndRole, deleteUserAndRole } from '../../../../../../config/services/common';
-import { setAlertAssignees, setAlertAssigneesByQuery } from '../../../../utils';
+import { setAlertAssignees } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { EsArchivePathBuilder } from '../../../../../../es_archive_path_builder';
 
@@ -94,7 +94,7 @@ export default ({ getService }: FtrProviderContext) => {
           .set('kbn-xsrf', 'true')
           .auth(userAndRole, 'changeme')
           .send(
-            setAlertAssigneesByQuery({
+            setAlertAssignees({
               assigneesToAdd: ['user-1'],
               assigneesToRemove: [],
               query: { match_all: {} },
