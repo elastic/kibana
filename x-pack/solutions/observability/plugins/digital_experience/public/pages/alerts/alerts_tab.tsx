@@ -67,7 +67,8 @@ export function AlertsTab({
   const { http, notifications } = useKibanaServices();
   const { environment } = useEnvironment();
   const { formatDate } = useFormatters();
-  const { available, isStatusLoading, openCreateAlert, rulesRevision } = useCreateAlert();
+  const { available, canManageRules, isStatusLoading, openCreateAlert, rulesRevision } =
+    useCreateAlert();
 
   const [rules, setRules] = useState<AlertRuleSummary[]>([]);
   const [activeAlerts, setActiveAlerts] = useState<ActiveAlertSummary[]>([]);
@@ -251,38 +252,45 @@ export function AlertsTab({
               values: { name: rule.name },
             })}
             checked={enabled}
-            disabled={togglingRuleId === rule.id}
+            disabled={!canManageRules || togglingRuleId === rule.id}
             onChange={() => void handleToggleEnabled(rule)}
             data-test-subj={`digitalExperienceAlertRuleToggle-${rule.id}`}
           />
         ),
       },
-      {
-        name: i18n.translate('xpack.digitalExperience.alerts.tab.actionsColumn', {
-          defaultMessage: 'Actions',
-        }),
-        align: 'right',
-        render: (rule: AlertRuleSummary) => (
-          <EuiToolTip
-            content={i18n.translate('xpack.digitalExperience.alerts.tab.deleteTooltip', {
-              defaultMessage: 'Delete alert rule',
-            })}
-          >
-            <EuiButtonIcon
-              iconType="trash"
-              color="danger"
-              aria-label={i18n.translate('xpack.digitalExperience.alerts.tab.deleteAriaLabel', {
-                defaultMessage: 'Delete {name}',
-                values: { name: rule.name },
-              })}
-              onClick={() => setDeletingRule(rule)}
-              data-test-subj={`digitalExperienceAlertRuleDelete-${rule.id}`}
-            />
-          </EuiToolTip>
-        ),
-      },
+      ...(canManageRules
+        ? [
+            {
+              name: i18n.translate('xpack.digitalExperience.alerts.tab.actionsColumn', {
+                defaultMessage: 'Actions',
+              }),
+              align: 'right' as const,
+              render: (rule: AlertRuleSummary) => (
+                <EuiToolTip
+                  content={i18n.translate('xpack.digitalExperience.alerts.tab.deleteTooltip', {
+                    defaultMessage: 'Delete alert rule',
+                  })}
+                >
+                  <EuiButtonIcon
+                    iconType="trash"
+                    color="danger"
+                    aria-label={i18n.translate(
+                      'xpack.digitalExperience.alerts.tab.deleteAriaLabel',
+                      {
+                        defaultMessage: 'Delete {name}',
+                        values: { name: rule.name },
+                      }
+                    )}
+                    onClick={() => setDeletingRule(rule)}
+                    data-test-subj={`digitalExperienceAlertRuleDelete-${rule.id}`}
+                  />
+                </EuiToolTip>
+              ),
+            },
+          ]
+        : []),
     ],
-    [ruleHrefOf, togglingRuleId, handleToggleEnabled]
+    [canManageRules, ruleHrefOf, togglingRuleId, handleToggleEnabled]
   );
 
   if (!isStatusLoading && !available) {
@@ -351,23 +359,25 @@ export function AlertsTab({
                 })}
               </EuiButtonEmpty>
             </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButton
-                size="s"
-                fill
-                iconType="bell"
-                onClick={() =>
-                  openCreateAlert({
-                    serviceName,
-                    isMobile,
-                    environment,
-                  })
-                }
-                data-test-subj="digitalExperienceAlertsCreateButton"
-              >
-                {CREATE_ALERT_LABEL}
-              </EuiButton>
-            </EuiFlexItem>
+            {canManageRules && (
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  size="s"
+                  fill
+                  iconType="bell"
+                  onClick={() =>
+                    openCreateAlert({
+                      serviceName,
+                      isMobile,
+                      environment,
+                    })
+                  }
+                  data-test-subj="digitalExperienceAlertsCreateButton"
+                >
+                  {CREATE_ALERT_LABEL}
+                </EuiButton>
+              </EuiFlexItem>
+            )}
           </EuiFlexGroup>
         </EuiFlexItem>
       </EuiFlexGroup>

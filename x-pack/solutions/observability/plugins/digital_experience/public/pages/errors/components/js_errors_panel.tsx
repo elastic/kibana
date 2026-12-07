@@ -90,7 +90,7 @@ export function JsErrorsPanel({
   alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
 }) {
   const { formatNumber, formatDate } = useFormatters();
-  const { available: alertsAvailable } = useCreateAlert();
+  const { canManageRules } = useCreateAlert();
   const [selectedKey, setSelectedKey] = useState<ErrorGroupKey>();
   // Looked up in the current errors, so the flyout never shows a stale group.
   const selected =
@@ -159,7 +159,7 @@ export function JsErrorsPanel({
         );
       },
     },
-    ...(alertsAvailable && alertContext
+    ...(canManageRules && alertContext
       ? [
           {
             name: '',

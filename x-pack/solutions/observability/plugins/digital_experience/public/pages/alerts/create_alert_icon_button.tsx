@@ -22,9 +22,9 @@ export function CreateAlertIconButton({
   ariaLabel?: string;
   'data-test-subj'?: string;
 }) {
-  const { available, openCreateAlert } = useCreateAlert();
+  const { canManageRules, openCreateAlert } = useCreateAlert();
 
-  if (!available) {
+  if (!canManageRules) {
     return null;
   }
 

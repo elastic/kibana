@@ -7,6 +7,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { hasAlertingV2Capability } from '@kbn/alerting-v2-utils';
 import type { OverviewFilters } from '../../../common/overview_filters';
 import type {
   AlertGroupByField,
@@ -16,6 +17,7 @@ import type {
   TrafficDropMetric,
 } from '../../../common/types/alerts';
 import { useApiClient } from '../../hooks/use_api_client';
+import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { CreateAlertFlyout } from './create_alert_flyout';
 
 export interface CreateAlertPrefill {
@@ -37,6 +39,8 @@ export interface CreateAlertPrefill {
 
 interface CreateAlertContextValue {
   available: boolean;
+  /** Universal Alerting is available and the user has its Rules `all` privilege. */
+  canManageRules: boolean;
   isStatusLoading: boolean;
   openCreateAlert: (prefill: CreateAlertPrefill) => void;
   rulesRevision: number;
@@ -44,6 +48,7 @@ interface CreateAlertContextValue {
 
 const DEFAULT_CONTEXT: CreateAlertContextValue = {
   available: false,
+  canManageRules: false,
   isStatusLoading: false,
   openCreateAlert: () => {},
   rulesRevision: 0,
@@ -57,7 +62,9 @@ const CreateAlertContext = createContext<CreateAlertContextValue>(DEFAULT_CONTEX
  */
 export function CreateAlertProvider({ children }: { children: ReactNode }) {
   const apiClient = useApiClient();
+  const services = useKibanaServices();
   const [available, setAvailable] = useState(false);
+  const canManageRules = available && hasAlertingV2Capability(services, 'rules', 'all');
   const [isStatusLoading, setIsStatusLoading] = useState(true);
   const [prefill, setPrefill] = useState<CreateAlertPrefill | null>(null);
   const [rulesRevision, setRulesRevision] = useState(0);
@@ -100,11 +107,12 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CreateAlertContextValue>(
     () => ({
       available,
+      canManageRules,
       isStatusLoading,
       openCreateAlert,
       rulesRevision,
     }),
-    [available, isStatusLoading, openCreateAlert, rulesRevision]
+    [available, canManageRules, isStatusLoading, openCreateAlert, rulesRevision]
   );
 
   return (

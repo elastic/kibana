@@ -12,6 +12,7 @@ import {
   scheduleEverySchema,
   tagsSchema,
 } from '@kbn/alerting-v2-schemas';
+import { ALERTING_V2_API_PRIVILEGES } from '@kbn/alerting-v2-plugin/server';
 import { boundedString, displayName, lazySchema, z } from '@kbn/zod/v4';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { FILTER_VALUE_CAP } from '../../../common/filter_values';
@@ -72,8 +73,14 @@ const READ_SECURITY = {
   authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] },
 };
 
-const MANAGE_SECURITY = {
-  authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] },
+// Rule writes are governed by Universal Alerting's Rules privilege, not Digital Experience manage.
+const RULES_WRITE_SECURITY = {
+  authz: {
+    requiredPrivileges: [
+      DIGITAL_EXPERIENCE_API_PRIVILEGES.read,
+      ALERTING_V2_API_PRIVILEGES.rules.write,
+    ],
+  },
 };
 
 const filterValuesSchema = (name: OverviewFilterName) =>
@@ -236,7 +243,7 @@ export const alertsRouteRepository = {
   ...createDigitalExperienceServerRoute({
     endpoint: ALERT_RULES_CREATE_ENDPOINT,
     options: OPTIONS,
-    security: MANAGE_SECURITY,
+    security: RULES_WRITE_SECURITY,
     params: lazySchema(() => z.object({ body: createAlertRuleBody() })),
     handler: async ({ params, request, getAlertsServices }): Promise<AlertRuleSummary> =>
       createAlertRule({
@@ -249,7 +256,7 @@ export const alertsRouteRepository = {
   ...createDigitalExperienceServerRoute({
     endpoint: ALERT_RULE_SET_ENABLED_ENDPOINT,
     options: OPTIONS,
-    security: MANAGE_SECURITY,
+    security: RULES_WRITE_SECURITY,
     params: lazySchema(() =>
       z.object({
         path: ruleIdPathParams(),
@@ -268,7 +275,7 @@ export const alertsRouteRepository = {
   ...createDigitalExperienceServerRoute({
     endpoint: ALERT_RULE_DELETE_ENDPOINT,
     options: OPTIONS,
-    security: MANAGE_SECURITY,
+    security: RULES_WRITE_SECURITY,
     params: lazySchema(() => z.object({ path: ruleIdPathParams() })),
     handler: async ({ params, request, getAlertsServices }): Promise<DeleteAlertRuleResponse> =>
       deleteAlertRule({

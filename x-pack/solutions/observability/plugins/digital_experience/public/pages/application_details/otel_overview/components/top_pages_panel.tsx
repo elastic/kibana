@@ -81,7 +81,7 @@ export function TopPagesPanel({
   alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
 }) {
   const { formatNumber } = useFormatters();
-  const { available: alertsAvailable } = useCreateAlert();
+  const { canManageRules } = useCreateAlert();
 
   const vitalColumn = (
     field: 'lcpP75Ms' | 'inpP75Ms' | 'clsP75',
@@ -164,7 +164,7 @@ export function TopPagesPanel({
         return jsErrors === null ? <EmptyCellValue /> : formatNumber(jsErrors);
       },
     },
-    ...(alertsAvailable && alertContext
+    ...(canManageRules && alertContext
       ? [
           {
             name: '',

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ALERTING_V2_API_PRIVILEGES } from '@kbn/alerting-v2-plugin/server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { MAX_ALERT_GROUPS } from '../../../common/types/alerts';
@@ -20,7 +21,7 @@ import {
 } from './route';
 
 describe('alertsRouteRepository', () => {
-  it('requires read privilege for status/list/active/preview and manage privilege for mutations', () => {
+  it('requires read privilege for status/list/active/preview and Universal Alerting rules write for mutations', () => {
     for (const endpoint of [
       ALERT_RULES_STATUS_ENDPOINT,
       ALERT_RULES_LIST_ENDPOINT,
@@ -37,7 +38,12 @@ describe('alertsRouteRepository', () => {
       ALERT_RULE_DELETE_ENDPOINT,
     ] as const) {
       expect(alertsRouteRepository[endpoint].security).toEqual({
-        authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] },
+        authz: {
+          requiredPrivileges: [
+            DIGITAL_EXPERIENCE_API_PRIVILEGES.read,
+            ALERTING_V2_API_PRIVILEGES.rules.write,
+          ],
+        },
       });
     }
   });

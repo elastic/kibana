@@ -107,7 +107,7 @@ export function CoreWebVitalsPanel({
   isLoading: boolean;
   alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
 }) {
-  const { available, openCreateAlert } = useCreateAlert();
+  const { canManageRules, openCreateAlert } = useCreateAlert();
   const [isAlertMenuOpen, setIsAlertMenuOpen] = useState(false);
 
   const coreVitals = useMemo(
@@ -138,7 +138,7 @@ export function CoreWebVitalsPanel({
   return (
     <EuiPanel hasBorder data-test-subj="digitalExperienceOverviewVitals">
       {coreVitals}
-      {available && alertContext && (
+      {canManageRules && alertContext && (
         <>
           <EuiSpacer size="s" />
           <EuiPopover

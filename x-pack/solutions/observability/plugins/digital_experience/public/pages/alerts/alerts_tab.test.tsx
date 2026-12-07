@@ -31,6 +31,23 @@ const renderTab = (props: React.ComponentProps<typeof AlertsTab>) =>
     </I18nProvider>
   );
 
+const RULE = {
+  id: 'rule-1',
+  name: 'LCP p75 — otel-shop',
+  description: 'p75 LCP > 4000 (min 5 samples)',
+  enabled: true,
+  templateId: 'web_vital',
+  serviceName: 'otel-shop',
+  every: '5m',
+  lookback: '15m',
+  groupingFields: ['application', 'page'],
+  tags: ['digital-experience'],
+  routingTags: ['digital-experience'],
+  query: 'FROM logs-*.otel-*',
+  createdAt: '2026-12-07T10:00:00.000Z',
+  updatedAt: '2026-12-07T10:00:00.000Z',
+};
+
 describe('AlertsTab', () => {
   const fetch = jest.fn();
   const openCreateAlert = jest.fn();
@@ -62,6 +79,7 @@ describe('AlertsTab', () => {
     } as never);
     jest.mocked(useCreateAlert).mockReturnValue({
       available: true,
+      canManageRules: true,
       isStatusLoading: false,
       openCreateAlert,
       rulesRevision: 0,
@@ -71,6 +89,7 @@ describe('AlertsTab', () => {
   it('shows unavailable prompt when Universal Alerting is disabled', () => {
     jest.mocked(useCreateAlert).mockReturnValue({
       available: false,
+      canManageRules: false,
       isStatusLoading: false,
       openCreateAlert,
       rulesRevision: 0,
@@ -84,27 +103,7 @@ describe('AlertsTab', () => {
   it('renders active alerts with link-back view, sample sessions, replay badges, and rules table', async () => {
     fetch.mockImplementation(async (endpoint: string) => {
       if (endpoint === 'GET /internal/digital_experience/alerts') {
-        return {
-          available: true,
-          rules: [
-            {
-              id: 'rule-1',
-              name: 'LCP p75 — otel-shop',
-              description: 'p75 LCP > 4000 (min 5 samples)',
-              enabled: true,
-              templateId: 'web_vital',
-              serviceName: 'otel-shop',
-              every: '5m',
-              lookback: '15m',
-              groupingFields: ['application', 'page'],
-              tags: ['digital-experience'],
-              routingTags: ['digital-experience'],
-              query: 'FROM logs-*.otel-*',
-              createdAt: '2026-12-07T10:00:00.000Z',
-              updatedAt: '2026-12-07T10:00:00.000Z',
-            },
-          ],
-        };
+        return { available: true, rules: [RULE] };
       }
       if (endpoint === 'GET /internal/digital_experience/alerts/active') {
         return {
@@ -182,5 +181,28 @@ describe('AlertsTab', () => {
       isMobile: false,
       environment: 'production',
     });
+  });
+
+  it('lists rules read-only without the Universal Alerting Rules all privilege', async () => {
+    jest.mocked(useCreateAlert).mockReturnValue({
+      available: true,
+      canManageRules: false,
+      isStatusLoading: false,
+      openCreateAlert,
+      rulesRevision: 0,
+    });
+    fetch.mockImplementation(async (endpoint: string) =>
+      endpoint === 'GET /internal/digital_experience/alerts'
+        ? { available: true, rules: [RULE] }
+        : { available: true, countsByServiceName: {}, alerts: [] }
+    );
+
+    renderTab({ serviceName: 'otel-shop' });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('digitalExperienceAlertRuleToggle-rule-1')).toBeDisabled();
+    });
+    expect(screen.queryByTestId('digitalExperienceAlertsCreateButton')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceAlertRuleDelete-rule-1')).not.toBeInTheDocument();
   });
 });

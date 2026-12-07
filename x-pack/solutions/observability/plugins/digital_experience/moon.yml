@@ -21,6 +21,7 @@ dependsOn:
   - '@kbn/alerting-v2-constants'
   - '@kbn/alerting-v2-plugin'
   - '@kbn/alerting-v2-schemas'
+  - '@kbn/alerting-v2-utils'
   - '@kbn/apm-data-access-plugin'
   - '@kbn/apm-types'
   - '@kbn/apm-types-shared'
