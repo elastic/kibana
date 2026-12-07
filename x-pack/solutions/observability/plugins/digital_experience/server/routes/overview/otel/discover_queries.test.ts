@@ -13,7 +13,8 @@ describe('overviewDiscoverQueries', () => {
   it('opens the events of the application over Discover’s time range, newest first', () => {
     const { sessions } = overviewDiscoverQueries(SCOPE);
 
-    expect(sessions).toContain('FROM logs-*.otel-*, traces-*.otel-*');
+    // Not the session replay records, which the KPIs leave out too.
+    expect(sessions).toContain('FROM logs-*.otel-*, -logs-rum.replay.otel-*, traces-*.otel-*');
     expect(sessions).toContain('service.name == "storefront-web"');
     expect(sessions).toContain('telemetry.sdk.language == "webjs"');
     expect(sessions).toContain('@timestamp >= ?_tstart AND @timestamp < ?_tend');
@@ -34,8 +35,12 @@ describe('overviewDiscoverQueries', () => {
   it('sorts the load time and request latency tiles by what they measure, the slowest first', () => {
     const { loadTime, requestLatency } = overviewDiscoverQueries(SCOPE);
 
-    expect(loadTime).toContain('IS NOT NULL');
-    expect(loadTime).toContain('browser.navigation_timing.load_event_end DESC');
+    expect(loadTime).toContain(
+      'TO_DOUBLE(attributes.browser.navigation_timing.load_event_end) IS NOT NULL'
+    );
+    expect(loadTime).toContain(
+      'TO_DOUBLE(attributes.browser.navigation_timing.load_event_end) DESC'
+    );
     expect(requestLatency).toContain('duration DESC');
   });
 
