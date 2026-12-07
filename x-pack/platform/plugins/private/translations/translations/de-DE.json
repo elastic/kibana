@@ -17064,7 +17064,6 @@
     "xpack.agenticInvestigations.subjects.nestedAlertTriggerLabel": "Trigger · Alert · {start}",
     "xpack.agenticInvestigations.subjects.opensInNewTab": "Wird in einem neuen Tab geöffnet",
     "xpack.agenticInvestigations.subjects.slackChannel": "#{channel}",
-    "xpack.agenticInvestigations.subjects.trigger": "Trigger",
     "xpack.agenticInvestigations.subjects.triggerLabel": "Trigger · {type}",
     "xpack.agenticInvestigations.subjects.type.alert": "Alert",
     "xpack.agenticInvestigations.subjects.type.manual": "Frage",
