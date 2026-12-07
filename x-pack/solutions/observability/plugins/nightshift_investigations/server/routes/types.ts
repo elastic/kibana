@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ReapplyResult } from '../ownership/reapply_ownership';
 import type { OwnershipClient } from '../ownership/ownership_client';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { CoreStart, ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/server';
@@ -78,6 +79,8 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   sandboxAllowlistClient: SandboxAllowlistClient;
   customContextClient: CustomContextClient;
   ownershipClient: OwnershipClient;
+  /** Sets the team of existing investigations from the ownership records (see reapplyOwnership). */
+  reapplyOwnership: (request: KibanaRequest, services?: string[]) => Promise<ReapplyResult>;
   investigationQuotaClient: InvestigationQuotaClient;
   onboardingClient: OnboardingClient;
   getDecisionTreeStore: GetDecisionTreeStore;

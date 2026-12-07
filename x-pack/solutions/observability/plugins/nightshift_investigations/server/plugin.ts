@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { createOwnershipClient } from './ownership/ownership_client';
+import { reapplyOwnership } from './ownership/reapply_ownership';
+import { createOwnershipClient, type OwnershipClient } from './ownership/ownership_client';
 import { getInvestigationRoundJudges } from '@kbn/nightshift-investigation-evaluators';
 import type {
   CoreSetup,
@@ -172,6 +173,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
   private workflowsManagement?: NightshiftInvestigationsSetupDeps['workflowsManagement'];
   private workflowsExtensionsStart?: NightshiftInvestigationsStartDeps['workflowsExtensions'];
   private spaces?: NightshiftInvestigationsStartDeps['spaces'];
+  private ownershipClient?: OwnershipClient;
   private agentBuilder?: NightshiftInvestigationsStartDeps['agentBuilder'];
   private agenticInvestigations?: NightshiftInvestigationsStartDeps['agenticInvestigations'];
   private proposals?: NightshiftInvestigationsStartDeps['proposals'];
@@ -334,6 +336,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         spaces: this.spaces,
       }),
     });
+    this.ownershipClient = ownershipClient;
 
     const customContextClient = createCustomContextClient({
       getDeps: () => ({
@@ -440,6 +443,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             getSavedObjects: () => this.savedObjects,
             getUiSettings: () => this.uiSettings,
             getAgenticInvestigations: () => this.agenticInvestigations,
+            getOwnership: () => this.ownershipClient,
             telemetry,
             // The final pass proposes actions for a person to decide, as the investigator's
             // `proposals.create` tool did, and sees which ones the conversation already has.
@@ -819,6 +823,19 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           sandboxAllowlistClient,
           customContextClient,
           ownershipClient,
+          reapplyOwnership: async (request: KibanaRequest, services?: string[]) => {
+            if (!this.agentBuilder || !this.agenticInvestigations) {
+              return { examined: 0, updated: 0, skipped_person_set: 0, no_owner: 0 };
+            }
+            return reapplyOwnership({
+              request,
+              agentBuilder: this.agentBuilder,
+              agenticInvestigations: this.agenticInvestigations,
+              ownership: ownershipClient,
+              services,
+              logger: this.logger,
+            });
+          },
           investigationQuotaClient,
           onboardingClient,
           getWikiPageStore: (request: KibanaRequest) => {
@@ -1084,6 +1101,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       savedObjects: this.savedObjects,
       uiSettings: this.uiSettings,
       isServiceAccountExecutionEnabled: this.isServiceAccountExecutionEnabled,
+      ownership: this.ownershipClient,
       isAvailable: (connectorId) =>
         isInvestigationRunAvailable({
           request,

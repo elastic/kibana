@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import { applyOwnership } from '../ownership/apply_ownership';
+import type { OwnershipClient } from '../ownership/ownership_client';
+import { serviceNamesFromSubjects } from '../ownership/recorder_ownership';
 import { v4 as uuidv4 } from 'uuid';
 import { badRequest } from '@hapi/boom';
 import { i18n } from '@kbn/i18n';
@@ -444,6 +447,8 @@ export interface NightshiftInvestigationsClientDeps {
   ensureFailureSweep?: () => Promise<void>;
   /** `xpack.security.serviceAccounts.enabled`; investigations only run as the service account. */
   isServiceAccountExecutionEnabled?: () => boolean;
+  /** Teams and who owns which service; used to set an investigation's team when it starts. */
+  ownership?: OwnershipClient;
 }
 
 export class NightshiftInvestigationsClient {
@@ -465,8 +470,10 @@ export class NightshiftInvestigationsClient {
   private readonly checkAvailability: (connectorId?: string) => Promise<boolean>;
   private readonly checkInfrastructureAvailability: () => Promise<boolean>;
   private readonly isServiceAccountExecutionEnabled: () => boolean;
+  private readonly ownership?: OwnershipClient;
 
   constructor(deps: NightshiftInvestigationsClientDeps) {
+    this.ownership = deps.ownership;
     this.request = deps.request;
     this.ensureFailureSweep = deps.ensureFailureSweep;
     this.workflowsManagement = deps.workflowsManagement;
@@ -1145,6 +1152,26 @@ export class NightshiftInvestigationsClient {
           ? { workflow_execution_ids: [...workflowExecutionIds, executionId] }
           : {}),
       });
+    }
+
+    // The alerted service gives the investigation its team before the agent has done anything. A
+    // failure here must never fail the run: the recorder tries again when the agent finishes.
+    if (this.ownership && subjects.length > 0) {
+      try {
+        await applyOwnership({
+          conversations,
+          conversationId: conversation.id,
+          services: serviceNamesFromSubjects(subjects),
+          teams: await this.ownership.listTeams(this.request),
+          logger: this.logger,
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Could not set the team of investigation ${conversation.id}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
     }
 
     // Preserve subject recovery while allowing the sweep to retry a missing timeline entry.

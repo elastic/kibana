@@ -473,7 +473,7 @@ export class InvestigationStatusService {
   async setTeam(
     request: KibanaRequest,
     conversationId: string,
-    { team }: SetInvestigationTeamRequest
+    { team, automatic }: SetInvestigationTeamRequest
   ): Promise<SetInvestigationTeamResponse> {
     const client = await this.getConversationClient(request);
     const conversation = await client.get(conversationId);
@@ -483,6 +483,22 @@ export class InvestigationStatusService {
     const previous =
       typeof conversation.metadata?.team === 'string' ? conversation.metadata.team : undefined;
     const next = team ?? undefined;
+
+    if (automatic) {
+      // Forget the person's choice; the ownership records decide again on the next application.
+      await client.patchMetadata(
+        conversationId,
+        {
+          team: '',
+          team_status: 'suggested',
+          team_source: '',
+          team_set_by_person: false,
+          handover_team: '',
+        },
+        { access: 'converse', refresh: 'wait_for' }
+      );
+      return { conversation_id: conversationId, ...(previous && { previous_team: previous }) };
+    }
 
     await client.patchMetadata(
       conversationId,

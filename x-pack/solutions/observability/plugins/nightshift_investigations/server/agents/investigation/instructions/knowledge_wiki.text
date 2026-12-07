@@ -6,6 +6,3 @@ A team-wide knowledge wiki is available under `/workspace/wiki/`. Read its pages
 - Prefer established pages; treat tentative pages as hypotheses to confirm.
 - Do not write or edit files under `/workspace/wiki/`.
 - If the directory is empty, continue without it.
-
-**OWNERSHIP IN THE WIKI**
-For tagging, read `/workspace/wiki/services/<service>.md` and look for an `## Ownership` section: the owning team's tag, what PagerDuty and GitHub said, and the service's names in each. Team pages are under `/workspace/wiki/teams/`. An established page's ownership is current enough to use without asking PagerDuty or GitHub again; a tentative page is a hint to confirm. When a person's tag change on this investigation contradicts a page, the person is right.

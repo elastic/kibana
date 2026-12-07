@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { OwnershipClient } from '../ownership/ownership_client';
 import { isEqual, omit } from 'lodash';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import { getEventActorDisplayName, type ConversationRoundStep } from '@kbn/agent-builder-common';
@@ -42,7 +43,12 @@ import {
 } from './output_schema';
 import { buildRecorderSystemPrompt } from './prompt';
 import { RECORDER_MAX_TOOL_CALLS, RECORDER_MAX_TOOL_ROUNDS } from './constants';
-import { buildTagMetadata, serviceNamesFromSubjects } from './tags';
+import { applyOwnership } from '../ownership/apply_ownership';
+import {
+  offerHandover,
+  readAlertServices,
+  suggestOwnership,
+} from '../ownership/recorder_ownership';
 import {
   RECORDER_READ_FILE_SCHEMA,
   RECORDER_READ_FILE_TOOL,
@@ -101,6 +107,8 @@ export interface FindingsPassDeps {
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   getAgenticInvestigations: () => AgenticInvestigationsPluginStart | undefined;
+  /** Who owns which service; the final pass sets the investigation's team from it. */
+  getOwnership?: () => OwnershipClient | undefined;
   /**
    * A read-only view of the investigation's sandbox workspace, for the final pass. Absent or
    * resolving to `undefined` when there is no sandbox: the final pass then answers without files.
@@ -937,36 +945,6 @@ const runTrackedFindingsPass = async (
     ? await writer.getFindings({ conversationId }).catch(() => undefined)
     : undefined;
 
-  // Tags are written once, from the final pass. People's edits are read fresh, like the severity.
-  // The alert's own service tag; a missing subjects client or a failed read just means no tag.
-  const alertServices = final
-    ? await (async () => {
-        try {
-          return serviceNamesFromSubjects(
-            await agenticInvestigations
-              .getSubjectsClient(request)
-              .listByConversationIds([conversationId])
-          );
-        } catch {
-          return [];
-        }
-      })()
-    : [];
-  const tagMetadata = final
-    ? buildTagMetadata({
-        modelTags: record?.tags,
-        serviceNames: [
-          ...new Set([
-            ...alertServices,
-            ...(record?.impact_entities?.map(({ name }) => name) ??
-              stored?.impactEntities?.map(({ id, name }) => name ?? id) ??
-              []),
-          ]),
-        ],
-        metadata: freshConversation.metadata,
-      })
-    : undefined;
-
   const writes: Array<[string, () => Promise<unknown>]> = [
     [
       'metadata',
@@ -982,10 +960,49 @@ const runTrackedFindingsPass = async (
             ? { severity: record.severity }
             : {}),
           ...(verdict ? { verdict } : {}),
-          ...(tagMetadata ?? {}),
         }),
     ],
   ];
+  // The investigation's services and owning team, from the ownership records, once the agent has
+  // finished. A team a person chose is never changed. Ownership the agent learned is only ever
+  // suggested: a person confirms it on the Ownership pages.
+  const ownership = deps.getOwnership?.();
+  if (final && ownership) {
+    writes.push([
+      'ownership',
+      async () => {
+        const alertServices = await readAlertServices(
+          agenticInvestigations,
+          request,
+          conversationId
+        );
+        const entityNames =
+          record?.impact_entities?.map(({ name }) => name) ??
+          stored?.impactEntities?.map(({ id, name }) => name ?? id) ??
+          [];
+        await suggestOwnership({
+          ownership,
+          request,
+          suggestions: record?.ownership ?? [],
+        });
+        await applyOwnership({
+          conversations,
+          conversationId,
+          // The alerted service stays first; then what the agent found.
+          services: [...alertServices, ...(record?.services ?? []), ...entityNames],
+          teams: await ownership.listTeams(request),
+          logger,
+        });
+        await offerHandover({
+          ownership,
+          request,
+          conversations,
+          conversationId,
+          causeService: record?.cause_service,
+        });
+      },
+    ]);
+  }
   if (record && !keepHypotheses) {
     writes.push([
       'hypotheses',

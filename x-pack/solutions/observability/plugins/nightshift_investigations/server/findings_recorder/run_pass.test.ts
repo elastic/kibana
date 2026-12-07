@@ -345,54 +345,146 @@ describe('runFindingsPass', () => {
     expect(writer.setHypotheses).toHaveBeenCalled();
   });
 
-  it('adds the service tag of the alert that started the investigation', async () => {
-    const { deps, patchMetadata, memory } = setup();
-    deps.getAgenticInvestigations = () =>
-      ({
-        getFindingsWriter: () => ({
-          getFindings: jest.fn().mockResolvedValue(undefined),
-          setHypotheses: jest.fn().mockResolvedValue(undefined),
-          setImpact: jest.fn().mockResolvedValue(undefined),
-        }),
-        getSubjectsClient: () => ({
-          listByConversationIds: jest
-            .fn()
-            .mockResolvedValue([{ snapshot: { rule_tags: ['apm', 'service.name:shipping'] } }]),
-        }),
-      }) as never;
-
-    await run(deps, memory, { answer: 'Root cause: bad deploy' });
-
-    expect(patchMetadata).toHaveBeenCalledWith(
-      'c1',
-      expect.objectContaining({ tags: ['service:checkout', 'service:shipping'] })
-    );
-  });
-
-  it('writes the tags the final answer supports next to the service tags', async () => {
-    const { deps, patchMetadata, memory } = setup({
-      answers: [answerWith({ ...output, tags: ['Owner: Search', 'env:prod'] })] as unknown[],
+  describe('ownership', () => {
+    const team = (slug: string, services: Array<[string, 'confirmed' | 'suggested']>) => ({
+      slug,
+      name: slug.toUpperCase(),
+      status: 'confirmed',
+      aliases: [],
+      history: [],
+      services: services.map(([name, status]) => ({ name, status })),
     });
 
-    await run(deps, memory, { answer: 'Root cause: bad deploy. Tags: owner:search' });
+    /** A recorder whose conversation holds `metadata` and whose ownership records are `teams`. */
+    const withOwnership = ({
+      metadata = {},
+      teams = [team('payments', [['checkout', 'confirmed']])],
+      answers,
+      alertTags = ['apm', 'service.name:shipping'],
+    }: {
+      metadata?: Record<string, unknown>;
+      teams?: unknown[];
+      answers?: unknown[];
+      alertTags?: string[];
+    } = {}) => {
+      const base = setup(answers ? { answers } : {});
+      const patches: Array<Record<string, unknown>> = [];
+      const ownership = {
+        listTeams: jest.fn().mockResolvedValue(teams),
+        upsertTeam: jest.fn().mockImplementation(async (_r, _slug, input) => ({
+          ...team('new', []),
+          slug: 'new',
+          name: input.name,
+        })),
+        setServiceOwner: jest.fn().mockResolvedValue({}),
+      };
+      base.deps.getOwnership = () => ownership as never;
+      base.deps.getAgentBuilder = () =>
+        ({
+          conversations: {
+            getScopedClient: async () => ({
+              patchMetadata: jest.fn().mockImplementation(async (_id, patch) => {
+                patches.push(patch);
+              }),
+              get: async () => ({ template_id: 'investigation', events: [], rounds: [], metadata }),
+            }),
+          },
+        }) as never;
+      base.deps.getAgenticInvestigations = () =>
+        ({
+          getFindingsWriter: () => ({
+            getFindings: jest.fn().mockResolvedValue({ hypotheses: [], impactEntities: [] }),
+            setHypotheses: jest.fn().mockResolvedValue(undefined),
+            setImpact: jest.fn().mockResolvedValue(undefined),
+          }),
+          getSubjectsClient: () => ({
+            listByConversationIds: jest
+              .fn()
+              .mockResolvedValue([{ snapshot: { rule_tags: alertTags } }]),
+          }),
+        }) as never;
+      return { ...base, patches, ownership };
+    };
 
-    expect(patchMetadata).toHaveBeenCalledWith(
-      'c1',
-      expect.objectContaining({
-        agent_tags: ['env:prod', 'service:checkout', 'team:search'],
-        tags: ['env:prod', 'service:checkout', 'team:search'],
-      })
-    );
-  });
+    it('records the alerted service first and the team that owns it', async () => {
+      const { deps, memory, patches } = withOwnership({
+        teams: [team('platform', [['shipping', 'confirmed']])],
+      });
 
-  it('does not write tags from a live pass', async () => {
-    const { deps, patchMetadata, memory } = setup({
-      answers: [answerWith({ ...output, tags: ['team:search'] })] as unknown[],
+      await run(deps, memory, { answer: 'Root cause: bad deploy' });
+
+      expect(patches).toContainEqual(
+        expect.objectContaining({
+          services: ['shipping', 'checkout'],
+          team: 'platform',
+          team_status: 'confirmed',
+        })
+      );
     });
 
-    await run(deps, memory);
+    it('never changes a team a person chose', async () => {
+      const { deps, memory, patches } = withOwnership({
+        metadata: { team: 'sre', team_set_by_person: true },
+        teams: [team('platform', [['shipping', 'confirmed']])],
+      });
 
-    expect(patchMetadata).toHaveBeenCalledWith('c1', { summary: output.summary });
+      await run(deps, memory, { answer: 'Root cause: bad deploy' });
+
+      expect(patches.some((patch) => 'team' in patch)).toBe(false);
+    });
+
+    it('does not write ownership from a live pass', async () => {
+      const { deps, memory, patches, ownership } = withOwnership();
+
+      await run(deps, memory);
+
+      expect(ownership.listTeams).not.toHaveBeenCalled();
+      expect(patches.every((patch) => !('services' in patch))).toBe(true);
+    });
+
+    it('turns ownership the agent learned into a suggestion, not a confirmed owner', async () => {
+      const { deps, memory, ownership } = withOwnership({
+        answers: [
+          answerWith({
+            ...output,
+            ownership: [
+              { service: 'eis-serve', team: 'Inference Team', evidence: 'PagerDuty service EIS' },
+            ],
+          }),
+        ] as unknown[],
+        teams: [],
+      });
+
+      await run(deps, memory, { answer: 'Root cause: bad deploy' });
+
+      expect(ownership.upsertTeam).toHaveBeenCalledWith(
+        request,
+        undefined,
+        expect.objectContaining({ name: 'Inference Team', status: 'suggested' })
+      );
+      expect(ownership.setServiceOwner).toHaveBeenCalledWith(
+        request,
+        'eis-serve',
+        'new',
+        expect.objectContaining({ status: 'suggested' })
+      );
+    });
+
+    it('offers the team of the cause service as a handover without switching', async () => {
+      const { deps, memory, patches } = withOwnership({
+        answers: [answerWith({ ...output, cause_service: 'ingress-proxy' })] as unknown[],
+        metadata: { team: 'platform' },
+        teams: [
+          team('platform', [['shipping', 'confirmed']]),
+          team('control-plane-hosted', [['ingress-proxy', 'confirmed']]),
+        ],
+      });
+
+      await run(deps, memory, { answer: 'Root cause: bad deploy' });
+
+      expect(patches).toContainEqual({ handover_team: 'control-plane-hosted' });
+      expect(patches.some((patch) => patch.team === 'control-plane-hosted')).toBe(false);
+    });
   });
 
   it('writes the summary, severity, verdict, hypotheses and impact from the final pass', async () => {
@@ -404,11 +496,6 @@ describe('runFindingsPass', () => {
       summary: output.summary,
       severity: 'high',
       verdict: output.verdict,
-      // The one impacted entity becomes a service tag.
-      agent_tags: ['service:checkout'],
-      suggested_tags: [],
-      tag_evidence: ['service:checkout <- affected service'],
-      tags: ['service:checkout'],
     });
     expect(writer.setHypotheses).toHaveBeenCalledWith({
       conversationId: 'c1',

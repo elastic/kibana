@@ -10,6 +10,11 @@ import { z } from '@kbn/zod/v4';
 /** `team: null` clears the team. Either way a person made the choice, so automation leaves it. */
 export const setInvestigationTeamRequestSchema = z.object({
   team: z.string().min(1).max(200).nullable(),
+  /**
+   * Hand the team back to the ownership records: the person's choice is forgotten and the team is
+   * worked out from the services again. `team` is ignored.
+   */
+  automatic: z.boolean().optional(),
 });
 export type SetInvestigationTeamRequest = z.infer<typeof setInvestigationTeamRequestSchema>;
 

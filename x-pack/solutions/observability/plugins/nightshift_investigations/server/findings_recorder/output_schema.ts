@@ -88,19 +88,21 @@ export const findingsOutputSchema = lazySchema(() => {
     verdict: z.string().optional(),
     severity: z.enum(FINDINGS_SEVERITIES).optional(),
     // `key:value` tags the agent's answer supports. Only the final pass records them.
-    // A plain string is a tag the agent is sure of. An object says how sure and where it came from.
-    tags: z
+    // The services the problem concerns, the most likely cause first. Only the final pass records them.
+    services: z.array(z.string().min(1)).max(10).optional(),
+    // The service where the root cause sits, when it is not the alerted one.
+    cause_service: z.string().min(1).optional(),
+    // Ownership the investigation learned from a source (PagerDuty, GitHub): a suggestion for a
+    // person to confirm, never applied by itself.
+    ownership: z
       .array(
-        z.union([
-          z.string().min(1),
-          z.object({
-            tag: z.string().min(1),
-            status: z.enum(['applied', 'suggested']).optional(),
-            evidence: z.string().optional(),
-          }),
-        ])
+        z.object({
+          service: z.string().min(1),
+          team: z.string().min(1),
+          evidence: z.string().optional(),
+        })
       )
-      .max(10)
+      .max(5)
       .optional(),
     impact_summary: z.string().min(1).optional(),
     // `null` retracts the stored impact evidence; omitting the field keeps it.
@@ -441,27 +443,30 @@ export const FINDINGS_JSON_SCHEMA = {
       enum: FINDINGS_SEVERITIES,
       description: 'Severity of the situation investigated, decided from what was confirmed.',
     },
-    tags: {
+    services: {
       type: 'array',
+      items: { type: 'string' },
+      description:
+        "Only when the agent has given its final answer: the services its answer names on its 'Services:' line, the most likely cause first. Omit when it gave none.",
+    },
+    cause_service: {
+      type: 'string',
+      description:
+        "The service where the agent's answer places the root cause, only when it is not the alerted service. Omit otherwise.",
+    },
+    ownership: {
+      type: 'array',
+      description:
+        "Ownership the agent's answer says it learned from PagerDuty or GitHub, on its 'Ownership:' lines. At most 5. Omit when it gave none.",
       items: {
         type: 'object',
         properties: {
-          tag: { type: 'string', description: 'key:value, for example team:search.' },
-          status: {
-            type: 'string',
-            enum: ['applied', 'suggested'],
-            description: "As on the agent's Tags line: applied or suggested.",
-          },
-          evidence: {
-            type: 'string',
-            description:
-              'Where the tag came from, copied from the Tags line. At most 160 characters.',
-          },
+          service: { type: 'string' },
+          team: { type: 'string', description: 'The team as the source names it.' },
+          evidence: { type: 'string', description: 'Where it was read, at most 160 characters.' },
         },
-        required: ['tag'],
+        required: ['service', 'team'],
       },
-      description:
-        "Only when the agent has given its final answer: the tags on its final 'Tags:' list, with status and evidence. Keys: team, service, env, component. Add none the agent did not list, and never turn a suggested tag into an applied one. Omit when it gave none.",
     },
     impact_summary: {
       type: 'string',

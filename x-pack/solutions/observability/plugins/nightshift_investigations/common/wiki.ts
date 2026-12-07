@@ -75,7 +75,7 @@ export const WIKI_SECTIONS_BY_TYPE: Record<WikiEntityType, readonly string[]> = 
     'Common pitfalls',
   ],
   service: ['Overview', 'Ownership', 'Dependencies', 'Telemetry', 'Failure modes', 'Related links'],
-  team: ['Overview', 'Names', 'Owned services', 'Contact'],
+  team: ['Overview'],
   alert: ['Symptom', 'Likely causes', 'First-look checks', 'Related links'],
   runbook: ['Trigger', 'Investigation steps', 'Resolution'],
   query: ['Purpose', 'Query', 'Notes'],

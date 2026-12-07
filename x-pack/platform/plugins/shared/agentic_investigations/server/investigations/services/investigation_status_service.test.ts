@@ -770,6 +770,19 @@ describe('InvestigationStatusService.setTeam', () => {
     );
   });
 
+  it('hands the team back to the ownership records, forgetting the persons choice', async () => {
+    const { service, client } = makeService({ team: 'platform', team_set_by_person: true });
+
+    await service.setTeam(request, 'conv-1', { team: null, automatic: true });
+
+    expect(client.patchMetadata).toHaveBeenCalledWith(
+      'conv-1',
+      expect.objectContaining({ team: '', team_set_by_person: false }),
+      expect.anything()
+    );
+    expect(client.addEvents).not.toHaveBeenCalled();
+  });
+
   it('writes no timeline note when the team did not change', async () => {
     const { service, client } = makeService({ team: 'platform' });
 
