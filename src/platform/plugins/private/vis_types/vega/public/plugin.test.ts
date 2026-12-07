@@ -218,6 +218,24 @@ describe('VegaPlugin', () => {
     });
   });
 
+  it('finishes opening a legacy Vega visualization when the editor closes', async () => {
+    // The Visualize listing reloads once `onEdit` resolves, so it lists the item that Save created.
+    let closeEditor: (created: unknown) => void = () => {};
+    mockOpenVegaLibraryEditor.mockReturnValue(new Promise((resolve) => (closeEditor = resolve)));
+    setup();
+    const { openLegacyVisualization } = await getAliasParams();
+    const onEdit = jest.fn();
+
+    const opening = openLegacyVisualization('legacy-1').then(onEdit);
+    await waitFor(() => expect(mockOpenVegaLibraryEditor).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onEdit).not.toHaveBeenCalled();
+
+    closeEditor({ id: 'item-1', data: { title: 'Legacy chart' } });
+    await opening;
+    expect(onEdit).toHaveBeenCalled();
+  });
+
   it('lists legacy Vega visualizations as legacy entries while the flag is on', async () => {
     const setupResult = setup();
     const flag$ = new BehaviorSubject(false);
