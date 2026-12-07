@@ -541,7 +541,9 @@ describe('PackageInstaller', () => {
     it('calls setSecurityLabsInstallationFailed if installation fails', async () => {
       const zipArchive = { close: jest.fn() };
       openZipArchiveMock.mockResolvedValue(zipArchive);
-      fetchSecurityLabsArtifactsMock.mockResolvedValue([{ version: VERSION_NEW, encrypted: false }]);
+      fetchSecurityLabsArtifactsMock.mockResolvedValue([
+        { version: VERSION_NEW, encrypted: false },
+      ]);
       const artifactName = getSecurityLabsArtifactName({
         version: VERSION_NEW,
         inferenceId: defaultInferenceEndpoints.ELSER,
