@@ -29,6 +29,7 @@ import { ES_FIELD_TYPES } from '@kbn/field-types';
 import { getFieldsFromMappings } from '../../../../file_upload_manager';
 import {
   createSemanticTextCombinedField,
+  filterInferenceEndpoints,
   getDefaultInferenceEndpoint,
   getNameCollisionMsg,
 } from './utils';
@@ -52,11 +53,9 @@ export const SemanticTextForm: FC<Props> = ({ addCombinedField, hasNameCollision
 
   const fieldOptions = useMemo(
     () =>
-      getFieldsFromMappings(mappings, [ES_FIELD_TYPES.TEXT]).map(
-        ({ name }) => {
-          return { value: name, text: name };
-        }
-      ),
+      getFieldsFromMappings(mappings, [ES_FIELD_TYPES.TEXT]).map(({ name }) => {
+        return { value: name, text: name };
+      }),
     [mappings]
   );
 
@@ -71,14 +70,9 @@ export const SemanticTextForm: FC<Props> = ({ addCombinedField, hasNameCollision
         version: '1',
       })
       .then((response) => {
-        const inferenceEndpointOptions = response.map((endpoint) => ({
-          value: endpoint.inference_id,
-          text: endpoint.inference_id,
-        }));
-        setInferenceEndpoints(inferenceEndpointOptions);
-        setSelectedInferenceEndpoint(
-          getDefaultInferenceEndpoint(response.map(({ inference_id: id }) => id))
-        );
+        const endpoints = filterInferenceEndpoints(response);
+        setInferenceEndpoints(endpoints.map(({ inference_id: id }) => ({ value: id, text: id })));
+        setSelectedInferenceEndpoint(getDefaultInferenceEndpoint(endpoints));
       });
   }, [http]);
 

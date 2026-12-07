@@ -8,7 +8,10 @@
 import { i18n } from '@kbn/i18n';
 import { cloneDeep } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
-import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  InferenceInferenceEndpointInfo,
+  MappingTypeMapping,
+} from '@elastic/elasticsearch/lib/api/types';
 import type { FindFileStructureResponse, IngestPipeline } from '@kbn/file-upload-common';
 import { defaultInferenceEndpoints } from '@kbn/inference-common';
 import type { CombinedField } from './types';
@@ -23,10 +26,24 @@ const DEFAULT_INFERENCE_ENDPOINTS_PRIORITY: readonly string[] = [
   defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL,
 ];
 
+/** Hides endpoints running on ML nodes when any Elastic Inference Service endpoint is available. */
+export function filterInferenceEndpoints(
+  endpoints: readonly InferenceInferenceEndpointInfo[]
+): InferenceInferenceEndpointInfo[] {
+  const hasEisEndpoints = endpoints.some(({ service }) => service === 'elastic');
+  return hasEisEndpoints
+    ? endpoints.filter(({ service }) => service !== 'elasticsearch')
+    : [...endpoints];
+}
+
 /** Picks the highest priority preconfigured endpoint, falling back to the first available one. */
-export function getDefaultInferenceEndpoint(endpointIds: readonly string[]): string | undefined {
+export function getDefaultInferenceEndpoint(
+  endpoints: readonly InferenceInferenceEndpointInfo[]
+): string | undefined {
   return (
-    DEFAULT_INFERENCE_ENDPOINTS_PRIORITY.find((id) => endpointIds.includes(id)) ?? endpointIds[0]
+    DEFAULT_INFERENCE_ENDPOINTS_PRIORITY.find((id) =>
+      endpoints.some(({ inference_id: inferenceId }) => inferenceId === id)
+    ) ?? endpoints[0]?.inference_id
   );
 }
 
