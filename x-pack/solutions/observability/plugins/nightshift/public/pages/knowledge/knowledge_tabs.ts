@@ -11,6 +11,7 @@ import type { FeatureAvailability } from './feature_availability';
 export const KNOWLEDGE_TAB_IDS = [
   'knowledge_indicators',
   'wiki',
+  'ownership',
   'memory',
   'decision_trees',
 ] as const;
@@ -24,6 +25,9 @@ export const KNOWLEDGE_TAB_LABELS: Record<KnowledgeTabId, string> = {
   }),
   wiki: i18n.translate('xpack.nightshift.knowledgePage.tabs.wiki', {
     defaultMessage: 'Wiki',
+  }),
+  ownership: i18n.translate('xpack.nightshift.knowledgePage.tabs.ownership', {
+    defaultMessage: 'Ownership',
   }),
   memory: i18n.translate('xpack.nightshift.knowledgePage.tabs.memory', {
     defaultMessage: 'Memory',

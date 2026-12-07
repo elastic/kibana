@@ -16,6 +16,8 @@ export const SHARED_INVESTIGATIONS_TAGS_URL = '/internal/investigations/investig
 export const SHARED_INVESTIGATIONS_TEAMS_URL = '/internal/investigations/investigations/_teams';
 export const sharedInvestigationTeamUrl = (id: string): string =>
   `/internal/investigations/investigations/${encodeURIComponent(id)}/team`;
+export const SHARED_INVESTIGATIONS_SERVICES_URL =
+  '/internal/investigations/investigations/_services';
 export const SHARED_INVESTIGATIONS_API_VERSION = '1';
 
 /** The list API reaches at most this many investigations per filter. */

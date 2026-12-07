@@ -23,7 +23,11 @@ export const registerNightshiftTeamProvider = (
   agenticInvestigations.registerTeamProvider({
     listTeams: async () =>
       (await http.get<ListTeamsResponse>('/internal/nightshift/ownership/teams')).teams.map(
-        ({ slug, name }) => ({ slug, name })
+        ({ slug, name, services }) => ({
+          slug,
+          name,
+          services: services.map((service) => service.name.trim().toLowerCase()),
+        })
       ),
     setServiceOwner: async (service, team) => {
       await http.put(

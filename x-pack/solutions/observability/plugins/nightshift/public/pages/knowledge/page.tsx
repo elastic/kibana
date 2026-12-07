@@ -24,6 +24,9 @@ const KnowledgeIndicatorsTab = React.lazy(() =>
     default: module.KnowledgeIndicatorsTab,
   }))
 );
+const OwnershipTab = React.lazy(() =>
+  import('./ownership/tab').then((module) => ({ default: module.OwnershipTab }))
+);
 const WikiTab = React.lazy(() =>
   import('./wiki/tab').then((module) => ({ default: module.WikiTab }))
 );
@@ -104,6 +107,7 @@ export function KnowledgePage({
         <React.Suspense fallback={<KnowledgeLoadingSpinner />}>
           {tab === 'knowledge_indicators' && <KnowledgeIndicatorsTab />}
           {tab === 'wiki' && <WikiTab />}
+          {tab === 'ownership' && <OwnershipTab />}
           {tab === 'memory' && <MemoryTab />}
           {tab === 'decision_trees' && <DecisionTreesTab />}
         </React.Suspense>

@@ -58,14 +58,21 @@ export const InvestigationTeamField: React.FC<{ conversationId: string }> = ({
   const [isChanging, setIsChanging] = useState(false);
   const [pick, setPick] = useState('');
   const [scope, setScope] = useState<Scope>('investigation');
+  const [chosenService, setChosenService] = useState<string>();
 
   const metadata = data?.metadata;
   const team = metadata?.team;
   const teamName = useTeamName(team);
   const handoverName = useTeamName(metadata?.handover_team);
   const provider = getTeamProvider();
-  // The service the "always" choice is about: the one the investigation was alerted on.
-  const service = metadata?.services?.[0];
+  // The service "always" is about: the one that gives the investigation its current team, else the
+  // alerted one. A person can pick another when the investigation concerns several.
+  const investigationServices = metadata?.services ?? [];
+  const currentOwnerServices = new Set(teams.find((t) => t.slug === team)?.services ?? []);
+  const defaultService =
+    investigationServices.find((s) => currentOwnerServices.has(s)) ?? investigationServices[0];
+  const service =
+    chosenService && investigationServices.includes(chosenService) ? chosenService : defaultService;
 
   const refresh = async () => {
     refreshTeams();
@@ -256,6 +263,22 @@ export const InvestigationTeamField: React.FC<{ conversationId: string }> = ({
                   },
                 ]}
               />
+              {scope === 'always' && investigationServices.length > 1 ? (
+                <>
+                  <EuiSpacer size="s" />
+                  <EuiSelect
+                    compressed
+                    fullWidth
+                    options={investigationServices.map((s) => ({ value: s, text: s }))}
+                    value={service}
+                    onChange={(event) => setChosenService(event.target.value)}
+                    aria-label={i18n.translate('xpack.agenticInvestigations.team.serviceAria', {
+                      defaultMessage: 'Service whose owner changes',
+                    })}
+                    data-test-subj="investigationTeamServiceSelect"
+                  />
+                </>
+              ) : null}
               <EuiSpacer size="s" />
               <EuiFlexGroup gutterSize="s" responsive={false}>
                 <EuiFlexItem grow={false}>

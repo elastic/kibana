@@ -42,8 +42,8 @@ describe('InvestigationTeamField', () => {
   const mutateAsync = jest.fn().mockResolvedValue({});
   const provider = {
     listTeams: jest.fn().mockResolvedValue([
-      { slug: 'opex-team', name: 'Opex Team' },
-      { slug: 'platform', name: 'Platform' },
+      { slug: 'opex-team', name: 'Opex Team', services: ['autoops', 'analyzer'] },
+      { slug: 'platform', name: 'Platform', services: [] },
     ]),
     setServiceOwner: jest.fn().mockResolvedValue(undefined),
     applyOwnership: jest.fn().mockResolvedValue(undefined),
@@ -116,6 +116,51 @@ describe('InvestigationTeamField', () => {
       expect(provider.setServiceOwner).toHaveBeenCalledWith('autoops', 'platform')
     );
     expect(mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it('changes the owner of the service that gives the current team, not just the first one', async () => {
+    withMetadata({
+      team: 'opex-team',
+      team_status: 'confirmed',
+      services: ['checkout', 'autoops'],
+    });
+    renderField();
+    await screen.findByText('Opex Team');
+
+    fireEvent.click(screen.getByTestId('investigationTeamChange'));
+    fireEvent.change(await screen.findByTestId('investigationTeamSelect'), {
+      target: { value: 'platform' },
+    });
+    fireEvent.click(screen.getByLabelText('Always: autoops is owned by Platform'));
+    fireEvent.click(screen.getByTestId('investigationTeamSave'));
+
+    await waitFor(() =>
+      expect(provider.setServiceOwner).toHaveBeenCalledWith('autoops', 'platform')
+    );
+  });
+
+  it('lets a person pick another of the services', async () => {
+    withMetadata({
+      team: 'opex-team',
+      team_status: 'confirmed',
+      services: ['checkout', 'autoops'],
+    });
+    renderField();
+    await screen.findByText('Opex Team');
+
+    fireEvent.click(screen.getByTestId('investigationTeamChange'));
+    fireEvent.change(await screen.findByTestId('investigationTeamSelect'), {
+      target: { value: 'platform' },
+    });
+    fireEvent.click(screen.getByLabelText(/^Always:/));
+    fireEvent.change(screen.getByTestId('investigationTeamServiceSelect'), {
+      target: { value: 'checkout' },
+    });
+    fireEvent.click(screen.getByTestId('investigationTeamSave'));
+
+    await waitFor(() =>
+      expect(provider.setServiceOwner).toHaveBeenCalledWith('checkout', 'platform')
+    );
   });
 
   it('offers a handover and hands over for this investigation only', async () => {

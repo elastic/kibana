@@ -88,6 +88,7 @@ it('renders an enabled deep link without waiting for unrelated gates', async () 
   renderPage('/knowledge/memory', {
     knowledge_indicators: knowledgeIndicatorsEnabled,
     wiki: { isEnabled: false, isLoading: true },
+    ownership: { isEnabled: false, isLoading: true },
     memory: { isEnabled: true, isLoading: false },
     decision_trees: { isEnabled: false, isLoading: true },
   });
@@ -100,6 +101,7 @@ it('marks only the Decision Trees tab with the developer mode badge', async () =
   renderPage('/knowledge/decision_trees', {
     knowledge_indicators: knowledgeIndicatorsEnabled,
     wiki: settledOff,
+    ownership: settledOff,
     memory: { isEnabled: true, isLoading: false },
     decision_trees: { isEnabled: true, isLoading: false },
   });
@@ -117,6 +119,7 @@ it('redirects a Decision Trees deep link when the tab is hidden', async () => {
   const { history } = renderPage('/knowledge/decision_trees', {
     knowledge_indicators: knowledgeIndicatorsEnabled,
     wiki: settledOff,
+    ownership: settledOff,
     memory: settledOff,
     decision_trees: settledOff,
   });
@@ -129,6 +132,7 @@ it('opens Knowledge Indicators immediately for a disabled deep link', async () =
   const page = renderPage('/knowledge/memory', {
     knowledge_indicators: knowledgeIndicatorsEnabled,
     wiki: { isEnabled: false, isLoading: true },
+    ownership: { isEnabled: false, isLoading: true },
     memory: settledOff,
     decision_trees: settledOff,
   });
@@ -139,6 +143,7 @@ it('opens Knowledge Indicators immediately for a disabled deep link', async () =
   page.setAvailability({
     knowledge_indicators: knowledgeIndicatorsEnabled,
     wiki: { isEnabled: true, isLoading: false },
+    ownership: { isEnabled: true, isLoading: false },
     memory: settledOff,
     decision_trees: settledOff,
   });
@@ -151,6 +156,7 @@ it('defaults to Knowledge Indicators while optional tabs are loading', async () 
   const { history } = renderPage('/knowledge', {
     knowledge_indicators: knowledgeIndicatorsEnabled,
     wiki: { isEnabled: false, isLoading: true },
+    ownership: { isEnabled: false, isLoading: true },
     memory: { isEnabled: false, isLoading: true },
     decision_trees: { isEnabled: false, isLoading: true },
   });
@@ -165,6 +171,7 @@ describe('getDefaultKnowledgeTab', () => {
       getDefaultKnowledgeTab({
         knowledge_indicators: knowledgeIndicatorsEnabled,
         wiki: { isEnabled: false, isLoading: true },
+        ownership: { isEnabled: false, isLoading: true },
         memory: { isEnabled: true, isLoading: false },
         decision_trees: settledOff,
       })
@@ -176,6 +183,7 @@ describe('getDefaultKnowledgeTab', () => {
       getDefaultKnowledgeTab({
         knowledge_indicators: settledOff,
         wiki: { isEnabled: false, isLoading: true },
+        ownership: { isEnabled: false, isLoading: true },
         memory: { isEnabled: true, isLoading: false },
         decision_trees: settledOff,
       })
@@ -187,6 +195,7 @@ describe('getDefaultKnowledgeTab', () => {
       getDefaultKnowledgeTab({
         knowledge_indicators: settledOff,
         wiki: settledOff,
+        ownership: settledOff,
         memory: settledOff,
         decision_trees: settledOff,
       })

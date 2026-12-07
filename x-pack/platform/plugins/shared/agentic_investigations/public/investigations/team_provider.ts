@@ -12,9 +12,16 @@ import { useEffect, useState } from 'react';
  * provider the UI shows team ids and cannot change a team. Plain async functions, not hooks:
  * the investigation flyout renders outside the registering app's React tree.
  */
+export interface TeamSummary {
+  slug: string;
+  name: string;
+  /** The services the team owns, in lowercase. */
+  services?: string[];
+}
+
 export interface TeamProvider {
   /** The teams a person can pick, with their display names. */
-  listTeams: () => Promise<Array<{ slug: string; name: string }>>;
+  listTeams: () => Promise<TeamSummary[]>;
   /** "Always": make `team` the confirmed owner of `service`, then apply it to its investigations. */
   setServiceOwner: (service: string, team: string) => Promise<void>;
   /** Sets teams from the ownership records again, for the investigations of these services. */
@@ -32,10 +39,10 @@ export const registerTeamProvider = (next: TeamProvider): void => {
 export const getTeamProvider = (): TeamProvider | undefined => provider;
 
 const CACHE_MS = 30_000;
-let cache: { at: number; promise: Promise<Array<{ slug: string; name: string }>> } | undefined;
+let cache: { at: number; promise: Promise<TeamSummary[]> } | undefined;
 
 /** The provider's teams, fetched at most once every 30 seconds however many components ask. */
-const loadTeams = (): Promise<Array<{ slug: string; name: string }>> => {
+const loadTeams = (): Promise<TeamSummary[]> => {
   if (!provider) {
     return Promise.resolve([]);
   }
@@ -53,7 +60,7 @@ export const refreshTeams = (): void => {
 
 /** Teams from the provider; empty without one. Works without any React provider around it. */
 export const useTeamList = () => {
-  const [teams, setTeams] = useState<Array<{ slug: string; name: string }>>([]);
+  const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [isLoading, setIsLoading] = useState(provider !== undefined);
   useEffect(() => {
     let isActive = true;
