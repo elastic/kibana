@@ -20,11 +20,7 @@ import { ExecutionsIoDataClient } from './executions_io_data_client';
 import type { ExecutionsIoClient } from './executions_io_data_client';
 import { registerExecutionsIoDataStream } from './executions_io_data_stream';
 import { createRetryingEsClient } from '../../../../lib/create_retrying_es_client';
-import type {
-  CreateDataClientDeps,
-  EntityLifecycle,
-  StepExecutionsDataClient,
-} from '../../types';
+import type { CreateDataClientDeps, EntityLifecycle, StepExecutionsDataClient } from '../../types';
 import { DataStreamMetadataManager } from '../data_stream/data_stream_metadata_manager';
 
 /**
