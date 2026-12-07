@@ -37,6 +37,7 @@ export * as testData from './constants';
 export {
   createMockRollupIndex,
   seedSourceIndices,
+  createSeedRollupJob,
   deleteAllRollupJobs,
   cleanupRollupIndices,
   seedHybridRollup,

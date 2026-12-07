@@ -91,7 +91,6 @@ test.describe('Stack Management — ingest, security, and stack sections', () =>
                 'data_federation',
                 'index_lifecycle_management',
                 'snapshot_restore',
-                'rollup_jobs',
                 'transform',
                 'remote_clusters',
                 'content_connectors',

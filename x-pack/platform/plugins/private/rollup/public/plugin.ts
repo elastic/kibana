@@ -6,16 +6,9 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { BehaviorSubject } from 'rxjs';
-import type {
-  AppDeepLinkLocations,
-  CoreSetup,
-  CoreStart,
-  Plugin,
-  PluginInitializerContext,
-} from '@kbn/core/public';
+import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import type { HomePublicPluginSetup } from '@kbn/home-plugin/public';
-import type { ManagementApp, ManagementSetup } from '@kbn/management-plugin/public';
+import type { ManagementSetup } from '@kbn/management-plugin/public';
 import type { IndexManagementPluginSetup } from '@kbn/index-management-plugin/public';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/public';
 import type { DataViewsPublicPluginSetup } from '@kbn/data-views-plugin/public/types';
@@ -35,11 +28,7 @@ export interface RollupPluginSetupDependencies {
 }
 
 export class RollupPlugin implements Plugin {
-  private readonly appVisibleIn$ = new BehaviorSubject<AppDeepLinkLocations[]>([
-    'globalSearch',
-    'projectSideNav',
-  ]);
-  private managementApp?: ManagementApp;
+  private canManageRollupJobs = false;
 
   constructor(private ctx: PluginInitializerContext) {}
 
@@ -75,6 +64,7 @@ export class RollupPlugin implements Plugin {
           path: `/app/management/data/rollup_jobs/job_list`,
           showOnHomePage: false,
           category: 'admin',
+          visible: () => this.canManageRollupJobs,
         });
       }
 
@@ -83,11 +73,10 @@ export class RollupPlugin implements Plugin {
         defaultMessage: 'Rollup Jobs',
       });
 
-      this.managementApp = management.sections.section.data.registerApp({
+      management.sections.section.data.registerApp({
         id: 'rollup_jobs',
         title: pluginName,
         order: 4,
-        visibleIn$: this.appVisibleIn$,
         async mount(params) {
           const [coreStart] = await core.getStartServices();
 
@@ -114,19 +103,6 @@ export class RollupPlugin implements Plugin {
     setHttp(core.http);
     setNotifications(core.notifications);
     initDocumentation(core.docLinks);
-
-    if (this.managementApp && core.application.capabilities.management?.data?.rollup_jobs) {
-      void core.http
-        .get<{ jobs: Array<{ id: string }> }>('/api/rollup/jobs')
-        .then(({ jobs }) => {
-          if (jobs.length === 0) {
-            this.managementApp?.disable();
-            this.appVisibleIn$.next([]);
-          }
-        })
-        .catch(() => {
-          // Keep the app available if the jobs request fails.
-        });
-    }
+    this.canManageRollupJobs = core.application.capabilities.management?.data?.rollup_jobs === true;
   }
 }

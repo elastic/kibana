@@ -5,79 +5,48 @@
  * 2.0.
  */
 
-import type { AppDeepLinkLocations } from '@kbn/core/public';
 import { coreMock } from '@kbn/core/public/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
+import { homePluginMock } from '@kbn/home-plugin/public/mocks';
 import { managementPluginMock } from '@kbn/management-plugin/public/mocks';
-import type { BehaviorSubject } from 'rxjs';
 import { RollupPlugin } from './plugin';
 
-const setupPlugin = (canManageRollups = true) => {
+const startPlugin = (canManageRollupJobs: boolean) => {
   const plugin = new RollupPlugin(
     coreMock.createPluginInitializerContext({ ui: { enabled: true } })
   );
-  const coreSetup = coreMock.createSetup();
-  const coreStart = coreMock.createStart();
-  coreStart.application.capabilities = {
-    ...coreStart.application.capabilities,
-    management: { data: { rollup_jobs: canManageRollups } },
-  };
-  const management = managementPluginMock.createSetupContract();
-  const app = { disable: jest.fn() };
-  const registerApp = management.sections.section.data.registerApp as jest.Mock;
-  registerApp.mockReturnValue(app);
-
-  plugin.setup(coreSetup, {
-    management,
+  const home = homePluginMock.createSetupContract();
+  plugin.setup(coreMock.createSetup(), {
+    home,
+    management: managementPluginMock.createSetupContract(),
     dataViews: dataViewPluginMocks.createSetupContract(),
   });
 
-  const visibleIn$ = registerApp.mock.calls[0][0].visibleIn$ as BehaviorSubject<
-    AppDeepLinkLocations[]
-  >;
-  return { plugin, coreStart, app, visibleIn$ };
+  const coreStart = coreMock.createStart();
+  coreStart.application.capabilities = {
+    ...coreStart.application.capabilities,
+    management: { data: { rollup_jobs: canManageRollupJobs } },
+  };
+  plugin.start(coreStart);
+
+  const [[catalogueEntry]] = jest.mocked(home.featureCatalogue.register).mock.calls;
+  return { catalogueEntry };
 };
 
-describe('RollupPlugin management app', () => {
-  it('hides the app when the cluster has no rollup jobs', async () => {
-    const { plugin, coreStart, app, visibleIn$ } = setupPlugin();
-    coreStart.http.get.mockResolvedValue({ jobs: [] });
+describe('RollupPlugin feature catalogue entry', () => {
+  describe('WHEN the rollup jobs management app is available', () => {
+    it('SHOULD be visible', () => {
+      const { catalogueEntry } = startPlugin(true);
 
-    plugin.start(coreStart);
-    await coreStart.http.get.mock.results[0].value;
-
-    expect(coreStart.http.get).toHaveBeenCalledWith('/api/rollup/jobs');
-    expect(app.disable).toHaveBeenCalledTimes(1);
-    expect(visibleIn$.getValue()).toEqual([]);
+      expect(catalogueEntry.visible?.()).toBe(true);
+    });
   });
 
-  it('keeps the app available when rollup jobs exist', async () => {
-    const { plugin, coreStart, app, visibleIn$ } = setupPlugin();
-    coreStart.http.get.mockResolvedValue({ jobs: [{ id: 'existing-job' }] });
+  describe('WHEN the rollup jobs management app is unavailable', () => {
+    it('SHOULD be hidden', () => {
+      const { catalogueEntry } = startPlugin(false);
 
-    plugin.start(coreStart);
-    await coreStart.http.get.mock.results[0].value;
-
-    expect(app.disable).not.toHaveBeenCalled();
-    expect(visibleIn$.getValue()).toEqual(['globalSearch', 'projectSideNav']);
-  });
-
-  it('does not request jobs without the rollup management privilege', () => {
-    const { plugin, coreStart } = setupPlugin(false);
-
-    plugin.start(coreStart);
-
-    expect(coreStart.http.get).not.toHaveBeenCalled();
-  });
-
-  it('keeps the app available when the jobs request fails', async () => {
-    const { plugin, coreStart, app, visibleIn$ } = setupPlugin();
-    coreStart.http.get.mockRejectedValue(new Error('Request failed'));
-
-    plugin.start(coreStart);
-    await coreStart.http.get.mock.results[0].value.catch(() => {});
-
-    expect(app.disable).not.toHaveBeenCalled();
-    expect(visibleIn$.getValue()).toEqual(['globalSearch', 'projectSideNav']);
+      expect(catalogueEntry.visible?.()).toBe(false);
+    });
   });
 });

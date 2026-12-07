@@ -10,16 +10,16 @@ import type { Locator, ScoutPage } from '@kbn/scout';
 const ROLLUP_JOBS_PATH = 'management/data/rollup_jobs';
 
 export class RollupPage {
-  readonly deprecationPrompt: Locator;
   readonly jobsListTable: Locator;
   readonly detailsFlyoutTitle: Locator;
   readonly closeFlyoutButton: Locator;
   readonly nextButton: Locator;
   readonly saveButton: Locator;
   readonly indexPatternSuccess: Locator;
+  readonly managementSidebar: Locator;
 
   constructor(private readonly page: ScoutPage) {
-    this.deprecationPrompt = page.testSubj.locator('jobListDeprecatedPrompt');
+    this.managementSidebar = page.testSubj.locator('mgtSideBarNav');
     this.jobsListTable = page.testSubj.locator('rollupJobsListTable');
     this.detailsFlyoutTitle = page.testSubj.locator('rollupJobDetailsFlyoutTitle');
     this.closeFlyoutButton = page.testSubj.locator('euiFlyoutCloseButton');
@@ -30,6 +30,15 @@ export class RollupPage {
 
   async goto(): Promise<void> {
     await this.page.gotoApp(ROLLUP_JOBS_PATH);
+  }
+
+  // Stack Management sidebar entries use the management app id as their test subject.
+  managementSidebarLink(appId: string): Locator {
+    return this.managementSidebar.getByTestId(appId);
+  }
+
+  async gotoManagement(): Promise<void> {
+    await this.page.gotoApp('management', { readyWhen: this.managementSidebar });
   }
 
   // The wizard renders `createRollupStep${n}--active` for the active step.
