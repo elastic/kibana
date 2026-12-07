@@ -350,6 +350,13 @@ describe('alerts_service', () => {
         query: expect.stringContaining('BY rule_id = rule.id, group_hash'),
       })
     );
+    expect(esClient.esql.query).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: expect.stringContaining(
+          'data_json = LAST(data_json, @timestamp) WHERE status == "breached"'
+        ),
+      })
+    );
     expect(result.countsByServiceName).toEqual({ 'otel-shop': 1 });
     expect(result.alerts).toHaveLength(1);
     expect(result.alerts[0]).toMatchObject({

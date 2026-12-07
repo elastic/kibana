@@ -225,8 +225,20 @@ describe('template-specific ES|QL queries', () => {
       errorStacktrace: '',
     });
     expect(scoped.query.base).toContain('exception_type == "TypeError"');
-    expect(scoped.query.base).toContain('exception_stacktrace == ""');
+    expect(scoped.query.base).toContain(
+      '| WHERE error_group == "3f502e923ffbe2dc25e1e666dae5b96c82ac38170cfb6019cda682cdcc339906"'
+    );
     expect(createRuleDataSchema.safeParse(scoped).success).toBe(true);
+
+    const longStacktrace = 'at handler (app.js:1:1)\n'.repeat(400);
+    const longScoped = buildAlertRuleData({
+      templateId: 'error_group_spike',
+      serviceName: 'otel-shop',
+      errorType: 'TypeError',
+      errorStacktrace: longStacktrace,
+    });
+    expect(longScoped.query.base).not.toContain('app.js');
+    expect(createRuleDataSchema.safeParse(longScoped).success).toBe(true);
   });
 
   it('builds traffic_drop for sessions and page_loads with 30m lookback and keep_last no_data', () => {
@@ -273,6 +285,24 @@ describe('template-specific ES|QL queries', () => {
     expect(pageLoadsRule.query.base).toContain('WHERE samples >= 3 OR value >= 20');
     expect(pageLoadsRule.query.breach?.segment).toContain('WHERE value < 20');
     expect(createRuleDataSchema.safeParse(pageLoadsRule).success).toBe(true);
+
+    const pageContains = { pageContains: [{ value: 'checkout', exclude: false }] };
+    expect(
+      buildAlertRuleData({
+        templateId: 'traffic_drop',
+        serviceName: 'otel-shop',
+        metric: 'page_loads',
+        filters: pageContains,
+      }).query.base
+    ).toContain('TO_LOWER(attributes.url.full) LIKE "*checkout*"');
+    expect(
+      buildAlertRuleData({
+        templateId: 'traffic_drop',
+        serviceName: 'otel-shop',
+        metric: 'sessions',
+        filters: pageContains,
+      }).query.base
+    ).not.toContain('LIKE "*checkout*"');
   });
 
   it('builds mobile_crash_free_sessions excluding JS crashes per #64', () => {
@@ -293,6 +323,17 @@ describe('template-specific ES|QL queries', () => {
     expect(rule.query.base).toContain('1.0 - TO_DOUBLE(crashed_sessions) / samples');
     expect(rule.query.breach?.segment).toContain('samples >= 50 AND value < 0.995');
     expect(rule.query.breach?.segment).toContain('SORT value ASC');
+    expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
+  });
+
+  it('scopes mobile rules and their view to the selected release', () => {
+    const rule = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      release: '8.4.0',
+    });
+    expect(rule.query.base).toContain('service.version == "8.4.0"');
+    expect(rule.query.base).toContain('release=8.4.0');
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
   });
 
@@ -391,7 +432,7 @@ describe('grouping cap, view links, tags, and escaping', () => {
     for (const templateId of ALERT_TEMPLATE_IDS) {
       const rule = buildAlertRuleData(sampleInputFor(templateId));
       expect(rule.query.base).toContain('sample_sessions = VALUES(session_id)');
-      expect(rule.query.base).toContain('MV_SLICE(sample_sessions, 0, 5)');
+      expect(rule.query.base).toContain('MV_SLICE(sample_sessions, 0, 4)');
       expect(rule.query.base).toContain('range_from = TO_STRING(?_tstart)');
       expect(rule.query.base).toContain('range_to = TO_STRING(?_tend)');
     }

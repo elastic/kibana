@@ -11,11 +11,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
+import { useOverviewKuery } from '../../hooks/use_overview_search';
 import { CreateAlertFlyout } from './create_alert_flyout';
 import type { CreateAlertPrefill } from './create_alert_context';
 
 jest.mock('../../hooks/use_api_client');
 jest.mock('../../hooks/use_kibana_services');
+jest.mock('../../hooks/use_overview_search');
 
 const PREVIEW_RESPONSE = {
   query: 'FROM logs-*.otel-*',
@@ -77,7 +79,11 @@ describe('CreateAlertFlyout', () => {
       notifications: { toasts: { addSuccess } },
       share: { url: { locators: { get: () => ({ getRedirectUrl }) } } },
       application: { capabilities: { discover_v2: { show: true } } },
-      http: { get: httpGet, fetch: httpFetch },
+      http: {
+        get: httpGet,
+        fetch: httpFetch,
+        basePath: { get: () => '/kbn/s/obs', serverBasePath: '/kbn' },
+      },
       alertingVTwo: {
         CreateRuleOptionsFlyout,
         createAlertingV2HostApp: (app: string, paths: { actionPolicies: string }) => ({
@@ -85,6 +91,7 @@ describe('CreateAlertFlyout', () => {
         }),
       },
     } as never);
+    jest.mocked(useOverviewKuery).mockReturnValue({ kuery: undefined, setKuery: jest.fn() });
     httpGet.mockResolvedValue({
       items: [{ tag: 'oncall', policy_count: 1, policies: [{ id: 'p-1', name: 'Pager' }] }],
       total_tags: 1,
@@ -225,6 +232,35 @@ describe('CreateAlertFlyout', () => {
     expect(CreateRuleOptionsFlyout).toHaveBeenCalledWith(
       expect.objectContaining({ initialQuery: expect.stringContaining('PERCENTILE') }),
       expect.anything()
+    );
+    expect(CreateRuleOptionsFlyout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialQuery: expect.stringContaining('/s/obs/app/digital_experience/otel-shop'),
+      }),
+      expect.anything()
+    );
+  });
+
+  it('warns that the KQL search of the view is not applied', async () => {
+    jest
+      .mocked(useOverviewKuery)
+      .mockReturnValue({ kuery: 'user_agent.name : "Chrome"', setKuery: jest.fn() });
+    await renderFlyout({ serviceName: 'otel-shop', templateId: 'web_vital', vital: 'lcp' });
+
+    expect(screen.getByTestId('digitalExperienceAlertKueryIgnored')).toBeInTheDocument();
+  });
+
+  it('scopes mobile alerts to the selected release', async () => {
+    await renderFlyout({
+      serviceName: 'shop-mobile',
+      isMobile: true,
+      templateId: 'mobile_crash_free_sessions',
+      release: '8.4.0',
+    });
+
+    expect(screen.queryByTestId('digitalExperienceAlertKueryIgnored')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceAlertGeneratedQuery')).toHaveTextContent(
+      'service.version == "8.4.0"'
     );
   });
 

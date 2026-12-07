@@ -17,6 +17,7 @@ import {
 } from '@kbn/alerting-v2-schemas';
 import { ENVIRONMENT_ALL_VALUE, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
+import { Sha256 } from '@kbn/crypto-browser';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
@@ -63,6 +64,7 @@ import {
   esqlDocumentConditions,
   esqlFilterEvals,
   esqlLogConditions,
+  esqlPageLoadConditions,
 } from './overview_filters_esql';
 import { encodeOverviewFilters, readOverviewFilters } from './overview_filters_param';
 import {
@@ -225,14 +227,20 @@ const mobileGroupExpr = (field: AlertGroupByField): string => {
 const esqlStringList = (values: readonly string[]): string =>
   values.map(escapeStringValue).join(', ');
 
+/** The `error_group` the ES|QL computes: the hex SHA-256 of `<type>|<stack trace>`. */
+const errorGroupHash = (errorType: string, errorStacktrace: string): string =>
+  new Sha256().update(`${errorType}|${errorStacktrace}`, 'utf8').digest('hex');
+
 const mobileDocumentConditions = ({
   serviceName,
   environment,
   osName,
+  release,
 }: {
   serviceName: string;
   environment?: string;
   osName?: string;
+  release?: string;
 }): string[] => {
   const hasMobileSdk = `${MOBILE_FIELDS.sdkName} IN (${esqlStringList(MOBILE_SDK_NAMES)})`;
   const isElasticMobile = `(${MOBILE_FIELDS.distroName} == ${escapeStringValue(
@@ -253,6 +261,9 @@ const mobileDocumentConditions = ({
   }
   if (osName) {
     conditions.push(`${MOBILE_FIELDS.osName} == ${escapeStringValue(osName)}`);
+  }
+  if (release) {
+    conditions.push(`${MOBILE_FIELDS.serviceVersion} == ${escapeStringValue(release)}`);
   }
   return conditions;
 };
@@ -290,6 +301,7 @@ export const buildAlertViewUrl = (
       ? { environment: input.environment }
       : {}),
     ...('osName' in input && input.osName ? { osName: input.osName } : {}),
+    ...('release' in input && input.release ? { release: input.release } : {}),
     ...(encodedFilters ? { filters: encodedFilters } : {}),
   });
   return addSpaceIdToPath('', options?.spaceId, appPath);
@@ -548,7 +560,9 @@ export const buildAlertRuleData = (
     groupBy,
     isMobileAlertTemplate(input.templateId)
   );
-  const contextFields = `threshold = ${threshold}, range_from = TO_STRING(?_tstart), range_to = TO_STRING(?_tend), view_url = ${viewUrlExpr}, sample_sessions = MV_SLICE(sample_sessions, 0, ${MAX_ALERT_SAMPLE_SESSIONS})`;
+  const contextFields = `threshold = ${threshold}, range_from = TO_STRING(?_tstart), range_to = TO_STRING(?_tend), view_url = ${viewUrlExpr}, sample_sessions = MV_SLICE(sample_sessions, 0, ${
+    MAX_ALERT_SAMPLE_SESSIONS - 1
+  })`;
   const contextEval = `| EVAL ${contextFields}`;
 
   const routingTags =
@@ -660,15 +674,20 @@ export const buildAlertRuleData = (
       ...(input.errorType !== undefined
         ? [`exception_type == ${escapeStringValue(input.errorType)}`]
         : []),
-      ...(input.errorStacktrace !== undefined
-        ? [`exception_stacktrace == ${escapeStringValue(input.errorStacktrace)}`]
-        : []),
       ...esqlDocumentConditions(filters),
       ...esqlLogConditions(filters),
     ];
     appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, errorEvals, errorConditions);
     lines.push(
       `| EVAL error_group = SHA256(CONCAT(exception_type, "|", exception_stacktrace))`,
+      // Matching the hash keeps long stack traces out of the query, which has a length limit.
+      ...(input.errorStacktrace !== undefined
+        ? [
+            `| WHERE error_group == ${escapeStringValue(
+              errorGroupHash(input.errorType ?? '', input.errorStacktrace)
+            )}`,
+          ]
+        : []),
       `| STATS value = COUNT(*), samples = COUNT(*), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp), sample_sessions = VALUES(session_id) BY ${formatByClause(
         SOURCE_SERVICE_NAME_FIELD,
         groupBy,
@@ -720,6 +739,7 @@ export const buildAlertRuleData = (
     const logConditions = esqlLogConditions(filters);
     const extraConditions = [
       ...esqlDocumentConditions(filters),
+      ...(resolvedMetric === 'page_loads' ? esqlPageLoadConditions(filters) : []),
       ...(logConditions.length > 0
         ? includeTraces
           ? [`(${SOURCE_EVENT_NAME_FIELD} IS NULL OR (${logConditions.join(' AND ')}))`]
@@ -752,6 +772,7 @@ export const buildAlertRuleData = (
         serviceName: input.serviceName,
         environment: input.environment,
         osName: input.osName,
+        release: input.release,
       }).join(' AND ')}`,
     ];
     // Native crashes only; fatal React Native JS errors are excluded per elastic/rum-dev#64.
@@ -791,6 +812,7 @@ export const buildAlertRuleData = (
           serviceName: input.serviceName,
           environment: input.environment,
           osName: input.osName,
+          release: input.release,
         }),
         platformCondition,
       ].join(' AND ')}`,

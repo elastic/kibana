@@ -15,6 +15,7 @@ import {
 import { ALERTING_V2_API_PRIVILEGES } from '@kbn/alerting-v2-plugin/server';
 import { boundedString, displayName, lazySchema, z } from '@kbn/zod/v4';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
+import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import { FILTER_VALUE_CAP } from '../../../common/filter_values';
 import {
   OVERVIEW_FILTER_MAX_LENGTHS,
@@ -126,6 +127,7 @@ const webCreateShape = () => ({
 const mobileCreateShape = () => ({
   ...baseCreateShape(),
   osName: boundedString({ maxLength: MAX_OS_NAME_LENGTH }).min(1).optional(),
+  release: boundedString({ maxLength: MAX_RELEASE_LENGTH }).min(1).optional(),
 });
 
 const createAlertRuleBody = () =>

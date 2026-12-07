@@ -355,6 +355,7 @@ export function MobileOverview({
                             templateId: 'mobile_crash_free_sessions',
                             environment,
                             osName,
+                            release,
                           }}
                           data-test-subj={`${panel['data-test-subj']}CreateAlert`}
                         />

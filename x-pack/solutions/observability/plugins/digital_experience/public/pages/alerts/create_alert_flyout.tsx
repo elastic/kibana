@@ -41,7 +41,9 @@ import {
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
+import { getSpaceIdFromPath } from '@kbn/core-spaces-common';
 import { i18n } from '@kbn/i18n';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
   buildAlertRuleData,
   getAlertTemplateComparison,
@@ -68,6 +70,7 @@ import {
 import { useApiClient } from '../../hooks/use_api_client';
 import { useDiscoverHref } from '../../hooks/use_discover_href';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
+import { useOverviewKuery } from '../../hooks/use_overview_search';
 import {
   ALERT_EVERY_OPTIONS,
   ALERT_LOOKBACK_OPTIONS,
@@ -128,7 +131,8 @@ export function CreateAlertFlyout({
   onCreated: () => void;
 }) {
   const apiClient = useApiClient();
-  const { notifications, alertingVTwo } = useKibanaServices();
+  const { http, notifications, alertingVTwo } = useKibanaServices();
+  const { kuery } = useOverviewKuery();
   const [isHandedOff, setIsHandedOff] = useState<boolean>(false);
   const flyoutTitleId = useGeneratedHtmlId({ prefix: 'digitalExperienceCreateAlertTitle' });
 
@@ -288,6 +292,7 @@ export function CreateAlertFlyout({
           ...base,
           templateId: 'mobile_crash_free_sessions',
           ...(prefill.osName ? { osName: prefill.osName } : {}),
+          ...(prefill.release ? { release: prefill.release } : {}),
         };
       case 'mobile_freeze_rate':
         return {
@@ -295,9 +300,11 @@ export function CreateAlertFlyout({
           templateId: 'mobile_freeze_rate',
           freezeKind,
           ...(prefill.osName ? { osName: prefill.osName } : {}),
+          ...(prefill.release ? { release: prefill.release } : {}),
         };
     }
   }, [
+    prefill.release,
     prefill.serviceName,
     prefill.environment,
     prefill.filters,
@@ -318,7 +325,14 @@ export function CreateAlertFlyout({
     includeErrorGroupScope,
   ]);
 
-  const generatedRule = useMemo(() => buildAlertRuleData(ruleInput), [ruleInput]);
+  const spaceId = useMemo(
+    () => getSpaceIdFromPath(http.basePath.get(), http.basePath.serverBasePath).spaceId,
+    [http.basePath]
+  );
+  const generatedRule = useMemo(
+    () => buildAlertRuleData(ruleInput, { spaceId }),
+    [ruleInput, spaceId]
+  );
   const generatedQuery = useMemo(() => getBreachEsqlQuery(generatedRule.query), [generatedRule]);
 
   useEffect(() => {
@@ -801,6 +815,11 @@ export function CreateAlertFlyout({
               <EuiBadge color="hollow">os: {prefill.osName}</EuiBadge>
             </EuiFlexItem>
           )}
+          {prefill.release && (
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="hollow">release: {prefill.release}</EuiBadge>
+            </EuiFlexItem>
+          )}
           {filterPills.map((pill) => (
             <EuiFlexItem key={pill} grow={false}>
               <EuiBadge color="hollow">{pill}</EuiBadge>
@@ -822,6 +841,27 @@ export function CreateAlertFlyout({
             >
               <p>{submitError}</p>
             </EuiCallOut>
+            <EuiSpacer size="m" />
+          </>
+        )}
+
+        {kuery && (
+          <>
+            <KbnWarningCallout
+              size="s"
+              title={i18n.translate(
+                'xpack.digitalExperience.alerts.createFlyout.kueryIgnoredTitle',
+                {
+                  defaultMessage: 'The search query is not applied to this alert',
+                }
+              )}
+              text={i18n.translate('xpack.digitalExperience.alerts.createFlyout.kueryIgnoredBody', {
+                defaultMessage:
+                  'Alert rules can’t use the KQL search of this view, so the rule monitors {serviceName} with only the filters shown above.',
+                values: { serviceName: prefill.serviceName },
+              })}
+              data-test-subj="digitalExperienceAlertKueryIgnored"
+            />
             <EuiSpacer size="m" />
           </>
         )}

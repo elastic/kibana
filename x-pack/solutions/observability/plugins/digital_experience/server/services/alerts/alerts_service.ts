@@ -507,7 +507,7 @@ export const listActiveAlerts = async ({
         episode_status = LAST(episode.status, @timestamp),
         severity = LAST(severity, @timestamp),
         reason = LAST(reason, @timestamp),
-        data_json = LAST(data_json, @timestamp)
+        data_json = LAST(data_json, @timestamp) WHERE status == "breached"
       BY rule_id = rule.id, group_hash`,
     `| WHERE episode_status IN ("pending", "active", "recovering")`,
     `| SORT last_timestamp DESC`,

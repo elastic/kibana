@@ -110,7 +110,10 @@ export interface ErrorGroupSpikeAlertInput extends BaseAlertRuleInput {
   templateId: 'error_group_spike';
   /** Optional `exception.type` (empty string matches missing/empty type). */
   errorType?: string;
-  /** Optional `exception.stacktrace` (empty string matches missing/empty stack trace). */
+  /**
+   * Optional `exception.stacktrace` (empty string matches missing/empty stack trace); scopes to the
+   * error group of `errorType`, a missing type when unset.
+   */
   errorStacktrace?: string;
   filters?: OverviewFilters;
 }
@@ -124,12 +127,14 @@ export interface TrafficDropAlertInput extends BaseAlertRuleInput {
 export interface MobileCrashFreeSessionsAlertInput extends BaseAlertRuleInput {
   templateId: 'mobile_crash_free_sessions';
   osName?: string;
+  release?: string;
 }
 
 export interface MobileFreezeRateAlertInput extends BaseAlertRuleInput {
   templateId: 'mobile_freeze_rate';
   freezeKind?: MobileFreezeKind;
   osName?: string;
+  release?: string;
 }
 
 export type CreateAlertRuleInput =

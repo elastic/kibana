@@ -31,6 +31,7 @@ export interface CreateAlertPrefill {
   errorStacktrace?: string;
   environment?: string;
   osName?: string;
+  release?: string;
   filters?: OverviewFilters;
   groupBy?: readonly AlertGroupByField[];
   threshold?: number;
