@@ -50,7 +50,7 @@ export const GAP_AUTO_FILL_SCHEDULER_CONCURRENT_WRITE_MESSAGE =
   'The gap auto fill scheduler was modified by a concurrent request. Retrieve it and retry.';
 
 export const GAP_AUTO_FILL_SCHEDULER_TASK_CONFLICT_MESSAGE =
-  'The task id of this space\'s gap auto fill scheduler is owned by a scheduler created with the same id in another space through the internal alerting gap auto fill scheduler API. Disable or delete that scheduler, then retry.';
+  "The task id of this space's gap auto fill scheduler is owned by a scheduler created with the same id in another space through the internal alerting gap auto fill scheduler API. Disable or delete that scheduler, then retry.";
 
 export const GAP_AUTO_FILL_SCHEDULER_RULE_TYPES_CONFLICT_MESSAGE =
   'Another gap auto fill scheduler in this space already covers Security Solution rule types. It was not created through this API and cannot be managed here: delete it through the API that created it (the internal alerting gap auto fill scheduler API), or remove the Security Solution rule types from it, then retry.';
@@ -149,7 +149,10 @@ export const validateGapAutoFillSchedulerAttributes = ({
   body,
   existing,
 }: {
-  attributes: Pick<SecurityGapAutoFillSchedulerAttributes, 'schedule' | 'gapFillRange' | 'ruleTypes'>;
+  attributes: Pick<
+    SecurityGapAutoFillSchedulerAttributes,
+    'schedule' | 'gapFillRange' | 'ruleTypes'
+  >;
   body: Pick<PatchGapAutoFillSchedulerRequestBody, 'enabled' | 'schedule' | 'gap_fill_range'>;
   /** The scheduler a `PATCH` applies to; omitted for a `PUT`, which checks everything */
   existing?: Pick<GapAutoFillSchedulerResponse, 'enabled'>;
@@ -169,7 +172,10 @@ export const validateGapAutoFillSchedulerAttributes = ({
   if (alertingError) {
     throw Boom.badRequest(alertingError);
   }
-  if (interval && parseDuration(attributes.schedule.interval) > MAX_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS) {
+  if (
+    interval &&
+    parseDuration(attributes.schedule.interval) > MAX_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS
+  ) {
     throw Boom.badRequest(
       `schedule.interval cannot exceed ${MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS} days`
     );

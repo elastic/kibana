@@ -35,8 +35,10 @@ export default ({ getService }: FtrProviderContext) => {
   const retry = getService('retry');
   const spaces = getService('spaces');
 
-  const getScheduler = (agent: SuperTest.Agent = supertest, path: string = DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL) =>
-    agent.get(path).set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
+  const getScheduler = (
+    agent: SuperTest.Agent = supertest,
+    path: string = DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL
+  ) => agent.get(path).set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
 
   const upsertScheduler = (
     body: Record<string, unknown>,
@@ -60,16 +62,15 @@ export default ({ getService }: FtrProviderContext) => {
       .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION)
       .send(body);
 
-  const deleteScheduler = (agent: SuperTest.Agent = supertest, path: string = DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL) =>
-    agent.delete(path).set('kbn-xsrf', 'true').set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
+  const deleteScheduler = (
+    agent: SuperTest.Agent = supertest,
+    path: string = DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL
+  ) => agent.delete(path).set('kbn-xsrf', 'true').set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
 
   const getSchedulerTaskById = async (schedulerId: string) => {
     const result = await es.get<{
       task: { runAt: string; scheduledAt: string; status: string; schedule?: { interval: string } };
-    }>(
-      { index: '.kibana_task_manager', id: `task:${schedulerId}` },
-      { ignore: [404] }
-    );
+    }>({ index: '.kibana_task_manager', id: `task:${schedulerId}` }, { ignore: [404] });
     return result.found ? result._source?.task : undefined;
   };
   const getSchedulerTask = () => getSchedulerTaskById(EXPECTED_SCHEDULER_ID);
@@ -236,7 +237,9 @@ export default ({ getService }: FtrProviderContext) => {
     it('PATCH validates the values it sets and re-validates the stored ones on re-enable', async () => {
       await upsertScheduler({ enabled: true, ...customSettings }).expect(200);
 
-      const { body: interval } = await patchScheduler({ schedule: { interval: '30s' } }).expect(400);
+      const { body: interval } = await patchScheduler({ schedule: { interval: '30s' } }).expect(
+        400
+      );
       expect(interval.message).toEqual('schedule.interval must be at least 1 minute');
       const { body: range } = await patchScheduler({ gap_fill_range: 'now' }).expect(400);
       expect(range.message).toEqual('gap_fill_range must be in the past');
@@ -431,7 +434,10 @@ export default ({ getService }: FtrProviderContext) => {
 
       after(async () => {
         for (const spaceId of [spaceA, spaceB]) {
-          await deleteScheduler(supertest, inSpace(spaceId, DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL));
+          await deleteScheduler(
+            supertest,
+            inSpace(spaceId, DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
+          );
           await spaces.delete(spaceId);
         }
       });
@@ -458,8 +464,16 @@ export default ({ getService }: FtrProviderContext) => {
         const urlA = inSpace(spaceA, DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL);
         const urlB = inSpace(spaceB, DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL);
 
-        await upsertScheduler({ enabled: true, schedule: { interval: '10m' } }, supertest, urlA).expect(200);
-        await upsertScheduler({ enabled: true, schedule: { interval: '5m' } }, supertest, urlB).expect(200);
+        await upsertScheduler(
+          { enabled: true, schedule: { interval: '10m' } },
+          supertest,
+          urlA
+        ).expect(200);
+        await upsertScheduler(
+          { enabled: true, schedule: { interval: '5m' } },
+          supertest,
+          urlB
+        ).expect(200);
 
         // Disabling A through PATCH leaves B running and keeps A's interval
         await patchScheduler({ enabled: false }, supertest, urlA).expect(200);
