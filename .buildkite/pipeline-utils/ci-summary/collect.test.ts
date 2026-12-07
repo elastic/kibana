@@ -63,7 +63,7 @@ const job = (overrides: Partial<Job>): Job =>
     retries_count: 0,
     soft_failed: false,
     ...overrides,
-  } as Job);
+  }) as Job;
 
 const build = (jobs: Job[], overrides: Partial<Build> = {}): Build =>
   ({
@@ -78,7 +78,7 @@ const build = (jobs: Job[], overrides: Partial<Build> = {}): Build =>
     pipeline: { slug: 'kibana-pull-request' },
     jobs,
     ...overrides,
-  } as unknown as Build);
+  }) as unknown as Build;
 
 const NOW = new Date('2026-01-01T01:00:00.000Z');
 
@@ -121,7 +121,7 @@ describe('selectLogTailJobs', () => {
 
 describe('collectSummary', () => {
   const failure = (jobId: string, githubIssue?: string): TestFailure =>
-    ({ jobId, name: 't', githubIssue } as TestFailure);
+    ({ jobId, name: 't', githubIssue }) as TestFailure;
 
   it('produces a schema-valid manifest with per-job detail', () => {
     const b = build(
