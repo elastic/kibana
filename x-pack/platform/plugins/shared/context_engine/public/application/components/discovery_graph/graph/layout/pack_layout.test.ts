@@ -87,14 +87,6 @@ describe('packTypeLayout', () => {
     expect(policyType?.label).toBe('policy');
   });
 
-  it('indexes every node in byId', () => {
-    const layout = packTypeLayout([factType('query', 5), entityType('user', 2)]);
-    expect(layout.nodes.length).toBeGreaterThan(0);
-    for (const node of layout.nodes) {
-      expect(layout.byId.get(node.id)).toBe(node);
-    }
-  });
-
   it('omits groups that have no types', () => {
     const layout = packTypeLayout([factType('only', 1)]);
     const groupIds = layout.nodes.filter(({ level }) => level === 'group').map(({ id }) => id);

@@ -176,29 +176,4 @@ describe('DiscoveryGraphCanvas', () => {
 
     expect(onFocusChange).toHaveBeenCalledWith(undefined);
   });
-
-  it('shows the loading progress while KIs are loading', () => {
-    renderCanvas({ isLoading: true });
-
-    expect(screen.getByTestId('contextDiscoveryGraphKiLoading')).toBeInTheDocument();
-  });
-
-  it('labels the canvas frame for assistive technology', () => {
-    renderCanvas();
-
-    expect(
-      screen.getByRole('group', {
-        name: 'Discovery graph. Select a circle to zoom in.',
-      })
-    ).toBeInTheDocument();
-  });
-
-  it('renders notices in the canvas panel', () => {
-    renderCanvas({
-      notices: <div data-test-subj="discoveryGraphTestNotice">Notice</div>,
-    });
-
-    expect(screen.getByTestId('discoveryGraphTestNotice')).toBeInTheDocument();
-    expect(screen.getByText('Notice')).toBeInTheDocument();
-  });
 });

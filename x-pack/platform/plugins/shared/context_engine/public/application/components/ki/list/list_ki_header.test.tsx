@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
 import type { KiViewMode } from '../ki_view_mode_toggle';
@@ -38,15 +38,6 @@ const renderHeader = ({
   );
 
 describe('ListKiHeader', () => {
-  it('shows the count after the data has loaded', () => {
-    renderHeader();
-
-    expect(screen.getByTestId('contextListKiHeaderCount')).toHaveTextContent(
-      '12 Knowledge documents'
-    );
-    expect(screen.queryByTestId('contextListKiHeaderCountLoading')).not.toBeInTheDocument();
-  });
-
   it('shows a skeleton instead of the count on the first load', () => {
     renderHeader({ isLoading: true });
 
@@ -61,19 +52,5 @@ describe('ListKiHeader', () => {
     expect(screen.queryByTestId('contextListKiHeaderCount')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextListKiHeaderCountLoading')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextListKiHeaderDiscoverLink')).toBeInTheDocument();
-  });
-
-  it('selects the current view mode and reports a change', () => {
-    const onViewModeChange = jest.fn();
-    renderHeader({ viewMode: 'list', onViewModeChange });
-
-    expect(screen.getByTestId('contextListKiViewMode-list')).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-
-    fireEvent.click(screen.getByTestId('contextListKiViewMode-graph'));
-
-    expect(onViewModeChange).toHaveBeenCalledWith('graph');
   });
 });

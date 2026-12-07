@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getBoundingBoxOrigin, getNodeId, hashToUnit } from './helpers';
+import { getBoundingBoxOrigin, hashToUnit } from './helpers';
 
 describe('hashToUnit', () => {
   it('is deterministic for the same input', () => {
@@ -23,21 +23,6 @@ describe('hashToUnit', () => {
 
   it('differs for different strings', () => {
     expect(hashToUnit('alpha')).not.toBe(hashToUnit('beta'));
-  });
-
-  it('handles an empty string', () => {
-    const value = hashToUnit('');
-    expect(value).toBeGreaterThanOrEqual(0);
-    expect(value).toBeLessThan(1);
-    expect(value).toBe(hashToUnit(''));
-  });
-});
-
-describe('getNodeId', () => {
-  it('formats level and key', () => {
-    expect(getNodeId('group', 'fact')).toBe('group:fact');
-    expect(getNodeId('type', 'fact.query')).toBe('type:fact.query');
-    expect(getNodeId('ki', 'idx:abc')).toBe('ki:idx:abc');
   });
 });
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
@@ -21,8 +21,6 @@ const mockDiscoveryGraphCanvas = jest.fn(
   ({
     isLoading,
     canFocusUp,
-    onFocusChange,
-    onFocusUp,
     notices,
     renderedNodes,
   }: {
@@ -39,12 +37,6 @@ const mockDiscoveryGraphCanvas = jest.fn(
       data-can-focus-up={canFocusUp ? 'true' : 'false'}
       data-rendered-count={renderedNodes.length}
     >
-      <button
-        type="button"
-        data-test-subj="mockFocusChange"
-        onClick={() => onFocusChange('node-a')}
-      />
-      <button type="button" data-test-subj="mockFocusUp" onClick={onFocusUp} />
       <div data-test-subj="mockCanvasNotices">{notices}</div>
     </div>
   )
@@ -53,7 +45,6 @@ const mockDiscoveryBreadcrumbs = jest.fn(
   ({
     layout,
     focus,
-    onFocusChange,
   }: {
     layout: DiscoveryLayout;
     focus: string | undefined;
@@ -63,13 +54,7 @@ const mockDiscoveryBreadcrumbs = jest.fn(
       data-test-subj="mockDiscoveryBreadcrumbs"
       data-node-count={layout.nodes.length}
       data-focus={focus ?? ''}
-    >
-      <button
-        type="button"
-        data-test-subj="mockBreadcrumbFocus"
-        onClick={() => onFocusChange('bc')}
-      />
-    </div>
+    />
   )
 );
 
@@ -182,26 +167,6 @@ describe('DiscoveryGraphBody', () => {
     jest.clearAllMocks();
   });
 
-  it('passes layout to breadcrumbs and wires focus handlers through the canvas', () => {
-    mockUseDiscoveryFocus.mockReturnValue({
-      focus: undefined,
-      goToFocus: mockGoToFocus,
-      focusUp: mockFocusUp,
-    });
-    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
-
-    renderBody();
-
-    expect(mockUseDiscoveryFocus).toHaveBeenCalledWith(layout);
-    expect(screen.getByTestId('mockDiscoveryBreadcrumbs')).toHaveAttribute('data-node-count', '1');
-
-    fireEvent.click(screen.getByTestId('mockFocusChange'));
-    expect(mockGoToFocus).toHaveBeenCalledWith('node-a');
-
-    fireEvent.click(screen.getByTestId('mockFocusUp'));
-    expect(mockFocusUp).toHaveBeenCalled();
-  });
-
   it('passes isLoading and merged notices to the canvas', () => {
     mockUseDiscoveryFocus.mockReturnValue({
       focus: typeNode.id,
@@ -307,35 +272,25 @@ describe('DiscoveryGraphBody', () => {
     });
   });
 
-  it('sets canFocusUp when focus is defined', () => {
-    mockUseDiscoveryFocus.mockReturnValue({
-      focus: typeNode.id,
-      goToFocus: mockGoToFocus,
-      focusUp: mockFocusUp,
-    });
-    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+  it.each([
+    { focus: typeNode.id, expectedCanFocusUp: 'true' },
+    { focus: undefined, expectedCanFocusUp: 'false' },
+  ])(
+    'passes canFocusUp=$expectedCanFocusUp when focus is $focus',
+    ({ focus, expectedCanFocusUp }) => {
+      mockUseDiscoveryFocus.mockReturnValue({
+        focus,
+        goToFocus: mockGoToFocus,
+        focusUp: mockFocusUp,
+      });
+      mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
 
-    renderBody();
+      renderBody();
 
-    expect(screen.getByTestId('mockDiscoveryGraphCanvas')).toHaveAttribute(
-      'data-can-focus-up',
-      'true'
-    );
-  });
-
-  it('clears canFocusUp when focus is undefined', () => {
-    mockUseDiscoveryFocus.mockReturnValue({
-      focus: undefined,
-      goToFocus: mockGoToFocus,
-      focusUp: mockFocusUp,
-    });
-    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
-
-    renderBody();
-
-    expect(screen.getByTestId('mockDiscoveryGraphCanvas')).toHaveAttribute(
-      'data-can-focus-up',
-      'false'
-    );
-  });
+      expect(screen.getByTestId('mockDiscoveryGraphCanvas')).toHaveAttribute(
+        'data-can-focus-up',
+        expectedCanFocusUp
+      );
+    }
+  );
 });

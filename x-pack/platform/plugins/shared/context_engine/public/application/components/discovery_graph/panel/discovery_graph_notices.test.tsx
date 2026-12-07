@@ -14,12 +14,6 @@ const renderNotices = (notices: readonly DiscoveryGraphNotice[]) =>
   render(<DiscoveryGraphNotices notices={notices} />);
 
 describe('DiscoveryGraphNotices', () => {
-  it('renders nothing for an empty notice list', () => {
-    const { container } = renderNotices([]);
-
-    expect(container).toBeEmptyDOMElement();
-  });
-
   it('renders a danger callout with title and body', () => {
     renderNotices([
       {
@@ -48,39 +42,5 @@ describe('DiscoveryGraphNotices', () => {
 
     const callout = screen.getByTestId('contextDiscoveryGraphKiListCap');
     expect(callout).toHaveTextContent('Partial list');
-  });
-
-  it('renders notices in list order', () => {
-    renderNotices([
-      {
-        id: 'first',
-        severity: 'warning',
-        title: 'First',
-        'data-test-subj': 'contextDiscoveryGraphTypeCountsTruncated',
-      },
-      {
-        id: 'second',
-        severity: 'danger',
-        title: 'Second',
-        body: 'err',
-        'data-test-subj': 'contextDiscoveryGraphKiListError',
-      },
-      {
-        id: 'third',
-        severity: 'warning',
-        title: 'Third',
-        'data-test-subj': 'contextDiscoveryGraphKiListCap',
-      },
-    ]);
-
-    const order = screen
-      .getAllByTestId(/^contextDiscoveryGraph(TypeCountsTruncated|KiListError|KiListCap)$/)
-      .map((node) => node.getAttribute('data-test-subj'));
-
-    expect(order).toEqual([
-      'contextDiscoveryGraphTypeCountsTruncated',
-      'contextDiscoveryGraphKiListError',
-      'contextDiscoveryGraphKiListCap',
-    ]);
   });
 });

@@ -43,19 +43,15 @@ describe('useShowLabel', () => {
     expect(result.current).toBe(false);
   });
 
-  it('is true when the label meets the minimum font size threshold', () => {
+  it('is true when the label meets or exceeds the minimum font size threshold', () => {
     mockTransform = [0, 0, 0.2];
     const fontSizeAtThreshold = MOCK_MIN_FONT_PX / mockTransform[2];
+    const { result: atThreshold } = renderHook(() => useShowLabel(fontSizeAtThreshold));
+    expect(atThreshold.current).toBe(true);
 
-    const { result } = renderHook(() => useShowLabel(fontSizeAtThreshold));
-    expect(result.current).toBe(true);
-  });
-
-  it('is true above the minimum font size threshold', () => {
     mockTransform = [0, 0, 0.25];
     const fontSizeAboveMin = MOCK_MIN_FONT_PX / mockTransform[2] + 10;
-
-    const { result } = renderHook(() => useShowLabel(fontSizeAboveMin));
-    expect(result.current).toBe(true);
+    const { result: aboveThreshold } = renderHook(() => useShowLabel(fontSizeAboveMin));
+    expect(aboveThreshold.current).toBe(true);
   });
 });

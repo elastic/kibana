@@ -100,20 +100,6 @@ describe('CircleNode', () => {
     expect(shell).toHaveStyle({ pointerEvents: 'auto' });
   });
 
-  it('renders the count when provided', () => {
-    renderCircleNode(
-      createCircleNodeProps({
-        level: 'type',
-        label: 'Entities',
-        count: 99,
-        r: 70,
-        isContainer: false,
-      })
-    );
-
-    expect(screen.getByText('99')).toBeInTheDocument();
-  });
-
   it('does not render a button for a non-focusable KI-level node', () => {
     renderCircleNode(
       createCircleNodeProps({

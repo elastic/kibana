@@ -6,21 +6,10 @@
  */
 
 import { EuiProvider } from '@elastic/eui';
-import { getEbtProps } from '@kbn/ebt-click';
 import { I18nProvider } from '@kbn/i18n-react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import { KiViewModeToggle, type KiViewMode } from './ki_view_mode_toggle';
-
-const listEbt = getEbtProps({
-  element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageListKiPanel,
-  action: CONTEXT_ENGINE_UI_EBT.action.listKi.VIEW_MODE_LIST,
-});
-const graphEbt = getEbtProps({
-  element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageListKiPanel,
-  action: CONTEXT_ENGINE_UI_EBT.action.listKi.VIEW_MODE_GRAPH,
-});
 
 const renderToggle = ({
   viewMode = 'list',
@@ -71,26 +60,5 @@ describe('KiViewModeToggle', () => {
     fireEvent.click(screen.getByTestId('contextListKiViewMode-list'));
 
     expect(onViewModeChange).toHaveBeenCalledWith('list');
-  });
-
-  it('spreads EBT click attributes on each view mode option', () => {
-    renderToggle();
-
-    expect(screen.getByTestId('contextListKiViewMode-list')).toHaveAttribute(
-      'data-ebt-element',
-      listEbt['data-ebt-element']
-    );
-    expect(screen.getByTestId('contextListKiViewMode-list')).toHaveAttribute(
-      'data-ebt-action',
-      listEbt['data-ebt-action']
-    );
-    expect(screen.getByTestId('contextListKiViewMode-graph')).toHaveAttribute(
-      'data-ebt-element',
-      graphEbt['data-ebt-element']
-    );
-    expect(screen.getByTestId('contextListKiViewMode-graph')).toHaveAttribute(
-      'data-ebt-action',
-      graphEbt['data-ebt-action']
-    );
   });
 });

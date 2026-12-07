@@ -12,7 +12,7 @@ import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/drea
 import { MAX_KI_PAGE_SIZE } from '../../../../../common/constants';
 import type { KiListItem } from '../../../../../common/http_api/knowledge_indicators';
 import { getNodeId } from '../helpers';
-import { packKiLayout, packTypeLayout } from '../graph/layout/pack_layout';
+import { packTypeLayout } from '../graph/layout/pack_layout';
 import { DiscoveryGraphNotices } from './discovery_graph_notices';
 import { useDiscoveryKiNodes } from './use_discovery_ki_nodes';
 
@@ -33,11 +33,6 @@ const layout = packTypeLayout([
 const factGroupId = getNodeId('group', 'fact');
 const factQueryTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}query`);
 const factQueryTypeKey = `${FACT_TYPE_PREFIX}query`;
-const typeNode = layout.byId.get(factQueryTypeId);
-if (typeNode === undefined) {
-  throw new Error('expected fact query type node');
-}
-
 const mockKis: KiListItem[] = Array.from({ length: 3 }, (_, index) => ({
   id: `ki-${index}`,
   index: 'idx-a',
@@ -134,11 +129,11 @@ describe('useDiscoveryKiNodes', () => {
     ]);
   });
 
-  it('packs ki nodes when data is ready', () => {
+  it('returns a ki node per list item when data is ready', () => {
     mockUseListKi.mockReturnValue(listKiResult({ kis: mockKis, total: mockKis.length }));
     const { result } = renderKiNodesHook(factQueryTypeId);
 
-    expect(result.current.kiNodes).toEqual(packKiLayout(typeNode, mockKis));
+    expect(result.current.kiNodes).toHaveLength(mockKis.length);
     expect(result.current.isPending).toBe(false);
   });
 

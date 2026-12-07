@@ -74,7 +74,6 @@ describe('toFlowNode', () => {
 
     const flow = toFlowNode(rendered);
 
-    expect(flow.type).toBe('dot');
     expect(flow.type).toBe(LEVELS.ki.shape);
     expect(flow.selected).toBe(false);
     expect(flow.data).toEqual({

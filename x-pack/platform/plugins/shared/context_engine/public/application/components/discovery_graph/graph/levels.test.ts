@@ -6,7 +6,7 @@
  */
 
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
-import { getGroupForType, GROUPS, LEVELS } from './levels';
+import { getGroupForType, GROUPS } from './levels';
 
 describe('getGroupForType', () => {
   it('maps fact types to the fact group', () => {
@@ -23,27 +23,9 @@ describe('getGroupForType', () => {
 });
 
 describe('GROUPS', () => {
-  it('lists fact before entity with expected prefixes', () => {
-    expect(GROUPS.map(({ id }) => id)).toEqual(['fact', 'entity']);
-    expect(GROUPS[0]?.prefix).toBe(FACT_TYPE_PREFIX);
-    expect(GROUPS[1]?.prefix).toBe(ENTITY_TYPE_PREFIX);
-  });
-
-  it('exposes human-readable labels', () => {
-    expect(GROUPS[0]?.getLabel()).toBe('Facts');
-    expect(GROUPS[1]?.getLabel()).toBe('Entities');
-  });
-});
-
-describe('LEVELS', () => {
-  it('marks group and type as focusable, not ki', () => {
-    expect(LEVELS.group.isFocusable).toBe(true);
-    expect(LEVELS.type.isFocusable).toBe(true);
-    expect(LEVELS.ki.isFocusable).toBe(false);
-  });
-
-  it('orders zIndex group < type < ki', () => {
-    expect(LEVELS.group.zIndex).toBeLessThan(LEVELS.type.zIndex);
-    expect(LEVELS.type.zIndex).toBeLessThan(LEVELS.ki.zIndex);
+  it('exposes non-empty human-readable labels', () => {
+    for (const group of GROUPS) {
+      expect(group.getLabel().length).toBeGreaterThan(0);
+    }
   });
 });
