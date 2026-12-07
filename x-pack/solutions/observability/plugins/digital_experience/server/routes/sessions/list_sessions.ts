@@ -14,7 +14,6 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
 import {
   SESSIONS_INDEX_PATTERN,
-  SESSIONS_LOOKBACK_DAYS,
   emptyWebVitals,
   type SessionListFacets,
   type SessionListResponse,
@@ -322,7 +321,6 @@ export const parseListSessionsResponse = (
     total: totalHitsOf(response.hits.total),
     page,
     perPage,
-    retentionDays: SESSIONS_LOOKBACK_DAYS,
     facets: {
       browsers: bucketCounts(aggs?.browsers.values),
       os: bucketCounts(aggs?.os.values),
