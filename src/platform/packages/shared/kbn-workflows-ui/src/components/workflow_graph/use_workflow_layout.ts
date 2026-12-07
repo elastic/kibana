@@ -12,7 +12,12 @@ import { Position } from '@xyflow/react';
 import { useCallback, useMemo, useRef } from 'react';
 import useLatest from 'react-use/lib/useLatest';
 import { i18n } from '@kbn/i18n';
-import { ExecutionStatus, getTriggerName, transformWorkflowToGraph } from '@kbn/workflows';
+import {
+  ExecutionStatus,
+  getIfGuardStepId,
+  getTriggerName,
+  transformWorkflowToGraph,
+} from '@kbn/workflows';
 import type {
   HandleSide,
   LayoutDirection,
@@ -105,7 +110,7 @@ const isSkippedByGuard = (
 ): boolean =>
   stepExecution === undefined &&
   label !== undefined &&
-  stepExecutionMap?.[`if_${label}`]?.status === ExecutionStatus.COMPLETED;
+  stepExecutionMap?.[getIfGuardStepId(label)]?.status === ExecutionStatus.COMPLETED;
 
 const HANDLE_SIDE_TO_POSITION: Record<HandleSide, Position> = {
   top: Position.Top,

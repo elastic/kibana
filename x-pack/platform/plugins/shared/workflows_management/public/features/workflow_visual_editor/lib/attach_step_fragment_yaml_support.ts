@@ -131,6 +131,7 @@ export const attachStepFragmentYamlSupport = (
   };
 
   const runValidation = async (): Promise<void> => {
+    if (isDisposed) return;
     abortController?.abort();
     const target = resolveTarget();
     if (!target) {
