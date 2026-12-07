@@ -1706,9 +1706,9 @@ describe('When rendering the StorageProvidersLayout', () => {
       await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
       await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
 
-      expect(
-        await renderResult.findByTestId('storageProviderFlyout-saveError')
-      ).toHaveTextContent(PROVIDER_CHANGED_MESSAGE);
+      expect(await renderResult.findByTestId('storageProviderFlyout-saveError')).toHaveTextContent(
+        PROVIDER_CHANGED_MESSAGE
+      );
       expect(renderResult.queryByTestId('storageProviderFlyout-keySaveError')).toBeNull();
       const containerInput = renderResult.getByTestId('storageProviderFlyout-containerInput');
       expect(containerInput).toHaveValue('changed-elsewhere');

@@ -356,7 +356,9 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
         .catch(async (error: IHttpFetchError) => {
           // As with a policy update: without loading the latest policy, every retry would fail
           // again. If it can't be loaded, the server's error is shown.
-          const latestPolicy = isPolicyVersionConflict(error) ? await loadLatestPolicy() : undefined;
+          const latestPolicy = isPolicyVersionConflict(error)
+            ? await loadLatestPolicy()
+            : undefined;
 
           if (!isDialogOpenRef.current) {
             toasts.addDanger({
