@@ -35,7 +35,7 @@ const isModifiedClick = (event: React.MouseEvent): boolean =>
 
 export const useIsThread = (): boolean => {
   const { conversation } = useConversation();
-  return conversation ? isThread(conversation) : false;
+  return isThread(conversation);
 };
 
 export const useThreadParent = (): ThreadParent | undefined => {
