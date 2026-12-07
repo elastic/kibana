@@ -36,9 +36,20 @@ interface SelectOptionOptions extends OptionsListInteractionOptions {
 export class OptionsListControl {
   /** Visible when the popover is open and options have loaded. */
   private readonly availableOptions: Locator;
+  /**
+   * Label of an open popover that tells how many options the field has in total, for example
+   * `5 options`. Unlike the rendered list, it is not capped by the page size.
+   */
+  readonly cardinalityLabel: Locator;
+  /** The popover panel, matched only once the focus trap around it is turned on. */
+  private readonly openPopoverPanel: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.availableOptions = this.page.testSubj.locator('optionsList-control-available-options');
+    this.openPopoverPanel = this.page
+      .locator('[data-focus-lock-disabled="false"] > [role="dialog"]')
+      .filter({ has: this.availableOptions });
+    this.cardinalityLabel = this.page.testSubj.locator('optionsList-cardinality-label');
   }
 
   /**
@@ -54,6 +65,9 @@ export class OptionsListControl {
    */
   async ensurePopoverIsClosed(options?: OptionsListInteractionOptions): Promise<void> {
     if (await this.availableOptions.isVisible()) {
+      // The popover handles Escape through its focus trap, which only turns on once the open
+      // transition has finished; an Escape pressed before that is ignored
+      await this.openPopoverPanel.waitFor({ state: 'visible' });
       await this.page.keyboard.press('Escape');
       await this.availableOptions.waitFor({ state: 'hidden', timeout: options?.timeout });
     }
@@ -88,6 +102,27 @@ export class OptionsListControl {
    */
   async getAvailableOptionsCount(): Promise<number> {
     return Number((await this.availableOptions.getAttribute('data-option-count')) ?? '0');
+  }
+
+  /**
+   * Returns the suggestions of an open popover with their document counts, in display order.
+   * The "Exists" option is left out. Reads the rendered rows only, so it is meant for lists short
+   * enough to fit in the popover without scrolling.
+   */
+  async getAvailableOptions(): Promise<Record<string, number>> {
+    const prefix = 'optionsList-control-selection-';
+    return this.availableOptions.locator(`[data-test-subj^="${prefix}"]`).evaluateAll(
+      (rows, subjPrefix) =>
+        rows.reduce<Record<string, number>>((options, row) => {
+          const value = (row.getAttribute('data-test-subj') ?? '').slice(subjPrefix.length);
+          if (value === 'exists') {
+            return options;
+          }
+          const badge = row.querySelector('[data-test-subj="optionsList-document-count-badge"]');
+          return { ...options, [value]: Number((badge?.textContent ?? '').replace(/\D/g, '')) };
+        }, {}),
+      prefix
+    );
   }
 
   /**
