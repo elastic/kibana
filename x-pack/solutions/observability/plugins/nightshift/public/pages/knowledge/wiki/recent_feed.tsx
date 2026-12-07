@@ -12,6 +12,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import { teamNodeId, type KnowledgeGraph, type KnowledgeNodeKind } from './knowledge_graph';
+import { getKindSingularLabel } from './kind_labels';
 import { useKindColors } from './kind_style';
 import { useInvestigationUrl } from './details_panel';
 
@@ -33,7 +34,7 @@ export interface RecentEntry {
 export const buildRecent = (graph: KnowledgeGraph, teams: Team[]): RecentEntry[] => {
   const entries: RecentEntry[] = [];
   for (const node of graph.nodes) {
-    if (node.pageId && node.updatedAt) {
+    if (node.updatedAt) {
       entries.push({
         key: `page:${node.id}`,
         at: node.updatedAt,
@@ -132,11 +133,9 @@ export const RecentFeed = ({
                       })}
                     </EuiLink>
                   ) : null}
-                  {!entry.change && !entry.conversationId
-                    ? i18n.translate('xpack.nightshift.knowledge.recent.written', {
-                        defaultMessage: 'wiki page written',
-                      })
-                    : null}
+                  {!entry.change && !entry.conversationId ? (
+                    <>{getKindSingularLabel(entry.kind).toLowerCase()}</>
+                  ) : null}
                 </EuiText>
               </EuiFlexItem>
               <EuiFlexItem grow={false}>

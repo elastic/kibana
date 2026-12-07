@@ -10,12 +10,12 @@ import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../../hooks/use_kibana';
 import type { KnowledgeNode } from './knowledge_graph';
-import { getWikiEntityTypeSingularLabel } from './entity_type_labels';
+import { getKindSingularLabel } from './kind_labels';
 
 export type AskIntent = 'update' | 'corroborate';
 
 export const buildAskMessage = (node: KnowledgeNode, intent: AskIntent): string => {
-  const kind = getWikiEntityTypeSingularLabel(node.kind).toLowerCase();
+  const kind = getKindSingularLabel(node.kind).toLowerCase();
   return intent === 'corroborate'
     ? i18n.translate('xpack.nightshift.knowledge.ask.corroborateMessage', {
         defaultMessage:

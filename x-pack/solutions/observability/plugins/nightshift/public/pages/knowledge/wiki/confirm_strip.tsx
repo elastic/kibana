@@ -31,6 +31,7 @@ import {
   type KnowledgeGraph,
   type KnowledgeNode,
 } from './knowledge_graph';
+import { getKindSingularLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
 import type { AskIntent } from './use_ask_nightshift';
 
@@ -72,14 +73,10 @@ export const buildNudges = (graph: KnowledgeGraph, teams: Team[]): Nudge[] => {
     .map((team) => ({ key: `team:${team.slug}`, type: 'team', team }));
   const pages: Nudge[] = graph.nodes
     .filter(
-      (node) =>
-        node.pageId !== undefined &&
-        node.certainty === 'unconfirmed' &&
-        node.kind !== 'team' &&
-        node.kind !== 'service'
+      (node) => node.certainty === 'unconfirmed' && node.kind !== 'team' && node.kind !== 'service'
     )
     .map((node) => ({ key: `page:${node.id}`, type: 'page', node }));
-  return [...busy, ...suggestedTeams, ...pages, ...quiet];
+  return [...busy, ...pages, ...suggestedTeams, ...quiet];
 };
 
 const Card = ({
@@ -337,6 +334,9 @@ export const ConfirmStrip = ({
               }
             >
               <strong>{nudge.node.label}</strong>
+              <EuiText size="xs" color="subdued">
+                {getKindSingularLabel(nudge.node.kind)}
+              </EuiText>
             </Card>
           );
         })}

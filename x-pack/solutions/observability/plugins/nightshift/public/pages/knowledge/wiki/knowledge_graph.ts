@@ -6,12 +6,18 @@
  */
 
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
+import type { DecisionTreeSummary } from '../decision_trees/types';
+import type { MemorySummary } from '../memory/types';
 import type { WikiEntityType, WikiPageSummary } from './types';
 
-/** Teams and services are nodes even without a wiki page; every other kind is a wiki page. */
-export type KnowledgeNodeKind = WikiEntityType;
+/**
+ * Teams and services are nodes even without a wiki page. Wiki pages bring their own entity type;
+ * memory pages and decision trees, which live in their own stores, are two more kinds.
+ */
+export type KnowledgeNodeKind = WikiEntityType | 'memory' | 'decision_tree';
 
-export type Certainty = 'confirmed' | 'unconfirmed';
+/** Memories carry no status of their own: they were learned, and nobody has had to confirm them. */
+export type Certainty = 'confirmed' | 'unconfirmed' | 'learned';
 
 export interface KnowledgeNode {
   id: string;
@@ -21,9 +27,15 @@ export interface KnowledgeNode {
   /** The cluster the node is drawn in: its owning team, `unowned` or `knowledge`. */
   cluster: string;
   pageId?: string;
+  memoryId?: string;
+  /** The symptom a decision tree is filed under. */
+  treeSymptom?: string;
   teamSlug?: string;
   service?: string;
+  /** A short excerpt, shown in the details panel and searched. */
   description?: string;
+  /** Everything searchable about the node beyond its label and excerpt. */
+  searchText?: string;
   /** Investigations that concern the service; drives node size. */
   investigations: number;
   updatedAt?: string;
@@ -63,6 +75,8 @@ export const nameKey = (name: string): string =>
 export const teamNodeId = (slug: string) => `team:${slug}`;
 export const serviceNodeId = (service: string) => `service:${nameKey(service)}`;
 export const pageNodeId = (pageId: string) => `page:${pageId}`;
+export const memoryNodeId = (memoryId: string) => `memory:${memoryId}`;
+export const treeNodeId = (symptom: string) => `tree:${symptom}`;
 
 const SERVICE_PAGE_PREFIX = 'wiki_service_';
 const TEAM_PAGE_PREFIX = 'wiki_team_';
@@ -71,15 +85,38 @@ const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\
 
 /** Shorter names ("api", "db") would match half the wiki. */
 const MIN_MENTION_LENGTH = 4;
+/** A long memory naming dozens of services is about none of them in particular. */
+const MAX_MENTIONS = 6;
+const EXCERPT_LENGTH = 240;
+const SEARCH_TEXT_LENGTH = 4000;
+
+/** "Ingress-Proxy", "ingress proxy" and "ingress_proxy" all become "ingress proxy". */
+const words = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+const excerptOf = (text: string | undefined): string | undefined => {
+  const clean = text?.replace(/\s+/g, ' ').trim();
+  if (!clean) {
+    return undefined;
+  }
+  return clean.length > EXCERPT_LENGTH ? `${clean.slice(0, EXCERPT_LENGTH - 1)}…` : clean;
+};
 
 export const buildKnowledgeGraph = ({
   pages,
   teams,
   serviceCounts,
+  memories = [],
+  trees = [],
 }: {
   pages: WikiPageSummary[];
   teams: Team[];
   serviceCounts: Array<{ service: string; count: number }>;
+  memories?: MemorySummary[];
+  trees?: DecisionTreeSummary[];
 }): KnowledgeGraph => {
   const byId = new Map<string, KnowledgeNode>();
   const edges = new Map<string, KnowledgeEdge>();
@@ -97,7 +134,7 @@ export const buildKnowledgeGraph = ({
     }
     const id = `${source}->${target}`;
     const existing = edges.get(id);
-    if (!existing || (existing.certainty === 'unconfirmed' && certainty === 'confirmed')) {
+    if (!existing || (existing.certainty !== 'confirmed' && certainty === 'confirmed')) {
       edges.set(id, { id, source, target, kind, certainty });
     }
   };
@@ -210,22 +247,74 @@ export const buildKnowledgeGraph = ({
     });
   }
 
-  // Alerts, runbooks and the like link to the teams and services they name.
-  const mentionable = [...byId.values()].filter(
-    (node) =>
-      (node.kind === 'service' || node.kind === 'team') && node.label.length >= MIN_MENTION_LENGTH
-  );
-  const patterns = mentionable.map((node) => ({
-    node,
-    pattern: new RegExp(`(^|[^a-z0-9])${escapeRegExp(node.label.toLowerCase())}($|[^a-z0-9])`),
-  }));
+  // Memory pages and decision trees come from their own stores. `matchText` is what links them to
+  // the teams and services they name; it is longer than anything shown.
+  const matchTexts = new Map<string, string>();
+  for (const memory of memories) {
+    if (memory.archived) {
+      continue;
+    }
+    const id = memoryNodeId(memory.id);
+    byId.set(id, {
+      id,
+      kind: 'memory',
+      label: memory.title,
+      certainty: 'learned',
+      cluster: KNOWLEDGE_CLUSTER,
+      memoryId: memory.id,
+      description: excerptOf(memory.context),
+      searchText: `${memory.context ?? ''} ${(memory.tags ?? []).join(' ')}`
+        .toLowerCase()
+        .slice(0, SEARCH_TEXT_LENGTH),
+      investigations: 0,
+      updatedAt: memory.updated_at,
+      conversationId: memory.conversation_id,
+    });
+    matchTexts.set(id, `${memory.title} ${memory.context ?? ''}`);
+  }
+  for (const tree of trees) {
+    if (tree.status === 'archived') {
+      continue;
+    }
+    const id = treeNodeId(tree.symptom);
+    byId.set(id, {
+      id,
+      kind: 'decision_tree',
+      label: tree.title,
+      certainty: tree.status === 'established' ? 'confirmed' : 'unconfirmed',
+      cluster: KNOWLEDGE_CLUSTER,
+      treeSymptom: tree.symptom,
+      description: `${tree.symptom} · ${tree.node_count} steps`,
+      searchText: tree.symptom.toLowerCase(),
+      investigations: 0,
+      updatedAt: tree.updated_at,
+    });
+    matchTexts.set(id, `${tree.title} ${tree.symptom}`);
+  }
+
+  // Alerts, runbooks, memories and trees link to the teams and services they name.
+  const patterns = [...byId.values()]
+    .filter(
+      (node) =>
+        (node.kind === 'service' || node.kind === 'team') && node.label.length >= MIN_MENTION_LENGTH
+    )
+    .sort((a, b) => b.label.length - a.label.length)
+    .map((node) => ({
+      node,
+      pattern: new RegExp(`(^| )${escapeRegExp(words(node.label))}($| )`),
+    }));
   for (const node of byId.values()) {
     if (node.kind === 'service' || node.kind === 'team') {
       continue;
     }
-    const text = `${node.label} ${node.description ?? ''}`.toLowerCase();
+    const text = words(matchTexts.get(node.id) ?? `${node.label} ${node.description ?? ''}`);
+    let linked = 0;
     for (const { node: target, pattern } of patterns) {
+      if (linked >= MAX_MENTIONS) {
+        break;
+      }
       if (pattern.test(text)) {
+        linked += 1;
         addEdge(node.id, target.id, 'mentions', node.certainty);
         if (node.cluster === KNOWLEDGE_CLUSTER) {
           node.cluster = target.cluster;
@@ -249,13 +338,20 @@ export const buildKnowledgeGraph = ({
   return { nodes: [...byId.values()], edges: [...edges.values()], byId, neighbours };
 };
 
+/** Words people search for that the kind's name alone would not match. */
+const KIND_SYNONYMS: Partial<Record<KnowledgeNodeKind, string>> = {
+  decision_tree: 'decision tree runbook alert failure',
+  memory: 'memory learned',
+};
+
 /** True when the node matches every word of the search. */
 export const matchesQuery = (node: KnowledgeNode, query: string): boolean => {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) {
     return true;
   }
-  const text =
-    `${node.label} ${node.kind} ${node.description ?? ''} ${node.source ?? ''}`.toLowerCase();
-  return words.every((word) => text.includes(word));
+  const text = `${node.label} ${node.kind.replace('_', ' ')} ${KIND_SYNONYMS[node.kind] ?? ''} ${
+    node.description ?? ''
+  } ${node.source ?? ''} ${node.searchText ?? ''}`.toLowerCase();
+  return terms.every((term) => text.includes(term));
 };

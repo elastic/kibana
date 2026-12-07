@@ -29,7 +29,7 @@ import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import { SuggestedBadge } from '../../../components/ui/ownership_evidence';
 import { useOwnershipActions } from '../../../data/ownership/use_ownership';
 import { useKibana } from '../../../hooks/use_kibana';
-import { getWikiEntityTypeLabel, getWikiEntityTypeSingularLabel } from './entity_type_labels';
+import { getKindLabel, getKindSingularLabel } from './kind_labels';
 import {
   nameKey,
   type KnowledgeGraph,
@@ -44,6 +44,9 @@ const MAX_LIST = 60;
 
 const CONFIRMED = i18n.translate('xpack.nightshift.knowledge.details.confirmed', {
   defaultMessage: 'Confirmed',
+});
+const LEARNED = i18n.translate('xpack.nightshift.knowledge.details.learned', {
+  defaultMessage: 'Learned',
 });
 const NOT_CONFIRMED = i18n.translate('xpack.nightshift.knowledge.details.notConfirmed', {
   defaultMessage: 'Not confirmed',
@@ -96,7 +99,7 @@ const NodeRow = ({
       `}
     >
       <EuiFlexItem grow={false}>
-        <Dot kind={node.kind} confirmed={node.certainty === 'confirmed'} />
+        <Dot kind={node.kind} confirmed={node.certainty !== 'unconfirmed'} />
       </EuiFlexItem>
       <EuiFlexItem
         className={css`
@@ -161,7 +164,7 @@ export const OverviewPanel = ({
     for (const node of graph.nodes) {
       const entry = counts.get(node.kind) ?? { total: 0, confirmed: 0 };
       entry.total += 1;
-      entry.confirmed += node.certainty === 'confirmed' ? 1 : 0;
+      entry.confirmed += node.certainty === 'unconfirmed' ? 0 : 1;
       counts.set(node.kind, entry);
     }
     return [...counts.entries()].sort((a, b) =>
@@ -169,8 +172,10 @@ export const OverviewPanel = ({
     );
   }, [graph]);
   const confirmed = graph.nodes.filter((node) => node.certainty === 'confirmed').length;
+  const learned = graph.nodes.filter((node) => node.certainty === 'learned').length;
   const total = graph.nodes.length;
   const share = total === 0 ? 0 : Math.round((confirmed / total) * 100);
+  const learnedShare = total === 0 ? 0 : Math.round((learned / total) * 100);
 
   return (
     <div data-test-subj="nightshiftKnowledgeOverview">
@@ -192,7 +197,7 @@ export const OverviewPanel = ({
               onSelect={onSelect}
               trailing={
                 <EuiText size="xs" color="subdued">
-                  {getWikiEntityTypeSingularLabel(node.kind)}
+                  {getKindSingularLabel(node.kind)}
                 </EuiText>
               }
             />
@@ -231,6 +236,13 @@ export const OverviewPanel = ({
             background: ${euiTheme.colors.success};
           `}
         />
+        <div
+          className={css`
+            inline-size: ${learnedShare}%;
+            background: ${euiTheme.colors.primary};
+            opacity: 0.45;
+          `}
+        />
       </div>
       <EuiSpacer size="xs" />
       <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
@@ -241,7 +253,12 @@ export const OverviewPanel = ({
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiText size="xs" color="subdued">
-            <strong>{total - confirmed}</strong> {NOT_CONFIRMED.toLowerCase()}
+            {learned > 0 ? (
+              <>
+                <strong>{learned}</strong> {LEARNED.toLowerCase()} ·{' '}
+              </>
+            ) : null}
+            <strong>{total - confirmed - learned}</strong> {NOT_CONFIRMED.toLowerCase()}
           </EuiText>
         </EuiFlexItem>
       </EuiFlexGroup>
@@ -280,7 +297,7 @@ export const OverviewPanel = ({
                 flex: 1;
               `}
             >
-              {getWikiEntityTypeLabel(kind)}
+              {getKindLabel(kind)}
             </EuiText>
             {counts.total - counts.confirmed > 0 && (
               <EuiText size="xs" color="subdued">
@@ -371,7 +388,7 @@ export const NodeDetails = ({
         </EuiFlexItem>
         <EuiFlexItem>
           <EuiText size="xs" color="subdued">
-            {getWikiEntityTypeSingularLabel(node.kind)}
+            {getKindSingularLabel(node.kind)}
           </EuiText>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
@@ -393,6 +410,8 @@ export const NodeDetails = ({
         <EuiFlexItem grow={false}>
           {confirmed ? (
             <EuiBadge color="success">{CONFIRMED}</EuiBadge>
+          ) : node.certainty === 'learned' ? (
+            <EuiBadge color="primary">{LEARNED}</EuiBadge>
           ) : node.kind === 'team' && node.teamSlug && team ? (
             <SuggestedBadge team={node.teamSlug} />
           ) : (
@@ -587,7 +606,7 @@ export const NodeDetails = ({
               onSelect={onSelect}
               trailing={
                 <EuiText size="xs" color="subdued">
-                  {getWikiEntityTypeSingularLabel(neighbour.kind)}
+                  {getKindSingularLabel(neighbour.kind)}
                 </EuiText>
               }
             />

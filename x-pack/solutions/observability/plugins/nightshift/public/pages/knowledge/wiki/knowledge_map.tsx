@@ -319,6 +319,24 @@ export function KnowledgeMap({
               }
               const color = colors[node.kind];
               const confirmed = node.certainty === 'confirmed';
+              const unconfirmed = node.certainty === 'unconfirmed';
+              const isRound = node.kind === 'team' || node.kind === 'service';
+              const shape = {
+                fill: color,
+                fillOpacity: confirmed
+                  ? 0.95
+                  : unconfirmed
+                    ? node.kind === 'team'
+                      ? 0.7
+                      : 0.4
+                    : 0.7,
+                stroke: unconfirmed ? color : euiTheme.colors.backgroundBasePlain,
+                strokeWidth: (unconfirmed ? 1.2 : 1.5) / t.k,
+                // Dashes on a dot a few pixels wide read as noise, so only big nodes get them.
+                strokeDasharray:
+                  !unconfirmed || position.r * t.k < 7 ? undefined : `${3 / t.k} ${2 / t.k}`,
+                strokeOpacity: unconfirmed ? 0.9 : 1,
+              };
               const dimmed = isDimmed(node.id);
               const selected = node.id === selectedId;
               return (
@@ -357,20 +375,22 @@ export function KnowledgeMap({
                       strokeWidth={2 / t.k}
                     />
                   )}
-                  <circle
-                    cx={position.x}
-                    cy={position.y}
-                    r={position.r}
-                    fill={color}
-                    fillOpacity={confirmed ? 0.95 : node.kind === 'team' ? 0.7 : 0.4}
-                    stroke={confirmed ? euiTheme.colors.backgroundBasePlain : color}
-                    strokeWidth={(confirmed ? 1.5 : 1.2) / t.k}
-                    // Dashes on a dot a few pixels wide read as noise, so only big nodes get them.
-                    strokeDasharray={
-                      confirmed || position.r * t.k < 7 ? undefined : `${3 / t.k} ${2 / t.k}`
-                    }
-                    strokeOpacity={confirmed ? 1 : 0.9}
-                  />
+                  {isRound ? (
+                    <circle cx={position.x} cy={position.y} r={position.r} {...shape} />
+                  ) : (
+                    // Memories, trees and wiki pages are diamonds, so they read apart from services.
+                    <polygon
+                      points={[
+                        [position.x, position.y - position.r * 1.25],
+                        [position.x + position.r * 1.25, position.y],
+                        [position.x, position.y + position.r * 1.25],
+                        [position.x - position.r * 1.25, position.y],
+                      ]
+                        .map((point) => point.join(','))
+                        .join(' ')}
+                      {...shape}
+                    />
+                  )}
                   {node.kind === 'team' && confirmed && (
                     <circle
                       cx={position.x}
@@ -474,6 +494,13 @@ const LegendCard = () => {
         </svg>{' '}
         {i18n.translate('xpack.nightshift.knowledge.map.legendUnconfirmed', {
           defaultMessage: 'Not confirmed',
+        })}
+        {'   '}
+        <svg width={12} height={12} aria-hidden>
+          <circle cx={6} cy={6} r={5} fill={color} fillOpacity={0.7} />
+        </svg>{' '}
+        {i18n.translate('xpack.nightshift.knowledge.map.legendLearned', {
+          defaultMessage: 'Learned',
         })}
       </EuiText>
     </EuiPanel>

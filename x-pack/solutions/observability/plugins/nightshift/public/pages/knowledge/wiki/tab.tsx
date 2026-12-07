@@ -27,16 +27,22 @@ import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useTeams } from '../../../data/ownership/use_ownership';
 import { useFetchInvestigationServices } from '../../../data/investigations/use_fetch_investigation_services';
+import { MemoryPageView } from '../memory/page_view';
+import { TreeView } from '../decision_trees/tree_view';
+import { useDecisionTrees } from '../decision_trees/use_decision_trees';
 import { WikiPageView } from './page_view';
 import { ServiceView } from './service_view';
 import { TeamView } from './team_view';
 import { useWikiPages } from './use_wiki';
+import { useAllMemoryPages } from './use_all_knowledge';
 import {
   buildKnowledgeGraph,
   matchesQuery,
+  memoryNodeId,
   pageNodeId,
   serviceNodeId,
   teamNodeId,
+  treeNodeId,
   type KnowledgeNode,
   type KnowledgeNodeKind,
 } from './knowledge_graph';
@@ -80,6 +86,8 @@ export function WikiTab() {
   const serviceParam = params.get('service') ?? undefined;
   const teamParam = params.get('team') ?? undefined;
   const pageParam = params.get('page') ?? undefined;
+  const memoryParam = params.get('memory') ?? undefined;
+  const treeParam = params.get('tree') ?? undefined;
   const selectedId = params.get('node') ?? undefined;
 
   const [query, setQuery] = useState('');
@@ -90,13 +98,16 @@ export function WikiTab() {
   const { data, isLoading, isError } = useWikiPages();
   const { data: ownership } = useTeams();
   const { services: serviceCounts } = useFetchInvestigationServices();
+  const { memories } = useAllMemoryPages();
+  const { data: treeData } = useDecisionTrees();
   const ask = useAskNightshift();
 
   const teams = useMemo(() => ownership?.teams ?? [], [ownership]);
   const pages = useMemo(() => data?.pages ?? [], [data]);
+  const trees = useMemo(() => treeData?.trees ?? [], [treeData]);
   const graph = useMemo(
-    () => buildKnowledgeGraph({ pages, teams, serviceCounts }),
-    [pages, teams, serviceCounts]
+    () => buildKnowledgeGraph({ pages, teams, serviceCounts, memories, trees }),
+    [pages, teams, serviceCounts, memories, trees]
   );
   const layout = useMemo(() => layoutKnowledgeGraph(graph), [graph]);
 
@@ -166,6 +177,10 @@ export function WikiTab() {
         setSearch({ team: node.teamSlug }, true);
       } else if (node.kind === 'service') {
         setSearch({ service: node.service ?? node.label }, true);
+      } else if (node.memoryId) {
+        setSearch({ memory: node.memoryId }, true);
+      } else if (node.treeSymptom) {
+        setSearch({ tree: node.treeSymptom }, true);
       } else if (node.pageId) {
         setSearch({ page: node.pageId }, true);
       }
@@ -177,9 +192,13 @@ export function WikiTab() {
     ? serviceNodeId(serviceParam)
     : teamParam
       ? teamNodeId(teamParam)
-      : pageParam
-        ? pageNodeId(pageParam)
-        : undefined;
+      : memoryParam
+        ? memoryNodeId(memoryParam)
+        : treeParam
+          ? treeNodeId(treeParam)
+          : pageParam
+            ? pageNodeId(pageParam)
+            : undefined;
   const isArticle = articleNodeId !== undefined;
 
   if (isLoading) {
@@ -216,7 +235,6 @@ export function WikiTab() {
         <EuiFieldSearch
           fullWidth
           value={query}
-          incremental
           placeholder={i18n.translate('xpack.nightshift.knowledge.searchPlaceholder', {
             defaultMessage: 'Search teams, services, alerts, runbooks…',
           })}
@@ -226,11 +244,13 @@ export function WikiTab() {
               setSearch({});
             }
           }}
-          onSearch={(value) => {
-            setQuery(value);
-            const first = graph.nodes.find(
-              (node) => !hidden.has(node.id) && value.trim() && matchesQuery(node, value)
-            );
+          // Only Enter jumps to the best match; EuiFieldSearch's onSearch also fires on blur, which
+          // would override a result the user clicked.
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') {
+              return;
+            }
+            const first = results?.[0];
             if (first) {
               select(first.id, true);
             }
@@ -306,6 +326,19 @@ export function WikiTab() {
               canManage={canManage}
               onSelectPage={(id) => setSearch({ page: id || undefined }, true)}
             />
+          ) : memoryParam ? (
+            <MemoryPageView
+              key={memoryParam}
+              pageId={memoryParam}
+              onSelectPage={(id) => setSearch({ memory: id }, true)}
+              onSelectKeyword={(keyword) => {
+                setQuery(keyword);
+                setSearch({}, true);
+              }}
+              onDeleted={() => setSearch({}, true)}
+            />
+          ) : treeParam ? (
+            <TreeView key={treeParam} symptom={treeParam} />
           ) : pageParam ? (
             <WikiPageView
               key={pageParam}

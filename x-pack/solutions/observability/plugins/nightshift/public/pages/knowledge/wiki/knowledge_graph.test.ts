@@ -17,7 +17,10 @@ import {
 } from './knowledge_graph';
 import { layoutKnowledgeGraph } from './graph_layout';
 import { buildNudges } from './confirm_strip';
+import { memoryNodeId, treeNodeId } from './knowledge_graph';
 import { buildRecent } from './recent_feed';
+import type { DecisionTreeSummary } from '../decision_trees/types';
+import type { MemorySummary } from '../memory/types';
 import type { WikiPageSummary } from './types';
 
 const team = (overrides: Partial<Team> & Pick<Team, 'slug' | 'name'>): Team => ({
@@ -154,5 +157,90 @@ describe('buildKnowledgeGraph', () => {
     expect(recent.find((entry) => entry.title === 'Shipping latency')?.conversationId).toBe(
       'conv-1'
     );
+  });
+
+  describe('memory pages and decision trees', () => {
+    const memory = (id: string, title: string, context?: string) =>
+      ({
+        id,
+        title,
+        context,
+        tags: ['memory'],
+        archived: false,
+        conversation_id: 'conv-9',
+        updated_at: '2026-12-06T00:00:00.000Z',
+      }) as unknown as MemorySummary;
+    const tree = (symptom: string, title: string, status = 'tentative') =>
+      ({
+        tree_id: `symptom:${symptom}`,
+        symptom,
+        title,
+        status,
+        version: 2,
+        node_count: 21,
+        edge_count: 20,
+        learning_count: 0,
+        updated_at: '2026-12-07T00:00:00.000Z',
+      }) as unknown as DecisionTreeSummary;
+    const withKnowledge = buildKnowledgeGraph({
+      teams,
+      pages: [],
+      serviceCounts: [
+        { service: 'shipping', count: 4 },
+        { service: 'checkout', count: 2 },
+      ],
+      memories: [
+        memory('m1', 'EKS clusters', 'The ingress proxy runs on three clusters.'),
+        { ...memory('m2', 'Old note'), archived: true },
+      ],
+      trees: [
+        tree('shipping-get-quote-failure-alert', 'Shipping Get Quote Failure Alert'),
+        tree('checkout-placeorder-failure', 'Checkout Placeorder Failure Alert', 'established'),
+      ],
+    });
+
+    it('adds them as their own kinds and skips archived memories', () => {
+      expect(withKnowledge.byId.get(memoryNodeId('m1'))).toMatchObject({
+        kind: 'memory',
+        certainty: 'learned',
+        conversationId: 'conv-9',
+      });
+      expect(withKnowledge.byId.has(memoryNodeId('m2'))).toBe(false);
+      expect(withKnowledge.byId.get(treeNodeId('checkout-placeorder-failure'))).toMatchObject({
+        kind: 'decision_tree',
+        certainty: 'confirmed',
+        description: 'checkout-placeorder-failure · 21 steps',
+      });
+    });
+
+    it('links trees to the services their title names and memories to services in their text', () => {
+      expect(withKnowledge.neighbours.get(treeNodeId('shipping-get-quote-failure-alert'))).toEqual(
+        new Set([serviceNodeId('shipping')])
+      );
+      expect(withKnowledge.neighbours.get(memoryNodeId('m1'))).toEqual(
+        new Set([serviceNodeId('ingress-proxy')])
+      );
+      expect(withKnowledge.byId.get(treeNodeId('shipping-get-quote-failure-alert'))?.cluster).toBe(
+        teamNodeId('sre')
+      );
+    });
+
+    it('finds them by kind words and nudges only the tentative trees', () => {
+      const node = withKnowledge.byId.get(treeNodeId('shipping-get-quote-failure-alert'))!;
+      expect(matchesQuery(node, 'runbook shipping')).toBe(true);
+      const nudges = buildNudges(withKnowledge, teams);
+      const pageNudges = nudges.filter((nudge) => nudge.type === 'page');
+      expect(pageNudges.map((nudge) => nudge.type === 'page' && nudge.node.id)).toEqual([
+        treeNodeId('shipping-get-quote-failure-alert'),
+      ]);
+    });
+
+    it('lists them in the recent feed', () => {
+      const recent = buildRecent(withKnowledge, teams);
+      expect(recent.find((entry) => entry.nodeId === memoryNodeId('m1'))?.conversationId).toBe(
+        'conv-9'
+      );
+      expect(recent[0].kind).toBe('decision_tree');
+    });
   });
 });
