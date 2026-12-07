@@ -17996,11 +17996,14 @@ paths:
           in: query
           name: page
           schema:
+            minimum: 1
             type: number
-        - description: Number of records per page
+        - description: Number of records per page (maximum 25)
           in: query
           name: perPage
           schema:
+            maximum: 25
+            minimum: 1
             type: number
       responses:
         '200':

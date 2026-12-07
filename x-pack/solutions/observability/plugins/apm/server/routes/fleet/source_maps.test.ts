@@ -6,7 +6,7 @@
  */
 
 import { promisify } from 'util';
-import { deflate } from 'zlib';
+import { deflate, unzip } from 'zlib';
 import { getPackagePolicyWithSourceMap } from './get_package_policy_decorators';
 import type { ArtifactSourceMap, FleetPluginStart } from './source_maps';
 import {
@@ -14,6 +14,13 @@ import {
   getUnzippedArtifactBody,
   listSourceMapArtifacts,
 } from './source_maps';
+
+jest.mock('zlib', () => {
+  const actual = jest.requireActual('zlib');
+  return { ...actual, unzip: jest.fn(actual.unzip) };
+});
+
+const unzipMock = unzip as unknown as jest.Mock;
 
 const packagePolicy = {
   id: '123',
@@ -205,10 +212,13 @@ describe('Source maps', () => {
       expect(await getUnzippedArtifactBody(encoded)).toEqual(body);
     });
 
-    it('does not cap the inflated size by default', async () => {
-      const body = { ...artifacts[0].body, sourceMap: { mappings: 'a'.repeat(2048) } };
+    it('does not pass a maximum output length by default', async () => {
+      const body = { ...artifacts[0].body };
       const encoded = (await doDeflate(JSON.stringify(body))).toString('base64');
-      expect(await getUnzippedArtifactBody(encoded)).toEqual(body);
+      unzipMock.mockClear();
+      await getUnzippedArtifactBody(encoded);
+      expect(unzipMock).toHaveBeenCalledTimes(1);
+      expect(unzipMock.mock.calls[0][1]).not.toHaveProperty('maxOutputLength');
     });
 
     it('rejects artifacts that inflate beyond the given maximum size', async () => {
@@ -233,10 +243,12 @@ describe('Source maps', () => {
       } as unknown as FleetPluginStart;
     };
 
-    it('lists artifacts larger than the cap when no cap is given', async () => {
+    it('does not pass a maximum output length when no cap is given', async () => {
       const fleetPluginStart = await getFleetPluginStart();
+      unzipMock.mockClear();
       const { artifacts: listed } = await listSourceMapArtifacts({ fleetPluginStart });
       expect(listed[0].body).toEqual(body);
+      expect(unzipMock.mock.calls[0][1]).not.toHaveProperty('maxOutputLength');
     });
 
     it('rejects when an artifact exceeds the given cap', async () => {

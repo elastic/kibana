@@ -1063,15 +1063,18 @@
             "in": "query",
             "description": "Page number",
             "schema": {
-              "type": "number"
+              "type": "number",
+              "minimum": 1
             }
           },
           {
             "name": "perPage",
             "in": "query",
-            "description": "Number of records per page",
+            "description": "Number of records per page (maximum 25)",
             "schema": {
-              "type": "number"
+              "type": "number",
+              "minimum": 1,
+              "maximum": 25
             }
           }
         ],

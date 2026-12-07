@@ -669,11 +669,14 @@ paths:
           description: Page number
           schema:
             type: number
+            minimum: 1
         - name: perPage
           in: query
-          description: Number of records per page
+          description: Number of records per page (maximum 25)
           schema:
             type: number
+            minimum: 1
+            maximum: 25
       responses:
         '200':
           description: Successful response
