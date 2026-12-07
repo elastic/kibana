@@ -167,6 +167,7 @@ import {
   threadMetadataError,
   threadCreatedEvent,
   threadLimitError,
+  nestedThreadError,
   threadStartedEvent,
   threadSummary,
   THREAD_SUMMARY_SOURCE_FIELDS,
@@ -1226,9 +1227,7 @@ class ConversationClientImpl implements ConversationClient {
     );
 
     if (isThread(parent)) {
-      throw createBadRequestError(
-        `Conversation ${parentConversationId} is a thread and cannot have threads`
-      );
+      throw nestedThreadError(parentConversationId);
     }
 
     const { total } = (await this.searchThreads(parentConversationId, 0)).hits;
@@ -2009,7 +2008,17 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async listThreads(parentConversationId: string): Promise<ListThreadsResponse> {
-    await this.getDocumentWithAccess({ conversationId: parentConversationId, access: 'converse' });
+    const parent = fromEs(
+      await this.getDocumentWithAccess({
+        conversationId: parentConversationId,
+        access: 'converse',
+      }),
+      this.getUser()
+    );
+
+    if (isThread(parent)) {
+      throw nestedThreadError(parentConversationId);
+    }
 
     const response = await this.searchThreads(parentConversationId);
 

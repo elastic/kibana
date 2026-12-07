@@ -676,6 +676,18 @@ describe('ConversationClient', () => {
       expect(size).toBe(100);
     });
 
+    it('refuses to list the threads of a thread without searching', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({
+          id: PARENT_ID,
+          parentConversation: { id: 'grand-parent', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(client.listThreads(PARENT_ID)).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.search).not.toHaveBeenCalled();
+    });
+
     it('answers not found without searching when the parent is not accessible', async () => {
       mockGetDocumentNotFound();
 

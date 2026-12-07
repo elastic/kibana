@@ -276,6 +276,7 @@ apiTest.describe(
         body: { conversation_id: uuidv4() },
       });
       expect(nested).toHaveStatusCode(400);
+      expect(await asAdmin.get(THREAD_PATH(threadId))).toHaveStatusCode(400);
     });
 
     apiTest('answers 404 for a missing parent', async ({ asAdmin }) => {

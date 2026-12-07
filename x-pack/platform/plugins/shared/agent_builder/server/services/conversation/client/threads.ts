@@ -68,6 +68,10 @@ export const threadMetadataError = (conversationId: string) =>
     `Conversation ${conversationId} is a thread: its template and metadata follow its parent`
   );
 
+/** Threads are one level deep: a thread cannot have threads. */
+export const nestedThreadError = (conversationId: string) =>
+  createBadRequestError(`Conversation ${conversationId} is a thread and cannot have threads`);
+
 /** The most threads a parent lists, and so the most it can have. */
 export const THREADS_PER_PARENT_MAX = 100;
 
