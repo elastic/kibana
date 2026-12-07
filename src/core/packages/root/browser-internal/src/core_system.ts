@@ -46,6 +46,10 @@ import { UserProfileService } from '@kbn/core-user-profile-browser-internal';
 import { UserStorageService } from '@kbn/core-user-storage-browser-internal';
 import { version as REACT_VERSION } from 'react';
 import { muteLegacyRootWarning } from '@kbn/react-mute-legacy-root-warning';
+import {
+  bindResponsiveAppArea$,
+  RESPONSIVE_APP_AREA_FEATURE_FLAG,
+} from '@kbn/react-kibana-context-root';
 import { CoreInjectionService } from '@kbn/core-di-browser-internal';
 import { KBN_LOAD_MARKS } from './events';
 import { fetchOptionalMemoryInfo } from './fetch_optional_memory_info';
@@ -120,6 +124,7 @@ export class CoreSystem {
   private readonly pricing: PricingService;
   private fatalErrorsSetup: FatalErrorsSetup | null = null;
   private overlayNavigationSubscription: Subscription | undefined;
+  private responsiveAppAreaSubscription: Subscription | undefined;
 
   constructor(params: CoreSystemParams) {
     const { rootDomElement, browserSupportsCsp, injectedMetadata } = params;
@@ -372,6 +377,10 @@ export class CoreSystem {
 
       const featureFlags = await this.featureFlags.start();
 
+      this.responsiveAppAreaSubscription = bindResponsiveAppArea$(
+        featureFlags.getBooleanValue$(RESPONSIVE_APP_AREA_FEATURE_FLAG, false)
+      );
+
       // Temp hack: https://github.com/elastic/kibana/issues/247820
       // Create a deferred promise for notifications to break circular dependency
       // chrome -> rendering -> notifications -> chrome
@@ -483,6 +492,7 @@ export class CoreSystem {
           docLinks,
           customBranding,
           notifications,
+          featureFlags,
         },
         coreUiTargetDomElement
       );
@@ -513,6 +523,7 @@ export class CoreSystem {
 
   public stop() {
     this.overlayNavigationSubscription?.unsubscribe();
+    this.responsiveAppAreaSubscription?.unsubscribe();
     this.plugins.stop();
     this.coreApp.stop();
     this.notifications.stop();

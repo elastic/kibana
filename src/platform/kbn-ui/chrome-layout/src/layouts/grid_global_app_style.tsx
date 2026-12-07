@@ -10,7 +10,7 @@
 import React from 'react';
 import { css, Global } from '@emotion/react';
 import { logicalCSS, useEuiTheme, type UseEuiTheme } from '@elastic/eui';
-import { APP_MAIN_SCROLL_CONTAINER_ID, layoutVar } from '../constants';
+import { APP_MAIN_CONTAINER_ID, APP_MAIN_SCROLL_CONTAINER_ID, layoutVar } from '../constants';
 import type { LayoutAppearance } from '../layout.types';
 
 export const globalLayoutStyles = () => {
@@ -87,11 +87,18 @@ const globalTempHackStyles = (
     }
   }
 
-  #${APP_MAIN_SCROLL_CONTAINER_ID} {
-    // push flyout should be pushing the application area, instead of body
+  // When responsiveAppArea is enabled, #app-main-container is an EuiBreakpointContainer
+  // and push flyouts pad it so container breakpoints react to the flyout width.
+  // When the flag is off, keep push padding on #app-main-scroll as before.
+  #${APP_MAIN_CONTAINER_ID}[data-eui-breakpoint-container] {
     ${logicalCSS('padding-right', `var(--euiPushFlyoutOffsetInlineEnd, 0px)`)};
     ${logicalCSS('padding-left', `var(--euiPushFlyoutOffsetInlineStart, 0px)`)};
-
+  }
+  #${APP_MAIN_CONTAINER_ID}:not([data-eui-breakpoint-container]) > #${APP_MAIN_SCROLL_CONTAINER_ID} {
+    ${logicalCSS('padding-right', `var(--euiPushFlyoutOffsetInlineEnd, 0px)`)};
+    ${logicalCSS('padding-left', `var(--euiPushFlyoutOffsetInlineStart, 0px)`)};
+  }
+  #${APP_MAIN_SCROLL_CONTAINER_ID} {
     // application area should have bottom padding when bottom bar is present
     ${logicalCSS('padding-bottom', `var(--euiBottomBarOffset, 0px)`)};
   }

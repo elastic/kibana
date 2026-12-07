@@ -11,6 +11,7 @@ export {
   layoutVar,
   layoutVarName,
   layoutLevels,
+  APP_MAIN_CONTAINER_ID,
   APP_MAIN_SCROLL_CONTAINER_ID,
   FLYOUT_SELECTOR,
   MAIN_CONTENT_SELECTORS,

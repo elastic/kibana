@@ -9,7 +9,7 @@
 
 import * as Rx from 'rxjs';
 import type { FC, PropsWithChildren } from 'react';
-import React, { useMemo } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import useObservable from 'react-use/lib/useObservable';
 import createCache from '@emotion/cache';
 
@@ -18,7 +18,7 @@ import createCache from '@emotion/cache';
 // import { euiIncludeSelectorInFocusTrap } from '@kbn/core-chrome-layout-constants';
 
 import type { EuiProviderProps } from '@elastic/eui';
-import { EuiProvider, euiStylisPrefixer } from '@elastic/eui';
+import { EuiBreakpointScope, EuiProvider, euiStylisPrefixer } from '@elastic/eui';
 import { EUI_STYLES_GLOBAL, EUI_STYLES_UTILS } from '@kbn/core-base-common';
 import {
   getColorMode,
@@ -29,6 +29,8 @@ import {
 import type { UserProfileService } from '@kbn/core-user-profile-browser';
 import type { ThemeServiceStart } from '@kbn/react-kibana-context-common';
 
+export const RESPONSIVE_APP_AREA_FEATURE_FLAG = 'navigation.responsiveAppArea';
+
 /**
  * Props for the KibanaEuiProvider.
  */
@@ -36,6 +38,16 @@ export interface KibanaEuiProviderProps extends Pick<EuiProviderProps<{}>, 'modi
   theme: ThemeServiceStart;
   userProfile?: Pick<UserProfileService, 'getUserProfile$'>;
   globalStyles?: boolean;
+  /**
+   * Host DOM element this React root is mounted into. When provided alongside
+   * `responsiveAppArea`, `EuiBreakpointScope` resolves its nearest ancestor
+   * `EuiBreakpointContainer` synchronously on the first render without a marker commit.
+   */
+  mountElement?: HTMLElement | null;
+  /**
+   * Overrides the package-level `navigation.responsiveAppArea` flag binding for this root.
+   */
+  responsiveAppArea?: boolean;
 }
 
 const sharedCacheOptions = {
@@ -75,13 +87,15 @@ utilitiesCache.compat = true;
 
 const cache = { default: emotionCache, global: globalCache, utility: utilitiesCache };
 
+const APP_MAIN_CONTAINER_ID = 'app-main-container'; // hardcoding from @kbn/core-chrome-layout-constants to avoid package dependency
 const APP_MAIN_SCROLL_CONTAINER_ID = 'app-main-scroll'; // hardcoding from @kbn/core-chrome-layout-constants to avoid package dependency
-const FLYOUT_CONTAINER_SELECTOR = `#${APP_MAIN_SCROLL_CONTAINER_ID}`;
 
-const componentDefaults: EuiProviderProps<unknown>['componentDefaults'] = {
+const getComponentDefaults = (
+  responsiveAppArea: boolean
+): EuiProviderProps<unknown>['componentDefaults'] => ({
   EuiFlyout: {
     includeSelectorInFocusTrap: `[data-eui-includes-in-flyout-focus-trap="true"]`,
-    container: FLYOUT_CONTAINER_SELECTOR,
+    container: `#${responsiveAppArea ? APP_MAIN_CONTAINER_ID : APP_MAIN_SCROLL_CONTAINER_ID}`,
   },
   EuiPopover: {
     repositionOnScroll: true,
@@ -94,6 +108,70 @@ const componentDefaults: EuiProviderProps<unknown>['componentDefaults'] = {
     tableLayout: 'auto',
     responsiveBreakpoint: false,
   },
+});
+
+const defaultComponentDefaults = getComponentDefaults(false);
+const responsiveComponentDefaults = getComponentDefaults(true);
+
+const responsiveAppAreaSubject = new Rx.BehaviorSubject<boolean>(false);
+let responsiveAppAreaSubscription: Rx.Subscription | undefined;
+
+/**
+ * Binds the package-level `responsiveAppArea` flag stream for roots that do not receive
+ * `CoreStart` directly (such as overlays and 4-arg `toMountPoint` callers).
+ */
+export const bindResponsiveAppArea$ = (source$: Rx.Observable<boolean>): Rx.Subscription => {
+  responsiveAppAreaSubscription?.unsubscribe();
+  const sub = source$.subscribe((enabled) => {
+    if (responsiveAppAreaSubject.getValue() !== enabled) {
+      responsiveAppAreaSubject.next(enabled);
+    }
+  });
+  responsiveAppAreaSubscription = sub;
+  return new Rx.Subscription(() => {
+    sub.unsubscribe();
+    if (responsiveAppAreaSubscription === sub) {
+      responsiveAppAreaSubscription = undefined;
+      responsiveAppAreaSubject.next(false);
+    }
+  });
+};
+
+const noopSubscribe = () => () => {};
+const useIsStaticRender = () =>
+  useSyncExternalStore(
+    noopSubscribe,
+    () => false,
+    () => true
+  );
+
+/**
+ * Resolves the host DOM element when a caller did not pass `mountElement` (e.g. `rendering.addContext`).
+ * Renders a hidden `<span>` next to `{children}` until `useLayoutEffect` reads `parentElement` before paint.
+ */
+const useResolvedMountElement = (
+  enabled: boolean,
+  explicitMountElement: HTMLElement | null | undefined,
+  isStaticRender: boolean
+) => {
+  const markerRef = useRef<HTMLSpanElement>(null);
+  const [detectedElement, setDetectedElement] = useState<HTMLElement | null>(null);
+  const needsMarker = enabled && explicitMountElement === undefined && !isStaticRender;
+
+  useLayoutEffect(() => {
+    if (!needsMarker) {
+      setDetectedElement(null);
+      return;
+    }
+    const parent = markerRef.current?.parentElement;
+    setDetectedElement(parent?.isConnected ? parent : document.body);
+  }, [needsMarker]);
+
+  return {
+    markerRef,
+    showMarker: needsMarker && detectedElement === null,
+    resolvedElement: explicitMountElement !== undefined ? explicitMountElement : detectedElement,
+  };
 };
 
 /**
@@ -106,9 +184,22 @@ export const KibanaEuiProvider: FC<PropsWithChildren<KibanaEuiProviderProps>> = 
   globalStyles: globalStylesProp,
   colorMode: colorModeProp,
   modify,
+  mountElement,
+  responsiveAppArea: responsiveAppAreaProp,
   children,
 }) => {
   const { theme$ } = theme;
+  const sharedResponsiveAppArea = useObservable(
+    responsiveAppAreaSubject,
+    responsiveAppAreaSubject.getValue()
+  );
+  const responsiveAppArea = responsiveAppAreaProp ?? sharedResponsiveAppArea;
+  const isStaticRender = useIsStaticRender();
+  const { markerRef, showMarker, resolvedElement } = useResolvedMountElement(
+    responsiveAppArea,
+    mountElement,
+    isStaticRender
+  );
 
   // use the selected theme if available before using the defaultTheme; this ensures that
   // Kibana loads with the currently selected theme without additional updates from default to selected
@@ -143,6 +234,10 @@ export const KibanaEuiProvider: FC<PropsWithChildren<KibanaEuiProviderProps>> = 
   // elsewhere.  Should be a passive addition to anyone using the older theme provider(s).
   const globalStyles = globalStylesProp === false ? false : undefined;
 
+  const componentDefaults = responsiveAppArea
+    ? responsiveComponentDefaults
+    : defaultComponentDefaults;
+
   return (
     <EuiProvider
       {...{
@@ -156,7 +251,14 @@ export const KibanaEuiProvider: FC<PropsWithChildren<KibanaEuiProviderProps>> = 
         componentDefaults,
       }}
     >
-      {children}
+      {responsiveAppArea ? (
+        <EuiBreakpointScope element={resolvedElement}>
+          {showMarker && <span hidden ref={markerRef} />}
+          {children}
+        </EuiBreakpointScope>
+      ) : (
+        children
+      )}
     </EuiProvider>
   );
 };

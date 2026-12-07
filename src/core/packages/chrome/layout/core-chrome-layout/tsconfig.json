@@ -27,6 +27,7 @@
     "@kbn/ui-chrome-layout",
     "@kbn/core-chrome-browser-components",
     "@kbn/core-chrome-browser-hooks",
-    "@kbn/core-notifications-browser"
+    "@kbn/core-notifications-browser",
+    "@kbn/core-feature-flags-browser"
   ]
 }

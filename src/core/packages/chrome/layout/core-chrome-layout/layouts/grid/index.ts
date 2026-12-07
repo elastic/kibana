@@ -7,4 +7,4 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { GridLayout } from './grid_layout';
+export { GridLayout, RESPONSIVE_APP_AREA_FEATURE_FLAG } from './grid_layout';

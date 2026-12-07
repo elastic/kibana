@@ -31,6 +31,7 @@ export type LayoutConfig = Pick<
   | 'applicationMarginRight'
 > & {
   appearance?: LayoutAppearance;
+  responsiveAppArea?: boolean;
 };
 
 /** Update function type for layout config */

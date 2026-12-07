@@ -9,16 +9,22 @@
 
 import type { FC } from 'react';
 import React, { useEffect } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { act } from 'react-dom/test-utils';
 import { render, waitFor } from '@testing-library/react';
 import { BehaviorSubject, of } from 'rxjs';
 
-import { useEuiTheme, EuiProvider } from '@elastic/eui';
+import {
+  EuiBreakpointContainer,
+  EuiProvider,
+  useEuiMaxBreakpoint,
+  useEuiTheme,
+} from '@elastic/eui';
 import type { UserProfileService } from '@kbn/core-user-profile-browser';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
 import type { KibanaTheme } from '@kbn/react-kibana-context-common';
 
-import { KibanaEuiProvider } from './eui_provider';
+import { bindResponsiveAppArea$, KibanaEuiProvider } from './eui_provider';
 
 // Mock the EuiProvider component to capture its props
 jest.mock('@elastic/eui', () => {
@@ -132,5 +138,83 @@ describe('KibanaEuiProvider', () => {
       }),
       expect.anything()
     );
+  });
+
+  it('scopes nested roots to EuiBreakpointContainer and #app-main-container when responsiveAppArea is enabled', async () => {
+    const coreTheme: KibanaTheme = { darkMode: false, name: 'borealis' };
+    const flag$ = new BehaviorSubject(true);
+    const subscription = bindResponsiveAppArea$(flag$);
+
+    const Probe: FC = () => {
+      const theme = useEuiTheme();
+      const maxRule = useEuiMaxBreakpoint('m');
+      useEffect(() => {
+        euiTheme = theme;
+      }, [theme]);
+      return <div data-test-subj="max-rule">{maxRule}</div>;
+    };
+
+    const outerHost = document.createElement('div');
+    document.body.appendChild(outerHost);
+    const outerRender = render(
+      <KibanaEuiProvider
+        theme={{ theme$: of(coreTheme) }}
+        userProfile={userProfile}
+        mountElement={outerHost}
+      >
+        <EuiBreakpointContainer id="app-main-container">
+          <div id="nested-mount" />
+        </EuiBreakpointContainer>
+      </KibanaEuiProvider>,
+      { container: outerHost }
+    );
+
+    const nestedMount = outerHost.querySelector('#nested-mount') as HTMLElement;
+    const nestedRender = render(
+      <KibanaEuiProvider theme={{ theme$: of(coreTheme) }} userProfile={userProfile}>
+        <Probe />
+      </KibanaEuiProvider>,
+      { container: nestedMount }
+    );
+
+    await waitFor(() => {
+      expect(euiTheme?.breakpointContainer).toBe(true);
+    });
+
+    expect(nestedRender.getByTestId('max-rule').textContent).toBe(
+      '@container euiBreakpointContainer (width < 768px)'
+    );
+    expect(EuiProvider).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        componentDefaults: expect.objectContaining({
+          EuiFlyout: expect.objectContaining({
+            container: '#app-main-container',
+          }),
+        }),
+      }),
+      expect.anything()
+    );
+
+    nestedRender.unmount();
+    outerRender.unmount();
+    outerHost.remove();
+    subscription.unsubscribe();
+  });
+
+  it('renders children synchronously in renderToStaticMarkup when responsiveAppArea is enabled', () => {
+    const coreTheme: KibanaTheme = { darkMode: false, name: 'borealis' };
+
+    const html = renderToStaticMarkup(
+      <KibanaEuiProvider
+        theme={{ theme$: of(coreTheme) }}
+        userProfile={userProfile}
+        responsiveAppArea
+      >
+        <span>static tooltip</span>
+      </KibanaEuiProvider>
+    );
+
+    expect(html).toContain('<span>static tooltip</span>');
+    expect(html).not.toContain('<span hidden');
   });
 });

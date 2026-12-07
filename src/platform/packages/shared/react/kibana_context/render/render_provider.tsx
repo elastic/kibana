@@ -40,11 +40,25 @@ export const KibanaRenderContextProvider: FC<
     coreEnv,
     chrome,
     authc,
+    mountElement,
+    responsiveAppArea,
   } = props;
   return (
     <KibanaRootContextProvider
       globalStyles={false}
-      {...{ executionContext, i18n, theme, userProfile, modify, colorMode, coreEnv, chrome, authc }}
+      {...{
+        executionContext,
+        i18n,
+        theme,
+        userProfile,
+        modify,
+        colorMode,
+        coreEnv,
+        chrome,
+        authc,
+        mountElement,
+        responsiveAppArea,
+      }}
     >
       <KibanaErrorBoundaryProvider analytics={analytics}>
         <KibanaErrorBoundary>{children}</KibanaErrorBoundary>

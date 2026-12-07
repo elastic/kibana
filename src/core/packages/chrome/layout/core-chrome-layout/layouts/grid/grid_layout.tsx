@@ -36,6 +36,8 @@ import { AppWrapper } from '../../app_containers';
 import { APP_FIXED_VIEWPORT_ID } from '../../app_fixed_viewport';
 import { KibanaGridLayoutGlobalStyles } from './kibana_grid_global_styles';
 
+export const RESPONSIVE_APP_AREA_FEATURE_FLAG = 'navigation.responsiveAppArea';
+
 const layoutConfigs: {
   classic: ChromeLayoutConfig;
   project: ChromeLayoutConfig;
@@ -72,7 +74,15 @@ export class GridLayout implements LayoutService {
    * Returns a layout component with the provided dependencies
    */
   public getComponent(): React.ComponentType {
-    const { application, overlays, http, docLinks, customBranding, notifications } = this.deps;
+    const {
+      application,
+      overlays,
+      http,
+      docLinks,
+      customBranding,
+      notifications,
+      featureFlags,
+    } = this.deps;
 
     const appComponent = application.getComponent();
     const appBannerComponent = overlays.banners.getComponent();
@@ -94,6 +104,8 @@ export class GridLayout implements LayoutService {
       const footer = useGlobalFooter();
       const sidebarWidth = useSidebarWidth();
       const navigationWidth = useSideNavWidth();
+      const responsiveAppArea =
+        featureFlags?.useBooleanValue(RESPONSIVE_APP_AREA_FEATURE_FLAG, false) ?? false;
 
       const layoutConfigKey = chromeStyle === 'classic' ? 'classic' : 'project';
 
@@ -101,6 +113,7 @@ export class GridLayout implements LayoutService {
         ...layoutConfigs[layoutConfigKey],
         sidebarWidth,
         navigationWidth,
+        responsiveAppArea,
       };
 
       // Assign main layout parts first
