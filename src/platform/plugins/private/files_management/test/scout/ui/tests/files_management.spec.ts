@@ -12,7 +12,7 @@
 // (the diagnostics flyout) and cleans up just the files it creates — never the
 // whole deployment. The empty-state ("No files found") branch cannot be
 // guaranteed on a shared server, so it is covered by a unit test instead:
-// public/components/empty_prompt.test.tsx.
+// public/components/files_content_list.test.tsx.
 //
 // FTR source: src/platform/test/functional/apps/management/group4/_files.ts
 
