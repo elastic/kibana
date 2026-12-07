@@ -32,6 +32,7 @@ import {
 import { canCreateConnectors } from '../../../capabilities';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
+import { sortConnectors } from './delivery_channels';
 
 /** What the flyout says about a channel, which differs by the name of the channel only. */
 const CHANNEL_TEXT: Record<
@@ -326,13 +327,7 @@ export function DeliveryConnectorField({
         })
       : null;
 
-  const sortedConnectors = useMemo(
-    () =>
-      [...connectors].sort(
-        (a, b) => Number(Boolean(a.isDeprecated)) - Number(Boolean(b.isDeprecated))
-      ),
-    [connectors]
-  );
+  const sortedConnectors = useMemo(() => sortConnectors(connectors), [connectors]);
   const connectorExists = sortedConnectors.some(({ id }) => id === value);
   const missingSavedConnector = !isLoading && Boolean(value) && !connectorExists;
 

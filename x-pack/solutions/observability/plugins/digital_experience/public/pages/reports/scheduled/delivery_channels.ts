@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import type {
+  DeliveryConnectorOption,
   ReportDeliveryChannel,
   ScheduledReport,
 } from '../../../../common/types/scheduled_reports';
@@ -39,3 +40,9 @@ export const getReportChannels = ({
   ...(slack ? (['slack'] as const) : []),
   ...(teams ? (['teams'] as const) : []),
 ];
+
+/** The connectors of a channel with the deprecated ones last, the order they are listed and preselected in. */
+export const sortConnectors = (
+  connectors: readonly DeliveryConnectorOption[]
+): DeliveryConnectorOption[] =>
+  [...connectors].sort((a, b) => Number(Boolean(a.isDeprecated)) - Number(Boolean(b.isDeprecated)));

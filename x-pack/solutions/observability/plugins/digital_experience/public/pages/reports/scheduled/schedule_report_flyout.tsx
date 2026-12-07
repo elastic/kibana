@@ -97,7 +97,7 @@ import {
   SlackChannelField,
   describeChannelDelivery,
 } from './delivery_channel_fields';
-import { getReportChannels } from './delivery_channels';
+import { getReportChannels, sortConnectors } from './delivery_channels';
 import { useDeliveryConnectors } from './use_delivery_connectors';
 
 export interface ScheduleReportFlyoutProps {
@@ -292,9 +292,7 @@ export function ScheduleReportFlyout({
   const firstConnectorIds = Object.fromEntries(
     REPORT_DELIVERY_CHANNELS.map((channel) => [
       channel,
-      [...channelConnectors[channel].connectors].sort(
-        (a, b) => Number(Boolean(a.isDeprecated)) - Number(Boolean(b.isDeprecated))
-      )[0]?.id,
+      sortConnectors(channelConnectors[channel].connectors)[0]?.id,
     ])
   );
   const firstEmailConnectorId = firstConnectorIds.email;
