@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiText } from '@elastic/eui';
+import { EuiPanel, EuiText, EuiTitle, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 export const MakeItYours = ({ directory }: { directory: string }) => {
@@ -27,17 +27,25 @@ export const MakeItYours = ({ directory }: { directory: string }) => {
   ];
 
   return (
-    <EuiText size="s">
-      <p>
-        {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.makeItYoursDescription', {
-          defaultMessage: 'Point the demo at your own data.',
-        })}
-      </p>
-      <ul>
-        {bullets.map((bullet) => (
-          <li key={bullet}>{bullet}</li>
-        ))}
-      </ul>
-    </EuiText>
+    <EuiPanel
+      color="subdued"
+      hasShadow={false}
+      paddingSize="m"
+      data-test-subj="elasticsearchHomeReferenceAppMakeItYours"
+    >
+      <EuiTitle size="xxs">
+        <h4>{i18n.translate('xpack.elasticsearchHome.referenceAppWizard.makeItYoursDescription', {
+            defaultMessage: 'Point the demo at your own data.',
+          })}</h4>
+      </EuiTitle>
+      <EuiSpacer size="s" />
+      <EuiText size="s" color="subdued">
+        <ul>
+          {bullets.map((bullet) => (
+            <li key={bullet}>{bullet}</li>
+          ))}
+        </ul>
+      </EuiText>
+    </EuiPanel>
   );
 };
