@@ -15,6 +15,7 @@ import {
   euiShadowHover,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { SUPPORTED_IMAGE_MIME_TYPES } from '@kbn/agent-builder-common/attachments';
 import { CHAT_MESSAGE_MAX_LENGTH, STEER_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
 import { i18n } from '@kbn/i18n';
 import type { PropsWithChildren } from 'react';
@@ -718,6 +719,9 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           onTriggerModeChange={setTriggerMode}
           onMentionClick={canMention ? handleMentionClick : undefined}
           isMentionDisabled={isInputDisabled}
+          onAttachFiles={upsertAttachments ? handleFiles : undefined}
+          attachAccept={SUPPORTED_IMAGE_MIME_TYPES.join(',')}
+          isAttachDisabled={isInputDisabled}
         />
       )}
     </InputContainer>

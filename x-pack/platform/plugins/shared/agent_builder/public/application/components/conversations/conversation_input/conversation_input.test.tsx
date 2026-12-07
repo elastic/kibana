@@ -156,13 +156,25 @@ jest.mock('./input_actions', () => ({
     triggerMode,
     onTriggerModeChange,
     onMentionClick,
+    onAttachFiles,
+    isAttachDisabled,
   }: {
     showTriggerModeSelector: boolean;
     triggerMode: string;
     onTriggerModeChange: (mode: string) => void;
     onMentionClick?: () => void;
+    onAttachFiles?: (files: File[]) => void;
+    isAttachDisabled?: boolean;
   }) => (
     <>
+      {onAttachFiles && (
+        <input
+          type="file"
+          data-test-subj="mock-attach-input"
+          disabled={isAttachDisabled}
+          onChange={(event) => onAttachFiles(Array.from(event.target.files ?? []))}
+        />
+      )}
       {onMentionClick && (
         <button type="button" data-test-subj="mock-mention-button" onClick={onMentionClick} />
       )}
@@ -1207,6 +1219,66 @@ describe('ConversationInput', () => {
     });
   });
 
+  describe('attach button', () => {
+    beforeEach(() => {
+      mockedUseConversationContext.mockReturnValue({
+        attachments: [],
+        upsertAttachments: jest.fn(),
+        removeAttachment: jest.fn(),
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+    });
+
+    afterEach(() => {
+      mockHandlePasteFile.mockReset();
+    });
+
+    it('uploads the picked images and puts a placeholder for each in the editor', () => {
+      mockHandlePasteFile.mockImplementation((file: File) => file.name);
+      renderInput(<ConversationInput />);
+
+      fireEvent.change(screen.getByTestId('mock-attach-input'), {
+        target: { files: [new File([''], 'a.png', { type: 'image/png' })] },
+      });
+
+      expect(mockHandlePasteFile).toHaveBeenCalledTimes(1);
+      expect(editorController.insertImagePlaceholder).toHaveBeenCalledWith('a.png');
+    });
+
+    it('refuses picked images while the agent responds', () => {
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading: true,
+        canCancel: false,
+      } as never);
+      renderInput(<ConversationInput />);
+
+      fireEvent.change(screen.getByTestId('mock-attach-input'), {
+        target: { files: [new File([''], 'a.png', { type: 'image/png' })] },
+      });
+
+      expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not offered when attachments cannot be added', () => {
+      mockedUseConversationContext.mockReturnValue({
+        attachments: [],
+        upsertAttachments: undefined,
+        removeAttachment: jest.fn(),
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+      renderInput(<ConversationInput />);
+
+      expect(screen.queryByTestId('mock-attach-input')).not.toBeInTheDocument();
+    });
+  });
+
   describe('attachment removal', () => {
     const attachment = { id: 'a1', type: 'text', data: {} };
 
@@ -1373,6 +1445,37 @@ describe('InputActions', () => {
     );
 
     expect(screen.queryByTestId('mockConnectorSelector')).not.toBeInTheDocument();
+  });
+
+  describe('attach button', () => {
+    it('is shown when files can be attached', () => {
+      renderActions({ onAttachFiles: jest.fn(), attachAccept: 'image/png' });
+
+      expect(screen.getByTestId('agentBuilderConversationInputAttachButton')).toBeInTheDocument();
+    });
+
+    it('is not shown without a handler', () => {
+      renderActions();
+
+      expect(
+        screen.queryByTestId('agentBuilderConversationInputAttachButton')
+      ).not.toBeInTheDocument();
+    });
+
+    it('is disabled when asked to be', () => {
+      renderActions({ onAttachFiles: jest.fn(), isAttachDisabled: true });
+
+      expect(screen.getByTestId('agentBuilderConversationInputAttachButton')).toBeDisabled();
+    });
+
+    it('sits before the mention button', () => {
+      renderActions({ onAttachFiles: jest.fn(), onMentionClick: jest.fn() });
+
+      const attach = screen.getByTestId('agentBuilderConversationInputAttachButton');
+      const mention = screen.getByTestId('agentBuilderConversationInputMentionButton');
+
+      expect(attach.compareDocumentPosition(mention)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
   });
 
   describe('mention button', () => {

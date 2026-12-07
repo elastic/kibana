@@ -9,6 +9,7 @@ import { EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/e
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
+import { AttachButton } from './attach_button';
 import { ConversationActionButton } from './conversation_action_button';
 import { ConnectorSelector } from './connector_selector';
 import { TriggerModeSelector } from './trigger_mode_selector';
@@ -35,6 +36,9 @@ interface InputActionsProps {
   onTriggerModeChange: (mode: ChatTriggerMode) => void;
   onMentionClick?: () => void;
   isMentionDisabled?: boolean;
+  onAttachFiles?: (files: File[]) => void;
+  attachAccept?: string;
+  isAttachDisabled?: boolean;
 }
 
 export const InputActions: React.FC<InputActionsProps> = ({
@@ -47,9 +51,13 @@ export const InputActions: React.FC<InputActionsProps> = ({
   onTriggerModeChange,
   onMentionClick,
   isMentionDisabled = false,
+  onAttachFiles,
+  attachAccept = '',
+  isAttachDisabled = false,
 }) => {
   const showConnectorSelector = triggerMode !== ChatTriggerMode.Never;
-  const showStartActions = showConnectorSelector || Boolean(onMentionClick);
+  const showStartActions =
+    showConnectorSelector || Boolean(onMentionClick) || Boolean(onAttachFiles);
 
   return (
     <EuiFlexItem grow={false}>
@@ -62,6 +70,15 @@ export const InputActions: React.FC<InputActionsProps> = ({
         {showStartActions && (
           <EuiFlexItem grow={false} css={connectorFlexItemStyles}>
             <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center">
+              {onAttachFiles && (
+                <EuiFlexItem grow={false}>
+                  <AttachButton
+                    accept={attachAccept}
+                    isDisabled={isAttachDisabled}
+                    onFilesSelected={onAttachFiles}
+                  />
+                </EuiFlexItem>
+              )}
               {onMentionClick && (
                 <EuiFlexItem grow={false}>
                   <EuiToolTip content={mentionButtonLabel} disableScreenReaderOutput>
