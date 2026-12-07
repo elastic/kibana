@@ -6,22 +6,29 @@
  */
 
 import type { SavedObjectReference } from '@kbn/core/public';
+import { toAsCodeTags } from '@kbn/as-code-shared-transforms';
 import type { MapAttributes } from '../../../../server';
 import { getMapClient } from '../../../content_management';
+import { mapsLibraryClient } from '../../../library/maps_library_client';
 
 export async function saveToLibrary(
   attributes: MapAttributes,
   references: SavedObjectReference[],
   savedObjectId?: string
 ) {
-  const {
-    item: { id },
-  } = await (savedObjectId
-    ? getMapClient().update({
-        id: savedObjectId,
-        data: attributes,
-        options: { references },
-      })
-    : getMapClient().create({ data: attributes, options: { references } }));
+  if (savedObjectId) {
+    const {
+      item: { id },
+    } = await getMapClient().update({
+      id: savedObjectId,
+      data: attributes,
+      options: { references },
+    });
+    return { id };
+  }
+  const { id } = await mapsLibraryClient.create({
+    ...attributes,
+    ...toAsCodeTags(references),
+  });
   return { id };
 }

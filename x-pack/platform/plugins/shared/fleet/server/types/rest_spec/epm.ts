@@ -125,7 +125,10 @@ export const InstallationInfoSchema = schema.object(
     namespaces: schema.maybe(schema.arrayOf(schema.string(), { maxSize: 100 })),
     installed_kibana: schema.arrayOf(KibanaAssetReferenceSchema, { maxSize: 10000 }),
     additional_spaces_installed_kibana: schema.maybe(
-      schema.recordOf(schema.string(), schema.arrayOf(KibanaAssetReferenceSchema, { maxSize: 100 }))
+      schema.recordOf(
+        schema.string(),
+        schema.arrayOf(KibanaAssetReferenceSchema, { maxSize: 10000 })
+      )
     ),
     installed_es: schema.arrayOf(EsAssetReferenceSchema, { maxSize: 10000 }),
     name: schema.string(),
@@ -203,7 +206,7 @@ const PackageInfoInstallationInfoSchema = InstallationInfoSchema.extends(
     additional_spaces_installed_kibana: schema.maybe(
       schema.recordOf(
         schema.string({ maxLength: 255 }),
-        schema.arrayOf(PackageInfoKibanaAssetReferenceSchema, { maxSize: 100 })
+        schema.arrayOf(PackageInfoKibanaAssetReferenceSchema, { maxSize: 10000 })
       )
     ),
     installed_es: schema.arrayOf(PackageInfoEsAssetReferenceSchema, { maxSize: 10000 }),
