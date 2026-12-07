@@ -1,5 +1,5 @@
 {
-  "sha1": "3d3227996a619c0c554f71f981f1d056696313d9",
+  "sha1": "11542807f4f3a399944d824052f1d4cf38466b32",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -30,6 +30,48 @@
         "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/create_doc_source.spec.ts",
         "line": 41,
         "column": 70
+      }
+    },
+    {
+      "id": "af3a431de08e31e-e394927fa5720be",
+      "title": "Maps - create map should return 201 and create a map with tags",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/create_map.spec.ts",
+        "line": 24,
+        "column": 7
+      }
+    },
+    {
+      "id": "af3a431de08e31e-b4d774859c1cb9c",
+      "title": "Maps - create map should return 400 when title is missing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/create_map.spec.ts",
+        "line": 53,
+        "column": 12
+      }
+    },
+    {
+      "id": "af3a431de08e31e-ea446051eeb8846",
+      "title": "Maps - create map should return 403 for a user without write access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/create_map.spec.ts",
+        "line": 60,
+        "column": 28
       }
     },
     {
