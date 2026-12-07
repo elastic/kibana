@@ -46,8 +46,7 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
       client: ElasticsearchClient,
       request: KibanaRequest<Params, Query, Body>,
       response: KibanaResponseFactory
-    ) => ReturnType<RequestHandler<Params, Query, Body, RequestHandlerContext>>,
-    { checkClusterPrivilege = true }: { checkClusterPrivilege?: boolean } = {}
+    ) => ReturnType<RequestHandler<Params, Query, Body, RequestHandlerContext>>
   ): RequestHandler<Params, Query, Body, RequestHandlerContext> {
     return errorHandler(logger)(async (context, request, response) => {
       const core = await context.core;
@@ -61,15 +60,13 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
           body: 'Could not retrieve current user, security plugin is not ready',
         });
       }
-      if (checkClusterPrivilege) {
-        const { has_all_requested: hasPrivilege } = await asCurrentUser.security.hasPrivileges({
-          cluster: ['manage_search_synonyms'],
+      const { has_all_requested: hasPrivilege } = await asCurrentUser.security.hasPrivileges({
+        cluster: ['manage_search_synonyms'],
+      });
+      if (!hasPrivilege) {
+        return response.forbidden({
+          body: "Your user doesn't have manage_search_synonyms privileges",
         });
-        if (!hasPrivilege) {
-          return response.forbidden({
-            body: "Your user doesn't have manage_search_synonyms privileges",
-          });
-        }
       }
       return handler(asCurrentUser, request, response);
     });
@@ -124,19 +121,16 @@ export function defineRoutes({ logger, router }: { logger: Logger; router: IRout
         }),
       },
     },
-    withSynonymsClient(
-      async (asCurrentUser, request, response) => {
-        const synonymsSetId = request.params.synonymsSetId;
-        const result = await deleteSynonymsSet(asCurrentUser, synonymsSetId);
-        return response.ok({
-          headers: {
-            'content-type': 'application/json',
-          },
-          body: result,
-        });
-      },
-      { checkClusterPrivilege: false }
-    )
+    withSynonymsClient(async (asCurrentUser, request, response) => {
+      const synonymsSetId = request.params.synonymsSetId;
+      const result = await deleteSynonymsSet(asCurrentUser, synonymsSetId);
+      return response.ok({
+        headers: {
+          'content-type': 'application/json',
+        },
+        body: result,
+      });
+    })
   );
 
   router.get(

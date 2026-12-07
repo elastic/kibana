@@ -91,14 +91,19 @@ describe('Synonyms route guards', () => {
     expect(client.synonyms.getSynonymsSets).toHaveBeenCalledWith({ from: 0, size: 10 });
   });
 
-  it('continues to delegate the set-deletion privilege check to Elasticsearch', async () => {
+  it.each([false, true])('checks the set-deletion cluster privilege (%s)', async (hasPrivilege) => {
     const { router, core, context, client } = setup();
     core.security.authc.getCurrentUser.mockReturnValue(
       securityServiceMock.createMockAuthenticatedUser({ username: 'test-user' })
     );
-    client.synonyms.deleteSynonym.mockRejectedValue(
-      Object.assign(new Error('Forbidden'), { statusCode: 403 })
-    );
+    client.security.hasPrivileges.mockResolvedValue({
+      username: 'test-user',
+      has_all_requested: hasPrivilege,
+      cluster: { manage_search_synonyms: hasPrivilege },
+      index: {},
+      application: {},
+    });
+    client.synonyms.deleteSynonym.mockResolvedValue({ acknowledged: true });
     const [[configuration, handler]] = router.delete.mock.calls;
     const request = httpServerMock.createKibanaRequest({
       method: 'delete',
@@ -109,8 +114,14 @@ describe('Synonyms route guards', () => {
     const response = await handler(context, request, kibanaResponseFactory);
 
     expect(configuration.security).toEqual({ authz: { requiredPrivileges: ['manage_synonyms'] } });
-    expect(client.security.hasPrivileges).not.toHaveBeenCalled();
-    expect(client.synonyms.deleteSynonym).toHaveBeenCalledWith({ id: 'test-set' });
-    expect(response.status).toBe(403);
+    expect(client.security.hasPrivileges).toHaveBeenCalledWith({
+      cluster: ['manage_search_synonyms'],
+    });
+    expect(response.status).toBe(hasPrivilege ? 200 : 403);
+    if (hasPrivilege) {
+      expect(client.synonyms.deleteSynonym).toHaveBeenCalledWith({ id: 'test-set' });
+    } else {
+      expect(client.synonyms.deleteSynonym).not.toHaveBeenCalled();
+    }
   });
 });
