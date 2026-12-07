@@ -256,21 +256,25 @@ export class Server {
     const uiSettingsPreboot = await this.uiSettings.preboot();
     const loggingPreboot = this.logging.preboot({ loggingSystem: this.loggingSystem });
 
+    const { uiPlugins, pluginTree, pluginPaths } = this.discoveredPlugins.preboot;
+
+    const contextServicePreboot = this.context.preboot({
+      pluginDependencies: new Map([...pluginTree.asOpaqueIds]),
+    });
+    const docLinksPreboot = this.docLinks.setup();
+
+    // The preboot HTTP server always starts, so probes can reach Kibana while it boots (e.g. waiting for ES or running migrations).
+    // When preboot is disabled, it only serves 503 responses (including `/api/status`) and the ELU history API.
+    const httpPreboot = await this.http.preboot({
+      context: contextServicePreboot,
+      docLinks: docLinksPreboot,
+    });
+    await this.status.preboot({ http: httpPreboot });
+    await this.metrics.preboot({ http: httpPreboot });
+
     let corePreboot: InternalCorePreboot | undefined;
 
     if (!disablePreboot) {
-      const { uiPlugins, pluginTree, pluginPaths } = this.discoveredPlugins.preboot;
-
-      const contextServicePreboot = this.context.preboot({
-        pluginDependencies: new Map([...pluginTree.asOpaqueIds]),
-      });
-      const docLinksPreboot = this.docLinks.setup();
-
-      const httpPreboot = await this.http.preboot({
-        context: contextServicePreboot,
-        docLinks: docLinksPreboot,
-      });
-
       // setup i18n prior to any other service, to have translations ready
       const i18nPreboot = await this.i18n.preboot({ http: httpPreboot, pluginPaths });
 
@@ -279,8 +283,6 @@ export class Server {
       this.capabilities.preboot({ http: httpPreboot });
 
       const elasticsearchServicePreboot = await this.elasticsearch.preboot();
-
-      await this.status.preboot({ http: httpPreboot });
 
       const renderingPreboot = await this.rendering.preboot({
         http: httpPreboot,
@@ -450,6 +452,7 @@ export class Server {
       status: statusSetup,
       nodeRoles: this.nodeRoleNames,
       serviceVersion: this.serviceVersion,
+      readExecutionContext: () => executionContextSetup.get()?.toJSON(),
     });
 
     const customBrandingSetup = this.customBranding.setup();
@@ -564,7 +567,6 @@ export class Server {
   async #start(startTransaction: apm.Transaction) {
     const injectionStart = this.injection.start();
     const analyticsStart = this.analytics.start();
-    const securityStart = this.security.start();
     const userProfileStart = this.userProfile.start();
     this.userSettingsService.start({ userProfile: userProfileStart });
     const executionContextStart = this.executionContext.start();
@@ -609,6 +611,10 @@ export class Server {
         }
       }
     );
+
+    const securityStart = this.security.start({
+      typeRegistry: savedObjectsStart.getTypeRegistry(),
+    });
 
     const userActivityStart = this.userActivity.start({
       typeRegistry: savedObjectsStart.getTypeRegistry(),
@@ -705,12 +711,14 @@ export class Server {
     await this.plugins.start(this.coreStart);
 
     await this.http.start();
+    this.status.setReady(true);
 
     return this.coreStart;
   }
 
   public async stop() {
     this.log.debug('stopping server');
+    this.status.setReady(false);
 
     this.coreApp.stop();
     this.httpRateLimiter.stop();

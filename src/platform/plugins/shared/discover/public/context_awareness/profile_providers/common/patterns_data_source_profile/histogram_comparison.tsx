@@ -177,7 +177,6 @@ const formatPatternLabel = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
 
 export const getPatternsRowAdditionalLeadingControls: DataSourceProfileProvider['profile']['getRowAdditionalLeadingControls'] =
-
     (prev, { toolkit }) =>
     (params: RowControlsExtensionParams) => {
       const additionalControls = prev(params) || [];

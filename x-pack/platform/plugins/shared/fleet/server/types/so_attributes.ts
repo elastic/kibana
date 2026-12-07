@@ -19,6 +19,7 @@ import type {
   OutputPreset,
   AgentlessAgentPolicyConfig,
   OtlpExporterConfig,
+  OtlpOutputAuth,
 } from '../../common/types';
 import type {
   AgentStatus,
@@ -60,6 +61,7 @@ import type {
   DeploymentMethod,
   CloudOnboardingDeploymentStatus,
 } from '../../common/types/models/cloud_onboarding_deployment';
+import type { CloudConnectorCallback } from '../../common/types/models/provisioning_callback';
 
 export type AgentPolicyStatus = typeof agentPolicyStatuses;
 
@@ -300,7 +302,11 @@ export interface OutputSoKafkaAttributes extends BeatsSoBaseAttributes {
 export interface OutputSoOtlpAttributes extends OutputSoBaseAttributes {
   type: OutputType['Otlp'];
   otlp_exporter: OtlpExporterConfig;
+  auth?: OtlpOutputAuth | null;
   secrets?: {
+    auth?: {
+      credential?: { id: string };
+    };
     otlp_exporter?: {
       tls?: {
         key_pem?: { id: string };
@@ -357,6 +363,7 @@ export interface DownloadSourceSOAttributes {
   is_preconfigured?: boolean;
   source_id?: string;
   proxy_id?: string | null;
+  reserve_diskspace?: boolean;
   ssl?: string | null; // encrypted ssl field
   auth?: string | null; // encrypted auth field
   secrets?: {
@@ -448,4 +455,10 @@ export interface CloudOnboardingDeploymentSOAttributes {
   agentPolicyIds?: string[];
   /** Elasticsearch API key ID for push mechanisms (ecf). Set by the backend after key creation; used to identify the key for rotation/revocation. */
   apiKeyId?: string;
+}
+
+/** Stored shape of a callback record: the item without its id, plus the token binding. */
+export interface ProvisioningCallbackSOAttributes extends Omit<CloudConnectorCallback, 'id'> {
+  /** Keyed hash of the record's token, bound to its id, space and expiry. The token itself is never stored. */
+  token_hash: string;
 }

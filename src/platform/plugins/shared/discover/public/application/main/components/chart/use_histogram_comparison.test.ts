@@ -15,6 +15,7 @@ import { fetchEsql } from '../../data_fetching/fetch_esql';
 import { useHistogramComparison } from './use_histogram_comparison';
 
 const mockPublish = jest.fn();
+const mockUiSettings = { get: jest.fn() };
 const mockController: HistogramComparisonController = {
   selection$: of({
     key: 'selection',
@@ -26,7 +27,7 @@ const mockController: HistogramComparisonController = {
 };
 
 jest.mock('../../../../hooks/use_discover_services', () => ({
-  useDiscoverServices: () => ({ data: {} }),
+  useDiscoverServices: () => ({ data: {}, uiSettings: mockUiSettings }),
 }));
 
 jest.mock('../../../../components/scoped_services_provider', () => ({
@@ -97,6 +98,20 @@ describe('useHistogramComparison', () => {
       esql: 'FROM logs | WHERE MATCH(message, "user logged in") | STATS count = COUNT(*) BY `time``bucket` = BUCKET(`@time``stamp`, 30 minute)',
     });
     expect(counts).toEqual([{ timestamp: 1, count: 3 }]);
+  });
+
+  it('counts the selection with the same time zone settings as the histogram', async () => {
+    const result = await renderComparison();
+
+    await result.current?.loadCounts({
+      fetchParams,
+      timeField: '@timestamp',
+      timeColumn: 'bucket',
+      interval: '30 minute',
+      signal: new AbortController().signal,
+    });
+
+    expect(mockFetchEsql.mock.lastCall?.[0].uiSettings).toBe(mockUiSettings);
   });
 
   it('clears the selection through the profile', async () => {

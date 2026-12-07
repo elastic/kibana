@@ -25,6 +25,7 @@ import {
   createRuntimeStateManager,
   selectTabSavedSearch,
   selectAllTabs,
+  TabInitializationStatus,
 } from './redux';
 import type { History } from 'history';
 import { createBrowserHistory, createMemoryHistory } from 'history';
@@ -44,12 +45,8 @@ import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import { waitFor } from '@testing-library/react';
 import { FetchStatus } from '../../types';
 import { dataViewAdHoc, dataViewComplexMock } from '../../../__mocks__/data_view_complex';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import {
-  createKbnUrlStateStorage,
-  setStateToKbnUrl,
-  Storage,
-} from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import { createKbnUrlStateStorage, setStateToKbnUrl, Storage } from '@kbn/kibana-utils-browser';
 import { scopedHistoryMock } from '@kbn/core/public/mocks';
 import { mockCustomizationContext } from '../../../customizations/__mocks__/customization_context';
 import { createDataViewDataSource, createEsqlDataSource } from '../../../../common/data_sources';
@@ -401,6 +398,40 @@ describe('Discover state', () => {
   });
 
   describe('Initial data view list', () => {
+    test('reinitializes with a newly created data view after finding no data views', async () => {
+      const toolkit = getDiscoverInternalStateMock({ persistedDataViews: [dataViewMock] });
+      await toolkit.initializeTabs();
+      const { internalState, runtimeStateManager, services } = toolkit;
+      const tabId = toolkit.getCurrentTab().id;
+      internalState.dispatch(
+        internalStateActions.updateAppState({
+          tabId,
+          appState: { query: { language: 'kuery', query: '' } },
+        })
+      );
+      jest.mocked(services.dataViews.hasData.hasDataView).mockResolvedValue(false);
+      jest.mocked(services.dataViews.hasData.hasESData).mockResolvedValue(true);
+
+      await toolkit.initializeSingleTab({ tabId, skipWaitForDataFetching: true });
+
+      expect(toolkit.getCurrentTab().initializationState.initializationStatus).toBe(
+        TabInitializationStatus.NoData
+      );
+
+      internalState.dispatch(
+        internalStateActions.setInitializationState({ hasESData: true, hasDataView: true })
+      );
+      await toolkit.initializeSingleTab({ tabId, skipWaitForDataFetching: true });
+
+      expect(toolkit.getCurrentTab().initializationState.initializationStatus).toBe(
+        TabInitializationStatus.Complete
+      );
+      expect(getTabDataView(selectTabRuntimeState(runtimeStateManager, tabId))).toBe(dataViewMock);
+      expect(services.dataViews.hasData.hasDataView).toHaveBeenCalledTimes(1);
+
+      internalState.dispatch(internalStateActions.disconnectTab({ tabId }));
+    });
+
     test('initializes a persisted data view spec without a prefetched data view list', async () => {
       const toolkit = getDiscoverInternalStateMock({ persistedDataViews: [dataViewMock] });
       await toolkit.initializeTabs();
@@ -796,12 +827,9 @@ describe('Discover state', () => {
           respondToSave(data)
         ),
         get: jest.fn(async (_id: string) => ({ ...cloneDeep(savedResponse), resolve: {} })),
+        delete: jest.fn(),
       };
-      const discoverSessionService = createDiscoverSessionService({
-        apiClient,
-        legacyClient: services.savedSearch,
-        useHttpApi: true,
-      });
+      const discoverSessionService = createDiscoverSessionService({ apiClient });
       jest
         .spyOn(services.discoverSessionService, 'save')
         .mockImplementation(discoverSessionService.save);

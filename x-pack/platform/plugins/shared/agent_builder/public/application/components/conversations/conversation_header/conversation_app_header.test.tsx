@@ -14,6 +14,7 @@ import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import {
+  AGENT_BUILDER_EVENT_TYPES,
   ConversationAccessControlMode,
   ConversationAccessControlRole,
   type Conversation,
@@ -25,6 +26,8 @@ import {
   useConversationReadOnly,
   useHasPersistedConversation,
 } from '../../../hooks/use_conversation';
+import { useIsThread, useThreadParent, type ThreadParent } from '../../../hooks/threads/use_thread';
+import { useConversationListMutations } from '../../../hooks/use_conversation_list_mutations';
 import { useConversationTemplateDisplay } from '../../../hooks/use_conversation_template_display';
 import { useQueryState } from '../../../hooks/use_query_state';
 import { useActivityLog } from '../activity_log/use_activity_log';
@@ -39,6 +42,19 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useConversationPermissions: jest.fn(),
   useConversationReadOnly: jest.fn(),
   useHasPersistedConversation: jest.fn(),
+}));
+
+jest.mock('../../../hooks/threads/use_thread', () => ({
+  useIsThread: jest.fn(),
+  useThreadParent: jest.fn(),
+}));
+
+jest.mock('../../../hooks/use_conversation_list_mutations', () => ({
+  useConversationListMutations: jest.fn(),
+}));
+
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: { analytics: { reportEvent: mockReportEvent } } }),
 }));
 
 jest.mock('../../../hooks/use_conversation_template_display', () => ({
@@ -95,7 +111,10 @@ jest.mock('../delete_conversation_modal', () => ({
 
 const mockDownloadConversation = jest.fn();
 const mockShareFlyoutMounted = jest.fn();
+const mockReportEvent = jest.fn();
 const renameConversation = jest.fn();
+const markAsPinned = jest.fn();
+const markAsUnpinned = jest.fn();
 const setSummaryParam = jest.fn();
 
 const mockUseConversation = jest.mocked(useConversation);
@@ -130,6 +149,8 @@ const setUp = ({
   templateName,
   summaryParam = null,
   hasActivity = true,
+  isThread = false,
+  threadParent,
 }: {
   conversation?: Conversation | null;
   isPersisted?: boolean;
@@ -138,7 +159,11 @@ const setUp = ({
   templateName?: string;
   summaryParam?: string | null;
   hasActivity?: boolean;
+  isThread?: boolean;
+  threadParent?: ThreadParent;
 } = {}) => {
+  jest.mocked(useIsThread).mockReturnValue(isThread);
+  jest.mocked(useThreadParent).mockReturnValue(threadParent);
   mockUseConversation.mockReturnValue({
     conversation: conversation ?? undefined,
     isLoading: false,
@@ -176,6 +201,10 @@ describe('ConversationAppHeader', () => {
     renameConversation.mockResolvedValue(undefined);
     jest.mocked(useConversationContext).mockReturnValue({
       conversationActions: { renameConversation },
+    } as never);
+    jest.mocked(useConversationListMutations).mockReturnValue({
+      markAsPinned,
+      markAsUnpinned,
     } as never);
   });
 
@@ -253,6 +282,45 @@ describe('ConversationAppHeader', () => {
     );
     await openAppMenuOverflow();
     expect(screen.getByTestId('agentBuilderConversationShareButton')).toBeInTheDocument();
+  });
+
+  it('shows an unpinned pin button for a saved chat and pins it on click', async () => {
+    const user = setUpUser();
+    setUp();
+    renderHeader();
+
+    const pinButton = screen.getByRole('button', { name: 'Pin' });
+    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.favorite)).toBeInTheDocument();
+    await user.click(pinButton);
+
+    expect(markAsPinned).toHaveBeenCalledWith('conversation-1');
+    expect(markAsUnpinned).not.toHaveBeenCalled();
+    expect(mockReportEvent).toHaveBeenCalledWith(
+      AGENT_BUILDER_EVENT_TYPES.UiClick,
+      expect.objectContaining({ ebt_action: 'pin_conversation' })
+    );
+  });
+
+  it('shows a pinned chat as pinned and unpins it on click', async () => {
+    const user = setUpUser();
+    setUp({ conversation: { ...baseConversation, pinned: true } as Conversation });
+    renderHeader();
+
+    await user.click(screen.getByRole('button', { name: 'Unpin' }));
+
+    expect(markAsUnpinned).toHaveBeenCalledWith('conversation-1');
+    expect(markAsPinned).not.toHaveBeenCalled();
+    expect(mockReportEvent).toHaveBeenCalledWith(
+      AGENT_BUILDER_EVENT_TYPES.UiClick,
+      expect.objectContaining({ ebt_action: 'unpin_conversation' })
+    );
+  });
+
+  it('shows no pin button for a chat that is not saved yet', () => {
+    setUp({ conversation: null, isPersisted: false });
+    renderHeader();
+
+    expect(screen.queryByTestId(APP_HEADER_TEST_SUBJECTS.favorite)).not.toBeInTheDocument();
   });
 
   it('shows the type badge and Summary for a typed chat', () => {
@@ -431,9 +499,7 @@ describe('ConversationAppHeader', () => {
     await user.click(screen.getByRole('button', { name: 'Close chat details' }));
 
     expect(screen.queryByTestId('stubChatDetailsFlyout')).not.toBeInTheDocument();
-    // The menu decides where focus lands (the item, or the "…" button once its popover is gone);
-    // without returning focus it would drop to the page body.
-    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(screen.getByTestId('app-menu-overflow-button'));
   });
 
   it('downloads the chat from the overflow menu', async () => {
@@ -445,6 +511,89 @@ describe('ConversationAppHeader', () => {
     await user.click(screen.getByTestId('agentBuilderConversationDownloadButton'));
 
     expect(mockDownloadConversation).toHaveBeenCalled();
+  });
+
+  describe('on a thread', () => {
+    const threadParent: ThreadParent = {
+      id: 'parent-1',
+      title: 'Polishing ESQL Query',
+      href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
+    };
+    const threadPermissions = { rename: true, delete: true, update_access_control: false };
+
+    it('links back to the parent, labelled with its title', () => {
+      setUp({ isThread: true, threadParent, can: threadPermissions });
+      renderHeader();
+
+      const back = screen.getByTestId(APP_HEADER_TEST_SUBJECTS.back);
+      expect(back).toHaveAttribute('href', threadParent.href);
+      expect(back).toHaveAccessibleName('Back to Polishing ESQL Query');
+    });
+
+    it('shows "New thread" until the thread has a generated title', () => {
+      setUp({
+        conversation: { ...baseConversation, title: '' } as Conversation,
+        isThread: true,
+        threadParent,
+        can: threadPermissions,
+      });
+      renderHeader();
+
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('New thread');
+    });
+
+    it('offers no pin, visibility badge, chat details, share or delete, but keeps rename', async () => {
+      setUp({
+        conversation: {
+          ...baseConversation,
+          access_control: {
+            access_mode: ConversationAccessControlMode.Private,
+            entries: [
+              {
+                id: 'other-user',
+                type: 'user',
+                role: ConversationAccessControlRole.Member,
+                added_at: '2026-01-01T00:00:00.000Z',
+              },
+            ],
+          },
+        } as Conversation,
+        isThread: true,
+        threadParent,
+        can: threadPermissions,
+      });
+      renderHeader();
+
+      expect(screen.queryByTestId(APP_HEADER_TEST_SUBJECTS.favorite)).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('agentBuilderConversationVisibilityBadge')
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.titleButton)).toBeInTheDocument();
+
+      await openAppMenuOverflow();
+      expect(
+        screen.queryByTestId('agentBuilderConversationChatDetailsButton')
+      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId('agentBuilderConversationShareButton')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('agentBuilderConversationDeleteButton')).not.toBeInTheDocument();
+      expect(screen.getByTestId('agentBuilderActivityLogMenuItem')).toBeInTheDocument();
+      expect(screen.getByTestId('agentBuilderConversationDownloadButton')).toBeInTheDocument();
+    });
+
+    it('still hides the thread actions without a back target when threads are off', () => {
+      setUp({ isThread: true, can: threadPermissions });
+      renderHeader();
+
+      expect(screen.queryByTestId(APP_HEADER_TEST_SUBJECTS.back)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(APP_HEADER_TEST_SUBJECTS.favorite)).not.toBeInTheDocument();
+    });
+
+    it('shows no back target on a conversation that is not a thread', () => {
+      setUp();
+      renderHeader();
+
+      expect(screen.queryByTestId(APP_HEADER_TEST_SUBJECTS.back)).not.toBeInTheDocument();
+    });
   });
 
   it('disables the activity log when nothing has been recorded', async () => {

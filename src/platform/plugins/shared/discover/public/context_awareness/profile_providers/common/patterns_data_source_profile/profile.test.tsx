@@ -34,7 +34,7 @@ const cellProps = (pattern: string): DataGridCellValueElementProps =>
   ({
     row: { flattened: { Pattern: pattern } },
     columnId: 'Sparkline',
-  } as unknown as DataGridCellValueElementProps);
+  }) as unknown as DataGridCellValueElementProps;
 
 describe('patterns profile cell renderers', () => {
   it('marks only the compared pattern sparkline as selected', () => {

@@ -9,7 +9,6 @@
 
 import type { Datatable } from '@kbn/expressions-plugin/common';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
-import { enrichLensAttributesWithTablesData } from '../../utils/lens_vis_from_table';
 import {
   HISTOGRAM_OVERLAY_COLUMN,
   HISTOGRAM_REMAINDER_COLUMN,
@@ -81,7 +80,7 @@ export const applyHistogramComparisonAttributes = ({
     inMetricDimension: true,
   });
 
-  const derived: LensAttributes = {
+  return {
     ...attributes,
     state: {
       ...attributes.state,
@@ -97,6 +96,7 @@ export const applyHistogramComparisonAttributes = ({
                 seriesColumn(HISTOGRAM_OVERLAY_COLUMN),
                 seriesColumn(HISTOGRAM_REMAINDER_COLUMN),
               ],
+              table,
             },
           },
         },
@@ -116,6 +116,4 @@ export const applyHistogramComparisonAttributes = ({
       },
     },
   };
-
-  return enrichLensAttributesWithTablesData({ attributes: derived, table });
 };

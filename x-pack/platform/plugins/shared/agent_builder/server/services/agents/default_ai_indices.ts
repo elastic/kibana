@@ -14,10 +14,11 @@ export interface DefaultAiIndex {
 }
 
 /**
- * The AI Indices every chat agent gets by default, keyed by Context Engine id.
+ * The built-in AI indices, keyed by Context Engine id. An agent uses one only when its own
+ * configuration lists it.
  *
- * Chat agent base configuration derives from these keys. Prompt catalog resolves defaults through
- * Context Engine like any other id; these values are only a fallback when no resolver is available.
+ * Prompt catalog resolves them through Context Engine like any other id; these values are only a
+ * fallback when no resolver is available.
  */
 export const defaultAiIndices: Record<string, DefaultAiIndex> = {
   [agentBuilderDefaultAiIndexId]: {

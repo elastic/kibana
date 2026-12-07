@@ -11,7 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import { UISchemas } from '../../connector_spec_ui';
-import { callEsApi, esApiKeyHeaderSchema } from './elasticsearch_api';
+import { callEsApi, EsApiError, esApiKeyHeaderSchema } from './elasticsearch_api';
 import {
   EsqlInputSchema,
   GetClusterInfoInputSchema,
@@ -26,6 +26,23 @@ import {
   type RequestInput,
   type SearchInput,
 } from './types';
+
+const CREATE_API_KEY_REQUEST = `POST /_security/api_key
+{
+  "name": "elasticsearch-connector-read-only",
+  "role_descriptors": {
+    "elasticsearch_read_only": {
+      "cluster": [],
+      "indices": [
+        {
+          "names": ["logs-*", "metrics-*", "traces-*"],
+          "privileges": ["read", "view_index_metadata"],
+          "allow_restricted_indices": false
+        }
+      ]
+    }
+  }
+}`;
 
 export const Elasticsearch: ConnectorSpec = {
   metadata: {
@@ -91,6 +108,29 @@ export const Elasticsearch: ConnectorSpec = {
         },
       },
     ],
+    setupGuide: {
+      buttonLabel: i18n.translate('connectorSpecs.elasticsearch.setupGuide.buttonLabel', {
+        defaultMessage: 'How to create an API key',
+      }),
+      title: i18n.translate('connectorSpecs.elasticsearch.setupGuide.title', {
+        defaultMessage: 'Create an Elasticsearch API key',
+      }),
+      content: [
+        i18n.translate('connectorSpecs.elasticsearch.setupGuide.intro', {
+          defaultMessage:
+            'Run this request in Kibana Dev Tools on the remote Elasticsearch cluster. It creates a read-only API key with `read` and `view_index_metadata` privileges on `logs-*`, `metrics-*`, and `traces-*`.',
+        }),
+        `\`\`\`json\n${CREATE_API_KEY_REQUEST}\n\`\`\``,
+        i18n.translate('connectorSpecs.elasticsearch.setupGuide.outro', {
+          defaultMessage:
+            'Copy the `encoded` value from the response into the **API Key** field. Change the index patterns in `names` if your data is in other indices.',
+        }),
+        i18n.translate('connectorSpecs.elasticsearch.setupGuide.actions', {
+          defaultMessage:
+            'This key supports the `search`, `esql`, and `getMapping` actions, and `request` for index-level read APIs. `listIndices` and `getClusterInfo` also need the `monitor` cluster privilege, and `listIndices` needs the `monitor` index privilege on the listed indices. Add these privileges to the key or deselect these actions.',
+        }),
+      ].join('\n\n'),
+    },
   },
 
   schema: lazySchema(() =>
@@ -237,16 +277,24 @@ export const Elasticsearch: ConnectorSpec = {
       defaultMessage: 'Verifies the connection by fetching cluster information',
     }),
     handler: async (ctx) => {
-      const info = await callEsApi<{
-        name?: string;
-        version?: { number?: string };
-        cluster_name?: string;
-      }>(ctx, 'GET', '/');
-      return {
-        message: `Successfully connected to Elasticsearch cluster "${
-          info.cluster_name ?? info.name
-        }" (version: ${info.version?.number ?? 'unknown'}).`,
-      };
+      try {
+        const info = await callEsApi<{
+          name?: string;
+          version?: { number?: string };
+          cluster_name?: string;
+        }>(ctx, 'GET', '/');
+        return {
+          message: `Successfully connected to Elasticsearch cluster "${
+            info.cluster_name ?? info.name
+          }" (version: ${info.version?.number ?? 'unknown'}).`,
+        };
+      } catch (error) {
+        if (!(error instanceof EsApiError) || error.statusCode !== 403) {
+          throw error;
+        }
+      }
+      await callEsApi(ctx, 'GET', '/_security/_authenticate');
+      return { message: 'Successfully authenticated to Elasticsearch.' };
     },
   },
 };

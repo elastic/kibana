@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import userEvent from '@testing-library/user-event';
 
 import { StatusPopoverButton } from './status_popover_button';
@@ -60,7 +60,7 @@ const buildHit = (overrides: Record<string, unknown> = {}): DataTableRecord =>
       'kibana.alert.attack_discovery.alert_ids': ['alert-1', 'alert-2'],
       ...overrides,
     },
-  } as unknown as DataTableRecord);
+  }) as unknown as DataTableRecord;
 
 describe('StatusPopoverButton (attack flyout v2)', () => {
   const onAttackUpdated = jest.fn();

@@ -29,7 +29,7 @@ export const categorizeRegexToRLikePattern = (regexString: string): string | und
   let sawWildcard = false;
   let pattern = '';
 
-  for (let index = 0; index < regexString.length; ) {
+  for (let index = 0; index < regexString.length;) {
     if (regexString.startsWith('.*?', index)) {
       pattern += '.*';
       sawWildcard = true;

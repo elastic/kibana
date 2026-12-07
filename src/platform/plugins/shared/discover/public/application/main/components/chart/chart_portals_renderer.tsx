@@ -30,6 +30,7 @@ import {
   type RuntimeStateManager,
   RuntimeStateProvider,
   selectTabRuntimeState,
+  setTabChartBreakdownFieldNames,
   internalStateActions,
   useInternalStateSelector,
   useInternalStateDispatch,
@@ -203,8 +204,8 @@ const UnifiedHistogramWrapper = ({ panelsToggle }: UnifiedHistogramChartProps) =
     esqlVariables: chartProps?.fetchParams.esqlVariables,
     defaultHistogramAvailable: Boolean(
       chartProps?.isChartAvailable &&
-        chartProps.isHistogramComparisonAvailable &&
-        !chartProps.chart?.hidden
+      chartProps.isHistogramComparisonAvailable &&
+      !chartProps.chart?.hidden
     ),
   });
 
@@ -234,7 +235,11 @@ const CustomChartSectionWrapper = ({
   const localStorageKeyPrefix =
     chartSectionConfig.localStorageKeyPrefix ?? unifiedHistogramProps.localStorageKeyPrefix;
 
-  const { setUnifiedHistogramApi, ...restProps } = unifiedHistogramProps;
+  const {
+    setUnifiedHistogramApi,
+    onChartLoaded: onFetchChartLoaded,
+    ...restProps
+  } = unifiedHistogramProps;
   const { api, stateProps, fetch$, fetchParams, hasValidFetchParams } = useServicesBootstrap({
     ...restProps,
     initialState: unifiedHistogramProps.initialState,
@@ -256,6 +261,19 @@ const CustomChartSectionWrapper = ({
   useEffect(() => {
     setUnifiedHistogramApi(api);
   }, [setUnifiedHistogramApi, api]);
+
+  const fetchAbortController = fetchParams?.abortController;
+  const onChartLoaded = useCallback(
+    () => onFetchChartLoaded(fetchAbortController),
+    [onFetchChartLoaded, fetchAbortController]
+  );
+
+  const runtimeStateManager = useRuntimeStateManager();
+  const setBreakdownFieldNames = useCallback(
+    (fieldNames: string[] | undefined) =>
+      setTabChartBreakdownFieldNames(runtimeStateManager, currentTabId, fieldNames),
+    [runtimeStateManager, currentTabId]
+  );
 
   const layoutProps = useMemo<UnifiedHistogramPartialLayoutProps>(
     () => ({
@@ -304,8 +322,10 @@ const CustomChartSectionWrapper = ({
         fetchParams,
         isComponentVisible,
         isTabSelected,
-        ...unifiedHistogramProps,
+        ...restProps,
+        onChartLoaded,
         setLensRequestAdapter: api.setLensRequestAdapter,
+        setBreakdownFieldNames,
         initialState: metricsGridState,
         onInitialStateChange,
       })}
