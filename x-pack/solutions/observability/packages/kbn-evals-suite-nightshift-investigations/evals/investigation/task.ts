@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { NO_CONCLUSION_ERROR } from '@kbn/nightshift-investigation-evaluators';
 import { setTimeout } from 'timers/promises';
 import type { HttpHandler } from '@kbn/core/public';
 import { ConversationRoundStatus } from '@kbn/agent-builder-common';
@@ -26,7 +27,7 @@ import type {
 /** Matches the investigation workflow's `investigate` step timeout. */
 export const INVESTIGATION_TIMEOUT_MS = 30 * 60_000;
 /** The execution error of a run that ended without a `verdict`; judges still grade its hypotheses. */
-export const NO_CONCLUSION_ERROR = 'Investigation finished without recording a conclusion';
+export { NO_CONCLUSION_ERROR };
 /** Starts the execution error of an investigation that outlived its timeout. */
 export const STILL_IN_PROGRESS_ERROR_PREFIX = 'Investigation was still in progress after ';
 /** Starts the execution error of a round the agent failed. */

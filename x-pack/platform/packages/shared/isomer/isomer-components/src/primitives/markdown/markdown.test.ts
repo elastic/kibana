@@ -69,18 +69,18 @@ describe('markdown', () => {
     expect(markup).not.toContain('second.example');
   });
 
-  it('renders table rows with the cells they were authored with', () => {
+  it('renders each table row at the header width', () => {
     const markup = react('| a | b |\n| - | - |\n| 1 |\n| 1 | 2 | 3 |');
 
-    expect(markup).toContain('<tr><td>1</td></tr>');
-    expect(markup).toContain('<tr><td>1</td><td>2</td><td>3</td></tr>');
+    expect(markup).toContain('<tr><td>1</td><td></td></tr>');
+    expect(markup).toContain('<tr><td>1</td><td>2</td></tr>');
   });
 
-  it('renders footnotes as their labels, the way Markdown and Slack read them', () => {
+  it('renders footnotes as numbered references with their definitions after the content', () => {
     const markup = react('Text[^a].\n\n[^a]: Alpha.');
 
-    expect(markup).toContain('<p>Text[^a].</p><p>[^a]: Alpha.</p>');
-    expect(markup).not.toContain('<sup');
+    expect(markup).toMatch(/<p>Text<sup><a [^>]*data-footnote-ref[^>]*>1<\/a><\/sup>\.<\/p>/);
+    expect(markup).toMatch(/<section class="footnotes"[^>]*><ol><li [^>]*><p>Alpha\. /);
   });
 
   it('never loads react-markdown, which the server build cannot require', () => {

@@ -110,6 +110,12 @@ export const allowedExperimentalValues = Object.freeze({
   endpointResponseActionsSkill: true,
 
   /**
+   * Gates the Elastic Defend response action workflow steps (9.7, tech preview).
+   * Ships disabled by default.
+   */
+  responseActionsWorkflowStepsEnabled: false,
+
+  /**
    * Enables the Assistant Model Evaluation advanced setting and API endpoint, introduced in `8.11.0`.
    */
   assistantModelEvaluation: false,
