@@ -8,18 +8,8 @@
  */
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
-  MAX_ACTION_ENDPOINTS,
-  MAX_DOWNLOAD_BYTES,
-  MAX_RETRIEVAL_ENDPOINTS,
-  MAX_RETRIEVAL_PATHS,
-} from './constants';
-import {
   EndpointIdSchema,
-  IntegerCaseIdSchema,
   Sha256Schema,
-  StringCaseIdSchema,
-  actionEndpointIds,
-  actionId,
   epochMs,
   filterEndpointIds,
   maxResults,
@@ -27,7 +17,7 @@ import {
 } from './input_fields';
 
 // ---------------------------------------------------------------------------
-// Endpoints and response actions
+// Endpoints
 // ---------------------------------------------------------------------------
 
 export const GetEndpointsInputSchema = lazySchema(() =>
@@ -85,39 +75,8 @@ export const GetEndpointsInputSchema = lazySchema(() =>
 );
 export type GetEndpointsInput = z.infer<typeof GetEndpointsInputSchema>;
 
-/** Isolate, unisolate, scan and cancel scan: endpoint ids plus an optional case id. */
-export const EndpointActionInputSchema = lazySchema(() =>
-  z.object({
-    endpointIds: actionEndpointIds(MAX_ACTION_ENDPOINTS),
-    caseId: StringCaseIdSchema,
-  })
-);
-export type EndpointActionInput = z.infer<typeof EndpointActionInputSchema>;
-
-export const GetActionStatusInputSchema = lazySchema(() =>
-  z.object({
-    actionId: actionId(
-      'isolateEndpoint, unisolateEndpoint, scanEndpoint, cancelScan, quarantineFile, restoreFile, runScript or retrieveFile'
-    ),
-  })
-);
-export type GetActionStatusInput = z.infer<typeof GetActionStatusInputSchema>;
-
 export const GetPolicyInputSchema = lazySchema(() => z.object({ endpointId: EndpointIdSchema }));
 export type GetPolicyInput = z.infer<typeof GetPolicyInputSchema>;
-
-export const EndpointTagInputSchema = lazySchema(() =>
-  z.object({
-    endpointIds: actionEndpointIds(MAX_ACTION_ENDPOINTS),
-    tag: z
-      .string()
-      .trim()
-      .min(1)
-      .max(128)
-      .describe('Endpoint tag name, up to 128 characters. Example: "under-investigation"'),
-  })
-);
-export type EndpointTagInput = z.infer<typeof EndpointTagInputSchema>;
 
 export const GetDeviceControlViolationsInputSchema = lazySchema(() =>
   z.object({
@@ -141,34 +100,8 @@ export const GetDeviceControlViolationsInputSchema = lazySchema(() =>
 export type GetDeviceControlViolationsInput = z.infer<typeof GetDeviceControlViolationsInputSchema>;
 
 // ---------------------------------------------------------------------------
-// Files
+// Quarantine status
 // ---------------------------------------------------------------------------
-
-export const QuarantineFileInputSchema = lazySchema(() =>
-  z.object({
-    endpointIds: actionEndpointIds(MAX_ACTION_ENDPOINTS),
-    filePath: z
-      .string()
-      .min(1)
-      .max(4096)
-      .describe(
-        'Full path of the file on the endpoint, not a symbolic link. Example: "C:\\\\Users\\\\Public\\\\evil.exe"'
-      ),
-    fileHash: Sha256Schema,
-  })
-);
-export type QuarantineFileInput = z.infer<typeof QuarantineFileInputSchema>;
-
-export const RestoreFileInputSchema = lazySchema(() =>
-  z.object({
-    fileHash: Sha256Schema,
-    endpointId: EndpointIdSchema.optional().describe(
-      'Endpoint to restore the file on. Omit to restore it on every endpoint that holds it in quarantine.'
-    ),
-    caseId: IntegerCaseIdSchema,
-  })
-);
-export type RestoreFileInput = z.infer<typeof RestoreFileInputSchema>;
 
 const QuarantineStatusFileSchema = lazySchema(() =>
   z.object({
@@ -207,73 +140,6 @@ export const GetQuarantineStatusInputSchema = lazySchema(() =>
 );
 export type GetQuarantineStatusInput = z.infer<typeof GetQuarantineStatusInputSchema>;
 
-export const HashListInputSchema = lazySchema(() =>
-  z.object({
-    hashList: z
-      .array(Sha256Schema)
-      .min(1)
-      .max(1000)
-      .describe('SHA256 hashes to add (1-1000), each 64 hexadecimal characters'),
-    comment: z
-      .string()
-      .max(1024)
-      .optional()
-      .describe('Comment stored with the entries, up to 1024 characters'),
-    caseId: IntegerCaseIdSchema,
-  })
-);
-export type HashListInput = z.infer<typeof HashListInputSchema>;
-
-const retrievalPaths = (os: string) =>
-  z
-    .array(z.string().min(1).max(4096))
-    .max(MAX_RETRIEVAL_PATHS)
-    .optional()
-    .describe(`Full file paths to retrieve from ${os} endpoints`);
-
-export const RetrieveFileInputSchema = lazySchema(() =>
-  z
-    .object({
-      endpointIds: actionEndpointIds(MAX_RETRIEVAL_ENDPOINTS),
-      windowsPaths: retrievalPaths('Windows'),
-      linuxPaths: retrievalPaths('Linux'),
-      macosPaths: retrievalPaths('macOS'),
-      caseId: StringCaseIdSchema,
-    })
-    .refine(
-      ({ windowsPaths = [], linuxPaths = [], macosPaths = [] }) => {
-        const total = windowsPaths.length + linuxPaths.length + macosPaths.length;
-        return total >= 1 && total <= MAX_RETRIEVAL_PATHS;
-      },
-      {
-        message: `Give at least one path in windowsPaths, linuxPaths or macosPaths, and at most ${MAX_RETRIEVAL_PATHS} paths in total`,
-      }
-    )
-);
-export type RetrieveFileInput = z.infer<typeof RetrieveFileInputSchema>;
-
-export const GetRetrievedFileDetailsInputSchema = lazySchema(() =>
-  z.object({
-    actionId: actionId('retrieveFile'),
-    download: z
-      .boolean()
-      .default(false)
-      .describe(
-        'Also download each archive and return it base64-encoded in files[].contentBase64. Defaults to false.'
-      ),
-    maxDownloadSizeBytes: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_DOWNLOAD_BYTES)
-      .default(MAX_DOWNLOAD_BYTES)
-      .describe(
-        `Largest archive returned inline, in bytes (1-${MAX_DOWNLOAD_BYTES}, default ${MAX_DOWNLOAD_BYTES}); larger archives return their route only`
-      ),
-  })
-);
-export type GetRetrievedFileDetailsInput = z.infer<typeof GetRetrievedFileDetailsInputSchema>;
-
 // ---------------------------------------------------------------------------
 // Scripts
 // ---------------------------------------------------------------------------
@@ -305,39 +171,5 @@ export const GetScriptsInputSchema = lazySchema(() =>
   })
 );
 export type GetScriptsInput = z.infer<typeof GetScriptsInputSchema>;
-
-export const RunScriptInputSchema = lazySchema(() =>
-  z.object({
-    scriptUid: z
-      .string()
-      .max(64)
-      .regex(/^[A-Za-z0-9_-]{1,64}$/, 'Enter the script_uid from getScripts')
-      .describe('script_uid of a library script, from getScripts'),
-    endpointIds: actionEndpointIds(MAX_ACTION_ENDPOINTS),
-    parameters: z
-      .record(z.string().min(1).max(128), z.union([z.string().max(4096), z.number()]))
-      .refine((value) => Object.keys(value).length <= 50, {
-        message: 'At most 50 parameters',
-      })
-      .optional()
-      .describe(
-        'Script parameter values by name, as the script defines them (strings or numbers, up to 50). Example: {"path": "C:\\\\Temp"}'
-      ),
-    timeout: z
-      .number()
-      .int()
-      .min(1)
-      .max(3600)
-      .default(600)
-      .describe('Seconds the script may run on each endpoint (1-3600, default 600)'),
-    caseId: StringCaseIdSchema,
-  })
-);
-export type RunScriptInput = z.infer<typeof RunScriptInputSchema>;
-
-export const GetScriptResultsInputSchema = lazySchema(() =>
-  z.object({ actionId: actionId('runScript') })
-);
-export type GetScriptResultsInput = z.infer<typeof GetScriptResultsInputSchema>;
 
 export * from './types_cases';

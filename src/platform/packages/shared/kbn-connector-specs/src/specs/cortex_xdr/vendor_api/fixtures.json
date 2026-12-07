@@ -1,13 +1,4 @@
 {
-  "getActionStatus": {
-    "queries": [
-      {
-        "source": "platform",
-        "method": "POST",
-        "path": "/public_api/v1/actions/get_action_status"
-      }
-    ]
-  },
   "getAuditLogs": {
     "queries": [
       {
@@ -137,56 +128,11 @@
       }
     ]
   },
-  "getRetrievedFileDetails": {
-    "input": [
-      {
-        "download": true
-      },
-      {
-        "download": false
-      }
-    ],
-    "queries": [
-      {
-        "source": "platform",
-        "method": "POST",
-        "path": "/public_api/v1/actions/file_retrieval_details"
-      },
-      {
-        "method": "POST",
-        "path": "/public_api/v1/download/{api_value}"
-      }
-    ],
-    "responses": [
-      {
-        "source": "platform",
-        "method": "POST",
-        "path": "/public_api/v1/actions/file_retrieval_details",
-        "status": 200,
-        "body": {
-          "reply": {
-            "data": {
-              "endpoint_ID": "/public_api/v1/download/a1b2c3d4e5"
-            }
-          }
-        }
-      }
-    ]
-  },
   "getRiskyUsers": {
     "queries": [
       {
         "method": "POST",
         "path": "/public_api/v1/get_risky_users"
-      }
-    ]
-  },
-  "getScriptResults": {
-    "queries": [
-      {
-        "source": "platform",
-        "method": "POST",
-        "path": "/public_api/v1/scripts/get_script_execution_results"
       }
     ]
   },
@@ -208,92 +154,12 @@
       }
     ]
   },
-  "isolateEndpoint": {
-    "input": {
-      "endpointIds": [
-        "aeec6a2cc92e46fab3b6f621722e9916"
-      ]
-    },
-    "responses": [
-      {
-        "source": "platform",
-        "method": "POST",
-        "path": "/public_api/v1/endpoints/get_endpoint",
-        "status": 200,
-        "body": {
-          "reply": {
-            "total_count": 1,
-            "result_count": 1,
-            "endpoints": [
-              {
-                "endpoint_id": "aeec6a2cc92e46fab3b6f621722e9916",
-                "is_isolated": "AGENT_UNISOLATED"
-              }
-            ]
-          }
-        }
-      }
-    ]
-  },
   "runXqlQuery": {
     "queries": [
       {
         "source": "platform",
         "method": "POST",
         "path": "/public_api/v1/xql/start_xql_query"
-      }
-    ]
-  },
-  "unisolateEndpoint": {
-    "input": {
-      "endpointIds": [
-        "aeec6a2cc92e46fab3b6f621722e9916"
-      ]
-    },
-    "responses": [
-      {
-        "source": "platform",
-        "method": "POST",
-        "path": "/public_api/v1/endpoints/get_endpoint",
-        "status": 200,
-        "body": {
-          "reply": {
-            "total_count": 1,
-            "result_count": 1,
-            "endpoints": [
-              {
-                "endpoint_id": "aeec6a2cc92e46fab3b6f621722e9916",
-                "is_isolated": "AGENT_ISOLATED"
-              }
-            ]
-          }
-        }
-      }
-    ]
-  },
-  "updateCase": {
-    "input": [
-      {
-        "status": "In Progress",
-        "userSeverity": "high"
-      },
-      {
-        "status": "Resolved",
-        "resolveReason": "Resolved - Other",
-        "resolveComment": "Closed from Kibana"
-      }
-    ]
-  },
-  "updateIssue": {
-    "input": [
-      {
-        "status": "In Progress",
-        "severity": "HIGH"
-      },
-      {
-        "status": "Resolved",
-        "resolutionReason": "Resolved - False Positive",
-        "resolutionComment": "Benign"
       }
     ]
   }

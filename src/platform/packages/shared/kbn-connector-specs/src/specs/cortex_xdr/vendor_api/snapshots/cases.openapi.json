@@ -15,20 +15,6 @@
           }
         }
       },
-      "Forbidden": {
-        "content": {
-          "application/json": {
-            "schema": {
-              "properties": {
-                "error": {
-                  "type": "string"
-                }
-              },
-              "type": "object"
-            }
-          }
-        }
-      },
       "InternalError": {
         "content": {
           "application/json": {
@@ -436,76 +422,6 @@
           }
         },
         "type": "object"
-      },
-      "UpdateCase": {
-        "additionalProperties": {},
-        "properties": {
-          "access_mode": {
-            "enum": [
-              "CASE_SCOPE",
-              "TEAM_ONLY"
-            ],
-            "type": "string"
-          },
-          "assigned_user": {
-            "type": "string"
-          },
-          "case_team": {
-            "items": {
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "member_type": {
-                  "enum": [
-                    "USER",
-                    "GROUP"
-                  ],
-                  "type": "string"
-                },
-                "team_role": {
-                  "enum": [
-                    "OWNER",
-                    "MEMBER"
-                  ],
-                  "type": "string"
-                }
-              },
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "notes": {
-            "type": "string"
-          },
-          "resolve_comment": {
-            "type": "string"
-          },
-          "resolve_reason": {
-            "enum": [
-              "Resolved - Known Issue",
-              "Resolved - Duplicate Case",
-              "Resolved - False Positive",
-              "Resolved - Other",
-              "Resolved - True Positive",
-              "Resolved - Security Testing"
-            ],
-            "type": "string"
-          },
-          "status_progress": {
-            "type": "string"
-          },
-          "user_severity": {
-            "enum": [
-              "low",
-              "medium",
-              "high",
-              "critical"
-            ],
-            "type": "string"
-          }
-        },
-        "type": "object"
       }
     }
   },
@@ -766,72 +682,6 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalError"
-          }
-        }
-      }
-    },
-    "/public_api/v1/case/update/{case-id}": {
-      "post": {
-        "operationId": "updateCase",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "case-id",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Authorization",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-xdr-auth-id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "request_data": {
-                    "properties": {
-                      "update_data": {
-                        "$ref": "#/components/schemas/UpdateCase"
-                      }
-                    },
-                    "type": "object"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {},
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"

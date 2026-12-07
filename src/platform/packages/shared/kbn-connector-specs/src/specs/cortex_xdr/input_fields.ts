@@ -7,12 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { z, lazySchema } from '@kbn/zod/v4';
-import {
-  DEFAULT_MAX_RESULTS,
-  MAX_FILTER_ENDPOINTS,
-  MAX_RESULTS,
-  SHA256_PATTERN,
-} from './constants';
+import { MAX_FILTER_ENDPOINTS, PAGE_SIZE, SHA256_PATTERN } from './constants';
 
 // ---------------------------------------------------------------------------
 // Shared fields
@@ -27,15 +22,6 @@ export const EndpointIdSchema = lazySchema(() =>
     .describe('Cortex XDR endpoint (agent) id, as returned in endpoint_id by getEndpoints')
 );
 
-export const actionEndpointIds = (max: number) =>
-  z
-    .array(EndpointIdSchema)
-    .min(1)
-    .max(max)
-    .describe(
-      `Endpoint (agent) ids from getEndpoints, 1 to ${max} per call. Example: ["aeec6a2cc92e46fab3b6f621722e9916"]`
-    );
-
 export const filterEndpointIds = () =>
   z
     .array(EndpointIdSchema)
@@ -49,28 +35,6 @@ export const Sha256Schema = lazySchema(() =>
     .max(64)
     .regex(SHA256_PATTERN, 'Enter a SHA256 hash: 64 hexadecimal characters')
     .describe('SHA256 hash of the file, 64 hexadecimal characters')
-);
-
-/** Case ids are numeric; the response action APIs take them as strings. */
-export const StringCaseIdSchema = lazySchema(() =>
-  z
-    .string()
-    .max(32)
-    .regex(/^[0-9]{1,32}$/, 'Enter a numeric case id')
-    .optional()
-    .describe(
-      'Optional Cortex XDR case id (digits, e.g. "1234"); the action then appears on that case timeline'
-    )
-);
-
-/** The hash list and restore APIs take the case id as an integer. */
-export const IntegerCaseIdSchema = lazySchema(() =>
-  z
-    .number()
-    .int()
-    .min(1)
-    .optional()
-    .describe('Optional Cortex XDR case id (integer, e.g. 1234) to link the change to')
 );
 
 export const epochMs = (what: string) =>
@@ -91,20 +55,8 @@ export const maxResults = () =>
     .number()
     .int()
     .min(1)
-    .max(MAX_RESULTS)
-    .default(DEFAULT_MAX_RESULTS)
+    .max(PAGE_SIZE)
+    .default(PAGE_SIZE)
     .describe(
-      `How many rows to collect across pages of 100 (1-${MAX_RESULTS}, default ${DEFAULT_MAX_RESULTS})`
+      `How many rows to return in this call (1-${PAGE_SIZE}, default ${PAGE_SIZE}). To read more, call again with searchFrom set to nextSearchFrom.`
     );
-
-/** A numeric action id, given as a number or a string of digits. */
-export const actionId = (returnedBy: string) =>
-  z
-    .union([
-      z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
-      z
-        .string()
-        .max(16)
-        .regex(/^[1-9][0-9]{0,15}$/, 'Enter a numeric action id'),
-    ])
-    .describe(`Action id returned by ${returnedBy} (reply.action_id), e.g. 1234 or "1234"`);

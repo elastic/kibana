@@ -7,12 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { z, lazySchema } from '@kbn/zod/v4';
-import { MAX_ISSUE_UPDATES } from './constants';
 import { epochMs, filterEndpointIds, maxResults, searchFrom } from './input_fields';
 
 // ---------------------------------------------------------------------------
 // Cases and issues
 // ---------------------------------------------------------------------------
+
+/** The sort sent to Cortex XDR names a field: a sortOrder alone is refused, not silently ignored. */
+const SORT_NEEDS_FIELD = {
+  message: 'sortOrder needs sortField: give both, or neither for the Cortex XDR default order',
+  path: ['sortOrder'],
+};
+const hasSortField = ({ sortField, sortOrder }: { sortField?: string; sortOrder?: string }) =>
+  sortOrder === undefined || sortField !== undefined;
 
 const statusList = (what: string) =>
   z
@@ -23,29 +30,31 @@ const statusList = (what: string) =>
     .describe(`${what} statuses, for example ["New", "In Progress"]`);
 
 export const GetCasesInputSchema = lazySchema(() =>
-  z.object({
-    caseId: z.number().int().min(1).optional().describe('Only this case id'),
-    status: statusList('Case').describe(
-      'Case statuses: "New", "In Progress", "Resolved", or a custom status of the tenant'
-    ),
-    severity: z
-      .array(z.enum(['info', 'low', 'medium', 'high', 'critical']))
-      .min(1)
-      .max(5)
-      .optional()
-      .describe('Case severities (lowercase), for example ["high", "critical"]'),
-    createdAfter: epochMs('Cases created at or after this time'),
-    createdBefore: epochMs('Cases created at or before this time'),
-    modifiedAfter: epochMs('Cases modified at or after this time'),
-    modifiedBefore: epochMs('Cases modified at or before this time'),
-    sortField: z
-      .enum(['case_id', 'severity', 'creation_time', 'modification_time'])
-      .optional()
-      .describe('Sort field'),
-    sortOrder: z.enum(['asc', 'desc']).optional().describe('Sort order'),
-    searchFrom: searchFrom(),
-    maxResults: maxResults(),
-  })
+  z
+    .object({
+      caseId: z.number().int().min(1).optional().describe('Only this case id'),
+      status: statusList('Case').describe(
+        'Case statuses: "New", "In Progress", "Resolved", or a custom status of the tenant'
+      ),
+      severity: z
+        .array(z.enum(['info', 'low', 'medium', 'high', 'critical']))
+        .min(1)
+        .max(5)
+        .optional()
+        .describe('Case severities (lowercase), for example ["high", "critical"]'),
+      createdAfter: epochMs('Cases created at or after this time'),
+      createdBefore: epochMs('Cases created at or before this time'),
+      modifiedAfter: epochMs('Cases modified at or after this time'),
+      modifiedBefore: epochMs('Cases modified at or before this time'),
+      sortField: z
+        .enum(['case_id', 'severity', 'creation_time', 'modification_time'])
+        .optional()
+        .describe('Sort field'),
+      sortOrder: z.enum(['asc', 'desc']).optional().describe('Sort order; needs sortField'),
+      searchFrom: searchFrom(),
+      maxResults: maxResults(),
+    })
+    .refine(hasSortField, SORT_NEEDS_FIELD)
 );
 export type GetCasesInput = z.infer<typeof GetCasesInputSchema>;
 
@@ -57,152 +66,41 @@ export const GetCaseDetailsInputSchema = lazySchema(() =>
 export type GetCaseDetailsInput = z.infer<typeof GetCaseDetailsInputSchema>;
 
 export const GetIssuesInputSchema = lazySchema(() =>
-  z.object({
-    ids: z
-      .array(z.number().int().min(1))
-      .min(1)
-      .max(100)
-      .optional()
-      .describe('Only these issue ids (integers), up to 100'),
-    severity: z
-      .array(z.enum(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']))
-      .min(1)
-      .max(5)
-      .optional()
-      .describe('Issue severities (uppercase), for example ["HIGH", "CRITICAL"]'),
-    detectionMethod: z
-      .array(z.string().min(1).max(64))
-      .min(1)
-      .max(20)
-      .optional()
-      .describe('Issue detection methods (sources), for example ["XDR Agent", "XDR Analytics"]'),
-    status: statusList('Issue').describe('Issue statuses: "New", "In Progress", "Resolved"'),
-    insertedAfter: epochMs('Issues created at or after this time'),
-    insertedBefore: epochMs('Issues created at or before this time'),
-    includeEvidences: z
-      .boolean()
-      .default(false)
-      .describe('Include the evidence details of each issue. Defaults to false.'),
-    sortField: z.enum(['id', 'severity', 'observation_time']).optional().describe('Sort field'),
-    sortOrder: z.enum(['asc', 'desc']).optional().describe('Sort order'),
-    searchFrom: searchFrom(),
-    maxResults: maxResults(),
-  })
-);
-export type GetIssuesInput = z.infer<typeof GetIssuesInputSchema>;
-
-const isResolved = (status?: string) => status?.trim().toLowerCase() === 'resolved';
-
-export const UpdateCaseInputSchema = lazySchema(() =>
   z
     .object({
-      caseId: z.number().int().min(1).describe('Case id (integer), from getCases'),
-      status: z
-        .string()
-        .min(1)
-        .max(64)
-        .optional()
-        .describe('New status: "New", "In Progress", "Resolved", or a custom status of the tenant'),
-      resolveReason: z
-        .string()
-        .min(1)
-        .max(128)
-        .optional()
-        .describe(
-          'Resolve reason, required when status is "Resolved". Built-in values: "Resolved - Known Issue", "Resolved - Duplicate Case", "Resolved - False Positive", "Resolved - Other", "Resolved - True Positive", "Resolved - Security Testing"; tenants can add custom reasons'
-        ),
-      resolveComment: z
-        .string()
-        .max(4096)
-        .optional()
-        .describe('Resolve comment; only with status "Resolved"'),
-      userSeverity: z
-        .enum(['low', 'medium', 'high', 'critical', ''])
-        .optional()
-        .describe(
-          'Manual severity: "low", "medium", "high" or "critical"; an empty string clears it. Needs the Change Case/Issue Severity permission.'
-        ),
-      assignedUser: z
-        .email()
-        .max(320)
-        .optional()
-        .describe('Email of the Cortex XDR user to assign the case to'),
-      notes: z.string().max(4096).optional().describe('Case notes, up to 4096 characters'),
-    })
-    .refine(
-      (input) =>
-        [
-          input.status,
-          input.resolveReason,
-          input.resolveComment,
-          input.userSeverity,
-          input.assignedUser,
-          input.notes,
-        ].some((value) => value !== undefined),
-      { message: 'Give at least one field to update' }
-    )
-    .refine(({ status, resolveReason }) => !isResolved(status) || resolveReason !== undefined, {
-      message: 'resolveReason is required when status is "Resolved"',
-    })
-    .refine(({ status, resolveComment }) => resolveComment === undefined || isResolved(status), {
-      message: 'resolveComment can only be set together with status "Resolved"',
-    })
-);
-export type UpdateCaseInput = z.infer<typeof UpdateCaseInputSchema>;
-
-export const UpdateIssueInputSchema = lazySchema(() =>
-  z
-    .object({
-      issueIds: z
+      ids: z
         .array(z.number().int().min(1))
         .min(1)
-        .max(MAX_ISSUE_UPDATES)
-        .describe(`Issue ids (integers) to update, 1 to ${MAX_ISSUE_UPDATES}, from getIssues`),
-      status: z.enum(['New', 'In Progress', 'Resolved']).optional().describe('New status'),
+        .max(100)
+        .optional()
+        .describe('Only these issue ids (integers), up to 100'),
       severity: z
-        .enum(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'])
+        .array(z.enum(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL']))
+        .min(1)
+        .max(5)
         .optional()
-        .describe('New severity. Needs the Change Case/Issue Severity permission.'),
-      resolutionReason: z
-        .enum([
-          'Resolved - Threat Handled',
-          'Resolved - Known Issue',
-          'Resolved - Duplicate Issue',
-          'Resolved - False Positive',
-          'Resolved - Other',
-          'Resolved - True Positive',
-          'Resolved - Security Testing',
-          'Resolved - Risk Accepted',
-          'Resolved - Fixed',
-          'Resolved - Dismissed',
-        ])
+        .describe('Issue severities (uppercase), for example ["HIGH", "CRITICAL"]'),
+      detectionMethod: z
+        .array(z.string().min(1).max(64))
+        .min(1)
+        .max(20)
         .optional()
-        .describe(
-          'Resolution reason, required when status is "Resolved". The last three depend on the tenant license.'
-        ),
-      resolutionComment: z
-        .string()
-        .max(4096)
-        .optional()
-        .describe('Resolution comment; only with status "Resolved"'),
+        .describe('Issue detection methods (sources), for example ["XDR Agent", "XDR Analytics"]'),
+      status: statusList('Issue').describe('Issue statuses: "New", "In Progress", "Resolved"'),
+      insertedAfter: epochMs('Issues created at or after this time'),
+      insertedBefore: epochMs('Issues created at or before this time'),
+      includeEvidences: z
+        .boolean()
+        .default(false)
+        .describe('Include the evidence details of each issue. Defaults to false.'),
+      sortField: z.enum(['id', 'severity', 'observation_time']).optional().describe('Sort field'),
+      sortOrder: z.enum(['asc', 'desc']).optional().describe('Sort order; needs sortField'),
+      searchFrom: searchFrom(),
+      maxResults: maxResults(),
     })
-    .refine(({ status, severity }) => status !== undefined || severity !== undefined, {
-      message: 'Give status or severity (Cortex XDR needs at least one of them)',
-    })
-    .refine(
-      ({ status, resolutionReason }) => status !== 'Resolved' || resolutionReason !== undefined,
-      {
-        message: 'resolutionReason is required when status is "Resolved"',
-      }
-    )
-    .refine(
-      ({ status, resolutionReason, resolutionComment }) =>
-        status === 'Resolved' ||
-        (resolutionReason === undefined && resolutionComment === undefined),
-      { message: 'resolutionReason and resolutionComment can only be set with status "Resolved"' }
-    )
+    .refine(hasSortField, SORT_NEEDS_FIELD)
 );
-export type UpdateIssueInput = z.infer<typeof UpdateIssueInputSchema>;
+export type GetIssuesInput = z.infer<typeof GetIssuesInputSchema>;
 
 // ---------------------------------------------------------------------------
 // XQL
@@ -264,60 +162,6 @@ export type GetXqlResultsInput = z.infer<typeof GetXqlResultsInputSchema>;
 // ---------------------------------------------------------------------------
 // Indicators
 // ---------------------------------------------------------------------------
-
-const IndicatorSchema = lazySchema(() =>
-  z.object({
-    indicator: z
-      .string()
-      .min(1)
-      .max(2048)
-      .describe('Indicator value: a hash, IP, path, domain name or file name'),
-    type: z
-      .enum(['HASH', 'IP', 'PATH', 'DOMAIN_NAME', 'FILENAME', 'MIXED'])
-      .describe('Indicator type'),
-    severity: z
-      .enum(['SEV_010_INFO', 'SEV_020_LOW', 'SEV_030_MEDIUM', 'SEV_040_HIGH'])
-      .optional()
-      .describe('Severity of matches'),
-    ruleId: z
-      .number()
-      .int()
-      .min(1)
-      .optional()
-      .describe('Existing rule_id to overwrite (from getIndicators); omit to add a new indicator'),
-    expirationDate: z
-      .number()
-      .int()
-      .min(0)
-      .optional()
-      .describe('Expiration time (epoch milliseconds)'),
-    defaultExpirationEnabled: z
-      .boolean()
-      .optional()
-      .describe('Use the tenant default expiration for this indicator type'),
-    comment: z.string().max(1024).optional().describe('Comment, up to 1024 characters'),
-    reputation: z
-      .enum(['GOOD', 'BAD', 'SUSPICIOUS', 'UNKNOWN', 'NO_REPUTATION'])
-      .optional()
-      .describe('Reputation'),
-    reliability: z
-      .enum(['A', 'B', 'C', 'D', 'E', 'F', 'G'])
-      .optional()
-      .describe('Source reliability, A (most reliable) to G'),
-  })
-);
-export type IndicatorInput = z.infer<typeof IndicatorSchema>;
-
-export const InsertIndicatorsInputSchema = lazySchema(() =>
-  z.object({
-    indicators: z
-      .array(IndicatorSchema)
-      .min(1)
-      .max(1000)
-      .describe('Indicators (IOCs) to insert or update, 1 to 1000'),
-  })
-);
-export type InsertIndicatorsInput = z.infer<typeof InsertIndicatorsInputSchema>;
 
 export const GetIndicatorsInputSchema = lazySchema(() =>
   z.object({

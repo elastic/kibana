@@ -8,37 +8,21 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import {
-  CortexXdrError,
-  collectPages,
-  endpointIdFilter,
-  pageInfo,
-  pushFilter,
-  toInteger,
-  xdrPost,
-  xdrRequest,
-} from './client';
+import { pushFilter, readPage, xdrPost, xdrRequest } from './client';
 import type { Filter } from './client';
 import {
   GetAuditLogsInputSchema,
   GetIndicatorsInputSchema,
   GetRiskyUsersInputSchema,
-  GetScriptResultsInputSchema,
   GetScriptsInputSchema,
   GetXqlResultsInputSchema,
-  InsertIndicatorsInputSchema,
-  RunScriptInputSchema,
   RunXqlQueryInputSchema,
 } from './types';
 import type {
   GetAuditLogsInput,
   GetIndicatorsInput,
-  GetScriptResultsInput,
   GetScriptsInput,
   GetXqlResultsInput,
-  IndicatorInput,
-  InsertIndicatorsInput,
-  RunScriptInput,
   RunXqlQueryInput,
 } from './types';
 
@@ -57,20 +41,9 @@ interface RiskyUser {
   [key: string]: unknown;
 }
 
-const toVendorIndicator = (indicator: IndicatorInput) =>
-  Object.fromEntries(
-    Object.entries({
-      indicator: indicator.indicator,
-      type: indicator.type,
-      severity: indicator.severity,
-      rule_id: indicator.ruleId,
-      expiration_date: indicator.expirationDate,
-      default_expiration_enabled: indicator.defaultExpirationEnabled,
-      comment: indicator.comment,
-      reputation: indicator.reputation,
-      reliability: indicator.reliability,
-    }).filter(([, value]) => value !== undefined)
-  );
+/** The tenant takes a boolean script filter as a list of strings ("true" or "false"), not as a JSON boolean. */
+const asStringList = (value: boolean | undefined): string[] | undefined =>
+  value === undefined ? undefined : [String(value)];
 
 /** Some responses are documented bare and some wrapped in reply; accept both. */
 const unwrap = <T>(body: unknown): T =>
@@ -88,43 +61,12 @@ export const investigationActions: ConnectorSpec['actions'] = {
     handler: async (ctx, input: GetScriptsInput) => {
       const filters: Filter[] = [];
       pushFilter(filters, 'name', 'in', input.names);
-      pushFilter(filters, 'windows_supported', 'in', input.windowsSupported);
-      pushFilter(filters, 'linux_supported', 'in', input.linuxSupported);
-      pushFilter(filters, 'macos_supported', 'in', input.macosSupported);
-      pushFilter(filters, 'is_high_risk', 'in', input.isHighRisk);
+      pushFilter(filters, 'windows_supported', 'in', asStringList(input.windowsSupported));
+      pushFilter(filters, 'linux_supported', 'in', asStringList(input.linuxSupported));
+      pushFilter(filters, 'macos_supported', 'in', asStringList(input.macosSupported));
+      pushFilter(filters, 'is_high_risk', 'in', asStringList(input.isHighRisk));
       return xdrPost(ctx, '/scripts/get_scripts', { filters });
     },
-  },
-  runScript: {
-    isTool: false,
-    scope: 'destroy',
-    description:
-      'Run a library script (script_uid from getScripts) on endpoints with optional parameters and timeout. Returns reply.action_id for getActionStatus and getScriptResults; reply.endpoints_count counts the endpoints reached (unknown ids are not listed).',
-    input: RunScriptInputSchema,
-    handler: async (ctx, input: RunScriptInput) =>
-      xdrPost(
-        ctx,
-        '/scripts/run_script',
-        {
-          script_uid: input.scriptUid,
-          filters: endpointIdFilter(input.endpointIds),
-          ...(input.parameters ? { parameters_values: input.parameters } : {}),
-          timeout: input.timeout,
-          ...(input.caseId ? { incident_id: input.caseId } : {}),
-        },
-        { stateChanging: true }
-      ),
-  },
-  getScriptResults: {
-    isTool: true,
-    scope: 'read',
-    description:
-      'Get the per-endpoint results of a script run by its action id: execution status, standard output and retrieved files.',
-    input: GetScriptResultsInputSchema,
-    handler: async (ctx, input: GetScriptResultsInput) =>
-      xdrPost(ctx, '/scripts/get_script_execution_results', {
-        action_id: String(toInteger(input.actionId)),
-      }),
   },
   runXqlQuery: {
     isTool: true,
@@ -137,8 +79,8 @@ export const investigationActions: ConnectorSpec['actions'] = {
         input.relativeTime !== undefined
           ? { relativeTime: input.relativeTime }
           : input.fromTime !== undefined && input.toTime !== undefined
-          ? { from: input.fromTime, to: input.toTime }
-          : undefined;
+            ? { from: input.fromTime, to: input.toTime }
+            : undefined;
       const body = await xdrPost<{ reply?: string }>(ctx, '/xql/start_xql_query', {
         query: input.query,
         ...(timeframe ? { timeframe } : {}),
@@ -160,42 +102,18 @@ export const investigationActions: ConnectorSpec['actions'] = {
         ...(input.limit !== undefined ? { limit: input.limit } : {}),
       }),
   },
-  insertIndicators: {
-    isTool: true,
-    scope: 'destroy',
-    description:
-      'Insert or update IOCs (hash, IP, path, domain, file name) with optional severity, reputation, expiration and comment. An existing ruleId is overwritten. Returns added_objects, updated_objects and errors.',
-    input: InsertIndicatorsInputSchema,
-    handler: async (ctx, input: InsertIndicatorsInput) => {
-      const result = unwrap(
-        await xdrPost(ctx, '/indicators/insert', input.indicators.map(toVendorIndicator), {
-          stateChanging: true,
-        })
-      ) as { added_objects?: unknown[]; updated_objects?: unknown[]; errors?: unknown[] } | null;
-      const changed = (result?.added_objects?.length ?? 0) + (result?.updated_objects?.length ?? 0);
-      if (changed === 0 && (result?.errors?.length ?? 0) > 0) {
-        throw new CortexXdrError(
-          `Cortex XDR inserted none of the indicators: ${JSON.stringify(result?.errors).slice(
-            0,
-            500
-          )}`
-        );
-      }
-      return result;
-    },
-  },
   getIndicators: {
     isTool: true,
     scope: 'read',
     description:
-      'List IOCs, optionally by indicator value, type or severity. Returns objects[] (rule_id, indicator, type, severity, expiration_date) and objects_count.',
+      'List IOCs, optionally by indicator value, type or severity. Returns objects[] (rule_id, indicator, type, severity, expiration_date), objects_count and nextSearchFrom for the next page.',
     input: GetIndicatorsInputSchema,
     handler: async (ctx, input: GetIndicatorsInput) => {
       const filters: Filter[] = [];
       pushFilter(filters, 'indicator', 'EQ', input.indicator);
       pushFilter(filters, 'type', 'EQ', input.type);
       pushFilter(filters, 'severity', 'EQ', input.severity);
-      const page = await collectPages<IndicatorsBody>(ctx, {
+      const page = await readPage<IndicatorsBody>(ctx, {
         path: '/indicators/get',
         requestData: {
           filters,
@@ -206,12 +124,12 @@ export const investigationActions: ConnectorSpec['actions'] = {
         itemsOf: (body) => unwrap<IndicatorsBody>(body).objects,
         totalOf: (body) => unwrap<IndicatorsBody>(body).objects_count,
       });
-      const last = unwrap<IndicatorsBody>(page.lastBody ?? {});
+      const body = unwrap<IndicatorsBody>(page.body ?? {});
       return {
-        objects_count: last.objects_count,
-        objects_type: last.objects_type,
+        nextSearchFrom: page.nextSearchFrom,
+        objects_count: body.objects_count,
+        objects_type: body.objects_type,
         objects: page.items,
-        ...pageInfo(page),
       };
     },
   },
@@ -219,7 +137,7 @@ export const investigationActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Read audit logs: logType management for user and API actions, agent for agent reports. Filter by time, type, result, user email or endpoint. Returns reply.data[] and reply.total_count.',
+      'Read audit logs: logType management for user and API actions, agent for agent reports. Filter by time, type, result, user email or endpoint. Returns reply.data[], reply.total_count and nextSearchFrom for the next page.',
     input: GetAuditLogsInputSchema,
     handler: async (ctx, input: GetAuditLogsInput) => {
       const filters: Filter[] = [];
@@ -230,7 +148,7 @@ export const investigationActions: ConnectorSpec['actions'] = {
       pushFilter(filters, 'result', 'in', input.results);
       pushFilter(filters, 'email', 'in', input.emails);
       pushFilter(filters, 'endpoint_id', 'in', input.endpointIds);
-      const page = await collectPages<AuditBody>(ctx, {
+      const page = await readPage<AuditBody>(ctx, {
         path: input.logType === 'agent' ? '/audits/agents_reports' : '/audits/management_logs',
         requestData: { filters },
         searchFrom: input.searchFrom,
@@ -239,12 +157,12 @@ export const investigationActions: ConnectorSpec['actions'] = {
         totalOf: (body) => body.reply?.total_count,
       });
       return {
+        nextSearchFrom: page.nextSearchFrom,
         reply: {
-          total_count: page.lastBody?.reply?.total_count,
+          total_count: page.body?.reply?.total_count,
           result_count: page.items.length,
           data: page.items,
         },
-        ...pageInfo(page),
       };
     },
   },
@@ -256,7 +174,7 @@ export const investigationActions: ConnectorSpec['actions'] = {
     input: GetRiskyUsersInputSchema,
     handler: async (ctx) => {
       // The API documents an empty JSON object as its body, without the request_data envelope.
-      const { data: body } = await xdrRequest<{ reply?: RiskyUser[] }>(ctx, {
+      const body = await xdrRequest<{ reply?: RiskyUser[] }>(ctx, {
         path: '/get_risky_users',
         body: {},
       });

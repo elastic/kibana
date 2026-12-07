@@ -14,25 +14,15 @@ import { UISchemas } from '../../connector_spec';
 import { xdrPost } from './client';
 import { caseActions } from './case_actions';
 import { endpointActions } from './endpoint_actions';
-import { fileActions } from './file_actions';
 import { investigationActions } from './investigation_actions';
 
-const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
-
-/** HTTPS only; plain HTTP is accepted for a loopback host (a local test server). */
-const isTenantApiUrl = (value: string): boolean => {
-  if (!URL.canParse(value)) return false;
-  const url = new URL(value);
-  return (
-    (url.protocol === 'https:' ||
-      (url.protocol === 'http:' && LOOPBACK_HOSTS.includes(url.hostname))) &&
-    !url.username &&
-    !url.password &&
-    !url.search &&
-    !url.hash &&
-    /^\/(public_api\/v1\/?)?$/.test(url.pathname)
-  );
-};
+/**
+ * The tenant API URL as Cortex XDR shows it under Copy API URL:
+ * https://api-<tenant>.xdr.<region>.paloaltonetworks.com, with nothing after the host but an
+ * optional slash (no port, path, credentials, query or fragment).
+ */
+const TENANT_API_URL =
+  /^https:\/\/api-[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.xdr(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+\.paloaltonetworks\.com\/?$/;
 
 export const CortexXdr: ConnectorSpec = {
   metadata: {
@@ -40,14 +30,12 @@ export const CortexXdr: ConnectorSpec = {
     displayName: 'Cortex XDR',
     description: i18n.translate('connectorSpecs.cortexXdr.metadata.description', {
       defaultMessage:
-        'Search endpoints, cases, issues and XQL data in Cortex XDR, and scan, tag or collect files from endpoints',
+        'Search endpoints, cases, issues, indicators, audit logs and XQL data in Cortex XDR',
     }),
     // New third party connectors default to an enterprise license by policy. The floor
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
-    // A new connector type must reach Production-NonCanary before it can declare
-    // more user-facing features; ship ['agentBuilder'] first.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
   auth: {
     types: [
@@ -65,7 +53,7 @@ export const CortexXdr: ConnectorSpec = {
             apiKey: {
               helpText: i18n.translate('connectorSpecs.cortexXdr.auth.apiKeyHelpText', {
                 defaultMessage:
-                  'An API key with security level Advanced (a Standard key is rejected). Its role must allow the actions you use: Endpoint Administration (View; Edit for tags), Action Center (View), the Isolation, Scan, Quarantine and File Retrieval response actions, Script Library (View; Run Standard Scripts or Run High-Risk Scripts), Cases and Issues (View; Edit; Change Case/Issue Severity), Hash Exceptions (Edit), Rules (Edit) for indicators, Auditing (View) and Identity Analytics (View). XQL queries need the Instance Administrator role. The key is never sent: each request is signed with it.',
+                  'An API key with security level Advanced (a Standard key is rejected). The Viewer role is enough for the connection test, getEndpoints, getScripts, getCases, getCaseDetails, getIssues, getDeviceControlViolations, getAuditLogs, runXqlQuery and getXqlResults. getIndicators and getQuarantineStatus return HTTP 403 with Viewer and work with Instance Administrator; the exact permission they need is not confirmed. getRiskyUsers needs the Identity Threat Module. The key is never sent: each request is signed with it.',
               }),
             },
           },
@@ -77,9 +65,9 @@ export const CortexXdr: ConnectorSpec = {
     z.object({
       apiUrl: UISchemas.url('https://api-mytenant.xdr.us.paloaltonetworks.com')
         .max(2048)
-        .refine(
-          isTenantApiUrl,
-          'Enter the HTTPS API URL of your tenant (HTTP is accepted only for localhost), without a path, credentials, query parameters or a fragment.'
+        .regex(
+          TENANT_API_URL,
+          'Enter the API URL of your tenant, for example https://api-mytenant.xdr.us.paloaltonetworks.com, without a path, port, credentials, query parameters or a fragment.'
         )
         .describe('API URL of the Cortex XDR tenant')
         .meta({
@@ -88,7 +76,7 @@ export const CortexXdr: ConnectorSpec = {
           }),
           helpText: i18n.translate('connectorSpecs.cortexXdr.config.apiUrlHelpText', {
             defaultMessage:
-              'The API URL shown by Copy API URL in Settings, Configurations, Integrations, API Keys, for example https://api-mytenant.xdr.us.paloaltonetworks.com. Each tenant has its own host in its region. HTTPS only; HTTP is accepted only for localhost.',
+              'The API URL shown by Copy API URL in Settings, Configurations, Integrations, API Keys, for example https://api-mytenant.xdr.us.paloaltonetworks.com. Each tenant has its own host in its region.',
           }),
         }),
     })
@@ -96,39 +84,30 @@ export const CortexXdr: ConnectorSpec = {
   validateUrls: { fields: ['apiUrl'] },
   actions: {
     ...endpointActions,
-    ...fileActions,
     ...caseActions,
     ...investigationActions,
   },
   skill: [
     '## Cortex XDR connector',
     '',
-    'Use this connector to investigate and respond in Cortex XDR: find endpoints, read cases, issues, audit logs and XQL data, and run response actions on endpoints.',
+    'Use this connector to investigate in Cortex XDR: find endpoints, read cases, issues, indicators, audit logs and XQL data. It does not change anything in Cortex XDR.',
     '',
     '### Finding ids',
     '- Endpoint ids come from `getEndpoints` (`reply.endpoints[].endpoint_id`); search by hostname or IP when the user names a host.',
     '- Case ids come from `getCases` (`reply.DATA[].case_id`); issue ids from `getIssues` (`reply.DATA[].id`) or `getCaseDetails` (`issues[].id`).',
     '- Script ids come from `getScripts` (`reply.scripts[].script_uid`); indicator rule ids from `getIndicators` (`objects[].rule_id`).',
     '',
-    '### Response actions are asynchronous',
-    '- `scanEndpoint`, `cancelScan`, `restoreFile` and `retrieveFile` return `reply.action_id` as soon as Cortex XDR accepts the request. That does not mean the action ran.',
-    '- Call `getActionStatus` with that id until every endpoint in `reply.data` has a final state (COMPLETED_SUCCESSFULLY, COMPLETED_PARTIAL, FAILED, TIMEOUT, CANCELLED, ABORTED or EXPIRED).',
-    '- Confirm the effect: `getEndpoints` (`is_isolated`, `scan_status`, `endpointTags`) for isolation state, scans and tags; `getQuarantineStatus` (`reply[].status`) for quarantine and restore.',
-    '- Isolation, quarantine, running scripts and allow listing are not available as tools; suggest them to the user instead.',
-    '',
     '### Common patterns',
-    '- Scan a host: `getEndpoints` by hostname, `scanEndpoint` with its endpoint_id (pass `caseId` to log it on the case), then `getActionStatus`.',
-    '- Read a script run: `getScriptResults` with the action id of the run; `getScripts` lists the library.',
-    '- Collect a file: `retrieveFile`, wait for `getActionStatus` to show COMPLETED_SUCCESSFULLY, then `getRetrievedFileDetails` (set `download` true only when you will process the base64 archive).',
+    '- Investigate a host: `getEndpoints` by hostname, then `getPolicy`, `getQuarantineStatus` or `getDeviceControlViolations` with its endpoint_id.',
     '- Hunt: `runXqlQuery`, then `getXqlResults` with the returned `queryId` until `reply.status` is SUCCESS or FAIL.',
-    '- Triage a case: `getCaseDetails` for artifacts and issues, then `updateCase` or `updateIssue` (resolving needs a resolve reason).',
+    '- Triage a case: `getCases`, then `getCaseDetails` for its artifacts and issues.',
     '',
     '### Gotchas',
     '- Times are epoch milliseconds. Case severities are lowercase (`high`), issue severities uppercase (`HIGH`).',
-    '- List actions return up to `maxResults` rows (at most 500); when `nextSearchFrom` is not null, call again with `searchFrom` set to it.',
-    '- `blocklistFiles` and `insertIndicators` affect the whole tenant and cannot be undone through this connector; confirm with the user first.',
-    '- The tenant allows 10 API requests per second across all keys; the connector retries rate limits, but avoid running many actions in parallel.',
-    '- HTTP 402 means the tenant lacks the license for that API (for example `getRiskyUsers` needs the Identity Threat Module); 403 means the key role lacks the permission.',
+    '- List actions return one page of up to `maxResults` rows (at most 100); when `nextSearchFrom` is not null, call again with `searchFrom` set to it.',
+    '- `sortOrder` needs `sortField` on `getCases` and `getIssues`.',
+    '- The tenant allows 10 API requests per second across all keys and the connector does not retry; avoid running many actions in parallel, and after a rate-limit error call again later.',
+    '- HTTP 403 means the API key role lacks a permission; `getIndicators` and `getQuarantineStatus` return 403 with the Viewer role. `getRiskyUsers` returns HTTP 500 `No identity threat` when the Identity Threat Module is not available on the tenant.',
   ].join('\n'),
   test: {
     // enabled must be explicitly set to true, otherwise the "Test connector"
@@ -137,11 +116,17 @@ export const CortexXdr: ConnectorSpec = {
     description:
       'Reads one case, which checks the API URL, the key signature and the View permission on Cases and Issues.',
     handler: async (ctx) => {
-      const body = await xdrPost<{ reply?: { TOTAL_COUNT?: number } }>(ctx, '/case/search', {
+      const body = await xdrPost<{ reply?: { TOTAL_COUNT?: unknown } }>(ctx, '/case/search', {
         search_from: 0,
         search_to: 1,
       });
-      return { totalCases: body.reply?.TOTAL_COUNT ?? null };
+      const totalCases = body?.reply?.TOTAL_COUNT;
+      if (typeof totalCases !== 'number') {
+        throw new Error(
+          'The API URL did not answer with a Cortex XDR case search result (no reply.TOTAL_COUNT). Check that the API URL is the one shown by Copy API URL.'
+        );
+      }
+      return { totalCases };
     },
   },
 };
