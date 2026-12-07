@@ -23,7 +23,7 @@ import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachmen
 import { getLatestVersion, toAttachment } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentFormatContext } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentTools } from '../../../tools/builtin/attachments';
-import type { AiIndexCatalogEntry, ResolvedCapabilities } from '../types';
+import type { ResolvedCapabilities } from '../types';
 import type { ProcessedConversation } from './prepare_conversation';
 
 export interface SelectToolsResult {
@@ -39,8 +39,6 @@ export const selectTools = async ({
   request,
   toolProvider,
   agentConfiguration,
-  aiIndexCatalog,
-  memoryToolsEnabled,
   capabilities,
   attachmentsService,
   spaceId,
@@ -54,8 +52,6 @@ export const selectTools = async ({
   toolProvider: ToolProvider;
   attachmentsService: AttachmentsService;
   agentConfiguration: AgentConfiguration;
-  aiIndexCatalog?: AiIndexCatalogEntry[];
-  memoryToolsEnabled: boolean;
   capabilities: ResolvedCapabilities;
   spaceId: string;
   runner: ScopedRunner;
@@ -81,12 +77,6 @@ export const selectTools = async ({
     ? createVersionedAttachmentTools({ attachmentsService, formatContext, runner })
     : [];
 
-  // The read tools come from the `ki-retrieval` skill, which carries the guidance for using them.
-  // Memory tools have no skill of their own, so they stay static. They follow the same check as
-  // `recall` and the AI INDICES prompt section, which lists the ids `remember` is given.
-  const hasMemoryEnabledAiIndex =
-    aiIndexCatalog?.some(({ memoryEnabled }) => memoryEnabled) ?? false;
-
   // pick tools from provider (from agent config and attachment-type tools)
   const staticRegistryTools = await pickTools({
     selection: [
@@ -94,9 +84,6 @@ export const selectTools = async ({
       ...agentConfiguration.tools,
       ...(agentConfiguration.enable_elastic_capabilities
         ? [{ tool_ids: defaultAgentToolIds }]
-        : []),
-      ...(memoryToolsEnabled && hasMemoryEnabledAiIndex
-        ? [{ tool_ids: Object.values(contextEngineMemoryTools) }]
         : []),
     ],
     toolProvider,
@@ -260,6 +247,9 @@ const getToolsForAttachmentTypes = (
   return [...tools];
 };
 
+/** For MCP clients only. Agents get the `remember` and `forget` system tools. */
+const contextEngineMemoryToolIds = new Set<string>(Object.values(contextEngineMemoryTools));
+
 export const pickTools = async ({
   toolProvider,
   selection,
@@ -270,5 +260,8 @@ export const pickTools = async ({
   request: KibanaRequest;
 }): Promise<ExecutableTool[]> => {
   const tools = await toolProvider.list({ request });
-  return filterToolsBySelection(tools, selection);
+  return filterToolsBySelection(
+    tools.filter(({ id }) => !contextEngineMemoryToolIds.has(id)),
+    selection
+  );
 };

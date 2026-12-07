@@ -1,5 +1,5 @@
 {
-  "sha1": "35943471b9b378cadfbf281476240184bb293a70",
+  "sha1": "c788b19c52ea1685eb56b6a18408b293c6ce9d9c",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -218,8 +218,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 200,
-        "column": 9
+        "line": 226,
+        "column": 21
       }
     },
     {
@@ -232,8 +232,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 19,
+        "line": 20,
         "column": 28
+      }
+    },
+    {
+      "id": "e91d5742f43bd49-6fa8bd283ecc7fe",
+      "title": "Digital Experience mobile crashes switches to the ANRs and hangs, kept in the URL, and opens a freeze group",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
+        "line": 75,
+        "column": 13
       }
     },
     {
@@ -246,8 +260,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 74,
-        "column": 13
+        "line": 97,
+        "column": 20
       }
     },
     {

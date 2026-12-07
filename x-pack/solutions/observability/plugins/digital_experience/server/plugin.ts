@@ -43,8 +43,10 @@ import { savedViewSavedObjectType } from './saved_objects/saved_view';
 import { SESSIONS_PLATFORMS } from './services/sessions/sessions_platforms';
 import { createSessionsSetUpBackoff } from './services/sessions/sessions_set_up_backoff';
 import { createSessionsSettingsGetter } from './services/sessions/sessions_settings';
+import { registerSessionsRetentionTask } from './services/sessions/sessions_retention_task';
 import { registerSessionsTask } from './services/sessions/sessions_task';
 import { getScorecardReportStepDefinition } from './step_types/get_scorecard_report_step';
+import { renderScorecardPdfStepDefinition } from './step_types/render_scorecard_pdf_step';
 
 interface DigitalExperienceSetupDeps {
   features: FeaturesPluginSetup;
@@ -82,6 +84,8 @@ export class Plugin implements PluginType<
 > {
   private readonly logger: Logger;
   private readonly config: DigitalExperienceConfig;
+  /** Set at start, for the retention task: it reads the summaries tasks before deleting. */
+  private taskManagerStart?: TaskManagerStartContract;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.logger = initializerContext.logger.get();
@@ -103,6 +107,7 @@ export class Plugin implements PluginType<
         return pluginsStart.security?.authz;
       })
     );
+    plugins.workflowsExtensions?.registerStepDefinition(renderScorecardPdfStepDefinition());
 
     const { taskManager, encryptedSavedObjects } = plugins;
     const canEncrypt = encryptedSavedObjects?.canEncrypt === true;
@@ -171,10 +176,19 @@ export class Plugin implements PluginType<
           getSettings: getSessionsSettings,
         })
       );
+      // One for every platform: deleting is the same work whichever built the week.
+      registerSessionsRetentionTask({
+        core,
+        logger: this.logger,
+        taskManager,
+        getSettings: getSessionsSettings,
+        getTaskManager: () => this.taskManagerStart,
+      });
     }
   }
 
   public start(_core: CoreStart, plugins: DigitalExperienceStartDeps) {
+    this.taskManagerStart = plugins.taskManager;
     if (plugins.workflowsExtensions) {
       // Signals startup completion so Workflows runs auto-upgrades for dynamic report instances.
       void plugins.workflowsExtensions

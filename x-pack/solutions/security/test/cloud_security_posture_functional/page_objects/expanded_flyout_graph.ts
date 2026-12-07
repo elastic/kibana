@@ -328,7 +328,7 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
     await this.testSubjects.existOrFail(GRAPH_IPS_POPOVER_CONTENT_ID);
     const popoverContent = await this.testSubjects.find(GRAPH_IPS_POPOVER_CONTENT_ID);
     // Prefer the clickable link element (onNetworkPreview path); fall back to the list item
-    // for the scopeId / plain-label paths where no inner link is rendered.
+    // for the plain-label path where no inner link is rendered.
     let firstIpElement: WebElementWrapper;
     try {
       firstIpElement = await popoverContent.findByTestSubject(GRAPH_IPS_POPOVER_IP_LINK_ID);
