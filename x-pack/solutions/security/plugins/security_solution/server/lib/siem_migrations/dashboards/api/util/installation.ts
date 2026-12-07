@@ -108,6 +108,14 @@ export const installTranslated = async ({
 const isStoredDashboardState = (value: unknown): value is StoredDashboardState =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/**
+ * Dashboards translated before the Lens-as-code format stored a saved-object payload
+ * (`{ attributes: { panelsJSON, ... } }`). They have no `panels` array, so installing them
+ * would silently create an empty dashboard.
+ */
+const isLegacyStoredDashboard = (value: StoredDashboardState): boolean =>
+  !Array.isArray(value.panels) || 'attributes' in value;
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
@@ -152,6 +160,11 @@ const installDashboards = async (
         const parsedDashboard: unknown = JSON.parse(dashboardToInstall.elastic_dashboard.data);
         if (!isStoredDashboardState(parsedDashboard)) {
           throw new Error('Invalid Dashboard: data is not a dashboard state');
+        }
+        if (isLegacyStoredDashboard(parsedDashboard)) {
+          throw new Error(
+            'Invalid Dashboard: translated with an older format. Re-run the translation before installing'
+          );
         }
 
         const tagNames = [getVendorTag(dashboardToInstall.original_dashboard.vendor)];

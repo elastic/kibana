@@ -50,7 +50,7 @@ export type MigrationDashboardPanel =
       id: string;
       type: 'markdown';
       grid: PanelGrid;
-      config: { content: string };
+      config: { title?: string; content: string };
     };
 
 type XySeriesType =

@@ -17,5 +17,5 @@ export const createMarkdownPanel = (
   id: parsedPanel.id,
   type: 'markdown',
   grid: buildGrid(parsedPanel),
-  config: { content: message },
+  config: { title: parsedPanel.title, content: message },
 });
