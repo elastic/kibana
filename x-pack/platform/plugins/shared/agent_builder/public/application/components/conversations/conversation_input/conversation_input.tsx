@@ -371,8 +371,9 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const { mutateAsync: sendUserMessage, isLoading: isSendingUserMessage } = useSendUserMessage();
   const { sendSteer, steerIfBusy, isUnansweredSteer, isSending: isSendingSteer } = useSendSteer();
   const canSteer = canCancel && Boolean(conversationId) && !isAwaitingPrompt;
-  // Never mode posts to the team instead of steering, attachments included.
-  const willSteer = canSteer && triggerMode !== ChatTriggerMode.Never;
+  // Never mode posts to the team instead of steering, attachments included. Images cannot reach a
+  // running agent, so they are refused from the moment of send, before the run can be steered.
+  const shouldRefuseImages = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
 
   const { uploadingNames, handlePasteFile, handleAfterInput, handleRemoveAttachment } =
     useImageUpload({
@@ -383,6 +384,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     addErrorToast(imagePasteWhileRunningMessage);
     return undefined;
   };
+  const onPasteFile = shouldRefuseImages ? refuseImagePaste : handlePasteFile;
 
   const validateAgentId = useValidateAgentId();
   const isAgentIdValid = validateAgentId(agentId);
@@ -673,9 +675,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           placeholder={placeholder}
           ariaLabel={messageEditorAriaLabel}
           data-test-subj="agentBuilderConversationInputEditor"
-          onPasteFile={
-            upsertAttachments ? (willSteer ? refuseImagePaste : handlePasteFile) : undefined
-          }
+          onPasteFile={upsertAttachments ? onPasteFile : undefined}
           onAfterInput={handleAfterInput}
           onHoveredPlaceholderChange={setHoveredImageName}
           uploadingNames={uploadingNames}
