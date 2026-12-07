@@ -7,14 +7,18 @@
 
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
 import { getNodeId } from '../../helpers';
+import { DEFAULT_DISCOVERY_GRAPH_SETTINGS } from '../../settings/defaults';
 import { packTypeLayout } from '../layout/pack_layout';
 import { getFocusPath, isZoomingOut } from './focus';
 
-const layout = packTypeLayout([
-  { type: `${FACT_TYPE_PREFIX}query`, count: 6 },
-  { type: `${FACT_TYPE_PREFIX}policy`, count: 2 },
-  { type: `${ENTITY_TYPE_PREFIX}user`, count: 4 },
-]);
+const layout = packTypeLayout(
+  [
+    { type: `${FACT_TYPE_PREFIX}query`, count: 6 },
+    { type: `${FACT_TYPE_PREFIX}policy`, count: 2 },
+    { type: `${ENTITY_TYPE_PREFIX}user`, count: 4 },
+  ],
+  DEFAULT_DISCOVERY_GRAPH_SETTINGS.layout
+);
 
 const factGroupId = getNodeId('group', 'fact');
 const entityGroupId = getNodeId('group', 'entity');

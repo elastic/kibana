@@ -13,6 +13,7 @@ import { LEVELS, type LevelId, type NodeShape } from '../levels';
 // React Flow requires node data to extend `Record<string, unknown>`.
 export interface DiscoveryNodeData extends Record<string, unknown> {
   level: LevelId;
+  key: string;
   label: string;
   count?: number;
   r: number;
@@ -22,7 +23,7 @@ export interface DiscoveryNodeData extends Record<string, unknown> {
 export type DiscoveryFlowNode = Node<DiscoveryNodeData, NodeShape>;
 
 export const toFlowNode = ({ node, isContainer, isSelected }: RenderedNode): DiscoveryFlowNode => {
-  const { id, level, cx, cy, r, label, count } = node;
+  const { id, level, key, cx, cy, r, label, count } = node;
   const diameter = 2 * r;
   return {
     id,
@@ -39,6 +40,6 @@ export const toFlowNode = ({ node, isContainer, isSelected }: RenderedNode): Dis
     style: { pointerEvents: 'none' },
     // The app's drill-down focus; React Flow's own selection is never applied.
     selected: isSelected,
-    data: { level, label, count, r, isContainer },
+    data: { level, key, label, count, r, isContainer },
   };
 };

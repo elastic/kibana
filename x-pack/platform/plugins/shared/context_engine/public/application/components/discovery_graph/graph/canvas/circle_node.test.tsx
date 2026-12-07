@@ -10,6 +10,9 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { render, screen } from '@testing-library/react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import React from 'react';
+import { DEFAULT_DISCOVERY_GRAPH_SETTINGS } from '../../settings/defaults';
+import { DiscoveryGraphSettingsProvider } from '../../settings/settings_context';
+import { getShapePath } from '../shapes/shape_path';
 import { CircleNode } from './circle_node';
 import type { DiscoveryFlowNode } from './to_flow_node';
 import type { DiscoveryNodeData } from './to_flow_node';
@@ -36,13 +39,18 @@ const createCircleNodeProps = (
   data,
 });
 
-const renderCircleNode = (props: NodeProps<DiscoveryFlowNode>) =>
+const renderCircleNode = (
+  props: NodeProps<DiscoveryFlowNode>,
+  initialSettings = DEFAULT_DISCOVERY_GRAPH_SETTINGS
+) =>
   render(
     <EuiProvider>
       <I18nProvider>
-        <ReactFlowProvider>
-          <CircleNode {...props} />
-        </ReactFlowProvider>
+        <DiscoveryGraphSettingsProvider initialSettings={initialSettings}>
+          <ReactFlowProvider>
+            <CircleNode {...props} />
+          </ReactFlowProvider>
+        </DiscoveryGraphSettingsProvider>
       </I18nProvider>
     </EuiProvider>
   );
@@ -53,6 +61,7 @@ describe('CircleNode', () => {
     renderCircleNode(
       createCircleNodeProps({
         level: 'group',
+        key: 'fact',
         label,
         count: 12,
         r: 80,
@@ -69,6 +78,7 @@ describe('CircleNode', () => {
     renderCircleNode(
       createCircleNodeProps({
         level: 'group',
+        key: 'fact',
         label: 'Facts',
         count: 5,
         r: 80,
@@ -88,6 +98,7 @@ describe('CircleNode', () => {
       createCircleNodeProps(
         {
           level: 'type',
+          key: 'fact.query',
           label: 'Playbooks',
           r: 60,
           isContainer: true,
@@ -104,6 +115,7 @@ describe('CircleNode', () => {
     renderCircleNode(
       createCircleNodeProps({
         level: 'ki',
+        key: 'idx:1',
         label: 'doc:1',
         r: 20,
         isContainer: false,
@@ -112,5 +124,154 @@ describe('CircleNode', () => {
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(screen.getByText('doc:1')).toBeInTheDocument();
+  });
+
+  it('positions the shape svg absolutely via className from the css prop', () => {
+    renderCircleNode(
+      createCircleNodeProps({
+        level: 'group',
+        key: 'fact',
+        label: 'Facts',
+        count: 12,
+        r: 80,
+        isContainer: false,
+      })
+    );
+
+    const svg = document.querySelector('svg[viewBox="0 0 100 100"]');
+    expect(svg).toBeInTheDocument();
+    expect(svg?.className).toBeTruthy();
+    expect(svg).toHaveStyle({ position: 'absolute' });
+    const button = screen.getByRole('button', { name: 'Facts, 12' });
+    expect(button.querySelector('svg')).toBe(svg);
+    expect(button.textContent).toContain('Facts');
+  });
+
+  it('draws the configured shape path and hides the count when showCount is false', () => {
+    const hexPath = getShapePath('hexagon');
+    renderCircleNode(
+      createCircleNodeProps({
+        level: 'group',
+        key: 'fact',
+        label: 'Facts',
+        count: 99,
+        r: 80,
+        isContainer: false,
+      }),
+      {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+        geometry: {
+          ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry,
+          shapes: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry.shapes, group: 'hexagon' },
+          borderWidths: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry.borderWidths, group: 4 },
+        },
+        labels: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels, showCount: false },
+      }
+    );
+
+    const path = document.querySelector('.discovery-graph-node-shape-fill');
+    expect(path).toHaveAttribute('d', hexPath);
+    expect(path).toHaveAttribute('stroke-width', '4');
+    expect(screen.queryByText('99')).not.toBeInTheDocument();
+  });
+
+  it('uses per-level border width for type nodes', () => {
+    renderCircleNode(
+      createCircleNodeProps({
+        level: 'type',
+        key: 'fact.query',
+        label: 'Queries',
+        count: 3,
+        r: 60,
+        isContainer: false,
+      }),
+      {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+        geometry: {
+          ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry,
+          borderWidths: { group: 1, type: 5, ki: 0 },
+        },
+      }
+    );
+
+    const path = document.querySelector('.discovery-graph-node-shape-fill');
+    expect(path).toHaveAttribute('stroke-width', '5');
+  });
+
+  it('passes the node key into blob path generation', () => {
+    const blobPath = getShapePath('blob', {
+      seed: 'entity.person',
+      blobLobes: DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry.blobLobes,
+      blobIrregularity: DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry.blobIrregularity,
+    });
+    renderCircleNode(
+      createCircleNodeProps({
+        level: 'type',
+        key: 'entity.person',
+        label: 'person',
+        count: 8,
+        r: 60,
+        isContainer: false,
+      }),
+      {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+        geometry: {
+          ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry,
+          shapes: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry.shapes, type: 'blob' },
+        },
+      }
+    );
+
+    const path = document.querySelector('.discovery-graph-node-shape-fill');
+    expect(path).toHaveAttribute('d', blobPath);
+  });
+
+  it('renders the label above the shape with no pointer events on the label wrapper', () => {
+    renderCircleNode(
+      createCircleNodeProps({
+        level: 'type',
+        key: 'entity.person',
+        label: 'person',
+        count: 8,
+        r: 60,
+        isContainer: false,
+      }),
+      {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+        labels: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels, circleLabelPosition: 'above' },
+      }
+    );
+
+    expect(screen.getByText('person')).toBeInTheDocument();
+    const labelWrapper = document.querySelector('.discovery-graph-outside-circle-label');
+    expect(labelWrapper).toHaveStyle({
+      position: 'absolute',
+      pointerEvents: 'none',
+      transform: 'translate(-50%, -100%)',
+    });
+  });
+
+  it('renders the label below the shape outside the node box', () => {
+    renderCircleNode(
+      createCircleNodeProps({
+        level: 'group',
+        key: 'entity',
+        label: 'Entities',
+        count: 2,
+        r: 80,
+        isContainer: false,
+      }),
+      {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+        labels: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels, circleLabelPosition: 'below' },
+      }
+    );
+
+    const labelWrapper = document.querySelector('.discovery-graph-outside-circle-label');
+    expect(labelWrapper).toHaveStyle({
+      position: 'absolute',
+      pointerEvents: 'none',
+      transform: 'translate(-50%, 100%)',
+    });
   });
 });

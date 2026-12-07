@@ -57,6 +57,7 @@ describe('toFlowNode', () => {
       selected: true,
       data: {
         level: 'group',
+        key: groupNode.key,
         label: groupNode.label,
         count: groupNode.count,
         r: groupNode.r,
@@ -78,6 +79,7 @@ describe('toFlowNode', () => {
     expect(flow.selected).toBe(false);
     expect(flow.data).toEqual({
       level: 'ki',
+      key: kiNode.key,
       label: kiNode.label,
       count: undefined,
       r: kiNode.r,

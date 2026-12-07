@@ -7,11 +7,17 @@
 
 import { useEuiTheme } from '@elastic/eui';
 import { useStore } from '@xyflow/react';
+import { useDiscoveryGraphSettings } from '../../settings/settings_context';
 
-/** Whether a label of `fontSize` world units is at least EUI's smallest font size on screen. */
+/** Whether a label of `fontSize` world units is at least the configured minimum on screen. */
 export const useShowLabel = (fontSize: number): boolean => {
   const { euiTheme } = useEuiTheme();
-  const minFontSizePx = euiTheme.base * euiTheme.font.scale.xxxs;
+  const {
+    settings: {
+      labels: { minScreenFontPx },
+    },
+  } = useDiscoveryGraphSettings();
+  const minFontSizePx = minScreenFontPx ?? euiTheme.base * euiTheme.font.scale.xxxs;
 
   // The selector returns a boolean, so the node only re-renders when it crosses the threshold.
   return useStore(({ transform }) => fontSize * transform[2] >= minFontSizePx);

@@ -6,6 +6,9 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import React from 'react';
+import { DEFAULT_DISCOVERY_GRAPH_SETTINGS } from '../../settings/defaults';
+import { DiscoveryGraphSettingsProvider } from '../../settings/settings_context';
 import { useShowLabel } from './use_show_label';
 
 type Transform = [number, number, number];
@@ -53,5 +56,27 @@ describe('useShowLabel', () => {
     const fontSizeAboveMin = MOCK_MIN_FONT_PX / mockTransform[2] + 10;
     const { result: aboveThreshold } = renderHook(() => useShowLabel(fontSizeAboveMin));
     expect(aboveThreshold.current).toBe(true);
+  });
+
+  it('uses minScreenFontPx from settings when set', () => {
+    mockTransform = [0, 0, 1];
+    const customMinPx = 20;
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <DiscoveryGraphSettingsProvider
+        initialSettings={{
+          ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+          labels: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels, minScreenFontPx: customMinPx },
+        }}
+      >
+        {children}
+      </DiscoveryGraphSettingsProvider>
+    );
+
+    const fontSizeBelowCustom = customMinPx - 0.5;
+    const { result: below } = renderHook(() => useShowLabel(fontSizeBelowCustom), { wrapper });
+    expect(below.current).toBe(false);
+
+    const { result: atMin } = renderHook(() => useShowLabel(customMinPx), { wrapper });
+    expect(atMin.current).toBe(true);
   });
 });

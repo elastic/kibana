@@ -5,20 +5,17 @@
  * 2.0.
  */
 
-import {
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiTextTruncate,
-  transparentize,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiTextTruncate, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedNumber } from '@kbn/i18n-react';
 import { css } from '@emotion/react';
 import type { NodeProps } from '@xyflow/react';
 import React, { memo } from 'react';
-import { LABEL_FONT_RATIO, LABEL_WIDTH_RATIO } from '../../constants';
+import { useDiscoveryGraphSettings } from '../../settings/settings_context';
+import type { CircleLabelPosition } from '../../settings/types';
+import { useResolvedGraphColors } from '../../settings/use_resolved_graph_colors';
 import { LEVELS } from '../levels';
+import { NodeShape } from '../shapes/node_shape';
 import type { DiscoveryFlowNode } from './to_flow_node';
 
 interface NodeLabelProps {
@@ -26,9 +23,16 @@ interface NodeLabelProps {
   count: number | undefined;
   fontSize: number;
   maxWidth: number;
+  showCount: boolean;
 }
 
-const NodeLabel = ({ label, count, fontSize, maxWidth }: NodeLabelProps): React.ReactElement => (
+const NodeLabel = ({
+  label,
+  count,
+  fontSize,
+  maxWidth,
+  showCount,
+}: NodeLabelProps): React.ReactElement => (
   <EuiFlexGroup
     direction="column"
     alignItems="center"
@@ -39,7 +43,7 @@ const NodeLabel = ({ label, count, fontSize, maxWidth }: NodeLabelProps): React.
     <EuiFlexItem grow={false}>
       <EuiTextTruncate text={label} width={maxWidth} />
     </EuiFlexItem>
-    {count !== undefined ? (
+    {showCount && count !== undefined ? (
       <EuiFlexItem grow={false} style={{ fontSize: '0.75em' }}>
         <FormattedNumber value={count} />
       </EuiFlexItem>
@@ -47,16 +51,43 @@ const NodeLabel = ({ label, count, fontSize, maxWidth }: NodeLabelProps): React.
   </EuiFlexGroup>
 );
 
+const outsideLabelCss = (position: Exclude<CircleLabelPosition, 'inside'>) =>
+  css({
+    position: 'absolute',
+    left: '50%',
+    ...(position === 'above' ? { top: 0, transform: 'translate(-50%, -100%)' } : {}),
+    ...(position === 'below' ? { bottom: 0, transform: 'translate(-50%, 100%)' } : {}),
+    pointerEvents: 'none',
+    width: 'max-content',
+    maxWidth: '100%',
+  });
+
 const CircleNodeComponent = ({
   data,
   selected,
 }: NodeProps<DiscoveryFlowNode>): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
-  const { level, label, count, r, isContainer } = data;
+  const {
+    settings: {
+      geometry: { shapes, borderWidths, blobLobes, blobIrregularity },
+      labels: { fontSizeRatio, widthRatio, fontWeight, showCount, circleLabelPosition },
+    },
+  } = useDiscoveryGraphSettings();
+  const {
+    label: labelColor,
+    fillOpacity,
+    hoverFillOpacity,
+    getNodeColor,
+    getBorderColor,
+  } = useResolvedGraphColors();
+
+  const { level, key, label, count, r, isContainer } = data;
   const levelConfig = LEVELS[level];
-  const color = levelConfig.getColor(euiTheme);
-  const labelFontSize = r * LABEL_FONT_RATIO;
-  const labelMaxWidth = r * LABEL_WIDTH_RATIO;
+  const nodeColor = getNodeColor(level, key);
+  const borderColor = getBorderColor(level, key);
+  const shape = shapes[level];
+  const labelFontSize = r * fontSizeRatio;
+  const labelMaxWidth = r * widthRatio;
   const interactive = levelConfig.isFocusable && !isContainer;
   const accessibleName =
     count !== undefined
@@ -69,37 +100,84 @@ const CircleNodeComponent = ({
   const shellCss = css({
     width: '100%',
     height: '100%',
-    borderRadius: '50%',
-    border: `${euiTheme.border.width.thin} solid ${color}`,
-    backgroundColor: transparentize(color, 0.1),
-    fontWeight: euiTheme.font.weight.medium,
+    position: 'relative',
+    fontWeight: euiTheme.font.weight[fontWeight],
+    color: labelColor,
     // Clicks on the focused circle and on KIs must not reach the pane (it zooms out); outer
     // containers stay click-through.
     pointerEvents: isContainer && !selected ? 'none' : 'auto',
-    ...(interactive && { '&:hover': { backgroundColor: transparentize(color, 0.05) } }),
   });
 
+  const shapeCss = css({
+    position: 'absolute',
+    inset: 0,
+  });
+
+  const labelContent = isContainer ? null : (
+    <NodeLabel
+      label={label}
+      count={count}
+      fontSize={labelFontSize}
+      maxWidth={labelMaxWidth}
+      showCount={showCount}
+    />
+  );
+
+  const renderLabel = (): React.ReactNode => {
+    if (labelContent === null) {
+      return null;
+    }
+    if (circleLabelPosition === 'inside') {
+      return labelContent;
+    }
+    return (
+      <div
+        className="discovery-graph-outside-circle-label"
+        css={outsideLabelCss(circleLabelPosition)}
+      >
+        {labelContent}
+      </div>
+    );
+  };
+
   const shellProps = {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gutterSize: 'none',
+    direction: 'column' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gutterSize: 'none' as const,
     responsive: false,
     css: shellCss,
-  } as const;
+  };
+
+  const nodeShape = (
+    <NodeShape
+      css={shapeCss}
+      shape={shape}
+      fill={nodeColor}
+      fillOpacity={fillOpacity}
+      hoverFillOpacity={interactive ? hoverFillOpacity : undefined}
+      stroke={borderColor}
+      strokeWidth={borderWidths[level]}
+      interactive={interactive}
+      seed={key}
+      blobLobes={blobLobes}
+      blobIrregularity={blobIrregularity}
+    />
+  );
 
   if (interactive) {
     return (
       <EuiFlexGroup {...shellProps} component="button" type="button" aria-label={accessibleName}>
-        <NodeLabel label={label} count={count} fontSize={labelFontSize} maxWidth={labelMaxWidth} />
+        {nodeShape}
+        {renderLabel()}
       </EuiFlexGroup>
     );
   }
 
   return (
     <EuiFlexGroup {...shellProps} aria-hidden={isContainer ? true : undefined}>
-      {isContainer ? null : (
-        <NodeLabel label={label} count={count} fontSize={labelFontSize} maxWidth={labelMaxWidth} />
-      )}
+      {nodeShape}
+      {renderLabel()}
     </EuiFlexGroup>
   );
 };

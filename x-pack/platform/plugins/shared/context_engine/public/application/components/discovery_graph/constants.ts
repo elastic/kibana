@@ -47,11 +47,11 @@ export const LABEL_FONT_RATIO = 0.22;
 export const KI_MAX_RADIUS_RATIO = 0.18;
 
 /**
- * Pack weight of a KI is `KI_PACK_WEIGHT_MIN + KI_PACK_WEIGHT_SPREAD * hash`, so it falls in
- * [0.3, 1.7). Equal weights pack into a rigid grid; the variation makes it look organic.
+ * Pack weight of a KI is `1 + kiSizeVariation * KI_PACK_WEIGHT_MAX_SPREAD * (hash - 0.5)`, so at
+ * full variation it falls in [0.3, 1.7). Equal weights pack into a rigid grid; the variation
+ * makes it look organic.
  */
-export const KI_PACK_WEIGHT_MIN = 0.3;
-export const KI_PACK_WEIGHT_SPREAD = 1.4;
+export const KI_PACK_WEIGHT_MAX_SPREAD = 1.4;
 
 /** Diameter of a KI dot, as a fraction of its packed circle. */
 export const DOT_SIZE_RATIO = 0.15;

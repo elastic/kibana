@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { EuiThemeComputed } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
 
@@ -20,7 +19,6 @@ interface LevelConfig {
   isFocusable: boolean;
   /** Children are drawn above their parent. */
   zIndex: number;
-  getColor: (euiTheme: EuiThemeComputed) => string;
 }
 
 export const LEVELS: Record<LevelId, LevelConfig> = {
@@ -28,19 +26,16 @@ export const LEVELS: Record<LevelId, LevelConfig> = {
     shape: 'circle',
     isFocusable: true,
     zIndex: 1,
-    getColor: (euiTheme) => euiTheme.colors.backgroundLightAccent,
   },
   type: {
     shape: 'circle',
     isFocusable: true,
     zIndex: 2,
-    getColor: (euiTheme) => euiTheme.colors.backgroundLightAccent,
   },
   ki: {
     shape: 'dot',
     isFocusable: false,
     zIndex: 3,
-    getColor: (euiTheme) => euiTheme.colors.backgroundLightDanger,
   },
 };
 

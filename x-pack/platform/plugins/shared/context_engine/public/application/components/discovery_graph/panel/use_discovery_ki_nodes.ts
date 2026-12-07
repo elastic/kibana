@@ -11,6 +11,7 @@ import { MAX_KI_PAGE_SIZE } from '../../../../../common/constants';
 import { useListKi } from '../../../hooks/use_list_ki';
 import { getErrorMessage } from '../../../utils/get_error_message';
 import { packKiLayout } from '../graph/layout/pack_layout';
+import { useDiscoveryGraphSettings } from '../settings/settings_context';
 import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode } from '../types';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 
@@ -32,6 +33,7 @@ export const useDiscoveryKiNodes = (
   layout: DiscoveryLayout,
   focus: DiscoveryFocus
 ): UseDiscoveryKiNodesResult => {
+  const { settings } = useDiscoveryGraphSettings();
   const focusNode = focus === undefined ? undefined : layout.byId.get(focus);
   const typeNode = focusNode?.level === 'type' ? focusNode : undefined;
 
@@ -49,8 +51,11 @@ export const useDiscoveryKiNodes = (
     if (typeNode === undefined || isPending) {
       return [];
     }
-    return packKiLayout(typeNode, kis);
-  }, [typeNode, isPending, kis]);
+    return packKiLayout(typeNode, kis, {
+      layout: settings.layout,
+      geometry: settings.geometry,
+    });
+  }, [typeNode, isPending, kis, settings.layout, settings.geometry]);
 
   const notices = useMemo((): DiscoveryGraphNotice[] => {
     const next: DiscoveryGraphNotice[] = [];

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { render, renderHook, screen } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
@@ -13,6 +13,11 @@ import { MAX_KI_PAGE_SIZE } from '../../../../../common/constants';
 import type { KiListItem } from '../../../../../common/http_api/knowledge_indicators';
 import { getNodeId } from '../helpers';
 import { packTypeLayout } from '../graph/layout/pack_layout';
+import { DEFAULT_DISCOVERY_GRAPH_SETTINGS } from '../settings/defaults';
+import {
+  DiscoveryGraphSettingsProvider,
+  useDiscoveryGraphSettings,
+} from '../settings/settings_context';
 import { DiscoveryGraphNotices } from './discovery_graph_notices';
 import { useDiscoveryKiNodes } from './use_discovery_ki_nodes';
 
@@ -25,10 +30,13 @@ jest.mock('../../../hooks/use_list_ki', () => ({
 
 const AI_INDEX_ID = 'ai-index-sample';
 
-const layout = packTypeLayout([
-  { type: `${FACT_TYPE_PREFIX}query`, count: 8 },
-  { type: `${ENTITY_TYPE_PREFIX}user`, count: 2 },
-]);
+const layout = packTypeLayout(
+  [
+    { type: `${FACT_TYPE_PREFIX}query`, count: 8 },
+    { type: `${ENTITY_TYPE_PREFIX}user`, count: 2 },
+  ],
+  DEFAULT_DISCOVERY_GRAPH_SETTINGS.layout
+);
 
 const factGroupId = getNodeId('group', 'fact');
 const factQueryTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}query`);
@@ -61,8 +69,13 @@ const listKiResult = (
 
 const listKiQuery = () => mockUseListKi.mock.calls.at(-1)?.[0];
 
-const renderKiNodesHook = (focus: string | undefined) =>
-  renderHook(() => useDiscoveryKiNodes(AI_INDEX_ID, layout, focus));
+const renderKiNodesHook = (
+  focus: string | undefined,
+  wrapper?: ({ children }: { children: React.ReactNode }) => React.ReactElement
+) =>
+  renderHook(() => useDiscoveryKiNodes(AI_INDEX_ID, layout, focus), {
+    wrapper: wrapper ?? (({ children }) => <>{children}</>),
+  });
 
 const renderNoticesFromHook = (focus: string | undefined) => {
   const { result } = renderKiNodesHook(focus);
@@ -167,5 +180,33 @@ describe('useDiscoveryKiNodes', () => {
     expect(screen.getByTestId('contextDiscoveryGraphKiListCap')).toHaveTextContent(
       `Showing ${MAX_KI_PAGE_SIZE} of 1,500 Knowledge documents`
     );
+  });
+
+  it('relayouts ki nodes when layout settings change', () => {
+    mockUseListKi.mockReturnValue(listKiResult({ kis: mockKis, total: mockKis.length }));
+
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <DiscoveryGraphSettingsProvider>{children}</DiscoveryGraphSettingsProvider>
+    );
+
+    const { result } = renderHook(
+      () => {
+        const kiResult = useDiscoveryKiNodes(AI_INDEX_ID, layout, factQueryTypeId);
+        const { setSettings } = useDiscoveryGraphSettings();
+        return { ...kiResult, setSettings };
+      },
+      { wrapper }
+    );
+
+    const baseline = result.current.kiNodes.map(({ cx, cy }) => `${cx},${cy}`);
+
+    act(() => {
+      result.current.setSettings((previous) => ({
+        ...previous,
+        layout: { ...previous.layout, kiPositionJitter: 0 },
+      }));
+    });
+
+    expect(result.current.kiNodes.map(({ cx, cy }) => `${cx},${cy}`)).not.toEqual(baseline);
   });
 });

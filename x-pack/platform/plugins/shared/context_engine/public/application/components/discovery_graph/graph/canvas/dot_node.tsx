@@ -9,16 +9,30 @@ import { EuiFlexGroup, EuiTextTruncate, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { NodeProps } from '@xyflow/react';
 import React, { memo } from 'react';
-import { DOT_SIZE_RATIO, LABEL_FONT_RATIO } from '../../constants';
-import { LEVELS } from '../levels';
+import { useDiscoveryGraphSettings } from '../../settings/settings_context';
+import { useResolvedGraphColors } from '../../settings/use_resolved_graph_colors';
+import { NodeShape } from '../shapes/node_shape';
 import type { DiscoveryFlowNode } from './to_flow_node';
 import { useShowLabel } from './use_show_label';
 
 const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
-  const { level, label, r } = data;
-  const labelFontSize = r * LABEL_FONT_RATIO;
-  const showLabel = useShowLabel(labelFontSize);
+  const {
+    settings: {
+      geometry: { shapes, kiDotSizeRatio, borderWidths, blobLobes, blobIrregularity },
+      labels: { fontSizeRatio, widthRatio, fontWeight, showKiLabels },
+    },
+  } = useDiscoveryGraphSettings();
+  const { label: labelColor, getNodeColor, getBorderColor } = useResolvedGraphColors();
+
+  const { level, key, label, r } = data;
+  const labelFontSize = r * fontSizeRatio;
+  const showLabelAtZoom = useShowLabel(labelFontSize);
+  const showLabel = showKiLabels && showLabelAtZoom;
+  const nodeColor = getNodeColor(level, key);
+  const borderColor = getBorderColor(level, key);
+  const shape = shapes[level];
+  const kiBorderWidth = borderWidths.ki;
 
   return (
     <EuiFlexGroup
@@ -32,20 +46,36 @@ const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactEl
       gutterSize="none"
       responsive={false}
       // Catching the click here keeps it from reaching the pane, which zooms out.
-      css={css({ width: '100%', height: '100%', pointerEvents: 'auto' })}
+      css={css({
+        width: '100%',
+        height: '100%',
+        pointerEvents: 'auto',
+        fontWeight: euiTheme.font.weight[fontWeight],
+        color: labelColor,
+      })}
     >
       <div
         css={css({
-          width: `${DOT_SIZE_RATIO * 100}%`,
+          width: `${kiDotSizeRatio * 100}%`,
           flexShrink: 0,
           aspectRatio: '1',
-          borderRadius: '50%',
-          backgroundColor: LEVELS[level].getColor(euiTheme),
         })}
-      />
+      >
+        <NodeShape
+          shape={shape}
+          fill={nodeColor}
+          fillOpacity={1}
+          stroke={borderColor}
+          strokeWidth={kiBorderWidth}
+          interactive={false}
+          seed={key}
+          blobLobes={blobLobes}
+          blobIrregularity={blobIrregularity}
+        />
+      </div>
       {showLabel ? (
         <div aria-hidden="true" style={{ fontSize: labelFontSize }}>
-          <EuiTextTruncate text={label} width={2 * r} />
+          <EuiTextTruncate text={label} width={r * widthRatio} />
         </div>
       ) : null}
     </EuiFlexGroup>

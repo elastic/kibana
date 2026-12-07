@@ -5,15 +5,7 @@
  * 2.0.
  */
 
-import {
-  COLOR_MODES_STANDARD,
-  EuiButtonIcon,
-  EuiFlexGroup,
-  EuiProgress,
-  EuiToolTip,
-  useEuiTheme,
-  type IconType,
-} from '@elastic/eui';
+import { EuiButtonIcon, EuiFlexGroup, EuiProgress, EuiToolTip, type IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
   Background,
@@ -25,9 +17,12 @@ import {
 } from '@xyflow/react';
 // React Flow requires its base stylesheet for the pan/zoom viewport.
 import '@xyflow/react/dist/style.css';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { INITIAL_VIEWPORT, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP_DURATION_MS } from '../../constants';
+import { DiscoveryGraphSettingsFlyout } from '../../settings/discovery_graph_settings_flyout';
+import { useResolvedGraphColors } from '../../settings/use_resolved_graph_colors';
 import type { DiscoveryFocus, RenderedNode } from '../../types';
+import { DiscoveryGraphDebugOverlay } from '../debug/discovery_graph_debug_overlay';
 import { LEVELS } from '../levels';
 import { CircleNode } from './circle_node';
 import { DiscoveryGraphFrame } from './discovery_graph_frame';
@@ -48,6 +43,9 @@ const goUpLabel = i18n.translate('xpack.contextEngine.discoveryGraph.goUpLabel',
 });
 const homeLabel = i18n.translate('xpack.contextEngine.discoveryGraph.homeLabel', {
   defaultMessage: 'Reset view',
+});
+const graphSettingsLabel = i18n.translate('xpack.contextEngine.discoveryGraph.graphSettingsLabel', {
+  defaultMessage: 'Graph settings',
 });
 const canvasAriaLabel = i18n.translate('xpack.contextEngine.discoveryGraph.canvasAriaLabel', {
   defaultMessage: 'Discovery graph. Select a circle to zoom in.',
@@ -87,7 +85,8 @@ export const DiscoveryGraphCanvas = ({
   onFocusUp,
   notices,
 }: DiscoveryGraphCanvasProps): React.ReactElement => {
-  const { colorMode, euiTheme } = useEuiTheme();
+  const { colorMode, canvasBackground, canvasPattern } = useResolvedGraphColors();
+  const [isSettingsFlyoutOpen, setIsSettingsFlyoutOpen] = useState(false);
   const { zoomIn, zoomOut } = useReactFlow();
   const isAtHome = useIsAtHome();
   const zoomOptions = { duration: ZOOM_STEP_DURATION_MS };
@@ -114,8 +113,6 @@ export const DiscoveryGraphCanvas = ({
     [onFocusChange]
   );
 
-  const reactFlowColorMode = colorMode === COLOR_MODES_STANDARD.dark ? 'dark' : 'light';
-
   return (
     <DiscoveryGraphFrame
       data-test-subj="contextDiscoveryGraphCanvas"
@@ -134,7 +131,7 @@ export const DiscoveryGraphCanvas = ({
         nodes={flowNodes}
         edges={NO_EDGES}
         nodeTypes={NODE_TYPES}
-        colorMode={reactFlowColorMode}
+        colorMode={colorMode}
         defaultViewport={INITIAL_VIEWPORT}
         minZoom={MIN_ZOOM}
         maxZoom={MAX_ZOOM}
@@ -151,9 +148,10 @@ export const DiscoveryGraphCanvas = ({
       >
         <Background
           variant={BackgroundVariant.Dots}
-          bgColor={euiTheme.colors.backgroundBaseSubdued}
-          color={euiTheme.colors.borderBasePlain}
+          bgColor={canvasBackground}
+          color={canvasPattern}
         />
+        <DiscoveryGraphDebugOverlay renderedNodes={renderedNodes} />
         <Panel position="top-center">{notices}</Panel>
         <Panel position="bottom-right">
           <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
@@ -183,9 +181,18 @@ export const DiscoveryGraphCanvas = ({
               onClick={() => onFocusChange(undefined)}
               data-test-subj="contextDiscoveryGraphHome"
             />
+            <ControlButton
+              iconType="controls"
+              label={graphSettingsLabel}
+              onClick={() => setIsSettingsFlyoutOpen(true)}
+              data-test-subj="contextDiscoveryGraphSettings"
+            />
           </EuiFlexGroup>
         </Panel>
       </ReactFlow>
+      {isSettingsFlyoutOpen ? (
+        <DiscoveryGraphSettingsFlyout onClose={() => setIsSettingsFlyoutOpen(false)} />
+      ) : null}
     </DiscoveryGraphFrame>
   );
 };

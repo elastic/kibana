@@ -10,6 +10,7 @@ import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/drea
 import { CAMERA_DURATION_MS } from '../constants';
 import { getNodeId } from '../helpers';
 import { packTypeLayout } from '../graph/layout/pack_layout';
+import { DEFAULT_DISCOVERY_GRAPH_SETTINGS } from '../settings/defaults';
 import { useDiscoveryFocus } from './use_discovery_focus';
 
 const mockFlyToFocus = jest.fn();
@@ -20,11 +21,16 @@ jest.mock('../graph/canvas/use_camera', () => ({
   }),
 }));
 
-const layout = packTypeLayout([
-  { type: `${FACT_TYPE_PREFIX}query`, count: 6 },
-  { type: `${FACT_TYPE_PREFIX}policy`, count: 2 },
-  { type: `${ENTITY_TYPE_PREFIX}user`, count: 4 },
-]);
+const { layout: layoutSettings } = DEFAULT_DISCOVERY_GRAPH_SETTINGS;
+
+const layout = packTypeLayout(
+  [
+    { type: `${FACT_TYPE_PREFIX}query`, count: 6 },
+    { type: `${FACT_TYPE_PREFIX}policy`, count: 2 },
+    { type: `${ENTITY_TYPE_PREFIX}user`, count: 4 },
+  ],
+  layoutSettings
+);
 
 const factGroupId = getNodeId('group', 'fact');
 const factQueryTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}query`);
@@ -176,7 +182,10 @@ describe('useDiscoveryFocus', () => {
 
     expect(result.current.focus).toBe(factQueryTypeId);
 
-    const reducedLayout = packTypeLayout([{ type: `${FACT_TYPE_PREFIX}policy`, count: 2 }]);
+    const reducedLayout = packTypeLayout(
+      [{ type: `${FACT_TYPE_PREFIX}policy`, count: 2 }],
+      layoutSettings
+    );
 
     mockFlyToFocus.mockClear();
 

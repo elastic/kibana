@@ -9,7 +9,8 @@ import { EuiProvider } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import React from 'react';
-import { LABEL_FONT_RATIO } from '../../constants';
+import { DEFAULT_DISCOVERY_GRAPH_SETTINGS } from '../../settings/defaults';
+import { DiscoveryGraphSettingsProvider } from '../../settings/settings_context';
 import { DotNode } from './dot_node';
 import type { DiscoveryFlowNode, DiscoveryNodeData } from './to_flow_node';
 
@@ -38,17 +39,23 @@ const createDotNodeProps = (data: DiscoveryNodeData): NodeProps<DiscoveryFlowNod
   data,
 });
 
-const renderDotNode = (data: DiscoveryNodeData) =>
+const renderDotNode = (
+  data: DiscoveryNodeData,
+  initialSettings = DEFAULT_DISCOVERY_GRAPH_SETTINGS
+) =>
   render(
     <EuiProvider>
-      <ReactFlowProvider>
-        <DotNode {...createDotNodeProps(data)} />
-      </ReactFlowProvider>
+      <DiscoveryGraphSettingsProvider initialSettings={initialSettings}>
+        <ReactFlowProvider>
+          <DotNode {...createDotNodeProps(data)} />
+        </ReactFlowProvider>
+      </DiscoveryGraphSettingsProvider>
     </EuiProvider>
   );
 
 const KI_DATA: DiscoveryNodeData = {
   level: 'ki',
+  key: 'idx:ki-42',
   label: 'backing-1:ki-42',
   r: 25,
   isContainer: false,
@@ -87,6 +94,63 @@ describe('DotNode', () => {
     const img = screen.getByRole('img', { name: KI_DATA.label });
     expect(img).not.toHaveAttribute('title');
     expect(screen.getByText(KI_DATA.label)).toBeInTheDocument();
-    expect(mockUseShowLabel).toHaveBeenCalledWith(KI_DATA.r * LABEL_FONT_RATIO);
+    expect(mockUseShowLabel).toHaveBeenCalledWith(
+      KI_DATA.r * DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels.fontSizeRatio
+    );
+  });
+
+  it('never shows a KI label when showKiLabels is false', () => {
+    mockUseShowLabel.mockReturnValue(true);
+
+    renderDotNode(KI_DATA, {
+      ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+      labels: { ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.labels, showKiLabels: false },
+    });
+
+    expect(screen.queryByText(KI_DATA.label)).not.toBeInTheDocument();
+  });
+
+  it('renders a solid fill and respects kiDotSizeRatio on the shape wrapper', () => {
+    mockUseShowLabel.mockReturnValue(false);
+
+    renderDotNode(KI_DATA, {
+      ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+      geometry: {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry,
+        kiDotSizeRatio: 0.25,
+        borderWidths: { group: 1, type: 1, ki: 2 },
+      },
+    });
+
+    const path = document.querySelector('.discovery-graph-node-shape-fill');
+    expect(path).toHaveAttribute('fill-opacity', '1');
+    expect(path).toHaveAttribute('stroke-width', '2');
+    const shapeBox = path?.parentElement?.parentElement;
+    expect(shapeBox).toHaveStyle({ width: '25%' });
+  });
+
+  it('omits stroke paint when ki border width is zero', () => {
+    mockUseShowLabel.mockReturnValue(false);
+
+    renderDotNode(KI_DATA, {
+      ...DEFAULT_DISCOVERY_GRAPH_SETTINGS,
+      geometry: {
+        ...DEFAULT_DISCOVERY_GRAPH_SETTINGS.geometry,
+        borderWidths: { group: 1, type: 1, ki: 0 },
+      },
+    });
+
+    const path = document.querySelector('.discovery-graph-node-shape-fill');
+    expect(path).toHaveAttribute('stroke', 'none');
+    expect(path).toHaveAttribute('stroke-width', '0');
+  });
+
+  it('sets svg overflow visible so dot strokes are not clipped', () => {
+    mockUseShowLabel.mockReturnValue(false);
+
+    renderDotNode(KI_DATA);
+
+    const svg = document.querySelector('svg[viewBox="0 0 100 100"]');
+    expect(svg).toHaveStyle({ overflow: 'visible' });
   });
 });

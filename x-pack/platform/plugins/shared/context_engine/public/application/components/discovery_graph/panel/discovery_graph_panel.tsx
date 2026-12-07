@@ -25,6 +25,10 @@ import { KiViewModeToggle } from '../../ki/ki_view_mode_toggle';
 import { DISCOVERY_GRAPH_TYPE_PATTERNS } from '../constants';
 import { DiscoveryGraphFrame } from '../graph/canvas/discovery_graph_frame';
 import { packTypeLayout } from '../graph/layout/pack_layout';
+import {
+  DiscoveryGraphSettingsProvider,
+  useDiscoveryGraphSettings,
+} from '../settings/settings_context';
 import { DiscoveryGraphBody } from './discovery_graph_body';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 
@@ -94,11 +98,12 @@ const DiscoveryGraphEmpty = (): React.ReactElement => (
   </DiscoveryGraphFrame>
 );
 
-export const DiscoveryGraphPanel = ({
+const DiscoveryGraphPanelContent = ({
   aiIndex,
   viewMode,
   onViewModeChange,
 }: DiscoveryGraphPanelProps): React.ReactElement => {
+  const { settings } = useDiscoveryGraphSettings();
   const {
     data: typeCountsData,
     isLoading: isTypeCountsLoading,
@@ -109,8 +114,8 @@ export const DiscoveryGraphPanel = ({
   });
 
   const layout = useMemo(
-    () => packTypeLayout(typeCountsData?.types ?? []),
-    [typeCountsData?.types]
+    () => packTypeLayout(typeCountsData?.types ?? [], settings.layout),
+    [typeCountsData?.types, settings.layout]
   );
 
   const hasTypes = (typeCountsData?.types.length ?? 0) > 0;
@@ -165,3 +170,9 @@ export const DiscoveryGraphPanel = ({
     </div>
   );
 };
+
+export const DiscoveryGraphPanel = (props: DiscoveryGraphPanelProps): React.ReactElement => (
+  <DiscoveryGraphSettingsProvider>
+    <DiscoveryGraphPanelContent {...props} />
+  </DiscoveryGraphSettingsProvider>
+);

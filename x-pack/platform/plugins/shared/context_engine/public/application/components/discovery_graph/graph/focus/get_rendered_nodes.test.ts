@@ -9,13 +9,20 @@ import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/d
 import type { KiListItem } from '../../../../../../common/http_api/knowledge_indicators';
 import { getNodeId } from '../../helpers';
 import type { DiscoveryNode, RenderedNode } from '../../types';
+import { DEFAULT_DISCOVERY_GRAPH_SETTINGS } from '../../settings/defaults';
 import { packKiLayout, packTypeLayout } from '../layout/pack_layout';
 import { getRenderedNodes } from './get_rendered_nodes';
 
-const layout = packTypeLayout([
-  { type: `${FACT_TYPE_PREFIX}query`, count: 6 },
-  { type: `${ENTITY_TYPE_PREFIX}user`, count: 4 },
-]);
+const { layout: layoutSettings, geometry } = DEFAULT_DISCOVERY_GRAPH_SETTINGS;
+const kiSettings = { layout: layoutSettings, geometry };
+
+const layout = packTypeLayout(
+  [
+    { type: `${FACT_TYPE_PREFIX}query`, count: 6 },
+    { type: `${ENTITY_TYPE_PREFIX}user`, count: 4 },
+  ],
+  layoutSettings
+);
 
 const factGroupId = getNodeId('group', 'fact');
 const entityGroupId = getNodeId('group', 'entity');
@@ -71,8 +78,8 @@ describe('getRenderedNodes', () => {
   });
 
   it('with type focus adds KIs whose parent is on the path and flags containers', () => {
-    const factKis = packKiLayout(factType, [activeKi('a'), activeKi('b')]);
-    const entityKis = packKiLayout(entityType, [activeKi('c')]);
+    const factKis = packKiLayout(factType, [activeKi('a'), activeKi('b')], kiSettings);
+    const entityKis = packKiLayout(entityType, [activeKi('c')], kiSettings);
     const kiNodes: DiscoveryNode[] = [...factKis, ...entityKis];
 
     const rendered = getRenderedNodes({ layout, kiNodes, focus: factTypeId });
@@ -96,7 +103,7 @@ describe('getRenderedNodes', () => {
   });
 
   it('excludes KIs whose type is not on the focus path', () => {
-    const entityKis = packKiLayout(entityType, [activeKi('off-path')]);
+    const entityKis = packKiLayout(entityType, [activeKi('off-path')], kiSettings);
 
     const rendered = getRenderedNodes({
       layout,

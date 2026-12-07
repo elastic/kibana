@@ -9,6 +9,7 @@ import { EuiProvider } from '@elastic/eui';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@kbn/i18n-react';
+import { ReactFlowProvider } from '@xyflow/react';
 import React from 'react';
 import type { RenderedNode } from '../../types';
 import { DiscoveryGraphCanvas, type DiscoveryGraphCanvasProps } from './graph_canvas';
@@ -20,6 +21,7 @@ const mockUseIsAtHome = jest.fn<boolean, []>();
 
 interface MockReactFlowProps {
   nodes: readonly DiscoveryFlowNode[];
+  colorMode?: string;
   onPaneClick?: (event: React.MouseEvent<Element>) => void;
   onNodeClick?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
   children?: React.ReactNode;
@@ -29,12 +31,30 @@ jest.mock('./use_is_at_home', () => ({
   useIsAtHome: () => mockUseIsAtHome(),
 }));
 
+jest.mock('../../settings/discovery_graph_settings_flyout', () => ({
+  DiscoveryGraphSettingsFlyout: ({ onClose }: { onClose: () => void }) => (
+    <div data-test-subj="mockDiscoveryGraphSettingsFlyout">
+      <button
+        type="button"
+        data-test-subj="mockDiscoveryGraphSettingsFlyoutClose"
+        onClick={onClose}
+      >
+        Close settings
+      </button>
+    </div>
+  ),
+}));
+
+jest.mock('../debug/discovery_graph_debug_overlay', () => ({
+  DiscoveryGraphDebugOverlay: () => <div data-test-subj="mockDiscoveryGraphDebugOverlay" />,
+}));
+
 jest.mock('@xyflow/react', () => {
   const actual = jest.requireActual('@xyflow/react');
   return {
     ...actual,
-    ReactFlow: ({ nodes, onPaneClick, onNodeClick, children }: MockReactFlowProps) => (
-      <div data-test-subj="mockDiscoveryReactFlow">
+    ReactFlow: ({ nodes, onPaneClick, onNodeClick, children, colorMode }: MockReactFlowProps) => (
+      <div data-test-subj="mockDiscoveryReactFlow" data-color-mode={colorMode}>
         <div
           data-test-subj="mockDiscoveryReactFlowPane"
           onClick={onPaneClick}
@@ -95,7 +115,9 @@ const renderCanvas = (overrides: Partial<DiscoveryGraphCanvasProps> = {}) =>
   render(
     <EuiProvider>
       <I18nProvider>
-        <DiscoveryGraphCanvas {...defaultProps()} {...overrides} />
+        <ReactFlowProvider>
+          <DiscoveryGraphCanvas {...defaultProps()} {...overrides} />
+        </ReactFlowProvider>
       </I18nProvider>
     </EuiProvider>
   );
@@ -175,5 +197,21 @@ describe('DiscoveryGraphCanvas', () => {
     await user.click(screen.getByTestId('contextDiscoveryGraphHome'));
 
     expect(onFocusChange).toHaveBeenCalledWith(undefined);
+  });
+
+  it('renders the debug overlay inside React Flow', () => {
+    renderCanvas();
+    expect(screen.getByTestId('mockDiscoveryGraphDebugOverlay')).toBeInTheDocument();
+  });
+
+  it('opens the settings flyout from the control button', async () => {
+    const user = userEvent.setup();
+    renderCanvas();
+
+    expect(screen.queryByTestId('mockDiscoveryGraphSettingsFlyout')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('contextDiscoveryGraphSettings'));
+
+    expect(screen.getByTestId('mockDiscoveryGraphSettingsFlyout')).toBeInTheDocument();
   });
 });
