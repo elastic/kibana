@@ -3,7 +3,7 @@ navigation_title: "Monday.com"
 type: reference
 description: "Monday.com connector reference for searching boards, reading and creating items, posting updates, and managing workspaces through the official remote Monday.com MCP server."
 applies_to:
-  stack: preview 9.5
+  stack: preview 9.6
   serverless: preview
 ---
 
@@ -11,7 +11,9 @@ applies_to:
 
 The Monday.com connector connects to Monday.com through the official remote Model Context Protocol (MCP) server at `https://mcp.monday.com/mcp`. Agents and workflows use the connector to search boards, read and create items, post updates, and discover workspaces. The connector supports two authentication methods: Monday.com OAuth 2.0 (recommended) and Personal API Token.
 
-You can use this connector in **Agent Builder** and **Workflows**. To limit which actions this connector allows, use the **Actions** setting. That limit applies to agents, workflows, and the Run a connector API on this connector. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
+You can use this connector in **Agent Builder** and **Workflows**.
+
+AI agents and workflows can both call the write actions `createItem`, `changeItemColumnValues`, `createSubitem`, and `moveItemToGroup`, unless the connector's **Actions** setting limits them. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
 
 ## Create connectors in {{kib}} [define-monday-com-ui]
 
@@ -70,10 +72,10 @@ The Monday.com connector exposes the following actions:
 :   Move a Monday.com item to a different group within the same board. Use `getBoardInfo` to discover available group IDs.
 
 `archiveItem`
-:   Archive a Monday.com item (available in Workflows only). Archived items are hidden from the board view but remain accessible via filters and are not permanently deleted.
+:   Archive a Monday.com item. Archived items are hidden from the board view but remain accessible through filters and are not permanently deleted. AI agents can't call this action. Workflows and the Run a connector API can call it.
 
 `deleteItem`
-:   Permanently delete a Monday.com item and all its subitems and updates (available in Workflows only). This action cannot be undone.
+:   Permanently delete a Monday.com item and all its subitems and updates. This action cannot be undone. AI agents can't call this action. Workflows and the Run a connector API can call it.
 
 ### Updates and comments
 

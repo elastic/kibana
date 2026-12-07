@@ -13,6 +13,8 @@ The Gmail connector connects to the Gmail API and enables search, read, label, q
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` AI agents and workflows can both call the write actions *Send message* and *Reply message*, unless the connector's **Actions** setting limits them. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
+
 ## Create connectors in {{kib}} [define-gmail-ui]
 
 You can create a Gmail connector in **{{stack-manage-app}} > {{connectors-ui}}** or when adding a Gmail data source.
@@ -132,9 +134,9 @@ Restore a message from Trash. Rolls back a `trashMessage` call. Only effective w
 
 ### Compose
 
-#### Send message
+#### Send message {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+`
 
-Send an email from the authenticated user's Gmail account. Irreversible once accepted by the receiving mail server. Supports plain-text and HTML bodies, bare addr-spec recipients only, and no attachments in v1. Agents and workflows can both call this action unless this connector limits its actions. The **Actions** setting applies to agents, workflows, and the Run a connector API on this connector. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions). Requires OAuth 2.0 authorization code auth.
+Send an email from the authenticated user's Gmail account. Irreversible once accepted by the receiving mail server. Supports plain-text and HTML bodies, bare addr-spec recipients only, and no attachments in v1. Requires OAuth 2.0 authorization code auth.
 
 `to`
 :   (Required) Recipient email addresses (bare addr-spec, for example `["user@example.com"]`).
@@ -154,9 +156,9 @@ Send an email from the authenticated user's Gmail account. Irreversible once acc
 `bcc`
 :   (Optional) BCC recipient addresses.
 
-#### Reply message
+#### Reply message {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+`
 
-Send a reply to an existing message, preserving the thread. The connector fetches the original message to set threading headers and determine the default recipient from `Reply-To` or `From`. Agents and workflows can both call this action unless this connector limits its actions. The **Actions** setting applies to agents, workflows, and the Run a connector API on this connector. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions). Requires OAuth 2.0 authorization code auth.
+Send a reply to an existing message, preserving the thread. The connector fetches the original message to set threading headers and determine the default recipient from `Reply-To` or `From`. Requires OAuth 2.0 authorization code auth.
 
 `messageId`
 :   (Required) Gmail message ID to reply to.

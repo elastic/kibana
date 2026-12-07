@@ -13,6 +13,15 @@ The BigQuery connector wraps the [BigQuery REST API](https://cloud.google.com/bi
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
+::::{applies-switch}
+:::{applies-item} { serverless: preview, stack: preview 9.6+ }
+AI agents and workflows can both call every action, including *Execute query*, unless the connector's **Actions** setting limits them. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
+:::
+:::{applies-item} stack: preview =9.5
+There is no **Actions** setting. *Execute query* is available to workflows and direct API callers only, not to AI agents.
+:::
+::::
+
 ## Create connectors in {{kib}} [define-bigquery-ui]
 
 You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
@@ -38,14 +47,14 @@ The BigQuery connector has the following actions:
 
 Run query
 :   Run a GoogleSQL query that starts with `SELECT`, `WITH`, or `EXPLAIN`, after leading comments and whitespace. Semicolon-delimited multi-statement input is rejected before the request is sent. A trailing semicolon is allowed. Returns normalized rows as objects plus the BigQuery job reference and pagination token when more rows are available.
-    - `query` (required): Read-only GoogleSQL query. Use fully-qualified table names such as `project.dataset.table`.
+    - `query` (required): GoogleSQL query that starts with `SELECT`, `WITH`, or `EXPLAIN`. Use fully-qualified table names such as `project.dataset.table`.
     - `location` (optional): BigQuery processing location. If omitted, uses the connector default location.
     - `maxResults` (optional): Maximum number of rows to return in the first response (1-10000). Defaults to 1000.
     - `timeoutMs` (optional): How long BigQuery should wait for query completion before returning a job reference, in milliseconds (0-300000).
     - `useQueryCache` (optional): Whether BigQuery can use cached query results.
 
 Execute query
-:   Run any GoogleSQL query with no statement-type restrictions. Use it for deliberate write, DDL, script, stored procedure, dry run, or multi-statement requests. Because this action can change data and schema, review the statements before they run. Agents and workflows can both call it unless this connector limits its actions. The **Actions** setting applies to agents, workflows, and the Run a connector API on this connector. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
+:   Run any GoogleSQL query with no statement-type restrictions. Use it for deliberate write, DDL, script, stored procedure, dry run, or multi-statement requests. This action can change data and schema, so review statements before they run.
     - `query` (required): GoogleSQL query to run.
     - `location`, `maxResults`, `timeoutMs`, `useQueryCache` (optional): Same semantics as *Run query*.
     - `dryRun` (optional): If `true`, BigQuery validates the query and returns estimated bytes processed without running it.
@@ -66,7 +75,7 @@ List datasets
     - `pageToken` (optional): Pagination token returned by a previous list datasets response.
 
 :::::{tip}
-Use *Run query* to submit read-only SQL, then poll with *Get query results* using the returned `jobReference.jobId`, `jobReference.location`, and `pageToken` when present. Prefer explicit date ranges, partition filters, and `LIMIT` clauses to control cost and result size.
+Use *Run query* to submit a query, then poll with *Get query results* using the returned `jobReference.jobId`, `jobReference.location`, and `pageToken` when present. Prefer explicit date ranges, partition filters, and `LIMIT` clauses to control cost and result size.
 :::::
 
 ## Security model [bigquery-action-security-model]
@@ -74,7 +83,7 @@ Use *Run query* to submit read-only SQL, then poll with *Get query results* usin
 The connector splits SQL execution across two actions with different capabilities:
 
 - *Run query* accepts a statement only when it starts with `SELECT`, `WITH`, or `EXPLAIN`, after leading comments and whitespace. Semicolon-delimited multi-statement input is rejected before the request is sent. A trailing semicolon is allowed. The check does not parse the rest of the statement, so a write that starts with `WITH` or `EXPLAIN` can still be sent to BigQuery.
-- *Execute query* accepts any GoogleSQL statement. Agents and workflows can both call it unless this connector limits its actions. Use it when you deliberately want to write data, modify schema, dry run a statement, or run a script. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
+- *Execute query* accepts any GoogleSQL statement. Use it when you deliberately want to write data, modify schema, dry run a statement, or run a script.
 
 For defense in depth, grant the connector service account only the BigQuery permissions the intended use case requires. A read-only service account keeps both agents and workflows within query-only access, even if *Execute query* is allowed.
 
