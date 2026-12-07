@@ -78,7 +78,7 @@ import {
 type Step = 'intro' | 'setup';
 type PolicyView = 'list' | 'yaml';
 type SamplingConfirmAction = 'enable' | 'disable';
-type SamplingTransition = 'enabling' | 'disabling';
+type SamplingTransition = 'enabling' | 'disabling' | 'updating';
 
 const SAMPLING_TRANSITION_MS = 10_000;
 
@@ -240,6 +240,7 @@ export function TailSamplingPolicies() {
   const [suggestEnable, setSuggestEnable] = useState(false);
   const [samplingTransition, setSamplingTransition] = useState<SamplingTransition | null>(null);
   const pendingEnableRef = useRef<{ signature: string; policyCount: number } | null>(null);
+  const policiesBeforeUpdateRef = useRef<SamplingPolicy[] | null>(null);
   const [appliedImpact, setAppliedImpact] = useState<{
     signature: string;
     policyCount: number;
@@ -443,19 +444,25 @@ export function TailSamplingPolicies() {
     const transition = samplingTransition;
     const pendingEnable = pendingEnableRef.current;
     const timeoutId = window.setTimeout(() => {
-      if (transition === 'enabling' && pendingEnable) {
-        setSamplingEnabled(true);
-        setAppliedImpact(pendingEnable);
-        core.notifications.toasts.addSuccess({
-          title: i18n.translate('xpack.apm.settings.tailBasedSampling.enabledToast', {
-            defaultMessage: 'Tail-based sampling enabled',
-          }),
+      if ((transition === 'enabling' || transition === 'updating') && pendingEnable) {
+        if (transition === 'enabling') {
+          setSamplingEnabled(true);
+          core.notifications.toasts.addSuccess({
+            title: i18n.translate('xpack.apm.settings.tailBasedSampling.enabledToast', {
+              defaultMessage: 'Tail-based sampling enabled',
+            }),
+          });
+        }
+        setAppliedImpact({
+          signature: pendingEnable.signature,
+          policyCount: pendingEnable.policyCount,
         });
       }
       if (transition === 'disabling') {
         setSamplingEnabled(false);
         setAppliedImpact(null);
       }
+      policiesBeforeUpdateRef.current = null;
       setSamplingTransition(null);
     }, SAMPLING_TRANSITION_MS);
     return () => {
@@ -539,6 +546,54 @@ export function TailSamplingPolicies() {
     setPolicyPendingDelete(null);
   };
 
+  const noteCurrentLivePolicyChange = (nextPolicies: SamplingPolicy[]) => {
+    if (variant !== 'current' || !samplingEnabled || nextPolicies.length === 0) {
+      return;
+    }
+    if (samplingTransition === 'enabling' || samplingTransition === 'disabling') {
+      return;
+    }
+    const signature = policiesSignature(nextPolicies);
+    const liveSignature = appliedImpact?.signature ?? policiesSignature(policies);
+    if (signature === liveSignature) {
+      if (samplingTransition === 'updating') {
+        pendingEnableRef.current = null;
+        setSamplingTransition(null);
+      }
+      return;
+    }
+    if (samplingTransition !== 'updating') {
+      policiesBeforeUpdateRef.current = clonePolicies(policies);
+    }
+    pendingEnableRef.current = {
+      signature,
+      policyCount: nextPolicies.length,
+    };
+    setSamplingTransition('updating');
+  };
+
+  const cancelSamplingTransition = () => {
+    if (samplingTransition === 'updating' && policiesBeforeUpdateRef.current) {
+      const previous = clonePolicies(policiesBeforeUpdateRef.current);
+      setPolicies(previous);
+      setAppliedPolicies(previous);
+      policiesBeforeUpdateRef.current = null;
+    }
+    pendingEnableRef.current = null;
+    setSamplingTransition(null);
+  };
+
+  const startEnabledPolicyApply = (nextPolicies: SamplingPolicy[]) => {
+    if (samplingTransition !== 'updating') {
+      policiesBeforeUpdateRef.current = clonePolicies(appliedPolicies);
+    }
+    pendingEnableRef.current = {
+      signature: policiesSignature(nextPolicies),
+      policyCount: nextPolicies.length,
+    };
+    setSamplingTransition('updating');
+  };
+
   const applyEdits = () => {
     const nextPolicies = clonePolicies(policies);
     if (toggleVariant) {
@@ -558,10 +613,8 @@ export function TailSamplingPolicies() {
       }
       setEditing(false);
       if (samplingEnabled) {
-        setAppliedImpact({
-          signature: policiesSignature(nextPolicies),
-          policyCount: nextPolicies.length,
-        });
+        startEnabledPolicyApply(nextPolicies);
+        return;
       }
       return;
     }
@@ -588,10 +641,7 @@ export function TailSamplingPolicies() {
     setDraftSamplingEnabled(samplingEnabled);
     setEditing(false);
     if (samplingEnabled) {
-      setAppliedImpact({
-        signature: policiesSignature(nextPolicies),
-        policyCount: nextPolicies.length,
-      });
+      startEnabledPolicyApply(nextPolicies);
     }
   };
 
@@ -604,10 +654,7 @@ export function TailSamplingPolicies() {
     setDraftSamplingEnabled(true);
     setEditing(false);
     if (samplingEnabled) {
-      setAppliedImpact({
-        signature: policiesSignature(nextPolicies),
-        policyCount: nextPolicies.length,
-      });
+      startEnabledPolicyApply(nextPolicies);
       return;
     }
     pendingEnableRef.current = {
@@ -655,12 +702,11 @@ export function TailSamplingPolicies() {
   }
 
   const savePolicy = (policy: SamplingPolicy) => {
-    setPolicies((current) => {
-      const exists = current.some((item) => item.id === policy.id);
-      return exists
-        ? current.map((item) => (item.id === policy.id ? policy : item))
-        : [...current, policy];
-    });
+    const nextPolicies = policies.some((item) => item.id === policy.id)
+      ? policies.map((item) => (item.id === policy.id ? policy : item))
+      : [...policies, policy];
+    setPolicies(nextPolicies);
+    noteCurrentLivePolicyChange(nextPolicies);
     setPolicyFlyout(null);
     if (policyEditVariant && policies.length === 0) {
       setEditing(true);
@@ -716,11 +762,13 @@ export function TailSamplingPolicies() {
                           transition={samplingTransition}
                         />
                       </EuiFlexItem>
-                      {editVariant && samplingTransition !== null && (
-                        <EuiFlexItem grow={false}>
-                          <TransitionCancelLink onCancel={() => setSamplingTransition(null)} />
-                        </EuiFlexItem>
-                      )}
+                      {(editVariant ||
+                        (variant === 'current' && samplingTransition === 'updating')) &&
+                        samplingTransition !== null && (
+                          <EuiFlexItem grow={false}>
+                            <TransitionCancelLink onCancel={cancelSamplingTransition} />
+                          </EuiFlexItem>
+                        )}
                     </EuiFlexGroup>
                   </EuiFlexItem>
                 )}
@@ -756,7 +804,7 @@ export function TailSamplingPolicies() {
                 <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
                   {samplingTransition !== null && (
                     <EuiFlexItem grow={false}>
-                      <TransitionCancelLink onCancel={() => setSamplingTransition(null)} />
+                      <TransitionCancelLink onCancel={cancelSamplingTransition} />
                     </EuiFlexItem>
                   )}
                   <EuiFlexItem grow={false}>
@@ -789,7 +837,7 @@ export function TailSamplingPolicies() {
                 <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
                   {samplingTransition === 'disabling' && (
                     <EuiFlexItem grow={false}>
-                      <TransitionCancelLink onCancel={() => setSamplingTransition(null)} />
+                      <TransitionCancelLink onCancel={cancelSamplingTransition} />
                     </EuiFlexItem>
                   )}
                   <EuiFlexItem grow={false}>
@@ -865,7 +913,7 @@ export function TailSamplingPolicies() {
                   )}
                   {samplingTransition === 'enabling' && (
                     <EuiFlexItem grow={false}>
-                      <TransitionCancelLink onCancel={() => setSamplingTransition(null)} />
+                      <TransitionCancelLink onCancel={cancelSamplingTransition} />
                     </EuiFlexItem>
                   )}
                   <EuiFlexItem grow={false}>
@@ -1061,7 +1109,7 @@ export function TailSamplingPolicies() {
                     samplingEnabled={samplingOn}
                     policyCount={policies.length}
                     chartPolicyCount={inEditMode ? policies.length : chartPolicyCount}
-                    impactStale={inEditMode ? false : impactStale}
+                    impactStale={inEditMode || samplingTransition !== null ? false : impactStale}
                     preview={inEditMode}
                     onDismissImpactLag={() => setDismissedImpactKey(impactKey)}
                   />
@@ -1082,7 +1130,7 @@ export function TailSamplingPolicies() {
                     samplingEnabled={samplingOn}
                     policyCount={policies.length}
                     chartPolicyCount={inEditMode ? policies.length : chartPolicyCount}
-                    impactStale={inEditMode ? false : impactStale}
+                    impactStale={inEditMode || samplingTransition !== null ? false : impactStale}
                     preview={inEditMode}
                     onDismissImpactLag={() => setDismissedImpactKey(impactKey)}
                   />
@@ -1162,7 +1210,9 @@ export function TailSamplingPolicies() {
               setEditing(policyEditVariant);
               return;
             }
-            setPolicies((current) => current.filter((policy) => policy.id !== id));
+            const nextPolicies = policies.filter((policy) => policy.id !== id);
+            setPolicies(nextPolicies);
+            noteCurrentLivePolicyChange(nextPolicies);
             setPolicyPendingDelete(null);
           }}
         />
@@ -1630,9 +1680,13 @@ function SamplingStatus({
             ? i18n.translate('xpack.apm.settings.tailBasedSampling.status.enablingBadge', {
                 defaultMessage: 'Sampling being enabled...',
               })
-            : i18n.translate('xpack.apm.settings.tailBasedSampling.status.disablingBadge', {
-                defaultMessage: 'Sampling being disabled...',
-              })}
+            : transition === 'updating'
+              ? i18n.translate('xpack.apm.settings.tailBasedSampling.status.updatingBadge', {
+                  defaultMessage: 'Sampling being updated...',
+                })
+              : i18n.translate('xpack.apm.settings.tailBasedSampling.status.disablingBadge', {
+                  defaultMessage: 'Sampling being disabled...',
+                })}
         </span>
       </EuiBadge>
     );

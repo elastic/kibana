@@ -34,7 +34,7 @@ import React, { useCallback, useState } from 'react';
  * Prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.06';
+export const PROTOTYPE_VERSION = '1.07';
 
 export type SamplingScenario = 'empty' | 'policies' | 'active';
 
@@ -97,7 +97,7 @@ const VARIANTS: ReadonlyArray<{
       'xpack.apm.settings.tailBasedSampling.prototype.variant.currentDescription',
       {
         defaultMessage:
-          'Add, edit, and delete policies directly. Changes are kept as you make them.',
+          'Add, edit, and delete policies directly. When sampling is on, those changes show Sampling being updated, and Cancel restores the previous policies.',
       }
     ),
   },
@@ -110,7 +110,7 @@ const VARIANTS: ReadonlyArray<{
       'xpack.apm.settings.tailBasedSampling.prototype.variant.editModeDescription',
       {
         defaultMessage:
-          'The empty page shows Off, with no Apply bar. The sampling switch stays off until you turn it on. Apply while sampling is off suggests enabling.',
+          'The empty page shows Off, with no Apply bar. The sampling switch stays off until you turn it on. Apply while sampling is off suggests enabling. Apply while sampling is on shows Sampling being updated.',
       }
     ),
   },
@@ -123,7 +123,7 @@ const VARIANTS: ReadonlyArray<{
       'xpack.apm.settings.tailBasedSampling.prototype.variant.toggleUpfrontDescription',
       {
         defaultMessage:
-          'The sampling switch stays in the top right, on or off. Edit policies only changes the policies. Apply commits those policies, and suggests enabling when sampling is still off.',
+          'The sampling switch stays in the top right, on or off. Edit policies only changes the policies. Apply while sampling is off suggests enabling. Apply while sampling is on shows Sampling being updated.',
       }
     ),
   },
@@ -138,6 +138,12 @@ const PROTOTYPE_CHANGELOG: ReadonlyArray<{
   summary: string;
   details?: string;
 }> = [
+  {
+    date: '2026-12-07',
+    summary: 'Policy changes wait while sampling is updated. Bump to v1.07.',
+    details:
+      'When sampling is already on, Apply changes in With edit mode and Toggle upfront shows Sampling being updated... for about 10 seconds. In Current, adding, editing, or deleting a policy does the same. Cancel stops the update and restores the previous policies. Turning sampling on from off still says Sampling being enabled....',
+  },
   {
     date: '2026-12-05',
     summary: 'Add a Toggle upfront variant, and say when a policy change goes live. Bump to v1.06.',
