@@ -6,7 +6,11 @@
  */
 
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { SecretsUnavailableError } from '@kbn/secrets';
+import {
+  SECRET_NAME_MAX_LENGTH,
+  SecretsUnavailableError,
+  SecretValidationError,
+} from '@kbn/secrets';
 import type { SecretsPluginStart, SecretsResolver } from '@kbn/secrets-plugin/server';
 import type { WorkflowYaml } from '@kbn/workflows';
 import {
@@ -22,6 +26,7 @@ const resolverOf = (result: Partial<Awaited<ReturnType<SecretsResolver['resolve'
     values: new Map<string, string>(),
     missing: [],
     unreadable: [],
+    invalid: [],
     ...result,
   })),
 });
@@ -73,15 +78,17 @@ describe('prepareWorkflowSecrets', () => {
     expect(resolver.resolve).not.toHaveBeenCalled();
   });
 
-  it('names every missing and unreadable secret at once, and no value', async () => {
+  it('names every missing, unreadable and invalid secret at once, shortened, and no value', async () => {
+    const invalid = 'X'.repeat(SECRET_NAME_MAX_LENGTH + 1);
     const resolver = resolverOf({
       values: new Map([['good', VALUE]]),
       missing: ['gone', 'also_gone'],
       unreadable: [{ name: 'broken', message: 'cannot decrypt' }],
+      invalid: [invalid],
     });
 
     const failure = await prepare(resolver, {
-      names: ['good', 'gone', 'also_gone', 'broken'],
+      names: ['good', 'gone', 'also_gone', 'broken', invalid],
     }).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(WorkflowSecretsError);
@@ -94,18 +101,29 @@ describe('prepareWorkflowSecrets', () => {
       expect.objectContaining({ message: expect.stringContaining('"broken"') })
     );
     expect(failure).toEqual(
+      expect.objectContaining({
+        message: expect.stringContaining(`"${invalid.slice(0, SECRET_NAME_MAX_LENGTH)}…"`),
+      })
+    );
+    expect(failure).toEqual(
       expect.objectContaining({ message: expect.not.stringContaining(VALUE) })
     );
   });
 
-  it('reports that secrets are unavailable as a failure of the run', async () => {
+  it.each([
+    ['unavailable', new SecretsUnavailableError('Secrets are not available.')],
+    ['too many names', new SecretValidationError('Too many secret names.')],
+  ])('reports a refused read (%s) as a failure of the run', async (_, refusal) => {
     const resolver: SecretsResolver = {
       resolve: async () => {
-        throw new SecretsUnavailableError('Secrets are not available.');
+        throw refusal;
       },
     };
 
-    await expect(prepare(resolver)).rejects.toBeInstanceOf(WorkflowSecretsError);
+    const failure = await prepare(resolver).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkflowSecretsError);
+    expect(failure).toEqual(expect.objectContaining({ message: refusal.message }));
   });
 
   it('lets another failure through as it is', async () => {

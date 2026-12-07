@@ -6,7 +6,11 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import { SecretsUnavailableError } from '@kbn/secrets';
+import {
+  SECRET_NAME_MAX_LENGTH,
+  SecretsUnavailableError,
+  SecretValidationError,
+} from '@kbn/secrets';
 import type {
   ResolvedSecrets,
   SecretsPluginStart,
@@ -44,10 +48,20 @@ const PLUGIN_ID = 'workflowsExecutionEngine';
 
 const MENTIONS_SECRETS = /\bsecrets\./;
 
-const quote = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ');
+// A name comes from the workflow as written, so it can be of any length until it is validated.
+const shorten = (name: string): string =>
+  name.length > SECRET_NAME_MAX_LENGTH ? `${name.slice(0, SECRET_NAME_MAX_LENGTH)}…` : name;
 
-const describeProblems = ({ missing, unreadable }: ResolvedSecrets): string[] => {
+const quote = (names: readonly string[]): string =>
+  names.map((name) => `"${shorten(name)}"`).join(', ');
+
+const describeProblems = ({ missing, unreadable, invalid }: ResolvedSecrets): string[] => {
   const problems: string[] = [];
+  if (invalid.length > 0) {
+    problems.push(
+      `Not valid secret names: ${quote(invalid)}. A secret name has at most ${SECRET_NAME_MAX_LENGTH} characters, starts with a lowercase letter or an underscore and contains only lowercase letters, digits and underscores.`
+    );
+  }
   if (missing.length > 0) {
     problems.push(
       `Secrets not found in this space: ${quote(missing)}. Create them, or check the spelling of the names.`
@@ -114,7 +128,7 @@ export const prepareWorkflowSecrets = async ({
   }
 
   const resolved = await resolver.resolve({ names }).catch((error: unknown) => {
-    throw error instanceof SecretsUnavailableError
+    throw error instanceof SecretsUnavailableError || error instanceof SecretValidationError
       ? new WorkflowSecretsError(error.message)
       : error;
   });

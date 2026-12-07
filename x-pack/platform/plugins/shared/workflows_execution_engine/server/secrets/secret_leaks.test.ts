@@ -140,6 +140,7 @@ const runWorkflowWith = async ({
             ),
             missing: names.filter((name) => !(name in secrets)),
             unreadable: [],
+            invalid: [],
           }),
         }),
       },

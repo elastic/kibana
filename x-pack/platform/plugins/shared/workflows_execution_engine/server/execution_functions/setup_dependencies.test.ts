@@ -347,6 +347,7 @@ describe('setupDependencies', () => {
           values: new Map<string, string>(),
           missing: [],
           unreadable: [],
+          invalid: [],
           ...result,
         })),
       })),

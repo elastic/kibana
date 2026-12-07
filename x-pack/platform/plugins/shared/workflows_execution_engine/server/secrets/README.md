@@ -8,9 +8,10 @@ How a run uses a secret, and where its value can and cannot be seen.
   no filter, comparison, condition or other expression, and in a string with no `{% %}` tag, which
   could keep the value and change it. Anything else fails the run before any step runs. Basic auth built in the template is not possible: store the whole encoded credential as the
   secret.
-- All the secrets of a workflow are read when each task run starts. A missing or unreadable one
-  fails the run before any step, naming every problem. Workflows shared across all spaces refuse
-  secrets, because each secret belongs to one space.
+- All the secrets of a workflow are read when each task run starts, at most 100 different names. A
+  missing or unreadable one, or a name that cannot be a secret's, fails the run before any step,
+  naming every problem. Workflows shared across all spaces refuse secrets, because each secret
+  belongs to one space.
 - A debug run refuses secrets for now: a breakpoint can replace the input of a step, which holds
   masks, and the step must not run with them.
 - The real value exists in one place: the input of the request, built in memory. Everything the run
