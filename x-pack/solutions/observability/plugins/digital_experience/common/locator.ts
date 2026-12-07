@@ -53,6 +53,7 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'withJsErrors',
   'withFailedRequests',
   'withFrustration',
+  'withReplay',
   'frustrationTarget',
   'frustrationPage',
   'duration',

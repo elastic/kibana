@@ -332,6 +332,19 @@ export const i18nMessages = {
             defaultMessage: 'MCP Tool Details',
           }
         ),
+        includeMetadataLabel: i18n.translate(
+          'xpack.agentBuilder.tools.newTool.configuration.form.mcp.includeMetadataLabel',
+          {
+            defaultMessage: 'Send call details to the MCP server',
+          }
+        ),
+        includeMetadataHelpText: i18n.translate(
+          'xpack.agentBuilder.tools.newTool.configuration.form.mcp.includeMetadataHelpText',
+          {
+            defaultMessage:
+              'Adds the user, agent ID, conversation ID, and agent execution ID to the _meta field of each call. Kibana sets these values, so the agent cannot change them.',
+          }
+        ),
         addMcpServerButtonLabel: i18n.translate(
           'xpack.agentBuilder.tools.newTool.configuration.form.mcp.addMcpServerButtonLabel',
           {

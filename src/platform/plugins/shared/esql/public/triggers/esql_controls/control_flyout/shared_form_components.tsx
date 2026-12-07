@@ -19,10 +19,7 @@ import {
   EuiFormRow,
   EuiSuperSelect,
   EuiRadioGroup,
-  EuiButtonGroup,
   EuiSpacer,
-  EuiSwitch,
-  type EuiSwitchEvent,
   EuiFlyoutFooter,
   EuiFlexGroup,
   EuiFlexItem,
@@ -58,27 +55,6 @@ const controlTypeOptions = [
     }),
     'data-test-subj': 'valuesFromQuery',
     key: EsqlControlType.VALUES_FROM_QUERY,
-  },
-];
-
-const minimumWidthButtonGroup = [
-  {
-    id: `small`,
-    label: i18n.translate('esql.flyout.minimumWidth.small', {
-      defaultMessage: 'Small',
-    }),
-  },
-  {
-    id: `medium`,
-    label: i18n.translate('esql.flyout.minimumWidth.medium', {
-      defaultMessage: 'Medium',
-    }),
-  },
-  {
-    id: `large`,
-    label: i18n.translate('esql.flyout.minimumWidth.large', {
-      defaultMessage: 'Large',
-    }),
   },
 ];
 
@@ -273,58 +249,6 @@ export function ControlLabel({
         compressed
       />
     </EuiFormRow>
-  );
-}
-
-export function ControlWidth({
-  minimumWidth,
-  grow,
-  hideFitToSpace,
-  onMinimumSizeChange,
-  onGrowChange,
-}: {
-  minimumWidth: string;
-  grow: boolean;
-  hideFitToSpace: boolean;
-  onMinimumSizeChange: (id: string) => void;
-  onGrowChange: (e: EuiSwitchEvent) => void;
-}) {
-  return (
-    <>
-      <EuiFormRow
-        label={i18n.translate('esql.flyout.minimumWidth.label', {
-          defaultMessage: 'Minimum width',
-        })}
-        fullWidth
-      >
-        <EuiButtonGroup
-          legend={i18n.translate('esql.flyout.minimumWidth.label', {
-            defaultMessage: 'Minimum width',
-          })}
-          options={minimumWidthButtonGroup}
-          idSelected={minimumWidth}
-          onChange={(id) => onMinimumSizeChange(id)}
-          type="single"
-          isFullWidth
-          data-test-subj="esqlControlMinimumWidth"
-        />
-      </EuiFormRow>
-      {!hideFitToSpace && (
-        <>
-          <EuiSpacer size="m" />
-          <EuiSwitch
-            compressed
-            label={i18n.translate('esql.flyout.grow.label', {
-              defaultMessage: 'Expand width to fit available space',
-            })}
-            color="primary"
-            checked={grow ?? false}
-            onChange={(e) => onGrowChange(e)}
-            data-test-subj="esqlControlGrow"
-          />
-        </>
-      )}
-    </>
   );
 }
 

@@ -11,6 +11,7 @@ import {
   EMPTY,
   catchError,
   combineLatest,
+  concat,
   concatMap,
   delay,
   distinctUntilChanged,
@@ -19,11 +20,14 @@ import {
   map,
   merge,
   of,
+  retry,
   skipWhile,
+  startWith,
+  Subscription,
   take,
+  throwError,
   timer,
   type Observable,
-  type Subscription,
 } from 'rxjs';
 import type { Logger } from '@kbn/logging';
 import type { CoreContext } from '@kbn/core-base-server-internal';
@@ -37,7 +41,13 @@ import {
 import { EventLoopWatchdog } from './event_loop_watchdog';
 import { resolveDiagnosticDir } from './resolve_diagnostic_dir';
 import { resolveWorkerLogging, type LoggingConfigSubset } from './resolve_worker_logging';
-import { RUNNING_FALLBACK_MS, RUNNING_GRACE_MS } from './constants';
+import { FLAG_RETRY_MS, RUNNING_FALLBACK_MS, RUNNING_GRACE_MS } from './constants';
+import {
+  START_AFTER_UNSET,
+  resolveStartAfter,
+  type ResolvedStartAfter,
+} from './resolve_start_after';
+import type { Phase } from './types';
 
 /** Feature flag that turns the event loop watchdog on and off at runtime. */
 export const EVENT_LOOP_WATCHDOG_FEATURE_FLAG = 'core.eventLoopWatchdog.enabled';
@@ -46,6 +56,14 @@ export const EVENT_LOOP_WATCHDOG_PROFILING_FEATURE_FLAGS = {
   background_tasks: 'core.eventLoopWatchdog.profiling.backgroundTasks.enabled',
   ui: 'core.eventLoopWatchdog.profiling.ui.enabled',
 } as const satisfies Record<'background_tasks' | 'ui', string>;
+/**
+ * Per-phase `startAfter` flags, in milliseconds. `-1` (also the fallback) means no value: the
+ * `ops.eventLoopWatchdog.profiling.startAfter` config value applies.
+ */
+export const EVENT_LOOP_WATCHDOG_START_AFTER_FEATURE_FLAGS = {
+  starting: 'core.eventLoopWatchdog.profiling.starting.startAfterMs',
+  running: 'core.eventLoopWatchdog.profiling.running.startAfterMs',
+} as const satisfies Record<Phase, string>;
 const LOGGER_CONTEXT = ['metrics', 'event_loop_watchdog'] as const;
 
 export interface EventLoopWatchdogSetupDeps {
@@ -58,7 +76,7 @@ export interface EventLoopWatchdogSetupDeps {
 }
 
 export interface EventLoopWatchdogStartDeps {
-  featureFlags: Pick<FeatureFlagsStart, 'getBooleanValue$'>;
+  featureFlags: Pick<FeatureFlagsStart, 'getBooleanValue$' | 'getNumberValue$'>;
 }
 
 /**
@@ -69,6 +87,7 @@ export class EventLoopWatchdogService {
   private readonly logger: Logger;
   private watchdog?: EventLoopWatchdog;
   private enabledFallback = false;
+  private configStartAfterMs = 0;
   private nodeRoles: readonly string[] = [];
   private subscription?: Subscription;
   private overall$?: Observable<ServiceStatus>;
@@ -87,11 +106,12 @@ export class EventLoopWatchdogService {
     ]);
     const runningThresholdMs = config.blockThreshold.asMilliseconds();
     const { profiling, startup } = config;
-    const perPhaseMs = (key: keyof OpsConfigEventLoopWatchdogProfiling) => ({
+    const perPhaseMs = (key: Exclude<keyof OpsConfigEventLoopWatchdogProfiling, 'startAfter'>) => ({
       starting: (startup.profiling[key] ?? profiling[key]).asMilliseconds(),
       running: profiling[key].asMilliseconds(),
     });
     this.enabledFallback = config.enabled;
+    this.configStartAfterMs = profiling.startAfter.asMilliseconds();
     this.watchdog = new EventLoopWatchdog({
       logger: this.logger,
       thresholdsMs: {
@@ -103,7 +123,7 @@ export class EventLoopWatchdogService {
         version: serviceVersion,
       }),
       profiling: {
-        startAfterMs: perPhaseMs('startAfter'),
+        startAfterMs: { starting: this.configStartAfterMs, running: this.configStartAfterMs },
         maxDurationMs: perPhaseMs('maxDuration'),
         cooldownMs: perPhaseMs('cooldown'),
         diagnosticDir: profiling.dir ?? resolveDiagnosticDir(),
@@ -119,6 +139,7 @@ export class EventLoopWatchdogService {
     // Flag values arrive asynchronously and in any order. The worker uses the current profiling
     // state at launch; later changes take effect without restarting it.
     const profiling = this.followProfilingFlags(featureFlags, watchdog);
+    const startAfter = this.followStartAfterFlags(featureFlags, watchdog);
     // `enabled` is the flag's fallback: it applies where no provider or override sets the flag.
     this.subscription = featureFlags
       .getBooleanValue$(EVENT_LOOP_WATCHDOG_FEATURE_FLAG, this.enabledFallback)
@@ -151,6 +172,7 @@ export class EventLoopWatchdogService {
       });
 
     this.subscription.add(profiling);
+    this.subscription.add(startAfter);
 
     // Startup ends once Kibana is first available plus a grace period, or after a while regardless.
     const available$ = (this.overall$ ?? EMPTY).pipe(
@@ -184,12 +206,11 @@ export class EventLoopWatchdogService {
     const flags$ = Object.entries(EVENT_LOOP_WATCHDOG_PROFILING_FEATURE_FLAGS)
       .filter(([role]) => this.nodeRoles.includes(role))
       .map(([, flag]) =>
-        featureFlags.getBooleanValue$(flag, false).pipe(
-          // A failed flag counts as off; the node's other profiling flag keeps applying.
-          catchError((error) => {
-            this.logFailure('error', `Profiling flag ${flag} failed, treating it as off`, error);
-            return of(false);
-          })
+        // A failed flag counts as off; the node's other profiling flag keeps applying.
+        this.retryFailedFlag(
+          featureFlags.getBooleanValue$(flag, false),
+          false,
+          `Profiling flag ${flag} failed, treating it as off`
         )
       );
     return combineLatest(flags$)
@@ -200,6 +221,82 @@ export class EventLoopWatchdogService {
         skipWhile((enabled) => !enabled)
       )
       .subscribe((enabled) => watchdog.setProfiling(enabled));
+  }
+
+  /**
+   * Each phase's `startAfter` comes from its flag, else from the config. A phase uses the config
+   * value, which is what the worker starts with, until its own flag has a value. Changing a flag
+   * updates the worker without restarting it. Only nodes with a profiling role read the flags.
+   */
+  private followStartAfterFlags(
+    featureFlags: EventLoopWatchdogStartDeps['featureFlags'],
+    watchdog: EventLoopWatchdog
+  ): Subscription {
+    const canProfile = Object.keys(EVENT_LOOP_WATCHDOG_PROFILING_FEATURE_FLAGS).some((role) =>
+      this.nodeRoles.includes(role)
+    );
+    if (!canProfile) {
+      return Subscription.EMPTY;
+    }
+    const phase$ = (phase: Phase): Observable<ResolvedStartAfter> => {
+      const flag = EVENT_LOOP_WATCHDOG_START_AFTER_FEATURE_FLAGS[phase];
+      return this.retryFailedFlag(
+        featureFlags.getNumberValue$(flag, START_AFTER_UNSET),
+        START_AFTER_UNSET,
+        `startAfter flag ${flag} failed, using the config value`
+      ).pipe(
+        // A flag without an override waits for the provider; the other phase doesn't wait for it.
+        startWith(START_AFTER_UNSET),
+        // Flags are evaluated again on unrelated changes; warn once per value.
+        distinctUntilChanged(),
+        map((value) => {
+          const resolved = resolveStartAfter(value, this.configStartAfterMs);
+          if ('invalidFlagValue' in resolved) {
+            this.logger.warn(
+              `Ignoring invalid value ${resolved.invalidFlagValue} of feature flag ${flag}, using the config value ${resolved.ms}ms`
+            );
+          }
+          return resolved;
+        })
+      );
+    };
+    const sameValues = (a: ResolvedStartAfter, b: ResolvedStartAfter) =>
+      a.ms === b.ms && a.source === b.source;
+    return combineLatest({ starting: phase$('starting'), running: phase$('running') })
+      .pipe(
+        distinctUntilChanged(
+          (prev, next) =>
+            sameValues(prev.starting, next.starting) && sameValues(prev.running, next.running)
+        ),
+        // The worker starts with the config values, so there's nothing to apply until a flag is set.
+        skipWhile(
+          ({ starting, running }) => starting.source === 'config' && running.source === 'config'
+        )
+      )
+      .subscribe(({ starting, running }) => {
+        watchdog.setStartAfter({ starting: starting.ms, running: running.ms });
+        this.logger.info(
+          `Event loop watchdog profiling startAfter: starting ${starting.ms}ms (${starting.source}), running ${running.ms}ms (${running.source})`
+        );
+      });
+  }
+
+  /**
+   * A failed flag stream has ended, so later values would never arrive. Emits `fallback`, then
+   * follows the flag again after a delay, which evaluates it again straight away. `retry` drops
+   * the failed subscription first, so repeated failures don't pile up.
+   */
+  private retryFailedFlag<T>(flag$: Observable<T>, fallback: T, message: string): Observable<T> {
+    return flag$.pipe(
+      catchError((error) => {
+        this.logFailure('error', message, error);
+        return concat(
+          of(fallback),
+          throwError(() => error)
+        );
+      }),
+      retry({ delay: FLAG_RETRY_MS })
+    );
   }
 
   private logFailure(level: 'warn' | 'error', message: string, error: Error): void {
