@@ -46,13 +46,32 @@ export const createEprCatalogSource = ({
     configurationUtilities,
     logger,
   });
-  let loading: Promise<LoadedPackage> | undefined;
+  // The result is shared by concurrent calls. A failed call is not cached.
+  const memoizeUntilFailure = <T>(
+    run: (options?: CatalogRequestOptions) => Promise<T>
+  ): ((options?: CatalogRequestOptions) => Promise<T>) => {
+    let cached: Promise<T> | undefined;
+    return (options) => {
+      if (cached) {
+        return cached;
+      }
+      const current = run(options);
+      cached = current;
+      current.catch(() => {
+        if (cached === current) {
+          cached = undefined;
+        }
+      });
+      return current;
+    };
+  };
 
-  const load = async (options?: CatalogRequestOptions): Promise<LoadedPackage> => {
-    const { version, downloadPath } = await findLatestPackage(
-      { httpClient, registryUrl, packageName, kibanaVersion },
-      options
-    );
+  const getLatestPackage = memoizeUntilFailure((options) =>
+    findLatestPackage({ httpClient, registryUrl, packageName, kibanaVersion }, options)
+  );
+
+  const getPackage = memoizeUntilFailure(async (options): Promise<LoadedPackage> => {
+    const { version, downloadPath } = await getLatestPackage(options);
     const zip = await downloadPackage({ httpClient, registryUrl, downloadPath }, options);
     const files = await readCatalogPackage(zip, {
       packageName,
@@ -64,21 +83,7 @@ export const createEprCatalogSource = ({
       `Loaded connector catalog package ${packageName} ${version} (${zip.length} bytes, ${files.size} files)`
     );
     return { packageId: `${packageName}-${version}`, files };
-  };
-
-  const getPackage = (options?: CatalogRequestOptions): Promise<LoadedPackage> => {
-    if (!loading) {
-      const current = load(options);
-      loading = current;
-      // A failed load is not cached.
-      current.catch(() => {
-        if (loading === current) {
-          loading = undefined;
-        }
-      });
-    }
-    return loading;
-  };
+  });
 
   const readFile = async (path: string, options?: CatalogRequestOptions): Promise<Buffer> => {
     const { packageId, files } = await getPackage(options);
@@ -90,6 +95,7 @@ export const createEprCatalogSource = ({
   };
 
   return {
+    getLatestVersion: async (options) => (await getLatestPackage(options)).version,
     getManifest: async (options) =>
       (await readFile(CATALOG_MANIFEST_FILE_NAME, options)).toString('utf8'),
     getDefinition: async ({ path }, options) => (await readFile(path, options)).toString('utf8'),

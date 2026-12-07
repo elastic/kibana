@@ -781,11 +781,17 @@ describe('Actions Plugin', () => {
       const flush = () => new Promise((resolve) => setImmediate(resolve));
       const registryUrl = 'https://epr.test';
       const createSource = jest.mocked(createEprCatalogSource);
-      const source = { getManifest: jest.fn(), getDefinition: jest.fn(), getAsset: jest.fn() };
+      const source = {
+        getLatestVersion: jest.fn(),
+        getManifest: jest.fn(),
+        getDefinition: jest.fn(),
+        getAsset: jest.fn(),
+      };
 
       beforeEach(() => {
         createSource.mockReset().mockReturnValue(source);
         jest.mocked(syncConnectorCatalog).mockClear();
+        source.getLatestVersion.mockReset().mockResolvedValue('2026.11.1');
         source.getManifest.mockReset();
       });
 
@@ -904,6 +910,8 @@ describe('Actions Plugin', () => {
           });
           getEsClient()
             .get.mockRejectedValueOnce(notFound())
+            // The sync step reads a stored manifest without a catalog version.
+            .mockResolvedValueOnce(manifestDoc)
             .mockResolvedValue({
               ...manifestDoc,
               _source: { ...manifestDoc._source, raw: remoteManifest },
@@ -917,7 +925,15 @@ describe('Actions Plugin', () => {
           const ready = pluginStart.whenCatalogReady().then(onReady);
           await flush();
 
-          expect(createSource).toHaveBeenCalledWith(expect.objectContaining({ registryUrl }));
+          expect(createSource).toHaveBeenCalledWith(
+            expect.objectContaining({
+              registryUrl,
+              packageName: 'kibana_connector_specs',
+              kibanaVersion: context.env.packageInfo.version,
+              timeoutMs: defaultCatalogConfigs.responseTimeout.asMilliseconds(),
+              maxResponseBytes: defaultCatalogConfigs.maxResponseContentLength.getValueInBytes(),
+            })
+          );
           expect(syncConnectorCatalog).toHaveBeenCalledTimes(1);
           expect(source.getManifest).toHaveBeenCalledTimes(1);
           expect(onReady).not.toHaveBeenCalled();

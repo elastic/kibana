@@ -45,6 +45,8 @@ export interface ParsedCatalogManifest {
 }
 
 export interface CatalogSource {
+  /** Version of the catalog the source serves. Must equal `catalogVersion` in its manifest. */
+  getLatestVersion(options?: CatalogRequestOptions): Promise<string>;
   getManifest(options?: CatalogRequestOptions): Promise<string>;
   getDefinition(
     entry: CatalogManifestDefinitionEntry,
