@@ -61,6 +61,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
+  /** The user opens a session's replay from the sessions list. */
+  PLAY_REPLAY: 'playReplay',
   /** The user jumps from the session timeline to one of its page visits. */
   SELECT_PAGE_VISIT: 'selectPageVisit',
   /** The user opens or closes a page visit of a session's journey. */
@@ -130,6 +132,7 @@ export const MOBILE_CRASHES_EBT_ELEMENTS = {
   RETRY: 'mobileCrashesRetry',
   CRASH_GROUP: 'mobileCrashGroup',
   OPEN_SESSION: 'mobileCrashOpenSession',
+  KIND_TOGGLE: 'mobileCrashKindToggle',
 } as const;
 
 export const APPLICATIONS_LIST_EBT_ELEMENTS = {
@@ -138,7 +141,6 @@ export const APPLICATIONS_LIST_EBT_ELEMENTS = {
   CLASSIC_DATA_HINT: 'classicDataHint',
   SOURCE_FILTER: 'sourceFilter',
   PLATFORM_FILTER: 'platformFilter',
-  APPLICATION_TYPE_TAB: 'applicationTypeTab',
   COLUMN_SELECTOR: 'columnSelector',
   RETRY: 'applicationsRetry',
   SHOW_ALL_ENVIRONMENTS: 'showAllEnvironments',
@@ -222,6 +224,9 @@ export const SESSIONS_EBT_ELEMENTS = {
   ERRORS_FILTER: 'sessionsErrorsFilter',
   FAILED_REQUESTS_FILTER: 'sessionsFailedRequestsFilter',
   FRUSTRATION_FILTER: 'sessionsFrustrationFilter',
+  REPLAY_FILTER: 'sessionsReplayFilter',
+  PLAY_REPLAY_BUTTON: 'sessionsPlayReplayButton',
+  RAIL_PLAY_REPLAY_BUTTON: 'sessionsRailPlayReplayButton',
   FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   DURATION_FILTER: 'sessionsDurationFilter',

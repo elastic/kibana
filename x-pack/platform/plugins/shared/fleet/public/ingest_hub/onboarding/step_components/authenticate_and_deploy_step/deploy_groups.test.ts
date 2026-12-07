@@ -5,14 +5,19 @@
  * 2.0.
  */
 
-import { sendCreateAgentlessPolicy, sendGetPackageInfoByKey } from '../../../..';
+import { sendCreateAgentlessPolicy } from '../../../../hooks/use_request/agentless_policy';
+import { sendGetPackageInfoByKey } from '../../../../hooks/use_request/epm';
 
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import { deployGroup } from './deploy_groups';
 import type { DeployGroup } from './deploy_groups';
 
-jest.mock('../../../..', () => ({
+jest.mock('../../../../hooks/use_request/agentless_policy', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/agentless_policy'),
   sendCreateAgentlessPolicy: jest.fn(),
+}));
+jest.mock('../../../../hooks/use_request/epm', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/epm'),
   sendGetPackageInfoByKey: jest.fn(),
 }));
 

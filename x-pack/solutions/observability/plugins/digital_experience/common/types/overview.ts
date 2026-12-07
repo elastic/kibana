@@ -83,7 +83,11 @@ export type OverviewDiscoverQueries = Record<DiscoverTile, string>;
 export interface ApplicationOverviewKpisResponse {
   /** The percentile of the load time, 75 unless the request asked for another. */
   percentile: OverviewPercentile;
-  /** Sessions with any event in the period. */
+  /**
+   * Sessions with activity in the period. Without a page filter or a query, every KPI comes from
+   * the session summaries (the sessions that overlap the period, with all their events); otherwise
+   * from the events in the period.
+   */
   sessions: ComparedValue;
   /** The share of the sessions without a JS error or a failed HTTP request, from 0 to 1. */
   errorFreeSessions: ComparedValue;
