@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout/api';
 import { tags } from '@kbn/scout';
 import { apiTest, testData } from '../fixtures';
@@ -12,10 +13,15 @@ import { apiTest, testData } from '../fixtures';
 apiTest.describe('Maps - search maps', { tag: [...tags.stateful.classic] }, () => {
   let editorCookieHeader: Record<string, string>;
   const createdMapIds: string[] = [];
+  // Unique per run (alphanumeric so it is a single search term) so results never collide with
+  // other maps in the default space, including leftovers from interrupted runs.
+  const runToken = `run${randomUUID().replace(/-/g, '')}`;
+  const roadsTitle = `${runToken} roads map`;
+  const riversTitle = `${runToken} rivers map`;
 
   apiTest.beforeAll(async ({ samlAuth, kbnClient }) => {
     editorCookieHeader = (await samlAuth.asInteractiveUser('editor')).cookieHeader;
-    for (const title of ['Searchable roads map', 'Searchable rivers map']) {
+    for (const title of [roadsTitle, riversTitle]) {
       const { id } = await kbnClient.savedObjects.create({
         type: 'map',
         overwrite: false,
@@ -38,19 +44,20 @@ apiTest.describe('Maps - search maps', { tag: [...tags.stateful.classic] }, () =
   });
 
   apiTest('should return 200 and the maps matching the query', async ({ apiClient }) => {
-    const response = await apiClient.get(`${testData.MAPS_API_PATH}?query=roads*`, {
+    const response = await apiClient.get(`${testData.MAPS_API_PATH}?query=${runToken}+roads*`, {
       headers: { ...testData.INTERNAL_HEADERS, ...editorCookieHeader },
     });
     expect(response).toHaveStatusCode(200);
     expect(response.body.data).toHaveLength(1);
-    expect(response.body.data[0].data.title).toBe('Searchable roads map');
+    expect(response.body.data[0].data.title).toBe(roadsTitle);
     expect(response.body.meta.total).toBe(1);
   });
 
   apiTest('should paginate results', async ({ apiClient }) => {
-    const response = await apiClient.get(`${testData.MAPS_API_PATH}?query=Searchable*&per_page=1`, {
-      headers: { ...testData.INTERNAL_HEADERS, ...editorCookieHeader },
-    });
+    const response = await apiClient.get(
+      `${testData.MAPS_API_PATH}?query=${runToken}*&per_page=1`,
+      { headers: { ...testData.INTERNAL_HEADERS, ...editorCookieHeader } }
+    );
     expect(response).toHaveStatusCode(200);
     expect(response.body.data).toHaveLength(1);
     expect(response.body.meta).toMatchObject({ per_page: 1, total: 2 });
