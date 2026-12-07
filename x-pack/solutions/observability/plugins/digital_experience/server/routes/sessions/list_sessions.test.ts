@@ -10,7 +10,7 @@ import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-t
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { omit } from 'lodash';
 import { emptyFrustration } from '../../../common/frustration';
-import { SESSIONS_INDEX_PATTERN, SESSIONS_LOOKBACK_DAYS } from '../../../common/sessions';
+import { SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import {
   buildListSessionsRequest,
   listSessions,
@@ -430,7 +430,6 @@ describe('parseListSessionsResponse', () => {
       total: 120,
       page: 2,
       perPage: 25,
-      retentionDays: SESSIONS_LOOKBACK_DAYS,
       facets: {
         browsers: [{ key: 'Chrome', count: 80 }],
         os: [],
@@ -495,7 +494,10 @@ describe('parseListSessionsResponse', () => {
       },
     });
 
-    const { sessions } = parseListSessionsResponse(response, { page: 0, perPage: 25 });
+    const { sessions } = parseListSessionsResponse(response, {
+      page: 0,
+      perPage: 25,
+    });
     expect(sessions.map(({ sessionId }) => sessionId)).toEqual(['abc']);
   });
 
@@ -507,7 +509,6 @@ describe('parseListSessionsResponse', () => {
       total: 0,
       page: 0,
       perPage: 25,
-      retentionDays: SESSIONS_LOOKBACK_DAYS,
       facets: { browsers: [], os: [], countries: [], entryPages: [] },
       kpis: {
         totalSessions: 0,

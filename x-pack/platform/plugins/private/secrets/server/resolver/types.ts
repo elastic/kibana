@@ -15,9 +15,14 @@ export interface UnreadableSecret {
 export interface ResolvedSecrets {
   /** The value of every secret that was found and could be read, by name. */
   readonly values: ReadonlyMap<string, string>;
-  /** The names that no secret of the space has. Includes names that cannot be a secret's. */
+  /** The names that no secret of the space has. */
   readonly missing: readonly string[];
   readonly unreadable: readonly UnreadableSecret[];
+  /**
+   * The names that cannot be a secret's, as given and of any length. They are neither read nor
+   * recorded in the audit log.
+   */
+  readonly invalid: readonly string[];
 }
 
 /**
@@ -27,9 +32,10 @@ export interface ResolvedSecrets {
  */
 export interface SecretsResolver {
   /**
-   * Returns the values of the named secrets. A secret that is missing or unreadable does not
-   * throw: it is reported in the result, so that a caller can report every problem at once.
-   * Throws `SecretsUnavailableError` when secrets cannot be used in this Kibana.
+   * Returns the values of the named secrets. A name that is missing, unreadable or invalid does
+   * not throw: it is reported in the result, so that a caller can report every problem at once.
+   * Throws `SecretsUnavailableError` when secrets cannot be used in this Kibana, and
+   * `SecretValidationError`, before any read, for more than `SECRETS_MAX_PER_RESOLVE` names.
    */
   resolve(params: { names: readonly string[] }): Promise<ResolvedSecrets>;
 }

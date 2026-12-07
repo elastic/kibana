@@ -5,18 +5,23 @@
  * 2.0.
  */
 
+import pMap from 'p-map';
 import { isValidSecretName, SecretUndecryptableError } from '@kbn/secrets';
 import type { SecretsStorage } from '../client/storage';
 import type { ResolvedSecrets, SecretsResolver, UnreadableSecret } from './types';
 
+/** Each name is its own read of Elasticsearch, so a long list must not send them all at once. */
+export const READ_CONCURRENCY = 10;
+
 export interface CreateSecretsResolverParams {
   /** The secrets of one space. */
-  readonly storage: SecretsStorage;
+  readonly storage: Pick<SecretsStorage, 'get'>;
 }
 
 type Read =
   | { readonly kind: 'found'; readonly name: string; readonly value: string }
   | { readonly kind: 'missing'; readonly name: string }
+  | { readonly kind: 'invalid'; readonly name: string }
   | {
       readonly kind: 'unreadable';
       readonly name: string;
@@ -28,9 +33,8 @@ export const createSecretsResolver = ({
   storage,
 }: CreateSecretsResolverParams): SecretsResolver => {
   const read = async (name: string): Promise<Read> => {
-    // A name that cannot be a secret's does not reach storage.
     if (!isValidSecretName(name)) {
-      return { kind: 'missing', name };
+      return { kind: 'invalid', name };
     }
     try {
       const stored = await storage.get({ name });
@@ -47,20 +51,32 @@ export const createSecretsResolver = ({
 
   return {
     resolve: async ({ names }): Promise<ResolvedSecrets> => {
-      const reads = await Promise.all([...new Set(names)].map(read));
+      const reads = await pMap(new Set(names), read, { concurrency: READ_CONCURRENCY });
       const values = new Map<string, string>();
       const missing: string[] = [];
       const unreadable: UnreadableSecret[] = [];
+      const invalid: string[] = [];
       for (const result of reads) {
-        if (result.kind === 'found') {
-          values.set(result.name, result.value);
-        } else if (result.kind === 'missing') {
-          missing.push(result.name);
-        } else {
-          unreadable.push({ name: result.name, message: result.message });
+        switch (result.kind) {
+          case 'found':
+            values.set(result.name, result.value);
+            break;
+          case 'missing':
+            missing.push(result.name);
+            break;
+          case 'unreadable':
+            unreadable.push({ name: result.name, message: result.message });
+            break;
+          case 'invalid':
+            invalid.push(result.name);
+            break;
+          default: {
+            const unhandled: never = result;
+            throw new Error(`Unhandled secret read: ${unhandled}`);
+          }
         }
       }
-      return { values, missing, unreadable };
+      return { values, missing, unreadable, invalid };
     },
   };
 };

@@ -6,7 +6,7 @@
  */
 
 import { SecretUndecryptableError } from '@kbn/secrets';
-import { createSecretsResolver } from './secrets_resolver';
+import { createSecretsResolver, READ_CONCURRENCY } from './secrets_resolver';
 import type { SecretsStorage, StoredSecret } from '../client/storage';
 
 const stored = (name: string, value: string): StoredSecret => ({
@@ -21,15 +21,7 @@ const stored = (name: string, value: string): StoredSecret => ({
   version: '1',
 });
 
-const createStorage = (get: SecretsStorage['get']): SecretsStorage => ({
-  list: jest.fn(),
-  count: jest.fn(),
-  get: jest.fn(get),
-  getMetadata: jest.fn(),
-  create: jest.fn(),
-  replace: jest.fn(),
-  delete: jest.fn(),
-});
+const createStorage = (get: SecretsStorage['get']) => ({ get: jest.fn(get) });
 
 describe('createSecretsResolver', () => {
   it('returns the value of every secret that is found', async () => {
@@ -44,6 +36,7 @@ describe('createSecretsResolver', () => {
       ]),
       missing: [],
       unreadable: [],
+      invalid: [],
     });
   });
 
@@ -71,14 +64,15 @@ describe('createSecretsResolver', () => {
     ]);
   });
 
-  it('reports a name that cannot be a secret name as missing, without reading storage', async () => {
+  it('reports a name that cannot be a secret name as invalid, without reading storage', async () => {
     const storage = createStorage(async () => undefined);
 
     const resolved = await createSecretsResolver({ storage }).resolve({
       names: ['not a valid name!', '../x'],
     });
 
-    expect(resolved.missing).toEqual(['not a valid name!', '../x']);
+    expect(resolved.invalid).toEqual(['not a valid name!', '../x']);
+    expect(resolved.missing).toEqual([]);
     expect(storage.get).not.toHaveBeenCalled();
   });
 
@@ -88,6 +82,24 @@ describe('createSecretsResolver', () => {
     await createSecretsResolver({ storage }).resolve({ names: ['a', 'a'] });
 
     expect(storage.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads at most READ_CONCURRENCY names at once', async () => {
+    let reading = 0;
+    let mostAtOnce = 0;
+    const storage = createStorage(async ({ name }) => {
+      reading++;
+      mostAtOnce = Math.max(mostAtOnce, reading);
+      await new Promise((resolve) => setImmediate(resolve));
+      reading--;
+      return stored(name, 'a-value');
+    });
+    const names = Array.from({ length: 50 }, (_, index) => `name_${index}`);
+
+    const resolved = await createSecretsResolver({ storage }).resolve({ names });
+
+    expect(resolved.values.size).toBe(names.length);
+    expect(mostAtOnce).toBe(READ_CONCURRENCY);
   });
 
   it('lets any other failure through', async () => {
