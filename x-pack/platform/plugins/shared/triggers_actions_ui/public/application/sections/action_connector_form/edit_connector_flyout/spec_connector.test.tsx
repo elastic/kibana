@@ -497,6 +497,64 @@ describe('spec connector edit flyout Test tab', () => {
     expect(await screen.findByTestId('test-connector-form')).toBeInTheDocument();
     expect(appMockRenderer.coreStart.http.get).toHaveBeenCalledTimes(2);
   });
+
+  it('hides the Actions selector when hiddenSections includes actions and preserves selectedActions on save', async () => {
+    const specWithActions = {
+      ...mockSpecResponse(true),
+      actions: [
+        { name: '_test', description: 'Test connection', scope: 'read' },
+        { name: 'search', description: 'Run search', scope: 'read' },
+      ],
+    };
+    const connectorWithSelectedActions = createMockActionConnector({
+      ...specConnector,
+      config: { authType: 'api_key_header', selectedActions: ['_test'] },
+    });
+
+    appMockRenderer.coreStart.http.get = jest.fn().mockResolvedValue(specWithActions);
+    appMockRenderer.coreStart.http.put = jest.fn().mockResolvedValue({
+      id: connectorWithSelectedActions.id,
+      name: 'Renamed connector',
+      connector_type_id: connectorWithSelectedActions.actionTypeId,
+      config: { authType: 'api_key_header', selectedActions: ['_test'] },
+      is_preconfigured: false,
+      is_deprecated: false,
+      is_missing_secrets: false,
+      is_system_action: false,
+    });
+
+    appMockRenderer.render(
+      <EditConnectorFlyout
+        actionTypeRegistry={actionTypeRegistry}
+        connector={connectorWithSelectedActions}
+        onClose={onClose}
+        onConnectorUpdated={onConnectorUpdated}
+        hiddenSections={['actions']}
+      />
+    );
+
+    const nameInput = await screen.findByTestId('nameInput');
+    expect(screen.queryByTestId('connectorActionSelectorMode')).not.toBeInTheDocument();
+
+    await userEvent.clear(nameInput);
+    await userEvent.type(nameInput, 'Renamed connector');
+    await userEvent.type(await screen.findByTestId('generator-field-secrets-apiKey'), 'my-api-key');
+    await userEvent.click(screen.getByTestId('edit-connector-flyout-save-btn'));
+
+    await waitFor(() =>
+      expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledWith(
+        `/api/actions/connector/${connectorWithSelectedActions.id}`,
+        expect.objectContaining({
+          body: expect.any(String),
+        })
+      )
+    );
+    const savedBody = JSON.parse(
+      (appMockRenderer.coreStart.http.put as jest.Mock).mock.calls[0][1].body
+    );
+    expect(savedBody.name).toBe('Renamed connector');
+    expect(savedBody.config.selectedActions).toEqual(['_test']);
+  });
 });
 
 describe('stack connector edit flyout — embedder path (no connector-types fetch)', () => {

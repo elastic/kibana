@@ -8,7 +8,7 @@
 import React, { lazy } from 'react';
 
 import userEvent from '@testing-library/user-event';
-import { waitFor, act, screen } from '@testing-library/react';
+import { waitFor, act, screen, within } from '@testing-library/react';
 import { createMockActionConnector } from '@kbn/alerts-ui-shared/src/common/test_utils/connector.mock';
 import { actionTypeRegistryMock } from '../../../action_type_registry.mock';
 import EditConnectorFlyout from '.';
@@ -1482,6 +1482,117 @@ describe('EditConnectorFlyout', () => {
 
       expect(getByTestId('configureConnectorTab')).toBeInTheDocument();
       expect(await screen.findByTestId('testConnectorTab')).toBeEnabled();
+    });
+  });
+
+  describe('setup guide', () => {
+    const renderForType = (actionTypeId: string, overrides: Partial<ActionConnector> = {}) => {
+      const targetConnector = {
+        ...createMockActionConnector({
+          ...connector,
+          actionTypeId,
+        }),
+        ...overrides,
+      } as ActionConnector;
+      return appMockRenderer.render(
+        <EditConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          connector={targetConnector}
+          onConnectorUpdated={onConnectorUpdated}
+        />
+      );
+    };
+
+    it('shows no button when the connector spec has no setup guide', async () => {
+      renderForType('.test');
+
+      await screen.findByTestId('test-connector-text-field');
+      expect(
+        screen.queryByTestId('edit-connector-flyout-setup-guide-button')
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows no button for a preconfigured connector', async () => {
+      renderForType('.elasticsearch', { isPreconfigured: true });
+
+      expect(
+        screen.queryByTestId('edit-connector-flyout-setup-guide-button')
+      ).not.toBeInTheDocument();
+    });
+
+    it('opens the setup guide of the connector spec next to the main flyout', async () => {
+      renderForType('.elasticsearch');
+
+      const button = await screen.findByTestId('edit-connector-flyout-setup-guide-button');
+      expect(button).toHaveTextContent('How to create an API key');
+      expect(screen.queryByTestId('edit-connector-setup-guide-flyout')).not.toBeInTheDocument();
+
+      await userEvent.click(button);
+
+      const guide = await screen.findByTestId('edit-connector-setup-guide-flyout');
+      expect(guide).toHaveTextContent('Create an Elasticsearch API key');
+      expect(guide).toHaveTextContent('POST /_security/api_key');
+      expect(screen.getByTestId('edit-connector-flyout')).toBeInTheDocument();
+    });
+
+    it('keeps the main flyout and its values when the setup guide is closed', async () => {
+      renderForType('.elasticsearch');
+      const field = await screen.findByTestId('test-connector-text-field');
+      await userEvent.clear(field);
+      await userEvent.paste('Updated value');
+      await userEvent.click(screen.getByTestId('edit-connector-flyout-setup-guide-button'));
+
+      const guide = await screen.findByTestId('edit-connector-setup-guide-flyout');
+      await userEvent.click(within(guide).getByTestId('euiFlyoutCloseButton'));
+
+      await waitFor(() =>
+        expect(screen.queryByTestId('edit-connector-setup-guide-flyout')).not.toBeInTheDocument()
+      );
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByTestId('test-connector-text-field')).toHaveValue('Updated value');
+    });
+
+    it('closes the setup guide when switching away from the Configuration tab', async () => {
+      renderForType('.elasticsearch');
+
+      await userEvent.click(await screen.findByTestId('edit-connector-flyout-setup-guide-button'));
+      expect(await screen.findByTestId('edit-connector-setup-guide-flyout')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByTestId('testConnectorTab'));
+
+      await waitFor(() =>
+        expect(screen.queryByTestId('edit-connector-setup-guide-flyout')).not.toBeInTheDocument()
+      );
+      expect(await screen.findByTestId('test-connector-form')).toBeInTheDocument();
+    });
+  });
+
+  describe('hiddenSections', () => {
+    it('passes hiddenSections to the connector fields', async () => {
+      const Fields = jest.fn(() => null);
+      const model = actionTypeRegistryMock.createMockActionTypeModel({
+        id: '.github',
+        actionConnectorFields: lazy(async () => ({ default: Fields })),
+      });
+      actionTypeRegistry.get.mockReturnValue(model);
+
+      appMockRenderer.render(
+        <EditConnectorFlyout
+          actionTypeRegistry={actionTypeRegistry}
+          onClose={onClose}
+          connector={createMockActionConnector({ ...connector, actionTypeId: '.github' })}
+          onConnectorUpdated={onConnectorUpdated}
+          hiddenSections={['actions']}
+        />
+      );
+
+      await waitFor(() =>
+        expect(Fields).toHaveBeenCalledWith(
+          expect.objectContaining({ hiddenSections: ['actions'] }),
+          expect.anything()
+        )
+      );
     });
   });
 });
