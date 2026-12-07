@@ -44,8 +44,13 @@ export const getSelectableOptions = ({
       ]
     : [];
 
+  const listedNames = new Set(options.map(({ name }) => name));
+
   const pinnedSelectedOptions = selected
-    .filter((option) => isLoading || hasError || invalidOptions.includes(option))
+    .filter(
+      (option) =>
+        isLoading || hasError || invalidOptions.includes(option) || !listedNames.has(option)
+    )
     .map((option) => ({
       key: option,
       label: getOptionLabel(options, option),
