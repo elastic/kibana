@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { RecallJsonResponse, RecallResult } from '@kbn/context-engine-common';
 import type {
   AiIndexDreamingConfig,
   GetAiIndexDreamingResponse,
@@ -22,7 +23,6 @@ import {
   SESSION_MEMORY_REMEMBER_PATH,
 } from '../../common/constants';
 import type { GetKiResponse } from '../../common/http_api/knowledge_indicators';
-import type { RecallJsonResponse, RecallResult } from '../../common/http_api/recall';
 
 export interface FlowRequestOptions {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';
