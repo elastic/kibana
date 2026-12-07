@@ -1266,14 +1266,16 @@
       "method": "all",
       "reason": "Intentional removal of the privileged access detection (PAD) install route. The PAD concept is removed with no replacement and the route was not marked deprecated. Approved in elastic/dev#3471, which lists both PAD routes as removed.",
       "approvedBy": "@elastic/security-entity-analytics",
-      "oasdiffId": "api-path-removed-without-deprecation"
+      "oasdiffId": "api-path-removed-without-deprecation",
+      "prUrl": "https://github.com/elastic/kibana/pull/309770"
     },
     {
       "path": "/api/entity_analytics/privileged_user_monitoring/pad/status",
       "method": "all",
       "reason": "Intentional removal of the privileged access detection (PAD) status route. The PAD concept is removed with no replacement and the route was not marked deprecated. Approved in elastic/dev#3471, which lists both PAD routes as removed.",
       "approvedBy": "@elastic/security-entity-analytics",
-      "oasdiffId": "api-path-removed-without-deprecation"
+      "oasdiffId": "api-path-removed-without-deprecation",
+      "prUrl": "https://github.com/elastic/kibana/pull/309770"
     }
   ]
 }
