@@ -2990,6 +2990,10 @@ class AgentPolicyService {
       return;
     }
     const agentlessFleetServerHostId = agentlessAgentService.getDefaultFleetServerId();
+    // Only enforce where a managed agentless Fleet Server host exists (ECH and serverless).
+    if (!agentlessFleetServerHostId) {
+      return;
+    }
     if (agentPolicy.fleet_server_host_id !== agentlessFleetServerHostId) {
       throw new AgentPolicyInvalidError(
         `Fleet Server host of agentless policy can only be ${agentlessFleetServerHostId}`

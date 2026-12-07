@@ -2832,6 +2832,19 @@ describe('Agent policy', () => {
         ).resolves.not.toThrow();
       });
 
+      it('should not throw if there is no managed agentless Fleet Server host', async () => {
+        const { soClient, esClient } = setupAgentlessPolicy();
+        jest
+          .spyOn(appContextService, 'getCloud')
+          .mockReturnValue({ isServerlessEnabled: false, isCloudEnabled: false } as any);
+
+        await expect(
+          agentPolicyService.update(soClient, esClient, 'test-id', {
+            fleet_server_host_id: 'self-managed-fleet-server',
+          })
+        ).resolves.not.toThrow();
+      });
+
       it('should not throw if fleet_server_host_id is changed with force', async () => {
         const { soClient, esClient } = setupAgentlessPolicy();
 
