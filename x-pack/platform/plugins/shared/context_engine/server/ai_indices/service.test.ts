@@ -11,7 +11,10 @@ import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mo
 import { MAX_AI_INDEX_AUTOMATIONS } from '../../common/constants';
 import {
   attachedDreamingWorkflowIdsFor,
+  dreamingBatchWorkflowIdFor,
   dreamingWorkflowIdFor,
+  relationshipsBatchWorkflowIdFor,
+  relationshipsWorkflowIdFor,
   transcriptDreamingBatchWorkflowIdFor,
   transcriptDreamingWorkflowIdFor,
 } from '../dreaming/schedule';
@@ -833,9 +836,22 @@ describe('AiIndexService', () => {
       );
     });
 
-    it('counts the transcript dreaming batch workflow toward transcript dreaming, for managed and attached AI indices', async () => {
-      const transcriptId = transcriptDreamingWorkflowIdFor('customer_support', DEFAULT_SPACE);
-      const batchId = transcriptDreamingBatchWorkflowIdFor('customer_support', DEFAULT_SPACE);
+    it('counts each batch workflow toward its parent, for managed and attached AI indices', async () => {
+      const pairsFor = (id: string) => [
+        {
+          parentId: dreamingWorkflowIdFor(id, DEFAULT_SPACE),
+          batchId: dreamingBatchWorkflowIdFor(id, DEFAULT_SPACE),
+        },
+        {
+          parentId: relationshipsWorkflowIdFor(id, DEFAULT_SPACE),
+          batchId: relationshipsBatchWorkflowIdFor(id, DEFAULT_SPACE),
+        },
+        {
+          parentId: transcriptDreamingWorkflowIdFor(id, DEFAULT_SPACE),
+          batchId: transcriptDreamingBatchWorkflowIdFor(id, DEFAULT_SPACE),
+        },
+      ];
+      const attachedPairs = pairsFor('attached');
       mockSearchHits(
         storedHit({
           ...aiIndexDocument,
@@ -847,19 +863,15 @@ describe('AiIndexService', () => {
           {
             ...aiIndexDocument,
             id: 'attached',
-            automations: [
-              {
-                type: 'workflow',
-                value: transcriptDreamingWorkflowIdFor('attached', DEFAULT_SPACE),
-              },
-            ],
-            automation_history: [
-              {
-                type: 'workflow',
-                value: transcriptDreamingWorkflowIdFor('attached', DEFAULT_SPACE),
-                attached_at: '2026-07-03T00:00:00.000Z',
-              },
-            ],
+            automations: attachedPairs.map(({ parentId }) => ({
+              type: 'workflow' as const,
+              value: parentId,
+            })),
+            automation_history: attachedPairs.map(({ parentId }) => ({
+              type: 'workflow' as const,
+              value: parentId,
+              attached_at: '2026-07-03T00:00:00.000Z',
+            })),
           },
           { id: 'attached' }
         )
@@ -868,16 +880,21 @@ describe('AiIndexService', () => {
       const [managed, attached] = await service.listSpendTargets(DEFAULT_SPACE);
 
       expect(managed.automations).toEqual(
-        expect.arrayContaining([{ workflowId: batchId, countsAs: transcriptId }])
+        expect.arrayContaining(
+          pairsFor('customer_support').map(({ parentId, batchId }) => ({
+            workflowId: batchId,
+            countsAs: parentId,
+          }))
+        )
       );
       expect(attached.automations).toEqual(
-        expect.arrayContaining([
-          {
-            workflowId: transcriptDreamingBatchWorkflowIdFor('attached', DEFAULT_SPACE),
-            countsAs: transcriptDreamingWorkflowIdFor('attached', DEFAULT_SPACE),
+        expect.arrayContaining(
+          attachedPairs.map(({ parentId, batchId }) => ({
+            workflowId: batchId,
+            countsAs: parentId,
             attachedAt: '2026-07-03T00:00:00.000Z',
-          },
-        ])
+          }))
+        )
       );
     });
 

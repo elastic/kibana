@@ -32,13 +32,14 @@ import {
   dreamingTemplateValuesFor,
   dreamingWorkflowIdFor,
   maintenanceWorkflowIdFor,
+  relationshipsBatchWorkflowIdFor,
   relationshipsWorkflowIdFor,
   shouldDream,
   shouldMaintain,
   transcriptDreamingBatchWorkflowIdFor,
   transcriptDreamingWorkflowIdFor,
   dreamingBatchWorkflowIdFor,
-  relationshipsBatchWorkflowIdFor,
+  dreamingBatchWorkflowPairsFor,
 } from './schedule';
 
 const SPACE = 'marketing';
@@ -138,6 +139,23 @@ describe('createDreamingScheduleService', () => {
     expect(ids).toContain(transcriptDreamingWorkflowIdFor('support', SPACE));
     expect(ids).toContain(relationshipsWorkflowIdFor('support', SPACE));
     expect(ids).not.toContain(transcriptDreamingBatchWorkflowIdFor('support', SPACE));
+  });
+
+  it('pairs every batch workflow with its parent', () => {
+    expect(dreamingBatchWorkflowPairsFor('support', SPACE)).toEqual([
+      {
+        parentId: dreamingWorkflowIdFor('support', SPACE),
+        batchId: dreamingBatchWorkflowIdFor('support', SPACE),
+      },
+      {
+        parentId: relationshipsWorkflowIdFor('support', SPACE),
+        batchId: relationshipsBatchWorkflowIdFor('support', SPACE),
+      },
+      {
+        parentId: transcriptDreamingWorkflowIdFor('support', SPACE),
+        batchId: transcriptDreamingBatchWorkflowIdFor('support', SPACE),
+      },
+    ]);
   });
 
   it('names the workflow per AI index and space', () => {

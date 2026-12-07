@@ -49,8 +49,7 @@ import { deriveAutomationHistory } from './automation_history';
 import type { AiIndexAutomationInterval } from './automation_history';
 import {
   attachedDreamingWorkflowIdsFor,
-  transcriptDreamingBatchWorkflowIdFor,
-  transcriptDreamingWorkflowIdFor,
+  dreamingBatchWorkflowPairsFor,
 } from '../dreaming/schedule';
 import { buildTraceQueries } from './trace_queries';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
@@ -208,19 +207,20 @@ const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[]
     ...legacy,
     ...managedDreaming,
   ];
-  // Transcript dreaming delegates its model calls to a batch workflow that is never attached. Its
-  // runs count toward the transcript dreaming workflow, over the same periods.
-  const transcriptId = transcriptDreamingWorkflowIdFor(document.id, document.space);
-  const batchId = transcriptDreamingBatchWorkflowIdFor(document.id, document.space);
+  // Each dreaming workflow delegates its model calls to a batch workflow that is never attached.
+  // The runs of a batch workflow count toward its parent, over the same periods.
+  const batchPairs = dreamingBatchWorkflowPairsFor(document.id, document.space);
   return [
     ...automations,
-    ...automations
-      .filter(({ workflowId }) => workflowId === transcriptId)
-      .map((automation): AiIndexSpendAutomation => ({
-        ...automation,
-        workflowId: batchId,
-        countsAs: transcriptId,
-      })),
+    ...batchPairs.flatMap(({ parentId, batchId }) =>
+      automations
+        .filter(({ workflowId }) => workflowId === parentId)
+        .map((automation): AiIndexSpendAutomation => ({
+          ...automation,
+          workflowId: batchId,
+          countsAs: parentId,
+        }))
+    ),
   ];
 };
 
