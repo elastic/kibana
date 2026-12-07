@@ -29,7 +29,12 @@ export async function untarBuffer(
         return;
       }
 
-      await onEntry({ buffer: Buffer.from(await entry.bytes()), path });
+      // bytes() returns a new array, so wrap its memory instead of copying it again.
+      const bytes = await entry.bytes();
+      await onEntry({
+        buffer: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+        path,
+      });
     },
   });
 }
