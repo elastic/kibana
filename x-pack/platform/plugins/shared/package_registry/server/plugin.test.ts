@@ -32,7 +32,7 @@ describe('PackageRegistryPlugin', () => {
     expect(gpgKeyPath).toBe(
       join(
         REPO_ROOT,
-        'x-pack/platform/plugins/shared/package_registry/server/keys/GPG-KEY-elasticsearch'
+        'x-pack/platform/plugins/shared/package_registry/server/keys/gpg_key_elasticsearch'
       )
     );
     expect(isAirGapped).toBe(false);

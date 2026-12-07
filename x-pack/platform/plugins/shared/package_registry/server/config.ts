@@ -13,7 +13,7 @@ export const DEFAULT_REGISTRY_URL = 'https://epr.elastic.co';
 
 // Elastic's public GPG key, committed with this plugin. keys/gpg_key.test.ts checks it is the key
 // the Kibana build downloads for Fleet (src/dev/build/tasks/fleet), by its pinned SHA-512.
-const DEFAULT_GPG_KEY_PATH = join(__dirname, 'keys/GPG-KEY-elasticsearch');
+const DEFAULT_GPG_KEY_PATH = join(__dirname, 'keys/gpg_key_elasticsearch');
 
 // Independent of Fleet's settings for now; each mirrors the Fleet setting named in its comment.
 const configSchema = schema.object(

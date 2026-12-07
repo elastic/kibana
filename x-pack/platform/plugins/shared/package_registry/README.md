@@ -60,7 +60,7 @@ On serverless, `backend` is always `epr`, and `isAirGapped` and `packagesPath` c
 
 `proxyUrl` applies to the default reader only. A consumer can pass its own reader: the connector catalog passes the actions reader, so `xpack.actions.proxyUrl`, `ssl`, `customHostSettings` and `allowedHosts` apply to it.
 
-`gpgKeyPath` defaults to Elastic's public GPG key, committed with this plugin in `server/keys/GPG-KEY-elasticsearch`. Development checkouts and distributions use the same file. Two guards protect it:
+`gpgKeyPath` defaults to Elastic's public GPG key, committed with this plugin in `server/keys/gpg_key_elasticsearch`. Development checkouts and distributions use the same file. Two guards protect it:
 
 - `server/keys/gpg_key.test.ts` checks that it is a public key, and that its SHA-512 is the one the Kibana build pins for Fleet's copy (`src/dev/build/tasks/fleet/download_elastic_gpg_key.ts`). Replacing the key means changing that hash too, and the two copies cannot drift apart.
 - CODEOWNERS asks @elastic/kibana-security to review any change in `server/keys/`.

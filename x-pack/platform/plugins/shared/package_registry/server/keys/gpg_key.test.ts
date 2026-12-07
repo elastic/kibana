@@ -12,7 +12,7 @@ import { REPO_ROOT } from '@kbn/repo-info';
 
 // The Kibana build downloads this key for Fleet and checks it against a SHA-512 pinned there.
 const FLEET_KEY_TASK = join(REPO_ROOT, 'src/dev/build/tasks/fleet/download_elastic_gpg_key.ts');
-const KEY_PATH = join(__dirname, 'GPG-KEY-elasticsearch');
+const KEY_PATH = join(__dirname, 'gpg_key_elasticsearch');
 
 // Guards the trust root: a changed key file fails here unless Fleet's pinned hash changes too.
 describe('the committed Elastic GPG key', () => {

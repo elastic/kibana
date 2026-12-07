@@ -26,7 +26,7 @@ describe('verifyDetachedSignature with the committed Elastic key', () => {
       const [content, armoredSignature, armoredPublicKey] = await Promise.all([
         readFile(join(FLEET_FIXTURES, `fleet_server-${version}.zip`)),
         readFile(join(FLEET_FIXTURES, `fleet_server-${version}.zip.sig`), 'utf8'),
-        readFile(join(__dirname, 'keys/GPG-KEY-elasticsearch'), 'utf8'),
+        readFile(join(__dirname, 'keys/gpg_key_elasticsearch'), 'utf8'),
       ]);
 
       await expect(
