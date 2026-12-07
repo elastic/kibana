@@ -16,7 +16,6 @@ import { createConversationPublicClient } from '@kbn/agent-builder-plugin/server
 import { conversationIndexName } from '@kbn/agent-builder-plugin/server/services/conversation/client/storage';
 import { registerTemplate } from '@kbn/agent-builder-plugin/server/services/conversation/templates/registry';
 import type { AgentRegistry } from '@kbn/agent-builder-plugin/server/services/agents/agent_registry';
-import type { AgentExecutionClient } from '@kbn/agent-builder-plugin/server/services/execution/persistence';
 import type { ConversationEventsServiceStart } from '@kbn/agent-builder-plugin/server/services/conversation_events';
 import { investigationTemplate } from '@kbn/agent-builder-platform-plugin/server/conversation_templates/investigation';
 import {
@@ -51,7 +50,6 @@ const createPublicClient = (
     space: SPACE,
     logger: loggingSystemMock.createLogger(),
     esClient,
-    executionClient: { peek: jest.fn() } as unknown as AgentExecutionClient,
     user,
     agentRegistry,
     conversationEvents: {
