@@ -18,6 +18,8 @@ project:
   sourceRoot: src/core/packages/elasticsearch/server-utils
 dependsOn:
   - '@kbn/core-elasticsearch-client-server-mocks'
+  - '@kbn/logging'
+  - '@kbn/core-logging-server-mocks'
 tags:
   - shared-common
   - package
