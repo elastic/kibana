@@ -84,6 +84,22 @@ export const STOP_SOURCE_ONBOARDING_BUTTON_LABEL = i18n.translate(
   { defaultMessage: 'Stop source onboarding' }
 );
 
+export const CREATE_DASHBOARD_BUTTON_LABEL = i18n.translate(
+  'xpack.nightshift.sources.createDashboardButtonLabel',
+  { defaultMessage: 'Create dashboard in chat' }
+);
+
+export const CREATE_DASHBOARD_ONBOARDING_TOOLTIP = i18n.translate(
+  'xpack.nightshift.sources.createDashboardOnboardingTooltip',
+  { defaultMessage: 'Available once onboarding finishes.' }
+);
+
+export const getCreateDashboardChatMessage = (slug: string): string =>
+  i18n.translate('xpack.nightshift.sources.createDashboardChatMessage', {
+    defaultMessage: 'Create a dashboard for source {slug}.',
+    values: { slug },
+  });
+
 export const ONBOARDING_STARTING_TOOLTIP = i18n.translate(
   'xpack.nightshift.sources.onboardingStartingTooltip',
   { defaultMessage: 'Onboarding is starting. You can stop it once it runs.' }
