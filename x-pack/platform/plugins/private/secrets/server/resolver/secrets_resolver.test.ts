@@ -6,7 +6,7 @@
  */
 
 import { SecretUndecryptableError } from '@kbn/secrets';
-import { createSecretsResolver } from './secrets_resolver';
+import { createSecretsResolver, READ_CONCURRENCY } from './secrets_resolver';
 import type { SecretsStorage, StoredSecret } from '../client/storage';
 
 const stored = (name: string, value: string): StoredSecret => ({
@@ -84,7 +84,7 @@ describe('createSecretsResolver', () => {
     expect(storage.get).toHaveBeenCalledTimes(1);
   });
 
-  it('does not read every name at once', async () => {
+  it('reads at most READ_CONCURRENCY names at once', async () => {
     let reading = 0;
     let mostAtOnce = 0;
     const storage = createStorage(async ({ name }) => {
@@ -99,7 +99,7 @@ describe('createSecretsResolver', () => {
     const resolved = await createSecretsResolver({ storage }).resolve({ names });
 
     expect(resolved.values.size).toBe(names.length);
-    expect(mostAtOnce).toBeLessThan(names.length);
+    expect(mostAtOnce).toBe(READ_CONCURRENCY);
   });
 
   it('lets any other failure through', async () => {

@@ -11,7 +11,7 @@ import type { SecretsStorage } from '../client/storage';
 import type { ResolvedSecrets, SecretsResolver, UnreadableSecret } from './types';
 
 /** Each name is its own read of Elasticsearch, so a long list must not send them all at once. */
-const READ_CONCURRENCY = 10;
+export const READ_CONCURRENCY = 10;
 
 export interface CreateSecretsResolverParams {
   /** The secrets of one space. */
