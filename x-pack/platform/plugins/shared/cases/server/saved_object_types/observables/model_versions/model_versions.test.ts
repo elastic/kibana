@@ -7,13 +7,16 @@
 
 import type { ObjectType } from '@kbn/config-schema';
 import {
-  MAX_ALERTS_PER_CASE,
   MAX_ATTACHMENT_ID_LENGTH,
   MAX_OBSERVABLE_DESCRIPTION_LENGTH,
+  MAX_OBSERVABLE_SOURCE_ATTACHMENT_IDS,
   MAX_OBSERVABLE_VALUE_LENGTH,
 } from '../../../../common/constants';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
 import { modelVersion1 } from './model_version_1';
+
+const buildSourceAttachmentIds = (length: number): string[] =>
+  Array.from({ length }, (_, index) => `alert-${index}`);
 
 const observable: ObservablePersistedAttributes = {
   owner: 'securitySolution',
@@ -59,15 +62,24 @@ describe('cases-observables model versions', () => {
         ).not.toThrow();
       });
 
-      it('accepts more source ids than a case holds alerts', () => {
-        const sourceAttachmentIds = Array.from(
-          { length: MAX_ALERTS_PER_CASE + 1 },
-          (_, index) => `alert-${index}`
-        );
-
+      it('accepts as many source ids as the cap', () => {
         expect(() =>
-          create.validate({ ...observable, source_attachment_ids: sourceAttachmentIds })
+          create.validate({
+            ...observable,
+            source_attachment_ids: buildSourceAttachmentIds(MAX_OBSERVABLE_SOURCE_ATTACHMENT_IDS),
+          })
         ).not.toThrow();
+      });
+
+      it('rejects more source ids than the cap', () => {
+        expect(() =>
+          create.validate({
+            ...observable,
+            source_attachment_ids: buildSourceAttachmentIds(
+              MAX_OBSERVABLE_SOURCE_ATTACHMENT_IDS + 1
+            ),
+          })
+        ).toThrow(/\[source_attachment_ids\]/);
       });
 
       it('rejects a source id longer than an attachment id', () => {

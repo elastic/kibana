@@ -508,6 +508,12 @@ export const MAX_OBSERVABLE_VALUE_LENGTH = 1024;
 
 export const MAX_OBSERVABLE_DESCRIPTION_LENGTH = 2048;
 
+/**
+ * Source attachment ids on one stored observable. Older nodes read newer observables through this
+ * bound, so a later writer's cap must stay at or below it.
+ */
+export const MAX_OBSERVABLE_SOURCE_ATTACHMENT_IDS = 10000;
+
 export const MIN_BULK_DELETE_OBSERVABLE_IDS = 1;
 
 export const MAX_OBSERVABLE_TYPE_LABEL_LENGTH = 50;

@@ -10,6 +10,7 @@ import type { SavedObjectsFullModelVersion } from '@kbn/core-saved-objects-serve
 import {
   MAX_ATTACHMENT_ID_LENGTH,
   MAX_ISO_DATE_LENGTH,
+  MAX_OBSERVABLE_SOURCE_ATTACHMENT_IDS,
   MAX_OBSERVABLE_TYPE_KEY_LENGTH,
   MAX_OWNER_LENGTH,
   MAX_USERNAME_LENGTH,
@@ -22,9 +23,10 @@ import {
 // Values and descriptions are unbounded: an observable moved or imported from
 // the case field can predate the request bounds (`MAX_OBSERVABLE_VALUE_LENGTH`,
 // `MAX_OBSERVABLE_DESCRIPTION_LENGTH`) and must still validate. The number of
-// source ids is unbounded too: a node on this version must still read an
-// observable whose writer allows more sources. User fields reuse the username
-// bound. This model version is released, so its bounds must not change.
+// source ids is capped well above the alerts a case holds: a node on this
+// version must still read an observable whose writer allows more sources, so
+// no later writer may exceed this cap. User fields reuse the username bound.
+// This model version is released, so its bounds must not change.
 
 const buildSchema = (unknowns: 'forbid' | 'ignore') => {
   const userFieldSchema = schema.maybe(
@@ -47,7 +49,12 @@ const buildSchema = (unknowns: 'forbid' | 'ignore') => {
       type_key: schema.string({ maxLength: MAX_OBSERVABLE_TYPE_KEY_LENGTH }),
       value: schema.string(),
       description: schema.nullable(schema.string()),
-      source_attachment_ids: schema.arrayOf(schema.string({ maxLength: MAX_ATTACHMENT_ID_LENGTH })),
+      source_attachment_ids: schema.arrayOf(
+        schema.string({ maxLength: MAX_ATTACHMENT_ID_LENGTH }),
+        {
+          maxSize: MAX_OBSERVABLE_SOURCE_ATTACHMENT_IDS,
+        }
+      ),
       created_at: schema.string({ maxLength: MAX_ISO_DATE_LENGTH }),
       created_by: userSchema,
       updated_at: schema.nullable(schema.string({ maxLength: MAX_ISO_DATE_LENGTH })),
