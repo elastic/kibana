@@ -48,16 +48,129 @@ export const ALERT_TEMPLATE_LABELS: Readonly<Record<AlertTemplateId, string>> = 
   }),
 };
 
-export const ALERT_GROUP_BY_LABELS: Readonly<Record<AlertGroupByField, string>> = {
-  page: i18n.translate('xpack.digitalExperience.alerts.groupBy.page', {
-    defaultMessage: 'Page / Screen',
+export const ALERT_TEMPLATE_DESCRIPTIONS: Readonly<Record<AlertTemplateId, string>> = {
+  web_vital: i18n.translate('xpack.digitalExperience.alerts.templateDescription.webVital', {
+    defaultMessage: 'Alert when the p75 of a Core Web Vital exceeds a threshold.',
   }),
-  version: i18n.translate('xpack.digitalExperience.alerts.groupBy.version', {
-    defaultMessage: 'App version',
+  js_error_rate: i18n.translate('xpack.digitalExperience.alerts.templateDescription.jsErrorRate', {
+    defaultMessage: 'Alert when JavaScript exceptions per page view exceed a rate.',
   }),
-  environment: i18n.translate('xpack.digitalExperience.alerts.groupBy.environment', {
-    defaultMessage: 'Environment',
+  error_group_spike: i18n.translate(
+    'xpack.digitalExperience.alerts.templateDescription.errorGroupSpike',
+    { defaultMessage: 'Alert when an error group occurs more often than a threshold.' }
+  ),
+  traffic_drop: i18n.translate('xpack.digitalExperience.alerts.templateDescription.trafficDrop', {
+    defaultMessage:
+      'Alert when sessions or page loads in the recent half of the lookback window fall below a floor.',
   }),
+  mobile_crash_free_sessions: i18n.translate(
+    'xpack.digitalExperience.alerts.templateDescription.mobileCrashFreeSessions',
+    {
+      defaultMessage:
+        'Alert when the share of sessions without a native crash falls below a target.',
+    }
+  ),
+  mobile_freeze_rate: i18n.translate(
+    'xpack.digitalExperience.alerts.templateDescription.mobileFreezeRate',
+    { defaultMessage: 'Alert when the share of users hitting an ANR or hang exceeds a rate.' }
+  ),
+};
+
+export const getGroupByLabel = (field: AlertGroupByField, isMobile: boolean): string => {
+  switch (field) {
+    case 'page':
+      return isMobile
+        ? i18n.translate('xpack.digitalExperience.alerts.groupBy.screen', {
+            defaultMessage: 'Screen',
+          })
+        : i18n.translate('xpack.digitalExperience.alerts.groupBy.page', {
+            defaultMessage: 'Page',
+          });
+    case 'version':
+      return i18n.translate('xpack.digitalExperience.alerts.groupBy.version', {
+        defaultMessage: 'App version',
+      });
+    case 'environment':
+      return i18n.translate('xpack.digitalExperience.alerts.groupBy.environment', {
+        defaultMessage: 'Environment',
+      });
+  }
+};
+
+/** Label and tooltip of the sample floor, or `null` for templates that don't use one. */
+export const getMinSamplesCopy = (
+  templateId: AlertTemplateId,
+  metric?: TrafficDropMetric
+): { label: string; help: string } | null => {
+  switch (templateId) {
+    case 'web_vital':
+      return {
+        label: i18n.translate('xpack.digitalExperience.alerts.minSamples.webVitalLabel', {
+          defaultMessage: 'Min samples',
+        }),
+        help: i18n.translate('xpack.digitalExperience.alerts.minSamples.webVitalHelp', {
+          defaultMessage:
+            'Groups with fewer vital samples in the lookback window are not evaluated.',
+        }),
+      };
+    case 'js_error_rate':
+      return {
+        label: i18n.translate('xpack.digitalExperience.alerts.minSamples.jsErrorRateLabel', {
+          defaultMessage: 'Min page views',
+        }),
+        help: i18n.translate('xpack.digitalExperience.alerts.minSamples.jsErrorRateHelp', {
+          defaultMessage: 'Groups with fewer page views in the lookback window are not evaluated.',
+        }),
+      };
+    case 'error_group_spike':
+      return null;
+    case 'traffic_drop':
+      return {
+        label: i18n.translate('xpack.digitalExperience.alerts.minSamples.trafficDropLabel', {
+          defaultMessage: 'Min baseline',
+        }),
+        help:
+          metric === 'page_loads'
+            ? i18n.translate('xpack.digitalExperience.alerts.minSamples.trafficDropPageLoadsHelp', {
+                defaultMessage:
+                  'Only groups with at least this many page loads in the earlier half of the lookback window can alert.',
+              })
+            : i18n.translate('xpack.digitalExperience.alerts.minSamples.trafficDropSessionsHelp', {
+                defaultMessage:
+                  'Only groups with at least this many sessions in the earlier half of the lookback window can alert.',
+              }),
+      };
+    case 'mobile_crash_free_sessions':
+      return {
+        label: i18n.translate('xpack.digitalExperience.alerts.minSamples.crashFreeLabel', {
+          defaultMessage: 'Min sessions',
+        }),
+        help: i18n.translate('xpack.digitalExperience.alerts.minSamples.crashFreeHelp', {
+          defaultMessage: 'Groups with fewer sessions in the lookback window are not evaluated.',
+        }),
+      };
+    case 'mobile_freeze_rate':
+      return {
+        label: i18n.translate('xpack.digitalExperience.alerts.minSamples.freezeRateLabel', {
+          defaultMessage: 'Min users',
+        }),
+        help: i18n.translate('xpack.digitalExperience.alerts.minSamples.freezeRateHelp', {
+          defaultMessage: 'Groups with fewer users in the lookback window are not evaluated.',
+        }),
+      };
+  }
+};
+
+const DURATION_UNIT_MS: Readonly<Record<string, number>> = {
+  s: 1000,
+  m: 60 * 1000,
+  h: 60 * 60 * 1000,
+  d: 24 * 60 * 60 * 1000,
+};
+
+export const durationToMs = (duration: string): number | undefined => {
+  const match = /^(\d+)(s|m|h|d)$/.exec(duration);
+  return match ? Number(match[1]) * DURATION_UNIT_MS[match[2]] : undefined;
 };
 
 export const ALERT_EVERY_OPTIONS = [

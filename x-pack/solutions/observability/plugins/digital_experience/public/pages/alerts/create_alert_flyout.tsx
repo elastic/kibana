@@ -6,14 +6,17 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
+  EuiAccordion,
   EuiBadge,
   EuiBasicTable,
   EuiButton,
   EuiButtonEmpty,
+  EuiButtonGroup,
   EuiCallOut,
-  EuiCheckboxGroup,
   EuiCodeBlock,
+  EuiComboBox,
   EuiFieldNumber,
   EuiFieldText,
   EuiFlexGroup,
@@ -25,16 +28,17 @@ import {
   EuiForm,
   EuiFormRow,
   EuiHealth,
-  EuiHorizontalRule,
+  EuiIconTip,
   EuiLoadingSpinner,
   EuiPanel,
   EuiSelect,
   EuiSpacer,
+  EuiSuperSelect,
   EuiText,
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import type { EuiBasicTableColumn } from '@elastic/eui';
+import type { EuiBasicTableColumn, EuiComboBoxOptionOption } from '@elastic/eui';
 import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
@@ -44,6 +48,7 @@ import {
   getAlertTemplateDefaults,
   isMobileAlertTemplate,
 } from '../../../common/alert_templates';
+import { CORE_WEB_VITAL_THRESHOLDS } from '../../../common/core_web_vitals';
 import { OVERVIEW_FILTER_NAMES, type OverviewFilters } from '../../../common/overview_filters';
 import {
   ALERT_GROUP_BY_FIELDS,
@@ -61,17 +66,21 @@ import {
   type TrafficDropMetric,
 } from '../../../common/types/alerts';
 import { useApiClient } from '../../hooks/use_api_client';
+import { useDiscoverHref } from '../../hooks/use_discover_href';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import {
   ALERT_EVERY_OPTIONS,
-  ALERT_GROUP_BY_LABELS,
   ALERT_LOOKBACK_OPTIONS,
+  ALERT_TEMPLATE_DESCRIPTIONS,
   ALERT_TEMPLATE_LABELS,
   MOBILE_ALERT_TEMPLATES,
   WEB_ALERT_TEMPLATES,
   displayNumberToThreshold,
+  durationToMs,
   formatAlertValue,
   getFreezeKindLabel,
+  getGroupByLabel,
+  getMinSamplesCopy,
   getThresholdUnitLabel,
   isPercentageTemplate,
   thresholdToDisplayNumber,
@@ -79,6 +88,16 @@ import {
 import type { CreateAlertPrefill } from './create_alert_context';
 
 const PREVIEW_DEBOUNCE_MS = 350;
+
+const AlertFormSection = ({ title, children }: { title: string; children: ReactNode }) => (
+  <>
+    <EuiTitle size="xxs">
+      <h3>{title}</h3>
+    </EuiTitle>
+    <EuiSpacer size="s" />
+    {children}
+  </>
+);
 
 const summarizeFilters = (filters: OverviewFilters | undefined): string[] => {
   if (!filters) {
@@ -95,14 +114,6 @@ const summarizeFilters = (filters: OverviewFilters | undefined): string[] => {
     }
   }
   return pills;
-};
-
-const parseRoutingTags = (raw: string): string[] => {
-  const tags = raw
-    .split(',')
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
-  return tags.length > 0 ? Array.from(new Set(tags)) : [DIGITAL_EXPERIENCE_ALERT_TAG];
 };
 
 /** Shared Create Alert flyout prefilled from any Digital Experience view, with live preview and ES|QL. */
@@ -153,7 +164,7 @@ export function CreateAlertFlyout({
     prefill.groupBy ? [...prefill.groupBy] : []
   );
   const [name, setName] = useState<string>(prefill.name ?? '');
-  const [routingTagsInput, setRoutingTagsInput] = useState<string>(DIGITAL_EXPERIENCE_ALERT_TAG);
+  const [routingTags, setRoutingTags] = useState<string[]>([DIGITAL_EXPERIENCE_ALERT_TAG]);
   const [includeErrorGroupScope, setIncludeErrorGroupScope] = useState<boolean>(
     prefill.errorType !== undefined || prefill.errorStacktrace !== undefined
   );
@@ -212,6 +223,14 @@ export function CreateAlertFlyout({
     return Number.isInteger(numeric) && numeric >= 1 ? numeric : undefined;
   }, [minSamplesInput]);
 
+  const minSamplesCopy = getMinSamplesCopy(templateId, metric);
+  const isMinSamplesInvalid = minSamplesCopy !== null && parsedMinSamples === undefined;
+  const everyMs = durationToMs(every);
+  const lookbackMs = durationToMs(lookback);
+  const isLookbackTooShort =
+    everyMs !== undefined && lookbackMs !== undefined && lookbackMs < everyMs;
+  const isInvalid = parsedThreshold === undefined || isMinSamplesInvalid || isLookbackTooShort;
+
   const ruleInput = useMemo<CreateAlertRuleInput>(() => {
     const environment =
       prefill.environment && prefill.environment !== ENVIRONMENT_ALL_VALUE
@@ -226,7 +245,7 @@ export function CreateAlertFlyout({
       every,
       lookback,
       ...(groupBy.length > 0 ? { groupBy } : {}),
-      routingTags: parseRoutingTags(routingTagsInput),
+      routingTags: routingTags.length > 0 ? routingTags : [DIGITAL_EXPERIENCE_ALERT_TAG],
     };
 
     switch (templateId) {
@@ -289,7 +308,7 @@ export function CreateAlertFlyout({
     every,
     lookback,
     groupBy,
-    routingTagsInput,
+    routingTags,
     templateId,
     vital,
     metric,
@@ -340,7 +359,7 @@ export function CreateAlertFlyout({
   }, [apiClient, ruleInput, previewTick]);
 
   const handleSubmit = async () => {
-    if (parsedThreshold === undefined || parsedMinSamples === undefined) {
+    if (isInvalid) {
       return;
     }
     setIsSubmitting(true);
@@ -474,8 +493,288 @@ export function CreateAlertFlyout({
     [templateId, vital, preview?.minSamples, parsedMinSamples]
   );
 
-  const isInvalid = parsedThreshold === undefined || parsedMinSamples === undefined;
   const breachingCount = preview?.rows.filter((row) => row.breaching).length ?? 0;
+
+  const worstRow = useMemo(() => {
+    let worst: AlertPreviewRow | undefined;
+    for (const row of preview?.rows ?? []) {
+      if (row.value === null) {
+        continue;
+      }
+      if (
+        worst === undefined ||
+        worst.value === null ||
+        (comparison === 'gt' ? row.value > worst.value : row.value < worst.value)
+      ) {
+        worst = row;
+      }
+    }
+    return worst;
+  }, [preview, comparison]);
+
+  const thresholdHelp = useMemo(() => {
+    const parts: string[] = [];
+    if (templateId === 'web_vital') {
+      const { good, needsImprovement } = CORE_WEB_VITAL_THRESHOLDS[vital];
+      parts.push(
+        i18n.translate('xpack.digitalExperience.alerts.createFlyout.vitalRatingHelp', {
+          defaultMessage: 'Good ≤ {good}, poor > {poor}',
+          values: {
+            good: formatAlertValue({ templateId, value: good, vital }),
+            poor: formatAlertValue({ templateId, value: needsImprovement, vital }),
+          },
+        })
+      );
+    }
+    if (worstRow && worstRow.value !== null) {
+      const group = Object.values(worstRow.groupValues).join(', ');
+      const value = formatAlertValue({
+        templateId,
+        value: worstRow.value,
+        vital: templateId === 'web_vital' ? vital : undefined,
+      });
+      parts.push(
+        group
+          ? i18n.translate('xpack.digitalExperience.alerts.createFlyout.worstRecentGroupHelp', {
+              defaultMessage: 'Worst recent: {value} ({group})',
+              values: { value, group },
+            })
+          : i18n.translate('xpack.digitalExperience.alerts.createFlyout.worstRecentHelp', {
+              defaultMessage: 'Worst recent: {value}',
+              values: { value },
+            })
+      );
+    }
+    return parts.length > 0 ? parts.join(' · ') : undefined;
+  }, [templateId, vital, worstRow]);
+
+  const templateOptions = useMemo(
+    () =>
+      templateChoices.map((id) => ({
+        value: id,
+        inputDisplay: ALERT_TEMPLATE_LABELS[id],
+        dropdownDisplay: (
+          <>
+            <strong>{ALERT_TEMPLATE_LABELS[id]}</strong>
+            <EuiText size="s" color="subdued">
+              <p>{ALERT_TEMPLATE_DESCRIPTIONS[id]}</p>
+            </EuiText>
+          </>
+        ),
+        'data-test-subj': `digitalExperienceAlertTemplateOption-${id}`,
+      })),
+    [templateChoices]
+  );
+
+  const routingTagOptions = useMemo<Array<EuiComboBoxOptionOption<string>>>(
+    () => routingTags.map((tag) => ({ label: tag })),
+    [routingTags]
+  );
+
+  const handleCreateRoutingTag = (value: string) => {
+    const tag = value.trim();
+    if (tag && !routingTags.includes(tag)) {
+      setRoutingTags([...routingTags, tag]);
+    }
+  };
+
+  const discoverTimeRange = useMemo(() => ({ from: `now-${lookback}`, to: 'now' }), [lookback]);
+  const discoverHref = useDiscoverHref(generatedQuery, discoverTimeRange);
+  const queryAccordionId = useGeneratedHtmlId({ prefix: 'digitalExperienceAlertQuery' });
+
+  const templateSubSelect = (() => {
+    switch (templateId) {
+      case 'web_vital':
+        return (
+          <EuiFormRow
+            label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.vitalLabel', {
+              defaultMessage: 'Core Web Vital',
+            })}
+            fullWidth
+          >
+            <EuiSelect
+              fullWidth
+              data-test-subj="digitalExperienceAlertVitalSelect"
+              value={vital}
+              options={ALERT_WEB_VITALS.map((item) => ({
+                value: item,
+                text: item.toUpperCase(),
+              }))}
+              onChange={(event) => handleVitalChange(event.target.value as AlertWebVital)}
+            />
+          </EuiFormRow>
+        );
+      case 'traffic_drop':
+        return (
+          <EuiFormRow
+            label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.metricLabel', {
+              defaultMessage: 'Traffic metric',
+            })}
+            fullWidth
+          >
+            <EuiSelect
+              fullWidth
+              data-test-subj="digitalExperienceAlertMetricSelect"
+              value={metric}
+              options={TRAFFIC_DROP_METRICS.map((item) => ({
+                value: item,
+                text:
+                  item === 'page_loads'
+                    ? i18n.translate(
+                        'xpack.digitalExperience.alerts.createFlyout.metricPageLoads',
+                        { defaultMessage: 'Page loads' }
+                      )
+                    : i18n.translate('xpack.digitalExperience.alerts.createFlyout.metricSessions', {
+                        defaultMessage: 'Sessions',
+                      }),
+              }))}
+              onChange={(event) => setMetric(event.target.value as TrafficDropMetric)}
+            />
+          </EuiFormRow>
+        );
+      case 'mobile_freeze_rate':
+        return (
+          <EuiFormRow
+            label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.freezeKindLabel', {
+              defaultMessage: 'Freeze type',
+            })}
+            fullWidth
+          >
+            <EuiSelect
+              fullWidth
+              data-test-subj="digitalExperienceAlertFreezeKindSelect"
+              value={freezeKind}
+              options={MOBILE_FREEZE_KINDS.map((kind) => ({
+                value: kind,
+                text: getFreezeKindLabel(kind),
+              }))}
+              onChange={(event) => handleFreezeKindChange(event.target.value as MobileFreezeKind)}
+            />
+          </EuiFormRow>
+        );
+      default:
+        return null;
+    }
+  })();
+
+  const previewPanel = (
+    <EuiPanel hasBorder paddingSize="m" data-test-subj="digitalExperienceAlertPreviewPanel">
+      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
+        <EuiFlexItem>
+          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
+            <EuiFlexItem grow={false}>
+              <EuiTitle size="xs">
+                <h3>
+                  {i18n.translate('xpack.digitalExperience.alerts.preview.title', {
+                    defaultMessage: 'Recent values preview',
+                  })}
+                </h3>
+              </EuiTitle>
+            </EuiFlexItem>
+            {isPreviewLoading && (
+              <EuiFlexItem grow={false}>
+                <EuiLoadingSpinner size="s" />
+              </EuiFlexItem>
+            )}
+            {!isPreviewLoading && preview && preview.rows.length > 0 && (
+              <EuiFlexItem grow={false}>
+                <EuiBadge color={breachingCount > 0 ? 'danger' : 'success'}>
+                  {i18n.translate('xpack.digitalExperience.alerts.preview.summaryBadge', {
+                    defaultMessage: '{breaching} of {total} breaching (last {lookback})',
+                    values: {
+                      breaching: breachingCount,
+                      total: preview.rows.length,
+                      lookback: preview.lookback,
+                    },
+                  })}
+                </EuiBadge>
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButtonEmpty
+            size="xs"
+            iconType="refresh"
+            onClick={() => setPreviewTick((tick) => tick + 1)}
+            data-test-subj="digitalExperienceAlertPreviewRefresh"
+          >
+            {i18n.translate('xpack.digitalExperience.alerts.preview.refresh', {
+              defaultMessage: 'Refresh',
+            })}
+          </EuiButtonEmpty>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiSpacer size="s" />
+      {previewError ? (
+        <EuiCallOut announceOnMount color="warning" iconType="alert" size="s">
+          <p>{previewError}</p>
+        </EuiCallOut>
+      ) : preview && preview.rows.length > 0 ? (
+        <EuiBasicTable
+          tableCaption={i18n.translate('xpack.digitalExperience.alerts.preview.tableCaption', {
+            defaultMessage: 'Recent values preview',
+          })}
+          items={preview.rows}
+          columns={previewColumns}
+          compressed
+          tableLayout="auto"
+          data-test-subj="digitalExperienceAlertPreviewTable"
+        />
+      ) : (
+        <EuiText size="s" color="subdued">
+          <p>
+            {isPreviewLoading
+              ? i18n.translate('xpack.digitalExperience.alerts.preview.loading', {
+                  defaultMessage: 'Evaluating recent telemetry against the threshold…',
+                })
+              : i18n.translate('xpack.digitalExperience.alerts.preview.empty', {
+                  defaultMessage:
+                    'No matching telemetry in the last {lookback}. The rule will start evaluating as soon as events arrive.',
+                  values: { lookback },
+                })}
+          </p>
+        </EuiText>
+      )}
+
+      <EuiSpacer size="m" />
+
+      <EuiAccordion
+        id={queryAccordionId}
+        data-test-subj="digitalExperienceAlertQueryAccordion"
+        buttonContent={i18n.translate('xpack.digitalExperience.alerts.createFlyout.queryTitle', {
+          defaultMessage: 'Generated ES|QL query',
+        })}
+        extraAction={
+          discoverHref ? (
+            <EuiButtonEmpty
+              size="xs"
+              iconType="discoverApp"
+              href={discoverHref}
+              target="_blank"
+              data-test-subj="digitalExperienceAlertQueryOpenInDiscover"
+            >
+              {i18n.translate('xpack.digitalExperience.alerts.createFlyout.openInDiscover', {
+                defaultMessage: 'Open in Discover',
+              })}
+            </EuiButtonEmpty>
+          ) : undefined
+        }
+      >
+        <EuiSpacer size="s" />
+        <EuiCodeBlock
+          language="esql"
+          fontSize="s"
+          paddingSize="s"
+          isCopyable
+          overflowHeight={320}
+          data-test-subj="digitalExperienceAlertGeneratedQuery"
+        >
+          {generatedQuery}
+        </EuiCodeBlock>
+      </EuiAccordion>
+    </EuiPanel>
+  );
 
   return (
     <EuiFlyout
@@ -517,407 +816,306 @@ export function CreateAlertFlyout({
       </EuiFlyoutHeader>
 
       <EuiFlyoutBody>
+        {submitError && (
+          <>
+            <EuiCallOut
+              announceOnMount
+              title={i18n.translate('xpack.digitalExperience.alerts.createFlyout.errorTitle', {
+                defaultMessage: 'Could not create alert rule',
+              })}
+              color="danger"
+              iconType="alert"
+            >
+              <p>{submitError}</p>
+            </EuiCallOut>
+            <EuiSpacer size="m" />
+          </>
+        )}
+
         <EuiForm component="div">
-          {submitError && (
-            <>
-              <EuiCallOut
-                announceOnMount
-                title={i18n.translate('xpack.digitalExperience.alerts.createFlyout.errorTitle', {
-                  defaultMessage: 'Could not create alert rule',
-                })}
-                color="danger"
-                iconType="alert"
-              >
-                <p>{submitError}</p>
-              </EuiCallOut>
-              <EuiSpacer size="m" />
-            </>
-          )}
-
-          <EuiFormRow
-            label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.templateLabel', {
-              defaultMessage: 'Template',
+          <AlertFormSection
+            title={i18n.translate('xpack.digitalExperience.alerts.createFlyout.conditionSection', {
+              defaultMessage: 'Condition',
             })}
-            fullWidth
           >
-            <EuiSelect
-              fullWidth
-              data-test-subj="digitalExperienceAlertTemplateSelect"
-              value={templateId}
-              options={templateChoices.map((id) => ({
-                value: id,
-                text: ALERT_TEMPLATE_LABELS[id],
-              }))}
-              onChange={(event) => handleTemplateChange(event.target.value as AlertTemplateId)}
-            />
-          </EuiFormRow>
-
-          {templateId === 'web_vital' && (
-            <EuiFormRow
-              label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.vitalLabel', {
-                defaultMessage: 'Core Web Vital',
-              })}
-              fullWidth
-            >
-              <EuiSelect
-                fullWidth
-                data-test-subj="digitalExperienceAlertVitalSelect"
-                value={vital}
-                options={ALERT_WEB_VITALS.map((item) => ({
-                  value: item,
-                  text: item.toUpperCase(),
-                }))}
-                onChange={(event) => handleVitalChange(event.target.value as AlertWebVital)}
-              />
-            </EuiFormRow>
-          )}
-
-          {templateId === 'traffic_drop' && (
-            <EuiFormRow
-              label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.metricLabel', {
-                defaultMessage: 'Traffic metric',
-              })}
-              fullWidth
-            >
-              <EuiSelect
-                fullWidth
-                data-test-subj="digitalExperienceAlertMetricSelect"
-                value={metric}
-                options={TRAFFIC_DROP_METRICS.map((item) => ({
-                  value: item,
-                  text:
-                    item === 'page_loads'
-                      ? i18n.translate(
-                          'xpack.digitalExperience.alerts.createFlyout.metricPageLoads',
-                          { defaultMessage: 'Page loads' }
-                        )
-                      : i18n.translate(
-                          'xpack.digitalExperience.alerts.createFlyout.metricSessions',
-                          { defaultMessage: 'Sessions' }
-                        ),
-                }))}
-                onChange={(event) => setMetric(event.target.value as TrafficDropMetric)}
-              />
-            </EuiFormRow>
-          )}
-
-          {templateId === 'mobile_freeze_rate' && (
-            <EuiFormRow
-              label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.freezeKindLabel', {
-                defaultMessage: 'Freeze type',
-              })}
-              fullWidth
-            >
-              <EuiSelect
-                fullWidth
-                data-test-subj="digitalExperienceAlertFreezeKindSelect"
-                value={freezeKind}
-                options={MOBILE_FREEZE_KINDS.map((kind) => ({
-                  value: kind,
-                  text: getFreezeKindLabel(kind),
-                }))}
-                onChange={(event) => handleFreezeKindChange(event.target.value as MobileFreezeKind)}
-              />
-            </EuiFormRow>
-          )}
-
-          {templateId === 'error_group_spike' && prefill.errorType !== undefined && (
-            <EuiFormRow
-              label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.errorScopeLabel', {
-                defaultMessage: 'Error group scope',
-              })}
-              fullWidth
-            >
-              <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                <EuiFlexItem grow={false}>
-                  <EuiBadge color={includeErrorGroupScope ? 'primary' : 'hollow'}>
-                    {prefill.errorType ||
-                      i18n.translate('xpack.digitalExperience.alerts.createFlyout.unknownError', {
-                        defaultMessage: 'Unknown error type',
-                      })}
-                  </EuiBadge>
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty
-                    data-test-subj="digitalExperienceCreateAlertFlyoutButton"
-                    size="xs"
-                    onClick={() => setIncludeErrorGroupScope((current) => !current)}
-                  >
-                    {includeErrorGroupScope
-                      ? i18n.translate(
-                          'xpack.digitalExperience.alerts.createFlyout.watchAllErrorGroups',
-                          { defaultMessage: 'Watch all error groups instead' }
-                        )
-                      : i18n.translate(
-                          'xpack.digitalExperience.alerts.createFlyout.scopeToThisErrorGroup',
-                          { defaultMessage: 'Scope to this error group' }
-                        )}
-                  </EuiButtonEmpty>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            </EuiFormRow>
-          )}
-
-          <EuiFlexGroup gutterSize="m">
-            <EuiFlexItem>
-              <EuiFormRow
-                label={comparisonLabel}
-                isInvalid={parsedThreshold === undefined}
-                error={
-                  parsedThreshold === undefined
-                    ? i18n.translate(
-                        'xpack.digitalExperience.alerts.createFlyout.thresholdInvalid',
-                        { defaultMessage: 'Enter a valid non-negative threshold.' }
-                      )
-                    : undefined
-                }
-                fullWidth
-              >
-                <EuiFieldNumber
-                  isInvalid={parsedThreshold === undefined}
+            <EuiFlexGroup gutterSize="m">
+              <EuiFlexItem grow={2}>
+                <EuiFormRow
+                  label={i18n.translate(
+                    'xpack.digitalExperience.alerts.createFlyout.templateLabel',
+                    { defaultMessage: 'Template' }
+                  )}
                   fullWidth
-                  data-test-subj="digitalExperienceAlertThresholdInput"
-                  value={thresholdInput}
-                  min={0}
-                  max={isPercentageTemplate(templateId) ? 100 : undefined}
-                  step="any"
-                  append={unitLabel}
-                  onChange={(event) => setThresholdInput(event.target.value)}
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem>
+                >
+                  <EuiSuperSelect
+                    fullWidth
+                    data-test-subj="digitalExperienceAlertTemplateSelect"
+                    valueOfSelected={templateId}
+                    options={templateOptions}
+                    onChange={handleTemplateChange}
+                  />
+                </EuiFormRow>
+              </EuiFlexItem>
+              {templateSubSelect && <EuiFlexItem grow={1}>{templateSubSelect}</EuiFlexItem>}
+            </EuiFlexGroup>
+
+            {templateId === 'error_group_spike' && prefill.errorType !== undefined && (
               <EuiFormRow
                 label={i18n.translate(
-                  'xpack.digitalExperience.alerts.createFlyout.minSamplesLabel',
-                  { defaultMessage: 'Min samples' }
-                )}
-                isInvalid={parsedMinSamples === undefined}
-                fullWidth
-              >
-                <EuiFieldNumber
-                  isInvalid={parsedMinSamples === undefined}
-                  fullWidth
-                  data-test-subj="digitalExperienceAlertMinSamplesInput"
-                  value={minSamplesInput}
-                  min={1}
-                  step={1}
-                  onChange={(event) => setMinSamplesInput(event.target.value)}
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-
-          <EuiSpacer size="m" />
-
-          <EuiFlexGroup gutterSize="m">
-            <EuiFlexItem>
-              <EuiFormRow
-                label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.everyLabel', {
-                  defaultMessage: 'Check every',
-                })}
-                fullWidth
-              >
-                <EuiSelect
-                  fullWidth
-                  data-test-subj="digitalExperienceAlertEverySelect"
-                  value={every}
-                  options={[...ALERT_EVERY_OPTIONS]}
-                  onChange={(event) => setEvery(event.target.value)}
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <EuiFormRow
-                label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.lookbackLabel', {
-                  defaultMessage: 'Lookback window',
-                })}
-                fullWidth
-              >
-                <EuiSelect
-                  fullWidth
-                  data-test-subj="digitalExperienceAlertLookbackSelect"
-                  value={lookback}
-                  options={[...ALERT_LOOKBACK_OPTIONS]}
-                  onChange={(event) => setLookback(event.target.value)}
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-
-          <EuiSpacer size="m" />
-
-          <EuiFormRow
-            label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.groupByLabel', {
-              defaultMessage: 'Group alerts by',
-            })}
-            helpText={i18n.translate('xpack.digitalExperience.alerts.createFlyout.groupByHelp', {
-              defaultMessage:
-                'Alerts are always grouped by application. Add dimensions to alert per page, app version, or environment.',
-            })}
-            fullWidth
-          >
-            <EuiCheckboxGroup
-              options={ALERT_GROUP_BY_FIELDS.map((field) => ({
-                id: field,
-                label: ALERT_GROUP_BY_LABELS[field],
-                'data-test-subj': `digitalExperienceAlertGroupBy-${field}`,
-              }))}
-              idToSelectedMap={groupByIdMap}
-              onChange={(id) => {
-                const field = id as AlertGroupByField;
-                setGroupBy((current) =>
-                  current.includes(field)
-                    ? current.filter((item) => item !== field)
-                    : [...current, field]
-                );
-              }}
-            />
-          </EuiFormRow>
-
-          <EuiFlexGroup gutterSize="m">
-            <EuiFlexItem>
-              <EuiFormRow
-                label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.nameLabel', {
-                  defaultMessage: 'Rule name',
-                })}
-                fullWidth
-              >
-                <EuiFieldText
-                  fullWidth
-                  data-test-subj="digitalExperienceAlertNameInput"
-                  placeholder={generatedRule.metadata.name}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <EuiFormRow
-                label={i18n.translate(
-                  'xpack.digitalExperience.alerts.createFlyout.routingTagsLabel',
-                  { defaultMessage: 'Routing tags' }
-                )}
-                helpText={i18n.translate(
-                  'xpack.digitalExperience.alerts.createFlyout.routingTagsHelp',
-                  { defaultMessage: 'Comma-separated Universal Alerting routing tags.' }
+                  'xpack.digitalExperience.alerts.createFlyout.errorScopeLabel',
+                  { defaultMessage: 'Error group scope' }
                 )}
                 fullWidth
               >
-                <EuiFieldText
-                  fullWidth
-                  data-test-subj="digitalExperienceAlertRoutingTagsInput"
-                  value={routingTagsInput}
-                  onChange={(event) => setRoutingTagsInput(event.target.value)}
-                />
-              </EuiFormRow>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-
-          <EuiHorizontalRule margin="l" />
-
-          <EuiPanel hasBorder paddingSize="m" data-test-subj="digitalExperienceAlertPreviewPanel">
-            <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
-              <EuiFlexItem>
                 <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
                   <EuiFlexItem grow={false}>
-                    <EuiTitle size="xs">
-                      <h3>
-                        {i18n.translate('xpack.digitalExperience.alerts.preview.title', {
-                          defaultMessage: 'Recent values preview',
+                    <EuiBadge color={includeErrorGroupScope ? 'primary' : 'hollow'}>
+                      {prefill.errorType ||
+                        i18n.translate('xpack.digitalExperience.alerts.createFlyout.unknownError', {
+                          defaultMessage: 'Unknown error type',
                         })}
-                      </h3>
-                    </EuiTitle>
+                    </EuiBadge>
                   </EuiFlexItem>
-                  {isPreviewLoading && (
-                    <EuiFlexItem grow={false}>
-                      <EuiLoadingSpinner size="s" />
-                    </EuiFlexItem>
-                  )}
-                  {!isPreviewLoading && preview && (
-                    <EuiFlexItem grow={false}>
-                      <EuiBadge color={breachingCount > 0 ? 'danger' : 'success'}>
-                        {i18n.translate('xpack.digitalExperience.alerts.preview.summaryBadge', {
-                          defaultMessage: '{breaching} of {total} breaching (last {lookback})',
-                          values: {
-                            breaching: breachingCount,
-                            total: preview.rows.length,
-                            lookback: preview.lookback,
-                          },
-                        })}
-                      </EuiBadge>
-                    </EuiFlexItem>
-                  )}
+                  <EuiFlexItem grow={false}>
+                    <EuiButtonEmpty
+                      data-test-subj="digitalExperienceCreateAlertFlyoutButton"
+                      size="xs"
+                      onClick={() => setIncludeErrorGroupScope((current) => !current)}
+                    >
+                      {includeErrorGroupScope
+                        ? i18n.translate(
+                            'xpack.digitalExperience.alerts.createFlyout.watchAllErrorGroups',
+                            { defaultMessage: 'Watch all error groups instead' }
+                          )
+                        : i18n.translate(
+                            'xpack.digitalExperience.alerts.createFlyout.scopeToThisErrorGroup',
+                            { defaultMessage: 'Scope to this error group' }
+                          )}
+                    </EuiButtonEmpty>
+                  </EuiFlexItem>
                 </EuiFlexGroup>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  size="xs"
-                  iconType="refresh"
-                  onClick={() => setPreviewTick((tick) => tick + 1)}
-                  data-test-subj="digitalExperienceAlertPreviewRefresh"
+              </EuiFormRow>
+            )}
+
+            <EuiSpacer size="m" />
+
+            <EuiFlexGroup gutterSize="m">
+              <EuiFlexItem grow={2}>
+                <EuiFormRow
+                  label={comparisonLabel}
+                  helpText={thresholdHelp}
+                  isInvalid={parsedThreshold === undefined}
+                  error={
+                    parsedThreshold === undefined
+                      ? i18n.translate(
+                          'xpack.digitalExperience.alerts.createFlyout.thresholdInvalid',
+                          { defaultMessage: 'Enter a valid non-negative threshold.' }
+                        )
+                      : undefined
+                  }
+                  fullWidth
                 >
-                  {i18n.translate('xpack.digitalExperience.alerts.preview.refresh', {
-                    defaultMessage: 'Refresh',
-                  })}
-                </EuiButtonEmpty>
+                  <EuiFieldNumber
+                    isInvalid={parsedThreshold === undefined}
+                    fullWidth
+                    data-test-subj="digitalExperienceAlertThresholdInput"
+                    value={thresholdInput}
+                    min={0}
+                    max={isPercentageTemplate(templateId) ? 100 : undefined}
+                    step="any"
+                    append={unitLabel}
+                    onChange={(event) => setThresholdInput(event.target.value)}
+                  />
+                </EuiFormRow>
+              </EuiFlexItem>
+              <EuiFlexItem grow={1}>
+                {minSamplesCopy && (
+                  <EuiFormRow
+                    label={
+                      <span>
+                        {minSamplesCopy.label}{' '}
+                        <EuiIconTip
+                          type="question"
+                          color="subdued"
+                          size="s"
+                          content={minSamplesCopy.help}
+                        />
+                      </span>
+                    }
+                    isInvalid={isMinSamplesInvalid}
+                    error={
+                      isMinSamplesInvalid
+                        ? i18n.translate(
+                            'xpack.digitalExperience.alerts.createFlyout.minSamplesInvalid',
+                            { defaultMessage: 'Enter a whole number of at least 1.' }
+                          )
+                        : undefined
+                    }
+                    fullWidth
+                  >
+                    <EuiFieldNumber
+                      isInvalid={isMinSamplesInvalid}
+                      fullWidth
+                      data-test-subj="digitalExperienceAlertMinSamplesInput"
+                      value={minSamplesInput}
+                      min={1}
+                      step={1}
+                      onChange={(event) => setMinSamplesInput(event.target.value)}
+                    />
+                  </EuiFormRow>
+                )}
               </EuiFlexItem>
             </EuiFlexGroup>
-            <EuiSpacer size="s" />
-            {previewError ? (
-              <EuiCallOut announceOnMount color="warning" iconType="alert" size="s">
-                <p>{previewError}</p>
-              </EuiCallOut>
-            ) : preview && preview.rows.length > 0 ? (
-              <EuiBasicTable
-                tableCaption={i18n.translate(
-                  'xpack.digitalExperience.alerts.preview.tableCaption',
-                  { defaultMessage: 'Recent values preview' }
-                )}
-                items={preview.rows}
-                columns={previewColumns}
-                compressed
-                tableLayout="auto"
-                data-test-subj="digitalExperienceAlertPreviewTable"
-              />
-            ) : (
-              <EuiText size="s" color="subdued">
-                <p>
-                  {isPreviewLoading
-                    ? i18n.translate('xpack.digitalExperience.alerts.preview.loading', {
-                        defaultMessage: 'Evaluating recent telemetry against the threshold…',
-                      })
-                    : i18n.translate('xpack.digitalExperience.alerts.preview.empty', {
-                        defaultMessage:
-                          'No matching telemetry in the last {lookback}. The rule will start evaluating as soon as events arrive.',
-                        values: { lookback },
-                      })}
-                </p>
-              </EuiText>
-            )}
-          </EuiPanel>
+          </AlertFormSection>
 
-          <EuiSpacer size="m" />
+          <EuiSpacer size="l" />
 
-          <EuiTitle size="xs">
-            <h3>
-              {i18n.translate('xpack.digitalExperience.alerts.createFlyout.queryTitle', {
-                defaultMessage: 'Generated ES|QL query',
-              })}
-            </h3>
-          </EuiTitle>
-          <EuiSpacer size="xs" />
-          <EuiCodeBlock
-            language="esql"
-            fontSize="s"
-            paddingSize="s"
-            isCopyable
-            overflowHeight={220}
-            data-test-subj="digitalExperienceAlertGeneratedQuery"
+          <AlertFormSection
+            title={i18n.translate('xpack.digitalExperience.alerts.createFlyout.scheduleSection', {
+              defaultMessage: 'Schedule',
+            })}
           >
-            {generatedQuery}
-          </EuiCodeBlock>
+            <EuiFlexGroup gutterSize="m">
+              <EuiFlexItem>
+                <EuiFormRow
+                  label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.everyLabel', {
+                    defaultMessage: 'Check every',
+                  })}
+                  fullWidth
+                >
+                  <EuiSelect
+                    fullWidth
+                    data-test-subj="digitalExperienceAlertEverySelect"
+                    value={every}
+                    options={[...ALERT_EVERY_OPTIONS]}
+                    onChange={(event) => setEvery(event.target.value)}
+                  />
+                </EuiFormRow>
+              </EuiFlexItem>
+              <EuiFlexItem>
+                <EuiFormRow
+                  label={i18n.translate(
+                    'xpack.digitalExperience.alerts.createFlyout.lookbackLabel',
+                    { defaultMessage: 'Lookback window' }
+                  )}
+                  isInvalid={isLookbackTooShort}
+                  error={
+                    isLookbackTooShort
+                      ? i18n.translate(
+                          'xpack.digitalExperience.alerts.createFlyout.lookbackTooShort',
+                          {
+                            defaultMessage:
+                              'Must be at least as long as the check interval, or some events are never evaluated.',
+                          }
+                        )
+                      : undefined
+                  }
+                  fullWidth
+                >
+                  <EuiSelect
+                    fullWidth
+                    isInvalid={isLookbackTooShort}
+                    data-test-subj="digitalExperienceAlertLookbackSelect"
+                    value={lookback}
+                    options={[...ALERT_LOOKBACK_OPTIONS]}
+                    onChange={(event) => setLookback(event.target.value)}
+                  />
+                </EuiFormRow>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </AlertFormSection>
+
+          <EuiSpacer size="l" />
+
+          <AlertFormSection
+            title={i18n.translate('xpack.digitalExperience.alerts.createFlyout.groupingSection', {
+              defaultMessage: 'Grouping',
+            })}
+          >
+            <EuiFormRow
+              helpText={i18n.translate('xpack.digitalExperience.alerts.createFlyout.groupByHelp', {
+                defaultMessage:
+                  'Alerts are always grouped by application. Select dimensions to get a separate alert per value.',
+              })}
+              fullWidth
+            >
+              <EuiButtonGroup
+                type="multi"
+                legend={i18n.translate('xpack.digitalExperience.alerts.createFlyout.groupByLabel', {
+                  defaultMessage: 'Group alerts by',
+                })}
+                options={ALERT_GROUP_BY_FIELDS.map((field) => ({
+                  id: field,
+                  label: getGroupByLabel(field, isMobile),
+                  'data-test-subj': `digitalExperienceAlertGroupBy-${field}`,
+                }))}
+                idToSelectedMap={groupByIdMap}
+                onChange={(id) => {
+                  const field = id as AlertGroupByField;
+                  setGroupBy((current) =>
+                    current.includes(field)
+                      ? current.filter((item) => item !== field)
+                      : [...current, field]
+                  );
+                }}
+              />
+            </EuiFormRow>
+          </AlertFormSection>
+
+          <EuiSpacer size="l" />
+
+          <AlertFormSection
+            title={i18n.translate('xpack.digitalExperience.alerts.createFlyout.detailsSection', {
+              defaultMessage: 'Details',
+            })}
+          >
+            <EuiFormRow
+              label={i18n.translate('xpack.digitalExperience.alerts.createFlyout.nameLabel', {
+                defaultMessage: 'Rule name',
+              })}
+              fullWidth
+            >
+              <EuiFieldText
+                fullWidth
+                data-test-subj="digitalExperienceAlertNameInput"
+                placeholder={generatedRule.metadata.name}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </EuiFormRow>
+            <EuiFormRow
+              label={i18n.translate(
+                'xpack.digitalExperience.alerts.createFlyout.routingTagsLabel',
+                { defaultMessage: 'Routing tags' }
+              )}
+              helpText={i18n.translate(
+                'xpack.digitalExperience.alerts.createFlyout.routingTagsHelp',
+                {
+                  defaultMessage: 'Type a tag and press Enter. Defaults to {defaultTag}.',
+                  values: { defaultTag: DIGITAL_EXPERIENCE_ALERT_TAG },
+                }
+              )}
+              fullWidth
+            >
+              <EuiComboBox
+                fullWidth
+                noSuggestions
+                aria-label={i18n.translate(
+                  'xpack.digitalExperience.alerts.createFlyout.routingTagsAriaLabel',
+                  { defaultMessage: 'Routing tags' }
+                )}
+                data-test-subj="digitalExperienceAlertRoutingTagsInput"
+                selectedOptions={routingTagOptions}
+                onChange={(options) => setRoutingTags(options.map(({ label }) => label))}
+                onCreateOption={handleCreateRoutingTag}
+              />
+            </EuiFormRow>
+          </AlertFormSection>
         </EuiForm>
+
+        <EuiSpacer size="l" />
+
+        {previewPanel}
       </EuiFlyoutBody>
 
       <EuiFlyoutFooter>
