@@ -18,6 +18,9 @@ import { useTeams } from '../../data/ownership/use_ownership';
 
 jest.mock('../../data/investigations/use_fetch_investigation_teams');
 jest.mock('../../data/ownership/use_ownership');
+jest.mock('../../data/investigations/use_fetch_investigation_services', () => ({
+  useFetchInvestigationServices: () => ({ services: [], isLoading: false }),
+}));
 const mockNavigateToUrl = jest.fn();
 jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({

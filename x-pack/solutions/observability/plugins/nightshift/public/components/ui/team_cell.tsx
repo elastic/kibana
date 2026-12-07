@@ -12,9 +12,10 @@ import { i18n } from '@kbn/i18n';
 import React from 'react';
 import { useTeams } from '../../data/ownership/use_ownership';
 import { TeamLink } from './team_link';
+import { OwnershipEvidencePopover } from './ownership_evidence';
 
 interface TeamCellProps {
-  metadata: Pick<InvestigationMetadata, 'team' | 'team_status' | 'team_source'>;
+  metadata: Pick<InvestigationMetadata, 'team' | 'team_status' | 'team_source' | 'services'>;
   /** Called when a person accepts a suggested team for this investigation. */
   onAccept?: (team: string) => void;
 }
@@ -41,15 +42,10 @@ export const TeamCell = ({ metadata, onAccept }: TeamCellProps) => {
     );
   }
   return (
-    <EuiToolTip
-      content={[
-        metadata.team_source,
-        i18n.translate('xpack.nightshift.teamCell.suggestedHint', {
-          defaultMessage: 'Suggested. Click to accept for this investigation.',
-        }),
-      ]
-        .filter(Boolean)
-        .join(' ')}
+    <OwnershipEvidencePopover
+      team={team}
+      service={metadata.services?.[0]}
+      investigationSource={metadata.team_source}
     >
       <EuiBadge
         color="hollow"
@@ -65,6 +61,6 @@ export const TeamCell = ({ metadata, onAccept }: TeamCellProps) => {
       >
         {name}
       </EuiBadge>
-    </EuiToolTip>
+    </OwnershipEvidencePopover>
   );
 };
