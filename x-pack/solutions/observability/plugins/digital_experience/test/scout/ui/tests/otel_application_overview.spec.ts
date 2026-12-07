@@ -750,7 +750,20 @@ test.describe(
         // The suggestions it opened cover the page, so the focus is taken away directly.
         await digitalExperience.overviewKuery.blur();
 
-        await expect.poll(() => widthOf(digitalExperience.overviewKuery)).toBeLessThan(resting + 5);
+        // Placed by its neighbours rather than a width: the row's other controls can still change
+        // width as the page loads, and the bar takes what they leave. The row wraps, so a bar left
+        // too wide shows as the date picker falling to a second row.
+        await expect
+          .poll(async () => {
+            const bar = await digitalExperience.overviewKuery.boundingBox();
+            const environment = await digitalExperience.environmentFilter.boundingBox();
+            const picker = await digitalExperience.overviewDatePicker.boundingBox();
+            const endsBeforeEnvironment =
+              (bar?.x ?? 0) + (bar?.width ?? Infinity) <= (environment?.x ?? 0) + 1;
+            const pickerOnItsRow = Math.abs((picker?.y ?? Infinity) - (bar?.y ?? 0)) < 20;
+            return endsBeforeEnvironment && pickerOnItsRow;
+          })
+          .toBe(true);
         await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
       });
     });
