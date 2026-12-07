@@ -18,8 +18,8 @@ jest.mock('@kbn/react-query', () => ({
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useQuery } from '@kbn/react-query';
 import { useInstalledContent } from './use_installed_content';
-import { displayedAssetTypes } from '../../../../../../common';
-import { AssetTitleMap } from '../../../../..';
+import { displayedAssetTypes } from '../../../../../../common/constants/epm';
+import { AssetTitleMap } from '../../../../../applications/integrations/sections/epm/constants';
 
 const mockUseKibana = useKibana as jest.Mock;
 const mockUseQuery = useQuery as jest.Mock;
