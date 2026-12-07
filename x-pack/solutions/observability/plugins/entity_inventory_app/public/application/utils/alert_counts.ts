@@ -23,7 +23,10 @@ const UNKNOWN_COUNT_ERROR_KINDS: ReadonlySet<AlertCountsError['kind']> = new Set
   'unusable',
 ]);
 
-const areCountsKnown = (alertCounts: AlertCounts | undefined): alertCounts is AlertCounts =>
+/** Whether the counts can be shown: they are present, and neither failed nor unusable. */
+export const areAlertCountsKnown = (
+  alertCounts: AlertCounts | undefined
+): alertCounts is AlertCounts =>
   Array.isArray(alertCounts?.errors) &&
   !alertCounts.errors.some(({ kind }) => UNKNOWN_COUNT_ERROR_KINDS.has(kind));
 
@@ -60,7 +63,7 @@ export const withAlertCounts = (
   rows: readonly InventoryRow[],
   alertCounts: AlertCounts | undefined
 ): InventoryRow[] => {
-  if (!areCountsKnown(alertCounts)) {
+  if (!areAlertCountsKnown(alertCounts)) {
     return rows.map((row) => ({ ...row, [ALERT_COUNT_COLUMN_ID]: null }));
   }
   const { byEntityId } = alertCounts;

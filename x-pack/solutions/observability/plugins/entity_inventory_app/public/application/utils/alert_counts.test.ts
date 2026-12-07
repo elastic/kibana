@@ -9,6 +9,7 @@ import type { AlertCounts, AlertCountsError } from '@kbn/entity-inventory-plugin
 import {
   ALERT_COUNT_COLUMN_ID,
   areAlertCountsIncomplete,
+  areAlertCountsKnown,
   getAlertCountsProblem,
   withAlertCounts,
 } from './alert_counts';
@@ -135,5 +136,27 @@ describe('getAlertCountsProblem', () => {
     expect(getAlertCountsProblem(counts([countError('failed'), countError('unusable')]))).toBe(
       'unusable'
     );
+  });
+});
+
+describe('areAlertCountsKnown', () => {
+  it('is true when the counts are complete', () => {
+    expect(areAlertCountsKnown(counts())).toBe(true);
+  });
+
+  it.each(['partial', 'limitReached'] as const)('is true when the counts are %s', (kind) => {
+    expect(areAlertCountsKnown(counts([countError(kind)]))).toBe(true);
+  });
+
+  it.each(['failed', 'unusable'] as const)('is false when the counts %s', (kind) => {
+    expect(areAlertCountsKnown(counts([countError('partial'), countError(kind)]))).toBe(false);
+  });
+
+  it('is false when there are no counts', () => {
+    expect(areAlertCountsKnown(undefined)).toBe(false);
+  });
+
+  it('is false when the counts have no errors list', () => {
+    expect(areAlertCountsKnown(withoutErrorsList(counts()))).toBe(false);
   });
 });

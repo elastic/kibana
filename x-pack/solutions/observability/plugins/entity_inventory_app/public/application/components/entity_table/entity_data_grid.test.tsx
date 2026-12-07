@@ -851,6 +851,19 @@ describe('EntityDataGrid', () => {
         ).not.toHaveAttribute('aria-sort');
       });
 
+      it('applies the default sort from the counts, not the rows, when no row has an entity id', () => {
+        renderWidgetTable(NO_PREFERENCES, {
+          ...tiedList(TIED_COUNTS),
+          rows: [widgetRow(null, 'anonymous'), widgetRow(null, 'nameless')],
+        });
+
+        expect(screen.getByTestId(`dataGridHeaderCell-${ALERT_COUNT_COLUMN_ID}`)).toHaveAttribute(
+          'aria-sort',
+          'descending'
+        );
+        expect(getNames(2)).toEqual(['anonymous', 'nameless']);
+      });
+
       it('keeps the server order when the counts are unknown', () => {
         renderWidgetTable(NO_PREFERENCES, tiedList(undefined));
 

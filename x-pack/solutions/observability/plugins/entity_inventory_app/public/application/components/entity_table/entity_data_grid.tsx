@@ -28,6 +28,7 @@ import {
 import { useKibana } from '../../../hooks/use_kibana';
 import {
   ALERT_COUNT_COLUMN_ID,
+  areAlertCountsKnown,
   getAlertCountsProblem,
   withAlertCounts,
 } from '../../utils/alert_counts';
@@ -127,11 +128,8 @@ export const EntityDataGrid = ({
     () => withAlertCounts(list.rows, list.alertCounts),
     [list.rows, list.alertCounts]
   );
-  // Unknown counts are null on every row; the default sort then gives way to the server order.
-  const areCountsKnown = useMemo(
-    () => rows.some((row) => row[ALERT_COUNT_COLUMN_ID] !== null),
-    [rows]
-  );
+  // With unknown counts the default sort gives way to the server order.
+  const areCountsKnown = areAlertCountsKnown(list.alertCounts);
   // The `_list` response carries no labels; the type's columns do.
   const columnLabels = useMemo(
     () => new Map(typeColumns.map(({ name, label }) => [name, label])),
