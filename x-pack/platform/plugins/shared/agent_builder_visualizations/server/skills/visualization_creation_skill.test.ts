@@ -46,7 +46,9 @@ describe('visualizationCreationSkill', () => {
   });
 
   it('inlines a short external dataset detection pointer, not the full guidance', () => {
-    expect(visualizationCreationSkill.content).toContain('ES|QL Data Federation — external datasets');
+    expect(visualizationCreationSkill.content).toContain(
+      'ES|QL Data Federation — external datasets'
+    );
     expect(visualizationCreationSkill.content).toContain(
       'Read the `fds-dataset-discovery` reference before doing anything else'
     );
