@@ -213,10 +213,51 @@ export const DESTINATION_CHANGED_WARNING = i18n.translate(
   }
 );
 
+export const POLICY_CONFLICT_ERROR_MESSAGE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.policyConflictErrorMessage',
+  { defaultMessage: "This policy was changed elsewhere, so your change wasn't saved." }
+);
+
+export const ADD_CONFLICT_ERROR_MESSAGE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.addConflictErrorMessage',
+  {
+    defaultMessage:
+      "This policy was changed elsewhere, so the storage provider wasn't added. You can save it again.",
+  }
+);
+
+export const EDIT_CONFLICT_ERROR_MESSAGE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.editConflictErrorMessage',
+  {
+    defaultMessage:
+      "This policy was changed elsewhere, so your change wasn't saved. This storage provider wasn't changed, so you can save again.",
+  }
+);
+
+export const DELETE_CONFLICT_ERROR_MESSAGE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.deleteConflictErrorMessage',
+  {
+    defaultMessage:
+      "This policy was changed elsewhere, so the storage provider wasn't deleted. You can delete it again.",
+  }
+);
+
 export const PROVIDER_CHANGED_ERROR_MESSAGE = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.providerChangedErrorMessage',
-  { defaultMessage: 'This storage provider was changed or removed. Close and reopen it.' }
+  {
+    defaultMessage:
+      "This storage provider was changed elsewhere, so your change wasn't saved. The form now shows the latest version. Make your change again.",
+  }
 );
+
+export const getProviderRemovedMessage = (name: string): string =>
+  i18n.translate(
+    'xpack.securitySolution.endpoint.policy.storageProviders.providerRemovedErrorMessage',
+    {
+      defaultMessage: 'Storage provider {name} was removed or renamed elsewhere.',
+      values: { name },
+    }
+  );
 
 export const ACCOUNT_NAME_FIELD_LABEL = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountNameLabel',
@@ -344,11 +385,11 @@ export const getKeySaveErrorMessage = (error: string): string =>
     }
   );
 
-export const KEY_SAVE_CONFLICT_ERROR_MESSAGE = i18n.translate(
-  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.keySaveConflictErrorMessage',
+export const KEY_CONFLICT_ERROR_MESSAGE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.flyout.keyConflictErrorMessage',
   {
     defaultMessage:
-      "The storage provider was saved, but the key wasn't. The policy changed in the meantime: close this flyout, reload the page and enter the key again.",
+      "This policy was changed elsewhere, so the key wasn't saved. This storage provider wasn't changed, so you can save the key again.",
   }
 );
 

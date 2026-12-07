@@ -55,6 +55,7 @@ import type { ListAttributeValuesRequest, ListRequest } from '../inventory/types
 import { alertCountLimitReason, partialAlertCountsReason } from '../inventory/reasons';
 import {
   ALERT_COUNT_COLUMN,
+  IN_MAINTENANCE_COUNT_COLUMN,
   buildClassicAlertCountQuery,
   CLASSIC_ALERT_INDICES,
   MAX_ALERT_COUNT_ROWS,
@@ -297,8 +298,17 @@ export class InventoryService {
       },
       unavailableColumns,
       unsupportedMetrics: unsupportedMetricsForPlans(plans),
+      // Both maps are cut to the returned rows. `inMaintenanceByEntityId` stays a subset of
+      // `byEntityId`: its entries are the alerts of the same entities that are in a maintenance
+      // window.
       ...(alerts
-        ? { alertCounts: { ...alerts, byEntityId: restrictToRows(alerts.byEntityId, rows) } }
+        ? {
+            alertCounts: {
+              ...alerts,
+              byEntityId: restrictToRows(alerts.byEntityId, rows),
+              inMaintenanceByEntityId: restrictToRows(alerts.inMaintenanceByEntityId, rows),
+            },
+          }
         : {}),
     };
   };
@@ -307,6 +317,12 @@ export class InventoryService {
    * Counts the active classic alerts of every entity of the definition's type with one query. A
    * definition whose identity cannot be read from an alert, or a query that fails, is reported in
    * `errors` and leaves the counts empty; nothing here fails the request.
+   *
+   * `byEntityId` counts every active alert, including the ones in a maintenance window, as the
+   * other Kibana alert counts do. `inMaintenanceByEntityId` counts the part of those alerts that is
+   * in a maintenance window. It is a subset of `byEntityId`, not a second bucket, so the two must
+   * not be added: the active alerts outside a window are
+   * `byEntityId[id] - (inMaintenanceByEntityId[id] ?? 0)`.
    */
   private countClassicAlerts = async (
     definition: RegisteredEntityDefinition,
@@ -323,6 +339,7 @@ export class InventoryService {
       }
       return {
         byEntityId: {},
+        inMaintenanceByEntityId: {},
         query: null,
         errors: [
           {
@@ -341,6 +358,7 @@ export class InventoryService {
       const detail = toErrorDetail(outcome.reason);
       return {
         byEntityId: {},
+        inMaintenanceByEntityId: {},
         query: toQueryDiagnostic(queryPlan, query, outcome, { kind: 'failed', ...detail }),
         errors: [{ indexPattern: CLASSIC_ALERT_INDICES, kind: 'failed', ...detail }],
       };
@@ -365,14 +383,24 @@ export class InventoryService {
         reason: alertCountLimitReason(MAX_ALERT_COUNT_ROWS),
       });
     }
-    const byEntityId = Object.fromEntries(
-      rows.flatMap((row) => {
-        const entityId = row[ENTITY_ID_COLUMN];
-        const count = row[ALERT_COUNT_COLUMN];
-        return typeof entityId === 'string' && typeof count === 'number' ? [[entityId, count]] : [];
-      })
-    );
-    return { byEntityId, query: diagnostic, errors };
+    const byEntityId: Record<string, number> = {};
+    const inMaintenanceByEntityId: Record<string, number> = {};
+    for (const row of rows) {
+      const entityId = row[ENTITY_ID_COLUMN];
+      const count = row[ALERT_COUNT_COLUMN];
+      if (typeof entityId !== 'string' || typeof count !== 'number') {
+        continue;
+      }
+      // `count` is every active alert of the entity; `inMaintenance` is how many of those are in a
+      // maintenance window. It is part of `count`, never added to it, and an entity with none is
+      // left out of the second map.
+      byEntityId[entityId] = count;
+      const inMaintenance = row[IN_MAINTENANCE_COUNT_COLUMN];
+      if (typeof inMaintenance === 'number' && inMaintenance > 0) {
+        inMaintenanceByEntityId[entityId] = inMaintenance;
+      }
+    }
+    return { byEntityId, inMaintenanceByEntityId, query: diagnostic, errors };
   };
 
   /** Lists the values a dropdown can offer for an attribute; see `listAttributeValues`. */
