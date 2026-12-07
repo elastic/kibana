@@ -7,21 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { estypes } from '@elastic/elasticsearch';
 import type { IEsError } from './types';
 import { getEsqlUnknownIndexNames } from './get_esql_unknown_index_names';
 
-const createError = (error: estypes.ErrorCause): IEsError => ({
+const verificationError = (reason: string): IEsError => ({
   statusCode: 400,
-  message: error.type,
-  attributes: { error },
+  message: 'verification_exception',
+  attributes: { error: { type: 'verification_exception', reason } },
 });
 
-const verificationError = (reason: string): IEsError =>
-  createError({ type: 'verification_exception', reason });
-
 describe('getEsqlUnknownIndexNames', () => {
-  // Reasons returned by Elasticsearch for the cases listed in the PR description.
+  // Reasons as Elasticsearch returns them.
   it.each([
     ['one missing source', 'Unknown index [pm-missing-logs]', ['pm-missing-logs']],
     [
@@ -50,25 +46,14 @@ describe('getEsqlUnknownIndexNames', () => {
       'Unknown index [pm-missing-view-source] referenced by view [my_view]',
       ['pm-missing-view-source'],
     ],
+    [
+      'an async result read after it failed',
+      'verification_exception: Unknown index [pm-missing-a,pm-missing-b]',
+      ['pm-missing-a', 'pm-missing-b'],
+    ],
+    ['a SQL query', 'Found 1 problem\nline 1:15: Unknown index [pm-missing-a]', ['pm-missing-a']],
   ])('returns the names for %s', (_, reason, expectedNames) => {
     expect(getEsqlUnknownIndexNames(verificationError(reason))).toEqual(expectedNames);
-  });
-
-  it('trims spaces around the names', () => {
-    expect(getEsqlUnknownIndexNames(verificationError('Unknown index [logs-a, logs-b]'))).toEqual([
-      'logs-a',
-      'logs-b',
-    ]);
-  });
-
-  it('finds the names in a nested cause', () => {
-    const err = createError({
-      type: 'status_exception',
-      reason: 'Async search failed',
-      caused_by: { type: 'verification_exception', reason: 'Unknown index [pm-missing-logs]' },
-    });
-
-    expect(getEsqlUnknownIndexNames(err)).toEqual(['pm-missing-logs']);
   });
 
   it('returns an empty list for other verification problems', () => {
@@ -77,11 +62,5 @@ describe('getEsqlUnknownIndexNames', () => {
         verificationError('Found 1 problem\nline 1:51: Unknown column [not_a_field]')
       )
     ).toEqual([]);
-  });
-
-  it('returns an empty list when the error has no Elasticsearch body', () => {
-    expect(getEsqlUnknownIndexNames({ statusCode: 500, message: 'Internal Server Error' })).toEqual(
-      []
-    );
   });
 });

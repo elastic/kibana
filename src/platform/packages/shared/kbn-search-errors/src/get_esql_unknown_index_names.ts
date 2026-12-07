@@ -15,18 +15,16 @@ import type { IEsError } from './types';
 // "Found 1 problem\nline 1:44: Unknown index [lookup-hosts]".
 const UNKNOWN_INDEX_PATTERN = /Unknown index \[([^\]]+)\]/g;
 
-/** Returns the data sources an ES|QL query could not find, or an empty list for any other error. */
+/** Returns the data sources named in an ES|QL or SQL "Unknown index" error, or an empty list for any other error. */
 export const getEsqlUnknownIndexNames = (err: IEsError): readonly string[] => {
-  const names = new Set<string>();
+  const { type, reason } = err.attributes?.error ?? {};
+  if (type !== 'verification_exception' || !reason) return [];
 
-  for (let cause = err.attributes?.error; cause; cause = cause.caused_by) {
-    if (cause.type !== 'verification_exception' || !cause.reason) continue;
-    for (const [, bracketContent] of cause.reason.matchAll(UNKNOWN_INDEX_PATTERN)) {
-      for (const name of bracketContent.split(',').map((part) => part.trim())) {
-        if (name) names.add(name);
-      }
+  const names = new Set<string>();
+  for (const [, bracketContent] of reason.matchAll(UNKNOWN_INDEX_PATTERN)) {
+    for (const name of bracketContent.split(',').map((part) => part.trim())) {
+      if (name) names.add(name);
     }
   }
-
   return [...names];
 };
