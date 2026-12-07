@@ -16,7 +16,7 @@ import {
 
 describe('investigations_url', () => {
   it('defaults the homepage time picker to the last 3 calendar days', () => {
-    expect(DEFAULT_HOMEPAGE_TIME_RANGE).toEqual({ from: 'now-3d/d', to: 'now' });
+    expect(DEFAULT_HOMEPAGE_TIME_RANGE).toEqual({ from: 'now-7d', to: 'now' });
   });
 
   it('still serializes severity and non-default ranges when asked', () => {
@@ -25,10 +25,10 @@ describe('investigations_url', () => {
         query: 'x',
         severity: ['high'],
         state: ['open'],
-        rangeFrom: 'now-7d',
+        rangeFrom: 'now-24h',
         rangeTo: 'now',
       })
-    ).toBe('/investigations?query=x&severity=high&state=open&rangeFrom=now-7d');
+    ).toBe('/investigations?query=x&severity=high&state=open&rangeFrom=now-24h');
   });
 
   it('maps Home In progress View all onto Open (in progress is a label, not a list state)', () => {

@@ -289,17 +289,17 @@ describe('NightshiftApp', () => {
     );
   });
 
-  it('filters investigations to those modified in the last 48 hours by default', () => {
+  it('filters investigations to those modified in the last 7 days by default', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-11-09T12:00:30.000Z'));
     try {
       renderApp();
 
       expect(screen.getByTestId('nightshiftInvestigationsTimeRangePicker')).toHaveTextContent(
-        'now-48h to now'
+        'now-7d to now'
       );
       expect(mockUseInvestigationSections).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          updatedAfter: '2026-11-07T12:00:30.000Z',
+          updatedAfter: '2026-11-02T12:00:30.000Z',
           updatedBefore: undefined,
         })
       );

@@ -23,13 +23,13 @@ export interface InvestigationsUrlState {
 }
 
 export const DEFAULT_INVESTIGATIONS_TIME_RANGE = {
-  from: 'now-12h',
+  from: 'now-7d',
   to: 'now',
 } as const;
 
-/** Home time picker default — last 3 calendar days (rounded). */
+/** Home time picker default — last 7 days. */
 export const DEFAULT_HOMEPAGE_TIME_RANGE = {
-  from: 'now-3d/d',
+  from: 'now-7d',
   to: 'now',
 } as const;
 
