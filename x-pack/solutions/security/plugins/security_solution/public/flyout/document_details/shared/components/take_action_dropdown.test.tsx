@@ -146,6 +146,21 @@ describe('take action dropdown', () => {
     ).toEqual('Take action');
   });
 
+  test('should cap the popover panel height and let it scroll so no items are clipped on short viewports (e.g. 400% zoom)', () => {
+    const wrapper = mount(
+      <TestProviders>
+        <TakeActionDropdown {...defaultProps} />
+      </TestProviders>
+    );
+
+    // The menu is taller than a short viewport; without a bounded, scrollable panel the first
+    // items are positioned above the viewport top and cannot be reached (WCAG 1.4.10 Reflow).
+    expect(wrapper.find('EuiPopover').first().prop('panelStyle')).toEqual({
+      maxHeight: 'calc(100vh - 80px)',
+      overflowY: 'auto',
+    });
+  });
+
   describe('should render take action items', () => {
     let wrapper: ReactWrapper;
 
