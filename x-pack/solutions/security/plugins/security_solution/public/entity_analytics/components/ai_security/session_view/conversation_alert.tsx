@@ -6,21 +6,12 @@
  */
 
 import React from 'react';
-import {
-  EuiBadge,
-  EuiButton,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiLink,
-  EuiPanel,
-  EuiSpacer,
-  EuiText,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiLink } from '@elastic/eui';
 import { noop } from 'lodash/fp';
 import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
 import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
-import { getSeverityColor } from '../../../../detections/components/alerts_kpis/severity_level_panel/helpers';
+import { getShortRuleName } from '../components/detection_badge';
+import { DetectionLine } from './detection_line';
 import { useRuleDetailsLink } from '../../../../flyout_v2/rule/main/hooks/use_rule_details_link';
 import { cellActionRenderer } from '../../../../flyout_v2/shared/components/cell_actions';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
@@ -40,100 +31,87 @@ export const ConversationAlert = ({
   onLocateAction?: (key: string) => void;
   showAssociation?: boolean;
 }) => {
-  const { euiTheme } = useEuiTheme();
   const { openDocumentFlyoutFromIndexAsChild } = useFlyoutApi();
   const ruleHref = useRuleDetailsLink({ ruleId: alert.ruleUuid ?? null });
-  const severity = alert.severity?.toLowerCase();
   const { id, index, ruleName, timestamp } = alert;
+  // Named as a lead is: the detection the alert's own event names, else the rule's short name.
+  const name = alert.eventRuleName ?? (ruleName ? getShortRuleName(ruleName) : t.ALERT);
+  const open = (trigger: HTMLElement) =>
+    returnToTrigger(
+      openDocumentFlyoutFromIndexAsChild(
+        {
+          documentId: id,
+          indexName: index ?? '',
+          renderCellActions: cellActionRenderer,
+          onAlertUpdated: noop,
+          origin: FLYOUT_ORIGIN.INSIGHTS_ALERTS,
+          title: ruleName,
+        },
+        { useMainHistory: true }
+      ),
+      trigger
+    );
   return (
-    <EuiPanel
-      hasBorder
-      hasShadow={false}
-      paddingSize="s"
-      css={{ overflowWrap: 'anywhere' }}
+    <DetectionLine
+      severity={alert.severity}
+      name={name}
+      onOpen={index ? open : undefined}
+      openLabel={t.OPEN_ALERT}
+      linkTestSubj="aiConversationOpenAlert"
       data-test-subj="aiConversationAlert"
-    >
-      <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center" wrap>
-        <EuiFlexItem grow={false}>
-          <EuiText size="s">
-            <strong>{ruleName ?? t.ALERT}</strong>
-          </EuiText>
-        </EuiFlexItem>
-        {severity && (
-          <EuiFlexItem grow={false}>
-            <EuiBadge color={getSeverityColor(severity, euiTheme)}>{severity}</EuiBadge>
-          </EuiFlexItem>
-        )}
-      </EuiFlexGroup>
-      {timestamp && (
-        <EuiText size="xs" color="subdued">
-          {t.ALERT_CREATED} <PreferenceFormattedDate value={new Date(timestamp)} />
-        </EuiText>
-      )}
-      {showAssociation && (
-        <EuiText size="xs" color="subdued">
-          {action ? (
+      meta={
+        <>
+          {!index && <>{t.ALERT_RECORD_UNAVAILABLE} · </>}
+          {timestamp && (
             <>
-              {action.kind === 'tool_call' ? t.MATCHED_PROCESS : t.ALERT_ON_ACTION}
-              {onLocateAction && (
-                <>
-                  {' · '}
-                  <EuiLink onClick={() => onLocateAction(action.key)}>
-                    <PreferenceFormattedDate value={new Date(action.time)} dateFormat="HH:mm:ss" />
-                  </EuiLink>
-                </>
+              {t.ALERT_CREATED} <PreferenceFormattedDate value={new Date(timestamp)} />
+            </>
+          )}
+          {/* The rule that raised the alert, in grey, opens the rule. */}
+          {ruleName && (
+            <>
+              {' · '}
+              {ruleHref ? (
+                <EuiLink
+                  href={ruleHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  color="subdued"
+                  title={t.VIEW_RULE}
+                  data-test-subj="aiConversationViewRule"
+                >
+                  {ruleName}
+                </EuiLink>
+              ) : (
+                ruleName
               )}
             </>
-          ) : (
-            t.ACTION_UNAVAILABLE
           )}
-        </EuiText>
-      )}
-      <EuiSpacer size="xs" />
-      <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center" wrap>
-        <EuiFlexItem grow={false}>
-          {index ? (
-            <EuiButton
-              size="s"
-              onClick={(event: React.MouseEvent<HTMLElement>) =>
-                returnToTrigger(
-                  openDocumentFlyoutFromIndexAsChild(
-                    {
-                      documentId: id,
-                      indexName: index,
-                      renderCellActions: cellActionRenderer,
-                      onAlertUpdated: noop,
-                      origin: FLYOUT_ORIGIN.INSIGHTS_ALERTS,
-                      title: ruleName,
-                    },
-                    { useMainHistory: true }
-                  ),
-                  event.currentTarget
-                )
-              }
-              data-test-subj="aiConversationOpenAlert"
-            >
-              {t.OPEN_ALERT}
-            </EuiButton>
-          ) : (
-            <EuiText size="xs" color="subdued">
-              {t.ALERT_RECORD_UNAVAILABLE}
-            </EuiText>
+          {showAssociation && (
+            <>
+              {' · '}
+              {action ? (
+                <>
+                  {action.kind === 'tool_call' ? t.MATCHED_PROCESS : t.ALERT_ON_ACTION}
+                  {onLocateAction && (
+                    <>
+                      {' · '}
+                      <EuiLink color="subdued" onClick={() => onLocateAction(action.key)}>
+                        <PreferenceFormattedDate
+                          value={new Date(action.time)}
+                          dateFormat="HH:mm:ss"
+                        />
+                      </EuiLink>
+                    </>
+                  )}
+                </>
+              ) : (
+                t.ACTION_UNAVAILABLE
+              )}
+            </>
           )}
-        </EuiFlexItem>
-        {ruleHref && (
-          <EuiFlexItem grow={false}>
-            <EuiLink
-              href={ruleHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-test-subj="aiConversationViewRule"
-            >
-              {t.VIEW_RULE}
-            </EuiLink>
-          </EuiFlexItem>
-        )}
-      </EuiFlexGroup>
-    </EuiPanel>
+        </>
+      }
+    />
   );
 };

@@ -7,7 +7,19 @@
 
 import React, { useMemo } from 'react';
 import { EuiLink, EuiSpacer, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
+import { SecurityPageName } from '@kbn/security-solution-navigation';
 import { buildDataTableRecord } from '@kbn/discover-utils';
+import { useKibana } from '../../../../common/lib/kibana';
+import {
+  buildAgentGroups,
+  getSessionGroup,
+} from '../../../../entity_analytics/components/ai_security/sessions/agent_groups';
+import {
+  buildPageUrl,
+  DEFAULT_ACTIVITY_SORT,
+} from '../../../../entity_analytics/components/ai_security/activity/activity_scope';
+import { usePolicyFindings } from '../../../../entity_analytics/components/ai_security/hooks/use_policies';
+import type { ReviewAlert } from '../../../../entity_analytics/components/ai_security/sessions/build_session_list';
 import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { FlyoutHeaderBlock } from '../../../shared/components/flyout_header_block';
@@ -30,10 +42,16 @@ export const ConversationHeader = ({
   record,
   session,
   scopeId,
+  alerts,
+  fromAsset,
 }: {
   record: SessionRecord;
   session: AgentSession;
   scopeId: string;
+  /** The alerts the session read returned, for the asset the Agent block opens. */
+  alerts?: readonly ReviewAlert[];
+  /** Set when the asset flyout opened this conversation: the Agent block then goes back to it. */
+  fromAsset?: { readonly key: string; readonly goBack: () => void };
 }) => {
   const {
     id,
@@ -46,7 +64,9 @@ export const ConversationHeader = ({
     start,
     end,
   } = record;
-  const { openHostFlyoutAsChild, openUserFlyoutAsChild } = useFlyoutApi();
+  const { openHostFlyoutAsChild, openUserFlyoutAsChild, openAiAssetFlyout } = useFlyoutApi();
+  const { application } = useKibana().services;
+  const findings = usePolicyFindings();
   const accounts = useMemo(
     () => (requesterEmail ? [{ toolName: agentName, accountEmail: requesterEmail }] : []),
     [agentName, requesterEmail]
@@ -65,7 +85,56 @@ export const ConversationHeader = ({
   const launch =
     session.launchMode && session.launchMode !== 'unknown' ? getLaunchLabel(session) : undefined;
   const { euiTheme } = useEuiTheme();
+  // The asset this session belongs to, which needs no read: the same grouping the inventory uses, from the session alone.
+  const group = getSessionGroup(record);
+  const agentName2 = getAgentDisplayName(agentName);
+  const openAgent = (trigger: HTMLElement) => {
+    if (!group) return;
+    if (fromAsset && fromAsset.key === group.key) {
+      // The conversation was opened from this asset: go back to it and don't stack a second copy.
+      fromAsset.goBack();
+      return;
+    }
+    const [row] = buildAgentGroups([record], new Map());
+    returnToTrigger(
+      openAiAssetFlyout({
+        row: { ...row, person, personRisk: account?.personRisk, accountEntityId },
+        title: agentName2,
+        storeInstalled: people.data?.installed === true,
+        alertsUnavailable: findings.isError,
+        alerts: alerts ?? [],
+        findings: findings.data?.findings ?? [],
+        onViewActivity: () =>
+          application.navigateToApp('securitySolutionUI', {
+            deepLinkId: SecurityPageName.aiSecurity,
+            path: buildPageUrl('', {
+              tab: 'sessions',
+              scope: { assetKey: group.key },
+              sort: DEFAULT_ACTIVITY_SORT,
+            }),
+          }),
+      }),
+      trigger
+    );
+  };
   const fields = [
+    // The agent leads: it is what the conversation is a conversation of, and its asset has the rest.
+    ...(group
+      ? [
+          {
+            title: t.AGENT,
+            description: (
+              <EuiLink
+                onClick={(event: React.MouseEvent<HTMLElement>) => openAgent(event.currentTarget)}
+                aria-label={t.AGENT_OPEN(agentName2)}
+                data-test-subj="aiConversationAgentLink"
+              >
+                {agentName2}
+              </EuiLink>
+            ),
+          },
+        ]
+      : []),
     {
       title: t.RECORDED_ACCOUNT,
       description: requesterEmail ? (
@@ -174,7 +243,9 @@ export const ConversationHeader = ({
             gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)',
             '@container (min-width: 36rem)': {
               gridTemplateColumns:
-                'minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.15fr)',
+                fields.length === 5
+                  ? 'minmax(0, 1.1fr) minmax(0, 1.7fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr)'
+                  : 'minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.15fr)',
             },
             '& > *': { minWidth: 0, overflowWrap: 'anywhere' },
           }}

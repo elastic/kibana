@@ -61,7 +61,7 @@ it('opens the exact record for each occurrence and links separately to their sha
     expect.objectContaining({ documentId: 'second-alert', indexName: '.alerts-000002' }),
     { useMainHistory: true }
   );
-  expect(screen.getAllByRole('link', { name: /^View rule/ })[0]).toHaveAttribute(
+  expect(screen.getAllByTestId('aiConversationViewRule')[0]).toHaveAttribute(
     'href',
     '/s/example/app/security/rules/id/shared-rule'
   );
@@ -71,8 +71,8 @@ it('opens the exact record for each occurrence and links separately to their sha
 it('retains the rule and creation time when the alert record or related action are unavailable', () => {
   render(<ConversationAlert alert={{ ...alert, index: undefined }} showAssociation />);
   expect(screen.queryByRole('button', { name: 'Open alert' })).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: /^View rule/ })).toBeInTheDocument();
-  expect(screen.getByText('Alert record unavailable')).toBeInTheDocument();
-  expect(screen.getByText('The related action could not be confirmed')).toBeInTheDocument();
+  expect(screen.getByTestId('aiConversationViewRule')).toBeInTheDocument();
+  expect(screen.getByText(/Alert record unavailable/)).toBeInTheDocument();
+  expect(screen.getByText(/The related action could not be confirmed/)).toBeInTheDocument();
   expect(screen.getByText(/Alert created/)).toHaveTextContent('2026-12-03T12:00:00.000Z');
 });

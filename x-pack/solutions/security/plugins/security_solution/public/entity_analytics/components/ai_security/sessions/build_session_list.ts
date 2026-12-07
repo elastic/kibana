@@ -26,11 +26,6 @@ export interface ReviewAlert extends RunAlertRecord {
   readonly evidence?: string;
   /** The session ID in the alert's own source, or failing that in the source event it was built from. */
   readonly sessionId?: string;
-  /**
-   * The detection the alert's own event names (`rule.name`), as Elastic Defend's behaviour rules do. The Security rule
-   * that raised the alert can be a wide one that says nothing about what happened.
-   */
-  readonly eventRuleName?: string;
   readonly processName?: string;
   readonly userName?: string;
   /** The alert was built from a generated document (`tags` has `poc-mock`). */

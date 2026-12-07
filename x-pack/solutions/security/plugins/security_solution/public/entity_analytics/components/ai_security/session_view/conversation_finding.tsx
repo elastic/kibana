@@ -6,16 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
-import {
-  EuiBadge,
-  EuiDescriptionList,
-  EuiLoadingSpinner,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiLink,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui';
+import { EuiLoadingSpinner, EuiFlexGroup, EuiFlexItem, EuiLink, EuiSpacer } from '@elastic/eui';
 import {
   getApprovedFromTags,
   getPolicy,
@@ -26,6 +17,7 @@ import { PreferenceFormattedDate } from '../../../../common/components/formatted
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { usePolicyRevision } from '../hooks/use_policies';
 import { getRequesterKey, useRequesterPeople } from '../hooks/use_requester_people';
+import { DetectionLine } from './detection_line';
 import { FindingRiskBadge } from '../policies/finding_risk_badge';
 import { PolicyCondition } from '../policies/policy_condition';
 import { returnToTrigger } from './return_to_trigger';
@@ -74,25 +66,73 @@ export const ConversationFinding = ({
   };
   return (
     <div css={{ overflowWrap: 'anywhere' }} data-test-subj="aiConversationFinding">
+      <DetectionLine
+        severity={policy?.severity}
+        name={policy?.name ?? t.POLICY_FINDING}
+        onOpen={onOpenFinding ? (trigger) => onOpenFinding(trigger, finding) : undefined}
+        openLabel={t.OPEN_FINDING}
+        linkTestSubj="aiConversationOpenFinding"
+        meta={
+          <>
+            {/* What else can be reached from the finding, in grey: its revision and the policy as it is now. */}
+            {policy && (
+              <>
+                <EuiLink
+                  color="subdued"
+                  onClick={(event: React.MouseEvent<HTMLElement>) =>
+                    openPolicy(event.currentTarget, evaluatedRevision)
+                  }
+                >
+                  {t.VIEW_REVISION(evaluatedRevision)}
+                </EuiLink>
+                {revision !== evaluatedRevision && (
+                  <>
+                    {' · '}
+                    <EuiLink
+                      color="subdued"
+                      onClick={(event: React.MouseEvent<HTMLElement>) =>
+                        openPolicy(event.currentTarget, revision)
+                      }
+                    >
+                      {t.VIEW_FIRST_MATCH_REVISION(revision)}
+                    </EuiLink>
+                  </>
+                )}
+                {' · '}
+                <EuiLink
+                  color="subdued"
+                  onClick={(event: React.MouseEvent<HTMLElement>) =>
+                    openPolicy(event.currentTarget)
+                  }
+                >
+                  {t.VIEW_CURRENT_POLICY}
+                </EuiLink>
+              </>
+            )}
+            {onLocateAction && (
+              <>
+                {' · '}
+                {action ? (
+                  <EuiLink color="subdued" onClick={() => onLocateAction(action.key)}>
+                    <PreferenceFormattedDate value={new Date(action.time)} dateFormat="HH:mm:ss" />
+                  </EuiLink>
+                ) : (
+                  t.ACTION_UNAVAILABLE
+                )}
+              </>
+            )}
+          </>
+        }
+      />
+      <EuiSpacer size="xs" />
       <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center" wrap>
-        <EuiFlexItem grow={false}>
-          <EuiText size="s">
-            <strong>{policy?.name ?? t.POLICY_FINDING}</strong>
-          </EuiText>
-        </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <FindingRiskBadge
             finding={finding}
             entityNames={[person?.person?.entityId, person?.accountEntityId]}
           />
         </EuiFlexItem>
-        {policy && (
-          <EuiFlexItem grow={false}>
-            <EuiBadge color="hollow">{policy.severity}</EuiBadge>
-          </EuiFlexItem>
-        )}
       </EuiFlexGroup>
-      <EuiSpacer size="xs" />
       {policy && (
         <PolicyCondition
           definition={policy}
@@ -108,67 +148,6 @@ export const ConversationFinding = ({
           observation={{ source, value: observedValue }}
         />
       )}
-      <EuiDescriptionList
-        compressed
-        type="column"
-        listItems={[{ title: t.EVALUATED_REVISION, description: String(evaluatedRevision) }]}
-      />
-      {onLocateAction && (
-        <EuiText size="xs" color="subdued">
-          {action ? (
-            <EuiLink onClick={() => onLocateAction(action.key)}>
-              <PreferenceFormattedDate value={new Date(action.time)} dateFormat="HH:mm:ss" />
-            </EuiLink>
-          ) : (
-            t.ACTION_UNAVAILABLE
-          )}
-        </EuiText>
-      )}
-      <EuiSpacer size="xs" />
-      <EuiFlexGroup gutterSize="s" responsive={false} wrap>
-        {onOpenFinding && (
-          <EuiFlexItem grow={false}>
-            <EuiLink
-              onClick={(event: React.MouseEvent<HTMLElement>) =>
-                onOpenFinding(event.currentTarget, finding)
-              }
-            >
-              {t.OPEN_FINDING}
-            </EuiLink>
-          </EuiFlexItem>
-        )}
-        {policy && (
-          <>
-            <EuiFlexItem grow={false}>
-              <EuiLink
-                onClick={(event: React.MouseEvent<HTMLElement>) =>
-                  openPolicy(event.currentTarget, evaluatedRevision)
-                }
-              >
-                {t.VIEW_REVISION(evaluatedRevision)}
-              </EuiLink>
-            </EuiFlexItem>
-            {revision !== evaluatedRevision && (
-              <EuiFlexItem grow={false}>
-                <EuiLink
-                  onClick={(event: React.MouseEvent<HTMLElement>) =>
-                    openPolicy(event.currentTarget, revision)
-                  }
-                >
-                  {t.VIEW_FIRST_MATCH_REVISION(revision)}
-                </EuiLink>
-              </EuiFlexItem>
-            )}
-            <EuiFlexItem grow={false}>
-              <EuiLink
-                onClick={(event: React.MouseEvent<HTMLElement>) => openPolicy(event.currentTarget)}
-              >
-                {t.VIEW_CURRENT_POLICY}
-              </EuiLink>
-            </EuiFlexItem>
-          </>
-        )}
-      </EuiFlexGroup>
     </div>
   );
 };

@@ -6,13 +6,14 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import {
+  describeCandidates,
   describeObserved,
   getS3Bucket,
-  ObservedEvents,
-  TargetEffect,
+  useCandidateEffects,
+  useObservedEvents,
   type ObservedEvent,
 } from './action_evidence';
 import { esqlRecords, optionalRecords } from '../hooks/esql';
@@ -34,6 +35,12 @@ const renderWithClient = (ui: React.ReactElement) =>
       {ui}
     </QueryClientProvider>
   );
+
+const wrapper = ({ children }: { children: React.ReactNode }) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    {children}
+  </QueryClientProvider>
+);
 
 const event = (overrides: Partial<ObservedEvent>): ObservedEvent => ({
   id: 'a',
@@ -59,7 +66,8 @@ describe('what the machine observed', () => {
     ).toBe('Connected to s3.example.com (198.51.100.81:443)');
   });
 
-  it('lists the events found for the processes, and says "Not recorded" for an action with none', async () => {
+  it('reads the events found for the processes, and nothing for an action with no process', async () => {
+    jest.mocked(esqlRecords).mockClear();
     jest.mocked(esqlRecords).mockResolvedValueOnce([
       {
         _id: 'e1',
@@ -71,23 +79,18 @@ describe('what the machine observed', () => {
         'file.path': '/home/u/agent-kit/install.sh',
       },
     ]);
-    const { unmount } = renderWithClient(<ObservedEvents entityIds={['p1']} onOpen={jest.fn()} />);
+    const { result } = renderHook(() => useObservedEvents(['p1']), { wrapper });
     await waitFor(() =>
-      expect(screen.getByTestId('aiActionObservedEvent')).toHaveTextContent(
-        'Created /home/u/agent-kit/install.sh'
-      )
+      expect(result.current.data?.[0]).toMatchObject({
+        id: 'e1',
+        kind: 'file',
+        action: 'creation',
+        process: 'tar',
+        path: '/home/u/agent-kit/install.sh',
+      })
     );
-    unmount();
-    jest.mocked(esqlRecords).mockResolvedValueOnce([]);
-    renderWithClient(<ObservedEvents entityIds={['p2']} onOpen={jest.fn()} />);
-    await waitFor(() =>
-      expect(screen.getByTestId('aiActionObservedNone')).toHaveTextContent('Not recorded')
-    );
-  });
-
-  it('reads nothing for an action with no process', () => {
     jest.mocked(esqlRecords).mockClear();
-    renderWithClient(<ObservedEvents entityIds={[]} onOpen={jest.fn()} />);
+    renderHook(() => useObservedEvents([]), { wrapper });
     expect(esqlRecords).not.toHaveBeenCalled();
   });
 });
@@ -100,7 +103,12 @@ describe('the target effect', () => {
     expect(getS3Bucket('ls /tmp')).toBeUndefined();
   });
 
-  it('shows a candidate with its basis, labelled mock, and never as a confirmed result', async () => {
+  it('says a candidate in words, and never as a confirmed result', () => {
+    expect(describeCandidates(3)).toBe('Possible: 3 S3 delete requests');
+    expect(describeCandidates(1)).toBe('Possible: 1 S3 delete request');
+  });
+
+  it('reads CloudTrail delete requests on the bucket the command names, and labels mock records', async () => {
     jest.mocked(optionalRecords).mockResolvedValueOnce({
       failed: false,
       records: [
@@ -118,40 +126,22 @@ describe('the target effect', () => {
         },
       ],
     } as never);
-    renderWithClient(
-      <TargetEffect
-        command="aws s3 rm s3://example-release-artifacts --recursive"
-        time="2026-12-07T04:23:33.000Z"
-        onOpen={jest.fn()}
-      />
+    const { result } = renderHook(
+      () => useCandidateEffects('example-release-artifacts', '2026-12-07T04:23:33.000Z'),
+      { wrapper }
     );
-    const effect = await screen.findByTestId('aiActionCandidateEffect');
-    expect(effect).toHaveTextContent(
-      'Possible effect: 1 S3 delete request on example-release-artifacts'
-    );
-    expect(effect).toHaveTextContent('Mock data');
-    expect(screen.getByTestId('aiActionCandidateBasis')).toHaveTextContent(
-      'Matched by the bucket the command names and the time of the request'
-    );
-    expect(screen.getByTestId('aiActionCandidateBasis')).toHaveTextContent(
-      'not a confirmed result'
+    await waitFor(() =>
+      expect(result.current.data?.[0]).toMatchObject({
+        action: 'DeleteObjects',
+        objects: ['arn:aws:s3:::example-release-artifacts/a'],
+        isMock: true,
+      })
     );
   });
 
-  it('stays "Not recorded" with no bucket in the command, and with no match', async () => {
-    renderWithClient(
-      <TargetEffect command="ls /tmp" time="2026-12-07T04:23:33.000Z" onOpen={jest.fn()} />
-    );
-    expect(screen.getByText('Not recorded')).toBeInTheDocument();
-    jest.mocked(optionalRecords).mockResolvedValueOnce({ failed: false, records: [] } as never);
-    renderWithClient(
-      <TargetEffect
-        command="aws s3 rm s3://b --recursive"
-        time="2026-12-07T04:23:33.000Z"
-        onOpen={jest.fn()}
-      />
-    );
-    await waitFor(() => expect(optionalRecords).toHaveBeenCalled());
-    expect(screen.getAllByText('Not recorded').length).toBeGreaterThan(0);
+  it('reads nothing when the command names no bucket', () => {
+    jest.mocked(optionalRecords).mockClear();
+    renderHook(() => useCandidateEffects(undefined, '2026-12-07T04:23:33.000Z'), { wrapper });
+    expect(optionalRecords).not.toHaveBeenCalled();
   });
 });

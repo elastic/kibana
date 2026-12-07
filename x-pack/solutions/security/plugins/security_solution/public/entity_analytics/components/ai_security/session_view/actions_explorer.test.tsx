@@ -25,12 +25,13 @@ jest.mock('../hooks/use_ai_agent_sessions', () => ({
 jest.mock('../hooks/use_policies', () => ({
   usePolicyFindings: () => ({ data: { findings: [] }, isLoading: false, isError: false }),
 }));
+jest.mock('../hooks/use_chatgpt_run', () => ({ useChatGptRun: () => ({ data: undefined }) }));
 jest.mock('../policies/finding_flyout', () => ({ FindingEvidence: () => null }));
 jest.mock('./conversation_finding', () => ({ ConversationFinding: () => null }));
 jest.mock('./session_map', () => ({
   SessionMap: () => <p>Map panel</p>,
 }));
-jest.mock('./agent_activity', () => ({
+jest.mock('./conversation_timeline', () => ({
   ConversationTimeline: ({
     locateAction,
     selectedActionKey,
@@ -141,7 +142,7 @@ it('keeps the tabs visible and separates a normal timeline visit from locating a
   expect(map).toBeVisible();
   fireEvent.click(overview);
   expect(bodyScroll.scrollTop).toBe(180);
-  fireEvent.click(screen.getByRole('button', { name: /Requested ls reports/ }));
+  fireEvent.click(screen.getByRole('button', { name: /ls reports/ }));
   const locate = screen.getByRole('button', { name: 'Locate in timeline' });
   fireEvent.click(locate);
   expect(screen.getByText('Timeline located vendor-1|call-1')).toBeVisible();

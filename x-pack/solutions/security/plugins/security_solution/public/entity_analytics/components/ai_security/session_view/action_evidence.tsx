@@ -6,31 +6,19 @@
  */
 
 import React from 'react';
-import {
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiIcon,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useQuery } from '@kbn/react-query';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
-import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { esqlRecords, optionalRecords } from '../hooks/esql';
 import { SET_UNMAPPED_NULLIFY } from '../../home/entities_grid/queries/esql';
 import { firstString, toNumber, toStringArray } from '../utils';
-import { MockBadge } from '../components/agent_status_badges';
 import type { RecordRef } from './action_model';
+import { Code } from './evidence_list';
 
 const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.actionEvidence';
 const t = (id: string, defaultMessage: string, values?: Record<string, string | number>) =>
   i18n.translate(`${ID}.${id}`, { defaultMessage, values });
-
-export const OBSERVED_TEST_ID = 'aiActionObserved';
-export const CANDIDATE_EFFECT_TEST_ID = 'aiActionCandidateEffect';
 
 const SHOWN = 6;
 const MAX_ROWS = 50;
@@ -124,99 +112,6 @@ export const useObservedEvents = (entityIds: readonly string[]) => {
   });
 };
 
-/** What the machine observed the action's processes do. Nothing found says so in the words the panel uses for any unrecorded fact. */
-export const ObservedEvents = ({
-  entityIds,
-  onOpen,
-}: {
-  entityIds: readonly string[];
-  onOpen: (trigger: HTMLElement, record: RecordRef) => void;
-}) => {
-  const observed = useObservedEvents(entityIds);
-  const [showAll, setShowAll] = React.useState(false);
-  if (entityIds.length === 0) return null;
-  const events = observed.data ?? [];
-  const shown = showAll ? events : events.slice(0, SHOWN);
-  return (
-    <div data-test-subj={OBSERVED_TEST_ID}>
-      <EuiText size="xs">
-        <strong>{t('title', 'What the machine observed')}</strong>
-      </EuiText>
-      <EuiText size="xs" color="subdued">
-        {t(
-          'basis',
-          'Elastic Defend file and network events of the matched processes, by process entity ID.'
-        )}
-      </EuiText>
-      <EuiSpacer size="xs" />
-      {observed.isLoading ? (
-        <EuiText size="s">{'…'}</EuiText>
-      ) : observed.isError ? (
-        <EuiText size="s" color="subdued">
-          {t('unavailable', 'Could not be read')}
-        </EuiText>
-      ) : events.length === 0 ? (
-        <EuiText size="s" color="subdued" data-test-subj="aiActionObservedNone">
-          {t('none', 'Not recorded')}
-        </EuiText>
-      ) : (
-        <>
-          {shown.map((event) => (
-            <EuiFlexGroup
-              key={`${event.index}:${event.id}`}
-              gutterSize="s"
-              alignItems="center"
-              responsive={false}
-              css={{ marginBottom: 2 }}
-              data-test-subj="aiActionObservedEvent"
-            >
-              <EuiFlexItem grow={false}>
-                <EuiIcon type={event.kind === 'file' ? 'document' : 'globe'} aria-hidden={true} />
-              </EuiFlexItem>
-              <EuiFlexItem css={{ minWidth: 0 }}>
-                <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
-                  {describeObserved(event)}
-                  <EuiText component="span" size="xs" color="subdued">
-                    {event.process ? ` · ${event.process} · ` : ' · '}
-                    <FormattedRelativePreferenceDate value={event.timestamp} />
-                  </EuiText>
-                </EuiText>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  size="xs"
-                  iconType="document"
-                  aria-label={t('open.aria', 'Open the source record: {what}', {
-                    what: describeObserved(event),
-                  })}
-                  onClick={(click: React.MouseEvent<HTMLElement>) =>
-                    onOpen(click.currentTarget, event)
-                  }
-                  data-test-subj="aiActionObservedOpen"
-                >
-                  {t('open', 'Open record')}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          ))}
-          {events.length > SHOWN && (
-            <EuiButtonEmpty
-              size="xs"
-              flush="left"
-              onClick={() => setShowAll(!showAll)}
-              data-test-subj="aiActionObservedMore"
-            >
-              {showAll
-                ? t('fewer', 'Show fewer')
-                : t('more', 'Show {count} more', { count: events.length - SHOWN })}
-            </EuiButtonEmpty>
-          )}
-        </>
-      )}
-    </div>
-  );
-};
-
 // ---------------------------------------------------------------- a possible effect at the target
 
 export interface CandidateEffect extends RecordRef {
@@ -283,82 +178,37 @@ export const useCandidateEffects = (bucket: string | undefined, time: string) =>
   });
 };
 
-/**
- * The target effect: what the action may have done at the bucket it names, from CloudTrail where the space collects it. It is
- * a candidate with its basis in words. "Not recorded" stays when no event matches, and an unrecorded outcome stays unrecorded.
- */
-export const TargetEffect = ({
-  command,
-  time,
-  onOpen,
-}: {
-  command: string | undefined;
-  time: string;
-  onOpen: (trigger: HTMLElement, record: RecordRef) => void;
-}) => {
-  const bucket = getS3Bucket(command);
-  const candidates = useCandidateEffects(bucket, time);
-  const found = candidates.data ?? [];
-  if (!bucket || found.length === 0) return <>{t('notRecorded', 'Not recorded')}</>;
-  const objects = found.reduce((total, { objects: list }) => total + list.length, 0);
+/** A short sentence for the Outcome row: what CloudTrail may show, never what happened. */
+export const describeCandidates = (count: number): string =>
+  t(
+    'candidate.short',
+    'Possible: {count, plural, one {# S3 delete request} other {# S3 delete requests}}',
+    { count }
+  );
+
+export const CANDIDATE_CAPTION = t(
+  'candidate.caption',
+  'The build server and CloudTrail share no ID, so the delete requests are a candidate and not a confirmed result.'
+);
+
+/** The rows of the evidence list for what the machine observed, folded past `SHOWN` until asked for. */
+export const SHOWN_OBSERVED = SHOWN;
+
+/** The words of an evidence row for an observed event, with the path or address in code. */
+export const describeObservedParts = (event: ObservedEvent): React.ReactNode => {
+  if (event.kind === 'file') {
+    return (
+      <>
+        {FILE_ACTIONS[event.action] ?? event.action} <Code>{event.path ?? ''}</Code>
+      </>
+    );
+  }
+  const where =
+    event.address && event.port !== undefined ? `${event.address}:${event.port}` : event.address;
   return (
-    <div data-test-subj={CANDIDATE_EFFECT_TEST_ID}>
-      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
-        <EuiFlexItem grow={false}>
-          <strong>
-            {t(
-              'candidate',
-              'Possible effect: {count, plural, one {# S3 delete request} other {# S3 delete requests}} on {bucket}',
-              {
-                count: found.length,
-                bucket,
-              }
-            )}
-          </strong>
-        </EuiFlexItem>
-        {found.some(({ isMock }) => isMock) && (
-          <EuiFlexItem grow={false}>
-            <MockBadge />
-          </EuiFlexItem>
-        )}
-      </EuiFlexGroup>
-      <EuiText size="xs" color="subdued" data-test-subj="aiActionCandidateBasis">
-        {t(
-          'basis',
-          'Matched by the bucket the command names and the time of the request. The build server and CloudTrail share no ID, so this is a candidate, not a confirmed result. {objects, plural, =0 {} one {One object is named in the requests.} other {# objects are named in the requests.}}',
-          { objects }
-        )}
-      </EuiText>
-      {found.map((event) => (
-        <EuiFlexGroup
-          key={`${event.index}:${event.id}`}
-          gutterSize="s"
-          alignItems="center"
-          responsive={false}
-          css={{ marginTop: 2 }}
-        >
-          <EuiFlexItem css={{ minWidth: 0 }}>
-            <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
-              {event.action}
-              <EuiText component="span" size="xs" color="subdued">
-                {event.principal ? ` · ${event.principal}` : ''}
-                {' · '}
-                <FormattedRelativePreferenceDate value={event.timestamp} />
-              </EuiText>
-            </EuiText>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty
-              size="xs"
-              iconType="document"
-              onClick={(click: React.MouseEvent<HTMLElement>) => onOpen(click.currentTarget, event)}
-              data-test-subj="aiActionCandidateOpen"
-            >
-              {t('openRecord', 'Open CloudTrail record')}
-            </EuiButtonEmpty>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      ))}
-    </div>
+    <>
+      {t('network.connectedTo', 'Connected to')} <Code>{event.domain ?? where ?? ''}</Code>
+      {event.domain && where ? ` (${where})` : ''}
+    </>
   );
 };

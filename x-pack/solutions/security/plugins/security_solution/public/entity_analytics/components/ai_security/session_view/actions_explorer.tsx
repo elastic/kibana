@@ -8,7 +8,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   EuiAccordion,
-  EuiBadge,
   EuiButtonEmpty,
   EuiFlyoutBody,
   EuiSkeletonText,
@@ -39,11 +38,14 @@ import {
   countOnAction,
   describeToolReport,
   type ActionItem,
+  getActionSeverity,
 } from './action_model';
 import { ActionPanel } from './action_panel';
+import { DetectionSeverityBadge } from '../components/detection_badge';
+import * as act from './action_translations';
 import { ConversationAlert } from './conversation_alert';
 import { ConversationFinding } from './conversation_finding';
-import { ConversationTimeline } from './agent_activity';
+import { ConversationTimeline } from './conversation_timeline';
 import { SessionMap } from './session_map';
 import * as t from './conversation_translations';
 
@@ -80,12 +82,14 @@ const ActionRow = ({
   isOpen,
   selected,
   canOpenMap,
+  agentName,
   onToggle,
   onLocate,
   onOpenFinding,
   onRegister,
 }: {
   item: ActionItem;
+  agentName?: string;
   isOpen: boolean;
   selected: boolean;
   canOpenMap: boolean;
@@ -116,15 +120,31 @@ const ActionRow = ({
           <EuiText size="xs" component="span" color="subdued">
             <PreferenceFormattedDate value={new Date(item.time)} dateFormat="HH:mm:ss" />
           </EuiText>{' '}
-          <strong>{item.title}</strong>
+          {/* The title is plain text, not a link. The whole command is on hover. */}
+          <strong title={item.argumentsText ?? item.title}>{item.title}</strong>
           {item.kind === 'tool_call' && (
-            <EuiText size="xs" component="span" color="subdued" css={{ display: 'block' }}>
+            <EuiText size="xs" component="span" color="subdued" css={{ marginInlineStart: 8 }}>
               {describeToolReport(item.report)}
             </EuiText>
           )}
         </span>
       }
-      extraAction={count > 0 ? <EuiBadge color="warning">{count}</EuiBadge> : undefined}
+      extraAction={
+        count > 0 ? (
+          <span
+            css={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}
+            data-test-subj="aiActionCount"
+          >
+            <DetectionSeverityBadge severity={getActionSeverity(item)} />
+            <EuiText size="xs" component="span" color="subdued">
+              {act.ACTION_COUNT(
+                item.alerts.length,
+                item.policyFindings.filter(({ stillMatches }) => stillMatches).length
+              )}
+            </EuiText>
+          </span>
+        ) : undefined
+      }
     >
       {isOpen && (
         <>
@@ -132,6 +152,7 @@ const ActionRow = ({
           <ActionPanel
             item={item}
             canOpenMap={canOpenMap}
+            agentName={agentName}
             onLocate={onLocate}
             onOpenFinding={onOpenFinding}
           />
@@ -493,6 +514,7 @@ export const ActionsExplorer = ({
                   isOpen={disclosures.get(item.key) ?? item.key === requestedAction?.key}
                   selected={item.key === selectedActionKey}
                   canOpenMap={canOpenMap}
+                  agentName={record.agentName}
                   onToggle={(isOpen) =>
                     setDisclosures((current) => new Map(current).set(item.key, isOpen))
                   }

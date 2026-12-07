@@ -85,7 +85,7 @@ export const OPEN_FINDING = i18n.translate(
 );
 export const VIEW_CURRENT_POLICY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.viewCurrentPolicy',
-  { defaultMessage: 'View current policy' }
+  { defaultMessage: 'Edit current policy' }
 );
 export const POLICY_FINDING = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.policyFinding',
@@ -231,3 +231,13 @@ export const RUN_FAILED = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.conversation.runFailed',
   { defaultMessage: 'This run failed' }
 );
+
+export const AGENT = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.conversation.agent',
+  { defaultMessage: 'Agent' }
+);
+export const AGENT_OPEN = (name: string) =>
+  i18n.translate('xpack.securitySolution.flyout.entityDetails.aiAgent.conversation.agentOpen', {
+    defaultMessage: 'Open {name}, the agent this conversation belongs to',
+    values: { name },
+  });

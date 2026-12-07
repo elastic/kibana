@@ -93,6 +93,8 @@ export interface AiAgentSessionProps {
   alertId?: string;
   initialAlert?: RunAlertRecord;
   initialFinding?: PolicyFinding;
+  /** Set when an asset flyout opened this conversation. The Agent block then goes back to that asset. */
+  fromAsset?: { key: string; goBack: () => void };
   /** Display name, used in the flyout history title. */
   entityName?: string;
   scopeId: string;
@@ -104,6 +106,7 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
   alertId,
   initialAlert,
   initialFinding,
+  fromAsset,
   scopeId,
 }) {
   const { data, record, state, notFound, partial } = useAiAgentSession(sessionId);
@@ -152,7 +155,13 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
       renderHeader={(tabs) => (
         <EuiFlyoutHeader data-test-subj={AI_AGENT_SESSION_TEST_IDS.root}>
           <div css={headerFactsStyles}>
-            <ConversationHeader record={record} session={data.sessions[0]} scopeId={scopeId} />
+            <ConversationHeader
+              record={record}
+              session={data.sessions[0]}
+              scopeId={scopeId}
+              alerts={data.alerts}
+              fromAsset={fromAsset}
+            />
           </div>
           {tabs}
         </EuiFlyoutHeader>

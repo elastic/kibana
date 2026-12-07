@@ -15,6 +15,7 @@ import { rankSessionAlerts } from '../activity/notable_session';
 import type { AgentGroupRow } from '../types';
 import type { ReviewAlert, SessionListRow } from '../sessions/build_session_list';
 import { getShortRuleName } from '../components/detection_badge';
+import { shortenCommand } from '../utils';
 import { placeInventoryAlerts } from './inventory_rows';
 
 export const LEADS_MAX = 4;
@@ -63,15 +64,7 @@ export interface Lead {
   readonly target: LeadTarget;
 }
 
-/** The program and its arguments, without the directory the program was run from: `/opt/x/bin/tool --flag` is `tool --flag`. */
-export const shortenCommand = (command: string): string => {
-  const trimmed = command.trim();
-  const space = trimmed.search(/\s/);
-  const program = space === -1 ? trimmed : trimmed.slice(0, space);
-  const rest = space === -1 ? '' : trimmed.slice(space);
-  const name = program.startsWith('/') ? program.slice(program.lastIndexOf('/') + 1) : program;
-  return `${name || program}${rest}`;
-};
+export { shortenCommand };
 
 const findingWho = (
   finding: PolicyFinding,

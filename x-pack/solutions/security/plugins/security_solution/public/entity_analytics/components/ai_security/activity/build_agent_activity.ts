@@ -100,6 +100,8 @@ export const toOtelRecord = (row: EsqlRecord): OtelRecord | undefined => {
     commandLine: firstString(row['process.command_line']),
     mcpServer: firstString(row['claude_code.events.mcp_server_name']),
     decision: firstString(row['claude_code.events.decision_type']),
+    toMode: firstString(row['claude_code.events.to_mode']),
+    fromMode: firstString(row['claude_code.events.from_mode']),
     model: firstString(row['gen_ai.request.model']),
     inputTokens: toNumber(row['gen_ai.usage.input_tokens']),
     outputTokens: toNumber(row['gen_ai.usage.output_tokens']),
@@ -369,6 +371,8 @@ const toOtelStep = (event: OtelRecord): ActivityStep | undefined => {
         timestamp: event.timestamp,
         eventName: event.eventName,
         mcpServer: event.mcpServer,
+        toMode: event.toMode,
+        fromMode: event.fromMode,
         isMock: event.isMock,
       };
   }

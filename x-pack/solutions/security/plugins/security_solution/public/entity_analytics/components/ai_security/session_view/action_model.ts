@@ -13,7 +13,8 @@ import type {
   ToolCallStep,
   ToolReport,
 } from '../activity/types';
-import { getToolShellCommand } from '../utils';
+import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
+import { getToolShellCommand, shortenCommand } from '../utils';
 import { buildActivityRows } from './activity_rows';
 import { RAN_COMMAND, REQUESTED_COMMAND } from './conversation_translations';
 
@@ -81,7 +82,8 @@ export const getActionTitle = ({
   observedProcess?: boolean;
 }): string => {
   if (command) {
-    const title = cut(oneLine(command), MAX_TITLE);
+    // The program and its arguments, without the directory it ran from. The whole command is on hover.
+    const title = cut(oneLine(shortenCommand(command)), MAX_TITLE);
     return observedProcess ? RAN_COMMAND(title) : REQUESTED_COMMAND(title);
   }
   if (mcpServer) return `Called ${toolName ?? 'a tool'} on the ${mcpServer} MCP server`;
@@ -241,3 +243,18 @@ export const describeToolReport = (report: ActionItem['report']): string => {
   if (report.decision === 'reject') return 'Rejected before it ran';
   return 'The source reported no outcome';
 };
+
+const SEVERITY_RANK: Readonly<Record<string, number>> = { low: 1, medium: 2, high: 3, critical: 4 };
+
+/** The highest severity on an action, among its alerts and the policies of the findings that still match. */
+export const getActionSeverity = ({ alerts, policyFindings }: ActionItem): string | undefined =>
+  [
+    ...alerts.map(({ severity }) => severity),
+    ...policyFindings
+      .filter(({ stillMatches }) => stillMatches)
+      .map(({ policyId }) => getPolicy(policyId)?.severity),
+  ]
+    .filter((severity): severity is string => !!severity)
+    .sort(
+      (a, b) => (SEVERITY_RANK[b.toLowerCase()] ?? 0) - (SEVERITY_RANK[a.toLowerCase()] ?? 0)
+    )[0];

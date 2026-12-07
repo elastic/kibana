@@ -102,7 +102,8 @@ export const buildOtelEventsQuery = (
     '    process.command_line, claude_code.events.mcp_server_name, claude_code.events.decision_type,',
     '    gen_ai.request.model, gen_ai.usage.input_tokens, gen_ai.usage.output_tokens, tags, event.outcome,',
     '    claude_code.events.success, claude_code.events.error, claude_code.events.total_duration_ms,',
-    '    claude_code.events.tool_input, claude_code.events.tool_parameters',
+    '    claude_code.events.tool_input, claude_code.events.tool_parameters,',
+    '    claude_code.events.to_mode, claude_code.events.from_mode',
     '| SORT @timestamp DESC',
     `| LIMIT ${ACTIVITY_MAX_OTEL_EVENTS}`,
   ].join('\n');

@@ -286,14 +286,28 @@ export const AiAssetFlyout = ({
       ];
     })
     .sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
-  const openSession = (session: SessionRecord, alert?: ReviewAlert, finding?: PolicyFinding) =>
-    openAiAgentSessionFlyoutAsChild({
+  const openSession = (session: SessionRecord, alert?: ReviewAlert, finding?: PolicyFinding) => {
+    const opened: { current?: { close: () => void } } = {};
+    opened.current = openAiAgentSessionFlyoutAsChild({
       sessionId: session.id,
       entityName: getAgentDisplayName(session.agentName),
       scopeId: AI_SECURITY_SCOPE_ID,
+      // The conversation's Agent block comes back here instead of opening this asset a second time.
+      fromAsset: {
+        key: row.key,
+        goBack: () => {
+          // The flyout system has no call for "back", so this presses the Back button the flyout already shows.
+          const back = [
+            ...document.querySelectorAll<HTMLElement>('[data-test-subj="euiFlyoutMenuBackButton"]'),
+          ].pop();
+          if (back) back.click();
+          else opened.current?.close();
+        },
+      },
       ...(alert && { alertId: alert.id, initialAlert: alert }),
       ...(finding && { actionKey: finding.actionKey, initialFinding: finding }),
     });
+  };
   const partial = data?.partial === true || isError;
   const [selectedDay, setSelectedDay] = useState<string | undefined>();
   const days = useMemo(

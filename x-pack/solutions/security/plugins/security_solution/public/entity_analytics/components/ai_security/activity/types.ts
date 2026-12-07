@@ -60,6 +60,9 @@ export interface OtelRecord extends ToolReport {
   readonly commandLine?: string;
   readonly mcpServer?: string;
   readonly decision?: string;
+  /** What a permission mode change says it changed to and from, where the record says. */
+  readonly toMode?: string;
+  readonly fromMode?: string;
   readonly model?: string;
   readonly inputTokens?: number;
   readonly outputTokens?: number;
@@ -109,6 +112,8 @@ export interface OtelEventStep {
   readonly timestamp: string;
   readonly eventName?: string;
   readonly mcpServer?: string;
+  readonly toMode?: string;
+  readonly fromMode?: string;
   readonly isMock: boolean;
 }
 

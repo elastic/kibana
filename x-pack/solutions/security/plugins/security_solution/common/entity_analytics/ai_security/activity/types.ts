@@ -77,6 +77,8 @@ export interface RunAlertRecord {
   /** `kibana.alert.risk_score`, 0 to 100. */
   readonly riskScore?: number;
   readonly ruleName?: string;
+  /** The detection the alert's own event names (`rule.name`), as Elastic Defend's behaviour rules do. */
+  readonly eventRuleName?: string;
   /** `kibana.alert.rule.uuid`: the rule's saved object ID, to read its definition. */
   readonly ruleUuid?: string;
 }

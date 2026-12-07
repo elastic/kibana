@@ -101,3 +101,46 @@ export const REVISION_ALLOWED = (revision: number, values: string) =>
     defaultMessage: 'Revision {revision} allowed {values}',
     values: { revision, values },
   });
+
+export const DETECTION = t('detection', 'Detection');
+export const OUTCOME = t('outcome', 'Outcome');
+export const TOOL_CALL_ROW = t('toolCallRow', 'Tool call');
+export const PROCESS_ROW = t('processRow', 'Process');
+export const MATCHED_BY_COMMAND_TEXT = t('matchedByCommandText', 'Matched by command text');
+export const ELASTIC_DEFEND = t('elasticDefend', 'Elastic Defend');
+export const CANDIDATE_TAG = t('candidateTag', 'Candidate: same bucket and time');
+export const MOCK_TAG = t('mockTag', 'Mock data');
+export const ON_BUCKET = (bucket: string) =>
+  i18n.translate('xpack.securitySolution.flyout.entityDetails.aiAgent.action.onBucket', {
+    defaultMessage: 'on {bucket}',
+    values: { bucket },
+  });
+export const EVIDENCE_COUNT = (count: number) =>
+  i18n.translate('xpack.securitySolution.flyout.entityDetails.aiAgent.action.evidenceCount', {
+    defaultMessage: 'Evidence · {count, plural, one {# record} other {# records}}',
+    values: { count },
+  });
+export const SHOW_MORE_RECORDS = (count: number) =>
+  i18n.translate('xpack.securitySolution.flyout.entityDetails.aiAgent.action.showMoreRecords', {
+    defaultMessage: 'Show {count} more',
+    values: { count },
+  });
+export const SHOW_ARGUMENTS = t('showArguments', 'Show arguments');
+export const HIDE_ARGUMENTS = t('hideArguments', 'Hide arguments');
+export const TIMELINE_BUTTON = t('timelineButton', 'Timeline');
+export const MAP_BUTTON = t('mapButton', 'Session map');
+export const ACTION_COUNT = (alerts: number, findings: number) =>
+  [
+    alerts > 0 &&
+      i18n.translate('xpack.securitySolution.flyout.entityDetails.aiAgent.action.alertCount', {
+        defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
+        values: { count: alerts },
+      }),
+    findings > 0 &&
+      i18n.translate('xpack.securitySolution.flyout.entityDetails.aiAgent.action.findingCount', {
+        defaultMessage: '{count, plural, one {# finding} other {# findings}}',
+        values: { count: findings },
+      }),
+  ]
+    .filter(Boolean)
+    .join(', ');
