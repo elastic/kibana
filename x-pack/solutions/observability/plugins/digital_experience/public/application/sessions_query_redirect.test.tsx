@@ -74,6 +74,7 @@ describe('SessionsQueryRedirect', () => {
     withJsErrors: false,
     withFailedRequests: false,
     withFrustration: false,
+    withReplay: false,
     sortField: 'start_time',
     sortDirection: 'desc',
     page: 0,
@@ -142,6 +143,22 @@ describe('SessionsQueryRedirect', () => {
     expect(readSessionsState()).toEqual({
       query: { source: 'otel', ...validValues },
       state: { ...defaultState, ...validValues },
+    });
+  });
+
+  it('preserves the replay filter and focus when cleaning a Sessions detail URL', () => {
+    const history = renderAt(
+      '/storefront-web/sessions/session-1?search=&withReplay=true&focus=replay'
+    );
+
+    expect(history.action).toBe('REPLACE');
+    expect(Object.fromEntries(new URLSearchParams(history.location.search))).toEqual({
+      focus: 'replay',
+      withReplay: 'true',
+    });
+    expect(readSessionsState()).toEqual({
+      query: { source: 'classic', withReplay: true, focus: 'replay' },
+      state: { ...defaultState, withReplay: true },
     });
   });
 
