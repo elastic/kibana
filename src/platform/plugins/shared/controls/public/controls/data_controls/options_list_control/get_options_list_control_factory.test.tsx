@@ -18,7 +18,19 @@ import { getOptionsListControlFactory } from './get_options_list_control_factory
 import type { OptionsListDSLControlState } from '@kbn/controls-schemas';
 import { optionsListDSLControlSchema } from '@kbn/controls-schemas';
 import { firstValueFrom, of } from 'rxjs';
+import { EsqlSource } from '@kbn/data-source';
+import type { FilterableSource } from '@kbn/data-source';
 import type { OptionsListControlApi } from './types';
+
+const mockGetESQLSingleColumnValues = jest.fn();
+jest.mock('../../../../common/options_list/get_esql_single_column_values', () => {
+  const fn = (...args: unknown[]) => mockGetESQLSingleColumnValues(...args);
+  fn.isSuccess = (result: unknown) => !!result && 'column' in (result as Record<string, unknown>);
+  fn.isMultiColumnError = () => false;
+  fn.hasNoResults = () => false;
+  fn.isNumericResult = () => false;
+  return { getESQLSingleColumnValues: fn };
+});
 
 describe('Options List Control Api', () => {
   const uuid = 'myControl1';
@@ -390,6 +402,91 @@ describe('Options List Control Api', () => {
         parentApi: {},
       });
       expect(() => api.cancelRequests()).not.toThrow();
+    });
+  });
+
+  // The saved state is applied in one go: the source first, then the selections. Selections are
+  // cleared when the source or the field changes, so that has to happen before they are restored.
+  describe('reset to the saved state', () => {
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const resetTo = async (
+      initialState: OptionsListDSLControlState,
+      lastSavedState: OptionsListDSLControlState
+    ) => {
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState,
+        finalizeApi,
+        uuid,
+        parentApi: {
+          lastSavedStateForChild$: () => of(lastSavedState),
+          getLastSavedStateForChild: () => lastSavedState,
+        },
+      });
+      await flush();
+      await api.applySerializedState(lastSavedState);
+      await flush();
+      return api.serializeState();
+    };
+
+    test('keeps the saved selections of a field control whose data view changes', async () => {
+      dataViewsService.get = jest
+        .fn()
+        .mockImplementation(async (id: string) =>
+          Object.assign(await getDataView('myDataViewId'), { id })
+        );
+      const savedState = optionsListDSLControlSchema.parse({
+        values_source: ControlValuesSource.FIELD,
+        data_view_id: 'savedDataViewId',
+        field_name: 'myFieldName',
+        selected_options: ['saved option'],
+      });
+
+      const state = await resetTo({ ...savedState, data_view_id: 'otherDataViewId' }, savedState);
+
+      expect(state).toEqual(
+        expect.objectContaining({
+          data_view_id: 'savedDataViewId',
+          selected_options: ['saved option'],
+        })
+      );
+    });
+
+    test('keeps the saved selections of a query control whose column changes', async () => {
+      const esqlSource: FilterableSource = {
+        kind: 'esql',
+        id: 'esqlDatasetId',
+        title: 'logs',
+        fields: [],
+        getFieldByName: (name: string) => ({ name, type: 'string' }),
+        isTimeBased: () => false,
+      };
+      const forDataset = jest.spyOn(EsqlSource, 'forDataset').mockResolvedValue({
+        kind: 'esql',
+        toFilterableSource: async () => esqlSource,
+      } as unknown as EsqlSource);
+      mockGetESQLSingleColumnValues.mockImplementation(async ({ query }: { query: string }) => ({
+        values: ['saved option'],
+        column: { name: query.includes('savedColumn') ? 'savedColumn' : 'otherColumn' },
+      }));
+      const savedState = optionsListDSLControlSchema.parse({
+        values_source: ControlValuesSource.ESQL,
+        esql_query: 'FROM logs | KEEP savedColumn',
+        selected_options: ['saved option'],
+      });
+
+      const state = await resetTo(
+        { ...savedState, esql_query: 'FROM logs | KEEP otherColumn', selected_options: [] },
+        savedState
+      );
+      forDataset.mockRestore();
+
+      expect(state).toEqual(
+        expect.objectContaining({
+          esql_query: 'FROM logs | KEEP savedColumn',
+          selected_options: ['saved option'],
+        })
+      );
     });
   });
 });

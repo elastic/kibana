@@ -82,7 +82,7 @@ export type DataControlStateManager = Omit<StateManager<DataControlState>, 'api'
     valuesSourceSelection$: Observable<{
       valuesSource: ControlValuesSource;
       sourceId: string;
-      fieldName?: string;
+      fieldName: string;
     }>;
     onSelectionChange: () => void;
     setOutputFilter: (filter: Filter | undefined) => void;
@@ -337,36 +337,27 @@ export const initializeDataControlManager = async <EditorState extends object = 
     )
     .subscribe((plan) => valuesSourceFetchPlan$.next(plan));
 
-  // A data view control is selected by its data view and field. A query control by the dataset its
-  // query reads and the column it returns, so editing the text of the query does not change it.
-  const dataViewSelection$ = combineLatest([
-    dataControlStateManager.api.dataViewId$,
-    dataControlStateManager.api.fieldName$,
-  ]).pipe(
-    map(([dataViewId, fieldName]) => ({
-      valuesSource: ControlValuesSource.FIELD,
-      sourceId: dataViewId ?? '',
-      fieldName,
-    }))
-  );
-  const esqlSelection$ = combineLatest([
-    dataSources$.pipe(
-      map((nextDataSources) => nextDataSources?.[0]?.id),
-      filter((sourceId): sourceId is string => sourceId !== undefined)
-    ),
-    // the column is not known while the next query runs
-    fieldName$.pipe(filter((fieldName): fieldName is string => fieldName !== undefined)),
-  ]).pipe(
-    map(([sourceId, fieldName]) => ({
-      valuesSource: ControlValuesSource.ESQL,
-      sourceId,
-      fieldName,
-    }))
-  );
+  // A field control stores the id of its data view. A query control stores none: the dataset that
+  // its query reads is only known once the query is resolved, so editing its text changes nothing.
   const valuesSourceSelection$ = dataControlStateManager.api.valuesSource$.pipe(
-    switchMap((valuesSource) =>
-      valuesSource === ControlValuesSource.ESQL ? esqlSelection$ : dataViewSelection$
-    ),
+    switchMap((valuesSource) => {
+      const isEsql = valuesSource === ControlValuesSource.ESQL;
+      const sourceId$ = isEsql
+        ? dataSources$.pipe(map((nextDataSources) => nextDataSources?.[0]?.id))
+        : dataControlStateManager.api.dataViewId$.pipe(map((dataViewId) => dataViewId ?? ''));
+      return combineLatest([sourceId$, fieldName$]).pipe(
+        // the dataset and the column of a query are not known while it runs
+        filter(
+          (selection): selection is [string, string] =>
+            selection[0] !== undefined && selection[1] !== undefined
+        ),
+        map(([sourceId, fieldName]) => ({
+          valuesSource: isEsql ? ControlValuesSource.ESQL : ControlValuesSource.FIELD,
+          sourceId,
+          fieldName,
+        }))
+      );
+    }),
     distinctUntilChanged(isEqual)
   );
 
