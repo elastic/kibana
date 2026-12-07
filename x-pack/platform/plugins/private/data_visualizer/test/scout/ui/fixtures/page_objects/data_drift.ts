@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { escapeRegExp } from 'lodash';
 import type { Locator, ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { setComboBoxValue } from '../combo_box_helpers';
@@ -64,7 +63,7 @@ export class DataDrift {
     await this.dataSourceSelectorButton.waitFor({ state: 'visible' });
     // The accessible name includes the visible "Data view" label prefix.
     await expect(this.dataSourceSelectorButton).toHaveAccessibleName(
-      new RegExp(`^(Data view )?${escapeRegExp(expectedTitle)}$`),
+      `Data view ${expectedTitle}`,
       { timeout: 5000 }
     );
   }

@@ -99,7 +99,10 @@ export abstract class DiscoverLayout extends DiscoverSave {
    * "Data view" prefix, so match it as optional instead of comparing the full string.
    */
   async expectSelectedDataView(name: string, options?: { timeout?: number }) {
-    await expect(this.getSelectedDataView()).toHaveAccessibleName(
+    const dataView = this.getSelectedDataView();
+    // Check the value separately so a view named e.g. "Data view Logs" can't satisfy the optional prefix.
+    await expect(dataView.getByTestId('fullText')).toHaveText(name, options);
+    await expect(dataView).toHaveAccessibleName(
       new RegExp(`^(Data view )?${escapeRegExp(name)}$`),
       options
     );

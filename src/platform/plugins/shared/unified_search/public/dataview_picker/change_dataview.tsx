@@ -167,15 +167,16 @@ export function ChangeDataView({
   }, []);
 
   const createTrigger = function () {
-    const { label, title, 'data-test-subj': dataTestSubj, fullWidth, ...rest } = trigger;
+    const { label, title, 'data-test-subj': dataTestSubj, fullWidth, id, ...rest } = trigger;
+    const effectiveTriggerId = id ?? triggerId;
     return (
       <EuiFormControlButton
         compressed={compressed}
         css={styles.trigger}
         isInvalid={isMissingCurrent}
         disabled={isDisabled}
-        id={triggerId}
-        aria-labelledby={showDataViewLabel ? `${labelId} ${triggerId}` : undefined}
+        id={effectiveTriggerId}
+        aria-labelledby={showDataViewLabel ? `${labelId} ${effectiveTriggerId}` : undefined}
         data-test-subj={dataTestSubj}
         aria-expanded={isPopoverOpen}
         aria-controls={popoverId}
