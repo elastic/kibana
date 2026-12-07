@@ -32,6 +32,7 @@
     "@kbn/scout",
     "@kbn/es",
     "@kbn/test-es-server",
+    "@kbn/core-test-helpers-kbn-server",
   ],
   "exclude": [
     "target/**/*",
