@@ -68,8 +68,8 @@ const renderWith = (
       typeof value === 'string' && value.startsWith('${{')
         ? evaluate(value, scope)
         : typeof value === 'string'
-        ? engine.parseAndRenderSync(value, scope)
-        : value,
+          ? engine.parseAndRenderSync(value, scope)
+          : value,
     ])
   );
 
@@ -103,6 +103,15 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       { type: 'scheduled', with: { every: '1440m' } },
       expect.objectContaining({ type: 'manual' }),
     ]);
+  });
+
+  it('sets the step size and Liquid limits itself rather than taking the engine defaults', () => {
+    expect(render().settings).toEqual(
+      expect.objectContaining({
+        'max-step-size': '10mb',
+        liquid: { parseLimit: 150000, renderLimit: 2000, memoryLimit: 30000000 },
+      })
+    );
   });
 
   it('builds as an execution graph, as the workflow engine runs it', () => {

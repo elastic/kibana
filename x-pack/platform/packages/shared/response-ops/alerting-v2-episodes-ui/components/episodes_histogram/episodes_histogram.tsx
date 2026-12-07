@@ -37,7 +37,7 @@ import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { HttpStart } from '@kbn/core-http-browser';
 import type { LensPublicStart } from '@kbn/lens-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import { buildModifiedVisAttributes } from '../../utils/episodes_color_mapping';
 import { HISTOGRAM_BREAKDOWN_COLUMNS } from '../../constants';

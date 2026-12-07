@@ -92,6 +92,7 @@ dependsOn:
   - '@kbn/core-chrome-browser-context-mocks'
   - '@kbn/router-utils'
   - '@kbn/test'
+  - '@kbn/context-engine-common'
 tags:
   - plugin
   - prod
