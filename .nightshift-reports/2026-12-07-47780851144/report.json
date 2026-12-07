@@ -1,0 +1,134 @@
+{
+  "verdict": "partial",
+  "summary": "I triaged 9 pull requests merged in the last day and ran 4 charters on `68725a31e7`. The platform pieces Nightshift depends on held up: Agent Builder runs tools through EIS, the MCP `_meta` change (#309034) sends the right keys, the dreaming `settle_minutes` setting (#308561) reaches the rendered workflow, and the ES|QL editor (#309043, #309635) and the filter editor (#306394) behave as the PRs describe. The one thing I could not finish is a full Nightshift investigation: Kibana's gRPC call to `sandbox-api.zt.qa.elastic.cloud:443` is refused by the River egress proxy (squid `ERR_ACCESS_DENIED`), so every investigation fails in its before-agent workflow, and the real LLM answer and ORCA tool calls were not observed. The `_recall` route that #309464 adds audit logging to is not registered on this commit, so the audit event cannot be triggered over HTTP.",
+  "approach": "Triage by file list and diffs of the 9 PRs against what Nightshift imports (context engine AI indices, agent builder and MCP tools, workflows, unified search bar, ES|QL editor, actions). Four charters: (1) Nightshift investigation end to end, (2) Context Engine: `_recall` audit (#309464) and dreaming `settle_minutes` (#308561), (3) Agent Builder MCP tool `_meta` (#309034) against a local mock MCP server, (4) shared editors: ES|QL validation and monaco-esql bump (#309043, #309635) and Unified Search filter editor (#306394) in the Nightshift Sources page and Discover.",
+  "setup": [
+    "Housekeeping: 1 `nightshift-e2e/*` branch existed (`47779463140`, tip 08:26 UTC, 5 minutes old); deleted 0 branches.",
+    "Pinned `68725a31e7984148ceabd03ffa7512adcd6cfcdd` and ran `/tmp/stack-up.sh`: every step passed (Elasticsearch 46s, EIS 4s, Kibana 30s, connector 32s, availability `{\"available\":true}`).",
+    "The stack script's connector step logged `Could not reach sandbox-api.zt.qa.elastic.cloud:443 to check the sandbox credential; continuing` (proxy 403). Retried the host through the daemon proxy 4 times, through the env proxy once and directly once: always refused.",
+    "To exercise the Context Engine routes I switched on `contextEngine:enabled` (space) and `contextEngine:memoryEnabled` (global). My first attempt to set the space-scoped key through the global settings route returned a 500 (see findings).",
+    "Ran a local mock MCP server on 127.0.0.1:8765 for charter 3 (a mock, not a real MCP server)."
+  ],
+  "checks": [
+    {
+      "title": "Investigations: availability and start through the API",
+      "status": "pass",
+      "via": ["api"],
+      "details": "`GET /internal/nightshift/investigations/availability` returned `{\"available\":true}`. `POST /internal/nightshift/investigations` with a manual question returned an `investigation_id` twice, the quota was charged (manual 0 -> 1 of 5, then 1 -> 2) and both investigations appear in the Nightshift landing page (\"2 investigations need you\").",
+      "screenshots": [{"file": "shots/01-nightshift-landing.png", "caption": "Nightshift landing page listing the two started investigations"}]
+    },
+    {
+      "title": "Investigations: run completes with a real model answer and ORCA tool calls",
+      "status": "skipped",
+      "via": ["api", "ui", "log"],
+      "details": "Not completed. Both investigations ended `investigation_run_failed` within about 30 seconds: the before-agent workflow calls sandbox-api over gRPC and the River proxy answers the CONNECT to `sandbox-api.zt.qa.elastic.cloud:443` with 403 (squid `ERR_ACCESS_DENIED`). The same failure hits `converse` against `nightshift.assistant` and `nightshift.investigation` (HTTP 500 `workflowExecutionFailed`). Because of this, the model answer quality and `orcabench-es` tool calls could not be judged. Cause is the sandbox network, not the product.",
+      "evidence": "E Failed to connect to sandbox-api.zt.qa.elastic.cloud:443 through proxy 127.0.0.1:3001 with status 403\n[ERROR][plugins.agentBuilder.services.execution] Error executing agent: Error: 14 UNAVAILABLE: No connection established.",
+      "screenshots": [{"file": "shots/07-failed-investigation-chat.png", "caption": "Failed investigation in the chat view: 'Investigation run failed' with the failure reason"}]
+    },
+    {
+      "title": "Investigations: a failed run is shown as failed to the user",
+      "status": "pass",
+      "via": ["ui", "api"],
+      "details": "When the run failed, the conversation shows an 'An error occurred' row and an 'Investigation run failed' card with the request and the failure reason; the conversation events hold `execution_failed` and `investigation_run_failed`. The failure is visible, not shown as an empty success. The failure reason text (`14 UNAVAILABLE: No connection established. Last error: undefined. Resolution note:`) is raw and not very helpful to a user, but that is the upstream gRPC message.",
+      "screenshots": [{"file": "shots/07-failed-investigation-chat.png", "caption": "Investigation run failed card"}]
+    },
+    {
+      "title": "Agent Builder / EIS: converse with a real model and tool call",
+      "status": "pass",
+      "via": ["api"],
+      "details": "`POST /api/agent_builder/converse` on `elastic-ai-agent` answered in 9 to 15 seconds through `.anthropic-claude-5.5-opus-chat_completion`; a second prompt made it call `platform.core.list_indices` and summarize the result correctly (one `logs-agent_builder.otel-default` data stream). This confirms inference through EIS and tool execution work on this commit.",
+      "evidence": "{\"resp\":\"2 + 2 = 4.\", model: anthropic-claude-5.5-opus, input_tokens 25082}"
+    },
+    {
+      "title": "Workflows: create and run a simple workflow",
+      "status": "pass",
+      "via": ["api"],
+      "details": "Created `e2e simple` (manual trigger, `data.set` step) through `POST /api/workflows/workflow` and ran it: execution `completed` in 219 ms. The engine that Nightshift automations and dreaming sit on works after #304409 and #309647."
+    },
+    {
+      "title": "Context Engine `_recall` audit logging (#309464): route reachable",
+      "status": "skipped",
+      "via": ["api"],
+      "details": "`POST /api/context_engine/_recall` returns 404 `Not Found` for every body, including an invalid one that should return 400, with `contextEngine:enabled` and `contextEngine:memoryEnabled` both on and `GET /api/context_engine/ai_index` returning 200. `registerRecallRoutes` is defined in `server/routes/recall.ts` but nothing in `server/plugin.ts` calls it; #307994 states 'The route is not wired into `server/plugin.ts` yet'. So the `memory_recall` audit event cannot be triggered over HTTP on this commit. This looks like planned work in progress, not a regression, so I did not file a bug. Unit tests for the recall client and dreaming schedule pass (2 suites, 93 tests)."
+    },
+    {
+      "title": "Dreaming `settle_minutes` (#308561): validation and rendered workflow",
+      "status": "pass",
+      "via": ["api"],
+      "details": "`PUT /internal/context_engine/ai_index/nightshift-semantic-memory/dreaming` rejects 0 (`must be equal to or greater than [1]`), 61 (`lower than [60]`) and 1.5 (`Must be a whole number`) with 400, and accepts 1. The installed transcript-dreaming workflow then shows `settle_minutes: 1` in its `read_transcripts` step and is `valid: true`; saving the config again without `settle_minutes` renders `settle_minutes: 5`, the step default."
+    },
+    {
+      "title": "Agent Builder MCP tools (#309034): `_meta` sent only when opted in",
+      "status": "pass",
+      "via": ["api", "script"],
+      "details": "Against a local mock MCP server (mock, not a real server): a tool created with `include_metadata: true` sent `_meta` with `co.elastic.kibana/username` on a direct `_execute`; the tool without the flag sent no `_meta`. Called from an agent conversation, `_meta` held `username`, `user_profile_uid`, `agent_id`, `conversation_id` and `agent_execution_id`, as the PR describes.",
+      "evidence": "{\"rpc\":\"tools/call\",\"params\":{\"name\":\"echo\",\"arguments\":{\"text\":\"hello\"},\"_meta\":{\"co.elastic.kibana/username\":\"elastic_serverless\",\"co.elastic.kibana/user_profile_uid\":\"u_v6jV...\",\"co.elastic.kibana/agent_id\":\"e2e-agent\",\"co.elastic.kibana/conversation_id\":\"c516ebb6-...\",\"co.elastic.kibana/agent_execution_id\":\"14862157-...\"}}}"
+    },
+    {
+      "title": "ES|QL editor (#309043, #309635): valid query and unused LET warning",
+      "status": "pass",
+      "via": ["ui"],
+      "details": "In Nightshift Sources > Create source, the editor (monaco-esql 4.46.0) loads, highlights and shows no markers for `FROM logs-* | LIMIT 5` beyond Nightshift's own source rule ('only WHERE may follow FROM'). A query with an unused LET binding (`LET a = (ROW x = 1); ROW y = 2`) shows '1 warning' and no errors, as #309043 intends. A FROM subquery shows no markers.",
+      "screenshots": [{"file": "shots/05-esql-unused-let.png", "caption": "Unused LET binding reported as a warning in the Create source editor"}]
+    },
+    {
+      "title": "Unified Search filter editor (#306394): filter whose data view is missing",
+      "status": "pass",
+      "via": ["ui"],
+      "details": "In Discover I opened a filter pill pointing at a data view id that does not exist. 'Edit filter' opens, selects the data view that has the filter's fields and shows the callout 'This filter's data view isn't available, so e2e logs was selected because it has the filter's fields.' Fields and values are editable and 'Update filter' is enabled. The Nightshift Sources search bar (which embeds the same SearchBar, filter bar hidden) renders and accepts input.",
+      "screenshots": [{"file": "shots/06-filter-editor-missing-dataview.png", "caption": "Edit filter with the missing-data-view callout"}]
+    }
+  ],
+  "findings": [
+    {
+      "kind": "note",
+      "title": "sandbox-api host is blocked by the River egress proxy, so investigations cannot run in this session",
+      "details": "Operation that failed: starting any Nightshift investigation (and any agent run whose before-agent workflow allocates a sandbox). Hostname: `sandbox-api.zt.qa.elastic.cloud` (port 443). The River proxy answers the CONNECT with 403 and squid reports `ERR_ACCESS_DENIED`; `registry.npmjs.org` and `github.com` answered through the same proxy at the same time. To fix, add `sandbox-api.zt.qa.elastic.cloud` under `network.allowed` in `.river/config.yaml` on the default branch (or under Settings > Sandbox network) and start a new session. Until then the LLM investigation answer and ORCA tool calls cannot be verified here.",
+      "area": "environment"
+    },
+    {
+      "kind": "concern",
+      "short": "Static workflow installed after ready",
+      "title": "Kibana logs a warning at startup that Nightshift installs a static managed workflow after `ready()`",
+      "details": "On every start, `plugins.workflowsManagement` logs: \"Managed workflows: 'system-nightshift-investigation-failure-sweep-default' (static workflow 'system-nightshift-investigation-failure-sweep') installed by plugin 'nightshiftInvestigations' after ready(). Static workflows should be installed before calling ready(). Consider using lifecycle: 'dynamic' or installing during start().\" The sweep workflow is installed and works, so I could not show user impact, and I did not check which merged PR (if any) introduced it, so the cause is unknown.",
+      "area": "nightshift_investigations",
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "note",
+      "title": "`_recall` route is not registered, so #309464's audit event is only covered by unit tests",
+      "details": "`registerRecallRoutes` has no caller in `context_engine/server/plugin.ts`; the route 404s even for invalid bodies. #307994 said the wiring would follow. Until it lands, the `memory_recall` audit event cannot be checked end to end over HTTP.",
+      "area": "context_engine",
+      "suspectedPrs": [309464]
+    },
+    {
+      "kind": "note",
+      "title": "A space-scoped setting sent to the global settings route returns 500",
+      "details": "I caused this: `POST /internal/kibana/global_settings` with `{\"changes\":{\"contextEngine:enabled\":true}}` (a space-scoped key) returned HTTP 500 with only `500 Server Error` in the log. A 400 would be friendlier, but this is unrelated to the merged PRs and I did not investigate further.",
+      "area": "advanced_settings"
+    },
+    {
+      "kind": "positive",
+      "title": "MCP `_meta` call details work end to end and stay off by default",
+      "details": "The opted-in tool sends user, profile, agent, conversation and execution ids; the default tool sends nothing extra.",
+      "area": "agent_builder",
+      "suspectedPrs": [309034]
+    }
+  ],
+  "environmentChanges": [
+    "Global setting `contextEngine:memoryEnabled` and space setting `contextEngine:enabled` switched on.",
+    "Dreaming config on `nightshift-semantic-memory` enabled with a `note` fact type (settle_minutes back to default).",
+    "Created connector `e2e-mcp`, MCP tools `e2e.echo_meta` and `e2e.echo_plain`, agent `e2e-agent`, workflow `e2e-simple` and data view `e2e-dv`.",
+    "Two failed manual investigations (bcba3652-..., b0b1a8c2-...) and local mock MCP server on port 8765 left running."
+  ],
+  "notCovered": [
+    "A full Nightshift investigation with a real model answer and `orcabench-es` tool calls: blocked by the sandbox-api host (see findings).",
+    "Slack delivery: no Slack connector or workspace in the sandbox.",
+    "`memory_recall` audit events from `_recall` (#309464): route not registered on this commit.",
+    "#304409 (workflow debugger with step mocks and breakpoints), #309647 (workflow step schema regeneration): only a plain workflow run was exercised; the debugger UI was not driven.",
+    "Dreaming workflows actually running on a schedule with settle minutes (#308561): only the rendered workflow and API validation were checked, no session events to dream over.",
+    "#309655 (Scout manifests): test tooling only, not relevant to Nightshift.",
+    "MCP tool create/edit form checkbox and bulk import UI (#309034): API only."
+  ],
+  "smoke": false
+}
