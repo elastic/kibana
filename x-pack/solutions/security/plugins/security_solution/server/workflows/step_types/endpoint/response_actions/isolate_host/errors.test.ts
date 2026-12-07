@@ -9,14 +9,11 @@ import { ExecutionError } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import { RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import { HOST_NOT_ENROLLED } from '../../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
-import { buildActionNotFoundMessage } from '../../../../../endpoint/services/actions/action_details_by_id';
+import { buildActionNotFoundMessage } from '../../../../../endpoint/services/actions/utils/fetch_action_request_by_id';
+import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';
 import { mapDispatchError, toResponseActionExecutionError } from './errors';
 
-const options = {
-  stepId: 'security.isolateHost',
-  privilege: 'canIsolateHost',
-  endpointIds: ['host-a', 'host-b'],
-};
+const options = { stepId: 'security.isolateHost', privilege: 'canIsolateHost' };
 const apiError = (status: number, body: object = {}, message = 'HTTP error') =>
   new KibanaApiCallError({ status, body, headers: {}, message });
 
@@ -39,6 +36,12 @@ describe('response action errors', () => {
         });
       }
     );
+
+    it('should allow a retry only when asked', () => {
+      expect(
+        toResponseActionExecutionError('REQUEST_REJECTED', 'm', undefined, { retryable: true })
+      ).toMatchObject({ retryable: true });
+    });
   });
 
   describe('mapDispatchError', () => {
@@ -70,8 +73,8 @@ describe('response action errors', () => {
       });
     });
 
-    it.each([400, 404, 409, 422, 429, 499])(
-      'should reject other HTTP %s as invalid input',
+    it.each([400, 404, 409, 422, 499])(
+      'should reject other HTTP %s as a rejected request without retries',
       (status) => {
         const message = 'The following agent IDs do not support isolate: a';
         expect(mapDispatchError(apiError(status, { message }), options)).toMatchObject({
@@ -79,42 +82,57 @@ describe('response action errors', () => {
           error: {
             type: 'ValidationError',
             retryable: false,
-            details: { code: 'INVALID_INPUT', status },
+            details: { code: 'REQUEST_REJECTED', status },
             message: `security.isolateHost request was rejected (HTTP ${status}): ${message}. No action was created.`,
           },
         });
       }
     );
 
-    it("should map Fleet's agent-not-found 404 for a requested host outside the space", () => {
+    it('should let the engine retry HTTP 429, which is rejected before anything is sent', () => {
+      expect(mapDispatchError(apiError(429, { message: 'busy' }), options)).toMatchObject({
+        kind: 'rejected',
+        error: { retryable: true, details: { code: 'REQUEST_REJECTED', status: 429 } },
+      });
+    });
+
+    it('should map the route code for an agent outside the space', () => {
+      const message = 'Agent host-b not found';
       expect(
-        mapDispatchError(apiError(404, { message: 'Agent host-b not found' }), options)
+        mapDispatchError(
+          apiError(404, {
+            message,
+            attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE },
+          }),
+          options
+        )
       ).toMatchObject({
         kind: 'rejected',
         error: {
           type: 'ValidationError',
           retryable: false,
           details: { code: 'AGENTS_NOT_IN_SPACE' },
-          message:
-            'Endpoint host-b is not an Elastic Defend host in this space. No action was created.',
+          message: `At least one of the endpoint_ids is not an Elastic Defend host in this space (${message}). No action was created.`,
         },
       });
     });
 
-    it.each(['Agent other-host not found', 'Agent host-b not found.', 'Agent  not found'])(
-      'should keep a 404 that does not name a requested host as invalid input: %s',
-      (message) => {
-        expect(mapDispatchError(apiError(404, { message }), options)).toMatchObject({
-          kind: 'rejected',
-          error: { details: { code: 'INVALID_INPUT', status: 404 } },
-        });
-      }
-    );
+    it.each([
+      [404, { message: 'Agent host-b not found' }],
+      [404, { message: 'x', attributes: { code: 'OTHER' } }],
+      [404, { message: 'x', attributes: null }],
+      [400, { message: 'x', attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE } }],
+    ])('should not read HTTP %s body %p as an agent outside the space', (status, body) => {
+      expect(mapDispatchError(apiError(status, body), options)).toMatchObject({
+        kind: 'rejected',
+        error: { details: { code: 'REQUEST_REJECTED', status } },
+      });
+    });
 
     it('should treat only a non-empty read-back action id as the read-back 404', () => {
       expect(
         mapDispatchError(apiError(404, { message: buildActionNotFoundMessage('') }), options)
-      ).toMatchObject({ kind: 'rejected', error: { details: { code: 'INVALID_INPUT' } } });
+      ).toMatchObject({ kind: 'rejected', error: { details: { code: 'REQUEST_REJECTED' } } });
       expect(
         mapDispatchError(apiError(404, { message: buildActionNotFoundMessage('a-1') }), options)
       ).toMatchObject({ kind: 'unconfirmed' });
@@ -157,7 +175,7 @@ describe('response action errors', () => {
       });
       expect(mapDispatchError(apiError(400, {}, HOST_NOT_ENROLLED), options)).toMatchObject({
         kind: 'rejected',
-        error: { details: { code: 'INVALID_INPUT' } },
+        error: { details: { code: 'REQUEST_REJECTED' } },
       });
     });
 

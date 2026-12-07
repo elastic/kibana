@@ -92,11 +92,7 @@ export const dispatchResponseAction = async (
     }
     logger.warn(`${stepId}: dispatch unconfirmed: the response had no usable action id`);
   } catch (error) {
-    const failure = mapDispatchError(error, {
-      stepId,
-      privilege,
-      endpointIds: input.endpointIds,
-    });
+    const failure = mapDispatchError(error, { stepId, privilege });
     if (failure.kind === 'rejected') return failure;
     logger.warn(`${stepId}: dispatch unconfirmed: ${failure.reason}`);
   }

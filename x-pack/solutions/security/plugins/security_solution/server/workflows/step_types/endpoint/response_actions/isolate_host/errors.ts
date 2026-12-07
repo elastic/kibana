@@ -10,12 +10,14 @@ import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { ResponseActionStepExecutionErrorCode } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import { RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import { HOST_NOT_ENROLLED } from '../../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
-import { buildActionNotFoundMessage } from '../../../../../endpoint/services/actions/action_details_by_id';
+import { buildActionNotFoundMessage } from '../../../../../endpoint/services/actions/utils/fetch_action_request_by_id';
+import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';
 
 export const toResponseActionExecutionError = (
   code: ResponseActionStepExecutionErrorCode,
   message: string,
-  extra?: Record<string, string | number>
+  extra?: Record<string, string | number>,
+  { retryable = false }: { retryable?: boolean } = {}
 ): ExecutionError =>
   new ExecutionError({
     type: RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES.some(
@@ -25,7 +27,7 @@ export const toResponseActionExecutionError = (
       : 'ValidationError',
     message,
     details: { code, ...extra },
-    retryable: false,
+    retryable,
   });
 
 /**
@@ -41,13 +43,14 @@ const isActionReadBackNotFound = (message: string): boolean =>
   message.startsWith(READ_BACK_PREFIX) &&
   message.endsWith(READ_BACK_SUFFIX);
 
-/**
- * Fleet's `getAgentById` throws `AgentNotFoundError` with this message (route status 404) when the agent does not
- * exist or belongs to another space. Matched only for a requested id, so other 404s stay `INVALID_INPUT`.
- */
-const buildFleetAgentNotFoundMessage = (agentId: string) => `Agent ${agentId} not found`;
-const findAgentNotFoundInSpace = (message: string, endpointIds: readonly string[]) =>
-  endpointIds.find((endpointId) => message === buildFleetAgentNotFoundMessage(endpointId));
+/** `attributes.code` of an endpoint route error body, when the route sets one. */
+const readRouteErrorCode = (body: unknown): unknown => {
+  if (typeof body !== 'object' || body === null || !('attributes' in body)) return undefined;
+  const { attributes } = body;
+  return typeof attributes === 'object' && attributes !== null && 'code' in attributes
+    ? attributes.code
+    : undefined;
+};
 
 export type DispatchFailure =
   | { kind: 'rejected'; error: ExecutionError }
@@ -55,11 +58,7 @@ export type DispatchFailure =
 
 export const mapDispatchError = (
   error: unknown,
-  {
-    stepId,
-    privilege,
-    endpointIds,
-  }: { stepId: string; privilege: string; endpointIds: readonly string[] }
+  { stepId, privilege }: { stepId: string; privilege: string }
 ): DispatchFailure => {
   if (error instanceof KibanaApiCallError) {
     const { status, body } = error;
@@ -79,16 +78,16 @@ export const mapDispatchError = (
         ),
       };
     }
-    const agentNotInSpace =
-      status === 404 && typeof bodyMessage === 'string'
-        ? findAgentNotFoundInSpace(bodyMessage, endpointIds)
-        : undefined;
-    if (agentNotInSpace !== undefined) {
+    // The route rejects the whole request when any id belongs to another space.
+    if (
+      status === 404 &&
+      readRouteErrorCode(body) === ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE
+    ) {
       return {
         kind: 'rejected',
         error: toResponseActionExecutionError(
           'AGENTS_NOT_IN_SPACE',
-          `Endpoint ${agentNotInSpace} is not an Elastic Defend host in this space. No action was created.`
+          `At least one of the endpoint_ids is not an Elastic Defend host in this space (${routeMessage}). No action was created.`
         ),
       };
     }
@@ -114,9 +113,11 @@ export const mapDispatchError = (
       return {
         kind: 'rejected',
         error: toResponseActionExecutionError(
-          'INVALID_INPUT',
+          'REQUEST_REJECTED',
           `${stepId} request was rejected (HTTP ${status}): ${routeMessage}. No action was created.`,
-          { status }
+          { status },
+          // Rate limiting rejects before anything is sent, so trying again cannot create a second action.
+          { retryable: status === 429 }
         ),
       };
     }

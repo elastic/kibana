@@ -43,15 +43,18 @@ export type ResponseActionStepEndpointStatus =
 export const RESPONSE_ACTION_STEP_OUTPUT_ERROR_CODES = [
   'DISPATCH_UNCONFIRMED',
   'ACTION_NOT_VISIBLE',
-  'LICENSE_INSUFFICIENT',
   'STATUS_UNREADABLE_FORBIDDEN',
 ] as const;
 export type ResponseActionStepOutputErrorCode =
   (typeof RESPONSE_ACTION_STEP_OUTPUT_ERROR_CODES)[number];
 
-/** `details.code` values on the pre-dispatch `ExecutionError`. */
+/**
+ * `details.code` values on the pre-dispatch `ExecutionError`. `INVALID_INPUT` is for step input the step
+ * rejects itself; `REQUEST_REJECTED` is for any other 4xx the response action route returns.
+ */
 export const RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES = [
   'INVALID_INPUT',
+  'REQUEST_REJECTED',
   'UNSUPPORTED_AGENT_TYPE_COMMAND',
   'AGENTS_NOT_IN_SPACE',
   'MISSING_PRIVILEGE',

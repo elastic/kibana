@@ -9,7 +9,10 @@ import type {
   EndpointAppContextService,
   ScopedEndpointServices,
 } from '../../endpoint_app_context_services';
-import { fetchActionRequestById } from './utils/fetch_action_request_by_id';
+import {
+  buildActionNotFoundMessage,
+  fetchActionRequestById,
+} from './utils/fetch_action_request_by_id';
 import type { FetchActionResponsesResult } from './utils/fetch_action_responses';
 import { fetchActionResponses } from './utils/fetch_action_responses';
 import {
@@ -20,13 +23,6 @@ import {
 import type { ActionDetails } from '../../../../common/endpoint/types';
 import { EndpointError, isEndpointError } from '../../../../common/endpoint/errors';
 import { NotFoundError } from '../../errors';
-
-/**
- * Message of the NotFoundError thrown when an action id has no action request. Exported so callers that
- * classify this error (e.g. the response action workflow steps) stay in sync with it.
- */
-export const buildActionNotFoundMessage = (actionId: string): string =>
-  `Action with id '${actionId}' not found.`;
 
 /**
  * Get Action Details for a single action id

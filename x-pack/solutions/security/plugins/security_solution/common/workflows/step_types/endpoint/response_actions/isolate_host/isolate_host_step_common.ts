@@ -45,9 +45,10 @@ export const isolateHostStepCommonDefinition: BaseStepDefinition<
         defaultMessage:
           'The step sends one isolate action for endpoint_ids and waits up to wait_timeout (default 15m, max 1h). Isolation keeps running on the host after the step returns.\n\n' +
           'After the request is accepted, the step never fails. The outcome is in status (success/partial/failed/timed_out) and error_code.\n\n' +
-          "The step isn't idempotent: every run creates a new action. A step-level timeout or on-failure.retry sends it again, so don't use either on this step. To prevent overlapping runs, use the workflow's settings.concurrency. If Kibana restarts while the request is in flight, the resumed run can also send a second isolate action.\n\n" +
+          "The step isn't idempotent: every run creates a new action. on-failure.retry sends it again, and a step-level timeout fails the step while the action keeps running, so don't use either on this step. To prevent overlapping runs, use the workflow's settings.concurrency. If Kibana restarts while the request is in flight, the resumed run can also send a second isolate action.\n\n" +
           "The run's user needs Security (Read), Host Isolation (All) and Response Actions History (Read) on a Platinum or higher license. After an in-Kibana waitForApproval, the approver is that user, unless the workflow runs as a service account.\n\n" +
-          "STATUS_UNREADABLE_FORBIDDEN means the action was created, so the host may be isolated even though the step can't read its status.",
+          'Unknown endpoint_ids are skipped and listed in dropped_endpoint_ids. If none is known, or if any belongs to another space, the request is rejected with AGENTS_NOT_IN_SPACE and no action is created.\n\n' +
+          "ACTION_NOT_VISIBLE and STATUS_UNREADABLE_FORBIDDEN mean the action was created, so the host may be isolated even though the step can't read its status.",
       }
     ),
     examples: [

@@ -18,6 +18,7 @@ import type {
 } from '../../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
 import { createMockEndpointAppContextService } from '../../../../../endpoint/mocks';
 import { HOST_NOT_ENROLLED } from '../../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
+import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';
 import {
   RESPONSE_ACTION_STEP_POLL_POLICY,
   RESPONSE_ACTION_STEP_POLL_CEILINGS,
@@ -26,8 +27,8 @@ import { createIsolateHostStepDefinition } from './isolate_host_step';
 import type { ResponseActionStepState } from './dispatch';
 import { firstPollDelayMs, nextPollDelayMs } from './poll';
 
-const apiError = (status: number, message = 'refused') =>
-  new KibanaApiCallError({ status, body: { message }, headers: {}, message });
+const apiError = (status: number, message = 'refused', attributes?: object) =>
+  new KibanaApiCallError({ status, body: { message, attributes }, headers: {}, message });
 const reply = (data: object) => ({ status: 200, headers: {}, body: { data } });
 
 describe('isolate host step', () => {
@@ -178,27 +179,33 @@ describe('isolate host step', () => {
       expect(definition.ceilings).toEqual(RESPONSE_ACTION_STEP_POLL_CEILINGS.confirm);
       expect(definition.onCancel).toBeUndefined();
     });
+    const agentNotInSpace = { code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE };
     it.each([
-      [400, 'The following agent IDs do not support isolate: a', 'INVALID_INPUT'],
-      [400, HOST_NOT_ENROLLED, 'AGENTS_NOT_IN_SPACE'],
-      [404, 'Agent b not found', 'AGENTS_NOT_IN_SPACE'],
-      [404, 'Agent c not found', 'INVALID_INPUT'],
-      [401, 'denied', 'MISSING_PRIVILEGE'],
-      [403, 'denied', 'MISSING_PRIVILEGE'],
-      [429, 'busy', 'INVALID_INPUT'],
-    ])('should reject dispatch HTTP %s without retrying', async (status, message, code) => {
-      callKibanaApi.mockRejectedValue(apiError(status, message));
-      const result = await start();
-      expect(result).toMatchObject({
-        error: {
-          type: status === 401 || status === 403 ? 'PermissionError' : 'ValidationError',
-          details: { code, ...(code !== 'AGENTS_NOT_IN_SPACE' ? { status } : {}) },
-          retryable: false,
-        },
-      });
-      if (code === 'INVALID_INPUT') expect(result?.error?.message).toContain(message);
-      expect(callKibanaApi).toHaveBeenCalledTimes(1);
-    });
+      [400, 'The following agent IDs do not support isolate: a', undefined, 'REQUEST_REJECTED'],
+      [400, HOST_NOT_ENROLLED, undefined, 'AGENTS_NOT_IN_SPACE'],
+      [404, 'Agent b not found', agentNotInSpace, 'AGENTS_NOT_IN_SPACE'],
+      [404, 'Agent b not found', undefined, 'REQUEST_REJECTED'],
+      [401, 'denied', undefined, 'MISSING_PRIVILEGE'],
+      [403, 'denied', undefined, 'MISSING_PRIVILEGE'],
+      [429, 'busy', undefined, 'REQUEST_REJECTED'],
+    ])(
+      'should reject dispatch HTTP %s (%s) without sending it again',
+      async (status, message, attributes, code) => {
+        callKibanaApi.mockRejectedValue(apiError(status, message, attributes));
+        const result = await start();
+        expect(result).toMatchObject({
+          error: {
+            type: status === 401 || status === 403 ? 'PermissionError' : 'ValidationError',
+            details: { code, ...(code !== 'AGENTS_NOT_IN_SPACE' ? { status } : {}) },
+            retryable: status === 429,
+          },
+        });
+        if (code === 'REQUEST_REJECTED' || attributes) {
+          expect(result?.error?.message).toContain(message);
+        }
+        expect(callKibanaApi).toHaveBeenCalledTimes(1);
+      }
+    );
     it.each([apiError(408), apiError(503), new Error('socket hang up'), 'unexpected', null])(
       'should return unconfirmed dispatch for %p',
       async (error) => {
