@@ -179,7 +179,7 @@ To check for security updates, go to [Security announcements for the Elastic sta
 * Support integration packages built with package specification version 3.7 [#298093]({{kib-pull}}298093).
 * Add the `allow_outdated_version` flag to the package registry install endpoints, so you can install a pinned package version that is older than the latest [#280316]({{kib-pull}}280316).
 * Add an error type (`timeout`, `dns`, `connection`, `http`, or `unknown`) and a reason to the server logs and API error responses when {{fleet}} can't connect to the Elastic Package Registry [#279533]({{kib-pull}}279533).
-* Validate the KQL query in the `agents` field of every {{fleet}} bulk agent action API, as the agent list API already does. The query can have up to 500,000 characters, and each agent ID up to 512 characters [#299837]({{kib-pull}}299837).
+* Validate the KQL query in the `agents` field of every {{fleet}} bulk agent action API, as the agent list API already does. The query can have up to 500,000 characters, and each agent ID up to 512 characters [#299837]({{kib-pull}}299837). The agent list and report APIs also return a `400` error when a sort field, an export field, or a query names a field that isn't in the agent mappings [#304105]({{kib-pull}}304105).
 % Consider whether #299837 needs a breaking change entry: bulk routes that skipped KQL validation before now return a validation error for fields outside the agent mappings. The PR is not labeled breaking and its API contracts check calls the schema diff a false positive, so it stays an enhancement.
 
 #### Data management [kibana-9.6.0-features-data-management]
@@ -254,6 +254,7 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 #### {{kib}} platform [kibana-9.6.0-features-kibana-platform]
 * Disallow code generation from strings in Node.js by default, which hardens {{kib}} against code injection. Code that builds functions from strings at run time, such as `eval`, now fails unless an administrator sets the `KBN_DISALLOW_CODE_GEN_FROM_STRINGS` environment variable to `false` [#278233]({{kib-pull}}278233).
 * Add the `frame-src` Content Security Policy (CSP) directive, with default allowed origins for Elastic-owned domains and embedded video providers, and the optional `csp.media_src` setting in `kibana.yml` [#281884]({{kib-pull}}281884), [#281412]({{kib-pull}}281412).
+* Enforce the `img-src`, `font-src`, and `media-src` Content Security Policy directives by default on self-managed and {{ech}} deployments. {{kib}} now blocks fonts from hosts other than {{kib}} itself and `data:` URLs, and media from hosts other than {{kib}} itself and the Elastic CDN. To allow other hosts, set `csp.font_src` or `csp.media_src` [#298472]({{kib-pull}}298472).
 * Add a certificate identity field, for strong identity verification, to cross-cluster API keys in API key management [#275610]({{kib-pull}}275610).
 * Add the `filters` setting on a logger in `kibana.yml` to filter log records by metadata fields [#268372]({{kib-pull}}268372).
 * Add `user.full_name` and `user.email`, when available, to audit logs [#287148]({{kib-pull}}287148), [#286616]({{kib-pull}}286616).
@@ -340,6 +341,7 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 * Fix untracking alerts in bulk also untracking alerts of rule types that you aren't authorized to manage [#304048]({{kib-pull}}304048).
 * Fix rules that you created with your own API key failing with an `api key has been invalidated` error after a workflow edits them [#300667]({{kib-pull}}300667).
 * Fix out-of-memory failures when Reporting generates wide PNG and PDF reports, by sizing the screenshot to the dashboard width instead of the browser window width [#289062]({{kib-pull}}289062).
+* Fix alert documents staying `active` after no rule run tracks them anymore, such as duplicate documents of the same alert and documents that older {{kib}} versions left active. A rule run now untracks them [#307392]({{kib-pull}}307392).
 
 #### {{alerting-v2-system-short}} [kibana-9.6.0-fixes-universal-alerting]
 * Fix the **Template** tab search in the create rule flow not matching partial words in template names and tags [#287961]({{kib-pull}}287961).
@@ -384,6 +386,7 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 #### Connectivity [kibana-9.6.0-fixes-connectivity]
 * Fix the Jira Service Management and Opsgenie connectors failing when a rendered alert message is longer than 130 characters, by truncating the message [#291698]({{kib-pull}}291698).
 * Fix the MCP connector waiting for the full request timeout on every call after an MCP server stops responding or returns a `5xx` error. The connector also stops retrying an action after 3 consecutive connection failures, each less than 5 minutes after the previous one [#303531]({{kib-pull}}303531).
+* Fix the `[Elastic Cloud Trial]` prefix missing from the subject of emails that the built-in Elastic email service sends from {{ech}} trial deployments [#307748]({{kib-pull}}307748).
 
 #### Dashboards and Visualizations [kibana-9.6.0-fixes-dashboards-visualizations]
 * Fix the Dashboards API dropping {{esql}} panels whose color mapping assigns colors to `boolean`, `null`, multi-value, or open-ended range values [#298850]({{kib-pull}}298850).
@@ -452,7 +455,7 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 * Fix an agent policy failing to reach its agents when one of its integration policies has an ID with non-ASCII characters or leading or trailing spaces, such as some Synthetics project monitor IDs [#303384]({{kib-pull}}303384).
 * Raise the limit on output hosts from `10` to `100`. Before, you couldn't save or edit an output with more than 10 hosts [#282397]({{kib-pull}}282397).
 * Fix every {{fleet}} setup raising the revision of all agent policies that use a preconfigured {{es}} output after you saved that output in {{fleet}} **Settings** [#306661]({{kib-pull}}306661).
-* Fix {{fleet}} blocking an integration policy save when all enrolled agents are incompatible with the integration's agent version requirement. {{fleet}} now shows a warning instead. Agents that report a pre-release version, such as `9.6.0-SNAPSHOT`, are also no longer flagged as incompatible [#289596]({{kib-pull}}289596).
+* Fix {{fleet}} silently removing an integration's inputs from agents that don't meet the integration's agent version requirement when you create or upgrade an integration policy, or add agent policies to it. {{fleet}} now shows the impact and asks you to acknowledge it before you save, and the API returns a `400` error unless you set `acknowledge_agent_version_incompatibility: true`. Agents that report a pre-release version, such as `9.6.0-SNAPSHOT`, are no longer flagged as incompatible [#289596]({{kib-pull}}289596), [#306729]({{kib-pull}}306729).
 * Fix integration policy space assignments becoming stale after you move an agent policy to another {{kib}} space [#288966]({{kib-pull}}288966).
 * Fix the Kafka output **Dynamic Topic** setting wrapping custom format strings, such as `%{[data_stream.type]}-%{[data_stream.namespace]}`, in an extra `%{[...]}`, which produced an invalid topic. {{fleet}} now validates the `%{[...]}` brackets instead. Custom values are now saved as you type them [#285581]({{kib-pull}}285581).
 * Fix the ingest pipeline details flyout hiding the **Edit pipeline** button when a processor contains a long value [#291000]({{kib-pull}}291000).
@@ -523,6 +526,10 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 * Reject integration policy input and stream IDs that contain path-traversal sequences, such as `../`, with a `400` error [#302459]({{kib-pull}}302459).
 * Return a `400` error when the `id` in the body of `PUT /api/fleet/agent_policies/{agentPolicyId}` differs from the ID in the path [#303513]({{kib-pull}}303513).
 * Reject OpenTelemetry collector settings, such as `receivers`, `exporters`, and `service`, in agent policy `overrides` with a `400` error. After the upgrade, {{fleet}} removes these keys from existing agent policies and redeploys the affected policies. Preconfigured policies in `xpack.fleet.agentPolicies` in `kibana.yml` still load with these keys, but {{fleet}} ignores them and logs a warning, so remove them before you upgrade [#305925]({{kib-pull}}305925).
+* Fix the bulk update of agent tags never completing when the {{es}} request that updates the agents times out. The retry skipped the agents that the timed-out request had already updated [#306382]({{kib-pull}}306382).
+* Fix agent policies that use the default {{fleet-server}} host leaving out the host's SSL settings, so agents never received its `agent_certificate_authorities` [#307055]({{kib-pull}}307055).
+* Show the input status, such as **Healthy**, instead of **Not available** on the agent details page when an agent reports an empty message for an input [#308466]({{kib-pull}}308466).
+* Log a warning when package policies fail to upgrade during an integration install or a custom integration update. Before, the install finished with no message [#307056]({{kib-pull}}307056).
 
 #### Data management [kibana-9.6.0-fixes-data-management]
 * Prevent component templates listed in `ignore_missing_component_templates` from moving to the end of `composed_of` when you edit or clone an index template [#290171]({{kib-pull}}290171).
@@ -540,6 +547,7 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 * Fix several runtime field preview issues: the custom label now appears in the preview row, the preview row stays visible while documents load, and clearing the **Document ID** no longer leaves a stale error [#299810]({{kib-pull}}299810).
 * Keep the script in the runtime field editor when you change the field type to or from `composite` [#299025]({{kib-pull}}299025).
 * Fix the runtime field editor ignoring **Save** when you edit the script while the preview is still updating [#294753]({{kib-pull}}294753).
+* Fix the Ingest Pipelines processor form crashing when the `if` condition of a processor is a script object. The form now shows the script `source` and keeps `lang` and `params` when you save [#307660]({{kib-pull}}307660).
 
 #### Developer tools [kibana-9.6.0-fixes-developer-tools]
 * Show a message in Console when an {{es}} request times out. The message explains that the request might still be running and advises you to check its status before you retry [#289481]({{kib-pull}}289481).
@@ -551,6 +559,8 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 * Fix Console body autocomplete not suggesting body fields after a closed triple-quoted string value in the same request [#286695]({{kib-pull}}286695).
 * Stop Console from showing autocomplete suggestions inside triple-quoted strings that aren't {{esql}} queries, such as scripts [#282424]({{kib-pull}}282424).
 * Make Console body autocomplete open automatically after `{`, `[`, `,`, or `:` in a request body. Also fix text corruption when you accept a suggestion in the middle of a string [#284530]({{kib-pull}}284530).
+* Fix Console suggesting the names of other properties as values when a comment is followed by an indented line in a request body [#303070]({{kib-pull}}303070).
+* Fix Console suggesting the removed `_scripts/{lang}/{id}` endpoint, with `groovy` and `expressions` as languages, for the put script API [#303183]({{kib-pull}}303183).
 
 #### Discover [kibana-9.6.0-fixes-discover]
 * Reset Discover to the default time range when the URL contains an invalid time range, instead of showing the invalid range [#290358]({{kib-pull}}290358).
@@ -640,6 +650,8 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 * Stop {{kib}} from including command-line arguments in the OpenTelemetry process data it reports. It now reports only how many arguments were present (`process.args_count`) [#295796]({{kib-pull}}295796).
 * Fix {{kib}} failing to start with the error `APM is disabled, but context propagation is enabled` when OpenTelemetry tracing is on, `elastic.apm.active` is `false`, and `elastic.apm.contextPropagationOnly` isn't set [#300651]({{kib-pull}}300651).
 * Fix `bin/kibana-plugin install` finishing before the last file in the plugin archive is fully written, which could leave the installed plugin directory with that file missing or empty [#301845]({{kib-pull}}301845).
+* Fix the **More** menu in the side navigation closing by itself when the navigation items change, for example when a deep link resolves [#306300]({{kib-pull}}306300).
+* Fix role saves failing when an index privilege entry has more than 100 index names. Role arrays, such as index names, remote index names, and `run_as` users, now accept up to 1,000 entries [#306413]({{kib-pull}}306413).
 
 #### Machine learning and {{infer}} [kibana-9.6.0-fixes-machine-learning-inference]
 * Report token usage from the successful attempt, not from a failed attempt, when {{kib}} retries a chat completion [#282747]({{kib-pull}}282747).
@@ -650,7 +662,7 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 * Fix AI features failing or crashing when a prompt or response contains a model special token, such as `<|endoftext|>`, and fix 400 errors from Claude models caused by empty text content blocks [#283177]({{kib-pull}}283177).
 * Fix {{kib}} becoming unresponsive when an LLM response stream never ends or is very slow [#286849]({{kib-pull}}286849).
 * Fix {{kib}} logging an unhandled promise rejection error when an AI feature can't read the anonymization settings and never sends a request [#304251]({{kib-pull}}304251).
-* Fix Agent Builder requests failing with a 400 error on Google Vertex AI {{infer}} endpoints because the tool definitions contained keywords that Vertex AI rejects [#284810]({{kib-pull}}284810).
+* Fix Agent Builder requests failing with a 400 error on Google Vertex AI {{infer}} endpoints because the tool definitions contained keywords that Vertex AI rejects [#284810]({{kib-pull}}284810), [#307062]({{kib-pull}}307062).
 * Fix Agent Builder requests that use tools failing with an `INVALID_ARGUMENT` error when the Gemini connector sends them to Google Vertex AI [#300040]({{kib-pull}}300040).
 * Fix requests to Gemini models failing with a 400 error when an Agent Builder tool reuses a shared parameter definition, such as the time range in the dashboards tool [#295880]({{kib-pull}}295880).
 * Fix Agent Builder and Attack Discovery failing on Anthropic `chat_completion` endpoints because {{kib}} sent a `temperature` value that the model rejects [#281179]({{kib-pull}}281179).
@@ -680,6 +692,7 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 * Fix the region count text in the **Manage region preferences** modal not expanding or collapsing the zone when you select it, and the modal shrinking when you dismiss the model availability notice [#280253]({{kib-pull}}280253), [#280242]({{kib-pull}}280242).
 * Fix gaps in AI anonymization. The built-in account rule no longer lets account names in JSON or SPL reach the model unmasked, and no longer corrupts {{esql}} text. Custom patterns now use RE2 syntax, so a slow pattern can no longer turn masking off for a request. Patterns that you saved earlier keep working. A saved pattern that RE2 can't compile still runs on the previous regex engine. If it times out, the **If masking cannot run** setting decides whether {{kib}} blocks the request or sends it without that pattern's masks. A regex timeout no longer fails other requests in progress. A new built-in rule masks IPv6 addresses, and well-known public sites are no longer masked as host names [#300154]({{kib-pull}}300154).
 * Fix the model list on the **Elastic Inference Service** page showing outdated models after you save region preferences, until you refresh the browser [#300999]({{kib-pull}}300999).
+* Fix the index data visualizer showing an approximate document count, instead of the exact count, for some data sets of fewer than 100,000 documents [#301594]({{kib-pull}}301594).
 % #300999 carries the nonstandard label release_note:bug, so the generator does not pick it up. Consider changing it to release_note:fix.
 
 #### Workflows [kibana-9.6.0-fixes-workflows]
@@ -749,25 +762,19 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 * Fix workflows that you turned off disappearing from an agent's pre-execution workflow settings while the agent still ran them, so you couldn't remove them. They now show as `{name} (disabled)` [#286826]({{kib-pull}}286826).
 * Fix workflows that declare `inputs` at the top level, outside the manual trigger, showing no parameters when you use them as Agent Builder or MCP tools [#285149]({{kib-pull}}285149).
 * Stop requiring the `read` privilege to run a workflow, so you can let users run approved workflows without letting them read the definitions [#284822]({{kib-pull}}284822).
+* Fix a `wait` step keeping a workflow running past a timeout that expires earlier, such as the timeout of the workflow, of an enclosing step, or of a `parallel` branch [#302132]({{kib-pull}}302132).
+* Fix the alert and document pickers that you use to run a workflow showing unfiltered results when you reopen the dialog, enter the same query as before, and change the time range [#307139]({{kib-pull}}307139).
+* Fix `elasticsearch.*` steps rejecting shorthand request bodies that {{es}} accepts, such as `term` and `match` queries with a plain value, and silently dropping `aggs` and nested sort fields from the request [#307502]({{kib-pull}}307502).
 
-% !!DEFERRED!! The following entries are not in build candidate 9.6.0-2ca5c2aa (Kibana commit d976a7ce4ec9). Re-check them against the next build candidate.
+% !!DEFERRED!! The following entries are not in build candidate 9.6.0-3b4aea2b (Kibana commit 7cd2c77d4e30). Re-check them against the next build candidate.
 % * Show a waiting `waitForInput` step in the workflow execution flyout with a **Provide action** link instead of a banner, and make the execution flyout resizable [#294078]({{kib-pull}}294078).
-% Not on the 9.6 branch (backport:skip, merged to main on Oct 28 with a v9.6.0 label). Check the label before you keep it. Still absent from build candidate 9.6.0-2ca5c2aa.
+% Not on the 9.6 branch (backport:skip, merged to main on Oct 28 with a v9.6.0 label). Check the label before you keep it. Still absent from build candidate 9.6.0-3b4aea2b.
 % * Hide models outside your region preferences on the Feature settings page [#298958]({{kib-pull}}298958).
-% Not on the 9.6 branch (backport:skip, merged to main on Oct 22 with a v9.6.0 label). The PR now carries release_note:fix. Still absent from build candidate 9.6.0-2ca5c2aa.
-% * Fix workflow waits that time out not resuming on time [#302132]({{kib-pull}}302132).
-% Not on the 9.6 branch (no backport as of Nov 24). Draft from the PR title, so read the PR before you keep it.
-% Merged to main with a v9.6.0 label and a release_note label after Nov 10, but not in build candidate 9.6.0-2ca5c2aa. These are PR titles, not drafts, so read each PR before you add it.
-% * [Fleet] Log package policies that fail to upgrade during package install [#307056]({{kib-pull}}307056).
-% * [Fleet] Block package policy create and upgrade when agents are incompatible with the target package [#306729]({{kib-pull}}306729).
-% * [Fleet] Bump agent policy revision when rotating the uninstall token [#306375]({{kib-pull}}306375).
-% * [Fleet] Validate agent sort and report fields against agent mappings [#304105]({{kib-pull}}304105).
+% Not on the 9.6 branch (backport:skip, merged to main on Oct 22 with a v9.6.0 label). The PR now carries release_note:fix. Still absent from build candidate 9.6.0-3b4aea2b.
+% Merged to main with a v9.6.0 label and a release_note label after Nov 10, but not in build candidate 9.6.0-3b4aea2b. The 9.6 backports of #306548 (#307049) and #306107 (#306962) are still open, and #305649 has no backport PR. These are PR titles, not drafts, so read each PR before you add it.
 % * [Inference] Fix ChatGPT 6 reasoning [#306548]({{kib-pull}}306548).
-% * Fix role saves with more than 100 index names [#306413]({{kib-pull}}306413).
 % * [Cases] Update the existing case attachment instead of adding a duplicate in Agent Builder [#306107]({{kib-pull}}306107).
 % * [Alerting v2] Split dispatcher hydration queries that exceed the response size cap [#305649]({{kib-pull}}305649).
-% * [One Workflow] Fix Run Workflow alert picker dropping typed query on time range change [#307139]({{kib-pull}}307139).
-% * Remove the `put_script` endpoint description from the Console spec definitions [#303183]({{kib-pull}}303183).
 
 % The {{esql}} Data Federation bullet in the {{esql}} editor section summarizes these entries. Add PR links there if you want them.
 % * Support federated data sources in the alerting v2 threshold rule builder [#279142]({{kib-pull}}279142).
@@ -864,6 +871,15 @@ For the {{elastic-sec}} 9.6.0 release information, refer to [{{elastic-sec}} Sol
 % Internal: schema string helpers [#301658]({{kib-pull}}301658) and the feature flag provider wait [#304444]({{kib-pull}}304444). Low value: the Create connector flyout spinner [#303094]({{kib-pull}}303094), which also carries release_note:skip.
 % Security solution: [#296500]({{kib-pull}}296500), [#301086]({{kib-pull}}301086), [#301259]({{kib-pull}}301259), [#302055]({{kib-pull}}302055), [#302149]({{kib-pull}}302149), [#302450]({{kib-pull}}302450), [#303648]({{kib-pull}}303648), [#303773]({{kib-pull}}303773), [#304019]({{kib-pull}}304019), [#304299]({{kib-pull}}304299), [#304468]({{kib-pull}}304468), [#305384]({{kib-pull}}305384), [#305389]({{kib-pull}}305389), [#305424]({{kib-pull}}305424), [#305449]({{kib-pull}}305449), [#305574]({{kib-pull}}305574), [#305679]({{kib-pull}}305679), [#306379]({{kib-pull}}306379), [#306415]({{kib-pull}}306415), [#306533]({{kib-pull}}306533), [#306664]({{kib-pull}}306664).
 % Observability solution: [#277720]({{kib-pull}}277720), [#302483]({{kib-pull}}302483), [#302552]({{kib-pull}}302552), [#302776]({{kib-pull}}302776), [#304536]({{kib-pull}}304536), [#305091]({{kib-pull}}305091), [#305594]({{kib-pull}}305594), [#306568]({{kib-pull}}306568).
+
+% Left out after the build candidate 9.6.0-3b4aea2b update.
+% Same-release fixes for features that first ship in 9.6.0: the **Data container** tab for {{alerting-v2-system-short}} alerts that have no rule [#306233]({{kib-pull}}306233), the Cases app header covering a fullscreen alerts table [#307491]({{kib-pull}}307491), and agents rejecting a rotated uninstall token [#306375]({{kib-pull}}306375). The rotate button and API are new in 9.6.0 (#278923).
+% Off by default: Kafka Kerberos keytab username (feature flag fleet.enableKafkaKerberosAuth) [#307344]({{kib-pull}}307344), [#307853]({{kib-pull}}307853).
+% Left out until the UI ships: the optional `tokenType` setting of the HTTP connector, available through the API only until the UI ships [#307482]({{kib-pull}}307482).
+% Low value or no visible symptom: lazy mounting of cell action popovers for the Security alerts table [#308143]({{kib-pull}}308143), and HTML escaping of array values in TSVB and Canvas Markdown code spans [#306743]({{kib-pull}}306743).
+% Consider adding these two PRs. Their authors labeled them release_note:skip, but they fix user-facing alerting behavior. [#306209]({{kib-pull}}306209) stops recovered alerts from staying in task state after they stop flapping. [#307955]({{kib-pull}}307955) deletes delayed alert documents that no rule run tracks.
+% Security solution: [#302418]({{kib-pull}}302418), [#304243]({{kib-pull}}304243), [#304858]({{kib-pull}}304858), [#304971]({{kib-pull}}304971), [#306604]({{kib-pull}}306604), [#306666]({{kib-pull}}306666), [#306885]({{kib-pull}}306885), [#306893]({{kib-pull}}306893), [#307081]({{kib-pull}}307081), [#307089]({{kib-pull}}307089), [#307137]({{kib-pull}}307137), [#307158]({{kib-pull}}307158), [#308354]({{kib-pull}}308354).
+% Observability solution: [#306731]({{kib-pull}}306731), [#306998]({{kib-pull}}306998), [#307098]({{kib-pull}}307098), [#307441]({{kib-pull}}307441).
 
 % Removed from 9.6.0: other entries that the notes leave out.
 % * Fix the APM waterfall silently re-rooting on truncated traces [#284971]({{kib-pull}}284971). Observability solution.
