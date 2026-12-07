@@ -151,8 +151,8 @@ export const AppBadge = ({ badge }: { badge: AppHeaderBadge }) => {
   const badgeIconType = isLoading
     ? BadgeLoadingSpinner
     : hasItems
-    ? 'chevronSingleDown'
-    : undefined;
+      ? 'chevronSingleDown'
+      : undefined;
 
   const badgeComponent = (
     <EuiBadge
