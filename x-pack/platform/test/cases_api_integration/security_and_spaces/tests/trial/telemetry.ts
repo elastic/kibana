@@ -362,7 +362,7 @@ export default ({ getService }: FtrProviderContext): void => {
           auto: { default: MAX_OBSERVABLES_PER_CASE, custom: 1 },
           total: 2 * MAX_OBSERVABLES_PER_CASE,
         });
-        expect(obs.observables?.total).toBe(0);
+        expect(obs.observables.total).toBe(0);
         expect(all.totalWithMaxObservables).toBe(1);
         expect(sec.totalWithMaxObservables).toBe(1);
         expect(main.totalWithMaxObservables).toBe(0);

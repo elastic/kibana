@@ -40,13 +40,8 @@ v2 ships three surfaces: the **`case` surface** (`.cases`), the
 
 **Two write paths** — fire-and-forget hooks on every case create / patch /
 delete (primary, low-latency), and a periodic reconciliation task (backstop,
-repairs missed updates). Case writers read the current mirror revision, reread the
-authoritative case, and publish with Elasticsearch's sequence number and primary
-term. A delete or newer publication invalidates an older write, including across
-Kibana nodes. First publication reserves the ID before reading the case. During
-that interval a raw, unfiltered `.cases` read can see `mirror_reserved_at` and
-`space_id`, but no case data, `case.id`, or activity `@timestamp`. Reconciliation
-cleans up abandoned reservations older than five minutes.
+catches anything the primary path missed). Both call `writer.upsertCase` /
+`writer.deleteCase`, which are idempotent against the same `_id`.
 
 ## Index layout
 
@@ -256,19 +251,8 @@ The `.cases` index mapping mirrors the cases SO mapping at
   the standalone values in one lookup per batch, restricted to each case's
   space and owner. The case reconciliation query overlaps the previous cursor
   by 30 seconds so a case write awaiting index refresh isn't lost at the boundary.
-  Published previews containing standalone values are also checked in a rotating
-  pass independent of parent timestamps. This removes stale values when a child
-  change commits but the parent patch does not. The pass reads at most ten pages
-  per tick, resumes from the last successful page, and avoids rewriting unchanged
-  previews using `observable_preview_hash`. Older mirrors with no fingerprint
-  enter this pass once; embedded-only previews leave it. The pass does not
-  recompute the case's stored counter. Use `/reset` to rebuild historical child-only
-  imports into an embedded-only case whose parent predates the cursor.
-  The writer splits large bulks by bytes and subdivides HTTP 413 responses. A
-  single case exceeding Elasticsearch's request limit is logged and skipped so
-  other cases can be rebuilt. New and existing observable keywords use a
-  Unicode-safe `ignore_above`: long values remain in `_source` even when they
-  cannot be used for exact-match searches.
+  No startup sweep or mapping change is required. Use
+  `/reset` to rebuild historical imports whose parent cases predate the cursor.
 - **`extended_fields`**: SO uses `flattened`; v2 matches. Runtime fields
   at `case.<snake>` parse the raw string from `_source` at query time
   (see "Runtime field lift" above for the field-limit rationale).
