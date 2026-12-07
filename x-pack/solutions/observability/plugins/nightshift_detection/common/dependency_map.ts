@@ -43,7 +43,7 @@ export interface DependencyGraphEdge extends DependencyEdge {
 
 export interface DependencyGraph {
   root: string;
-  /** Nearest first, downstream before upstream; at most `max_graph_edges`. */
+  /** Nearest first, downstream before upstream at the same hop; at most `max_graph_edges`. */
   edges: DependencyGraphEdge[];
   /** How many edges past the limit were left out; unset when none were. */
   omitted_edges?: number;

@@ -137,11 +137,17 @@ export class DependencyMapReader implements IDependencyMap {
       entry = this.startRefresh(sourceId, entry);
     }
 
-    if (!entry.map && entry.refreshing) {
-      await waitUpTo(entry.refreshing, DEPENDENCY_MAP_SETTINGS.first_read_wait_seconds * 1000);
+    // The source list uses the caller's account request, which expires with its scope: wait for it here.
+    const waitMs = DEPENDENCY_MAP_SETTINGS.first_read_wait_seconds * 1000;
+    if (entry.listing) {
+      await waitUpTo(entry.listing, waitMs);
+    }
+    if (!this.isUsable(entry.map) && entry.refreshing) {
+      await waitUpTo(entry.refreshing, waitMs);
     }
 
-    const { map } = this.deps.cache.get(spaceId, sourceId) ?? entry;
+    const { map: cachedMap } = this.deps.cache.get(spaceId, sourceId) ?? entry;
+    const map = this.isUsable(cachedMap) ? cachedMap : undefined;
     if (!map) {
       return { edges: [], coverage: 'unavailable' };
     }
@@ -158,10 +164,18 @@ export class DependencyMapReader implements IDependencyMap {
     return (this.deps.now ?? Date.now)();
   }
 
+  /** A map older than `max_stale_minutes` is never served, even when no refresh has settled since. */
+  private isUsable(map: CachedMap | undefined): map is CachedMap {
+    return (
+      map !== undefined &&
+      this.now() - map.observedAt < DEPENDENCY_MAP_SETTINGS.max_stale_minutes * MINUTE_MS
+    );
+  }
+
   private startRefresh(sourceId: string, previous: CacheEntry | undefined): CacheEntry {
     const { cache, spaceId, logger } = this.deps;
     const entry: CacheEntry = { ...(previous ?? { freshUntil: 0 }) };
-    entry.refreshing = this.refresh(sourceId)
+    entry.refreshing = this.refresh(sourceId, entry)
       .then((outcome) => this.settle(sourceId, outcome))
       .catch((error: unknown) => {
         logger.error(
@@ -220,12 +234,19 @@ export class DependencyMapReader implements IDependencyMap {
     return previous && isRecent(previous.observedAt) ? previous : undefined;
   }
 
-  private async refresh(sourceId: string): Promise<RefreshOutcome> {
+  private async refresh(sourceId: string, entry: CacheEntry): Promise<RefreshOutcome> {
     const { spaceId, sources, topology, cache, logger } = this.deps;
     const deadline = timeoutSignal(DEPENDENCY_MAP_SETTINGS.refresh_deadline_seconds * 1000);
     const notes: string[] = [];
     try {
-      const listed = await withSignal(sources.list({ enabledOnly: true }), deadline);
+      // Published before the first await, so `answer` can hold its caller's scope open for it.
+      const listing = withSignal(sources.list({ enabledOnly: true }), deadline);
+      // A failed list is `refresh`'s to handle: the copy callers wait on never rejects.
+      entry.listing = listing.then(
+        () => undefined,
+        () => undefined
+      );
+      const listed = await listing;
       cache.evictUnlisted({
         spaceId,
         listedSourceIds: new Set(listed.map(({ id }) => id)),

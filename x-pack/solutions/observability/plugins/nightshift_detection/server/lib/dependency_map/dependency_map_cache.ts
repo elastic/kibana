@@ -36,6 +36,8 @@ export interface CacheEntry {
   unlisted?: boolean;
   /** The refresh in flight, shared by every caller that finds the entry stale. */
   refreshing?: Promise<void>;
+  /** The source list of the refresh in flight: the one step that uses the caller's account request. */
+  listing?: Promise<unknown>;
 }
 
 const keyOf = (spaceId: string, sourceId: string): string => joinKey(spaceId, sourceId);

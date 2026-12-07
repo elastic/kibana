@@ -392,6 +392,18 @@ describe('DependencyMapReader', () => {
       });
     });
 
+    it('does not serve a complete map older than max_stale_minutes on the first read after an idle', async () => {
+      const { reader, topologyGet, advanceMinutes } = setup();
+      await reader.edgesOf({ service: 'web', sourceId: 'src-1' });
+      advanceMinutes(DEPENDENCY_MAP_SETTINGS.max_stale_minutes + 1);
+      topologyGet.mockRejectedValueOnce(new Error('topology down'));
+
+      expect(await reader.edgesOf({ service: 'web', sourceId: 'src-1' })).toEqual({
+        edges: [],
+        coverage: 'unavailable',
+      });
+    });
+
     it('doubles the retry wait per failure in a row, up to the refresh time', async () => {
       const context = setup();
       const { reader, advanceMinutes, topologyGet } = context;
@@ -658,6 +670,34 @@ describe('DependencyMapReader', () => {
       );
       expect(cache.get('default', 'src-1')?.failures).toBe(1);
       expect(cache.get('default', 'src-1')?.refreshing).toBeUndefined();
+    });
+
+    it('does not answer before the source list settles, so the account request is still alive', async () => {
+      const { reader, list, advanceMinutes } = setup();
+      await reader.edgesOf({ service: 'web', sourceId: 'src-1' });
+      advanceMinutes(DEPENDENCY_MAP_SETTINGS.refresh_minutes + 1);
+      let settleList: (value: Array<{ id: string; view_name: string }>) => void = () => {};
+      list.mockImplementationOnce(() => new Promise((resolve) => (settleList = resolve)));
+      let answered = false;
+      const pending = reader
+        .edgesOf({ service: 'web', sourceId: 'src-1' })
+        .then(() => (answered = true));
+      await jest.advanceTimersByTimeAsync(0);
+      expect(answered).toBe(false);
+
+      settleList([{ id: 'src-1', view_name: 'view-src-1' }]);
+      await pending;
+      expect(answered).toBe(true);
+    });
+
+    it('answers unavailable, without throwing, when the source list rejects', async () => {
+      const { reader, list } = setup();
+      list.mockRejectedValueOnce(new Error('sources down'));
+
+      expect(await reader.edgesOf({ service: 'web', sourceId: 'src-1' })).toEqual({
+        edges: [],
+        coverage: 'unavailable',
+      });
     });
 
     it('answers unavailable after the first-read wait, and serves the map once the read lands', async () => {

@@ -115,6 +115,17 @@ describe('getNeighborhood', () => {
     expect(tagged('pricing', 2)).toEqual(['upstream:checkout>pricing', 'upstream:edge>checkout']);
   });
 
+  it('orders by hop across both directions, downstream first at the same hop', () => {
+    const chain = ['root>a', 'a>b', 'b>c', 'dependent>root', 'upper>dependent'].map(edge);
+    expect(tagged('root', 3, chain)).toEqual([
+      'downstream:root>a',
+      'upstream:dependent>root',
+      'downstream:a>b',
+      'upstream:upper>dependent',
+      'downstream:b>c',
+    ]);
+  });
+
   it('returns an edge a cycle makes reachable both ways once, as downstream', () => {
     const cycle = ['a>b', 'b>c', 'c>a'].map(edge);
     expect(tagged('a', 5, cycle)).toEqual(['downstream:a>b', 'downstream:b>c', 'downstream:c>a']);
