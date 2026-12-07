@@ -258,6 +258,19 @@ describe('createRegistryClient', () => {
       expect(read).not.toHaveBeenCalled();
     });
 
+    it('downloads from a registry URL that is not in canonical form', async () => {
+      await servePackage('1.0.0');
+      const client = createClient({ registryUrl: 'https://REGISTRY.test:443' });
+
+      await expect(getLatest(client)).resolves.toEqual(
+        expect.objectContaining({ version: '1.0.0' })
+      );
+      expect(read).toHaveBeenCalledWith(
+        `https://registry.test/epr/${NAME}/${NAME}-1.0.0.zip`,
+        expect.anything()
+      );
+    });
+
     it('does not download a package from another host', async () => {
       (await servePackage('1.0.0')).download = 'https://elsewhere.test/package.zip';
 

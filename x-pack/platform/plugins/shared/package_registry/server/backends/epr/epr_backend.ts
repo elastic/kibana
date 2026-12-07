@@ -21,7 +21,8 @@ export const createEprBackend: RegistryBackendFactory = (
   { registryUrl },
   { kibanaVersion, read, readPublicKey }
 ) => {
-  const registryRoot = `${registryUrl.replace(/\/+$/, '')}/`;
+  // Normalised as the URLs it is compared with are: lowercase host, no default port.
+  const registryRoot = new URL(`${registryUrl.replace(/\/+$/, '')}/`).href;
 
   // Paths from the registry are resolved against it, never against another host.
   const toRegistryUrl = (path: string): string => {
