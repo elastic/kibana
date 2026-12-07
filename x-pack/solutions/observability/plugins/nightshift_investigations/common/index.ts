@@ -145,6 +145,9 @@ export const NIGHTSHIFT_INVESTIGATION_AGENT_ID = 'nightshift.investigation';
 /** Answers one telemetry question from the sandbox without running an investigation. */
 export const NIGHTSHIFT_ASSISTANT_AGENT_ID = 'nightshift.assistant';
 
+/** Greps raw agent traces to find the runs a learning came from. */
+export const NIGHTSHIFT_TRACE_SEARCH_AGENT_ID = 'nightshift.trace_search';
+
 /** Bound for investigation ids, concurrency keys, and other keyword-sized strings. */
 export const MAX_KEYWORD_LENGTH = 500;
 
