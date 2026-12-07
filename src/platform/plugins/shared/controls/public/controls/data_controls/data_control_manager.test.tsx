@@ -11,7 +11,7 @@ import type { DataView } from '@kbn/data-views-plugin/public';
 import { BehaviorSubject, filter, first, firstValueFrom, skip } from 'rxjs';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { ESQLVariableType } from '@kbn/esql-types';
-import { dataService, dataViewsService } from '../../services/kibana_services';
+import { dataViewsService, fieldFormatsService } from '../../services/kibana_services';
 import { initializeDataControlManager } from './data_control_manager';
 import { initializeStateManager } from '@kbn/presentation-publishing';
 import { ControlValuesSource, DEFAULT_DATA_CONTROL_STATE } from '@kbn/controls-constants';
@@ -150,16 +150,13 @@ describe('initializeDataControlManager', () => {
       });
 
       test('should format by field type when the control changes to such a source', (done) => {
-        dataService.fieldFormats.getDefaultInstance = jest.fn().mockReturnValue({
+        fieldFormatsService.getDefaultInstance = jest.fn().mockReturnValue({
           convertToText: (value: unknown) => `default ${value}`,
         });
         expect(dataControlManager!.api.fieldFormatter.value(5)).toBe('formatted 5');
         dataControlManager!.api.fieldFormatter.pipe(skip(1), first()).subscribe(() => {
           expect(dataControlManager!.api.fieldFormatter.value(5)).toBe('default 5');
-          expect(dataService.fieldFormats.getDefaultInstance).toHaveBeenCalledWith(
-            'string',
-            undefined
-          );
+          expect(fieldFormatsService.getDefaultInstance).toHaveBeenCalledWith('string', undefined);
           done();
         });
         dataControlManager!.api.setDataViewId('noFormatterSourceId');

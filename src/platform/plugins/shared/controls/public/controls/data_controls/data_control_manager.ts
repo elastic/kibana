@@ -40,7 +40,7 @@ import { type StateComparators } from '@kbn/presentation-publishing';
 import { initializeStateManager } from '@kbn/presentation-publishing/state_manager';
 import type { StateManager, WithAllKeys } from '@kbn/presentation-publishing/state_manager/types';
 
-import { coreServices, dataService } from '../../services/kibana_services';
+import { coreServices, fieldFormatsService } from '../../services/kibana_services';
 import { openDataControlEditor } from './open_data_control_editor';
 import type { DataControlApi, DataControlFieldFormatter, ValuesSourceFetchPlan } from './types';
 import { getEsqlColumnName, haveSameVariableKeys } from './esql_column_name';
@@ -254,7 +254,7 @@ export const initializeDataControlManager = async <EditorState extends object = 
         // a source without formatters, like an ES|QL one, formats by field type as a data view does
         const formatter =
           dataSource.getFormatterForField?.(field) ??
-          dataService.fieldFormats.getDefaultInstance(
+          fieldFormatsService.getDefaultInstance(
             field.type as KBN_FIELD_TYPES,
             field.esTypes as ES_FIELD_TYPES[]
           );
