@@ -5,23 +5,27 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { updateProposalStepCommonDefinition } from '@kbn/proposals-common';
 import type { ProposalsService } from '../services/proposals_service';
 import type { ResolveProposalUser } from '../services/resolve_proposal_user';
 import type { ResolveWorkerUser } from '../services/resolve_worker_user';
 import type { ProposalPrivilegesChecker } from '../services/check_proposal_privileges';
+import { getWorkflowCaller } from './get_workflow_caller';
 import { parseStepInput } from './parse_step_input';
 import { resolveStepUser } from './resolve_step_user';
 import { toStepError } from './to_step_error';
 
 export const getUpdateProposalStepDefinition = ({
   getProposalsService,
+  getSpaceId,
   resolveUser,
   resolveWorkerUser,
   privileges,
 }: {
   getProposalsService: () => ProposalsService;
+  getSpaceId: (request: KibanaRequest) => string;
   resolveUser: ResolveProposalUser;
   resolveWorkerUser: ResolveWorkerUser;
   privileges: ProposalPrivilegesChecker;
@@ -32,8 +36,8 @@ export const getUpdateProposalStepDefinition = ({
       try {
         const input = parseStepInput(updateProposalStepCommonDefinition.inputSchema, context.input);
         const workflowContext = context.contextManager.getContext();
-        const spaceId = workflowContext.workflow.spaceId;
         const request = context.contextManager.getFakeRequest();
+        const spaceId = getSpaceId(request);
 
         await privileges.assertCanManage(request);
 
@@ -54,18 +58,18 @@ export const getUpdateProposalStepDefinition = ({
           input.decision === undefined
             ? undefined
             : answered
-            ? (await resolveUser(request)) ?? {
-                username: respondedBy,
-                fullName: null,
-                email: null,
-              }
-            : await resolveStepUser({
-                request,
-                executionId: workflowContext.execution.id,
-                spaceId,
-                resolveUser,
-                resolveWorkerUser,
-              });
+              ? ((await resolveUser(request)) ?? {
+                  username: respondedBy,
+                  fullName: null,
+                  email: null,
+                })
+              : await resolveStepUser({
+                  request,
+                  executionId: workflowContext.execution.id,
+                  spaceId,
+                  resolveUser,
+                  resolveWorkerUser,
+                });
 
         const proposal = await getProposalsService().update(
           {
@@ -79,11 +83,7 @@ export const getUpdateProposalStepDefinition = ({
             executionError: input.executionError,
           },
           spaceId,
-          {
-            workflowId: workflowContext.workflow.id,
-            executionId: workflowContext.execution.id,
-            request,
-          },
+          getWorkflowCaller(workflowContext, request),
           // This step runs in the gate's resolve run, whose direct child is the action.
           { linkActionExecution: true }
         );

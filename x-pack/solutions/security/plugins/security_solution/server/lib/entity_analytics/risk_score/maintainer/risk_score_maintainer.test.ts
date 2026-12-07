@@ -55,6 +55,7 @@ describe('createRiskScoreMaintainer run', () => {
     entitiesCreated: 0,
     entityCreationsSkipped: 0,
     entityCreationsFailed: 0,
+    alertSources: {},
   };
 
   const runMaintainer = async () => {
@@ -100,7 +101,7 @@ describe('createRiskScoreMaintainer run', () => {
           init: jest.fn(),
           getRiskInputsIndex: jest.fn().mockResolvedValue({ index: '.alerts-default' }),
           getWriter: jest.fn().mockResolvedValue({}),
-        } as unknown as RiskScoreDataClient)
+        }) as unknown as RiskScoreDataClient
     );
     jest.mocked(getConfiguration).mockResolvedValue({
       identifierType: 'host',

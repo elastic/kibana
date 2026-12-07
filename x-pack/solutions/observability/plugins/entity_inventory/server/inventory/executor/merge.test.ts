@@ -16,6 +16,12 @@ const columns: OutputColumn[] = [
   { name: 'entity.id', kind: 'id' },
   { name: 'host.name', kind: 'identity' },
   { name: 'os', kind: 'attribute', fieldByPlan: { 0: 'host.os.name', 1: 'os.name' } },
+  {
+    name: 'cpu',
+    kind: 'metric',
+    fieldByPlan: { 0: 'system.cpu.pct', 1: 'host.cpu.pct' },
+    agg: 'last',
+  },
   { name: 'last_seen', kind: 'last_seen' },
 ];
 
@@ -25,6 +31,7 @@ const plan = (index: number, indexPattern = `pattern-${index}`): QueryPlan => ({
   indexPattern,
   engine: 'FROM',
   attributes: [],
+  metrics: [],
 });
 
 const result = (index: number, rows: InventoryRow[], indexPattern?: string): PlanResult => ({
@@ -110,6 +117,62 @@ describe('mergeRows', () => {
     );
     expect(rows[0]['host.name']).toBe('h1');
     expect(rows[0]['entity.id']).toBe('a');
+  });
+
+  it('takes the first non-null metric in plan order, not the newest last_seen', () => {
+    const { rows, provenance } = mergeRows(
+      [
+        result(0, [{ 'entity.id': 'a', cpu: 0.1, last_seen: '2026-01-01T00:00:00.000Z' }]),
+        result(1, [{ 'entity.id': 'a', cpu: 0.9, last_seen: '2026-01-03T00:00:00.000Z' }]),
+      ],
+      columns
+    );
+    expect(rows[0].cpu).toBe(0.1);
+    expect(provenance.a.cpu).toBe('pattern-0');
+  });
+
+  it('does not let a null metric clobber an earlier value', () => {
+    const { rows, provenance } = mergeRows(
+      [
+        result(0, [{ 'entity.id': 'a', cpu: 0.4, last_seen: '2026-01-01T00:00:00.000Z' }]),
+        result(1, [{ 'entity.id': 'a', cpu: null, last_seen: '2026-01-02T00:00:00.000Z' }]),
+      ],
+      columns
+    );
+    expect(rows[0].cpu).toBe(0.4);
+    expect(provenance.a.cpu).toBe('pattern-0');
+  });
+
+  it('keeps an earlier plan zero count over a later plan non-zero count', () => {
+    const { rows, provenance } = mergeRows(
+      [
+        result(0, [{ 'entity.id': 'a', pods: 0, last_seen: '2026-01-01T00:00:00.000Z' }]),
+        result(1, [{ 'entity.id': 'a', pods: 3, last_seen: '2026-01-02T00:00:00.000Z' }]),
+      ],
+      [
+        { name: 'entity.id', kind: 'id' },
+        { name: 'pods', kind: 'metric', fieldByPlan: { 0: 'pod', 1: 'pod' }, agg: 'count' },
+        { name: 'last_seen', kind: 'last_seen' },
+      ]
+    );
+    expect(rows[0].pods).toBe(0);
+    expect(provenance.a.pods).toBe('pattern-0');
+  });
+
+  it('records metric provenance as the pattern of the plan that supplied the value, apart from the attributes', () => {
+    const { rows, provenance } = mergeRows(
+      [
+        result(0, [
+          { 'entity.id': 'a', os: 'linux', cpu: null, last_seen: '2026-01-02T00:00:00.000Z' },
+        ]),
+        result(1, [
+          { 'entity.id': 'a', os: 'mac', cpu: 0.7, last_seen: '2026-01-01T00:00:00.000Z' },
+        ]),
+      ],
+      columns
+    );
+    expect(rows[0]).toMatchObject({ os: 'linux', cpu: 0.7 });
+    expect(provenance).toEqual({ a: { os: 'pattern-0', cpu: 'pattern-1' } });
   });
 
   it('takes the newest last_seen', () => {
@@ -261,12 +324,13 @@ describe('mergeRows', () => {
 
   it('merges against columns built from a fixture', () => {
     const plans: QueryPlan[] = (k8sDeploymentFixture.dynamic?.sources ?? []).map(
-      ({ indexPattern, attributes = [] }, index) => ({
+      ({ indexPattern, attributes = [], metrics = [] }, index) => ({
         index,
         sourceIndex: index,
         indexPattern,
         engine: 'FROM',
         attributes,
+        metrics,
       })
     );
     const fixtureColumns = buildColumns(
