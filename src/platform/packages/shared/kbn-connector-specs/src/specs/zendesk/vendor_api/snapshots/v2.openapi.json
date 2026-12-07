@@ -1735,6 +1735,7 @@
               "accounts:write": "Accounts write scope.",
               "ai_agents:chat": "Ai agents chat scope.",
               "ai_agents:list": "Ai agents list scope.",
+              "ai_agents:search": "Ai agents search scope.",
               "any_channel:write": "Push messages from an external channel into Zendesk. Includes creating tickets, comments, and users from an integrated channel. Write only.",
               "apps:read": "View installed apps and their settings. Includes a list of installed apps and each app's settings.",
               "apps:write": "Install, configure, and remove apps. Includes installing and uninstalling apps, changing settings, and uploading custom app packages.",

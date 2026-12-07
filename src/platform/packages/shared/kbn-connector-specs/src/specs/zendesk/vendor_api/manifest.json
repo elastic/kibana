@@ -70,7 +70,7 @@
   "sources": {
     "v2": {
       "apiVersion": "2.0.0",
-      "fetchedAt": "2026-11-12T23:15:02.703Z",
+      "fetchedAt": "2026-12-07T11:15:03.922Z",
       "format": "openapi",
       "url": "https://developer.zendesk.com/zendesk/oas.yaml"
     }

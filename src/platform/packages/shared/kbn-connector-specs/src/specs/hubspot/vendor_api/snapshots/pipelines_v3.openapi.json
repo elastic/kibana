@@ -204,10 +204,8 @@
           "authorizationCode": {
             "authorizationUrl": "https://app.hubspot.com/oauth/authorize",
             "scopes": {
-              "automation": "",
               "cpq.price_books.read": "",
               "cpq.price_books.write": "",
-              "cpq.quotes.read": "",
               "cpq.quotes.write": "",
               "crm.objects.appointments.read": "",
               "crm.objects.appointments.sensitive.read.v2": "",
@@ -239,6 +237,12 @@
               "crm.objects.custom.sensitive.read.v2": "",
               "crm.objects.custom.sensitive.write.v2": "",
               "crm.objects.custom.write": "",
+              "crm.objects.deal_plan_milestones.read": "",
+              "crm.objects.deal_plan_milestones.write": "",
+              "crm.objects.deal_plans.read": "",
+              "crm.objects.deal_plans.write": "",
+              "crm.objects.deal_splits.read": "",
+              "crm.objects.deal_splits.write": "",
               "crm.objects.deals.highly_sensitive.read.v2": "",
               "crm.objects.deals.highly_sensitive.write.v2": "",
               "crm.objects.deals.read": "",
@@ -275,6 +279,7 @@
               "crm.objects.projects.sensitive.read": "",
               "crm.objects.projects.sensitive.write": "",
               "crm.objects.projects.write": "",
+              "crm.objects.quote_templates.read": "",
               "crm.objects.quotes.read": "",
               "crm.objects.quotes.write": "",
               "crm.objects.services.read": "",
@@ -342,8 +347,8 @@
               "crm.schemas.tickets.write": "",
               "e-commerce": "",
               "media_bridge.read": "",
-              "tickets.highly_sensitive.v2": "",
-              "tickets.sensitive.v2": "",
+              "workflows.all.read": "",
+              "workflows.all.write": "",
               "workflows.read": "",
               "workflows.write": ""
             },
@@ -491,6 +496,16 @@
           },
           {
             "oauth2": [
+              "crm.objects.deal_plan_milestones.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "crm.objects.deal_plans.read"
+            ]
+          },
+          {
+            "oauth2": [
               "crm.objects.contacts.sensitive.write.v2"
             ]
           },
@@ -531,12 +546,22 @@
           },
           {
             "oauth2": [
+              "crm.objects.deal_plans.write"
+            ]
+          },
+          {
+            "oauth2": [
               "crm.objects.tasks.write"
             ]
           },
           {
             "oauth2": [
               "cpq.price_books.write"
+            ]
+          },
+          {
+            "oauth2": [
+              "workflows.all.read"
             ]
           },
           {
@@ -587,6 +612,11 @@
           {
             "oauth2": [
               "crm.schemas.emails.read"
+            ]
+          },
+          {
+            "oauth2": [
+              "crm.objects.quote_templates.read"
             ]
           },
           {
@@ -661,17 +691,17 @@
           },
           {
             "oauth2": [
+              "crm.objects.deal_plan_milestones.write"
+            ]
+          },
+          {
+            "oauth2": [
               "crm.objects.quotes.write"
             ]
           },
           {
             "oauth2": [
               "crm.schemas.contacts.read"
-            ]
-          },
-          {
-            "oauth2": [
-              "tickets.highly_sensitive.v2"
             ]
           },
           {
@@ -756,11 +786,6 @@
           },
           {
             "oauth2": [
-              "automation"
-            ]
-          },
-          {
-            "oauth2": [
               "crm.objects.companies.write"
             ]
           },
@@ -811,7 +836,17 @@
           },
           {
             "oauth2": [
+              "crm.objects.deal_splits.write"
+            ]
+          },
+          {
+            "oauth2": [
               "crm.objects.custom.sensitive.read.v2"
+            ]
+          },
+          {
+            "oauth2": [
+              "crm.objects.deal_splits.read"
             ]
           },
           {
@@ -826,17 +861,17 @@
           },
           {
             "oauth2": [
+              "workflows.all.write"
+            ]
+          },
+          {
+            "oauth2": [
               "crm.objects.emails.write"
             ]
           },
           {
             "oauth2": [
               "crm.objects.deals.sensitive.write.v2"
-            ]
-          },
-          {
-            "oauth2": [
-              "cpq.quotes.read"
             ]
           },
           {
@@ -872,11 +907,6 @@
           {
             "oauth2": [
               "crm.objects.notes.write"
-            ]
-          },
-          {
-            "oauth2": [
-              "tickets.sensitive.v2"
             ]
           },
           {

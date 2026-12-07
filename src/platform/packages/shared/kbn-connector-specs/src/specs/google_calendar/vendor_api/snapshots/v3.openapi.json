@@ -909,13 +909,6 @@
           },
           {
             "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "key",
             "schema": {
               "type": "string"
@@ -923,17 +916,9 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "fields",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -956,123 +941,23 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "prettyPrint",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "orderBy",
-            "schema": {
-              "enum": [
-                "startTime",
-                "updated"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "privateExtendedProperty",
-            "schema": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          {
-            "in": "query",
-            "name": "showDeleted",
-            "schema": {
+              "default": "true",
               "type": "boolean"
             }
           },
           {
             "in": "query",
-            "name": "updatedMin",
-            "schema": {
-              "format": "date-time",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "maxAttendees",
-            "schema": {
-              "format": "int32",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sharedExtendedProperty",
-            "schema": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          {
-            "in": "query",
-            "name": "iCalUID",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "pageToken",
+            "name": "quotaUser",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "maxResults",
-            "schema": {
-              "default": "250",
-              "format": "int32",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "showHiddenInvitations",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "alwaysIncludeEmail",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "singleEvents",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "timeMin",
-            "schema": {
-              "format": "date-time",
               "type": "string"
             }
           },
@@ -1096,10 +981,62 @@
           },
           {
             "in": "query",
+            "name": "maxAttendees",
+            "schema": {
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "orderBy",
+            "schema": {
+              "enum": [
+                "startTime",
+                "updated"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "timeMax",
             "schema": {
               "format": "date-time",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "updatedMin",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "showDeleted",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sharedExtendedProperty",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             }
           },
           {
@@ -1111,9 +1048,72 @@
           },
           {
             "in": "query",
+            "name": "maxResults",
+            "schema": {
+              "default": "250",
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alwaysIncludeEmail",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "showHiddenInvitations",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "privateExtendedProperty",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeMin",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "iCalUID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "timeZone",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageToken",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "singleEvents",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -1199,13 +1199,6 @@
           },
           {
             "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "key",
             "schema": {
               "type": "string"
@@ -1213,17 +1206,9 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "fields",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -1246,14 +1231,22 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "timeZone",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1263,6 +1256,13 @@
             "name": "alwaysIncludeEmail",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timeZone",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1341,13 +1341,6 @@
         "parameters": [
           {
             "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "key",
             "schema": {
               "type": "string"
@@ -1355,17 +1348,9 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "fields",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -1388,7 +1373,22 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1444,13 +1444,6 @@
         "parameters": [
           {
             "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "key",
             "schema": {
               "type": "string"
@@ -1458,17 +1451,9 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "fields",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
             }
           },
           {
@@ -1491,39 +1476,24 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "syncToken",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "showDeleted",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "maxResults",
-            "schema": {
-              "format": "int32",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "showOwnOrganizationOnly",
-            "schema": {
-              "type": "boolean"
             }
           },
           {
@@ -1531,6 +1501,20 @@
             "name": "pageToken",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "showHidden",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "showDeleted",
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -1549,9 +1533,25 @@
           },
           {
             "in": "query",
-            "name": "showHidden",
+            "name": "showOwnOrganizationOnly",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "syncToken",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maxResults",
+            "schema": {
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
             }
           }
         ],
