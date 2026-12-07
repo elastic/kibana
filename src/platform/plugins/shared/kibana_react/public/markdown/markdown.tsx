@@ -37,6 +37,7 @@ export const markdownFactory = memoize(
     } else {
       markdownIt = new MarkdownIt({ html: false, linkify: true });
     }
+    markdownIt.linkify.set({ fuzzyLink: true, urlAuth: true });
 
     if (openLinksInNewTab) {
       // All links should open in new browser tab.
