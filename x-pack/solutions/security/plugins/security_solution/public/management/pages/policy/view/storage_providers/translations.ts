@@ -110,7 +110,10 @@ export const KEY_MISSING_TOOLTIP = i18n.translate(
   { defaultMessage: 'Exports to this provider fail until you add a key' }
 );
 
-/** D23, D25: shown in the delete modal and next to the flyout's Replace key button */
+/**
+ * Shown in the delete modal and next to the flyout's Replace key button: removing a key from Kibana
+ * doesn't revoke it in Azure, and exports already sent keep working until they expire
+ */
 export const KEY_REVOCATION_NOTICE = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.keyRevocationNotice',
   {
@@ -358,12 +361,12 @@ export const REPLACE_KEY_BUTTON_LABEL = i18n.translate(
   { defaultMessage: 'Replace key' }
 );
 
-export const ACCOUNT_KEY_REQUIRED_ERROR_MESSAGE = i18n.translate(
+const ACCOUNT_KEY_REQUIRED_ERROR_MESSAGE = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyRequiredErrorMessage',
   { defaultMessage: 'Enter the storage account key.' }
 );
 
-export const ACCOUNT_KEY_INVALID_FORMAT_ERROR_MESSAGE = i18n.translate(
+const ACCOUNT_KEY_INVALID_FORMAT_ERROR_MESSAGE = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.flyout.accountKeyInvalidFormatErrorMessage',
   { defaultMessage: "Enter the storage account's access key: 88 characters, base64." }
 );

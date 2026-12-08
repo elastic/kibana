@@ -82,9 +82,9 @@ import {
 const getServerErrorMessage = ({ body, message }: IHttpFetchError): string =>
   isObject(body) && 'message' in body && typeof body.message === 'string' ? body.message : message;
 
-/** Whether the key route rejected the request because the policy changed in between (409) */
-const isPolicyVersionConflict = ({ body }: IHttpFetchError): boolean =>
-  isObject(body) && 'statusCode' in body && body.statusCode === 409;
+/** Whether Fleet or the key route rejected the request because the policy changed in between */
+const isPolicyVersionConflict = (error: IHttpFetchError): boolean =>
+  error.response?.status === 409;
 
 /** Which provider the add/edit flyout is open for; `provider` is undefined when adding */
 interface FlyoutState {
@@ -230,8 +230,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
           // Fleet rejects an update based on an older policy `version` (the policy was saved
           // elsewhere meanwhile). Without loading the latest policy, every retry would fail again.
           // If it can't be loaded, the server's error is shown.
-          const latestPolicy =
-            error.response?.status === 409 ? await loadLatestPolicy() : undefined;
+          const latestPolicy = isPolicyVersionConflict(error) ? await loadLatestPolicy() : undefined;
 
           // An open flyout or modal shows the error; without one (the tab was left while the
           // request was pending), nothing would
@@ -455,7 +454,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
       if (!flyoutState) {
         return;
       }
-      const { provider: opened, openedPolicyVersion, keyRetry } = flyoutState;
+      const { provider: opened, keyRetry } = flyoutState;
 
       // Saving over a provider changed since the flyout opened (elsewhere, or by an earlier save
       // that finished after the tab was left) would silently undo that change
@@ -481,12 +480,13 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
         : getAddSuccessMessage(provider.id);
 
       if (opened && isEqual(provider, opened)) {
-        // Key-only save: the fields didn't change, so step 1 is skipped
+        // Key-only save: the fields didn't change, so step 1 is skipped. The provider is unchanged
+        // in the store's policy (checked above), so the key is saved on that version
         if (accountKey) {
           saveProviderKey({
             provider,
             accountKey,
-            packagePolicyVersion: openedPolicyVersion,
+            packagePolicyVersion: policy.version ?? '',
             successMessage,
           });
         }
@@ -546,6 +546,8 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
         onSuccess: closeDeleteModal,
         onConflict: (latestProviders) => {
           if (checkProviderToDelete(providerToDelete, latestProviders)) {
+            // The modal shows the latest version, e.g. with the key notice for a key set meanwhile
+            setProviderToDelete(latestProviders.find(({ id }) => id === providerToDelete.id));
             setDialogError(DELETE_CONFLICT_ERROR_MESSAGE);
           }
         },

@@ -454,8 +454,6 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
               <EuiSelect
                 options={CREDENTIAL_TYPE_OPTIONS}
                 value="account_key"
-                // Disabled: one option today, ready for more credential types later
-                onChange={() => {}}
                 disabled
                 fullWidth
                 data-test-subj="storageProviderFlyout-credentialTypeSelect"

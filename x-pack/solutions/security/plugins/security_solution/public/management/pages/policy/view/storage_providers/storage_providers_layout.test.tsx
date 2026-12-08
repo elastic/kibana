@@ -1311,6 +1311,33 @@ describe('When rendering the StorageProvidersLayout', () => {
         });
       });
 
+      it('should show the key notice in the delete modal when a key was set on the provider elsewhere', async () => {
+        const [first, second] = [createProvider('azure-1'), createProvider('azure-2')];
+        await render([first, second]);
+        const firstWithKey = {
+          ...first,
+          credentials: { type: 'account_key' as const, key_id: 'key-1' },
+        };
+        saveElsewhere([firstWithKey, second]);
+
+        await clickRowAction('azure-1', 'storageProvidersDeleteAction');
+        expect(
+          renderResult.queryByTestId('deleteStorageProviderModal-keyRevocationNotice')
+        ).not.toBeInTheDocument();
+        await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
+
+        expect(
+          await renderResult.findByTestId('deleteStorageProviderModal-error')
+        ).toBeInTheDocument();
+        expect(
+          renderResult.getByTestId('deleteStorageProviderModal-keyRevocationNotice')
+        ).toBeInTheDocument();
+
+        await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
+
+        expect(await getRetry()).toEqual({ version: 'WzIsMV0=', providers: [second] });
+      });
+
       it('should close the delete modal when the provider was removed elsewhere', async () => {
         const [first, second] = [createProvider('azure-1'), createProvider('azure-2')];
         await render([first, second]);
@@ -1631,6 +1658,42 @@ describe('When rendering the StorageProvidersLayout', () => {
       });
     });
 
+    it('should save a key-only change on the latest policy version when the policy changed since the flyout opened but the provider did not', async () => {
+      const existing = createProvider('azure-1', {
+        credentials: { type: 'account_key', key_id: 'key-1' },
+      });
+      await render([existing], 'policy-version-40');
+      const latestProviders = [existing, createProvider('azure-2')];
+      // The key route refuses any other version, as the server does once the policy moved on
+      keyApiMocks.responseProvider.setExportProviderKey.mockImplementation(({ body }) => {
+        if (JSON.parse(body as string).package_policy_version !== 'policy-version-41') {
+          throw createConflictError();
+        }
+        return { item: createPolicy(policy.id, latestProviders, 'policy-version-42') };
+      });
+
+      await clickRowAction('azure-1', 'storageProvidersEditAction');
+      await renderResult.findByTestId('storageProviderFlyout');
+      // Another save finishes meanwhile: a new version, with this provider unchanged
+      setStorePolicy(createPolicy(policy.id, latestProviders, 'policy-version-41'));
+
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-replaceKeyButton'));
+      await setFieldValue('storageProviderFlyout-accountKeyInput', VALID_ACCOUNT_KEY);
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+      await waitForKeyRequest();
+
+      expect(getSentKeyRequest()).toEqual({
+        packagePolicyId: policy.id,
+        providerId: 'azure-1',
+        packagePolicyVersion: 'policy-version-41',
+        accountKey: VALID_ACCOUNT_KEY,
+      });
+      expect(apiMocks.responseProvider.updateEndpointPolicy).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(renderResult.queryByTestId('storageProviderFlyout')).not.toBeInTheDocument();
+      });
+    });
+
     it('should rename a provider and replace its key in one save: the Fleet update keeps the reference under the new id, then the key uses the new id and the returned version', async () => {
       const existing = createProvider('azure-1', {
         credentials: { type: 'account_key', key_id: 'key-1' },
@@ -1756,7 +1819,7 @@ describe('When rendering the StorageProvidersLayout', () => {
         createPolicy(policy.id, [existing, createProvider('azure-2')], 'policy-version-6')
       );
       keyApiMocks.responseProvider.setExportProviderKey.mockImplementationOnce(() => {
-        throw Object.assign(new Error('Conflict'), { body: { statusCode: 409 } });
+        throw createConflictError();
       });
 
       await clickRowAction('azure-1', 'storageProvidersEditAction');
@@ -1802,7 +1865,7 @@ describe('When rendering the StorageProvidersLayout', () => {
         createPolicy(policy.id, [{ ...saved, container: 'changed-elsewhere' }], 'policy-version-7')
       );
       keyApiMocks.responseProvider.setExportProviderKey.mockImplementationOnce(() => {
-        throw Object.assign(new Error('Conflict'), { body: { statusCode: 409 } });
+        throw createConflictError();
       });
 
       await clickRowAction('azure-1', 'storageProvidersEditAction');
