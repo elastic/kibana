@@ -12,6 +12,7 @@ import { EsqlControlType, ESQLVariableType } from '@kbn/esql-types';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import { DEFAULT_ESQL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
 import { initializeESQLControlManager } from './esql_control_manager';
+import type { ESQLOptionsListRuntimeState } from './types';
 import { BehaviorSubject } from 'rxjs';
 
 const MOCK_VALUES_FROM_QUERY = ['option1', 'option2', 'option3', 'option4', 'option5'];
@@ -118,6 +119,119 @@ describe('initializeESQLControlManager', () => {
           "variable_type": "values",
         }
       `);
+    });
+  });
+
+  describe('switching the control type in the edit flyout', () => {
+    beforeEach(() => {
+      getMock().mockClear();
+    });
+
+    test('static -> query serializes the new type and fetches the new query', async () => {
+      const initialState = {
+        ...DEFAULT_ESQL_OPTIONS_LIST_STATE,
+        selected_options: ['option1'],
+        available_options: ['option1', 'option2'],
+        variable_name: 'variable1',
+        variable_type: 'values',
+        control_type: EsqlControlType.STATIC_VALUES,
+      } as OptionsListESQLControlState;
+
+      const selections = initializeESQLControlManager(uuid, dashboardApi, initialState, jest.fn());
+      expect(getMock()).not.toHaveBeenCalled();
+
+      selections.reinitializeState({
+        selected_options: ['option1'],
+        variable_name: 'variable1',
+        variable_type: 'values',
+        single_select: true,
+        available_options: [],
+        control_type: EsqlControlType.VALUES_FROM_QUERY,
+        esql_query: 'FROM foo | STATS BY column',
+      } as ESQLOptionsListRuntimeState);
+
+      await waitFor(() => {
+        expect(getMock()).toHaveBeenCalledWith(
+          expect.objectContaining({ query: 'FROM foo | STATS BY column' })
+        );
+      });
+
+      const latestState = selections.getLatestState();
+      expect(latestState.control_type).toBe(EsqlControlType.VALUES_FROM_QUERY);
+      expect((latestState as { esql_query?: string }).esql_query).toBe(
+        'FROM foo | STATS BY column'
+      );
+      expect('available_options' in latestState).toBe(false);
+    });
+
+    test('a saved state without control_type is treated as a query control and keeps its query', async () => {
+      const initialState = {
+        ...DEFAULT_ESQL_OPTIONS_LIST_STATE,
+        selected_options: ['option1'],
+        available_options: ['option1', 'option2'],
+        variable_name: 'variable1',
+        variable_type: 'values',
+        control_type: EsqlControlType.STATIC_VALUES,
+      } as OptionsListESQLControlState;
+
+      const selections = initializeESQLControlManager(uuid, dashboardApi, initialState, jest.fn());
+
+      // legacy states may not carry control_type; it must not wipe the query
+      selections.reinitializeState({
+        selected_options: ['option1'],
+        variable_name: 'variable1',
+        variable_type: 'values',
+        single_select: true,
+        available_options: [],
+        esql_query: 'FROM legacy | STATS BY column',
+      } as unknown as ESQLOptionsListRuntimeState);
+
+      await waitFor(() => {
+        expect(getMock()).toHaveBeenCalledWith(
+          expect.objectContaining({ query: 'FROM legacy | STATS BY column' })
+        );
+      });
+
+      const latestState = selections.getLatestState();
+      expect(latestState.control_type).toBe(EsqlControlType.VALUES_FROM_QUERY);
+      expect((latestState as { esql_query?: string }).esql_query).toBe(
+        'FROM legacy | STATS BY column'
+      );
+    });
+
+    test('query -> static serializes the new type and stops fetching', async () => {
+      const initialState = {
+        ...DEFAULT_ESQL_OPTIONS_LIST_STATE,
+        selected_options: ['option1'],
+        variable_name: 'variable1',
+        variable_type: 'values',
+        esql_query: 'FROM foo | STATS BY column',
+        control_type: EsqlControlType.VALUES_FROM_QUERY,
+      } as OptionsListESQLControlState;
+
+      const selections = initializeESQLControlManager(uuid, dashboardApi, initialState, jest.fn());
+      await waitFor(() => {
+        expect(getMock()).toHaveBeenCalled();
+      });
+      getMock().mockClear();
+
+      selections.reinitializeState({
+        selected_options: ['option1'],
+        variable_name: 'variable1',
+        variable_type: 'values',
+        single_select: true,
+        control_type: EsqlControlType.STATIC_VALUES,
+        available_options: ['optionA', 'optionB'],
+      } as ESQLOptionsListRuntimeState);
+
+      // a refresh must not fetch for a static control
+      mockFetch$.next({});
+      expect(getMock()).not.toHaveBeenCalled();
+
+      const latestState = selections.getLatestState();
+      expect(latestState.control_type).toBe(EsqlControlType.STATIC_VALUES);
+      expect(latestState.available_options).toEqual(['optionA', 'optionB']);
+      expect('esql_query' in latestState).toBe(false);
     });
   });
 
