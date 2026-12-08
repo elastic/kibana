@@ -125,9 +125,14 @@ export interface GateDecision {
   action: ReviewAction;
 }
 
-/** The entry proposal has no action. Every tuning proposal edits the rule. */
-const isAtGate = (gate: ReviewGate, { actionWorkflowId }: Proposal): boolean =>
-  gate === 'entry_proposal' ? actionWorkflowId === undefined : actionWorkflowId !== undefined;
+/**
+ * The title `tuning_review.yaml` gives the entry proposal. Neither the entry proposal nor a manual
+ * tuning proposal has an action, so only the title tells them apart.
+ */
+const ENTRY_PROPOSAL_TITLE = 'Review rule for tuning';
+
+const isAtGate = (gate: ReviewGate, { title }: Proposal): boolean =>
+  gate === 'entry_proposal' ? title === ENTRY_PROPOSAL_TITLE : title !== ENTRY_PROPOSAL_TITLE;
 
 /** Waits for the review to raise its proposal at `gate`, and returns the proposal id. */
 const waitForGateProposal = ({
