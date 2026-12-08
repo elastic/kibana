@@ -94,19 +94,15 @@ export const logged = async <T>(
 export const observableField = (name: keyof ObservablePersistedAttributes): string =>
   `${CASE_OBSERVABLE_SAVED_OBJECT}.${name}`;
 
+export const compareIds = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 const SORT_FIELDS: Readonly<Record<ObservableSortField, string>> = {
   createdAt: observableField('created_at'),
   value: observableField('value'),
   typeKey: observableField('type_key'),
 };
 
-/**
- * Tie-breakers after the requested sort field. A type key and value are unique within a case, a
- * repeat aside, and the created time also separates repeats unless they were added at the same
- * moment, so the sort orders a case's observables. Elasticsearch cannot sort on `_id`, so two
- * objects that tie on every field can come back in either order, and `search_after` skips the
- * second when a page ends on the first.
- */
+/** The indexed tie-breakers; a page boundary inside a remaining tie is resolved by saved-object ID. */
 const TIE_BREAKERS: Readonly<Record<ObservableSortField, ObservableSortField[]>> = {
   createdAt: ['typeKey', 'value'],
   value: ['typeKey', 'createdAt'],
@@ -118,6 +114,19 @@ export const getSortFields = (sortField: ObservableSortField): ObservableSortFie
   sortField,
   ...TIE_BREAKERS[sortField],
 ];
+
+/** Matches exactly one group of equal Elasticsearch sort values, including unindexed keywords. */
+export const sortValueFilters = (
+  sortField: ObservableSortField,
+  values: ObservableSortValues
+): estypes.QueryDslQueryContainer[] =>
+  getSortFields(sortField).map((field, index) => {
+    const name = SORT_FIELDS[field];
+    const value = values[index];
+    return value === null
+      ? { bool: { must_not: { exists: { field: name } } } }
+      : { term: { [name]: value } };
+  });
 
 /**
  * Sorts the requested field in the requested order and the tie-breakers ascending. A value over the

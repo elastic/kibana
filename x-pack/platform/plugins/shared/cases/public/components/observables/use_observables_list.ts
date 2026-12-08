@@ -124,14 +124,13 @@ export const useObservablesList = ({
     }
   }, [cursors, nextCursor, queryKey]);
 
-  // A page left empty, for example after deleting all of its rows, steps back to the one before.
-  const isEmptyLaterPage =
-    pageIndex > 0 && data != null && !isPreviousData && data.observables.length === 0;
+  const isEmptyLaterPage = pageIndex > 0 && !isPreviousData && data?.observables.length === 0;
   useEffect(() => {
-    if (isEmptyLaterPage) {
+    // A cached empty page may be stale. Only step back once the request succeeds.
+    if (isEmptyLaterPage && !isFetching && !isError) {
       goToPreviousPage();
     }
-  }, [goToPreviousPage, isEmptyLaterPage]);
+  }, [goToPreviousPage, isEmptyLaterPage, isFetching, isError]);
 
   const hasResults = !isSearchTooLong && data != null;
   const total = hasResults ? data.total : 0;
