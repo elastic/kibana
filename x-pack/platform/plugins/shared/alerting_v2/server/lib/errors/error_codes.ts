@@ -791,6 +791,16 @@ export const ALERTING_LOG_CODES = {
    * for invalidation remain until the next scheduled run.
    */
   TASKS_API_KEY_INVALIDATION_RUN_FAILED: 'TASKS_API_KEY_INVALIDATION_RUN_FAILED',
+  /**
+   * An alert deletion cleanup failed. Alerts deleted before the failure stay
+   * deleted; the rest remain until the next cleanup.
+   */
+  TASKS_ALERT_DELETION_FAILED: 'TASKS_ALERT_DELETION_FAILED',
+  /**
+   * The Elasticsearch delete-by-query task behind an alert deletion cleanup
+   * could not be cancelled, or its result could not be removed from `.tasks`.
+   */
+  TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED: 'TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED',
 
   // ─────────────────────────────── Routes ──────────────────────────────
   /** An alerting v2 HTTP route handler failed with an unexpected 5xx error. */
