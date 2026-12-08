@@ -272,6 +272,66 @@ describe('EndpointActionsClient', () => {
         expect(exportProviderKeyClient.getAccountKey).not.toHaveBeenCalled();
       });
 
+      it("rejects with a 400 and the exact message when the policy's provider breaks the field rules, reading no key and dispatching nor writing anything", async () => {
+        const { exportProviderKeyClient } = setupExportProviderPolicy({
+          ...PROVIDER,
+          service_url: 'https://evil.example.com',
+        });
+
+        await expect(callWithExport()).rejects.toMatchObject({
+          statusCode: 400,
+          message: `Export provider [${PROVIDER.id}] in the Elastic Defend policy of agent [1-2-3] isn't valid (service_url: not_azure_blob_host). Save it again on the Storage providers tab of the Elastic Defend policy`,
+        });
+
+        const fleetActionsClient =
+          await classConstructorOptions.endpointService.getFleetActionsClient();
+
+        expect(fleetActionsClient.create as jest.Mock).not.toHaveBeenCalled();
+        expect(
+          (classConstructorOptions.esClient.index as jest.Mock).mock.calls.some(
+            ([request]) => request.index === ENDPOINT_ACTIONS_INDEX
+          )
+        ).toBe(false);
+        expect(exportProviderKeyClient.getAccountKey).not.toHaveBeenCalled();
+      });
+
+      it('names every failing field of the policy provider, in field order', async () => {
+        const { exportProviderKeyClient } = setupExportProviderPolicy({
+          ...PROVIDER,
+          container: 'Not_A_Container',
+          service_url: 'http://acct.blob.core.windows.net',
+        });
+
+        await expect(callWithExport()).rejects.toMatchObject({
+          statusCode: 400,
+          message: `Export provider [${PROVIDER.id}] in the Elastic Defend policy of agent [1-2-3] isn't valid (container: invalid_format, service_url: not_https). Save it again on the Storage providers tab of the Elastic Defend policy`,
+        });
+        expect(
+          (await classConstructorOptions.endpointService.getFleetActionsClient())
+            .create as jest.Mock
+        ).not.toHaveBeenCalled();
+        expect(exportProviderKeyClient.getAccountKey).not.toHaveBeenCalled();
+      });
+
+      it('signs the SAS for a policy provider that passes the field rules, including an Azure Blob Storage `service_url`', async () => {
+        const provider: ExportProvider = {
+          ...PROVIDER,
+          service_url: 'https://acct.blob.core.windows.net',
+        };
+        const { packagePolicy, exportProviderKeyClient } = setupExportProviderPolicy(provider);
+
+        await callWithExport();
+
+        const fleetActionsClient =
+          await classConstructorOptions.endpointService.getFleetActionsClient();
+
+        expect(fleetActionsClient.create as jest.Mock).toHaveBeenCalledTimes(1);
+        expect(exportProviderKeyClient.getAccountKey).toHaveBeenCalledWith(
+          packagePolicy.id,
+          provider
+        );
+      });
+
       it('rejects with a 400 and the exact message when the provider has no stored account key, dispatching nor writing anything', async () => {
         setupExportProviderPolicy(PROVIDER, { hasAccountKey: false });
 

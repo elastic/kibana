@@ -21,6 +21,7 @@ import { ResponseActionsClientError } from '../errors';
 import { stringify } from '../../../../utils/stringify';
 import {
   getExportPath,
+  getExportProviderFieldErrors,
   isValidExportPath,
 } from '../../../../../../common/endpoint/service/response_actions/export_providers';
 import { getExportProviders } from '../../../../../../common/endpoint/models/export_providers';
@@ -476,6 +477,18 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
     if (!provider) {
       return {
         error: `Export provider [${exportProviderId}] was not found in the Elastic Defend policy of agent [${agentId}]`,
+      };
+    }
+
+    // A policy can be written without the Elastic Defend checks (e.g. through the saved objects
+    // API), so the provider is checked again: never sign a SAS for one that breaks the field rules.
+    const fieldErrors = Object.entries(getExportProviderFieldErrors(provider, []))
+      .map(([field, fieldError]) => `${field}: ${fieldError}`)
+      .join(', ');
+
+    if (fieldErrors) {
+      return {
+        error: `Export provider [${exportProviderId}] in the Elastic Defend policy of agent [${agentId}] isn't valid (${fieldErrors}). Save it again on the Storage providers tab of the Elastic Defend policy`,
       };
     }
 
