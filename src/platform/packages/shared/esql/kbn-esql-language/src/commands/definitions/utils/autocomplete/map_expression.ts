@@ -24,7 +24,7 @@ export const DOUBLE_QUOTED_STRING_REGEX = /"([^"\\]|\\.)*"/g;
 const OBJECT_KEYS_REGEX = /"([^"]+)"\s*:/g;
 const EMPTY_MAP_VALUE_REGEX = /:\s*"?$/;
 
-interface MapParameterValues {
+export interface MapParameterValues {
   type: MapValueType;
   rawType?: string;
   suggestions?: ISuggestionItem[];
