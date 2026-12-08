@@ -24,3 +24,23 @@ export const canCreateShortUrl = (capabilities: Capabilities): boolean =>
 /** Whether the user can save, update and delete the views of the space, granted with `all`. */
 export const canSaveViews = (capabilities: Capabilities): boolean =>
   Boolean(capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]);
+
+/**
+ * Whether the user has Digital Experience `all` (save), which permits stopping (disabling) and
+ * deleting existing scheduled reports even without Actions connector privileges.
+ */
+export const canManageReports = (capabilities: Capabilities): boolean =>
+  Boolean(capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]);
+
+/**
+ * Whether the user can create, edit, enable, and run scheduled reports: requires Digital
+ * Experience `all` (save) plus Actions read/execute to list and execute email connectors.
+ */
+export const canScheduleReports = (capabilities: Capabilities): boolean =>
+  Boolean(
+    canManageReports(capabilities) && capabilities.actions?.show && capabilities.actions?.execute
+  );
+
+/** Whether the user can create connectors, which scheduling a report lets them do without leaving. */
+export const canCreateConnectors = (capabilities: Capabilities): boolean =>
+  Boolean(capabilities.actions?.save);

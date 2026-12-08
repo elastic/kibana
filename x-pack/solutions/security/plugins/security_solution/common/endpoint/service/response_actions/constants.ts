@@ -21,6 +21,15 @@ export const RESPONSE_ACTION_AGENT_TYPE = [
 ] as const;
 export type ResponseActionAgentType = (typeof RESPONSE_ACTION_AGENT_TYPE)[number];
 
+/** Max number of endpoint IDs accepted by a response action request */
+export const RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE = 250;
+/** Max number of alert IDs a response action request can be linked to */
+export const RESPONSE_ACTION_ALERT_IDS_MAX_SIZE = 50;
+/** Max number of case IDs a response action request can be attached to */
+export const RESPONSE_ACTION_CASE_IDS_MAX_SIZE = 50;
+/** Max length of an endpoint, alert or case ID in a response action request */
+export const RESPONSE_ACTION_ID_MAX_LENGTH = 256;
+
 /**
  * The Command names that are used in the API payload for the `{ command: '' }` attribute
  */

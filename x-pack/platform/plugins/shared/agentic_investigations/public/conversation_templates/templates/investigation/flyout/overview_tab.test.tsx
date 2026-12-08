@@ -76,6 +76,7 @@ const overviewElement = (overviewConversation: Conversation, queryClient: QueryC
         <InvestigationOverview
           conversation={overviewConversation}
           groupedAttachments={groupedAttachments}
+          proposedActionsContent={<div>Proposed rows</div>}
         />
       </QueryClientProvider>
     </I18nProvider>
@@ -104,7 +105,7 @@ describe('InvestigationOverview', () => {
     );
   });
 
-  it('shows what a subject came through as a "via" line under the trigger', () => {
+  it('marks an automated trigger and exposes the automation from a more menu', () => {
     mockUseInvestigation.mockReturnValue({
       data: {
         ...investigation,
@@ -122,18 +123,20 @@ describe('InvestigationOverview', () => {
     renderOverview();
 
     expect(screen.getByTestId('investigationSubjectList')).toContainElement(
-      screen.getByTestId('investigationSubjectVia')
+      screen.getByTestId('investigationSubjectMore')
     );
-    expect(screen.getByTestId('investigationSubjectVia')).toHaveTextContent('via Payments alerts');
+    expect(screen.getByTestId('investigationSubject-alert')).toHaveTextContent(
+      'Trigger (automated) · Alert'
+    );
     expect(screen.queryByText('Started by')).not.toBeInTheDocument();
   });
 
-  it('shows no "via" line for subjects without one', () => {
+  it('shows no more menu for subjects without an automation', () => {
     mockUseInvestigation.mockReturnValue({ data: investigation });
 
     renderOverview();
 
-    expect(screen.queryByTestId('investigationSubjectVia')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigationSubjectMore')).not.toBeInTheDocument();
   });
 
   it('leaves the hypothesis tree out without hypotheses', () => {
@@ -154,12 +157,62 @@ describe('InvestigationOverview', () => {
     expect(screen.queryByTestId('investigationHypothesisTreeButton')).not.toBeInTheDocument();
   });
 
-  it('shows a loading skeleton while an agent works on an investigation with nothing to show yet', () => {
-    mockUseInvestigation.mockReturnValue({ data: emptyInvestigation });
+  describe('while an agent works on a just-started investigation', () => {
+    const summary = { metadata: { status: 'open', summary: 'Checkout p99 tripled.' } };
+    const triggerOnly = { ...emptyInvestigation, subjects: investigation.subjects };
+    const runningConversation = { ...conversation, metadata: { status: 'open' } };
 
-    renderOverview({ ...conversation, metadata: { status: 'open' } });
+    it('shows "What\'s happened" as a skeleton above the trigger, and nothing else, when only the trigger is known', () => {
+      mockUseInvestigation.mockReturnValue({ data: triggerOnly });
 
-    expect(screen.getByTestId('investigationOverviewLoadingSection')).toBeInTheDocument();
+      renderOverview(runningConversation);
+
+      expect(screen.getByText("What's happened")).toBeInTheDocument();
+      expect(screen.getByTestId('investigationOverviewSummarySkeleton')).toBeInTheDocument();
+      expect(screen.getByText('Why is checkout slow?')).toBeInTheDocument();
+      expect(screen.queryByTestId('investigationOverviewLoadingSection')).not.toBeInTheDocument();
+      expect(screen.queryByText('Proposed actions')).not.toBeInTheDocument();
+      expect(screen.queryByText('Proposed rows')).not.toBeInTheDocument();
+    });
+
+    it('swaps the skeleton for the summary and puts a loading note under the trigger once the summary is written', () => {
+      mockUseInvestigation.mockReturnValue({ data: { ...triggerOnly, ...summary } });
+
+      renderOverview(runningConversation);
+
+      expect(screen.getByText('Checkout p99 tripled.')).toBeInTheDocument();
+      expect(screen.queryByTestId('investigationOverviewSummarySkeleton')).not.toBeInTheDocument();
+      expect(screen.getByTestId('investigationOverviewLoadingSection')).toBeInTheDocument();
+      expect(screen.queryByText('Proposed actions')).not.toBeInTheDocument();
+    });
+
+    it('shows the hypothesis tree under the loading note while findings are still missing', () => {
+      mockUseInvestigation.mockReturnValue({
+        data: { ...triggerOnly, ...summary, hypotheses: investigation.hypotheses },
+      });
+
+      renderOverview(runningConversation);
+
+      const loadingSection = screen.getByTestId('investigationOverviewLoadingSection');
+      const reasoning = screen.getByTestId('investigationOverviewReasoning');
+      expect(loadingSection.compareDocumentPosition(reasoning)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+      expect(screen.queryByText('Proposed actions')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['an impact', { impact: investigation.impact }],
+      ['a conclusion', { metadata: { status: 'open', verdict: 'A bad deploy.' } }],
+    ])('ends the loading state and shows proposed actions once there is %s', (_, findings) => {
+      mockUseInvestigation.mockReturnValue({ data: { ...triggerOnly, ...findings } });
+
+      renderOverview(runningConversation);
+
+      expect(screen.queryByTestId('investigationOverviewLoadingSection')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('investigationOverviewSummarySkeleton')).not.toBeInTheDocument();
+      expect(screen.getByText('Proposed actions')).toBeInTheDocument();
+    });
   });
 
   it('renders no loading skeleton while an agent works on an investigation that has findings', () => {
@@ -191,6 +244,7 @@ describe('InvestigationOverview', () => {
     renderOverview({ ...conversation, metadata: { status: 'open' } });
 
     expect(screen.queryByTestId('investigationOverviewLoadingSection')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigationOverviewSummarySkeleton')).not.toBeInTheDocument();
   });
 
   it('renders no loading skeleton once the investigation is no longer in progress', () => {
@@ -199,6 +253,30 @@ describe('InvestigationOverview', () => {
     renderOverview();
 
     expect(screen.queryByTestId('investigationOverviewLoadingSection')).not.toBeInTheDocument();
+    expect(screen.getByText('Proposed actions')).toBeInTheDocument();
+  });
+
+  it('keeps the proposed actions list when an agent resumes after a proposed action is decided', () => {
+    mockUseInvestigation.mockReturnValue({
+      data: {
+        ...emptyInvestigation,
+        proposals: [
+          {
+            id: 'proposal-1',
+            title: 'Roll back the deploy',
+            comment: 'The deploy matches the start of the spike.',
+            status: 'succeeded',
+            impact: 'medium',
+            confidence: 'high',
+            created_at: 'x',
+          },
+        ],
+      },
+    });
+
+    renderOverview({ ...conversation, metadata: { status: 'open' } });
+
+    expect(screen.getByText('Proposed rows')).toBeInTheDocument();
   });
 
   describe('proposed actions refresh', () => {
