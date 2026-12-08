@@ -22,6 +22,7 @@ export enum CommandId {
  */
 export interface CommandMenuComponentProps {
   readonly query: string;
+  readonly isAtStart?: boolean;
   readonly onSelect: (selection: CommandBadgeData) => void;
   readonly onReplaceText?: (text: string) => void;
   readonly onContentChange?: (hasContent: boolean, forQuery: string) => void;
@@ -71,6 +72,8 @@ export interface ActiveCommand {
   readonly command: CommandDefinition;
   /** Character offset where the command sequence starts in the full input text */
   readonly commandStartOffset: number;
+  /** Whether no non-whitespace content precedes the command trigger */
+  readonly isAtStart: boolean;
   /** The search query text typed after the command sequence */
   readonly query: string;
 }
