@@ -75,22 +75,33 @@ export const UserAiToolsSection = ({
   );
 };
 
-/** The host's AI tools: the sessions whose summary names this machine. It needs nothing from the store. */
+/**
+ * The host's AI tools: the sessions whose summary names this machine. The sessions need nothing from the store; what
+ * the host's risk score counted does, so with the store off the rows say nothing about the score.
+ */
 export const HostAiToolsSection = ({
   hostId,
   hostName,
+  entityId,
+  storeOn = false,
 }: {
   hostId?: string;
   hostName?: string;
+  /** The host's row in Entity Store, when there is one. */
+  entityId?: string;
+  storeOn?: boolean;
 }) => {
   const filter = useStableFilter(
     useMemo(() => (hostId || hostName ? { hostId, hostName } : undefined), [hostId, hostName])
   );
   const sessions = useAiToolSessions(filter);
+  const storeEntityId = entityId ?? (hostId ? `host:${hostId}` : undefined);
+  const risk = useLatestRiskInputIds(storeOn ? storeEntityId : undefined);
   return (
     <AiToolsSection
       sessions={sessions.data ?? []}
       partial={sessions.partial}
+      riskInputIds={storeOn ? risk.data : undefined}
       entityIds={hostId ? [`host:${hostId}`] : undefined}
       machine={{ hostId, hostName }}
       note={HOST_NOTE}

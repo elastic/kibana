@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { getFlyoutManagerStore } from '@elastic/eui';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { PolicyFinding } from '../../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import {
@@ -22,6 +23,21 @@ const openAiAgentSessionFlyoutAsChild = jest.fn();
 const openAiAssetFlyout = jest.fn();
 jest.mock('../../../../use_flyout_api', () => ({
   useFlyoutApi: () => ({ openAiAgentSessionFlyoutAsChild, openAiAssetFlyout }),
+}));
+jest.mock('@elastic/eui', () => ({
+  ...jest.requireActual('@elastic/eui'),
+  getFlyoutManagerStore: jest.fn(),
+}));
+jest.mock('../../../../../common/components/links', () => ({
+  SecuritySolutionLinkAnchor: ({
+    children,
+    onClick,
+    ...rest
+  }: React.PropsWithChildren<{ onClick?: () => void; 'data-test-subj'?: string }>) => (
+    <a href="#activity" onClick={onClick} data-test-subj={rest['data-test-subj']}>
+      {children}
+    </a>
+  ),
 }));
 jest.mock('../../../../../common/lib/kibana', () => ({
   useKibana: () => ({ services: { application: { navigateToApp: jest.fn() } } }),
@@ -192,4 +208,31 @@ it('opens the agent a row is about from its name', () => {
       row: expect.objectContaining({ toolName: 'claude_code', accountEmail: 'avery@example.org' }),
     })
   );
+});
+
+it('has no line when the score has no word on one of the rows', () => {
+  // The finding is outside the saved inputs, so the heading's 2 cannot be compared with the score.
+  jest.mocked(useFindingsRiskSummaries).mockReturnValue([{ state: 'outside_saved_inputs' }]);
+  render(
+    <AiToolsSection
+      sessions={[session]}
+      riskInputIds={new Set([riskInputKey('alerts-index', alert.id)])}
+    />
+  );
+  expect(screen.getByTestId('aiNeedsAttentionCounts')).toHaveTextContent(
+    '1 alert · 1 policy finding'
+  );
+  expect(screen.queryByTestId('aiNeedsAttentionNote')).not.toBeInTheDocument();
+});
+
+it('closes every open flyout when the link to the machine’s activity is followed', () => {
+  const closeAllFlyouts = jest.fn();
+  jest
+    .mocked(getFlyoutManagerStore)
+    .mockReturnValue({ closeAllFlyouts } as unknown as ReturnType<typeof getFlyoutManagerStore>);
+  render(<AiToolsSection sessions={[session]} machine={{ hostId: 'ci-build-01' }} />);
+
+  expect(closeAllFlyouts).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByTestId('aiToolsSectionViewActivity'));
+  expect(closeAllFlyouts).toHaveBeenCalledTimes(1);
 });

@@ -18,6 +18,7 @@ import {
   EuiTextColor,
   EuiTitle,
   EuiToolTip,
+  getFlyoutManagerStore,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
@@ -107,6 +108,12 @@ const ALERT_WITHOUT_RULE = i18n.translate(
     defaultMessage: 'Alert with no recorded rule',
   }
 );
+/**
+ * The page the link opens is not this flyout's, so it leaves with it: every open flyout, main and child, however it
+ * was opened. Read from the store at the click, as the flyouts live in roots of their own.
+ */
+const closeEveryFlyout = () => getFlyoutManagerStore().closeAllFlyouts();
+
 const ALL_COUNTED = (total: number) =>
   i18n.translate('xpack.securitySolution.flyout.entity.aiTools.allCounted', {
     defaultMessage: 'All {total} counted in the latest risk score.',
@@ -346,21 +353,22 @@ export const AiToolsSection = ({
     }),
   ];
 
-  // The detections that can be compared with the score, and how many of them counted. Where the score has no word on a
-  // detection, such as a finding outside the saved inputs, it is in neither number.
-  const comparable = [
+  // How many of the listed detections counted in the score. The line gives the heading's total, so it is shown only when
+  // the score has a word on every row, and a finding outside the saved inputs leaves it out altogether.
+  const answers = [
     ...sessionAlerts.map(({ alert }) => alertCounted(alert.id, alert.index)),
     ...findingSummaries.map((summary) =>
       summary?.state === 'in_score' ? true : summary?.state === 'not_in_score' ? false : undefined
     ),
-  ].filter((counted): counted is boolean => counted !== undefined);
-  const countedTotal = comparable.filter(Boolean).length;
+  ];
+  const countedTotal = answers.filter(Boolean).length;
+  const everyRowAnswered = answers.length === attentionItems.length && !answers.includes(undefined);
   const scoreNote =
-    countedTotal === 0
+    !everyRowAnswered || countedTotal === 0
       ? undefined
-      : countedTotal === comparable.length
-      ? ALL_COUNTED(comparable.length)
-      : SOME_COUNTED(countedTotal, comparable.length);
+      : countedTotal === answers.length
+      ? ALL_COUNTED(answers.length)
+      : SOME_COUNTED(countedTotal, answers.length);
 
   /**
    * Opens the agent a row is about. A row is a tool and an account, which can span installs on several machines, so
@@ -513,6 +521,7 @@ export const AiToolsSection = ({
                 deepLinkId={SecurityPageName.aiSecurity}
                 path={getMachineActivityPath(machine)}
                 data-test-subj="aiToolsSectionViewActivity"
+                onClick={closeEveryFlyout}
               >
                 {VIEW_MACHINE_ACTIVITY(
                   // The sessions say the machine's name even where the flyout was opened by its ID.

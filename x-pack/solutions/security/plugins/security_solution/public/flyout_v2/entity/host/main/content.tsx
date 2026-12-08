@@ -215,7 +215,12 @@ export const Content = ({
             <EuiHorizontalRule />
           </>
         )}
-      <HostAiToolsSection hostId={identityFields['host.id']} hostName={hostName} />
+      <HostAiToolsSection
+        hostId={identityFields['host.id']}
+        hostName={hostName}
+        entityId={entityRecord?.entity?.id}
+        storeOn={!noEntityInStore}
+      />
       {isNewEntityAnalyticsPage && resolutionSection}
       {loadAnomalies &&
         (anomalyOverview.isLoading || anomalyOverview.isError || anomalyOverview.data) && (
