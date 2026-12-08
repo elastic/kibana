@@ -28,7 +28,7 @@ import {
   saveConnectorSetOnInvestigator,
   saveConnectorsOnInvestigator,
 } from './connector_sets';
-import { createInvestigationJudges } from './judges';
+import { createInvestigationJudges } from './investigation_judges';
 import { createOrcaEvaluators } from './orca/evaluators';
 import { addOrcaReport, assertOrcaReportsWritten } from './orca/report';
 import { assertOrcaRubricsCover, loadOrcaRubrics } from './orca/rubrics';
@@ -161,9 +161,9 @@ export const registerInvestigationEvaluation = ({
           log,
         };
         // Every task's events must have a rubric, or the task would silently go unscored.
-        const orcaRubrics = orca ? await loadOrcaRubrics(evalsClient) : undefined;
+        const orcaRubrics = orca ? await loadOrcaRubrics() : undefined;
         if (orcaRubrics) assertOrcaRubricsCover(selectedExamples, orcaRubrics);
-        const judges = createInvestigationJudges(judgeDeps);
+        const judges = await createInvestigationJudges(judgeDeps);
         const evaluators = [
           ...judges,
           ...(orcaRubrics ? createOrcaEvaluators(judgeDeps, { rubrics: orcaRubrics }) : []),

@@ -34,6 +34,7 @@ import {
 import { withDeliverySeries } from './mappers/map_delivery_series';
 import { mapProcessorStatsRows, noProcessorStats } from './mappers/map_processor_stats_result';
 import { mapSourceStatsRows, noSourceStats } from './mappers/map_source_stats_result';
+import { readHeartbeatLastSeen, toUnitLiveness } from './mappers/map_unit_liveness';
 import { buildDestinationCollectionsQuery } from './query_builders/build_destination_collections_query';
 import {
   buildDestinationRateQuery,
@@ -42,6 +43,7 @@ import {
 import { buildProcessorSumsQuery } from './query_builders/build_processor_stats_queries';
 import { buildSourceRateQuery } from './query_builders/build_source_stats_queries';
 import { buildStreamProbeQuery } from './query_builders/build_stream_probe_query';
+import { buildUnitHeartbeatQuery } from './query_builders/build_unit_heartbeat_query';
 import type { StatsQueryBaseParams } from './query_builders/filters';
 import {
   defaultResults,
@@ -175,6 +177,35 @@ export class UnitStatsClient {
       }
 
       return collections;
+    } catch (error) {
+      const failure = toSearchError(error, what);
+      this.logFailure(failure, { unitId, what });
+      throw failure;
+    }
+  }
+
+  /**
+   * Whether the unit is up, from its newest heartbeat and when the unit was first published, read relative
+   * to now. A unit that has not reported yet has no stream, so it has no heartbeat and the query
+   * is skipped. A failure throws as a `UnitStatsError`.
+   */
+  async getUnitLiveness({
+    unitId,
+    firstPublishedAt,
+    now = new Date(),
+  }: {
+    unitId: string;
+    firstPublishedAt: string | undefined;
+    now?: Date;
+  }): Promise<StreamsUnit.HealthResponse['liveness']> {
+    const what = 'unit heartbeat';
+
+    try {
+      const lastSeen = (await this.doesUnitMetricsStreamExist())
+        ? readHeartbeatLastSeen(await this.runQuery(buildUnitHeartbeatQuery({ unitId, now })))
+        : null;
+
+      return toUnitLiveness({ lastSeen, firstPublishedAt, now });
     } catch (error) {
       const failure = toSearchError(error, what);
       this.logFailure(failure, { unitId, what });

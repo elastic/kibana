@@ -1,0 +1,22 @@
+{
+  "sha1": "3e1831169c7421e30f8763e7e68a8b85bdbf71d8",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "977c4f373564b01-6b016cbf6caa834",
+      "title": "Search query rules accessibility query rules empty prompt has no a11y violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/search/plugins/search_query_rules/test/scout/ui/parallel_tests/query_rules_a11y.spec.ts",
+        "line": 12,
+        "column": 51
+      }
+    }
+  ]
+}
