@@ -123,9 +123,27 @@ describe('KnowledgeSection', () => {
     renderSection('shipping');
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryOpen-page:rb_1'));
     expect(open).toHaveBeenCalledWith({ kind: 'entry', id: 'page:rb_1' });
+    // A short time, so the row stays one line; the long form is on hover.
     expect(
-      within(screen.getByTestId('nightshiftKnowledgeEntry-page:rb_1')).getByText(/^updated /)
-    ).toBeInTheDocument();
+      within(screen.getByTestId('nightshiftKnowledgeEntry-page:rb_1')).getByTestId(
+        'nightshiftKnowledgeEntryTime'
+      ).textContent
+    ).toMatch(/^(now|\d+(m|h|d|mo|y))$/);
+    expect(screen.getByTestId('nightshiftKnowledgeEntryOpen-page:rb_1')).toHaveAttribute(
+      'title',
+      'Restart shipping'
+    );
+  });
+
+  it('type chips are an icon and a count, with the full type name as their accessible name', () => {
+    renderSection('shipping');
+    const chip = screen.getByTestId('nightshiftKnowledgeChip-postmortem');
+    expect(chip).toHaveTextContent(/^4$/);
+    expect(chip).toHaveAccessibleName('Postmortems: 4');
+    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('nightshiftKnowledgeChip-all')).toHaveAccessibleName('All: 7');
   });
 
   it('with nothing, it says so and offers to ask for a runbook', () => {

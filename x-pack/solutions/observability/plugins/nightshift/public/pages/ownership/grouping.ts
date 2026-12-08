@@ -41,6 +41,8 @@ export const storeGroupBy = (list: string, value: GroupBy) => {
 
 export type GroupableRow = Pick<ServiceRow | TeamRow, 'state' | 'connectors'> & {
   name: string;
+  /** Services: Elasticsearch data and the connectors; Group by Source uses it before `connectors`. */
+  sourceIds?: string[];
   owner?: { team: string; name: string; status: string };
 };
 
@@ -109,10 +111,11 @@ export const groupRows = <Row extends GroupableRow>(
           )
         : add('', { label: NO_OWNER_LABEL, isNone: true }, row);
     } else if (groupBy === 'source') {
-      if (row.connectors.length === 0) {
+      const ids = row.sourceIds ?? row.connectors;
+      if (ids.length === 0) {
         add('', { label: NO_SOURCE_LABEL, isNone: true }, row);
       }
-      for (const id of row.connectors) {
+      for (const id of ids) {
         add(id, { value: id, label: sourceName(id) }, row);
       }
     } else {

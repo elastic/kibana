@@ -8,8 +8,14 @@
 import { EuiIcon } from '@elastic/eui';
 import React, { useCallback, useMemo } from 'react';
 import { useFetchSandboxConnectors } from '../../data/sandbox_connectors/use_fetch_sandbox_connectors';
-import { useSourceResolver } from '../knowledge/wiki/sources';
+import { SEEN_IN_ELASTICSEARCH } from '@kbn/nightshift-investigations-plugin/common';
+import { i18n } from '@kbn/i18n';
+import { useSourceResolver, type ResolvedSource } from '../knowledge/wiki/sources';
 import { mapSourceToConnector, sourceOptions } from './source_connectors';
+
+export const DATA_SOURCE_NAME = i18n.translate('xpack.nightshift.ownershipPages.dataSource', {
+  defaultMessage: 'Elasticsearch data',
+});
 
 /**
  * The connectors configured for Nightshift (the list the sandbox uses), for the Source filter and
@@ -18,7 +24,15 @@ import { mapSourceToConnector, sourceOptions } from './source_connectors';
 export const useConnectedSources = () => {
   const { data } = useFetchSandboxConnectors();
   const connectors = useMemo(() => data?.connectors ?? [], [data]);
-  const resolve = useSourceResolver();
+  const resolveConnector = useSourceResolver();
+  // Elasticsearch data is a source of its own beside the connectors: the data, not a system.
+  const resolve = useCallback(
+    (id: string): ResolvedSource =>
+      id === SEEN_IN_ELASTICSEARCH
+        ? { id, name: DATA_SOURCE_NAME, icon: 'logoElasticsearch' }
+        : resolveConnector(id),
+    [resolveConnector]
+  );
   const toConnector = useCallback(
     (source: string) => mapSourceToConnector(source, connectors)?.id,
     [connectors]

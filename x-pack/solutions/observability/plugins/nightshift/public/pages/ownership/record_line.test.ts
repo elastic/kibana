@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { evidenceSummary, recordLine, stateTooltip } from './record_line';
+import { recordLine, stateTooltip } from './record_line';
 
 const now = new Date('2026-12-08T12:00:00Z');
 const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
@@ -91,16 +91,5 @@ describe('stateTooltip', () => {
       )
     ).toBe('Suggested · found by the PagerDuty import · not confirmed yet');
     expect(stateTooltip({}, 'suggested', now)).toBe('Suggested · not confirmed yet');
-  });
-
-  it('the Evidence link summary adds where it was seen', () => {
-    expect(
-      evidenceSummary(
-        { accepted: { by: 'elastic', via: 'ui', at: daysAgo(0) } },
-        'confirmed',
-        ['PagerDuty', 'Rootly'],
-        now
-      )
-    ).toBe('Confirmed by elastic in the UI · today · seen in PagerDuty and Rootly');
   });
 });

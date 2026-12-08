@@ -56,6 +56,25 @@ export const relativeTime = (iso: string, now: Date = new Date()): string => {
   });
 };
 
+/** "now", "5m", "21h", "3d", "4mo", "2y": for one-line rows where "updated 2 days ago" won't fit. */
+export const shortAgo = (iso: string, now: Date = new Date()): string => {
+  const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / 60_000));
+  const steps: Array<[number, number, string]> = [
+    [60, 1, 'm'],
+    [60 * 24, 60, 'h'],
+    [60 * 24 * 30, 60 * 24, 'd'],
+    [60 * 24 * 365, 60 * 24 * 30, 'mo'],
+  ];
+  if (minutes < 1) {
+    return i18n.translate('xpack.nightshift.seenInData.shortNow', { defaultMessage: 'now' });
+  }
+  const [, size, unit] = steps.find(([below]) => minutes < below) ?? [0, 60 * 24 * 365, 'y'];
+  return i18n.translate('xpack.nightshift.seenInData.shortAgo', {
+    defaultMessage: '{count}{unit}',
+    values: { count: Math.floor(minutes / size), unit },
+  });
+};
+
 const datasetsText = (signal: SeenSignal) =>
   signal.datasets
     .slice(0, 3)

@@ -87,11 +87,17 @@ export const FreshnessDot = ({
   meta,
   now,
   testSubject,
+  dotOnly = false,
+  onlyWhenStale = false,
 }: {
   value: string | readonly string[] | undefined;
   meta?: FieldMeta;
   now?: Date;
   testSubject?: string;
+  /** Just the dot, with the word in its tooltip: for one-line rows. */
+  dotOnly?: boolean;
+  /** Nothing when it is current or no source said anything: a dot only to warn. */
+  onlyWhenStale?: boolean;
 }) => {
   const hasValue = Array.isArray(value) ? value.length > 0 : Boolean(value);
   // A field with no value has nothing to be fresh about.
@@ -102,6 +108,9 @@ export const FreshnessDot = ({
     { value, observation: meta?.observation, keep_current: meta?.keep_current },
     now
   );
+  if (onlyWhenStale && (result.state === 'current' || result.state === 'not_seen')) {
+    return null;
+  }
   if (result.state === 'not_seen') {
     // A quiet grey dot beside the value, so the row keeps one line.
     return (
@@ -112,6 +121,22 @@ export const FreshnessDot = ({
           size="s"
           tabIndex={0}
           aria-label={freshnessDetail(result, now)}
+          data-test-subj={testSubject ?? 'nightshiftFreshnessDot'}
+          data-freshness={result.state}
+        />
+      </EuiToolTip>
+    );
+  }
+  if (dotOnly) {
+    const label = `${freshnessLabel(result, now)} · ${freshnessDetail(result, now)}`;
+    return (
+      <EuiToolTip content={label}>
+        <EuiIcon
+          type="dot"
+          color={COLORS[result.state]}
+          size="s"
+          tabIndex={0}
+          aria-label={label}
           data-test-subj={testSubject ?? 'nightshiftFreshnessDot'}
           data-freshness={result.state}
         />

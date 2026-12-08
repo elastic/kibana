@@ -115,27 +115,3 @@ export const stateTooltip = (
   }
   return undefined;
 };
-
-/** The hover on the "Evidence · N" link: how it got its state, then where it was seen. */
-export const evidenceSummary = (
-  record: MarkedRecord,
-  state: 'confirmed' | 'seen_in_data' | 'suggested',
-  sources: readonly string[],
-  now: Date = new Date()
-): string =>
-  [
-    stateTooltip(record, state, now),
-    sources.length > 0
-      ? i18n.translate('xpack.nightshift.recordLine.seenInSources', {
-          defaultMessage: 'seen in {sources}',
-          values: {
-            sources:
-              sources.length === 1
-                ? sources[0]
-                : `${sources.slice(0, -1).join(', ')} and ${sources[sources.length - 1]}`,
-          },
-        })
-      : undefined,
-  ]
-    .filter(Boolean)
-    .join(' · ');

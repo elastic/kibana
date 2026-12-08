@@ -20,7 +20,7 @@ import { GROUP_PAGE_SIZE, GroupCard, StackedBar } from '../../components/ui/grou
 import { PopoverSelect } from '../knowledge/popover_select';
 import type { GroupBy, GroupableRow, RowGroup } from './grouping';
 import type { KnownState } from './ownership_model';
-import { OwnershipStateBadge, STATE_LABELS } from './state_badge';
+import { STATE_LABELS, StateMark } from './state_badge';
 
 const OPTION_LABELS: Record<GroupBy, string> = {
   none: i18n.translate('xpack.nightshift.grouping.none', { defaultMessage: 'None' }),
@@ -129,7 +129,7 @@ export const GroupedSections = <Row extends GroupableRow>({
           ) : groupBy === 'team' && group.value ? (
             <EuiIcon type="users" aria-hidden />
           ) : groupBy === 'state' && group.value ? (
-            <OwnershipStateBadge state={group.value as KnownState} />
+            <StateMark state={group.value as KnownState} />
           ) : undefined;
         const items =
           groupBy === 'state'

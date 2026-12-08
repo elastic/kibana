@@ -171,9 +171,35 @@ describe('service rows and filters', () => {
     ]);
   });
 
+  it('filters by Elasticsearch data, any or all sources, and the In data presets', () => {
+    const withData = buildServiceRows(
+      [
+        {
+          id: 'a',
+          name: 'a',
+          status: 'accepted',
+          source: 'PagerDuty',
+          seen_in_data: { last_seen: seen },
+        },
+        { id: 'b', name: 'b', status: 'accepted', source: 'PagerDuty' },
+        { id: 'c', name: 'c', status: 'accepted', seen_in_data: { last_seen: seen } },
+      ],
+      toConnector
+    );
+    expect(withData.find(({ name }) => name === 'a')?.sourceIds).toEqual(['elasticsearch', 'pd']);
+    const names = (filters: Parameters<typeof filterServiceRows>[1]) =>
+      filterServiceRows(withData, filters).map(({ name }) => name);
+    expect(names({ sources: ['elasticsearch', 'pd'] })).toEqual(['a', 'b', 'c']);
+    expect(names({ sources: ['elasticsearch', 'pd'], matchAll: true })).toEqual(['a']);
+    expect(names({ inData: 'in' })).toEqual(['a', 'c']);
+    expect(names({ inData: 'out' })).toEqual(['b']);
+  });
+
   it('filters by team, source and search over owner and telemetry names', () => {
     expect(filterServiceRows(rows, { team: 'quiet' }).map(({ name }) => name)).toEqual(['cart']);
-    expect(filterServiceRows(rows, { source: 'pd' }).map(({ name }) => name)).toEqual(['autoops']);
+    expect(filterServiceRows(rows, { sources: ['pd'] }).map(({ name }) => name)).toEqual([
+      'autoops',
+    ]);
     expect(filterServiceRows(rows, { query: 'checkout' }).map(({ name }) => name)).toEqual([
       'payments-api',
     ]);

@@ -6,18 +6,14 @@
  */
 
 import {
-  EuiAccordion,
   EuiButtonEmpty,
-  EuiFilterButton,
-  EuiFilterGroup,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
   EuiLink,
   EuiSpacer,
   EuiText,
-  EuiTitle,
-  useGeneratedHtmlId,
+  EuiToolTip,
 } from '@elastic/eui';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { i18n } from '@kbn/i18n';
@@ -41,8 +37,9 @@ import { getKindLabel } from '../knowledge/wiki/kind_labels';
 import { KIND_ICONS, useKindColors } from '../knowledge/wiki/kind_style';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { useWikiPages } from '../knowledge/wiki/use_wiki';
+import { FlyoutSection, ItemRow, oneLine } from './flyout_section';
 import { useOpenObject } from './object_flyout';
-import { relativeTime } from './seen_in_data';
+import { relativeTime, shortAgo } from './seen_in_data';
 
 export type KnowledgeFilter = { team: string } | { service: string };
 
@@ -127,44 +124,86 @@ const EntryRow = ({ node }: { node: KnowledgeNode }) => {
   const open = useOpenObject();
   const colors = useKindColors();
   return (
-    <EuiFlexGroup
-      gutterSize="s"
-      alignItems="center"
-      responsive={false}
-      wrap={false}
-      data-test-subj={`nightshiftKnowledgeEntry-${node.id}`}
-    >
-      <EuiFlexItem grow={false}>
-        <EuiIcon type={KIND_ICONS[node.kind]} color={colors[node.kind]} aria-hidden />
-      </EuiFlexItem>
-      <EuiFlexItem style={{ minWidth: 0 }}>
+    <ItemRow
+      testSubject={`nightshiftKnowledgeEntry-${node.id}`}
+      icon={
+        <EuiIcon
+          type={KIND_ICONS[node.kind]}
+          color={colors[node.kind]}
+          aria-label={getKindLabel(node.kind)}
+        />
+      }
+      name={
         <EuiLink
           onClick={() => open({ kind: 'entry', id: node.id })}
-          style={{
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            display: 'block',
-          }}
+          title={node.label}
+          css={oneLine}
           data-test-subj={`nightshiftKnowledgeEntryOpen-${node.id}`}
         >
           {node.label}
         </EuiLink>
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <ConfidenceMeter level={confidenceOf(node).level} />
-      </EuiFlexItem>
-      {node.updatedAt ? (
-        <EuiFlexItem grow={false}>
-          <EuiText size="xs" color="subdued" style={{ whiteSpace: 'nowrap' }}>
-            {i18n.translate('xpack.nightshift.ownershipPages.knowledge.updated', {
-              defaultMessage: 'updated {when}',
+      }
+      trailing={[
+        <ConfidenceMeter key="confidence" level={confidenceOf(node).level} />,
+        node.updatedAt ? (
+          <EuiToolTip
+            key="time"
+            content={i18n.translate('xpack.nightshift.ownershipPages.knowledge.updated', {
+              defaultMessage: 'Updated {when}',
               values: { when: relativeTime(node.updatedAt) },
             })}
-          </EuiText>
-        </EuiFlexItem>
-      ) : null}
-    </EuiFlexGroup>
+          >
+            <EuiText
+              size="xs"
+              color="subdued"
+              tabIndex={0}
+              css={{ whiteSpace: 'nowrap' }}
+              data-test-subj="nightshiftKnowledgeEntryTime"
+            >
+              {shortAgo(node.updatedAt)}
+            </EuiText>
+          </EuiToolTip>
+        ) : null,
+      ]}
+    />
+  );
+};
+
+/** A type filter button: the type's icon and its count; the name is in the tooltip and label. */
+const TypeChip = ({
+  label,
+  count,
+  icon,
+  isSelected,
+  onClick,
+  testSubject,
+}: {
+  label: string;
+  count: number;
+  icon?: string;
+  isSelected: boolean;
+  onClick: () => void;
+  testSubject: string;
+}) => {
+  const name = i18n.translate('xpack.nightshift.ownershipPages.knowledge.chipLabel', {
+    defaultMessage: '{label}: {count}',
+    values: { label, count },
+  });
+  return (
+    <EuiToolTip content={name} disableScreenReaderOutput>
+      <EuiButtonEmpty
+        size="xs"
+        iconType={icon}
+        color={isSelected ? 'primary' : 'text'}
+        isSelected={isSelected}
+        aria-pressed={isSelected}
+        aria-label={name}
+        onClick={onClick}
+        data-test-subj={testSubject}
+      >
+        {icon ? String(count) : `${label} ${count}`}
+      </EuiButtonEmpty>
+    </EuiToolTip>
   );
 };
 
@@ -174,7 +213,6 @@ const EntryRow = ({ node }: { node: KnowledgeNode }) => {
  * runbook.
  */
 export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; name: string }) => {
-  const id = useGeneratedHtmlId({ prefix: 'nightshiftKnowledge' });
   const { application } = useKibana().services;
   const inAppClick = useInAppClick();
   const askMessage = useAskNightshiftMessage();
@@ -199,21 +237,12 @@ export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; na
   });
 
   return (
-    <EuiAccordion
-      id={id}
-      initialIsOpen
-      paddingSize="s"
-      buttonContent={
-        <EuiTitle size="xxs">
-          <h3>
-            {i18n.translate('xpack.nightshift.ownershipPages.knowledge.sectionTitle', {
-              defaultMessage: 'Knowledge ({count})',
-              values: { count: entries.length },
-            })}
-          </h3>
-        </EuiTitle>
-      }
-      data-test-subj="nightshiftKnowledgeSection"
+    <FlyoutSection
+      title={i18n.translate('xpack.nightshift.ownershipPages.knowledge.heading', {
+        defaultMessage: 'Knowledge',
+      })}
+      count={entries.length}
+      testSubject="nightshiftKnowledgeSection"
     >
       {entries.length === 0 ? (
         <div data-test-subj="nightshiftKnowledgeEmpty">
@@ -261,35 +290,40 @@ export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; na
         </div>
       ) : (
         <>
-          <EuiFilterGroup compressed>
-            <EuiFilterButton
-              isToggle
-              isSelected={type === undefined}
-              hasActiveFilters={type === undefined}
-              numFilters={entries.length}
-              onClick={() => setType(undefined)}
-              data-test-subj="nightshiftKnowledgeChip-all"
-            >
-              {i18n.translate('xpack.nightshift.ownershipPages.knowledge.all', {
-                defaultMessage: 'All',
-              })}
-            </EuiFilterButton>
+          <EuiFlexGroup
+            gutterSize="xs"
+            responsive={false}
+            wrap
+            role="group"
+            aria-label={i18n.translate('xpack.nightshift.ownershipPages.knowledge.typeFilter', {
+              defaultMessage: 'Filter by type',
+            })}
+            data-test-subj="nightshiftKnowledgeTypes"
+          >
+            <EuiFlexItem grow={false}>
+              <TypeChip
+                label={i18n.translate('xpack.nightshift.ownershipPages.knowledge.all', {
+                  defaultMessage: 'All',
+                })}
+                count={entries.length}
+                isSelected={type === undefined}
+                onClick={() => setType(undefined)}
+                testSubject="nightshiftKnowledgeChip-all"
+              />
+            </EuiFlexItem>
             {counts.map(({ kind, count }) => (
-              <EuiFilterButton
-                key={kind}
-                isToggle
-                isSelected={type === kind}
-                hasActiveFilters={type === kind}
-                numFilters={count}
-                iconType={KIND_ICONS[kind]}
-                iconSide="left"
-                onClick={() => setType(type === kind ? undefined : kind)}
-                data-test-subj={`nightshiftKnowledgeChip-${kind}`}
-              >
-                {getKindLabel(kind)}
-              </EuiFilterButton>
+              <EuiFlexItem grow={false} key={kind}>
+                <TypeChip
+                  label={getKindLabel(kind)}
+                  count={count}
+                  icon={KIND_ICONS[kind]}
+                  isSelected={type === kind}
+                  onClick={() => setType(type === kind ? undefined : kind)}
+                  testSubject={`nightshiftKnowledgeChip-${kind}`}
+                />
+              </EuiFlexItem>
             ))}
-          </EuiFilterGroup>
+          </EuiFlexGroup>
           <EuiSpacer size="s" />
           {shown.slice(0, MAX_KNOWLEDGE_ENTRIES).map((node) => (
             <EntryRow key={node.id} node={node} />
@@ -307,6 +341,6 @@ export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; na
           </EuiLink>
         </>
       )}
-    </EuiAccordion>
+    </FlyoutSection>
   );
 };

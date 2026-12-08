@@ -194,7 +194,7 @@ export const ToConfirmBlock = ({
   canManage: boolean;
   /** Off in the service flyout, where every item is about that one service. */
   showService?: boolean;
-  /** A small line of items instead of a large panel (the team page). */
+  /** Small lines with small buttons instead of a large panel (inside a flyout's Details). */
   compact?: boolean;
 }) => {
   const actions = useOwnershipApiActions();
@@ -229,7 +229,7 @@ export const ToConfirmBlock = ({
             wrap
             data-test-subj={`nightshiftToConfirmItem-${item.key}`}
           >
-            <EuiFlexItem>
+            <EuiFlexItem css={{ minInlineSize: 0 }}>
               <EuiText size="s">{describeReviewItem(item, showService)}</EuiText>
               {origin ? (
                 <EuiText size="xs" color="subdued">
@@ -240,17 +240,29 @@ export const ToConfirmBlock = ({
             {canManage ? (
               <>
                 <EuiFlexItem grow={false}>
-                  <EuiButton
-                    size="s"
-                    onClick={answers.yes.run}
-                    data-test-subj="nightshiftToConfirmYes"
-                  >
-                    {answers.yes.label}
-                  </EuiButton>
+                  {compact ? (
+                    <EuiButtonEmpty
+                      size="xs"
+                      iconType="check"
+                      onClick={answers.yes.run}
+                      data-test-subj="nightshiftToConfirmYes"
+                    >
+                      {answers.yes.label}
+                    </EuiButtonEmpty>
+                  ) : (
+                    <EuiButton
+                      size="s"
+                      onClick={answers.yes.run}
+                      data-test-subj="nightshiftToConfirmYes"
+                    >
+                      {answers.yes.label}
+                    </EuiButton>
+                  )}
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   <EuiButtonEmpty
-                    size="s"
+                    size={compact ? 'xs' : 's'}
+                    color={compact ? 'text' : 'primary'}
                     onClick={answers.no.run}
                     data-test-subj="nightshiftToConfirmNo"
                   >

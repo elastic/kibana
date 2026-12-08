@@ -6,7 +6,6 @@
  */
 
 import {
-  EuiButton,
   EuiButtonEmpty,
   EuiCodeBlock,
   EuiCopy,
@@ -23,6 +22,7 @@ import {
 import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
 import { useKibana } from '../../hooks/use_kibana';
+import { ToolbarButton } from './list_controls';
 
 /**
  * "Manage with the API": the calls a person or a script makes to do what these pages do, filled in
@@ -267,21 +267,27 @@ export const ApiFlyout = ({ target, onClose }: { target: ApiTarget; onClose: () 
 };
 
 /** The "Manage with the API" button, with its flyout. */
-export const ManageWithApiButton = ({ target }: { target: ApiTarget }) => {
+export const ManageWithApiButton = ({
+  target,
+  compact = false,
+}: {
+  target: ApiTarget;
+  /** An icon button with the label as tooltip, for a narrow list. */
+  compact?: boolean;
+}) => {
   const [isOpen, setIsOpen] = useState(false);
   return (
     <>
-      <EuiButton
-        size="s"
+      <ToolbarButton
+        compact={compact}
         color="text"
         iconType="code"
-        onClick={() => setIsOpen(true)}
-        data-test-subj="nightshiftManageWithApi"
-      >
-        {i18n.translate('xpack.nightshift.apiFlyout.button', {
+        label={i18n.translate('xpack.nightshift.apiFlyout.button', {
           defaultMessage: 'Manage with the API',
         })}
-      </EuiButton>
+        onClick={() => setIsOpen(true)}
+        testSubject="nightshiftManageWithApi"
+      />
       {isOpen ? <ApiFlyout target={target} onClose={() => setIsOpen(false)} /> : null}
     </>
   );

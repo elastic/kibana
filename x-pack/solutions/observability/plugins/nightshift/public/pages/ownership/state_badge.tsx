@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
+import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiIcon, EuiToolTip } from '@elastic/eui';
 import type { LastSet, SeenSignal } from '@kbn/nightshift-investigations-plugin/common';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -121,5 +121,89 @@ export const OwnershipStateBadge = ({
         </EuiFlexItem>
       ) : null}
     </EuiFlexGroup>
+  );
+};
+
+export type MarkState = KnownState | 'dismissed';
+
+/** "Confirmed by elastic in the UI", "Suggested, found in PagerDuty": the mark's name and hover. */
+export const stateMarkLabel = ({
+  state,
+  lastSet,
+  sources,
+}: {
+  state: MarkState;
+  lastSet?: LastSet;
+  /** Names of the sources that suggested it. */
+  sources?: string[];
+}): string => {
+  if (state === 'confirmed') {
+    return lastSet?.by
+      ? lastSet.via === 'api'
+        ? i18n.translate('xpack.nightshift.stateMark.confirmedViaApi', {
+            defaultMessage: 'Confirmed via API by {by}',
+            values: { by: lastSet.by },
+          })
+        : i18n.translate('xpack.nightshift.stateMark.confirmedInUi', {
+            defaultMessage: 'Confirmed by {by} in the UI',
+            values: { by: lastSet.by },
+          })
+      : STATE_LABELS.confirmed;
+  }
+  if (state === 'dismissed') {
+    return i18n.translate('xpack.nightshift.stateMark.dismissed', { defaultMessage: 'Dismissed' });
+  }
+  if (state === 'seen_in_data') {
+    return i18n.translate('xpack.nightshift.stateMark.seenInData', {
+      defaultMessage: 'Suggested, seen in data and not confirmed yet',
+    });
+  }
+  return sources && sources.length > 0
+    ? i18n.translate('xpack.nightshift.stateMark.suggestedFrom', {
+        defaultMessage: 'Suggested, found in {sources}',
+        values: { sources: sources.join(', ') },
+      })
+    : STATE_LABELS.suggested;
+};
+
+/**
+ * A team's or service's state as a small mark for rows, where a text pill on every row is heavy:
+ * Confirmed is a solid green circle with a tick, Suggested an empty circle with a dashed outline,
+ * Dismissed a muted cross. The word is in the tooltip and is the accessible name. Seen in data is
+ * not a state of its own here: it reads as Suggested (where it was seen is the Seen in column).
+ */
+export const StateMark = ({
+  state,
+  label,
+}: {
+  state: MarkState;
+  /** From {@link stateMarkLabel}. */
+  label?: string;
+}) => {
+  const name = label ?? stateMarkLabel({ state });
+  const common = {
+    role: 'img',
+    'aria-label': name,
+    tabIndex: 0,
+    'data-test-subj': `nightshiftState-${state}`,
+  } as const;
+  const mark =
+    state === 'confirmed' ? (
+      <span {...common} css={{ display: 'inline-flex', lineHeight: 0 }}>
+        <EuiIcon type="checkCircleFill" color="success" size="m" aria-hidden />
+      </span>
+    ) : state === 'dismissed' ? (
+      <span {...common} css={{ display: 'inline-flex', lineHeight: 0 }}>
+        <EuiIcon type="cross" color="subdued" size="s" aria-hidden />
+      </span>
+    ) : (
+      <span {...common} css={{ display: 'inline-flex', lineHeight: 0 }}>
+        <EuiIcon type="dashedCircle" color="subdued" size="m" aria-hidden />
+      </span>
+    );
+  return (
+    <EuiToolTip content={name} disableScreenReaderOutput>
+      {mark}
+    </EuiToolTip>
   );
 };

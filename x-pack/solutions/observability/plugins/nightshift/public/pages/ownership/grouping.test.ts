@@ -35,6 +35,25 @@ const rows = [
   row('f', 'suggested'),
 ];
 
+describe('groupRows by source with Elasticsearch data', () => {
+  it('lists Elasticsearch as a source of its own beside the connectors', () => {
+    const withData = [
+      { ...row('a', 'confirmed', undefined, ['pd']), sourceIds: ['elasticsearch', 'pd'] },
+      { ...row('b', 'seen_in_data'), sourceIds: ['elasticsearch'] },
+      { ...row('c', 'suggested'), sourceIds: [] },
+    ];
+    const groups = groupRows(withData, 'source', {
+      ...names,
+      sourceName: (id) => (id === 'elasticsearch' ? 'Elasticsearch data' : id),
+    });
+    expect(groups.map(({ label, rows: inGroup }) => [label, inGroup.length])).toEqual([
+      ['Elasticsearch data', 2],
+      ['pd', 1],
+      ['No source', 1],
+    ]);
+  });
+});
+
 describe('groupRows', () => {
   it('groups by team, biggest first, with No owner last and each group counting its states', () => {
     const groups = groupRows(rows, 'team', names);

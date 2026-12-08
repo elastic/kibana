@@ -6,7 +6,7 @@
  */
 
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CHILD_FLYOUT_PARAM,
   SERVICE_FLYOUT_PARAM,
@@ -24,6 +24,7 @@ import {
 import { useWikiPages } from '../knowledge/wiki/use_wiki';
 import { useUrlParams } from './list_controls';
 import {
+  EVIDENCE_HASH,
   ObjectFlyoutContext,
   formatRef,
   objectPath,
@@ -102,19 +103,25 @@ export const OwnershipFlyouts = ({ allowTeamMain = false }: { allowTeamMain?: bo
   const child =
     parsedChild && main && formatRef(parsedChild) !== formatRef(main) ? parsedChild : undefined;
 
-  // A child joins the main flyout's EUI session, which the main registers when it mounts. Effects
-  // run children first, so by this one the main is registered and the child can follow it.
+  // A child joins the main flyout's EUI session and is placed beside it from the main's width in
+  // EUI's manager. The main registers in a layout effect, but its width is stored only after EUI
+  // measures it (a ResizeObserver, a frame later); a child mounted before that has no place yet and
+  // starts over the main. So a child waits two frames after its main mounts.
   const mainKey = main ? formatRef(main) : undefined;
   const [readyFor, setReadyFor] = useState<string>();
-  useEffect(() => setReadyFor(mainKey), [mainKey]);
+  useEffect(() => {
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setReadyFor(mainKey));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [mainKey]);
+  // One EUI history group for the main and its child.
+  const historyKey = useRef(Symbol('nightshift-ownership-flyouts')).current;
 
-  const navigation = useMemo(
-    () => ({
-      // One child at a time: opening another from either flyout replaces it.
-      open: (ref: ObjectRef) => set({ [CHILD_FLYOUT_PARAM]: formatRef(ref) }, { push: true }),
-    }),
-    [set]
-  );
   const closeAll = () =>
     set(
       {
@@ -126,11 +133,13 @@ export const OwnershipFlyouts = ({ allowTeamMain = false }: { allowTeamMain?: bo
       { push: true, hash: '' }
     );
   const closeChild = () => set({ [CHILD_FLYOUT_PARAM]: undefined }, { push: true });
-  const openAsMain = (ref: ObjectRef) => {
+  const openAsMain = (ref: ObjectRef, { evidence = false }: { evidence?: boolean } = {}) => {
     if (ref.kind === 'entry' || (ref.kind === 'team' && !allowTeamMain)) {
       // A team is the main flyout of the Teams list; an entry's own place is the wiki.
       application.navigateToUrl(
-        application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: objectPath(ref) })
+        application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+          path: `${objectPath(ref)}${evidence && ref.kind !== 'entry' ? EVIDENCE_HASH : ''}`,
+        })
       );
       return;
     }
@@ -140,8 +149,14 @@ export const OwnershipFlyouts = ({ allowTeamMain = false }: { allowTeamMain?: bo
         [SERVICE_FLYOUT_PARAM]: ref.kind === 'service' ? ref.id : undefined,
         [CHILD_FLYOUT_PARAM]: undefined,
       },
-      { push: true, hash: '' }
+      { push: true, hash: evidence ? EVIDENCE_HASH : '' }
     );
+  };
+  const navigation = {
+    // One child at a time: opening another from either flyout replaces it.
+    open: (ref: ObjectRef) => set({ [CHILD_FLYOUT_PARAM]: formatRef(ref) }, { push: true }),
+    openAsMain,
+    historyKey,
   };
 
   const render = (ref: ObjectRef, level: 'main' | 'child') => {

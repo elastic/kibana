@@ -18,11 +18,10 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import { isAccepted } from '@kbn/nightshift-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
 import { useOwnershipApiActions, useOwnershipTeams } from '../../data/ownership/use_ownership_api';
-import { PopoverSelect } from '../knowledge/popover_select';
+import { TeamComboBox } from './team_combo_box';
 import { FIELD_LABELS } from './to_confirm';
 
 /** A service seen in the data that nobody has recorded: pick its owner and save it as known. */
@@ -40,7 +39,6 @@ export const SetOwnerFlyout = ({
   const { data } = useOwnershipTeams();
   const { createService, patchService } = useOwnershipApiActions();
   const [team, setTeam] = useState<string>();
-  const teams = (data?.teams ?? []).filter(({ status }) => isAccepted(status));
   return (
     <EuiFlyout
       onClose={onClose}
@@ -67,13 +65,20 @@ export const SetOwnerFlyout = ({
             })}
           </p>
         </EuiText>
-        <EuiFormRow label={FIELD_LABELS.owner} fullWidth>
-          <PopoverSelect<string>
-            fullWidth
-            options={teams.map(({ slug, name: label }) => ({ value: slug, label }))}
+        <EuiFormRow
+          label={FIELD_LABELS.owner}
+          helpText={i18n.translate('xpack.nightshift.setOwner.ownerHelp', {
+            defaultMessage: 'Type to find a team.',
+          })}
+          fullWidth
+        >
+          <TeamComboBox
+            teams={data?.teams ?? []}
+            confirmedOnly
             value={team}
-            prefix={team ? undefined : FIELD_LABELS.owner}
             onChange={setTeam}
+            placeholder={FIELD_LABELS.owner}
+            ariaLabel={FIELD_LABELS.owner}
             testSubject="nightshiftSetOwnerTeam"
           />
         </EuiFormRow>

@@ -27,6 +27,7 @@ import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
 import { useOwnershipTeams, type TeamWrite } from '../../data/ownership/use_ownership_api';
 import { LastSetLine } from './freshness';
+import { TeamComboBox } from './team_combo_box';
 import { FIELD_LABELS } from './to_confirm';
 
 export type FormField =
@@ -85,7 +86,7 @@ export const HELP_TEXT: Record<FormField, string> = {
   }),
   aliases: i18n.translate('xpack.nightshift.ownershipPages.form.aliasesHelp', {
     defaultMessage:
-      'Other names for this team in PagerDuty, Rootly, GitHub or Slack, separated by commas. Imports use them to match the same team.',
+      'Other names for this team in PagerDuty, Rootly, GitHub or Slack. Type one and press Enter. Imports use them to match the same team.',
   }),
   slack_channel: i18n.translate('xpack.nightshift.ownershipPages.form.slackHelp', {
     defaultMessage: 'The channel to reach this team in. Start with #. Nothing is sent to it yet.',
@@ -135,7 +136,35 @@ export const fieldError = (field: FormField, raw: string): string | undefined =>
   return undefined;
 };
 
-/** Fallback: one of the other teams, searchable. A stored value no team matches is still shown. */
+/** Aliases as pills: type one and press Enter (or a comma). */
+const AliasesBox = ({ value, onChange }: { value: string; onChange: (value: string) => void }) => {
+  const aliases = value
+    .split(',')
+    .map((alias) => alias.trim())
+    .filter(Boolean);
+  return (
+    <EuiComboBox
+      fullWidth
+      compressed
+      delimiter=","
+      noSuggestions
+      placeholder={PLACEHOLDERS.aliases}
+      options={[]}
+      selectedOptions={aliases.map((label) => ({ label }))}
+      onChange={(picked) => onChange(picked.map(({ label }) => label).join(', '))}
+      onCreateOption={(created) => {
+        const label = created.trim();
+        if (label && !aliases.includes(label)) {
+          onChange([...aliases, label].join(', '));
+        }
+      }}
+      aria-label={LABELS.aliases}
+      data-test-subj="nightshiftTeamForm-aliases"
+    />
+  );
+};
+
+/** Fallback: one of the other teams, searchable, Confirmed first. */
 const FallbackSelect = ({
   value,
   self,
@@ -146,29 +175,15 @@ const FallbackSelect = ({
   onChange: (value: string) => void;
 }) => {
   const { data } = useOwnershipTeams();
-  const options = (data?.teams ?? [])
-    .filter(({ slug, status }) => slug !== self && status !== 'dismissed')
-    .map(({ slug, name }) => ({ label: name, value: slug }))
-    .sort((a, b) => a.label.localeCompare(b.label));
-  const selected = value
-    ? [
-        options.find((option) => option.value === value || option.label === value) ?? {
-          label: value,
-          value,
-        },
-      ]
-    : [];
   return (
-    <EuiComboBox
-      fullWidth
-      compressed
-      singleSelection={{ asPlainText: true }}
+    <TeamComboBox
+      teams={data?.teams ?? []}
+      exclude={self}
+      value={value || undefined}
+      onChange={(slug) => onChange(slug ?? '')}
       placeholder={PLACEHOLDERS.fallback_team}
-      options={options}
-      selectedOptions={selected}
-      onChange={(picked) => onChange(picked[0]?.value ?? '')}
-      aria-label={LABELS.fallback_team}
-      data-test-subj="nightshiftTeamForm-fallback_team"
+      ariaLabel={LABELS.fallback_team}
+      testSubject="nightshiftTeamForm-fallback_team"
     />
   );
 };
@@ -297,6 +312,11 @@ export const TeamFormFlyout = ({
                     value={values.fallback_team}
                     self={team?.slug}
                     onChange={(next) => setValues({ ...values, fallback_team: next })}
+                  />
+                ) : field === 'aliases' ? (
+                  <AliasesBox
+                    value={values.aliases}
+                    onChange={(next) => setValues({ ...values, aliases: next })}
                   />
                 ) : (
                   <EuiFieldText

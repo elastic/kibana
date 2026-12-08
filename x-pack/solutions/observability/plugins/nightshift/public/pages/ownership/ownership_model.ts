@@ -8,10 +8,12 @@
 import { i18n } from '@kbn/i18n';
 import {
   isAccepted,
+  SEEN_IN_ELASTICSEARCH,
   teamSlug,
   type FieldMeta,
   type FieldSuggestion,
   type LastSet,
+  type SeenInSource,
   type SeenSignal,
   type OwnershipStatus,
   type OwnershipTeam,
@@ -320,6 +322,10 @@ export interface ServiceRow {
   sources: string[];
   /** Ids of the connected sources among `sources`. */
   connectors: string[];
+  /** Where it was seen, Elasticsearch data first, then the connected sources. */
+  seenIn: SeenInSource[];
+  /** The ids in `seenIn`, for the Source filter and Group by Source. */
+  sourceIds: string[];
   state: KnownState;
   seenAt?: string;
   signals: SeenSignal[];
@@ -331,19 +337,44 @@ export interface ServiceRow {
   service: ServiceRecord;
 }
 
+/** Elasticsearch data first (the response's `seen_in`, or its `seen_in_data`), then connectors. */
+export const seenInOf = (service: ServiceRecord, connectors: readonly string[]): SeenInSource[] => {
+  const data =
+    service.seen_in?.find(({ source }) => source === SEEN_IN_ELASTICSEARCH) ??
+    (service.seen_in_data
+      ? { source: SEEN_IN_ELASTICSEARCH, last_seen: service.seen_in_data.last_seen }
+      : undefined);
+  return [
+    ...(data ? [data] : []),
+    ...connectors.map(
+      (id) =>
+        service.seen_in?.find(({ source }) => source === id) ?? {
+          source: id,
+        }
+    ),
+  ];
+};
+
 export const buildServiceRows = (
   services: readonly ServiceRecord[],
   toConnector?: ToConnector
 ): ServiceRow[] =>
   services
     .filter((service) => serviceState(service) !== 'dismissed')
-    .map((service) => ({
+    .map((service) => {
+      const connectors = connectorsOf(serviceSources(service), toConnector);
+      const seenIn = seenInOf(service, connectors);
+      return { service, connectors, seenIn };
+    })
+    .map(({ service, connectors, seenIn }) => ({
       name: service.name,
       kind: service.kind,
       owner: service.owner,
       telemetryNames: service.telemetry_names ?? [],
       sources: serviceSources(service),
-      connectors: connectorsOf(serviceSources(service), toConnector),
+      connectors,
+      seenIn,
+      sourceIds: seenIn.map(({ source }) => source),
       state: serviceState(service) as KnownState,
       seenAt: service.seen_in_data?.last_seen,
       signals: service.seen_in_data?.signals ?? [],
@@ -363,9 +394,24 @@ export interface ServiceFilters {
   unowned?: boolean;
   /** One state, from a group's name. */
   state?: KnownState;
-  source?: string;
+  /** Sources it was seen in: Elasticsearch data (`elasticsearch`) or a connector id. */
+  sources?: string[];
+  /** With several sources: seen in all of them, not just any. */
+  matchAll?: boolean;
+  /** Preset: seen in the data, or not. */
+  inData?: 'in' | 'out';
   query?: string;
 }
+
+export const matchesSources = (
+  sourceIds: readonly string[],
+  sources: readonly string[] | undefined,
+  matchAll = false
+): boolean =>
+  !sources?.length ||
+  (matchAll
+    ? sources.every((id) => sourceIds.includes(id))
+    : sources.some((id) => sourceIds.includes(id)));
 
 export const filterServiceRows = (
   rows: readonly ServiceRow[],
@@ -377,7 +423,9 @@ export const filterServiceRows = (
       (!filters.team || row.owner?.team === filters.team) &&
       (!filters.unowned || !row.owner) &&
       (!filters.state || row.state === filters.state) &&
-      (!filters.source || row.connectors.includes(filters.source)) &&
+      matchesSources(row.sourceIds, filters.sources, filters.matchAll) &&
+      (!filters.inData ||
+        row.sourceIds.includes(SEEN_IN_ELASTICSEARCH) === (filters.inData === 'in')) &&
       matchesText(filters.query, [row.name, row.owner?.name, ...row.telemetryNames])
   );
 

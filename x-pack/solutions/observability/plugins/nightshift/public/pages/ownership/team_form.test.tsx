@@ -50,7 +50,7 @@ beforeEach(() => {
 describe('TeamFormFlyout: placeholders and help', () => {
   it('each field has an example and one line saying what it is for', () => {
     renderForm();
-    for (const field of ['name', 'aliases', 'slack_channel', 'pagerduty', 'email'] as const) {
+    for (const field of ['name', 'slack_channel', 'pagerduty', 'email'] as const) {
       expect(screen.getByTestId(`nightshiftTeamForm-${field}`)).toHaveAttribute(
         'placeholder',
         PLACEHOLDERS[field]
@@ -117,14 +117,31 @@ describe('TeamFormFlyout: checks', () => {
   });
 });
 
+describe('TeamFormFlyout: Aliases', () => {
+  it('adds an alias as a pill on Enter and saves the list', () => {
+    const onSave = renderForm(team('checkout', 'Checkout'));
+    const input = within(screen.getByTestId('nightshiftTeamForm-aliases')).getByTestId(
+      'comboBoxSearchInput'
+    );
+    fireEvent.change(input, { target: { value: 'team-checkout' } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+    fireEvent.click(screen.getByTestId('nightshiftTeamFormSave'));
+    expect(onSave).toHaveBeenCalledWith({ aliases: ['team-checkout'] });
+  });
+});
+
 describe('TeamFormFlyout: Fallback', () => {
   it('lists the other teams, not the team itself, and saves the one picked', () => {
     const onSave = renderForm(team('checkout', 'Checkout'));
     const combo = screen.getByTestId('nightshiftTeamForm-fallback_team');
     fireEvent.click(within(combo).getByTestId('comboBoxToggleListButton'));
     const options = screen.getAllByRole('option').map((option) => option.textContent);
-    expect(options).toEqual(['Ops', 'Platform SRE']);
-    fireEvent.click(screen.getByRole('option', { name: 'Platform SRE' }));
+    // Each option carries its state mark and, muted, its service count.
+    expect(options.map((text) => text?.replace(/\d+ services?$/, '').trim())).toEqual([
+      'Ops',
+      'Platform SRE',
+    ]);
+    fireEvent.click(screen.getAllByRole('option')[1]);
     fireEvent.click(screen.getByTestId('nightshiftTeamFormSave'));
     expect(onSave).toHaveBeenCalledWith({ fallback_team: 'platform-sre' });
   });

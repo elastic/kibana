@@ -7,71 +7,31 @@
 
 import type { InvestigationMetadata } from '@kbn/agentic-investigations-plugin/common';
 
-type TeamMetadata = Pick<
-  InvestigationMetadata,
-  'team' | 'teams' | 'team_status' | 'team_suggestions' | 'removed_teams'
->;
+type TeamMetadata = Pick<InvestigationMetadata, 'team' | 'teams' | 'removed_teams'>;
 
-export interface InvestigationTeam {
-  slug: string;
-  /** Not accepted yet: shown dashed, and never counted as the owner. */
-  isSuggested: boolean;
-}
-
-/**
- * The teams of an investigation. A team is accepted when its record is accepted and the
- * investigation's own `team` / `teams` field names it. It is suggested when the investigation says
- * so (`team_status`), when the team's record is not accepted yet, or when it only appears in
- * `team_suggestions`.
- *
- * @param recordStatus the status of each team's record, by slug; a team without one counts as accepted
- */
-export const getInvestigationTeams = (
-  metadata: TeamMetadata,
-  recordStatus: ReadonlyMap<string, string>
-): InvestigationTeam[] => {
-  const named = [...new Set(metadata.teams?.length ? metadata.teams : [metadata.team])].filter(
-    (slug): slug is string => Boolean(slug)
-  );
-  const teams = named.map((slug) => ({
-    slug,
-    isSuggested:
-      recordStatus.get(slug) === 'suggested' ||
-      // `team_status` describes `team`; a person adding a team to `teams` accepted it.
-      (slug === metadata.team && metadata.team_status === 'suggested' && !metadata.teams?.length),
-  }));
+/** The teams of an investigation: its `teams`, or its `team`, minus the ones a person removed. */
+export const getInvestigationTeams = (metadata: TeamMetadata): string[] => {
   const removed = new Set(metadata.removed_teams);
-  for (const slug of metadata.team_suggestions ?? []) {
-    if (!named.includes(slug) && !removed.has(slug) && !teams.some((team) => team.slug === slug)) {
-      teams.push({ slug, isSuggested: true });
-    }
-  }
-  return teams;
+  return [...new Set(metadata.teams?.length ? metadata.teams : [metadata.team])].filter(
+    (slug): slug is string => Boolean(slug) && !removed.has(slug as string)
+  );
 };
 
 export interface TeamCoverage {
-  /** Investigations with no accepted team. */
-  noAccepted: number;
-  /** Of those, the ones that have a suggested team. */
-  suggested: number;
-  /** The first investigation with no accepted team, for "Review". */
+  /** Investigations with no team. */
+  noTeam: number;
+  /** The first investigation with no team, for "Review". */
   firstToReview?: string;
 }
 
 export const getTeamCoverage = (
-  investigations: Array<{ id: string; metadata: TeamMetadata }>,
-  recordStatus: ReadonlyMap<string, string>
+  investigations: Array<{ id: string; metadata: TeamMetadata }>
 ): TeamCoverage => {
-  const coverage: TeamCoverage = { noAccepted: 0, suggested: 0 };
+  const coverage: TeamCoverage = { noTeam: 0 };
   for (const { id, metadata } of investigations) {
-    const teams = getInvestigationTeams(metadata, recordStatus);
-    if (teams.some((team) => !team.isSuggested)) {
-      continue;
-    }
-    coverage.noAccepted++;
-    coverage.firstToReview ??= id;
-    if (teams.length > 0) {
-      coverage.suggested++;
+    if (getInvestigationTeams(metadata).length === 0) {
+      coverage.noTeam++;
+      coverage.firstToReview ??= id;
     }
   }
   return coverage;

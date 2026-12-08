@@ -7,20 +7,28 @@
 
 import {
   EuiBadge,
+  EuiButton,
+  EuiButtonIcon,
   EuiFieldSearch,
   EuiFilterButton,
   EuiFilterGroup,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
+  EuiLink,
+  EuiText,
   EuiToolTip,
 } from '@elastic/eui';
 import type { OwnershipStatus } from '@kbn/nightshift-investigations-plugin/common';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import { GroupedFilter, type GroupedFilterOption } from '../../components/ui/grouped_filter';
 import { PopoverSelect } from '../knowledge/popover_select';
+import { useElementWidth } from '../knowledge/wiki/use_element_width';
+import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
+import { oneLine } from './flyout_section';
 
 /** Shared by the Teams and Services lists: filters live in the URL, so a view can be shared. */
 
@@ -56,6 +64,112 @@ export const useUrlParams = () => {
   return { params, set };
 };
 
+/** The name column never gets narrower than this; the table scrolls sideways before it does. */
+export const NAME_MIN_WIDTH = 220;
+
+/**
+ * Below this width (a list beside an open flyout, or a small window) the lists show only the name,
+ * the state and what to review, and the toolbar buttons become icons.
+ */
+export const COMPACT_LIST_WIDTH = 720;
+
+export const isCompactList = (width: number | undefined): boolean =>
+  width !== undefined && width < COMPACT_LIST_WIDTH;
+
+/** The list's own width (not the window's), so it follows a flyout pushing it aside. */
+export const useListLayout = () => {
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  const width = useElementWidth(element);
+  return { ref: setElement, width, compact: isCompactList(width) };
+};
+
+/**
+ * The smallest width a table can take before its name column would be squeezed: the fixed widths
+ * of the other columns plus the name's minimum (and the checkbox column when there is one).
+ */
+export const tableMinWidth = (columns: readonly object[], withSelection = false): number =>
+  columns.reduce((sum: number, column) => {
+    const { width } = column as { width?: string | number };
+    return sum + (typeof width === 'number' ? width : parseInt(width ?? '', 10) || 0);
+  }, 0) +
+  NAME_MIN_WIDTH +
+  (withSelection ? 40 : 0);
+
+/** A name in a list's first column: one line, an ellipsis, the full name on hover. */
+export const ListName = ({
+  name,
+  onClick,
+  testSubject,
+}: {
+  name: string;
+  onClick: () => void;
+  testSubject: string;
+}) => (
+  <EuiLink onClick={onClick} title={name} css={oneLine} data-test-subj={testSubject}>
+    {name}
+  </EuiLink>
+);
+
+/** A list shortcut that opens the Nightshift agent with a draft about the rows it names. */
+export const AskListShortcut = ({
+  label,
+  message,
+  testSubject,
+}: {
+  label: string;
+  message: string;
+  testSubject: string;
+}) => {
+  const ask = useAskNightshiftMessage();
+  return ask ? (
+    <EuiText size="xs">
+      <EuiLink onClick={() => ask(message)} data-test-subj={testSubject}>
+        <EuiIcon type="sparkles" size="s" aria-hidden /> {label}
+      </EuiLink>
+    </EuiText>
+  ) : null;
+};
+
+/** A toolbar button that becomes an icon button, with its label as tooltip, when space is short. */
+export const ToolbarButton = ({
+  compact,
+  label,
+  iconType,
+  onClick,
+  color = 'primary',
+  testSubject,
+}: {
+  compact: boolean;
+  label: string;
+  iconType: string;
+  onClick: () => void;
+  color?: 'primary' | 'text';
+  testSubject: string;
+}) =>
+  compact ? (
+    <EuiToolTip content={label} disableScreenReaderOutput>
+      <EuiButtonIcon
+        display="base"
+        size="s"
+        color={color}
+        iconType={iconType}
+        aria-label={label}
+        onClick={onClick}
+        data-test-subj={testSubject}
+      />
+    </EuiToolTip>
+  ) : (
+    <EuiButton
+      size="s"
+      color={color}
+      iconType={iconType}
+      onClick={onClick}
+      data-test-subj={testSubject}
+    >
+      {label}
+    </EuiButton>
+  );
+
 export interface DropdownFilter {
   key: string;
   label: string;
@@ -77,6 +191,7 @@ export const ListFilterBar = ({
   placeholder,
   toggles,
   dropdowns,
+  extra,
   onChange,
   testSubject,
 }: {
@@ -84,6 +199,8 @@ export const ListFilterBar = ({
   placeholder: string;
   toggles: Array<{
     key: string;
+    /** The value the toggle sets; two toggles may share a key (In data, Not in data). */
+    value?: string;
     label: string;
     isOn: boolean;
     count?: number;
@@ -91,6 +208,8 @@ export const ListFilterBar = ({
     tooltip?: string;
   }>;
   dropdowns: DropdownFilter[];
+  /** More filters after the dropdowns (the Source multi-select). */
+  extra?: React.ReactNode;
   onChange: (changes: Record<string, string | undefined>) => void;
   testSubject: string;
 }) => (
@@ -113,15 +232,19 @@ export const ListFilterBar = ({
     <EuiFlexItem grow={false}>
       <EuiFilterGroup compressed>
         {toggles.map((toggle) => (
-          <EuiToolTip key={toggle.key} content={toggle.tooltip}>
+          <EuiToolTip key={`${toggle.key}-${toggle.value ?? ''}`} content={toggle.tooltip}>
             <EuiFilterButton
               withNext={toggle !== toggles[toggles.length - 1]}
               hasActiveFilters={toggle.isOn}
               isToggle
               isSelected={toggle.isOn}
               numFilters={toggle.count}
-              onClick={() => onChange({ [toggle.key]: toggle.isOn ? undefined : '1' })}
-              data-test-subj={`${testSubject}Toggle-${toggle.key}`}
+              onClick={() =>
+                onChange({ [toggle.key]: toggle.isOn ? undefined : (toggle.value ?? '1') })
+              }
+              data-test-subj={`${testSubject}Toggle-${toggle.key}${
+                toggle.value ? `-${toggle.value}` : ''
+              }`}
             >
               {toggle.label}
             </EuiFilterButton>
@@ -151,6 +274,7 @@ export const ListFilterBar = ({
         )}
       </EuiFlexItem>
     ))}
+    {extra ? <EuiFlexItem grow={false}>{extra}</EuiFlexItem> : null}
   </EuiFlexGroup>
 );
 
