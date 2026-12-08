@@ -31,7 +31,7 @@ import {
   useAreAgentBuilderSkillsAvailable,
   useAgentBuilderSkillsRequirements,
 } from '../../../hooks/use_are_agent_builder_skills_available';
-import { useNavigateToAgentBuilder } from '../../../hooks/use_navigate_to_agent_builder';
+import { useCreateWithAgent } from '../../../hooks/use_create_with_agent';
 import { useIsActionPoliciesLicenseValid } from '../../../hooks/use_is_action_policies_license_valid';
 import { useSnoozeActionPolicy } from '../../../hooks/use_snooze_action_policy';
 import { useUnsnoozeActionPolicy } from '../../../hooks/use_unsnooze_action_policy';
@@ -88,7 +88,7 @@ export const ActionPoliciesTable = () => {
 
   const { actionPolicyLocators } = useAlertingLocators();
   const canWrite = useService(UserCapabilities).canWrite('actionPolicies');
-  const navigateToAgentBuilder = useNavigateToAgentBuilder(
+  const createWithAgent = useCreateWithAgent(
     CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT
   );
   const areAgentBuilderSkillsAvailable = useAreAgentBuilderSkillsAvailable();
@@ -187,7 +187,7 @@ export const ActionPoliciesTable = () => {
         iconType: 'productAgent' as const,
         title: CREATE_WITH_AGENT_OPTION_TITLE,
         description: CREATE_WITH_AGENT_OPTION_DESCRIPTION,
-        onClick: navigateToAgentBuilder,
+        onClick: createWithAgent,
         disabled: !isLicenseValid || !areAgentBuilderSkillsAvailable,
         tooltipText: isLicenseValid
           ? createWithAgentTooltipText
@@ -197,7 +197,7 @@ export const ActionPoliciesTable = () => {
     ],
     [
       navigateToCreate,
-      navigateToAgentBuilder,
+      createWithAgent,
       isLicenseValid,
       areAgentBuilderSkillsAvailable,
       createWithAgentTooltipText,
@@ -270,7 +270,7 @@ export const ActionPoliciesTable = () => {
         <ActionPoliciesListHeader
           canWrite={canWrite}
           onCreatePolicy={navigateToCreate}
-          onCreateWithAgent={navigateToAgentBuilder}
+          onCreateWithAgent={createWithAgent}
         />
         <ContentList emptyState={emptyState}>
           <ActionPoliciesTableContent
