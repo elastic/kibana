@@ -13,7 +13,7 @@ import {
   loggingSystemMock,
   savedObjectsClientMock,
 } from '@kbn/core/server/mocks';
-import type { RequestHandler } from '@kbn/core/server';
+import type { RequestHandler, RequestHandlerContext } from '@kbn/core/server';
 import type { AgentlessRumPolicy } from '@kbn/fleet-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { RunContext } from '@kbn/task-manager-plugin/server';
@@ -38,6 +38,9 @@ describe('setupRum', () => {
     stop?.();
     jest.useRealTimers();
   });
+
+  // Lets the startup subscription pick up the flag so the recovery task sees it.
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
 
   const setup = (
     enabled: boolean,
@@ -95,19 +98,23 @@ describe('setupRum', () => {
         .run();
     };
 
+    // The routes read the flag from the request context, the task from the core start service.
+    const context = {
+      core: Promise.resolve({
+        featureFlags: { getBooleanValue: jest.fn(async () => flag$.value) },
+      }),
+    } as unknown as RequestHandlerContext;
+
     const callRoute = async (handler: RequestHandler, params = {}, body = {}) => {
       const response = httpServerMock.createResponseFactory();
-      await handler(
-        coreMock.createCustomRequestHandlerContext(coreMock.createRequestHandlerContext()),
-        httpServerMock.createKibanaRequest({ params, body }),
-        response
-      );
+      await handler(context, httpServerMock.createKibanaRequest({ params, body }), response);
       return response;
     };
 
     return {
       router,
       flag$,
+      context,
       logger,
       taskSetup,
       taskStart,
@@ -153,7 +160,7 @@ describe('setupRum', () => {
   });
 
   it('blocks writes if recovery scheduling fails and retries scheduling on the next request', async () => {
-    const { router, taskStart, start } = setup(true);
+    const { router, taskStart, context, start } = setup(true);
     const settings = { enabled: true, allowed_origins: ['https://example.org'] };
     taskStart.ensureScheduled.mockRejectedValueOnce(new Error('Task Manager unavailable'));
     start();
@@ -163,19 +170,13 @@ describe('setupRum', () => {
     const response = httpServerMock.createResponseFactory();
     // The router mock delegates the handler without translating Boom errors.
     expect(router.handleLegacyErrors).toHaveBeenCalledWith(writeSettings);
-    await expect(
-      writeSettings(coreMock.createRequestHandlerContext(), request, response)
-    ).rejects.toMatchObject({
+    await expect(writeSettings(context, request, response)).rejects.toMatchObject({
       output: { statusCode: 503 },
     });
     expect(response.ok).not.toHaveBeenCalled();
 
     const [, readSettings] = router.get.mock.calls[0];
-    await readSettings(
-      coreMock.createRequestHandlerContext(),
-      httpServerMock.createKibanaRequest(),
-      response
-    );
+    await readSettings(context, httpServerMock.createKibanaRequest(), response);
     expect(taskStart.ensureScheduled).toHaveBeenCalledTimes(2);
     expect(response.ok).toHaveBeenCalled();
   });
@@ -279,6 +280,7 @@ describe('setupRum', () => {
     it('republishes the latest saved policy', async () => {
       const { agentless, runTask, start } = setup(true);
       start();
+      await settle();
       const { signal } = new AbortController();
 
       await runTask(signal);
@@ -289,6 +291,7 @@ describe('setupRum', () => {
       const { agentless, runTask, start } = setup(true);
       agentless.publish.mockRejectedValue(new Error('Agentless unavailable'));
       start();
+      await settle();
 
       await expect(runTask()).rejects.toThrow('Could not republish the RUM policy');
     });
@@ -301,6 +304,7 @@ describe('setupRum', () => {
         return { type: RUM_POLICY_TYPE, id: 'default', attributes: policy, references: [] };
       });
       start();
+      await settle();
 
       await expect(runTask(controller.signal)).resolves.toBeUndefined();
       expect(agentless.publish).not.toHaveBeenCalled();
@@ -312,6 +316,7 @@ describe('setupRum', () => {
     ])('is registered and does nothing when %s', async (_, enabled, configured) => {
       const { agentless, taskSetup, runTask, start } = setup(enabled, { configured });
       start();
+      await settle();
 
       expect(taskSetup.registerTaskDefinitions).toHaveBeenCalledWith({
         [TASK_TYPE]: expect.objectContaining({ timeout: '30s' }),
@@ -323,6 +328,7 @@ describe('setupRum', () => {
     it('applies an Agentless config that is added after startup', async () => {
       const { agentless, router, callRoute, runTask, start } = setup(true, { configured: false });
       start();
+      await settle();
 
       await expect(callRoute(router.get.mock.calls[0][1])).rejects.toMatchObject({
         output: { statusCode: 503 },
