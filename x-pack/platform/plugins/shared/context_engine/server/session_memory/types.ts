@@ -146,6 +146,8 @@ export interface SessionMemoryService {
   /**
    * Returns the live memories in scope, most recently revised first, at most `input.size`. Each is
    * its latest revision: a memory revised into another session is left out of the old session's list.
+   * A result shorter than `input.size` is complete, however many forgotten or moved memories are
+   * newer than the ones returned.
    */
   list(scope: SessionMemoryScope, input: ListSessionMemoriesInput): Promise<SessionMemory[]>;
   /**

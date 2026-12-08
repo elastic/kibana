@@ -70,6 +70,23 @@ const afterCursor = (since: string, after: string | undefined): QueryDslQueryCon
   },
 });
 
+/** The revisions that sort after `cursor` when the newest comes first and ids break a tie. */
+const olderThanCursor = ({
+  revisedAt,
+  id,
+}: {
+  revisedAt: string;
+  id: string;
+}): QueryDslQueryContainer => ({
+  bool: {
+    should: [
+      { range: { '@timestamp': { lt: revisedAt } } },
+      { bool: { filter: [{ term: { '@timestamp': revisedAt } }, { range: { id: { gt: id } } }] } },
+    ],
+    minimum_should_match: 1,
+  },
+});
+
 /** Whether a revision is the tombstone forget writes. */
 export const isTombstone = (revision: StoredSessionMemory): revision is StoredTombstone =>
   revision.deleted_at !== undefined;
@@ -329,49 +346,72 @@ export const createSessionMemoryService = (
 
   list: async (scope, { sessionId, size }: ListSessionMemoriesInput) => {
     assertScope(scope);
-    if (size === 0) {
-      return [];
-    }
-    const found = await esClient.search<StoredSessionMemory>({
-      index: SESSION_MEMORY_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      size,
-      sort: [{ '@timestamp': 'desc' }, { id: 'asc' }],
-      collapse: { field: 'id' },
-      _source: ['id'],
-      query: {
-        bool: {
-          filter: [
-            ...scopeFilter(scope),
-            ...(sessionId !== undefined ? [{ term: { session_id: sessionId } }] : []),
-          ],
-        },
-      },
-    });
-    const candidateIds = found.hits.hits.flatMap(({ _source }) => (_source ? [_source.id] : []));
-    if (candidateIds.length === 0) {
-      return [];
-    }
+    const memories: SessionMemory[] = [];
+    const resolvedIds = new Set<string>();
+    let cursor: { revisedAt: string; id: string } | undefined;
 
-    // The filters above match any revision. The latest one decides: it can be a tombstone, or a
-    // revision that moved the memory to another session.
-    const latest = await esClient.search<StoredSessionMemory>({
-      index: SESSION_MEMORY_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      size: candidateIds.length,
-      query: { bool: { filter: [...scopeFilter(scope), { terms: { id: candidateIds } }] } },
-      collapse: { field: 'id' },
-      sort: [{ '@timestamp': 'desc' }, { id: 'asc' }],
-    });
-    return latest.hits.hits.flatMap(({ _source: revision }) =>
-      revision &&
-      !isTombstone(revision) &&
-      (sessionId === undefined || revision.session_id === sessionId)
-        ? [toSessionMemory(revision)]
-        : []
-    );
+    // A page holds ids by any revision, and the latest revision of an id can be a tombstone, or a
+    // revision that moved the memory to another session. Such an id fills a place in its page and
+    // yields nothing, so older pages are read until the list is full or the revisions run out.
+    while (memories.length < size) {
+      const page = await esClient.search<StoredSessionMemory>({
+        index: SESSION_MEMORY_DATA_STREAM,
+        ignore_unavailable: true,
+        allow_partial_search_results: false,
+        size,
+        sort: [{ '@timestamp': 'desc' }, { id: 'asc' }],
+        collapse: { field: 'id' },
+        _source: ['@timestamp', 'id'],
+        query: {
+          bool: {
+            filter: [
+              ...scopeFilter(scope),
+              ...(sessionId !== undefined ? [{ term: { session_id: sessionId } }] : []),
+              ...(cursor !== undefined ? [olderThanCursor(cursor)] : []),
+            ],
+          },
+        },
+      });
+      const candidates = page.hits.hits.flatMap(({ _source }) => _source ?? []);
+      // An older revision of an id that an earlier page already decided says nothing new.
+      const newIds = candidates.flatMap(({ id }) => (resolvedIds.has(id) ? [] : [id]));
+
+      if (newIds.length > 0) {
+        // The session is left out here on purpose: the latest revision decides, in any session.
+        const latest = await esClient.search<StoredSessionMemory>({
+          index: SESSION_MEMORY_DATA_STREAM,
+          ignore_unavailable: true,
+          allow_partial_search_results: false,
+          size: newIds.length,
+          query: { bool: { filter: [...scopeFilter(scope), { terms: { id: newIds } }] } },
+          collapse: { field: 'id' },
+          sort: [{ '@timestamp': 'desc' }, { id: 'asc' }],
+        });
+        const latestById = new Map(
+          latest.hits.hits.flatMap(({ _source: revision }) =>
+            revision ? [[revision.id, revision] as const] : []
+          )
+        );
+        for (const id of newIds) {
+          resolvedIds.add(id);
+          const revision = latestById.get(id);
+          if (
+            revision &&
+            !isTombstone(revision) &&
+            (sessionId === undefined || revision.session_id === sessionId)
+          ) {
+            memories.push(toSessionMemory(revision));
+          }
+        }
+      }
+
+      const last = candidates.at(-1);
+      if (!last || candidates.length < size) {
+        break;
+      }
+      cursor = { revisedAt: last['@timestamp'], id: last.id };
+    }
+    return memories.slice(0, size);
   },
 
   hasAny: async (scope, aiIndexId) => {

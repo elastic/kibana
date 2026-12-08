@@ -287,7 +287,7 @@ describe('createSessionMemoryService', () => {
         size: 50,
         sort: [{ '@timestamp': 'desc' }, { id: 'asc' }],
         collapse: { field: 'id' },
-        _source: ['id'],
+        _source: ['@timestamp', 'id'],
         query: {
           bool: {
             filter: [
@@ -344,6 +344,145 @@ describe('createSessionMemoryService', () => {
       await expect(service.list(scope, { size: 10 })).resolves.toEqual([]);
       await expect(service.list(scope, { size: 0 })).resolves.toEqual([]);
       expect(esClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    describe('when forgotten and moved memories fill a page', () => {
+      const at = (minute: number) => `2026-11-09T09:${String(minute).padStart(2, '0')}:00.000Z`;
+      const revision = (id: string, minute: number, sessionId = 'session-1') => ({
+        ...storedMemory,
+        id,
+        session_id: sessionId,
+        '@timestamp': at(minute),
+      });
+      const tombstone = (id: string, minute: number) => ({
+        ...forgottenMemory,
+        id,
+        '@timestamp': at(minute),
+        deleted_at: at(minute),
+      });
+
+      it('reads older pages until the revisions run out', async () => {
+        esClient.search
+          // Page 1 is full: one memory was forgotten, the other was revised into another session.
+          .mockResolvedValueOnce(
+            searchResponse([tombstone('forgotten', 50), revision('moved', 40)])
+          )
+          .mockResolvedValueOnce(
+            searchResponse([tombstone('forgotten', 50), revision('moved', 45, 'session-2')])
+          )
+          // Page 2 is full too: an older revision of the forgotten memory, and a live memory.
+          .mockResolvedValueOnce(searchResponse([revision('forgotten', 30), revision('older', 20)]))
+          .mockResolvedValueOnce(searchResponse([revision('older', 20)]))
+          // Page 3 is empty.
+          .mockResolvedValueOnce(searchResponse([]));
+
+        const memories = await service.list(scope, { sessionId: 'session-1', size: 2 });
+
+        expect(memories.map(({ id }) => id)).toEqual(['older']);
+        expect(esClient.search).toHaveBeenCalledTimes(5);
+        // The second page starts after the last revision of the first.
+        expect(esClient.search.mock.calls[2][0]).toMatchObject({
+          size: 2,
+          sort: [{ '@timestamp': 'desc' }, { id: 'asc' }],
+          query: {
+            bool: {
+              filter: [
+                { term: { space: 'default' } },
+                { term: { user_id: 'jdoe' } },
+                { term: { session_id: 'session-1' } },
+                {
+                  bool: {
+                    should: [
+                      { range: { '@timestamp': { lt: at(40) } } },
+                      {
+                        bool: {
+                          filter: [
+                            { term: { '@timestamp': at(40) } },
+                            { range: { id: { gt: 'moved' } } },
+                          ],
+                        },
+                      },
+                    ],
+                    minimum_should_match: 1,
+                  },
+                },
+              ],
+            },
+          },
+        });
+        // The forgotten memory was decided by the first page, so only the new id is read.
+        expect(esClient.search.mock.calls[3][0]).toMatchObject({
+          size: 1,
+          query: {
+            bool: {
+              filter: [
+                { term: { space: 'default' } },
+                { term: { user_id: 'jdoe' } },
+                { terms: { id: ['older'] } },
+              ],
+            },
+          },
+        });
+        expect(esClient.search.mock.calls[4][0]).toMatchObject({
+          query: {
+            bool: {
+              filter: expect.arrayContaining([
+                expect.objectContaining({
+                  bool: expect.objectContaining({
+                    should: expect.arrayContaining([{ range: { '@timestamp': { lt: at(20) } } }]),
+                  }),
+                }),
+              ]),
+            },
+          },
+        });
+      });
+
+      it('finds a live memory behind more tombstones than it was asked to list', async () => {
+        const size = 3;
+        const tombstones = Array.from({ length: 2 * size }, (_, index) =>
+          tombstone(`forgotten-${index}`, 50 - index)
+        );
+        esClient.search
+          .mockResolvedValueOnce(searchResponse(tombstones.slice(0, size)))
+          .mockResolvedValueOnce(searchResponse(tombstones.slice(0, size)))
+          .mockResolvedValueOnce(searchResponse(tombstones.slice(size)))
+          .mockResolvedValueOnce(searchResponse(tombstones.slice(size)))
+          .mockResolvedValueOnce(searchResponse([revision('live', 10)]))
+          .mockResolvedValueOnce(searchResponse([revision('live', 10)]));
+
+        const memories = await service.list(scope, { size });
+
+        expect(memories.map(({ id }) => id)).toEqual(['live']);
+        // The last page came back short, so nothing is read after it.
+        expect(esClient.search).toHaveBeenCalledTimes(6);
+      });
+
+      it('stops once it has as many live memories as it was asked for', async () => {
+        esClient.search
+          .mockResolvedValueOnce(
+            searchResponse([tombstone('forgotten', 50), revision('first', 40)])
+          )
+          .mockResolvedValueOnce(
+            searchResponse([tombstone('forgotten', 50), revision('first', 40)])
+          )
+          .mockResolvedValueOnce(searchResponse([revision('second', 30), revision('third', 20)]))
+          .mockResolvedValueOnce(searchResponse([revision('second', 30), revision('third', 20)]));
+
+        const memories = await service.list(scope, { size: 2 });
+
+        expect(memories.map(({ id }) => id)).toEqual(['first', 'second']);
+        expect(esClient.search).toHaveBeenCalledTimes(4);
+      });
+
+      it('reads one page when every memory in it is live', async () => {
+        esClient.search
+          .mockResolvedValueOnce(searchResponse([revision('first', 40), revision('second', 30)]))
+          .mockResolvedValueOnce(searchResponse([revision('first', 40), revision('second', 30)]));
+
+        await expect(service.list(scope, { size: 2 })).resolves.toHaveLength(2);
+        expect(esClient.search).toHaveBeenCalledTimes(2);
+      });
     });
 
     it('rejects a scope without a user', async () => {

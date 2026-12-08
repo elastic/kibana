@@ -64,7 +64,10 @@ export const MAX_SESSION_EVENT_TEXT_LENGTH = 1024 * 1024;
 
 export const MAX_SESSION_MEMORY_SEARCH_SIZE = 1000;
 
-/** The most memories a list returns. It is not paged: a list of this many may have left some out. */
+/**
+ * The most memories a list returns. The list is not paged: one shorter than this is complete, and
+ * one of this many may have left older memories out.
+ */
 export const MAX_SESSION_MEMORY_LIST_SIZE = 1000;
 
 /** Default and maximum page size when listing Knowledge Indicators for an AI index. */

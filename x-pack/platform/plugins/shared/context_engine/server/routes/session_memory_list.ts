@@ -83,7 +83,7 @@ const listMemoriesResponseSchema = () =>
         {
           maxSize: MAX_SESSION_MEMORY_LIST_SIZE,
           meta: {
-            description: `The user's live memories in full, most recently revised first. A list of ${MAX_SESSION_MEMORY_LIST_SIZE} may have left older ones out.`,
+            description: `The user's live memories in full, most recently revised first. A list shorter than ${MAX_SESSION_MEMORY_LIST_SIZE} is complete; a list of ${MAX_SESSION_MEMORY_LIST_SIZE} may have left older ones out.`,
           },
         }
       ),
@@ -106,7 +106,7 @@ export const registerSessionMemoryListRoute = ({
       access: 'public',
       summary: 'List session memories',
       description: [
-        `Lists a user's live session memories in this space in full, most recently revised first. Each memory is its latest revision: a forgotten memory is left out, and a memory revised into another session is listed under the new session. Narrow the list to one session with \`session_id\`. The list is not paged: it returns every memory that matches, up to ${MAX_SESSION_MEMORY_LIST_SIZE}.`,
+        `Lists a user's live session memories in this space in full, most recently revised first. Each memory is its latest revision: a forgotten memory is left out, and a memory revised into another session is listed under the new session. Narrow the list to one session with \`session_id\`. The list is not paged: it returns every memory that matches, up to ${MAX_SESSION_MEMORY_LIST_SIZE}. A list shorter than that is complete, and a list of ${MAX_SESSION_MEMORY_LIST_SIZE} may have left older memories out.`,
         "Requires the `contextEngine:read` privilege. Without `user_id` the route lists the caller's own memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.",
         'After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, the route writes one `memory_list` audit event per request, including failures such as a forbidden `user_id`.',
         'A memory shows up after its background write completes and Elasticsearch refreshes, usually within a second.',

@@ -49,8 +49,18 @@ const SESSION_A = `session-list-a-${RUN_ID}`;
 const SESSION_B = `session-list-b-${RUN_ID}`;
 const OTHER_USER_SESSION = `session-list-other-${RUN_ID}`;
 const WARM_UP_SESSION = `session-list-warm-up-${RUN_ID}`;
+const BURIED_USER_ID = `scout-list-buried-user-${RUN_ID}`;
+const BURIED_SESSION = `session-list-buried-${RUN_ID}`;
+const BURYING_SESSION = `session-list-burying-${RUN_ID}`;
 const LISTED_SESSION_IDS = [SESSION_A, SESSION_B];
-const TEST_SESSION_IDS = [SESSION_A, SESSION_B, OTHER_USER_SESSION, WARM_UP_SESSION];
+const TEST_SESSION_IDS = [
+  SESSION_A,
+  SESSION_B,
+  OTHER_USER_SESSION,
+  WARM_UP_SESSION,
+  BURIED_SESSION,
+  BURYING_SESSION,
+];
 
 const OLDER_ID = `mem-list-older-${RUN_ID}`;
 const NEWER_ID = `mem-list-newer-${RUN_ID}`;
@@ -58,6 +68,10 @@ const MOVED_ID = `mem-list-moved-${RUN_ID}`;
 const FORGOTTEN_ID = `mem-list-forgotten-${RUN_ID}`;
 const OTHER_SESSION_ID = `mem-list-other-session-${RUN_ID}`;
 const OTHER_USER_MEMORY_ID = `mem-list-other-user-${RUN_ID}`;
+const BURIED_ID = `mem-list-buried-${RUN_ID}`;
+
+/** The most memories the route lists, `MAX_SESSION_MEMORY_LIST_SIZE` in the plugin. */
+const LIST_SIZE = 1000;
 
 const READ_ONLY_ROLE: KibanaRole = {
   elasticsearch: { cluster: [], indices: [] },
@@ -178,6 +192,23 @@ apiTest.describe('context engine session memory list API', { tag: tags.stateful.
       revision(OTHER_USER_MEMORY_ID, OTHER_USER_SESSION, 80, { user_id: OTHER_USER_ID }),
     ]);
     expect(seeded.errors).toBe(false);
+
+    // One live memory of another user, older than more forgotten memories than one list holds.
+    // The tombstones share a timestamp, so reading past them also depends on their ids.
+    const forgottenAt = secondsAgo(30);
+    const buried = await seed([
+      revision(BURIED_ID, BURIED_SESSION, 600, { user_id: BURIED_USER_ID }),
+      ...Array.from({ length: LIST_SIZE + 1 }, (_, index) => ({
+        '@timestamp': forgottenAt,
+        id: `mem-list-burying-${RUN_ID}-${index}`,
+        space: DEFAULT_SPACE_ID,
+        session_id: BURYING_SESSION,
+        user_id: BURIED_USER_ID,
+        ai_index_id: [],
+        deleted_at: forgottenAt,
+      })),
+    ]);
+    expect(buried.errors).toBe(false);
   });
 
   apiTest.afterAll(async ({ kbnClient, esClient }) => {
@@ -326,6 +357,31 @@ apiTest.describe('context engine session memory list API', { tag: tags.stateful.
     const { memories } = allowed.body as { memories: ListedMemory[] };
     expect(memories.map(({ id }) => id)).toStrictEqual([OTHER_USER_MEMORY_ID]);
   });
+
+  apiTest(
+    'lists a live memory that is older than more forgotten ones than a list holds',
+    async ({ apiClient }) => {
+      const headers = headersOf(manageMemoryCredentials);
+
+      const everySession = await apiClient.get(
+        withQuery(SESSION_MEMORY_LIST_PATH, { user_id: BURIED_USER_ID }),
+        { headers, responseType: 'json' }
+      );
+      expect(everySession).toHaveStatusCode(200);
+      const { memories } = everySession.body as { memories: ListedMemory[] };
+      expect(memories.map(({ id }) => id)).toStrictEqual([BURIED_ID]);
+
+      const forgottenSession = await apiClient.get(
+        withQuery(SESSION_MEMORY_LIST_PATH, {
+          user_id: BURIED_USER_ID,
+          session_id: BURYING_SESSION,
+        }),
+        { headers, responseType: 'json' }
+      );
+      expect(forgottenSession).toHaveStatusCode(200);
+      expect(forgottenSession.body).toStrictEqual({ memories: [] });
+    }
+  );
 
   apiTest('rejects a parameter it does not take', async ({ apiClient }) => {
     const response = await apiClient.get(withQuery(SESSION_MEMORY_LIST_PATH, { limit: 10 }), {
