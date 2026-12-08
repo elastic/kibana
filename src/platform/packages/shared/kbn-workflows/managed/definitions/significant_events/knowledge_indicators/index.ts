@@ -78,7 +78,7 @@ export const SIGNIFICANT_EVENTS_KI_VISUALIZATIONS_GENERATION_WORKFLOW = {
 export const SIGNIFICANT_EVENTS_KI_ONBOARDING_WORKFLOW = {
   id: SIGNIFICANT_EVENTS_KI_ONBOARDING_WORKFLOW_ID,
   pluginId: 'significantEvents',
-  version: 13,
+  version: 14,
   billable: false,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'onboarding.yaml');

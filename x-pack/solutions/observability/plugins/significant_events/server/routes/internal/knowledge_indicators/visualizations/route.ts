@@ -178,7 +178,44 @@ const persistVisualizationsRoute = createServerRoute({
   },
 });
 
+const listVisualizationsRoute = createServerRoute({
+  endpoint: 'GET /internal/streams/{sourceId}/visualizations',
+  options: {
+    access: 'internal',
+    summary: 'List visualization knowledge indicators of a source',
+    description: 'Fetches the live (not deleted, not expired) visualization KIs of a source.',
+  },
+  security: {
+    authz: {
+      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read],
+    },
+  },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ sourceId: z.string().max(MAX_ID_LENGTH) }),
+    })
+  ),
+  handler: async ({
+    params,
+    request,
+    getScopedClients,
+    server,
+  }): Promise<{ visualizations: KnowledgeIndicatorVisualization[]; total: number }> => {
+    const scopedClients = await getScopedClients({ request });
+    const { licensing, sourcesClient } = scopedClients;
+
+    await assertSignificantEventsAccess({ server, licensing });
+    // The reader below runs as the internal user, so check the caller's own data access first.
+    await sourcesClient.assertReadable(params.path.sourceId);
+
+    const kiClient = await scopedClients.getKnowledgeIndicatorClient();
+    const links = await kiClient.getVisualizationLinks([params.path.sourceId]);
+    return { visualizations: links.map(({ visualization }) => visualization), total: links.length };
+  },
+});
+
 export const internalKIVisualizationsRoutes = {
+  ...listVisualizationsRoute,
   ...generateVisualizationsRoute,
   ...persistVisualizationsRoute,
 };

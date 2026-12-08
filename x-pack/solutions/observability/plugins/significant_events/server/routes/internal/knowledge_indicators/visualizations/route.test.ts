@@ -47,6 +47,37 @@ const callPersist = (enabled: boolean) => {
   return { result: persistRoute.handler(params), replaceSourceVisualizations };
 };
 
+describe('listVisualizationsRoute', () => {
+  const listRoute =
+    internalKIVisualizationsRoutes['GET /internal/streams/{sourceId}/visualizations'];
+
+  it("returns the source's visualizations after checking the caller can read the source", async () => {
+    const assertReadable = jest.fn().mockRejectedValue(new Error('not readable'));
+    const getVisualizationLinks = jest.fn();
+    const params = {
+      params: { path: { sourceId: 'checkout' } },
+      request: { spaceId: 'default' },
+      getScopedClients: jest.fn().mockResolvedValue({
+        licensing: {},
+        sourcesClient: { assertReadable },
+        getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({ getVisualizationLinks }),
+      }),
+      server: {},
+    } as unknown as Parameters<typeof listRoute.handler>[0];
+
+    await expect(listRoute.handler(params)).rejects.toThrow('not readable');
+    expect(getVisualizationLinks).not.toHaveBeenCalled();
+
+    assertReadable.mockResolvedValue(undefined);
+    getVisualizationLinks.mockResolvedValue([{ source_id: 'checkout', visualization }]);
+    await expect(listRoute.handler(params)).resolves.toEqual({
+      visualizations: [visualization],
+      total: 1,
+    });
+    expect(getVisualizationLinks).toHaveBeenCalledWith(['checkout']);
+  });
+});
+
 describe('persistVisualizationsRoute', () => {
   it("replaces the source's visualizations, each expiring like other KIs", async () => {
     const { result, replaceSourceVisualizations } = callPersist(true);

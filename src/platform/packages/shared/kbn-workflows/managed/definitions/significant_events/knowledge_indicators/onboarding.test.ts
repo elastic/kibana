@@ -91,14 +91,38 @@ describe('KI onboarding workflow metrics branch', () => {
     ]);
   });
 
-  it('skips visualizations with queries when no new features were found, and never fails the run on them', () => {
-    const steps = sourceSteps(false);
-    const skipGate = steps.find(({ name }) => name === 'check_should_generate_queries');
+  it('without new features, skips visualizations only for a source that already has them', () => {
+    const skipGate = sourceSteps(false).find(
+      ({ name }) => name === 'check_should_generate_queries'
+    );
+    const gateSteps = skipGate?.steps ?? [];
 
-    expect(skipGate?.steps?.find(({ name }) => name === 'set_skip_queries')?.with).toEqual({
+    expect(gateSteps.find(({ name }) => name === 'set_skip_queries')?.with).toEqual({
       skipQueries: true,
-      skipVisualizations: true,
     });
+    expect(gateSteps.find(({ name }) => name === 'count_visualizations')).toMatchObject({
+      'on-failure': { continue: true },
+      with: {
+        path: '/s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/visualizations',
+      },
+    });
+
+    const skipIfPresent = gateSteps.find(({ name }) => name === 'skip_visualizations_if_present');
+    const skips = (countVisualizations: { error?: unknown; output?: { total: number } }) =>
+      Boolean(
+        createWorkflowLiquidEngine().evalValueSync(
+          skipIfPresent?.condition?.slice(3, -2).trim() ?? '',
+          { steps: { count_visualizations: { error: null, ...countVisualizations } } }
+        )
+      );
+    expect(skips({ output: { total: 0 } })).toBe(false);
+    expect(skips({ output: { total: 3 } })).toBe(true);
+    expect(skips({ error: { message: 'unavailable' } })).toBe(true);
+    expect(skipIfPresent?.steps?.[0]?.with).toEqual({ skipVisualizations: true });
+  });
+
+  it('never fails the run on visualization generation', () => {
+    const steps = sourceSteps(false);
     expect(
       steps
         .find(({ name }) => name === 'run_visualizations')

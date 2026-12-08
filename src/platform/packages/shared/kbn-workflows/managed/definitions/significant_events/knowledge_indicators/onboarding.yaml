@@ -355,9 +355,11 @@ steps:
               featuresConnectorUsed: "${{ steps.identify_features.output.connectorId }}"
 
       # -----------------------------------------------------------------------
-      # Step 3: Skip queries and visualizations when no features were discovered
-      #         this cycle. inputs.skipFeatures == true (queries-only run)
-      #         bypasses this gate.
+      # Step 3: Skip queries when no features were discovered this cycle.
+      #         inputs.skipFeatures == true (queries-only run) bypasses this gate.
+      #         Visualizations are skipped too, unless the source has none yet:
+      #         a source onboarded before visualization KIs existed gets them on
+      #         its next cycle. If the count cannot be read, skip as before.
       # -----------------------------------------------------------------------
       - name: check_should_generate_queries
         type: if
@@ -367,7 +369,23 @@ steps:
             type: data.set
             with:
               skipQueries: true
-              skipVisualizations: true
+          - name: count_visualizations
+            type: kibana.request
+            with:
+              method: GET
+              path: "/s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/visualizations"
+              headers:
+                x-elastic-internal-origin: "kibana"
+            on-failure:
+              continue: true
+          - name: skip_visualizations_if_present
+            type: if
+            condition: "${{ steps.count_visualizations.error != null or steps.count_visualizations.output.total > 0 }}"
+            steps:
+              - name: set_skip_visualizations
+                type: data.set
+                with:
+                  skipVisualizations: true
 
       # -----------------------------------------------------------------------
       # Step 4: Queries generation (unless skipped)
