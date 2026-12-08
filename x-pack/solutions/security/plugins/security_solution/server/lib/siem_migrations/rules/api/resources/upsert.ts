@@ -129,9 +129,8 @@ export const registerSiemRuleMigrationsResourceUpsertRoute = (
                 const resourceIdentifier = new RuleResourceIdentifier(rule.original_rule.vendor, {
                   experimentalFeatures,
                 });
-                const identifiedMissingResources = await resourceIdentifier.fromResources(
-                  resources
-                );
+                const identifiedMissingResources =
+                  await resourceIdentifier.fromResources(resources);
                 const resourcesToCreate =
                   identifiedMissingResources.map<CreateSiemMigrationResourceInput>((resource) => ({
                     ...resource,
