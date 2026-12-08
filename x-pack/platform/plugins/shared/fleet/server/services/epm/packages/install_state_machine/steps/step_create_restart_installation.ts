@@ -35,6 +35,7 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
   // Recorded on the installation and kept in the context, so later steps can tell whether another
   // installation of the same package was started while this one was running.
   const installStartedAt = new Date().toISOString();
+  let restartedRunningInstall = false;
 
   // if some installation already exists
   if (installedPkg) {
@@ -58,6 +59,7 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
 
       if (force) {
         logger.debug(`Package install - Forced installation, restarting`);
+        restartedRunningInstall = true;
         await withPackageSpan('Restarting installation with force flag', () =>
           restartInstallation({
             savedObjectsClient,
@@ -117,5 +119,5 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
     );
   }
 
-  return { installStartedAt };
+  return { installStartedAt, restartedRunningInstall };
 }

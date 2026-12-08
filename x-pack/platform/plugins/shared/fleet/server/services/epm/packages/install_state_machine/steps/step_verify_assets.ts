@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { PackageAssetsMissingDuringInstallError } from '../../../../../errors';
+import {
+  ConcurrentInstallOperationError,
+  PackageAssetsMissingDuringInstallError,
+} from '../../../../../errors';
 import type { EsAssetReference } from '../../../../../types';
 import {
   getEsAssetRefKey,
@@ -29,6 +32,7 @@ export async function stepVerifyAssets(context: InstallContext) {
     skipAssetVerification,
     preInstallMissingEsRefs,
     installStartedAt,
+    restartedRunningInstall,
     savedObjectsClient,
     packageInstallContext,
   } = context;
@@ -83,11 +87,24 @@ export async function stepVerifyAssets(context: InstallContext) {
   }
 
   if (missingDuringInstall.length > 0) {
-    if (mode === 'enforce' && (await wasRestartedByAnotherInstall())) {
-      // Another installation of the same package (e.g. a concurrent Fleet setup run with force)
-      // restarted the install and may have deleted and recreated assets this one created.
+    // Another installation of the same package (e.g. a concurrent Fleet setup run with force)
+    // restarted this one and may have deleted assets it created. Stop this installation without
+    // failing it or rolling it back: the newer one owns the installation saved object, and saving
+    // this one's state in update_so would overwrite it.
+    if (await wasRestartedByAnotherInstall()) {
+      throw new ConcurrentInstallOperationError(
+        `Another installation of ${
+          packageInstallContext.packageInfo.name
+        } started while this one was running, stopping this one. ES asset(s) missing: ${formatAssets(
+          missingDuringInstall
+        )}`
+      );
+    }
+    // This installation restarted one that was still running, which may have deleted assets this
+    // one created before it stopped.
+    if (mode === 'enforce' && restartedRunningInstall) {
       logger.warn(
-        'stepVerifyAssets: another installation of the package started while this one was running, only reporting missing assets'
+        'stepVerifyAssets: this installation restarted one that was still running, only reporting missing assets'
       );
       mode = 'warn';
     }

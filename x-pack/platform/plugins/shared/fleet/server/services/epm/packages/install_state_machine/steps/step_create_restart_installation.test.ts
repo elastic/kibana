@@ -163,7 +163,7 @@ describe('stepCreateRestartInstallation', () => {
       });
 
       it('Should call restartInstallation if installedPkg is available and force = true', async () => {
-        await stepCreateRestartInstallation({
+        const result = await stepCreateRestartInstallation({
           savedObjectsClient: soClient,
           // @ts-ignore
           savedObjectsImporter: jest.fn(),
@@ -202,12 +202,13 @@ describe('stepCreateRestartInstallation', () => {
           spaceId: DEFAULT_SPACE_ID,
         });
         expect(mockedRestartInstallation).toHaveBeenCalledTimes(1);
+        expect(result.restartedRunningInstall).toBe(true);
       });
     });
 
     describe('When timeout is reached', () => {
       it('Should call restartInstallation', async () => {
-        await stepCreateRestartInstallation({
+        const result = await stepCreateRestartInstallation({
           savedObjectsClient: soClient,
           // @ts-ignore
           savedObjectsImporter: jest.fn(),
@@ -245,6 +246,7 @@ describe('stepCreateRestartInstallation', () => {
         });
 
         expect(mockedRestartInstallation).toHaveBeenCalled();
+        expect(result.restartedRunningInstall).toBe(false);
       });
     });
   });

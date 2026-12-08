@@ -10,6 +10,7 @@ import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mo
 import type { EsAssetReference } from '../../../../../types';
 import { ElasticsearchAssetType } from '../../../../../types';
 import {
+  ConcurrentInstallOperationError,
   PackageAssetsMissingDuringInstallError,
   PackageAssetsVerificationError,
 } from '../../../../../errors';
@@ -222,15 +223,46 @@ describe('stepVerifyAssets', () => {
         packageInstallContext: { packageInfo: { name: 'endpoint' } },
       });
 
-    it('only warns when the installation was restarted by another install', async () => {
+    it('stops without failing when the installation was restarted by another install', async () => {
       mockMissingInEs([currentRefs[0]]);
       jest.mocked(getInstallationObject).mockResolvedValue({
         attributes: { install_started_at: '2026-01-01T00:00:05.000Z' },
       } as any);
 
+      await expect(stepVerifyAssets(concurrentContext())).rejects.toThrow(
+        ConcurrentInstallOperationError
+      );
+    });
+
+    it('stops a displaced installation in warn mode too, so it does not save its state', async () => {
+      mockMissingInEs([currentRefs[0]]);
+      jest.mocked(getInstallationObject).mockResolvedValue({
+        attributes: { install_started_at: '2026-01-01T00:00:05.000Z' },
+      } as any);
+
+      await expect(
+        stepVerifyAssets({ ...concurrentContext(), skipAssetVerification: true })
+      ).rejects.toThrow(ConcurrentInstallOperationError);
+    });
+
+    it('continues when the installation was displaced but no asset is missing', async () => {
+      mockMissingInEs([]);
+
       await expect(stepVerifyAssets(concurrentContext())).resolves.toBeUndefined();
+      expect(getInstallationObject).not.toHaveBeenCalled();
+    });
+
+    it('only warns when this installation restarted one that was still running', async () => {
+      mockMissingInEs([currentRefs[0]]);
+      jest.mocked(getInstallationObject).mockResolvedValue({
+        attributes: { install_started_at: installStartedAt },
+      } as any);
+
+      await expect(
+        stepVerifyAssets({ ...concurrentContext(), restartedRunningInstall: true })
+      ).resolves.toBeUndefined();
       expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('another installation of the package started')
+        expect.stringContaining('restarted one that was still running')
       );
     });
 

@@ -103,6 +103,8 @@ export interface InstallContext extends StateContext<StateNames> {
   preInstallMissingEsRefs?: Set<string>;
   // install_started_at written by this installation (set by stepCreateRestartInstallation).
   installStartedAt?: string;
+  // Set when this installation (with force) restarted an installation that was still running.
+  restartedRunningInstall?: boolean;
   // When set (upload path only), caps multispace propagation to the Spaces authorized
   // by preflight, preventing gated assets from reaching Spaces added after preflight ran.
   authorizedSpaces?: string[];
