@@ -48,46 +48,11 @@ export const SearchRulesSearch = lazySchema(() =>
   z
     .object({
       term: z.string().max(10000),
-      mode: SearchRulesSearchMode.optional(),
+      mode: SearchRulesSearchMode.optional().default('legacy'),
     })
     .strict()
 );
 export type SearchRulesSearch = z.infer<typeof SearchRulesSearch>;
-
-/**
-  * Why AI search cannot run. 400: `feature_flag_off`, `license`, `ai_features_off`,
-`service_accounts_off`, `models_missing`, `not_enabled`, `too_many_filtered_rules`.
-503: `first_sync_running`, `index_failed`, `rerank_failed`.
-
-  */
-export const SearchRulesAiSearchErrorReason = lazySchema(() =>
-  z.enum([
-    'feature_flag_off',
-    'license',
-    'ai_features_off',
-    'service_accounts_off',
-    'models_missing',
-    'not_enabled',
-    'too_many_filtered_rules',
-    'first_sync_running',
-    'index_failed',
-    'rerank_failed',
-  ])
-);
-export type SearchRulesAiSearchErrorReason = z.infer<typeof SearchRulesAiSearchErrorReason>;
-export type SearchRulesAiSearchErrorReasonEnum = typeof SearchRulesAiSearchErrorReason.enum;
-export const SearchRulesAiSearchErrorReasonEnum = SearchRulesAiSearchErrorReason.enum;
-
-export const SearchRulesAiSearchErrorResponse = lazySchema(() =>
-  z
-    .object({
-      message: z.string(),
-      status_code: z.number().int(),
-      reason: SearchRulesAiSearchErrorReason,
-    })
-    .strict()
-);
-export type SearchRulesAiSearchErrorResponse = z.infer<typeof SearchRulesAiSearchErrorResponse>;
 
 export const SearchRulesValidationErrorResponse = lazySchema(() =>
   z

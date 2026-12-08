@@ -9,7 +9,7 @@ import type { KibanaResponseFactory } from '@kbn/core/server';
 import type {
   RuleAiSearchErrorReason,
   RuleAiSearchErrorResponse,
-} from '../../../../../../../common/detection_engine/rule_management/ai_search';
+} from '../../../../../../../common/api/detection_engine/rule_management';
 
 /** 503 means try again later. 400 means a setting or the request must change. */
 const STATUS_CODES: Record<RuleAiSearchErrorReason, 400 | 503> = {
@@ -42,7 +42,10 @@ const MESSAGES: Record<RuleAiSearchErrorReason, string> = {
 export class RuleAiSearchError extends Error {
   public readonly statusCode: 400 | 503;
 
-  constructor(public readonly reason: RuleAiSearchErrorReason, details?: string) {
+  constructor(
+    public readonly reason: RuleAiSearchErrorReason,
+    details?: string
+  ) {
     super(details ? `${MESSAGES[reason]} ${details}` : MESSAGES[reason]);
     this.statusCode = STATUS_CODES[reason];
   }

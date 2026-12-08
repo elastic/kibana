@@ -1,0 +1,220 @@
+openapi: 3.0.0
+info:
+  title: AI search for installed rules API endpoints
+  version: '1'
+paths:
+  /internal/detection_engine/rules/ai_search:
+    get:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: GetRuleAiSearchStatus
+      summary: Get the status of AI search for installed rules in the space
+      description: |
+        Whether AI search can run, whether it is on in the space, and the progress of the first
+        sync or of a Rebuild.
+      tags:
+        - Rules API
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - gate
+                  - enabled
+                  - workflowId
+                  - firstSyncComplete
+                properties:
+                  gate:
+                    $ref: '#/components/schemas/RuleAiSearchGate'
+                  enabled:
+                    type: boolean
+                    description: The workflow of the space is installed, on and able to run.
+                  workflowId:
+                    type: string
+                    description: The id of the workflow of the space, for its run history in the Workflows UI.
+                  firstSyncComplete:
+                    type: boolean
+                    description: The first full sync of the space, or the last Rebuild, ended with no error.
+                  lastSyncAt:
+                    type: string
+                    format: date-time
+                    description: The time of the last full sync that ended with no error.
+                  progress:
+                    type: object
+                    additionalProperties: false
+                    description: |
+                      While the first sync or a Rebuild runs: the rule documents of the space in
+                      the index, and the rules of the space.
+                    required:
+                      - indexed
+                      - total
+                    properties:
+                      indexed:
+                        type: integer
+                      total:
+                        type: integer
+
+  /internal/detection_engine/rules/ai_search/_enable:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: EnableRuleAiSearch
+      summary: Turn on AI search for installed rules in the space
+      description: |
+        Creates the service account if it does not exist, installs or turns on the workflow of the
+        space, and starts the first sync. Requires the `manage_security` cluster privilege.
+      tags:
+        - Rules API
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - workflowId
+                properties:
+                  workflowId:
+                    type: string
+                  executionId:
+                    type: string
+                    description: The id of the first sync run, when the workflow was off or not installed.
+        '400':
+          description: AI search cannot run until a setting changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleAiSearchErrorResponse'
+        '403':
+          description: The user does not have the `manage_security` cluster privilege.
+
+  /internal/detection_engine/rules/ai_search/_disable:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: DisableRuleAiSearch
+      summary: Turn off AI search for installed rules in the space
+      description: |
+        Turns off the workflow of the space. The rule documents of the space stay in the index.
+        Requires the `manage_security` cluster privilege.
+      tags:
+        - Rules API
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties: {}
+        '403':
+          description: The user does not have the `manage_security` cluster privilege.
+
+  /internal/detection_engine/rules/ai_search/_run:
+    post:
+      x-labels: [ess, serverless]
+      x-internal: true
+      x-codegen-enabled: true
+      operationId: RunRuleAiSearch
+      summary: Start a sync of AI search for installed rules in the space
+      description: |
+        Starts a sync now. With `rebuild: true`, the run first deletes the rule documents of the
+        space, and the status shows progress until the run ends.
+      tags:
+        - Rules API
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                rebuild:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - executionId
+                properties:
+                  executionId:
+                    type: string
+        '400':
+          description: AI search cannot run until a setting changes, or it is off in the space.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleAiSearchErrorResponse'
+
+components:
+  schemas:
+    RuleAiSearchGateReason:
+      type: string
+      description: Why AI search cannot run at all, in the order the gate checks it.
+      enum:
+        - feature_flag_off
+        - license
+        - ai_features_off
+        - service_accounts_off
+        - models_missing
+
+    RuleAiSearchErrorReason:
+      description: |
+        Why an AI search request failed. 400: a gate reason, `not_enabled`,
+        `too_many_filtered_rules`. 503: `first_sync_running`, `index_failed`, `rerank_failed`.
+      anyOf:
+        - $ref: '#/components/schemas/RuleAiSearchGateReason'
+        - type: string
+          enum:
+            - not_enabled
+            - too_many_filtered_rules
+            - first_sync_running
+            - index_failed
+            - rerank_failed
+
+    RuleAiSearchErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - message
+        - status_code
+        - reason
+      properties:
+        message:
+          type: string
+        status_code:
+          type: integer
+          enum:
+            - 400
+            - 503
+        reason:
+          $ref: '#/components/schemas/RuleAiSearchErrorReason'
+
+    RuleAiSearchGate:
+      type: object
+      additionalProperties: false
+      required:
+        - open
+      properties:
+        open:
+          type: boolean
+        reason:
+          description: Set when `open` is false.
+          $ref: '#/components/schemas/RuleAiSearchGateReason'

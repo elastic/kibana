@@ -13,15 +13,11 @@ import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extens
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { AggregationsAggregationContainer } from '@elastic/elasticsearch/lib/api/types';
 import { APP_ID } from '../../../../../../../common/constants';
-import {
-  RULE_AI_SEARCH_MAX_FILTERED_RULES,
-  RULE_AI_SEARCH_SERVICE_ACCOUNT_NAME,
-  RULE_AI_SEARCH_SERVICE_ACCOUNT_ROLE,
-} from '../../../../../../../common/detection_engine/rule_management/ai_search';
+import { RULE_AI_SEARCH_MAX_FILTERED_RULES } from '../../../../../../../common/detection_engine/rule_management/ai_search';
 import type {
+  GetRuleAiSearchStatusResponse,
   RuleAiSearchGate,
-  RuleAiSearchStatusResponse,
-} from '../../../../../../../common/detection_engine/rule_management/ai_search';
+} from '../../../../../../../common/api/detection_engine/rule_management';
 import type { ProductFeaturesService } from '../../../../../product_features_service';
 import type { RuleAlertType } from '../../../../rule_schema';
 import { findRules } from '../find_rules';
@@ -38,6 +34,11 @@ import { cutByScore, rankRules, rerankRules } from './rule_search_query';
 import type { RankedRule, ScoredRule } from './rule_search_query';
 import { syncRuleSearch } from './rule_search_sync';
 import type { SyncRuleSearchResult } from './rule_search_sync';
+
+/** The one service account that the workflow of every space runs as. */
+const SERVICE_ACCOUNT_NAME = 'security_rule_search';
+/** No built-in role gives only "read detection rules". `viewer` is read-only and exists everywhere. */
+const SERVICE_ACCOUNT_ROLE = 'viewer';
 
 interface RuleAiSearchSetupDeps {
   logger: Logger;
@@ -163,7 +164,7 @@ export class RuleAiSearchService {
     request: KibanaRequest;
     spaceId: string;
     rulesClient: RulesClient;
-  }): Promise<RuleAiSearchStatusResponse> {
+  }): Promise<GetRuleAiSearchStatusResponse> {
     const workflowId = this.getWorkflowId(spaceId);
     const gate = await this.checkGate(request);
     // Without the license, the Workflows API rejects every call, and no sync can run.
@@ -222,8 +223,8 @@ export class RuleAiSearchService {
     }
     try {
       const account = await this.deps.core.security.serviceAccounts.create(request, {
-        name: RULE_AI_SEARCH_SERVICE_ACCOUNT_NAME,
-        roles: [RULE_AI_SEARCH_SERVICE_ACCOUNT_ROLE],
+        name: SERVICE_ACCOUNT_NAME,
+        roles: [SERVICE_ACCOUNT_ROLE],
         description:
           'Reads the detection rules for AI search for installed rules. Created by Security.',
       });
@@ -232,7 +233,7 @@ export class RuleAiSearchService {
       // Only the Elasticsearch backend rejects a second account with the same name, and its
       // account ids are `kibana/<name>`.
       if (error?.output?.statusCode === 409 || error?.statusCode === 409) {
-        return `kibana/${RULE_AI_SEARCH_SERVICE_ACCOUNT_NAME}`;
+        return `kibana/${SERVICE_ACCOUNT_NAME}`;
       }
       throw error;
     }

@@ -8,18 +8,23 @@
 import type { IKibanaResponse, KibanaResponseFactory } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
-import { lazySchema, z } from '@kbn/zod/v4';
 import {
   RULES_API_READ,
   RULES_MANAGEMENT_SETTINGS_API_PRIVILEGE,
 } from '@kbn/security-solution-features/constants';
+import type {
+  DisableRuleAiSearchResponse,
+  EnableRuleAiSearchResponse,
+  GetRuleAiSearchStatusResponse,
+  RunRuleAiSearchResponse,
+} from '../../../../../../../common/api/detection_engine/rule_management';
 import {
   RULE_AI_SEARCH_DISABLE_URL,
   RULE_AI_SEARCH_ENABLE_URL,
   RULE_AI_SEARCH_RUN_URL,
   RULE_AI_SEARCH_STATUS_URL,
-} from '../../../../../../../common/detection_engine/rule_management/ai_search';
-import type { RuleAiSearchStatusResponse } from '../../../../../../../common/detection_engine/rule_management/ai_search';
+  RunRuleAiSearchRequestBody,
+} from '../../../../../../../common/api/detection_engine/rule_management';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import { buildSiemResponse } from '../../../../routes/utils';
 import {
@@ -27,10 +32,6 @@ import {
   buildRuleAiSearchErrorResponse,
   type RuleAiSearchService,
 } from '../../../logic/search/ai_search';
-
-const RunRequestBody = lazySchema(() =>
-  z.object({ rebuild: z.boolean().optional() }).strict().nullish()
-);
 
 /** Turning AI search on or off, and starting a sync, are rule settings. */
 const MANAGE_PRIVILEGES = [RULES_API_READ, RULES_MANAGEMENT_SETTINGS_API_PRIVILEGE];
@@ -55,8 +56,12 @@ export const ruleAiSearchRoutes = (
       security: { authz: { requiredPrivileges: [RULES_API_READ] } },
     })
     .addVersion(
-      { version: '1', validate: false },
-      async (context, request, response): Promise<IKibanaResponse<RuleAiSearchStatusResponse>> => {
+      { version: '1', validate: {} },
+      async (
+        context,
+        request,
+        response
+      ): Promise<IKibanaResponse<GetRuleAiSearchStatusResponse>> => {
         try {
           const ctx = await context.resolve(['securitySolution', 'alerting']);
           const body = await ruleAiSearch.getStatus({
@@ -77,18 +82,21 @@ export const ruleAiSearchRoutes = (
       path: RULE_AI_SEARCH_ENABLE_URL,
       security: { authz: { requiredPrivileges: MANAGE_PRIVILEGES } },
     })
-    .addVersion({ version: '1', validate: false }, async (context, request, response) => {
-      try {
-        const ctx = await context.resolve(['securitySolution']);
-        const body = await ruleAiSearch.enable({
-          request,
-          spaceId: ctx.securitySolution.getSpaceId(),
-        });
-        return response.ok({ body });
-      } catch (err) {
-        return toErrorResponse(response, err);
+    .addVersion(
+      { version: '1', validate: {} },
+      async (context, request, response): Promise<IKibanaResponse<EnableRuleAiSearchResponse>> => {
+        try {
+          const ctx = await context.resolve(['securitySolution']);
+          const body = await ruleAiSearch.enable({
+            request,
+            spaceId: ctx.securitySolution.getSpaceId(),
+          });
+          return response.ok({ body });
+        } catch (err) {
+          return toErrorResponse(response, err);
+        }
       }
-    });
+    );
 
   router.versioned
     .post({
@@ -96,15 +104,22 @@ export const ruleAiSearchRoutes = (
       path: RULE_AI_SEARCH_DISABLE_URL,
       security: { authz: { requiredPrivileges: MANAGE_PRIVILEGES } },
     })
-    .addVersion({ version: '1', validate: false }, async (context, _request, response) => {
-      try {
-        const ctx = await context.resolve(['securitySolution']);
-        await ruleAiSearch.disable(ctx.securitySolution.getSpaceId());
-        return response.ok({ body: {} });
-      } catch (err) {
-        return toErrorResponse(response, err);
+    .addVersion(
+      { version: '1', validate: {} },
+      async (
+        context,
+        _request,
+        response
+      ): Promise<IKibanaResponse<DisableRuleAiSearchResponse>> => {
+        try {
+          const ctx = await context.resolve(['securitySolution']);
+          await ruleAiSearch.disable(ctx.securitySolution.getSpaceId());
+          return response.ok({ body: {} });
+        } catch (err) {
+          return toErrorResponse(response, err);
+        }
       }
-    });
+    );
 
   router.versioned
     .post({
@@ -115,15 +130,15 @@ export const ruleAiSearchRoutes = (
     .addVersion(
       {
         version: '1',
-        validate: { request: { body: buildRouteValidationWithZod(RunRequestBody) } },
+        validate: { request: { body: buildRouteValidationWithZod(RunRuleAiSearchRequestBody) } },
       },
-      async (context, request, response) => {
+      async (context, request, response): Promise<IKibanaResponse<RunRuleAiSearchResponse>> => {
         try {
           const ctx = await context.resolve(['securitySolution']);
           const body = await ruleAiSearch.run({
             request,
             spaceId: ctx.securitySolution.getSpaceId(),
-            rebuild: request.body?.rebuild === true,
+            rebuild: request.body.rebuild,
           });
           return response.ok({ body });
         } catch (err) {

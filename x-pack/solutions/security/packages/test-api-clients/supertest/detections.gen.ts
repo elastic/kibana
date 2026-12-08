@@ -59,6 +59,7 @@ import type {
   RulePreviewRequestQueryInput,
   RulePreviewRequestBodyInput,
 } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_preview/rule_preview.gen';
+import type { RunRuleAiSearchRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/ai_search/ai_search_route.gen';
 import type { SearchAlertsRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/signals/query_signals/query_signals_route.gen';
 import type { SearchAttacksRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/attacks/search/search_route.gen';
 import type { SearchRulesRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/search_rules/search_rules_route.gen';
@@ -225,6 +226,30 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .query(props.query);
   },
   /**
+      * Turns off the workflow of the space. The rule documents of the space stay in the index.
+Requires the `manage_security` cluster privilege.
+
+      */
+  disableRuleAiSearch(kibanaSpace: string = 'default') {
+    return supertest
+      .post(getRouteUrlForSpace('/internal/detection_engine/rules/ai_search/_disable', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
+  },
+  /**
+      * Creates the service account if it does not exist, installs or turns on the workflow of the
+space, and starts the first sync. Requires the `manage_security` cluster privilege.
+
+      */
+  enableRuleAiSearch(kibanaSpace: string = 'default') {
+    return supertest
+      .post(getRouteUrlForSpace('/internal/detection_engine/rules/ai_search/_enable', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
+  },
+  /**
       * Export detection rules to an `.ndjson` file. The following configuration items are also included in the `.ndjson` file:
 - Actions
 - Exception lists
@@ -272,6 +297,18 @@ finishes and then call this operation once.
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .query(props.query);
+  },
+  /**
+      * Whether AI search can run, whether it is on in the space, and the progress of the first
+sync or of a Rebuild.
+
+      */
+  getRuleAiSearchStatus(kibanaSpace: string = 'default') {
+    return supertest
+      .get(getRouteUrlForSpace('/internal/detection_engine/rules/ai_search', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
       * Import detection rules from an `.ndjson` file, including actions and exception lists. The request must include:
@@ -551,6 +588,19 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       .query(props.query);
   },
   /**
+      * Starts a sync now. With `rebuild: true`, the run first deletes the rule documents of the
+space, and the status shows progress until the run ends.
+
+      */
+  runRuleAiSearch(props: RunRuleAiSearchProps, kibanaSpace: string = 'default') {
+    return supertest
+      .post(getRouteUrlForSpace('/internal/detection_engine/rules/ai_search/_run', kibanaSpace))
+      .set('kbn-xsrf', 'true')
+      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
+      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
+      .send(props.body as object);
+  },
+  /**
    * Find and/or aggregate detection alerts that match the given query.
    */
   searchAlerts(props: SearchAlertsProps, kibanaSpace: string = 'default') {
@@ -826,6 +876,9 @@ export interface RuleChangesHistoryProps {
 export interface RulePreviewProps {
   query: RulePreviewRequestQueryInput;
   body: RulePreviewRequestBodyInput;
+}
+export interface RunRuleAiSearchProps {
+  body: RunRuleAiSearchRequestBodyInput;
 }
 export interface SearchAlertsProps {
   body: SearchAlertsRequestBodyInput;

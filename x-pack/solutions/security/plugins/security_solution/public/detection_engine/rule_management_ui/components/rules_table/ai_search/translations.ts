@@ -9,7 +9,7 @@ import { i18n } from '@kbn/i18n';
 import type {
   RuleAiSearchErrorReason,
   RuleAiSearchGateReason,
-} from '../../../../../../common/detection_engine/rule_management/ai_search';
+} from '../../../../../../common/api/detection_engine/rule_management';
 
 export const SETTINGS_TITLE = i18n.translate(
   'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.title',

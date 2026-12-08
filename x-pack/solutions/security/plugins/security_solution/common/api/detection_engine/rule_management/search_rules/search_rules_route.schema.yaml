@@ -163,7 +163,7 @@ paths:
               schema:
                 oneOf:
                   - $ref: '#/components/schemas/SearchRulesValidationErrorResponse'
-                  - $ref: '#/components/schemas/SearchRulesAiSearchErrorResponse'
+                  - $ref: '../ai_search/ai_search_route.schema.yaml#/components/schemas/RuleAiSearchErrorResponse'
               examples:
                 validationErrors:
                   summary: Multiple validation failures
@@ -177,7 +177,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SearchRulesAiSearchErrorResponse'
+                $ref: '../ai_search/ai_search_route.schema.yaml#/components/schemas/RuleAiSearchErrorResponse'
               examples:
                 firstSyncRunning:
                   summary: The first sync of AI search in the space has not finished
@@ -212,42 +212,7 @@ components:
           maxLength: 10000
         mode:
           $ref: '#/components/schemas/SearchRulesSearchMode'
-
-    SearchRulesAiSearchErrorReason:
-      type: string
-      description: |
-        Why AI search cannot run. 400: `feature_flag_off`, `license`, `ai_features_off`,
-        `service_accounts_off`, `models_missing`, `not_enabled`, `too_many_filtered_rules`.
-        503: `first_sync_running`, `index_failed`, `rerank_failed`.
-      enum:
-        - feature_flag_off
-        - license
-        - ai_features_off
-        - service_accounts_off
-        - models_missing
-        - not_enabled
-        - too_many_filtered_rules
-        - first_sync_running
-        - index_failed
-        - rerank_failed
-
-    SearchRulesAiSearchErrorResponse:
-      type: object
-      additionalProperties: false
-      required:
-        - message
-        - status_code
-        - reason
-      properties:
-        message:
-          type: string
-        status_code:
-          type: integer
-          enum:
-            - 400
-            - 503
-        reason:
-          $ref: '#/components/schemas/SearchRulesAiSearchErrorReason'
+          default: legacy
 
     SearchRulesValidationErrorResponse:
       type: object

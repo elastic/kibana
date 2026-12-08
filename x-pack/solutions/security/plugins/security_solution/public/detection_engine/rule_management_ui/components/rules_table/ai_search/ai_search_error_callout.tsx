@@ -11,7 +11,7 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 import type {
   RuleAiSearchErrorReason,
   RuleAiSearchErrorResponse,
-} from '../../../../../../common/detection_engine/rule_management/ai_search';
+} from '../../../../../../common/api/detection_engine/rule_management';
 import * as i18n from './translations';
 
 export interface RuleAiSearchErrorInfo {

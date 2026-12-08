@@ -20,16 +20,16 @@ import {
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useMutation, useQueryClient } from '@kbn/react-query';
+import { RULE_AI_SEARCH_STALE_SYNC_MS } from '../../../../../common/detection_engine/rule_management/ai_search';
 import {
   RULE_AI_SEARCH_DISABLE_URL,
   RULE_AI_SEARCH_ENABLE_URL,
   RULE_AI_SEARCH_RUN_URL,
-  RULE_AI_SEARCH_STALE_SYNC_MS,
-} from '../../../../../common/detection_engine/rule_management/ai_search';
+} from '../../../../../common/api/detection_engine/rule_management';
 import type {
-  RuleAiSearchRunRequestBody,
-  RuleAiSearchStatusResponse,
-} from '../../../../../common/detection_engine/rule_management/ai_search';
+  GetRuleAiSearchStatusResponse,
+  RunRuleAiSearchRequestBodyInput,
+} from '../../../../../common/api/detection_engine/rule_management';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { useKibana } from '../../../../common/lib/kibana';
@@ -40,7 +40,7 @@ import {
 } from '../../../rule_management_ui/components/rules_table/ai_search/use_rule_ai_search_status';
 
 /** One line about the state of AI search in the space. */
-const getStatusText = (status: RuleAiSearchStatusResponse | undefined): string | undefined => {
+const getStatusText = (status: GetRuleAiSearchStatusResponse | undefined): string | undefined => {
   if (!status) {
     return undefined;
   }
@@ -59,7 +59,7 @@ const getStatusText = (status: RuleAiSearchStatusResponse | undefined): string |
 };
 
 /** The progress of the first sync, and the time of the last sync that compared every rule. */
-const StatusDetails = ({ status }: { status: RuleAiSearchStatusResponse }) => {
+const StatusDetails = ({ status }: { status: GetRuleAiSearchStatusResponse }) => {
   const { firstSyncComplete, progress, lastSyncAt } = status;
   const isStale =
     lastSyncAt != null &&
@@ -119,7 +119,7 @@ export const RuleAiSearchSettings = () => {
 
   const rebuild = useMutation(
     async () => {
-      const body: RuleAiSearchRunRequestBody = { rebuild: true };
+      const body: RunRuleAiSearchRequestBodyInput = { rebuild: true };
       await http.post(RULE_AI_SEARCH_RUN_URL, { version: '1', body: JSON.stringify(body) });
     },
     {

@@ -12,7 +12,7 @@ import {
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
 } from '@kbn/management-settings-ids';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
-import type { RuleAiSearchGate } from '../../../../../../../common/detection_engine/rule_management/ai_search';
+import type { RuleAiSearchGate } from '../../../../../../../common/api/detection_engine/rule_management';
 
 /** The values that "Use AI features: off" writes, depending on which settings page wrote them. */
 const AI_OFF_CONNECTORS = new Set(['NO_DEFAULT_MODEL', 'NO_DEFAULT_CONNECTOR']);

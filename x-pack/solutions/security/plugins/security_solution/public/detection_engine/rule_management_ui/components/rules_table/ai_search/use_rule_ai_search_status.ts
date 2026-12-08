@@ -8,8 +8,8 @@
 import { useQuery } from '@kbn/react-query';
 import {
   RULE_AI_SEARCH_STATUS_URL,
-  type RuleAiSearchStatusResponse,
-} from '../../../../../../common/detection_engine/rule_management/ai_search';
+  type GetRuleAiSearchStatusResponse,
+} from '../../../../../../common/api/detection_engine/rule_management';
 import { useIsExperimentalFeatureEnabled } from '../../../../../common/hooks/use_experimental_features';
 import { useSpaceId } from '../../../../../common/hooks/use_space_id';
 import { useKibana } from '../../../../../common/lib/kibana';
@@ -28,7 +28,7 @@ export const useRuleAiSearchStatus = () => {
   return useQuery(
     [RULE_AI_SEARCH_STATUS_QUERY_KEY, spaceId],
     ({ signal }) =>
-      http.get<RuleAiSearchStatusResponse>(RULE_AI_SEARCH_STATUS_URL, { version: '1', signal }),
+      http.get<GetRuleAiSearchStatusResponse>(RULE_AI_SEARCH_STATUS_URL, { version: '1', signal }),
     {
       enabled: isFeatureEnabled && spaceId != null,
       retry: false,

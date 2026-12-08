@@ -59,6 +59,13 @@ import type {
   ReviewRuleUpgradeResponse,
 } from './detection_engine/prebuilt_rules/review_rule_upgrade/review_rule_upgrade_route.gen';
 import type {
+  DisableRuleAiSearchResponse,
+  EnableRuleAiSearchResponse,
+  GetRuleAiSearchStatusResponse,
+  RunRuleAiSearchRequestBodyInput,
+  RunRuleAiSearchResponse,
+} from './detection_engine/rule_management/ai_search/ai_search_route.gen';
+import type {
   PerformRulesBulkActionRequestQueryInput,
   PerformRulesBulkActionRequestBodyInput,
   PerformRulesBulkActionResponse,
@@ -1386,6 +1393,40 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Turns off the workflow of the space. The rule documents of the space stay in the index.
+Requires the `manage_security` cluster privilege.
+
+    */
+  async disableRuleAiSearch() {
+    this.log.info(`${new Date().toISOString()} Calling API DisableRuleAiSearch`);
+    return this.kbnClient
+      .request<DisableRuleAiSearchResponse>({
+        path: '/internal/detection_engine/rules/ai_search/_disable',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Creates the service account if it does not exist, installs or turns on the workflow of the
+space, and starts the first sync. Requires the `manage_security` cluster privilege.
+
+    */
+  async enableRuleAiSearch() {
+    this.log.info(`${new Date().toISOString()} Calling API EnableRuleAiSearch`);
+    return this.kbnClient
+      .request<EnableRuleAiSearchResponse>({
+        path: '/internal/detection_engine/rules/ai_search/_enable',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * Run a shell command on an endpoint.
    */
   async endpointExecuteAction(props: EndpointExecuteActionProps) {
@@ -2127,6 +2168,23 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
         method: 'GET',
 
         query: props.query,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Whether AI search can run, whether it is on in the space, and the progress of the first
+sync or of a Rebuild.
+
+    */
+  async getRuleAiSearchStatus() {
+    this.log.info(`${new Date().toISOString()} Calling API GetRuleAiSearchStatus`);
+    return this.kbnClient
+      .request<GetRuleAiSearchStatusResponse>({
+        path: '/internal/detection_engine/rules/ai_search',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'GET',
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -3202,6 +3260,24 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
           [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
         method: 'POST',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Starts a sync now. With `rebuild: true`, the run first deletes the rule documents of the
+space, and the status shows progress until the run ends.
+
+    */
+  async runRuleAiSearch(props: RunRuleAiSearchProps) {
+    this.log.info(`${new Date().toISOString()} Calling API RunRuleAiSearch`);
+    return this.kbnClient
+      .request<RunRuleAiSearchResponse>({
+        path: '/internal/detection_engine/rules/ai_search/_run',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '1',
+        },
+        method: 'POST',
+        body: props.body,
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -4306,6 +4382,9 @@ export interface RuleMigrationEnhanceRuleProps {
 export interface RulePreviewProps {
   query: RulePreviewRequestQueryInput;
   body: RulePreviewRequestBodyInput;
+}
+export interface RunRuleAiSearchProps {
+  body: RunRuleAiSearchRequestBodyInput;
 }
 export interface RunScriptActionProps {
   body: RunScriptActionRequestBodyInput;

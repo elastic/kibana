@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+export * from './ai_search/ai_search_route.gen';
 export type * from './bulk_actions/bulk_actions_types';
 export * from './bulk_actions/bulk_actions_route.gen';
 export * from './coverage_overview/coverage_overview_route';
