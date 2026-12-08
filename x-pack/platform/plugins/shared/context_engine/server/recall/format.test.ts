@@ -12,7 +12,7 @@ import type {
   SessionEventRecallResult,
   SessionMemoryRecallResult,
 } from '@kbn/context-engine-common';
-import { formatRecallResultAsYaml, formatRecallResultsAsYaml } from './format';
+import { formatRecallResultsAsYaml, YAML_RESULTS_HEADER } from './format';
 
 describe('recall YAML formatting', () => {
   it('formats empty results as an empty YAML sequence with a trailing newline', () => {
@@ -224,37 +224,37 @@ describe('recall YAML formatting', () => {
     expect(parse(yaml)).toEqual({ results });
   });
 
-  it('formats a single recall result with deterministic key order via formatRecallResultAsYaml', () => {
-    const result: SessionEventRecallResult = {
-      content: 'Check the release runbook.',
-      role: 'assistant',
-      date: '2026-12-01T09:56:00.000Z',
-      source: 'session_events',
-      session_id: 'session-2',
-      id: 'evt-2',
-    };
+  it('composes multi-result YAML identically from YAML_RESULTS_HEADER and single-result entries', () => {
+    const results: RecallResult[] = [
+      {
+        id: 'ki-md',
+        source: 'ai_index:runbooks',
+        content: '# Runbook\n\n  leading spaces\n- bullet 1\n- bullet 2\n',
+        attributes: { service: 'checkout', tags: ['ops', 'p1'] },
+      },
+      {
+        id: 'mem-1',
+        session_id: 'session-1',
+        source: 'session_memory',
+        date: '2026-12-01T10:05:41.000Z',
+        content: '\n\nleading blank lines\n\n',
+      },
+      {
+        id: 'evt-2',
+        session_id: 'session-2',
+        source: 'session_events',
+        date: '2026-12-01T09:56:00.000Z',
+        role: 'assistant',
+        content: 'Check the release runbook.',
+      },
+    ];
 
-    const yaml = formatRecallResultAsYaml(result);
+    const itemFragments = results.map((result) => {
+      const singleYaml = formatRecallResultsAsYaml([result]);
+      expect(singleYaml.startsWith(YAML_RESULTS_HEADER)).toBe(true);
+      return singleYaml.slice(YAML_RESULTS_HEADER.length);
+    });
 
-    expect(yaml).toBe(
-      [
-        'id: evt-2',
-        'session_id: session-2',
-        'source: session_events',
-        'date: 2026-12-01T09:56:00.000Z',
-        'role: assistant',
-        'content: Check the release runbook.',
-        '',
-      ].join('\n')
-    );
-    expect(parse(yaml)).toEqual(result);
-    expect(Object.keys(parse(yaml))).toEqual([
-      'id',
-      'session_id',
-      'source',
-      'date',
-      'role',
-      'content',
-    ]);
+    expect(YAML_RESULTS_HEADER + itemFragments.join('')).toBe(formatRecallResultsAsYaml(results));
   });
 });

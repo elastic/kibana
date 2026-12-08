@@ -13,7 +13,7 @@ import type {
   SessionMemoryRecallResult,
 } from '@kbn/context-engine-common';
 import { estimateTextTokens } from '../utils/estimate_tokens';
-import { formatRecallResultAsYaml } from './format';
+import { formatRecallResultsAsYaml } from './format';
 import { packResultsToTokenBudget } from './token_budget';
 
 const aiIndexResultWithExactTokens = (id: string, tokens: number): AiIndexRecallResult => {
@@ -98,9 +98,7 @@ describe('packResultsToTokenBudget', () => {
 
     const jsonTwoTokens =
       estimateTextTokens(JSON.stringify(first)) + estimateTextTokens(JSON.stringify(second));
-    const yamlTwoTokens =
-      estimateTextTokens(formatRecallResultAsYaml(first)) +
-      estimateTextTokens(formatRecallResultAsYaml(second));
+    const yamlTwoTokens = estimateTextTokens(formatRecallResultsAsYaml([first, second]));
 
     expect(yamlTwoTokens).toBeLessThan(jsonTwoTokens);
     expect(packResultsToTokenBudget([first, second], yamlTwoTokens, 'yaml')).toEqual([
@@ -108,6 +106,36 @@ describe('packResultsToTokenBudget', () => {
       second,
     ]);
     expect(packResultsToTokenBudget([first, second], yamlTwoTokens, 'json')).toEqual([first]);
+  });
+
+  it('keeps the rendered YAML context within token_budget for multiline Markdown results', () => {
+    const markdown = [
+      '# Checkout Incident Runbook',
+      '- Check p95 latency',
+      '- Inspect DB pool usage',
+      '- Verify downstream errors',
+      '- Review recent deploys',
+      '- Confirm canary health',
+      '- Inspect thread dumps',
+      '- Check retry storm logs',
+      '- Notify on-call owner',
+      '- Roll back if degraded',
+    ].join('\n');
+    const results: AiIndexRecallResult[] = Array.from({ length: 20 }, (_, index) => ({
+      id: `ki-${index + 1}`,
+      source: 'ai_index:runbooks',
+      date: '2026-12-01T09:42:17.000Z',
+      content: markdown,
+    }));
+
+    const packed = packResultsToTokenBudget(results, 1000, 'yaml');
+
+    expect(packed.length).toBeGreaterThan(1);
+    expect(packed.length).toBeLessThan(results.length);
+    expect(estimateTextTokens(formatRecallResultsAsYaml(packed))).toBeLessThanOrEqual(1000);
+    expect(
+      estimateTextTokens(formatRecallResultsAsYaml(results.slice(0, packed.length + 1)))
+    ).toBeGreaterThan(1000);
   });
 
   describe('serialized result token counting', () => {
@@ -160,7 +188,7 @@ describe('packResultsToTokenBudget', () => {
     });
 
     it.each<[string, RecallResult, number]>([
-      ['minimal AI index result', first, 11],
+      ['minimal AI index result', first, 31],
       [
         'AI index result with date and attributes',
         {
@@ -168,15 +196,14 @@ describe('packResultsToTokenBudget', () => {
           date: '2026-11-20T10:00:00.000Z',
           attributes: { service: 'checkout' },
         },
-        27,
+        49,
       ],
-      ['session memory result with session_id and attributes', asciiMemory, 29],
-      ['session memory result with non-ASCII content', { ...asciiMemory, content: '日本語' }, 31],
-      ['session event result with assistant role', assistantEvent, 27],
-      ['session event result with user role', { ...assistantEvent, role: 'user' }, 26],
-    ])('counts the full YAML-serialized %s against the budget', (_label, second, secondTokens) => {
-      const exactTotal = 11 + secondTokens;
-
+      ['session memory result with session_id and attributes', asciiMemory, 52],
+      ['session memory result with non-ASCII content', { ...asciiMemory, content: '日本語' }, 54],
+      ['session event result with assistant role', assistantEvent, 49],
+      ['session event result with user role', { ...assistantEvent, role: 'user' }, 48],
+    ])('counts the full YAML-serialized %s against the budget', (_label, second, exactTotal) => {
+      expect(estimateTextTokens(formatRecallResultsAsYaml([first, second]))).toBe(exactTotal);
       expect(packResultsToTokenBudget([first, second], exactTotal, 'yaml')).toEqual([
         first,
         second,

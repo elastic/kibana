@@ -47,8 +47,7 @@ const normalizeRecallResult = (result: RecallResult): RecallResult => {
   };
 };
 
-export const formatRecallResultAsYaml = (result: RecallResult): string =>
-  stringify(normalizeRecallResult(result), YAML_STRINGIFY_OPTIONS);
+export const YAML_RESULTS_HEADER = 'results:\n';
 
 export const formatRecallResultsAsYaml = (results: readonly RecallResult[]): string =>
   stringify({ results: results.map(normalizeRecallResult) }, YAML_STRINGIFY_OPTIONS);
