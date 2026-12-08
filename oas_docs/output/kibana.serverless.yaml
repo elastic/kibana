@@ -51268,6 +51268,23 @@ paths:
                   - message
                   - attributes
           description: Bad Request
+        '404':
+          content:
+            application/json:
+              examples:
+                notFoundExample:
+                  description: No cloud connector has the given ID
+                  value:
+                    message: Error getting cloud connectors in Fleet, cloud connector cloud-connector-id-1 not found
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                  - message
+          description: The cloud connector was not found.
       summary: Get cloud connector
       tags:
         - Fleet cloud connectors
