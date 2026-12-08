@@ -6,50 +6,14 @@
  */
 
 import type { StorageContext } from '@kbn/content-management-plugin/server';
-import type { SavedObject, SavedObjectsFindOptions } from '@kbn/core-saved-objects-api-server';
+import type { SavedObject } from '@kbn/core-saved-objects-api-server';
 import Boom from '@hapi/boom';
-import type { SearchQuery } from '@kbn/content-management-plugin/common';
-import type { MapItem, MapsSearchOut } from '../../common/content_management';
+import type { MapItem } from '../../common/content_management';
 import { MAP_SAVED_OBJECT_TYPE } from '../../common';
 import { MAPS_API_PATH } from '../../common/constants';
-import type { MapsSearchOptions } from './schema/v1/types';
 import { savedObjectToItem } from './schema/v1/transform_utils';
 import { cmServicesDefinition } from './schema/cm_services';
 import type { StoredMapAttributes } from '../saved_objects/types';
-
-const savedObjectClientFromRequest = async (ctx: StorageContext) => {
-  if (!ctx.requestHandlerContext) {
-    throw new Error('Storage context.requestHandlerContext missing.');
-  }
-  const { savedObjects } = await ctx.requestHandlerContext.core;
-  return savedObjects.client;
-};
-
-const searchArgsToSOFindOptions = (
-  query: SearchQuery,
-  options: MapsSearchOptions
-): SavedObjectsFindOptions => {
-  const hasReference = query.tags?.included?.map((tagId) => ({
-    type: 'tag',
-    id: tagId,
-  }));
-
-  const hasNoReference = query.tags?.excluded?.map((tagId) => ({
-    type: 'tag',
-    id: tagId,
-  }));
-
-  return {
-    type: MAP_SAVED_OBJECT_TYPE,
-    searchFields: options?.onlyTitle ? ['title'] : ['title^3', 'description'],
-    search: query.text,
-    perPage: query.limit,
-    page: query.cursor ? +query.cursor : undefined,
-    defaultSearchOperator: 'AND',
-    hasReference,
-    hasNoReference,
-  };
-};
 
 export class MapsStorage {
   async get(): Promise<never> {
@@ -81,54 +45,10 @@ export class MapsStorage {
     );
   }
 
-  async search(
-    ctx: StorageContext,
-    query: SearchQuery,
-    options: MapsSearchOptions
-  ): Promise<MapsSearchOut> {
-    const transforms = ctx.utils.getTransforms(cmServicesDefinition);
-    const soClient = await savedObjectClientFromRequest(ctx);
-
-    const { value: optionsToLatest, error: optionsError } = transforms.search.in.options.up<
-      MapsSearchOptions,
-      MapsSearchOptions
-    >(options);
-
-    if (optionsError) {
-      throw Boom.badRequest(`Invalid payload. ${optionsError.message}`);
-    }
-
-    const soQuery = searchArgsToSOFindOptions(query, optionsToLatest);
-    const soResponse = await soClient.find<StoredMapAttributes>(soQuery);
-    const hits = await Promise.all(
-      soResponse.saved_objects
-        .map(async (so) => {
-          const item = savedObjectToItem(so, false);
-          return item;
-        })
-        .filter((item) => item !== null)
+  async search(): Promise<never> {
+    throw new Error(
+      `[search] has been removed from content management. Use the maps search route instead: GET ${MAPS_API_PATH}`
     );
-
-    const response = {
-      hits,
-      pagination: {
-        total: soResponse.total,
-      },
-    };
-
-    const validationError = transforms.search.out.result.validate(response);
-    if (validationError) {
-      throw Boom.badRequest(`Invalid response. ${validationError.message}`);
-    }
-
-    const { value, error: resultError } = transforms.search.out.result.down<
-      MapsSearchOut,
-      MapsSearchOut
-    >(response, undefined, { validate: false });
-    if (resultError) {
-      throw Boom.badRequest(`Invalid response. ${resultError.message}`);
-    }
-    return value;
   }
 
   mSearch = {

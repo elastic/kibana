@@ -6,6 +6,9 @@
  */
 
 import {
+  DEFAULT_RECALL_TOKEN_BUDGET,
+  MAX_RECALL_TOKEN_BUDGET,
+  MIN_RECALL_TOKEN_BUDGET,
   RECALL_AI_INDEX_PREFIX,
   type AiIndexRecallResult,
   type RecallJsonResponse,
@@ -27,6 +30,7 @@ import {
   type RecallAiIndexSelector,
 } from './include';
 import type { RecallReranker } from './reranker';
+import { packResultsToTokenBudget } from './token_budget';
 
 export interface RecallContext {
   readonly aiIndexDataReadService: Pick<AiIndexDataReadServiceApi, 'search'>;
@@ -151,6 +155,16 @@ export const createRecallService = ({
     if (!parsed.ok) {
       throw new Error(parsed.error);
     }
+    const tokenBudget = request.token_budget ?? DEFAULT_RECALL_TOKEN_BUDGET;
+    if (
+      !Number.isInteger(tokenBudget) ||
+      tokenBudget < MIN_RECALL_TOKEN_BUDGET ||
+      tokenBudget > MAX_RECALL_TOKEN_BUDGET
+    ) {
+      throw new Error(
+        `Recall token_budget must be an integer between ${MIN_RECALL_TOKEN_BUDGET} and ${MAX_RECALL_TOKEN_BUDGET}`
+      );
+    }
 
     const limits = getCandidateLimits(parsed.include);
     const sessionSearchScope = { space: context.spaceId, userId };
@@ -183,7 +197,8 @@ export const createRecallService = ({
       ...sessionMemoryResults.map(toSessionMemoryRecallResult),
       ...sessionEventResults.map(toSessionEventRecallResult),
     ];
-    const results = await reranker.rerank({ query, candidates });
+    const reranked = await reranker.rerank({ query, candidates });
+    const results = packResultsToTokenBudget(reranked, tokenBudget);
     return { results, took_ms: Math.max(0, getNow() - startedAt) };
   },
 });
