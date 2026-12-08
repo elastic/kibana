@@ -94,15 +94,25 @@ describe('ScoutJestReporter', () => {
       expect(second.test?.id).toBe(first.test?.id);
     });
 
-    it('drops stack frames from suite titles', () => {
-      const { suite } = logTestResult(
+    it('drops stack frames from suite titles without dropping nested titles', () => {
+      const { suite, test } = logTestResult(
         createAssertionResult({
           title: 'should work',
-          ancestorTitles: [withStackTrace('Error: boom', 'bk-agent-1')],
+          ancestorTitles: [withStackTrace('Error: boom', 'bk-agent-1'), 'nested'],
         })
       );
 
-      expect(suite?.title).toBe('Error: boom');
+      expect(suite?.title).toBe('Error: boom nested');
+      expect(test?.id).toBe(computeTestID(TEST_FILE, 'Error: boom nested should work'));
+    });
+
+    it('keeps distinct test IDs for tests under a suite whose title has stack frames', () => {
+      const ancestorTitles = [withStackTrace('Error: boom', 'bk-agent-1')];
+      const first = logTestResult(createAssertionResult({ title: 'first', ancestorTitles }));
+      const second = logTestResult(createAssertionResult({ title: 'second', ancestorTitles }));
+
+      expect(first.test?.id).toBe(computeTestID(TEST_FILE, 'Error: boom first'));
+      expect(second.test?.id).toBe(computeTestID(TEST_FILE, 'Error: boom second'));
     });
 
     it('caps long titles while keeping distinct test IDs', () => {

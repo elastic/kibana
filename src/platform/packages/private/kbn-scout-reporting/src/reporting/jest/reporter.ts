@@ -130,7 +130,8 @@ export class ScoutJestReporter extends BaseReporter {
    *
    */
   logTestResult(test: { result: TestResult.AssertionResult; filePath: string }): void {
-    const testFullName = stripStackFrames(test.result.fullName);
+    const ancestorTitles = test.result.ancestorTitles.map(stripStackFrames);
+    const testFullName = [...ancestorTitles, stripStackFrames(test.result.title)].join(' ');
     const parsedErrorMessages: string[] = [];
     const parsedStackTraces: string[] = [];
 
@@ -153,7 +154,7 @@ export class ScoutJestReporter extends BaseReporter {
       },
       test_run: this.baseTestRunInfo,
       suite: {
-        title: sanitizeTestTitle(test.result.ancestorTitles.join(' ')) || 'unknown',
+        title: sanitizeTestTitle(ancestorTitles.join(' ')) || 'unknown',
         type: test.result.ancestorTitles.length <= 1 ? 'root' : 'suite',
       },
       test: {
