@@ -6,9 +6,11 @@
  */
 
 import type { BoundInferenceClient, ToolChoice } from '@kbn/inference-common';
+import { isChatCompletionMessageEvent } from '@kbn/inference-common';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { ElasticGenAIAttributes, withActiveInferenceSpan } from '@kbn/inference-tracing';
 import pRetry from 'p-retry';
+import { filter, lastValueFrom } from 'rxjs';
 import type { EvalConnector, Evaluator } from '@kbn/evals';
 import { buildModelFromConnector } from '@kbn/evals';
 import type { InvestigationExample, InvestigationTaskOutput } from '../types';
@@ -41,13 +43,20 @@ export const getModelFactory = (evaluationConnector: EvalConnector) => () => {
  * this evaluator's trace (and exported to the tracing cluster). This mirrors the built-in kbn-evals
  * LLM evaluators, which get the same span via `executeUntilValid` → `withActiveInferenceSpan`.
  * Without this wrap the judge model call emits no queryable `gen_ai` span.
+ *
+ * `stream` sends the prompt through the streaming route, whose keep-alives let a call outlast
+ * Kibana's 120 second idle-socket timeout on the non-streaming one.
  */
 export const invokeJudge = async <TArgs>(
   { inferenceClient, log }: Pick<JudgeDeps, 'inferenceClient' | 'log'>,
   name: string,
   prompt: Parameters<BoundInferenceClient['prompt']>[0]['prompt'],
   input: Record<string, unknown>,
-  { tool = 'score', validate }: { tool?: string; validate?: (args: TArgs) => void } = {}
+  {
+    tool = 'score',
+    validate,
+    stream = false,
+  }: { tool?: string; validate?: (args: TArgs) => void; stream?: boolean } = {}
 ): Promise<TArgs> =>
   withActiveInferenceSpan(
     name,
@@ -55,11 +64,14 @@ export const invokeJudge = async <TArgs>(
     () =>
       pRetry(
         async () => {
-          const response = await inferenceClient.prompt({
-            prompt,
-            input,
-            toolChoice: { function: tool } as ToolChoice,
-          });
+          const promptOptions = { prompt, input, toolChoice: { function: tool } as ToolChoice };
+          const response = stream
+            ? await lastValueFrom(
+                inferenceClient
+                  .prompt({ ...promptOptions, stream: true })
+                  .pipe(filter(isChatCompletionMessageEvent))
+              )
+            : await inferenceClient.prompt(promptOptions);
           const toolCall = response.toolCalls[0];
           if (!toolCall) throw new Error(`No tool call returned by the ${name} judge`);
           const args = toolCall.function.arguments as TArgs;

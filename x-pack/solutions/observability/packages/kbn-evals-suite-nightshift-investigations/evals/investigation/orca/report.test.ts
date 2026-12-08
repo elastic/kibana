@@ -6,7 +6,9 @@
  */
 
 import { AbortError } from 'p-retry';
+import { of, throwError } from 'rxjs';
 import type { BoundInferenceClient } from '@kbn/inference-common';
+import { ChatCompletionEventType } from '@kbn/inference-common';
 import { ToolingLog } from '@kbn/tooling-log';
 import type { InvestigationTaskOutput } from '../types';
 import { MISSING_CONVERSATION_ERROR_PREFIX, NO_CONCLUSION_ERROR } from '../task';
@@ -25,8 +27,18 @@ jest.mock('@kbn/inference-tracing', () => ({
     callback(),
 }));
 
+const streamedAnswer = (args: { incident_occurred: boolean; report: string }) =>
+  of(
+    { type: ChatCompletionEventType.ChatCompletionChunk, content: '', tool_calls: [] },
+    {
+      type: ChatCompletionEventType.ChatCompletionMessage,
+      content: '',
+      toolCalls: [{ function: { arguments: args } }],
+    }
+  );
+
 const writerReturning = (args: { incident_occurred: boolean; report: string }) => {
-  const prompt = jest.fn().mockResolvedValue({ toolCalls: [{ function: { arguments: args } }] });
+  const prompt = jest.fn().mockImplementation(() => streamedAnswer(args));
   return {
     prompt,
     deps: { inferenceClient: { prompt } as unknown as BoundInferenceClient, log: new ToolingLog() },
@@ -44,7 +56,7 @@ const output = (overrides: Partial<InvestigationTaskOutput> = {}): Investigation
 });
 
 describe('ORCA report.md', () => {
-  it('has the model under test write it from the investigation record and trajectory', async () => {
+  it('has the model under test write it, streamed, from the investigation record and trajectory', async () => {
     const { deps, prompt } = writerReturning({
       incident_occurred: true,
       report: '## Summary\n\nx',
@@ -58,6 +70,7 @@ describe('ORCA report.md', () => {
         trajectory: '1. nightshift_sandbox_bash({"command":"esql"})\n   → 42 errors',
       },
       toolChoice: { function: 'write_report' },
+      stream: true,
     });
     expect(result.orca_report_md).toBe('## Summary\n\nx');
     expect(orcaReportUnscoredReason(result)).toBeUndefined();
@@ -79,13 +92,10 @@ describe('ORCA report.md', () => {
   });
 
   it('retries a writer that finds an incident but returns an empty report', async () => {
-    const answer = (report: string) => ({
-      toolCalls: [{ function: { arguments: { incident_occurred: true, report } } }],
-    });
     const prompt = jest
       .fn()
-      .mockResolvedValueOnce(answer(' \n'))
-      .mockResolvedValueOnce(answer('# Report'));
+      .mockReturnValueOnce(streamedAnswer({ incident_occurred: true, report: ' \n' }))
+      .mockReturnValueOnce(streamedAnswer({ incident_occurred: true, report: '# Report' }));
     const result = await addOrcaReport(
       { inferenceClient: { prompt } as unknown as BoundInferenceClient, log: new ToolingLog() },
       output()
@@ -126,7 +136,9 @@ describe('ORCA report.md', () => {
   });
 
   it('records a failed write so the graders leave the run unscored, and warns', async () => {
-    const prompt = jest.fn().mockRejectedValue(new AbortError('model unavailable'));
+    const prompt = jest
+      .fn()
+      .mockImplementation(() => throwError(() => new AbortError('model unavailable')));
     const log = new ToolingLog();
     const warning = jest.spyOn(log, 'warning');
     const result = await addOrcaReport(
