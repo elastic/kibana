@@ -18,13 +18,13 @@ Each execution owns a byte-bounded LRU of step outputs. The executions IO stream
 
 The default cache budget is 10 MB (`eviction.maxCacheSize`). An output is stored in the LRU only when it is at most `eviction.minPayloadSize` (default 10 KB). A larger output is still returned for the current read and held on the snapshot until the node finishes. It is not kept for a later node.
 
-Inputs are not cached. Later steps re-read outputs, and the byte budget is for those. An input is read while its step or foreach is current. Caching it would evict the outputs the next steps need.
+Inputs and outputs share the byte budget. A fitting input is cached because a loop re-reads it on later iterations. An input that does not fit is still returned for the current read and is not kept for a later node.
 
 ### Accessibility-keyed LRU
 
 Durable identity remains the step-execution id (`executionId`). The LRU is an accessibility cache: callers pass a `contextId` built as `buildStepIoContextId(stepId, scopeStack)` — the step name plus parallel branch lineage, without foreach/while/retry attempt ids. Sequential loop iterations therefore share one cache slot; concurrent parallel branches do not.
 
-`StepIoService` does not invent `contextId`. The LRU key is `type` + `contextId` (for example `output:${contextId}`). Entries are stamped with `executionId` so a hit is valid only for that execution. Only outputs are admitted.
+`StepIoService` does not invent `contextId`. The LRU key is `type` + `contextId` (for example `output:${contextId}`). Entries are stamped with `executionId` so a hit is valid only for that execution. Inputs and outputs that fit are admitted.
 
 Read order is the pending write, then the stamped cache, then the executions IO stream. A write that has not been flushed wins over the LRU. A write that arrives while a fetch is in flight wins over the stored document.
 
@@ -34,7 +34,7 @@ Read order is the pending write, then the stamped cache, then the executions IO 
 
 `StepIoService.write({ executionId, contextId, type, value, sizeBytes? })` queues the input or output. `flush` stores it on the executions IO stream as `input:<stepExecutionId>` or `output:<stepExecutionId>`. The step document keeps those ids and does not store the payload. Workflow input and output stay on the execution document.
 
-A fitting output is placed in the LRU when it is written. A flush removes it from the queue and leaves it in the LRU. An output that no longer fits is removed from the LRU. Inputs are queued and stored, and are never placed in the LRU.
+A fitting input or output is placed in the LRU when it is written. A flush removes it from the queue and leaves it in the LRU. A value that no longer fits is removed from the LRU.
 
 A create that fails is not sent again. The run fails, and later steps do not run. A write that arrives during a successful create stays queued and is stored by the next batch in that flush.
 
