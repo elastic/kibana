@@ -8,6 +8,7 @@
 import React from 'react';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
 import { renderWithHomeContext } from '../test_utils';
 import { useElasticsearchUrl } from '../hooks/use_elasticsearch_url';
@@ -20,8 +21,15 @@ jest.mock('../hooks/use_elasticsearch_url', () => ({ useElasticsearchUrl: jest.f
 
 const mockUseElasticsearchUrl = useElasticsearchUrl as jest.Mock;
 const mockOpenConnectionDetails = openWiredConnectionDetails as jest.Mock;
+const application = applicationServiceMock.createStartContract();
 
 const ES_URL = 'https://my-project.es.example.com';
+
+const renderDetails = () =>
+  renderWithHomeContext(<IntegratedConnectionDetails />, { services: { application } });
+
+const openApiKeyOptions = () =>
+  userEvent.click(screen.getByTestId('elasticsearchHomeGenerateApiKeyOptionsButton'));
 
 describe('IntegratedConnectionDetails', () => {
   beforeEach(() => {
@@ -29,49 +37,39 @@ describe('IntegratedConnectionDetails', () => {
     mockUseElasticsearchUrl.mockReturnValue({ url: ES_URL, isLoading: false });
   });
 
-  it('shows the endpoint url in a field with a copy action and a connection details button', async () => {
-    renderWithHomeContext(<IntegratedConnectionDetails />);
+  it('shows the endpoint url in a field with a copy action and a generate API key button', () => {
+    renderDetails();
 
     expect(screen.getByTestId('elasticsearchHomeEndpointUrlField')).toHaveValue(ES_URL);
     expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toBeEnabled();
     expect(
       screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')
     ).toBeInTheDocument();
-
-    await userEvent.click(
-      screen.getByTestId('elasticsearchHomeEndpointUrlConnectionDetailsButton')
-    );
-
-    expect(mockOpenConnectionDetails).toHaveBeenCalledWith();
+    expect(screen.getByTestId('elasticsearchHomeGenerateApiKeyOptionsButton')).toBeInTheDocument();
   });
 
   it('disables copy until the endpoint url is available', () => {
     mockUseElasticsearchUrl.mockReturnValue({ url: null, isLoading: true });
 
-    renderWithHomeContext(<IntegratedConnectionDetails />);
+    renderDetails();
 
     expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toBeDisabled();
   });
 
-  it('keeps the API key and connection details buttons when cloud reports no endpoint', async () => {
+  it('keeps the API key button when cloud reports no endpoint', () => {
     mockUseElasticsearchUrl.mockReturnValue({ url: null, isLoading: false });
 
-    renderWithHomeContext(<IntegratedConnectionDetails />);
+    renderDetails();
 
     expect(screen.queryByTestId('elasticsearchHomeEndpointUrlField')).not.toBeInTheDocument();
     expect(
       screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')
     ).toBeInTheDocument();
-
-    await userEvent.click(
-      screen.getByTestId('elasticsearchHomeEndpointUrlConnectionDetailsButton')
-    );
-
-    expect(mockOpenConnectionDetails).toHaveBeenCalledWith();
+    expect(screen.getByTestId('elasticsearchHomeGenerateApiKeyOptionsButton')).toBeInTheDocument();
   });
 
   it('opens the connection details flyout on the API keys tab', async () => {
-    renderWithHomeContext(<IntegratedConnectionDetails />);
+    renderDetails();
 
     await userEvent.click(screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton'));
 
@@ -80,12 +78,30 @@ describe('IntegratedConnectionDetails', () => {
     });
   });
 
-  it('namespaces its telemetry ids under the host prefix', () => {
-    renderWithHomeContext(<IntegratedConnectionDetails />);
+  it('offers manage API keys and connection details from the split button', async () => {
+    renderDetails();
 
-    expect(
-      screen.getByTestId('elasticsearchHomeEndpointUrlConnectionDetailsButton')
-    ).toHaveAttribute('data-telemetry-id', 'testHost-home-connectionDetails');
+    expect(screen.queryByText('Manage API keys')).not.toBeInTheDocument();
+
+    await openApiKeyOptions();
+
+    await userEvent.click(screen.getByTestId('elasticsearchHomeManageApiKeysMenuItem'));
+
+    expect(application.navigateToApp).toHaveBeenCalledWith('management', {
+      path: '/security/api_keys',
+    });
+
+    await openApiKeyOptions();
+    await userEvent.click(screen.getByTestId('elasticsearchHomeConnectionDetailsMenuItem'));
+
+    expect(mockOpenConnectionDetails).toHaveBeenCalledWith({
+      props: { options: { defaultTabId: 'endpoints' } },
+    });
+  });
+
+  it('namespaces its telemetry ids under the host prefix', async () => {
+    renderDetails();
+
     expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toHaveAttribute(
       'data-telemetry-id',
       'testHost-home-copyEndpointUrl'
@@ -93,6 +109,21 @@ describe('IntegratedConnectionDetails', () => {
     expect(screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')).toHaveAttribute(
       'data-telemetry-id',
       'testHost-home-connectionDetails-apiKeys'
+    );
+    expect(screen.getByTestId('elasticsearchHomeGenerateApiKeyOptionsButton')).toHaveAttribute(
+      'data-telemetry-id',
+      'testHost-home-connectionDetails-apiKeysOptions'
+    );
+
+    await openApiKeyOptions();
+
+    expect(screen.getByTestId('elasticsearchHomeManageApiKeysMenuItem')).toHaveAttribute(
+      'data-telemetry-id',
+      'testHost-home-connectionDetails-manageApiKeys'
+    );
+    expect(screen.getByTestId('elasticsearchHomeConnectionDetailsMenuItem')).toHaveAttribute(
+      'data-telemetry-id',
+      'testHost-home-connectionDetails-endpoints'
     );
   });
 });

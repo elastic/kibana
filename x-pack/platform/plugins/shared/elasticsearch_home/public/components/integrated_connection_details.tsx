@@ -5,27 +5,31 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  EuiButton,
   EuiButtonIcon,
+  EuiContextMenuItem,
+  EuiContextMenuPanel,
   EuiCopy,
   EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
   EuiPanel,
+  EuiSplitButton,
   EuiToolTip,
 } from '@elastic/eui';
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
-import { useTelemetryId } from '../context';
+import { useHomeServices, useTelemetryId } from '../context';
 import { useElasticsearchUrl } from '../hooks/use_elasticsearch_url';
 import {
-  connectionDetailsAriaLabel,
+  apiKeyOptionsMenuAriaLabel,
   connectionDetailsTooltip,
   copyUrlAriaLabel,
   copyUrlTooltip,
   endpointUrlAriaLabel,
   generateApiKeyLabel,
+  generateApiKeyOptionsAriaLabel,
+  manageApiKeysLabel,
 } from './connection_details_messages';
 import {
   connectionDetailsPanel,
@@ -38,18 +42,71 @@ const GenerateApiKeyButton = ({
 }: {
   testSubj: string;
   telemetryId: string;
-}) => (
-  <EuiButton
-    color="text"
-    iconType="plusCircle"
-    size="m"
-    onClick={() => openWiredConnectionDetails({ props: { options: { defaultTabId: 'apiKeys' } } })}
-    data-test-subj={testSubj}
-    data-telemetry-id={telemetryId}
-  >
-    {generateApiKeyLabel}
-  </EuiButton>
-);
+}) => {
+  const { application } = useHomeServices();
+  const getTelemetryId = useTelemetryId();
+  const [isPopoverOpen, setIsPopoverOpen] = useState(false);
+  const closePopover = () => setIsPopoverOpen(false);
+
+  const openConnectionDetails = (defaultTabId: 'apiKeys' | 'endpoints') => {
+    closePopover();
+    openWiredConnectionDetails({ props: { options: { defaultTabId } } });
+  };
+
+  return (
+    <EuiSplitButton color="text" size="m">
+      <EuiSplitButton.ActionPrimary
+        data-test-subj={testSubj}
+        data-telemetry-id={telemetryId}
+        iconType="key"
+        onClick={() => openConnectionDetails('apiKeys')}
+      >
+        {generateApiKeyLabel}
+      </EuiSplitButton.ActionPrimary>
+      <EuiSplitButton.ActionSecondary
+        iconType="chevronSingleDown"
+        aria-label={generateApiKeyOptionsAriaLabel}
+        data-test-subj="elasticsearchHomeGenerateApiKeyOptionsButton"
+        data-telemetry-id={getTelemetryId('connectionDetails-apiKeysOptions')}
+        onClick={() => setIsPopoverOpen((open) => !open)}
+        popoverProps={{
+          isOpen: isPopoverOpen,
+          closePopover,
+          anchorPosition: 'downRight',
+          panelPaddingSize: 'none',
+          'aria-label': apiKeyOptionsMenuAriaLabel,
+          children: (
+            <EuiContextMenuPanel
+              items={[
+                <EuiContextMenuItem
+                  key="manageApiKeys"
+                  icon="key"
+                  data-test-subj="elasticsearchHomeManageApiKeysMenuItem"
+                  data-telemetry-id={getTelemetryId('connectionDetails-manageApiKeys')}
+                  onClick={() => {
+                    closePopover();
+                    application.navigateToApp('management', { path: '/security/api_keys' });
+                  }}
+                >
+                  {manageApiKeysLabel}
+                </EuiContextMenuItem>,
+                <EuiContextMenuItem
+                  key="connectionDetails"
+                  icon="plugs"
+                  data-test-subj="elasticsearchHomeConnectionDetailsMenuItem"
+                  data-telemetry-id={getTelemetryId('connectionDetails-endpoints')}
+                  onClick={() => openConnectionDetails('endpoints')}
+                >
+                  {connectionDetailsTooltip}
+                </EuiContextMenuItem>,
+              ]}
+            />
+          ),
+        }}
+      />
+    </EuiSplitButton>
+  );
+};
 
 export const IntegratedConnectionDetails = () => {
   const { url, isLoading } = useElasticsearchUrl();
@@ -70,7 +127,7 @@ export const IntegratedConnectionDetails = () => {
               fullWidth
               isLoading={isLoading}
               value={url ?? ''}
-              readOnly
+              // readOnly
               // Display only. A no-op keeps the default field background.
               onChange={() => undefined}
               aria-label={endpointUrlAriaLabel}
@@ -100,20 +157,6 @@ export const IntegratedConnectionDetails = () => {
             testSubj="elasticsearchHomeEndpointUrlGenerateApiKeyButton"
             telemetryId={getTelemetryId('connectionDetails-apiKeys')}
           />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiToolTip content={connectionDetailsTooltip}>
-            <EuiButtonIcon
-              iconType="plugs"
-              color="text"
-              display="empty"
-              size="m"
-              onClick={() => openWiredConnectionDetails()}
-              data-test-subj="elasticsearchHomeEndpointUrlConnectionDetailsButton"
-              data-telemetry-id={getTelemetryId('connectionDetails')}
-              aria-label={connectionDetailsAriaLabel}
-            />
-          </EuiToolTip>
         </EuiFlexItem>
       </EuiFlexGroup>
     </EuiPanel>
