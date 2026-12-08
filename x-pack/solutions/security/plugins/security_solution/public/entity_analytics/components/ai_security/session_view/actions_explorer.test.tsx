@@ -158,7 +158,7 @@ describe('the one conversation view', () => {
       },
       isLoading: false,
       isError: false,
-    } as ReturnType<typeof useAiAgentSessionDetail>);
+    } as unknown as ReturnType<typeof useAiAgentSessionDetail>);
     renderConversation({
       sessions: {
         sessions: [{ alertIds: [alerts[1].id] }],
