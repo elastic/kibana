@@ -221,7 +221,7 @@ export const DiscoverTabContent: FC<DiscoverTabContentProps> = ({ timelineId }) 
           stateContainer,
           appState: finalAppState,
           timeRange: takesSavedTimeRange
-            ? savedSearchAppState?.savedSearch.timeRange ?? defaultDiscoverTimeRange
+            ? (savedSearchAppState?.savedSearch.timeRange ?? defaultDiscoverTimeRange)
             : undefined,
         });
       }
