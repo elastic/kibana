@@ -60,6 +60,7 @@ import type { AgentVersionBlock } from '../../../../../../../../common/types';
 import { getMaxPackageName } from '../../../../../../../../common/services';
 import { isInputAllowedForDeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 import { useConfirmForceInstall } from '../../../../../../integrations/hooks';
+import { useIsOtlpDataOutput } from '../../../components/agent_policy_system_monitoring_field';
 import { AWS_CLOUD_PROVIDER } from '../../../../../../../../common/types/models/cloud_connector';
 import {
   detectTargetCsp,
@@ -131,12 +132,15 @@ export const createAgentPolicyIfNeeded = async ({
   newAgentPolicy,
   packagePolicy,
   packageInfo,
+  isOtlpDataOutput = false,
 }: {
   selectedPolicyTab: SelectedPolicyTab;
   withSysMonitoring: boolean;
   newAgentPolicy: NewAgentPolicy;
   packagePolicy: NewPackagePolicy;
   packageInfo?: PackageInfo;
+  /** With an OTLP data output, Fleet adds the OTel host metrics package instead of `system`. */
+  isOtlpDataOutput?: boolean;
 }): Promise<AgentPolicy | undefined> => {
   if (selectedPolicyTab === SelectedPolicyTab.NEW) {
     // Skip policy creation for agentless as it's done through the managed integrations API, which
@@ -153,7 +157,9 @@ export const createAgentPolicyIfNeeded = async ({
       if (packageInfo && packageInfo.type !== 'input') {
         packagesToPreinstall.push({ name: packageInfo.name, version: packageInfo.version });
       }
-      if (withSysMonitoring) {
+      // With an OTLP data output, agent policy creation installs the OTel host metrics package
+      // instead of `system`, so there is nothing to preinstall for system monitoring
+      if (withSysMonitoring && !isOtlpDataOutput) {
         packagesToPreinstall.push(FLEET_SYSTEM_PACKAGE);
       }
       if (newAgentPolicy.monitoring_enabled?.length ?? 0 > 0) {
@@ -315,6 +321,7 @@ export function useOnSubmit({
   const confirmForceInstall = useConfirmForceInstall();
   const spaceSettings = useSpaceSettingsContext();
   const { canUseMultipleAgentPolicies } = useMultipleAgentPolicies();
+  const isOtlpDataOutput = useIsOtlpDataOutput(newAgentPolicy.data_output_id);
   const varGroups = packageInfo?.var_groups;
 
   // only used to store the resulting policy (package or agentless) once saved
@@ -740,6 +747,7 @@ export function useOnSubmit({
             withSysMonitoring,
             packageInfo,
             selectedPolicyTab,
+            isOtlpDataOutput,
           });
           if (newPolicy) {
             createdPolicy = newPolicy;
@@ -998,6 +1006,7 @@ export function useOnSubmit({
       packagePolicy,
       newAgentPolicy,
       withSysMonitoring,
+      isOtlpDataOutput,
       updatePackagePolicy,
       notifications.toasts,
       docLinks.links.fleet.agentlessIntegrations,

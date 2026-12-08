@@ -19,7 +19,12 @@ import {
   sendVerifyCloudConnectorIacKey,
 } from '../../../../../../../hooks/use_request/cloud_connector';
 
-import { sendBulkInstallPackages, sendGetPackagePolicies, useConfig } from '../../../../../hooks';
+import {
+  sendBulkInstallPackages,
+  sendCreateAgentPolicy,
+  sendGetPackagePolicies,
+  useConfig,
+} from '../../../../../hooks';
 import { SelectedPolicyTab } from '../../components';
 
 import {
@@ -67,6 +72,7 @@ jest.mock('../../../../../hooks', () => {
       .mockResolvedValue({ data: { isReady: true, missing_requirements: [] } }),
     useConfig: jest.fn(),
     sendBulkInstallPackages: jest.fn().mockResolvedValue({}),
+    sendCreateAgentPolicy: jest.fn(),
   };
 });
 
@@ -1862,5 +1868,51 @@ describe('createAgentPolicyIfNeeded', () => {
 
     expect(created).toBeUndefined();
     expect(sendBulkInstallPackages).not.toHaveBeenCalled();
+  });
+
+  describe('system monitoring', () => {
+    const newAgentPolicy = { name: 'Agent policy 1', namespace: 'default' } as NewAgentPolicy;
+
+    beforeEach(() => {
+      jest.mocked(sendCreateAgentPolicy).mockResolvedValue({
+        data: { item: { id: 'new-policy' } },
+        error: null,
+      } as any);
+    });
+
+    it('pre-installs the system package', async () => {
+      await createAgentPolicyIfNeeded({
+        selectedPolicyTab: SelectedPolicyTab.NEW,
+        withSysMonitoring: true,
+        newAgentPolicy,
+        packagePolicy: { name: 'aws-1' } as never,
+        packageInfo: awsPackageInfo,
+      });
+
+      expect(sendBulkInstallPackages).toHaveBeenCalledWith([
+        { name: 'aws', version: '8.17.0' },
+        'system',
+      ]);
+      expect(sendCreateAgentPolicy).toHaveBeenCalledWith(newAgentPolicy, {
+        withSysMonitoring: true,
+      });
+    });
+
+    it('does not pre-install the system package with an OTLP data output', async () => {
+      await createAgentPolicyIfNeeded({
+        selectedPolicyTab: SelectedPolicyTab.NEW,
+        withSysMonitoring: true,
+        newAgentPolicy,
+        packagePolicy: { name: 'aws-1' } as never,
+        packageInfo: awsPackageInfo,
+        isOtlpDataOutput: true,
+      });
+
+      expect(sendBulkInstallPackages).toHaveBeenCalledWith([{ name: 'aws', version: '8.17.0' }]);
+      // agent policy creation installs the OTel host metrics package instead
+      expect(sendCreateAgentPolicy).toHaveBeenCalledWith(newAgentPolicy, {
+        withSysMonitoring: true,
+      });
+    });
   });
 });
