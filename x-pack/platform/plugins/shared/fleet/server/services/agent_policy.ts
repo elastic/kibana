@@ -2411,7 +2411,10 @@ class AgentPolicyService {
     agentVersion: string,
     options?: { standalone: boolean; redactSecrets?: boolean }
   ): Promise<string | null> {
-    const fullAgentPolicy = await getFullAgentPolicy(soClient, id, options);
+    const fullAgentPolicy = await getFullAgentPolicy(soClient, id, {
+      ...options,
+      kubernetes: true,
+    });
     if (fullAgentPolicy) {
       const fullAgentConfigMap: FullAgentConfigMap = {
         apiVersion: 'v1',

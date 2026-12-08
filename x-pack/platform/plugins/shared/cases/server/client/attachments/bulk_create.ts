@@ -94,8 +94,9 @@ const createAttachments = async (
     } = model.savedObject;
     const caseInfo = { id: caseId, owner };
 
+    const createdIds = new Set(createdAttachments.map(({ id }) => id));
     const idsByType = new Map<string, string[]>();
-    for (const attachment of attachmentsWithIds) {
+    for (const attachment of attachmentsWithIds.filter(({ id }) => createdIds.has(id))) {
       const ids = idsByType.get(attachment.type) ?? [];
       ids.push(attachment.id);
       idsByType.set(attachment.type, ids);
