@@ -162,6 +162,7 @@ import {
 } from './converters';
 import { currentUserActor } from './rounds_to_events';
 import {
+  buildThreadsOfParentConversationsFilter,
   copyForThread,
   threadAccessControlError,
   threadMetadataError,
@@ -718,57 +719,6 @@ class ConversationClientImpl implements ConversationClient {
       })),
       total,
     };
-  }
-
-  /**
-   * The newest threads of each parent conversation, newest first, and how many each has. Threads inherit
-   * their parent conversation's access, so the ids must be of conversations the caller can already read:
-   * the query carries no access filter.
-   */
-  private async searchThreadsOfParentConversations(
-    parentConversationIds: string[]
-  ): Promise<Map<string, { results: ConversationWithoutRoundsWithPermissions[]; total: number }>> {
-    const response = await this.storage.getClient().search({
-      size: 0,
-      track_total_hits: false,
-      query: {
-        bool: {
-          filter: [
-            createSpaceDslFilter(this.space),
-            { terms: { 'parent_conversation.id': parentConversationIds } },
-            { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
-          ],
-        },
-      },
-      aggs: {
-        by_parent_conversation: {
-          terms: { field: 'parent_conversation.id', size: parentConversationIds.length },
-          aggs: {
-            threads: {
-              top_hits: {
-                size: THREADS_PER_LIST_ROW_MAX,
-                sort: [{ created_at: { order: 'desc' as const } }],
-                seq_no_primary_term: true,
-                _source: [...CONVERSATION_LIST_SOURCE_FIELDS, 'parent_conversation'],
-              },
-            },
-          },
-        },
-      },
-    });
-
-    return new Map(
-      (response.aggregations?.by_parent_conversation.buckets ?? []).map((bucket) => [
-        String(bucket.key),
-        {
-          ...toConversationListResult({
-            response: bucket.threads,
-            user: this.getUser(),
-            resolveTemplate: getTemplate,
-          }),
-        },
-      ])
-    );
   }
 
   async bulkGet(ids: string[]): Promise<Map<string, ConversationWithoutRoundsWithPermissions>> {
@@ -2076,6 +2026,56 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   /**
+   * The newest threads of each parent conversation, newest first, and how many each has. Threads inherit
+   * their parent conversation's access, so the ids must be of conversations the caller can already read:
+   * the query carries no access filter.
+   */
+  private async searchThreadsOfParentConversations(
+    parentConversationIds: string[]
+  ): Promise<Map<string, { results: ConversationWithoutRoundsWithPermissions[]; total: number }>> {
+    const response = await this.storage.getClient().search({
+      size: 0,
+      track_total_hits: false,
+      query: {
+        bool: {
+          filter: [
+            createSpaceDslFilter(this.space),
+            ...buildThreadsOfParentConversationsFilter(parentConversationIds),
+          ],
+        },
+      },
+      aggs: {
+        by_parent_conversation: {
+          terms: { field: 'parent_conversation.id', size: parentConversationIds.length },
+          aggs: {
+            threads: {
+              top_hits: {
+                size: THREADS_PER_LIST_ROW_MAX,
+                sort: [{ created_at: { order: 'desc' as const } }],
+                seq_no_primary_term: true,
+                _source: [...CONVERSATION_LIST_SOURCE_FIELDS, 'parent_conversation'],
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return new Map(
+      (response.aggregations?.by_parent_conversation.buckets ?? []).map((bucket) => [
+        String(bucket.key),
+        {
+          ...toConversationListResult({
+            response: bucket.threads,
+            user: this.getUser(),
+            resolveTemplate: getTemplate,
+          }),
+        },
+      ])
+    );
+  }
+
+  /**
    * Threads inherit their parent conversation's access, so the caller checks the parent before searching.
    * The total is counted up to `THREADS_PER_PARENT_MAX`; `size: 0` only counts.
    */
@@ -2087,9 +2087,8 @@ class ConversationClientImpl implements ConversationClient {
       query: {
         bool: {
           filter: [
-            { term: { 'parent_conversation.id': parentConversationId } },
-            { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
             createSpaceDslFilter(this.space),
+            ...buildThreadsOfParentConversationsFilter([parentConversationId]),
           ],
         },
       },

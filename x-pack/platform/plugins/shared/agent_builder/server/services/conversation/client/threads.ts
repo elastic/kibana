@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type {
   CompactionSummary,
   Conversation,
@@ -17,6 +18,7 @@ import type {
   ThreadStartedEvent,
 } from '@kbn/agent-builder-common';
 import {
+  ConversationParentRelation,
   TimelineEventType,
   canStartThreadAt,
   createBadRequestError,
@@ -77,6 +79,14 @@ export const THREADS_PER_PARENT_MAX = 100;
 
 /** How many of its threads a conversation list row carries: the newest ones, newest first. */
 export const THREADS_PER_LIST_ROW_MAX = 5;
+
+/** Matches the threads of parent conversations the caller has already checked access to. */
+export const buildThreadsOfParentConversationsFilter = (
+  parentConversationIds: string[]
+): QueryDslQueryContainer[] => [
+  { terms: { 'parent_conversation.id': parentConversationIds } },
+  { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
+];
 
 /** A parent lists at most `THREADS_PER_PARENT_MAX` threads, so it cannot have more. */
 export const threadLimitError = (conversationId: string) =>

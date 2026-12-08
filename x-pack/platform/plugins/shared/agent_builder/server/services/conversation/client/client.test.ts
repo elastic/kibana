@@ -554,9 +554,9 @@ describe('ConversationClient', () => {
           query: {
             bool: {
               filter: [
-                { term: { 'parent_conversation.id': PARENT_ID } },
-                { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
                 expect.anything(),
+                { terms: { 'parent_conversation.id': [PARENT_ID] } },
+                { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
               ],
             },
           },
@@ -666,9 +666,9 @@ describe('ConversationClient', () => {
       expect(query).toEqual({
         bool: {
           filter: [
-            { term: { 'parent_conversation.id': PARENT_ID } },
-            { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
             expect.anything(),
+            { terms: { 'parent_conversation.id': [PARENT_ID] } },
+            { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
           ],
         },
       });
