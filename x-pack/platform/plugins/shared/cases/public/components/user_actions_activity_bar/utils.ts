@@ -21,3 +21,10 @@ export const hasActiveUserActivityFilter = (params: UserActivityParams): boolean
 export const hasNonTypeActivityFilter = (
   params: Pick<UserActivityParams, 'search' | 'authors' | 'sources'>
 ): boolean => Boolean(params.search || params.authors?.length || params.sources?.length);
+
+/**
+ * True when one infinite query loads the whole feed, with no separately fetched last page.
+ */
+export const isSingleActivityList = (
+  params: Pick<UserActivityParams, 'showAll' | 'search' | 'authors' | 'sources'>
+): boolean => Boolean(params.showAll) || hasNonTypeActivityFilter(params);
