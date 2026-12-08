@@ -6,7 +6,7 @@
  */
 
 import { capitalize } from 'lodash';
-import type { AuditEvent, RequestHandler } from '@kbn/core/server';
+import type { AuditEvent, AuditLogger, Logger, RequestHandler } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
 import { PackagePolicyNotFoundError } from '@kbn/fleet-plugin/server/errors';
@@ -35,6 +35,7 @@ import type {
 import { CustomHttpRequestError } from '../../../utils/custom_http_request_error';
 import type { EndpointAppContextService } from '../../endpoint_app_context_services';
 import { NotFoundError } from '../../errors';
+import type { ExportProviderKeyClientInterface } from '../../lib/export_provider_keys';
 import {
   EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE,
   EXPORT_PROVIDER_KEY_SET_AUDIT_ACTION,
@@ -109,6 +110,46 @@ const createKeySetFailureAuditEvent = ({
   error: { code: error.name, message: error.message },
 });
 
+/**
+ * Deletes the key object a new key replaced, when `packagePolicyId` owns it. A copied agent policy
+ * carries the original policy's reference, so a key another policy owns is never deleted. Never
+ * throws: the new key is already saved and referenced, and the cleanup task deletes what's left.
+ */
+const deleteReplacedKey = async ({
+  keyClient,
+  keyId,
+  packagePolicyId,
+  auditLogger,
+  logger,
+}: {
+  keyClient: ExportProviderKeyClientInterface;
+  keyId: string;
+  packagePolicyId: string;
+  auditLogger: AuditLogger | undefined;
+  logger: Logger;
+}): Promise<void> => {
+  try {
+    const metadata = (await keyClient.getKeyMetadata([keyId])).get(keyId);
+
+    if (metadata?.package_policy_id !== packagePolicyId) {
+      return;
+    }
+
+    await keyClient.deleteKeys([{ id: keyId, package_policy_id: packagePolicyId }], {
+      auditLogger,
+    });
+  } catch (error) {
+    logger.warn(
+      `Failed to delete the replaced export provider key [id=${keyId}] of Elastic Defend policy [id=${packagePolicyId}]: ${error.message}`
+    );
+  }
+};
+
+/**
+ * Sets the storage account key of one export provider; after the update, the replaced key is
+ * deleted if the policy owns it, while foreign keys and keys of failed updates are left to the
+ * cleanup task.
+ */
 export const getSetExportProviderKeyHandler = (
   endpointAppContextServices: EndpointAppContextService
 ): RequestHandler<
@@ -270,6 +311,18 @@ export const getSetExportProviderKeyHandler = (
       endpointAppContextServices.security?.audit
         .asScoped(request)
         .log(createKeySetSuccessAuditEvent({ providerId, packagePolicyId, keyId }));
+
+      const replacedKeyId = provider.credentials?.key_id;
+
+      if (replacedKeyId && replacedKeyId !== keyId) {
+        await deleteReplacedKey({
+          keyClient,
+          keyId: replacedKeyId,
+          packagePolicyId,
+          auditLogger: endpointAppContextServices.security?.audit.asScoped(request),
+          logger,
+        });
+      }
 
       const body: SetExportProviderKeyResponse = { item: updatedPolicy as PolicyData };
 

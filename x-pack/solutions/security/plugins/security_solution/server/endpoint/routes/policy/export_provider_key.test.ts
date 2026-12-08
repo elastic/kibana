@@ -40,6 +40,7 @@ const PACKAGE_POLICY_ID = 'package-policy-1';
 const POLICY_VERSION = 'WzQsMV0=';
 const PROVIDER_1_ID = 'azure-1';
 const NEW_KEY_ID = 'new-key-id';
+const OLD_KEY_ID = 'old-key-id';
 /** 86 base64 characters followed by `==`: matches the real Azure storage account key shape */
 const VALID_KEY = `${'A'.repeat(86)}==`;
 
@@ -256,6 +257,128 @@ describe('PUT export provider key route', () => {
           saved_object: { type: EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE, id: NEW_KEY_ID },
         },
       });
+    });
+
+    it('never logs, audits or returns the plaintext key', async () => {
+      await callRoute();
+
+      expect(getAllLoggedText()).not.toContain(VALID_KEY);
+    });
+
+    it("doesn't look up or delete a key when the provider had none", async () => {
+      await callRoute();
+
+      expect(keyClient.getKeyMetadata).not.toHaveBeenCalled();
+      expect(keyClient.deleteKeys).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when replacing a key', () => {
+    const getLoggerWarn = () =>
+      (apiTestSetup.endpointAppContextMock.service.createLogger() as MockedLogger).warn;
+
+    const setOldKeyOwner = (packagePolicyId: string) => {
+      keyClient.getKeyMetadata.mockResolvedValue(
+        new Map([
+          [
+            OLD_KEY_ID,
+            {
+              id: OLD_KEY_ID,
+              package_policy_id: packagePolicyId,
+              account_name: provider1.account_name,
+              created_at: '2026-06-15T12:00:00.000Z',
+            },
+          ],
+        ])
+      );
+    };
+
+    beforeEach(() => {
+      basePolicy = buildPolicy([
+        { ...provider1, credentials: { type: 'account_key', key_id: OLD_KEY_ID } },
+        provider2,
+      ]);
+      fleetServices.packagePolicy.get.mockResolvedValue(basePolicy);
+      fleetServices.packagePolicy.update.mockResolvedValue(
+        buildPolicy([
+          { ...provider1, credentials: { type: 'account_key', key_id: NEW_KEY_ID } },
+          provider2,
+        ])
+      );
+      setOldKeyOwner(PACKAGE_POLICY_ID);
+    });
+
+    it('deletes the replaced key after the update, audited for the user', async () => {
+      await callRoute();
+
+      expect(keyClient.getKeyMetadata).toHaveBeenCalledWith([OLD_KEY_ID]);
+      expect(keyClient.deleteKeys).toHaveBeenCalledTimes(1);
+      expect(keyClient.deleteKeys).toHaveBeenCalledWith(
+        [{ id: OLD_KEY_ID, package_policy_id: PACKAGE_POLICY_ID }],
+        { auditLogger: securityMock.audit.asScoped(httpRequestMock) }
+      );
+      expect(keyClient.deleteKeys.mock.invocationCallOrder[0]).toBeGreaterThan(
+        fleetServices.packagePolicy.update.mock.invocationCallOrder[0]
+      );
+      expect(httpResponseMock.ok).toHaveBeenCalled();
+    });
+
+    it('keeps a replaced key that another policy owns', async () => {
+      setOldKeyOwner('package-policy-2');
+
+      await callRoute();
+
+      expect(keyClient.deleteKeys).not.toHaveBeenCalled();
+      expect(httpResponseMock.ok).toHaveBeenCalled();
+    });
+
+    it('deletes nothing when the replaced key object is already gone', async () => {
+      keyClient.getKeyMetadata.mockResolvedValue(new Map());
+
+      await callRoute();
+
+      expect(keyClient.deleteKeys).not.toHaveBeenCalled();
+      expect(httpResponseMock.ok).toHaveBeenCalled();
+    });
+
+    it("still responds with 200 and logs a warning when the replaced key can't be read", async () => {
+      keyClient.getKeyMetadata.mockRejectedValue(new Error('Elasticsearch is unavailable'));
+
+      await callRoute();
+
+      expect(keyClient.deleteKeys).not.toHaveBeenCalled();
+      expect(httpResponseMock.ok).toHaveBeenCalled();
+      expect(getLoggerWarn()).toHaveBeenCalledWith(
+        `Failed to delete the replaced export provider key [id=${OLD_KEY_ID}] of Elastic Defend policy [id=${PACKAGE_POLICY_ID}]: Elasticsearch is unavailable`
+      );
+    });
+
+    it("still responds with 200 and logs a warning when the replaced key can't be deleted", async () => {
+      keyClient.deleteKeys.mockRejectedValue(new Error('delete failed'));
+
+      await callRoute();
+
+      expect(httpResponseMock.ok).toHaveBeenCalled();
+      expect(getLoggerWarn()).toHaveBeenCalledWith(
+        `Failed to delete the replaced export provider key [id=${OLD_KEY_ID}] of Elastic Defend policy [id=${PACKAGE_POLICY_ID}]: delete failed`
+      );
+    });
+
+    it.each<[string, () => Error]>([
+      [
+        'a conflict',
+        () =>
+          SavedObjectsErrorHelpers.createConflictError('ingest-package-policies', PACKAGE_POLICY_ID),
+      ],
+      ['another error', () => new Error('update failed')],
+    ])('deletes neither key when the update fails with %s', async (_, buildError) => {
+      fleetServices.packagePolicy.update.mockRejectedValue(buildError());
+
+      await callRoute();
+
+      expect(keyClient.getKeyMetadata).not.toHaveBeenCalled();
+      expect(keyClient.deleteKeys).not.toHaveBeenCalled();
+      expect(httpResponseMock.ok).not.toHaveBeenCalled();
     });
 
     it('never logs, audits or returns the plaintext key', async () => {
