@@ -136,6 +136,11 @@ export class ProposalsPlugin implements Plugin<
       // the authorization service is resolved per call rather than captured
       // here — `security.authz` does not exist yet.
       privileges: this.getProposalPrivilegesChecker(coreSetup),
+      getAuditLogger: async (request) => {
+        const [coreStart] = await coreSetup.getStartServices();
+        // Undefined when Security is off, in which case nothing is audited.
+        return coreStart.security?.audit.asScoped(request);
+      },
     });
 
     registerRoutes({
