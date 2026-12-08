@@ -14,10 +14,11 @@ export const MAX_STORY_LIMIT = 50;
 export const MAX_SITE_LIMIT = 1000;
 export const MAX_OFFSET = 1000000;
 export const MAX_REVOKE_USERS = 100;
+export const MAX_SOURCE_ENTRIES = 1000;
 
 const CONTAINER_TYPES = ['FQDN', 'IP_RANGE'] as const;
 
-const ipv4 = z.ipv4();
+const ipv4 = lazySchema(() => z.ipv4());
 const ipToNumber = (ip: string): number =>
   ip.split('.').reduce((total, octet) => total * 256 + Number(octet), 0);
 
@@ -37,7 +38,7 @@ export const parseIpRange = (value: string): { from: string; to: string } | { er
   return { from, to };
 };
 
-const fqdn = z.hostname();
+const fqdn = lazySchema(() => z.hostname());
 
 /** Checks a destination value against its container type (FQDN host name or IPv4 range). */
 const checkValue = (
@@ -202,27 +203,6 @@ export type RevokeUserSessionInput = z.infer<typeof RevokeUserSessionInputSchema
 
 const ruleId = (what: string) => z.string().trim().min(1).max(64).describe(`ID of the ${what}.`);
 
-export const QuarantineUserInputSchema = lazySchema(() =>
-  z
-    .object({
-      userId: catoUserId(),
-      ruleId: ruleId('Client Connectivity block rule used for quarantine'),
-    })
-    .strict()
-);
-export type QuarantineUserInput = z.infer<typeof QuarantineUserInputSchema>;
-
-export const IsolateHostInputSchema = lazySchema(() =>
-  z
-    .object({
-      ip: z.ipv4().max(15).describe('IPv4 address of the host, for example 10.0.0.12.'),
-      internetRuleId: ruleId('Internet Firewall block rule used for isolation'),
-      wanRuleId: ruleId('WAN Firewall block rule used for isolation'),
-    })
-    .strict()
-);
-export type IsolateHostInput = z.infer<typeof IsolateHostInputSchema>;
-
 const POLICIES = ['internetFirewall', 'wanFirewall', 'clientConnectivity'] as const;
 
 export const PublishPolicyInputSchema = lazySchema(() =>
@@ -257,6 +237,114 @@ export const ListFirewallRulesInputSchema = lazySchema(() =>
     .strict()
 );
 export type ListFirewallRulesInput = z.infer<typeof ListFirewallRulesInputSchema>;
+
+const sourceRefs = (what: string) =>
+  z
+    .array(
+      z
+        .object({
+          id: z
+            .string()
+            .trim()
+            .min(1)
+            .max(128)
+            .describe('Entity ID, as listFirewallRules returns it.'),
+          name: z.string().max(255).optional().describe('Entity name (not sent to Cato).'),
+        })
+        .strict()
+    )
+    .max(MAX_SOURCE_ENTRIES)
+    .optional()
+    .describe(`Source ${what}: { id, name } items.`);
+
+/** True when no list of the rule source has an entry. */
+const isEmptySource = (source: Record<string, unknown[] | undefined>): boolean =>
+  Object.values(source).every((list) => !list || list.length === 0);
+
+const sourceDescription = (lists: string) =>
+  `The new source of the rule, in the shape listFirewallRules returns for rule.source (${lists}; up to ${MAX_SOURCE_ENTRIES} entries per list). It replaces the whole source: a list you leave out is cleared.`;
+
+const updateRuleId = () => ruleId('rule to update (from listFirewallRules rules[].rule.id)');
+
+export const UpdateRuleSourceInputSchema = lazySchema(() =>
+  z
+    .discriminatedUnion('policy', [
+      z
+        .object({
+          policy: z
+            .enum(['internetFirewall', 'wanFirewall'])
+            .describe(
+              'The policy of the rule: internetFirewall, wanFirewall or clientConnectivity.'
+            ),
+          ruleId: updateRuleId(),
+          source: z
+            .object({
+              ip: z
+                .array(z.ipv4().max(15))
+                .max(MAX_SOURCE_ENTRIES)
+                .optional()
+                .describe('Source IPv4 addresses.'),
+              ipRange: z
+                .array(
+                  z
+                    .object({
+                      from: z.ipv4().max(15).describe('First IPv4 address of the range.'),
+                      to: z.ipv4().max(15).describe('Last IPv4 address of the range.'),
+                    })
+                    .strict()
+                )
+                .max(MAX_SOURCE_ENTRIES)
+                .optional()
+                .describe('Source IPv4 ranges: { from, to } items.'),
+              subnet: z
+                .array(z.cidrv4().max(18))
+                .max(MAX_SOURCE_ENTRIES)
+                .optional()
+                .describe('Source IPv4 subnets in CIDR notation.'),
+              host: sourceRefs('hosts'),
+              site: sourceRefs('sites'),
+              globalIpRange: sourceRefs('global IP ranges'),
+              networkInterface: sourceRefs('network interfaces'),
+              siteNetworkSubnet: sourceRefs('site network subnets'),
+              floatingSubnet: sourceRefs('floating subnets'),
+              user: sourceRefs('users'),
+              usersGroup: sourceRefs('user groups'),
+              group: sourceRefs('groups'),
+              systemGroup: sourceRefs('system groups'),
+            })
+            .strict()
+            .describe(sourceDescription('IP addresses, ranges, subnets and entity lists')),
+        })
+        .strict(),
+      z
+        .object({
+          policy: z
+            .literal('clientConnectivity')
+            .describe(
+              'The policy of the rule: internetFirewall, wanFirewall or clientConnectivity.'
+            ),
+          ruleId: updateRuleId(),
+          source: z
+            .object({ user: sourceRefs('users'), usersGroup: sourceRefs('user groups') })
+            .strict()
+            .describe(
+              sourceDescription('a clientConnectivity rule takes only user and usersGroup')
+            ),
+        })
+        .strict(),
+    ])
+    .superRefine((input, ctx) => {
+      if (isEmptySource(input.source)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['source'],
+          message:
+            'the source has no entries; a block rule with an empty source matches every user and address, so keep at least one entry (for example a placeholder)',
+        });
+      }
+    })
+);
+export type UpdateRuleSourceInput = z.infer<typeof UpdateRuleSourceInputSchema>;
 
 const offset = (what: string) =>
   z

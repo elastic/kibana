@@ -67,26 +67,3 @@ export const assertPolicySuccess = (
   const code = first?.errorCode ?? payload?.status ?? 'FAILURE';
   throw new Error(`${action}: ${code}: ${first?.errorMessage ?? 'the policy change failed'}`);
 };
-
-const queues = new Map<string, Promise<void>>();
-
-/**
- * Runs read-merge-write rule edits one at a time per account inside this Kibana node, because
- * updateRule replaces each source list it is sent.
- */
-export const serializePerAccount = async <T>(key: string, task: () => Promise<T>): Promise<T> => {
-  const previous = queues.get(key) ?? Promise.resolve();
-  const run = previous.then(task);
-  const tail = run.then(
-    () => undefined,
-    () => undefined
-  );
-  queues.set(key, tail);
-  try {
-    return await run;
-  } finally {
-    if (queues.get(key) === tail) {
-      queues.delete(key);
-    }
-  }
-};

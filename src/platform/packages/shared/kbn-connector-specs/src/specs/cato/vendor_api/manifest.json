@@ -24,12 +24,6 @@
         "source": "cato"
       }
     ],
-    "isolateHost": [
-      {
-        "name": "query policy",
-        "source": "cato"
-      }
-    ],
     "listContainers": [
       {
         "name": "query container",
@@ -78,18 +72,6 @@
         "source": "cato"
       }
     ],
-    "quarantineUser": [
-      {
-        "name": "query policy",
-        "source": "cato"
-      }
-    ],
-    "releaseHost": [
-      {
-        "name": "query policy",
-        "source": "cato"
-      }
-    ],
     "removeDestination": [
       {
         "name": "mutation container",
@@ -102,9 +84,9 @@
         "source": "cato"
       }
     ],
-    "unquarantineUser": [
+    "updateRuleSource": [
       {
-        "name": "query policy",
+        "name": "mutation policy",
         "source": "cato"
       }
     ]

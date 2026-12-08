@@ -14,7 +14,7 @@ The Cato Networks connector connects {{kib}} to the Cato SASE Cloud through the 
 You can use this connector in **Agent Builder** and **Workflows**.
 
 ::::{note}
-Eleven actions aren't available to agents. Ten of them change data in Cato: `addDestination`, `removeDestination`, `createContainer`, `revokeUserSession`, `quarantineUser`, `unquarantineUser`, `isolateHost`, `releaseHost`, `addStoryComment` and `publishPolicy`. The eleventh, `listEvents`, can return up to 3,000 events per call, which can be too large for an agent. You can still run them in workflows or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
+Eight actions aren't available to agents. Seven of them change data in Cato: `addDestination`, `removeDestination`, `createContainer`, `revokeUserSession`, `updateRuleSource`, `addStoryComment` and `publishPolicy`. The eighth, `listEvents`, can return up to 3,000 events per call, which can be too large for an agent. You can still run them in workflows or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
 ::::
 
 ## Prerequisites [cato-prerequisites]
@@ -38,14 +38,14 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 ### Required permissions [cato-required-permissions]
 
-Give the key Viewer permission on each area whose read actions you use, and Editor permission on each area whose actions change data. Actions that change a rule also read it first, so they need both.
+Give the key Viewer permission on each area whose read actions you use, and Editor permission on each area whose actions change data.
 
 | Cato area | Viewer | Editor |
 |---|---|---|
 | Containers | `listContainers`, `listDestinations` | `addDestination`, `removeDestination`, `createContainer` |
 | Users | `lookupUser` | `revokeUserSession` |
-| Client Connectivity policy | `listFirewallRules`, `quarantineUser`, `unquarantineUser` | `quarantineUser`, `unquarantineUser`, `publishPolicy` |
-| Internet Firewall and WAN Firewall policies | `listFirewallRules`, `isolateHost`, `releaseHost` | `isolateHost`, `releaseHost`, `publishPolicy` |
+| Client Connectivity policy | `listFirewallRules` | `updateRuleSource`, `publishPolicy` |
+| Internet Firewall and WAN Firewall policies | `listFirewallRules` | `updateRuleSource`, `publishPolicy` |
 | Stories | `listStories`, `getStory` | `addStoryComment` |
 | Events | `listEvents` | |
 | Sites | `listSites` and the connector test | |
@@ -59,11 +59,11 @@ Do this once, in the Cato Management Application:
 3. Create an Internet Firewall block rule and a WAN Firewall block rule, each with one placeholder IP address in its source list. Note both rule IDs.
 4. Publish each policy you changed in steps 1 to 3.
 
-Keep the placeholder entries. A block rule with an empty source matches every user or every address, so the connector never empties the source of a rule.
+Keep the placeholder entries. A block rule with an empty source matches every user or every address, so `updateRuleSource` refuses a source with no entries.
 
-Keep these rules and their policies enabled. The containment actions change the rule's source list and don't check whether the rule or its policy is enabled, so a disabled rule blocks nothing.
+Keep these rules and their policies enabled, and keep the rules' action `BLOCK`. `updateRuleSource` changes only the rule's source and doesn't check the rule's action or whether the rule or its policy is enabled, so a disabled rule blocks nothing.
 
-Container changes made by `addDestination` and `removeDestination` take effect without a policy publish. Rule changes made by `quarantineUser`, `unquarantineUser`, `isolateHost` and `releaseHost` stay pending in the policy's working copy until the policy is published, and the connector's actions don't publish. After such an action, run `publishPolicy` for each policy in its `policiesToPublish` output (in a workflow, as the next step). Publishing applies every pending change of that policy, including changes that other administrators made.
+Container changes made by `addDestination` and `removeDestination` take effect without a policy publish. Rule changes made by `updateRuleSource` stay pending in the policy's working copy until the policy is published, and `updateRuleSource` doesn't publish. After it, run `publishPolicy` for the rule's policy (in a workflow, as the next step). Publishing applies every pending change of that policy, including changes that other administrators made.
 
 ### Connector configuration [cato-connector-configuration]
 
@@ -110,36 +110,30 @@ Cato reports most failures, such as an unknown API key, a missing permission or 
 ### Users and sessions [cato-users]
 
 `lookupUser`
-:   Finds users by exact `email`, or by `searchTerm` (name, user principal name or email). Without either, it lists all users. Returns `items` with the numeric user `id` that `quarantineUser` and `revokeUserSession` take, plus `total`.
+:   Finds users by exact `email`, or by `searchTerm` (name, user principal name or email). Without either, it lists all users. Returns `items` with the numeric user `id` that `revokeUserSession` takes and that a rule source lists under `user`, plus `total`.
 
 `revokeUserSession`
 :   Ends the active sessions of 1 to 100 users (`userIds`), who must sign in again. Only users with Cato Client remote access can be revoked; Cato refuses the request for other users. Cato cancels the whole request when one session can't be revoked. Cato has no query that shows active sessions, so the action returns only the `status` and the `userIds` it sent.
-
-`quarantineUser`
-:   Adds a user ID to the source users of the Client Connectivity block rule given in `ruleId`. A user that is already on the rule returns `outcome: alreadyInState` without a change. Fails without a change when the rule's source is empty, with no user, user group or other source entry. The rule must be a `BLOCK` rule, or the action fails without a change. After a change, or while the published rule doesn't have the user yet, the action returns `publishRequired: true` and `policiesToPublish: [clientConnectivity]`. The user is blocked only after you run `publishPolicy` for that policy.
-
-`unquarantineUser`
-:   Removes a user ID from the source users of the rule given in `ruleId`. The rule must be a `BLOCK` rule, or the action fails without a change. Fails without a change when the user is the last source entry of the rule. A user that isn't on the rule, or a rule with an empty source, returns `outcome: alreadyInState`. After a change, or while the published rule still has the user, the action returns `publishRequired: true` and `policiesToPublish: [clientConnectivity]`. The change takes effect only after you run `publishPolicy` for that policy. If the published rule still has the user but the rule's source is empty in the working copy, the action fails instead, because publishing that rule would block every user. Add a source entry to the rule before you publish.
-
-### Host isolation [cato-host-isolation]
-
-`isolateHost`
-:   Adds an IPv4 address to the source IP addresses of the Internet Firewall rule `internetRuleId` and the WAN Firewall rule `wanRuleId`. The action reads both rules before it changes either, and fails before any change when either rule's source is empty. Both rules must be `BLOCK` rules, or the action fails before any change. A rule that already has the address is left unchanged.
-
-    The action changes the Internet Firewall rule first and the WAN Firewall rule second, in two requests. If the second request fails, the error names the rule that changed. Run the action again to finish it.
-
-    The action returns `publishRequired: true` and lists in `policiesToPublish` each policy whose published rule doesn't have the address yet, including a rule changed by an earlier call that wasn't published. The host is isolated only after you run `publishPolicy` for each of those policies.
-
-`releaseHost`
-:   Removes an IPv4 address from the source IP addresses of both rules. Both rules must be `BLOCK` rules, or the action fails before any change. Fails before any change when the address is the last source entry (IP address, range, subnet or other source) on either rule. A rule without the address returns `outcome: alreadyInState`. The action returns `publishRequired: true` and lists in `policiesToPublish` each policy whose published rule still has the address. The change takes effect only after you run `publishPolicy` for each of those policies. If a published rule still has the address but the rule's source is empty in the working copy, the action fails before any change, because publishing that rule would block every address. Add a source entry to the rule before you publish.
 
 ### Policies [cato-policies]
 
 `listFirewallRules`
 :   Reads all rules of one policy (`internetFirewall`, `wanFirewall` or `clientConnectivity`) in one response, with their ID, name, position, state, action and source lists, plus `unpublishedRevisions`. Optional inputs: `ruleId` returns one rule (it fails when the rule isn't in the policy), and `revisionType` selects `PRIVATE` (the default, the working copy) or `PUBLIC` (the published policy).
 
+`updateRuleSource`
+:   Replaces the whole source of one rule in one request. Required inputs: `policy` (`internetFirewall`, `wanFirewall` or `clientConnectivity`), `ruleId` and `source`. Give `source` in the shape that `listFirewallRules` returns for the rule: IP addresses, ranges and subnets as values, and users, user groups, sites, hosts and other entities as `{ id, name }` items. A source list that you leave out is cleared. Client Connectivity rules take only `user` and `usersGroup`. The action fails before any request when the source has no entries, because a block rule with an empty source matches every user or every address. It doesn't read the rule first and doesn't check the rule's action or state, so use it on an enabled `BLOCK` rule. Returns `policy`, `ruleId`, `status`, `errors` and `revision`. The change takes effect only after you run `publishPolicy` for that policy.
+
 `publishPolicy`
-:   Publishes the pending revision of one policy. This puts every pending change of that policy live, including changes that other administrators made. Run it after `quarantineUser`, `unquarantineUser`, `isolateHost` or `releaseHost` for each policy in their `policiesToPublish` output. Optional inputs: `name` and `description` of the revision.
+:   Publishes the pending revision of one policy. This puts every pending change of that policy live, including changes that other administrators made. Run it after `updateRuleSource` for the rule's policy. Optional inputs: `name` and `description` of the revision.
+
+### Quarantine a user or isolate a host [cato-quarantine-isolate]
+
+Use the rules from [Prepare Cato for the containment actions](#cato-prepare). In a workflow:
+
+1. Run `listFirewallRules` with the rule's `policy` and `ruleId`. The rule's current source is in `rules[0].rule.source`.
+2. Edit the source. To quarantine a user, add the user (`id` from `lookupUser`) to `user` on the Client Connectivity rule. To isolate a host, add its IPv4 address to `ip` on the Internet Firewall rule and on the WAN Firewall rule. To release, remove the entry and keep the placeholder.
+3. Run `updateRuleSource` with the edited source, once for each rule.
+4. Run `publishPolicy` for each policy that you changed.
 
 ### XDR stories [cato-stories]
 
@@ -168,4 +162,4 @@ Each action returns one page. `lookupUser`, `listStories` and `listSites` take `
 
 ## Usage notes [cato-usage-notes]
 
-* Quarantine, isolation and their reversals rewrite the whole source of a rule. Each {{kib}} server runs these changes one at a time per account. Other {{kib}} servers, the Cato Management Application and other API clients aren't part of that order, so don't edit the same rule from two places at once.
+* `updateRuleSource` replaces the whole source of a rule with the source that you send. A change that someone else makes to the same rule between your `listFirewallRules` and `updateRuleSource` calls is overwritten, so don't edit the same rule from two places at once.

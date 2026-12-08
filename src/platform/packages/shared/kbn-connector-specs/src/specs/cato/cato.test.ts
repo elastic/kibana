@@ -42,14 +42,11 @@ const NOT_TOOLS = [
   'addDestination',
   'addStoryComment',
   'createContainer',
-  'isolateHost',
   'listEvents',
   'publishPolicy',
-  'quarantineUser',
-  'releaseHost',
   'removeDestination',
   'revokeUserSession',
-  'unquarantineUser',
+  'updateRuleSource',
 ];
 
 describe('Cato Networks connector spec', () => {
@@ -74,7 +71,6 @@ describe('Cato Networks connector spec', () => {
       'addStoryComment',
       'createContainer',
       'getStory',
-      'isolateHost',
       'listContainers',
       'listDestinations',
       'listEvents',
@@ -83,11 +79,9 @@ describe('Cato Networks connector spec', () => {
       'listStories',
       'lookupUser',
       'publishPolicy',
-      'quarantineUser',
-      'releaseHost',
       'removeDestination',
       'revokeUserSession',
-      'unquarantineUser',
+      'updateRuleSource',
     ]);
   });
 

@@ -110,7 +110,7 @@ const CONNECTIVITY_SOURCE = `source { user ${REF} usersGroup ${REF} }`;
 const sourceSelection = (policy: PolicyName) =>
   policy === 'clientConnectivity' ? CONNECTIVITY_SOURCE : FIREWALL_SOURCE;
 
-/** Reads the rules of one policy, with the revision state, for listFirewallRules and the rule edits. */
+/** Reads the rules of one policy, with the revision state, for listFirewallRules. */
 export const policyReadQuery = (policy: PolicyName) =>
   `query catoPolicy($accountId: ID!, $revisionType: PolicyRevisionType!) {
   policy(accountId: $accountId) {

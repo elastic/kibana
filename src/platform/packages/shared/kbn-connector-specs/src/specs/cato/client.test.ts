@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { assertPolicySuccess, catoRequest, DEFAULT_API_URL, serializePerAccount } from './client';
+import { assertPolicySuccess, catoRequest, DEFAULT_API_URL } from './client';
 import { ctx, gqlError, httpError, ok, post, resetMocksAroundEachTest } from './test_helpers';
 
 describe('Cato Networks client', () => {
@@ -69,34 +69,9 @@ describe('Cato Networks client', () => {
     });
 
     it('throws when the payload is missing', () => {
-      expect(() => assertPolicySuccess('quarantineUser', undefined)).toThrow(
-        'quarantineUser: FAILURE: the policy change failed'
+      expect(() => assertPolicySuccess('updateRuleSource', undefined)).toThrow(
+        'updateRuleSource: FAILURE: the policy change failed'
       );
-    });
-  });
-
-  describe('serializePerAccount', () => {
-    it('runs tasks of one account one after the other, also after a failure', async () => {
-      const order: string[] = [];
-      let release: () => void = () => {};
-      const first = serializePerAccount('a', async () => {
-        order.push('first start');
-        await new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        order.push('first end');
-        throw new Error('first failed');
-      });
-      const second = serializePerAccount('a', async () => {
-        order.push('second');
-        return 2;
-      });
-      await new Promise((resolve) => setImmediate(resolve));
-      expect(order).toEqual(['first start']);
-      release();
-      await expect(first).rejects.toThrow('first failed');
-      await expect(second).resolves.toBe(2);
-      expect(order).toEqual(['first start', 'first end', 'second']);
     });
   });
 });
