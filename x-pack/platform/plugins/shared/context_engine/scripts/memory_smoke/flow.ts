@@ -45,6 +45,7 @@ export interface RememberBody {
   content: string;
   ai_index_ids?: string[];
   id?: string;
+  occurred_at?: string;
 }
 
 export interface RecallPollOptions {

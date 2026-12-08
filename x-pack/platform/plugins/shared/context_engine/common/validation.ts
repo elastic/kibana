@@ -107,13 +107,29 @@ export const validateRelativeSignalWindow = (value: string): string | undefined 
 export const validateNonBlank = (value: string): string | undefined =>
   value.trim().length > 0 ? undefined : 'must not be blank';
 
+/** Normalizes a date and time to UTC ISO 8601, or returns `undefined` when it is unreadable or its year is outside 0000 to 9999. */
+export const toIsoDate = (value: string): string | undefined => {
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) {
+    return undefined;
+  }
+  const date = new Date(time);
+  const year = date.getUTCFullYear();
+  return year >= 0 && year <= 9999 ? date.toISOString() : undefined;
+};
+
+const invalidDateMessage = (): string =>
+  i18n.translate('xpack.contextEngine.feedbackAnalysis.error.invalidAbsoluteFrom', {
+    defaultMessage: 'Must be an ISO 8601 date, for example 2026-01-31T00:00:00.000Z.',
+  });
+
 /** Returns a translated error message for a value `Date.parse` cannot read, or `undefined` when valid. */
 export const validateDate = (value: string): string | undefined =>
-  Number.isNaN(Date.parse(value))
-    ? i18n.translate('xpack.contextEngine.feedbackAnalysis.error.invalidAbsoluteFrom', {
-        defaultMessage: 'Must be an ISO 8601 date, for example 2026-01-31T00:00:00.000Z.',
-      })
-    : undefined;
+  Number.isNaN(Date.parse(value)) ? invalidDateMessage() : undefined;
+
+/** Like `validateDate`, and also rejects a year outside 0000 to 9999. */
+export const validateStoredDate = (value: string): string | undefined =>
+  toIsoDate(value) === undefined ? invalidDateMessage() : undefined;
 
 /**
  * A relative signal window shorter than the schedule interval leaves signals

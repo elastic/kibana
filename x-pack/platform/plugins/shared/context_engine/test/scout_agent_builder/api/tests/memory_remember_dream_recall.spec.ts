@@ -21,6 +21,7 @@ import { apiTest } from '../fixtures';
 const SESSION_MEMORY_DATA_STREAM = '.context-engine-session-memory';
 const KIBANA_ORIGIN_HEADERS = { 'x-elastic-product-origin': 'kibana' };
 const GLOBAL_SETTINGS_PATH = '/internal/kibana/global_settings';
+const OCCURRED_AT = '2023-01-08T10:00:00.000Z';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Value of CONTEXT_ENGINE_DREAMING_WORKFLOW_ID; `@kbn/workflows/managed` loads YAML that Playwright cannot import.
 const DREAMING_WORKFLOW_ID = 'system-context-engine-dreaming';
@@ -52,6 +53,7 @@ interface StoredSessionMemory {
   space: string;
   ai_index_id: string[];
   content: string;
+  occurred_at?: string;
 }
 
 interface MappingProperty {
@@ -349,6 +351,7 @@ apiTest.describe(
             session_id: scenario.sessionId,
             content: scenario.fact,
             ai_index_ids: [scenario.aiIndexId],
+            occurred_at: OCCURRED_AT,
           });
 
           expect(response.status).toBe(202);
@@ -389,6 +392,7 @@ apiTest.describe(
             space: 'default',
             ai_index_id: [scenario.aiIndexId],
             content: scenario.fact,
+            occurred_at: OCCURRED_AT,
           });
         });
 
@@ -442,6 +446,8 @@ apiTest.describe(
           const prompt = messagesText(prompted[0].requestBody);
           expect(prompt).toContain(scenario.fact);
           expect(prompt).toContain(`session-memory:${rememberId}`);
+          // The prompt is JSON-serialized, so the quotes around the key and value are escaped.
+          expect(prompt).toMatch(new RegExp(`occurred_at\\W+${OCCURRED_AT}`));
           expect(proxy.interceptedRequests).toHaveLength(1);
         });
 
