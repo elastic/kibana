@@ -279,6 +279,53 @@ describe('createElasticDocsClient', () => {
     });
   });
 
+  describe('responses that are not read', () => {
+    const unread = (status: number, headers: Record<string, string> = {}) => {
+      const cancel = jest.fn().mockResolvedValue(undefined);
+      const response = {
+        status,
+        ok: status >= 200 && status < 300,
+        headers: new Headers(headers),
+        body: { cancel },
+      };
+      return { cancel, response: Promise.resolve(response) };
+    };
+
+    it('cancels the body of a redirect it follows', async () => {
+      const redirected = unread(301, { location: '/docs/b' });
+      const fetchFn = jest
+        .fn()
+        .mockReturnValueOnce(redirected.response)
+        .mockReturnValueOnce(Promise.resolve(new Response('Body')));
+
+      await create(fetchFn).getPage('/docs/a');
+
+      expect(redirected.cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['a redirect it refuses', 301, { location: 'https://evil.example/a' }],
+      ['a redirect without a location', 302, {}],
+      ['a missing page', 404, {}],
+      ['a server error', 503, {}],
+    ])('cancels the body of %s', async (_name, status, headers) => {
+      const answer = unread(status, headers);
+      const fetchFn = jest.fn().mockReturnValue(answer.response);
+
+      await create(fetchFn).getPage('/docs/a');
+
+      expect(answer.cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('still answers when the body cannot be cancelled', async () => {
+      const answer = unread(404);
+      answer.cancel.mockRejectedValue(new Error('already locked'));
+      const fetchFn = jest.fn().mockReturnValue(answer.response);
+
+      expect(await create(fetchFn).getPage('/docs/a')).toEqual({ kind: 'not_found' });
+    });
+  });
+
   it('reads a page from its Markdown URL', async () => {
     const fetchFn = jest
       .fn()

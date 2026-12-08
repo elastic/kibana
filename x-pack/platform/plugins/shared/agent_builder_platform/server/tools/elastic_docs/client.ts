@@ -211,6 +211,18 @@ export const createElasticDocsClient = ({
   const docsUrl = config.url.replace(/\/+$/, '');
   const apiUrl = `${docsUrl}/_api/v1`;
 
+  /**
+   * A response whose body is not read (a redirect, a 404, an error) is cancelled, so its
+   * connection is released now and not when the body eventually arrives.
+   */
+  const discardBody = async (response: Response) => {
+    try {
+      await response.body?.cancel();
+    } catch (error) {
+      logger.debug(`Could not cancel an Elastic docs response body: ${error.message}`);
+    }
+  };
+
   /** A redirect is followed only when it stays on the docs origin and path. */
   const redirectTarget = (response: Response, from: string): string | undefined => {
     const location = response.headers.get('location');
@@ -247,14 +259,17 @@ export const createElasticDocsClient = ({
           redirect: 'manual',
         });
         if (response.status >= 300 && response.status < 400) {
+          await discardBody(response);
           const next = redirectTarget(response, target);
           if (!next) {
             return { kind: 'unavailable', reason: 'Redirected away from the docs' };
           }
           target = next;
         } else if (response.status === 404) {
+          await discardBody(response);
           return { kind: 'not_found' };
         } else if (!response.ok) {
+          await discardBody(response);
           return { kind: 'unavailable', reason: `HTTP ${response.status}` };
         } else {
           return { kind: 'ok', value: await readBody(response) };
