@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { z } from '@kbn/zod';
-import type { mapsSearchOptionsSchema } from './cm_services';
-
-export type MapsSearchOptions = z.output<typeof mapsSearchOptionsSchema>;
+export { registerSearchRoute } from './register_search_route';
+export { search } from './search';
+export type { MapSearchRequestParams, MapSearchResponseBody } from './types';

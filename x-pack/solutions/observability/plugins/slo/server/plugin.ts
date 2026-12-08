@@ -60,6 +60,7 @@ import { CompositeSloSummaryTask } from './services/tasks/composite_slo_summary_
 import { HealthScanTask } from './services/tasks/health_scan_task/health_scan_task';
 import { OrphanSummaryCleanupTask } from './services/tasks/orphan_summary_cleanup_task/orphan_summary_cleanup_task';
 import { ResourcesReconcileTask } from './services/tasks/resources_reconcile_task/resources_reconcile_task';
+import { SliEmptyIndexCleanupTask } from './services/tasks/sli_empty_index_cleanup_task/sli_empty_index_cleanup_task';
 import { SliRetentionTask } from './services/tasks/sli_retention_task/sli_retention_task';
 import { StaleInstancesCleanupTask } from './services/tasks/stale_instances_cleanup_task/stale_instances_cleanup_task';
 import { TempSummaryCleanupTask } from './services/tasks/temp_summary_cleanup_task/temp_summary_cleanup_task';
@@ -90,6 +91,7 @@ export class SLOPlugin implements Plugin<
   private compositeSloSummaryTask?: CompositeSloSummaryTask;
   private resourcesReconcileTask?: ResourcesReconcileTask;
   private sliRetentionTask?: SliRetentionTask;
+  private sliEmptyIndexCleanupTask?: SliEmptyIndexCleanupTask;
 
   constructor(private readonly initContext: PluginInitializerContext) {
     this.logger = this.initContext.logger.get();
@@ -351,6 +353,13 @@ export class SLOPlugin implements Plugin<
       config: this.config,
     });
 
+    this.sliEmptyIndexCleanupTask = new SliEmptyIndexCleanupTask({
+      core,
+      taskManager: plugins.taskManager,
+      logFactory: this.initContext.logger,
+      config: this.config,
+    });
+
     new BulkDeleteTask({
       core,
       taskManager: plugins.taskManager,
@@ -384,6 +393,9 @@ export class SLOPlugin implements Plugin<
     this.sliRetentionTask
       ?.start(plugins)
       .catch((e) => this.logger.error(`Failed to start the SLI retention task: ${e}`));
+    this.sliEmptyIndexCleanupTask
+      ?.start(plugins)
+      .catch((e) => this.logger.error(`Failed to start the empty SLI index cleanup task: ${e}`));
 
     return {
       getSloClientWithRequest: async (request: KibanaRequest) => {
