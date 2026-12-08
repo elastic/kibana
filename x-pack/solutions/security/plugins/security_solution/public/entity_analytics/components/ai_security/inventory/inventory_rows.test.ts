@@ -8,7 +8,7 @@
 import type { InventoryAlertSession } from '../../../../../common/entity_analytics/ai_security/groups/inventory_read';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import type { ReviewAlert } from '../sessions/build_session_list';
-import { placeEvidence } from './inventory_rows';
+import { getInventoryAlertStats, placeEvidence } from './inventory_rows';
 
 const session = (sessionId: string, hostId?: string): InventoryAlertSession => ({
   sessionId,
@@ -83,5 +83,57 @@ describe('placeEvidence', () => {
       alerts: {},
       findings: {},
     });
+  });
+});
+
+describe('getInventoryAlertStats', () => {
+  const placed = {
+    one: session('session-a', 'host-1'),
+    two: session('session-a', 'host-1'),
+    three: session('session-a', 'host-1'),
+  };
+  const now = Date.parse('2026-12-04T10:00:00.000Z');
+
+  it('names the top open alert of a row as a lead does: the most severe, the newest of equals, by its event name', () => {
+    const { topAlerts } = getInventoryAlertStats(
+      [
+        alert({ id: 'one', ruleName: 'Rule A', severity: 'medium' }),
+        alert({
+          id: 'two',
+          ruleName: 'Elastic Defend Alerts from GenAI Utility or Descendant',
+          eventRuleName: 'Execution of a Downloaded Binary',
+          severity: 'critical',
+          timestamp: '2026-12-03T10:01:00.000Z',
+        }),
+        alert({
+          id: 'three',
+          ruleName: 'Claude Code Telemetry: Prompt Injection',
+          severity: 'critical',
+          timestamp: '2026-12-03T09:00:00.000Z',
+        }),
+      ],
+      placed,
+      now
+    );
+    expect(topAlerts.get('asset-session-a')).toMatchObject({
+      name: 'Execution of a Downloaded Binary',
+      severity: 'critical',
+    });
+  });
+
+  it('gives the rule its short name where the alert names no event, and leaves out a closed alert', () => {
+    const { topAlerts } = getInventoryAlertStats(
+      [
+        alert({
+          id: 'one',
+          ruleName: 'Claude Code Telemetry: Prompt Injection Phrases',
+          severity: 'medium',
+        }),
+        alert({ id: 'two', ruleName: 'Closed', severity: 'critical', workflowStatus: 'closed' }),
+      ],
+      placed,
+      now
+    );
+    expect(topAlerts.get('asset-session-a')?.name).toBe('Prompt Injection Phrases');
   });
 });

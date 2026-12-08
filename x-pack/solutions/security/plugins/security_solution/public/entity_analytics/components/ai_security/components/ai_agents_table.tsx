@@ -32,13 +32,14 @@ import { getKindCounts } from '../sessions/agent_groups';
 import type { TopDetection } from '../sessions/build_detections';
 import { getRowApproval, hasSuspiciousActivity, runsUnattended } from './agent_filters';
 import { getAgentIconType } from './agent_logo';
-import { TopDetectionBadge } from './detection_badge';
+import { getShortRuleName } from './detection_badge';
+import type { TopAlert } from '../inventory/inventory_rows';
+import { useRiskSeverityColors } from '../../../../common/utils/risk_color_palette';
 import { EmptyReason } from './empty_reason';
 import { SeenByCell } from './seen_by_cell';
 import {
   MockBadge,
   NotApprovedBadge,
-  PolicyFindingBadge,
   PersonalAccountBadge,
   SuspiciousActivityBadge,
   UnattendedBadge,
@@ -48,6 +49,9 @@ import {
   COLUMN_ASSET,
   COLUMN_ALERTS,
   COLUMN_ALERT_OR_POLICY,
+  COLUMN_POLICY_FINDINGS,
+  CELL_ALERT,
+  CELL_POLICY,
   COLUMN_LAST_SEEN,
   COLUMN_PERSON,
   COLUMN_PERSON_RISK,
@@ -97,10 +101,82 @@ export const getGroupSubtitle = (row: AgentGroupRow): string => {
 export const getAgentFlyoutTitle = (row: AgentGroupRow): string =>
   [getAgentDisplayName(row.toolName), getGroupSubtitle(row)].filter(Boolean).join(' · ');
 
+/** One line of the "Alert or policy" cell: which it is in a fixed column, the severity dot and the name, whole in the tooltip. */
+const DetectionLine = ({
+  label,
+  name,
+  severity,
+  onOpen,
+  'data-test-subj': dataTestSubj,
+}: {
+  label: string;
+  name: string;
+  severity?: string;
+  onOpen?: () => void;
+  'data-test-subj': string;
+}) => {
+  const colors = useRiskSeverityColors();
+  const key = severity?.toLowerCase() as keyof typeof colors | undefined;
+  const text = (
+    <span css={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, maxWidth: '100%' }}>
+      <span
+        aria-hidden
+        css={{
+          flexShrink: 0,
+          inlineSize: 8,
+          blockSize: 8,
+          borderRadius: '50%',
+          background: (key && colors[key]) || 'gray',
+        }}
+      />
+      <span className="eui-textTruncate" css={{ fontSize: 12, lineHeight: '20px' }}>
+        {name}
+      </span>
+    </span>
+  );
+  return (
+    <div
+      css={{ display: 'grid', gridTemplateColumns: '3.25rem minmax(0, 1fr)', alignItems: 'center' }}
+      data-test-subj={dataTestSubj}
+    >
+      <EuiText size="xs" color="subdued">
+        {label}
+      </EuiText>
+      <EuiToolTip content={name} anchorProps={{ css: { minWidth: 0 } }}>
+        {onOpen ? (
+          <EuiLink
+            color="text"
+            onClick={(event: React.MouseEvent) => {
+              event.stopPropagation();
+              onOpen();
+            }}
+            css={{
+              minWidth: 0,
+              maxWidth: '100%',
+              textAlign: 'left',
+              fontWeight: 'normal',
+              textDecoration: 'none',
+              '&:hover': { textDecoration: 'underline' },
+            }}
+          >
+            {text}
+          </EuiLink>
+        ) : (
+          <span tabIndex={0} css={{ minWidth: 0 }}>
+            {text}
+          </span>
+        )}
+      </EuiToolTip>
+    </div>
+  );
+};
+
 export interface AiAgentsTableProps {
   readonly rows: readonly AgentGroupRow[];
   /** The most severe open detection of each row, by row key. */
   readonly topDetections?: ReadonlyMap<string, TopDetection>;
+  /** The open alert of each row a cell names, as a lead names it, by row key. */
+  readonly topAlerts?: ReadonlyMap<string, TopAlert>;
   readonly loading: boolean;
   readonly alertsUnavailable: boolean;
   /** Entity Store is installed. Without it the person columns have nothing to show, so they are left out. */
@@ -121,6 +197,7 @@ export const AiAgentsTable = memo(
   ({
     rows,
     topDetections,
+    topAlerts,
     loading,
     alertsUnavailable,
     storeInstalled = false,
@@ -224,7 +301,7 @@ export const AiAgentsTable = memo(
         },
         {
           name: COLUMN_ALERT_OR_POLICY,
-          width: '21%',
+          width: '26%',
           render: (row: AgentGroupRow) => {
             const top = topDetections?.get(row.key);
             const findings = findingsByRow?.get(row.key);
@@ -240,7 +317,12 @@ export const AiAgentsTable = memo(
               >
                 {top && (
                   <EuiFlexItem grow={false} css={{ minWidth: 0, maxWidth: '100%' }}>
-                    <TopDetectionBadge {...top} />
+                    <DetectionLine
+                      label={CELL_ALERT}
+                      name={topAlerts?.get(row.key)?.name ?? getShortRuleName(top.rule)}
+                      severity={topAlerts?.get(row.key)?.severity ?? top.severity}
+                      data-test-subj="aiAgentsTableTopDetection"
+                    />
                   </EuiFlexItem>
                 )}
                 {!top && hasSuspiciousActivity(row) && (
@@ -253,15 +335,47 @@ export const AiAgentsTable = memo(
                 )}
                 {findings && (
                   <EuiFlexItem grow={false} css={{ minWidth: 0, maxWidth: '100%' }}>
-                    <PolicyFindingBadge
-                      count={findings.count}
-                      policyName={getPolicy(findings.newest.policyId)?.name}
-                      onOpen={() => onOpenFinding?.(findings.newest)}
-                      data-test-subj="aiAgentsTablePolicyFindingBadge"
+                    <DetectionLine
+                      label={CELL_POLICY}
+                      name={getPolicy(findings.top.policyId)?.name ?? findings.top.policyId}
+                      severity={getPolicy(findings.top.policyId)?.severity}
+                      onOpen={() => onOpenFinding?.(findings.top)}
+                      data-test-subj="aiAgentsTablePolicyFinding"
                     />
                   </EuiFlexItem>
                 )}
               </EuiFlexGroup>
+            );
+          },
+        },
+        {
+          field: 'openAlerts',
+          name: COLUMN_ALERTS,
+          width: '112px',
+          align: 'right',
+          sortable: true,
+          render: (count: number) =>
+            alertsUnavailable ? (
+              <EmptyReason text={ALERTS_UNREADABLE_REASON} />
+            ) : (
+              <span data-test-subj="aiAgentsTableAlertCount">{count}</span>
+            ),
+        },
+        {
+          name: COLUMN_POLICY_FINDINGS,
+          width: '120px',
+          align: 'right',
+          sortable: (row: AgentGroupRow) => findingsByRow?.get(row.key)?.count ?? 0,
+          render: (row: AgentGroupRow) => {
+            const count = findingsByRow?.get(row.key)?.count ?? 0;
+            return (
+              <EuiText
+                size="s"
+                color={count === 0 ? 'subdued' : undefined}
+                data-test-subj="aiAgentsTablePolicyFindingCount"
+              >
+                {count}
+              </EuiText>
             );
           },
         },
@@ -304,19 +418,6 @@ export const AiAgentsTable = memo(
               </span>
             ) : (
               <EmptyReason text={NO_LAST_SEEN_REASON} />
-            ),
-        },
-        {
-          field: 'openAlerts',
-          name: COLUMN_ALERTS,
-          width: '112px',
-          align: 'right',
-          sortable: true,
-          render: (count: number) =>
-            alertsUnavailable ? (
-              <EmptyReason text={ALERTS_UNREADABLE_REASON} />
-            ) : (
-              <span data-test-subj="aiAgentsTableAlertCount">{count}</span>
             ),
         },
       ];
@@ -378,20 +479,23 @@ export const AiAgentsTable = memo(
       onOpenGroup,
       openUserFlyout,
       storeInstalled,
+      topAlerts,
       topDetections,
     ]);
 
     // The rows are in last-seen order, newest first, with the rows labelled Mock data after every real one. The table
-    // opens sorted by open alerts, most first, and the sort is stable, so rows with the same count keep this order. Where
+    // opens sorted by open alerts, most first, and the sort is stable, so rows with the same count keep this order: more
+    // policy findings first, then last seen. Where
     // alerts can't be read it opens in this order with no sort shown. A column the person picks is a plain sort on it.
     const items = useMemo(
       () =>
         [...rows].sort(
           (a, b) =>
             Number(!!a.mockOnly) - Number(!!b.mockOnly) ||
+            (findingsByRow?.get(b.key)?.count ?? 0) - (findingsByRow?.get(a.key)?.count ?? 0) ||
             (Date.parse(b.lastSeen ?? '') || 0) - (Date.parse(a.lastSeen ?? '') || 0)
         ),
-      [rows]
+      [rows, findingsByRow]
     );
 
     return (
@@ -410,7 +514,7 @@ export const AiAgentsTable = memo(
         // sideways before any column gets narrower than its header.
         css={{
           overflowX: 'auto',
-          '& table': { minWidth: storeInstalled ? 1240 : 1000 },
+          '& table': { minWidth: storeInstalled ? 1360 : 1120 },
           '& .euiTableCellContent': { minWidth: 0, overflow: 'hidden' },
         }}
         data-test-subj={dataTestSubj}

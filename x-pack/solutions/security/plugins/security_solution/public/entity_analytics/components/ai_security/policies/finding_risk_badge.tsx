@@ -8,7 +8,7 @@
 import React from 'react';
 import { EuiBadge, EuiToolTip } from '@elastic/eui';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
-import { useFindingContribution, useFindingInRiskScore } from '../hooks/use_ai_tools';
+import { useFindingInRiskScore } from '../hooks/use_ai_tools';
 import * as i18n from './translations';
 
 /**
@@ -72,53 +72,5 @@ export const FindingRiskBadge = ({
         {i18n.NOT_IN_RISK_SCORE}
       </EuiBadge>
     </EuiToolTip>
-  );
-};
-
-/** What a finding added to the latest risk score, from its saved input. Nothing is shown for a finding outside the saved inputs. */
-export const FindingContribution = ({
-  finding,
-  entityNames,
-}: {
-  finding: Pick<PolicyFinding, 'ruleId' | 'groupHash' | 'stillMatches'> &
-    Partial<Pick<PolicyFinding, 'account' | 'tool' | 'hostId'>>;
-  entityNames?: ReadonlyArray<string | undefined>;
-}) => {
-  const contribution = useFindingContribution(finding, [
-    ...getFindingEntityIds(finding),
-    ...(entityNames ?? []),
-  ]);
-  return contribution.data === undefined ? null : (
-    <span data-test-subj="aiFindingContribution">
-      {i18n.CONTRIBUTION_IN_LATEST_SCORE(contribution.data)}
-    </span>
-  );
-};
-
-/**
- * What counted of a finding, as the plain text under its name in a list of alerts and findings: "In latest risk score",
- * with its contribution when the saved input has one, or why it is not.
- */
-export const FindingScoreLine = ({
-  finding,
-  entityNames,
-}: {
-  finding: Pick<PolicyFinding, 'ruleId' | 'groupHash' | 'stillMatches'> &
-    Partial<Pick<PolicyFinding, 'account' | 'tool' | 'hostId'>>;
-  entityNames?: ReadonlyArray<string | undefined>;
-}) => {
-  const names = [...getFindingEntityIds(finding), ...(entityNames ?? [])];
-  const inScore = useFindingInRiskScore(finding, names);
-  const contribution = useFindingContribution(finding, names);
-  if (!finding.stillMatches || inScore.data === undefined) return null;
-  return (
-    <span data-test-subj="aiFindingScoreLine">
-      {' · '}
-      {inScore.data === 'in_score'
-        ? i18n.IN_RISK_SCORE_WITH(contribution.data)
-        : inScore.data === 'outside_saved_inputs'
-        ? i18n.OUTSIDE_SAVED_INPUTS
-        : i18n.NOT_IN_SCORE_INPUTS}
-    </span>
   );
 };

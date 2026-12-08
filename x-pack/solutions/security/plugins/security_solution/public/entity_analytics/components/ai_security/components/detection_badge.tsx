@@ -7,9 +7,8 @@
 
 import React from 'react';
 import { upperFirst } from 'lodash/fp';
-import { EuiHealth, EuiToolTip } from '@elastic/eui';
+import { EuiHealth } from '@elastic/eui';
 import type { Severity } from '@kbn/securitysolution-io-ts-alerting-types';
-import { DETECTION_BADGE_TOOLTIP } from '../translations';
 import { useRiskSeverityColors } from '../../../../common/utils/risk_color_palette';
 
 /** The telemetry rules all start with this, which crowds a cell. The full name is the tooltip. */
@@ -36,37 +35,5 @@ export const DetectionSeverityBadge = ({
     >
       {upperFirst(severity ?? 'unknown')}
     </EuiHealth>
-  );
-};
-
-/** The most severe open detection of an agent: its rule name as plain text, with a severity dot. */
-export const TopDetectionBadge = ({
-  rule,
-  severity,
-  alerts,
-  'data-test-subj': dataTestSubj = 'aiAgentsTableTopDetection',
-}: {
-  readonly rule: string;
-  readonly severity?: string;
-  readonly alerts: number;
-  readonly 'data-test-subj'?: string;
-}) => {
-  const colors = useRiskSeverityColors();
-  const key = severity?.toLowerCase() as Severity | undefined;
-  return (
-    <EuiToolTip content={DETECTION_BADGE_TOOLTIP(rule, upperFirst(severity ?? 'unknown'), alerts)}>
-      <EuiHealth
-        color={(key && colors[key]) || 'subdued'}
-        textSize="xs"
-        tabIndex={0}
-        css={{ minWidth: 0, maxWidth: '100%', alignItems: 'flex-start' }}
-        data-test-subj={dataTestSubj}
-      >
-        {/* The rule name wraps, to two lines or more, and is whole in the tooltip. */}
-        <span css={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
-          {getShortRuleName(rule)}
-        </span>
-      </EuiHealth>
-    </EuiToolTip>
   );
 };

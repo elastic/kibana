@@ -7,6 +7,7 @@
 
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import type { EvidenceSession } from '../../../../../common/entity_analytics/ai_security/groups/asset_evidence';
+import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { SessionRecord } from './session_records';
 
 /**
@@ -31,6 +32,8 @@ export const findSessionOfFinding = (
 export interface FindingSummary {
   readonly count: number;
   readonly newest: PolicyFinding;
+  /** The finding of the most severe policy here, the newest of them where severities are equal. A cell names this one. */
+  readonly top: PolicyFinding;
   /** Every policy with a finding here, for a filter on the policy. */
   readonly policies: ReadonlySet<PolicyFinding['policyId']>;
 }
@@ -42,6 +45,12 @@ export interface PolicyFindingCounts {
   readonly byGroup: ReadonlyMap<string, FindingSummary>;
 }
 
+const SEVERITY_RANK: Readonly<Record<string, number>> = { low: 1, medium: 2, high: 3, critical: 4 };
+const severityOf = (finding: PolicyFinding): number =>
+  SEVERITY_RANK[getPolicy(finding.policyId)?.severity ?? ''] ?? 0;
+const isNewer = (a: PolicyFinding, b: PolicyFinding): boolean =>
+  Date.parse(a.time ?? '') > Date.parse(b.time ?? '');
+
 const add = (map: Map<string, FindingSummary>, key: string, finding: PolicyFinding) => {
   const known = map.get(key);
   map.set(key, {
@@ -49,6 +58,12 @@ const add = (map: Map<string, FindingSummary>, key: string, finding: PolicyFindi
     newest:
       known && Date.parse(known.newest.time ?? '') >= Date.parse(finding.time ?? '')
         ? known.newest
+        : finding,
+    top:
+      known &&
+      (severityOf(known.top) > severityOf(finding) ||
+        (severityOf(known.top) === severityOf(finding) && !isNewer(finding, known.top)))
+        ? known.top
         : finding,
     policies: new Set([...(known?.policies ?? []), finding.policyId]),
   });

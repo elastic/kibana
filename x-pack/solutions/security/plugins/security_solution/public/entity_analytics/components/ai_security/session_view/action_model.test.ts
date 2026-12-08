@@ -111,6 +111,26 @@ describe('action items', () => {
       expect(action.policyFindings).toHaveLength(1);
     });
 
+    it("names the launch's process by the program of its command line, not by a version as its own name", () => {
+      const base = launch();
+      const [action] = buildActionItems({
+        steps: [
+          {
+            ...base,
+            process: {
+              ...base.process,
+              name: '2.1.332',
+              commandLine: 'claude -p Triage the next issue',
+            },
+          },
+        ],
+        hostId: 'host-1',
+        findings: [finding],
+        alertsByProcess: new Map(),
+      });
+      expect(action.processEvent?.name).toBe('claude');
+    });
+
     it('is not an action when no finding is keyed to it', () => {
       expect(
         buildActionItems({

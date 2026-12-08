@@ -22,17 +22,15 @@ import {
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { getAgentIconType } from '../components/agent_logo';
 import { getRowSeverity, getSortValue, type ActivitySort } from '../activity/activity_scope';
-import { shortenCommand } from '../inventory/where_to_investigate';
-import { DetectionSeverityBadge, getShortRuleName } from '../components/detection_badge';
+import { DetectionSeverityBadge } from '../components/detection_badge';
 import { EmptyReason } from '../components/empty_reason';
 import type { AgentGroupRow } from '../types';
 import { getAgentDisplayName } from '../utils';
 import { getSessionGroup } from './agent_groups';
-import { MockBadge, PolicyFindingBadge } from '../components/agent_status_badges';
+import { MockBadge } from '../components/agent_status_badges';
+import { ALERT_COUNT, FINDING_COUNT } from '../components/needs_attention_translations';
 import type { SessionRecord } from './session_records';
 import type { FindingSummary } from './policy_finding_counts';
-import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
-import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import {
   COLUMN_AGENT,
   COLUMN_COMMANDS,
@@ -60,6 +58,7 @@ import {
   WHY_MORE_ALERTS,
 } from '../translations';
 import type { SessionListRow } from './build_session_list';
+import { getRowDetection } from './row_detection';
 import { isJoinedBySessionId, isLaunch, isRecent, isUnattended } from './session_records';
 
 export const SESSIONS_TABLE_TEST_ID = 'aiSecuritySessionsTable';
@@ -71,8 +70,6 @@ export interface SessionsTableProps {
   readonly loading: boolean;
   /** Policy findings in each session, by the session's ID. */
   readonly findingsBySession?: ReadonlyMap<string, FindingSummary>;
-  /** Opens the action a finding is on. */
-  readonly onOpenFinding?: (finding: PolicyFinding) => void;
   readonly onOpenSession: (row: SessionListRow) => void;
   /** The column the table is sorted by, and which way. A header click asks for another. */
   readonly sort: ActivitySort;
@@ -98,7 +95,6 @@ export const SessionsTable = memo(
     groupsByKey,
     loading,
     findingsBySession,
-    onOpenFinding,
     onOpenSession,
     sort,
     onSort,
@@ -209,7 +205,6 @@ export const SessionsTable = memo(
                 </EuiFlexItem>
               )}
               {(isLaunch(session) ||
-                !!findingsBySession?.has(session.id) ||
                 session.permissionPromptsOff ||
                 session.headless ||
                 isUnattended(session)) && (
@@ -228,19 +223,6 @@ export const SessionsTable = memo(
                       <EuiBadge color="hollow" data-test-subj="aiSecurityLaunchBadge">
                         {LAUNCH_BADGE}
                       </EuiBadge>
-                    )}
-                    {findingsBySession?.has(session.id) && (
-                      <PolicyFindingBadge
-                        count={findingsBySession.get(session.id)?.count ?? 0}
-                        policyName={
-                          getPolicy(findingsBySession.get(session.id)?.newest.policyId ?? '')?.name
-                        }
-                        onOpen={() => {
-                          const newest = findingsBySession.get(session.id)?.newest;
-                          if (newest) onOpenFinding?.(newest);
-                        }}
-                        data-test-subj="aiSecuritySessionPolicyFinding"
-                      />
                     )}
                     {session.permissionPromptsOff && (
                       <EuiBadge color="hollow" data-test-subj="aiSecuritySessionPromptsOff">
@@ -263,8 +245,10 @@ export const SessionsTable = memo(
           name: COLUMN_DETECTION,
           width: '26%',
           truncateText: true,
-          render: ({ detection }: SessionListRow) =>
-            detection ? (
+          render: (row: SessionListRow) => {
+            const top = getRowDetection(row, findingsBySession?.get(row.session.id));
+            const { detection } = row;
+            return top ? (
               <EuiFlexGroup
                 direction="column"
                 gutterSize="xs"
@@ -274,37 +258,41 @@ export const SessionsTable = memo(
                 <EuiFlexItem grow={false}>
                   <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
                     <EuiFlexItem css={{ minWidth: 0 }}>
-                      {/* The detection's name leads, as it does on a lead. The evidence is under it. */}
+                      {/* The detection's name leads, as it does on a lead. The counts and the evidence are under it. */}
                       <EuiText
                         size="s"
                         className="eui-textTruncate"
-                        title={detection.eventRuleName ?? detection.rule}
+                        title={top.name}
                         data-test-subj="aiSecuritySessionsWhy"
                       >
-                        <strong>
-                          {detection.eventRuleName ?? getShortRuleName(detection.rule)}
-                        </strong>
+                        <strong>{top.name}</strong>
                       </EuiText>
                     </EuiFlexItem>
-                    {detection.alertCount > 1 && (
+                    {top.more > 0 && (
                       <EuiFlexItem grow={false}>
-                        <EuiBadge color="hollow">
-                          {WHY_MORE_ALERTS(detection.alertCount - 1)}
-                        </EuiBadge>
+                        <EuiBadge color="hollow">{WHY_MORE_ALERTS(top.more)}</EuiBadge>
                       </EuiFlexItem>
                     )}
-                    {detection.openAlerts === 0 && (
+                    {top.kind === 'alert' && detection?.openAlerts === 0 && (
                       <EuiFlexItem grow={false}>
                         <EuiBadge color="default">{WHY_CLOSED}</EuiBadge>
                       </EuiFlexItem>
                     )}
                   </EuiFlexGroup>
                 </EuiFlexItem>
-                {detection.evidence && (
+                <EuiFlexItem grow={false}>
+                  <EuiText size="xs" color="subdued" data-test-subj="aiSecuritySessionsCounts">
+                    {[
+                      ...(top.alerts > 0 ? [ALERT_COUNT(top.alerts)] : []),
+                      ...(top.findings > 0 ? [FINDING_COUNT(top.findings)] : []),
+                    ].join(' · ')}
+                  </EuiText>
+                </EuiFlexItem>
+                {top.evidence && (
                   <EuiFlexItem grow={false}>
                     <code
                       className="eui-textTruncate"
-                      title={detection.evidence}
+                      title={top.evidence}
                       data-test-subj="aiSecuritySessionsEvidence"
                       css={({ euiTheme }) => ({
                         fontFamily: euiTheme.font.familyCode,
@@ -313,14 +301,15 @@ export const SessionsTable = memo(
                         display: 'block',
                       })}
                     >
-                      {shortenCommand(detection.evidence)}
+                      {top.evidence}
                     </code>
                   </EuiFlexItem>
                 )}
               </EuiFlexGroup>
             ) : (
               <EmptyReason text={NO_ALERT_IN_SESSION} />
-            ),
+            );
+          },
         },
         {
           name: COLUMN_FIRST_PROMPT,
@@ -388,7 +377,7 @@ export const SessionsTable = memo(
             ),
         },
       ],
-      [groupsByKey, findingsBySession, onOpenFinding, onOpenSession, storeHostIds, onOpenHost]
+      [groupsByKey, findingsBySession, onOpenSession, storeHostIds, onOpenHost]
     );
     const items = useMemo(() => [...rows], [rows]);
     return (

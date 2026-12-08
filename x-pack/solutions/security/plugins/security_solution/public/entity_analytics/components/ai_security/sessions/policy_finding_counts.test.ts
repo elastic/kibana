@@ -131,4 +131,33 @@ describe('policy findings in sessions', () => {
     );
     expect(bySession.get('claude_code:conv-1')?.newest.actionKey).toBe('new');
   });
+
+  it('names the most severe finding of a session as its top, the newest of equals', () => {
+    const { bySession } = countPolicyFindings(
+      [
+        finding({
+          actionKey: 'low',
+          policyId: 'tool-not-approved',
+          conversationId: 'conv-1',
+          time: '2026-12-03T10:09:00.000Z',
+        }),
+        finding({
+          actionKey: 'severe-old',
+          policyId: 'permission-prompts-off-outside-host',
+          conversationId: 'conv-1',
+          time: '2026-12-03T10:00:00.000Z',
+        }),
+        finding({
+          actionKey: 'severe-new',
+          policyId: 'permission-prompts-off-outside-host',
+          conversationId: 'conv-1',
+          time: '2026-12-03T10:05:00.000Z',
+        }),
+      ],
+      sessionForFinding
+    );
+    const summary = bySession.get('claude_code:conv-1');
+    expect(summary?.top.actionKey).toBe('severe-new');
+    expect(summary?.newest.actionKey).toBe('low');
+  });
 });

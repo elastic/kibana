@@ -14,7 +14,8 @@ import { getEvidenceAsset } from '../../../../../common/entity_analytics/ai_secu
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { ALERT_WINDOW_DAYS, type GroupAlertCounts } from '../sessions/agent_alerts';
 import type { DetectionCount } from '../sessions/build_detections';
-import type { ReviewAlert } from '../sessions/build_session_list';
+import { severityRank, type ReviewAlert } from '../sessions/build_session_list';
+import { getShortRuleName } from '../components/detection_badge';
 import type { AgentGroupRow } from '../types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -34,6 +35,12 @@ export const placeInventoryAlerts = (
   return placed;
 };
 
+/** The open alert of an inventory row a cell names: the most severe, the newest of them, under the name a lead gives it. */
+export interface TopAlert {
+  readonly name: string;
+  readonly severity?: string;
+}
+
 export const getInventoryAlertStats = (
   alerts: readonly ReviewAlert[],
   sessions: PlacedSessions | undefined,
@@ -41,6 +48,7 @@ export const getInventoryAlertStats = (
 ) => {
   const counts = new Map<string, GroupAlertCounts>();
   const detections = new Map<string, DetectionCount>();
+  const topAlerts = new Map<string, TopAlert & { timestamp: string }>();
   const since = now - ALERT_WINDOW_DAYS * DAY_MS;
   const open = [...placeInventoryAlerts(alerts, sessions).values()]
     .flat()
@@ -54,6 +62,21 @@ export const getInventoryAlertStats = (
       open: (known?.open ?? 0) + 1,
       recentSevere: (known?.recentSevere ?? 0) + (severe && recent ? 1 : 0),
     });
+    if (recent) {
+      const top = topAlerts.get(groupKey);
+      const better =
+        !top ||
+        severityRank(alert.severity) > severityRank(top.severity) ||
+        (severityRank(alert.severity) === severityRank(top.severity) &&
+          alert.timestamp > top.timestamp);
+      if (better) {
+        topAlerts.set(groupKey, {
+          name: alert.eventRuleName ?? getShortRuleName(alert.ruleName ?? ''),
+          severity: alert.severity,
+          timestamp: alert.timestamp,
+        });
+      }
+    }
     if (recent && alert.ruleName) {
       const key = `${groupKey}|${alert.ruleName}|${alert.severity ?? ''}`;
       detections.set(key, {
@@ -64,7 +87,7 @@ export const getInventoryAlertStats = (
       });
     }
   }
-  return { counts, detections: [...detections.values()] };
+  return { counts, detections: [...detections.values()], topAlerts };
 };
 
 /**

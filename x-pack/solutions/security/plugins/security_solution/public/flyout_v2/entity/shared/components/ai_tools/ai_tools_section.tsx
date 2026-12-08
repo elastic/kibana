@@ -6,7 +6,6 @@
  */
 
 import React, { useMemo } from 'react';
-import type { ReactNode } from 'react';
 import {
   EuiAccordion,
   EuiFlexGroup,
@@ -19,7 +18,6 @@ import {
   EuiTextColor,
   EuiTitle,
   EuiToolTip,
-  useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
@@ -36,14 +34,17 @@ import {
   useApprovedLists,
   usePolicyFindings,
 } from '../../../../../entity_analytics/components/ai_security/hooks/use_policies';
-import { FindingScoreLine } from '../../../../../entity_analytics/components/ai_security/policies/finding_risk_badge';
+import { getFindingEntityIds } from '../../../../../entity_analytics/components/ai_security/policies/finding_risk_badge';
 import { getShortRuleName } from '../../../../../entity_analytics/components/ai_security/components/detection_badge';
 import {
   NeedsAttentionList,
   type AttentionItem,
 } from '../../../../../entity_analytics/components/ai_security/components/needs_attention_list';
 import { getAgentIconType } from '../../../../../entity_analytics/components/ai_security/components/agent_logo';
-import { riskInputKey } from '../../../../../entity_analytics/components/ai_security/hooks/use_ai_tools';
+import {
+  riskInputKey,
+  useFindingsRiskSummaries,
+} from '../../../../../entity_analytics/components/ai_security/hooks/use_ai_tools';
 import { getPolicy } from '../../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import { useSessionAlerts } from '../../../../../entity_analytics/components/ai_security/sessions/use_session_alerts';
 import { placeAlertsInSessions } from '../../../../../entity_analytics/components/ai_security/sessions/build_session_list';
@@ -106,9 +107,24 @@ const ALERT_WITHOUT_RULE = i18n.translate(
     defaultMessage: 'Alert with no recorded rule',
   }
 );
-const IN_RISK = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.inRisk', {
-  defaultMessage: 'In latest risk score',
+const ALL_COUNTED = (total: number) =>
+  i18n.translate('xpack.securitySolution.flyout.entity.aiTools.allCounted', {
+    defaultMessage: 'All {total} counted in the latest risk score.',
+    values: { total },
+  });
+const SOME_COUNTED = (counted: number, total: number) =>
+  i18n.translate('xpack.securitySolution.flyout.entity.aiTools.someCounted', {
+    defaultMessage: '{counted} of {total} counted in the latest risk score.',
+    values: { counted, total },
+  });
+const NOT_COUNTED = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.notCounted', {
+  defaultMessage: 'not counted',
 });
+const CONTRIBUTION = (score: number) =>
+  i18n.translate('xpack.securitySolution.flyout.entity.aiTools.contribution', {
+    defaultMessage: '+{score} to the score',
+    values: { score: score.toFixed(2) },
+  });
 const NOT_IN_RISK = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.notInRisk', {
   defaultMessage: 'Not in the score’s returned inputs',
 });
@@ -238,13 +254,29 @@ export const AiToolsSection = ({
     ({ account, stillMatches }) => stillMatches && !!account && emails.has(account.toLowerCase())
   );
 
+  const findingSummaries = useFindingsRiskSummaries(findings, (index) => [
+    ...getFindingEntityIds(findings[index]),
+    ...(entityIds ?? []),
+  ]);
+
   // A read that hit a cap says so even when it kept nothing.
   if (sessions.length === 0 && !partial) return null;
+
+  // Whether a row counted in the score is said once, above the list. A row that didn't count says so itself.
+  const notCounted = (
+    <EuiToolTip content={NOT_IN_RISK}>
+      <span tabIndex={0} data-test-subj="aiToolsSectionNotCounted">
+        {NOT_COUNTED}
+      </span>
+    </EuiToolTip>
+  );
+  const alertCounted = (id: string, index?: string) =>
+    riskInputIds?.has(riskInputKey(index ?? '', id));
 
   // The alerts and the findings in one list, each named as a lead names it and opening what it opens.
   const attentionItems: AttentionItem[] = [
     ...sessionAlerts.map(({ alert, session }): AttentionItem => {
-      const inRisk = riskInputIds?.has(riskInputKey(alert.index ?? '', alert.id));
+      const inRisk = alertCounted(alert.id, alert.index);
       return {
         key: `alert|${alert.index}|${alert.id}`,
         kind: 'alert',
@@ -253,7 +285,12 @@ export const AiToolsSection = ({
         detail: (
           <>
             {getAgentDisplayName(session.agentName)}
-            {inRisk !== undefined && <> · {inRisk ? IN_RISK : NOT_IN_RISK}</>}
+            {inRisk === false && (
+              <>
+                {' · '}
+                {notCounted}
+              </>
+            )}
           </>
         ),
         onOpen: () =>
@@ -267,7 +304,8 @@ export const AiToolsSection = ({
         'data-test-subj': 'aiToolsSectionAlert',
       };
     }),
-    ...findings.map((finding): AttentionItem => {
+    ...findings.map((finding, index): AttentionItem => {
+      const summary = findingSummaries[index];
       const session = sessions.find(
         ({ vendorSessionId, processEntityId }) =>
           (!!finding.conversationId && vendorSessionId === finding.conversationId) ||
@@ -282,7 +320,15 @@ export const AiToolsSection = ({
         detail: (
           <>
             {getAgentDisplayName(finding.tool ?? session?.agentName ?? 'claude_code')}
-            <FindingScoreLine finding={finding} entityNames={entityIds} />
+            {summary?.state === 'not_in_score' && (
+              <>
+                {' · '}
+                {notCounted}
+              </>
+            )}
+            {summary?.state === 'in_score' && summary.contribution !== undefined && (
+              <> · {CONTRIBUTION(summary.contribution)}</>
+            )}
           </>
         ),
         onOpen: session
@@ -299,6 +345,22 @@ export const AiToolsSection = ({
       };
     }),
   ];
+
+  // The detections that can be compared with the score, and how many of them counted. Where the score has no word on a
+  // detection, such as a finding outside the saved inputs, it is in neither number.
+  const comparable = [
+    ...sessionAlerts.map(({ alert }) => alertCounted(alert.id, alert.index)),
+    ...findingSummaries.map((summary) =>
+      summary?.state === 'in_score' ? true : summary?.state === 'not_in_score' ? false : undefined
+    ),
+  ].filter((counted): counted is boolean => counted !== undefined);
+  const countedTotal = comparable.filter(Boolean).length;
+  const scoreNote =
+    countedTotal === 0
+      ? undefined
+      : countedTotal === comparable.length
+      ? ALL_COUNTED(comparable.length)
+      : SOME_COUNTED(countedTotal, comparable.length);
 
   /**
    * Opens the agent a row is about. A row is a tool and an account, which can span installs on several machines, so
@@ -474,7 +536,11 @@ export const AiToolsSection = ({
         {attentionItems.length > 0 && (
           <>
             <EuiSpacer size="l" />
-            <NeedsAttentionList items={attentionItems} data-test-subj="aiToolsSectionAttention" />
+            <NeedsAttentionList
+              items={attentionItems}
+              note={scoreNote}
+              data-test-subj="aiToolsSectionAttention"
+            />
           </>
         )}
       </EuiAccordion>

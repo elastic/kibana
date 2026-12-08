@@ -83,7 +83,7 @@ const findingWho = (
  * What a finding says was done: the tool's name for a call, and for a launch its command line, else the program. A
  * launch's command line is there where the policy's query keeps it.
  */
-const findingEvidence = (finding: PolicyFinding): Lead['evidence'] => {
+export const findingEvidence = (finding: PolicyFinding): Lead['evidence'] => {
   if (finding.source === 'claude_code') {
     // A call through an MCP server names the server beside the tool.
     return finding.toolName

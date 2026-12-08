@@ -351,17 +351,16 @@ export const ActionsExplorer = ({
     ...(canOpenMap ? [{ id: 'map' as const, label: t.MAP, testId: 'aiSessionMapTab' }] : []),
   ];
 
-  const detections =
-    summary.alerts > 0 || summary.findings > 0
-      ? t.STEP_DETECTED(
-          summary.alerts > 0 && summary.findings > 0
-            ? t.STEP_AND(t.STEP_ALERTS(summary.alerts), t.STEP_FINDINGS(summary.findings))
-            : summary.alerts > 0
-            ? t.STEP_ALERTS(summary.alerts)
-            : t.STEP_FINDINGS(summary.findings),
-          summary.onSteps
-        )
+  const what =
+    summary.alerts > 0 && summary.findings > 0
+      ? t.STEP_AND(t.STEP_ALERTS(summary.alerts), t.STEP_FINDINGS(summary.findings))
+      : summary.alerts > 0
+      ? t.STEP_ALERTS(summary.alerts)
+      : summary.findings > 0
+      ? t.STEP_FINDINGS(summary.findings)
       : undefined;
+  // With one step, "on 1 of them" says nothing.
+  const detections = what && summary.steps > 1 ? t.STEP_DETECTED(what, summary.onSteps) : what;
 
   const rows: React.ReactNode[] = [];
   const lines = showProcesses ? [...conversation.processes] : [];

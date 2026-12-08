@@ -43,7 +43,10 @@ const launch: ProcessStep = {
   timestamp: '2026-12-07T04:23:24.000Z',
   isAgentProcess: true,
   isSetup: false,
-  process: processRecord('launch-1'),
+  process: processRecord('launch-1', {
+    name: '2.1.332',
+    commandLine: 'claude -p Triage the next issue',
+  }),
 };
 const prompt: PromptStep = {
   kind: 'prompt',
@@ -150,6 +153,8 @@ describe('the steps of a conversation', () => {
       'tool_call',
     ]);
     expect(model.steps[0].title).toBe('Claude Code started');
+    // the launch's evidence row names the program of its command line, not a version the process is named
+    expect(model.steps[0].sourceName).toBe('claude');
     expect(model.steps[0].note).toBe('Headless, with permission prompts off');
     expect(model.steps[2].title).toBe('Permission prompts turned off');
     expect(model.steps[2].note).toBe('for this conversation');

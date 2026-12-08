@@ -218,6 +218,18 @@ export const COLUMN_ALERTS = i18n.translate(
     defaultMessage: 'Open alerts',
   }
 );
+export const COLUMN_POLICY_FINDINGS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.policyFindings',
+  { defaultMessage: 'Policy findings' }
+);
+export const CELL_ALERT = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.agentsTable.cellAlert',
+  { defaultMessage: 'Alert' }
+);
+export const CELL_POLICY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.agentsTable.cellPolicy',
+  { defaultMessage: 'Policy' }
+);
 export const COLUMN_SESSIONS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.sessions',
   { defaultMessage: 'Activity' }
@@ -420,12 +432,6 @@ export const SESSIONS_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.description',
   { defaultMessage: 'Every session in the last 30 days.' }
 );
-export const DETECTION_BADGE_TOOLTIP = (rule: string, severity: string, alerts: number) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.detectionBadgeTooltip', {
-    defaultMessage:
-      '{severity} detection: {rule}. {alerts, plural, one {# open alert} other {# open alerts}} in the last 7 days.',
-    values: { rule, severity, alerts },
-  });
 export const DETECTIONS_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.detections.title',
   { defaultMessage: 'Detections in the last 30 days' }
@@ -730,30 +736,9 @@ export const MOCK_BADGE_TOOLTIP = i18n.translate(
 
 export const SESSIONS_SHOWN_BY_KIND = (byKind: string, withAlerts: number): string =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessionsShownByKind', {
-    defaultMessage: '{byKind}. {withAlerts} with an alert.',
+    defaultMessage: '{byKind}. {withAlerts} with an alert or policy finding.',
     values: { byKind, withAlerts },
   });
-
-export const POLICY_FINDING_BADGE = (count: number) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.policyFindingBadge', {
-    defaultMessage: 'Policy finding · {count}',
-    values: { count },
-  });
-export const POLICY_FINDING_BADGE_TOOLTIP = (count: number) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.policyFindingBadgeTooltip', {
-    defaultMessage:
-      '{count, plural, one {# action matched} other {# actions matched}} a policy. Whether they count in a risk score is shown on each finding.',
-    values: { count },
-  });
-export const POLICY_FINDING_NAMED_COUNT = (policy: string, count: number) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.policyFindingNamedCount', {
-    defaultMessage: '{policy} · {count}',
-    values: { policy, count },
-  });
-export const POLICY_FINDING_OPEN = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.policyFindingOpen',
-  { defaultMessage: 'Open the action the finding is on' }
-);
 
 export const ASSETS_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.header.assets',

@@ -91,6 +91,8 @@ export const useAgentGroups = ({
   return {
     rows,
     detectionCounts: alertStats.detections,
+    /** The open alert of each row a cell names, by row key. */
+    topAlerts: alertStats.topAlerts,
     /** The space has an Entity Store index. */
     storeInstalled: people.data?.installed ?? false,
     sessionsState: getSessionsState({ isLoading, isError }),

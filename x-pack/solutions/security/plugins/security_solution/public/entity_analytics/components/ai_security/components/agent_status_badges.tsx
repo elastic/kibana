@@ -20,10 +20,6 @@ import {
   UNSANCTIONED_BADGE_TOOLTIP,
   MOCK_BADGE,
   MOCK_BADGE_TOOLTIP,
-  POLICY_FINDING_BADGE,
-  POLICY_FINDING_BADGE_TOOLTIP,
-  POLICY_FINDING_NAMED_COUNT,
-  POLICY_FINDING_OPEN,
 } from '../translations';
 
 interface StatusBadgeProps {
@@ -91,52 +87,3 @@ export const MockBadge = (props: StatusBadgeProps) => (
     {...props}
   />
 );
-
-/**
- * An action in the session, or in the sessions of the row, matched a policy. On a row it names the newest
- * finding's policy and opens that finding's action. In a header there is no one finding, so it counts.
- */
-export const PolicyFindingBadge = ({
-  count,
-  policyName,
-  onOpen,
-  ...props
-}: StatusBadgeProps & {
-  readonly count: number;
-  readonly policyName?: string;
-  readonly onOpen?: () => void;
-}) => {
-  const label = policyName
-    ? count > 1
-      ? POLICY_FINDING_NAMED_COUNT(policyName, count)
-      : policyName
-    : POLICY_FINDING_BADGE(count);
-  return (
-    <EuiToolTip content={POLICY_FINDING_BADGE_TOOLTIP(count)}>
-      {onOpen ? (
-        <EuiBadge
-          color="hollow"
-          tabIndex={0}
-          css={{ maxWidth: '100%' }}
-          onClick={(event: React.MouseEvent) => {
-            event.stopPropagation();
-            onOpen();
-          }}
-          onClickAriaLabel={POLICY_FINDING_OPEN}
-          data-test-subj={props['data-test-subj']}
-        >
-          {label}
-        </EuiBadge>
-      ) : (
-        <EuiBadge
-          color="hollow"
-          tabIndex={0}
-          css={{ maxWidth: '100%' }}
-          data-test-subj={props['data-test-subj']}
-        >
-          {label}
-        </EuiBadge>
-      )}
-    </EuiToolTip>
-  );
-};

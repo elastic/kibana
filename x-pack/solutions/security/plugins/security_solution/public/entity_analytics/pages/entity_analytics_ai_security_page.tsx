@@ -363,7 +363,9 @@ export const EntityAnalyticsAiSecurityPage = () => {
                 getKindCounts(countByKind(sessionRows.map(({ session }) => session.kind)))
                   .map(({ kind, count }) => SESSION_KIND_COUNT(kind, count))
                   .join(' \u00b7 '),
-                sessionRows.filter(({ detection }) => !!detection).length
+                sessionRows.filter(
+                  ({ detection, session }) => !!detection || findingCounts.bySession.has(session.id)
+                ).length
               )}
             </EuiText>
             <EuiSpacer size="m" />
@@ -385,7 +387,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
               groupsByKey={groupsByKey}
               loading={listState === 'loading'}
               findingsBySession={findingCounts.bySession}
-              onOpenFinding={onOpenFinding}
               onOpenSession={onOpenSession}
               sort={sort}
               onSort={setSort}
@@ -465,6 +466,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
             <AiAgentsTable
               rows={shownRows}
               topDetections={detections.topByRow}
+              topAlerts={inventory.topAlerts}
               loading={isLoading}
               alertsUnavailable={inventory.alertsUnavailable}
               storeInstalled={storeInstalled}

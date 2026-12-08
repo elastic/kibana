@@ -96,13 +96,22 @@ export const getActionTitle = ({
 export const getLaunchTitle = (tool: string | undefined): string =>
   tool ? `Launched ${getAgentDisplayName(tool)}` : 'Launched an AI tool';
 
+/**
+ * The program a command line runs, as a lead names it: its first word without the directory. The process's own name can
+ * be a version, as Claude Code's is.
+ */
+export const getProgramName = (commandLine: string | undefined): string | undefined => {
+  const [program] = shortenCommand(commandLine ?? '').split(/\s/);
+  return program || undefined;
+};
+
 const processRef = (step: ProcessStep) =>
   step.process.documentId && step.process.index
     ? {
         index: step.process.index,
         id: step.process.documentId,
         entityId: step.process.entityId,
-        name: step.process.name,
+        name: getProgramName(step.process.commandLine) ?? step.process.name,
         inferred: false,
       }
     : undefined;

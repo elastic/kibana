@@ -15,7 +15,13 @@ import type {
   RunAlertRecord,
 } from '../activity/types';
 import { getAgentDisplayName } from '../utils';
-import { describeToolReport, processKey, type ActionItem, type RecordRef } from './action_model';
+import {
+  describeToolReport,
+  getProgramName,
+  processKey,
+  type ActionItem,
+  type RecordRef,
+} from './action_model';
 import { buildTimelineEntries, describePermissionStep, type TimelineEntry } from './timeline_rows';
 import * as t from './conversation_translations';
 
@@ -183,7 +189,7 @@ export const buildConversation = ({
       note: getLaunchNote(session),
       hover: launchProcess.process.commandLine,
       sourceRecord: toRef(launchProcess.process),
-      sourceName: launchProcess.process.name,
+      sourceName: getProgramName(launchProcess.process.commandLine) ?? launchProcess.process.name,
       findings: findingsByKey.get(key) ?? [],
       isMock: false,
     });
@@ -209,7 +215,7 @@ export const buildConversation = ({
       title: t.PROMPT_TITLE,
       text: firstPrompt,
       sourceRecord: toRef(launchProcess.process),
-      sourceName: launchProcess.process.name,
+      sourceName: getProgramName(launchProcess.process.commandLine) ?? launchProcess.process.name,
       sourceKind: 'process',
       findings: [],
       isMock: false,

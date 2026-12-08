@@ -32,9 +32,12 @@ const SEVERITY_COLUMN = '5.5rem';
  */
 export const NeedsAttentionList = ({
   items,
+  note,
   'data-test-subj': dataTestSubj = 'aiNeedsAttention',
 }: {
   items: readonly AttentionItem[];
+  /** One grey line under the heading, for a fact that holds for the whole list. */
+  note?: ReactNode;
   'data-test-subj'?: string;
 }) => {
   const { euiTheme } = useEuiTheme();
@@ -53,11 +56,21 @@ export const NeedsAttentionList = ({
       <EuiTitle size="xs">
         <h3>
           {t.TITLE}{' '}
-          <EuiText size="s" color="subdued" component="span" data-test-subj="aiNeedsAttentionCounts">
+          <EuiText
+            size="s"
+            color="subdued"
+            component="span"
+            data-test-subj="aiNeedsAttentionCounts"
+          >
             {counts}
           </EuiText>
         </h3>
       </EuiTitle>
+      {note && (
+        <EuiText size="xs" color="subdued" data-test-subj="aiNeedsAttentionNote">
+          {note}
+        </EuiText>
+      )}
       <ul id={listId} css={{ listStyle: 'none', margin: 0, padding: 0 }}>
         {rows.map((row) => (
           <li

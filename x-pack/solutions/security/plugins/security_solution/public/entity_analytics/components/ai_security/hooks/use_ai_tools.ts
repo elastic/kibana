@@ -6,7 +6,7 @@
  */
 
 import { useMemo } from 'react';
-import { useQuery } from '@kbn/react-query';
+import { useQueries, useQuery } from '@kbn/react-query';
 import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
 import {
   AI_RISK_INPUTS_URL,
@@ -211,3 +211,45 @@ export const useFindingContribution = (
 export const useStableFilter = (filter: SessionsFilter | undefined): SessionsFilter | undefined =>
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useMemo(() => filter, [JSON.stringify(filter)]);
+
+/** What a finding stands at in the latest risk scores: its state, and the figure it added where it counted. */
+export interface FindingRiskSummary {
+  readonly state: FindingRiskState;
+  readonly contribution?: number;
+}
+
+/**
+ * {@link useFindingInRiskScore} and {@link useFindingContribution} for a list of findings, one result for each, in
+ * order. A finding is read under the same key as those two, so each read is shared with them. A finding whose scores
+ * haven't arrived has no result yet.
+ */
+export const useFindingsRiskSummaries = (
+  findings: ReadonlyArray<{ ruleId: string; groupHash: string; stillMatches: boolean }>,
+  entityNamesOf: (index: number) => ReadonlyArray<string | undefined>
+): Array<FindingRiskSummary | undefined> => {
+  const { http } = useKibana().services;
+  const spaceId = useSpaceId();
+  return useQueries({
+    queries: findings.map((finding, index) => {
+      const names = [...new Set(entityNamesOf(index).filter((name): name is string => !!name))];
+      return {
+        queryKey: [AI_AGENTS_QUERY_KEYS.riskInputIds, spaceId, 'finding', names],
+        enabled: !!spaceId && names.length > 0 && finding.stillMatches,
+        queryFn: ({ signal }: { signal?: AbortSignal }): Promise<RiskInputsResponse[]> =>
+          Promise.all(
+            names.map((entityName) =>
+              http.post<RiskInputsResponse>(AI_RISK_INPUTS_URL, {
+                version: API_VERSIONS.internal.v1,
+                body: JSON.stringify({ entityName }),
+                signal,
+              })
+            )
+          ),
+        select: (responses: RiskInputsResponse[]): FindingRiskSummary => ({
+          state: getFindingRiskState(finding, responses),
+          contribution: getFindingContribution(finding, responses),
+        }),
+      };
+    }),
+  }).map(({ data }) => data);
+};

@@ -148,6 +148,26 @@ describe('the one conversation view', () => {
     ]);
   });
 
+  it('leaves "on 1 of them" out of the summary of a one-step conversation', () => {
+    jest.mocked(useAiAgentSessionDetail).mockReturnValue({
+      data: {
+        otelMatch: 'session',
+        otelFailed: false,
+        unplacedSteps: [call('call-2', '2026-12-04T12:00:09Z', 'aws s3 rm s3://bucket')],
+        truncated: false,
+      },
+      isLoading: false,
+      isError: false,
+    } as ReturnType<typeof useAiAgentSessionDetail>);
+    renderConversation({
+      sessions: {
+        sessions: [{ alertIds: [alerts[1].id] }],
+        alerts: [alerts[1]],
+      } as unknown as AgentSessions,
+    });
+    expect(screen.getByTestId('aiConversationSummary')).toHaveTextContent(/^1 step · 1 alert$/);
+  });
+
   it('opens every conversation with every step closed, and each alert on its own line', () => {
     renderConversation();
     screen

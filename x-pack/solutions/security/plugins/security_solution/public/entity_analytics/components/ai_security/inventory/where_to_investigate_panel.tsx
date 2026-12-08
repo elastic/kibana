@@ -38,11 +38,14 @@ const OPEN_LEAD = (title: string) =>
 const VIEW_ACTIVITY = i18n.translate(`${ID}.viewActivity`, {
   defaultMessage: 'View matching activity',
 });
-const MATCHES = (count: number) =>
-  i18n.translate(`${ID}.matches`, {
-    defaultMessage: '{count, plural, one {# match} other {# matches}}',
-    values: { count },
-  });
+const ALERT_KIND = i18n.translate(`${ID}.alertKind`, { defaultMessage: 'Alert' });
+const POLICY_KIND = (matches: number | undefined) =>
+  matches === undefined
+    ? i18n.translate(`${ID}.policyKind`, { defaultMessage: 'Policy finding' })
+    : i18n.translate(`${ID}.policyKindMatches`, {
+        defaultMessage: 'Policy finding · {matches, plural, one {# match} other {# matches}}',
+        values: { matches },
+      });
 const ALSO = (names: string) =>
   i18n.translate(`${ID}.also`, { defaultMessage: 'Also: {names}', values: { names } });
 
@@ -151,13 +154,12 @@ const LeadRow = ({
               <MockBadge />
             </EuiFlexItem>
           )}
-          {policy?.matches !== undefined && (
-            <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued" data-test-subj="aiSecurityLeadMatches">
-                {MATCHES(policy.matches)}
-              </EuiText>
-            </EuiFlexItem>
-          )}
+          {/* Which it is, in grey: an alert, or a policy finding and how many actions it still matches. */}
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs" color="subdued" data-test-subj="aiSecurityLeadKind">
+              {policy ? POLICY_KIND(policy.matches) : ALERT_KIND}
+            </EuiText>
+          </EuiFlexItem>
         </EuiFlexGroup>
         <EuiText
           size="xs"

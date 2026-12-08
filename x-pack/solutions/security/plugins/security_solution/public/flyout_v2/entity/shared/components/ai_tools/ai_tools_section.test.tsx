@@ -10,8 +10,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { PolicyFinding } from '../../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import {
   riskInputKey,
-  useFindingContribution,
-  useFindingInRiskScore,
+  useFindingsRiskSummaries,
 } from '../../../../../entity_analytics/components/ai_security/hooks/use_ai_tools';
 import { usePolicyFindings } from '../../../../../entity_analytics/components/ai_security/hooks/use_policies';
 import type { ReviewAlert } from '../../../../../entity_analytics/components/ai_security/sessions/build_session_list';
@@ -51,8 +50,7 @@ jest.mock('../../../../../entity_analytics/components/ai_security/hooks/use_ai_t
   ...jest.requireActual(
     '../../../../../entity_analytics/components/ai_security/hooks/use_ai_tools'
   ),
-  useFindingInRiskScore: jest.fn(),
-  useFindingContribution: jest.fn(),
+  useFindingsRiskSummaries: jest.fn(),
 }));
 
 const session: SessionRecord = {
@@ -97,18 +95,17 @@ beforeEach(() => {
   jest.mocked(usePolicyFindings).mockReturnValue({
     data: { findings: [finding], ruleEvents: 1 },
   } as unknown as ReturnType<typeof usePolicyFindings>);
-  jest.mocked(useFindingInRiskScore).mockReturnValue({
-    data: 'in_score',
-  } as unknown as ReturnType<typeof useFindingInRiskScore>);
-  jest.mocked(useFindingContribution).mockReturnValue({
-    data: 8.32,
-  } as unknown as ReturnType<typeof useFindingContribution>);
+  jest
+    .mocked(useFindingsRiskSummaries)
+    .mockReturnValue([{ state: 'in_score', contribution: 8.32 }]);
 });
 
 const rowOf = (name: string) =>
-  within(screen.getAllByTestId('aiNeedsAttentionRow').find((row) => row.textContent?.includes(name))!);
+  within(
+    screen.getAllByTestId('aiNeedsAttentionRow').find((row) => row.textContent?.includes(name))!
+  );
 
-it('lists the alert and the finding in one list, each with its severity, the tool and what counted', () => {
+it('lists the alert and the finding in one list, and says once that all of them counted in the score', () => {
   render(
     <AiToolsSection
       sessions={[session]}
@@ -120,9 +117,13 @@ it('lists the alert and the finding in one list, each with its severity, the too
   expect(screen.getByTestId('aiNeedsAttentionCounts')).toHaveTextContent(
     '1 alert · 1 policy finding'
   );
+  expect(screen.getByTestId('aiNeedsAttentionNote')).toHaveTextContent(
+    'All 2 counted in the latest risk score.'
+  );
   const alertRow = rowOf('Permission Mode Changed to Bypass');
   expect(alertRow.getByText('Medium')).toBeInTheDocument();
-  expect(alertRow.getByText(/^Alert/)).toHaveTextContent('Alert · Claude Code · In latest risk score');
+  // no mark on a row that counted
+  expect(alertRow.getByText(/^Alert/)).toHaveTextContent(/^Alert · Claude Code$/);
   fireEvent.click(alertRow.getByTestId('aiToolsSectionAlert'));
   expect(openAiAgentSessionFlyoutAsChild).toHaveBeenLastCalledWith(
     expect.objectContaining({ sessionId: session.id, alertId: alert.id, initialAlert: alert })
@@ -130,12 +131,9 @@ it('lists the alert and the finding in one list, each with its severity, the too
 
   const findingRow = rowOf('Claude Code tool call through an');
   expect(findingRow.getByText(/^Policy finding/)).toHaveTextContent(
-    'Policy finding · Claude Code · In latest risk score, +8.32'
+    'Policy finding · Claude Code · +8.32 to the score'
   );
-  expect(useFindingContribution).toHaveBeenCalledWith(
-    finding,
-    expect.arrayContaining(['user:avery'])
-  );
+  expect(useFindingsRiskSummaries).toHaveBeenCalledWith([finding], expect.any(Function));
   fireEvent.click(findingRow.getByTestId('aiToolsSectionFinding'));
   expect(openAiAgentSessionFlyoutAsChild).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -146,15 +144,31 @@ it('lists the alert and the finding in one list, each with its severity, the too
   );
 });
 
-it('retains the distinction between an omitted alert and an unavailable score comparison', () => {
-  const { rerender } = render(<AiToolsSection sessions={[session]} riskInputIds={new Set()} />);
-  expect(rowOf('Permission Mode Changed to Bypass').getByText(/Alert/)).toHaveTextContent(
-    'Alert · Claude Code · Not in the score’s returned inputs'
+it('says "not counted" only on a row that differs, and counts how many did', () => {
+  jest.mocked(useFindingsRiskSummaries).mockReturnValue([{ state: 'not_in_score' }]);
+  render(
+    <AiToolsSection
+      sessions={[session]}
+      riskInputIds={new Set([riskInputKey('alerts-index', alert.id)])}
+    />
   );
-  rerender(<AiToolsSection sessions={[session]} />);
-  expect(
-    rowOf('Permission Mode Changed to Bypass').getByText(/^Alert/)
-  ).not.toHaveTextContent('score');
+  expect(screen.getByTestId('aiNeedsAttentionNote')).toHaveTextContent(
+    '1 of 2 counted in the latest risk score.'
+  );
+  expect(rowOf('Claude Code tool call through an').getByText(/^Policy finding/)).toHaveTextContent(
+    'Policy finding · Claude Code · not counted'
+  );
+  expect(screen.getAllByTestId('aiToolsSectionNotCounted')).toHaveLength(1);
+});
+
+it('has no line when nothing counted or there is no score to compare', () => {
+  jest.mocked(useFindingsRiskSummaries).mockReturnValue([{ state: 'not_in_score' }]);
+  render(<AiToolsSection sessions={[session]} riskInputIds={new Set()} />);
+  expect(screen.queryByTestId('aiNeedsAttentionNote')).not.toBeInTheDocument();
+
+  jest.mocked(useFindingsRiskSummaries).mockReturnValue([undefined]);
+  render(<AiToolsSection sessions={[session]} />);
+  expect(screen.queryByTestId('aiNeedsAttentionNote')).not.toBeInTheDocument();
 });
 
 it('gives a finding with no session to open a plain name', () => {
