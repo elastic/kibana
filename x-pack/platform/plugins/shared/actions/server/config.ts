@@ -403,58 +403,32 @@ export const configSchema = schema.object({
   connectorSigningKeys: schema.object({
     enabled: schema.boolean({ defaultValue: false }),
   }),
-  catalog: schema.object(
-    {
-      enabled: schema.conditional(
-        schema.contextRef('dev'),
-        true,
-        schema.boolean({ defaultValue: false }),
-        schema.oneOf([schema.literal(false)], { defaultValue: false })
-      ),
-      registryUrl: schema.conditional(
-        schema.contextRef('dev'),
-        true,
-        schema.maybe(
-          schema.uri({
-            scheme: ['https', 'http'],
-            validate: (value) => {
-              try {
-                new URL(value);
-              } catch {
-                return 'must be a valid URL';
-              }
-            },
-          })
-        ),
-        schema.never()
-      ),
-      packageName: schema.string({
-        defaultValue: defaultCatalogConfigs.packageName,
-        minLength: 1,
-        maxLength: 256,
-      }),
-      responseTimeout: schema.duration({
-        defaultValue: defaultCatalogConfigs.responseTimeout,
-        min: '1s',
-        max: '5m',
-      }),
-      maxResponseContentLength: schema.byteSize({
-        defaultValue: defaultCatalogConfigs.maxResponseContentLength,
-        min: 1,
-      }),
-      maxManifestEntries: schema.number({
-        defaultValue: defaultCatalogConfigs.maxManifestEntries,
-        min: 1,
-      }),
-    },
-    {
-      validate({ enabled, registryUrl }) {
-        if (enabled && !registryUrl) {
-          return 'must specify [catalog.registryUrl] when [catalog.enabled] is true';
-        }
-      },
-    }
-  ),
+  catalog: schema.object({
+    enabled: schema.conditional(
+      schema.contextRef('dev'),
+      true,
+      schema.boolean({ defaultValue: false }),
+      schema.oneOf([schema.literal(false)], { defaultValue: false })
+    ),
+    packageName: schema.string({
+      defaultValue: defaultCatalogConfigs.packageName,
+      minLength: 1,
+      maxLength: 256,
+    }),
+    responseTimeout: schema.duration({
+      defaultValue: defaultCatalogConfigs.responseTimeout,
+      min: '1s',
+      max: '5m',
+    }),
+    maxResponseContentLength: schema.byteSize({
+      defaultValue: defaultCatalogConfigs.maxResponseContentLength,
+      min: 1,
+    }),
+    maxManifestEntries: schema.number({
+      defaultValue: defaultCatalogConfigs.maxManifestEntries,
+      min: 1,
+    }),
+  }),
 });
 
 export type ActionsConfig = TypeOf<typeof configSchema>;

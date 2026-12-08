@@ -47,6 +47,7 @@ import type { ServerlessPluginSetup, ServerlessPluginStart } from '@kbn/serverle
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { AxiosInstance } from 'axios';
 import type { UsageApiSetup } from '@kbn/usage-api-plugin/server';
+import type { PackageRegistryPluginSetup } from '@kbn/package-registry-plugin/server';
 import type { ConnectorSigningKey, CredentialAccessor } from '@kbn/connector-specs';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import { type ActionsConfig, type EnabledConnectorTypes } from './config';
@@ -146,6 +147,8 @@ import {
   CATALOG_REQUEST_WAIT_MS,
   createAcceptAllCatalogVerifier,
   createConnectorCatalogStorage,
+  CATALOG_PACKAGE_MAX_UNCOMPRESSED_BYTES,
+  createCatalogRegistryReader,
   createEprCatalogSource,
   startConnectorCatalog,
   syncConnectorCatalog,
@@ -297,6 +300,7 @@ export interface ActionsPluginsSetup {
   serverless?: ServerlessPluginSetup;
   cloud: CloudSetup;
   usageApi?: UsageApiSetup;
+  packageRegistry: PackageRegistryPluginSetup;
 }
 
 export interface ActionsPluginsStart {
@@ -326,7 +330,7 @@ export class ActionsPlugin implements Plugin<
 > {
   private readonly logger: Logger;
   private readonly actionsConfig: ActionsConfig;
-  private readonly kibanaVersion: string;
+  private packageRegistry?: PackageRegistryPluginSetup;
   private taskRunnerFactory?: TaskRunnerFactory;
   private actionTypeRegistry?: ActionTypeRegistry;
   private authTypeRegistry?: AuthTypeRegistry;
@@ -369,7 +373,6 @@ export class ActionsPlugin implements Plugin<
       this.logger,
       resolveCustomHosts(this.logger, initContext.config.get<ActionsConfig>())
     );
-    this.kibanaVersion = initContext.env.packageInfo.version;
     this.telemetryLogger = initContext.logger.get('usage');
     this.inMemoryConnectors = [];
     this.inMemoryMetrics = new InMemoryMetrics(initContext.logger.get('in_memory_metrics'));
@@ -380,6 +383,7 @@ export class ActionsPlugin implements Plugin<
     plugins: ActionsPluginsSetup
   ): PluginSetupContract {
     this.licenseState = new LicenseState(plugins.licensing.license$);
+    this.packageRegistry = plugins.packageRegistry;
     this.isESOCanEncrypt = plugins.encryptedSavedObjects.canEncrypt;
 
     if (!this.isESOCanEncrypt) {
@@ -1256,10 +1260,9 @@ export class ActionsPlugin implements Plugin<
   };
 
   private startConnectorCatalog(core: CoreStart): ConnectorCatalogHandle {
-    const { setupContract, actionTypeRegistry, logger, actionsConfig, kibanaVersion } = this;
+    const { setupContract, actionTypeRegistry, logger, actionsConfig, packageRegistry } = this;
     const {
       enabled: isEnabled,
-      registryUrl,
       packageName,
       responseTimeout,
       maxResponseContentLength,
@@ -1273,7 +1276,7 @@ export class ActionsPlugin implements Plugin<
       isEnabled,
       storage,
       sync:
-        isEnabled && registryUrl
+        isEnabled && packageRegistry
           ? async (signal) => {
               const { raw } = (await storage.getManifest({ signal })) ?? {};
               if (raw !== undefined) {
@@ -1285,12 +1288,18 @@ export class ActionsPlugin implements Plugin<
               const { definitionsCreated, assetsCreated, manifestReplaced, manifestUpdateSkipped } =
                 await syncConnectorCatalog({
                   source: createEprCatalogSource({
-                    registryUrl,
+                    // The registry reads through the actions network settings: proxy, TLS,
+                    // allowed hosts, the response timeout and the size limit.
+                    client: packageRegistry.createClient({
+                      read: createCatalogRegistryReader({
+                        timeoutMs: responseTimeout.asMilliseconds(),
+                        maxResponseBytes: maxResponseContentLength.getValueInBytes(),
+                        configurationUtilities: getActionsConfigurationUtilities(actionsConfig),
+                        logger,
+                      }),
+                    }),
                     packageName,
-                    kibanaVersion,
-                    timeoutMs: responseTimeout.asMilliseconds(),
-                    maxResponseBytes: maxResponseContentLength.getValueInBytes(),
-                    configurationUtilities: getActionsConfigurationUtilities(actionsConfig),
+                    maxUnpackedBytes: CATALOG_PACKAGE_MAX_UNCOMPRESSED_BYTES,
                     logger,
                   }),
                   storage,

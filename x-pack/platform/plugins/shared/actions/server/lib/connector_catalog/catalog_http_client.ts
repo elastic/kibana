@@ -9,6 +9,7 @@ import axios, { isAxiosError } from 'axios';
 import type { AxiosResponse } from 'axios';
 import type { Logger } from '@kbn/core/server';
 import { timeoutSignal } from '@kbn/std';
+import type { RegistryReader } from '@kbn/package-registry-plugin/server';
 import type { ActionsConfigurationUtilities } from '../../actions_config';
 import { request } from '../axios_utils';
 import { getErrorMessage } from './get_error_message';
@@ -78,4 +79,15 @@ export const createCatalogHttpClient = ({
   };
 
   return { get };
+};
+
+/**
+ * The catalog HTTP client as a package registry reader, so the registry reads through the actions
+ * network settings: proxy, TLS, allowed hosts, the response timeout and the size limit.
+ */
+export const createCatalogRegistryReader = (
+  options: Parameters<typeof createCatalogHttpClient>[0]
+): RegistryReader => {
+  const { get } = createCatalogHttpClient(options);
+  return async (url, { signal } = {}) => get(new URL(url), { signal });
 };

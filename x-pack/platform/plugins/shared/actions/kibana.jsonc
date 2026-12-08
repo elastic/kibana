@@ -19,7 +19,8 @@
       "taskManager",
       "encryptedSavedObjects",
       "eventLog",
-      "features"
+      "features",
+      "packageRegistry"
     ],
     "optionalPlugins": [
       "usageCollection",
