@@ -82,7 +82,10 @@ const holdInType = (stored: Observable[]) => {
           .filter(({ sort, observable: { id } }) => {
             if (searchAfter == null) return true;
             const compared = compareSortValues(sort, searchAfter, sortOrder);
-            return compared > 0 || (compared === 0 && afterTieId != null && id > afterTieId);
+            return (
+              compared > 0 ||
+              (compared === 0 && afterTieId != null && compareIds(id, afterTieId) > 0)
+            );
           })
           .slice(0, perPage),
         total: matches.length,
