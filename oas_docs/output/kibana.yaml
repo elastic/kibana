@@ -57159,6 +57159,14 @@ paths:
           schema:
             default: false
             type: boolean
+        - description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          in: query
+          name: skipAssetVerification
+          required: false
+          schema:
+            default: false
+            type: boolean
+            x-state: Generally available; added in 9.7.0
       requestBody:
         content:
           application/gzip:
@@ -169723,6 +169731,11 @@ components:
           maxItems: 1000
           minItems: 1
           type: array
+        skip_asset_verification:
+          default: false
+          description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          type: boolean
+          x-state: Generally available; added in 9.7.0
       required:
         - packages
       title: bulk_install_packages_from_registry_request
@@ -176778,6 +176791,11 @@ components:
         ignore_constraints:
           default: false
           type: boolean
+        skip_asset_verification:
+          default: false
+          description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          type: boolean
+          x-state: Generally available; added in 9.7.0
       title: install_package_from_registry_request
       type: object
     Kibana_HTTP_APIs_install_package_response:
