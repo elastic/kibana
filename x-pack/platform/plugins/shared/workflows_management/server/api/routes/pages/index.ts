@@ -137,6 +137,11 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
     if (error) {
       logger.warn(`Workflow page request failed [workflowId=${workflowId}]: ${error}`);
     }
+    // One audit event per visit: the form load and the submit. Opening the page URL is audited
+    // only when it fails, so a wrong link still shows. The shell itself holds no form data.
+    if (kind === 'view' && result.status === 'shell') {
+      return result;
+    }
     audit.logPageRequest(request, {
       kind,
       workflowId,

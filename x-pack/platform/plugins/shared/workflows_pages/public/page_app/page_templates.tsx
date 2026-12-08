@@ -12,6 +12,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormRow,
+  EuiIconTip,
   EuiPanel,
   EuiSpacer,
   EuiText,
@@ -30,7 +31,7 @@ import type {
 import { getSubmitButtonOptions } from '@rjsf/utils';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
-import { CheckboxesWidget, RadioWidget } from './page_widgets';
+import { CheckboxesWidget, HiddenWidget, RadioWidget } from './page_widgets';
 
 const moveUpLabel = i18n.translate('workflowsPages.form.array.moveUp', {
   defaultMessage: 'Move up',
@@ -66,16 +67,20 @@ const FieldTemplate = ({
   uiSchema,
   children,
 }: FieldTemplateProps) => {
-  if (hidden) {
+  // RJSF sets `hidden` only for the widget name. The page resolves names to components.
+  if (hidden || uiSchema?.['ui:widget'] === HiddenWidget) {
     return <div hidden>{children}</div>;
   }
   // An object lays out its own fields. Only a leaf field or a list gets a form row.
   if (schema.type === 'object') {
     return children;
   }
-  const helpText = [rawDescription, rawHelp].filter(Boolean).join(' ');
   // RJSF hides the label of a list, but the list needs its name above it.
   const showLabel = displayLabel || schema.type === 'array';
+  // EUI help pattern: the description is the hint under the field, and `ui:help` is a tooltip
+  // next to the label. A field without a label row (a checkbox) shows both under the field.
+  const showHelpTip = showLabel && Boolean(rawHelp);
+  const helpText = [rawDescription, showHelpTip ? undefined : rawHelp].filter(Boolean).join(' ');
   // A group of controls is named by a legend. A single control by a label for its id.
   const widget = uiSchema?.['ui:widget'];
   const isGroup = schema.type === 'array' || widget === RadioWidget || widget === CheckboxesWidget;
@@ -83,7 +88,19 @@ const FieldTemplate = ({
     <EuiFormRow
       id={id}
       labelType={isGroup ? 'legend' : 'label'}
-      label={showLabel ? label : undefined}
+      label={
+        showLabel ? (
+          <>
+            {label}
+            {showHelpTip && (
+              <>
+                {' '}
+                <EuiIconTip content={rawHelp} position="right" />
+              </>
+            )}
+          </>
+        ) : undefined
+      }
       labelAppend={
         showLabel && required ? (
           <EuiText size="xs" color="subdued">
@@ -146,7 +163,6 @@ interface IconActionProps {
   color?: 'danger';
 }
 
-/** An icon button with its label as a tooltip and an `aria-label`. */
 const IconAction = ({ iconType, label, onClick, isDisabled, color }: IconActionProps) => (
   <EuiToolTip content={label} disableScreenReaderOutput>
     <EuiButtonIcon
@@ -159,7 +175,6 @@ const IconAction = ({ iconType, label, onClick, isDisabled, color }: IconActionP
   </EuiToolTip>
 );
 
-/** One list item with its move, copy, and remove buttons. */
 const ArrayFieldItemTemplate = ({
   children,
   buttonsProps,
@@ -215,7 +230,7 @@ const ArrayFieldItemTemplate = ({
   );
 };
 
-/** A list: the items, then an Add button. The form row around it shows the label and errors. */
+/** The form row around a list shows its label and errors, so the list draws only items and Add. */
 const ArrayFieldTemplate = ({
   items,
   canAdd,

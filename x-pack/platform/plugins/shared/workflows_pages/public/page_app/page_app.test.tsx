@@ -7,6 +7,7 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import moment from 'moment';
 import React from 'react';
 import { httpServiceMock } from '@kbn/core/public/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
@@ -132,6 +133,94 @@ describe('PageApp', () => {
 
     expect(await screen.findByText('Summary is taken')).toBeInTheDocument();
     expect(screen.queryByTestId('workflowPageSubmitted')).not.toBeInTheDocument();
+  });
+
+  it('sends date, date-time, time, and URL fields in their JSON Schema formats', async () => {
+    const http = setup({
+      title: 'Book a slot',
+      inputs: {
+        type: 'object',
+        title: 'Root schema title',
+        properties: {
+          day: { type: 'string', format: 'date', title: 'Day' },
+          slot: { type: 'string', format: 'date-time', title: 'Slot' },
+          start: { type: 'string', format: 'time', title: 'Start' },
+          site: { type: 'string', format: 'uri', title: 'Site' },
+        },
+      },
+    });
+
+    const day = await screen.findByLabelText('Day');
+    // The page draws the heading. RJSF does not draw the root schema title.
+    expect(screen.queryByText('Root schema title')).toBeNull();
+    expect(screen.getByLabelText('Site')).toHaveAttribute('type', 'url');
+
+    fireEvent.change(day, { target: { value: '12/08/2026' } });
+    fireEvent.change(screen.getByLabelText('Slot'), { target: { value: '12/08/2026 10:30' } });
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '10:30' } });
+    await userEvent.type(screen.getByLabelText('Site'), 'https://example.com');
+    await userEvent.click(screen.getByTestId('workflowPageSubmit'));
+
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(apiPath, {
+        body: JSON.stringify({
+          day: '2026-12-08',
+          slot: moment('12/08/2026 10:30', 'MM/DD/YYYY HH:mm').toISOString(),
+          start: '10:30:00',
+          site: 'https://example.com',
+        }),
+      })
+    );
+  });
+
+  it('draws no row for a hidden field, sends its value, and sends a range as a number', async () => {
+    const http = setup({
+      title: 'Rate us',
+      inputs: {
+        type: 'object',
+        properties: {
+          rating: { type: 'integer', title: 'Rating', minimum: 0, maximum: 5 },
+          source: { type: 'string', title: 'Source', default: 'web-form' },
+        },
+      },
+      ui: { rating: { 'ui:widget': 'range' }, source: { 'ui:widget': 'hidden' } },
+    });
+
+    expect(await screen.findByTestId('workflowPageSubmit')).toBeInTheDocument();
+    expect(screen.queryByText('Source')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Rating'), { target: { value: '4' } });
+    await userEvent.click(screen.getByTestId('workflowPageSubmit'));
+
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(apiPath, {
+        body: JSON.stringify({ rating: 4, source: 'web-form' }),
+      })
+    );
+  });
+
+  it('draws a checkbox per choice of a multiple-choice list and sends the picks', async () => {
+    const http = setup({
+      title: 'Interests',
+      inputs: {
+        type: 'object',
+        properties: {
+          interests: {
+            type: 'array',
+            title: 'Interests',
+            items: { type: 'string', enum: ['security', 'search'] },
+          },
+        },
+      },
+    });
+
+    await userEvent.click(await screen.findByLabelText('search'));
+    await userEvent.click(screen.getByTestId('workflowPageSubmit'));
+
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(apiPath, {
+        body: JSON.stringify({ interests: ['search'] }),
+      })
+    );
   });
 
   it.each(XSS_PAYLOADS)('renders author text as plain text: %s', async (payload) => {
