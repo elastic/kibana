@@ -34,8 +34,10 @@ describe('AgentDetailsJsonFlyout', () => {
     });
   });
 
-  const renderComponent = () => {
-    return renderWithI18n(<AgentDetailsJsonFlyout agent={agent} onClose={jest.fn()} />);
+  const renderComponent = (overrides: Partial<Agent> = {}) => {
+    return renderWithI18n(
+      <AgentDetailsJsonFlyout agent={{ ...agent, ...overrides }} onClose={jest.fn()} />
+    );
   };
 
   it('renders a title with the agent id if host name is not defined', () => {
@@ -51,6 +53,22 @@ describe('AgentDetailsJsonFlyout', () => {
     };
     const result = renderComponent();
     expect(result.getByText("'456' agent details")).toBeInTheDocument();
+  });
+
+  it('renders collector wording for an OpAMP collector', () => {
+    const result = renderComponent({ type: 'OPAMP' });
+    expect(result.getByText("'456' collector details")).toBeInTheDocument();
+    expect(result.queryByText(/agent details/)).not.toBeInTheDocument();
+    expect(result.getByText(/raw collector data tracked by Fleet/)).toBeInTheDocument();
+    expect(result.getByText(/troubleshooting the OpenTelemetry collector/)).toBeInTheDocument();
+    expect(result.queryByText(/Elastic Agent/)).not.toBeInTheDocument();
+  });
+
+  it('renders agent wording for a regular agent', () => {
+    const result = renderComponent();
+    expect(result.getByText("'456' agent details")).toBeInTheDocument();
+    expect(result.getByText(/raw agent data tracked by Fleet/)).toBeInTheDocument();
+    expect(result.getByText(/troubleshooting Elastic Agent/)).toBeInTheDocument();
   });
 
   it('does not add a link to the page after clicking Download', () => {
