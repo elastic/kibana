@@ -125,6 +125,58 @@ describe('SamplePreviewPane', () => {
     expect(sample).toHaveBeenCalledTimes(3);
   });
 
+  it('shows the columns of a signal after a column of another one was hidden', async () => {
+    renderPane('records');
+
+    const severity = await screen.findByRole('columnheader', { name: /log\.severity_text/ });
+    fireEvent.click(within(severity).getByRole('button'));
+    fireEvent.click(await screen.findByText('Hide column'));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('columnheader', { name: /log\.severity_text/ })
+      ).not.toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByTestId('streamsSamplePreviewSignal-traces'));
+
+    expect(await screen.findByRole('columnheader', { name: /span\.name/ })).toBeInTheDocument();
+  });
+
+  it('shows the errors on the way when no record arrives', async () => {
+    const sample = jest.fn(async () => ({
+      records: [],
+      scanned: 500,
+      elsewhere: [],
+      problems: [
+        {
+          pipeline: 'main',
+          effect: 'batch_dropped' as const,
+          message: 'ParseJSON(log.body): invalid character',
+          count: 500,
+        },
+      ],
+      reason: 'exhausted' as const,
+    }));
+    render(
+      <EuiProvider>
+        <I18nProvider>
+          <UnitPreviewClientProvider client={{ sample }}>
+            <SamplePreviewPane
+              unit={SAMPLE_PREVIEW_UNIT}
+              slot={SAMPLE_PREVIEW_PIPELINE_SLOT}
+              readOnly={false}
+            />
+          </UnitPreviewClientProvider>
+        </I18nProvider>
+      </EuiProvider>
+    );
+
+    expect(await screen.findByTestId('streamsSamplePreviewEmpty-elsewhere')).toBeInTheDocument();
+    expect(screen.getByTestId('streamsSamplePreviewProblems')).toHaveTextContent(
+      'ParseJSON(log.body): invalid character (500 records, the batch was dropped)'
+    );
+  });
+
   it('hides the switcher for a node with one signal', () => {
     renderPane('records', { unit: SAMPLE_PREVIEW_METRICS_UNIT });
 

@@ -15,7 +15,13 @@ import {
   routeTargets,
   type ProcessingNodeRef,
 } from '../unit_graph';
-import { PIPELINE_ENTRY, readRoutes, type RouteRule, type UnitSignal } from '../unit_pipeline';
+import {
+  PIPELINE_ENTRY,
+  readRoutes,
+  type PipelineConfig,
+  type RouteRule,
+  type UnitSignal,
+} from '../unit_pipeline';
 import { getProcessingSlotTelemetry } from '../unit_processing';
 import type { Unit } from '../unit_repository';
 
@@ -26,16 +32,48 @@ export interface PreviewRequestTarget {
   node: UnitPreviewNode;
 }
 
+/** A rule with the telemetry selector of the `routes` entry it sits in. */
+interface ScopedRoute {
+  route: RouteRule;
+  entryTelemetry?: readonly UnitSignal[];
+}
+
+/** The pipeline's rules across all of its `routes` entries, in declaration order. */
+const readScopedRoutes = (config: PipelineConfig): ScopedRoute[] =>
+  config.flatMap((entry) =>
+    entry.name === PIPELINE_ENTRY.routes
+      ? entry.value.map((route) => ({ route, entryTelemetry: entry.telemetry }))
+      : []
+  );
+
+/**
+ * Whether `sent` is what publishing makes of the staged selector: it is kept or narrowed, and
+ * never added, removed or widened.
+ */
+const isNarrowedFrom = (
+  staged: readonly UnitSignal[] | undefined,
+  sent: readonly UnitSignal[] | undefined
+): boolean =>
+  staged === undefined || sent === undefined
+    ? staged === sent
+    : sent.every((signal) => staged.includes(signal));
+
 /**
  * Whether `sent` is what publishing makes of the staged rule: it keeps the condition and the
- * action, and can only lose targets. A rule that lost them all is not sent.
+ * action, can only lose targets, and can only narrow the telemetry of the rule and of its entry.
+ * A rule that lost all of its targets, or whose telemetry does not reach the pipeline, is not
+ * sent, so two rules that differ only by their telemetry are told apart by it.
  */
-const isSentFormOf = (staged: RouteRule, sent: RouteRule): boolean => {
-  if (!isSameCondition(staged, sent)) {
+const isSentFormOf = (staged: ScopedRoute, sent: ScopedRoute): boolean => {
+  if (
+    !isSameCondition(staged.route, sent.route) ||
+    !isNarrowedFrom(staged.route.telemetry, sent.route.telemetry) ||
+    !isNarrowedFrom(staged.entryTelemetry, sent.entryTelemetry)
+  ) {
     return false;
   }
-  const stagedTargets = routeTargets(staged);
-  return routeTargets(sent).every((target) =>
+  const stagedTargets = routeTargets(staged.route);
+  return routeTargets(sent.route).every((target) =>
     stagedTargets.some(({ kind, id }) => kind === target.kind && id === target.id)
   );
 };
@@ -43,12 +81,12 @@ const isSentFormOf = (staged: RouteRule, sent: RouteRule): boolean => {
 /**
  * The position in the sent pipeline of the staged rule at `routeIndex`, or `undefined` when the
  * rule is not sent. Publishing drops rules and never reorders them, so the sent rules are matched
- * to the staged ones in order, by condition and action. It is the inverse of what
+ * to the staged ones in order, by condition, action and telemetry. It is the inverse of what
  * `getRoutingDiagnostics` does for a rejected save.
  */
 const findSentRouteIndex = (
-  stagedRoutes: readonly RouteRule[],
-  sentRoutes: readonly RouteRule[],
+  stagedRoutes: readonly ScopedRoute[],
+  sentRoutes: readonly ScopedRoute[],
   routeIndex: number
 ): number | undefined => {
   let sentIndex = 0;
@@ -89,8 +127,8 @@ export const toPreviewRequestTarget = (
   const stagedPipeline = stagedUnit.unit.pipelines.find(({ id }) => id === slot.pipelineId);
   const route = stagedPipeline
     ? findSentRouteIndex(
-        readRoutes(stagedPipeline.config),
-        readRoutes(sentPipeline.config),
+        readScopedRoutes(stagedPipeline.config),
+        readScopedRoutes(sentPipeline.config),
         slot.routeIndex
       )
     : undefined;

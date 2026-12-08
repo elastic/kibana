@@ -129,6 +129,59 @@ describe('toPreviewRequestTarget', () => {
     ).toEqual({ pipeline: 'main', route: 0 });
   });
 
+  describe('rules that differ only by their telemetry', () => {
+    // Metrics never reach the pipeline, so the wiring scoped to them is not sent.
+    const logsUnit = (config: UnitPipeline['config']): Unit => ({
+      unit: {
+        sources: [{ id: 'src', type: 'otlp', supported_telemetry: ['logs'] }],
+        destinations: [
+          { id: 'es-all', type: 'elasticsearch', supported_telemetry: ['logs', 'metrics'] },
+        ],
+        processors: [],
+        pipelines: [{ id: 'main', supported_telemetry: ['logs', 'metrics'], config }],
+      },
+      ui_metadata: {},
+    });
+    const routeAt = (staged: Unit, routeIndex: number) =>
+      toPreviewRequestTarget(staged, { kind: 'route', pipelineId: 'main', routeIndex });
+
+    it('tells a rule whose telemetry does not arrive from a later one that is sent', () => {
+      const metricsRule: RouteRule = { telemetry: ['metrics'], destinations: ['es-all'] };
+      const logsRule: RouteRule = { telemetry: ['logs'], destinations: ['es-all'] };
+      const staged = logsUnit([
+        { name: 'sources', value: ['src'] },
+        { name: 'routes', value: [metricsRule, logsRule] },
+      ]);
+
+      expect(routeAt(staged, 0)).toBeUndefined();
+      expect(routeAt(staged, 1)?.node).toEqual({ pipeline: 'main', route: 0 });
+    });
+
+    it('tells the rules of a routes entry that is not sent from those of a later entry', () => {
+      const rule: RouteRule = { destinations: ['es-all'] };
+      const staged = logsUnit([
+        { name: 'sources', value: ['src'] },
+        { name: 'routes', telemetry: ['metrics'], value: [rule] },
+        { name: 'routes', telemetry: ['logs'], value: [rule] },
+      ]);
+
+      expect(routeAt(staged, 0)).toBeUndefined();
+      expect(routeAt(staged, 1)?.node).toEqual({ pipeline: 'main', route: 0 });
+    });
+
+    it('still matches a rule whose telemetry is narrowed on the way', () => {
+      const first: RouteRule = { telemetry: ['logs', 'metrics'], destinations: ['es-all'] };
+      const second: RouteRule = { telemetry: ['logs'], destinations: ['es-all'] };
+      const staged = logsUnit([
+        { name: 'sources', value: ['src'] },
+        { name: 'routes', value: [first, second] },
+      ]);
+
+      expect(routeAt(staged, 0)?.node).toEqual({ pipeline: 'main', route: 0 });
+      expect(routeAt(staged, 1)?.node).toEqual({ pipeline: 'main', route: 1 });
+    });
+  });
+
   it('has no target for a pipeline that is not connected', () => {
     const staged = unitWith([
       {

@@ -287,13 +287,33 @@ function SamplePreview({
     }
     if (state.status === SAMPLE_STATUS.loaded) {
       // A loaded signal is one the machine asked for, which it only does for these.
+      // Keyed by the signal: the table keeps its sorting and its hidden and moved columns, and
+      // the columns of one signal are not those of the next.
       return isFlattenable(selectedSignal) ? (
-        <SampleTable state={state} signal={selectedSignal} />
+        <SampleTable key={selectedSignal} state={state} signal={selectedSignal} />
       ) : null;
     }
     const view = toEmptyView(state, selectedSignal, target);
     if (view) {
-      return <SampleEmptyState view={view} onRetry={canRefresh ? refresh : undefined} />;
+      const emptyState = (
+        <SampleEmptyState view={view} onRetry={canRefresh ? refresh : undefined} />
+      );
+      // The errors on the way can be why no record arrives, so they are shown here too.
+      return state.status === SAMPLE_STATUS.empty && state.problems.length > 0 ? (
+        <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
+          <EuiFlexItem
+            grow={false}
+            css={css`
+              padding: ${euiTheme.size.s} ${euiTheme.size.l} 0;
+            `}
+          >
+            <SampleProblems problems={state.problems} />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>{emptyState}</EuiFlexItem>
+        </EuiFlexGroup>
+      ) : (
+        emptyState
+      );
     }
     return (
       <EuiFlexGroup
@@ -333,6 +353,8 @@ function SamplePreview({
           alignItems="center"
           gutterSize="s"
           responsive={false}
+          // The controls go under the tab when the pane is dragged too narrow for one row.
+          wrap
           css={css`
             padding: ${euiTheme.size.s} ${euiTheme.size.l} 0;
             border-bottom: ${euiTheme.border.thin};

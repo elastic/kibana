@@ -211,6 +211,18 @@ describe('preview pane', () => {
     );
   });
 
+  it('puts a separator that can be dragged between the processors and the preview', () => {
+    renderFlyout();
+
+    expect(screen.getByTestId('streamsProcessingFlyoutResize')).toBeInTheDocument();
+    expect(screen.getByTestId('streamsProcessingFlyoutProcessors')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('streamsProcessingFlyoutPreview')).getByTestId(
+        'streamsSamplePreviewPane'
+      )
+    ).toBeInTheDocument();
+  });
+
   it('does not sample for a node that is not in the unit yet', () => {
     renderFlyout();
 
