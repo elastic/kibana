@@ -463,10 +463,7 @@ const backfillSyncMarkerIndex = async ({
     return;
   }
 
-  await sourceClient.update({
-    id: existing.id,
-    integrations: { syncMarkerIndex: expectedSyncMarkerIndex },
-  });
+  await sourceClient.setSyncMarkerIndex(existing.id, expectedSyncMarkerIndex);
   logger.info(
     `Backfilled missing integrations.syncMarkerIndex on entity source '${entitySourceInput.name}'`
   );

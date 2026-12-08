@@ -800,6 +800,9 @@ Updates the details of an existing monitored privileged user by their document I
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .send(props.body as object);
   },
+  /**
+   * Update an index or store entity source. Managed entity sources and entity analytics integration sources are maintained by the system: a request that updates one, or that changes the type of a source to `entity_analytics_integration`, is rejected with a 400 and changes nothing.
+   */
   updateWatchlistEntitySource(
     props: UpdateWatchlistEntitySourceProps,
     kibanaSpace: string = 'default'

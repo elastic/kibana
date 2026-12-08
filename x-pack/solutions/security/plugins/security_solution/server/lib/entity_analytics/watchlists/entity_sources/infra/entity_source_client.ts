@@ -25,6 +25,7 @@ import type {
   ListWatchlistEntitySourcesResponse,
 } from '../../../../../../common/api/entity_analytics/watchlists/data_source/list.gen';
 import type { StartPlugins } from '../../../../../plugin';
+import { RULE_BASED_SOURCE_TYPES } from './constants';
 import { watchlistEntitySourceTypeName } from './entity_source_type';
 import type { EntitySourceApiKeyFields } from './entity_source_type';
 import {
@@ -50,6 +51,9 @@ interface UpsertResult {
 
 const ENCRYPTION_REQUIRED_ERROR =
   'Index-type entity sources require encrypted saved objects. Ensure xpack.encryptedSavedObjects.encryptionKey is configured.';
+
+const isRuleBasedSourceType = (type: MonitoringEntitySource['type']): boolean =>
+  RULE_BASED_SOURCE_TYPES.some((ruleBasedType) => ruleBasedType === type);
 
 export class WatchlistEntitySourceClient {
   constructor(private readonly dependencies: WatchlistEntitySourceClientDependencies) {}
@@ -124,7 +128,41 @@ export class WatchlistEntitySourceClient {
     return { action: 'created', source: created };
   }
 
+  /**
+   * Updates a rule-based (index or store) entity source for a user. Managed sources and integration
+   * sources are owned by the system, so updating them, or turning a source into one, is a 400.
+   */
   async update(
+    entitySource: Partial<MonitoringEntitySource> & { id: string },
+    request?: KibanaRequest
+  ): Promise<MonitoringEntitySource> {
+    const currentSource = await this.get(entitySource.id);
+
+    if (currentSource.managed === true) {
+      throw Boom.badRequest(`Cannot update managed entity source '${entitySource.id}'`);
+    }
+
+    const newType = entitySource.type ?? currentSource.type;
+    if (!isRuleBasedSourceType(currentSource.type) || !isRuleBasedSourceType(newType)) {
+      throw Boom.badRequest(
+        `Cannot update entity source '${entitySource.id}': only index and store entity sources can be updated`
+      );
+    }
+
+    return this.applyUpdate(currentSource, entitySource, request);
+  }
+
+  /**
+   * Sets the index an integration source reads its full sync markers from. Only for the prebuilt
+   * watchlists installer: unlike `update`, it also writes to managed sources.
+   */
+  async setSyncMarkerIndex(id: string, syncMarkerIndex: string): Promise<void> {
+    const currentSource = await this.get(id);
+    await this.applyUpdate(currentSource, { id, integrations: { syncMarkerIndex } });
+  }
+
+  private async applyUpdate(
+    currentSource: MonitoringEntitySource,
     entitySource: Partial<MonitoringEntitySource> & { id: string },
     request?: KibanaRequest
   ): Promise<MonitoringEntitySource> {
@@ -132,7 +170,6 @@ export class WatchlistEntitySourceClient {
     const [coreStart] = await getStartServices();
 
     // Step 1: Validate index permissions
-    const currentSource = await this.get(entitySource.id);
     const newType = entitySource.type ?? currentSource?.type;
     const indexPatternToCheck =
       newType === 'index' ? (entitySource.indexPattern ?? currentSource?.indexPattern) : undefined;
@@ -404,7 +441,9 @@ export class WatchlistEntitySourceClient {
     if (!moment(lastProcessedMarker).isValid()) {
       throw new Error(`Invalid timestamp: ${lastProcessedMarker}`);
     }
-    await this.update({
+    // Not `update`: the markers are written to managed integration sources
+    const currentSource = await this.get(source.id);
+    await this.applyUpdate(currentSource, {
       ...source,
       integrations: {
         syncData: {
@@ -429,7 +468,9 @@ export class WatchlistEntitySourceClient {
     if (!moment(lastFullSyncMarker).isValid()) {
       throw new Error(`Invalid timestamp: ${lastFullSyncMarker}`);
     }
-    await this.update({
+    // Not `update`: the markers are written to managed integration sources
+    const currentSource = await this.get(source.id);
+    await this.applyUpdate(currentSource, {
       ...source,
       integrations: {
         syncData: {

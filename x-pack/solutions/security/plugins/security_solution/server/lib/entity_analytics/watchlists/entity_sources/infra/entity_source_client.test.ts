@@ -462,6 +462,97 @@ describe('WatchlistEntitySourceClient', () => {
       expect(mockValidateIndexPermissions).toHaveBeenCalledWith(esClient, 'logs-*');
     });
 
+    describe('sources owned by the system', () => {
+      const mockStoredSource = (attributes: Record<string, unknown>) =>
+        soClient.get.mockResolvedValue({
+          id: 'source-id',
+          type: watchlistEntitySourceTypeName,
+          references: [],
+          attributes,
+        } as never);
+
+      const expectNothingWritten = () => {
+        expect(soClient.update).not.toHaveBeenCalled();
+        expect(mockGrantEntitySourceApiKey).not.toHaveBeenCalled();
+        expect(mockInvalidateEntitySourceApiKey).not.toHaveBeenCalled();
+      };
+
+      it.each([
+        { name: 'okta-POC' },
+        { queryRule: 'user.name: "ATTACKER_FILTER"' },
+        { indexPattern: '.security-solution-*' },
+        { enabled: false },
+        { type: 'index' as const, indexPattern: 'logs-*', name: 'okta-as-index' },
+      ])('rejects %j for a managed integration source and writes nothing', async (update) => {
+        mockStoredSource({
+          type: 'entity_analytics_integration',
+          name: 'okta',
+          integrationName: 'entityanalytics_okta',
+          indexPattern: 'logs-entityanalytics_okta.user-default',
+          queryRule: 'user.roles: ("Super Administrator")',
+          managed: true,
+        });
+
+        await expect(
+          client.update({ id: 'source-id', ...update }, httpServerMock.createKibanaRequest())
+        ).rejects.toMatchObject({
+          output: { statusCode: 400 },
+          message: "Cannot update managed entity source 'source-id'",
+        });
+
+        expectNothingWritten();
+      });
+
+      it('rejects a managed source even when it is rule-based', async () => {
+        mockStoredSource({ type: 'store', name: 'Managed store', managed: true });
+
+        await expect(
+          client.update({ id: 'source-id', queryRule: 'entity.id: *' })
+        ).rejects.toMatchObject({
+          output: { statusCode: 400 },
+          message: "Cannot update managed entity source 'source-id'",
+        });
+
+        expectNothingWritten();
+      });
+
+      it('rejects an integration source that is not managed', async () => {
+        mockStoredSource({
+          type: 'entity_analytics_integration',
+          name: 'okta',
+          integrationName: 'entityanalytics_okta',
+          indexPattern: 'logs-entityanalytics_okta.user-default',
+          managed: false,
+        });
+
+        await expect(
+          client.update({ id: 'source-id', indexPattern: 'secret-*' })
+        ).rejects.toMatchObject({
+          output: { statusCode: 400 },
+          message: expect.stringContaining('only index and store entity sources can be updated'),
+        });
+
+        expectNothingWritten();
+      });
+
+      it('rejects turning a rule-based source into an integration source', async () => {
+        // Default get mock returns a store source that is not managed
+        await expect(
+          client.update({
+            id: 'source-id',
+            type: 'entity_analytics_integration',
+            integrationName: 'entityanalytics_okta',
+            indexPattern: 'secret-*',
+          })
+        ).rejects.toMatchObject({
+          output: { statusCode: 400 },
+          message: expect.stringContaining('only index and store entity sources can be updated'),
+        });
+
+        expectNothingWritten();
+      });
+    });
+
     describe('API key rotation on index pattern change', () => {
       it('invalidates old key and grants a new one when the index pattern changes', async () => {
         const sourceAttributes = {
@@ -653,6 +744,33 @@ describe('WatchlistEntitySourceClient', () => {
 
         expect(mockGrantEntitySourceApiKey).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('setSyncMarkerIndex', () => {
+    it('writes only the sync marker index, also to a managed integration source', async () => {
+      soClient.get.mockResolvedValue({
+        id: 'source-id',
+        type: watchlistEntitySourceTypeName,
+        references: [],
+        attributes: {
+          type: 'entity_analytics_integration',
+          name: 'okta',
+          managed: true,
+          integrations: { syncData: { lastUpdateProcessed: '2024-01-01T00:00:00Z' } },
+        },
+      } as never);
+      soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
+      soClient.update.mockResolvedValue({ id: 'source-id', attributes: {} } as never);
+
+      await client.setSyncMarkerIndex('source-id', 'logs-entityanalytics_okta.entity-default');
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        watchlistEntitySourceTypeName,
+        'source-id',
+        { integrations: { syncMarkerIndex: 'logs-entityanalytics_okta.entity-default' } },
+        { refresh: 'wait_for' }
+      );
     });
   });
 
@@ -867,6 +985,7 @@ describe('WatchlistEntitySourceClient', () => {
       indexPattern: 'logs-entityanalytics_okta.user-default',
       integrationName: 'entityanalytics_okta',
       enabled: true,
+      managed: true,
       integrations: {
         syncData: {
           lastUpdateProcessed: '2024-01-15T12:00:00Z',
@@ -874,6 +993,17 @@ describe('WatchlistEntitySourceClient', () => {
         },
       },
     };
+
+    beforeEach(() => {
+      // The markers are written to managed integration sources, which users cannot update
+      const { id, ...attributes } = source;
+      soClient.get.mockResolvedValue({
+        id,
+        type: watchlistEntitySourceTypeName,
+        references: [],
+        attributes,
+      } as never);
+    });
 
     it('getLastProcessedMarker returns the stored marker', async () => {
       const result = await client.getLastProcessedMarker(source);

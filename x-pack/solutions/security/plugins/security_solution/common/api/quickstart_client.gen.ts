@@ -3781,6 +3781,9 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
+  /**
+   * Update an index or store entity source. Managed entity sources and entity analytics integration sources are maintained by the system: a request that updates one, or that changes the type of a source to `entity_analytics_integration`, is rejected with a 400 and changes nothing.
+   */
   async updateWatchlistEntitySource(props: UpdateWatchlistEntitySourceProps) {
     this.log.info(`${new Date().toISOString()} Calling API UpdateWatchlistEntitySource`);
     return this.kbnClient
