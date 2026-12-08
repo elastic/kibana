@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { LOG_RATE_ANALYSIS_TYPE } from '@kbn/aiops-log-rate-analysis';
+import { LOG_RATE_ANALYSIS_TYPE } from '@kbn/aiops-log-rate-analysis/log_rate_analysis_type';
 import { kibanaSampleDataLogsSignificantTermsBase } from '@kbn/aiops-test-utils/kibana_sample_data_logs/significant_terms';
 
 import type { TestData } from '../../types';
@@ -18,7 +18,10 @@ export const kibanaLogsDataViewTestData: TestData = {
   isSavedSearch: false,
   sourceIndexOrSavedSearch: 'kibana_sample_data_logstsdb',
   brushIntervalFactor: 1,
-  chartClickCoordinates: [235, 0],
+  // Offset from the chart canvas center that hits the middle of the 2023-05-27 bar
+  // (the detected change point) so the analysis auto-runs. The bars are ~19px wide
+  // with ~1.5px gaps; aiming for the center keeps the click off the bar edges.
+  chartClickCoordinates: [245, 0],
   columnSelectorSearch: 'p-value',
   fieldSelectorSearch: 'referer',
   fieldSelectorApplyAvailable: true,

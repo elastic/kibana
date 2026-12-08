@@ -6,7 +6,6 @@
  */
 
 import { ToolResultType } from '@kbn/agent-builder-common';
-import type { StartServicesAccessor } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
@@ -14,17 +13,21 @@ import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint
 import { PolicyOperatingSystem, ProtectionModes } from '../../../../../common/endpoint/types';
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import { createToolHandlerContext } from '../../../__mocks__/test_helpers';
-import type { AssessPolicyChangeParams, PolicyChangeFact } from '../domain/impact';
-import { assessPolicyChangeParamsSchema } from '../domain/impact';
-import type { AssessPolicyChangeDto } from '../services/assess_change';
-import { assessChange } from '../services/assess_change';
+import type { AssessPolicyChangeParams } from '../../../../../common/workflows/step_types/endpoint/policies/policy_change_operation';
+import type { PolicyChangeFact } from '../../../../endpoint/services/policy_management/domain/impact';
+import { assessPolicyChangeParamsSchema } from '../../../../../common/workflows/step_types/endpoint/policies/policy_change_operation';
+import type { AssessPolicyChangeDto } from '../../../../endpoint/services/policy_management/services/assess_change';
+import { assessChange } from '../../../../endpoint/services/policy_management/services/assess_change';
 import { createPolicyTool } from './create_policy_tool';
 import {
   ASSESS_POLICY_CHANGE_TOOL_ID,
   assessPolicyChangeSchema,
   createAssessPolicyChangeTool,
 } from './assess_policy_change';
-import { estimateGuardedEnvelopeTokens, fitsGuardedEnvelope } from './trim_policy_result';
+import {
+  estimateGuardedEnvelopeTokens,
+  fitsGuardedEnvelope,
+} from '../../../../endpoint/services/policy_management/presentation/trim_policy_result';
 
 jest.mock('./create_policy_tool', () => {
   const actual = jest.requireActual('./create_policy_tool');
@@ -36,14 +39,11 @@ jest.mock('./create_policy_tool', () => {
 
 const mockedCreatePolicyTool = jest.mocked(createPolicyTool);
 
-jest.mock('../services/assess_change', () => ({
+jest.mock('../../../../endpoint/services/policy_management/services/assess_change', () => ({
   assessChange: jest.fn(),
 }));
 
 const SPACE_ID = 'space-marketing';
-const getStartServices = jest.fn(async () => [
-  { savedObjects: { getScopedClient: jest.fn().mockReturnValue({}) } },
-]) as unknown as StartServicesAccessor;
 const mockedAssessChange = jest.mocked(assessChange);
 
 const MIXED_STATUS: Readonly<Record<string, number>> = {
@@ -96,6 +96,7 @@ interface AssessmentFixture {
   normalizedDiff?: AssessPolicyChangeDto['assessment']['normalizedDiff'];
   sideEffects?: AssessPolicyChangeDto['assessment']['sideEffects'];
   globalBlockers?: AssessPolicyChangeDto['assessment']['globalBlockers'];
+  advisories?: AssessPolicyChangeDto['assessment']['advisories'];
   enrollment?: AssessPolicyChangeDto['enrollment'];
 }
 
@@ -145,6 +146,7 @@ const createDto = (overrides: AssessmentFixture = {}): AssessPolicyChangeDto => 
       normalizedDiff,
       sideEffects,
       globalBlockers: overrides.globalBlockers ?? [],
+      advisories: overrides.advisories ?? [],
     },
   };
 };
@@ -181,7 +183,6 @@ const getResult = async (
 ) => {
   const tool = createAssessPolicyChangeTool({
     endpointAppContextService: options.endpointAppContextService ?? createAuthorizedService(),
-    getStartServices,
   });
   const result = await tool.handler(params, options.ctx ?? createContext());
   if (!('results' in result)) {
@@ -199,13 +200,11 @@ describe('createAssessPolicyChangeTool', () => {
     const endpointAppContextService = createAuthorizedService();
     const tool = createAssessPolicyChangeTool({
       endpointAppContextService,
-      getStartServices,
     });
 
     expect(mockedCreatePolicyTool).toHaveBeenCalledWith(
       expect.objectContaining({
         endpointAppContextService,
-        getStartServices,
         id: ASSESS_POLICY_CHANGE_TOOL_ID,
         schema: assessPolicyChangeSchema,
         maxResultTokens: 12_000,
@@ -337,11 +336,19 @@ describe('createAssessPolicyChangeTool', () => {
         documentation: 'D'.repeat(200_000),
       },
     };
+    const advisory = {
+      code: 'protection_weakened' as const,
+      protection: 'malware' as const,
+      os: [PolicyOperatingSystem.windows, PolicyOperatingSystem.mac, PolicyOperatingSystem.linux],
+      to: 'off' as const,
+      text: 'Malware protection on Windows, macOS, Linux is turned off: this protection no longer detects or blocks threats.',
+    };
     mockedAssessChange.mockResolvedValue(
       createDto({
         changes: [hugeFact],
         normalizedDiff: [],
         sideEffects: [],
+        advisories: [advisory],
       })
     );
 
@@ -364,6 +371,7 @@ describe('createAssessPolicyChangeTool', () => {
     );
     expect(presented).not.toHaveProperty('requested_impact_value_truncated');
     expect(presented).not.toHaveProperty('requested_impact_value_total');
+    expect(presented.advisories).toEqual([advisory]);
     expect(fitsGuardedEnvelope(presented, 12_000)).toBe(true);
   });
 });

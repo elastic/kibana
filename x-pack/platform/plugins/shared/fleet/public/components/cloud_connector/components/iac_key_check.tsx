@@ -14,11 +14,13 @@ import { CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS } from '../../../../common/serv
 import {
   IAC_PROVISIONER_KEY_CHECK_ACTION_EVENT,
   type IacKeyCheckAction,
+  type IacKeyCheckActionSurface,
 } from '../../../../common/telemetry/iac_provisioner_events';
 import type { RenderIacTemplateIntegration } from '../../../../common/types/rest_spec/iac_provisioner';
 import type { AccountType } from '../../../types';
 import { useIacProvisioner, useStartServices } from '../../../hooks';
-import { useVerifyIacKey } from '../hooks/use_verify_iac_key';
+import { useVerifyIacKey, VERIFY_IAC_KEY_QUERY_KEY } from '../hooks/use_verify_iac_key';
+import type { VerifyCloudConnectorIacKeyResponse } from '../../../../common/types/rest_spec/cloud_connector';
 import { updateCloudConnector } from '../hooks/use_update_cloud_connector';
 import {
   useCloudConnectorTemplate,
@@ -63,12 +65,16 @@ export interface IacKeyCheckProps {
    * the details belong to this identity and this set.
    */
   onTemplateRecorded?: (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => void;
+  /** The UI surface reported with the check's telemetry events. */
+  telemetrySurface?: IacKeyCheckActionSurface;
+  /** The host saves whatever the check says, so a failed check reads "update available". */
+  isUpdateOptional?: boolean;
 }
 
 /**
  * Asks the server whether the connector's deployed template covers its saved policies plus
- * `integrations`, and offers the CloudFormation update when it does not. Only the AWS onboarding
- * renders it, so its telemetry reports the 'onboarding' surface.
+ * `integrations`, and offers the CloudFormation update when it does not. Its telemetry reports
+ * `telemetrySurface`: 'onboarding' unless the host says otherwise.
  */
 export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   cloudConnectorId,
@@ -79,6 +85,8 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   onValidityChange,
   writeOnRender = true,
   onTemplateRecorded,
+  telemetrySurface = 'onboarding',
+  isUpdateOptional = false,
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const { analytics, http } = useStartServices();
@@ -92,6 +100,22 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   });
 
   const queryClient = useQueryClient();
+
+  // The host remounts this check when the inputs change, with a new query key, so there is no
+  // verdict until the new one lands. Showing the identity's latest verdict for any input set in
+  // the meantime keeps its callout in place instead of it disappearing and coming back. It is
+  // only shown: it reports no validity and offers no Update, since it was computed for another set.
+  const pendingPlaceholder = useMemo(() => {
+    if (!isInitialLoading || !cloudConnectorId) return undefined;
+    const [latest] = queryClient
+      .getQueryCache()
+      .findAll([VERIFY_IAC_KEY_QUERY_KEY, cloudConnectorId], {
+        // Comparing checks only: the flyout's `compare: false` reads carry no verdict.
+        predicate: ({ queryKey, state }) => queryKey[3] === undefined && state.data !== undefined,
+      })
+      .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
+    return latest?.state.data as VerifyCloudConnectorIacKeyResponse | undefined;
+  }, [isInitialLoading, cloudConnectorId, queryClient]);
 
   // What the user launched the stack update for: the identity AND the integration set the
   // template was rendered for. Bound to both rather than a bare boolean so a change of either
@@ -109,6 +133,16 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   const onTemplateRecordedRef = useRef(onTemplateRecorded);
   onTemplateRecordedRef.current = onTemplateRecorded;
 
+  // A render can finish after the host has unmounted this check (it keys the check by identity),
+  // for example when the user switched identity while the update was rendering.
+  const isMountedRef = useRef(false);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const onTemplateRendered = useCallback(
     ({ key, blueprintId, blueprintVersion }: TemplateRendered) => {
       // Runs on the "Update CloudFormation stack" click, once the render succeeded and the console
@@ -122,6 +156,11 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
       setLaunchedFor({ connectorId: cloudConnectorId, integrationsKey });
 
       if (!writeOnRender) {
+        // The host stores these once its own flow succeeds; a launch from a check it has since
+        // unmounted (the user switched identity mid-render) no longer belongs to that flow.
+        if (!isMountedRef.current) {
+          return;
+        }
         // The host records the template details once its own flow succeeds (the onboarding writes it
         // after Deploy), so a launch the user never applies leaves the connector untouched.
         onTemplateRecordedRef.current?.(
@@ -206,33 +245,39 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
     (action: IacKeyCheckAction) => {
       if (data?.reason) {
         analytics.reportEvent(IAC_PROVISIONER_KEY_CHECK_ACTION_EVENT.eventType, {
-          surface: 'onboarding',
+          surface: telemetrySurface,
           action,
           reason: data.reason,
           hasDeploymentId: Boolean(data.deploymentId),
         });
       }
     },
-    [analytics, data]
+    [analytics, data, telemetrySurface]
   );
 
-  if (!data || data.matches) {
+  const shown = data ?? pendingPlaceholder;
+  if (!shown || shown.matches) {
     return null;
   }
 
   return (
     <>
       <IacKeyCheckCallout
-        result={data}
+        result={shown}
         integrationCount={integrations.length}
-        onUpdateStack={() => {
-          reportAction('update_stack_clicked');
-          if ('onClick' in launchButtonProps) {
-            launchButtonProps.onClick();
-          }
-        }}
+        onUpdateStack={
+          data
+            ? () => {
+                reportAction('update_stack_clicked');
+                if ('onClick' in launchButtonProps) {
+                  launchButtonProps.onClick();
+                }
+              }
+            : undefined
+        }
         isUpdating={isGeneratingTemplate}
         updateLaunched={updateLaunched}
+        isUpdateOptional={isUpdateOptional}
       />
       {templateGenerationError && (
         <>

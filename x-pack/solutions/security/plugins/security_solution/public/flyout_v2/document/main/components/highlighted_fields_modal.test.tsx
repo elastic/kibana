@@ -6,12 +6,12 @@
  */
 
 import React from 'react';
-import { fireEvent, render, act, waitFor } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import type { DataViewFieldBase } from '@kbn/es-query';
 import { buildDataTableRecord, type EsHitRecord } from '@kbn/discover-utils';
 import { TestProviders } from '../../../../common/mock';
-import { DocumentDetailsContext } from '../../../../flyout/document_details/shared/context';
-import { mockContextValue } from '../../../../flyout/document_details/shared/mocks/mock_context';
+import { DocumentDetailsContext } from '../../../shared/context/document_details_context';
+import { mockContextValue } from '../../../shared/mocks/mock_context';
 import { usePrebuiltRuleCustomizationUpsellingMessage } from '../../../../detection_engine/rule_management/logic/prebuilt_rules/use_prebuilt_rule_customization_upselling_message';
 import { useRuleIndexPattern } from '../../../../detection_engine/rule_creation_ui/pages/form';
 import { HighlightedFieldsModal } from './highlighted_fields_modal';
@@ -113,12 +113,10 @@ describe('<HighlighedFieldsModal />', () => {
     expect(getAllByTestId('euiComboBoxPill')[1]).toHaveTextContent('custom2');
   });
 
-  it('should close modal when cancel button is clicked', async () => {
+  it('should close modal when cancel button is clicked', () => {
     const { getByTestId } = renderHighlighedFieldsModal();
     const cancelButton = getByTestId(HIGHLIGHTED_FIELDS_MODAL_CANCEL_BUTTON_TEST_ID);
-    await act(async () => {
-      fireEvent.click(cancelButton);
-    });
+    fireEvent.click(cancelButton);
     expect(mockSetIsModalVisible).toHaveBeenCalledWith(false);
   });
 

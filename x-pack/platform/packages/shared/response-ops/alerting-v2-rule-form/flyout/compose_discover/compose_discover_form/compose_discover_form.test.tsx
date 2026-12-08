@@ -21,6 +21,7 @@ import {
   DEFAULT_THRESHOLD_FORM_VALUES,
 } from '../rule_builder/threshold/form_types';
 import { BuilderStateProvider } from '../rule_builder/builder_state_context';
+import { thresholdRuleBuilder } from '../rule_builder/registry';
 import { RuleFormProvider, type RuleFormServices } from '../../../form/contexts';
 import { createMockServices, createTestQueryClient } from '../../../test_utils';
 import type { FormValues } from '../../../form/types';
@@ -247,7 +248,7 @@ describe('step validation', () => {
     });
 
     it('builderCondition does not inherit queryCommitted meetsPrecondition from the ES|QL registry', () => {
-      const builderStep = getSteps(true, 'threshold').steps.find(
+      const builderStep = getSteps(true, 'threshold', thresholdRuleBuilder).steps.find(
         (s) => s.id === 'builderCondition'
       )!;
       expect(builderStep.meetsPrecondition).toBeUndefined();
@@ -255,7 +256,7 @@ describe('step validation', () => {
     });
 
     it('validateStep uses threshold builder validation without queryCommitted', async () => {
-      const builderStep = getSteps(true, 'threshold').steps.find(
+      const builderStep = getSteps(true, 'threshold', thresholdRuleBuilder).steps.find(
         (s) => s.id === 'builderCondition'
       )!;
       const state = createState({ queryCommitted: false });
@@ -282,21 +283,25 @@ describe('step validation', () => {
   describe('notifications step validation', () => {
     const notificationsStep = getSteps(true).steps.find((s) => s.id === 'notifications')!;
 
-    it('has no declared fields and no custom validate', () => {
-      expect(notificationsStep.fields).toBeUndefined();
+    it('validates the routing tags field and has no custom validate', () => {
+      expect(notificationsStep.fields).toEqual(['metadata.routingTags']);
       expect(notificationsStep.validate).toBeUndefined();
     });
 
-    it('returns true without calling trigger when no fields are declared', async () => {
+    it('triggers validation of the routing tags field', async () => {
       const state = createState();
       const methods = {
-        trigger: jest.fn().mockResolvedValue(true),
+        trigger: jest.fn().mockResolvedValue(false),
       } as unknown as UseFormReturn<FormValues>;
 
       const result = await validateStep(notificationsStep, methods, state);
 
-      expect(methods.trigger).not.toHaveBeenCalled();
-      expect(result).toBe(true);
+      expect(methods.trigger).toHaveBeenCalledWith(['metadata.routingTags']);
+      expect(result).toBe(false);
+    });
+
+    it('is not a step for signal rules', () => {
+      expect(getSteps(false).steps.map(({ id }) => id)).not.toContain('notifications');
     });
   });
 

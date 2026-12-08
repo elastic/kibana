@@ -115,11 +115,82 @@ export const doAnyChangesMatch = async (
   return anyFilesMatchRequired;
 };
 
+const getPrContext = (
+  owner = process.env.GITHUB_PR_BASE_OWNER,
+  repo = process.env.GITHUB_PR_BASE_REPO,
+  prNumber: undefined | string | number = process.env.GITHUB_PR_NUMBER
+) => {
+  if (!owner || !repo || !prNumber) {
+    throw Error("Couldn't retrieve Github PR info from environment variables");
+  }
+  return {
+    owner,
+    repo,
+    pull_number: typeof prNumber === 'number' ? prNumber : parseInt(prNumber, 10),
+  };
+};
+
+/** The PR's current labels, read live (unlike the GITHUB_PR_LABELS snapshot taken at build start). */
+export const getLivePrLabels = async (): Promise<string[]> => {
+  const { owner, repo, pull_number: issueNumber } = getPrContext();
+  const labels = await github.paginate(github.issues.listLabelsOnIssue, {
+    owner,
+    repo,
+    issue_number: issueNumber,
+    per_page: 100,
+  });
+  return labels.map(({ name }) => name);
+};
+
+/** A text file's content on a branch of the repository, read through the API. */
+export const getFileOnBranch = async (
+  path: string,
+  ref: string,
+  owner = process.env.GITHUB_PR_BASE_OWNER || 'elastic',
+  repo = process.env.GITHUB_PR_BASE_REPO || 'kibana'
+): Promise<string> => {
+  const { data } = await github.repos.getContent({ owner, repo, path, ref });
+  if (Array.isArray(data) || data.type !== 'file' || !('content' in data)) {
+    throw new Error(`${path} is not a file on ${ref}`);
+  }
+  return Buffer.from(data.content, 'base64').toString('utf-8');
+};
+
+/** Posts a commit status, e.g. a non-Buildkite PR check. */
+export function setCommitStatus(
+  {
+    sha,
+    state,
+    context,
+    description,
+    targetUrl,
+  }: {
+    sha: string;
+    state: 'error' | 'failure' | 'pending' | 'success';
+    context: string;
+    description: string;
+    targetUrl?: string;
+  },
+  owner = process.env.GITHUB_PR_BASE_OWNER || 'elastic',
+  repo = process.env.GITHUB_PR_BASE_REPO || 'kibana'
+) {
+  return github.repos.createCommitStatus({
+    owner,
+    repo,
+    sha,
+    state,
+    context,
+    description,
+    target_url: targetUrl,
+  });
+}
+
 export function addComment(
   comment: string,
   owner = process.env.GITHUB_PR_BASE_OWNER,
   repo = process.env.GITHUB_PR_BASE_REPO,
-  prNumber: undefined | string | number = process.env.GITHUB_PR_NUMBER
+  prNumber: undefined | string | number = process.env.GITHUB_PR_NUMBER,
+  signal?: AbortSignal
 ) {
   if (!owner || !repo || !prNumber) {
     throw Error(
@@ -132,6 +203,7 @@ export function addComment(
     repo,
     issue_number: typeof prNumber === 'number' ? prNumber : parseInt(prNumber, 10),
     body: comment,
+    request: { signal },
   });
 }
 
@@ -140,12 +212,22 @@ export async function upsertComment(
     commentBody: string;
     commentContext: string;
     clearPrevious: boolean;
+    // When false, only an existing comment is updated; nothing is posted if there is none.
+    createIfMissing?: boolean;
+    // Aborts the GitHub requests, so a stalled request can't keep the process alive.
+    signal?: AbortSignal;
   },
   owner = process.env.GITHUB_PR_BASE_OWNER,
   repo = process.env.GITHUB_PR_BASE_REPO,
   prNumber: undefined | string | number = process.env.GITHUB_PR_NUMBER
 ) {
-  const { commentBody, commentContext, clearPrevious } = messageOpts;
+  const {
+    commentBody,
+    commentContext,
+    clearPrevious,
+    createIfMissing = true,
+    signal,
+  } = messageOpts;
   if (!owner || !repo || !prNumber) {
     throw Error(
       "Couldn't retrieve Github PR info from environment variables in order to add a comment"
@@ -163,24 +245,27 @@ export async function upsertComment(
       owner,
       repo,
       issue_number: typeof prNumber === 'number' ? prNumber : parseInt(prNumber, 10),
+      request: { signal },
     })
   ).find((comment) => comment.body?.includes(commentMarker));
 
   if (!existingComment) {
-    return addComment(body, owner, repo, prNumber);
+    return createIfMissing ? addComment(body, owner, repo, prNumber, signal) : undefined;
   } else if (clearPrevious) {
     await github.issues.deleteComment({
       owner,
       repo,
       comment_id: existingComment.id,
+      request: { signal },
     });
-    return addComment(body, owner, repo, prNumber);
+    return addComment(body, owner, repo, prNumber, signal);
   } else {
     return github.issues.updateComment({
       owner,
       repo,
       comment_id: existingComment.id,
       body,
+      request: { signal },
     });
   }
 }

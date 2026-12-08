@@ -7,23 +7,17 @@
 
 import React from 'react';
 import type { Conversation } from '@kbn/agent-builder-common';
-import type { AttachmentServiceStartContract } from '@kbn/agent-builder-browser';
-import {
-  ConversationDetailsFlyoutHeader,
-  ConversationDetailsFlyoutFooter,
-  EscalationFlyoutHeader,
-  type ConversationDetailsFlyoutFooterProps,
-  OverviewTab,
-} from '../components/details';
+import { EscalationOverviewTab, OverviewTab } from '../components/details';
+import type { FlyoutGroupedAttachmentsRegistry } from '../components/grouped_attachments';
 import {
   conversationToInvestigation,
   conversationToEscalationHeader,
 } from './conversation_to_investigation';
-import type { RenderAssignees, RenderStatus, RenderLinkedInvestigations } from './types';
+import type { RenderLinkedInvestigations, RenderOverview } from './types';
 
 /**
- * The investigation flyout's slot contents, kept in one module so `register` can pull them in a
- * single lazy chunk instead of shipping them in each consuming plugin's page load bundle.
+ * The flyout tabs' contents, kept in one module so `register` can pull them in a single lazy chunk,
+ * out of each consuming plugin's page load bundle.
  *
  * Every slot derives its investigation from the conversation Agent Builder passes in. The
  * derivation is synchronous, so no slot loads, fails, or renders a skeleton.
@@ -34,141 +28,46 @@ interface InvestigationSlotProps {
 }
 
 export interface OverviewSlotProps extends InvestigationSlotProps {
-  /**
-   * Captured at registration: the flyout can mount outside a `KibanaContextProvider`, so the
-   * attachment registry cannot be reached from ambient context.
-   */
-  attachmentsService: AttachmentServiceStartContract;
+  groupedAttachments: FlyoutGroupedAttachmentsRegistry;
   /**
    * Renders the "Proposed actions" section's content. Called with the conversation's own id so a
    * host can fetch its proposals; omitted entirely (see `OverviewTab`) when the caller has none.
    */
   renderProposedActions?: (props: { conversationId: string }) => React.ReactNode;
+  /** Replaces the tab body; see `RenderOverview`. */
+  renderOverview?: RenderOverview;
+  /** Renders a count shown beside the "Proposed actions" heading. */
+  renderProposedActionsCount?: (props: { conversationId: string }) => React.ReactNode;
 }
 
 export const OverviewSlot = ({
   conversation,
-  attachmentsService,
+  groupedAttachments,
   renderProposedActions,
-}: OverviewSlotProps) => (
-  <OverviewTab
-    investigation={conversationToInvestigation(conversation)}
-    attachments={conversation.attachments}
-    attachmentsService={attachmentsService}
-    proposedActionsContent={renderProposedActions?.({ conversationId: conversation.id })}
-  />
-);
-
-export interface HeaderSlotProps extends InvestigationSlotProps {
-  renderAssignees?: RenderAssignees;
-  renderStatus?: RenderStatus;
-}
-
-export const HeaderSlot = ({
-  conversation,
-  renderAssignees,
-  renderStatus,
-  refetchConversation,
-}: HeaderSlotProps) => {
-  const investigation = conversationToInvestigation(conversation);
-  const assigneesNode = renderAssignees
-    ? renderAssignees({
-        conversationId: conversation.id,
-        templateId: 'investigation',
-        assigneeUids: investigation.assignees,
-        status: investigation.status,
-        refetchConversation,
-      })
-    : undefined;
-  const statusNode = renderStatus
-    ? renderStatus({
-        conversationId: conversation.id,
-        templateId: 'investigation',
-        status: investigation.status,
-        refetchConversation,
-      })
-    : undefined;
+  renderOverview,
+  renderProposedActionsCount,
+}: OverviewSlotProps) => {
+  const proposedActionsContent = renderProposedActions?.({ conversationId: conversation.id });
+  const proposedActionsCount = renderProposedActionsCount?.({ conversationId: conversation.id });
+  if (renderOverview) {
+    return (
+      <>
+        {renderOverview({
+          conversation,
+          groupedAttachments,
+          proposedActionsContent,
+          proposedActionsCount,
+        })}
+      </>
+    );
+  }
   return (
-    <ConversationDetailsFlyoutHeader
-      investigation={investigation}
-      assigneesNode={assigneesNode}
-      statusNode={statusNode}
-    />
-  );
-};
-
-export interface FooterSlotProps extends InvestigationSlotProps {
-  isOpenedFromChat: boolean;
-  onOpenChat: () => void;
-  onOpenEscalation?: ConversationDetailsFlyoutFooterProps['onOpenEscalation'];
-  wrapEscalationButton?: ConversationDetailsFlyoutFooterProps['wrapEscalationButton'];
-  onCloseInvestigation?: ConversationDetailsFlyoutFooterProps['onCloseInvestigation'];
-}
-
-export const FooterSlot = ({
-  isOpenedFromChat,
-  conversation,
-  onOpenChat,
-  onOpenEscalation,
-  wrapEscalationButton,
-  onCloseInvestigation,
-}: FooterSlotProps) => (
-  <ConversationDetailsFlyoutFooter
-    investigation={conversationToInvestigation(conversation)}
-    isOpenedFromChat={isOpenedFromChat}
-    onOpenChat={onOpenChat}
-    onOpenEscalation={onOpenEscalation}
-    wrapEscalationButton={wrapEscalationButton}
-    onCloseInvestigation={onCloseInvestigation}
-  />
-);
-
-// ---------------------------------------------------------------------------
-// Escalation header slot
-// ---------------------------------------------------------------------------
-
-export interface EscalationHeaderSlotProps {
-  conversation: Conversation;
-  refetchConversation?: () => Promise<void>;
-  renderAssignees?: RenderAssignees;
-  renderStatus?: RenderStatus;
-}
-
-export const EscalationHeaderSlot = ({
-  conversation,
-  renderAssignees,
-  renderStatus,
-  refetchConversation,
-}: EscalationHeaderSlotProps) => {
-  const { status, assigneeUids } = conversationToEscalationHeader(conversation);
-
-  const assigneesNode = renderAssignees
-    ? renderAssignees({
-        conversationId: conversation.id,
-        templateId: 'escalation',
-        assigneeUids,
-        status,
-        refetchConversation,
-      })
-    : undefined;
-
-  const statusNode = renderStatus
-    ? renderStatus({
-        conversationId: conversation.id,
-        templateId: 'escalation',
-        status,
-        refetchConversation,
-      })
-    : undefined;
-
-  return (
-    <EscalationFlyoutHeader
-      title={conversation.title}
-      createdAt={conversation.created_at}
-      status={status}
-      assigneeUids={assigneeUids}
-      assigneesNode={assigneesNode}
-      statusNode={statusNode}
+    <OverviewTab
+      investigation={conversationToInvestigation(conversation)}
+      attachments={conversation.attachments}
+      groupedAttachments={groupedAttachments}
+      proposedActionsContent={proposedActionsContent}
+      proposedActionsCount={proposedActionsCount}
     />
   );
 };
@@ -179,31 +78,35 @@ export const EscalationHeaderSlot = ({
 
 export interface EscalationOverviewSlotProps {
   conversation: Conversation;
+  groupedAttachments: FlyoutGroupedAttachmentsRegistry;
   renderLinkedInvestigations?: RenderLinkedInvestigations;
   onOpenInvestigation: (args: { conversationId: string; agentId: string }) => void;
 }
 
 /**
- * The body tab for the escalation details flyout. Renders the linked investigations list via
- * `renderLinkedInvestigations` (supplied by the consuming plugin so it can use HTTP hooks).
- * Returns `null` when no render prop is provided.
+ * The body tab for the escalation details flyout: the summary and grouped attachments, then the
+ * linked investigations list via `renderLinkedInvestigations` (supplied by the consuming plugin so
+ * it can use HTTP hooks), then the Impact copied over from the linked investigations. The list is
+ * omitted when no render prop is provided.
  */
 export const EscalationOverviewSlot = ({
   conversation,
+  groupedAttachments,
   renderLinkedInvestigations,
   onOpenInvestigation,
 }: EscalationOverviewSlotProps) => {
-  if (!renderLinkedInvestigations) return null;
-
-  const { linkedInvestigationIds } = conversationToEscalationHeader(conversation);
+  const { linkedInvestigationIds, summary } = conversationToEscalationHeader(conversation);
 
   return (
-    <>
-      {renderLinkedInvestigations({
+    <EscalationOverviewTab
+      summary={summary}
+      attachments={conversation.attachments}
+      groupedAttachments={groupedAttachments}
+      linkedInvestigationsContent={renderLinkedInvestigations?.({
         escalationId: conversation.id,
         linkedInvestigationIds,
         onOpenInvestigation,
       })}
-    </>
+    />
   );
 };

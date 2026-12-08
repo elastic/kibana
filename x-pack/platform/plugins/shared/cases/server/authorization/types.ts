@@ -28,6 +28,7 @@ export enum ReadOperations {
   FindCases = 'findCases',
   BulkGetCases = 'bulkGetCases',
   GetCaseIDsByAlertID = 'getCaseIDsByAlertID',
+  GetCaseIDsByAttachmentIDs = 'getCaseIDsByAttachmentIDs',
   GetCaseStatuses = 'getCaseStatuses',
   GetComment = 'getComment',
   BulkGetAttachments = 'bulkGetAttachments',
@@ -49,6 +50,7 @@ export enum ReadOperations {
   GetFieldDefinitions = 'getFieldDefinitions',
   GetTemplate = 'getTemplate',
   FindTemplates = 'findTemplates',
+  FindObservables = 'findObservables',
 }
 
 /**

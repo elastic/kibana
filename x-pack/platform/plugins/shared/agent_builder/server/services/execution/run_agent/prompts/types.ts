@@ -55,6 +55,14 @@ export interface PromptFactoryParams {
   relevantSkillsEnabled: boolean;
   imageResolver?: PromptImageResolver;
   conversationTemplates: ConversationTemplatesService;
+  /** Whether the run can write the conversation's metadata (`set_conversation_metadata` is registered). */
+  conversationMetadataWritable: boolean;
+  /** Whether the agent's effective configuration assigns at least one connector. */
+  connectorsAssigned: boolean;
+  /** Whether `sml_search` is among the run's static tools. */
+  smlSearchSelected: boolean;
+  /** Whether this run offers memory tools (`recall` is registered). Gates the AI INDICES section. */
+  memoryToolsEnabled: boolean;
 }
 
 export interface HandoverParams {

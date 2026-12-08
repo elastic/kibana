@@ -25,14 +25,18 @@ import type { Observable } from 'rxjs';
 import { distinctUntilChanged, filter, map, pairwise, startWith } from 'rxjs';
 import useLatest from 'react-use/lib/useLatest';
 import type { RequestAdapter } from '@kbn/inspector-plugin/common';
-import type { DatatableColumn } from '@kbn/expressions-plugin/common';
 import { ESQL_TABLE_TYPE } from '@kbn/data-plugin/common';
 import { isSameDataset, type EsqlSource } from '@kbn/data-source';
 import { useProfileAccessor } from '../../../../context_awareness';
 import { useDiscoverCustomization } from '../../../../customizations';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
 import { FetchStatus } from '../../../types';
-import { checkHitCount, sendErrorTo } from '../../hooks/use_saved_search_messages';
+import {
+  checkHitCount,
+  sendCompleteMsg,
+  sendErrorTo,
+  sendPartialMsg,
+} from '../../hooks/use_saved_search_messages';
 import {
   type DiscoverAppState,
   selectTabCombinedFilters,
@@ -55,7 +59,11 @@ import {
 import { useDataState } from '../../hooks/use_data_state';
 import { getDefinedControlGroupState } from '../../state_management/utils/get_defined_control_group_state';
 
-const EMPTY_ESQL_COLUMNS: DatatableColumn[] = [];
+const LENS_ACTIONS_OPTIONS: UseUnifiedHistogramProps['lensActionsOptions'] = {
+  navigation: { originatingApp: 'discover' },
+  telemetrySource: 'discover',
+};
+
 const TAB_ATTRIBUTE_TO_TRIGGER_CHART_FETCH: Array<keyof UnifiedHistogramFetchParamsExternal> = [
   'externalVisContext',
   'breakdownField',
@@ -64,7 +72,7 @@ const TAB_ATTRIBUTE_TO_TRIGGER_CHART_FETCH: Array<keyof UnifiedHistogramFetchPar
 
 /**
  * A new source for the same dataset (revert → setDataView) is not a source change.
- * Classic compares `id`. ES|QL compares `datasetKey`, because `id` is a query hash
+ * Classic compares `id`. ES|QL compares `datasetId`, because `id` is a query hash
  * and changes when the query text changes even if FROM, time field, and project
  * routing stay the same.
  */
@@ -88,7 +96,10 @@ export interface UseUnifiedHistogramOptions {
 
 export const useDiscoverHistogram = (
   options?: UseUnifiedHistogramOptions
-): UseUnifiedHistogramProps & { setUnifiedHistogramApi: (api: UnifiedHistogramApi) => void } => {
+): UseUnifiedHistogramProps & {
+  setUnifiedHistogramApi: (api: UnifiedHistogramApi) => void;
+  onChartLoaded: (fetchAbortController: AbortController | undefined) => void;
+} => {
   const services = useDiscoverServices();
   const dataStateContainer = useCurrentTabDataStateContainer();
   const {
@@ -100,16 +111,47 @@ export const useDiscoverHistogram = (
   const dispatch = useInternalStateDispatch();
   const updateAppState = useCurrentTabAction(internalStateActions.updateAppState);
   const documentsState = useDataState(documents$);
-  const isChartLoading = useMemo(() => {
-    return isEsqlMode && documentsState?.fetchStatus === FetchStatus.LOADING;
-  }, [isEsqlMode, documentsState?.fetchStatus]);
+  // The abort controller of the fetch for which a chart finished loading with results
+  const [chartLoadedFor, setChartLoadedFor] = useState<AbortController>();
+  const isChartLoading =
+    isEsqlMode &&
+    documentsState?.fetchStatus === FetchStatus.LOADING &&
+    chartLoadedFor !== getAbortController();
+
+  const chartHidden = useAppStateSelector((state) => state.hideChart);
+  // read in onChartLoaded without changing it, a new callback would replay the last chart result
+  const chartHiddenRef = useLatest(chartHidden);
+
+  const onChartLoaded = useCallback(
+    (fetchAbortController: AbortController | undefined) => {
+      // ignore a hidden chart and charts of an older or aborted fetch, they must not reveal the
+      // results of the current one
+      if (
+        chartHiddenRef.current ||
+        !fetchAbortController ||
+        fetchAbortController.signal.aborted ||
+        fetchAbortController !== getAbortController()
+      ) {
+        return;
+      }
+
+      setChartLoadedFor(fetchAbortController);
+      // dismiss the loading overlay while documents continue loading
+      sendPartialMsg(main$);
+
+      if (documents$.getValue().fetchStatus === FetchStatus.ERROR) {
+        // the documents already failed, show the chart instead of the full page error
+        sendCompleteMsg(main$);
+      }
+    },
+    [chartHiddenRef, getAbortController, main$, documents$]
+  );
 
   /**
    * API initialization
    */
 
   const [unifiedHistogramApi, setUnifiedHistogramApi] = useState<UnifiedHistogramApi>();
-  const chartHidden = useAppStateSelector((state) => state.hideChart);
 
   /**
    * Sync Unified Histogram state with Discover state
@@ -152,6 +194,8 @@ export const useDiscoverHistogram = (
     }
   }, [chartHidden, unifiedHistogramApi]);
 
+  const previousFetchParamsRef = useRef<UnifiedHistogramFetchParamsExternal | null>(null);
+
   /**
    * Total hits
    */
@@ -162,7 +206,15 @@ export const useDiscoverHistogram = (
     const subscription = createTotalHitsObservable(unifiedHistogramApi?.state$)?.subscribe(
       ({ status, result }) => {
         if (isEsqlMode) {
-          // ignore histogram's total hits updates for ES|QL as Discover manages them during docs fetching
+          // Discover manages ES|QL total hits during docs fetching, a completed chart with results
+          // is only used to reveal it while documents continue loading
+          if (
+            status === UnifiedHistogramFetchStatus.complete &&
+            typeof result === 'number' &&
+            result > 0
+          ) {
+            onChartLoaded(previousFetchParamsRef.current?.abortController);
+          }
           return;
         }
 
@@ -206,7 +258,14 @@ export const useDiscoverHistogram = (
     return () => {
       subscription?.unsubscribe();
     };
-  }, [isEsqlMode, main$, totalHits$, setTotalHitsError, unifiedHistogramApi?.state$]);
+  }, [
+    isEsqlMode,
+    main$,
+    totalHits$,
+    setTotalHitsError,
+    unifiedHistogramApi?.state$,
+    onChartLoaded,
+  ]);
 
   /**
    * Request params
@@ -275,22 +334,18 @@ export const useDiscoverHistogram = (
     getModifiedVisAttributes,
   ]);
 
-  const previousFetchParamsRef = useRef<UnifiedHistogramFetchParamsExternal | null>(null);
-
   const triggerUnifiedHistogramFetch = useLatest(
     (latestFetchDetails: DiscoverLatestFetchDetails | undefined) => {
-      const dataSourceForColumns =
-        currentDataSource?.kind === 'esql' ? currentDataSource : undefined;
-      const { table, esqlQueryColumns } = getUnifiedHistogramTableForEsql({
+      const esqlSource = currentDataSource?.kind === 'esql' ? currentDataSource : undefined;
+      const table = getUnifiedHistogramTableForEsql({
         documentsValue: documents$.getValue(),
-        currentDataSource: dataSourceForColumns,
+        currentDataSource: esqlSource,
       });
 
       const nextFetchParams = {
         ...collectedFetchParams,
         abortController: latestFetchDetails?.abortController ?? getAbortController(),
-        columns: dataSourceForColumns ? esqlQueryColumns : undefined,
-        table: dataSourceForColumns && !latestFetchDetails ? table : undefined,
+        table: esqlSource && !latestFetchDetails ? table : undefined,
       };
       previousFetchParamsRef.current = nextFetchParams;
       unifiedHistogramApi?.fetch(nextFetchParams);
@@ -424,6 +479,7 @@ export const useDiscoverHistogram = (
       enableLensVisService: true,
       services,
       localStorageKeyPrefix: 'discover',
+      lensActionsOptions: LENS_ACTIONS_OPTIONS,
       initialState: {
         chartHidden,
         topPanelHeight: options?.initialLayoutProps?.topPanelHeight,
@@ -435,6 +491,7 @@ export const useDiscoverHistogram = (
       withDefaultActions: histogramCustomization?.withDefaultActions,
       disabledActions: histogramCustomization?.disabledActions,
       isChartLoading,
+      onChartLoaded,
       onVisContextChanged: isEsqlMode ? onVisContextChanged : undefined,
       onBreakdownFieldChange,
       onTimeIntervalChange,
@@ -447,6 +504,7 @@ export const useDiscoverHistogram = (
       histogramCustomization?.withDefaultActions,
       isEsqlMode,
       isChartLoading,
+      onChartLoaded,
       onBreakdownFieldChange,
       onTimeIntervalChange,
       onVisContextChanged,
@@ -501,29 +559,23 @@ function getUnifiedHistogramTableForEsql({
   currentDataSource: EsqlSource | undefined;
 }) {
   if (!currentDataSource) {
-    return {
-      table: undefined,
-      esqlQueryColumns: EMPTY_ESQL_COLUMNS,
-    };
+    return undefined;
   }
-
-  // EsqlSource has columns from its eager LIMIT 0 query — no need to wait for documents.
-  const esqlQueryColumns = [...currentDataSource.resultColumns];
 
   // Provide a pre-fetched data table only when documents are already available,
   // so Lens can reuse the rows for suggestion enrichment without an extra request.
+  // The columns of the chart itself come from the EsqlSource (its eager LIMIT 0 query), so the
+  // chart doesn't wait for the documents.
   const isDocumentsComplete =
     documentsValue?.result &&
     [FetchStatus.COMPLETE, FetchStatus.ERROR].includes(documentsValue.fetchStatus);
 
-  const table = isDocumentsComplete
+  return isDocumentsComplete
     ? {
         type: 'datatable' as const,
         rows: documentsValue!.result!.map((r) => r.raw),
-        columns: esqlQueryColumns,
+        columns: [...currentDataSource.resultColumns],
         meta: { type: ESQL_TABLE_TYPE },
       }
     : undefined;
-
-  return { table, esqlQueryColumns };
 }

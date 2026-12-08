@@ -26,20 +26,49 @@ import {
   formatFailedCreates,
 } from './deploy_private_location_monitors';
 import type { HeartbeatConfig } from '../../common/runtime_types';
-import { MIN_PRIVATE_LOCATIONS_SYNC_INTERVAL } from '../../common/constants';
 import type { SyntheticsMonitorClient } from '../synthetics_service/synthetics_monitor/synthetics_monitor_client';
 import { getPrivateLocations } from '../synthetics_service/get_private_locations';
+import { bumpAgentPolicyRevision } from '../synthetics_service/private_location/package_policy_service';
 import type { SyntheticsServerSetup } from '../types';
 
 const TASK_TYPE = 'Synthetics:Sync-Private-Location-Monitors';
 export const PRIVATE_LOCATIONS_SYNC_TASK_ID = `${TASK_TYPE}-single-instance`;
-export const DEFAULT_TASK_SCHEDULE = `${MIN_PRIVATE_LOCATIONS_SYNC_INTERVAL}m`;
+/**
+ * TM deletes a task with no schedule after it runs, which would break
+ * `runSoon` (MW mutations and Sync now). This interval is only a safety net
+ * for a missed notifyChange / leftover cleanup — not the MW trigger.
+ */
+export const DEFAULT_TASK_SCHEDULE = '1h';
+// Must exceed DEFAULT_TASK_SCHEDULE, or the safety-net run always resets its lookback.
+const MAX_LOOKBACK_HOURS = 48;
+
+// A failed sync must not wait for the next safety-net run, but retries are bounded.
+export const FAILED_RUN_RETRY_DELAY_MS = 5 * 60 * 1000;
+export const MAX_FAILED_RUN_RETRIES = 3;
 
 export interface SyncTaskState extends Record<string, unknown> {
   lastStartedAt: string;
   disableAutoSync?: boolean;
   privateLocationId?: string;
+  /** Agent policy the location just moved away from; its revision is bumped after the sync. */
+  previousAgentPolicyId?: string;
+  failedRunCount?: number;
+  /** Start of the last run that completed without error; failed and skipped runs keep the previous value. */
+  lastSuccessfulSyncAt?: string;
+  /**
+   * Highest maintenance-window `updatedAt` a run actually read. A window's `updatedAt`
+   * is stamped before its document is written, so a run can read the pre-edit document
+   * while a run-clock watermark moves past the edit, hiding it from every later run.
+   */
+  lastSyncedMwUpdatedAt?: string;
 }
+
+/** Latest of two ISO timestamps, tolerating either being absent. */
+const latestIsoTimestamp = (a?: string, b?: string): string | undefined => {
+  if (!a) return b;
+  if (!b) return a;
+  return moment(a).isAfter(b) ? a : b;
+};
 
 export type CustomTaskInstance = Omit<ConcreteTaskInstance, 'state'> & {
   state: Partial<SyncTaskState>;
@@ -70,7 +99,7 @@ export class SyncPrivateLocationMonitorsTask {
         description:
           'This task syncs private location monitor package policies, handling maintenance window changes.',
         timeout: '10m',
-        maxAttempts: 1,
+        maxAttempts: 2,
         createTaskRunner: ({ taskInstance }) => {
           return {
             run: async () => {
@@ -99,15 +128,22 @@ export class SyncPrivateLocationMonitorsTask {
       encryptedSavedObjects,
     } = this.serverSetup;
 
-    let lastStartedAt = taskInstance.state.lastStartedAt;
-    // if it's too old, set it to 10 minutes ago to avoid syncing everything the first time
-    if (!lastStartedAt || moment(lastStartedAt).isBefore(moment().subtract(6, 'hour'))) {
-      lastStartedAt = moment().subtract(10, 'minute').toISOString();
-    }
+    const { lastStartedAt, lastSyncedMwUpdatedAt } = taskInstance.state;
+    // On first run or after a long outage, avoid syncing everything: look back 10 minutes
+    // only. The gap is measured on the run clock, since a watermark that is simply old
+    // is the steady state when nobody edits a window. Tasks upgrading from state without
+    // a watermark fall back to `lastStartedAt` while it is within the lookback window.
+    const changedSince =
+      lastStartedAt &&
+      moment(lastStartedAt).isSameOrAfter(moment().subtract(MAX_LOOKBACK_HOURS, 'hour'))
+        ? (lastSyncedMwUpdatedAt ?? lastStartedAt)
+        : moment().subtract(10, 'minute').toISOString();
     const taskState = this.getNewTaskState({ taskInstance });
-
-    const interval =
-      (taskInstance.schedule as IntervalSchedule | undefined)?.interval ?? DEFAULT_TASK_SCHEDULE;
+    const syncedState: SyncTaskState = {
+      ...taskState,
+      lastSuccessfulSyncAt: taskState.lastStartedAt,
+    };
+    const schedule = { interval: DEFAULT_TASK_SCHEDULE };
 
     try {
       const soClient = savedObjects.createInternalRepository([
@@ -115,14 +151,16 @@ export class SyncPrivateLocationMonitorsTask {
       ]);
       const allPrivateLocations = await getPrivateLocations(soClient, ALL_SPACES_ID);
 
-      const { privateLocationId } = taskInstance.state;
+      const { privateLocationId, previousAgentPolicyId } = taskInstance.state;
       if (privateLocationId) {
         // This instance is one-shot, so never return a schedule: task manager
-        // would turn a failed run into a recurring task. A failed recreate is
-        // re-attempted by the next daily clean up, which finds it missing again.
-        const state = {
+        // would turn a failed run into a recurring task. A failed run keeps the
+        // location in state so the retry re-runs this branch instead of the MW sync.
+        const retryState = taskInstance.state as SyncTaskState;
+        const doneState = {
           ...taskInstance.state,
           privateLocationId: undefined,
+          previousAgentPolicyId: undefined,
         } as SyncTaskState;
 
         try {
@@ -139,31 +177,36 @@ export class SyncPrivateLocationMonitorsTask {
             logger.error(
               `Sync of private location monitors failed for location ${privateLocationId}: ${error.message}`
             );
-            return { error, state };
+            return { error, state: retryState };
           }
         } catch (error) {
           logger.error(
             `Sync of private location monitors failed for location ${privateLocationId}: ${error.message}`
           );
-          return { error, state };
+          return { error, state: retryState };
+        } finally {
+          // Policies written with a sharding condition skip Fleet's own bump, which
+          // would leave agents on the old policy still running the moved monitors.
+          if (previousAgentPolicyId) {
+            await bumpAgentPolicyRevision(this.serverSetup, previousAgentPolicyId).catch((error) =>
+              logger.error(
+                `Failed to bump revision of previous agent policy ${previousAgentPolicyId}: ${error.message}`
+              )
+            );
+          }
         }
 
-        return { state };
+        return { state: doneState };
       }
-
-      const defaultState = {
-        state: taskState,
-        schedule: { interval },
-      };
 
       if (allPrivateLocations.length === 0) {
         this.debugLog(`No private locations found, skipping sync of private location monitors`);
-        return { state: taskState, schedule: { interval } };
+        return { state: syncedState, schedule };
       }
 
       if (taskState.disableAutoSync) {
         this.debugLog(`Auto sync is disabled, skipping sync of private location monitors`);
-        return defaultState;
+        return { state: taskState, schedule };
       }
 
       const monitorMwsIds = await this.fetchMonitorMwsIds(soClient);
@@ -171,16 +214,21 @@ export class SyncPrivateLocationMonitorsTask {
         this.debugLog(
           `No monitors with maintenance windows found, skipping sync of private location monitors`
         );
-        return defaultState;
+        return { state: syncedState, schedule };
       }
 
-      const { hasMWsChanged, updatedMWs, missingMWIds, maintenanceWindows } =
+      const { hasMWsChanged, updatedMWs, missingMWIds, maintenanceWindows, latestMwUpdatedAt } =
         await this.hasMWsChanged({
           soClient,
           taskState,
-          lastStartedAt,
+          changedSince,
           monitorMwsIds,
         });
+      // Advances only to what this run read, so an edit it read too early stays visible.
+      const mwSyncedState: SyncTaskState = {
+        ...syncedState,
+        lastSyncedMwUpdatedAt: latestIsoTimestamp(lastSyncedMwUpdatedAt, latestMwUpdatedAt),
+      };
 
       const dataChangeSync = hasMWsChanged && !taskState.disableAutoSync;
       if (dataChangeSync) {
@@ -201,25 +249,51 @@ export class SyncPrivateLocationMonitorsTask {
           this.debugLog(`Auto sync is disabled, skipping sync of private location monitors`);
         } else {
           this.debugLog(
-            `No data has changed since last run ${lastStartedAt}, skipping sync of private location monitors`
+            `No data has changed since ${changedSince}, skipping sync of private location monitors`
           );
         }
       }
 
-      // Only `updatedAt` after this run's start — missing IDs persist after a
+      // Only `updatedAt` after what this run read — missing IDs persist after a
       // sync and would schedule follow-ups forever.
-      if (await this.haveMWsUpdatedSince(taskState.lastStartedAt, monitorMwsIds)) {
+      if (
+        await this.haveMWsUpdatedSince(
+          mwSyncedState.lastSyncedMwUpdatedAt ?? taskState.lastStartedAt,
+          monitorMwsIds
+        )
+      ) {
         this.debugLog(
           `Maintenance windows changed during this run; scheduling an immediate follow-up`
         );
-        return { state: taskState, runAt: new Date() };
+        return { state: mwSyncedState, runAt: new Date() };
       }
+
+      return { state: mwSyncedState, schedule };
     } catch (error) {
       logger.error(`Sync of private location monitors failed: ${error.message}`);
-      return { error, state: taskState, schedule: { interval } };
+      if (taskInstance.state.privateLocationId) {
+        // One-shot: no schedule (it would make the task recurring), and keep the location for the retry.
+        return { error, state: taskInstance.state as SyncTaskState };
+      }
+      const failedRunCount = (taskInstance.state.failedRunCount ?? 0) + 1;
+      // Preserve the comparison boundary across retries and the safety-net fallback,
+      // including bootstrap/upgrade/post-outage runs where no prior watermark was saved.
+      const failedState: SyncTaskState = {
+        ...taskState,
+        lastSyncedMwUpdatedAt: changedSince,
+      };
+      if (failedRunCount > MAX_FAILED_RUN_RETRIES) {
+        logger.error(
+          `Giving up retrying the sync of private location monitors after ${MAX_FAILED_RUN_RETRIES} retries`
+        );
+        return { error, state: failedState, schedule };
+      }
+      return {
+        error,
+        state: { ...failedState, failedRunCount },
+        runAt: new Date(Date.now() + FAILED_RUN_RETRY_DELAY_MS),
+      };
     }
-
-    return { state: taskState, schedule: { interval } };
   }
 
   getNewTaskState({ taskInstance }: { taskInstance: CustomTaskInstance }): SyncTaskState {
@@ -228,6 +302,8 @@ export class SyncPrivateLocationMonitorsTask {
     return {
       lastStartedAt: startedAt.toISOString(),
       disableAutoSync: taskInstance.state.disableAutoSync ?? false,
+      lastSuccessfulSyncAt: taskInstance.state.lastSuccessfulSyncAt,
+      lastSyncedMwUpdatedAt: taskInstance.state.lastSyncedMwUpdatedAt,
     };
   }
 
@@ -237,16 +313,13 @@ export class SyncPrivateLocationMonitorsTask {
     } = this.serverSetup;
     this.debugLog(`Scheduling private location task`);
 
-    // Read the existing task schedule so ensureScheduled doesn't reset a user-configured interval
-    // on every Kibana restart. Falls back to DEFAULT_TASK_SCHEDULE only on first creation.
-    let schedule: IntervalSchedule = { interval: DEFAULT_TASK_SCHEDULE };
+    const schedule: IntervalSchedule = { interval: DEFAULT_TASK_SCHEDULE };
+    let previousInterval: string | undefined;
     try {
       const existingTask = await taskManager.get(PRIVATE_LOCATIONS_SYNC_TASK_ID);
-      if (existingTask.schedule) {
-        schedule = existingTask.schedule as IntervalSchedule;
-      }
-    } catch (_err) {
-      // task doesn't exist yet — default schedule will be used on creation
+      previousInterval = (existingTask.schedule as IntervalSchedule | undefined)?.interval;
+    } catch {
+      // task doesn't exist yet
     }
 
     await taskManager.ensureScheduled({
@@ -256,6 +329,16 @@ export class SyncPrivateLocationMonitorsTask {
       taskType: TASK_TYPE,
       params: {},
     });
+
+    // Overwriting 5m / a user interval with 1h would otherwise delay the next
+    // run by a day, including in-progress cleanup retries.
+    if (previousInterval && previousInterval !== DEFAULT_TASK_SCHEDULE) {
+      try {
+        await runSynPrivateLocationMonitorsTaskSoon({ server: this.serverSetup });
+      } catch {
+        // already logged; the safety-net schedule still runs
+      }
+    }
     this.debugLog(`Sync private location monitors task scheduled successfully`);
   };
 
@@ -304,21 +387,20 @@ export class SyncPrivateLocationMonitorsTask {
   }
 
   async hasMWsChanged({
-    lastStartedAt,
+    changedSince,
     monitorMwsIds,
   }: {
     soClient: SavedObjectsClientContract;
-    lastStartedAt: string;
+    changedSince: string;
     taskState: SyncTaskState;
     monitorMwsIds: string[];
   }) {
-    const { syntheticsService } = this.syntheticsMonitorClient;
-
-    const maintenanceWindows = (await syntheticsService.getMaintenanceWindows(ALL_SPACES_ID)) ?? [];
+    const maintenanceWindows =
+      (await this.syntheticsMonitorClient.getMaintenanceWindows(ALL_SPACES_ID)) ?? [];
     // check if any of the MWs were updated since the last run
     const updatedMWs = maintenanceWindows.filter((mw) => {
       const updatedAt = mw.updatedAt;
-      return moment(updatedAt).isAfter(moment(lastStartedAt));
+      return moment(updatedAt).isAfter(moment(changedSince));
     });
 
     this.debugLog(`Updated MWs: ${updatedMWs.map((mw) => mw.id).join(', ')}`);
@@ -335,12 +417,16 @@ export class SyncPrivateLocationMonitorsTask {
       updatedMWs,
       missingMWIds,
       maintenanceWindows: maintenanceWindows.filter((mw) => monitorMwsIds.includes(mw.id)),
+      latestMwUpdatedAt: maintenanceWindows.reduce<string | undefined>(
+        (latest, mw) => latestIsoTimestamp(latest, mw.updatedAt),
+        undefined
+      ),
     };
   }
 
   async haveMWsUpdatedSince(sinceIso: string, monitorMwsIds: string[]): Promise<boolean> {
-    const { syntheticsService } = this.syntheticsMonitorClient;
-    const maintenanceWindows = (await syntheticsService.getMaintenanceWindows(ALL_SPACES_ID)) ?? [];
+    const maintenanceWindows =
+      (await this.syntheticsMonitorClient.getMaintenanceWindows(ALL_SPACES_ID)) ?? [];
     const monitorMwIds = new Set(monitorMwsIds);
     return maintenanceWindows.some((mw) => {
       if (!monitorMwIds.has(mw.id)) {
@@ -421,9 +507,11 @@ export const disableSyncPrivateLocationTask = async ({
 export const runTaskPerPrivateLocation = async ({
   server,
   privateLocationId,
+  previousAgentPolicyId,
 }: {
   server: SyntheticsServerSetup;
   privateLocationId: string;
+  previousAgentPolicyId?: string;
 }) => {
   const {
     pluginsStart: { taskManager },
@@ -440,6 +528,6 @@ export const runTaskPerPrivateLocation = async ({
     params: {},
     taskType: TASK_TYPE,
     runAt: new Date(Date.now() + 3 * 1000),
-    state: { privateLocationId },
+    state: { privateLocationId, ...(previousAgentPolicyId && { previousAgentPolicyId }) },
   });
 };

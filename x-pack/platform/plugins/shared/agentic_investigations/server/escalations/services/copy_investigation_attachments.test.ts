@@ -26,7 +26,7 @@ const makeAttachment = (overrides: Partial<VersionedAttachment> = {}): Versioned
     ],
     active: true,
     ...overrides,
-  } as VersionedAttachment);
+  }) as VersionedAttachment;
 
 const makeConversation = (
   id: string,
@@ -37,7 +37,7 @@ const makeConversation = (
     title: `Conversation ${id}`,
     attachments,
     permissions: {},
-  } as unknown as ConversationWithPermissions);
+  }) as unknown as ConversationWithPermissions;
 
 const buildDeps = () => {
   const logger = {
@@ -106,6 +106,18 @@ describe('copyInvestigationAttachments', () => {
     const call = (attachmentsClient.bulkCreate as jest.Mock).mock.calls[0][0];
     expect(call.attachments).toHaveLength(1);
     expect(call.attachments[0].id).toBe('inv-1:active');
+  });
+
+  it('excludes notification routing from escalation copies', async () => {
+    const attachmentsClient = { bulkCreate: jest.fn() } as never;
+    const routing = makeAttachment({ id: 'routing', type: 'nightshift.notification_routing' });
+    const result = await copyInvestigationAttachments({
+      attachmentsClient,
+      escalation: makeConversation('escalation'),
+      investigation: makeConversation('investigation', [routing]),
+      logger: buildDeps().logger,
+    });
+    expect(result).toEqual({ copied: 0, failed: 0 });
   });
 
   it('skips screen_context attachments', async () => {

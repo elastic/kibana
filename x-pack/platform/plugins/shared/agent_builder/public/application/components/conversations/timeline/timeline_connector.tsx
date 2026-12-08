@@ -9,6 +9,7 @@ import React from 'react';
 import { useConversation, useAgentId } from '../../../hooks/use_conversation';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
 import { useAgentBuilderAgentById } from '../../../hooks/agents/use_agent_by_id';
+import { OpenThreadProvider } from '../../../context/threads/open_thread_context';
 import { TimelineScreenReaderStatus } from './screen_reader_status';
 import { useTimelineItems } from './use_timeline_items';
 import { Timeline } from './timeline';
@@ -17,7 +18,7 @@ import type { AgentTurnItem } from './types';
 /**
  * @todo: errors not handled yet. Probably should read the streaming context error state here
  */
-export const TimelineConnector: React.FC = () => {
+const TimelineConnectorComponent: React.FC = () => {
   const { conversation } = useConversation();
   const agentId = useAgentId();
   const { agent } = useAgentBuilderAgentById(agentId);
@@ -26,7 +27,7 @@ export const TimelineConnector: React.FC = () => {
   const lastTurn = items.filter((item): item is AgentTurnItem => item.kind === 'agentTurn').at(-1);
 
   return (
-    <>
+    <OpenThreadProvider>
       <TimelineScreenReaderStatus responseMessage={lastTurn?.response?.message} />
       <Timeline
         items={items}
@@ -35,6 +36,9 @@ export const TimelineConnector: React.FC = () => {
         isResuming={isResuming}
         isStreaming={isStreaming}
       />
-    </>
+    </OpenThreadProvider>
   );
 };
+
+export const TimelineConnector = React.memo(TimelineConnectorComponent);
+TimelineConnector.displayName = 'TimelineConnector';

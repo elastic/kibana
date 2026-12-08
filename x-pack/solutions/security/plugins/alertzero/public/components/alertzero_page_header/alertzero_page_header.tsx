@@ -13,6 +13,7 @@ import {
   EuiIcon,
   EuiPageHeader,
   EuiSpacer,
+  EuiText,
   EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
@@ -60,12 +61,14 @@ const getAlertZeroHeroTitle = ({
   hasError,
   hasNeedsAction,
   eventCount,
+  canDecide,
 }: {
   isQueueEmpty: boolean;
   isLoading: boolean;
   hasError: boolean;
   hasNeedsAction: boolean;
   eventCount: number;
+  canDecide: boolean;
 }): string => {
   if (isLoading) {
     return i18n.translate('xpack.alertzero.hero.checkingTitle', {
@@ -88,9 +91,20 @@ const getAlertZeroHeroTitle = ({
     });
   }
 
+  if (hasNeedsAction && !canDecide) {
+    return i18n.translate('xpack.alertzero.hero.awaitingApprovalTitle', {
+      defaultMessage:
+        '{eventCount, plural, one {# action is awaiting approval} other {# actions are awaiting approval}}',
+      values: {
+        eventCount,
+      },
+    });
+  }
+
   if (hasNeedsAction) {
-    return i18n.translate('xpack.alertzero.hero.needsActionTitle', {
-      defaultMessage: '{eventCount, plural, one {# action needs you} other {# actions need you}}',
+    return i18n.translate('xpack.alertzero.hero.needsApprovalTitle', {
+      defaultMessage:
+        '{eventCount, plural, one {# action needs your approval} other {# actions need your approval}}',
       values: {
         eventCount,
       },
@@ -108,10 +122,14 @@ export interface AlertZeroPageHeaderProps {
   /** The count could not be fetched, so `eventCount` says nothing about reality. */
   hasError?: boolean;
   eventCount?: number;
+  /** The user can approve or decline proposals; without it the count is not addressed to them. */
+  canDecide?: boolean;
   /** Replaces the time-of-day greeting. */
   greeting?: string;
   /** Replaces the title derived from the queue state. */
   title?: string;
+  /** Supporting line under the heading. */
+  subtitle?: string;
 }
 /**
  * Page header for AlertZero routes.
@@ -126,8 +144,10 @@ export const AlertZeroPageHeader: React.FC<AlertZeroPageHeaderProps> = ({
   isLoading = false,
   hasError = false,
   eventCount = 0,
+  canDecide = true,
   greeting,
   title: titleOverride,
+  subtitle,
 }) => {
   const { euiTheme } = useEuiTheme();
   const timeZone = useKibanaTimeZone();
@@ -139,6 +159,7 @@ export const AlertZeroPageHeader: React.FC<AlertZeroPageHeaderProps> = ({
       hasError,
       hasNeedsAction: eventCount > 0,
       eventCount,
+      canDecide,
     });
   return (
     <>
@@ -171,11 +192,12 @@ export const AlertZeroPageHeader: React.FC<AlertZeroPageHeaderProps> = ({
                 justify-content: center;
                 position: relative;
                 width: calc(${euiTheme.size.xxl} + ${euiTheme.size.s});
-                transition: background ${euiTheme.animation.slow} ease,
+                transition:
+                  background ${euiTheme.animation.slow} ease,
                   border-color ${euiTheme.animation.slow} ease;
               `}
             >
-              <EuiIcon type="sun" size="m" aria-hidden={true} />
+              <EuiIcon type="productAlertZero" size="m" aria-hidden={true} />
               <span
                 style={{
                   display: 'inline-block',
@@ -201,6 +223,11 @@ export const AlertZeroPageHeader: React.FC<AlertZeroPageHeaderProps> = ({
                 <span>{title}</span>
               </h1>
             </EuiTitle>
+            {subtitle && (
+              <EuiText size="s" color="subdued" data-test-subj="alertZeroPageHeaderSubtitle">
+                {subtitle}
+              </EuiText>
+            )}
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiPageHeader>

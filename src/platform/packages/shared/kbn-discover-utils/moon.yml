@@ -20,13 +20,13 @@ dependsOn:
   - '@kbn/data-service'
   - '@kbn/data-views-plugin'
   - '@kbn/data-view-utils'
+  - '@kbn/data-source'
   - '@kbn/es-query'
   - '@kbn/esql-types'
   - '@kbn/field-formats-common'
   - '@kbn/field-formats-plugin'
   - '@kbn/field-types'
   - '@kbn/i18n'
-  - '@kbn/expressions-plugin'
   - '@kbn/logs-data-access-plugin'
   - '@kbn/i18n-react'
   - '@kbn/apm-sources-access-plugin'
@@ -36,12 +36,13 @@ dependsOn:
   - '@kbn/core-chrome-app-menu-components'
   - '@kbn/core-http-browser'
   - '@kbn/esql-utils'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/resizable-layout'
   - '@kbn/search-errors'
   - '@kbn/utility-types'
   - '@kbn/esql-language'
   - '@kbn/cps'
+  - '@kbn/discover-session-constants'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-common
   - package
@@ -54,6 +55,4 @@ fileGroups:
     - '**/*.ts'
     - '**/*.tsx'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

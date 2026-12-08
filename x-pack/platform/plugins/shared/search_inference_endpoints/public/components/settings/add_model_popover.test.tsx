@@ -135,6 +135,54 @@ describe('AddModelPopover', () => {
     expect(screen.getByText('OpenAI GPT-4o-mini')).toBeInTheDocument();
   });
 
+  it('omits endpoints that accept only a prompt template', () => {
+    mockUseConnectors.mockReturnValue({
+      data: [
+        ...mockConnectors,
+        createConnector({
+          connectorId: 'ep-template-only',
+          name: 'Cyber template model',
+          metadata: { capabilities: { templates: { policy: 'required' } } },
+        }),
+      ],
+    });
+
+    render(
+      <Wrapper>
+        <AddModelPopover existingEndpointIds={[]} onAdd={onAdd} />
+      </Wrapper>
+    );
+
+    fireEvent.click(screen.getByTestId('add-model-button'));
+
+    expect(screen.queryByText('Cyber template model')).not.toBeInTheDocument();
+    expect(screen.getByText('OpenAI GPT-4o')).toBeInTheDocument();
+  });
+
+  it('lists only template endpoints when the feature opts in', () => {
+    mockUseConnectors.mockReturnValue({
+      data: [
+        ...mockConnectors,
+        createConnector({
+          connectorId: 'ep-template-only',
+          name: 'Cyber template model',
+          metadata: { capabilities: { templates: { policy: 'required' } } },
+        }),
+      ],
+    });
+
+    render(
+      <Wrapper>
+        <AddModelPopover existingEndpointIds={[]} onAdd={onAdd} allowTemplateRequiredModels />
+      </Wrapper>
+    );
+
+    fireEvent.click(screen.getByTestId('add-model-button'));
+
+    expect(screen.getByText('Cyber template model')).toBeInTheDocument();
+    expect(screen.queryByText('OpenAI GPT-4o')).not.toBeInTheDocument();
+  });
+
   it('lists all connectors returned by useConnectors (stack OpenAI, Bedrock, Gemini, and chat_completion endpoints)', () => {
     render(
       <Wrapper>
@@ -220,6 +268,30 @@ describe('AddModelPopover', () => {
     expect(screen.getByText('My Connector (ep-b)')).toBeInTheDocument();
   });
 
+  it('excludes connectors that are denied by region policy', () => {
+    mockUseConnectors.mockReturnValue({
+      data: [
+        createConnector({ connectorId: 'ep-allowed', name: 'Allowed Model' }),
+        createConnector({
+          connectorId: 'ep-denied',
+          name: 'Denied Model',
+          metadata: { denied_by_region_policy: true },
+        }),
+      ],
+    });
+
+    render(
+      <Wrapper>
+        <AddModelPopover existingEndpointIds={[]} onAdd={onAdd} />
+      </Wrapper>
+    );
+
+    fireEvent.click(screen.getByTestId('add-model-button'));
+
+    expect(screen.getByTestId('add-model-option-ep-allowed')).toBeInTheDocument();
+    expect(screen.queryByTestId('add-model-option-ep-denied')).not.toBeInTheDocument();
+  });
+
   it('handles empty connectors gracefully', () => {
     mockUseConnectors.mockReturnValue({ data: [] });
 
@@ -232,6 +304,20 @@ describe('AddModelPopover', () => {
     fireEvent.click(screen.getByTestId('add-model-button'));
 
     expect(screen.getByTestId('add-model-search')).toBeInTheDocument();
+  });
+
+  it('shows an error when the models cannot be loaded', () => {
+    mockUseConnectors.mockReturnValue({ data: undefined, isError: true });
+
+    render(
+      <Wrapper>
+        <AddModelPopover existingEndpointIds={[]} onAdd={onAdd} taskType="decision" />
+      </Wrapper>
+    );
+
+    fireEvent.click(screen.getByTestId('add-model-button'));
+
+    expect(screen.getAllByText('Unable to load models')[0]).toBeInTheDocument();
   });
 
   describe('deprecated connectors', () => {

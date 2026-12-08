@@ -32,6 +32,23 @@ export const getCredentialId = (serviceAccountId: string): string =>
     .update(JSON.stringify(['credential', serviceAccountId]))
     .digest('hex');
 
+/**
+ * How much later than a workload's binding its account may have been created before the exchange
+ * refuses it. The two timestamps come from the clocks of whichever Kibana nodes handled the create
+ * and the bind, so a workload bound right after its account was created can look bound before it.
+ * The cost is that an account deleted and created again this soon after a bind inherits the
+ * binding.
+ */
+export const BINDING_CLOCK_SKEW_TOLERANCE_MS = 10_000;
+
+/**
+ * Whether a workload bound at `boundAt` was bound to an earlier account with the same ID than the
+ * one whose credential was created at `credentialCreatedAt`. A timestamp that does not parse counts
+ * as bound before, so a binding Kibana cannot place is never waved through.
+ */
+export const isBoundBeforeCredential = (boundAt: string, credentialCreatedAt: string): boolean =>
+  !(Date.parse(credentialCreatedAt) <= Date.parse(boundAt) + BINDING_CLOCK_SKEW_TOLERANCE_MS);
+
 export interface ServiceAccountCredentialAttributes {
   /** The Elasticsearch principal, `{namespace}/{service}`. */
   serviceAccountId: string;

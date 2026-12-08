@@ -27,8 +27,8 @@ import type { FieldFormat } from '@kbn/field-formats-plugin/common';
 import type { ChartsPluginSetup } from '@kbn/charts-plugin/public';
 import { LegendToggle } from '@kbn/charts-plugin/public';
 import type { PersistedState } from '@kbn/visualizations-common';
+import { ChartTooltipFooterMessage } from '@kbn/visualizations-components';
 import {
-  ChartTooltipFooterMessage,
   getColumnByAccessor,
   getFilterDrilldownWarningMessage,
   getOverridesFor,
@@ -40,7 +40,7 @@ import type {
   DatatableColumn,
   IInterpreterRenderHandlers,
 } from '@kbn/expressions-plugin/public';
-import { useKbnPalettes } from '@kbn/palettes';
+import { useKbnPalettes } from '@kbn/palettes-components';
 import { useAppFixedViewport } from '@kbn/core-rendering-browser';
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
 import { consolidateMetricColumns } from '../../common/utils';
@@ -288,14 +288,14 @@ const PartitionVisComponent = (props: PartitionVisComponentProps) => {
         defaultFormatter
       )
     : splitRow
-    ? getFormatter(
-        typeof splitRow[0] === 'string'
-          ? getColumnByAccessor(splitRow[0], visData.columns)!
-          : splitRow[0],
-        formatters,
-        defaultFormatter
-      )
-    : undefined;
+      ? getFormatter(
+          typeof splitRow[0] === 'string'
+            ? getColumnByAccessor(splitRow[0], visData.columns)!
+            : splitRow[0],
+          formatters,
+          defaultFormatter
+        )
+      : undefined;
 
   const percentFormatter = services.fieldFormats.deserialize({
     id: 'percent',
@@ -405,8 +405,8 @@ const PartitionVisComponent = (props: PartitionVisComponentProps) => {
   const splitChartDimension = splitColumn
     ? getColumnByAccessor(splitColumn[0], visData.columns)
     : splitRow
-    ? getColumnByAccessor(splitRow[0], visData.columns)
-    : undefined;
+      ? getColumnByAccessor(splitRow[0], visData.columns)
+      : undefined;
 
   const isEsqlMode = originalVisData?.meta?.type === ESQL_TABLE_TYPE;
   const hasTooltipActions =
@@ -558,7 +558,7 @@ const PartitionVisComponent = (props: PartitionVisComponentProps) => {
               distinctColors: visParams.distinctColors ?? false,
             }}
           >
-            {showToggleLegendElement && (
+            {interactive && showToggleLegendElement && (
               <LegendToggle
                 onClick={toggleLegend}
                 showLegend={showLegend}
@@ -582,7 +582,9 @@ const PartitionVisComponent = (props: PartitionVisComponentProps) => {
                 legendPosition={legendPosition}
                 legendSize={LegendSizeToPixels[visParams.legendSize ?? DEFAULT_LEGEND_SIZE]}
                 legendMaxDepth={visParams.nestedLegend ? undefined : 1}
-                legendColorPicker={props.uiState ? LegendColorPickerWrapper : undefined}
+                legendColorPicker={
+                  props.uiState && props.interactive ? LegendColorPickerWrapper : undefined
+                }
                 flatLegend={flatLegend}
                 legendSort={customLegendSort}
                 legendValues={visParams.legendStats}
@@ -606,7 +608,7 @@ const PartitionVisComponent = (props: PartitionVisComponentProps) => {
                   {
                     legend: {
                       labelOptions: {
-                        maxLines: visParams.truncateLegend ? visParams.maxLegendLines ?? 1 : 0,
+                        maxLines: visParams.truncateLegend ? (visParams.maxLegendLines ?? 1) : 0,
                       },
                     },
                   },

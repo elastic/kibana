@@ -92,6 +92,7 @@ const mockStopAndRemoveV1SharedTasks = stopAndRemoveV1SharedTasks as jest.Mocked
 
 describe('AssetManagerClient', () => {
   const namespace = 'default';
+  const writeLifecycle = jest.fn();
 
   let client: AssetManagerClient;
   let mockUserEsClient: jest.Mocked<ElasticsearchClient>;
@@ -177,6 +178,98 @@ describe('AssetManagerClient', () => {
       savedObjectsClient: {
         delete: jest.fn().mockResolvedValue({}),
       } as unknown as SavedObjectsClientContract,
+      systemEventsWriter: {
+        writeLifecycle,
+      } as unknown as import('../system_events').SystemEventsWriter,
+    });
+  });
+
+  describe('lifecycle system events', () => {
+    const actions = () => writeLifecycle.mock.calls.map(([event]) => event.action);
+
+    it('records one install event per type and no start event during init', async () => {
+      await client.init({} as KibanaRequest, ['host', 'user']);
+
+      expect(actions().sort()).toEqual(['install', 'install']);
+      expect(writeLifecycle).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'success', trigger: 'user', entityType: 'host' })
+      );
+    });
+
+    it('records each engine its own result when one engine fails to install', async () => {
+      mockScheduleExtractEntityTask.mockImplementation(async ({ type }) => {
+        if (type === 'user') throw new Error('user failed');
+      });
+
+      await expect(client.init({} as KibanaRequest, ['host', 'user'])).rejects.toThrow(
+        'user failed'
+      );
+
+      expect(writeLifecycle).toHaveBeenCalledTimes(2);
+      expect(writeLifecycle).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'install', outcome: 'success', entityType: 'host' }),
+        { duringInstall: true }
+      );
+      expect(writeLifecycle).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'install',
+          outcome: 'failure',
+          entityType: 'user',
+          error: new Error('user failed'),
+        }),
+        { duringInstall: true }
+      );
+    });
+
+    it('records a failed stop when an extraction task could not be removed, and still resolves', async () => {
+      mockStopExtractEntityTask.mockRejectedValueOnce(new Error('task removal failed'));
+
+      await expect(client.stop('host')).resolves.toBeUndefined();
+
+      expect(writeLifecycle).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'stop',
+          outcome: 'failure',
+          error: new Error('task removal failed'),
+        })
+      );
+    });
+
+    it('records one failure event and rethrows when start fails', async () => {
+      mockScheduleExtractEntityTask.mockRejectedValueOnce(new Error('boom'));
+
+      await expect(client.start({} as KibanaRequest, 'host')).rejects.toThrow('boom');
+
+      expect(writeLifecycle).toHaveBeenCalledTimes(1);
+      expect(writeLifecycle).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'start',
+          outcome: 'failure',
+          entityType: 'host',
+          error: new Error('boom'),
+        })
+      );
+    });
+
+    it('records the process mode on per-process actions', async () => {
+      await client.stopProcess('user', EXTRACTION_MODE.nonPriority);
+
+      expect(writeLifecycle).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'stop_process', mode: EXTRACTION_MODE.nonPriority })
+      );
+    });
+
+    it('records uninstall_type without a nested stop event', async () => {
+      mockEngineDescriptorClient.getAll
+        .mockResolvedValueOnce([
+          { type: 'host', status: 'started' },
+          { type: 'user', status: 'started' },
+        ])
+        .mockResolvedValueOnce([{ type: 'user', status: 'started' }]);
+
+      await client.uninstall('host');
+
+      expect(actions()).toEqual(['uninstall_type']);
     });
   });
 
@@ -539,6 +632,54 @@ describe('AssetManagerClient', () => {
       expect(scheduledModes()).toEqual([EXTRACTION_MODE.single]);
     });
 
+    describe('getStatus config', () => {
+      beforeEach(() => {
+        mockEngineDescriptorClient.getAll.mockResolvedValue([
+          { type: 'host', status: 'started' },
+          {
+            type: 'user',
+            status: 'started',
+            nonPriorityLogExtractionConfig: { frequency: '5m' },
+          },
+        ]);
+        mockGlobalStateClient.findLogExtractionOverrides.mockResolvedValue({
+          maxLogsPerWindow: 500000,
+        });
+      });
+
+      it('resolves priority and non-priority config for dual-process types', async () => {
+        const result = await createDualProcessClient().getStatus();
+        if (!('logsExtractionConfigByType' in result)) throw new Error('expected installed');
+        const { logsExtractionConfigByType, nonPriorityLogsExtractionConfigByType } = result;
+
+        expect(logsExtractionConfigByType.user).toMatchObject({
+          maxLogsPerWindowCapBehavior: 'defer',
+          maxLogsPerWindow: 500000,
+          frequency: '1m',
+        });
+        expect(nonPriorityLogsExtractionConfigByType.user).toMatchObject({
+          maxLogsPerWindowCapBehavior: 'drop',
+          maxLogsPerWindow: 500000,
+          frequency: '5m',
+        });
+        expect(logsExtractionConfigByType.host).toMatchObject({
+          maxLogsPerWindowCapBehavior: 'drop',
+          maxLogsPerWindow: 500000,
+        });
+        expect(nonPriorityLogsExtractionConfigByType.host).toBeUndefined();
+      });
+
+      it('resolves single config only with the flag off', async () => {
+        const result = await client.getStatus();
+        if (!('logsExtractionConfigByType' in result)) throw new Error('expected installed');
+
+        expect(result.logsExtractionConfigByType.user).toMatchObject({
+          maxLogsPerWindowCapBehavior: 'drop',
+        });
+        expect(result.nonPriorityLogsExtractionConfigByType).toEqual({});
+      });
+    });
+
     it('start rolls the shared task back when the non-priority schedule fails', async () => {
       mockScheduleExtractEntityTask
         .mockResolvedValueOnce(undefined)
@@ -642,11 +783,85 @@ describe('AssetManagerClient', () => {
       expect(errorUpdate).toBeDefined();
       expect(errorUpdate![1]).not.toHaveProperty('nonPriorityStatus');
     });
+
+    describe('per-process start/stop', () => {
+      it('startProcess schedules only the non-priority task and writes only its status', async () => {
+        await createDualProcessClient().startProcess(
+          {} as KibanaRequest,
+          'user',
+          EXTRACTION_MODE.nonPriority
+        );
+
+        expect(scheduledModes()).toEqual([EXTRACTION_MODE.nonPriority]);
+        expect(mockEngineDescriptorClient.update).toHaveBeenCalledTimes(1);
+        expect(mockEngineDescriptorClient.update).toHaveBeenCalledWith('user', {
+          nonPriorityStatus: ENGINE_STATUS.STARTED,
+          nonPriorityError: null,
+        });
+      });
+
+      it('startProcess schedules only the priority task and writes only the shared status', async () => {
+        await createDualProcessClient().startProcess(
+          {} as KibanaRequest,
+          'user',
+          EXTRACTION_MODE.priority
+        );
+
+        expect(scheduledModes()).toEqual([EXTRACTION_MODE.single]);
+        expect(mockEngineDescriptorClient.update).toHaveBeenCalledWith('user', {
+          status: ENGINE_STATUS.STARTED,
+          error: null,
+        });
+      });
+
+      // `priority` and `single` resolve to the same task id, so a `priority` request on a type
+      // with no priority variant acts on its only task — and must schedule it at the same
+      // frequency. This fails loudly if a mode-level frequency is ever introduced and starts
+      // silently rescheduling ungated types at a different cadence.
+      it('startProcess priority keeps an ungated type on its single-process frequency', async () => {
+        const dualProcessClient = createDualProcessClient();
+
+        await dualProcessClient.start({} as KibanaRequest, 'host');
+        const [singleArgs] = mockScheduleExtractEntityTask.mock.calls.at(-1)!;
+
+        mockScheduleExtractEntityTask.mockClear();
+        await dualProcessClient.startProcess({} as KibanaRequest, 'host', EXTRACTION_MODE.priority);
+        const [priorityArgs] = mockScheduleExtractEntityTask.mock.calls.at(-1)!;
+
+        expect(priorityArgs.extractionMode ?? EXTRACTION_MODE.single).toBe(EXTRACTION_MODE.single);
+        expect(priorityArgs.frequency).toBe(singleArgs.frequency);
+      });
+
+      it('stopProcess removes only the non-priority task', async () => {
+        await createDualProcessClient().stopProcess('user', EXTRACTION_MODE.nonPriority);
+
+        expect(mockStopExtractEntityTask).toHaveBeenCalledTimes(1);
+        expect(mockStopExtractEntityTask).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'user', extractionMode: EXTRACTION_MODE.nonPriority })
+        );
+        expect(mockEngineDescriptorClient.update).toHaveBeenCalledWith('user', {
+          nonPriorityStatus: ENGINE_STATUS.STOPPED,
+        });
+      });
+
+      it('stopProcess marks only its own process errored on failure', async () => {
+        mockStopExtractEntityTask.mockRejectedValueOnce(new Error('remove failed'));
+
+        await expect(
+          createDualProcessClient().stopProcess('user', EXTRACTION_MODE.nonPriority)
+        ).rejects.toThrow('remove failed');
+
+        expect(mockEngineDescriptorClient.update).toHaveBeenCalledWith('user', {
+          nonPriorityStatus: ENGINE_STATUS.ERROR,
+        });
+      });
+    });
   });
 });
 
 describe('AssetManagerClient.reinstallSharedAssetsIfMissing', () => {
   const namespace = 'default';
+  const writeLifecycle = jest.fn();
 
   let client: AssetManagerClient;
   let mockUserEsClient: jest.Mocked<ElasticsearchClient>;
@@ -697,8 +912,24 @@ describe('AssetManagerClient.reinstallSharedAssetsIfMissing', () => {
         reportEvent: jest.fn(),
       } as unknown as import('../../telemetry/events').TelemetryReporter,
       savedObjectsClient: {} as SavedObjectsClientContract,
+      systemEventsWriter: {
+        writeLifecycle,
+      } as unknown as import('../system_events').SystemEventsWriter,
     });
   };
+
+  it('records an assets_repaired event only when it repairs something', async () => {
+    buildClient({ metadataExists: false });
+    await client.reinstallSharedAssetsIfMissing();
+    expect(writeLifecycle).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'assets_repaired', outcome: 'success', trigger: 'system' })
+    );
+
+    writeLifecycle.mockClear();
+    buildClient();
+    await client.reinstallSharedAssetsIfMissing();
+    expect(writeLifecycle).not.toHaveBeenCalled();
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -770,32 +1001,35 @@ describe('AssetManagerClient.getStatus component name resolution', () => {
 
   const namespace = 'default';
 
-  const buildClient = ({
-    latestTemplateExists,
-    legacyLatestTemplateExists,
-    updatesTemplateExists,
-    legacyUpdatesTemplateExists,
-    latestComponentTemplateExists,
-    legacyLatestComponentTemplateExists,
-    updatesComponentTemplateExists,
-    legacyUpdatesComponentTemplateExists,
-  }: {
-    latestTemplateExists: boolean;
-    legacyLatestTemplateExists: boolean;
-    updatesTemplateExists: boolean;
-    legacyUpdatesTemplateExists: boolean;
-    latestComponentTemplateExists: boolean;
-    legacyLatestComponentTemplateExists: boolean;
-    updatesComponentTemplateExists: boolean;
-    legacyUpdatesComponentTemplateExists: boolean;
-  }) => {
+  const buildClient = (
+    {
+      latestTemplateExists,
+      legacyLatestTemplateExists,
+      updatesTemplateExists,
+      legacyUpdatesTemplateExists,
+      latestComponentTemplateExists,
+      legacyLatestComponentTemplateExists,
+      updatesComponentTemplateExists,
+      legacyUpdatesComponentTemplateExists,
+    }: {
+      latestTemplateExists: boolean;
+      legacyLatestTemplateExists: boolean;
+      updatesTemplateExists: boolean;
+      legacyUpdatesTemplateExists: boolean;
+      latestComponentTemplateExists: boolean;
+      legacyLatestComponentTemplateExists: boolean;
+      updatesComponentTemplateExists: boolean;
+      legacyUpdatesComponentTemplateExists: boolean;
+    },
+    overrides: { userEsClient?: ElasticsearchClient; internalEsClient?: ElasticsearchClient } = {}
+  ) => {
     const getIndexTemplate = jest.fn().mockImplementation(async ({ name }: { name: string }) => {
       const exists =
         (name.includes('security_') && name.includes('latest') && legacyLatestTemplateExists) ||
         (!name.includes('security_') && name.includes('latest') && latestTemplateExists) ||
         (name.includes('security_') && name.includes('updates') && legacyUpdatesTemplateExists) ||
         (!name.includes('security_') && name.includes('updates') && updatesTemplateExists);
-      if (!exists) throw new Error('index_template not found [404]');
+      if (!exists) throw Object.assign(new Error('index_template not found'), { statusCode: 404 });
       return {};
     });
 
@@ -815,7 +1049,8 @@ describe('AssetManagerClient.getStatus component name resolution', () => {
           (!name.includes('security_') &&
             name.includes('updates') &&
             updatesComponentTemplateExists);
-        if (!exists) throw new Error('component_template not found [404]');
+        if (!exists)
+          throw Object.assign(new Error('component_template not found'), { statusCode: 404 });
         return {};
       });
 
@@ -856,8 +1091,8 @@ describe('AssetManagerClient.getStatus component name resolution', () => {
 
     return new AssetManagerClient({
       logger: loggerMock.create(),
-      esClient,
-      internalEsClient: esClient,
+      esClient: overrides.userEsClient ?? esClient,
+      internalEsClient: overrides.internalEsClient ?? esClient,
       taskManager,
       engineDescriptorClient:
         engineDescriptorClient as unknown as import('../saved_objects').EngineDescriptorClient,
@@ -980,6 +1215,51 @@ describe('AssetManagerClient.getStatus component name resolution', () => {
 
       expect(templates.every((t) => !t.installed)).toBe(true);
       expect(componentTemplates.every((t) => !t.installed)).toBe(true);
+    });
+  });
+  describe('privilege-independent probes', () => {
+    const allExist = {
+      latestTemplateExists: true,
+      legacyLatestTemplateExists: false,
+      updatesTemplateExists: true,
+      legacyUpdatesTemplateExists: false,
+      latestComponentTemplateExists: true,
+      legacyLatestComponentTemplateExists: false,
+      updatesComponentTemplateExists: true,
+      legacyUpdatesComponentTemplateExists: false,
+    };
+    const forbidden = () => Object.assign(new Error('security_exception'), { statusCode: 403 });
+    const forbiddenUserEsClient = {
+      indices: {
+        exists: jest.fn().mockRejectedValue(forbidden()),
+        getIndexTemplate: jest.fn().mockRejectedValue(forbidden()),
+      },
+      cluster: { getComponentTemplate: jest.fn().mockRejectedValue(forbidden()) },
+    } as unknown as ElasticsearchClient;
+
+    it('reports templates as installed even when the requesting user is forbidden from reading them', async () => {
+      const client = buildClient(allExist, { userEsClient: forbiddenUserEsClient });
+
+      const templates = await getComponentsByResource(client, 'index_template');
+      const componentTemplates = await getComponentsByResource(client, 'component_template');
+      const indices = await getComponentsByResource(client, 'index');
+
+      expect(templates[0].installed).toBe(true);
+      expect(componentTemplates[0].installed).toBe(true);
+      expect(indices[0].installed).toBe(true);
+    });
+
+    it('propagates non-404 probe errors instead of reporting the component as missing', async () => {
+      const failingInternalEsClient = {
+        indices: {
+          exists: jest.fn().mockResolvedValue(true),
+          getIndexTemplate: jest.fn().mockRejectedValue({ statusCode: 503 }),
+        },
+        cluster: { getComponentTemplate: jest.fn().mockResolvedValue({}) },
+      } as unknown as ElasticsearchClient;
+      const client = buildClient(allExist, { internalEsClient: failingInternalEsClient });
+
+      await expect(client.getStatus(true)).rejects.toMatchObject({ statusCode: 503 });
     });
   });
 });

@@ -15,12 +15,11 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { kqlPluginMock } from '@kbn/kql/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
-import { waitFor } from '@testing-library/dom';
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { BehaviorSubject } from 'rxjs';
-import { ESQLEditor } from './esql_editor';
+import { ESQLEditor, type ESQLEditorApi } from './esql_editor';
 import { VALIDATION_DEBOUNCE_MS } from './hooks/use_query_validation';
 import type { ESQLEditorProps } from './types';
 
@@ -37,7 +36,7 @@ jest.mock('@kbn/code-editor', () => ({
       aliases: ['ESQL', 'esql'],
       mimetypes: ['application/esql'],
     })),
-    validate: async () => mockValidate(),
+    validate: async (_model: unknown, code?: string) => mockValidate(code),
   },
 }));
 
@@ -116,10 +115,10 @@ describe('ESQLEditor', () => {
     mockValidate.mockResolvedValue({ errors: [], warnings: [] });
 
     jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
-      (contextId, options) =>
+      () =>
         ({
           webkitBackingStorePixelRatio: 1,
-        } as unknown as RenderingContext)
+        }) as unknown as RenderingContext
     );
 
     localStorage.clear();
@@ -160,6 +159,26 @@ describe('ESQLEditor', () => {
     expect(queryByTestId('ESQLEditor-footer')).toBeInTheDocument();
   });
 
+  it('contains the footer inside the outline shell when hasOutline is set', () => {
+    const { getByTestId, queryByTestId } = renderWithI18n(
+      renderESQLEditorComponent({ ...props, hasOutline: true })
+    );
+
+    expect(queryByTestId('ESQLEditor-outline')).toBeInTheDocument();
+    expect(getByTestId('ESQLEditor-outline')).toContainElement(getByTestId('ESQLEditor-footer'));
+    expect(getByTestId('ESQLEditor-outline')).toContainElement(getByTestId('ESQLEditor'));
+  });
+
+  it('keeps the search button outside the outline shell', () => {
+    const { getByTestId } = renderWithI18n(
+      renderESQLEditorComponent({ ...props, hasOutline: true, editorIsInline: true })
+    );
+
+    expect(getByTestId('ESQLEditor-outline')).not.toContainElement(
+      getByTestId('ESQLEditor-run-query-button')
+    );
+  });
+
   it('should render the doc icon if the displayDocumentationAsFlyout is true', async () => {
     const newProps = {
       ...props,
@@ -171,14 +190,21 @@ describe('ESQLEditor', () => {
   });
 
   it('should render correctly if editorIsInline prop is set to true', async () => {
+    const onTextLangQuerySubmit = jest.fn();
     const newProps = {
       ...props,
       editorIsInline: true,
+      onTextLangQuerySubmit,
     };
     const { queryByTestId } = renderWithI18n(renderESQLEditorComponent({ ...newProps }));
 
     const runQueryButton = queryByTestId('ESQLEditor-run-query-button');
     expect(runQueryButton).toBeInTheDocument(); // Assert it exists
+
+    if (runQueryButton) {
+      await userEvent.click(runQueryButton);
+      expect(onTextLangQuerySubmit).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('should not render the run query button if the hideRunQueryButton prop is set to true and editorIsInline prop is set to true', async () => {
@@ -460,5 +486,65 @@ describe('ESQLEditor', () => {
     await waitFor(() => {
       expect(screen.getByText('Client warning example')).toBeInTheDocument();
     });
+  });
+
+  it('does not publish a pending natural language preview, and drops it when the query changes', async () => {
+    const onTextLangQueryChange = jest.fn();
+    const onTextLangQuerySubmit = jest.fn();
+    const onVisorNlResultReady = jest.fn();
+    const editorRef = React.createRef<ESQLEditorApi>();
+    const renderEditor = (query: ESQLEditorProps['query']) => (
+      <KibanaContextProvider services={services}>
+        <ESQLEditor
+          ref={editorRef}
+          {...props}
+          query={query}
+          editorIsInline={true}
+          onTextLangQueryChange={onTextLangQueryChange}
+          onTextLangQuerySubmit={onTextLangQuerySubmit}
+          onVisorNlResultReady={onVisorNlResultReady}
+        />
+      </KibanaContextProvider>
+    );
+    const view = renderWithI18n(renderEditor(props.query));
+
+    await waitFor(() => {
+      expect(onVisorNlResultReady).toHaveBeenCalled();
+    });
+
+    onTextLangQueryChange.mockClear();
+    mockValidate.mockClear();
+
+    const showVisorReview = onVisorNlResultReady.mock.calls.at(-1)?.[0] as (
+      generated: string,
+      review: { onAccept: () => void }
+    ) => void;
+
+    act(() => {
+      showVisorReview('FROM metrics-*\n| LIMIT 100', { onAccept: jest.fn() });
+    });
+
+    expect(onTextLangQueryChange).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, VALIDATION_DEBOUNCE_MS + 20));
+    });
+
+    const validatedQueries = mockValidate.mock.calls.map((call) => call[0]);
+    expect(validatedQueries.some((query) => String(query).includes('metrics'))).toBe(false);
+
+    await act(async () => {
+      view.rerender(renderEditor({ esql: 'FROM traces-*' }));
+    });
+
+    expect(onTextLangQueryChange).not.toHaveBeenCalled();
+    expect(editorRef.current?.acceptPendingReview()).toBe(false);
+
+    await userEvent.click(screen.getByTestId('ESQLEditor-run-query-button'));
+
+    expect(onTextLangQuerySubmit).toHaveBeenCalledWith(
+      { esql: 'FROM traces-*' },
+      expect.any(AbortController)
+    );
   });
 });

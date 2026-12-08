@@ -23,7 +23,6 @@ dependsOn:
   - '@kbn/dev-tools-plugin'
   - '@kbn/es-ui-shared-plugin'
   - '@kbn/home-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/share-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/i18n'
@@ -66,12 +65,14 @@ dependsOn:
   - '@kbn/ui-callout'
   - '@kbn/core-http-router-server-mocks'
   - '@kbn/core-http-server'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -81,6 +82,4 @@ fileGroups:
     - test/**/*
     - server/lib/spec_definitions/kibana_api_doc_links/*.json
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

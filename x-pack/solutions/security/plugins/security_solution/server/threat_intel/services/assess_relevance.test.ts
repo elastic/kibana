@@ -58,6 +58,14 @@ describe('assessRelevance', () => {
     expect(prompt).toContain('APT29 deployed HAMMERTOSS.');
   });
 
+  it('tells the model a product announcement is marketing even when it lists detection rules', async () => {
+    const { model, invoke } = buildModel();
+    await assessRelevance(model, logger, { text: 'Elastic ships 143 detection rules.' });
+    const prompt = invoke.mock.calls[0][0] as string;
+    expect(prompt).toContain('Consistency rule:');
+    expect(prompt).toContain('even when it lists detection rules');
+  });
+
   it('includes url in the prompt when provided', async () => {
     const { model, invoke } = buildModel();
     await assessRelevance(model, logger, {
@@ -90,10 +98,7 @@ describe('assessRelevance', () => {
     const { model } = buildModel();
     const withStructuredOutput = jest.spyOn(model.chatModel, 'withStructuredOutput');
     await assessRelevance(model, logger, { text: 'body' });
-    expect(withStructuredOutput).toHaveBeenCalledWith(
-      expect.objectContaining({ _def: expect.anything() }),
-      { includeRaw: true }
-    );
+    expect(withStructuredOutput).toHaveBeenCalledWith(relevanceOutputSchema, { includeRaw: true });
   });
 
   it('sends the full body when it fits model context', async () => {
@@ -186,9 +191,7 @@ describe('assessRelevance', () => {
   });
 });
 
-// `withStructuredOutput` is mocked everywhere above, so the schema's own parsing of
-// model output is never exercised by those tests. These are the assertions that fail
-// if the bound is removed.
+// These assertions verify the transforms that withStructuredOutput applies.
 describe('relevanceOutputSchema bounds', () => {
   const valid = {
     is_intelligence: true,

@@ -113,6 +113,9 @@ export const mainTranslations = {
       editAction: i18n.translate('xpack.dataFederation.setsTable.editAction', {
         defaultMessage: 'Edit',
       }),
+      cloneAction: i18n.translate('xpack.dataFederation.setsTable.cloneAction', {
+        defaultMessage: 'Clone',
+      }),
       deleteAction: i18n.translate('xpack.dataFederation.setsTable.deleteAction', {
         defaultMessage: 'Delete',
       }),
@@ -260,4 +263,15 @@ export const mainTranslations = {
       defaultMessage: 'Delete failed',
     }),
   },
+
+  refreshDataSetsErrorTitle: i18n.translate('xpack.dataFederation.refreshDataSets.errorTitle', {
+    defaultMessage: 'Could not refresh the datasets list',
+  }),
+
+  refreshDataSourcesErrorTitle: i18n.translate(
+    'xpack.dataFederation.refreshDataSources.errorTitle',
+    {
+      defaultMessage: 'Could not refresh the data sources list',
+    }
+  ),
 } as const;

@@ -15,21 +15,109 @@ describe('transformLayersOut', () => {
         {
           sourceDescriptor: {
             type: SOURCE_TYPES.ESQL,
+            id: '1234',
             columns: [],
             dataViewId: '1234',
             esql: 'from kibana_sample_data_logs | keep geo.coordinates',
           } as any,
-        },
+        } as any,
       ])
     ).toMatchInlineSnapshot(`
       Array [
         Object {
           "sourceDescriptor": Object {
             "esql": "from kibana_sample_data_logs | keep geo.coordinates",
+            "id": "1234",
             "type": "ESQL",
           },
         },
       ]
     `);
+  });
+
+  test('should convert camelCase style keys to snake_case', () => {
+    expect(
+      transformLayersOut([
+        {
+          type: 'HEATMAP',
+          style: {
+            type: 'HEATMAP',
+            colorRampName: 'Greens',
+          } as any,
+        } as any,
+      ])
+    ).toEqual([
+      {
+        type: 'HEATMAP',
+        style: {
+          type: 'HEATMAP',
+          color_ramp_name: 'Greens',
+        },
+      },
+    ]);
+  });
+
+  describe('sourceDescriptor', () => {
+    test('should convert maps owned sources to snake_case and drop keys not in schema', () => {
+      expect(
+        transformLayersOut([
+          {
+            sourceDescriptor: {
+              type: SOURCE_TYPES.ES_SEARCH,
+              indexPatternId: 'abc',
+              scalingType: 'LIMIT',
+              legacyKey: { bool: { minimumShouldMatch: 1 } },
+            } as any,
+          } as any,
+        ])
+      ).toEqual([
+        {
+          sourceDescriptor: {
+            type: SOURCE_TYPES.ES_SEARCH,
+            index_pattern_id: 'abc',
+            scaling_type: 'LIMIT',
+          },
+        },
+      ]);
+    });
+  });
+
+  describe('joins', () => {
+    test('should convert maps owned join right descriptors to snake_case and skip whereQuery contents', () => {
+      const [layer] = transformLayersOut([
+        {
+          joins: [
+            {
+              leftField: 'iso2',
+              right: {
+                type: SOURCE_TYPES.ES_TERM_SOURCE,
+                indexPatternId: 'abc',
+                whereQuery: { query: 'myField: *', queryLanguage: 'kuery' },
+              },
+            },
+          ],
+        } as any,
+      ]);
+      expect((layer as any).joins).toEqual([
+        {
+          leftField: 'iso2',
+          right: {
+            type: SOURCE_TYPES.ES_TERM_SOURCE,
+            index_pattern_id: 'abc',
+            where_query: { query: 'myField: *', queryLanguage: 'kuery' },
+          },
+        },
+      ]);
+    });
+
+    test('should pass non maps owned join right descriptors through unchanged', () => {
+      const joins = [
+        {
+          leftField: 'iso2',
+          right: { type: SOURCE_TYPES.TABLE_SOURCE, someKey: 'value' },
+        },
+      ];
+      expect((transformLayersOut([{ joins } as any])[0] as any).joins).toEqual(joins);
+    });
   });
 });

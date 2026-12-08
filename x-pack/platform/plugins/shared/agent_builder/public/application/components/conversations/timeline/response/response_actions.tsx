@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import {
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiToolTip,
+  type UseEuiTheme,
+} from '@elastic/eui';
 import { css } from '@emotion/react';
 import copy from 'copy-to-clipboard';
 import React, { useCallback, useMemo } from 'react';
@@ -17,8 +23,11 @@ import { useToasts } from '../../../../hooks/use_toasts';
 import { useTracingEnabled } from '../../../../hooks/use_tracing_enabled';
 import { useAgentId } from '../../../../hooks/use_conversation';
 import { useConversationId } from '../../../../context/conversation/use_conversation_id';
+import { useOpenThread } from '../../../../context/threads/open_thread_context';
 import { ExecutionMetadataPopover } from './execution_metadata_popover';
 import { TraceButton } from './trace_button';
+import { FeedbackActions } from './feedback_actions';
+import { CreateThreadButton } from './create_thread_button';
 
 const copyLabels = {
   response: {
@@ -39,14 +48,28 @@ const copyLabels = {
   },
 } as const;
 
+const actionsStyles =
+  (isVisible: boolean) =>
+  ({ euiTheme }: UseEuiTheme) =>
+    css`
+      opacity: ${isVisible ? 1 : 0};
+      transition: opacity 0.2s ease;
+      .euiButtonIcon,
+      .euiButtonEmpty {
+        color: ${euiTheme.colors.textDisabled};
+      }
+    `;
+
 interface ResponseActionsProps {
   content: string;
   isVisible: boolean;
-  /** Present for a completed execution; enables the trace button and the metadata popover. */
+  /** Present for a completed execution; enables the trace button, metadata popover, and open-thread action. */
   executionTerminatedEvent?: ExecutionTerminatedEvent;
   steps?: ConversationRoundStep[];
   /** Which side of the exchange `content` comes from, so the copy wording matches it. */
   copyTarget?: keyof typeof copyLabels;
+  /** When set, renders the thumbs up/down feedback buttons. */
+  executionId?: string;
 }
 
 export const ResponseActions: React.FC<ResponseActionsProps> = ({
@@ -55,12 +78,13 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
   executionTerminatedEvent,
   steps,
   copyTarget = 'response',
+  executionId,
 }) => {
   const { addSuccessToast } = useToasts();
-  const { euiTheme } = useEuiTheme();
   const isTracingEnabled = useTracingEnabled();
   const conversationId = useConversationId();
   const agentId = useAgentId();
+  const openThreadState = useOpenThread();
 
   const { action: copyLabel, success: copySuccessLabel } = copyLabels[copyTarget];
 
@@ -80,6 +104,9 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
   }, [executionTerminatedEvent?.data.trace_id]);
 
   const showTraceButton = isTracingEnabled && Boolean(traceId);
+  const cutEventId = executionTerminatedEvent?.id;
+  const isOpeningThreadHere =
+    cutEventId !== undefined && openThreadState?.pendingCutEventId === cutEventId;
 
   return (
     <EuiFlexGroup
@@ -88,14 +115,7 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
       gutterSize="xs"
       alignItems="center"
       responsive={false}
-      css={css`
-        opacity: ${isVisible ? 1 : 0};
-        transition: opacity 0.2s ease;
-        .euiButtonIcon,
-        .euiButtonEmpty {
-          color: ${euiTheme.colors.textDisabled};
-        }
-      `}
+      css={actionsStyles(isVisible || isOpeningThreadHere)}
     >
       <EuiFlexItem grow={false}>
         <EuiToolTip content={copyLabel} disableScreenReaderOutput>
@@ -126,6 +146,16 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
             conversationId={conversationId}
             agentId={agentId}
           />
+        </EuiFlexItem>
+      )}
+      {cutEventId && openThreadState?.canStartThreadAt(cutEventId) && (
+        <EuiFlexItem grow={false}>
+          <CreateThreadButton cutEventId={cutEventId} openThreadState={openThreadState} />
+        </EuiFlexItem>
+      )}
+      {executionId && (
+        <EuiFlexItem grow={false}>
+          <FeedbackActions executionId={executionId} />
         </EuiFlexItem>
       )}
     </EuiFlexGroup>

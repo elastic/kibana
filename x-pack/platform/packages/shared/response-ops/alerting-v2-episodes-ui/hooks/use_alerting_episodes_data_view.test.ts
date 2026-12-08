@@ -29,6 +29,7 @@ const mockSpaces = createMockSpaces();
 const mockDefaultQuery = 'FROM .rule-events | WHERE type == "alert"';
 
 jest.mock('@kbn/alerting-v2-common-queries', () => ({
+  ...jest.requireActual('@kbn/alerting-v2-common-queries'),
   buildEpisodesBaseQuery: jest.fn().mockReturnValue({
     print: jest.fn().mockReturnValue('FROM .rule-events | WHERE type == "alert"'),
   }),
@@ -106,7 +107,7 @@ describe('useAlertingEpisodesDataView', () => {
         },
       },
     });
-    expect(mockDataView.addRuntimeField).toHaveBeenCalledTimes(3);
+    expect(mockDataView.addRuntimeField).toHaveBeenCalledTimes(6);
   });
 
   it('should add a runtime field for the rule tags column, which has no backing query field', async () => {
@@ -122,6 +123,54 @@ describe('useAlertingEpisodesDataView', () => {
       type: 'keyword',
       script: { source: "emit('')" },
       customLabel: 'Rule tags',
+    });
+  });
+
+  it('should add a runtime field for the source column, which has no backing query field', async () => {
+    const services = { dataViews, http, spaces: mockSpaces };
+
+    renderHook(() => useAlertingEpisodesDataView({ services }));
+
+    await waitFor(() => {
+      expect(mockDataView.addRuntimeField).toHaveBeenCalled();
+    });
+
+    expect(mockDataView.addRuntimeField).toHaveBeenCalledWith('alerting_source', {
+      type: 'keyword',
+      script: { source: "emit('')" },
+      customLabel: 'Source',
+    });
+  });
+
+  it('should add a runtime field for the maintenance windows column, which has no backing query field', async () => {
+    const services = { dataViews, http, spaces: mockSpaces };
+
+    renderHook(() => useAlertingEpisodesDataView({ services }));
+
+    await waitFor(() => {
+      expect(mockDataView.addRuntimeField).toHaveBeenCalled();
+    });
+
+    expect(mockDataView.addRuntimeField).toHaveBeenCalledWith('suppressed', {
+      type: 'keyword',
+      script: { source: "emit('')" },
+      customLabel: 'Suppressed',
+    });
+  });
+
+  it('should add a runtime field for the reason column, which has no backing query field', async () => {
+    const services = { dataViews, http, spaces: mockSpaces };
+
+    renderHook(() => useAlertingEpisodesDataView({ services }));
+
+    await waitFor(() => {
+      expect(mockDataView.addRuntimeField).toHaveBeenCalled();
+    });
+
+    expect(mockDataView.addRuntimeField).toHaveBeenCalledWith('reason', {
+      type: 'keyword',
+      script: { source: "emit('')" },
+      customLabel: 'Reason',
     });
   });
 
@@ -162,7 +211,16 @@ describe('useAlertingEpisodesDataView', () => {
 
     beforeEach(() => {
       fields.length = 0;
+      Object.assign(fallbackDataView, { timeFieldName: undefined });
       mockGetESQLAdHocDataview.mockResolvedValue(fallbackDataView);
+    });
+
+    it('declares @timestamp as the time field so the grid and histogram treat it as one', async () => {
+      const { result } = renderHook(() => useAlertingEpisodesDataView({ services }), { wrapper });
+
+      await waitFor(() => expect(result.current).toBe(fallbackDataView));
+
+      expect(fallbackDataView.timeFieldName).toBe('@timestamp');
     });
 
     it('skips field and time field fetching', async () => {

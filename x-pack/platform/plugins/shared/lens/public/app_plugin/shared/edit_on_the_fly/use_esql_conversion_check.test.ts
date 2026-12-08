@@ -10,7 +10,7 @@ import { renderHook } from '@testing-library/react';
 import type { EventAnnotationConfig } from '@kbn/event-annotation-common';
 import {
   generateEsqlQuery,
-  esqlConversionFailureReasonMessages,
+  getFailureTooltipText,
   type FramePublicAPI,
   type TypedLensSerializedState,
   type Visualization,
@@ -79,7 +79,7 @@ describe('hasUnsupportedAnnotations', () => {
     ).toBe(false);
   });
 
-  it('returns true when any annotation layer contains a query-based annotation', () => {
+  it('returns false for query-based annotations, which are converted separately', () => {
     expect(
       hasUnsupportedAnnotations({
         layers: [
@@ -91,7 +91,7 @@ describe('hasUnsupportedAnnotations', () => {
           },
         ],
       })
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it.each([
@@ -175,7 +175,7 @@ describe('useEsqlConversionCheck', () => {
 
     expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
     expect(result.current.convertToEsqlButtonTooltip).toBe(
-      esqlConversionFailureReasonMessages.formula_not_supported
+      getFailureTooltipText('formula_not_supported')
     );
     expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
   });
@@ -194,6 +194,41 @@ describe('useEsqlConversionCheck', () => {
         ],
       })
     );
+  });
+
+  it.each([
+    [
+      'an annotation library group',
+      { annotationGroupId: 'saved-group' },
+      'annotation_library_not_supported',
+    ],
+    [
+      'a query annotation layer with a missing data view',
+      { ignoreGlobalFilters: true, indexPatternId: 'missing' },
+      'query_annotation_data_view_not_found',
+    ],
+  ] as const)('shows the specific tooltip for %s', (_, layerOverrides, expectedReason) => {
+    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+    const visualization = {
+      ...hookParams.visualization,
+      state: {
+        layers: [
+          {
+            layerId: 'annotations',
+            layerType: 'annotations',
+            annotations: [queryAnnotation],
+            ...layerOverrides,
+          },
+        ],
+      },
+    };
+
+    const { result } = renderHook(() =>
+      useEsqlConversionCheck(true, { ...hookParams, visualization }, hookServices)
+    );
+
+    expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
+    expect(result.current.convertToEsqlButtonTooltip).toBe(getFailureTooltipText(expectedReason));
   });
 
   it.each(['average', 'formula'])(

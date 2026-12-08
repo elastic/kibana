@@ -20,7 +20,7 @@
  */
 
 import type { ReactElement, MouseEventHandler } from 'react';
-import type { IconType } from '@elastic/eui';
+import type { IconColor, IconType } from '@elastic/eui';
 import type { AppMenuConfig } from '@kbn/ui-app-menu';
 import type { FavoriteButtonStatus } from '@kbn/ui-favorite-button';
 
@@ -61,6 +61,8 @@ export interface AppHeaderBadge {
   items?: AppHeaderBadgeItem[];
   /** Width of the popover menu panel in pixels. */
   popoverWidth?: number;
+  /** Shows a loading indicator on the badge and disables interaction while true. */
+  isLoading?: boolean;
 }
 
 export interface AppHeaderBadgeItem {
@@ -77,6 +79,8 @@ export interface AppHeaderBadgeItem {
 export interface AppHeaderTabIconBadge {
   /** EUI icon type rendered in the tab badge. */
   iconType: string;
+  /** Optional EUI icon color (e.g. `primary` for “new” dots). */
+  color?: IconColor;
   /** Optional tooltip shown when hovering the badge icon. */
   tooltip?: string;
 }
@@ -140,7 +144,7 @@ export type AppHeaderMetadataItem =
 export type AppHeaderMetadataItems = readonly [
   AppHeaderMetadataItem,
   AppHeaderMetadataItem?,
-  AppHeaderMetadataItem?
+  AppHeaderMetadataItem?,
 ];
 
 export interface AppHeaderMetadataTextItem {
@@ -223,6 +227,8 @@ export interface AppHeaderFavoriteAction {
   status: AppHeaderFavoriteStatus;
   onToggle: () => void;
   isDisabled?: boolean;
+  /** Icon and labels: `star` (Add to Starred) or `pin` (Pin). Defaults to `star`. */
+  variant?: 'star' | 'pin';
 }
 
 /**

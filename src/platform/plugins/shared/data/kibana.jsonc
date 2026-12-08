@@ -23,8 +23,7 @@
       "inspector",
       "fieldFormats",
       "dataViews",
-      "screenshotMode",
-      "management"
+      "screenshotMode"
     ],
     "optionalPlugins": [
       "usageCollection",
@@ -32,8 +31,6 @@
       "licensing"
     ],
     "requiredBundles": [
-      "kibanaUtils",
-      "kibanaReact",
       "inspector"
     ],
     "extraPublicDirs": [

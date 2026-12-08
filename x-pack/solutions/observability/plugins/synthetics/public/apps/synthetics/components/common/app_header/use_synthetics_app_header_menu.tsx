@@ -82,6 +82,10 @@ const CREATE_MONITOR_LABEL = i18n.translate(
   }
 );
 
+const ALERTS_NEED_MONITOR = i18n.translate('xpack.synthetics.page_header.alertsNeedMonitor', {
+  defaultMessage: 'Create a monitor to set up alerts and rules.',
+});
+
 export interface SyntheticsAppHeaderMenuOptions {
   showDiagnostics?: boolean;
   showCreateMonitor?: boolean;
@@ -132,7 +136,7 @@ export function useSyntheticsAppHeaderMenu(
   const statusRuleExists = Boolean(defaultRules?.statusRule);
   const tlsRuleExists = Boolean(defaultRules?.tlsRule);
 
-  const showCreateMonitor = enableCreateMonitor && hasMonitors;
+  const showCreateMonitor = enableCreateMonitor;
 
   const exploreHref = useMemo(
     () =>
@@ -168,8 +172,8 @@ export function useSyntheticsAppHeaderMenu(
   const createMonitorTooltip = !isServiceAllowed
     ? SERVICE_NOT_ALLOWED
     : !canEditSynthetics
-    ? CANNOT_PERFORM_ACTION_SYNTHETICS
-    : undefined;
+      ? CANNOT_PERFORM_ACTION_SYNTHETICS
+      : undefined;
 
   const menu = useMemo<AppHeaderMenu>(() => {
     const items: NonNullable<AppHeaderMenu['items']> = [];
@@ -201,8 +205,8 @@ export function useSyntheticsAppHeaderMenu(
             tooltipContent: !hasUptimeWrite
               ? noWritePermissionsTooltipContent
               : !statusRuleExists
-              ? statusRuleNotAvailableTooltipContent
-              : undefined,
+                ? statusRuleNotAvailableTooltipContent
+                : undefined,
             run: () => {
               dispatch(
                 setAlertFlyoutVisible({ id: SYNTHETICS_STATUS_RULE, isNewRuleFlyout: false })
@@ -234,8 +238,8 @@ export function useSyntheticsAppHeaderMenu(
             tooltipContent: !hasUptimeWrite
               ? noWritePermissionsTooltipContent
               : !tlsRuleExists
-              ? tlsRuleNotAvailableTooltipContent
-              : undefined,
+                ? tlsRuleNotAvailableTooltipContent
+                : undefined,
             run: () => {
               dispatch(setAlertFlyoutVisible({ id: SYNTHETICS_TLS_RULE, isNewRuleFlyout: false }));
             },
@@ -261,6 +265,7 @@ export function useSyntheticsAppHeaderMenu(
       testId: 'syntheticsAlertsRulesButton',
       order: order++,
       disableButton: !hasMonitors,
+      tooltipContent: hasMonitors ? undefined : ALERTS_NEED_MONITOR,
       items: alertItems,
     });
 
@@ -300,8 +305,8 @@ export function useSyntheticsAppHeaderMenu(
         tooltipContent: !canEditSynthetics
           ? CANNOT_PERFORM_ACTION_SYNTHETICS
           : !canManagePrivateLocations
-          ? NEED_PERMISSIONS_PRIVATE_LOCATIONS
-          : undefined,
+            ? NEED_PERMISSIONS_PRIVATE_LOCATIONS
+            : undefined,
         run: () => {
           if (canOpenDiagnostics) {
             setIsDiagnosticsOpen(true);

@@ -7,21 +7,10 @@
 
 import type { CoreStart, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import {
-  MAX_ID_LENGTH,
-  NightshiftModelBlockedError,
-  type NightshiftModelStep,
-} from '@kbn/significant-events-schema';
-import { StepCategory } from '@kbn/workflows';
+import { NightshiftModelBlockedError } from '@kbn/significant-events-schema';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { z } from '@kbn/zod/v4';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
-
-const significantEventsModelSteps = [
-  'discovery',
-  'kiExtraction',
-  'kiQueryGeneration',
-] as const satisfies readonly NightshiftModelStep[];
+import { resolveModelStepCommonDefinition } from '../../common/workflows/steps/resolve_model';
 
 export const resolveModelStepDefinition = ({
   getInference,
@@ -35,23 +24,13 @@ export const resolveModelStepDefinition = ({
   logger: Logger;
 }) =>
   createServerStepDefinition({
-    id: 'significantEvents.resolveModel',
-    label: 'Resolve Significant Events model',
-    category: StepCategory.Ai,
-    description: 'Validates and resolves the model used by a Significant Events step.',
-    inputSchema: z.object({
-      step: z.enum(significantEventsModelSteps),
-      connector_id: z.string().max(MAX_ID_LENGTH).optional(),
-    }),
-    outputSchema: z.object({
-      connector_id: z.string().max(MAX_ID_LENGTH),
-    }),
+    ...resolveModelStepCommonDefinition,
     handler: async (context) => {
       const inference = getInference();
       const savedObjects = getSavedObjects();
       const uiSettings = getUiSettings();
       if (!inference || !savedObjects || !uiSettings) {
-        throw new Error('Significant Events model resolution is unavailable');
+        throw new Error('Significant events model resolution is unavailable');
       }
 
       try {

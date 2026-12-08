@@ -13,6 +13,9 @@ import { i18n } from '@kbn/i18n';
 import { useCallback, useMemo, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import { AiReviewAction, type ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
+import type { VisorNlResultHandler } from '../types';
+import { insertPendingPreview } from './preview_pending';
+import type { PreviewPendingRef } from './preview_pending';
 import { useReplaceReview } from './use_replace_review';
 import type { ReviewState } from './use_replace_review';
 import { getVisorNlInsertPlan } from './visor_nl_insert';
@@ -23,6 +26,9 @@ interface UseVisorNlToEsqlParams {
   onSubmit: (query: string) => void;
   onAfterInsert?: () => void;
   telemetryService?: ESQLEditorTelemetryService;
+  previewPendingRef: PreviewPendingRef;
+  publishQuery: (query: string) => void;
+  dismissAllReviews: () => void;
 }
 
 export const useVisorNlToEsql = ({
@@ -31,41 +37,34 @@ export const useVisorNlToEsql = ({
   onSubmit,
   onAfterInsert,
   telemetryService,
+  previewPendingRef,
+  publishQuery,
+  dismissAllReviews,
 }: UseVisorNlToEsqlParams) => {
   const { euiTheme } = useEuiTheme();
-  const generatedContentRef = useRef<string>('');
-  const isSupersedingRef = useRef(false);
+  const reviewRef = useRef<Parameters<VisorNlResultHandler>[1] | undefined>(undefined);
 
   const onAfterAccept = useCallback(
-    ({ generatedLineStart, generatedLineEnd }: ReviewState) => {
+    ({ generatedLineStart, generatedLineEnd }: ReviewState, acceptedQuery: string) => {
       telemetryService?.trackVisorNlReviewed({
         action: AiReviewAction.ACCEPT,
         linesChanged: generatedLineEnd - generatedLineStart + 1,
       });
-      onSubmit(generatedContentRef.current);
+      onSubmit(acceptedQuery);
+      reviewRef.current?.onAccept();
     },
     [onSubmit, telemetryService]
   );
 
   const onAfterReject = useCallback(
     ({ generatedLineStart, generatedLineEnd }: ReviewState) => {
-      if (isSupersedingRef.current) return;
       telemetryService?.trackVisorNlReviewed({
         action: AiReviewAction.REJECT,
         linesChanged: generatedLineEnd - generatedLineStart + 1,
       });
+      reviewRef.current?.onReject?.();
     },
     [telemetryService]
-  );
-
-  const acceptAction = useMemo(
-    () => ({
-      id: 'esql.visorReview.accept',
-      label: i18n.translate('esqlEditor.visor.review.acceptLabel', {
-        defaultMessage: 'Replace with generated query',
-      }),
-    }),
-    []
   );
 
   const rejectAction = useMemo(
@@ -78,73 +77,67 @@ export const useVisorNlToEsql = ({
     []
   );
 
-  const { showReview, reject } = useReplaceReview({
+  const {
+    showReview,
+    dismiss,
+    accept: acceptReview,
+  } = useReplaceReview({
     editorRef,
     editorModel,
     euiTheme,
     contextKeyId: 'esqlVisorReviewActive',
-    acceptAction,
     rejectAction,
     editSourceId: 'nl-to-esql-visor',
+    previewPendingRef,
+    publishQuery,
     onAfterAccept,
     onAfterReject,
   });
 
-  const showVisorReview = useCallback(
-    (generatedContent: string) => {
+  const showVisorReview = useCallback<VisorNlResultHandler>(
+    (generatedContent, review) => {
       const editor = editorRef.current;
       const model = editorModel.current;
       if (!editor || !model) return;
 
-      // Revert any outstanding review so the next plan is against the original query,
-      // not leftover generated lines from the previous result.
-      isSupersedingRef.current = true;
-      reject();
-      isSupersedingRef.current = false;
+      // Remove any outstanding preview, from any flow, so the next plan is against the
+      // original query and no other review reacts to this insertion.
+      dismissAllReviews();
 
-      generatedContentRef.current = generatedContent;
+      reviewRef.current = review;
 
       const plan = getVisorNlInsertPlan(model.getValue().split('\n'), generatedContent.split('\n'));
       if (!plan) return;
 
-      if (plan.insert) {
-        const { lastChangedOriginalLine } = plan.review;
-        if (plan.insert.isLastLine) {
-          const lineContent = model.getLineContent(lastChangedOriginalLine);
+      const insertAndReview = () => {
+        if (plan.insert) {
+          const { lastChangedOriginalLine } = plan.review;
+          const insertAtLineEnd = plan.insert.isLastLine;
+          const insertLine = insertAtLineEnd
+            ? lastChangedOriginalLine
+            : lastChangedOriginalLine + 1;
+          const insertColumn = insertAtLineEnd ? model.getLineContent(insertLine).length + 1 : 1;
           editor.executeEdits('nl-to-esql-visor', [
             {
-              range: new monaco.Range(
-                lastChangedOriginalLine,
-                lineContent.length + 1,
-                lastChangedOriginalLine,
-                lineContent.length + 1
-              ),
-              text: plan.insert.text,
-              forceMoveMarkers: true,
-            },
-          ]);
-        } else {
-          editor.executeEdits('nl-to-esql-visor', [
-            {
-              range: new monaco.Range(
-                lastChangedOriginalLine + 1,
-                1,
-                lastChangedOriginalLine + 1,
-                1
-              ),
+              range: new monaco.Range(insertLine, insertColumn, insertLine, insertColumn),
               text: plan.insert.text,
               forceMoveMarkers: true,
             },
           ]);
         }
+
+        onAfterInsert?.();
+        showReview(plan.review);
+      };
+
+      if (plan.insert) {
+        insertPendingPreview(previewPendingRef, insertAndReview);
+      } else {
+        insertAndReview();
       }
-
-      onAfterInsert?.();
-
-      showReview(plan.review);
     },
-    [editorRef, editorModel, reject, showReview, onAfterInsert]
+    [editorRef, editorModel, dismissAllReviews, showReview, onAfterInsert, previewPendingRef]
   );
 
-  return { showVisorReview };
+  return { showVisorReview, acceptReview, dismissReview: dismiss };
 };

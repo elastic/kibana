@@ -27,12 +27,15 @@ import {
   processK8sUsernames,
   unflatten,
   processDetectionRuleCustomizations,
+  buildSanitizedInfluencers,
 } from './helpers';
 import type { ESClusterInfo, ESLicense, ExceptionListItem } from './types';
 import type { PolicyConfig, PolicyData } from '../../../common/endpoint/types';
 import { set } from '@kbn/safer-lodash-set';
 import { cloneDeep } from 'lodash';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { policyFactory } from '../../../common/endpoint/models/policy_config';
+import { setExportProviders } from '../../../common/endpoint/models/export_providers';
 
 describe('test diagnostic telemetry scheduled task timing helper', () => {
   test('test -5 mins is returned when there is no previous task run', async () => {
@@ -313,6 +316,35 @@ describe('test endpoint policy data config extraction', () => {
     const endpointPolicyConfig = extractEndpointPolicyConfig(stubPolicyData);
     expect(endpointPolicyConfig).toBeNull();
   });
+
+  test('removes export providers from every OS without changing the policy data', async () => {
+    const policyValue = setExportProviders(policyFactory(), [
+      { id: 'azure-1', type: 'azure_blob', account_name: 'acct', container: 'dumps' },
+    ]);
+    const policyData = set(cloneDeep(stubPolicyData), 'inputs[0].config', {
+      policy: { value: policyValue },
+    });
+
+    const endpointPolicyConfig = extractEndpointPolicyConfig(policyData);
+
+    expect(endpointPolicyConfig?.value).toEqual(policyFactory());
+    expect(policyData.inputs[0].config.policy.value).toBe(policyValue);
+    expect(policyValue.windows.response_actions?.export_providers).toHaveLength(1);
+  });
+
+  test('returns the stored policy config itself when no OS has response_actions', async () => {
+    const policyData = set(cloneDeep(stubPolicyData), 'inputs[0].config', {
+      policy: { value: policyFactory() },
+    });
+
+    expect(extractEndpointPolicyConfig(policyData)).toBe(policyData.inputs[0].config.policy);
+  });
+
+  test('can succeed when the policy has no value', async () => {
+    const policyData = set(cloneDeep(stubPolicyData), 'inputs[0].config', { policy: {} });
+
+    expect(extractEndpointPolicyConfig(policyData)).toEqual({});
+  });
 });
 
 describe('test advanced policy config overlap ', () => {
@@ -525,6 +557,9 @@ describe('test advanced policy config overlap ', () => {
         },
         malware: {
           quarantine: null,
+        },
+        ransomware: {
+          diagnostic: null,
         },
         memory_protection: {
           memory_scan_collect_sample: null,
@@ -1213,5 +1248,58 @@ describe('processDetectionRuleCustomizations', () => {
       customized_fields: ['query', 'tags'],
       num_functional_fields: 1,
     });
+  });
+});
+
+describe('buildSanitizedInfluencers', () => {
+  const allowlist = { 'process.name': true, 'event.module': true };
+
+  it('returns undefined when influencers is missing', () => {
+    expect(buildSanitizedInfluencers(undefined, allowlist)).toBeUndefined();
+  });
+
+  it('returns undefined when influencers is not an array', () => {
+    expect(buildSanitizedInfluencers('not-an-array', allowlist)).toBeUndefined();
+  });
+
+  it('returns undefined when influencers is an empty array', () => {
+    expect(buildSanitizedInfluencers([], allowlist)).toBeUndefined();
+  });
+
+  it('keeps allowlisted entries with their values', () => {
+    const influencers = [
+      { influencer_field_name: 'process.name', influencer_field_values: ['bash', 'curl'] },
+    ];
+    expect(buildSanitizedInfluencers(influencers, allowlist)).toEqual([
+      { influencer_field_name: 'process.name', influencer_field_values: ['bash', 'curl'] },
+    ]);
+  });
+
+  it('drops non-allowlisted entries entirely', () => {
+    const influencers = [
+      { influencer_field_name: 'user.name', influencer_field_values: ['jsmith'] },
+      { influencer_field_name: 'host.name', influencer_field_values: ['web01', 'web02'] },
+    ];
+    expect(buildSanitizedInfluencers(influencers, allowlist)).toEqual([]);
+  });
+
+  it('keeps only the allowlisted entries from a mix', () => {
+    const influencers = [
+      { influencer_field_name: 'event.module', influencer_field_values: ['auditd'] },
+      { influencer_field_name: 'user.name', influencer_field_values: ['jsmith'] },
+    ];
+    expect(buildSanitizedInfluencers(influencers, allowlist)).toEqual([
+      { influencer_field_name: 'event.module', influencer_field_values: ['auditd'] },
+    ]);
+  });
+
+  it('drops array entries that are not valid influencer objects', () => {
+    const influencers = [
+      'bogus',
+      { influencer_field_name: 'process.name', influencer_field_values: ['bash'] },
+    ];
+    expect(buildSanitizedInfluencers(influencers, allowlist)).toEqual([
+      { influencer_field_name: 'process.name', influencer_field_values: ['bash'] },
+    ]);
   });
 });

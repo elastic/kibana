@@ -72,11 +72,20 @@ export const getCommandContext = async (
       };
       break;
     }
+    case 'into':
+      context = { sources: await getSources() };
+      break;
     case 'join':
       const joinSources = await callbacks?.getJoinIndices?.();
       context = {
         joinSources: joinSources?.indices || [],
         supportsControls: callbacks?.canSuggestVariables?.() ?? false,
+      };
+      break;
+    case 'fillnull':
+      context = {
+        supportsControls: callbacks?.canSuggestVariables?.() ?? false,
+        variables: callbacks?.getVariables?.(),
       };
       break;
     case 'stats':

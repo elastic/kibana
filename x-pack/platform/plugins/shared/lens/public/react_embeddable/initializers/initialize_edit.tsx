@@ -37,6 +37,7 @@ import { APP_ID, getEditPath } from '../../../common/constants';
 import type { LensEmbeddableStartServices } from '../types';
 import {
   extractInheritedViewModeObservable,
+  getParentContext,
   saveUpdatedLinkedAnnotationsToLibrary,
 } from '../helper';
 import { prepareInlineEditPanel } from '../inline_editing/setup_inline_editing';
@@ -148,6 +149,7 @@ export function initializeEditApi(
           valueInput: currentState,
           originatingApp: parentApiContext.currentAppId ?? 'dashboards',
           originatingPath: parentApiContext.getCurrentPath?.(),
+          originatingContainer: getParentContext(parentApi)?.type,
           searchSessionId: currentState.searchSessionId,
         },
         skipAppLeave,
@@ -340,9 +342,9 @@ export function initializeEditApi(
       isEditingEnabled: () => {
         return Boolean(
           parentApi &&
-            apiHasAppContext(parentApi) &&
-            canEdit() &&
-            panelManagementApi.isEditingEnabled()
+          apiHasAppContext(parentApi) &&
+          canEdit() &&
+          panelManagementApi.isEditingEnabled()
         );
       },
       isReadOnlyEnabled: () => {
@@ -355,8 +357,8 @@ export function initializeEditApi(
           read: Boolean(parentApi && apiHasAppContext(parentApi) && canShowConfig()),
           write: Boolean(
             capabilities.dashboard_v2?.showWriteControls &&
-              !isManaged(getState()) &&
-              isEditableByUser
+            !isManaged(getState()) &&
+            isEditableByUser
           ),
         };
       },

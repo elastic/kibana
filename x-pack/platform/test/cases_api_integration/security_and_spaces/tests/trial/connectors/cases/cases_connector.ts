@@ -8,6 +8,7 @@
 import expect from '@kbn/expect';
 import type SuperTest from 'supertest';
 import { createHash } from 'node:crypto';
+import { stringify as yamlStringify } from 'yaml';
 import { stableStringify } from '@kbn/std';
 import type {
   CasesConnectorRunParams,
@@ -52,6 +53,7 @@ import {
   createConfiguration,
   createComment,
   elasticUserProfileId,
+  getCaseSavedObjectsFromES,
 } from '../../../../../common/lib/api';
 import { getPostCaseRequest, postCommentAlertReq } from '../../../../../common/lib/mock';
 import type { FtrProviderContext } from '../../../../../common/ftr_provider_context';
@@ -372,6 +374,43 @@ export default ({ getService }: FtrProviderContext): void => {
           });
         });
 
+        describe('extract_observables_source', () => {
+          it('stores "space_default" when the rule does not set extractObservables', async () => {
+            await executeConnectorAndVerifyCorrectness({ supertest, connectorId, req });
+
+            expect(await getStoredExtractObservablesSources(es)).to.eql(['space_default']);
+          });
+
+          it('stores "rule" when the rule override differs from the default', async () => {
+            const ruleReq = getRequest({ owner: 'securitySolution', extractObservables: false });
+
+            await executeConnectorAndVerifyCorrectness({ supertest, connectorId, req: ruleReq });
+
+            expect(await getStoredExtractObservablesSources(es)).to.eql(['rule']);
+          });
+
+          it('stores "space_default" when the rule override equals the default', async () => {
+            const ruleReq = getRequest({ owner: 'securitySolution', extractObservables: true });
+
+            await executeConnectorAndVerifyCorrectness({ supertest, connectorId, req: ruleReq });
+
+            expect(await getStoredExtractObservablesSources(es)).to.eql(['space_default']);
+          });
+
+          it('does not return the source in the case response', async () => {
+            await executeConnectorAndVerifyCorrectness({ supertest, connectorId, req });
+
+            const cases = await findCases({ supertest });
+
+            expect(cases.total).to.be(1);
+            expect(Object.keys(cases.cases[0])).not.to.contain('extract_observables_source');
+            expect(Object.keys(cases.cases[0].settings)).to.eql([
+              'syncAlerts',
+              'extractObservables',
+            ]);
+          });
+        });
+
         it('should create a case with template', async () => {
           const customFields = [
             {
@@ -484,6 +523,71 @@ export default ({ getService }: FtrProviderContext): void => {
             updated_by: expectedUser,
             observables: [],
             total_observables: 0,
+          });
+        });
+
+        describe('v2 template versions', () => {
+          const createTemplateWithTwoVersions = async (): Promise<string> => {
+            const { body: created } = await supertest
+              .post('/internal/cases/templates')
+              .set('kbn-xsrf', 'true')
+              .send({
+                name: 'Versioned template',
+                owner: 'securitySolutionFixture',
+                definition: yamlStringify({
+                  name: 'Versioned template',
+                  severity: CaseSeverity.LOW,
+                  fields: [],
+                }),
+                isEnabled: true,
+              })
+              .expect(200);
+
+            const { body: updated } = await supertest
+              .patch(`/internal/cases/templates/${created.templateId}`)
+              .set('kbn-xsrf', 'true')
+              .send({
+                definition: yamlStringify({
+                  name: 'Versioned template',
+                  severity: CaseSeverity.CRITICAL,
+                  fields: [],
+                }),
+              })
+              .expect(200);
+
+            expect(updated.templateVersion).to.be(2);
+
+            return created.templateId;
+          };
+
+          it('should use the newest template version when templateVersion is "latest"', async () => {
+            const templateId = await createTemplateWithTwoVersions();
+
+            await executeConnectorAndVerifyCorrectness({
+              supertest,
+              connectorId,
+              req: getRequest({ templateId, templateVersion: 'latest' }),
+            });
+
+            const cases = await findCases({ supertest });
+            expect(cases.total).to.be(1);
+            expect(cases.cases[0].severity).to.be(CaseSeverity.CRITICAL);
+            expect(cases.cases[0].template).to.eql({ id: templateId, version: 2 });
+          });
+
+          it('should use the pinned template version', async () => {
+            const templateId = await createTemplateWithTwoVersions();
+
+            await executeConnectorAndVerifyCorrectness({
+              supertest,
+              connectorId,
+              req: getRequest({ templateId, templateVersion: '1' }),
+            });
+
+            const cases = await findCases({ supertest });
+            expect(cases.total).to.be(1);
+            expect(cases.cases[0].severity).to.be(CaseSeverity.LOW);
+            expect(cases.cases[0].template).to.eql({ id: templateId, version: 1 });
           });
         });
 
@@ -1954,6 +2058,12 @@ const getAllOracleRecords = async ({ kibanaServer }: { kibanaServer: KbnClient }
     total: res.total,
     records: res.saved_objects.map((so) => ({ id: so.id, version: so.version, ...so.attributes })),
   };
+};
+
+const getStoredExtractObservablesSources = async (es: Client) => {
+  const res = await getCaseSavedObjectsFromES({ es });
+
+  return res.body.hits.hits.map((hit) => hit._source?.cases?.extract_observables_source);
 };
 
 const clearOracleRecords = async (es: Client, kibanaServer: KbnClient) => {

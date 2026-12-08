@@ -82,25 +82,24 @@ export interface ActionDetailsRequestOptions extends RequestOptions {
   spaceId: string;
 }
 
-export interface ActionResultsStrategyResponse
-  extends IKibanaSearchResponse<
-    estypes.SearchResponse<
-      object,
-      {
-        aggs: {
-          responses_by_action_id: estypes.AggregationsSingleBucketAggregateBase & {
-            rows_count: estypes.AggregationsSumAggregate;
-            responses: {
-              buckets: Array<{
-                key: string;
-                doc_count: number;
-              }>;
-            };
+export interface ActionResultsStrategyResponse extends IKibanaSearchResponse<
+  estypes.SearchResponse<
+    object,
+    {
+      aggs: {
+        responses_by_action_id: estypes.AggregationsSingleBucketAggregateBase & {
+          rows_count: estypes.AggregationsSumAggregate;
+          responses: {
+            buckets: Array<{
+              key: string;
+              doc_count: number;
+            }>;
           };
         };
-      }
-    >
-  > {
+      };
+    }
+  >
+> {
   edges: ActionResultEdges;
   inspect?: Maybe<Inspect>;
 }
@@ -108,6 +107,8 @@ export interface ActionResultsStrategyResponse
 export interface ActionResultsRequestOptions extends RequestOptionsPaginated {
   actionId: string;
   agentIds?: string[];
+  /** Targeted agents; sizes the exact distinct-responder count of the response aggregation. */
+  agentsCount?: number;
   startDate?: string;
   useNewDataStream?: boolean;
   integrationNamespaces?: string[];

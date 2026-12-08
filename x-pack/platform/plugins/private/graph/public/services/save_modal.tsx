@@ -14,8 +14,10 @@ import type { GraphWorkspaceSavedObject, GraphSavePolicy } from '../types';
 import type { OnSaveGraphProps } from '../components/save_modal';
 import { SaveModal } from '../components/save_modal';
 
-export interface SaveWorkspaceServices
-  extends Pick<CoreStart, 'overlays' | 'analytics' | 'i18n' | 'theme' | 'userProfile'> {
+export interface SaveWorkspaceServices extends Pick<
+  CoreStart,
+  'overlays' | 'analytics' | 'i18n' | 'theme' | 'userProfile'
+> {
   contentClient: ContentClient;
 }
 
@@ -33,12 +35,14 @@ export function openSaveModal({
   workspace,
   saveWorkspace,
   services,
+  onClose,
 }: {
   savePolicy: GraphSavePolicy;
   hasData: boolean;
   workspace: GraphWorkspaceSavedObject;
   saveWorkspace: SaveWorkspaceHandler;
   services: SaveWorkspaceServices;
+  onClose: () => void;
 }) {
   const currentTitle = workspace.title;
   const currentDescription = workspace.description;
@@ -71,7 +75,7 @@ export function openSaveModal({
       savePolicy={savePolicy}
       hasData={hasData}
       onSave={onSave}
-      onClose={() => {}}
+      onClose={onClose}
       title={workspace.title}
       description={workspace.description}
       showCopyOnSave={Boolean(workspace.id)}
