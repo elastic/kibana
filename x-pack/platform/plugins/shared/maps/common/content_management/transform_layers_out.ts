@@ -16,6 +16,7 @@ import type { MaybeLegacyCamelCased } from './types';
 import type {
   StoredEMSVectorTileLayer,
   StoredHeatmapLayer,
+  StoredJoin,
   StoredLayer,
   StoredLayerGroup,
   StoredRasterLayer,
@@ -147,8 +148,6 @@ function transformVectorLayerOut(
     ...(layer.style && { style: transformVectorStyleOut(layer.style) }),
   };
 }
-
-type StoredJoin = NonNullable<StoredVectorLayer['joins']>[number];
 
 function transformJoinOut(join: MaybeLegacyCamelCased<StoredJoin>): StoredJoin {
   // Stored state is not validated, so right may be missing

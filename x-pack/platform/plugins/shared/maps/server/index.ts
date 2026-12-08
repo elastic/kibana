@@ -25,6 +25,7 @@ export type {
   Attribution,
   StoredEMSVectorTileLayer,
   StoredHeatmapLayer,
+  StoredJoin,
   StoredLayer,
   StoredLayerGroup,
   StoredRasterLayer,
