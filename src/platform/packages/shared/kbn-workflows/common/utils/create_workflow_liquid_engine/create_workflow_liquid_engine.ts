@@ -125,12 +125,14 @@ const toBase64Url = (encoded: string): string =>
   encoded.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
 
 const fromBase64Url = (value: string): string => {
-  if (!/^[A-Za-z0-9_-]*$/.test(value) || value.length % 4 === 1) {
+  const unpadded = value.replace(/={1,2}$/, '');
+  const paddingIsValid = unpadded === value || value.length % 4 === 0;
+  if (!paddingIsValid || !/^[A-Za-z0-9_-]*$/.test(unpadded) || unpadded.length % 4 === 1) {
     throw new Error('Invalid base64url value');
   }
-  const standard = value.replaceAll('-', '+').replaceAll('_', '/');
-  const padded = standard + '='.repeat((4 - (value.length % 4)) % 4);
-  return new TextDecoder().decode(decodeBase64Bytes(padded));
+  const standard = unpadded.replaceAll('-', '+').replaceAll('_', '/');
+  const padded = standard + '='.repeat((4 - (unpadded.length % 4)) % 4);
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(decodeBase64Bytes(padded));
 };
 
 /**

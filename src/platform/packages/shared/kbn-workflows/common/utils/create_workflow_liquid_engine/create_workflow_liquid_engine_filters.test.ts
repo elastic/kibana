@@ -48,6 +48,22 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       expect(() => engine.parseAndRenderSync('{{ "abcde" | base64url_decode }}')).toThrow(
         'Invalid base64url value'
       );
+      expect(() => engine.parseAndRenderSync('{{ "SGVsbG8==" | base64url_decode }}')).toThrow(
+        'Invalid base64url value'
+      );
+    });
+
+    it('accepts padded input', () => {
+      expect(engine.parseAndRenderSync('{{ "SGVsbG8=" | base64url_decode }}')).toBe('Hello');
+    });
+
+    it('keeps a leading byte order mark', () => {
+      const encoded = engine.parseAndRenderSync('{{ text | base64url_encode }}', {
+        text: '\uFEFFhello',
+      });
+      expect(engine.parseAndRenderSync('{{ encoded | base64url_decode }}', { encoded })).toBe(
+        '\uFEFFhello'
+      );
     });
 
     it('decodes the URL-safe alphabet without Buffer', () => {
