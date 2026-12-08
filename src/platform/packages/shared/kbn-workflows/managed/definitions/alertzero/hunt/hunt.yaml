@@ -79,7 +79,8 @@ outputs:
     tier2_invoked:
       type: boolean
     # Why a `retired_incomplete` run could not search part of the report: the coordinator's, Tier 1's
-    # and Tier 2's gaps, at most 100. Empty, never absent, when the run reported none.
+    # and Tier 2's gaps, at most 100, led by `hunt_unfinished` when the run did not finish. Empty,
+    # never absent, when the run reported none.
     coverage_gaps:
       type: array
       items:
@@ -359,6 +360,16 @@ steps:
     on-failure:
       continue: true
 
+  # A run that did not finish has no gaps of its own, and packaging would read an empty list as a run
+  # that searched and found nothing. This gap says no result was recorded, so whether it hit is unknown.
+  - name: resolve_unfinished_gap
+    type: data.set
+    if: "${{ steps.run_hunt_coordinator.output.result_attachment_id != nil and steps.read_hunt_result.output.data.state != 'completed' }}"
+    with:
+      gaps:
+        - reason: hunt_unfinished
+          detail: The hunt did not finish, so no result was recorded and it is unknown whether the environment has a hit.
+
   # `data.set` first, since `workflow.output`'s `with:` values are read, not
   # templated with `{% if %}` blocks directly.
   - name: resolve_result_status
@@ -462,12 +473,13 @@ steps:
       # A Tier 2 that threw still called the model: the coordinator returns `tier1_only` with
       # `tier2_skipped_reason: tier2_failed`.
       # What the run could not search, for packaging to name in the coverage KI and the Investigation
-      # summary. The coordinator's own gaps come first so a whole-search gap is never sliced off behind
-      # technique gaps. `compact` the base so a nil list is `[]` (liquidjs `concat` takes an array), and
-      # again after the concats so a nil tier list cannot leave a null. The bound mirrors
-      # MAX_HUNT_TECHNIQUE_IDS (alertzero `common/hunt_technique_limit.ts`) and the packaging step's
-      # `coverageGaps` max; packaging dedupes, since the narrative dedupes by reason and detail.
-      result_coverage_gaps: '${{ steps.read_hunt_result.output.data.result.incomplete | compact | concat: steps.read_hunt_result.output.data.result.tier1.incomplete | concat: steps.read_hunt_result.output.data.result.tier2.incomplete | compact | slice: 0, 100 }}'
+      # summary. A run that did not finish and the coordinator's own gaps come first so a whole-search
+      # gap is never sliced off behind technique gaps. `compact` the base so a nil list is `[]`
+      # (liquidjs `concat` takes an array), and again after the concats so a nil list cannot leave a
+      # null. The bound mirrors MAX_HUNT_TECHNIQUE_IDS (alertzero `common/hunt_technique_limit.ts`) and
+      # the packaging step's `coverageGaps` max; packaging dedupes, since the narrative dedupes by
+      # reason and detail.
+      result_coverage_gaps: '${{ steps.resolve_unfinished_gap.output.gaps | compact | concat: steps.read_hunt_result.output.data.result.incomplete | concat: steps.read_hunt_result.output.data.result.tier1.incomplete | concat: steps.read_hunt_result.output.data.result.tier2.incomplete | compact | slice: 0, 100 }}'
       result_tier2_invoked: "${{ steps.read_hunt_result.output.data.result.status == 'tier1_and_tier2' or steps.read_hunt_result.output.data.result.tier2_skipped_reason == 'tier2_failed' }}"
 
   # Permanent delete after outputs are set; continue on failure.

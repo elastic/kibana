@@ -400,6 +400,50 @@ describe('Hunt Watch worker chain', () => {
         expect(bounded).toHaveLength(100);
         expect(bounded[0].reason).toBe('input_truncated');
       });
+
+      describe('for a hunt that did not finish', () => {
+        const unfinishedStep = () => stepIn(huntSteps, 'resolve_unfinished_gap');
+        // Runs the gated step the way the engine does (its rendered `with` becomes its output),
+        // then reads the hunt's coverage_gaps output.
+        const gapsAfter = (steps: Record<string, unknown>) => {
+          const step = unfinishedStep();
+          const ran = step !== undefined && evaluateExpression(step.if ?? '', { steps }) === true;
+          return evaluateExpression(resultVariables().result_coverage_gaps as string, {
+            steps: { ...steps, ...(ran ? { resolve_unfinished_gap: { output: step.with } } : {}) },
+          }) as Array<{ reason: string }>;
+        };
+        const started = { output: { run_id: 'run-1', result_attachment_id: 'att-1' } };
+        const reasons = (steps: Record<string, unknown>) =>
+          gapsAfter(steps).map(({ reason }) => reason);
+
+        it.each([
+          ['the poll ended on a run still running', { output: { data: { state: 'running' } } }],
+          ['the run reported failure', { output: { data: { state: 'failed' } } }],
+          ['every read failed', undefined],
+        ])('reports that the hunt did not finish when %s', (_name, read) => {
+          expect(
+            reasons({
+              run_hunt_coordinator: started,
+              ...(read ? { read_hunt_result: read } : {}),
+            })
+          ).toEqual(['hunt_unfinished']);
+        });
+
+        it('reports no such gap for a finished run, only its own gaps', () => {
+          expect(
+            reasons({
+              run_hunt_coordinator: started,
+              read_hunt_result: {
+                output: { data: { state: 'completed', result: { incomplete: [gap('C')] } } },
+              },
+            })
+          ).toEqual(['unknown_technique_id']);
+        });
+
+        it('reports no such gap when the coordinator never started', () => {
+          expect(reasons({ run_hunt_coordinator: { error: { message: 'HTTP 500' } } })).toEqual([]);
+        });
+      });
     });
 
     it('reads behaviors as an empty array when Tier 2 never ran', () => {
@@ -1848,6 +1892,78 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
     expect(message).toContain('### Hunt Watch run completed\n');
     expect(message).not.toContain('retired without a full search');
   });
+
+  describe('when the hunt did not finish', () => {
+    const unfinishedGap = {
+      reason: 'hunt_unfinished',
+      detail: 'The hunt did not finish, so no result was recorded.',
+    };
+    const RETIRED_REASON =
+      'This report is retired as incomplete: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.';
+    const COUNTED_REASON =
+      'This attempt did not finish and counts toward retiring the report: it stays eligible for a later sweep and is retired as incomplete after 3 attempts in a row end unfinished or incomplete.';
+    const huntOutput = (status: string, reason: string, coverageGaps: unknown[]) => ({
+      status,
+      headline: 'hunt did not finish',
+      reason,
+      coverage_gaps: coverageGaps,
+    });
+
+    it('says the outcome is unknown, not that nothing was found, when the report retires', () => {
+      const message = conclusion({
+        steps: {
+          ...retiredContext('retired_incomplete').steps,
+          hunt: { output: huntOutput('retired_incomplete', RETIRED_REASON, [unfinishedGap]) },
+        },
+      });
+
+      expect(message).toContain(
+        '- **What this means:** the hunt did not finish, so no result was recorded and it is unknown whether the environment has a hit. The report will not be swept again on its own; a manual run targeting this report replays it.'
+      );
+      expect(message).not.toContain('no confirmed hits');
+      expect(message).not.toContain('part of the report could not be searched');
+    });
+
+    it('says a counted attempt recorded no result, without denying the attempt was recorded', () => {
+      const message = conclusion({
+        steps: {
+          resolve_run_outcome: { output: { outcome: 'failed' } },
+          hunt: { output: huntOutput('failed', COUNTED_REASON, [unfinishedGap]) },
+        },
+      });
+
+      expect(message).toBe(
+        [
+          '### Hunt Watch run failed: the hunt did not complete',
+          '- **Report:** `rpt-1`',
+          `- **Hunt:** did not complete. ${COUNTED_REASON}`,
+          '- **What this means:** no hunt result was recorded, so it is unknown whether the environment has a hit. The report stays eligible for a later sweep or a manual rerun; the Hunt line above says whether this attempt counts toward retiring it.',
+          '- **Run:** `exec-1` ([full per-stage detail](https://kibana/exec-1))',
+        ].join('\n')
+      );
+    });
+
+    it('keeps the plain failure note, with no retry bound, for a hunt that never started', () => {
+      const message = conclusion({
+        steps: {
+          resolve_run_outcome: { output: { outcome: 'failed' } },
+          hunt: {
+            output: {
+              status: 'failed',
+              headline: 'hunt did not run',
+              reason: 'HTTP 500',
+              coverage_gaps: [],
+            },
+          },
+        },
+      });
+
+      expect(message).toContain(
+        '- **What this means:** no findings or hunt evidence were recorded, so the report stays eligible for the next scheduled sweep or a manual rerun.'
+      );
+      expect(message).not.toContain('retir');
+    });
+  });
 });
 
 describe('Hunt Watch packaging summary for a settled no-hit run', () => {
@@ -1893,6 +2009,16 @@ describe('Hunt Watch packaging summary for a settled no-hit run', () => {
       'No confirmed hits, so packaging closed this Investigation as other rather than benign, because no search ran and the report is retired without one; recorded 3 coverage knowledge items for Detection Watch.'
     );
     expect(text).not.toContain('names what was not searched');
+  });
+
+  it('says the outcome is unknown, not that there were no hits, when the hunt did not finish', () => {
+    const text = summary('retired_incomplete', [
+      { reason: 'hunt_unfinished', detail: 'no result was recorded' },
+    ]);
+    expect(text).toBe(
+      'The hunt did not finish, so it is unknown whether the environment has a hit. Packaging closed this Investigation as other rather than benign, because the report is retired without a finished hunt; recorded 3 coverage knowledge items for Detection Watch.'
+    );
+    expect(text).not.toContain('No confirmed hits');
   });
 
   it('keeps the clean wording for a successful run', () => {

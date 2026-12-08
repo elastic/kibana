@@ -22,6 +22,7 @@ import {
   FIND_OR_CREATE_INVESTIGATION_URL,
   HUNT_COORDINATOR_URL,
   HUNT_INDEX_SCOPE_URL,
+  HuntIncompleteness,
   SYSTEM_SECURITY_HUNT_PACKAGE_REPORT_ID,
   SYSTEM_SECURITY_HUNT_PROPOSAL_GATE_ID,
   WRITE_HUNT_EVIDENCE_URL,
@@ -317,6 +318,14 @@ describe('system-security-hunt-execute', () => {
       expect(names.indexOf('write_evidence_gave_up')).toBeLessThan(
         names.indexOf('delete_hunt_result')
       );
+    });
+
+    it('hands packaging a gap reason it knows, so the outcome reads as unknown', () => {
+      const step = stepNamed(workflow, 'resolve_unfinished_gap');
+      const { gaps } = step.with as { gaps: unknown[] };
+
+      expect(step.if).toBe(stepNamed(workflow, 'write_evidence_gave_up').if);
+      expect(gaps.map((gap) => HuntIncompleteness.parse(gap).reason)).toEqual(['hunt_unfinished']);
     });
 
     it('names the retry bound the route enforces', () => {

@@ -234,6 +234,7 @@ steps:
             conversation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
             message: |-
               {% assign nothing_searched = steps.hunt.output.coverage_gaps | where: 'reason', 'nothing_searched' | size -%}
+              {% assign unfinished = steps.hunt.output.coverage_gaps | where: 'reason', 'hunt_unfinished' | size -%}
               {% if steps.resolve_run_outcome.output.outcome == 'completed' and steps.hunt.output.status == 'retired_incomplete' and nothing_searched > 0 -%}
               ### Hunt Watch run completed: nothing was searched
               - **Report:** `{{ foreach.item }}`
@@ -244,7 +245,7 @@ steps:
               - **Report:** `{{ foreach.item }}`
               - **Hunt:** {{ steps.hunt.output.headline }}. {{ steps.hunt.output.reason }}
               - **Packaging:** {{ steps.package_report.output.summary | strip }}
-              - **What this means:** {% if steps.hunt.output.hit == true %}confirmed hit(s) were packaged, but{% else %}no confirmed hits, but{% endif %} part of the report could not be searched. The report will not be swept again on its own; a manual run targeting this report replays it.
+              - **What this means:** {% if unfinished > 0 %}the hunt did not finish, so no result was recorded and it is unknown whether the environment has a hit.{% elsif steps.hunt.output.hit == true %}confirmed hit(s) were packaged, but part of the report could not be searched.{% else %}no confirmed hits, but part of the report could not be searched.{% endif %} The report will not be swept again on its own; a manual run targeting this report replays it.
               {% elsif steps.resolve_run_outcome.output.outcome == 'completed' -%}
               ### Hunt Watch run completed
               - **Report:** `{{ foreach.item }}`
@@ -266,7 +267,7 @@ steps:
               ### Hunt Watch run failed: the hunt did not complete
               - **Report:** `{{ foreach.item }}`
               - **Hunt:** did not complete. {{ steps.hunt.output.reason }}
-              - **What this means:** no findings or hunt evidence were recorded, so the report stays eligible for the next scheduled sweep or a manual rerun.
+              - **What this means:** {% if unfinished > 0 %}no hunt result was recorded, so it is unknown whether the environment has a hit. The report stays eligible for a later sweep or a manual rerun; the Hunt line above says whether this attempt counts toward retiring it.{% else %}no findings or hunt evidence were recorded, so the report stays eligible for the next scheduled sweep or a manual rerun.{% endif %}
               {% endif -%}
               - **Run:** `{{ execution.id }}` ([full per-stage detail]({{ execution.url }}))
 

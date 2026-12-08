@@ -6,7 +6,12 @@
  */
 
 import { techniqueLabel } from './coverage_text';
-import { describeGaps, gapCountPhrase, type DedupedCoverageGaps } from './dedupe_coverage_gaps';
+import {
+  describeGaps,
+  gapCountPhrase,
+  isHuntUnfinished,
+  type DedupedCoverageGaps,
+} from './dedupe_coverage_gaps';
 import type { ReportHuntContext } from './load_report_hunt_context';
 import { toCoverageBehaviors } from './select_coverage_behavior';
 import type { CoordinatorInputs, CurrentRunState, DecidePackageReportResult } from './types';
@@ -242,13 +247,15 @@ export const buildCleanInvestigationSummary = ({
 }): string => {
   const executed = toCoverageBehaviors(inputs.behaviors ?? []);
   const notSearched = unsearched ? describeGaps(unsearched, MAX_NOT_SEARCHED_CHARS) : undefined;
-  const outcome = retired
-    ? `Outcome: no confirmed hits, but ${
-        unsearched && unsearched.gaps.length > 0
-          ? `${gapCountPhrase(unsearched)} left part of the report unsearched`
-          : 'part of the report could not be searched'
-      }; the report is retired without a full search.`
-    : 'Outcome: no confirmed hits. Nothing in this environment matched the report at the confirming-index bar.';
+  const outcome = isHuntUnfinished(unsearched)
+    ? 'Outcome: unknown. The hunt did not finish, so no result was recorded; the report is retired without a finished hunt.'
+    : retired
+      ? `Outcome: no confirmed hits, but ${
+          unsearched && unsearched.gaps.length > 0
+            ? `${gapCountPhrase(unsearched)} left part of the report unsearched`
+            : 'part of the report could not be searched'
+        }; the report is retired without a full search.`
+      : 'Outcome: no confirmed hits. Nothing in this environment matched the report at the confirming-index bar.';
   const sections = [
     outcome,
     ...(reportContext?.title ? [`Report: ${reportContext.title}`] : []),

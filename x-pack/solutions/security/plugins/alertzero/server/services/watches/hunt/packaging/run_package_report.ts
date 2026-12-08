@@ -27,7 +27,12 @@ import {
   buildCleanInvestigationSummary,
   buildInvestigationSummary,
 } from './build_investigation_summary';
-import { dedupeCoverageGaps, describeGaps, gapCountPhrase } from './dedupe_coverage_gaps';
+import {
+  dedupeCoverageGaps,
+  describeGaps,
+  gapCountPhrase,
+  isHuntUnfinished,
+} from './dedupe_coverage_gaps';
 import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
 import { deriveCoverageSubjects } from './derive_coverage_subjects';
 import type { EsReportContextClient } from './load_report_hunt_context';
@@ -117,12 +122,14 @@ const resolveDismissHold = async (
 /**
  * The closing line for a run that cleared no hit. A retired run never says "nothing matched":
  * part of the report was not searched, so the claim would be false. With no gap list (a Worker that
- * does not forward one) it drops the count rather than falling back to the clean wording.
+ * does not forward one) it drops the count rather than falling back to the clean wording. A hunt
+ * that did not finish recorded no result, so it claims nothing about hits at all.
  */
 const buildNoHitClosureSummary = ({
   reportId,
   dismissHold,
   retired,
+  unfinished,
   nothingSearched,
   gapPhrase,
   gapDescription,
@@ -130,27 +137,35 @@ const buildNoHitClosureSummary = ({
   reportId: string;
   dismissHold: DismissHold;
   retired: boolean;
+  unfinished: boolean;
   /** The run recorded that no search ran at all, whatever else it also could not search. */
   nothingSearched: boolean;
   gapPhrase?: string;
   /** What was not searched, bounded; this closure summary is the Investigation's own summary. */
   gapDescription?: string;
 }): string => {
-  const found = `Hunt for report ${reportId} found no confirmed hits`;
+  const found = unfinished
+    ? `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit`
+    : `Hunt for report ${reportId} found no confirmed hits`;
   if (dismissHold !== 'none') {
     const held =
       dismissHold === 'open_proposal'
         ? 'it still has a pending or executing Proposal from an earlier run.'
         : 'could not verify whether it has an open Proposal.';
-    const unsearchedClause = nothingSearched
-      ? ', but no search ran'
-      : retired
-        ? ', but part of the report could not be searched'
-        : '';
+    const unsearchedClause = unfinished
+      ? ''
+      : nothingSearched
+        ? ', but no search ran'
+        : retired
+          ? ', but part of the report could not be searched'
+          : '';
     return `${found}${unsearchedClause}. Leaving the Investigation open: ${held}`;
   }
   if (!retired) {
     return `${found}. Closing: nothing in this environment matched the report at the confirming-index bar.`;
+  }
+  if (unfinished) {
+    return `${found}. Closing: the report is retired without a finished hunt.`;
   }
   if (nothingSearched) {
     return 'Hunt Watch searched nothing for this report. This is not a statement that the environment is clean.';
@@ -295,6 +310,7 @@ export const runPackageReport = async ({
           reportId,
           dismissHold,
           retired,
+          unfinished: isHuntUnfinished(unsearched),
           nothingSearched:
             unsearched?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false,
           gapPhrase: hasGaps ? gapCountPhrase(unsearched) : undefined,

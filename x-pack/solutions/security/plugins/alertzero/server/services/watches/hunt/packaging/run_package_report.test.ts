@@ -609,6 +609,57 @@ describe('runPackageReport', () => {
       });
     });
 
+    describe('when the hunt did not finish', () => {
+      const unfinishedGap = {
+        reason: 'hunt_unfinished',
+        detail: 'The hunt did not finish, so no result was recorded.',
+      };
+
+      it('closes saying the outcome is unknown, never that there were no hits', async () => {
+        const result = await retiredRun({ coverageGaps: [unfinishedGap] });
+
+        expect(result.status).toBe('packaged');
+        if (result.status !== 'packaged') return;
+        expect(result.dismiss).toBe(true);
+        expect(result.closureSummary).toBe(
+          `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit. Closing: the report is retired without a finished hunt.`
+        );
+      });
+
+      it('writes a coverage KI that says the outcome is unknown, not that nothing hit', async () => {
+        await retiredRun({ coverageGaps: [unfinishedGap] });
+
+        const [subjects] = writeCoverageKis.mock.calls[0];
+        expect(subjects).toHaveLength(1);
+        const [subject] = subjects;
+        expect(subject.hasConfirmedHit).toBe(false);
+        expect(subject.description).toBe(
+          'Hunt did not finish, so it is unknown whether the environment has a hit. Coverage review needed for the reported behavior.'
+        );
+        expect(subject.investigationSummary).toContain(
+          'Outcome: unknown. The hunt did not finish, so no result was recorded; the report is retired without a finished hunt.'
+        );
+        for (const text of [subject.title, subject.description, subject.investigationSummary]) {
+          expect(text).not.toMatch(/no (confirmed hits|environment hit)/i);
+          expect(text).not.toContain('part of the report could not be searched');
+        }
+      });
+
+      it('still holds the dismissal for an open Proposal, and says the outcome is unknown', async () => {
+        const result = await retiredRun({
+          coverageGaps: [unfinishedGap],
+          hasOpenProposal: async () => true,
+        });
+
+        expect(result.status).toBe('packaged');
+        if (result.status !== 'packaged') return;
+        expect(result.dismiss).toBe(false);
+        expect(result.closureSummary).toBe(
+          `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit. Leaving the Investigation open: it still has a pending or executing Proposal from an earlier run.`
+        );
+      });
+    });
+
     it('holds the dismissal when the Proposal lookup fails', async () => {
       const result = await retiredRun({
         hasOpenProposal: async () => {
