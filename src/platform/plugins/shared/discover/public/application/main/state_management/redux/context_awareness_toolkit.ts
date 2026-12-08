@@ -34,8 +34,15 @@ export const createContextAwarenessToolkit = ({
 }): ContextAwarenessToolkit => {
   return {
     actions: {
-      openInNewTab: async (params) => {
-        await internalState.dispatch(internalStateActions.openInNewTabExtPointAction(params));
+      openInNewTab: async ({ inheritEsqlControls, ...params }) => {
+        await internalState.dispatch(
+          internalStateActions.openInNewTabExtPointAction({
+            ...params,
+            esqlControls: inheritEsqlControls
+              ? selectTab(internalState.getState(), tabId).attributes.controlGroupState
+              : undefined,
+          })
+        );
       },
       updateESQLQuery: (queryOrUpdater) => {
         internalState.dispatch(internalStateActions.updateESQLQuery({ tabId, queryOrUpdater }));

@@ -102,6 +102,8 @@ export interface OpenInNewTabParams {
    * The query to open in the new tab
    */
   query?: Query | AggregateQuery;
+  /** Carry the source tab's ES|QL controls and selections into the new tab. */
+  inheritEsqlControls?: boolean;
   /**
    * The label of the new tab
    */

@@ -138,37 +138,26 @@ export const createPatternsDataSourceProfileProvider = (
                 return;
               }
 
-              if (toolkit.actions.openInNewTab) {
-                const matchingMessages = getMatchingMessagesQuery(
-                  executeContext.query.esql,
-                  categoryField,
-                  pattern
-                );
-                if (matchingMessages) {
-                  // Find patterns can reuse the original pipeline, including its filters and limits.
-                  await toolkit.actions.openInNewTab({
-                    query: { ...executeContext.query, esql: matchingMessages },
-                    timeRange: executeContext.timeRange,
-                  });
+              // Find patterns can reuse the original pipeline, including its filters and limits.
+              const matchingMessages = toolkit.actions.openInNewTab
+                ? getMatchingMessagesQuery(executeContext.query.esql, categoryField, pattern)
+                : undefined;
+              let esql = matchingMessages;
+              if (!esql) {
+                const index = executeContext.dataView?.getIndexPattern();
+                const tokens = extractCategorizeTokens(pattern).join(' ');
+                if (!index || !tokens) {
                   return;
                 }
+                esql = `FROM ${index}\n  | WHERE MATCH(${escapeEsqlColumnName(categoryField)}, "${tokens}", {"auto_generate_synonyms_phrase_query": false, "fuzziness": 0, "operator": "AND"})\n  | LIMIT ${DOC_LIMIT}`;
               }
 
-              const index = executeContext.dataView?.getIndexPattern();
-              const tokens = extractCategorizeTokens(pattern).join(' ');
-              if (!index || !tokens) {
-                return;
-              }
-
-              const query = {
-                ...executeContext.query,
-                esql: `FROM ${index}\n  | WHERE MATCH(${escapeEsqlColumnName(categoryField)}, "${tokens}", {"auto_generate_synonyms_phrase_query": false, "fuzziness": 0, "operator": "AND"})\n  | LIMIT ${DOC_LIMIT}`,
-              };
-
+              const query = { ...executeContext.query, esql };
               if (toolkit.actions.openInNewTab) {
                 await toolkit.actions.openInNewTab({
                   query,
                   timeRange: executeContext.timeRange,
+                  inheritEsqlControls: Boolean(matchingMessages),
                 });
               } else {
                 const discoverLink = services.locator.getRedirectUrl({

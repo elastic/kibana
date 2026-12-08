@@ -6,6 +6,7 @@
  */
 
 import expect from '@kbn/expect';
+import { ESQL_CONTROL } from '@kbn/controls-constants';
 import type { FtrProviderContext } from '../../ftr_provider_context';
 
 export default function ({ getPageObjects, getService }: FtrProviderContext) {
@@ -119,6 +120,57 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
         expect(results.sort()).to.eql(messages);
       } finally {
         await es.indices.delete({ index });
+      }
+    });
+
+    it('keeps the selected ES|QL control value when drilling into a pattern', async () => {
+      const { dashboardControls } = getPageObjects(['dashboardControls']);
+      const params = {
+        query: {
+          esql: 'FROM logstash-* | WHERE geo.dest == ?destination | LIMIT 2 | EVAL message = TO_TEXT("payment failed") | KEEP message, geo.dest',
+        },
+        timeRange: { from: timePicker.defaultStartTimeUTC, to: timePicker.defaultEndTimeUTC },
+        esqlControls: {
+          destination: {
+            type: ESQL_CONTROL,
+            order: 0,
+            title: 'Destination',
+            control_type: 'STATIC_VALUES',
+            variable_type: 'values',
+            variable_name: 'destination',
+            single_select: true,
+            available_options: ['IN', 'US'],
+            selected_options: ['IN'],
+          },
+        },
+      };
+      const redirect = new URL('r', await browser.getCurrentUrl());
+      redirect.search = new URLSearchParams({
+        l: 'DISCOVER_APP_LOCATOR',
+        v: await kibanaServer.version.get(),
+        p: JSON.stringify(params),
+      }).toString();
+      await browser.get(redirect.href);
+      await common.waitUntilUrlIncludes('/app/discover');
+      await discover.waitUntilTabIsLoaded();
+      await dashboardControls.optionsListOpenPopover('destination', true);
+      await testSubjects.click('optionsList-control-selection-US');
+      await discover.waitUntilTabIsLoaded();
+      await dashboardControls.optionsListEnsurePopoverIsClosed('destination');
+      await testSubjects.click('dscFindPatternsButton');
+      await discover.waitUntilTabIsLoaded();
+      await dataGrid.clickCellExpandButton(0, { columnName: 'pattern' });
+      await dataGrid.clickCellExpandPopoverAction('patterns-action-view-docs-in-discover');
+      await discover.waitUntilTabIsLoaded();
+
+      expect(await dashboardControls.optionsListGetSelectionsString('destination')).to.contain(
+        'US'
+      );
+      expect(await discover.getHitCountInt()).to.be(2);
+      for (const row of [0, 1]) {
+        expect(
+          await (await dataGrid.getCellElementByColumnName(row, 'geo.dest')).getVisibleText()
+        ).to.be('US');
       }
     });
 
