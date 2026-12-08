@@ -14,7 +14,7 @@ import type { ObservablePersistedAttributes } from '../../common/types/observabl
 import type { User } from '../../common/types/user';
 import { ObservableGetter } from './operations/get';
 import type { ObservableServiceContext, ObservableToCreate } from './types';
-import { logged, throwOnErrors } from './utils';
+import { logged, ObservableBulkDeleteError, throwOnErrors } from './utils';
 
 export type {
   CaseWithFieldObservables,
@@ -145,9 +145,15 @@ export class ObservableService {
         { refresh: 'wait_for' }
       );
 
-      throwOnErrors('delete', statuses, 404);
+      const deletedIds = statuses.filter(({ success }) => success).map(({ id }) => id);
+      const failures = statuses.filter(
+        ({ success, error }) => !success && error?.statusCode !== 404
+      );
+      if (failures.length > 0) {
+        throw new ObservableBulkDeleteError(deletedIds, failures);
+      }
 
-      return statuses.filter(({ success }) => success).length;
+      return deletedIds.length;
     });
   }
 }

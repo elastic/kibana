@@ -35,7 +35,7 @@ export const bulkDeleteObservablesRoute = createCasesRoute({
   routerOptions: {
     access: 'internal',
     summary: `Bulk delete case observables`,
-    description: `Removes up to ${MAX_OBSERVABLES_PER_CASE} observables from a case. All requested ids must exist on the case; returns 404 if any are missing and removes none.`,
+    description: `Removes up to ${MAX_OBSERVABLES_PER_CASE} observables from a case. Returns 404 without deleting anything if any id is missing at the initial check. If only some saved objects can be deleted, the request records confirmed deletions, leaves the case field unchanged, and lists the ids to retry.`,
   },
   handler: async ({ context, request, response }) => {
     try {

@@ -23,9 +23,10 @@ import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
 import { mockObservablesPreviewSearchFailure } from '../../services/mocks';
 import {
   attributes as observableAttributes,
+  errorResult,
   savedObject as observableSavedObject,
 } from '../../services/observables/test_utils';
-import { toObservable } from '../../services/observables/utils';
+import { ObservableBulkDeleteError, toObservable } from '../../services/observables/utils';
 import { mockCases } from '../../mocks';
 import {
   CASE_OBSERVABLE_SAVED_OBJECT,
@@ -2547,6 +2548,80 @@ describe('observables in either store', () => {
       expect(mockObservableService.bulkDelete).not.toHaveBeenCalled();
       expect(mockCaseService.patchCase).not.toHaveBeenCalled();
       expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])(
+      'records partial object deletes and retries only outstanding ids (total write fails: %s)',
+      async (totalWriteFails) => {
+        const alreadyGone = typeObservable('already-gone');
+        holdInType(typeObservable1, typeObservable2, alreadyGone);
+        mockObservableService.bulkDelete.mockImplementationOnce(async () => {
+          holdInType(typeObservable2);
+          throw new ObservableBulkDeleteError(
+            [typeObservable1.id],
+            [{ ...errorResult(typeObservable2.id, 500, 'delete failed'), success: false }]
+          );
+        });
+        if (totalWriteFails) {
+          mockCaseService.patchCase.mockRejectedValueOnce(new Error('total write failed'));
+        }
+
+        const retryIds = [typeObservable2.id, mockObservable3.id];
+        const request = (observableIds: string[]) =>
+          bulkDeleteObservables({ caseId: caseSO.id, observableIds }, mockClientArgs);
+        const error = await request([typeObservable1.id, alreadyGone.id, ...retryIds]).catch(
+          (e) => e
+        );
+
+        expect(Boom.isBoom(error, 500)).toBe(true);
+        expect(error.message).toBe(
+          `Failed to bulk delete observables. Refresh the case and retry only these ids if still present: ${retryIds.join(', ')}.`
+        );
+        expect(patches().map(({ updatedAttributes }) => updatedAttributes)).toEqual([
+          { total_observables: 4 },
+        ]);
+        const { createUserAction } = mockUserActionService.creator;
+        expect(createUserAction).toHaveBeenCalledTimes(1);
+        expect(createUserAction).toHaveBeenCalledWith({
+          userAction: expect.objectContaining({
+            payload: { observables: { count: 1, actionType: 'delete' } },
+          }),
+        });
+        expect(createUserAction.mock.invocationCallOrder[0]).toBeLessThan(
+          mockCaseService.patchCase.mock.invocationCallOrder[0]
+        );
+
+        await request(retryIds);
+        expect(patches()[1].updatedAttributes).toEqual({
+          observables: [mockObservable, mockObservable2],
+          total_observables: 2,
+        });
+        expect(createUserAction).toHaveBeenCalledTimes(2);
+        expect(createUserAction).toHaveBeenLastCalledWith({
+          userAction: expect.objectContaining({
+            payload: { observables: { count: 2, actionType: 'delete' } },
+          }),
+        });
+      }
+    );
+
+    it('excludes already-gone objects from recovery without crediting their deletion', async () => {
+      holdInType(typeObservable1, typeObservable2);
+      mockObservableService.bulkDelete.mockRejectedValueOnce(
+        new ObservableBulkDeleteError(
+          [],
+          [{ ...errorResult(typeObservable2.id, 500, 'delete failed'), success: false }]
+        )
+      );
+
+      await expect(
+        bulkDeleteObservables(
+          { caseId: caseSO.id, observableIds: [typeObservable1.id, typeObservable2.id] },
+          mockClientArgs
+        )
+      ).rejects.toThrow(`retry only these ids if still present: ${typeObservable2.id}.`);
+      expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
+      expect(mockCaseService.patchCase).not.toHaveBeenCalled();
     });
 
     it('counts a field id that a concurrent request removed before the retry as deleted', async () => {

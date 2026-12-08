@@ -38,7 +38,7 @@ import type { CaseSavedObjectTransformed } from '../../common/types/case';
 import { flattenCaseSavedObject, mergeObservablesPreview } from '../../common/utils';
 import { LICENSING_CASE_OBSERVABLES_FEATURE } from '../../common/constants';
 import type { ObservableKey } from '../../services/observables';
-import { toObservable } from '../../services/observables/utils';
+import { ObservableBulkDeleteError, toObservable } from '../../services/observables/utils';
 import {
   validateChangedObservableLengths,
   validateDuplicatedObservablesInRequest,
@@ -857,7 +857,35 @@ export const bulkDeleteObservables = async (
   }
 
   // Another request can delete an object after this one found it; only that request counts it.
-  const deletedFromType = await observableService.bulkDelete(typeObservables);
+  const deletedFromType = await observableService
+    .bulkDelete(typeObservables)
+    .catch(async (error) => {
+      if (!(error instanceof ObservableBulkDeleteError)) {
+        throw error;
+      }
+      if (error.failedIds.length === typeObservables.length) {
+        throw Boom.internal(error.message);
+      }
+
+      // Keep the field intact, but record this request's confirmed deletes before repairing the total.
+      if (error.deletedIds.length > 0) {
+        await createObservablesUserAction(
+          retrievedCase,
+          { count: error.deletedIds.length, actionType: 'delete' },
+          clientArgs
+        );
+        await setObservablesTotal(retrievedCase, clientArgs).catch((totalError) => {
+          logger.error(`Failed to update the observables total of case ${retrievedCase.id}`, {
+            error: totalError,
+          });
+        });
+      }
+
+      const remaining = [...error.failedIds, ...fieldIds].join(', ');
+      throw Boom.internal(
+        `Failed to bulk delete observables. Refresh the case and retry only these ids if still present: ${remaining}.`
+      );
+    });
 
   const {
     retrievedCase: latestCase,
