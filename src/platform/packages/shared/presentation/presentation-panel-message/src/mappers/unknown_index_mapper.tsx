@@ -49,7 +49,7 @@ const DataSourceNames = ({ names }: { readonly names: readonly string[] }) => {
   );
 };
 
-/** Shows a search over missing data sources as the "Data not found" message. */
+/** Shows a search over missing data sources as the "Data source not found" message. */
 export const mapUnknownIndex: PanelMessageMapper = (error) => {
   if (!(error instanceof UnknownIndexError)) return undefined;
 
@@ -57,7 +57,7 @@ export const mapUnknownIndex: PanelMessageMapper = (error) => {
   return {
     severity: 'warning',
     title: i18n.translate('presentationPanelMessage.dataSourceNotFound.title', {
-      defaultMessage: 'Data not found',
+      defaultMessage: 'Data source not found',
     }),
     body: (
       <FormattedMessage

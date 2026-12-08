@@ -52,14 +52,14 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
     panelTitle: 'Missing FROM source',
     createPanel: esqlMetricPanel('FROM scout-missing-logs | STATS count = COUNT(*)'),
     messageTestSubj: 'dataSourceNotFoundMessage',
-    expectedTexts: ['Data not found', 'scout-missing-logs'],
+    expectedTexts: ['Data source not found', 'scout-missing-logs'],
   },
   {
     state: 'an ES|QL panel whose data sources are all missing',
     panelTitle: 'Missing FROM sources',
     createPanel: esqlMetricPanel('FROM scout-missing-a, scout-missing-b | STATS count = COUNT(*)'),
     messageTestSubj: 'dataSourceNotFoundMessage',
-    expectedTexts: ['Data not found', 'scout-missing-a', 'scout-missing-b'],
+    expectedTexts: ['Data source not found', 'scout-missing-a', 'scout-missing-b'],
   },
   {
     state: 'an ES|QL panel whose LOOKUP JOIN index is missing',
@@ -68,7 +68,7 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
       'FROM logstash-* | LOOKUP JOIN scout-missing-lookup ON geo.src | STATS count = COUNT(*)'
     ),
     messageTestSubj: 'dataSourceNotFoundMessage',
-    expectedTexts: ['Data not found', 'scout-missing-lookup'],
+    expectedTexts: ['Data source not found', 'scout-missing-lookup'],
   },
 ];
 
