@@ -1235,5 +1235,17 @@ describe('ToolManager', () => {
 
       expect(toolManager.resolveToolId('langchain_shared')).toBe('shared');
     });
+
+    it('resolves a dynamic tool id to itself when it is the sanitized id of another one', async () => {
+      // `skill.search` sanitizes to `skill_search` and is registered first
+      await toolManager.addTools({
+        type: ToolManagerToolType.dynamic,
+        source: 'skills',
+        tools: [createMockExecutableTool('skill.search'), createMockExecutableTool('skill_search')],
+      });
+
+      expect(toolManager.resolveToolId('skill_search')).toBe('skill_search');
+      expect(toolManager.resolveToolId('skill.search')).toBe('skill.search');
+    });
   });
 });
