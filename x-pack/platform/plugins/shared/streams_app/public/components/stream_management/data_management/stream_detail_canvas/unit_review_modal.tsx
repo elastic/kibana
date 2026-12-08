@@ -6,6 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
+import { css } from '@emotion/react';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -311,6 +312,8 @@ const changeIcon = (change: UnitChange): IconType => {
   }
 };
 
+const changeTextStyles = css({ overflowWrap: 'anywhere' });
+
 const isRemoval = (change: UnitChange): boolean =>
   change.kind !== 'other' && change.op === 'removed';
 
@@ -366,7 +369,9 @@ const ChangeList = ({
               />
             </EuiFlexItem>
             <EuiFlexItem>
-              <EuiText size="s">{describeChange(change, nameEnd, neighbourOf)}</EuiText>
+              <EuiText size="s" css={changeTextStyles}>
+                {describeChange(change, nameEnd, neighbourOf)}
+              </EuiText>
             </EuiFlexItem>
           </EuiFlexGroup>
         ))}

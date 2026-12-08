@@ -1211,6 +1211,63 @@ describe('canvas save', () => {
     canvas.stop();
   });
 
+  it('checks a remote destination before staging, holds Save meanwhile and stages nothing it rejects', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas, http } = startCanvas(persist);
+    await waitForUnitReady(canvas);
+    canvas.send({
+      type: 'unit.changed',
+      unitDefinition: withArchive(loadedUnit()),
+      destinationIds: ['archive'],
+      intent: 'create',
+    });
+    await waitForUnitReady(canvas);
+    const { destinationsRef, nextUnit } = canvas.getSnapshot().context;
+    let rejectCheck: (error: Error) => void = () => undefined;
+    http.fetch.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectCheck = reject;
+        })
+    );
+
+    destinationsRef.send({ type: 'modal.openCreate' });
+    destinationsRef.send({
+      type: 'destination.create',
+      formData: {
+        ...EMPTY_DESTINATION_CREATION_FORM,
+        storageKind: 'remote_elasticsearch',
+        destinationName: 'Central',
+        remoteElasticsearch: {
+          ...EMPTY_DESTINATION_CREATION_FORM.remoteElasticsearch,
+          endpoint: 'https://es.example.com:443',
+          apiKey: 'wrong-key',
+        },
+      },
+    });
+    canvas.send({ type: 'unit.save' });
+    expect(canvas.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
+
+    rejectCheck(
+      Object.assign(new Error('Bad Request'), {
+        name: 'HttpFetchError',
+        request: {},
+        body: { statusCode: 400, message: 'The remote cluster rejected the API key.' },
+      })
+    );
+    await waitFor(destinationsRef, (snapshot) => Boolean(snapshot.context.remoteDestinationError));
+
+    expect(http.fetch).toHaveBeenLastCalledWith(
+      expect.stringMatching(/\/_validate$/),
+      expect.objectContaining({ method: 'POST' })
+    );
+    expect(canvas.getSnapshot().context.nextUnit).toBe(nextUnit);
+    const { unit, nextUnit: after } = canvas.getSnapshot().context;
+    expect(diffUnits(unit, after, { newSourceIds: [] })).toHaveLength(1);
+    expect(persist).not.toHaveBeenCalled();
+    canvas.stop();
+  });
+
   it('stages a destination with the wiring and drops both on reload without saving', async () => {
     const saved = loadedUnit();
     const withNewDestination = withArchive(saved);

@@ -11,7 +11,6 @@ import { streamsUnitIdentifierSchema } from '@kbn/streams-schema';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { STREAMS_V2_API_PRIVILEGES } from '../../../../common/constants';
 import { StreamsUnitService } from '../../../lib/saved_objects/streams_unit_service';
-import { isApiKeyOfRemovedComponent } from '../../../lib/unit_config/unit_api_keys';
 import type { RemoteDestinationUnverified } from '../../../lib/unit_config/types';
 import { createServerRoute } from '../../create_server_route';
 import { createDestinationApiKey } from '../../internal/streams/destinations/destination_api_key';
@@ -164,10 +163,10 @@ export const putStreamsUnitRoute = createServerRoute({
         createDestinationApiKey({ clients, logger, ...mintParams }),
     });
 
-    let apiKeysMayRemain = false;
     const {
       compiled_config: compiledConfig,
       added_source_creation_ids: addedSourceCreationIds,
+      api_keys_may_remain: apiKeysMayRemain,
       ui_metadata_not_persisted: uiMetadataNotPersisted,
       remote_destinations_unverified: remoteDestinationsUnverified,
     } = await streamsUnitService.upsertUnit({
@@ -175,18 +174,6 @@ export const putStreamsUnitRoute = createServerRoute({
       unit: parsed.unit,
       ui_metadata: uiMetadata,
       secrets,
-      onPublished: async (previousUnit) => {
-        try {
-          ({ apiKeysMayRemain } = await streamsUnitService.revokeApiKeys(
-            params.path.id,
-            isApiKeyOfRemovedComponent(parsed.unit, { previousUnit })
-          ));
-        } catch (error) {
-          // The unit is already published; report the leftover keys instead of failing the PUT.
-          logger.error(`Failed to revoke API keys of removed Streams components: ${error}`);
-          apiKeysMayRemain = true;
-        }
-      },
     });
 
     return {

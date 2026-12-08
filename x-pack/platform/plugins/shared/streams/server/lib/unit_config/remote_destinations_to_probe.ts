@@ -131,6 +131,57 @@ export const findRemoteDestinationsReusingStoredKey = ({
   });
 };
 
+interface CredentialReference {
+  component: unknown;
+  entryName: unknown;
+}
+
+export interface SharedStoredRemoteKey {
+  credentialName: string;
+  /** The remote destination the stored key was entered for. */
+  destinationId: string;
+  components: unknown[];
+}
+
+/**
+ * Stored remote destination keys that something other than the `api_key` of a remote destination
+ * references, with those components. `findRemoteDestinationsReusingStoredKey` checks the remote
+ * destinations, so together only the destination a key was entered for can use it.
+ */
+export const findComponentsSharingStoredRemoteKey = ({
+  unit,
+  references,
+  suppliedSecrets,
+  previousUnit,
+}: {
+  unit: StreamsUnit.Configuration;
+  references: ReadonlyMap<string, readonly CredentialReference[]>;
+  suppliedSecrets: StreamsUnit.Secrets;
+  previousUnit: StreamsUnit.Configuration | undefined;
+}): SharedStoredRemoteKey[] => {
+  const remoteDestinations = new Set(
+    destinationsOf(unit).filter((destination) => toKeyBinding(destination) !== undefined)
+  );
+  const ownerByCredential = new Map<string, string>();
+  for (const destination of destinationsOf(previousUnit)) {
+    const binding = toKeyBinding(destination);
+    if (binding?.credentialName !== undefined && !ownerByCredential.has(binding.credentialName)) {
+      ownerByCredential.set(binding.credentialName, binding.id);
+    }
+  }
+  return [...ownerByCredential].flatMap(([credentialName, destinationId]) => {
+    if (Object.hasOwn(suppliedSecrets, credentialName)) {
+      return [];
+    }
+    const components = (references.get(credentialName) ?? []).flatMap(({ component, entryName }) =>
+      entryName === 'api_key' && remoteDestinations.has(component) ? [] : [component]
+    );
+    return components.length > 0
+      ? [{ credentialName, destinationId, components: [...new Set(components)] }]
+      : [];
+  });
+};
+
 /** Remote destinations that are new on the unit or whose endpoint or key changed since the stored unit. */
 export const selectRemoteDestinationsToProbe = ({
   unit,

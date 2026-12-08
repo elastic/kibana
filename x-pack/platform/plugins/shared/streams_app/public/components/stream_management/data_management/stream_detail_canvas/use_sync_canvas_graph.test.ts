@@ -110,4 +110,27 @@ describe('useSyncCanvasGraph', () => {
     rerender({ graph: graphOf(buildNode('a', 0), buildNode('b', 100), buildNode('created', 0)) });
     expect(drawn(result.current.nodes)).toEqual({ a: 0, b: 100, created: 0 });
   });
+
+  it('keeps the size of nodes that stay on screen through a delete, Undo and Redo', () => {
+    const measured = { width: 246, height: 118 };
+    // `b` stays mounted the whole time. A node that mounts again is measured by React Flow.
+    const sizeOfB = (nodes: ClassicCanvasNode[]) => nodes.find(({ id }) => id === 'b')?.measured;
+    const { result, rerender } = renderHook(useMap, {
+      initialProps: { graph: graphOf(buildNode('a', 0), buildNode('b', 100)) },
+    });
+    // React Flow reports the size it measured for each drawn node.
+    act(() => result.current.setNodes((current) => current.map((node) => ({ ...node, measured }))));
+
+    act(() => result.current.history.record());
+    rerender({ graph: graphOf(buildNode('b', 100)) });
+    expect(sizeOfB(result.current.nodes)).toEqual(measured);
+
+    act(() => result.current.history.undo());
+    rerender({ graph: graphOf(buildNode('a', 0), buildNode('b', 100)) });
+    expect(sizeOfB(result.current.nodes)).toEqual(measured);
+
+    act(() => result.current.history.redo());
+    rerender({ graph: graphOf(buildNode('b', 100)) });
+    expect(sizeOfB(result.current.nodes)).toEqual(measured);
+  });
 });

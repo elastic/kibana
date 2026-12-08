@@ -57,5 +57,5 @@ export const runLeaveDiscard = async (
   if (!discardUnit()) {
     return isNothingToDiscard(service.getSnapshot()) ? 'discarded' : 'refused';
   }
-  return (await waitForUnitSettled(service)) === 'discarded' ? 'discarded' : 'failed';
+  return waitForUnitSettled(service);
 };

@@ -928,7 +928,8 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
               isDiscarding ||
               sourcesController.isCreatingSource ||
               sourcesController.isGeneratingApiKey ||
-              destinationsController.isCreatingDestination
+              destinationsController.isCreatingDestination ||
+              destinationsController.isCheckingDestination
             }
             isSaving={isSaving}
             isSaveBlocked={isDiscardUnconfirmed}

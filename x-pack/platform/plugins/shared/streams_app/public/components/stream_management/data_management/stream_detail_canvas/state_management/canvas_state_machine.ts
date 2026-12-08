@@ -590,8 +590,13 @@ export const canvasStateMachine = setup({
     keepsUnconfirmedNewSources: ({ context, event }) =>
       event.type === 'xstate.done.actor.loadUnitDefinition' &&
       getUnconfirmedNewSourceIds(context, event.output) !== undefined,
-    isDestinationKeyIdle: ({ context }) =>
-      !context.destinationsRef.getSnapshot().matches({ configuring: 'preparingApiKey' }),
+    isDestinationKeyIdle: ({ context }) => {
+      const destinations = context.destinationsRef.getSnapshot();
+      return (
+        !destinations.matches({ configuring: 'preparingApiKey' }) &&
+        !destinations.matches({ configuring: 'checkingRemoteDestination' })
+      );
+    },
     /** A Discard could delete the source whose key is still being generated. */
     isSourceKeyIdle: ({ context }) => {
       const sources = context.sourcesRef.getSnapshot();
@@ -995,6 +1000,7 @@ export const canvasStateMachine = setup({
         input: {
           unitDefinition,
           parentRef: self,
+          checkRemoteBeforeStaging: true,
         },
       }),
     };

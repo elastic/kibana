@@ -115,6 +115,7 @@ export type RemoteDestinationUnverified = StreamsUnit.RemoteDestinationUnverifie
 export type ProbeRemoteDestination = (params: {
   endpoint: string;
   apiKey: string | undefined;
+  signal?: AbortSignal;
 }) => Promise<RemoteProbeResult>;
 
 /** Creates the API key of a local Elasticsearch destination as the current user, and records it. */

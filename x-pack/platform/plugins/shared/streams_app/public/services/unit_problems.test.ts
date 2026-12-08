@@ -43,7 +43,9 @@ describe('getUnitProblems', () => {
 
   it('lists every problem in the order Save reports them', () => {
     const problems = getUnitProblems(unitWith([processingWithoutDestination], ['src', 'src']));
-    expect(problems.map(({ id }) => id)).toEqual(['duplicateSourceIds', 'unconnectedProcessing']);
-    expect(problems[0].message).toBe('Source IDs must be unique.');
+    expect(problems.map(({ message }) => message)).toEqual([
+      'Source IDs must be unique.',
+      'Connect each processing node to a destination before saving. To remove a processing node, delete all of its processors.',
+    ]);
   });
 });

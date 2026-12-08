@@ -7,6 +7,7 @@
 
 import type { StreamsUnit } from '@kbn/streams-schema';
 import {
+  findComponentsSharingStoredRemoteKey,
   findRemoteDestinationsReusingStoredKey,
   selectRemoteDestinationsToProbe,
 } from './remote_destinations_to_probe';
@@ -197,5 +198,74 @@ describe('findRemoteDestinationsReusingStoredKey', () => {
         previousUnit,
       })
     ).toEqual(['remote-2']);
+  });
+});
+
+describe('findComponentsSharingStoredRemoteKey', () => {
+  const previousUnit = unitWith([remoteDestination()]);
+  const remote = remoteDestination();
+  const localWithRemoteKey: Destination = {
+    ...localDestination,
+    config: [{ name: 'api_key', value: { credential: 'remote-1-api-key' } }],
+  };
+  const referencedBy = (...references: Array<[unknown, string]>) =>
+    new Map([
+      ['remote-1-api-key', references.map(([component, entryName]) => ({ component, entryName }))],
+    ]);
+
+  it('accepts the api_key of a remote destination', () => {
+    expect(
+      findComponentsSharingStoredRemoteKey({
+        unit: unitWith([remote]),
+        references: referencedBy([remote, 'api_key']),
+        suppliedSecrets: {},
+        previousUnit,
+      })
+    ).toEqual([]);
+  });
+
+  it('flags a local destination and the remote entry not named api_key', () => {
+    const remoteWithPassword = remoteDestination({ id: 'remote-2' });
+    expect(
+      findComponentsSharingStoredRemoteKey({
+        unit: unitWith([remote, localWithRemoteKey, remoteWithPassword]),
+        references: referencedBy(
+          [remote, 'api_key'],
+          [localWithRemoteKey, 'api_key'],
+          [remoteWithPassword, 'password']
+        ),
+        suppliedSecrets: {},
+        previousUnit,
+      })
+    ).toEqual([
+      {
+        credentialName: 'remote-1-api-key',
+        destinationId: 'remote-1',
+        components: [localWithRemoteKey, remoteWithPassword],
+      },
+    ]);
+  });
+
+  it('flags a source typed like a remote destination', () => {
+    const source = { ...remote };
+    expect(
+      findComponentsSharingStoredRemoteKey({
+        unit: { ...unitWith([]), sources: [source] } as unknown as StreamsUnit.Configuration,
+        references: referencedBy([source, 'api_key']),
+        suppliedSecrets: {},
+        previousUnit,
+      })
+    ).toEqual([expect.objectContaining({ components: [source] })]);
+  });
+
+  it('accepts other references when the request sends the key', () => {
+    expect(
+      findComponentsSharingStoredRemoteKey({
+        unit: unitWith([localWithRemoteKey]),
+        references: referencedBy([localWithRemoteKey, 'api_key']),
+        suppliedSecrets: secrets,
+        previousUnit,
+      })
+    ).toEqual([]);
   });
 });

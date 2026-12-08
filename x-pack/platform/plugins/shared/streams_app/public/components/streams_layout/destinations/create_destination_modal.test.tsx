@@ -43,17 +43,20 @@ type ModalDestinations = React.ComponentProps<typeof CreateDestinationModal>['de
 
 const renderModal = (overrides: Partial<ModalDestinations> = {}) => {
   const createDestination = jest.fn();
+  const changeDestinationForm = jest.fn();
   const reservedUnitDefinition = createDefaultUnit();
   const modal = (destinationOverrides: Partial<ModalDestinations>) => (
     <I18nProvider>
       <CreateDestinationModal
         destinations={{
           createDestination,
+          changeDestinationForm,
           unitDefinition: reservedUnitDefinition,
           reservedUnitDefinition,
           reservedIds: [],
           isUnitSaving: false,
           isCreatingDestination: false,
+          isCheckingDestination: false,
           isCreateFailed: false,
           ...destinationOverrides,
         }}
@@ -64,6 +67,7 @@ const renderModal = (overrides: Partial<ModalDestinations> = {}) => {
   const { rerender } = render(modal(overrides));
   return {
     createDestination,
+    changeDestinationForm,
     rerenderWith: (next: Partial<ModalDestinations>) => rerender(modal(next)),
   };
 };
@@ -100,6 +104,21 @@ const submittedElasticsearch = async (createDestination: jest.Mock) => {
 };
 
 describe('CreateDestinationModal', () => {
+  const scrollIntoView = jest.fn();
+
+  beforeEach(() => {
+    scrollIntoView.mockClear();
+    // jsdom has no scrollIntoView.
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
   it('only shows the errors of fields the user has left', () => {
     renderModal();
 
@@ -136,22 +155,8 @@ describe('CreateDestinationModal', () => {
   });
 
   describe('create errors', () => {
-    const scrollIntoView = jest.fn();
     const errorCallout = () =>
       screen.getByText('Missing privileges').closest<HTMLElement>('[tabindex="-1"]');
-
-    beforeEach(() => {
-      scrollIntoView.mockClear();
-      // jsdom has no scrollIntoView.
-      Object.defineProperty(Element.prototype, 'scrollIntoView', {
-        configurable: true,
-        value: scrollIntoView,
-      });
-    });
-
-    afterEach(() => {
-      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-    });
 
     it('scrolls the error into view and takes the focus a disabled Create button dropped', () => {
       const { rerenderWith } = renderModal();
@@ -172,6 +177,40 @@ describe('CreateDestinationModal', () => {
 
       expect(scrollIntoView).toHaveBeenCalled();
       expect(name).toHaveFocus();
+    });
+
+    it('reveals the remote cluster warning each time a check shows it', () => {
+      const warning = 'es.example.com could not be reached.';
+      const warningCallout = () =>
+        screen
+          .getByTestId('streamsCreateDestinationRemoteUnverified')
+          .closest<HTMLElement>('[tabindex="-1"]');
+      const { rerenderWith } = renderModal();
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+
+      rerenderWith({ remoteDestinationWarning: warning });
+
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(warningCallout()).toHaveFocus();
+
+      setFieldValue('streamsCreateDestinationName', 'Central');
+      rerenderWith({});
+      act(() => (document.activeElement as HTMLElement | null)?.blur());
+      rerenderWith({ remoteDestinationWarning: warning });
+
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(warningCallout()).toHaveFocus();
+    });
+
+    it('shows the server message when the remote destination check refuses it', () => {
+      renderModal({
+        remoteDestinationError: 'The remote cluster rejected the API key.',
+        remoteDestinationWarning: 'es.example.com did not answer in time.',
+      });
+
+      expect(screen.getByText('Could not create the destination')).toBeInTheDocument();
+      expect(screen.getByText('The remote cluster rejected the API key.')).toBeInTheDocument();
+      expect(screen.queryByTestId('streamsCreateDestinationRemoteUnverified')).toBeNull();
     });
   });
 
@@ -684,6 +723,36 @@ describe('CreateDestinationModal', () => {
         { name: 'index', value: 'traces-billing.otel-default', telemetry: ['traces'] },
         { name: 'index', value: 'accounting-2026', telemetry: ['docs'] },
       ]);
+    });
+
+    it('keeps Cancel enabled and Create busy while the remote destination is checked', () => {
+      renderModal({ isCheckingDestination: true });
+
+      expect(screen.getByTestId('streamsCreateDestinationSubmit')).toBeDisabled();
+      expect(screen.getByTestId('streamsCreateDestinationCancel')).toBeEnabled();
+      expect(screen.getByTestId('streamsCreateDestinationName')).toBeDisabled();
+    });
+
+    it('warns about an unanswered cluster and leaves Create enabled', () => {
+      renderModal({ remoteDestinationWarning: 'es.example.com could not be reached.' });
+      setFieldValue('streamsCreateDestinationName', 'Central');
+
+      expect(screen.getByTestId('streamsCreateDestinationRemoteUnverified')).toHaveTextContent(
+        'es.example.com could not be reached. To add the destination anyway, click Create destination again.'
+      );
+      expect(screen.getByTestId('streamsCreateDestinationSubmit')).toBeEnabled();
+    });
+
+    it('reports an edit after a warning, so the next Create checks again', () => {
+      const { changeDestinationForm, rerenderWith } = renderModal();
+      setFieldValue('streamsCreateDestinationName', 'Central');
+      expect(changeDestinationForm).not.toHaveBeenCalled();
+
+      rerenderWith({ remoteDestinationWarning: 'es.example.com could not be reached.' });
+      expect(changeDestinationForm).not.toHaveBeenCalled();
+      setFieldValue('streamsCreateDestinationName', 'Central 2');
+
+      expect(changeDestinationForm).toHaveBeenCalledTimes(1);
     });
 
     it('shows a remote name error on blur and does not save', async () => {

@@ -205,6 +205,53 @@ describe('getUnitDestinationWritePatterns', () => {
       'traces-*',
     ]);
   });
+
+  describe('on a unit that is not validated yet', () => {
+    const malformed = (destination: Record<string, unknown>) =>
+      getUnitDestinationWritePatterns({
+        id: 'es',
+        type: 'elasticsearch',
+        supported_telemetry: ['logs'],
+        ...destination,
+      } as unknown as UnitDestination);
+
+    it.each([
+      [
+        'a numeric telemetry on index',
+        { name: 'index', telemetry: 5, value: 'logs-app-default' },
+        ['logs-app-default'],
+      ],
+      [
+        'an object telemetry on index',
+        { name: 'index', telemetry: {}, value: 'logs-app-default' },
+        ['logs-app-default'],
+      ],
+      [
+        'a numeric telemetry on write_patterns',
+        { name: 'write_patterns', telemetry: 5, value: ['logs-app-*'] },
+        ['logs-app-*'],
+      ],
+      [
+        'an object telemetry on write_patterns',
+        { name: 'write_patterns', telemetry: { length: 1 }, value: ['logs-app-*'] },
+        ['logs-app-*'],
+      ],
+    ])('treats an entry with %s as unscoped', (_, entry, patterns) => {
+      expect(malformed({ config: [entry] })).toEqual(patterns);
+    });
+
+    it.each([
+      ['a config that is not an array', { config: { name: 'index' } }],
+      ['config entries that are not objects', { config: [null, 5, 'index'] }],
+      ['an entry name that is not a string', { config: [{ name: 5, value: 'logs-app-default' }] }],
+      ['an index that is not a string', { config: [{ name: 'index', value: 5 }] }],
+      ['write_patterns of other types', { config: [{ name: 'write_patterns', value: [5, {}] }] }],
+      ['signals that are not an array', { supported_telemetry: 'logs' }],
+      ['signals that are not strings', { supported_telemetry: [5, {}] }],
+    ])('does not throw on %s', (_, destination) => {
+      expect(() => malformed(destination)).not.toThrow();
+    });
+  });
 });
 
 describe('getUnitDestinationSignalTargets', () => {

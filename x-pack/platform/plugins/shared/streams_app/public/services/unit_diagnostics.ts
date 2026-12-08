@@ -33,6 +33,19 @@ const readProcessorIndex = (path: string | undefined, message: string): number |
   return index === undefined ? undefined : Number(index);
 };
 
+// A destination is located the same way: `/destinations/0/config/1`, or a `destinations.0` prefix.
+const DESTINATION_POINTER = /^\/destinations\/(\d+)(?:\/|$)/;
+const DESTINATION_LOCATION_PREFIX = /^destinations\.(\d+)(?:[.:\s]|$)/;
+
+/** Whether a diagnostic points at the destination at `index` of the unit as sent. */
+export const pointsAtDestination = (
+  { path, message }: Pick<StreamsUnit.Diagnostic, 'path' | 'message'>,
+  index: number
+): boolean => {
+  const match = path ? DESTINATION_POINTER.exec(path) : DESTINATION_LOCATION_PREFIX.exec(message);
+  return match !== null && Number(match[1]) === index;
+};
+
 /** The diagnostics the streams unit route returns in the body of a rejected save. */
 const readDiagnostics = (error: unknown): unknown[] => {
   if (!isHttpFetchError(error)) {

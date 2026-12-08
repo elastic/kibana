@@ -9,7 +9,10 @@ import { createHash } from 'crypto';
 import YAML from 'yaml';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { createConfigDistributorClient } from './config_distributor_client';
+import {
+  createConfigDistributorClient,
+  isPublishRejectedByDistributor,
+} from './config_distributor_client';
 import type { UnitCredential } from './types';
 
 const unit: StreamsUnit.Configuration = {
@@ -59,6 +62,49 @@ const okFetch = () =>
     status: 200,
     text: async () => '',
   });
+
+describe('isPublishRejectedByDistributor', () => {
+  const publishError = async (fetchImpl: jest.Mock): Promise<unknown> => {
+    const { publish } = createConfigDistributorClient({
+      config: { url: 'https://distributor.example:8443', ssl: {} },
+      logger: loggerMock.create(),
+      fetchImpl,
+    });
+    return publish({ unitId: 'default', unit, credentials: [] }).then(
+      () => undefined,
+      (error: unknown) => error
+    );
+  };
+  const answering = (status: number) =>
+    jest.fn().mockResolvedValue({ ok: false, status, text: async () => 'nope' });
+
+  it.each([400, 404, 409, 413, 422])(
+    'is true for a %s the distributor answered',
+    async (status) => {
+      expect(isPublishRejectedByDistributor(await publishError(answering(status)))).toBe(true);
+    }
+  );
+
+  it.each([
+    ['a 401 certificate rejection', answering(401)],
+    ['a 403 certificate rejection', answering(403)],
+    ['a 500', answering(500)],
+    ['a 503', answering(503)],
+    ['no response', jest.fn().mockRejectedValue(new Error('socket hang up'))],
+    [
+      'a timeout',
+      jest.fn().mockRejectedValue(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+    ],
+  ])('is false for %s', async (_, fetchImpl) => {
+    const error = await publishError(fetchImpl);
+    expect(error).toMatchObject({ statusCode: 502 });
+    expect(isPublishRejectedByDistributor(error)).toBe(false);
+  });
+
+  it('is false for an error that is not a StatusError', () => {
+    expect(isPublishRejectedByDistributor(new Error('serialization failed'))).toBe(false);
+  });
+});
 
 describe('createConfigDistributorClient', () => {
   it('answers 503 quietly without calling the distributor when the URL is not configured', async () => {

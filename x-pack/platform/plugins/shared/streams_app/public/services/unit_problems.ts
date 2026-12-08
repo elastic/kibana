@@ -15,8 +15,6 @@ import {
 } from './unit_connections';
 
 export interface UnitProblem {
-  /** Stable per check. */
-  id: string;
   message: string;
 }
 
@@ -27,7 +25,6 @@ export const getUnitProblems = (unit: Unit): UnitProblem[] => {
   const problems: UnitProblem[] = [];
   if (hasDuplicates((unit.unit.sources ?? []).map(({ id }) => id))) {
     problems.push({
-      id: 'duplicateSourceIds',
       message: i18n.translate('xpack.streams.streamDetailCanvas.duplicateSourceIdsErrorMessage', {
         defaultMessage: 'Source IDs must be unique.',
       }),
@@ -35,7 +32,6 @@ export const getUnitProblems = (unit: Unit): UnitProblem[] => {
   }
   if (hasDuplicates((unit.unit.destinations ?? []).map(({ id }) => id))) {
     problems.push({
-      id: 'duplicateDestinationIds',
       message: i18n.translate(
         'xpack.streams.streamDetailCanvas.duplicateDestinationIdsErrorMessage',
         { defaultMessage: 'Destination IDs must be unique.' }
@@ -45,7 +41,6 @@ export const getUnitProblems = (unit: Unit): UnitProblem[] => {
   const unconnected = getUnconnectedPipelines(unit);
   if (unconnected.some(({ reason }) => reason === UNCONNECTED_PIPELINE_REASON.noDestination)) {
     problems.push({
-      id: 'unconnectedProcessing',
       message: i18n.translate(
         'xpack.streams.streamDetailCanvas.unconnectedProcessingErrorMessage',
         {
@@ -57,7 +52,6 @@ export const getUnitProblems = (unit: Unit): UnitProblem[] => {
   }
   if (unconnected.some(({ reason }) => reason === UNCONNECTED_PIPELINE_REASON.noSource)) {
     problems.push({
-      id: 'unreachableProcessing',
       message: i18n.translate(
         'xpack.streams.streamDetailCanvas.unreachableProcessingErrorMessage',
         {
@@ -69,7 +63,6 @@ export const getUnitProblems = (unit: Unit): UnitProblem[] => {
   }
   if (unconnected.some(({ reason }) => reason === UNCONNECTED_PIPELINE_REASON.noRuleTarget)) {
     problems.push({
-      id: 'unconnectedRule',
       message: i18n.translate('xpack.streams.streamDetailCanvas.unconnectedRuleErrorMessage', {
         defaultMessage:
           'Connect each routing rule to a destination or a pipeline before saving, or remove the rule.',
@@ -79,7 +72,6 @@ export const getUnitProblems = (unit: Unit): UnitProblem[] => {
   const [unreachable] = getUnreachableScopes(unit);
   if (unreachable) {
     problems.push({
-      id: 'unreachableScope',
       message: i18n.translate('xpack.streams.streamDetailCanvas.unreachableScopeErrorMessage', {
         defaultMessage:
           'A routing rule of {pipelineId} only handles {signals}, but no source connected to it sends {signals}. Connect such a source before saving, or remove the rule.',
@@ -90,7 +82,6 @@ export const getUnitProblems = (unit: Unit): UnitProblem[] => {
   const [unfed] = getUnfedDestinations(unit);
   if (unfed) {
     problems.push({
-      id: 'unfedDestination',
       message: i18n.translate('xpack.streams.streamDetailCanvas.unfedDestinationErrorMessage', {
         defaultMessage:
           '{pipelineId} forwards none of the signals {destinationId} accepts. Connect a source that sends them before saving, or unhook {destinationId}.',

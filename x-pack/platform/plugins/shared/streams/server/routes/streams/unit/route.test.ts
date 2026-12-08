@@ -7,7 +7,7 @@
 
 import { Subject } from 'rxjs';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { savedObjectsClientMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { UnitConfigHooks } from '../../../lib/unit_config/types';
@@ -75,25 +75,34 @@ const setup = ({
   };
   const logger = loggerMock.create();
   const aborted$ = new Subject<void>();
+  const scopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
 
-  const call = (body: unknown) =>
-    validateRoute.handler({
-      params: { path: { id: 'default' }, body },
-      request: { headers: { 'content-type': 'application/json' }, events: { aborted$ } },
-      logger,
-      telemetry: {
-        startTrackingEndpointLatency: jest.fn().mockReturnValue(jest.fn()),
-        reportStreamsStateError: jest.fn(),
-      },
-      getScopedClients: jest.fn().mockResolvedValue({
-        unitSoClient,
-        uiSettingsClient: { get: jest.fn().mockResolvedValue(canvasEnabled) },
-        encryptedSavedObjectsClient,
-        canEncrypt: true,
-        invalidateApiKeysAsInternalUser,
-      }),
-      unitConfigHooks,
-    } as never);
+  const contextFor = (body: unknown) => ({
+    params: { path: { id: 'default' }, body },
+    request: { headers: { 'content-type': 'application/json' }, events: { aborted$ } },
+    logger,
+    telemetry: {
+      startTrackingEndpointLatency: jest.fn().mockReturnValue(jest.fn()),
+      reportStreamsStateError: jest.fn(),
+    },
+    getScopedClients: jest.fn().mockResolvedValue({
+      unitSoClient,
+      uiSettingsClient: { get: jest.fn().mockResolvedValue(canvasEnabled) },
+      encryptedSavedObjectsClient,
+      canEncrypt: true,
+      invalidateApiKeysAsInternalUser,
+      scopedClusterClient,
+      isSecurityEnabled: true,
+    }),
+    unitConfigHooks,
+  });
+  const call = (body: unknown) => validateRoute.handler(contextFor(body) as never);
+  const put = (body: unknown) => putRoute.handler(contextFor(body) as never);
+  const { security } = scopedClusterClient.asCurrentUser;
+  const expectNothingMinted = () => {
+    expect(security.hasPrivileges).not.toHaveBeenCalled();
+    expect(security.createApiKey).not.toHaveBeenCalled();
+  };
 
   const expectNothingWritten = () => {
     expect(unitSoClient.create).not.toHaveBeenCalled();
@@ -103,7 +112,15 @@ const setup = ({
     expect(invalidateApiKeysAsInternalUser).not.toHaveBeenCalled();
   };
 
-  return { call, unitConfigHooks, logger, aborted$, expectNothingWritten };
+  return {
+    call,
+    put,
+    unitConfigHooks,
+    logger,
+    aborted$,
+    expectNothingWritten,
+    expectNothingMinted,
+  };
 };
 
 const jsonBody = (body: unknown) => Buffer.from(JSON.stringify(body));
@@ -204,6 +221,85 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
     expect(signal?.aborted).toBe(false);
     aborted$.next();
     expect(signal?.aborted).toBe(true);
+  });
+
+  describe('a local Elasticsearch destination with a malformed telemetry', () => {
+    const fieldError: StreamsUnit.Diagnostic = {
+      severity: 'error',
+      code: 'invalid_type',
+      message: 'telemetry must be an array',
+      path: '/destinations/0/config/0/telemetry',
+    };
+    const withEntry = (entry: Record<string, unknown>) => ({
+      unit: {
+        ...unit,
+        destinations: [
+          {
+            id: 'es-local',
+            type: 'elasticsearch',
+            supported_telemetry: ['logs'],
+            config: [entry, { name: 'api_key', value: { credential: 'es-local-api-key' } }],
+          },
+        ],
+        pipelines: [
+          {
+            id: 'main',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['app'] },
+              { name: 'destinations', value: ['es-local'] },
+            ],
+          },
+        ],
+      },
+      ui_metadata: {},
+    });
+
+    describe.each([
+      [
+        'a numeric telemetry on index',
+        { name: 'index', telemetry: 5, value: 'logs-app.otel-default' },
+      ],
+      [
+        'an object telemetry on index',
+        { name: 'index', telemetry: {}, value: 'logs-app.otel-default' },
+      ],
+      [
+        'a numeric telemetry on write_patterns',
+        { name: 'write_patterns', telemetry: 5, value: ['logs-app-*'] },
+      ],
+      [
+        'an object telemetry on write_patterns',
+        { name: 'write_patterns', telemetry: {}, value: ['logs-app-*'] },
+      ],
+    ])('with %s', (_, entry) => {
+      it('answers _validate with the distributor field error and mints nothing', async () => {
+        const { call, expectNothingWritten, expectNothingMinted } = setup({
+          validate: jest.fn().mockRejectedValue(unitValidationError([fieldError])),
+        });
+
+        await expect(call(jsonBody(withEntry(entry)))).resolves.toEqual({
+          valid: false,
+          diagnostics: [fieldError],
+        });
+        expectNothingWritten();
+        expectNothingMinted();
+      });
+
+      it('answers the PUT with the distributor field error and mints nothing', async () => {
+        const { put, expectNothingWritten, expectNothingMinted } = setup({
+          validate: jest.fn().mockRejectedValue(unitValidationError([fieldError])),
+        });
+
+        await expect(put(jsonBody(withEntry(entry)))).rejects.toMatchObject({
+          statusCode: 400,
+          message: fieldError.message,
+          data: { valid: false, diagnostics: [fieldError] },
+        });
+        expectNothingWritten();
+        expectNothingMinted();
+      });
+    });
   });
 
   it('never logs the body or a secret', async () => {

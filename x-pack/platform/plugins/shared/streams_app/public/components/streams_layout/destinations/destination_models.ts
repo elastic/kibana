@@ -45,9 +45,6 @@ const LOCAL_ELASTICSEARCH_TYPE = 'elasticsearch' as const;
 
 export const localElasticsearchCredentialName = (id: string): string => `${id}-api-key`;
 
-export const isLocalElasticsearchDestination = ({ type }: UnitDestination): boolean =>
-  type === LOCAL_ELASTICSEARCH_TYPE;
-
 export const DESTINATION_SIGNALS: DestinationSignal[] = [...UNIT_DESTINATION_SIGNALS];
 
 export const PREFIXED_DESTINATION_SIGNALS: PrefixedDestinationSignal[] = [

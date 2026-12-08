@@ -148,14 +148,14 @@ export const createUnitRepository = ({
     }),
 });
 
-export const notifyApiKeysMayRemain = (toasts: ToastsStart): void => {
+const notifyApiKeysMayRemain = (toasts: ToastsStart): void => {
   toasts.addWarning({
     title: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainTitle', {
       defaultMessage: 'Some API keys may still be active',
     }),
     text: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainText', {
       defaultMessage:
-        "Not all API keys for the removed sources or destinations could be revoked, for example keys created by other users. Revoke any that remain in Stack Management's API keys page.",
+        "Not all unused API keys could be revoked, for example keys created by other users. A replaced key has the same name as the one in use, so check which is which before you revoke any in Stack Management's API keys page.",
     }),
   });
 };

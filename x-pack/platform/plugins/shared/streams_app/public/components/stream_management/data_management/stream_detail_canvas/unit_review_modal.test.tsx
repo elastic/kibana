@@ -418,7 +418,7 @@ describe('UnitReviewModal', () => {
 
   it('blocks Save while a check fails', () => {
     renderModal({
-      problems: [{ id: 'duplicateSourceIds', message: 'Source IDs must be unique.' }],
+      problems: [{ message: 'Source IDs must be unique.' }],
     });
     expect(screen.getByText('Source IDs must be unique.')).toBeInTheDocument();
     expect(orderOf('streamsCanvasReviewProblems', 'streamsCanvasReviewAdded')).toEqual([
