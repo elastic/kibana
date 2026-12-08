@@ -137,7 +137,7 @@ describe('eval_pipeline', () => {
         Record<string, any>
       >;
 
-      expect(steps.map((step) => step.key)).toEqual(['kbn-evals-smoke-tests']);
+      expect(steps.map((step) => step.key)).toEqual(['kbn-evals-smoke-tests', 'kbn-evals-gated']);
       expect(shouldRunEvals('evals:all')).toBe(true);
     });
 

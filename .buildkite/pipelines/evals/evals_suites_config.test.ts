@@ -42,8 +42,8 @@ const asList = (value: unknown): string[] =>
   Array.isArray(value)
     ? value.filter((id): id is string => typeof id === 'string')
     : typeof value === 'string'
-    ? [value]
-    : [];
+      ? [value]
+      : [];
 
 /** Feature ids a step resolves its model from, in order: `with.feature_id`, then `connector-id-by-feature`; each is a string or a list. */
 const stepFeatureIds = (step: Record<string, any>): string[] => [
@@ -414,22 +414,25 @@ describe('evals.suites.json requiredModelGroups (AZ tier coverage)', () => {
   });
 
   it('covers every FRONTIER_RECOMMENDED_ENDPOINTS model the worker generation/review resolve to', () => {
-    // The tier lists in inference_features.ts are not exported, so parse the source. Any edit to
+    // `.buildkite` cannot import from `@kbn/alertzero-common`, so parse the source. Any edit to
     // the Frontier tier (a model added, swapped or dropped) must update the pin in the same PR.
     const source = Fs.readFileSync(
       Path.join(
         __dirname,
-        '../../../x-pack/solutions/security/plugins/alertzero/server/inference_features.ts'
+        '../../../x-pack/solutions/security/packages/kbn-alertzero-common/inference_recommended_endpoints.ts'
       ),
       'utf-8'
     );
-    const frontierMatch = /const FRONTIER_RECOMMENDED_ENDPOINTS = \[([\s\S]*?)\];/.exec(source);
+    const frontierMatch =
+      /const ALERTZERO_FRONTIER_RECOMMENDED_ENDPOINTS\b[^=]*= \[([\s\S]*?)\];/.exec(source);
     if (!frontierMatch) {
-      throw new Error('FRONTIER_RECOMMENDED_ENDPOINTS not found in inference_features.ts');
+      throw new Error(
+        'ALERTZERO_FRONTIER_RECOMMENDED_ENDPOINTS not found in inference_recommended_endpoints.ts'
+      );
     }
     const frontierEndpoints = [...frontierMatch[1].matchAll(/'(\.[^']+)'/g)].map((m) => m[1]);
     if (frontierEndpoints.length === 0) {
-      throw new Error('FRONTIER_RECOMMENDED_ENDPOINTS parsed as empty');
+      throw new Error('ALERTZERO_FRONTIER_RECOMMENDED_ENDPOINTS parsed as empty');
     }
 
     const pinned = new Set(workerSuite.requiredModelGroups ?? []);
