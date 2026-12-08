@@ -31,8 +31,7 @@ export const InputSchema = lazySchema(() =>
 export const OutputSchema = lazySchema(() =>
   z.union([
     fieldRecordSchema(),
-    z.array(z.union([fieldRecordSchema(), z.null()])),
-    z.array(z.union([z.array(fieldRecordSchema()), z.null()])),
+    z.array(z.union([fieldRecordSchema(), z.array(fieldRecordSchema()), z.null()])),
     z.null(),
   ])
 );

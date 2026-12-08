@@ -37,15 +37,11 @@ function extractFromString(
   all: boolean
 ): { item: ExtractedItem; matchCount: number; matched: boolean } {
   if (all) {
-    const matches = [...item.matchAll(matchRegex)];
-    if (matches.length === 0) {
-      return { item: [], matchCount: 0, matched: false };
+    const extracted: Array<Record<string, unknown>> = [];
+    for (const match of item.matchAll(matchRegex)) {
+      extracted.push(extractFieldsFromMatch(match, fields));
     }
-    return {
-      item: matches.map((match) => extractFieldsFromMatch(match, fields)),
-      matchCount: matches.length,
-      matched: true,
-    };
+    return { item: extracted, matchCount: extracted.length, matched: extracted.length > 0 };
   }
 
   const match = item.match(matchRegex);
@@ -109,8 +105,7 @@ export const dataRegexExtractStepDefinition = createServerStepDefinition({
         : flags.replace(/g/g, '');
       const matchRegex = new RegExp(pattern, matchFlags);
 
-      const extractedItems: Array<Record<string, unknown> | Array<Record<string, unknown>> | null> =
-        [];
+      const extractedItems: ExtractedItem[] = [];
       let matchCount = 0;
 
       for (const item of sourceArray) {
