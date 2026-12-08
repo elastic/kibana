@@ -4125,7 +4125,7 @@ describe('generateOtelcolConfig', () => {
       });
     });
 
-    it('should override an api_key set in otel_exporter_config_yaml', () => {
+    it('should keep an api_key set in otel_exporter_config_yaml', () => {
       const result = generateOtelcolConfig({
         inputs,
         dataOutput: { ...defaultOutput, otel_exporter_config_yaml: 'api_key: from-yaml' },
@@ -4133,7 +4133,7 @@ describe('generateOtelcolConfig', () => {
       });
 
       expect(result.exporters?.['elasticsearch/default']).toMatchObject({
-        api_key: '${ENCODED_API_KEY}',
+        api_key: 'from-yaml',
       });
     });
 

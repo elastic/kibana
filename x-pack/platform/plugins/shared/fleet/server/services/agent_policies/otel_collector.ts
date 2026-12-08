@@ -825,8 +825,14 @@ function generateOtelcolExporter(
 
       // Fleet Server adds the API key to the exporter for managed agents. Standalone agents
       // get a placeholder instead, like the `${API_KEY}` one on the Elasticsearch output.
-      // The exporter expects the base64 encoded `id:api_key` form.
-      if (standalone && dataOutput.type === outputType.Elasticsearch) {
+      // The exporter expects the base64 encoded `id:api_key` form. An `api_key` the user set in
+      // `otel_exporter_config_yaml` is kept, as it's the only way to set one for a policy
+      // downloaded through the API, which never replaces placeholders.
+      if (
+        standalone &&
+        dataOutput.type === outputType.Elasticsearch &&
+        !mergedExporterConfig.api_key
+      ) {
         mergedExporterConfig.api_key = '${ENCODED_API_KEY}';
       }
 
