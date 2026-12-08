@@ -297,7 +297,13 @@ describe('buildHuntNarrative', () => {
               matched: { technique_id: 'T1078.004' },
             },
           ],
-          per_index: [{ index: '.internal.alerts-security.alerts-default-000001', hit_count: 3 }],
+          per_index: [
+            {
+              index: '.internal.alerts-security.alerts-default-000001',
+              hit_count: 3,
+              required: true,
+            },
+          ],
         }),
         tier2: tier2([]),
         has_confirmed_hit: true,
