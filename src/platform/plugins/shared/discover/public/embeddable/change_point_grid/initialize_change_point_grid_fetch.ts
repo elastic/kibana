@@ -11,7 +11,7 @@ import { buildChangePointCards, type ChangePointCardModel } from '@kbn/change-po
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { TimeRange } from '@kbn/es-query';
 import { unregisterFromDataViewsCache } from '@kbn/data-source';
-import type { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import type { AbortReason } from '@kbn/kibana-utils-common';
 import { fetch$ } from '@kbn/presentation-publishing';
 import type { BehaviorSubject } from 'rxjs';
 import { CHANGE_POINT_GRID_MAX_SERIES } from '../../../common';

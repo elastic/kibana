@@ -39,7 +39,7 @@ import {
 } from '@kbn/es-query';
 import { getProjectRoutingFromEsqlQuery } from '@kbn/esql-utils';
 import type { PublishesWritableTimeRange } from '@kbn/presentation-publishing/interfaces/fetch/publishes_unified_search';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { unregisterFromDataViewsCache, type EsqlSource } from '@kbn/data-source';
 import type { DiscoverServices } from '../build_services';
 import { resolveEsqlSource } from '../application/main/data_fetching/resolve_esql_source';
