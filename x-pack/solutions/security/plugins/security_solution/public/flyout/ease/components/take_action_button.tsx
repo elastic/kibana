@@ -98,6 +98,7 @@ export const TakeActionButton = memo(() => {
       closePopover={togglePopover}
       isOpen={isPopoverOpen}
       panelPaddingSize="none"
+      panelStyle={{ maxHeight: 'calc(100vh - 80px)', overflowY: 'auto' }}
     >
       <EuiContextMenu initialPanelId={0} panels={panels} />
     </EuiPopover>
