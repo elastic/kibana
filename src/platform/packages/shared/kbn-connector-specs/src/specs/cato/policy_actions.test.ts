@@ -199,6 +199,16 @@ describe('Cato Networks policy actions', () => {
       expect(post).toHaveBeenCalledTimes(2);
     });
 
+    it('refuses to ask for a publish when the working copy has an empty source', async () => {
+      post.mockResolvedValueOnce(policyRead('clientConnectivity', [ccUsersOnly([])]));
+      post.mockResolvedValueOnce(policyRead('clientConnectivity', [ccUsersOnly(['12'])]));
+      await expect(run('unquarantineUser', quarantine)).rejects.toThrow(
+        'unquarantineUser: rule cc-1 in clientConnectivity has an empty source in the unpublished working copy; publishing it would block every user. Restore a source entry before publishing.'
+      );
+      expect(post).toHaveBeenCalledTimes(2);
+      expect(sent(1).variables.revisionType).toBe('PUBLIC');
+    });
+
     it('refuses without writing when the rule is not a BLOCK rule', async () => {
       post.mockResolvedValueOnce(
         policyRead('clientConnectivity', [{ ...ccRule(['1', '12']), action: 'ALLOW' }])
@@ -354,6 +364,21 @@ describe('Cato Networks policy actions', () => {
         policiesToPublish: [],
       });
       expect(post).toHaveBeenCalledTimes(4);
+    });
+
+    it('refuses before any write when a rule has an empty source in the working copy', async () => {
+      post.mockResolvedValueOnce(
+        policyRead('internetFirewall', [fwRule('if-1', ['10.0.0.1', '192.0.2.10'])])
+      );
+      post.mockResolvedValueOnce(policyRead('wanFirewall', [fwIpsOnly('wan-1', [])]));
+      post.mockResolvedValueOnce(policyRead('wanFirewall', [fwIpsOnly('wan-1', ['192.0.2.10'])]));
+      await expect(run('releaseHost', isolation)).rejects.toThrow(
+        'releaseHost: rule wan-1 in wanFirewall has an empty source in the unpublished working copy; publishing it would block every source. Restore a source entry before publishing.'
+      );
+      expect(post).toHaveBeenCalledTimes(3);
+      for (const [, body] of post.mock.calls) {
+        expect(body.query).not.toContain('updateRule');
+      }
     });
 
     it('refuses before any write when the Internet rule is not a BLOCK rule', async () => {

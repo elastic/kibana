@@ -207,13 +207,16 @@ const planList = (
 /**
  * Reads the published (PUBLIC) rule and returns true when it does not have the requested state yet,
  * for example when an earlier call changed only the working copy. A rule missing from the published
- * policy has no source entries.
+ * policy has no source entries. Throws instead when the working-copy source is empty, because
+ * publishing that rule would block every source.
  */
 const publishPending = async (
   ctx: ActionContext,
   action: string,
   policy: PolicyName,
   ruleId: string,
+  workingSource: RuleSource,
+  entry: string,
   entries: (source: RuleSource) => string[],
   value: string,
   mode: 'add' | 'remove'
@@ -221,7 +224,13 @@ const publishPending = async (
   const read = await readPolicy(ctx, action, policy, 'PUBLIC');
   const rule = read.rules.find(({ rule: item }) => item?.id === ruleId)?.rule;
   const present = rule ? entries(rule.source).includes(value) : false;
-  return present !== (mode === 'add');
+  const pending = present !== (mode === 'add');
+  if (pending && otherSourcesEmpty(workingSource, '')) {
+    throw new Error(
+      `${action}: rule ${ruleId} in ${policy} has an empty source in the unpublished working copy; publishing it would block every ${entry}. Restore a source entry before publishing.`
+    );
+  }
+  return pending;
 };
 
 const userIds = (source: RuleSource) => (source.user ?? []).map(({ id }) => id);
@@ -259,6 +268,8 @@ const editQuarantine = (
         action,
         policy,
         ruleId,
+        source,
+        USER_LIST.entry,
         userIds,
         userId,
         mode
@@ -331,6 +342,8 @@ const editIsolation = (
         action,
         plan.policy,
         plan.ruleId,
+        plan.source,
+        IP_LIST.entry,
         sourceIps,
         ip,
         mode
@@ -395,7 +408,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Release a Cato user from quarantine: remove the user id from the source users of the given Client Connectivity block rule. Refuses without a change when the user is the last source entry of the rule (users, user groups and every other source; an empty source blocks every user) or the rule action is not BLOCK. A user not on the rule returns outcome alreadyInState. After a change, or while the published rule still has the user, it returns publishRequired true and policiesToPublish [clientConnectivity]: the change stays pending until publishPolicy runs for that policy.',
+      'Release a Cato user from quarantine: remove the user id from the source users of the given Client Connectivity block rule. Refuses without a change when the user is the last source entry of the rule (users, user groups and every other source; an empty source blocks every user), when the working copy of the rule has an empty source while the published rule still has the user, or when the rule action is not BLOCK. A user not on the rule returns outcome alreadyInState. After a change, or while the published rule still has the user, it returns publishRequired true and policiesToPublish [clientConnectivity]: the change stays pending until publishPolicy runs for that policy.',
     input: QuarantineUserInputSchema,
     handler: async (ctx, input: QuarantineUserInput) =>
       editQuarantine(ctx, 'unquarantineUser', input),
@@ -414,7 +427,7 @@ export const policyActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Release an isolated host: remove its IPv4 address from the source IPs of the given Internet Firewall and WAN Firewall rules. Refuses before any change when the address is the last source entry (IPs, ranges, subnets and every other source) on either rule, or when the action of either rule is not BLOCK. A rule without the address returns alreadyInState. Rule changes stay pending until the policy is published: policiesToPublish (publishRequired true) lists every policy whose published rule still has the address; run publishPolicy for each.',
+      'Release an isolated host: remove its IPv4 address from the source IPs of the given Internet Firewall and WAN Firewall rules. Refuses before any change when the address is the last source entry (IPs, ranges, subnets and every other source) on either rule, when a rule has an empty source in the working copy while its published rule still has the address, or when the action of either rule is not BLOCK. A rule without the address returns alreadyInState. Rule changes stay pending until the policy is published: policiesToPublish (publishRequired true) lists every policy whose published rule still has the address; run publishPolicy for each.',
     input: IsolateHostInputSchema,
     handler: async (ctx, input: IsolateHostInput) => editIsolation(ctx, 'releaseHost', input),
   },
