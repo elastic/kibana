@@ -140,7 +140,7 @@ describe('metricExample', () => {
 });
 
 describe('dataTableExample', () => {
-  it('binds plain columns when no badge is asked for', () => {
+  it('pins every column plain when no badge is asked for', () => {
     const example = dataTableExample({
       question: 'q',
       query: 'FROM a',
@@ -150,7 +150,10 @@ describe('dataTableExample', () => {
 
     expect(example.metadata).toEqual({ chartFamily: 'data_table' });
     expect(example.output?.config).toEqual(
-      expect.objectContaining({ rows: [{ column: 'os' }], metrics: [{ column: 'Count' }] })
+      expect.objectContaining({
+        rows: [{ column: 'os', apply_color_to: null }],
+        metrics: [{ column: 'Count', apply_color_to: null }],
+      })
     );
   });
 

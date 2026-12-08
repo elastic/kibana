@@ -288,6 +288,7 @@ export const tagCloudExample = ({
 /** A column the gold requires to stay undecorated. */
 const plainColumn = (name: string) => ({ column: name, apply_color_to: null });
 
+/** Every column the gold names must stay undecorated, so a table is plain unless `badge` is set. */
 export const dataTableExample = ({
   question,
   query,
@@ -302,7 +303,6 @@ export const dataTableExample = ({
   /**
    * Color of the table's one badge, on the metric `metrics` leaves out: a computed
    * measure can be written many ways, so the gold does not name its column.
-   * Every column the gold names must then stay undecorated.
    */
   badge?: { type: 'distributed_palette'; palette: 'negative' | 'positive' };
 }): VisualizationDatasetExample => ({
@@ -312,10 +312,10 @@ export const dataTableExample = ({
     config: {
       type: 'data_table',
       data_source: esql(query),
-      rows: rows.map(badge ? plainColumn : column),
+      rows: rows.map(plainColumn),
       metrics: badge
         ? [...metrics.map(plainColumn), { apply_color_to: 'badge', color: badge }]
-        : metrics.map(column),
+        : metrics.map(plainColumn),
     },
     goldenToolPath: GOLDEN_TOOL_PATH,
   },

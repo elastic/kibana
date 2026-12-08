@@ -177,9 +177,9 @@ export const chartTypeRegistry: ChartTypeRegistry = {
         panelTitleRule,
         'Keep every column plain: omit `apply_color_to` and `color`. Apply a decoration the user asks for to the columns and in the form they name, including a cell background or text color. On your own, add at most one badge (`apply_color_to: "badge"`) per table, never on a column the query groups by (`BY`) or a column that only identifies the row.',
         'A numeric column earns that badge when the user, the query or the context gives a threshold for it, or when higher values are inherently worse or inherently better. When several qualify, pick the measure the request is about, or else the one the query sorts by.',
-        'With a threshold, use "Status" `steps` with `range: "absolute"` and only the given limits as band edges, not the 5 steps of the color mechanics: green on the good side, red past the worst limit, yellow between two limits. Leave the first band without `gte` and the last without `lte`, so outliers keep a color.',
+        'With a threshold, use "Status" `steps` with `range: "absolute"` and only the given limits as band edges, not the 5 steps of the color mechanics: green on the good side, red past the worst limit, yellow between two limits. Leave the first band without `gte` and the last without `lt` or `lte`, unlike the closed steps of the color mechanics, so outliers keep a color.',
         'Without a threshold, color by the table\'s values with `color: { type: "distributed_palette", palette }`: "negative" when higher is worse, so the highest values are the deepest red, or "positive" when higher is better, so they are the deepest green.',
-        'Never use `color: { type: "auto" }` or a badge without `color`: Lens then picks a palette without knowing which direction is worse.',
+        'Use the Lens default `color: { type: "auto" }` only for a column the user asks to color that has no threshold and no better or worse direction. Otherwise never use it or leave a badge without `color`: Lens then picks a palette without knowing which direction is worse.',
       ],
       coloring: {
         dynamic: { recommendedStepCount: 5 },
