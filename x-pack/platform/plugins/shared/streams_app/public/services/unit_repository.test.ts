@@ -69,6 +69,32 @@ describe('unit repository', () => {
     });
   });
 
+  it.each([true, false])(
+    'loads the stored unit and reports apart whether the preview is configured (%s)',
+    async (isConfigured) => {
+      const fetch = jest
+        .fn()
+        .mockResolvedValue({ ...storedUnit, preview_configured: isConfigured });
+      const onPreviewConfigured = jest.fn();
+      const repository = createRepository(fetch, { onPreviewConfigured });
+
+      // The flag is not part of the unit, so it never reaches a PUT.
+      await expect(repository.load()).resolves.toEqual(storedUnit);
+      expect(onPreviewConfigured).toHaveBeenCalledWith(isConfigured);
+    }
+  );
+
+  it('does not say whether the preview is configured when no unit is stored', async () => {
+    const onPreviewConfigured = jest.fn();
+    const repository = createRepository(jest.fn().mockRejectedValue(createNotFoundError()), {
+      onPreviewConfigured,
+    });
+
+    await repository.load();
+
+    expect(onPreviewConfigured).not.toHaveBeenCalled();
+  });
+
   it('surfaces a 404 for a unit other than default', async () => {
     const notFound = createNotFoundError();
     const fetch = jest.fn().mockRejectedValue(notFound);

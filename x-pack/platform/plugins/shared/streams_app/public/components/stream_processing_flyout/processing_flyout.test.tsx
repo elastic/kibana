@@ -14,6 +14,7 @@ import type { Unit } from '../../services/unit_repository';
 import { singleProcessorCatalogue } from '../component_definition_form/test_helpers';
 import { createFixtureUnitPreviewClient } from '../../services/unit_preview_client/fixture_unit_preview_client';
 import { ProcessingFlyout } from '.';
+import { PreviewConfiguredProvider } from './preview/preview_configured_context';
 import { UnitPreviewClientProvider } from './preview/unit_preview_client_provider';
 import { processingFlyoutMachine } from './state_management/processing_flyout_machine';
 
@@ -54,7 +55,11 @@ jest.mock('../stream_management/data_management/stream_detail_canvas/state_manag
 
 const slot: ProcessingNodeRef = { kind: 'pipeline', pipelineId: 'p-source' };
 
-const renderFlyout = ({ initialCreate = true, readOnly = false } = {}) => {
+const renderFlyout = ({
+  initialCreate = true,
+  readOnly = false,
+  isPreviewConfigured = true,
+} = {}) => {
   const parentRef = createActor(createMachine({})).start();
   const ref = createActor(processingFlyoutMachine, {
     input: {
@@ -69,9 +74,11 @@ const renderFlyout = ({ initialCreate = true, readOnly = false } = {}) => {
   const flyout = { slot, ref };
   render(
     <EuiProvider>
-      <UnitPreviewClientProvider client={previewClient}>
-        <ProcessingFlyout flyout={flyout} readOnly={readOnly} />
-      </UnitPreviewClientProvider>
+      <PreviewConfiguredProvider value={isPreviewConfigured}>
+        <UnitPreviewClientProvider client={previewClient}>
+          <ProcessingFlyout flyout={flyout} readOnly={readOnly} />
+        </UnitPreviewClientProvider>
+      </PreviewConfiguredProvider>
     </EuiProvider>
   );
 };
@@ -221,6 +228,21 @@ describe('preview pane', () => {
         'streamsSamplePreviewPane'
       )
     ).toBeInTheDocument();
+  });
+
+  it('shows the processors alone, without sampling, when the preview is not configured', () => {
+    mockSavedUnit.current = connectedUnit;
+    mockStagedUnit.current = connectedUnit;
+    renderFlyout({ initialCreate: false, isPreviewConfigured: false });
+
+    expect(
+      within(screen.getByTestId('streamsProcessingFlyoutProcessors')).getByTestId(
+        'streamsProcessingFlyoutStepTitle'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('streamsSamplePreviewPane')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('streamsProcessingFlyoutResize')).not.toBeInTheDocument();
+    expect(mockSample).not.toHaveBeenCalled();
   });
 
   it('does not sample for a node that is not in the unit yet', () => {

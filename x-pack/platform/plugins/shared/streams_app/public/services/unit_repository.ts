@@ -68,17 +68,24 @@ export const createUnitRepository = ({
   streamsRepositoryClient,
   unitId,
   toasts,
+  onPreviewConfigured,
 }: {
   streamsRepositoryClient: StreamsRepositoryClient;
   unitId: string;
   toasts?: ToastsStart;
+  /** Told on each load whether this Kibana has a preview service. A unit that is not stored yet does not say. */
+  onPreviewConfigured?: (isConfigured: boolean) => void;
 }): UnitRepository => ({
   load: async () => {
     try {
-      return await streamsRepositoryClient.fetch('GET /internal/streams/unit/{id}', {
-        params: { path: { id: unitId } },
-        signal: null,
-      });
+      // The answer also says whether the preview is configured, which is not part of the unit.
+      const { preview_configured: isPreviewConfigured, ...unit } =
+        await streamsRepositoryClient.fetch('GET /internal/streams/unit/{id}', {
+          params: { path: { id: unitId } },
+          signal: null,
+        });
+      onPreviewConfigured?.(isPreviewConfigured);
+      return unit;
     } catch (error) {
       // Only the default unit may be missing before its first save, any other id is not found.
       if (isNotFoundError(error) && unitId === STREAMS_DEFAULT_UNIT_ID) {

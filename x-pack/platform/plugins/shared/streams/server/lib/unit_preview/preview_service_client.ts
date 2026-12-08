@@ -32,6 +32,8 @@ export interface PreviewServiceClientConfig {
 }
 
 export interface PreviewServiceClient {
+  /** Whether `xpack.streams.preview.url` is set. Without it both calls answer `503`. */
+  isConfigured: boolean;
   /** `POST /v1/units/{unitId}/preview/sample`: the records that reach a node of the draft. */
   sample: (params: {
     unitId: string;
@@ -83,7 +85,11 @@ export const createPreviewServiceClient = ({
       throw error;
     };
 
-    return { sample: previewNotConfigured, simulate: previewNotConfigured };
+    return {
+      isConfigured: false,
+      sample: previewNotConfigured,
+      simulate: previewNotConfigured,
+    };
   }
 
   const { request: sendRequest } = createServiceTransport({
@@ -129,6 +135,7 @@ export const createPreviewServiceClient = ({
   };
 
   return {
+    isConfigured: true,
     sample: async ({ unitId, request: { unit, node, signal, limit, cursor }, abortSignal }) =>
       call<UnitPreviewSampleResponse>({
         operation: 'sample',

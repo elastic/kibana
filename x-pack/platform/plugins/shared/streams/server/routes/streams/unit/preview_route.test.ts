@@ -101,6 +101,7 @@ const callHandler = (
   } as never);
 
 const mockClient = (): jest.Mocked<PreviewServiceClient> => ({
+  isConfigured: true,
   sample: jest.fn(),
   simulate: jest.fn(),
 });

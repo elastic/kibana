@@ -141,6 +141,7 @@ import {
 } from '../../../../services/unit_connections';
 import { RoutingFlyout } from '../../../stream_routing_flyout';
 import { ProcessingFlyout } from '../../../stream_processing_flyout';
+import { PreviewConfiguredProvider } from '../../../stream_processing_flyout/preview/preview_configured_context';
 import { STATS_POLL_INTERVAL_MS } from '../../../unit_stats/state_management/constants';
 import { StatsManagerProvider } from '../../../unit_stats/state_management/use_stats_manager';
 
@@ -186,27 +187,36 @@ export function StreamsCanvas() {
   const urlStateStorageContainer = useKbnUrlStateStorageFromRouterContext();
   const apiKeyGenerationDeps = useSourceApiKeyGenerationDeps();
   const loadSourceEnvironment = useSourceEnvironmentLoader();
+  // The unit GET says whether the preview is configured. Until it does, it counts as configured.
+  const [isPreviewConfigured, setIsPreviewConfigured] = useState(true);
   const unitDefinitionRepository = useMemo(
     () =>
-      createUnitRepository({ streamsRepositoryClient, unitId, toasts: core.notifications.toasts }),
+      createUnitRepository({
+        streamsRepositoryClient,
+        unitId,
+        toasts: core.notifications.toasts,
+        onPreviewConfigured: setIsPreviewConfigured,
+      }),
     [core.notifications.toasts, streamsRepositoryClient, unitId]
   );
 
   return (
-    <CanvasStateContextProvider
-      core={core}
-      urlStateStorageContainer={urlStateStorageContainer}
-      apiKeyGenerationDeps={apiKeyGenerationDeps}
-      timeState={timeState}
-      timeState$={timeState$}
-      loadSourceEnvironment={loadSourceEnvironment}
-      loadUnitDefinition={unitDefinitionRepository.load}
-      persistUnitDefinition={unitDefinitionRepository.persist}
-    >
-      <StatsManagerProvider unitId={unitId} pollIntervalMs={STATS_POLL_INTERVAL_MS}>
-        <StreamsCanvasInner />
-      </StatsManagerProvider>
-    </CanvasStateContextProvider>
+    <PreviewConfiguredProvider value={isPreviewConfigured}>
+      <CanvasStateContextProvider
+        core={core}
+        urlStateStorageContainer={urlStateStorageContainer}
+        apiKeyGenerationDeps={apiKeyGenerationDeps}
+        timeState={timeState}
+        timeState$={timeState$}
+        loadSourceEnvironment={loadSourceEnvironment}
+        loadUnitDefinition={unitDefinitionRepository.load}
+        persistUnitDefinition={unitDefinitionRepository.persist}
+      >
+        <StatsManagerProvider unitId={unitId} pollIntervalMs={STATS_POLL_INTERVAL_MS}>
+          <StreamsCanvasInner />
+        </StatsManagerProvider>
+      </CanvasStateContextProvider>
+    </PreviewConfiguredProvider>
   );
 }
 

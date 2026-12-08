@@ -48,6 +48,7 @@ import {
   discardProcessingChangesPromptOptions,
 } from './prompt_options';
 import { ApplyToMapButton } from './apply_to_map_button';
+import { useIsPreviewConfigured } from './preview/preview_configured_context';
 import { SamplePreviewPane } from './preview/sample_preview_pane';
 
 const deleteAllLabel = i18n.translate('xpack.streams.processingFlyout.deleteAll', {
@@ -95,7 +96,10 @@ export function ProcessingFlyout({
   readOnly?: boolean;
 }) {
   const { euiTheme } = useEuiTheme();
-  const isStacked = useIsWithinMaxBreakpoint('m');
+  // Without a preview service the flyout is the list of processors alone, at the width it had.
+  const hasPreview = useIsPreviewConfigured();
+  const isNarrow = useIsWithinMaxBreakpoint('m');
+  const isStacked = isNarrow || !hasPreview;
   // The panels take their first size in percent, so the width of the body is read before they
   // are drawn.
   const [bodyWidth, setBodyWidth] = useState<number>();
@@ -349,8 +353,8 @@ export function ProcessingFlyout({
 
   return (
     <EuiFlyout
-      size="l"
-      maxWidth={FLYOUT_MAX_WIDTH}
+      size={hasPreview ? 'l' : 'm'}
+      maxWidth={hasPreview ? FLYOUT_MAX_WIDTH : undefined}
       aria-labelledby={headerId}
       onClose={requestClose}
       data-test-subj="streamsProcessingFlyout"
@@ -434,14 +438,16 @@ export function ProcessingFlyout({
             >
               {processors}
             </div>
-            <div
-              css={css`
-                min-height: ${STACKED_PREVIEW_MIN_HEIGHT}px;
-                border-top: ${euiTheme.border.thin};
-              `}
-            >
-              {preview}
-            </div>
+            {hasPreview ? (
+              <div
+                css={css`
+                  min-height: ${STACKED_PREVIEW_MIN_HEIGHT}px;
+                  border-top: ${euiTheme.border.thin};
+                `}
+              >
+                {preview}
+              </div>
+            ) : null}
           </>
         ) : bodyWidth === undefined ? null : (
           <EuiResizableContainer
