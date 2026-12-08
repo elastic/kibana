@@ -637,6 +637,10 @@ export const WaitForApprovalStepInputSchema = lazySchema(() =>
         .max(MAX_HITL_MESSAGE_LENGTH)
         .optional()
         .describe('Message displayed to approvers'),
+      chatCancelRejects: z
+        .boolean()
+        .optional()
+        .describe('Use the Agent Builder approval buttons to approve or reject the paused step'),
       chatShowRenderedMessage: z
         .boolean()
         .optional()
