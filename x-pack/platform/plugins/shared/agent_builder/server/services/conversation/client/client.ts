@@ -15,6 +15,8 @@ import type {
 import { OccWriter, isElasticsearchWriteConflict } from '@kbn/occ';
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type {
+  ConversationListOptions,
+  ConversationListResult,
   ConversationOrigin,
   ConversationRoundAuthor,
   ConversationRoundAuthorDecoration,
@@ -99,11 +101,9 @@ import type {
   ConversationCreateRequest,
   ConversationUpdatableFields,
   ConversationUpdateRequest,
-  ConversationListOptions,
   ConversationWriteOptions,
   NormalizedConversation,
   ReplaceRoundEventsRequest,
-  ConversationListResult,
   CreateThreadRequest,
 } from './types';
 import { createSpaceDslFilter, isDefaultSpace } from '../../../utils/spaces';

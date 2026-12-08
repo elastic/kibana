@@ -12,6 +12,7 @@ import type {
   ConversationRound,
   ConversationRoundStep,
   ConversationAttachmentSummary,
+  ConversationListResult,
   ConversationWithoutRounds,
   CurrentUser,
   ToolResult,
@@ -60,7 +61,6 @@ import type {
   PersistentConversationRound,
   PersistentConversationRoundStep,
   NormalizedConversation,
-  ConversationListResult,
 } from './types';
 import type { ConversationProperties } from './storage';
 import { isReadBy, migrateReadBy } from './read_by';
