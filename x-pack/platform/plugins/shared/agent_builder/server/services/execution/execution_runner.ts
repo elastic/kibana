@@ -338,6 +338,8 @@ const handleConversationExecution = async ({
         ? {
             id: author?.id ?? conversation.user.id,
             username: author?.username ?? conversation.user.username,
+            // Only a service account or an external author carries one; a user's comes from their profile.
+            fullName: author?.full_name,
           }
         : undefined;
 

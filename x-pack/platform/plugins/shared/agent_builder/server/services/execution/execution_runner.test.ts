@@ -27,8 +27,10 @@ import {
   EventActorType,
   TimelineEventType,
   isRequestAbortedError,
+  serviceAccountUserId,
   type ChatAgentEvent,
   type ChatEvent,
+  type ConversationRoundAuthor,
   type RoundCompleteEvent,
   type RoundInterruptedEvent,
   type RoundStartedEvent,
@@ -1222,7 +1224,7 @@ describe('handleAgentExecution', () => {
         agentParams = {},
         includeUserData = true,
       }: {
-        roundAuthor?: { id: string; username?: string };
+        roundAuthor?: ConversationRoundAuthor;
         agentParams?: Record<string, unknown>;
         includeUserData?: boolean;
       } = {}) => {
@@ -1337,6 +1339,54 @@ describe('handleAgentExecution', () => {
         expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
           UserAttributes.UserEmail,
           expect.anything()
+        );
+      });
+
+      it('sets the full name an external author carries on the span', async () => {
+        const externalAuthor = { id: 'U123', username: 'jane.slack', full_name: 'Jane Slack' };
+
+        const { userProfile } = await runWithProfile({
+          roundAuthor: externalAuthor,
+          agentParams: {
+            origin: {
+              type: ConversationOriginType.Slack,
+              external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
+              author: externalAuthor,
+            },
+          },
+        });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Jane Slack'
+        );
+      });
+
+      it('sets the full name a service account author carries on the span', async () => {
+        const { userProfile } = await runWithProfile({
+          roundAuthor: {
+            id: serviceAccountUserId('account-1'),
+            username: 'account-1',
+            type: 'service_account',
+            full_name: 'Nightly triage',
+          },
+        });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Nightly triage'
+        );
+      });
+
+      it('prefers the full name of the user profile over the one the author carries', async () => {
+        await runWithProfile({ roundAuthor: { ...author, full_name: 'Author Name' } });
+
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(UserAttributes.UserFullName, 'Jane Doe');
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Author Name'
         );
       });
     });
