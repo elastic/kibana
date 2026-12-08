@@ -1296,9 +1296,7 @@ describe('Perform bulk action route', () => {
         requestContextMock.convertContext(context)
       );
 
-      expect(context.core.uiSettings.client.get).not.toHaveBeenCalledWith(
-        EXCLUDED_GAP_REASONS_KEY
-      );
+      expect(context.core.uiSettings.client.get).not.toHaveBeenCalledWith(EXCLUDED_GAP_REASONS_KEY);
     });
   });
 
