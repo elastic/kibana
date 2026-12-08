@@ -9,7 +9,7 @@ import React from 'react';
 import { z } from '@kbn/zod/v4';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 
 import { AttachmentTypeFilter } from './attachment_type_filter';
