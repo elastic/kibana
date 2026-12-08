@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-/**
- * The `vega` type string — both the `savedVis.type` Kibana's legacy-vis
- * embeddable renders and the native `vega` dashboard panel type.
- */
-export const VEGA_VIS_TYPE = 'vega';
+import { VEGA_VIS_NAME } from '@kbn/vega-constants';
 
 /** Vega config carried by the standalone visualization attachment (`visualization`). */
 export interface VegaConfig {
@@ -27,7 +23,7 @@ export interface VegaConfig {
 interface VegaSavedVis {
   title: string;
   description: string;
-  type: typeof VEGA_VIS_TYPE;
+  type: typeof VEGA_VIS_NAME;
   params: { spec: string };
   uiState: Record<string, unknown>;
   data: { aggs: unknown[]; searchSource: Record<string, unknown> };
@@ -41,7 +37,7 @@ export const buildVegaSavedVis = ({
 }: VegaConfig): VegaSavedVis => ({
   title,
   description,
-  type: VEGA_VIS_TYPE,
+  type: VEGA_VIS_NAME,
   params: { spec },
   uiState: {},
   data: { aggs: [], searchSource: {} },
@@ -69,32 +65,4 @@ export const normalizeVegaConfig = (input: unknown): VegaConfig | undefined => {
     config.description = record.description;
   }
   return config;
-};
-
-/** The longest spec a native `vega` panel accepts. */
-const MAX_NATIVE_VEGA_SPEC_LENGTH = 1_000_000;
-
-/**
- * Read the serialized Vega spec out of a legacy-vis (`visualization`) panel's
- * by-value `config`, i.e. `config.savedVis.params.spec`. Returns `undefined` when
- * the config is not a Vega legacy-vis panel, or its spec does not fit a native `vega` panel.
- */
-export const extractVegaSpecFromSavedVis = (
-  config: unknown
-): { spec: string; title: string; description: string } | undefined => {
-  const savedVis = (config as { savedVis?: unknown } | null | undefined)?.savedVis as
-    | { type?: unknown; title?: unknown; description?: unknown; params?: { spec?: unknown } }
-    | undefined;
-  if (!savedVis || savedVis.type !== VEGA_VIS_TYPE) {
-    return undefined;
-  }
-  const spec = savedVis.params?.spec;
-  if (typeof spec !== 'string' || spec.length === 0 || spec.length > MAX_NATIVE_VEGA_SPEC_LENGTH) {
-    return undefined;
-  }
-  return {
-    spec,
-    title: typeof savedVis.title === 'string' ? savedVis.title : '',
-    description: typeof savedVis.description === 'string' ? savedVis.description : '',
-  };
 };

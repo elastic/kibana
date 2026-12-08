@@ -10,11 +10,9 @@ import { expect } from '@kbn/scout/api';
 import { apiTest, testData } from '../fixtures';
 import { getAdminCookieHeader } from '../fixtures/helpers';
 
-// All Upgrade Assistant API tests remain skipped until Kibana has a stable way to test them.
-// See https://github.com/elastic/kibana/issues/266002.
-apiTest.describe.skip(
+apiTest.describe(
   'Upgrade Assistant cluster settings API',
-  { tag: testData.UPGRADE_ASSISTANT_API_TAGS },
+  { tag: testData.UPGRADE_ENVIRONMENT_ONLY_API_TAGS },
   () => {
     let adminCookieHeader: CookieHeader;
 
