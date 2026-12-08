@@ -290,19 +290,24 @@ export const AgentPolicyBaseSchema = {
   ),
 };
 
+// Request-only check, deliberately kept out of `validateGlobalDataTagInput`: that validator is also
+// inherited by `PreconfiguredAgentPoliciesSchema` (kibana.yml), where rejecting an existing empty
+// tag name would stop Kibana from starting after an upgrade.
+function validateGlobalDataTagNames(tags: GlobalDataTag[]): string | undefined {
+  const emptyNameCount = tags.filter((tag) => tag.name.trim() === '').length;
+
+  if (emptyNameCount !== 0) {
+    return `Found ${emptyNameCount} tag(s) with an empty name, tag names cannot be empty.`;
+  }
+}
+
 function validateGlobalDataTagInput(tags: GlobalDataTag[]): string | undefined {
   const seen = new Set<string>([]);
   const duplicates: string[] = [];
   const namesWithSpaces: string[] = [];
   const errors: string[] = [];
-  let emptyNameCount = 0;
 
   for (const tag of tags) {
-    if (tag.name.trim() === '') {
-      emptyNameCount++;
-      continue;
-    }
-
     if (/\s/.test(tag.name)) {
       namesWithSpaces.push(`'${tag.name}'`);
     }
@@ -314,9 +319,6 @@ function validateGlobalDataTagInput(tags: GlobalDataTag[]): string | undefined {
     }
   }
 
-  if (emptyNameCount !== 0) {
-    errors.push(`Found ${emptyNameCount} tag(s) with an empty name, tag names cannot be empty.`);
-  }
   if (duplicates.length !== 0) {
     errors.push(
       `Found duplicate tag names: [${duplicates.join(', ')}], duplicate tag names are not allowed.`
@@ -552,7 +554,7 @@ export const NewAgentPolicySchema = AgentPolicySchemaV6.extends(
           value: schema.oneOf([schema.string(), schema.number()]),
         }),
         {
-          validate: validateGlobalDataTagInput,
+          validate: (tags) => validateGlobalDataTagNames(tags) ?? validateGlobalDataTagInput(tags),
           meta: {
             description:
               'User defined data tags that are added to all of the inputs. The values can be strings or numbers.',
