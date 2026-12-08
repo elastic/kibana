@@ -34,12 +34,6 @@ const INFERENCE_ENDPOINTS_CTA: Cta = {
   locator: { id: 'SEARCH_INFERENCE_ENDPOINTS' },
 };
 
-/** Link-only CTA. A locator would replace the per-model search query. */
-const modelLifecycleCta = (searchQuery: string): Cta => ({
-  link: `/app/management/modelManagement/elastic_inference_service?q=${searchQuery}`,
-  linkText: 'View model',
-});
-
 interface StateFixture {
   entity: string;
   state: string;
