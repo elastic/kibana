@@ -48,6 +48,7 @@ export const CASE_RULES_SAVED_OBJECT = 'cases-rules' as const;
 export const CASE_ID_INCREMENTER_SAVED_OBJECT = 'cases-incrementing-id' as const;
 export const CASE_TEMPLATE_SAVED_OBJECT = 'cases-templates' as const;
 export const CASE_FIELD_DEFINITION_SAVED_OBJECT = 'cases-field-definition' as const;
+export const CASE_OBSERVABLE_SAVED_OBJECT = 'cases-observables' as const;
 
 /**
  * If more values are added here please also add them here: x-pack/test/cases_api_integration/common/plugins
@@ -508,6 +509,12 @@ export const OBSERVABLE_ID_MAX_LENGTH = 36;
 export const MAX_OBSERVABLE_VALUE_LENGTH = 1024;
 
 export const MAX_OBSERVABLE_DESCRIPTION_LENGTH = 2048;
+
+/**
+ * Source attachment ids on one stored observable. Older nodes read newer observables through this
+ * bound, so a later writer's cap must stay at or below it.
+ */
+export const MAX_OBSERVABLE_SOURCE_ATTACHMENT_IDS = 10000;
 
 export const MIN_BULK_DELETE_OBSERVABLE_IDS = 1;
 
