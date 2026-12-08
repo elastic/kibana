@@ -32,15 +32,20 @@ const generate = (
     environment: 'test',
     from,
     withSessionId: true,
+    withPageRoute: true,
     includeRawAttribution: false,
     environments: false,
+    geo: false,
     edgeCases: false,
     replayRate: 0,
     errorReplayRate: 0,
     replaySize: 'light' as ReplaySize,
     sessionLength: 'typical' as SessionLength,
+    ongoingSessions: false,
     scale: 1,
     seed: 'digital-experience-replay-test',
+    frustration: true,
+    idleRequests: true,
     ...opts,
   }).flatMap((generator) =>
     Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
@@ -278,9 +283,19 @@ describe('digital experience session replay', () => {
       };
 
       it('keeps typical sessions as they were before the option existed', () => {
-        // Taken from the output of the scenario before `sessionLength` was added
+        // Taken from the output of the scenario before `sessionLength` was added, with the browser
+        // dataset's index names, and before users and frustration signals, which don't change
+        // anything else. Updated for app versions, diurnal traffic, incidents, the clicks retried
+        // after a failure but not after a slow success, the page routes and the pages they come
+        // with, and the elastic-co-web catalogue app.
         const docs = generate(
-          { replaySize: 'light', seed: 'fingerprint-seed', sessionLength: 'typical' },
+          {
+            replaySize: 'light',
+            seed: 'fingerprint-seed',
+            sessionLength: 'typical',
+            signedInRate: 0,
+            frustration: false,
+          },
           { from: FROM }
         );
         const times = docs.map((doc) => Number(doc['@timestamp']));
@@ -290,10 +305,10 @@ describe('digital experience session replay', () => {
           last: Math.max(...times),
           sha: createHash('sha256').update(JSON.stringify(docs)).digest('hex'),
         }).toEqual({
-          count: 6035,
-          first: 1792152000326,
-          last: 1792152599999,
-          sha: '86b04dce0083098ac1b024eebfefb918cbff00dd0aa2a3c293093807e9380009',
+          count: 8420,
+          first: 1792152000053,
+          last: 1792152597374,
+          sha: 'b9465dc58971f80ea4992db008b88c50ce9aa98af1e01a9f9f3b23f50340b4a1',
         });
       });
 

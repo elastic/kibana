@@ -29,10 +29,29 @@ import {
   validateKibanaURL,
   validateKibanaAPIKey,
   validateOtlpByteSize,
+  validateOtlpCompressionLevel,
+  validateOtlpCount,
+  validateOtlpDecimal,
   validateOtlpDuration,
   validateOtlpEndpoint,
   validateOtlpHeaders,
+  validateOtlpHttpEndpoint,
+  validateOtlpHttpUrl,
+  validateOtlpMetadataKeys,
+  validateOtlpPositiveCount,
+  validateOtlpPositiveDuration,
+  validateOtlpProxyUrl,
+  validateOtlpRandomizationFactor,
+  parseOtlpDurationNs,
   validateOtlpShortString,
+  validateOtlpTlsCipherSuites,
+  validateOtlpTlsFilePath,
+  validateOtlpTlsKeyPemSecret,
+  validateOtlpTlsPairedSettings,
+  validateOtlpTlsCertificatePem,
+  validateOtlpTlsPrivateKeyPem,
+  validateOtlpTlsPrivateKeyPemSecret,
+  validateOtlpTlsVersion,
   validateSSLCertificate,
   validateSSLKey,
   validateSslPathInput,
@@ -604,6 +623,15 @@ describe('Output form validation', () => {
         expect(validate('value')).toBeUndefined();
       });
 
+      it('should limit the length of the username, as the API does', () => {
+        expect(validateKafkaKerberosUsername('a'.repeat(256))).toBeUndefined();
+        expect(validateKafkaKerberosUsername('a'.repeat(257))).toEqual([
+          'Username must be 256 characters or fewer',
+        ]);
+        // the form trims the value before it sends it
+        expect(validateKafkaKerberosUsername(`  ${'a'.repeat(256)}  `)).toBeUndefined();
+      });
+
       it('should not accept a value that is only white space, except for the password', () => {
         expect(validateKafkaKerberosRealm('  ')).toHaveLength(1);
         expect(validateKafkaKerberosPassword('  ')).toBeUndefined();
@@ -691,6 +719,182 @@ describe('OTLP validators', () => {
     });
   });
 
+  describe('validateOtlpCount', () => {
+    it.each(['', '0', '100'])('should accept %p', (value) => {
+      expect(validateOtlpCount(value)).toBeUndefined();
+    });
+
+    it.each(['-1', '1.5', 'abc', '99999999999999999999'])('should reject %p', (value) => {
+      expect(validateOtlpCount(value)).toEqual(['Specify a whole number, 0 or more']);
+    });
+  });
+
+  describe('validateOtlpDecimal', () => {
+    it.each(['', '0', '1.5', '0.25', ' 2 ', '1e-7', '1E3'])('should accept %p', (value) => {
+      expect(validateOtlpDecimal(value)).toBeUndefined();
+    });
+
+    it.each(['-1', '.5', '1.', '1e', 'abc'])('should reject %p', (value) => {
+      expect(validateOtlpDecimal(value)).toEqual(['Specify a number, 0 or more']);
+    });
+  });
+
+  describe('validateOtlpMetadataKeys', () => {
+    it.each(['', 'a', 'a, b', ' a ,b '])('should accept %p', (value) => {
+      expect(validateOtlpMetadataKeys(value)).toBeUndefined();
+    });
+
+    it('should reject keys that only differ by case', () => {
+      expect(validateOtlpMetadataKeys('tenant, Tenant')).toEqual([
+        'Metadata keys must be unique, whatever their case',
+      ]);
+    });
+
+    it('should reject an empty key', () => {
+      expect(validateOtlpMetadataKeys('a,,b')).toEqual([
+        'Specify up to 100 metadata keys, separated by commas',
+      ]);
+    });
+
+    it('should reject a key that is too long', () => {
+      expect(validateOtlpMetadataKeys('k'.repeat(257))).toBeDefined();
+    });
+
+    it('should reject more than 100 keys', () => {
+      expect(validateOtlpMetadataKeys(Array(101).fill('k').join(','))).toBeDefined();
+    });
+  });
+
+  describe('validateOtlpPositiveCount', () => {
+    it.each(['', '1', '50'])('should accept %p', (value) => {
+      expect(validateOtlpPositiveCount(value)).toBeUndefined();
+    });
+
+    it.each(['0', '-1', '1.5', 'abc'])('should reject %p', (value) => {
+      expect(validateOtlpPositiveCount(value)).toEqual(['Specify a whole number, 1 or more']);
+    });
+  });
+
+  describe('validateOtlpPositiveDuration', () => {
+    it.each(['', '1ms', '200ms', '1m30s', '0.5s'])('should accept %p', (value) => {
+      expect(validateOtlpPositiveDuration(value)).toBeUndefined();
+    });
+
+    it.each(['0', '0s', '0.0s', '0m0s', '0.5ns', '0.5ns0.5ns'])('should reject %p', (value) => {
+      expect(validateOtlpPositiveDuration(value)).toEqual([
+        'Specify a duration longer than zero, such as 200ms, 1s',
+      ]);
+    });
+
+    it('should reject what is not a duration', () => {
+      expect(validateOtlpPositiveDuration('soon')).toEqual([
+        'Specify a duration such as 500ms, 5s, 1m30s',
+      ]);
+    });
+  });
+
+  describe('validateOtlpRandomizationFactor', () => {
+    it.each(['', '0', '0.5', '1'])('should accept %p', (value) => {
+      expect(validateOtlpRandomizationFactor(value)).toBeUndefined();
+    });
+
+    it('should reject a number above 1', () => {
+      expect(validateOtlpRandomizationFactor('1.5')).toEqual(['Specify a number from 0 to 1']);
+    });
+
+    it('should reject what is not a number', () => {
+      expect(validateOtlpRandomizationFactor('abc')).toEqual(['Specify a number, 0 or more']);
+    });
+  });
+
+  describe('parseOtlpDurationNs', () => {
+    it.each([
+      ['500ms', 500e6],
+      ['5s', 5e9],
+      ['1m30s', 90e9],
+      ['1h', 3600e9],
+      ['.5s', 500e6],
+      ['1.5ns2.5ns', 3],
+      ['1m1.001s', 61001e6],
+      ['61001ms', 61001e6],
+      ['30.50000000000000000000s', 30500e6],
+      ['30500ms', 30500e6],
+      ['0.99999999999999999ns', 1],
+      ['0.9999999999999999ns', 1],
+      ['1.123456789123456789123h', 4044444440844],
+      ['0.3333333333333333333333m', 20000000000],
+      ['0.9ns', 0],
+      ['0', 0],
+    ])('should parse %p', (value, expected) => {
+      expect(parseOtlpDurationNs(value)).toBe(expected);
+    });
+
+    it.each(['', 'soon'])('should not parse %p', (value) => {
+      expect(parseOtlpDurationNs(value)).toBeUndefined();
+    });
+  });
+
+  describe('validateOtlpCompressionLevel', () => {
+    it.each(['', '-2', '-1', '0', '9'])('should accept %p', (value) => {
+      expect(validateOtlpCompressionLevel(value)).toBeUndefined();
+    });
+
+    it.each(['-3', '10', '1.5', 'best'])('should reject %p', (value) => {
+      expect(validateOtlpCompressionLevel(value)).toEqual(['Specify a whole number from -2 to 9']);
+    });
+  });
+
+  describe('validateOtlpHttpUrl', () => {
+    it.each(['', 'https://collector.example.com:4318/v1/traces', 'http://collector:4318'])(
+      'should accept %p',
+      (value) => {
+        expect(validateOtlpHttpUrl(value)).toBeUndefined();
+      }
+    );
+
+    it.each([
+      'collector',
+      'collector.example.com:4318/v1/traces',
+      'grpc://collector.example.com:4317',
+      'https://collector example.com',
+    ])('should reject %p', (value) => {
+      expect(validateOtlpHttpUrl(value)).toEqual([
+        'Specify a URL such as https://collector.example.com:4318',
+      ]);
+    });
+
+    it('should reject URLs longer than 2048 characters', () => {
+      expect(validateOtlpHttpUrl(`https://${'a'.repeat(2048)}`)).toEqual([
+        'URL must be at most 2048 characters',
+      ]);
+    });
+  });
+
+  describe('validateOtlpProxyUrl', () => {
+    it.each(['', 'http://proxy:3128', 'https://proxy:3128', 'socks5://proxy:1080'])(
+      'should accept %p',
+      (value) => {
+        expect(validateOtlpProxyUrl(value)).toBeUndefined();
+      }
+    );
+
+    it.each(['proxy:3128', 'ftp://proxy:21'])('should reject %p', (value) => {
+      expect(validateOtlpProxyUrl(value)).toEqual([
+        'Specify a URL such as http://proxy.example.com:3128',
+      ]);
+    });
+  });
+
+  describe('validateOtlpHttpEndpoint', () => {
+    it('should require an HTTP or HTTPS URL', () => {
+      expect(validateOtlpHttpEndpoint('')).toEqual(['Endpoint is required']);
+      expect(validateOtlpHttpEndpoint(' https://collector.example.com:4318 ')).toBeUndefined();
+      expect(validateOtlpHttpEndpoint('collector.example.com:4317')).toEqual([
+        'Specify a URL such as https://collector.example.com:4318',
+      ]);
+    });
+  });
+
   describe('validateOtlpShortString', () => {
     it('should accept up to 256 characters', () => {
       expect(validateOtlpShortString('')).toBeUndefined();
@@ -716,6 +920,226 @@ describe('OTLP validators', () => {
       expect(validateOtlpHeaders([{ key: 'a', value: 'v'.repeat(1001) }])).toEqual([
         expect.objectContaining({ index: 0, hasKeyError: false, hasValueError: true }),
       ]);
+    });
+  });
+
+  describe('OTLP TLS', () => {
+    const pem = (label: string, body = 'MIIB') =>
+      `-----BEGIN ${label}-----\n${body}\n-----END ${label}-----`;
+
+    it('validateOtlpTlsCertificatePem should accept CERTIFICATE blocks up to 65536 characters', () => {
+      expect(validateOtlpTlsCertificatePem('')).toBeUndefined();
+      expect(validateOtlpTlsCertificatePem(pem('CERTIFICATE'))).toBeUndefined();
+      // a bundle, with the subject lines that tools often add between the blocks
+      expect(
+        validateOtlpTlsCertificatePem(
+          `subject=CN = ca\n${pem('CERTIFICATE')}\nsubject=CN = intermediate\n${pem(
+            'CERTIFICATE'
+          )}\n`
+        )
+      ).toBeUndefined();
+      expect(validateOtlpTlsCertificatePem(pem('CERTIFICATE', 'a'.repeat(65537)))).toEqual([
+        'Must be at most 65536 characters',
+      ]);
+    });
+
+    it('validateOtlpTlsCertificatePem should reject a value that is not PEM, such as a file path', () => {
+      const invalid = [expect.stringContaining('Paste the PEM content')];
+      expect(validateOtlpTlsCertificatePem('/etc/ssl/ca.pem')).toEqual(invalid);
+      expect(validateOtlpTlsCertificatePem('-----BEGIN CERTIFICATE-----\nMIIB')).toEqual(invalid);
+      expect(
+        validateOtlpTlsCertificatePem('-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----')
+      ).toEqual(invalid);
+      // mismatched labels, and a body that is not base64
+      expect(
+        validateOtlpTlsCertificatePem(
+          '-----BEGIN CERTIFICATE-----\nMIIB\n-----END PRIVATE KEY-----'
+        )
+      ).toEqual(invalid);
+      expect(validateOtlpTlsCertificatePem(pem('CERTIFICATE', 'not base64!'))).toEqual(invalid);
+    });
+
+    it('validateOtlpTlsCertificatePem should reject a private key, which would be saved in plain text', () => {
+      ['PRIVATE KEY', 'RSA PRIVATE KEY', 'EC PRIVATE KEY'].forEach((label) =>
+        expect(validateOtlpTlsCertificatePem(`${pem('CERTIFICATE')}\n${pem(label)}`)).toEqual([
+          expect.stringContaining('Remove the private key: this setting is saved in plain text'),
+        ])
+      );
+    });
+
+    it('validateOtlpTlsCertificatePem should ignore other blocks, but require a certificate', () => {
+      expect(
+        validateOtlpTlsCertificatePem(`${pem('CERTIFICATE')}\n${pem('X509 CRL')}`)
+      ).toBeUndefined();
+      expect(validateOtlpTlsCertificatePem(pem('X509 CRL'))).toEqual([
+        expect.stringContaining('Paste at least one certificate'),
+      ]);
+    });
+
+    it('validateOtlpTlsPrivateKeyPem should accept the private keys that the collector loads', () => {
+      ['PRIVATE KEY', 'RSA PRIVATE KEY', 'EC PRIVATE KEY'].forEach((label) =>
+        expect(validateOtlpTlsPrivateKeyPem(pem(label))).toBeUndefined()
+      );
+      // the parameters that openssl writes before an EC key are ignored
+      expect(
+        validateOtlpTlsPrivateKeyPem(`${pem('EC PARAMETERS')}\n${pem('EC PRIVATE KEY')}`)
+      ).toBeUndefined();
+    });
+
+    it('validateOtlpTlsPrivateKeyPem should reject a value without a key, and encrypted keys', () => {
+      expect(validateOtlpTlsPrivateKeyPem(pem('CERTIFICATE'))).toEqual([
+        expect.stringContaining('Paste a private key'),
+      ]);
+      expect(validateOtlpTlsPrivateKeyPem(pem('ENCRYPTED PRIVATE KEY'))).toEqual([
+        'Encrypted private keys are not supported. Paste the decrypted key.',
+      ]);
+      expect(validateOtlpTlsPrivateKeyPem('not a key')).toEqual([
+        expect.stringContaining('Paste the PEM content'),
+      ]);
+    });
+
+    it('validateOtlpTlsPrivateKeyPemSecret should accept a stored secret', () => {
+      expect(validateOtlpTlsPrivateKeyPemSecret({ id: 'secret-id' })).toBeUndefined();
+      expect(validateOtlpTlsPrivateKeyPemSecret('not a key')).toHaveLength(1);
+    });
+
+    it('validateOtlpTlsKeyPemSecret should require a replacement of a saved key', () => {
+      const required = ['Enter the new client key, or cancel the change'];
+      expect(validateOtlpTlsKeyPemSecret('', true)).toEqual(required);
+      expect(validateOtlpTlsKeyPemSecret('  \n', true)).toEqual(required);
+      expect(validateOtlpTlsKeyPemSecret('', false)).toBeUndefined();
+      expect(validateOtlpTlsKeyPemSecret(undefined, true)).toBeUndefined();
+      expect(validateOtlpTlsKeyPemSecret({ id: 'secret-id' }, true)).toBeUndefined();
+      expect(validateOtlpTlsKeyPemSecret(pem('PRIVATE KEY'), true)).toBeUndefined();
+    });
+
+    it('validateOtlpTlsFilePath should accept up to 4096 characters', () => {
+      expect(validateOtlpTlsFilePath('/etc/ca.pem')).toBeUndefined();
+      expect(validateOtlpTlsFilePath('a'.repeat(4097))).toEqual([
+        'Must be at most 4096 characters',
+      ]);
+    });
+
+    it('validateOtlpTlsVersion should only accept the versions that the collector supports', () => {
+      expect(validateOtlpTlsVersion('')).toBeUndefined();
+      ['1.0', '1.1', '1.2', '1.3'].forEach((version) =>
+        expect(validateOtlpTlsVersion(version)).toBeUndefined()
+      );
+      expect(validateOtlpTlsVersion('1.2.0')).toEqual([
+        '"1.2.0" is not a TLS version that the collector supports. Select one.',
+      ]);
+    });
+
+    it('validateOtlpTlsCipherSuites should reject unknown cipher suites, naming them', () => {
+      expect(
+        validateOtlpTlsCipherSuites([
+          'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256',
+          'TLS_RSA_WITH_AES_128_CBC_SHA',
+          'TLS_AES_128_GCM_SHA256',
+        ])
+      ).toBeUndefined();
+      expect(
+        validateOtlpTlsCipherSuites(['TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256', 'TLS_TYPO'])
+      ).toEqual([
+        { message: '"TLS_TYPO" is not a cipher suite that the collector supports', index: 1 },
+      ]);
+      expect(
+        validateOtlpTlsCipherSuites(Array(101).fill('TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256'))
+      ).toEqual([{ message: 'Specify at most 100 cipher suites' }]);
+    });
+
+    describe('validateOtlpTlsPairedSettings', () => {
+      const empty = {
+        caPem: '',
+        caFile: '',
+        certPem: '',
+        certFile: '',
+        hasKeyPem: false,
+        keyFile: '',
+        minVersion: '',
+        maxVersion: '',
+        cipherSuites: [],
+        includeInsecureCipherSuites: false,
+      };
+
+      it('should accept no settings, and a complete client certificate', () => {
+        expect(validateOtlpTlsPairedSettings(empty)).toEqual({});
+        expect(
+          validateOtlpTlsPairedSettings({ ...empty, certPem: 'cert', hasKeyPem: true })
+        ).toEqual({});
+        expect(
+          validateOtlpTlsPairedSettings({ ...empty, certFile: '/cert', keyFile: '/key' })
+        ).toEqual({});
+      });
+
+      it('should reject a setting set both as PEM and as a file', () => {
+        expect(
+          validateOtlpTlsPairedSettings({
+            ...empty,
+            caPem: 'ca',
+            caFile: '/ca',
+            certPem: 'cert',
+            certFile: '/cert',
+            hasKeyPem: true,
+            keyFile: '/key',
+          })
+        ).toEqual({
+          caFile: ['Specify the certificate authority either as PEM or as a file, not both'],
+          certFile: ['Specify the client certificate either as PEM or as a file, not both'],
+          keyFile: ['Specify the client key either as PEM or as a file, not both'],
+        });
+      });
+
+      it('should require the client certificate and key together', () => {
+        expect(validateOtlpTlsPairedSettings({ ...empty, certPem: 'cert' })).toEqual({
+          keyPem: [expect.stringContaining('Specify the client key')],
+        });
+        expect(validateOtlpTlsPairedSettings({ ...empty, hasKeyPem: true })).toEqual({
+          certPem: [expect.stringContaining('Specify the client certificate')],
+        });
+        expect(validateOtlpTlsPairedSettings({ ...empty, keyFile: '/key' })).toEqual({
+          certPem: [expect.stringContaining('Specify the client certificate')],
+        });
+      });
+
+      it('should ignore blank values', () => {
+        expect(validateOtlpTlsPairedSettings({ ...empty, caPem: ' ', caFile: '/ca' })).toEqual({});
+      });
+
+      it('should reject a maximum TLS version lower than the minimum', () => {
+        expect(
+          validateOtlpTlsPairedSettings({ ...empty, minVersion: '1.0', maxVersion: '1.1' })
+        ).toEqual({});
+        expect(
+          validateOtlpTlsPairedSettings({ ...empty, minVersion: '1.3', maxVersion: '1.2' })
+        ).toEqual({ maxVersion: [expect.stringContaining('cannot be lower')] });
+        // the collector uses TLS 1.2 as the minimum when it is not set
+        expect(validateOtlpTlsPairedSettings({ ...empty, maxVersion: '1.1' })).toEqual({
+          maxVersion: [expect.stringContaining('1.2 when not set')],
+        });
+      });
+
+      it('should not compare a version that the collector does not support', () => {
+        expect(
+          validateOtlpTlsPairedSettings({ ...empty, minVersion: '1.2.0', maxVersion: '1.10' })
+        ).toEqual({});
+      });
+
+      it('should require allowing the insecure cipher suites that are used', () => {
+        const cipherSuites = ['TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256', 'TLS_RSA_WITH_RC4_128_SHA'];
+        expect(validateOtlpTlsPairedSettings({ ...empty, cipherSuites })).toEqual({
+          cipherSuites: [
+            'Turn on "Allow insecure cipher suites" to use the insecure cipher suite TLS_RSA_WITH_RC4_128_SHA',
+          ],
+        });
+        expect(
+          validateOtlpTlsPairedSettings({
+            ...empty,
+            cipherSuites,
+            includeInsecureCipherSuites: true,
+          })
+        ).toEqual({});
+      });
     });
   });
 });

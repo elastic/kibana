@@ -34,6 +34,10 @@ import type {
   ValidateUnitConfig,
 } from '../unit_config/types';
 import {
+  describeInvalidFixedIndex,
+  findInvalidFixedIndices,
+} from '../unit_config/fixed_index_names';
+import {
   credentialReferenceName,
   selectRemoteDestinationsToProbe,
 } from '../unit_config/remote_destinations_to_probe';
@@ -55,6 +59,17 @@ interface WrittenApiKeys {
   apiKeys: UnitApiKey[];
   version?: string;
 }
+
+/** What the stored configuration document says about itself. It is not part of the unit API. */
+interface StoredUnitMetadata {
+  /**
+   * When the distributor first accepted the unit. Every later write keeps it. A unit stored before
+   * the attribute existed has the time of its last full write instead.
+   */
+  first_published_at?: string;
+}
+
+export type StoredUnit = StreamsUnit.GetResponse & { metadata: StoredUnitMetadata };
 
 const emptyUnit = (): StreamsUnit.Configuration => ({
   sources: [],
@@ -193,7 +208,7 @@ export class StreamsUnitService {
     this.probeRemoteDestination = probeRemoteDestination;
   }
 
-  async getUnit(unitId: string): Promise<StreamsUnit.GetResponse> {
+  async getUnit(unitId: string): Promise<StoredUnit> {
     const unit = await this.readUnit(unitId);
     if (!unit) {
       throw new StatusError(`Streams unit [${unitId}] not found.`, 404);
@@ -330,6 +345,14 @@ export class StreamsUnitService {
       );
     }
 
+    const invalidFixedIndices = findInvalidFixedIndices({
+      unit,
+      previousUnit: existingConfiguration?.attributes.unit,
+    });
+    if (invalidFixedIndices.length > 0) {
+      throw new StatusError(invalidFixedIndices.map(describeInvalidFixedIndex).join(' '), 400);
+    }
+
     const remoteDestinationsUnverified = await this.checkRemoteDestinations({
       unit,
       secrets: secretsToStore,
@@ -367,6 +390,8 @@ export class StreamsUnitService {
         secrets: secretsToStore,
         sealedCredentials: sealed,
         apiKeys,
+        // A full write drops attributes it does not carry. The first publish stamps the time after it succeeds.
+        firstPublishedAt: current?.attributes.first_published_at,
         overwrite: Boolean(current),
         version: current?.version,
       });
@@ -387,12 +412,14 @@ export class StreamsUnitService {
       throw error;
     }
 
+    await this.stampFirstPublishedAt(unitId);
+
     await onPublished?.(existingConfiguration?.attributes.unit);
 
     const metadataToWrite =
       uiMetadata !== undefined
         ? uiMetadata
-        : (await this.getUiMetadataSavedObject(unitId))?.attributes.metadata ?? {};
+        : ((await this.getUiMetadataSavedObject(unitId))?.attributes.metadata ?? {});
 
     try {
       await this.writeUiMetadata({
@@ -514,6 +541,7 @@ export class StreamsUnitService {
           secrets,
           sealedCredentials: sealed,
           apiKeys,
+          firstPublishedAt: stored.attributes.first_published_at,
           overwrite: true,
           version: stored.version,
         });
@@ -589,7 +617,7 @@ export class StreamsUnitService {
     await this.deleteSavedObject(STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE, configuration.id);
   }
 
-  private async readUnit(unitId: string): Promise<StreamsUnit.GetResponse | undefined> {
+  private async readUnit(unitId: string): Promise<StoredUnit | undefined> {
     const configuration = await this.getConfigurationSavedObject(unitId);
     if (!configuration || isKeyOnly(configuration.attributes)) {
       return undefined;
@@ -600,6 +628,7 @@ export class StreamsUnitService {
     return {
       unit: configuration.attributes.unit,
       ui_metadata: uiMetadata?.attributes.metadata ?? {},
+      metadata: { first_published_at: configuration.attributes.first_published_at },
     };
   }
 
@@ -663,6 +692,7 @@ export class StreamsUnitService {
     secrets,
     sealedCredentials,
     apiKeys,
+    firstPublishedAt,
     keyOnly,
     overwrite,
     version,
@@ -673,6 +703,8 @@ export class StreamsUnitService {
     secrets: StreamsUnit.Secrets;
     sealedCredentials: StoredUnitCredential[];
     apiKeys: UnitApiKey[];
+    /** Absent on a key-only document, which is not a unit that was published. */
+    firstPublishedAt?: string;
     keyOnly?: true;
     /** Without overwrite, the write fails with 409 if the document already exists. */
     overwrite: boolean;
@@ -687,6 +719,7 @@ export class StreamsUnitService {
         secrets,
         sealed_credentials: sealedCredentials,
         api_keys: apiKeys,
+        ...(firstPublishedAt ? { first_published_at: firstPublishedAt } : {}),
         ...(keyOnly ? { key_only: keyOnly } : {}),
       },
       {
@@ -810,6 +843,32 @@ export class StreamsUnitService {
         version: current.version,
       });
     });
+  }
+
+  /**
+   * Records when the distributor first accepted the unit, if the stored unit has no such time. It is
+   * a partial update: the attribute is neither encrypted nor in AAD. The unit is already published,
+   * so a failure is logged and not thrown. The next save stamps it.
+   */
+  private async stampFirstPublishedAt(unitId: string): Promise<void> {
+    try {
+      await this.retryOnConflict(async () => {
+        const configuration = await this.getConfigurationSavedObject(unitId);
+        if (!configuration || configuration.attributes.first_published_at) {
+          return;
+        }
+        await this.soClient.update<StreamsConfigurationSavedObjectAttributes>(
+          STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
+          configuration.id,
+          { first_published_at: new Date().toISOString() },
+          { version: configuration.version }
+        );
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to record when Streams unit [${unitId}] was first published: ${error}`
+      );
+    }
   }
 
   /** Partial update: `api_keys` is neither encrypted nor in AAD, so it is safe to update alone. */

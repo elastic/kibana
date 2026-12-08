@@ -6,11 +6,14 @@
  */
 
 import type { AttachmentVersionRef } from '@kbn/agent-builder-common/attachments';
-import type { ConversationEvent } from '@kbn/agent-builder-common';
+import type { ConversationEvent, UserMessageEvent } from '@kbn/agent-builder-common';
 import {
   TimelineEventType,
+  analyzeSteers,
   isActivityEvent,
   isCurrentFormatAttachmentEvent,
+  isExecutionTerminalEvent,
+  isSteerMessageEvent,
   isTimelineEvent,
 } from '@kbn/agent-builder-common';
 import type { TimelineDisplayEvent } from '../../../../services/events';
@@ -21,6 +24,8 @@ import {
 import type {
   ExecutionAccumulator,
   GroupedItem,
+  SteerState,
+  ThreadStartedItem,
   UnresolvedAttachmentItem,
   UnresolvedCustomEventItem,
   UserEntry,
@@ -36,15 +41,48 @@ import {
   inputRefsByMessageId,
 } from './attachment_event_refs';
 
+export interface GroupTimelineOptions {
+  pendingUserMessageId?: string;
+  showThreadStarted?: boolean;
+}
+
+/** Read steers render inside their turn; unread steers remain standalone. */
+const steerPlacement = (events: TimelineDisplayEvent[]) => {
+  const { read, over } = analyzeSteers(events);
+  const started = new Set<string>();
+  const ended = new Set<string>();
+  for (const event of events) {
+    if (!event.execution_id) continue;
+    if (event.type === TimelineEventType.executionStarted) started.add(event.execution_id);
+    if (isExecutionTerminalEvent(event)) ended.add(event.execution_id);
+  }
+  return {
+    hasLiveExecution: [...started].some((executionId) => !ended.has(executionId)),
+    carriedByStep: (eventId: string) => read.has(eventId),
+    // The run the steer was sent to is over without having read it.
+    unread: (event: UserMessageEvent) =>
+      event.data.steer !== undefined && over.has(event.data.steer.execution_id),
+  };
+};
+
 export const groupTimelineEvents = (
   events: ConversationEvent[],
   eventsById: Map<string, TimelineDisplayEvent>,
-  /** Id of the locally-built user message that has no saved twin yet. */
-  pendingUserMessageId?: string
+  { pendingUserMessageId, showThreadStarted = false }: GroupTimelineOptions = {}
 ): GroupedItem[] => {
   // The run-shaped helpers only understand built-in events; narrow once, up front.
   const displayEvents = events.filter(isTimelineDisplayEvent);
   const awaitingPromptEventId = findAwaitingPromptEventId(displayEvents);
+  const steers = steerPlacement(displayEvents);
+  // A steer its run ended without reading carries no status: nothing is going to happen to it.
+  const steerStateOf = (event: UserMessageEvent): SteerState | undefined =>
+    steers.unread(event)
+      ? undefined
+      : awaitingPromptEventId
+        ? 'before_pause'
+        : steers.hasLiveExecution
+          ? 'waiting'
+          : undefined;
   const answers = answersByPromptId(displayEvents);
   const resolvedToolCalls = resolvedToolCallIds(displayEvents);
   const resumeLinks = resumeToOriginalExecutionId(displayEvents, eventsById);
@@ -52,7 +90,11 @@ export const groupTimelineEvents = (
   const agentRefs = agentRefsByExecutionId(displayEvents, resumeLinks);
 
   const ordered: Array<
-    UserEntry | UnresolvedAttachmentItem | UnresolvedCustomEventItem | ExecutionAccumulator
+    | UserEntry
+    | ThreadStartedItem
+    | UnresolvedAttachmentItem
+    | UnresolvedCustomEventItem
+    | ExecutionAccumulator
   > = [];
   const accMap = new Map<string, ExecutionAccumulator>();
   const seenAttachmentRefs = new Map<string, AttachmentVersionRef>();
@@ -91,6 +133,12 @@ export const groupTimelineEvents = (
     switch (event.type) {
       case TimelineEventType.userMessage: {
         foldAttachmentRefs(seenAttachmentRefs, event.data.attachment_refs);
+        const isSteer = isSteerMessageEvent(event);
+        // Avoid rendering the message twice.
+        if (isSteer && steers.carriedByStep(event.id)) {
+          break;
+        }
+        const steerState = isSteer ? steerStateOf(event) : undefined;
         const attachmentRefs = [
           ...(event.data.attachment_refs ?? []),
           ...(inputRefs.get(event.id) ?? []),
@@ -101,12 +149,19 @@ export const groupTimelineEvents = (
           event,
           ...(attachmentRefs.length > 0 ? { attachmentRefs } : {}),
           ...(event.id === pendingUserMessageId ? { isPending: true } : {}),
+          ...(steerState ? { steerState } : {}),
         });
         break;
       }
 
       case TimelineEventType.agentMessage:
         ordered.push({ kind: 'agentMessage', key: event.id, event });
+        break;
+
+      case TimelineEventType.threadStarted:
+        if (showThreadStarted) {
+          ordered.push({ kind: 'threadStarted', key: event.id, event });
+        }
         break;
 
       case TimelineEventType.promptResponse:
@@ -187,19 +242,18 @@ export const groupTimelineEvents = (
     }
   }
 
-  return ordered.map(
-    (entry): GroupedItem =>
-      'executionId' in entry ? accumulatorToItem(entry, eventsById, awaitingPromptEventId) : entry
+  return ordered.map((entry): GroupedItem =>
+    'executionId' in entry ? accumulatorToItem(entry, eventsById, awaitingPromptEventId) : entry
   );
 };
 
 /** Groups a timeline - saved events, live events, or both merged - into renderable items. */
 export const buildItems = (
   events: ConversationEvent[],
-  pendingUserMessageId?: string
+  options?: GroupTimelineOptions
 ): GroupedItem[] =>
   groupTimelineEvents(
     events,
     new Map(events.filter(isTimelineDisplayEvent).map((event) => [event.id, event])),
-    pendingUserMessageId
+    options
   );

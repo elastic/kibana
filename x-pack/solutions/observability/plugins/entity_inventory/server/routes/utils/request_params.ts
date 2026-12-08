@@ -27,3 +27,29 @@ export const dateRangeRefinement = {
   message: 'from must be earlier than to',
   path: ['to'],
 };
+
+// The body of `_plan`: the window and row limit shared by every list-shaped request.
+export const planRequestBodySchema = lazySchema(() =>
+  z
+    .object({
+      from: instantParam,
+      to: instantParam,
+      limit: listLimitParam,
+    })
+    .strict()
+    .refine(isFromEarlierThanTo, dateRangeRefinement)
+);
+
+// The body of `_list`: the `_plan` body plus the opt-in alert counts.
+export const listRequestBodySchema = lazySchema(() =>
+  z
+    .object({
+      from: instantParam,
+      to: instantParam,
+      limit: listLimitParam,
+      // Also count the active alerts of each entity.
+      includeAlertCounts: z.boolean().default(false),
+    })
+    .strict()
+    .refine(isFromEarlierThanTo, dateRangeRefinement)
+);
