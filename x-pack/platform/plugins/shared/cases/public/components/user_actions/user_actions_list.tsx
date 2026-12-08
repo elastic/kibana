@@ -8,11 +8,12 @@
 import type { EuiThemeComputed } from '@elastic/eui';
 import {
   EuiButtonIcon,
-  EuiCommentList,
   EuiFlexGroup,
   EuiFlexItem,
   EuiToolTip,
   useEuiTheme,
+  EuiComment,
+  EuiTimeline,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 
@@ -156,13 +157,14 @@ export const UserActionsList = React.memo(
         comments.map(({ actionId, ...comment }, index) => {
           const commentId = `activity-${actionId}`;
           if (!collapsibleCommentIds.has(commentId)) {
-            return comment;
+            return { commentId, ...comment };
           }
 
           const isCollapsed = collapsedCommentIds.has(commentId);
           const toggleLabel = isCollapsed ? i18n.EXPAND_ACTIVITY : i18n.COLLAPSE_ACTIVITY;
 
           return {
+            commentId,
             ...comment,
             // The toggle belongs beside the other per-activity controls in the header, not inside
             // the body: in the body it occupied a column of its own, pushed the content sideways,
@@ -254,13 +256,19 @@ export const UserActionsList = React.memo(
       ]
     );
 
+    const commentsList = collapsibleComments.map(({ commentId, ...comment }, _) => {
+      return <EuiComment key={commentId} {...comment} />;
+    });
+
     return (
       <CommentRenderingProvider value={commentRenderingContext}>
-        <EuiCommentList
+        <EuiTimeline
           css={getCommentListCss(euiTheme)}
-          comments={collapsibleComments}
           data-test-subj="user-actions-list"
-        />
+          gutterSize="l"
+        >
+          {commentsList}
+        </EuiTimeline>
       </CommentRenderingProvider>
     );
   }
