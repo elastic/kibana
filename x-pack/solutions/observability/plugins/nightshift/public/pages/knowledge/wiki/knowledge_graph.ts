@@ -8,7 +8,7 @@
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import type { DecisionTreeSummary } from '../decision_trees/types';
 import type { MemorySummary } from '../memory/types';
-import type { WikiEntityType, WikiPageSummary } from './types';
+import type { WikiEntityType, WikiEvidence, WikiPageSummary } from './types';
 
 /**
  * Teams and services are nodes even without a wiki page. Wiki pages bring their own entity type;
@@ -32,6 +32,11 @@ export interface KnowledgeNode {
   treeSymptom?: string;
   teamSlug?: string;
   service?: string;
+  /**
+   * Whether the Teams / Services records know it: accepted, only suggested, or no record (the wiki
+   * wrote about it, or the data shows it, but nobody added it). Only set on teams and services.
+   */
+  record?: 'accepted' | 'suggested' | 'none';
   /** A short excerpt, shown in the details panel and searched. */
   description?: string;
   /** Everything searchable about the node beyond its label and excerpt. */
@@ -41,6 +46,8 @@ export interface KnowledgeNode {
    * `pagerduty-import`. Undefined until the store records it.
    */
   sources?: string[];
+  /** What was read to write the entry, each with a link to it in that system when recorded. */
+  evidence?: WikiEvidence[];
   /** Ids of the investigations that found this entry, newest evidence first. */
   foundIn?: string[];
   /** Memory tags, without the store's own `memory` tag. */
@@ -136,6 +143,19 @@ const sourcesOf = (entry: object): string[] | undefined => {
     : undefined;
 };
 
+/** Reads `evidence` where a store sends it; entries without a usable source are ignored. */
+const evidenceOf = (entry: object): WikiEvidence[] | undefined => {
+  const evidence = (entry as { evidence?: unknown }).evidence;
+  const valid = (Array.isArray(evidence) ? evidence : []).filter(
+    (item): item is WikiEvidence =>
+      typeof item === 'object' &&
+      item !== null &&
+      typeof (item as WikiEvidence).source === 'string' &&
+      (item as WikiEvidence).source.length > 0
+  );
+  return valid.length > 0 ? valid : undefined;
+};
+
 export const buildKnowledgeGraph = ({
   pages,
   teams,
@@ -182,6 +202,7 @@ export const buildKnowledgeGraph = ({
         certainty: 'unconfirmed',
         cluster: UNOWNED_CLUSTER,
         service: name,
+        record: 'none',
         investigations: counts.get(nameKey(name)) ?? 0,
       };
       byId.set(id, node);
@@ -197,6 +218,7 @@ export const buildKnowledgeGraph = ({
       certainty: team.status === 'confirmed' ? 'confirmed' : 'unconfirmed',
       cluster: teamNodeId(team.slug),
       teamSlug: team.slug,
+      record: team.status === 'confirmed' ? 'accepted' : 'suggested',
       investigations: 0,
       source: team.source,
     });
@@ -213,6 +235,9 @@ export const buildKnowledgeGraph = ({
         const node = ensureService(owned.name);
         if (confirmed) {
           node.certainty = 'confirmed';
+          node.record = 'accepted';
+        } else if (node.record === 'none') {
+          node.record = 'suggested';
         }
         if (node.cluster === UNOWNED_CLUSTER) {
           node.cluster = teamNodeId(team.slug);
@@ -234,6 +259,7 @@ export const buildKnowledgeGraph = ({
       foundIn: uniqueIds([page.conversation_id, ...(page.authored_by ?? [])]),
       corroborations: page.corroborations,
       sources: sourcesOf(page),
+      evidence: evidenceOf(page),
       confirmedBy: page.confirmed_by?.length ? page.confirmed_by : undefined,
       description: page.description,
       updatedAt: page.updated_at,
@@ -251,6 +277,7 @@ export const buildKnowledgeGraph = ({
         certainty: 'unconfirmed' as const,
         cluster: id,
         teamSlug: slug,
+        record: 'none' as const,
         investigations: 0,
       };
       byId.set(id, {

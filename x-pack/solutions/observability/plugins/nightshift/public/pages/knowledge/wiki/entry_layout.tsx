@@ -39,10 +39,13 @@ import { getKindSingularLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
 import { ConfidenceIndicator } from './confidence_indicator';
 import { RelatedPanel } from './related_panel';
+import type { EntryFilterActions } from './entry_filter';
+import { relationshipCount } from './relationships';
 import { buildRelatedSections, relatedCount } from './related_sections';
 import type { FilterActions } from './filter_chips';
 import { useElementWidth } from './use_element_width';
 import { useInvestigationUrl } from './details_panel';
+import type { WikiEvidence } from './types';
 import { SourceLogos } from './sources';
 
 /** Wider than this and the related sections sit beside the content. */
@@ -69,6 +72,10 @@ export interface EntryLayoutProps {
   onAsk?: (node: KnowledgeNode) => void;
   /** Narrows the list to this entry and what it links to. */
   onShowInList?: (node: KnowledgeNode) => void;
+  /** "Show relationships": the map around this entry. */
+  onShowRelationships?: (node: KnowledgeNode) => void;
+  /** "Filter by this": one click to narrow the wiki to this entry (team, service or related). */
+  entryFilter?: EntryFilterActions;
   /** Turns a click on a value in the flyout into a wiki filter. */
   filters?: FilterActions;
   /** The entry this one was opened from, for "← Back to …". */
@@ -87,6 +94,8 @@ export interface EntryLayoutProps {
   investigationTitle?: string;
   /** Source ids the store recorded: connector ids, `slack`, `pagerduty-import`, `person`. */
   sources?: string[];
+  /** What was read to write the entry, each with a link to it in that system when recorded. */
+  evidence?: WikiEvidence[];
   /** What this kind of entry is about, shown before Related: owners, owned services and so on. */
   kindBody?: React.ReactNode;
   details: EntryDetail[];
@@ -148,6 +157,8 @@ export const EntryLayout = ({
   onOpen,
   onAsk,
   onShowInList,
+  onShowRelationships,
+  entryFilter,
   filters,
   backTo,
   onBack,
@@ -159,6 +170,7 @@ export const EntryLayout = ({
   investigations,
   investigationTitle,
   sources = [],
+  evidence = [],
   kindBody,
   details,
   actions,
@@ -174,7 +186,9 @@ export const EntryLayout = ({
   const [isReporting, setIsReporting] = useState(false);
   const [note, setNote] = useState('');
   const sections = useMemo(() => buildRelatedSections(graph, node), [graph, node]);
-  const relatedTotal = relatedCount(sections, sources.length);
+  // Evidence names sources too; the panel also opens for a source that only appears there.
+  const sourceCount = new Set([...sources, ...evidence.map(({ source }) => source)]).size;
+  const relatedTotal = relatedCount(sections, sourceCount);
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const bodyWidth = useElementWidth(body);
   // Dragged wide, the sections move beside the content instead of below it.
@@ -203,8 +217,10 @@ export const EntryLayout = ({
         onOpen={onOpen}
         filters={filters}
         sources={sources}
+        evidence={evidence}
         onFilterType={onFilterType}
         onAskGap={onAskGap}
+        entryFilter={entryFilter}
       />
     ) : null;
 
@@ -418,6 +434,48 @@ export const EntryLayout = ({
                   defaultMessage: 'Ask Nightshift to update',
                 })}
               </EuiButton>
+            </EuiFlexItem>
+          ) : null}
+          {entryFilter ? (
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                size="s"
+                color={entryFilter.isActive(node) ? 'primary' : 'text'}
+                iconType="filter"
+                aria-pressed={entryFilter.isActive(node)}
+                onClick={() => entryFilter.toggle(node)}
+                data-test-subj="nightshiftKnowledgeFilterByThis"
+              >
+                {i18n.translate('xpack.nightshift.knowledge.entry.filterByThis', {
+                  defaultMessage: 'Filter by this',
+                })}
+              </EuiButton>
+            </EuiFlexItem>
+          ) : null}
+          {onShowRelationships ? (
+            <EuiFlexItem grow={false}>
+              <EuiToolTip
+                content={
+                  relationshipCount(graph, node.id) === 0
+                    ? i18n.translate('xpack.nightshift.knowledge.entry.noRelationships', {
+                        defaultMessage: 'No relationships yet',
+                      })
+                    : undefined
+                }
+              >
+                <EuiButton
+                  size="s"
+                  color="text"
+                  iconType="graphApp"
+                  isDisabled={relationshipCount(graph, node.id) === 0}
+                  onClick={() => onShowRelationships(node)}
+                  data-test-subj="nightshiftKnowledgeShowRelationships"
+                >
+                  {i18n.translate('xpack.nightshift.knowledge.entry.showRelationships', {
+                    defaultMessage: 'Show relationships',
+                  })}
+                </EuiButton>
+              </EuiToolTip>
             </EuiFlexItem>
           ) : null}
           {onShowInList ? (

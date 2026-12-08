@@ -23,10 +23,13 @@ import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import { ConfidenceMeter } from './confidence_indicator';
 import { confidenceOf } from './confidence';
+import { EvidenceSection } from './evidence_section';
 import { SourceChip, type FilterActions } from './filter_chips';
+import { FilterByEntryButton, type EntryFilterActions } from './entry_filter';
 import { useInvestigationUrl } from './details_panel';
 import { investigationLabel, useInvestigationInfo } from './use_investigation_infos';
 import type { KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
+import type { WikiEvidence } from './types';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
 import { SECTION_LIMIT, type RelatedItem, type RelatedSectionsData } from './related_sections';
@@ -67,9 +70,12 @@ const SectionHeader = ({ title, count }: { title: string; count?: number }) => {
 export const RelatedRow = ({
   item,
   onOpen,
+  entryFilter,
 }: {
   item: RelatedItem;
   onOpen: (node: KnowledgeNode) => void;
+  /** The one-click "filter by this entry" icon at the end of the row. */
+  entryFilter?: EntryFilterActions;
 }) => {
   const colors = useKindColors();
   const { node } = item;
@@ -145,6 +151,15 @@ export const RelatedRow = ({
             {item.reason}
           </EuiText>
         </EuiFlexItem>
+        {entryFilter ? (
+          <EuiFlexItem grow={false}>
+            <FilterByEntryButton
+              node={node}
+              active={entryFilter.isActive(node)}
+              onToggle={() => entryFilter.toggle(node)}
+            />
+          </EuiFlexItem>
+        ) : null}
       </EuiFlexGroup>
     </EuiToolTip>
   );
@@ -155,18 +170,20 @@ const ItemList = ({
   onOpen,
   limit = SECTION_LIMIT,
   testSubj,
+  entryFilter,
 }: {
   items: RelatedItem[];
   onOpen: (node: KnowledgeNode) => void;
   limit?: number;
   testSubj: string;
+  entryFilter?: EntryFilterActions;
 }) => {
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? items : items.slice(0, limit);
   return (
     <div data-test-subj={testSubj}>
       {shown.map((item) => (
-        <RelatedRow key={item.node.id} item={item} onOpen={onOpen} />
+        <RelatedRow key={item.node.id} item={item} onOpen={onOpen} entryFilter={entryFilter} />
       ))}
       {items.length > limit ? (
         <EuiButtonEmpty
@@ -377,8 +394,12 @@ export interface RelatedPanelProps {
   filters?: FilterActions;
   /** Where the entry was read from, shown with the investigations under "Learned from". */
   sources?: string[];
+  /** What was read to write the entry, with links to it in the source's own UI. */
+  evidence?: WikiEvidence[];
   onFilterType?: (kind: KnowledgeNodeKind) => void;
   onAskGap?: (message: string) => void;
+  /** Filter by a related entry in one click. */
+  entryFilter?: EntryFilterActions;
 }
 
 /**
@@ -391,8 +412,10 @@ export const RelatedPanel = ({
   onOpen,
   filters,
   sources = [],
+  evidence = [],
   onFilterType,
   onAskGap,
+  entryFilter,
 }: RelatedPanelProps) => {
   const [showPossibly, setShowPossibly] = useState(false);
   const section = (title: string, count: number | undefined, body: React.ReactNode, id: string) => (
@@ -409,13 +432,19 @@ export const RelatedPanel = ({
   );
   return (
     <div data-test-subj="nightshiftKnowledgeRelated">
-      {data.ownedBy.length > 0
+      {/* A service's owner is in its own header and owner panel, so it is not repeated here. */}
+      {data.ownedBy.length > 0 && node.kind !== 'service'
         ? section(
             i18n.translate('xpack.nightshift.knowledge.related.ownedBy', {
               defaultMessage: 'Owned by',
             }),
             undefined,
-            <ItemList items={data.ownedBy} onOpen={onOpen} testSubj="nightshiftKnowledgeOwnedBy" />,
+            <ItemList
+              items={data.ownedBy}
+              onOpen={onOpen}
+              entryFilter={entryFilter}
+              testSubj="nightshiftKnowledgeOwnedBy"
+            />,
             'ownedBy'
           )
         : null}
@@ -469,7 +498,12 @@ export const RelatedPanel = ({
               defaultMessage: 'Use with',
             }),
             data.useWith.length,
-            <ItemList items={data.useWith} onOpen={onOpen} testSubj="nightshiftKnowledgeUseWith" />,
+            <ItemList
+              items={data.useWith}
+              onOpen={onOpen}
+              entryFilter={entryFilter}
+              testSubj="nightshiftKnowledgeUseWith"
+            />,
             'useWith'
           )
         : null}
@@ -519,6 +553,7 @@ export const RelatedPanel = ({
             'sources'
           )
         : null}
+      <EvidenceSection sources={sources} evidence={evidence} filters={filters} />
       {data.possibly.length > 0 ? (
         <section data-test-subj="nightshiftKnowledgeRelatedSection-possibly">
           <EuiButtonEmpty
@@ -538,6 +573,7 @@ export const RelatedPanel = ({
             <ItemList
               items={data.possibly}
               onOpen={onOpen}
+              entryFilter={entryFilter}
               testSubj="nightshiftKnowledgePossibly"
             />
           ) : null}

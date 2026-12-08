@@ -21,6 +21,8 @@ export interface SuggestionValue {
   /** What people read: "Runbook", "Resilience", a connector's name. */
   label: string;
   kind?: KnowledgeNodeKind;
+  /** When it happened, for keys that list the newest first (investigations). */
+  recency?: string;
 }
 
 export interface Suggestion extends SuggestionValue {
@@ -71,6 +73,14 @@ export const getKeyLabel = (key: FilterKey): string => {
       return i18n.translate('xpack.nightshift.knowledge.search.key.text', {
         defaultMessage: 'text',
       });
+    case 'related':
+      return i18n.translate('xpack.nightshift.knowledge.search.key.related', {
+        defaultMessage: 'related',
+      });
+    case 'record':
+      return i18n.translate('xpack.nightshift.knowledge.search.key.record', {
+        defaultMessage: 'record',
+      });
   }
 };
 
@@ -79,7 +89,8 @@ export const buildVocabulary = (
   graph: KnowledgeGraph,
   teams: Team[],
   resolveSource: (id: string) => string,
-  resolveInvestigation: (id: string) => string = (id) => id
+  resolveInvestigation: (id: string) => string = (id) => id,
+  investigationRecency: (id: string) => string | undefined = () => undefined
 ): Map<FilterKey, SuggestionValue[]> => {
   const vocabulary = new Map<FilterKey, SuggestionValue[]>();
   const add = (entry: SuggestionValue) => {
@@ -103,12 +114,26 @@ export const buildVocabulary = (
       add({ key: 'source', value: source, label: resolveSource(source) });
     }
     for (const id of node.foundIn ?? []) {
-      add({ key: 'investigation', value: id, label: resolveInvestigation(id) });
+      add({
+        key: 'investigation',
+        value: id,
+        label: resolveInvestigation(id),
+        recency: investigationRecency(id),
+      });
     }
     for (const tag of node.tags ?? []) {
       add({ key: 'tag', value: tag, label: tag });
     }
+    // `related:` suggests entries by title; the teams and services come from their own keys.
+    add({ key: 'related', value: node.id, label: node.label, kind: node.kind });
   }
+  add({
+    key: 'record',
+    value: 'none',
+    label: i18n.translate('xpack.nightshift.knowledge.search.recordNone', {
+      defaultMessage: 'Not in Teams or Services yet',
+    }),
+  });
   for (const team of teams) {
     add({ key: 'team', value: team.slug, label: team.name, kind: 'team' });
     if (team.services.length > 0) {
@@ -159,6 +184,9 @@ export const buildSuggestions = ({
     if (onlyKey && key !== onlyKey) {
       continue;
     }
+    if ((key === 'related' || key === 'record') && !onlyKey) {
+      continue;
+    }
     if (key === 'title' || key === 'text') {
       if (text.length > 0) {
         suggestions.push({ key, value: text, label: text, count: countWith(key, text) });
@@ -183,6 +211,7 @@ export const buildSuggestions = ({
         const startsB = Number(b.label.toLowerCase().startsWith(needle));
         return (
           Number(b.count > 0) - Number(a.count > 0) ||
+          (key === 'investigation' ? (b.recency ?? '').localeCompare(a.recency ?? '') : 0) ||
           startsB - startsA ||
           b.count - a.count ||
           a.label.localeCompare(b.label)

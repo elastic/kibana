@@ -8,10 +8,12 @@
 export {
   WIKI_ENTITY_TYPES,
   WIKI_PAGE_STATUSES,
+  WIKI_LIST_CEILING,
   type WikiEntityType,
   type WikiPageStatus,
   type WikiPageSummary,
   type WikiPage,
+  type WikiEvidence,
   type WikiStats,
   type ListWikiPagesResponse,
   type GetWikiPageResponse,

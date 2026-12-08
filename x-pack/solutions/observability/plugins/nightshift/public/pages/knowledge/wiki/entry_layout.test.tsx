@@ -9,6 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import { buildKnowledgeGraph, memoryNodeId, serviceNodeId } from './knowledge_graph';
 import { EntryLayout, withoutLeadingTitle } from './entry_layout';
@@ -23,11 +24,17 @@ jest.mock('../../../hooks/use_kibana', () => ({
   }),
 }));
 
+jest.mock('../../../data/sandbox_connectors/use_fetch_sandbox_connectors', () => ({
+  useFetchSandboxConnectors: () => ({ data: { connectors: [] } }),
+}));
+
 const wrap = (ui: React.ReactElement) =>
   render(
-    <EuiProvider>
-      <I18nProvider>{ui}</I18nProvider>
-    </EuiProvider>
+    <QueryClientProvider client={new QueryClient()}>
+      <EuiProvider>
+        <I18nProvider>{ui}</I18nProvider>
+      </EuiProvider>
+    </QueryClientProvider>
   );
 
 const teams: Team[] = [
@@ -118,6 +125,30 @@ describe('EntryLayout', () => {
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryMore'));
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryAction-archive'));
     expect(onArchive).toHaveBeenCalled();
+  });
+
+  it('shows an Evidence section, collapsed, below the related sections when the entry has any', () => {
+    const node = graph.byId.get(memoryNodeId('m1'))!;
+    wrap(
+      <EntryLayout
+        graph={graph}
+        node={node}
+        onOpen={jest.fn()}
+        investigations={['conv-12345678']}
+        sources={['slack']}
+        evidence={[
+          { source: 'rootly', label: 'Rootly team: SRE', url: 'https://rootly.com/account/teams' },
+        ]}
+        details={[]}
+        actions={[]}
+      />
+    );
+    const evidence = screen.getByTestId('nightshiftKnowledgeEvidence');
+    expect(evidence).toHaveTextContent('Evidence');
+    expect(screen.getByRole('button', { name: /evidence/i })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
   });
 
   it('has a footer to confirm or report, and the report goes to Nightshift with the note', () => {

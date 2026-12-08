@@ -11,7 +11,7 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { MemoryRouter, Route } from 'react-router-dom';
 import { GroupByControl } from './group_by_control';
-import type { GroupBy } from './grouping';
+import { readSavedGroup, type GroupBy } from './grouping';
 
 let location: { search: string } = { search: '' };
 
@@ -51,7 +51,6 @@ describe('GroupByControl', () => {
       'Service',
       'Confidence',
       'Source',
-      'Investigation',
     ]);
     expect(screen.getByTestId('nightshiftKnowledgeGroupByOption-type')).toHaveAttribute(
       'aria-selected',
@@ -59,19 +58,42 @@ describe('GroupByControl', () => {
     );
   });
 
-  it('puts the choice in the URL; Type is the default so it adds nothing, None says so', () => {
-    renderControl('type', '?view=list&type=runbook');
+  it("puts the choice in the URL, always, and remembers it as the person's own default", () => {
+    window.localStorage.clear();
+    renderControl('team', '?view=list&type=runbook');
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupBy'));
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupByOption-service'));
     expect(new URLSearchParams(location.search).get('group')).toBe('service');
     expect(new URLSearchParams(location.search).get('type')).toBe('runbook');
+    expect(readSavedGroup()).toBe('service');
 
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupBy'));
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupByOption-none'));
     expect(new URLSearchParams(location.search).get('group')).toBe('none');
 
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupBy'));
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupByOption-type'));
-    expect(new URLSearchParams(location.search).has('group')).toBe(false);
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupByOption-team'));
+    expect(new URLSearchParams(location.search).get('group')).toBe('team');
+  });
+
+  it('shows how many values each option has, dims one-value options and says nothing for None', () => {
+    render(
+      <EuiProvider>
+        <I18nProvider>
+          <MemoryRouter initialEntries={['/knowledge/wiki']}>
+            <GroupByControl
+              group="team"
+              valueCounts={{ type: 9, team: 14, service: 1, confidence: 3, source: 5 }}
+            />
+          </MemoryRouter>
+        </I18nProvider>
+      </EuiProvider>
+    );
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupBy'));
+    const text = (id: string) => screen.getByTestId(`nightshiftKnowledgeGroupByOption-${id}`);
+    expect(text('team')).toHaveTextContent('14 values');
+    expect(text('service')).toHaveTextContent('1 value');
+    expect(text('none')).toHaveTextContent(/^None$/);
+    expect(text('service').className).not.toEqual(text('team').className);
   });
 });

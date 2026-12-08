@@ -32,37 +32,58 @@ export interface GraphLayout {
 }
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-const MEMBER_SPACING = 13;
-const CLUSTER_GAP = 36;
+// Every node carries its type icon, so the nodes are big enough (about 24px across at zoom 1) and
+// spaced to leave room for them.
+const MEMBER_SPACING = 28;
+const CLUSTER_GAP = 48;
 
+/**
+ * The size of a node: a team grows with how much it holds, a service with how many investigations
+ * concern it; everything else is the same size.
+ */
 export const nodeRadius = (node: KnowledgeNode, memberCount: number): number => {
   if (node.kind === 'team') {
-    return Math.min(28, 11 + Math.sqrt(memberCount) * 1.6);
+    return Math.min(34, 15 + Math.sqrt(memberCount) * 1.8);
   }
   if (node.kind === 'service') {
-    return 4 + Math.min(7, Math.sqrt(node.investigations) * 2);
+    return 11 + Math.min(6, Math.sqrt(node.investigations) * 1.5);
   }
-  return 6;
+  return 11;
 };
+
+/** How the map groups its clusters: the cluster of each node, and the node that is a cluster's hub. */
+export interface ClusterGrouping {
+  /** Node id to the id of its cluster; a node with none sits in `fallback`. */
+  assign: Map<string, string>;
+  /** Cluster id to the node that sits at its centre (a team's own node, for example). */
+  hubs?: Map<string, string>;
+  /** The cluster for entries with no value; placed last. */
+  fallback: string;
+}
 
 /**
  * Each team is a hub with its services spread around it on a sunflower spiral, and the clusters are
  * packed outward from the centre, biggest first. Deterministic, so the map does not jump between
  * renders, and fast enough for thousands of nodes.
  */
-export const layoutKnowledgeGraph = (graph: KnowledgeGraph): GraphLayout => {
+export const layoutKnowledgeGraph = (
+  graph: KnowledgeGraph,
+  grouping?: ClusterGrouping
+): GraphLayout => {
   const members = new Map<string, KnowledgeNode[]>();
   for (const node of graph.nodes) {
-    const list = members.get(node.cluster) ?? [];
+    const clusterId = grouping ? (grouping.assign.get(node.id) ?? grouping.fallback) : node.cluster;
+    const list = members.get(clusterId) ?? [];
     list.push(node);
-    members.set(node.cluster, list);
+    members.set(clusterId, list);
   }
 
   const positions = new Map<string, NodePosition>();
   const local: Array<{ id: string; r: number; nodes: Array<[string, NodePosition]> }> = [];
 
   for (const [clusterId, nodes] of members) {
-    const hub = nodes.find((node) => node.id === clusterId);
+    const hubId = grouping ? grouping.hubs?.get(clusterId) : clusterId;
+    const hub = hubId === undefined ? undefined : nodes.find((node) => node.id === hubId);
     const rest = nodes
       .filter((node) => node !== hub)
       // Busy and certain nodes sit nearest the hub.
@@ -89,7 +110,14 @@ export const layoutKnowledgeGraph = (graph: KnowledgeGraph): GraphLayout => {
   }
 
   // Teams first, then the loose clusters, each biggest first.
-  const order = (id: string) => (id === UNOWNED_CLUSTER ? 1 : id === KNOWLEDGE_CLUSTER ? 2 : 0);
+  const order = (id: string) =>
+    grouping
+      ? Number(id === grouping.fallback)
+      : id === UNOWNED_CLUSTER
+        ? 1
+        : id === KNOWLEDGE_CLUSTER
+          ? 2
+          : 0;
   local.sort((a, b) => order(a.id) - order(b.id) || b.r - a.r || a.id.localeCompare(b.id));
 
   const clusters: ClusterPosition[] = [];

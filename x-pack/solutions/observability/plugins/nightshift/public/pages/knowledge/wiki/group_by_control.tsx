@@ -12,7 +12,7 @@ import { i18n } from '@kbn/i18n';
 import { PopoverSelect } from '../popover_select';
 import { ConfidenceMeter } from './confidence_indicator';
 import type { Dimension } from './facets';
-import { GROUP_OPTIONS, type GroupBy } from './grouping';
+import { GROUP_OPTIONS, saveGroup, type GroupBy } from './grouping';
 import { KIND_ICONS } from './kind_style';
 
 export const GROUP_LABELS: Record<GroupBy, string> = {
@@ -26,9 +26,6 @@ export const GROUP_LABELS: Record<GroupBy, string> = {
     defaultMessage: 'Confidence',
   }),
   source: i18n.translate('xpack.nightshift.knowledge.group.source', { defaultMessage: 'Source' }),
-  investigation: i18n.translate('xpack.nightshift.knowledge.group.investigation', {
-    defaultMessage: 'Investigation',
-  }),
 };
 
 /** The icon of a grouping, matching the icons its group headers carry. */
@@ -52,8 +49,23 @@ const groupIcon = (dimension: Dimension) =>
     />
   );
 
-/** "Group by: Service ▾". The choice lives in the URL as `?group=`, one history entry each. */
-export const GroupByControl = ({ group }: { group: GroupBy }) => {
+/**
+ * "Group by: Service ▾", with how many values each option would split the list into, over the
+ * entries that match the filters. An option with one value is dimmed: grouping by it changes
+ * nothing. The choice lives in the URL as `?group=` (one history entry each) and is remembered
+ * in the browser as the person's own default.
+ */
+export const GroupByControl = ({
+  group,
+  valueCounts,
+  onChange,
+}: {
+  group: GroupBy;
+  /** Distinct values per grouping among the matching entries. */
+  valueCounts?: Partial<Record<GroupBy, number>>;
+  /** Called with a choice made by hand, so drill-downs know not to undo it. */
+  onChange?: (group: GroupBy) => void;
+}) => {
   const history = useHistory();
   const { search } = useLocation();
   return (
@@ -65,15 +77,22 @@ export const GroupByControl = ({ group }: { group: GroupBy }) => {
         value: option,
         label: GROUP_LABELS[option],
         icon: option === 'none' ? undefined : groupIcon(option),
+        note:
+          option === 'none' || valueCounts?.[option] === undefined
+            ? undefined
+            : i18n.translate('xpack.nightshift.knowledge.group.values', {
+                defaultMessage: '{count, plural, one {# value} other {# values}}',
+                values: { count: valueCounts[option] },
+              }),
+        dimmed: option !== 'none' && valueCounts?.[option] === 1,
       }))}
       value={group}
       onChange={(next) => {
         const params = new URLSearchParams(search);
-        params.delete('group');
-        // Type is the default; "none" has to be said out loud.
-        if (next !== 'type') {
-          params.set('group', next);
-        }
+        // Always said out loud: the default can change, a link should keep its grouping.
+        params.set('group', next);
+        saveGroup(next);
+        onChange?.(next);
         history.push({ search: params.toString() });
       }}
       testSubject="nightshiftKnowledgeGroupBy"

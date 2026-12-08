@@ -19,7 +19,7 @@ import {
   teamNodeId,
 } from './knowledge_graph';
 import { layoutKnowledgeGraph } from './graph_layout';
-import { KnowledgeMap } from './knowledge_map';
+import { CARD_LEAVE_DELAY, KnowledgeMap } from './knowledge_map';
 import { HOVER_DELAY, NodeHoverCard, buildHoverCard } from './node_hover_card';
 import type { WikiPageSummary } from './types';
 
@@ -160,6 +160,10 @@ describe('the map hover card', () => {
     );
     expect(screen.getByTestId('nightshiftKnowledgeHoverCard')).toHaveTextContent('Click to open');
     fireEvent.pointerLeave(screen.getByTestId(nodeId));
+    // A moment to reach the card, whose buttons can be clicked; then it closes.
+    act(() => {
+      jest.advanceTimersByTime(CARD_LEAVE_DELAY + 10);
+    });
     expect(screen.queryByTestId('nightshiftKnowledgeHoverCard')).not.toBeInTheDocument();
   });
 

@@ -34,6 +34,8 @@ export const FILTER_KEYS = [
   'tag',
   'title',
   'text',
+  'related',
+  'record',
 ] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 export type FilterValues = Partial<Record<FilterKey, string[]>>;
@@ -49,6 +51,12 @@ export const MULTI_VALUED_KEYS: readonly FilterKey[] = [
   'source',
   'investigation',
 ];
+
+/**
+ * The value that stands for "has none": the "No team" group, and the filter it applies. Entries
+ * with no value on a dimension are found with it.
+ */
+export const NO_VALUE = '__other__';
 
 /** The dimensions the composition strip can group by. */
 export type Dimension = 'type' | 'team' | 'service' | 'confidence' | 'source' | 'investigation';
@@ -79,13 +87,21 @@ export const RUNBOOK_KINDS: ReadonlySet<KnowledgeNodeKind> = new Set(['runbook',
 
 const isOwnerOnly = (kind: KnowledgeNodeKind) => kind === 'team' || kind === 'service';
 
-/** True when something besides ownership is known about a service. */
+/**
+ * True when something besides ownership is known about a service: it has a wiki page of its own
+ * (an import writes one for each service it reads), investigations, or linked knowledge.
+ */
 export const hasKnowledge = (graph: KnowledgeGraph, node: KnowledgeNode): boolean =>
   node.kind !== 'service' ||
+  node.pageId !== undefined ||
   node.investigations > 0 ||
   [...(graph.neighbours.get(node.id) ?? [])].some(
     (id) => !isOwnerOnly(graph.byId.get(id)?.kind ?? 'service')
   );
+
+/** How many services are only ownership records: left out of every count unless asked for. */
+export const countEmptyServices = (graph: KnowledgeGraph): number =>
+  graph.nodes.filter((node) => node.kind === 'service' && !hasKnowledge(graph, node)).length;
 
 /** The wiki status words people search by. */
 export const statusOf = (node: KnowledgeNode): string | undefined =>
@@ -173,7 +189,17 @@ export const matchesValue = (
     case 'confidence':
     case 'source':
     case 'investigation':
-      return valuesOf(index, node, key).includes(value);
+      return value === NO_VALUE
+        ? valuesOf(index, node, key).length === 0
+        : valuesOf(index, node, key).includes(value);
+    case 'related':
+      return relatedScope(graph, value).has(node.id);
+    case 'record':
+      // `record:none` is "Not in Teams / Services yet".
+      return (
+        (node.kind === 'team' || node.kind === 'service') &&
+        (value === 'none' ? node.record === 'none' : node.record === value)
+      );
     case 'owner':
       return node.kind === 'service' && (index.ownersOf.get(node.id) ?? []).includes(value);
     case 'status':
@@ -256,3 +282,8 @@ export const sortOptions = <Value extends string>(
 
 /** Service names, normalised, for "owner" and "service" suggestions. */
 export const serviceKey = nameKey;
+
+/** What can be grouped by: investigations are too many to be groups, so they only filter. */
+export const GROUP_DIMENSIONS: readonly Dimension[] = DIMENSIONS.filter(
+  (dimension) => dimension !== 'investigation'
+);

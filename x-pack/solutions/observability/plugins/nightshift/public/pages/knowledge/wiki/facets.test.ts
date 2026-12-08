@@ -14,7 +14,13 @@ import {
   teamNodeId,
   teamScope,
 } from './knowledge_graph';
-import { buildFacetIndex, createFacets, hasKnowledge, sortOptions } from './facets';
+import {
+  buildFacetIndex,
+  countEmptyServices,
+  createFacets,
+  hasKnowledge,
+  sortOptions,
+} from './facets';
 import { buildSuggestions, buildVocabulary, parseKeyPrefix } from './suggestions';
 import { decodePill, encodePill, filtersFromPills, pillsFromFilters } from './search_bar';
 import { filtersFromParams, modesFromParams } from './tab';
@@ -97,6 +103,27 @@ describe('createFacets', () => {
     expect(hasKnowledge(graph, quiet)).toBe(false);
     expect(createFacets(graph, index, {}, scope).matching).not.toContain(quiet);
     expect(createFacets(graph, index, {}, { showEmpty: true }).matching).toContain(quiet);
+  });
+
+  it('counts a service with a wiki page of its own as known, even with nothing linked to it', () => {
+    const withPage = buildKnowledgeGraph({
+      teams,
+      serviceCounts: [],
+      pages: [page('wiki_service_imported-only', 'imported-only', 'service')],
+    });
+    const node = withPage.byId.get(serviceNodeId('imported-only'))!;
+    expect(node.pageId).toBe('wiki_service_imported-only');
+    expect(hasKnowledge(withPage, node)).toBe(true);
+    // The ownership-only service next to it is still left out.
+    expect(hasKnowledge(withPage, withPage.byId.get(serviceNodeId('quiet-service'))!)).toBe(false);
+  });
+
+  it('counts the hidden services, so the header can say why its numbers are lower', () => {
+    const hidden = countEmptyServices(graph);
+    const shown = createFacets(graph, index, {}, scope).matching;
+    const all = createFacets(graph, index, {}, { showEmpty: true }).matching;
+    expect(hidden).toBeGreaterThan(0);
+    expect(shown.length + hidden).toBe(all.length);
   });
 
   it('counts what is on screen: choosing a value narrows every other count, and its own too', () => {

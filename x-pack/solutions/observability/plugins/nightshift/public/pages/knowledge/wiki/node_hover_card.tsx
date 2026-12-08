@@ -7,10 +7,12 @@
 
 import React from 'react';
 import {
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
   EuiText,
+  EuiToolTip,
   useEuiTheme,
   type IconType,
 } from '@elastic/eui';
@@ -21,6 +23,8 @@ import { useQueryClient } from '@kbn/react-query';
 import { confidenceOf, getConfidenceLabel, type ConfidenceLevel } from './confidence';
 import { ConfidenceMeter } from './confidence_indicator';
 import type { Breakdown } from './facets';
+import type { EntryFilterActions } from './entry_filter';
+import { relationshipCount } from './relationships';
 import type { KnowledgeGraph, KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
 import { KIND_ICONS, useKindColors } from './kind_style';
@@ -150,7 +154,20 @@ const useCachedInvestigation = (id: string | undefined): InvestigationInfo | und
 };
 
 /** A small card about a node on the map: what it is, how sure we are, a line about it. */
-export const NodeHoverCard = ({ graph, node }: { graph: KnowledgeGraph; node: KnowledgeNode }) => {
+export const NodeHoverCard = ({
+  graph,
+  node,
+  onShowRelationships,
+  entryFilter,
+}: {
+  graph: KnowledgeGraph;
+  node: KnowledgeNode;
+  /** Opens the map around this entry. */
+  onShowRelationships?: (node: KnowledgeNode) => void;
+  /** One-click "filter by this entry". */
+  entryFilter?: EntryFilterActions;
+}) => {
+  const relationships = relationshipCount(graph, node.id);
   const { euiTheme } = useEuiTheme();
   const colors = useKindColors();
   const data = buildHoverCard(graph, node, useCachedInvestigation(node.foundIn?.[0]));
@@ -268,6 +285,58 @@ export const NodeHoverCard = ({ graph, node }: { graph: KnowledgeGraph; node: Kn
           </EuiText>
         </EuiFlexItem>
       </EuiFlexGroup>
+      {onShowRelationships || entryFilter ? (
+        <EuiFlexGroup
+          gutterSize="xs"
+          responsive={false}
+          wrap
+          className={css`
+            margin-block-start: ${euiTheme.size.xs};
+          `}
+        >
+          {onShowRelationships ? (
+            <EuiFlexItem grow={false}>
+              <EuiToolTip
+                content={
+                  relationships === 0
+                    ? i18n.translate('xpack.nightshift.knowledge.hover.noRelationships', {
+                        defaultMessage: 'No relationships yet',
+                      })
+                    : undefined
+                }
+              >
+                <EuiButtonEmpty
+                  size="xs"
+                  iconType="graphApp"
+                  isDisabled={relationships === 0}
+                  onClick={() => onShowRelationships(node)}
+                  data-test-subj="nightshiftKnowledgeHoverRelationships"
+                >
+                  {i18n.translate('xpack.nightshift.knowledge.hover.showRelationships', {
+                    defaultMessage: 'Show relationships',
+                  })}
+                </EuiButtonEmpty>
+              </EuiToolTip>
+            </EuiFlexItem>
+          ) : null}
+          {entryFilter ? (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                iconType="filter"
+                color={entryFilter.isActive(node) ? 'primary' : 'text'}
+                aria-pressed={entryFilter.isActive(node)}
+                onClick={() => entryFilter.toggle(node)}
+                data-test-subj="nightshiftKnowledgeHoverFilter"
+              >
+                {i18n.translate('xpack.nightshift.knowledge.hover.filterByThis', {
+                  defaultMessage: 'Filter by this',
+                })}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          ) : null}
+        </EuiFlexGroup>
+      ) : null}
     </div>
   );
 };

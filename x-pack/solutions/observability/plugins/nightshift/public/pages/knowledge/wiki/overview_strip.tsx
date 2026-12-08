@@ -342,6 +342,14 @@ export const OverviewStrip = ({
                     anchorPosition="downCenter"
                     display="block"
                     panelPaddingSize="s"
+                    // The popover's own wrappers must fill the tile, or the button's 100% height
+                    // resolves to its content and the "+N more" tile leaves empty space below it.
+                    className={css`
+                      block-size: 100%;
+                      .euiPopover__anchor {
+                        block-size: 100%;
+                      }
+                    `}
                     button={button}
                     panelProps={{ 'data-test-subj': 'nightshiftKnowledgeOverviewMorePanel' }}
                     panelStyle={{ maxBlockSize: 320, overflowY: 'auto', inlineSize: 280 }}

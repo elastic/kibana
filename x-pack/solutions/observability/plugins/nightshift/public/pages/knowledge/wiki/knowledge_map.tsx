@@ -6,12 +6,21 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EuiButtonIcon, EuiPanel, EuiText, useEuiTheme } from '@elastic/eui';
+import { EuiButtonIcon, EuiIcon, EuiPanel, EuiText, useEuiTheme } from '@elastic/eui';
 import { css, keyframes } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
-import { UNOWNED_CLUSTER, type KnowledgeGraph, type KnowledgeNode } from './knowledge_graph';
+import {
+  UNOWNED_CLUSTER,
+  type KnowledgeGraph,
+  type KnowledgeNode,
+  type KnowledgeNodeKind,
+} from './knowledge_graph';
 import type { GraphLayout } from './graph_layout';
-import { useKindColors } from './kind_style';
+import { KIND_ICONS, useKindColors } from './kind_style';
+import { MapKey } from './map_key';
+import { MIN_ZOOM, ZOOM_STEP, wheelZoomFactor, zoomToward } from './map_zoom';
+import { NO_VALUE } from './facets';
+import { readableTextColor } from './treemap_layout';
 import { HOVER_DELAY } from './node_hover_card';
 import {
   CONFIDENCE_LEVELS,
@@ -26,8 +35,12 @@ interface Transform {
   k: number;
 }
 
-const MIN_ZOOM = 0.15;
-const MAX_ZOOM = 6;
+/** A node whose radius is under this many screen pixels is a plain dot; bigger ones show the icon. */
+const ICON_MIN_RADIUS_PX = 8;
+const DOT_PX = 3;
+export const CARD_LEAVE_DELAY = 220;
+/** The entry whose relationships are shown is drawn this much bigger. */
+const CENTER_SCALE = 1.5;
 /** Service names appear once you zoom in far enough to read them. */
 const LABEL_ZOOM = 1.6;
 /** A hub with dozens of services would bury the map in labels. */
@@ -70,6 +83,29 @@ export interface KnowledgeMapProps {
   height: number;
   /** The content of the card that opens when the pointer rests on a node. */
   renderHoverCard?: (node: KnowledgeNode) => React.ReactNode;
+  /**
+   * Set when the map is grouped: what each cluster is called and holds, and what a click on its
+   * label does. Without it the clusters are drawn as before.
+   */
+  clusterInfo?: {
+    labels: Map<string, { label: string; count: number; kind?: KnowledgeNodeKind }>;
+    /** What the clusters are, for the key: "teams". */
+    groupingLabel: string;
+    onClusterClick: (value: string) => void;
+  };
+  /** Other groups a node belongs to besides its cluster, drawn as faint links. */
+  alsoIn?: Map<string, string[]>;
+  /** With no grouping there are no clusters, just the links. */
+  showClusters?: boolean;
+  /** The key: clicking a type toggles it as a filter. */
+  activeTypes?: string[];
+  onToggleType?: (kind: KnowledgeNodeKind) => void;
+  /** The entry whose relationships are shown: drawn larger and outlined. */
+  centerId?: string;
+  /** What each link says, drawn on it (relationships view). */
+  edgeLabels?: Map<string, string>;
+  /** Anything else to float over the map, e.g. the investigations an entry was found in. */
+  overlay?: React.ReactNode;
 }
 
 export function KnowledgeMap({
@@ -82,6 +118,14 @@ export function KnowledgeMap({
   onSelect,
   height,
   renderHoverCard,
+  clusterInfo,
+  alsoIn,
+  showClusters = true,
+  activeTypes = [],
+  onToggleType,
+  centerId,
+  edgeLabels,
+  overlay,
 }: KnowledgeMapProps) {
   const { euiTheme } = useEuiTheme();
   const colors = useKindColors();
@@ -100,6 +144,11 @@ export function KnowledgeMap({
   const hideCard = () => {
     clearTimeout(cardTimer.current);
     setCardId(undefined);
+  };
+  // Leaving a node gives the pointer a moment to reach the card, whose buttons can be clicked.
+  const hideCardSoon = () => {
+    clearTimeout(cardTimer.current);
+    cardTimer.current = setTimeout(() => setCardId(undefined), CARD_LEAVE_DELAY);
   };
   const drag = useRef<{ x: number; y: number; moved: boolean } | undefined>();
   useEffect(() => () => clearTimeout(cardTimer.current), []);
@@ -171,14 +220,7 @@ export function KnowledgeMap({
 
   const zoomAt = useCallback((factor: number, px: number, py: number) => {
     interacted.current = true;
-    setTransform((current) => {
-      if (!current) {
-        return current;
-      }
-      const k = clamp(current.k * factor, MIN_ZOOM, MAX_ZOOM);
-      const ratio = k / current.k;
-      return { k, x: px - (px - current.x) * ratio, y: py - (py - current.y) * ratio };
-    });
+    setTransform((current) => (current ? zoomToward(current, factor, px, py) : current));
   }, []);
 
   // React registers wheel listeners as passive, so the page would scroll as well as the map zoom.
@@ -190,7 +232,12 @@ export function KnowledgeMap({
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const rect = svg.getBoundingClientRect();
-      zoomAt(Math.exp(-event.deltaY * 0.0015), event.clientX - rect.left, event.clientY - rect.top);
+      // Lines and pages become pixels, a flick is capped, and pinch has its own gentler rate.
+      zoomAt(
+        wheelZoomFactor(event, rect.height),
+        event.clientX - rect.left,
+        event.clientY - rect.top
+      );
     };
     svg.addEventListener('wheel', onWheel, { passive: false });
     return () => svg.removeEventListener('wheel', onWheel);
@@ -218,7 +265,30 @@ export function KnowledgeMap({
     pointer-events: none;
   `;
 
+  const clusterLabelClass = css`
+    paint-order: stroke;
+    stroke: ${euiTheme.colors.backgroundBasePlain};
+    stroke-width: ${3 / t.k}px;
+    stroke-linejoin: round;
+    cursor: pointer;
+    &:hover,
+    &:focus-visible {
+      fill: ${euiTheme.colors.primary};
+      text-decoration: underline;
+      outline: none;
+    }
+  `;
   const visibleNodes = graph.nodes.filter((node) => !hidden.has(node.id));
+  const typeCounts = [
+    ...visibleNodes
+      .reduce(
+        (counts, node) => counts.set(node.kind, (counts.get(node.kind) ?? 0) + 1),
+        new Map<KnowledgeNodeKind, number>()
+      )
+      .entries(),
+  ]
+    .map(([kind, count]) => ({ kind, count }))
+    .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
   const teamOf = (clusterId: string) => graph.byId.get(clusterId);
 
   // While searching, only the matches (and what you point at) are named, so they stand out.
@@ -275,6 +345,15 @@ export function KnowledgeMap({
             (current) => current && { ...current, x: current.x + dx, y: current.y + dy }
           );
         }}
+        onDoubleClick={(event) => {
+          // On empty space (not a node or a cluster label), a double click is one step in.
+          const target = event.target as Element;
+          if (target.closest?.('[data-node-id]') || target.closest?.('[role=button]')) {
+            return;
+          }
+          const rect = event.currentTarget.getBoundingClientRect();
+          zoomAt(ZOOM_STEP, event.clientX - rect.left, event.clientY - rect.top);
+        }}
         onPointerUp={(event) => {
           const start = drag.current;
           drag.current = undefined;
@@ -297,42 +376,77 @@ export function KnowledgeMap({
           ))}
         </defs>
         <g transform={`translate(${t.x},${t.y}) scale(${t.k})`}>
-          {layout.clusters.map((cluster) => {
-            const hub = teamOf(cluster.id);
-            const unowned = cluster.id === UNOWNED_CLUSTER;
-            return (
-              <g key={cluster.id} opacity={focusSet && !focusSet.has(cluster.id) ? 0.4 : 1}>
-                <circle
-                  cx={cluster.x}
-                  cy={cluster.y}
-                  r={cluster.r}
-                  fill={`url(#nightshift-halo-${hub?.kind ?? 'service'})`}
-                  stroke={unowned ? euiTheme.colors.borderBaseSubdued : 'none'}
-                  strokeDasharray={unowned ? `${6 / t.k} ${6 / t.k}` : undefined}
-                  strokeWidth={1 / t.k}
-                />
-                {!hub && (
-                  <text
-                    x={cluster.x}
-                    y={cluster.y - cluster.r - 6 / t.k}
-                    textAnchor="middle"
-                    fontSize={12 / t.k}
-                    fontWeight={600}
-                    fill={euiTheme.colors.textSubdued}
-                    className={textHalo}
-                  >
-                    {unowned
+          {showClusters
+            ? layout.clusters.map((cluster) => {
+                const hub = teamOf(cluster.id);
+                const info = clusterInfo?.labels.get(cluster.id);
+                const unowned = clusterInfo
+                  ? cluster.id === NO_VALUE
+                  : cluster.id === UNOWNED_CLUSTER;
+                const haloKind = clusterInfo ? (info?.kind ?? 'service') : (hub?.kind ?? 'service');
+                const label = clusterInfo
+                  ? info && `${info.label} · ${info.count}`
+                  : hub
+                    ? undefined
+                    : unowned
                       ? i18n.translate('xpack.nightshift.knowledge.map.unowned', {
                           defaultMessage: 'No owner',
                         })
                       : i18n.translate('xpack.nightshift.knowledge.map.otherKnowledge', {
                           defaultMessage: 'Other knowledge',
-                        })}
-                  </text>
-                )}
-              </g>
-            );
-          })}
+                        });
+                return (
+                  <g key={cluster.id} opacity={focusSet && !focusSet.has(cluster.id) ? 0.4 : 1}>
+                    <circle
+                      cx={cluster.x}
+                      cy={cluster.y}
+                      r={cluster.r}
+                      fill={`url(#nightshift-halo-${haloKind})`}
+                      stroke={unowned ? euiTheme.colors.borderBaseSubdued : 'none'}
+                      strokeDasharray={unowned ? `${6 / t.k} ${6 / t.k}` : undefined}
+                      strokeWidth={1 / t.k}
+                    />
+                    {label && (
+                      <text
+                        x={cluster.x}
+                        y={cluster.y - cluster.r - 6 / t.k}
+                        textAnchor="middle"
+                        fontSize={12 / t.k}
+                        fontWeight={600}
+                        fill={euiTheme.colors.textSubdued}
+                        className={clusterInfo ? clusterLabelClass : textHalo}
+                        role={clusterInfo ? 'button' : undefined}
+                        tabIndex={clusterInfo ? 0 : undefined}
+                        aria-label={clusterInfo ? label : undefined}
+                        data-test-subj={`nightshiftKnowledgeMapCluster-${cluster.id}`}
+                        onPointerDown={clusterInfo ? (event) => event.stopPropagation() : undefined}
+                        onPointerUp={
+                          clusterInfo
+                            ? (event) => {
+                                event.stopPropagation();
+                                drag.current = undefined;
+                                clusterInfo.onClusterClick(cluster.id);
+                              }
+                            : undefined
+                        }
+                        onKeyDown={
+                          clusterInfo
+                            ? (event) => {
+                                if (event.key === 'Enter' || event.key === ' ') {
+                                  event.preventDefault();
+                                  clusterInfo.onClusterClick(cluster.id);
+                                }
+                              }
+                            : undefined
+                        }
+                      >
+                        {label}
+                      </text>
+                    )}
+                  </g>
+                );
+              })
+            : null}
           <g>
             {graph.edges.map((edge) => {
               if (hidden.has(edge.source) || hidden.has(edge.target)) {
@@ -346,22 +460,64 @@ export function KnowledgeMap({
               const lit =
                 focusId !== undefined && (edge.source === focusId || edge.target === focusId);
               return (
-                <line
-                  key={edge.id}
-                  x1={a.x}
-                  y1={a.y}
-                  x2={b.x}
-                  y2={b.y}
-                  stroke={lit ? euiTheme.colors.primary : euiTheme.colors.borderBasePlain}
-                  strokeOpacity={lit ? 0.9 : focusSet ? 0.06 : 0.22}
-                  strokeWidth={(lit ? 1.6 : 0.8) / t.k}
-                  strokeDasharray={
-                    edge.certainty === 'unconfirmed' ? `${3 / t.k} ${3 / t.k}` : undefined
-                  }
-                />
+                <g key={edge.id}>
+                  <line
+                    x1={a.x}
+                    y1={a.y}
+                    x2={b.x}
+                    y2={b.y}
+                    stroke={lit ? euiTheme.colors.primary : euiTheme.colors.borderBasePlain}
+                    strokeOpacity={lit ? 0.9 : focusSet ? 0.06 : edgeLabels ? 0.6 : 0.22}
+                    strokeWidth={(lit ? 1.6 : edgeLabels ? 1.2 : 0.8) / t.k}
+                    strokeDasharray={
+                      edge.certainty === 'unconfirmed' ? `${3 / t.k} ${3 / t.k}` : undefined
+                    }
+                  />
+                  {edgeLabels?.has(edge.id) ? (
+                    <text
+                      x={(a.x + b.x) / 2}
+                      y={(a.y + b.y) / 2}
+                      textAnchor="middle"
+                      fontSize={10 / t.k}
+                      fill={euiTheme.colors.textSubdued}
+                      className={textHalo}
+                      data-test-subj={`nightshiftKnowledgeMapEdgeLabel-${edge.id}`}
+                    >
+                      {edgeLabels.get(edge.id)}
+                    </text>
+                  ) : null}
+                </g>
               );
             })}
           </g>
+          {alsoIn && clusterInfo ? (
+            <g data-test-subj="nightshiftKnowledgeMapAlsoIn">
+              {[...alsoIn].flatMap(([nodeId, clusterIds]) => {
+                const from = layout.positions.get(nodeId);
+                if (!from || hidden.has(nodeId)) {
+                  return [];
+                }
+                return clusterIds.flatMap((clusterId) => {
+                  const to = layout.clusters.find((cluster) => cluster.id === clusterId);
+                  return to
+                    ? [
+                        <line
+                          key={`${nodeId}->${clusterId}`}
+                          x1={from.x}
+                          y1={from.y}
+                          x2={to.x}
+                          y2={to.y}
+                          stroke={euiTheme.colors.borderBasePlain}
+                          strokeOpacity={0.12}
+                          strokeWidth={0.8 / t.k}
+                          strokeDasharray={`${2 / t.k} ${4 / t.k}`}
+                        />,
+                      ]
+                    : [];
+                });
+              })}
+            </g>
+          ) : null}
           <g>
             {visibleNodes.map((node) => {
               const position = layout.positions.get(node.id);
@@ -374,16 +530,21 @@ export function KnowledgeMap({
               const level = confidenceOf(node).level;
               const confirmed = level === 'high';
               const low = level === 'low';
-              const isRound = node.kind === 'team' || node.kind === 'service';
+              const isCenter = node.id === centerId;
+              // One shape for every type: the icon says which. Far out, nodes shrink to dots.
+              const radius = position.r * (isCenter ? CENTER_SCALE : 1);
+              const showIcon = radius * t.k >= ICON_MIN_RADIUS_PX;
+              const drawn = showIcon ? radius : Math.max(radius * 0.45, DOT_PX / t.k);
               const shape = {
                 fill: color,
                 fillOpacity: confirmed ? 0.95 : low ? 0.3 : 0.6,
                 stroke: low ? color : euiTheme.colors.backgroundBasePlain,
                 strokeWidth: (low ? 1.2 : 1.5) / t.k,
                 // Dashes on a dot a few pixels wide read as noise, so only big nodes get them.
-                strokeDasharray: !low || position.r * t.k < 7 ? undefined : `${3 / t.k} ${2 / t.k}`,
+                strokeDasharray: !low || radius * t.k < 7 ? undefined : `${3 / t.k} ${2 / t.k}`,
                 strokeOpacity: low ? 0.9 : 1,
               };
+              const iconSize = radius * 1.15;
               const dimmed = isDimmed(node.id);
               const selected = node.id === selectedId;
               return (
@@ -405,7 +566,7 @@ export function KnowledgeMap({
                   }}
                   onPointerLeave={() => {
                     setHoverId(undefined);
-                    hideCard();
+                    hideCardSoon();
                   }}
                   onFocus={() => {
                     setHoverId(node.id);
@@ -444,29 +605,34 @@ export function KnowledgeMap({
                       strokeWidth={2 / t.k}
                     />
                   )}
-                  {isRound ? (
-                    <circle cx={position.x} cy={position.y} r={position.r} {...shape} />
-                  ) : (
-                    // Memories, trees and wiki pages are diamonds, so they read apart from services.
-                    <polygon
-                      points={[
-                        [position.x, position.y - position.r * 1.25],
-                        [position.x + position.r * 1.25, position.y],
-                        [position.x, position.y + position.r * 1.25],
-                        [position.x - position.r * 1.25, position.y],
-                      ]
-                        .map((point) => point.join(','))
-                        .join(' ')}
-                      {...shape}
-                    />
-                  )}
-                  {node.kind === 'team' && confirmed && (
+                  {isCenter && (
                     <circle
                       cx={position.x}
                       cy={position.y}
-                      r={position.r * 0.35}
-                      fill={euiTheme.colors.backgroundBasePlain}
+                      r={drawn + 4 / t.k}
+                      fill="none"
+                      stroke={euiTheme.colors.primary}
+                      strokeWidth={2.5 / t.k}
+                      data-test-subj="nightshiftKnowledgeMapCenter"
                     />
+                  )}
+                  <circle cx={position.x} cy={position.y} r={drawn} {...shape} />
+                  {showIcon && (
+                    <foreignObject
+                      x={position.x - iconSize / 2}
+                      y={position.y - iconSize / 2}
+                      width={iconSize}
+                      height={iconSize}
+                      pointerEvents="none"
+                    >
+                      <EuiIcon
+                        type={KIND_ICONS[node.kind]}
+                        color={readableTextColor(color)}
+                        style={{ width: iconSize, height: iconSize }}
+                        aria-hidden
+                        data-test-subj={`nightshiftKnowledgeMapIcon-${node.kind}`}
+                      />
+                    </foreignObject>
                   )}
                   {showLabel(node) && (
                     <text
@@ -504,7 +670,7 @@ export function KnowledgeMap({
           aria-label={i18n.translate('xpack.nightshift.knowledge.map.zoomIn', {
             defaultMessage: 'Zoom in',
           })}
-          onClick={() => zoomAt(1.4, width / 2, height / 2)}
+          onClick={() => zoomAt(ZOOM_STEP, width / 2, height / 2)}
           data-test-subj="nightshiftKnowledgeMapZoomIn"
         />
         <EuiButtonIcon
@@ -512,7 +678,7 @@ export function KnowledgeMap({
           aria-label={i18n.translate('xpack.nightshift.knowledge.map.zoomOut', {
             defaultMessage: 'Zoom out',
           })}
-          onClick={() => zoomAt(1 / 1.4, width / 2, height / 2)}
+          onClick={() => zoomAt(1 / ZOOM_STEP, width / 2, height / 2)}
         />
         <EuiButtonIcon
           iconType="fullScreen"
@@ -531,8 +697,19 @@ export function KnowledgeMap({
           width={width}
           height={height}
           render={renderHoverCard}
+          onEnter={() => clearTimeout(cardTimer.current)}
+          onLeave={hideCard}
         />
       ) : null}
+      {onToggleType ? (
+        <MapKey
+          types={typeCounts}
+          activeTypes={activeTypes}
+          onToggleType={onToggleType}
+          groupingLabel={showClusters ? clusterInfo?.groupingLabel : undefined}
+        />
+      ) : null}
+      {overlay}
       <LegendCard />
     </div>
   );
@@ -552,7 +729,11 @@ const HoverCardShell = ({
   width,
   height,
   render,
+  onEnter,
+  onLeave,
 }: {
+  onEnter?: () => void;
+  onLeave?: () => void;
   node?: KnowledgeNode;
   position?: { x: number; y: number; r: number };
   transform: Transform;
@@ -572,11 +753,13 @@ const HoverCardShell = ({
   return (
     <div
       role="tooltip"
+      onPointerEnter={onEnter}
+      onPointerLeave={onLeave}
       data-test-subj="nightshiftKnowledgeHoverCardShell"
       data-placement={above ? 'above' : 'below'}
       className={css`
         position: absolute;
-        pointer-events: none;
+        pointer-events: auto;
         z-index: 2;
         inline-size: ${CARD_WIDTH}px;
         left: ${left}px;

@@ -34,6 +34,7 @@ import { ConfidenceIndicator } from './confidence_indicator';
 import { SourceLogos } from './sources';
 import { investigationLabel, useInvestigationInfo } from './use_investigation_infos';
 import { useElementWidth } from './use_element_width';
+import { FilterByEntryButton, type EntryFilterActions } from './entry_filter';
 
 const MAX_RELATED = 3;
 
@@ -172,6 +173,8 @@ export interface KnowledgeListProps {
   onFilterInvestigation?: (id: string) => void;
   /** Set inside a group: what the group is, so its column and its own team or service are left out. */
   groupedBy?: { dimension: Dimension; value: string };
+  /** The one-click "filter by this entry" icon at the end of each title; shown on row hover. */
+  onFilterEntry?: EntryFilterActions;
 }
 
 /** A small button on a row: "Found in <title> — filter the wiki by it". */
@@ -216,6 +219,7 @@ export const KnowledgeList = ({
   paginated = true,
   onFilterInvestigation,
   groupedBy,
+  onFilterEntry,
 }: KnowledgeListProps) => {
   // Newest first; the table's own sorting only applies once someone clicks a header.
   const rows = useMemo(() => {
@@ -245,14 +249,39 @@ export const KnowledgeList = ({
             min-inline-size: 0;
             overflow-wrap: break-word;
             word-break: normal;
+            /* The filter icon appears on hover or focus, and always where there is no hover. */
+            .nightshiftKnowledgeRowFilter {
+              opacity: 0;
+              margin-inline-start: 4px;
+            }
+            &:hover .nightshiftKnowledgeRowFilter,
+            .nightshiftKnowledgeRowFilter:focus-visible,
+            .nightshiftKnowledgeRowFilter[aria-pressed='true'] {
+              opacity: 1;
+            }
+            @media (hover: none) {
+              .nightshiftKnowledgeRowFilter {
+                opacity: 1;
+              }
+            }
           `}
         >
-          <EuiLink
-            onClick={() => onOpen(row.node)}
-            data-test-subj={`nightshiftKnowledgeListOpen-${row.id}`}
-          >
-            {title}
-          </EuiLink>
+          <span className="nightshiftKnowledgeTitleCell">
+            <EuiLink
+              onClick={() => onOpen(row.node)}
+              data-test-subj={`nightshiftKnowledgeListOpen-${row.id}`}
+            >
+              {title}
+            </EuiLink>
+            {onFilterEntry ? (
+              <FilterByEntryButton
+                node={row.node}
+                active={onFilterEntry.isActive(row.node)}
+                onToggle={() => onFilterEntry.toggle(row.node)}
+                className="nightshiftKnowledgeRowFilter"
+              />
+            ) : null}
+          </span>
           {row.node.description ? (
             <EuiText
               size="xs"

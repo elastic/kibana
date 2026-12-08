@@ -6,31 +6,25 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  EuiAccordion,
-  EuiBadge,
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiIcon,
-  EuiPanel,
-  EuiSpacer,
-  EuiText,
-  useEuiTheme,
-  type IconType,
-} from '@elastic/eui';
-import { css } from '@emotion/css';
+import { EuiIcon, EuiSpacer, type IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ConfidenceLevel } from './confidence';
 import { ConfidenceMeter } from './confidence_indicator';
 import { ConfidenceBar } from './filter_list';
 import type { Dimension, FacetIndex } from './facets';
 import { OTHER_GROUP, defaultOpen, groupNodes, type EntryGroup } from './grouping';
-import type { KnowledgeNode } from './knowledge_graph';
+import type { KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
+import { getKindLabel } from './kind_labels';
+import { KIND_ICONS } from './kind_style';
 import { KnowledgeList, type KnowledgeListProps } from './knowledge_list';
+import {
+  GROUP_PAGE_SIZE,
+  GroupCard,
+  MAX_GROUP_ITEMS,
+} from '../../../components/ui/group_accordion';
 
 /** Rows an accordion shows before "Show N more". */
-export const GROUP_PAGE = 10;
+export const GROUP_PAGE = GROUP_PAGE_SIZE;
 
 export interface GroupDescription {
   label: string;
@@ -47,43 +41,22 @@ export interface GroupedListProps extends Omit<KnowledgeListProps, 'nodes' | 'pa
   expandSignal?: { open: boolean; at: number };
   /** Open this group and scroll to it, e.g. after its tile in the overview was clicked. */
   reveal?: { value: string; at: number };
+  /** The group that starts open: the last value filtered to. */
+  initialOpen?: string;
+  /** The values filtered to on this dimension: only they make groups. */
+  selectedValues?: string[];
+  /** What the grouping is called, for "Filter by Team: Resilience". */
+  dimensionLabel?: string;
+  /** Clicking a group's name or count: toggles that value as a filter. */
+  onFilterGroup?: (value: string) => void;
+  /** Groups that are entries (team, service) get an "Open entry" button. */
+  onOpenGroupEntry?: (value: string) => void;
+  /** A type chip on a group row: that value and that type, together. */
+  onFilterGroupType?: (value: string, kind: KnowledgeNodeKind) => void;
 }
 
-const GroupHeader = ({
-  group,
-  description,
-  dimension,
-}: {
-  group: EntryGroup;
-  description: GroupDescription;
-  dimension: Dimension;
-}) => (
-  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-    <EuiFlexItem grow={false}>
-      {dimension === 'confidence' && group.value !== OTHER_GROUP ? (
-        <ConfidenceMeter level={group.value as ConfidenceLevel} />
-      ) : description.icon ? (
-        <EuiIcon type={description.icon} color={description.iconColor} aria-hidden />
-      ) : null}
-    </EuiFlexItem>
-    <EuiFlexItem grow={false}>
-      <EuiText size="s">
-        <strong>{description.label}</strong>
-      </EuiText>
-    </EuiFlexItem>
-    <EuiFlexItem grow={false}>
-      <EuiBadge color="hollow">{group.nodes.length}</EuiBadge>
-    </EuiFlexItem>
-    <EuiFlexItem
-      grow={false}
-      className={css`
-        inline-size: 96px;
-      `}
-    >
-      <ConfidenceBar breakdown={group.breakdown} height={4} />
-    </EuiFlexItem>
-  </EuiFlexGroup>
-);
+/** Types shown on a group row before "+N". */
+export const MAX_TYPE_CHIPS = MAX_GROUP_ITEMS;
 
 /**
  * The same table, in an accordion per group. Which groups are open is kept here, so it survives
@@ -96,15 +69,26 @@ export const GroupedList = ({
   describe,
   expandSignal,
   reveal,
+  initialOpen,
+  selectedValues = [],
+  dimensionLabel = '',
+  onFilterGroup,
+  onOpenGroupEntry,
+  onFilterGroupType,
   ...tableProps
 }: GroupedListProps) => {
-  const { euiTheme } = useEuiTheme();
-  const groups = useMemo(() => groupNodes(nodes, dimension, index), [nodes, dimension, index]);
+  const selectedKey = selectedValues.join('\u0000');
+  const groups = useMemo(
+    () => groupNodes(nodes, dimension, index, selectedKey ? selectedKey.split('\u0000') : []),
+    [nodes, dimension, index, selectedKey]
+  );
   const [overrides, setOverrides] = useState<Map<string, boolean>>(new Map());
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const [lastSignal, setLastSignal] = useState(0);
   const keyOf = (group: EntryGroup) => `${dimension}:${group.value}`;
-  const isOpen = (group: EntryGroup) => overrides.get(keyOf(group)) ?? defaultOpen(groups.length);
+  const isOpen = (group: EntryGroup) =>
+    overrides.get(keyOf(group)) ??
+    (defaultOpen(groups.length) || (initialOpen !== undefined && group.value === initialOpen));
 
   // "Expand all" and "Collapse all" set every group at once.
   if (expandSignal && expandSignal.at !== lastSignal) {
@@ -142,66 +126,79 @@ export const GroupedList = ({
                 }),
               }
             : describe(group.value);
+        const isFiltered = selectedValues.includes(group.value);
+        const filterLabel = i18n.translate('xpack.nightshift.knowledge.group.filterBy', {
+          defaultMessage:
+            '{isFiltered, select, true {Remove the filter} other {Filter by}} {field}: {value}',
+          values: { isFiltered, field: dimensionLabel, value: description.label },
+        });
+        const typeItems =
+          dimension === 'type'
+            ? []
+            : group.types.map(({ kind, count }) => ({
+                key: kind,
+                icon: KIND_ICONS[kind],
+                label: `${count} ${getKindLabel(kind).toLowerCase()}`,
+                count,
+                onClick: () => onFilterGroupType?.(group.value, kind),
+                testSubject: `nightshiftKnowledgeGroupType-${group.value}-${kind}`,
+              }));
         return (
-          <EuiPanel
+          <GroupCard
             key={key}
-            hasBorder
-            hasShadow={false}
-            paddingSize="s"
-            className={css`
-              margin-block-end: ${euiTheme.size.s};
-            `}
-            data-test-subj={`nightshiftKnowledgeGroup-${group.value}`}
+            id={`wiki-group-${key}`}
+            testSubject="nightshiftKnowledgeGroup"
+            value={group.value}
+            isOpen={isOpen(group)}
+            onToggle={(open) => setOverrides((current) => new Map(current).set(key, open))}
+            icon={
+              dimension === 'confidence' && group.value !== OTHER_GROUP ? (
+                <ConfidenceMeter level={group.value as ConfidenceLevel} />
+              ) : description.icon ? (
+                <EuiIcon type={description.icon} color={description.iconColor} aria-hidden />
+              ) : undefined
+            }
+            label={description.label}
+            count={group.nodes.length}
+            filterLabel={filterLabel}
+            isFiltered={isFiltered}
+            onFilter={() => onFilterGroup?.(group.value)}
+            openEntryLabel={i18n.translate('xpack.nightshift.knowledge.group.openEntry', {
+              defaultMessage: 'Open entry: {value}',
+              values: { value: description.label },
+            })}
+            onOpenEntry={
+              onOpenGroupEntry &&
+              (dimension === 'team' || dimension === 'service') &&
+              group.value !== OTHER_GROUP
+                ? () => onOpenGroupEntry(group.value)
+                : undefined
+            }
+            items={typeItems}
+            summary={typeItems.map(({ label }) => label).join(', ') || undefined}
+            bar={<ConfidenceBar breakdown={group.breakdown} height={4} />}
+            total={group.nodes.length}
+            expanded={expanded}
+            onShowMore={() =>
+              setShowAll((current) => {
+                const next = new Set(current);
+                if (next.has(key)) {
+                  next.delete(key);
+                } else {
+                  next.add(key);
+                }
+                return next;
+              })
+            }
           >
-            <EuiAccordion
-              id={`wiki-group-${key}`}
-              forceState={isOpen(group) ? 'open' : 'closed'}
-              onToggle={(open) => setOverrides((current) => new Map(current).set(key, open))}
-              arrowProps={{ 'data-test-subj': `nightshiftKnowledgeGroupToggle-${group.value}` }}
-              buttonContent={
-                <GroupHeader group={group} description={description} dimension={dimension} />
-              }
-              paddingSize="none"
-            >
-              {isOpen(group) ? (
-                <>
-                  <EuiSpacer size="s" />
-                  <KnowledgeList
-                    {...tableProps}
-                    nodes={shown}
-                    paginated={false}
-                    groupedBy={{ dimension, value: group.value }}
-                  />
-                </>
-              ) : null}
-              {isOpen(group) && group.nodes.length > GROUP_PAGE ? (
-                <EuiButtonEmpty
-                  size="xs"
-                  onClick={() =>
-                    setShowAll((current) => {
-                      const next = new Set(current);
-                      if (next.has(key)) {
-                        next.delete(key);
-                      } else {
-                        next.add(key);
-                      }
-                      return next;
-                    })
-                  }
-                  data-test-subj={`nightshiftKnowledgeGroupMore-${group.value}`}
-                >
-                  {expanded
-                    ? i18n.translate('xpack.nightshift.knowledge.group.fewer', {
-                        defaultMessage: 'Show fewer',
-                      })
-                    : i18n.translate('xpack.nightshift.knowledge.group.more', {
-                        defaultMessage: 'Show {count} more',
-                        values: { count: group.nodes.length - GROUP_PAGE },
-                      })}
-                </EuiButtonEmpty>
-              ) : null}
-            </EuiAccordion>
-          </EuiPanel>
+            <EuiSpacer size="s" />
+            <KnowledgeList
+              {...tableProps}
+              nodes={shown}
+              paginated={false}
+              groupedBy={{ dimension, value: group.value }}
+            />
+          </GroupCard>
         );
       })}
     </div>

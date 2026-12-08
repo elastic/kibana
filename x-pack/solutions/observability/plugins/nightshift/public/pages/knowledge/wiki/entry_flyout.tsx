@@ -8,7 +8,6 @@
 import React, { useState } from 'react';
 import {
   EuiBadge,
-  EuiButtonEmpty,
   EuiConfirmModal,
   EuiEmptyPrompt,
   EuiFlexGroup,
@@ -17,19 +16,13 @@ import {
   EuiFlyoutBody,
   EuiLink,
   EuiSpacer,
-  EuiText,
-  EuiTitle,
-  useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
-import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useOwnershipActions, useTeams } from '../../../data/ownership/use_ownership';
 import { useCurrentUsername } from '../../../data/automations/use_automations';
-import { SuggestedBadge } from '../../../components/ui/ownership_evidence';
 import { useMemoryPage, useDeleteMemoryPage, useSetMemoryArchived } from '../memory/use_memory';
 import { getSourceTaskPath } from '../memory/source_task';
 import { useDecisionTree } from '../decision_trees/use_decision_trees';
@@ -52,16 +45,16 @@ import {
 } from './entry_layout';
 import {
   nameKey,
-  serviceNodeId,
   type KnowledgeGraph,
   type KnowledgeNode,
   type KnowledgeNodeKind,
 } from './knowledge_graph';
 import { getKindSingularLabel } from './kind_labels';
-import { RUNBOOK_KINDS } from './facets';
-import { ConfidenceIndicator } from './confidence_indicator';
 import { useInvestigationInfo } from './use_investigation_infos';
 import { FilterChip, type FilterActions } from './filter_chips';
+import { RecordHeader } from './record_header';
+import { TelemetryLine } from './telemetry_line';
+import type { EntryFilterActions } from './entry_filter';
 import { useWindowWidth } from './use_element_width';
 
 const percent = (value: number | undefined) =>
@@ -97,6 +90,10 @@ interface EntryFlyoutProps {
   onAskMessage?: (message: string) => void;
   /** Narrows the list to this entry and what it links to. */
   onShowInList?: (node: KnowledgeNode) => void;
+  /** Opens the map around this entry. */
+  onShowRelationships?: (node: KnowledgeNode) => void;
+  /** One-click "filter by this entry". */
+  entryFilter?: EntryFilterActions;
   /** Filters the wiki behind the flyout by a clicked value. */
   filters?: FilterActions;
   /** The entry this one was opened from, for the Back link. */
@@ -166,157 +163,6 @@ export const EntryFlyout = ({ node, onClose, ...rest }: EntryFlyoutProps) => {
   );
 };
 
-/** A team's entry: the services it owns, what is known about each, and what is missing. */
-const TeamBody = ({
-  graph,
-  team,
-  canManage,
-  onOpen,
-}: {
-  graph: KnowledgeGraph;
-  team: Team;
-  canManage: boolean;
-  onOpen: (node: KnowledgeNode) => void;
-}) => {
-  const { euiTheme } = useEuiTheme();
-  const { confirmService } = useOwnershipActions();
-  const rows = team.services
-    .map((owned) => {
-      const service = graph.byId.get(serviceNodeId(owned.name));
-      const linked = service
-        ? [...(graph.neighbours.get(service.id) ?? [])]
-            .map((id) => graph.byId.get(id))
-            .filter(
-              (node): node is KnowledgeNode =>
-                node !== undefined && node.kind !== 'team' && node.kind !== 'service'
-            )
-        : [];
-      return {
-        owned,
-        service,
-        knowledge: linked.length,
-        noRunbook: !linked.some((node) => RUNBOOK_KINDS.has(node.kind)),
-        noAlert: !linked.some((node) => node.kind === 'alert'),
-      };
-    })
-    .sort(
-      (a, b) =>
-        b.knowledge - a.knowledge || nameKey(a.owned.name).localeCompare(nameKey(b.owned.name))
-    );
-  const withKnowledge = rows.filter((row) => row.knowledge > 0).length;
-  const withoutRunbook = rows.filter((row) => row.noRunbook).length;
-
-  return (
-    <div data-test-subj="nightshiftKnowledgeTeamBody">
-      <EuiText size="s">
-        <p>
-          {i18n.translate('xpack.nightshift.knowledge.team.summary', {
-            defaultMessage:
-              'Owns {services, plural, one {# service} other {# services}}; {known} with knowledge, {gaps} without a runbook.',
-            values: { services: rows.length, known: withKnowledge, gaps: withoutRunbook },
-          })}
-        </p>
-      </EuiText>
-      <EuiSpacer size="s" />
-      <EuiTitle size="xxs">
-        <h3>
-          {i18n.translate('xpack.nightshift.knowledge.team.services', {
-            defaultMessage: 'Services owned',
-          })}
-        </h3>
-      </EuiTitle>
-      <EuiSpacer size="xs" />
-      {rows.map(({ owned, service, knowledge, noRunbook, noAlert }) => (
-        <EuiFlexGroup
-          key={owned.name}
-          gutterSize="s"
-          alignItems="center"
-          responsive={false}
-          wrap
-          className={css`
-            padding: ${euiTheme.size.xs} 0;
-            border-bottom: ${euiTheme.border.thin};
-          `}
-          data-test-subj={`nightshiftKnowledgeTeamService-${owned.name}`}
-        >
-          <EuiFlexItem
-            className={css`
-              min-width: 140px;
-            `}
-          >
-            {service ? (
-              <EuiLink onClick={() => onOpen(service)}>{owned.name}</EuiLink>
-            ) : (
-              <EuiText size="s">{owned.name}</EuiText>
-            )}
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiText size="xs" color="subdued">
-              {i18n.translate('xpack.nightshift.knowledge.team.knowledgeCount', {
-                defaultMessage:
-                  '{count, plural, =0 {no knowledge} one {# entry} other {# entries}}',
-                values: { count: knowledge },
-              })}
-            </EuiText>
-          </EuiFlexItem>
-          {noRunbook ? (
-            <EuiFlexItem grow={false}>
-              <EuiBadge color="warning">
-                {i18n.translate('xpack.nightshift.knowledge.team.noRunbook', {
-                  defaultMessage: 'No runbook',
-                })}
-              </EuiBadge>
-            </EuiFlexItem>
-          ) : null}
-          {noAlert ? (
-            <EuiFlexItem grow={false}>
-              <EuiBadge color="hollow">
-                {i18n.translate('xpack.nightshift.knowledge.team.noAlert', {
-                  defaultMessage: 'No alert',
-                })}
-              </EuiBadge>
-            </EuiFlexItem>
-          ) : null}
-          <EuiFlexItem grow={false}>
-            {owned.status === 'confirmed' ? (
-              <EuiBadge color="success">
-                {i18n.translate('xpack.nightshift.knowledge.team.confirmed', {
-                  defaultMessage: 'Confirmed',
-                })}
-              </EuiBadge>
-            ) : (
-              <SuggestedBadge team={team.slug} service={owned.name} />
-            )}
-          </EuiFlexItem>
-          {canManage && owned.status === 'suggested' ? (
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty
-                size="xs"
-                iconType="check"
-                onClick={() => confirmService.mutate({ team: team.slug, service: owned.name })}
-              >
-                {i18n.translate('xpack.nightshift.knowledge.team.confirm', {
-                  defaultMessage: 'Confirm',
-                })}
-              </EuiButtonEmpty>
-            </EuiFlexItem>
-          ) : null}
-          {service ? (
-            <EuiFlexItem
-              grow={false}
-              className={css`
-                inline-size: 96px;
-              `}
-            >
-              <ConfidenceIndicator node={service} />
-            </EuiFlexItem>
-          ) : null}
-        </EuiFlexGroup>
-      ))}
-    </div>
-  );
-};
-
 const EntryContent = ({
   graph,
   node,
@@ -325,6 +171,8 @@ const EntryContent = ({
   onAsk,
   onAskMessage,
   onShowInList,
+  onShowRelationships,
+  entryFilter,
   filters,
   backTo,
   onBack,
@@ -388,6 +236,7 @@ const EntryContent = ({
         : page?.description || undefined;
 
   const sources = unique([...(page?.sources ?? node.sources ?? [])]);
+  const evidence = page?.evidence ?? node.evidence ?? [];
   const confirmedBy = page?.confirmed_by ?? node.confirmedBy;
   const shownNode: KnowledgeNode = confirmedBy?.length ? { ...node, confirmedBy } : node;
 
@@ -532,15 +381,20 @@ const EntryContent = ({
     }
   }
 
+  // Team and service entries start with where their record stands; the services a team owns are on
+  // its own page, so the per-service rows (and their Confirm buttons) are not repeated here.
   const kindBody =
     node.kind === 'service' ? (
       <>
+        <RecordHeader graph={graph} node={node} canManage={canManage} />
+        <TelemetryLine service={node.service ?? node.label} />
+        <EuiSpacer size="m" />
         <ServiceOwnerPanel service={node.service ?? node.label} canManage={canManage} />
         <EuiSpacer size="m" />
         <ServiceInvestigations service={node.service ?? node.label} />
       </>
-    ) : node.kind === 'team' && team ? (
-      <TeamBody graph={graph} team={team} canManage={canManage} onOpen={onOpen} />
+    ) : node.kind === 'team' ? (
+      <RecordHeader graph={graph} node={node} canManage={canManage} />
     ) : undefined;
 
   const actions: EntryAction[] = [];
@@ -739,6 +593,8 @@ const EntryContent = ({
         onOpen={onOpen}
         onAsk={onAsk}
         onShowInList={onShowInList}
+        onShowRelationships={onShowRelationships}
+        entryFilter={entryFilter}
         filters={filters}
         backTo={backTo}
         onBack={onBack}
@@ -750,6 +606,7 @@ const EntryContent = ({
         investigations={investigations}
         investigationTitle={investigationTitle}
         sources={sources}
+        evidence={evidence}
         kindBody={kindBody}
         details={details}
         actions={actions}

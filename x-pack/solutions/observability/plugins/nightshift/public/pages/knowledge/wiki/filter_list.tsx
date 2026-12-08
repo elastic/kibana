@@ -29,6 +29,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
+import { groupFilterOptions } from '../../../components/ui/grouped_filter';
 import type { Breakdown } from './facets';
 import { useConfidenceColor } from './confidence_indicator';
 
@@ -46,6 +47,12 @@ export interface FilterOption {
   count: number;
   /** Extra detail for the tooltip, e.g. when an investigation ran. */
   hint?: string;
+  /**
+   * Team and Service options are split under "Confirmed" and "Suggested" headings, like the
+   * filters on the other pages, each with its badge.
+   */
+  group?: 'confirmed' | 'suggested';
+  badge?: React.ReactNode;
 }
 
 export interface FilterSection {
@@ -59,6 +66,11 @@ export interface FilterSection {
   match?: { mode: 'any' | 'all'; onChange: (mode: 'any' | 'all') => void };
   /** Keep the options in the order given (High, Medium, Low) instead of sorting by count. */
   fixedOrder?: boolean;
+  /**
+   * With values selected, only they are the results of this field; the other values that occur in
+   * the same entries move under a collapsed "Also in these entries (N)" line.
+   */
+  splitSelected?: boolean;
   /** Shown beside the title, even when collapsed: the confidence bar. */
   headerExtra?: React.ReactNode;
   /** Shown under the rows: e.g. "Include services without knowledge". */
@@ -76,10 +88,12 @@ export const orderRows = (
   limit = TOP_ROWS,
   fixedOrder = false
 ): { rows: FilterOption[]; hidden: number } => {
+  const groupRank = (option: FilterOption) => (option.group === 'suggested' ? 1 : 0);
   const ordered = [...options].sort(
     (a, b) =>
       Number(selected.includes(b.value)) - Number(selected.includes(a.value)) ||
       Number(b.count > 0) - Number(a.count > 0) ||
+      groupRank(a) - groupRank(b) ||
       (fixedOrder ? 0 : b.count - a.count || a.label.localeCompare(b.label))
   );
   if (expanded) {
@@ -229,6 +243,7 @@ const Row = ({ section, option }: { section: FilterSection; option: FilterOption
           }
         />
       </EuiFlexItem>
+      {option.badge ? <EuiFlexItem grow={false}>{option.badge}</EuiFlexItem> : null}
       <EuiFlexItem grow={false}>
         <span
           title={
@@ -267,6 +282,7 @@ const Section = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const [expanded, setExpanded] = useState(false);
+  const [alsoOpen, setAlsoOpen] = useState(false);
   const [sectionFind, setSectionFind] = useState('');
   const needle = (find || sectionFind).trim().toLowerCase();
   const options = needle
@@ -281,6 +297,38 @@ const Section = ({
     section.fixedOrder
   );
   const open = !isCollapsed || find.length > 0;
+  const split = section.splitSelected && section.selected.length > 0 && needle.length === 0;
+  const chosen = split ? options.filter((option) => section.selected.includes(option.value)) : [];
+  const also = split ? options.filter((option) => !section.selected.includes(option.value)) : [];
+  const alsoCount = also.filter((option) => option.count > 0).length;
+  const headings = new Map(groupFilterOptions([]).map(({ group, label }) => [group, label]));
+  /** The rows, under "Confirmed" and "Suggested" headings when the options carry a group. */
+  const renderRows = (list: FilterOption[]) => {
+    if (!list.some((option) => option.group)) {
+      return list.map((option) => <Row key={option.value} section={section} option={option} />);
+    }
+    return (['confirmed', 'suggested'] as const).flatMap((group) => {
+      const inGroup = list.filter((option) => (option.group ?? 'confirmed') === group);
+      return inGroup.length === 0
+        ? []
+        : [
+            <EuiText
+              key={`heading-${group}`}
+              size="xs"
+              color="subdued"
+              className={css`
+                margin-block: 4px 2px;
+              `}
+              data-test-subj={`nightshiftKnowledgeFilterGroup-${section.id}-${group}`}
+            >
+              <strong>{headings.get(group)}</strong>
+            </EuiText>,
+            ...inGroup.map((option) => (
+              <Row key={option.value} section={section} option={option} />
+            )),
+          ];
+    });
+  };
 
   return (
     <div data-test-subj={`nightshiftKnowledgeFilterSection-${section.id}`}>
@@ -393,11 +441,37 @@ const Section = ({
               overflow-y: auto;
             `}
           >
-            {rows.map((option) => (
-              <Row key={option.value} section={section} option={option} />
-            ))}
+            {split ? renderRows(orderRows(chosen, section.selected, true).rows) : renderRows(rows)}
           </div>
-          {hidden > 0 || (expanded && !needle) ? (
+          {split && also.length > 0 ? (
+            <>
+              <EuiButtonEmpty
+                size="xs"
+                flush="left"
+                iconType={alsoOpen ? 'chevronSingleDown' : 'chevronSingleRight'}
+                aria-expanded={alsoOpen}
+                onClick={() => setAlsoOpen((value) => !value)}
+                data-test-subj={`nightshiftKnowledgeFilterAlso-${section.id}`}
+              >
+                {i18n.translate('xpack.nightshift.knowledge.filters.alsoIn', {
+                  defaultMessage: 'Also in these entries ({count})',
+                  values: { count: alsoCount },
+                })}
+              </EuiButtonEmpty>
+              {alsoOpen ? (
+                <div
+                  data-test-subj={`nightshiftKnowledgeFilterAlsoList-${section.id}`}
+                  className={css`
+                    max-block-size: 280px;
+                    overflow-y: auto;
+                  `}
+                >
+                  {renderRows(orderRows(also, [], true, TOP_ROWS, section.fixedOrder).rows)}
+                </div>
+              ) : null}
+            </>
+          ) : null}
+          {!split && (hidden > 0 || (expanded && !needle)) ? (
             <EuiButtonEmpty
               size="xs"
               flush="left"

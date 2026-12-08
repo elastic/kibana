@@ -75,7 +75,7 @@ export const useSourceResolver = (): ((id: string) => ResolvedSource) => {
           name: i18n.translate('xpack.nightshift.knowledge.sources.pagerdutyImport', {
             defaultMessage: 'PagerDuty import',
           }),
-          icon: iconForType('.pagerduty') ?? FALLBACK_ICON,
+          icon: iconForType('.pagerduty_mcp') ?? iconForType('.pagerduty') ?? FALLBACK_ICON,
         };
       }
       const key = id.toLowerCase();
@@ -87,14 +87,20 @@ export const useSourceResolver = (): ((id: string) => ResolvedSource) => {
       const nameIcon = NAME_ICONS.find(({ match }) =>
         `${key} ${connector?.name.toLowerCase() ?? ''}`.includes(match)
       )?.icon;
-      const pagerduty = key.includes('pagerduty') ? iconForType('.pagerduty') : undefined;
+      // A generic HTTP connector for a vendor Kibana has a logo for: the name says which.
+      const named = `${key} ${connector?.name.toLowerCase() ?? ''}`;
+      const brand = named.includes('rootly')
+        ? iconForType('.rootly')
+        : named.includes('pagerduty')
+          ? (iconForType('.pagerduty_mcp') ?? iconForType('.pagerduty'))
+          : undefined;
       return {
         id,
         name: connector?.name ?? id,
         icon:
           (connector?.connector_type_id === '.http' ? undefined : typeIcon) ??
           nameIcon ??
-          pagerduty ??
+          brand ??
           typeIcon ??
           FALLBACK_ICON,
       };
