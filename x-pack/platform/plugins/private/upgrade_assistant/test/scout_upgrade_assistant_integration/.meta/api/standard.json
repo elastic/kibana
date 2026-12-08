@@ -1,5 +1,5 @@
 {
-  "sha1": "7c068d3ca823debe4c1e0e1f2ab5d3cd4fc49a8f",
+  "sha1": "82e50b5381acf0b9811487ce7aa2480e0be9fc58",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -7,15 +7,16 @@
     {
       "id": "3de9ea17bcf919f-f3cb9bba8772070",
       "title": "Upgrade Assistant API deprecations tracks deprecated API calls and resolution state",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@limit/only-upgradeAssistant"
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/upgrade_assistant/test/scout_upgrade_assistant_integration/api/tests/api_deprecations.spec.ts",
-        "line": 29,
-        "column": 12
+        "line": 25,
+        "column": 17
       }
     }
   ]

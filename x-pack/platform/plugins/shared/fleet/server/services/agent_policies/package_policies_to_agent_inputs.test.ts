@@ -855,7 +855,7 @@ describe('Fleet - storedPackagePoliciesToAgentInputs', () => {
     ]);
   });
 
-  it('returns agent inputs with overridden data_stream.type from stream vars', async () => {
+  it('ignores the data_stream.type var when the package data stream does not declare it', async () => {
     expect(
       await storedPackagePoliciesToAgentInputs(
         [
@@ -903,13 +903,54 @@ describe('Fleet - storedPackagePoliciesToAgentInputs', () => {
         streams: [
           {
             id: 'test-logs-foo',
-            data_stream: { dataset: 'foo', type: 'metrics' },
+            data_stream: { dataset: 'foo', type: 'logs' },
             fooKey: 'fooValue1',
             fooKey2: ['fooValue2'],
           },
         ],
       },
     ]);
+  });
+
+  it('applies the data_stream.type var when the package data stream declares it', () => {
+    // Input packages get the data_stream.type var on their normalized data stream.
+    const inputPackageInfo: any = {
+      name: 'mock_input_package',
+      version: '0.0.0',
+      release: 'beta',
+      type: 'input',
+      policy_templates: [
+        {
+          name: 'logs',
+          type: 'logs',
+          input: 'test-logs',
+          title: 'Logs',
+          description: '',
+          template_path: 'input.yml.hbs',
+          vars: [],
+        },
+      ],
+    };
+    const result = storedPackagePolicyToAgentInputs(
+      {
+        ...mockPackagePolicy,
+        package: { name: 'mock_input_package', title: 'Mock input package', version: '0.0.0' },
+        inputs: [
+          {
+            ...mockInput,
+            streams: [
+              {
+                ...mockInput.streams[0],
+                data_stream: { type: 'logs', dataset: 'mock_input_package.logs' },
+                vars: { [DATA_STREAM_TYPE_VAR_NAME]: { value: 'metrics' } },
+              },
+            ],
+          },
+        ],
+      },
+      inputPackageInfo
+    );
+    expect(result[0].streams?.[0].data_stream.type).toEqual('metrics');
   });
 
   it('does not override data_stream.type when stream var is not set', async () => {

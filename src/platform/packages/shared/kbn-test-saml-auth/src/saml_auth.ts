@@ -346,8 +346,42 @@ export const getSecurityProfile = async ({
 };
 
 export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => {
-  const { hostname, email, password, kbnHost, kbnVersion, log } = params;
+  const { hostname, email, password, kbnHost, kbnVersion, log, sessionCache } = params;
+  const cacheKey = { hostname, email };
+
+  // Returns nothing when Cloud rejected the session, e.g. because it was revoked before the cached
+  // lifetime was over. Only 'createSAMLResponse' sends the session, so failures of the Kibana
+  // requests around it are thrown as they are instead of discarding a working session.
+  const createSessionFromCachedToken = async (ecSession: string) => {
+    const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log);
+
+    let samlResponse: string;
+    try {
+      samlResponse = await createSAMLResponse({ location, ecSession, email, kbnHost, log });
+    } catch (err) {
+      log.warning(
+        `Cached cloud session for '${email}' did not work, creating the new one: ${err.message}`
+      );
+      return undefined;
+    }
+
+    const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, sid, log });
+    return new Session(cookie, email);
+  };
+
+  const cachedSession = await sessionCache?.get(cacheKey);
+  if (cachedSession) {
+    const session = await createSessionFromCachedToken(cachedSession);
+    if (session) {
+      return session;
+    }
+
+    await sessionCache?.delete(cacheKey);
+  }
+
   const ecSession = await createCloudSession({ hostname, email, password, log });
+  await sessionCache?.set(cacheKey, ecSession);
+
   const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log);
   const samlResponse = await createSAMLResponse({ location, ecSession, email, kbnHost, log });
   const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, sid, log });
