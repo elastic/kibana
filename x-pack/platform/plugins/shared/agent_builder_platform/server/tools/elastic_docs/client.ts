@@ -10,6 +10,7 @@ import type { Logger } from '@kbn/logging';
 import type { ElasticDocsConfig } from '../../config';
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const MAX_REDIRECTS = 3;
 /** Pages longer than this are cut, so one page cannot flood the model's context. */
 export const MAX_PAGE_CHARS = 50_000;
 
@@ -104,12 +105,11 @@ export type ElasticDocsOperationSearchResponse = z.infer<typeof operationSearchR
 export type ElasticDocsOperationDetail = z.infer<typeof operationDetailResponseSchema>;
 
 /**
- * Turns what a model passes (a full URL, a `/docs/...` path, possibly with an anchor, a query
- * string, a trailing slash or `.md`) into the URL of the page's Markdown version.
- * Returns undefined for anything that is not a page under the configured docs URL, so a model
- * cannot make Kibana fetch from another host.
+ * Parses a URL or path and returns it only when it is on the configured docs origin and under
+ * its path. This is the boundary for everything Kibana fetches: the URLs a model passes and
+ * every redirect the docs service answers with.
  */
-export const toMarkdownPageUrl = (input: string, docsUrl: string): string | undefined => {
+export const resolveDocsUrl = (input: string, docsUrl: string): URL | undefined => {
   const base = new URL(docsUrl);
   const basePath = base.pathname.replace(/\/+$/, '');
   let parsed: URL;
@@ -118,14 +118,26 @@ export const toMarkdownPageUrl = (input: string, docsUrl: string): string | unde
   } catch {
     return undefined;
   }
-  if (parsed.origin !== base.origin) {
+  const path = parsed.pathname.replace(/\/+$/, '');
+  if (parsed.origin !== base.origin || (path !== basePath && !path.startsWith(`${basePath}/`))) {
+    return undefined;
+  }
+  return parsed;
+};
+
+/**
+ * Turns what a model passes (a full URL, a `/docs/...` path, possibly with an anchor, a query
+ * string, a trailing slash or `.md`) into the URL of the page's Markdown version.
+ * Returns undefined for anything that is not a page under the configured docs URL, so a model
+ * cannot make Kibana fetch from another host.
+ */
+export const toMarkdownPageUrl = (input: string, docsUrl: string): string | undefined => {
+  const parsed = resolveDocsUrl(input, docsUrl);
+  if (!parsed) {
     return undefined;
   }
   const path = parsed.pathname.replace(/\/+$/, '').replace(/\.md$/, '');
-  if (path !== basePath && !path.startsWith(`${basePath}/`)) {
-    return undefined;
-  }
-  return `${base.origin}${path}.md`;
+  return `${parsed.origin}${path}.md`;
 };
 
 const frontMatterPattern = /^﻿?---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
@@ -199,24 +211,56 @@ export const createElasticDocsClient = ({
   const docsUrl = config.url.replace(/\/+$/, '');
   const apiUrl = `${docsUrl}/_api/v1`;
 
-  const get = async (url: string, accept: string): Promise<ElasticDocsResult<Response>> => {
+  /** A redirect is followed only when it stays on the docs origin and path. */
+  const redirectTarget = (response: Response, from: string): string | undefined => {
+    const location = response.headers.get('location');
+    if (!location) {
+      return undefined;
+    }
+    try {
+      return resolveDocsUrl(new URL(location, from).toString(), docsUrl)?.toString();
+    } catch {
+      return undefined;
+    }
+  };
+
+  /**
+   * One deadline covers the whole exchange, including reading the body, so a service that sends
+   * headers and then stalls cannot hold the tool past it.
+   */
+  const request = async <T>(
+    url: string,
+    accept: string,
+    readBody: (response: Response) => Promise<T>
+  ): Promise<ElasticDocsResult<T>> => {
     if (!config.enabled) {
       return { kind: 'disabled' };
     }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-      const response = await fetchFn(url, {
-        headers: { Accept: accept, 'User-Agent': `Kibana/${kibanaVersion}` },
-        signal: controller.signal,
-      });
-      if (response.status === 404) {
-        return { kind: 'not_found' };
+      let target = url;
+      for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+        const response = await fetchFn(target, {
+          headers: { Accept: accept, 'User-Agent': `Kibana/${kibanaVersion}` },
+          signal: controller.signal,
+          redirect: 'manual',
+        });
+        if (response.status >= 300 && response.status < 400) {
+          const next = redirectTarget(response, target);
+          if (!next) {
+            return { kind: 'unavailable', reason: 'Redirected away from the docs' };
+          }
+          target = next;
+        } else if (response.status === 404) {
+          return { kind: 'not_found' };
+        } else if (!response.ok) {
+          return { kind: 'unavailable', reason: `HTTP ${response.status}` };
+        } else {
+          return { kind: 'ok', value: await readBody(response) };
+        }
       }
-      if (!response.ok) {
-        return { kind: 'unavailable', reason: `HTTP ${response.status}` };
-      }
-      return { kind: 'ok', value: response };
+      return { kind: 'unavailable', reason: 'Too many redirects' };
     } catch (error) {
       logger.debug(`Elastic docs request to ${url} failed: ${error.message}`);
       return { kind: 'unavailable', reason: error.message };
@@ -236,19 +280,15 @@ export const createElasticDocsClient = ({
         url.searchParams.set(key, String(value));
       }
     });
-    const result = await get(url.toString(), 'application/json');
+    const result = await request(url.toString(), 'application/json', (response) => response.json());
     if (result.kind !== 'ok') {
       return result;
     }
-    try {
-      const parsed = schema.safeParse(await result.value.json());
-      if (!parsed.success) {
-        return { kind: 'unavailable', reason: 'Unexpected response from the docs service' };
-      }
-      return { kind: 'ok', value: parsed.data };
-    } catch (error) {
-      return { kind: 'unavailable', reason: error.message };
+    const parsed = schema.safeParse(result.value);
+    if (!parsed.success) {
+      return { kind: 'unavailable', reason: 'Unexpected response from the docs service' };
     }
+    return { kind: 'ok', value: parsed.data };
   };
 
   return {
@@ -292,15 +332,11 @@ export const createElasticDocsClient = ({
           reason: `"${urlOrPath}" is not a page under ${docsUrl}. Pass a URL or path returned by a documentation search.`,
         };
       }
-      const result = await get(markdownUrl, 'text/markdown');
+      const result = await request(markdownUrl, 'text/markdown', (response) => response.text());
       if (result.kind !== 'ok') {
         return result;
       }
-      try {
-        return { kind: 'ok', value: parseMarkdownPage(await result.value.text(), markdownUrl) };
-      } catch (error) {
-        return { kind: 'unavailable', reason: error.message };
-      }
+      return { kind: 'ok', value: parseMarkdownPage(result.value, markdownUrl) };
     },
 
     searchOperations: ({ api, query, endpoint, version, size }) =>

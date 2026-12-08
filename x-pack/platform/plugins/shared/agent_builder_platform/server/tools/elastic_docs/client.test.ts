@@ -196,6 +196,89 @@ describe('createElasticDocsClient', () => {
     }
   });
 
+  it('gives up when the headers arrive but the body stalls', async () => {
+    jest.useFakeTimers();
+    try {
+      const fetchFn = jest.fn().mockImplementation((_url: string, init: { signal: AbortSignal }) =>
+        Promise.resolve({
+          status: 200,
+          ok: true,
+          headers: new Headers(),
+          text: () =>
+            new Promise((_resolve, reject) => {
+              init.signal.addEventListener('abort', () => reject(new Error('body aborted')));
+            }),
+        })
+      );
+      const pending = create(fetchFn).getPage('/docs/a');
+
+      await jest.advanceTimersByTimeAsync(10_000);
+
+      expect(await pending).toEqual({ kind: 'unavailable', reason: 'body aborted' });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  describe('redirects', () => {
+    const redirect = (location: string, status = 301) =>
+      Promise.resolve(new Response(null, { status, headers: { location } }));
+
+    it('does not let fetch follow redirects on its own', async () => {
+      const fetchFn = jest.fn().mockReturnValue(json(searchBody));
+      await create(fetchFn).search({ query: 'a', size: 1 });
+
+      expect(fetchFn.mock.calls[0][1].redirect).toBe('manual');
+    });
+
+    it('follows a redirect that stays under the docs URL', async () => {
+      const fetchFn = jest
+        .fn()
+        .mockReturnValueOnce(redirect('/docs/solutions/new-home'))
+        .mockReturnValueOnce(Promise.resolve(new Response('---\ntitle: Moved\n---\nBody')));
+
+      const result = await create(fetchFn).getPage('/docs/solutions/old-home');
+
+      expect(fetchFn.mock.calls.map(([url]) => url)).toEqual([
+        'https://www.elastic.co/docs/solutions/old-home.md',
+        'https://www.elastic.co/docs/solutions/new-home',
+      ]);
+      expect(result).toMatchObject({ kind: 'ok', value: { title: 'Moved' } });
+    });
+
+    it.each([
+      ['another host', 'https://evil.example/docs/a.md'],
+      ['an internal address', 'http://169.254.169.254/latest/meta-data/'],
+      ['a path outside the docs', '/blog/a'],
+    ])('does not follow a redirect to %s', async (_name, location) => {
+      const fetchFn = jest.fn().mockReturnValue(redirect(location));
+
+      const result = await create(fetchFn).getPage('/docs/a');
+
+      expect(result).toEqual({ kind: 'unavailable', reason: 'Redirected away from the docs' });
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+    });
+
+    it('treats a redirect without a location as unavailable', async () => {
+      const fetchFn = jest
+        .fn()
+        .mockReturnValue(Promise.resolve(new Response(null, { status: 302 })));
+      expect(await create(fetchFn).search({ query: 'a', size: 1 })).toEqual({
+        kind: 'unavailable',
+        reason: 'Redirected away from the docs',
+      });
+    });
+
+    it('stops after three redirects', async () => {
+      const fetchFn = jest.fn().mockImplementation(() => redirect('/docs/loop'));
+
+      const result = await create(fetchFn).getPage('/docs/loop');
+
+      expect(result).toEqual({ kind: 'unavailable', reason: 'Too many redirects' });
+      expect(fetchFn).toHaveBeenCalledTimes(4);
+    });
+  });
+
   it('reads a page from its Markdown URL', async () => {
     const fetchFn = jest
       .fn()

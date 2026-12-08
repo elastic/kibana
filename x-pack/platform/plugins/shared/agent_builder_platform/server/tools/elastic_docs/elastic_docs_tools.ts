@@ -57,11 +57,14 @@ const searchSchema = lazySchema(() =>
   z.object({
     query: z
       .string()
+      .min(1)
+      .max(500)
       .describe(
         'What to look for, in English. Natural language works best, for example "how to set up cross-cluster replication".'
       ),
     product: z
       .string()
+      .max(100)
       .optional()
       .describe(
         'Optional product id to narrow the search, such as "elasticsearch", "kibana", "observability", "logstash", "beats" or "integrations".'
@@ -145,6 +148,8 @@ const getDocumentSchema = lazySchema(() =>
   z.object({
     url: z
       .string()
+      .min(1)
+      .max(2048)
       .describe(
         'URL or path of a documentation page, as returned by a documentation search, for example "/docs/solutions/search".'
       ),
@@ -198,27 +203,33 @@ const apiReferenceSchema = lazySchema(() =>
   z.object({
     api: z
       .string()
+      .min(1)
+      .max(100)
       .describe(
         'The API to look in: "elasticsearch", "kibana", "elasticsearch-serverless", "kibana-serverless", "cloud", "cloud-serverless", "cloud-enterprise" or "logstash".'
       ),
     query: z
       .string()
+      .max(500)
       .optional()
       .describe(
         'Search words, a route such as "GET /_cluster/health", or a field name. End a field name with a dot, such as "retriever.", to list its child fields.'
       ),
     endpoint: z
       .string()
+      .max(500)
       .optional()
       .describe('An exact request such as "GET /my-index/_search". Use instead of query.'),
     operationId: z
       .string()
+      .max(200)
       .optional()
       .describe(
         'Read one operation in full, using an operationId from an earlier search. Overrides query and endpoint.'
       ),
     version: z
       .string()
+      .max(20)
       .optional()
       .describe('"main" or a major version such as "9". Defaults to the current version.'),
     max: z

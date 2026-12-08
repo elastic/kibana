@@ -358,7 +358,10 @@ describe('selectTools', () => {
     });
 
     it('adds none of them when switched off', async () => {
-      expect(await select(false)).not.toEqual(expect.arrayContaining(defaultAgentToolIds));
+      const defaultToolIds = new Set<string>(defaultAgentToolIds);
+      const toolIds = await select(false);
+
+      expect(toolIds.filter((id) => defaultToolIds.has(id))).toEqual([]);
     });
   });
 });

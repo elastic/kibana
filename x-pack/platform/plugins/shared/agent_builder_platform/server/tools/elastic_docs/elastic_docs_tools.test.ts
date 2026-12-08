@@ -220,3 +220,63 @@ describe('elasticApiReferenceTool', () => {
     expect(client.searchOperations).not.toHaveBeenCalled();
   });
 });
+
+describe('input limits', () => {
+  const client = createClient();
+  const fallbackTool = { handler: jest.fn() } as any;
+  const tooLong = (length: number) => 'x'.repeat(length + 1);
+
+  it.each([
+    [
+      'elastic_docs_search query',
+      elasticDocsSearchTool({ client, fallbackTool }),
+      { query: tooLong(500) },
+    ],
+    [
+      'elastic_docs_search empty query',
+      elasticDocsSearchTool({ client, fallbackTool }),
+      { query: '' },
+    ],
+    [
+      'elastic_docs_search product',
+      elasticDocsSearchTool({ client, fallbackTool }),
+      { query: 'a', product: tooLong(100) },
+    ],
+    [
+      'elastic_docs_get_document url',
+      elasticDocsGetDocumentTool({ client }),
+      { url: tooLong(2048) },
+    ],
+    ['elastic_api_reference api', elasticApiReferenceTool({ client }), { api: tooLong(100) }],
+    [
+      'elastic_api_reference query',
+      elasticApiReferenceTool({ client }),
+      { api: 'a', query: tooLong(500) },
+    ],
+    [
+      'elastic_api_reference endpoint',
+      elasticApiReferenceTool({ client }),
+      { api: 'a', endpoint: tooLong(500) },
+    ],
+    [
+      'elastic_api_reference operationId',
+      elasticApiReferenceTool({ client }),
+      { api: 'a', operationId: tooLong(200) },
+    ],
+    [
+      'elastic_api_reference version',
+      elasticApiReferenceTool({ client }),
+      { api: 'a', version: tooLong(20) },
+    ],
+  ])('rejects %s that is out of bounds', (_name, tool, params) => {
+    expect(tool.schema.safeParse(params).success).toBe(false);
+  });
+
+  it('accepts input at the limit', () => {
+    const tool = elasticApiReferenceTool({ client });
+    expect(
+      tool.schema.safeParse({ api: 'a', query: 'x'.repeat(500), operationId: 'x'.repeat(200) })
+        .success
+    ).toBe(true);
+  });
+});
