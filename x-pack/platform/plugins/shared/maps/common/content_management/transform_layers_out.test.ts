@@ -13,6 +13,8 @@ describe('transformLayersOut', () => {
     expect(
       transformLayersOut([
         {
+          id: 'layer1',
+          type: 'GEOJSON_VECTOR',
           sourceDescriptor: {
             type: SOURCE_TYPES.ESQL,
             id: '1234',
@@ -25,11 +27,13 @@ describe('transformLayersOut', () => {
     ).toMatchInlineSnapshot(`
       Array [
         Object {
+          "id": "layer1",
           "sourceDescriptor": Object {
             "esql": "from kibana_sample_data_logs | keep geo.coordinates",
             "id": "1234",
             "type": "ESQL",
           },
+          "type": "GEOJSON_VECTOR",
         },
       ]
     `);
@@ -39,7 +43,12 @@ describe('transformLayersOut', () => {
     expect(
       transformLayersOut([
         {
+          id: 'layer1',
           type: 'HEATMAP',
+          sourceDescriptor: {
+            type: SOURCE_TYPES.ES_GEO_GRID,
+            indexPatternId: 'abc',
+          } as any,
           style: {
             type: 'HEATMAP',
             colorRampName: 'Greens',
@@ -48,7 +57,12 @@ describe('transformLayersOut', () => {
       ])
     ).toEqual([
       {
+        id: 'layer1',
         type: 'HEATMAP',
+        sourceDescriptor: {
+          type: SOURCE_TYPES.ES_GEO_GRID,
+          index_pattern_id: 'abc',
+        },
         style: {
           type: 'HEATMAP',
           color_ramp_name: 'Greens',
@@ -62,6 +76,8 @@ describe('transformLayersOut', () => {
       expect(
         transformLayersOut([
           {
+            id: 'layer1',
+            type: 'GEOJSON_VECTOR',
             sourceDescriptor: {
               type: SOURCE_TYPES.ES_SEARCH,
               indexPatternId: 'abc',
@@ -72,6 +88,8 @@ describe('transformLayersOut', () => {
         ])
       ).toEqual([
         {
+          id: 'layer1',
+          type: 'GEOJSON_VECTOR',
           sourceDescriptor: {
             type: SOURCE_TYPES.ES_SEARCH,
             index_pattern_id: 'abc',
@@ -86,6 +104,9 @@ describe('transformLayersOut', () => {
     test('should convert maps owned join right descriptors to snake_case and skip whereQuery contents', () => {
       const [layer] = transformLayersOut([
         {
+          id: 'layer1',
+          type: 'GEOJSON_VECTOR',
+          sourceDescriptor: { type: 'MY_SOURCE' },
           joins: [
             {
               leftField: 'iso2',
@@ -117,7 +138,39 @@ describe('transformLayersOut', () => {
           right: { type: SOURCE_TYPES.TABLE_SOURCE, someKey: 'value' },
         },
       ];
-      expect((transformLayersOut([{ joins } as any])[0] as any).joins).toEqual(joins);
+      expect(
+        (
+          transformLayersOut([
+            {
+              id: 'layer1',
+              type: 'GEOJSON_VECTOR',
+              sourceDescriptor: { type: 'X' },
+              joins,
+            } as any,
+          ])[0] as any
+        ).joins
+      ).toEqual(joins);
+    });
+  });
+
+  describe('layer keys', () => {
+    test('should drop keys not in schema', () => {
+      expect(
+        transformLayersOut([
+          {
+            id: 'g1',
+            type: 'LAYER_GROUP',
+            label: 'group',
+            visible: true,
+            legacyKey: 1,
+          } as any,
+        ])
+      ).toEqual([{ id: 'g1', type: 'LAYER_GROUP', label: 'group', visible: true }]);
+    });
+
+    test('should return layers not owned by maps unchanged', () => {
+      const layer = { id: 'x', type: 'CUSTOM', anything: true };
+      expect(transformLayersOut([layer as any])).toEqual([layer]);
     });
   });
 });

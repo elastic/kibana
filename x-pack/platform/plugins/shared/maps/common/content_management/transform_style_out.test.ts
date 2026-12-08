@@ -5,19 +5,16 @@
  * 2.0.
  */
 
-import { FIELD_ORIGIN, LAYER_STYLE_TYPE, LAYER_TYPE, STYLE_TYPE } from '../constants';
-import { transformStyleOut } from './transform_style_out';
+import { FIELD_ORIGIN, LAYER_STYLE_TYPE, STYLE_TYPE } from '../constants';
+import { transformVectorStyleOut } from './transform_style_out';
 
-describe('transformStyleOut', () => {
-  test('should return undefined for TILE style since raster layers do not return a style', () => {
-    expect(
-      transformStyleOut(LAYER_TYPE.RASTER_TILE, { type: LAYER_STYLE_TYPE.TILE })
-    ).toBeUndefined();
-  });
+// stored styles may be camelCase, which is not part of the VectorStyleDescriptor type
+const transform = (style: object) => transformVectorStyleOut(style as any);
 
+describe('transformVectorStyleOut', () => {
   // https://github.com/elastic/kibana/issues/304496
   test('should only return name and origin for style property fields', () => {
-    const style = transformStyleOut(LAYER_TYPE.GEOJSON_VECTOR, {
+    const style = transform({
       type: LAYER_STYLE_TYPE.VECTOR,
       properties: {
         iconOrientation: {
@@ -51,7 +48,7 @@ describe('transformStyleOut', () => {
 
   // Style from the Scout "MVT geotile grid (style meta from ES)" map. Client throws when is_enabled is undefined.
   test('should default field_meta_options.is_enabled to true when stored style has no fieldMetaOptions', () => {
-    const style = transformStyleOut(LAYER_TYPE.MVT_VECTOR, {
+    const style = transform({
       type: LAYER_STYLE_TYPE.VECTOR,
       properties: {
         fillColor: {
@@ -80,7 +77,7 @@ describe('transformStyleOut', () => {
 
   test('should read snake_case keys before camelCase keys', () => {
     expect(
-      transformStyleOut(LAYER_TYPE.GEOJSON_VECTOR, {
+      transform({
         type: LAYER_STYLE_TYPE.VECTOR,
         is_time_aware: false,
         isTimeAware: true,
