@@ -33,6 +33,8 @@ import { EntityStoreTaskType } from '../../tasks/constants';
 import type { HistorySnapshotState } from '../saved_objects';
 import { HISTORY_SNAPSHOT_STAMP_SCRIPT } from './constants';
 import { deleteExpiredHistorySnapshots } from './expire_history_snapshots';
+import type { SystemEventsWriter, SystemEventTrigger } from '../system_events';
+import { SYSTEM_EVENT_ACTION, SYSTEM_EVENT_REASON } from '../system_events';
 
 /** An unfinished snapshot cycle, kept in task state so the next run can resume it. */
 export interface HistorySnapshotRun {
@@ -51,10 +53,13 @@ export type RunHistorySnapshotResult =
   | { ok: true; historySnapshotIndex: string; docCount: number }
   | { ok: true; skipped: true }
   | { ok: true; inProgress: true; run: HistorySnapshotRun }
-  | { ok: false; error: Error };
+  | { ok: false; error: Error; cause?: Error };
 
 export interface RunHistorySnapshotOptions {
   abortSignal?: AbortSignal;
+  /** Who started the run. Recorded on the run's system event. Defaults to `user`. */
+  trigger?: SystemEventTrigger;
+  executionUuid?: string;
   /** Unfinished cycle returned by a previous call. */
   run?: HistorySnapshotRun;
   /** Epoch milliseconds after which the call stops waiting and returns `inProgress`. */
@@ -73,6 +78,7 @@ export interface HistorySnapshotClientDependencies {
   namespace: string;
   globalStateClient: EntityStoreGlobalStateClient;
   taskManager: TaskManagerStartContract;
+  systemEventsWriter?: SystemEventsWriter;
 }
 
 export class HistorySnapshotClient {
@@ -82,6 +88,7 @@ export class HistorySnapshotClient {
   private readonly namespace: string;
   private readonly globalStateClient: EntityStoreGlobalStateClient;
   private readonly taskManager: TaskManagerStartContract;
+  private readonly systemEventsWriter?: SystemEventsWriter;
 
   constructor({
     logger,
@@ -90,6 +97,7 @@ export class HistorySnapshotClient {
     namespace,
     globalStateClient,
     taskManager,
+    systemEventsWriter,
   }: HistorySnapshotClientDependencies) {
     this.logger = logger;
     this.esClient = esClient;
@@ -97,6 +105,7 @@ export class HistorySnapshotClient {
     this.namespace = namespace;
     this.globalStateClient = globalStateClient;
     this.taskManager = taskManager;
+    this.systemEventsWriter = systemEventsWriter;
   }
 
   public async enable(request: KibanaRequest): Promise<void> {
@@ -324,8 +333,30 @@ export class HistorySnapshotClient {
   public async runHistorySnapshot(
     options: RunHistorySnapshotOptions = {}
   ): Promise<RunHistorySnapshotResult> {
-    const { abortSignal, deadline } = options;
+    const { abortSignal, trigger = 'user', executionUuid, run: previousRun } = options;
+    const startedAt = previousRun ? Date.parse(previousRun.cycleStartedAt) : Date.now();
+    const result = await this.runSnapshot(options);
+    if ('skipped' in result || 'inProgress' in result) {
+      return result;
+    }
+    await this.systemEventsWriter?.writeRun({
+      action: SYSTEM_EVENT_ACTION.historySnapshot,
+      startedAt,
+      trigger,
+      executionUuid,
+      ...(result.ok
+        ? { outcome: 'success', historySnapshot: { doc_count: result.docCount } }
+        : {
+            outcome: 'failure',
+            ...(abortSignal?.aborted ? { reason: SYSTEM_EVENT_REASON.aborted } : {}),
+            error: result.cause ?? result.error,
+          }),
+    });
+    return result;
+  }
 
+  private async runSnapshot(options: RunHistorySnapshotOptions): Promise<RunHistorySnapshotResult> {
+    const { abortSignal, deadline } = options;
     const globalState = await this.globalStateClient.findOrThrow();
 
     if (globalState.historySnapshot?.status !== 'started') {
@@ -363,7 +394,7 @@ export class HistorySnapshotClient {
       }
       this.logger.error(`history snapshot failed: ${caughtError.message}`, { error: caughtError });
       await this.updateGlobalStateOnError(caughtError);
-      result = { ok: false, error: new Error('History snapshot failed') };
+      result = { ok: false, error: new Error('History snapshot failed'), cause: caughtError };
     }
 
     if ('inProgress' in result) {
@@ -487,9 +518,13 @@ export class HistorySnapshotClient {
 
     // A disable that arrives during the run cannot see an Elasticsearch task that is not in the task
     // state yet, so check before each step that starts or keeps one.
-    const stopIfDisabled = async (): Promise<RunHistorySnapshotResult | undefined> => {
-      const { historySnapshot } = await this.globalStateClient.findOrThrow();
-      if (historySnapshot?.status === 'started') {
+    const stopIfDisabled = async (
+      tolerateReadFailure = false
+    ): Promise<RunHistorySnapshotResult | undefined> => {
+      const globalState = await this.globalStateClient.findOrThrow().catch((err) => {
+        if (!tolerateReadFailure) throw err;
+      });
+      if (!globalState || globalState.historySnapshot?.status === 'started') {
         return undefined;
       }
       this.logger.info('History snapshot was disabled during the run, cancelling it');
@@ -509,7 +544,8 @@ export class HistorySnapshotClient {
       });
 
       if (poll.status === 'pending') {
-        const stopped = await stopIfDisabled();
+        // A failed read must not drop the run: the Elasticsearch task is still going.
+        const stopped = await stopIfDisabled(true);
         return stopped ?? { ok: true, inProgress: true, run };
       }
 
