@@ -98,7 +98,7 @@ export async function getAgentUploads(
     const status =
       isActionExpired && (!file || isFileUnfinished)
         ? 'EXPIRED'
-        : file?.Status ?? (action.error ? 'FAILED' : 'IN_PROGRESS');
+        : (file?.Status ?? (action.error ? 'FAILED' : 'IN_PROGRESS'));
     const result = {
       actionId: action.actionId,
       id: file?.id ?? action.actionId,
