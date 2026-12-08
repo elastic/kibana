@@ -34,9 +34,11 @@ export const MakeItYours = ({ directory }: { directory: string }) => {
       data-test-subj="elasticsearchHomeReferenceAppMakeItYours"
     >
       <EuiTitle size="xxs">
-        <h4>{i18n.translate('xpack.elasticsearchHome.referenceAppWizard.makeItYoursDescription', {
+        <h4>
+          {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.makeItYoursDescription', {
             defaultMessage: 'Point the demo at your own data.',
-          })}</h4>
+          })}
+        </h4>
       </EuiTitle>
       <EuiSpacer size="s" />
       <EuiText size="s" color="subdued">
