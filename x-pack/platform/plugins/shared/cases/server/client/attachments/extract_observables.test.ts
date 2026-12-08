@@ -181,6 +181,40 @@ describe('extractAndAddObservables', () => {
       ]);
     });
 
+    it('applies a scalar metadata.index to every id', async () => {
+      licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      alertsService.getAlerts.mockResolvedValue({ docs: [] });
+      const multiAlert: UnifiedAttachmentPayload = {
+        type: SECURITY_ALERT_ATTACHMENT_TYPE,
+        attachmentId: ['id-1', 'id-2'],
+        metadata: { index: 'idx-1', rule: { id: 'r', name: 'r' } },
+        owner: SECURITY_SOLUTION_OWNER,
+      };
+      const theCase = makeCase(true);
+
+      await extractAndAddObservables('case-1', [multiAlert], theCase, clientArgs);
+
+      expect(alertsService.getAlerts).toHaveBeenCalledWith([
+        { id: 'id-1', index: 'idx-1' },
+        { id: 'id-2', index: 'idx-1' },
+      ]);
+    });
+
+    it('skips an attachment whose metadata.index array does not match its ids', async () => {
+      licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      const multiAlert: UnifiedAttachmentPayload = {
+        type: SECURITY_ALERT_ATTACHMENT_TYPE,
+        attachmentId: ['id-1', 'id-2'],
+        metadata: { index: ['idx-1'], rule: { id: 'r', name: 'r' } },
+        owner: SECURITY_SOLUTION_OWNER,
+      };
+      const theCase = makeCase(true);
+
+      await extractAndAddObservables('case-1', [multiAlert], theCase, clientArgs);
+
+      expect(alertsService.getAlerts).not.toHaveBeenCalled();
+    });
+
     it('collects AlertInfo from a unified event attachment', async () => {
       licensingService.isAtLeastPlatinum.mockResolvedValue(true);
       alertsService.getAlerts.mockResolvedValue({ docs: [] });

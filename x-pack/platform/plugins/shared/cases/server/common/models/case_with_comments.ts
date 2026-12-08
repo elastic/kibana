@@ -791,12 +791,13 @@ export class CaseCommentModel {
       await this.ensureIndexedAttachmentsValid(attachmentWithoutDuplicateAlerts);
 
       const caseReference = this.buildRefsToCase();
+      const createdDate = new Date().toISOString();
 
       const newlyCreatedAttachments = await this.params.services.attachmentService.bulkCreate({
         attachments: attachmentWithoutDuplicateAlerts.map(({ id, ...attachment }) => {
           return {
             attributes: transformNewComment({
-              createdDate: new Date().toISOString(),
+              createdDate,
               ...attachment,
               ...this.params.user,
             }),
@@ -808,7 +809,7 @@ export class CaseCommentModel {
       });
 
       const commentableCase = await this.partialUpdateCaseWithAttachmentDataSkipRefresh({
-        date: new Date().toISOString(),
+        date: createdDate,
       });
 
       const savedObjectsWithoutErrors = newlyCreatedAttachments.saved_objects.flatMap(
