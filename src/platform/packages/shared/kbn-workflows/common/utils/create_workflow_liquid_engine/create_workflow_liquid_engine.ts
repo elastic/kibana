@@ -103,14 +103,6 @@ export const createWorkflowLiquidEngine = (options?: LiquidOptions): Liquid => {
   return engine;
 };
 
-/**
- * Registers the custom filters required by workflow templates onto the given engine.
- * Called automatically by {@link createWorkflowLiquidEngine}; exposed for testing.
- *
- * Registering centrally here ensures every engine instance (server-side execution,
- * YAML validation, editor evaluation) uses identical filter implementations and
- * eliminates the risk of divergence (e.g. a no-op stub instead of the real function).
- */
 const bytesToBinary = (bytes: Uint8Array): string => {
   let binary = '';
   for (const byte of bytes) {
@@ -124,26 +116,31 @@ const encodeStandardBase64 = (value: string): string =>
     ? Buffer.from(value, 'utf8').toString('base64')
     : btoa(bytesToBinary(new TextEncoder().encode(value)));
 
-const decodeStandardBase64 = (value: string): string => {
-  if (typeof Buffer !== 'undefined') {
-    return Buffer.from(value, 'base64').toString('utf8');
-  }
-  const binary = atob(value);
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
-};
+const decodeBase64Bytes = (encoded: string): Uint8Array =>
+  typeof Buffer !== 'undefined'
+    ? Buffer.from(encoded, 'base64')
+    : Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
 
 const toBase64Url = (encoded: string): string =>
   encoded.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
 
 const fromBase64Url = (value: string): string => {
-  if (!/^[A-Za-z0-9_-]*$/.test(value)) {
+  if (!/^[A-Za-z0-9_-]*$/.test(value) || value.length % 4 === 1) {
     throw new Error('Invalid base64url value');
   }
-  const padded = value + '='.repeat((4 - (value.length % 4)) % 4);
-  return decodeStandardBase64(padded);
+  const standard = value.replaceAll('-', '+').replaceAll('_', '/');
+  const padded = standard + '='.repeat((4 - (value.length % 4)) % 4);
+  return new TextDecoder().decode(decodeBase64Bytes(padded));
 };
 
+/**
+ * Registers the custom filters required by workflow templates onto the given engine.
+ * Called automatically by {@link createWorkflowLiquidEngine}; exposed for testing.
+ *
+ * Registering centrally here ensures every engine instance (server-side execution,
+ * YAML validation, editor evaluation) uses identical filter implementations and
+ * eliminates the risk of divergence (e.g. a no-op stub instead of the real function).
+ */
 export const registerWorkflowLiquidFilters = (engine: Liquid): void => {
   engine.registerFilter('base64url_encode', function (value: unknown): string {
     const text = value == null ? '' : String(value);
@@ -161,11 +158,7 @@ export const registerWorkflowLiquidFilters = (engine: Liquid): void => {
   engine.registerFilter('base64_decode_bytes', function (value: unknown): Uint8Array {
     const encoded = String(value ?? '');
     this.context.memoryLimit.use(encoded.length);
-    const bytes =
-      typeof Buffer !== 'undefined'
-        ? Buffer.from(encoded, 'base64')
-        : Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
-    return bytes;
+    return decodeBase64Bytes(encoded);
   });
 
   // Converts a JSON string to a parsed object; passes non-strings through unchanged.

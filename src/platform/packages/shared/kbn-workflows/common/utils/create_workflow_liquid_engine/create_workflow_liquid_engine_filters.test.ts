@@ -45,6 +45,21 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       expect(() => engine.parseAndRenderSync('{{ "a+b" | base64url_decode }}')).toThrow(
         'Invalid base64url value'
       );
+      expect(() => engine.parseAndRenderSync('{{ "abcde" | base64url_decode }}')).toThrow(
+        'Invalid base64url value'
+      );
+    });
+
+    it('decodes the URL-safe alphabet without Buffer', () => {
+      const { Buffer: NodeBuffer } = globalThis;
+      Reflect.deleteProperty(globalThis, 'Buffer');
+      try {
+        expect(engine.parseAndRenderSync('{{ "c3ViamVjdHM_Pz4-" | base64url_decode }}')).toBe(
+          'subjects??>>'
+        );
+      } finally {
+        globalThis.Buffer = NodeBuffer;
+      }
     });
   });
 
