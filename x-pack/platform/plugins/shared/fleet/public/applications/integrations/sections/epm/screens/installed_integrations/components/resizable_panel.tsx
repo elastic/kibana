@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import {
   EuiButtonIcon,
   EuiFlexGroup,
@@ -14,11 +14,11 @@ import {
   EuiToolTip,
   useEuiPaddingCSS,
   useEuiTheme,
-} from '@elastic/eui';
-import { EuiResizableButton, EuiPanel, keys } from '@elastic/eui';
-import { css } from '@emotion/react';
-import { i18n } from '@kbn/i18n';
-import { layoutVar } from '@kbn/core-chrome-layout-constants';
+} from "@elastic/eui";
+import { EuiResizableButton, EuiPanel, keys } from "@elastic/eui";
+import { css } from "@emotion/react";
+import { i18n } from "@kbn/i18n";
+import { layoutVar } from "@kbn/core-chrome-layout-constants";
 
 const getMouseOrTouchY = (
   e: TouchEvent | MouseEvent | React.MouseEvent | React.TouchEvent
@@ -55,9 +55,9 @@ export const ResizablePanelComponent: React.FunctionComponent<{
         setPanelHeight(normalizedHeight);
       }
     }
-    window.addEventListener('resize', onResize);
+    window.addEventListener("resize", onResize);
     return () => {
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener("resize", onResize);
     };
   }, [panelHeight, normalizeHeight]);
 
@@ -74,10 +74,10 @@ export const ResizablePanelComponent: React.FunctionComponent<{
   const onMouseUp = useCallback(() => {
     initialMouseY.current = 0;
 
-    window.removeEventListener('mousemove', onMouseMove);
-    window.removeEventListener('mouseup', onMouseUp);
-    window.removeEventListener('touchmove', onMouseMove);
-    window.removeEventListener('touchend', onMouseUp);
+    window.removeEventListener("mousemove", onMouseMove);
+    window.removeEventListener("mouseup", onMouseUp);
+    window.removeEventListener("touchmove", onMouseMove);
+    window.removeEventListener("touchend", onMouseUp);
   }, [onMouseMove]);
 
   const onMouseDown = useCallback(
@@ -87,10 +87,10 @@ export const ResizablePanelComponent: React.FunctionComponent<{
 
       // Window event listeners instead of React events are used
       // in case the user's mouse leaves the component
-      window.addEventListener('mousemove', onMouseMove);
-      window.addEventListener('mouseup', onMouseUp);
-      window.addEventListener('touchmove', onMouseMove);
-      window.addEventListener('touchend', onMouseUp);
+      window.addEventListener("mousemove", onMouseMove);
+      window.addEventListener("mouseup", onMouseUp);
+      window.addEventListener("touchmove", onMouseMove);
+      window.addEventListener("touchend", onMouseUp);
     },
     [panelHeight, onMouseMove, onMouseUp]
   );
@@ -122,7 +122,7 @@ export const ResizablePanelComponent: React.FunctionComponent<{
         position: fixed;
         padding: 0;
         bottom: 0;
-        left: ${layoutVar('application.left')};
+        left: ${layoutVar("application.left")};
         background: ${euiTheme.euiTheme.colors.backgroundBasePlain};
       `}
     >
@@ -183,17 +183,20 @@ export const ResizablePanel: React.FunctionComponent<{
           <EuiFlexItem grow={false}>
             {isCollapsed ? (
               <EuiToolTip
-                content={i18n.translate('xpack.fleet.integrationsResizablePanel.collapseButton', {
-                  defaultMessage: 'Collapse panel',
-                })}
+                content={i18n.translate(
+                  "xpack.fleet.integrationsResizablePanel.expandButton",
+                  {
+                    defaultMessage: "Expand panel",
+                  }
+                )}
                 disableScreenReaderOutput
               >
                 <EuiButtonIcon
                   key="chevronSingleUp"
                   iconType="chevronSingleUp"
                   aria-label={i18n.translate(
-                    'xpack.fleet.integrationsResizablePanel.collapseButton',
-                    { defaultMessage: 'Collapse panel' }
+                    "xpack.fleet.integrationsResizablePanel.expandButton",
+                    { defaultMessage: "Expand panel" }
                   )}
                   color="text"
                   onClick={toggleCollpase}
@@ -201,17 +204,20 @@ export const ResizablePanel: React.FunctionComponent<{
               </EuiToolTip>
             ) : (
               <EuiToolTip
-                content={i18n.translate('xpack.fleet.integrationsResizablePanel.collapseButton', {
-                  defaultMessage: 'Collapse panel',
-                })}
+                content={i18n.translate(
+                  "xpack.fleet.integrationsResizablePanel.collapseButton",
+                  {
+                    defaultMessage: "Collapse panel",
+                  }
+                )}
                 disableScreenReaderOutput
               >
                 <EuiButtonIcon
                   key="chevronSingleDown"
                   iconType="chevronSingleDown"
                   aria-label={i18n.translate(
-                    'xpack.fleet.integrationsResizablePanel.collapseButton',
-                    { defaultMessage: 'Collapse panel' }
+                    "xpack.fleet.integrationsResizablePanel.collapseButton",
+                    { defaultMessage: "Collapse panel" }
                   )}
                   color="text"
                   onClick={toggleCollpase}
@@ -221,16 +227,22 @@ export const ResizablePanel: React.FunctionComponent<{
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiToolTip
-              content={i18n.translate('xpack.fleet.integrationsResizablePanel.closeButton', {
-                defaultMessage: 'Close panel',
-              })}
+              content={i18n.translate(
+                "xpack.fleet.integrationsResizablePanel.closeButton",
+                {
+                  defaultMessage: "Close panel",
+                }
+              )}
               disableScreenReaderOutput
             >
               <EuiButtonIcon
                 iconType="cross"
-                aria-label={i18n.translate('xpack.fleet.integrationsResizablePanel.closeButton', {
-                  defaultMessage: 'Close panel',
-                })}
+                aria-label={i18n.translate(
+                  "xpack.fleet.integrationsResizablePanel.closeButton",
+                  {
+                    defaultMessage: "Close panel",
+                  }
+                )}
                 color="text"
                 onClick={onClose}
               />
