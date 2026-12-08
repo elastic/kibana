@@ -105,6 +105,54 @@ describe('MaintenanceWindowClient - finish', () => {
     expect(result.eventEndTime).toEqual('2023-03-05T01:00:00.000Z');
   });
 
+  it('should keep a single event when finishing a one-time maintenance window without freq', async () => {
+    jest.useFakeTimers().setSystemTime(new Date(firstTimestamp));
+    const mockMaintenanceWindow = getMockMaintenanceWindow({
+      duration: 60 * 60 * 1000,
+      expirationDate: moment.utc(firstTimestamp).add(1, 'hour').toISOString(),
+      rRule: {
+        tzid: 'UTC',
+        dtstart: firstTimestamp,
+      } as MaintenanceWindow['rRule'],
+      schedule: {
+        custom: {
+          start: firstTimestamp,
+          duration: '1h',
+        },
+      },
+      events: [{ gte: '2023-02-26T00:00:00.000Z', lte: '2023-02-26T01:00:00.000Z' }],
+    });
+
+    savedObjectsClient.get.mockResolvedValueOnce({
+      attributes: mockMaintenanceWindow,
+      version: '123',
+      id: 'test-id',
+    } as unknown as SavedObject);
+
+    savedObjectsClient.update.mockResolvedValueOnce({
+      attributes: {
+        ...mockMaintenanceWindow,
+        ...updatedMetadata,
+        events: [{ gte: '2023-02-26T00:00:00.000Z', lte: '2023-02-26T00:30:00.000Z' }],
+      },
+      id: 'test-id',
+    } as unknown as SavedObjectsUpdateResponse);
+
+    jest.useFakeTimers().setSystemTime(moment.utc(firstTimestamp).add(30, 'minute').toDate());
+
+    const result = await finishMaintenanceWindow(mockContext, { id: 'test-id' });
+
+    expect(savedObjectsClient.update).toHaveBeenLastCalledWith(
+      MAINTENANCE_WINDOW_SAVED_OBJECT_TYPE,
+      'test-id',
+      expect.objectContaining({
+        events: [{ gte: '2023-02-26T00:00:00.000Z', lte: '2023-02-26T00:30:00.000Z' }],
+      }),
+      { version: '123' }
+    );
+    expect(result.status).toEqual('finished');
+  });
+
   it('should keep events that were finished in the past', async () => {
     jest.useFakeTimers().setSystemTime(new Date(firstTimestamp));
     const modifiedEvents = [

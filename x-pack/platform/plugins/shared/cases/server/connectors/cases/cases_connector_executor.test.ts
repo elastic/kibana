@@ -1309,6 +1309,34 @@ fields: []
             expect(createdCase.customFields).toEqual([]);
           });
 
+          it("resolves the newest template version and records it when templateVersion is 'latest'", async () => {
+            casesClientMock.templates.getTemplate = jest.fn().mockResolvedValue({
+              ...v2TemplateSO,
+              attributes: { ...v2TemplateSO.attributes, templateVersion: 7 },
+            });
+            casesClientMock.cases.bulkGet.mockResolvedValue({
+              cases: [],
+              errors: [
+                { caseId: 'mock-id-1', error: 'Not found', message: 'Not found', status: 404 },
+              ],
+            });
+
+            await connectorExecutor.execute({
+              ...params,
+              templateId: 'tmpl-v2-id',
+              templateVersion: 'latest',
+              reopenClosedCases: false,
+            });
+
+            expect(casesClientMock.templates.getTemplate).toHaveBeenCalledWith(
+              'tmpl-v2-id',
+              undefined,
+              expect.any(Object)
+            );
+            const [createdCase] = casesClientMock.cases.bulkCreate.mock.calls[0][0].cases;
+            expect(createdCase.template).toEqual({ id: 'tmpl-v2-id', version: 7 });
+          });
+
           it('applies the template connector, settings, and assignees from the v2 definition', async () => {
             const v2TemplateWithConnectorSettingsAssignees = {
               ...v2TemplateSO,

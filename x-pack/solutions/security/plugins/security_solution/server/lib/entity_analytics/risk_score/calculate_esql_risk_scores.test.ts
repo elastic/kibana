@@ -7,12 +7,19 @@
 
 import { EntityType } from '../../../../common/search_strategy';
 import {
+  JOINED_ROW_COLUMNS,
+  RESOLUTION_JOINED_ROW_COLUMNS,
+} from './maintainer/steps/base_score_rows.mock';
+import {
   buildEuidRuntimeMappingWithStoredFieldFastPath,
   getBaseScoreESQL,
+  getBaseScoreWithStoreJoinESQL,
   getEuidCompositeQuery,
   getResolutionCompositeQuery,
   getResolutionScoreESQLByIds,
   getResolutionScoreESQLByRange,
+  getResolutionScoreWithTargetJoinESQLByIds,
+  getResolutionScoreWithTargetJoinESQLByRange,
 } from './calculate_esql_risk_scores';
 
 describe('Calculate risk scores with ESQL', () => {
@@ -336,6 +343,101 @@ describe('Calculate risk scores with ESQL', () => {
       for (const query of queries) {
         expect(query).toContain('risk_inputs = TOP(risk_score, 10, "desc", input)');
       }
+    });
+
+    describe('entity store join', () => {
+      const entityStoreIndex = '.entities.v2.latest.default-00001';
+      const bounds = { lower: 'host:abel', upper: 'host:zuzanna' };
+      const alertsIndex = '.alerts-security.alerts-default';
+      const lookupIndex = '.entity_analytics.risk_score.lookup-default';
+      const joinedQueries = [
+        {
+          name: 'base',
+          query: getBaseScoreWithStoreJoinESQL(
+            EntityType.host,
+            bounds,
+            10000,
+            3500,
+            alertsIndex,
+            entityStoreIndex
+          ),
+          groupKey: 'entity_id',
+          columns: JOINED_ROW_COLUMNS,
+        },
+        {
+          name: 'resolution by range',
+          query: getResolutionScoreWithTargetJoinESQLByRange(
+            EntityType.host,
+            bounds,
+            'run-1',
+            10000,
+            3500,
+            alertsIndex,
+            lookupIndex,
+            entityStoreIndex
+          ),
+          groupKey: 'resolution_target_id',
+          columns: RESOLUTION_JOINED_ROW_COLUMNS,
+        },
+        {
+          name: 'resolution by ids',
+          query: getResolutionScoreWithTargetJoinESQLByIds(
+            EntityType.host,
+            ['host:abel', 'host:zuzanna'],
+            10000,
+            3500,
+            alertsIndex,
+            lookupIndex,
+            entityStoreIndex
+          ),
+          groupKey: 'resolution_target_id',
+          columns: RESOLUTION_JOINED_ROW_COLUMNS,
+        },
+      ];
+      const queryLines = (query: string) =>
+        query
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean);
+
+      it('leaves the query of getBaseScoreESQL without a join', () => {
+        const query = getBaseScoreESQL(EntityType.host, bounds, 10000, 3500, alertsIndex);
+
+        expect(query).not.toContain('LOOKUP JOIN');
+        expect(query).not.toContain('KEEP');
+        expect(query).not.toContain('RENAME entity_id');
+        expect(query.trimEnd()).toMatch(/\| LIMIT 3500$/);
+      });
+
+      it.each(joinedQueries)(
+        'joins the entity store on the renamed group key as the last step, after the page LIMIT ($name)',
+        ({ query, groupKey, columns }) => {
+          const lines = queryLines(query);
+
+          expect(lines.slice(lines.indexOf('| LIMIT 3500'))).toStrictEqual([
+            '| LIMIT 3500',
+            `| RENAME ${groupKey} AS entity.id`,
+            `| LOOKUP JOIN ${entityStoreIndex} ON entity.id`,
+            `| KEEP ${columns.join(', ')}`,
+          ]);
+        }
+      );
+
+      it.each(joinedQueries)(
+        'keeps the STATS aliases in order, followed by the renamed group key ($name)',
+        ({ query, groupKey, columns }) => {
+          const stats = query.slice(query.indexOf('| STATS'), query.indexOf('| SORT'));
+          const statsAliases = queryLines(stats).flatMap(
+            (line) => /^(\w+) = /.exec(line)?.[1] ?? []
+          );
+
+          expect(stats).toMatch(new RegExp(`BY ${groupKey}\\s*$`));
+          expect(columns.slice(0, columns.indexOf('entity.id') + 1)).toStrictEqual([
+            ...statsAliases,
+            'entity.id',
+          ]);
+        }
+      );
     });
   });
 
