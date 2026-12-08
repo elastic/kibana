@@ -11,7 +11,6 @@ import {
   getAsCodeTagsSchema,
   PAGINATION_MAX_SIZE,
 } from '@kbn/as-code-shared-schemas';
-import { MAX_SAVED_OBJECT_ID_LENGTH } from '@kbn/core-saved-objects-server';
 import { z, lazySchema } from '@kbn/zod';
 
 export const searchResponseBodySchema = lazySchema(() =>
@@ -21,7 +20,7 @@ export const searchResponseBodySchema = lazySchema(() =>
         .array(
           z
             .object({
-              id: z.string().max(MAX_SAVED_OBJECT_ID_LENGTH).meta({
+              id: z.string().meta({
                 description: 'The unique ID of the map.',
               }),
               data: z
