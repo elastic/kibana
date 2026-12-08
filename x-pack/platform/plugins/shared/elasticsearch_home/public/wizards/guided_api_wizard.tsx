@@ -31,15 +31,15 @@ import {
 } from '@elastic/eui';
 import type { EuiSuperSelectOption, EuiTabbedContentTab } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
 import { getAgentIcon } from '@kbn/custom-icons';
 import { i18n } from '@kbn/i18n';
 import {
   INDEX_MANAGEMENT_LOCATOR_ID,
   type IndexManagementLocatorParams,
 } from '@kbn/index-management-shared-types';
-import { TryInConsoleButton } from '@kbn/try-in-console';
-import { HOME_PATHS } from '../../common/constants';
-import { CreateApiKeyButton } from '../components/create_api_key_button';
+import { GUIDED_API_INGEST_PATH, HOME_PATHS } from '../../common/constants';
+import type { GuidedApiExampleId } from '../../common/guided_api_examples';
 import { useHomeServices, useTelemetryId } from '../context';
 import { useHomeAppHref } from '../hooks/use_home_app_href';
 import {
@@ -47,7 +47,6 @@ import {
   GENERATE_EMBEDDINGS_API,
   GENERATE_EMBEDDINGS_CODE,
   GUIDED_API_DOCUMENTATION,
-  GUIDED_API_HOME_CARD,
   SEMANTIC_INDEX_NAME,
   STORE_EMBEDDINGS_API,
   STORE_EMBEDDINGS_CODE,
@@ -55,13 +54,13 @@ import {
   type CodeLanguage,
   type InstallLanguage,
 } from './guided_api_content';
-import type { WizardStep } from './types';
+import { GUIDED_API_WIZARD_TITLE } from './translations';
 import { useSnippetElasticsearchUrl } from './use_snippet_elasticsearch_url';
 import { WizardPage } from './wizard_page';
-import type { WizardDocumentationEntry, WizardStep } from './wizard_page';
+import type { WizardStep } from './wizard_page';
 import { WizardStepPlaceholder } from './wizard_step_placeholder';
 
-type AddDataMethod = 'generate' | 'store' | 'upload' | 'sample';
+type AddDataMethod = 'generate' | 'store' | 'upload';
 type SnippetView = 'api' | 'code';
 
 const codeLanguagePicker = css({
@@ -313,21 +312,23 @@ const CodeExample = ({
   code,
   api,
   elasticsearchUrl,
+  isRunning,
+  onRun,
 }: {
   description: string;
   code: Record<CodeLanguage, string>;
   api: string;
   elasticsearchUrl: string;
+  isRunning: boolean;
+  onRun: () => void;
 }) => {
-  const { application, share } = useHomeServices();
   const getTelemetryId = useTelemetryId();
-  const [view, setView] = useState<SnippetView>('code');
+  const [view, setView] = useState<SnippetView>('api');
   const [language, setLanguage] = useState<CodeLanguage>('python');
   const rendered =
     view === 'api'
       ? fillSnippet(api, elasticsearchUrl)
       : fillSnippet(code[language], elasticsearchUrl);
-  const canRunInConsole = Boolean(application?.capabilities?.dev_tools?.show && share?.url);
   const languageOptions: Array<EuiSuperSelectOption<CodeLanguage>> = CODE_LANGUAGES.map(
     (choice) => ({
       value: choice.id,
@@ -446,36 +447,31 @@ const CodeExample = ({
         <EuiPanel paddingSize="s" hasShadow={false} color="transparent" hasBorder={false}>
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
             <EuiFlexItem grow={false}>
-              {canRunInConsole ? (
-                <TryInConsoleButton
-                  request={fillSnippet(api, elasticsearchUrl)}
-                  application={application}
-                  sharePlugin={share}
-                  type="button"
-                  color="primary"
-                  iconType="play"
-                  content={runLabel}
-                  buttonProps={{ fill: true, size: 'm' }}
-                  data-test-subj="elasticsearchHomeGuidedApiRunButton"
-                  telemetryId={getTelemetryId('guidedApi-run')}
-                />
-              ) : (
-                <EuiButton
-                  fill
-                  iconType="play"
-                  disabled
-                  data-test-subj="elasticsearchHomeGuidedApiRunButton"
-                  data-telemetry-id={getTelemetryId('guidedApi-run')}
-                >
-                  {runLabel}
-                </EuiButton>
-              )}
+              <EuiButton
+                fill
+                iconType="play"
+                isLoading={isRunning}
+                onClick={onRun}
+                data-test-subj="elasticsearchHomeGuidedApiRunButton"
+                data-telemetry-id={getTelemetryId('guidedApi-run')}
+              >
+                {runLabel}
+              </EuiButton>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <CreateApiKeyButton
+              <EuiButton
+                color="text"
+                iconType="key"
+                onClick={() =>
+                  openWiredConnectionDetails({ props: { options: { defaultTabId: 'apiKeys' } } })
+                }
                 data-test-subj="elasticsearchHomeGuidedApiCreateApiKeyButton"
-                telemetryId={getTelemetryId('guidedApi-createApiKey')}
-              />
+                data-telemetry-id={getTelemetryId('guidedApi-createApiKey')}
+              >
+                {i18n.translate('xpack.elasticsearchHome.home.connectionDetails.generateApiKey', {
+                  defaultMessage: 'Generate API key',
+                })}
+              </EuiButton>
             </EuiFlexItem>
           </EuiFlexGroup>
         </EuiPanel>
@@ -516,10 +512,14 @@ const AddDataStep = ({
   method,
   onMethodChange,
   elasticsearchUrl,
+  isRunning,
+  onRun,
 }: {
   method: AddDataMethod;
   onMethodChange: (method: AddDataMethod) => void;
   elasticsearchUrl: string;
+  isRunning: boolean;
+  onRun: () => void;
 }) => {
   const getTelemetryId = useTelemetryId();
   const methods: Array<{ id: AddDataMethod; label: string; description: string }> = [
@@ -556,17 +556,6 @@ const AddDataStep = ({
       }),
       description: '',
     },
-    {
-      id: 'sample',
-      label: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.sampleDataTabLabel', {
-        defaultMessage: 'Sample data',
-      }),
-      description: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.sampleDataDescription', {
-        defaultMessage:
-          'Create {indexName} and index three sample documents about national parks. Elasticsearch generates the embeddings.',
-        values: { indexName: SEMANTIC_INDEX_NAME },
-      }),
-    },
   ];
   const selected = methods.find((item) => item.id === method) ?? methods[0];
   const example =
@@ -587,7 +576,7 @@ const AddDataStep = ({
       <EuiSpacer size="m" />
       <HelpPills />
       <EuiSpacer size="m" />
-      <EuiTabs size="s">
+      <EuiTabs size="l">
         {methods.map((item) => (
           <EuiTab
             key={item.id}
@@ -609,6 +598,8 @@ const AddDataStep = ({
           code={example.code}
           api={example.api}
           elasticsearchUrl={elasticsearchUrl}
+          isRunning={isRunning}
+          onRun={onRun}
         />
       )}
     </>
@@ -619,22 +610,56 @@ const indexNameForMethod = (method: AddDataMethod): string =>
   method === 'store' ? DENSE_INDEX_NAME : SEMANTIC_INDEX_NAME;
 
 export const GuidedApiWizard = () => {
-  const { share } = useHomeServices();
+  const { http, notifications, share } = useHomeServices();
   const getTelemetryId = useTelemetryId();
   const elasticsearchUrl = useSnippetElasticsearchUrl();
   const [method, setMethod] = useState<AddDataMethod>('generate');
+  const [isRunning, setIsRunning] = useState(false);
+  const [ingestedExample, setIngestedExample] = useState<GuidedApiExampleId | null>(null);
+
+  const runExample = async () => {
+    if (method === 'upload' || isRunning) {
+      return;
+    }
+    const example: GuidedApiExampleId = method;
+    setIsRunning(true);
+    try {
+      await http.post(GUIDED_API_INGEST_PATH, { body: JSON.stringify({ example }) });
+      setIngestedExample(example);
+    } catch (error) {
+      const body =
+        typeof error === 'object' && error != null && 'body' in error
+          ? (error as { body?: { message?: unknown } }).body
+          : undefined;
+      const message =
+        typeof body?.message === 'string'
+          ? body.message
+          : error instanceof Error
+            ? error.message
+            : String(error);
+      notifications.toasts.addError(new Error(message), {
+        title: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.runFailedTitle', {
+          defaultMessage: "Couldn't run the example",
+        }),
+      });
+    } finally {
+      setIsRunning(false);
+    }
+  };
 
   const steps: WizardStep[] = [
     {
       title: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.addDataTitle', {
         defaultMessage: 'Add data',
       }),
-      status: 'current',
+      status: ingestedExample == null ? 'current' : 'complete',
       children: (
         <AddDataStep
           method={method}
           onMethodChange={setMethod}
           elasticsearchUrl={elasticsearchUrl}
+          isRunning={isRunning}
+          onRun={runExample}
         />
       ),
     },
@@ -642,31 +667,47 @@ export const GuidedApiWizard = () => {
       title: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.searchTitle', {
         defaultMessage: 'Search your data',
       }),
-      status: 'incomplete',
-      children: (
-        <WizardStepPlaceholder
-          message={i18n.translate('xpack.elasticsearchHome.guidedApiWizard.searchPlaceholder', {
-            defaultMessage: 'This step is coming soon.',
-          })}
-          data-test-subj="elasticsearchHomeGuidedApiSearchPlaceholder"
-          message={i18n.translate(
-            'xpack.elasticsearchHome.guidedApiWizard.searchPlaceholderDescription',
-            { defaultMessage: 'Finish ingesting data to see your search options' }
-          )}
-          data-test-subj="elasticsearchHomeGuidedApiSearchPlaceholder"
-        />
-      ),
+      status: ingestedExample == null ? 'incomplete' : 'current',
+      children:
+        ingestedExample == null ? (
+          <WizardStepPlaceholder
+            message={i18n.translate(
+              'xpack.elasticsearchHome.guidedApiWizard.searchPlaceholderDescription',
+              { defaultMessage: 'Finish ingesting data to see your search options' }
+            )}
+            data-test-subj="elasticsearchHomeGuidedApiSearchPlaceholder"
+          />
+        ) : (
+          <EuiText size="s" data-test-subj="elasticsearchHomeGuidedApiSearchReady">
+            <p>
+              {i18n.translate('xpack.elasticsearchHome.guidedApiWizard.searchReadyDescription', {
+                defaultMessage: '{indexName} is ready to search.',
+                values: { indexName: indexNameForMethod(ingestedExample) },
+              })}
+            </p>
+          </EuiText>
+        ),
     },
   ];
 
   return (
     <WizardPage
-      card={GUIDED_API_HOME_CARD}
-      description={i18n.translate('xpack.elasticsearchHome.guidedApiWizard.pageDescription', {
-        defaultMessage:
-          'Start learning the Elasticsearch API by setting up an index and ingesting content. Then search using the strategies that make sense for your data.',
-      })}
-      intro={<InstallClient />}
+      wizardId="guidedApi"
+      title={GUIDED_API_WIZARD_TITLE}
+      intro={
+        <>
+          <EuiText color="subdued" grow={false}>
+            <p>
+              {i18n.translate('xpack.elasticsearchHome.guidedApiWizard.pageDescription', {
+                defaultMessage:
+                  'Start learning the Elasticsearch API by setting up an index and ingesting content. Then search using the strategies that make sense for your data.',
+              })}
+            </p>
+          </EuiText>
+          <EuiSpacer size="l" />
+          <InstallClient />
+        </>
+      }
       documentation={GUIDED_API_DOCUMENTATION}
       steps={steps}
       footerActions={
