@@ -280,6 +280,7 @@ export const createMemorySmokeFlow = ({ send, spaceId }: { send: FlowSend; space
         query,
         user_id: userId,
         include: [`ai_index:${aiIndexId}`],
+        format: 'json',
       });
       if (last.status >= 400 && last.status !== 429) {
         throw requestError('Recall failed', last);

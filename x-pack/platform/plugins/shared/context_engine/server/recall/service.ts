@@ -11,9 +11,12 @@ import {
   MIN_RECALL_TOKEN_BUDGET,
   RECALL_AI_INDEX_PREFIX,
   type AiIndexRecallResult,
+  type RecallFormat,
   type RecallJsonResponse,
   type RecallRequest,
+  type RecallResponse,
   type RecallResult,
+  type RecallYamlResponse,
   type SessionEventRecallResult,
   type SessionMemoryRecallResult,
 } from '@kbn/context-engine-common';
@@ -24,6 +27,7 @@ import type {
 } from '../ai_indices/data_read_service';
 import type { SessionEventSearchResult, SessionEventsService } from '../session_events/types';
 import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
+import { formatRecallResultsAsYaml } from './format';
 import {
   parseRecallInclude,
   type ParsedRecallInclude,
@@ -45,7 +49,15 @@ export interface CreateRecallServiceParams {
 }
 
 export interface RecallService {
-  recall(context: RecallContext, request: RecallRequest): Promise<RecallJsonResponse>;
+  recall(
+    context: RecallContext,
+    request: Omit<RecallRequest, 'format'> & { format?: 'json' }
+  ): Promise<RecallJsonResponse>;
+  recall(
+    context: RecallContext,
+    request: Omit<RecallRequest, 'format'> & { format: 'yaml' }
+  ): Promise<RecallYamlResponse>;
+  recall(context: RecallContext, request: RecallRequest): Promise<RecallResponse>;
 }
 
 const RECALL_CANDIDATE_POOL_SIZE = 100;
@@ -138,8 +150,17 @@ export const createRecallService = ({
   sessionEventsService,
   reranker,
   getNow = Date.now,
-}: CreateRecallServiceParams): RecallService => ({
-  recall: async (context, request) => {
+}: CreateRecallServiceParams): RecallService => {
+  function recall(
+    context: RecallContext,
+    request: Omit<RecallRequest, 'format'> & { format?: 'json' }
+  ): Promise<RecallJsonResponse>;
+  function recall(
+    context: RecallContext,
+    request: Omit<RecallRequest, 'format'> & { format: 'yaml' }
+  ): Promise<RecallYamlResponse>;
+  function recall(context: RecallContext, request: RecallRequest): Promise<RecallResponse>;
+  async function recall(context: RecallContext, request: RecallRequest): Promise<RecallResponse> {
     const startedAt = getNow();
     const { user_id: userId, query } = request;
     if (context.spaceId.trim() === '') {
@@ -165,6 +186,7 @@ export const createRecallService = ({
         `Recall token_budget must be an integer between ${MIN_RECALL_TOKEN_BUDGET} and ${MAX_RECALL_TOKEN_BUDGET}`
       );
     }
+    const format: RecallFormat = request.format ?? 'json';
 
     const limits = getCandidateLimits(parsed.include);
     const sessionSearchScope = { space: context.spaceId, userId };
@@ -198,7 +220,21 @@ export const createRecallService = ({
       ...sessionEventResults.map(toSessionEventRecallResult),
     ];
     const reranked = await reranker.rerank({ query, candidates });
-    const results = packResultsToTokenBudget(reranked, tokenBudget);
-    return { results, took_ms: Math.max(0, getNow() - startedAt) };
-  },
-});
+    const results = packResultsToTokenBudget(reranked, tokenBudget, format);
+    switch (format) {
+      case 'json':
+        return { results, took_ms: Math.max(0, getNow() - startedAt) };
+      case 'yaml':
+        return {
+          context: formatRecallResultsAsYaml(results),
+          took_ms: Math.max(0, getNow() - startedAt),
+        };
+      default: {
+        const exhaustive: never = format;
+        throw new Error(`Unknown recall format: ${String(exhaustive)}`);
+      }
+    }
+  }
+
+  return { recall };
+};

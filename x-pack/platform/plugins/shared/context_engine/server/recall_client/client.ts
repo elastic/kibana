@@ -11,7 +11,13 @@ import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
-import type { RecallIncludeEntry, RecallJsonResponse } from '@kbn/context-engine-common';
+import type {
+  RecallFormat,
+  RecallIncludeEntry,
+  RecallJsonResponse,
+  RecallResponse,
+  RecallYamlResponse,
+} from '@kbn/context-engine-common';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { apiPrivileges } from '../../common/features';
@@ -42,6 +48,8 @@ export interface RecallInput {
   sessionIds?: readonly string[];
   /** Approximate token budget for the returned context. Defaults to 6000; token counts are estimates. */
   tokenBudget?: number;
+  /** The response shape: `json` (default for internal callers) or `yaml`. */
+  format?: RecallFormat;
 }
 
 /**
@@ -52,7 +60,11 @@ export interface RecallInput {
  */
 export interface RecallClient {
   /** Returns the recalled results, most relevant first. */
-  recall(input: RecallInput): Promise<RecallJsonResponse>;
+  recall(input: Omit<RecallInput, 'format'> & { format?: 'json' }): Promise<RecallJsonResponse>;
+  /** Returns the recalled results formatted as YAML, most relevant first. */
+  recall(input: Omit<RecallInput, 'format'> & { format: 'yaml' }): Promise<RecallYamlResponse>;
+  /** Returns the recalled results in the requested format, most relevant first. */
+  recall(input: RecallInput): Promise<RecallResponse>;
 }
 
 export interface RecallClientDeps {
@@ -132,53 +144,68 @@ export const createRecallClient = (
     return userId;
   };
 
-  return {
-    async recall({ query, userId: requestedUserId, include, sessionIds, tokenBudget }) {
-      const memoryStores = extractRecallSessionStores(include);
-      await assertEnabled({ memory: memoryStores.length > 0 });
+  function recall(
+    input: Omit<RecallInput, 'format'> & { format?: 'json' }
+  ): Promise<RecallJsonResponse>;
+  function recall(
+    input: Omit<RecallInput, 'format'> & { format: 'yaml' }
+  ): Promise<RecallYamlResponse>;
+  function recall(input: RecallInput): Promise<RecallResponse>;
+  async function recall({
+    query,
+    userId: requestedUserId,
+    include,
+    sessionIds,
+    tokenBudget,
+    format,
+  }: RecallInput): Promise<RecallResponse> {
+    const memoryStores = extractRecallSessionStores(include);
+    await assertEnabled({ memory: memoryStores.length > 0 });
 
-      const runRecall = (userId: string): Promise<RecallJsonResponse> => {
-        const aiIndexDataReadService = getAiIndexDataReadService({
-          esClient: core.elasticsearch.client.asScoped(request).asCurrentUser,
-          request,
-        });
-        const spaceId = resolveSpaceId(spaces, request);
-        return recallService.recall(
-          { aiIndexDataReadService, spaceId },
-          {
-            query,
-            user_id: userId,
-            include: [...include],
-            ...(sessionIds !== undefined ? { session_ids: [...sessionIds] } : {}),
-            ...(tokenBudget !== undefined ? { token_budget: tokenBudget } : {}),
-          }
-        );
-      };
+    const runRecall = (userId: string): Promise<RecallResponse> => {
+      const aiIndexDataReadService = getAiIndexDataReadService({
+        esClient: core.elasticsearch.client.asScoped(request).asCurrentUser,
+        request,
+      });
+      const spaceId = resolveSpaceId(spaces, request);
+      return recallService.recall(
+        { aiIndexDataReadService, spaceId },
+        {
+          query,
+          user_id: userId,
+          include: [...include],
+          ...(sessionIds !== undefined ? { session_ids: [...sessionIds] } : {}),
+          ...(tokenBudget !== undefined ? { token_budget: tokenBudget } : {}),
+          ...(format !== undefined ? { format } : {}),
+        }
+      );
+    };
 
-      // AI index reads are already audited as ai_index_query
-      if (!hasRecallSessionStores(memoryStores)) {
-        const userId = await resolveTargetUser(requestedUserId);
-        return runRecall(userId);
-      }
+    // AI index reads are already audited as ai_index_query
+    if (!hasRecallSessionStores(memoryStores)) {
+      const userId = await resolveTargetUser(requestedUserId);
+      return runRecall(userId);
+    }
 
-      let targetUserId = requestedUserId;
-      let response: RecallJsonResponse;
-      try {
-        targetUserId = await resolveTargetUser(requestedUserId);
-        response = await runRecall(targetUserId);
-      } catch (error) {
-        auditLogger.log(
-          memoryRecallAuditEvent({
-            stores: memoryStores,
-            targetUserId,
-            error: toSafeAuditError(error),
-          })
-        );
-        throw error;
-      }
+    let targetUserId = requestedUserId;
+    let response: RecallResponse;
+    try {
+      targetUserId = await resolveTargetUser(requestedUserId);
+      response = await runRecall(targetUserId);
+    } catch (error) {
+      auditLogger.log(
+        memoryRecallAuditEvent({
+          stores: memoryStores,
+          targetUserId,
+          error: toSafeAuditError(error),
+        })
+      );
+      throw error;
+    }
 
-      auditLogger.log(memoryRecallAuditEvent({ stores: memoryStores, targetUserId }));
-      return response;
-    },
-  };
+    auditLogger.log(memoryRecallAuditEvent({ stores: memoryStores, targetUserId }));
+    return response;
+  }
+
+  return { recall };
 };
