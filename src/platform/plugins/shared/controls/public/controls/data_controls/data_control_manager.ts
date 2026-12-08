@@ -44,8 +44,8 @@ import type { StateManager, WithAllKeys } from '@kbn/presentation-publishing/sta
 import { coreServices, fieldFormatsService } from '../../services/kibana_services';
 import { openDataControlEditor } from './open_data_control_editor';
 import type { DataControlApi, DataControlFieldFormatter, ValuesSourceFetchPlan } from './types';
-import { getEsqlColumnName, haveSameVariableKeys } from './esql_column_name';
-import { getValuesSourceFetchPlan } from './values_source_fetch_plan';
+import { getEsqlColumnName, haveSameVariableKeys } from './utils/esql_column_name';
+import { getValuesSourceFetchPlan } from './utils/values_source_fetch_plan';
 import { initializeLabelManager, defaultControlLabelComparators } from '../control_labels';
 import type { DataControlSourceState } from '../utils/control_source';
 import {

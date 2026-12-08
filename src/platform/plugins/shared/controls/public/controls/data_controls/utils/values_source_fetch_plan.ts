@@ -11,7 +11,7 @@ import { ControlValuesSource } from '@kbn/controls-constants';
 import type { FilterableField, FilterableSource } from '@kbn/data-source';
 import { isEsqlFilterableSource } from '@kbn/data-source';
 import { appendStatsByToQuery, formatEsqlIdentifier, formatEsqlSources } from '@kbn/esql-utils';
-import type { ValuesSourceFetchPlan } from './types';
+import type { ValuesSourceFetchPlan } from '../types';
 
 /** How the values of a control are fetched, from its values source and its data source. */
 export const getValuesSourceFetchPlan = ({
