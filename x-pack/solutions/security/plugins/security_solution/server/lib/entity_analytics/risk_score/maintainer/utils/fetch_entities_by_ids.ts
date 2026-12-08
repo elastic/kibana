@@ -17,7 +17,6 @@ interface FetchEntitiesByIdsParams {
   logger: ScopedLogger;
   errorContext: string;
   onError?: () => void;
-  /** Rethrows a failure instead of returning an empty map. */
   strict?: boolean;
 }
 

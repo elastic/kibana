@@ -131,7 +131,7 @@ export const calculateResolutionEntityScores = async function* ({
 
     const pageUpperBound =
       pageResult.resolutionTargetIds[pageResult.resolutionTargetIds.length - 1];
-    // The client resolves the index name once and reuses it, so only the first page pays for it.
+    // The client looks up the index name once and keeps it. Only the first page makes that request.
     const entityStoreIndex = await crudClient.latestIndexName();
     const { parsedScores, targetEntities, esqlRows, profileSummary } = await scoreResolutionPage({
       esClient,

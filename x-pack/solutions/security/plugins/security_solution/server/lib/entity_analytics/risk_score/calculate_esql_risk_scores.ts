@@ -240,9 +240,9 @@ function appendStoreJoin(
 }
 
 /**
- * `LOOKUP JOIN` returns no match flag, so a null value in this column marks a row without a store
- * document. Every entity store write path sets `@timestamp`, and `STATS` drops every other
- * `@timestamp` column before the join, so the column after the join is the store document's.
+ * The join does not report whether it found a match. If this column is empty, the entity has no
+ * store document. The alert timestamp is gone before the join, so this column can only come from
+ * the store.
  */
 export const STORE_PRESENCE_FIELD = '@timestamp';
 
@@ -268,7 +268,8 @@ export const RESOLUTION_SCORE_ROW_COLUMNS = [
   'contributing_entities_raw',
   'entity.id',
   ...STORE_JOIN_FIELDS,
-  // A target that points to another target should not exist, so this column can probably be removed.
+  // This column should always be empty, because a target never points to another target. It is
+  // read anyway in case that ever happens.
   'entity.relationships.resolution.resolved_to',
 ] as const;
 

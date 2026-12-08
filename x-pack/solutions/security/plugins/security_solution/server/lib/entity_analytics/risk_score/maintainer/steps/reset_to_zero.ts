@@ -34,7 +34,10 @@ export interface ResetToZeroDependencies {
   watchlistConfigs: Map<string, WatchlistObject>;
   calculationRunId: string;
   now: string;
-  /** Set when the resolution stage failed, so the targets it did not reach keep their scores. */
+  /**
+   * True when the resolution stage failed. Reset-to-zero skips the resolution scores in that case.
+   * Targets on the failed page and on later pages keep their old scores.
+   */
   skipResolution?: boolean;
 }
 
