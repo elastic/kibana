@@ -21,6 +21,7 @@ export interface AiIndexOverviewSections {
   /** Not managed, loaded and 0 knowledge documents. */
   showNoDocsOverview: boolean;
   showAutomationsPanel: boolean;
+  /** The spend panel lives on the Settings tab. */
   showSpendPanel: boolean;
 }
 

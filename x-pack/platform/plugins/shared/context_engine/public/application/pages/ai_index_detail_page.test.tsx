@@ -174,6 +174,29 @@ const mockUseAiIndexDreaming = jest.mocked(useAiIndexDreaming);
 const preferenceDreaming = { enabled: true, facts: [{ type: 'preference' }] };
 
 const noSpendYet = () => ({ spend: undefined, isLoading: true, error: undefined });
+const zeroSpend = {
+  tokens: { input_tokens: 0, output_tokens: 0, cached_tokens: 0 },
+  cost_usd: 0,
+  unpriced_tokens: 0,
+};
+const retainedSpendResult = {
+  spend: {
+    ai_index_id: 'placeholder',
+    period: { start: '2026-12-01T00:00:00.000Z', end: '2027-01-01T00:00:00.000Z' },
+    pricing: { source: 'elastic_price_catalog' },
+    ai_index: { ...zeroSpend, tokens: { ...zeroSpend.tokens, input_tokens: 10 } },
+    workflows: [
+      {
+        workflow_id: 'wf-gone',
+        removed: true,
+        spend: { ...zeroSpend, tokens: { ...zeroSpend.tokens, input_tokens: 10 } },
+      },
+    ],
+    token_usage_dashboard_readable: false,
+  },
+  isLoading: false,
+  error: undefined,
+};
 const mockUseAiIndexSpend = jest.fn(
   (_aiIndexId?: string, _options?: { enabled?: boolean }): ReturnType<typeof noSpendYet> =>
     noSpendYet()
@@ -336,27 +359,49 @@ describe('AiIndexDetailPage', () => {
   });
 
   describe('spend query', () => {
-    it('runs on the Overview and not on the Sources tab', async () => {
+    it('runs on the Settings tab and not on the Overview or Sources tab', async () => {
       const services = createServices();
       services.http.get.mockResolvedValue(aiIndex);
 
-      renderWithProviders(services);
-      await screen.findByTestId('contextOverviewStatCards');
+      renderWithProviders(services, undefined, getAiIndexSettingsPath(aiIndex.id));
+      await screen.findByTestId('contextAiIndexSettingsTab');
       await waitFor(() =>
         expect(mockUseAiIndexSpend).toHaveBeenCalledWith(aiIndex.id, { enabled: true })
       );
-      cleanup();
-      mockUseAiIndexSpend.mockClear();
 
-      renderWithProviders(services, undefined, getAiIndexSourcesPath(aiIndex.id));
-      await waitFor(() =>
-        expect(mockUseAiIndexSpend).toHaveBeenCalledWith(aiIndex.id, { enabled: false })
-      );
-      // A call with a loaded index id enables the query unless it explicitly passes enabled: false.
-      const enabledCalls = mockUseAiIndexSpend.mock.calls.filter(
-        ([id, options]) => id === aiIndex.id && options?.enabled !== false
-      );
-      expect(enabledCalls).toEqual([]);
+      const notEnabledOn = async (path?: string, readyTestId?: string) => {
+        cleanup();
+        mockUseAiIndexSpend.mockClear();
+        renderWithProviders(services, undefined, path);
+        if (readyTestId) {
+          await screen.findByTestId(readyTestId);
+        }
+        await waitFor(() =>
+          expect(mockUseAiIndexSpend).toHaveBeenCalledWith(aiIndex.id, { enabled: false })
+        );
+        // A call with a loaded index id enables the query unless it explicitly passes enabled: false.
+        const enabledCalls = mockUseAiIndexSpend.mock.calls.filter(
+          ([id, options]) => id === aiIndex.id && options?.enabled !== false
+        );
+        expect(enabledCalls).toEqual([]);
+      };
+
+      await notEnabledOn(undefined, 'contextOverviewStatCards');
+      await notEnabledOn(getAiIndexSourcesPath(aiIndex.id));
+    });
+
+    it('shows the spend panel on the Settings tab and not on the Overview', async () => {
+      const services = createServices();
+      services.http.get.mockResolvedValue(aiIndex);
+      mockUseAiIndexSpend.mockReturnValue(retainedSpendResult as never);
+
+      renderWithProviders(services);
+      await screen.findByTestId('contextOverviewStatCards');
+      expect(screen.queryByTestId('contextAiIndexSpendPanel')).not.toBeInTheDocument();
+      cleanup();
+
+      renderWithProviders(services, undefined, getAiIndexSettingsPath(aiIndex.id));
+      expect(await screen.findByTestId('contextAiIndexSpendPanel')).toBeInTheDocument();
     });
   });
 
@@ -1783,40 +1828,20 @@ describe('AiIndexDetailPage', () => {
       expectOnlySetupOnOverview();
     });
 
-    it('shows the spend panel under the setup prompt when there is spend', async () => {
+    it('keeps recorded spend on the Settings tab only, not under the setup prompt', async () => {
       withEmptyKi();
       const services = createServices();
       services.http.get.mockResolvedValue({ ...aiIndex, sources: [] });
-      const zero = {
-        tokens: { input_tokens: 0, output_tokens: 0, cached_tokens: 0 },
-        cost_usd: 0,
-        unpriced_tokens: 0,
-      };
-      mockUseAiIndexSpend.mockReturnValue({
-        spend: {
-          ai_index_id: aiIndex.id,
-          period: { start: '2026-12-01T00:00:00.000Z', end: '2027-01-01T00:00:00.000Z' },
-          pricing: { source: 'elastic_price_catalog' },
-          ai_index: { ...zero, tokens: { ...zero.tokens, input_tokens: 10 } },
-          workflows: [
-            {
-              workflow_id: 'wf-gone',
-              removed: true,
-              spend: { ...zero, tokens: { ...zero.tokens, input_tokens: 10 } },
-            },
-          ],
-          token_usage_dashboard_readable: false,
-        },
-        isLoading: false,
-        error: undefined,
-      } as never);
+      mockUseAiIndexSpend.mockReturnValue(retainedSpendResult as never);
 
       renderWithProviders(services);
-
       await waitForAiIndexDetailLoaded();
-      expect(await screen.findByTestId('contextAiIndexSpendPanel')).toBeInTheDocument();
       expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
-      expect(screen.queryByTestId('contextOverviewStatCards')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextAiIndexSpendPanel')).not.toBeInTheDocument();
+      cleanup();
+
+      renderWithProviders(services, undefined, getAiIndexSettingsPath(aiIndex.id));
+      expect(await screen.findByTestId('contextAiIndexSpendPanel')).toBeInTheDocument();
     });
 
     it('shows the AI index created callout above the onboarding panel', async () => {

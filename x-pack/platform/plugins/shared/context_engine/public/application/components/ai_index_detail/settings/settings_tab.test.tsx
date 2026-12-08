@@ -42,6 +42,10 @@ jest.mock('./dreaming_panel', () => ({
   DreamingPanel: () => <div data-test-subj="contextAiIndexDreamingPanel" />,
 }));
 
+jest.mock('../spend_panel', () => ({
+  SpendPanel: () => <div data-test-subj="contextAiIndexSpendPanel" />,
+}));
+
 jest.mock('./advanced_section', () => ({
   AdvancedSection: () => <div data-test-subj="contextAiIndexSettingsAdvanced" />,
 }));
@@ -73,6 +77,7 @@ const renderTab = (
             aiIndexId="tickets"
             onSaved={jest.fn()}
             isAutomationsUnlocked={false}
+            showSpendPanel={false}
             indexManagementHref={undefined}
             {...props}
           />
@@ -103,6 +108,15 @@ describe('SettingsTab', () => {
     renderTab();
 
     expect(screen.queryByTestId('contextAiIndexSettingsAdvanced')).not.toBeInTheDocument();
+  });
+
+  it('renders the spend panel only when showSpendPanel is set', () => {
+    const { unmount } = renderTab({ aiIndex, showSpendPanel: true });
+    expect(screen.getByTestId('contextAiIndexSpendPanel')).toBeInTheDocument();
+    unmount();
+
+    renderTab({ aiIndex, showSpendPanel: false });
+    expect(screen.queryByTestId('contextAiIndexSpendPanel')).not.toBeInTheDocument();
   });
 
   it('renders Advanced when aiIndex is defined', () => {

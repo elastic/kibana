@@ -32,7 +32,6 @@ import {
   RECENT_KNOWLEDGE_DOCUMENTS_QUERY,
   RecentKnowledgeDocumentsPanel,
   SourcesPanel,
-  SpendPanel,
 } from '../components/ai_index_detail';
 import { buildAiIndexOnboardingPrompt } from '../components/ai_index_detail/onboarding_prompt';
 import { SettingsTab } from '../components/ai_index_detail/settings';
@@ -159,9 +158,8 @@ export const AiIndexDetailPage = () => {
   const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
-  // Only the Overview shows the spend panel, so no other tab keeps the spend query polling.
-  const isOverviewTab = !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab;
-  const { spend } = useAiIndexSpend(aiIndex?.id, { enabled: isOverviewTab });
+  // Only the Settings tab shows the spend panel, so no other tab keeps the spend query polling.
+  const { spend } = useAiIndexSpend(aiIndex?.id, { enabled: isSettingsTab });
   const hasRetainedSpend =
     (spend?.workflows.length ?? 0) > 0 || spend?.other_workflows !== undefined;
   const { hideEditControls, showNoDocsOverview, showAutomationsPanel, showSpendPanel } =
@@ -345,13 +343,6 @@ export const AiIndexDetailPage = () => {
         <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
       )}
       <ConnectAgentPanel prompt={onboardingPrompt} />
-      {/* Spend that was already recorded stays visible, below the setup prompt. */}
-      {hasRetainedSpend && (
-        <>
-          <EuiSpacer size="l" />
-          <SpendPanel aiIndexId={aiIndex?.id} />
-        </>
-      )}
     </>
   );
 
@@ -397,12 +388,6 @@ export const AiIndexDetailPage = () => {
           hideEditControls ? undefined : <ManageAutomationsLink aiIndexId={resolvedAiIndexId} />
         }
       />
-      {showSpendPanel && (
-        <>
-          <EuiSpacer size="l" />
-          <SpendPanel aiIndexId={aiIndex?.id} />
-        </>
-      )}
       {aiIndex && !isManaged && (
         <>
           <EuiSpacer size="l" />
@@ -477,6 +462,7 @@ export const AiIndexDetailPage = () => {
           aiIndexId={resolvedAiIndexId}
           onSaved={refetch}
           isAutomationsUnlocked={showAutomationsPanel}
+          showSpendPanel={showSpendPanel}
           indexManagementHref={indexManagementHref}
         />
       </Route>
