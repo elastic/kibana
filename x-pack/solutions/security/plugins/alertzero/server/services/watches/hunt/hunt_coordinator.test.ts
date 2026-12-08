@@ -2772,7 +2772,11 @@ describe('huntCoordinator', () => {
         expect(result.completeness).toBe('incomplete_final');
       });
 
-      it('is final on the first run when Behavior Hunt returned only query_ungrounded', async () => {
+      it('keeps query_ungrounded retryable: techniques-only prose can still ground a later run', async () => {
+        // Unlike a no_searchable_terms KEV body, a techniques-only report can hold literals
+        // (AssumeRole, paths) that assertEsqlGroundedInReport accepts with no IOCs. Retiring
+        // on the first ungrounded generation would clear pending techniques that a later
+        // sweep could still hunt.
         mockT1.mockResolvedValueOnce(techniquesOnly());
         mockT2.mockResolvedValueOnce(
           tier2Result({
@@ -2784,7 +2788,9 @@ describe('huntCoordinator', () => {
 
         const result = await run('run-tech-only-ungrounded');
 
-        expect(result.completeness).toBe('incomplete_final');
+        expect(result.completeness).toBe('incomplete_retryable');
+        expect(result.completed_successfully).toBe(false);
+        expect(result.pending_technique_ids).toEqual(['T1190']);
       });
 
       it('is retryable with both gaps when Behavior Hunt had no model', async () => {

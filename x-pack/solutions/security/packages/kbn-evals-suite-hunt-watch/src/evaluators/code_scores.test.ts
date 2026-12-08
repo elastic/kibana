@@ -378,34 +378,37 @@ describe('code scores', () => {
     ).toBe(1);
   });
 
-  it.each([
-    [
-      'an IOC-less run',
-      'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt derived no behaviors; coverage incomplete',
-    ],
-    [
-      'a techniques-only run',
-      'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt skipped; coverage incomplete',
-    ],
-  ])(
-    'reads "IOC Hunt had no indicator to search" as no searchable terms for %s',
-    (_label, headline) => {
-      const actual = buildArtifacts({
-        outcome: 'completed',
-        hunt: { status: 'completed', hit: false, headline },
-      }).reports[REPORT_ID];
-      expect(resolveTier1Status(actual)).toBe('no_searchable_terms');
-      expect(
-        scoreCanaryTripped(
-          buildExpected({ tier1Status: 'no_searchable_terms' }),
-          buildArtifacts({
-            outcome: 'completed',
-            hunt: { status: 'completed', hit: false, headline },
-          })
-        ).score
-      ).toBe(1);
-    }
-  );
+  it('reads "IOC Hunt had no indicator to search" as no searchable terms when that is all the artifact has', () => {
+    const headline =
+      'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt derived no behaviors; coverage incomplete';
+    const actual = buildArtifacts({
+      outcome: 'completed',
+      hunt: { status: 'completed', hit: false, headline },
+    }).reports[REPORT_ID];
+    expect(resolveTier1Status(actual)).toBe('no_searchable_terms');
+    expect(
+      scoreCanaryTripped(
+        buildExpected({ tier1Status: 'no_searchable_terms' }),
+        buildArtifacts({
+          outcome: 'completed',
+          hunt: { status: 'completed', hit: false, headline },
+        })
+      ).score
+    ).toBe(1);
+  });
+
+  it('prefers the coordinator wire status over a techniques-only headline that says "no indicator to search"', () => {
+    // Techniques-only still lands as no_environment_hits on the wire; the headline wording is
+    // shared with a true no_searchable_terms run, so structured status has to win.
+    const headline =
+      'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt skipped; coverage incomplete';
+    const actual = buildArtifacts({
+      outcome: 'completed',
+      hunt: { status: 'completed', hit: false, headline },
+      coordinator: { tier1: { status: 'no_environment_hits' } },
+    }).reports[REPORT_ID];
+    expect(resolveTier1Status(actual)).toBe('no_environment_hits');
+  });
 
   it('scores 1 for an SSE attachment whose hunt_result passed huntResultSchema', () => {
     expect(

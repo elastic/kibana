@@ -87,10 +87,19 @@ const reportScores = (
     emptyExplanation
   );
 
-/** Tier 1 status from the SSE hunt result, else from the hunt headline wording. */
+/**
+ * Tier 1 status from structured sources first (SSE hunt_result, then the coordinator
+ * poll), else from the hunt headline wording. The headline path cannot tell a
+ * techniques-only no-hit run (`no_environment_hits` on the wire, "had no indicator to
+ * search" in prose) from a true `no_searchable_terms` run, so structured status wins.
+ */
 export const resolveTier1Status = (actual: HuntReportArtifacts): HuntTier1Status | undefined => {
   const fromSse = actual.sseEvents.find((e) => e.hunt_result)?.hunt_result?.tier1.status;
   if (fromSse) return fromSse;
+
+  const fromCoordinator = (actual.coordinator?.tier1 as { status?: HuntTier1Status } | undefined)
+    ?.status;
+  if (fromCoordinator) return fromCoordinator;
 
   const headline = actual.hunt?.headline ?? '';
   if (/(?:IOC Hunt|Tier 1) found no matches/i.test(headline)) return 'no_environment_hits';
