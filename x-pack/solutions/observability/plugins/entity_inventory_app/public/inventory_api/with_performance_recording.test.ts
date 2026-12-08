@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
+import type { DetailsResponse, ListResponse } from '@kbn/entity-inventory-plugin/common';
 import {
   PROBES_FIXTURE,
   QUERIES_FIXTURE,
@@ -28,13 +28,25 @@ const LIST_RESPONSE: ListResponse = {
   unsupportedMetrics: [],
 };
 
+const DETAILS_RESPONSE: DetailsResponse = {
+  timeseries: { 'host:a': { cpu: [{ x: '2026-11-19T10:00:00.000Z', y: 0.5 }] } },
+  truncated: false,
+  queries: QUERIES_FIXTURE,
+  probes: PROBES_FIXTURE,
+  timings: TIMINGS_FIXTURE,
+  unsupportedMetrics: [],
+};
+
 const REQUEST = { from: '2026-11-19T10:00:00.000Z', to: '2026-11-19T10:15:00.000Z' };
+
+const DETAILS_REQUEST = { ...REQUEST, entities: [{ 'host.name': 'a' }] };
 
 const setup = (recording: { enabled: boolean }) => {
   const client: jest.Mocked<EntityInventoryApiClient> = {
     getTypes: jest.fn().mockResolvedValue(TYPES_RESPONSE_FIXTURE),
     getEntities: jest.fn().mockResolvedValue(LIST_RESPONSE),
     getFilterValues: jest.fn(),
+    getEntityDetails: jest.fn().mockResolvedValue(DETAILS_RESPONSE),
   };
   const recorder = createPerformanceRecorder();
   const instrumented = withPerformanceRecording(client, recorder, () => recording.enabled);
@@ -47,9 +59,11 @@ describe('withPerformanceRecording', () => {
 
     const types = instrumented.getTypes({});
     const list = instrumented.getEntities('host', REQUEST, {});
+    const details = instrumented.getEntityDetails('host', DETAILS_REQUEST, {});
 
     expect(types).toBe(client.getTypes.mock.results[0].value);
     expect(list).toBe(client.getEntities.mock.results[0].value);
+    expect(details).toBe(client.getEntityDetails.mock.results[0].value);
     expect(recorder.getCalls()).toEqual([]);
   });
 
@@ -78,6 +92,44 @@ describe('withPerformanceRecording', () => {
       })
     );
     expect(recorded.browserMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('records a details call under <type>/_details with its server time and no list diagnostics', async () => {
+    const { client, recorder, instrumented } = setup({ enabled: true });
+    const options = { signal: new AbortController().signal };
+
+    await expect(instrumented.getEntityDetails('host', DETAILS_REQUEST, options)).resolves.toBe(
+      DETAILS_RESPONSE
+    );
+
+    expect(client.getEntityDetails).toHaveBeenCalledWith('host', DETAILS_REQUEST, options);
+    expect(recorder.getCalls()).toEqual([
+      expect.objectContaining({
+        route: 'host/_details',
+        status: 'ok',
+        serverMs: TIMINGS_FIXTURE.totalMs,
+        errorMessage: null,
+        list: null,
+      }),
+    ]);
+  });
+
+  it('records a failed details call as an error and rethrows it', async () => {
+    const { client, recorder, instrumented } = setup({ enabled: true });
+    const error = new Error('Bad request');
+    client.getEntityDetails.mockRejectedValue(error);
+
+    await expect(instrumented.getEntityDetails('host', DETAILS_REQUEST, {})).rejects.toBe(error);
+
+    expect(recorder.getCalls()).toEqual([
+      expect.objectContaining({
+        route: 'host/_details',
+        status: 'error',
+        serverMs: null,
+        errorMessage: 'Bad request',
+        list: null,
+      }),
+    ]);
   });
 
   it('records a types call with browser time only', async () => {
