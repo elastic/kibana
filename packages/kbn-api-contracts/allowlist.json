@@ -1308,6 +1308,22 @@
       "approvedBy": "@elastic/kibana-dashboards",
       "oasdiffId": "response-property-min-length-decreased",
       "prUrl": "https://github.com/elastic/kibana/pull/298196"
+    },
+    {
+      "path": "/api/discover_sessions",
+      "method": "post",
+      "reason": "oasdiff misreports this as removed anyOf subschemas because the ES|QL control config inside tabs gained an optional `allow_any` property. No property was removed or made required, so every previously valid request is still valid.",
+      "approvedBy": "@elastic/kibana-discover",
+      "oasdiffId": "request-property-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309368"
+    },
+    {
+      "path": "/api/discover_sessions/{id}",
+      "method": "put",
+      "reason": "oasdiff misreports this as removed anyOf subschemas because the ES|QL control config inside tabs gained an optional `allow_any` property. No property was removed or made required, so every previously valid request is still valid.",
+      "approvedBy": "@elastic/kibana-discover",
+      "oasdiffId": "request-property-any-of-removed",
+      "prUrl": "https://github.com/elastic/kibana/pull/309368"
     }
   ]
 }
