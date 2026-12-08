@@ -246,12 +246,14 @@ export function isColumnDefinedByQuery(
   );
 
   const isTarget = (name: string) => removeBackticks(name) === targetColumnName;
-  
+
   return (
     Array.from(newColumns).some(isTarget) ||
     (metadataColumns ? Array.from(metadataColumns) : []).some(isTarget) ||
     // a rename leaves the column under its new name
-    (renamedColumnsPairs ? Array.from(renamedColumnsPairs) : []).some(([, renamedTo]) => isTarget(renamedTo))
+    (renamedColumnsPairs ? Array.from(renamedColumnsPairs) : []).some(([renamedTo]) =>
+      isTarget(renamedTo)
+    )
   );
 }
 
