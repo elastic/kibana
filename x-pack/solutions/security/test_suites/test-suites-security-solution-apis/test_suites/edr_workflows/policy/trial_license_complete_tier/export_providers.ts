@@ -355,6 +355,36 @@ export default function ({ getService }: FtrProviderContext) {
       }
     });
 
+    it('should keep the key reference when a policy update renames the provider', async () => {
+      const { status } = await updatePolicyConfig((policy) =>
+        setExportProviders(policy, [PROVIDER])
+      );
+      expect(status).to.be(200);
+
+      const { data } = await setProviderKey(PROVIDER.id, {
+        type: 'account_key',
+        account_key: KEY,
+        package_policy_version: await getStoredVersion(),
+      });
+
+      if (!('item' in data)) {
+        throw new Error(`Expected a successful response, got: ${JSON.stringify(data)}`);
+      }
+
+      const providerWithKey = getExportProvider(data.item.inputs[0].config.policy.value, 'windows');
+      expect(providerWithKey.credentials).to.be.ok();
+
+      const { status: updateStatus } = await updatePolicyConfig((policy) =>
+        setExportProviders(policy, [{ ...providerWithKey, id: 'azure-renamed' }])
+      );
+      expect(updateStatus).to.be(200);
+
+      const { value } = (await fetchStoredPolicy()).inputs[0].config.policy;
+      for (const os of ['windows', 'mac', 'linux'] as const) {
+        expect(getExportProvider(value, os)).to.eql({ ...providerWithKey, id: 'azure-renamed' });
+      }
+    });
+
     it("should reject a key that isn't the storage account's access key", async () => {
       const { status } = await updatePolicyConfig((policy) =>
         setExportProviders(policy, [PROVIDER])
