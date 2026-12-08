@@ -73,7 +73,10 @@ describe('useBuildUserActions', () => {
     );
 
     expect(result.current).toHaveLength(1);
-    expect(result.current[0]).toEqual(mockBuiltComment);
+    expect(result.current[0]).toEqual({
+      ...mockBuiltComment,
+      actionId: `${commentAction.id}-0`,
+    });
     expect(builderMapMock.comment).toHaveBeenCalled();
   });
 

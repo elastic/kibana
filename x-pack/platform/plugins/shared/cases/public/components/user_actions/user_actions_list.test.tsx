@@ -56,6 +56,7 @@ describe('UserActionsList', () => {
   it('renders provided comments', async () => {
     const comments = [
       {
+        actionId: 'first-0',
         username: 'elastic',
         children: <div data-test-subj="test-comment">{'Test comment'}</div>,
       },
@@ -69,16 +70,19 @@ describe('UserActionsList', () => {
   it('collapses an activity comment without affecting other activities or the comment editor', async () => {
     const comments = [
       {
+        actionId: 'first-0',
         username: 'elastic',
         'data-test-subj': 'comment-alert-security.alert',
         children: <div data-test-subj="test-comment">{'Test comment'}</div>,
       },
       {
+        actionId: 'second-0',
         username: 'elastic',
         'data-test-subj': 'comment-alert-security.alert',
         children: <div data-test-subj="second-test-comment">{'Second test comment'}</div>,
       },
       {
+        actionId: 'add-comment',
         username: 'elastic',
         className: 'isEdit',
         children: <div data-test-subj="comment-editor">{'Comment editor'}</div>,
