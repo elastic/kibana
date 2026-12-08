@@ -13,7 +13,11 @@ import type {
   CurrentUser,
   TimelineEvent,
 } from '@kbn/agent-builder-common';
-import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
+import {
+  ConversationRoundStatus,
+  EventActorType,
+  TimelineEventType,
+} from '@kbn/agent-builder-common';
 import {
   activityEventFixture,
   completedRoundTimeline,
@@ -360,6 +364,7 @@ describe('toThread', () => {
     created_at: '2026-01-01T00:02:00.000Z',
     updated_at: '2026-01-01T00:03:00.000Z',
     read_by: [{ userId: 'user-1' }],
+    status: ConversationRoundStatus.awaitingPrompt,
   } as ConversationProperties;
 
   it('returns only what the sidebar shows of a thread', () => {
@@ -370,6 +375,7 @@ describe('toThread', () => {
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
       read: true,
+      status: ConversationRoundStatus.awaitingPrompt,
     });
   });
 

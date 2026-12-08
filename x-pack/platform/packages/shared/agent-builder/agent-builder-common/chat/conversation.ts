@@ -1031,7 +1031,7 @@ export interface ConversationListResult {
 
 export type Thread = Pick<
   Conversation,
-  'id' | 'user' | 'title' | 'created_at' | 'updated_at' | 'read'
+  'id' | 'user' | 'title' | 'created_at' | 'updated_at' | 'read' | 'status'
 > & {
   /** The thread's first user message after `thread_started`, absent until someone writes in it. */
   user_message?: UserMessageEvent;

@@ -192,6 +192,7 @@ export const THREAD_SOURCE_FIELDS = [
   'title',
   'created_at',
   'updated_at',
+  'status',
   'read',
   'read_by',
   'user_id',
@@ -234,6 +235,7 @@ export const toThread = ({
   created_at: source.created_at,
   updated_at: source.updated_at,
   read: isReadBy({ source, user }),
+  ...(source.status ? { status: source.status } : {}),
 });
 
 /** What a parent shows of a thread, read from the thread's own events after `thread_started`. */
