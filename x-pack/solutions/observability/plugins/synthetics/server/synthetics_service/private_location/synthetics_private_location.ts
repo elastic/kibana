@@ -290,6 +290,9 @@ export class SyntheticsPrivateLocation {
           if (assigned) {
             newPolicy.condition = assigned.condition;
           }
+        } else if (existingCondition) {
+          // Unpark: an omitted condition would keep the stored one.
+          newPolicy.condition = null;
         }
       } else if (shardingMode === 'unknown') {
         // License unreadable: keep whatever pin exists until it can be read again.

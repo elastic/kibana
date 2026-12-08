@@ -521,6 +521,14 @@ describe('SyntheticsPrivateLocation', () => {
         UNASSIGNED_CONDITION,
       ],
       [
+        'a parked browser is unparked once its only agent can run it',
+        'browser',
+        ['c'],
+        ['c'],
+        'parked',
+        null,
+      ],
+      [
         'a pinned monitor whose agent left stays pinned',
         'http',
         ['survivor'],
@@ -545,7 +553,11 @@ describe('SyntheticsPrivateLocation', () => {
           undefined,
           undefined,
           { agentIds, completeAgentIds, checkedInAgentIds: agentIds },
-          pinned ? agentIdCondition(pinned) : undefined,
+          pinned === 'parked'
+            ? UNASSIGNED_CONDITION
+            : pinned
+              ? agentIdCondition(pinned)
+              : undefined,
           'active'
         );
 
