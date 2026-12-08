@@ -9,7 +9,6 @@
 
 import { ToolingLog } from '@kbn/tooling-log';
 import Url from 'url';
-import type { ServerlessProjectType } from '@kbn/es';
 import type { CloudSessionCache } from './cloud_session_cache';
 import { createCloudSessionCache } from './cloud_session_cache';
 import { fetchKibanaVersionHeaderString } from './fetch_kibana_version';
