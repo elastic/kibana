@@ -35,7 +35,15 @@ describe('CiscoFmc spec', () => {
     expect(CiscoFmc.metadata.supportedFeatureIds).toEqual(['agentBuilder', 'workflows']);
     expect(
       CiscoFmc.auth?.types.map((type) => (typeof type === 'string' ? type : type.type))
-    ).toEqual(['basic_with_tls']);
+    ).toEqual(['basic_login_header_token']);
+  });
+
+  it('signs in at generatetoken and sends the X-auth-access-token header', () => {
+    const [authType] = CiscoFmc.auth?.types ?? [];
+    expect(typeof authType === 'string' ? undefined : authType.defaults).toEqual({
+      loginPath: '/api/fmc_platform/v1/auth/generatetoken',
+      tokenHeader: 'X-auth-access-token',
+    });
   });
 
   it('offers only the read actions to agents', () => {

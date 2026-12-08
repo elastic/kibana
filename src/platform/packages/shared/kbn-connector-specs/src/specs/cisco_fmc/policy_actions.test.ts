@@ -112,7 +112,6 @@ describe('createAccessRule', () => {
         destinationZones: { objects: [{ id: ZONE_ID, type: 'SecurityZone' }] },
         logBegin: false,
       },
-      headers: { 'X-auth-access-token': 'access-1' },
     });
     expect(result).toEqual({
       id: 'rule-1',
@@ -154,14 +153,22 @@ describe('createAccessRule', () => {
 
   it('rejects an action outside the FMC list', () => {
     expect(
-      parse('createAccessRule', { policyId: POLICY_ID, name: 'r', action: 'DENY' }).success
+      parse('createAccessRule', {
+        policyId: POLICY_ID,
+        name: 'r',
+        action: 'DENY',
+      }).success
     ).toBe(false);
   });
 
   it('throws a 400 with its status and sends the write once', async () => {
     mockClient.request.mockRejectedValue(httpError(400));
     await expect(
-      run('createAccessRule', { policyId: POLICY_ID, name: 'r', action: 'BLOCK' })
+      run('createAccessRule', {
+        policyId: POLICY_ID,
+        name: 'r',
+        action: 'BLOCK',
+      })
     ).rejects.toMatchObject({ response: { status: 400 } });
     expect(mockClient.request).toHaveBeenCalledTimes(1);
   });

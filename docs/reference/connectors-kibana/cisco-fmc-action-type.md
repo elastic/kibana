@@ -28,7 +28,9 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 ### Get API credentials [cisco-fmc-api-credentials]
 
-1. In FMC, go to **System** → **Users** and create a user only for this connector. When the same user signs in again, FMC ends the earlier session, so don't share the user with the FMC web interface, other tools, or another connector. Each {{kib}} node signs in on its own, so with several {{kib}} nodes a write can fail with HTTP 401 when another node has just signed in. Run it again.
+1. In FMC, go to **System** → **Users** and create a user only for this connector.
+
+   FMC ends the earlier session when the same user signs in again, so don't share the user with the FMC web interface, other tools, or another connector. The connector signs in for each action it runs. When another sign-in ends its session, the connector signs in again and repeats the request once. If an action still fails with HTTP 401, run it again.
 2. Give the user the roles of the actions you plan to use. [Required permissions](#cisco-fmc-permissions) lists them.
 3. Copy the username and password into the connector.
 
@@ -51,7 +53,7 @@ CA certificate (PEM)
 Verification mode
 :   Optional. `full` checks the certificate and the host name, `certificate` checks only the certificate, and `none` turns off verification (not recommended). When you leave it empty, the {{kib}} TLS settings apply, which verify the certificate by default.
 
-The connector signs in at `/api/fmc_platform/v1/auth/generatetoken` with HTTP Basic authentication and sends the access token FMC returns on every request. By default the actions use the domain of the sign-in, usually **Global**. On an FMC with several domains, pass `domainUUID` to an action to use another domain. Every action accepts `domainUUID`. When the FMC sign-in returns no domain, the actions fail until you pass it.
+By default, the actions use the **Global** domain, or the only domain the FMC user can access. On an FMC with several domains, pass `domainUUID` to an action to use another domain. Every action accepts `domainUUID`. When the user can access several domains and none of them is **Global**, the actions fail until you pass it.
 
 ### Connector networking configuration [cisco-fmc-connector-networking-configuration]
 
@@ -79,7 +81,7 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
 :   Lists the staged changes of one device (`deviceId`): the changed entity (`entityName`, `entityType`, and `entityUUID`), the change (`ADD`, `UPDATE`, or `DELETE`), and who made it. The result also has the `deviceId`. FMC applies `filter` only with `expanded: true`.
 
 `getDeploymentStatus`
-:   Reads one FMC task by `taskId`, such as the task that `deployToDevices` returns: `id`, `taskType`, `status`, `message`, and `subTasks`, as FMC returns them. FMC documents no list of status values, so the connector returns the status text unchanged. Call it again after a wait until the status shows that the deployment ended.
+:   Reads one FMC task by `taskId`, such as the task that `deployToDevices` returns: `id`, `taskType`, `status`, `message`, and `subTasks`, as FMC returns them. The `status` is the text FMC returns, with no fixed set of values. Call the action again after a wait until the status shows that the deployment ended.
 
 `listAccessPolicies`
 :   Lists access control policies: `id` and `name`, or the full policy with `expanded: true`. `name` returns only the policy with that exact name.
@@ -91,7 +93,7 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
 :   Lists security zones: `id` and `name`, and `interfaceMode` with `expanded: true`. Use the IDs as `sourceZoneIds` or `destinationZoneIds` of `createAccessRule`.
 
 `getNetworkGroup`
-:   Reads one network group by `groupId`: `id`, `name`, `description`, `overridable`, the member `objects` (`id`, `type`, and `name`), and the `literals` (`type` and `value`). `description` and `overridable` are `null` when FMC doesn't return them.
+:   Reads one network group by `groupId` and returns it as FMC does: `id`, `name`, `description`, `overridable`, the member `objects` (`id`, `type`, and `name`), and the `literals` (`type` and `value`).
 
 `getNetworkObject`
 :   Reads one network object by `objectType` (`host`, `network`, `range`, or `fqdn`) and `objectId`: `id`, `name`, `type`, `value`, and `dnsResolution` for an FQDN object.
@@ -105,14 +107,14 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
     * FMC names are unique per object type: a duplicate name fails with the FMC error, and nothing is created.
 
 `addToNetworkGroup`
-:   Adds one member to a network group: a network object (`objectId` with its `objectType`, one of `Host`, `Network`, `Range`, `FQDN`, or `NetworkGroup`) or a literal IPv4 or IPv6 address or CIDR (`literalValue`). Give exactly one of `objectId` or `literalValue`. `objectType` is required with `objectId` and not accepted with `literalValue`. It uses the FMC spelling (`Host`), unlike the lowercase `objectType` of `getNetworkObject` and `createNetworkObject`. A CIDR is added as a network, an address as a host. Other values, such as a range or a domain name, are rejected. Returns `id`, `name`, `objects`, `literals`, and `alreadyMember`. Not available to agents.
+:   Adds one member to a network group: a network object (`objectId` with its `objectType`, one of `Host`, `Network`, `Range`, `FQDN`, or `NetworkGroup`) or a literal IPv4 or IPv6 address or CIDR (`literalValue`). Give exactly one of `objectId` or `literalValue`. `objectType` is required with `objectId` and not accepted with `literalValue`. It uses the FMC spelling (`Host`), unlike the lowercase `objectType` of `getNetworkObject` and `createNetworkObject`. A CIDR is added as a network, an address as a host. Other values, such as a range or a domain name, are rejected. Returns the group that FMC returns. Not available to agents.
 
-    FMC has no call that adds one member, so the connector reads the group and writes the whole group back. FMC offers no version check on this write, so a change that someone else makes between the read and the write can be lost. A read right after a write can still show the old members, so two quick changes to the same group can undo each other, and the second change still reports success. Change one group one step at a time: don't run `addToNetworkGroup` or `removeFromNetworkGroup` on the same group in parallel or back to back, for example in a loop. After a change, wait a few seconds and confirm it with `getNetworkGroup` before the next one. The action returns the members that FMC wrote. When the member is already in the group, nothing is written and `alreadyMember` is `true`. An address and the same address with `/32` (IPv4) or `/128` (IPv6) count as one literal, an IPv6 address matches in any spelling, and an object ID matches in any letter case.
+    The action sends one request that adds only this member (`PUT` with `action=add`). It doesn't read or rewrite the rest of the group, so it doesn't undo changes that others make to the group. When the member is already in the group, FMC changes nothing and the action succeeds.
 
 `removeFromNetworkGroup`
-:   Removes one member (exactly one of `objectId` or `literalValue`, without `objectType`) from a network group, the same way, so the note on quick changes to one group applies too: it reads the group and writes it back without the member. Returns `id`, `name`, `objects`, `literals`, and `removed`. The object itself isn't deleted. Not available to agents.
+:   Removes one member from a network group, given the same way as for `addToNetworkGroup`: `objectId` with its `objectType`, or `literalValue`. The action sends one request that removes only this member (`PUT` with `action=remove`) and returns the group that FMC returns. The object itself isn't deleted. Not available to agents.
 
-    When the member isn't in the group, nothing is written and `removed` is `false`. The action fails without writing when removing the member would leave the group empty.
+    When the member isn't in the group, FMC changes nothing and the action succeeds. FMC refuses to remove the last member of a group, and the action fails with the FMC error.
 
 `createAccessRule`
 :   Creates an access rule in a policy (`policyId`), for example a `BLOCK` rule whose source or destination is a network group, and returns the rule `id`, `name`, `action`, and `metadata.ruleIndex`. Not available to agents.
@@ -122,7 +124,7 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
     * `sourceNetworkIds` and `destinationNetworkIds` take network references, each with the object's `id` and its FMC `type` (`Host`, `Network`, `Range`, `FQDN`, or `NetworkGroup`), for example `{ "id": "005056B9-1A2B-0ed3-0000-004294967346", "type": "NetworkGroup" }` for a network group. FMC drops a reference without its type, so the type is required. A rule without source and destination networks matches all traffic, so a `BLOCK` rule without them blocks everything after you deploy it.
     * `sourceZoneIds` and `destinationZoneIds` take security zone IDs from `listSecurityZones`.
     * Optional `enabled`, `logBegin`, `logEnd`, and `sendEventsToFMC` are sent only when you set them. `logBegin` or `logEnd` need `sendEventsToFMC: true`, because FMC rejects logging without an event destination, and `sendEventsToFMC: true` needs `logBegin` or `logEnd`. FMC rejects `logEnd: true` with the action `BLOCK`.
-    * Rule order matters: `section` (`mandatory` or `default`) and `insertBefore` or `insertAfter` (a rule index such as `metadata.ruleIndex`, where 1 is the first rule, not a rule ID; not both) place the rule. An index counts over the whole policy, and FMC ignores `section` when you give one. Put a block rule above the broader allow rules it overrides.
+    * Rule order matters. `section` (`mandatory` or `default`) and `insertBefore` or `insertAfter` place the rule. Use one of `insertBefore` or `insertAfter`, not both. They take a rule index such as `metadata.ruleIndex`, where 1 is the first rule. It isn't a rule ID. An index counts over the whole policy, and FMC ignores `section` when you give one. Put a block rule above the broader allow rules it overrides.
 
 `deployToDevices`
 :   Deploys all staged changes to the devices in `deviceIds` (1 to 50 per call, a limit of the connector) and returns the deployment request with the task ID in `metadata.task.id`. Follow the task with `getDeploymentStatus`. Not available to agents.
@@ -147,15 +149,15 @@ The following examples show the input and the result of blocking steps on FMC 7.
 }
 ```
 
-`addToNetworkGroup` with `{ "groupId": "<networkgroup-id>", "objectId": "<host-id>", "objectType": "Host" }` returns the members that FMC wrote:
+`addToNetworkGroup` with `{ "groupId": "<networkgroup-id>", "objectId": "<host-id>", "objectType": "Host" }` returns the group:
 
 ```json
 {
   "id": "<networkgroup-id>",
   "name": "soar-blocklist",
+  "type": "NetworkGroup",
   "objects": [{ "id": "<host-id>", "type": "Host", "name": "blocked-host" }],
-  "literals": [{ "type": "Host", "value": "192.0.2.250" }],
-  "alreadyMember": false
+  "literals": [{ "type": "Host", "value": "192.0.2.250" }]
 }
 ```
 
@@ -179,9 +181,9 @@ The following examples show the input and the result of blocking steps on FMC 7.
 ### Behavior of the actions [cisco-fmc-action-behavior]
 
 * **Staged changes.** `createNetworkObject`, `addToNetworkGroup`, `removeFromNetworkGroup`, and `createAccessRule` only stage a change in FMC. Nothing reaches a firewall until `deployToDevices` runs.
-* **Pagination.** The list actions return one page per call with `items` and `paging` (`offset`, `limit`, `count`, and `pages`). The connector accepts a `limit` of 1 to 1,000. The FMC REST API documentation states that FMC returns 25 items per page when you omit `limit`, and up to 1,000 with it. To read the next page, call the action again with `offset` increased by `limit`. Without `expanded: true`, FMC returns only `id`, `name`, and `type` of each item. A large `limit` with `expanded: true` returns a large result, so use a small `limit`.
-* **Identifiers.** `groupId`, `objectId`, `policyId`, `deviceId`, `taskId`, `domainUUID`, and the IDs in the lists are FMC IDs in the 8-4-4-4-12 hexadecimal form.
-* **Sessions and errors.** The connector keeps the FMC session in memory only and refreshes it before the access token expires. A failed request fails the action with the HTTP status and the description that FMC returned, cut at 300 characters. The connector doesn't retry, except that a read that gets a 401, because FMC ended the session, is sent once more after a new sign-in. A write that gets a 401 is not repeated. The FMC REST API documentation states that FMC answers 429 when a client exceeds its request limits or another write to the same device is running: run the action again later.
+* **Pagination.** The list actions return one page per call, with `items` and `paging` (`offset`, `limit`, `count`, and `pages`). `limit` accepts 1 to 1,000, and FMC returns 25 items when you omit it. To read the next page, call the action again with `offset` increased by `limit`. Without `expanded: true`, FMC returns only `id`, `name`, and `type` of each item. A large `limit` with `expanded: true` returns a large result, so use a small `limit`.
+* **Identifiers.** `groupId`, `objectId`, `policyId`, `deviceId`, `domainUUID`, and the IDs in the lists are FMC IDs in the 8-4-4-4-12 hexadecimal form. `taskId` is the task ID that FMC returns in `metadata.task.id`, a numeric string such as `4294969664`.
+* **Errors.** A failed request fails the action with the HTTP status and the description that FMC returned. When a request gets a 401 because FMC ended the session, the connector signs in again and repeats the request once. FMC answers 429 when a client exceeds its request limits or when another write to the same device is running. Run the action again later.
 
 ## Required permissions [cisco-fmc-permissions]
 
@@ -197,4 +199,4 @@ The FMC user needs a role with the permissions in the following table.
 | `createAccessRule` | Access Control Policy (modify) |
 | `listSecurityZones`, `getNetworkGroup`, `getNetworkObject` | Object Manager (view) |
 | `createNetworkObject` | Object Manager (modify) |
-| `addToNetworkGroup`, `removeFromNetworkGroup` | Object Manager (modify), and view to read the group first |
+| `addToNetworkGroup`, `removeFromNetworkGroup` | Object Manager (modify) |

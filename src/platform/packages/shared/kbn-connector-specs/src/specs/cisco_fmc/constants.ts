@@ -9,21 +9,13 @@
 
 export const CISCO_FMC_CONNECTOR_TYPE_ID = '.cisco_fmc';
 
-export const AUTH_PATH = '/api/fmc_platform/v1/auth';
-export const CONFIG_PATH = '/api/fmc_config/v1/domain';
-export const SERVER_VERSION_PATH = '/api/fmc_platform/v1/info/serverversion';
-
-/** Session headers FMC returns on sign-in and refresh, and expects on every API call. */
+export const LOGIN_PATH = '/api/fmc_platform/v1/auth/generatetoken';
 export const ACCESS_TOKEN_HEADER = 'X-auth-access-token';
-export const REFRESH_TOKEN_HEADER = 'X-auth-refresh-token';
-export const DOMAIN_HEADER = 'DOMAIN_UUID';
+export const CONFIG_PATH = '/api/fmc_config/v1/domain';
+export const DOMAIN_INFO_PATH = '/api/fmc_platform/v1/info/domain';
+export const SERVER_VERSION_PATH = '/api/fmc_platform/v1/info/serverversion';
+export const GLOBAL_DOMAIN_NAME = 'Global';
 
-/** FMC access tokens live 30 minutes; the connector refreshes after 25 to keep a margin. */
-export const ACCESS_TOKEN_LIFETIME_MS = 25 * 60 * 1000;
-/** FMC allows three refreshes of one sign-in; after that the connector signs in again. */
-export const MAX_REFRESHES = 3;
-
-/** Largest page size FMC accepts on its list operations. */
 export const PAGE_SIZE_MAX = 1000;
 /** Connector safety cap on the devices of one deployment (not an FMC limit). */
 export const DEPLOY_DEVICES_MAX = 50;

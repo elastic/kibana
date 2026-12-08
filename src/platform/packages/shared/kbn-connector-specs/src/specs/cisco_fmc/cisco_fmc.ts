@@ -13,16 +13,21 @@
  * Network objects and groups, access control rules, managed devices and deployments through the
  * FMC REST API (/api/fmc_config/v1) of a customer-hosted, on-premises FMC.
  *
- * Auth: the username and password of an FMC API user. The connector signs in at
- * /api/fmc_platform/v1/auth/generatetoken with HTTP Basic and sends the returned
- * X-auth-access-token on every call (see client.ts).
+ * Auth: the basic_login_header_token auth type signs in with the username and password of an FMC
+ * API user at /api/fmc_platform/v1/auth/generatetoken and sends the returned X-auth-access-token
+ * on every call.
  */
 
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import { fmcRequest } from './client';
-import { CISCO_FMC_CONNECTOR_TYPE_ID, SERVER_VERSION_PATH } from './constants';
+import {
+  ACCESS_TOKEN_HEADER,
+  CISCO_FMC_CONNECTOR_TYPE_ID,
+  LOGIN_PATH,
+  SERVER_VERSION_PATH,
+} from './constants';
 import { deviceActions } from './device_actions';
 import { objectActions } from './object_actions';
 import { policyActions } from './policy_actions';
@@ -45,15 +50,15 @@ export const CiscoFmc: ConnectorSpec = {
   auth: {
     types: [
       {
-        type: 'basic_with_tls',
+        type: 'basic_login_header_token',
         isRecommended: true,
-        defaults: {},
+        defaults: { loginPath: LOGIN_PATH, tokenHeader: ACCESS_TOKEN_HEADER },
         overrides: {
           meta: {
             username: {
               helpText: i18n.translate('connectorSpecs.ciscoFmc.auth.username.helpText', {
                 defaultMessage:
-                  'A dedicated FMC user for the REST API. Do not use an account that people sign in with: an FMC web sign-in with the same user ends the connector session. Give it the roles of the actions you use: Object Manager, Access Control Policy, Device Management and Deploy Configuration to Devices.',
+                  'A dedicated FMC user for the REST API. Do not use an account that people sign in with: a sign-in with the same user ends the earlier session. Give it the roles of the actions you use: Object Manager, Access Control Policy, Device Management and Deploy Configuration to Devices.',
               }),
             },
             verificationMode: {

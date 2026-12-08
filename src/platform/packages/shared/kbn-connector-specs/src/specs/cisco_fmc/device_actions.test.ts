@@ -9,12 +9,15 @@
 
 import { API, DEVICE_ID, httpError, mockClient, ok, parse, run, sent } from './test_helpers';
 
-const TASK_ID = '005056B9-1A2B-0ed3-0000-004294967333';
+const TASK_ID = '4294969664';
 
 describe('listDevices, listDeployableDevices and getPendingChanges', () => {
   it('lists managed devices, one page', async () => {
     mockClient.request.mockResolvedValue(
-      ok({ items: [{ id: DEVICE_ID, name: 'ftd-1', links: {} }], paging: { count: 1 } })
+      ok({
+        items: [{ id: DEVICE_ID, name: 'ftd-1', links: {} }],
+        paging: { count: 1 },
+      })
     );
     const result = await run('listDevices', { offset: 25, limit: 25 });
     expect(sent()).toMatchObject({
@@ -29,7 +32,10 @@ describe('listDevices, listDeployableDevices and getPendingChanges', () => {
 
   it('returns an empty list when nothing is staged', async () => {
     mockClient.request.mockResolvedValue(ok({ paging: { count: 0 } }));
-    const result = await run('listDeployableDevices', { expanded: true, groupDependency: true });
+    const result = await run('listDeployableDevices', {
+      expanded: true,
+      groupDependency: true,
+    });
     expect(sent()).toMatchObject({
       url: `${API}/deployment/deployabledevices`,
       params: { expanded: true, groupDependency: true },
@@ -121,4 +127,18 @@ describe('deployToDevices and getDeploymentStatus', () => {
       message: 'm',
     });
   });
+
+  it.each(['4294969664', '005056B9-1A2B-0ed3-0000-004294967333'])(
+    'accepts the task id %s',
+    (taskId) => {
+      expect(parse('getDeploymentStatus', { taskId }).success).toBe(true);
+    }
+  );
+
+  it.each(['', '../devices', '4294969664?x=1', 'a'.repeat(65)])(
+    'rejects the task id %j',
+    (taskId) => {
+      expect(parse('getDeploymentStatus', { taskId }).success).toBe(false);
+    }
+  );
 });

@@ -86,8 +86,14 @@ const VALUE_FORMATS: Record<
   (typeof NETWORK_OBJECT_TYPE_NAMES)[number],
   { check: (value: string) => boolean; message: string }
 > = {
-  host: { check: isAddress, message: 'value must be an IPv4 or IPv6 address for objectType host' },
-  network: { check: isCidr, message: 'value must be an IPv4 or IPv6 CIDR for objectType network' },
+  host: {
+    check: isAddress,
+    message: 'value must be an IPv4 or IPv6 address for objectType host',
+  },
+  network: {
+    check: isCidr,
+    message: 'value must be an IPv4 or IPv6 CIDR for objectType network',
+  },
   range: {
     check: isRange,
     message: 'value must be start-end with two addresses of the same family for objectType range',
@@ -114,6 +120,9 @@ const literalValue = (description: string) =>
 
 const exactlyOneMember = (input: { objectId?: string; literalValue?: string }) =>
   (input.objectId === undefined) !== (input.literalValue === undefined);
+
+const objectTypeWithObjectId = (input: { objectId?: string; objectType?: string }) =>
+  (input.objectId === undefined) === (input.objectType === undefined);
 
 export const ListInputSchema = lazySchema(() => z.strictObject(pageFields()));
 export type ListInput = z.infer<typeof ListInputSchema>;
@@ -168,7 +177,13 @@ export type GetPendingChangesInput = z.infer<typeof GetPendingChangesInputSchema
 
 export const GetDeploymentStatusInputSchema = lazySchema(() =>
   z.strictObject({
-    taskId: fmcId('Task id returned by deployToDevices (metadata.task.id).'),
+    taskId: z
+      .string()
+      .regex(/^[A-Za-z0-9-]+$/, 'taskId must be the task id that FMC returned')
+      .max(64)
+      .describe(
+        'Task id returned by deployToDevices (metadata.task.id), a numeric string such as 4294969664.'
+      ),
     domainUUID: domainUUID(),
   })
 );
@@ -269,7 +284,11 @@ export const CreateNetworkObjectInputSchema = lazySchema(() =>
     .superRefine((input, refinement) => {
       const format = VALUE_FORMATS[input.objectType];
       if (!format.check(input.value)) {
-        refinement.addIssue({ code: 'custom', message: format.message, path: ['value'] });
+        refinement.addIssue({
+          code: 'custom',
+          message: format.message,
+          path: ['value'],
+        });
       }
     })
 );
@@ -293,8 +312,10 @@ export const AddToNetworkGroupInputSchema = lazySchema(() =>
       ),
       domainUUID: domainUUID(),
     })
-    .refine(exactlyOneMember, { message: 'Give exactly one of objectId or literalValue' })
-    .refine((input) => (input.objectId === undefined) === (input.objectType === undefined), {
+    .refine(exactlyOneMember, {
+      message: 'Give exactly one of objectId or literalValue',
+    })
+    .refine(objectTypeWithObjectId, {
       message: 'objectType is required with objectId and used only with objectId',
       path: ['objectType'],
     })
@@ -308,10 +329,22 @@ export const RemoveFromNetworkGroupInputSchema = lazySchema(() =>
       objectId: fmcId(
         'Id of the member object to remove. Give objectId or literalValue, not both.'
       ).optional(),
+      objectType: z
+        .enum(GROUP_MEMBER_TYPES)
+        .optional()
+        .describe(
+          'Type of the object to remove (Host, Network, Range, FQDN or NetworkGroup); required with objectId.'
+        ),
       literalValue: literalValue('Literal IP address or CIDR to remove.'),
       domainUUID: domainUUID(),
     })
-    .refine(exactlyOneMember, { message: 'Give exactly one of objectId or literalValue' })
+    .refine(exactlyOneMember, {
+      message: 'Give exactly one of objectId or literalValue',
+    })
+    .refine(objectTypeWithObjectId, {
+      message: 'objectType is required with objectId and used only with objectId',
+      path: ['objectType'],
+    })
 );
 export type RemoveFromNetworkGroupInput = z.infer<typeof RemoveFromNetworkGroupInputSchema>;
 

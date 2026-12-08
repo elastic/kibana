@@ -9,15 +9,6 @@
 
 import type { ActionContext } from '../../connector_spec';
 import { CiscoFmc } from './cisco_fmc';
-import { clearSessionsForTest } from './client';
-
-// The jsdom test environment has no Web Crypto; the session cache key needs crypto.subtle.
-if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
-  Object.defineProperty(globalThis, 'crypto', {
-    value: jest.requireActual<{ webcrypto: Crypto }>('crypto').webcrypto,
-    configurable: true,
-  });
-}
 
 export const ORIGIN = 'https://fmc.example.com';
 export const DOMAIN = 'e276abec-e0f2-11e3-8169-6d9ed49b625f';
@@ -29,26 +20,31 @@ export const DEVICE_ID = '1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b5a';
 export const POLICY_ID = '005056B9-1A2B-0ed3-0000-004294967111';
 
 export const mockClient = {
-  post: jest.fn(),
+  get: jest.fn(),
   request: jest.fn(),
 };
 
 export const ctx = {
   client: mockClient,
   config: { url: ORIGIN },
-  secrets: { authType: 'basic_with_tls', username: 'api-user', password: 'api-password' },
+  secrets: {
+    authType: 'basic_login_header_token',
+    username: 'api-user',
+    password: 'api-password',
+  },
   log: { debug: jest.fn(), error: jest.fn() },
 } as unknown as ActionContext;
 
-/** A generatetoken (or refreshtoken) answer: FMC puts the session in the response headers. */
-export const tokenResponse = (accessToken = 'access-1', domain: string | null = DOMAIN) => ({
-  status: 204,
-  data: '',
-  headers: {
-    'x-auth-access-token': accessToken,
-    'x-auth-refresh-token': `refresh-for-${accessToken}`,
-    ...(domain ? { domain_uuid: domain } : {}),
-  },
+/** The /info/domain answer: the domains of the FMC user. */
+export const domainsResponse = (
+  items: Array<{ uuid: string; name: string }> = [
+    { uuid: DOMAIN, name: 'Global' },
+    { uuid: OTHER_DOMAIN, name: 'Global/Branch' },
+  ]
+) => ({
+  status: 200,
+  data: { items: items.map((item) => ({ ...item, type: 'Domain' })) },
+  headers: {},
 });
 
 export const ok = (data: unknown) => ({ status: 200, data, headers: {} });
@@ -59,7 +55,7 @@ export const httpError = (status: number, data: unknown = {}) =>
     response: { status, data },
   });
 
-/** The config of the n-th API request (sign-in and refresh go through post, not request). */
+/** The config of the n-th API request (the domain lookup goes through get, not request). */
 export const sent = (index = 0) => mockClient.request.mock.calls[index][0];
 
 export const run = async (name: string, input: Record<string, unknown>) => {
@@ -72,6 +68,5 @@ export const parse = (name: string, input: Record<string, unknown>) =>
 
 beforeEach(() => {
   jest.resetAllMocks();
-  clearSessionsForTest();
-  mockClient.post.mockResolvedValue(tokenResponse());
+  mockClient.get.mockResolvedValue(domainsResponse());
 });
