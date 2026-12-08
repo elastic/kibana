@@ -1029,7 +1029,10 @@ export interface ConversationListResult {
   total: number;
 }
 
-export type Thread = Pick<Conversation, 'id' | 'title' | 'created_at' | 'updated_at' | 'read'> & {
+export type Thread = Pick<
+  Conversation,
+  'id' | 'user' | 'title' | 'created_at' | 'updated_at' | 'read'
+> & {
   /** The thread's first user message after `thread_started`, absent until someone writes in it. */
   user_message?: UserMessageEvent;
   /** User messages and agent responses after `thread_started`. */

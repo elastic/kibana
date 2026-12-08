@@ -196,6 +196,7 @@ export const THREAD_SOURCE_FIELDS = [
   'read_by',
   'user_id',
   'user_name',
+  'user_type',
 ];
 
 export const THREAD_SUMMARY_SOURCE_FIELDS = [
@@ -228,6 +229,7 @@ export const toThread = ({
   user: CurrentUser;
 }): Thread => ({
   id,
+  user: { id: source.user_id, username: source.user_name, type: source.user_type },
   title: source.title,
   created_at: source.created_at,
   updated_at: source.updated_at,

@@ -283,6 +283,9 @@ describe('toThreadSummary', () => {
 
   const sourceOf = (events: TimelineEvent[]): ConversationProperties =>
     ({
+      user_id: 'user-1',
+      user_name: 'user-1',
+      user_type: 'user',
       title: 'Side question',
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
@@ -337,6 +340,7 @@ describe('toThreadSummary', () => {
   it('returns the thread fields a bubble shows', () => {
     expect(summaryOfEvents([started])).toEqual({
       id: 'thread-1',
+      user: { id: 'user-1', username: 'user-1', type: 'user' },
       title: 'Side question',
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
@@ -349,6 +353,9 @@ describe('toThreadSummary', () => {
 
 describe('toThread', () => {
   const source = {
+    user_id: 'user-2',
+    user_name: 'ana',
+    user_type: 'user',
     title: 'Side question',
     created_at: '2026-01-01T00:02:00.000Z',
     updated_at: '2026-01-01T00:03:00.000Z',
@@ -358,6 +365,7 @@ describe('toThread', () => {
   it('returns only what the sidebar shows of a thread', () => {
     expect(toThread({ id: 'thread-1', source, user: reader })).toEqual({
       id: 'thread-1',
+      user: { id: 'user-2', username: 'ana', type: 'user' },
       title: 'Side question',
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',

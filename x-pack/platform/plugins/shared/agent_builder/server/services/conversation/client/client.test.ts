@@ -782,6 +782,7 @@ describe('ConversationClient', () => {
         'read',
         'title',
         'updated_at',
+        'user',
       ]);
       expect(results[0].threads?.total).toBe(2);
     });
