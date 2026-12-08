@@ -51,6 +51,7 @@ export class WatchlistEntitySourceClient {
   constructor(private readonly dependencies: WatchlistEntitySourceClientDependencies) {}
 
   async create(
+    savedObjectId: string,
     attributes: MonitoringEntitySourceAttributes,
     request?: KibanaRequest
   ): Promise<MonitoringEntitySource> {
@@ -78,13 +79,14 @@ export class WatchlistEntitySourceClient {
       await this.dependencies.soClient.create<MonitoringEntitySourceAttributes>(
         watchlistEntitySourceTypeName,
         { ...attributes, ...apiKey, managed: attributes.managed ?? false },
-        { refresh: 'wait_for' }
+        { id: savedObjectId, refresh: 'wait_for' }
       );
 
     return { ...created, id };
   }
 
   async upsert(
+    savedObjectId: string,
     source: Partial<MonitoringEntitySource>,
     request?: KibanaRequest
   ): Promise<UpsertResult> {
@@ -98,7 +100,7 @@ export class WatchlistEntitySourceClient {
       return { action: 'updated', source: updated };
     }
 
-    const created = await this.create(source, request);
+    const created = await this.create(savedObjectId, source, request);
     return { action: 'created', source: created };
   }
 
@@ -113,7 +115,7 @@ export class WatchlistEntitySourceClient {
     const currentSource = await this.get(entitySource.id);
     const newType = entitySource.type ?? currentSource?.type;
     const indexPatternToCheck =
-      newType === 'index' ? entitySource.indexPattern ?? currentSource?.indexPattern : undefined;
+      newType === 'index' ? (entitySource.indexPattern ?? currentSource?.indexPattern) : undefined;
     if (indexPatternToCheck) {
       await validateIndexPermissions(esClient, indexPatternToCheck);
     }
@@ -305,11 +307,13 @@ export class WatchlistEntitySourceClient {
 
   private async assertNameUniqueness(attributes: Partial<MonitoringEntitySource>): Promise<void> {
     if (attributes.name) {
+      // `name` is a `text` field, so the lookup also returns names that tokenize the same, such as
+      // `ad hoc` for `ad`, or names that only differ in case. Keep the exact matches.
       const { sources } = await this.list({ name: attributes.name });
 
-      const filtered = attributes.id ? sources.filter((so) => so.id !== attributes.id) : sources;
+      const taken = sources.filter((so) => so.name === attributes.name && so.id !== attributes.id);
 
-      if (filtered.length > 0) {
+      if (taken.length > 0) {
         throw new Error(
           `A watchlist entity source with the name "${attributes.name}" already exists.`
         );
