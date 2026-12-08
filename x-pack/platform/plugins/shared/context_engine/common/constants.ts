@@ -22,6 +22,8 @@ export const AI_INDEX_DREAMING_RUN_PATH = `${AI_INDEX_DREAMING_PATH}/run`;
 export const AI_INDEX_KI_SUMMARY_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/ki_summary`;
 export const AI_INDEX_FEEDBACK_ANALYSIS_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/feedback_analysis`;
 export const AI_INDEX_KI_LIST_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/kis`;
+/** One AI index, whole, as a gzip file. */
+export const AI_INDEX_EXPORT_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/_export`;
 export const AI_INDEX_KI_BY_ID_PATH = `${AI_INDEX_KI_LIST_PATH}/{kiId}`;
 export const AI_INDEX_SUGGEST_AUTOMATION_CONTEXT_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/_suggest_automation_context`;
 
@@ -159,6 +161,10 @@ export const MAX_AI_INDEX_USER_ID_LENGTH = 256;
 export const DEFAULT_AI_INDEX_QUERY_LIMIT = 100;
 export const MAX_AI_INDEX_QUERY_LIMIT = 1000;
 export const MAX_AI_INDEX_QUERY_RESPONSE_BYTES = 20 * 1024 * 1024;
+/** Knowledge items an export reads from Elasticsearch at a time. */
+export const AI_INDEX_EXPORT_PAGE_SIZE = 1000;
+/** Version of the line format an export is written in. */
+export const AI_INDEX_EXPORT_FORMAT = 1;
 
 /** AI-index describe API bounds. */
 export const MAX_AI_INDEX_DESCRIBE_FIELDS = 500;
