@@ -6,6 +6,7 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import type { Filter } from '@kbn/es-query';
 import { TestProviders } from '../../../../common/mock';
 import { ALERTS_QUERY_NAMES } from '../../../containers/detection_engine/alerts/constants';
 import type { UseAlertsQueryProps } from './use_summary_chart_data';
@@ -47,6 +48,16 @@ jest.mock('../../../../common/containers/use_global_time', () => {
   return {
     useGlobalTime: (...props: unknown[]) => mockUseGlobalTime(...props),
   };
+});
+
+const mockUsePageDataView = jest.fn();
+jest.mock('../common/hooks', () => ({
+  ...jest.requireActual('../common/hooks'),
+  usePageDataView: () => mockUsePageDataView(),
+}));
+
+beforeEach(() => {
+  mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'ready' });
 });
 
 describe('getAlertsQuery', () => {
@@ -160,6 +171,70 @@ describe('get summary charts data', () => {
       items: [],
       isLoading: false,
       updatedAt: dateNow,
+    });
+  });
+
+  it('should skip the query until the page data view has loaded', () => {
+    mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'pristine' });
+
+    renderUseSummaryChartData();
+
+    expect(mockUseQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
+  });
+
+  it('should still query when the page data view failed to load', () => {
+    mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'error' });
+
+    renderUseSummaryChartData();
+
+    expect(mockUseQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: false }));
+  });
+
+  describe('filters on nested fields', () => {
+    const nestedFilter: Filter = {
+      meta: { disabled: false, key: 'threat.enrichments.matched.atomic' },
+      query: { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
+    };
+    const getQueriedFilters = () => mockUseQueryAlerts.mock.calls[0][0].query.query.bool.filter;
+
+    it('wraps a filter on a nested field in a nested query', () => {
+      mockUsePageDataView.mockReturnValue({
+        dataView: {
+          title: '.alerts-security.alerts-default',
+          fields: [
+            {
+              name: 'threat.enrichments.matched.atomic',
+              type: 'string',
+              subType: { nested: { path: 'threat.enrichments' } },
+            },
+          ],
+        },
+        status: 'ready',
+      });
+
+      renderUseSummaryChartData({ filters: [nestedFilter] });
+
+      expect(getQueriedFilters()[0].bool.filter).toEqual([
+        {
+          nested: {
+            path: 'threat.enrichments',
+            query: { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
+          },
+        },
+      ]);
+    });
+
+    it('leaves the filter unwrapped when the page data view does not mark the field as nested', () => {
+      mockUsePageDataView.mockReturnValue({
+        dataView: { title: 'logs-*', fields: [] },
+        status: 'ready',
+      });
+
+      renderUseSummaryChartData({ filters: [nestedFilter] });
+
+      expect(getQueriedFilters()[0].bool.filter).toEqual([
+        { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
+      ]);
     });
   });
 
