@@ -64,7 +64,7 @@ Report one finding for each explicit override, on the added or changed line:
 - Say that the override is allowed when it is intentional.
 - If the pull request description says that the override is intentional and gives that risk analysis, do not report the override.
 
-Report one finding at most for all newly resolved versions, on the first changed line that names one of them. Never report one finding for each version. Leave out the versions that an explicit override finding names. Build the `claim` from these two parts, and leave out a part that has no versions:
+Report one finding at most for all newly resolved versions, on the first changed line that names one of them. Never report one finding for each version. Leave out the versions that an explicit override names. If the pull request description says that the early adoption of a version is intentional and gives the risk analysis, leave out that version. Build the `claim` from these two parts, and leave out a part that has no versions:
 
 - For the versions that are less than 14 days old, name each package and version with its publish date or release age. Say that they do not meet the 14-day minimum release age. Ask for the same confirmation and risk analysis.
 - For the versions with an unknown release age, write three sentences at most. Say that the review did not check their release age. Name five of them at most, direct dependencies first, and give the count of the others. Give the command `npm view <package> "time[<version>]"` so that the author can check.
