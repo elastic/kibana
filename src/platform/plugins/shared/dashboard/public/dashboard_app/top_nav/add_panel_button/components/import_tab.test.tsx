@@ -99,7 +99,7 @@ describe('ImportTab', () => {
         'aria-disabled'
       )
     );
-    expect(screen.getByTestId('dashboardPanelJsonImportButton')).toHaveTextContent('Import');
+    expect(screen.getByTestId('dashboardPanelJsonImportButton')).toHaveTextContent(/^Import$/);
     await userEvent.click(screen.getByTestId('dashboardPanelJsonImportButton'));
 
     await waitFor(() =>

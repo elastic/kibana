@@ -164,7 +164,7 @@ export const ImportTab = ({ dashboardApi }: { dashboardApi: DashboardApi }) => {
               >
                 {isImporting
                   ? panelJsonStrings.getImportingLabel()
-                  : panelJsonStrings.getImportButtonLabel(sanitizedState?.panels.length ?? 1)}
+                  : panelJsonStrings.getImportButtonLabel()}
               </EuiButton>
             </EuiToolTip>
           </EuiFlexItem>

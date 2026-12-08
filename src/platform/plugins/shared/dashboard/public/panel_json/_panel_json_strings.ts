@@ -48,10 +48,9 @@ export const panelJsonStrings = {
     i18n.translate('dashboard.panelJson.editorLabel', {
       defaultMessage: 'Panel JSON',
     }),
-  getImportButtonLabel: (count: number) =>
+  getImportButtonLabel: () =>
     i18n.translate('dashboard.panelJson.importButtonLabel', {
-      defaultMessage: '{count, plural, one {Import} other {Import # panels}}',
-      values: { count },
+      defaultMessage: 'Import',
     }),
   getImportingLabel: () =>
     i18n.translate('dashboard.panelJson.importingLabel', {
