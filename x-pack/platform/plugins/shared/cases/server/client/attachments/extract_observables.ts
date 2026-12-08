@@ -13,6 +13,7 @@ import {
 } from '../../../common/constants';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
 import type { Case } from '../../../common/types/domain';
+import type { AlertInfo } from '../../common/types';
 import type { CaseSavedObjectTransformed } from '../../common/types/case';
 import { LICENSING_CASE_OBSERVABLES_FEATURE } from '../../common/constants';
 import { DEFAULT_OBSERVABLE_TYPES } from '../../../common/observables/default_observable_types';
@@ -20,11 +21,42 @@ import { resolveObservableTypes } from '../../../common/observables/resolve_obse
 import { getObservablesFromEcs } from '../../../common/observables/get_observables_from_ecs';
 import type { FlattedEcsData } from '../../../common/observables/get_observables_from_ecs';
 import { toStringArray } from '../../../common/utils/attachments/string_utils';
-import { getAlertInfoFromComments, getEventInfoFromComments } from '../../common/utils';
+import { getIndexFromMetadata } from '../../../common/utils/attachments/index_metadata';
+import {
+  isUnifiedAlertAttachment,
+  isUnifiedEventAttachment,
+} from '../../../common/utils/attachments/v2_type_guards';
 import { applyObservablesToCase } from '../cases/observables';
 import { emitObservablesAddedEvent } from '../cases/trigger_utils';
 import type { CasesClientArgs } from '../types';
 import { buildFilter } from '../utils';
+
+/**
+ * Zip alert/event ids and indices into AlertInfo pairs.
+ * If a single index is provided for multiple ids, it is applied to all ids.
+ */
+const zipIdsAndIndices = (ids: string[], indices: string[]): AlertInfo[] => {
+  if (ids.length === 0 || indices.length === 0) return [];
+  return ids.map((id, i) => ({
+    id,
+    index: indices.length === 1 ? indices[0] : (indices[i] ?? indices[0]),
+  }));
+};
+
+/**
+ * Extract AlertInfo (id + index pairs) from a single unified attachment.
+ * Non-alert/event attachments produce an empty array.
+ */
+const getAlertInfoFromAttachment = (attachment: UnifiedAttachmentPayload): AlertInfo[] => {
+  if (isUnifiedAlertAttachment(attachment) || isUnifiedEventAttachment(attachment)) {
+    return zipIdsAndIndices(
+      toStringArray(attachment.attachmentId),
+      toStringArray(getIndexFromMetadata(attachment.metadata))
+    );
+  }
+
+  return [];
+};
 
 /**
  * Convert a flat ECS doc (key → unknown value) to the FlattedEcsData format
@@ -104,11 +136,7 @@ export const extractAndAddObservables = async (
 
     licensingService.notifyUsage(LICENSING_CASE_OBSERVABLES_FEATURE);
 
-    // Attachment order decides which documents survive the alert and observable caps.
-    const documentInfo = attachments.flatMap((attachment) => [
-      ...getAlertInfoFromComments([attachment]),
-      ...getEventInfoFromComments([attachment]),
-    ]);
+    const documentInfo = attachments.flatMap(getAlertInfoFromAttachment);
 
     if (documentInfo.length === 0) {
       return;
