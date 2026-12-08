@@ -125,6 +125,7 @@ toc:
           - file: connectors-kibana/google-drive-action-type.md
           - file: connectors-kibana/google-gke-action-type.md
           - file: connectors-kibana/google-threat-intelligence-action-type.md
+          - file: connectors-kibana/google-workspace-admin-action-type.md
           - file: connectors-kibana/grafana-action-type.md
           - file: connectors-kibana/graphql-action-type.md
           - file: connectors-kibana/greynoise-action-type.md
@@ -183,6 +184,7 @@ toc:
           - file: connectors-kibana/zabbix-action-type.md
           - file: connectors-kibana/zendesk-action-type.md
           - file: connectors-kibana/zoom-action-type.md
+          - file: connectors-kibana/zscaler-action-type.md
       - file: connectors-kibana/pre-configured-connectors.md
       - file: connectors-kibana/quick-connect-oauth.md
   - file: kibana-plugins.md
