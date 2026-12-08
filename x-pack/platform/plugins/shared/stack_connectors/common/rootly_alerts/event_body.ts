@@ -47,7 +47,7 @@ export const getEventBody = (params: ActionParamsType): RootlyAlertsEventBody =>
     return body;
   }
 
-  body.title = params.title ?? '';
+  body.title = params.title?.trim() ?? '';
 
   const description = params.description?.trim();
   if (description) {
@@ -102,7 +102,6 @@ export const getEventBody = (params: ActionParamsType): RootlyAlertsEventBody =>
     rule_name: params.ruleName ?? '',
     alert_id: params.alertId ?? '',
     space: params.space ?? '',
-    url: url ?? '',
     evaluation_time: params.evaluationTime ?? '',
   };
 

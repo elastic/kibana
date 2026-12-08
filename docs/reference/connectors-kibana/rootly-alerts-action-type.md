@@ -3,7 +3,7 @@ navigation_title: "Rootly Alerts"
 type: reference
 description: "Use the Rootly Alerts connector to trigger and resolve Rootly alerts from rules."
 applies_to:
-  stack: preview
+  stack: preview 9.7+
   serverless: preview
 ---
 
@@ -112,7 +112,6 @@ The connector sends a JSON body such as the following. Properties with empty val
     "rule_name": "Error count threshold",
     "alert_id": "checkout-api",
     "space": "default",
-    "url": "https://kibana.example.com/app/observability/alerts/rules/a611d678",
     "evaluation_time": "2026-11-17T14:02:11Z"
   }
 }

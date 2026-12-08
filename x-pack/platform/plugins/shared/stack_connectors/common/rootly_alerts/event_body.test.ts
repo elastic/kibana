@@ -20,7 +20,6 @@ describe('getEventBody', () => {
     rule_name: '',
     alert_id: '',
     space: '',
-    url: '',
     evaluation_time: '',
   };
 
@@ -64,7 +63,6 @@ describe('getEventBody', () => {
         rule_name: 'Error count',
         alert_id: 'checkout-api',
         space: 'default',
-        url: 'https://kibana.example.com/app/rules/rule/abc',
         evaluation_time: '2026-11-17T14:02:11Z',
       },
     });
@@ -104,6 +102,7 @@ describe('getEventBody', () => {
     expect(
       getEventBody({
         ...trigger,
+        title: '  Error count is high  ',
         description: '  ',
         url: '',
         urgency: ' High ',

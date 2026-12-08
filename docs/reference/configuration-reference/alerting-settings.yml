@@ -1141,7 +1141,7 @@ groups:
           For a [Rootly Alerts connector](/reference/connectors-kibana/rootly-alerts-action-type.md), specifies the webhook URL of the Rootly alert source, without the secret.
         datatype: string
         applies_to:
-          stack: preview
+          stack: preview 9.7+
           self: preview
           ech: unavailable
 

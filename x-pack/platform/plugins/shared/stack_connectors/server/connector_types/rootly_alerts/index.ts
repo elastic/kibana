@@ -57,6 +57,7 @@ export function getConnectorType(): RootlyAlertsConnectorType {
   return {
     id: CONNECTOR_ID,
     minimumLicenseRequired: 'gold',
+    isExperimental: true,
     name: CONNECTOR_NAME,
     supportedFeatureIds: [AlertingConnectorFeatureId, SecurityConnectorFeatureId],
     validate: {

@@ -35,6 +35,7 @@ export function getConnectorType(): ConnectorTypeModel<
 > {
   return {
     id: CONNECTOR_ID,
+    isExperimental: true,
     iconClass: lazy(() => import('./logo').then(({ Logo }) => ({ default: Logo }))),
     selectMessage: i18n.translate(
       'xpack.stackConnectors.components.rootlyAlerts.selectMessageText',
