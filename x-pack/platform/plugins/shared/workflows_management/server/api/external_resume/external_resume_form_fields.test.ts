@@ -111,6 +111,18 @@ describe('external_resume_form_fields', () => {
     });
   });
 
+  describe('password fields', () => {
+    it('masks a string whose format is password', () => {
+      const html = buildExternalResumeFormFieldsHtml({
+        type: 'object',
+        properties: { secret: { type: 'string', format: 'password', title: 'Secret' } },
+      } as JsonModelSchemaType);
+
+      expect(html).toContain('<input type="password" id="secret" name="secret"');
+      expect(html).not.toContain('type="text"');
+    });
+  });
+
   describe('number fields', () => {
     it('accepts fractions for number fields and keeps whole steps for integer fields', () => {
       const html = buildExternalResumeFormFieldsHtml({

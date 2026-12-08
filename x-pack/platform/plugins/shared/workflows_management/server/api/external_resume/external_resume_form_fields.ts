@@ -144,11 +144,12 @@ function buildFieldHtml(
         </label>`;
   }
 
+  const inputType = field.format === 'password' ? 'password' : 'text';
   return `
       <label class="field" for="${escapeHtml(name)}">
         <span class="field-label">${label}${requiredMarker}</span>
         ${description}
-        <input type="text" id="${escapeHtml(name)}" name="${escapeHtml(
+        <input type="${inputType}" id="${escapeHtml(name)}" name="${escapeHtml(
           name
         )}"${requiredAttr}${valueAttr} />
       </label>`;
