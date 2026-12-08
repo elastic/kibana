@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EuiCommentProps, EuiThemeComputed } from '@elastic/eui';
+import type { EuiThemeComputed } from '@elastic/eui';
 import {
   EuiButtonIcon,
   EuiCommentList,
@@ -24,6 +24,7 @@ import type { CaseUI } from '../../containers/types';
 import type { AddCommentRefObject } from '../add_comment';
 import type { UserActionMarkdownRefObject } from './markdown_form';
 import type { UseUserActionsHandler } from './use_user_actions_handler';
+import type { EuiCommentPropsWithActionId } from './types';
 import { useCasesContext } from '../cases_context/use_cases_context';
 import { CommentRenderingProvider } from './comment/comment_rendering_context';
 import { useHighlightLinkedComment } from './hooks/use_highlight_linked_comment';
@@ -84,7 +85,7 @@ const getCommentListCss = (euiTheme: EuiThemeComputed<{}>) => css`
 `;
 
 export interface UserActionListProps {
-  comments: EuiCommentProps[];
+  comments: EuiCommentPropsWithActionId[];
   commentRefs: React.MutableRefObject<
     Record<string, AddCommentRefObject | UserActionMarkdownRefObject | null | undefined>
   >;
@@ -139,11 +140,11 @@ export const UserActionsList = React.memo(
     const collapsibleCommentIds = useMemo(
       () =>
         new Set(
-          comments.flatMap((comment, index) =>
+          comments.flatMap((comment) =>
             comment.children != null &&
             comment.className !== 'isEdit' &&
             comment.className !== 'showMoreActivities'
-              ? [`activity-${index}`]
+              ? [`activity-${comment.actionId}`]
               : []
           )
         ),
@@ -152,8 +153,8 @@ export const UserActionsList = React.memo(
 
     const collapsibleComments = useMemo(
       () =>
-        comments.map((comment, index) => {
-          const commentId = `activity-${index}`;
+        comments.map(({ actionId, ...comment }, index) => {
+          const commentId = `activity-${actionId}`;
           if (!collapsibleCommentIds.has(commentId)) {
             return comment;
           }

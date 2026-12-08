@@ -71,6 +71,10 @@ export type UserActionBuilder = (args: UserActionBuilderArgs) => {
   build: () => EuiCommentProps[];
 };
 
+export type EuiCommentPropsWithActionId = EuiCommentProps & {
+  actionId: string;
+};
+
 export type UserActionBuilderMap = Record<SupportedUserActionTypes, UserActionBuilder>;
 
 interface Signal {
