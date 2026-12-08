@@ -21,7 +21,7 @@ import {
 
 const TYPE = 'digital-experience-sessions-settings';
 const ID = 'digital-experience-sessions-settings';
-const DEFAULTS = { frequency: '1m', concurrency: 2 };
+const DEFAULTS = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
 
 const savedObject = <T>(attributes: T) => ({
   id: ID,
@@ -59,11 +59,17 @@ describe('getSavedSessionsSettings', () => {
 describe('getEffectiveSessionsSettings', () => {
   it.each([
     [{}, DEFAULTS],
-    [{ frequency: '5m' }, { frequency: '5m', concurrency: 2 }],
-    [{ concurrency: 4 }, { frequency: '1m', concurrency: 4 }],
+    [
+      { frequency: '5m' },
+      { frequency: '5m', concurrency: 2, retention: { enabled: false, periodDays: 30 } },
+    ],
+    [
+      { concurrency: 4 },
+      { frequency: '1m', concurrency: 4, retention: { enabled: false, periodDays: 30 } },
+    ],
     [
       { frequency: '30s', concurrency: 4 },
-      { frequency: '30s', concurrency: 4 },
+      { frequency: '30s', concurrency: 4, retention: { enabled: false, periodDays: 30 } },
     ],
   ])('lays saved settings %j over the kibana.yml ones', async (attributes, expected) => {
     const client = savedObjectsClientMock.create();
@@ -96,6 +102,21 @@ describe('getEffectiveSessionsSettings', () => {
     );
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('index unavailable'));
   });
+
+  // The saved settings may have turned deletion off, or kept summaries for longer than kibana.yml.
+  it('deletes nothing when the saved settings cannot be read, whatever kibana.yml says', async () => {
+    const client = savedObjectsClientMock.create();
+    client.get.mockRejectedValue(new Error('index unavailable'));
+    const defaults = { ...DEFAULTS, retention: { enabled: true, periodDays: 30 } };
+
+    expect(
+      await getEffectiveSessionsSettings({
+        client,
+        defaults,
+        logger: loggingSystemMock.createLogger(),
+      })
+    ).toEqual({ ...defaults, retention: { enabled: false, periodDays: 30 } });
+  });
 });
 
 describe('saveSessionsSettings', () => {
@@ -127,8 +148,16 @@ describe('createSessionsSettingsGetter', () => {
       logger: loggingSystemMock.createLogger(),
     });
 
-    expect(await getSettings()).toEqual({ frequency: '15m', concurrency: 2 });
-    expect(await getSettings()).toEqual({ frequency: '15m', concurrency: 2 });
+    expect(await getSettings()).toEqual({
+      frequency: '15m',
+      concurrency: 2,
+      retention: { enabled: false, periodDays: 30 },
+    });
+    expect(await getSettings()).toEqual({
+      frequency: '15m',
+      concurrency: 2,
+      retention: { enabled: false, periodDays: 30 },
+    });
     expect(coreStart.savedObjects.createInternalRepository).toHaveBeenCalledTimes(1);
     expect(coreStart.savedObjects.createInternalRepository).toHaveBeenCalledWith([TYPE]);
     expect(repository.get).toHaveBeenCalledTimes(2);
