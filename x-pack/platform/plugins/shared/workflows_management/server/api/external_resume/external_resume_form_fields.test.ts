@@ -121,6 +121,16 @@ describe('external_resume_form_fields', () => {
       expect(html).toContain('<input type="password" id="secret" name="secret"');
       expect(html).not.toContain('type="text"');
     });
+
+    it('masks a password field that also declares enum values', () => {
+      const html = buildExternalResumeFormFieldsHtml({
+        type: 'object',
+        properties: { pin: { type: 'string', format: 'password', enum: ['1234', '5678'] } },
+      } as JsonModelSchemaType);
+
+      expect(html).toContain('<input type="password" id="pin" name="pin"');
+      expect(html).not.toContain('<select');
+    });
   });
 
   describe('number fields', () => {

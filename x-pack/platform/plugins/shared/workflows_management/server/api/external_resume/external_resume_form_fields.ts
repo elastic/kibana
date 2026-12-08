@@ -82,7 +82,7 @@ function buildFieldHtml(
         </label>`;
   }
 
-  if (field.enum && field.enum.length > 0) {
+  if (field.enum && field.enum.length > 0 && field.format !== 'password') {
     const options = field.enum
       .map(
         (choice) =>
