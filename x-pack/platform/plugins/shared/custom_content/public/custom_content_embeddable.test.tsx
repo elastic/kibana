@@ -35,6 +35,7 @@ let capturedComponentProps:
       esqlQueries?: readonly string[];
       esqlVariables?: ESQLControlVariable[];
       isFetchContextReady?: boolean;
+      isAiAvailable?: boolean;
       generationVersion?: number;
       searchSessionId?: string;
       services?: { getNow?: () => Date };
@@ -769,6 +770,31 @@ describe('customContentEmbeddableFactory', () => {
         expect(capturedComponentProps?.isFetchContextReady).toBe(true);
         expect(capturedComponentProps?.esqlVariables).toEqual([region]);
       });
+    });
+
+    it('offers generating with AI only once the dashboard publishes its control values', async () => {
+      mockAgentBuilder = {
+        openChat: jest.fn(),
+        events: {
+          ui: { activeConversation$: new BehaviorSubject(null) },
+          getChatEvents$: jest.fn(() => new Subject()),
+        },
+      };
+      const isFetchPaused$ = new BehaviorSubject(true);
+      const { embeddable } = await buildEmbeddable(
+        { ...baseState, template: undefined },
+        {
+          isFetchPaused$,
+        }
+      );
+      await act(async () => render(<embeddable.Component />));
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+      expect(capturedComponentProps?.isAiAvailable).toBe(false);
+
+      await act(async () => isFetchPaused$.next(false));
+
+      await waitFor(() => expect(capturedComponentProps?.isAiAvailable).toBe(true));
     });
 
     it('counts a visible panel waiting for the dashboard controls as loading, so exports wait for it', async () => {

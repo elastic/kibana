@@ -633,7 +633,8 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               esqlVariables={esqlVariables}
               isFetchContextReady={isFetchContextReady}
               previewHtml={previewHtml}
-              isAiAvailable={Boolean(agentBuilder) && viewMode === 'edit'}
+              // Before the dashboard publishes its controls and filters, the chat would get none.
+              isAiAvailable={Boolean(agentBuilder) && viewMode === 'edit' && isFetchContextReady}
               isGenerating={isGenerating}
               isInteractive={viewMode !== 'non-interactive'}
               minHeight={0}
