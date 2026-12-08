@@ -7,7 +7,12 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import type { RecallRequest } from '@kbn/context-engine-common';
+import {
+  DEFAULT_RECALL_TOKEN_BUDGET,
+  MAX_RECALL_TOKEN_BUDGET,
+  MIN_RECALL_TOKEN_BUDGET,
+  type RecallRequest,
+} from '@kbn/context-engine-common';
 import type { AiIndexSearchResult } from '../ai_indices/data_read_service';
 import type { SessionEventSearchResult, SessionEventsService } from '../session_events/types';
 import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
@@ -79,11 +84,25 @@ describe('createRecallService', () => {
       ['a blank query', { query: '   ' }, /query/],
       ['an empty include', { include: [] }, /include/],
       ['an invalid include entry', { include: ['ai_index:Bad'] }, /Bad/],
+      [
+        'a token_budget below the minimum',
+        { token_budget: MIN_RECALL_TOKEN_BUDGET - 1 },
+        /token_budget/,
+      ],
+      [
+        'a token_budget above the maximum',
+        { token_budget: MAX_RECALL_TOKEN_BUDGET + 1 },
+        /token_budget/,
+      ],
+      ['a fractional token_budget', { token_budget: 1500.5 }, /token_budget/],
+      ['a NaN token_budget', { token_budget: Number.NaN }, /token_budget/],
+      ['an infinite token_budget', { token_budget: Infinity }, /token_budget/],
     ])('rejects %s without searching', async (_label, overrides, pattern) => {
       await expect(recall(overrides)).rejects.toThrow(pattern);
       expect(search).not.toHaveBeenCalled();
       expect(searchSessionMemories).not.toHaveBeenCalled();
       expect(searchSessionEvents).not.toHaveBeenCalled();
+      expect(rerank).not.toHaveBeenCalled();
     });
 
     it('rejects a blank spaceId without searching', async () => {
@@ -93,6 +112,7 @@ describe('createRecallService', () => {
       expect(search).not.toHaveBeenCalled();
       expect(searchSessionMemories).not.toHaveBeenCalled();
       expect(searchSessionEvents).not.toHaveBeenCalled();
+      expect(rerank).not.toHaveBeenCalled();
     });
   });
 
@@ -452,6 +472,67 @@ describe('createRecallService', () => {
       });
 
       await expect(recall({ include: allStores })).resolves.toMatchObject({ took_ms: 350 });
+    });
+  });
+
+  describe('token budget', () => {
+    const sizedAiIndexResult = (id: string, tokens: number): AiIndexSearchResult => {
+      const shellLength = JSON.stringify({ id, source: 'ai_index:ops', content: '' }).length;
+      return {
+        id,
+        aiIndexId: 'ops',
+        content: 'x'.repeat(tokens * 4 - shellLength),
+      };
+    };
+
+    it('defaults to DEFAULT_RECALL_TOKEN_BUDGET when token_budget is omitted', async () => {
+      expect(DEFAULT_RECALL_TOKEN_BUDGET).toBe(6000);
+      search.mockResolvedValue([
+        sizedAiIndexResult('ki-1', 2000),
+        sizedAiIndexResult('ki-2', 2000),
+        sizedAiIndexResult('ki-3', 2000),
+        sizedAiIndexResult('ki-4', 20),
+      ]);
+      const rankedIds = ['ki-3', 'ki-1', 'ki-2', 'ki-4'];
+      rerank.mockImplementation(async ({ candidates }) =>
+        [...candidates].sort((a, b) => rankedIds.indexOf(a.id) - rankedIds.indexOf(b.id))
+      );
+
+      const { results } = await recall();
+
+      expect(results.map(({ id }) => id)).toEqual(['ki-3', 'ki-1', 'ki-2']);
+    });
+
+    it('applies an explicit token_budget after reranking the full candidate pool', async () => {
+      search.mockResolvedValue([
+        sizedAiIndexResult('ki-1', 400),
+        sizedAiIndexResult('ki-2', 400),
+        sizedAiIndexResult('ki-3', 400),
+        sizedAiIndexResult('ki-4', 400),
+      ]);
+      const rankedIds = ['ki-4', 'ki-2', 'ki-1', 'ki-3'];
+      rerank.mockImplementation(async ({ candidates }) =>
+        [...candidates].sort((a, b) => rankedIds.indexOf(a.id) - rankedIds.indexOf(b.id))
+      );
+
+      const { results } = await recall({ token_budget: 1000 });
+
+      expect(rerank).toHaveBeenCalledTimes(1);
+      expect(rerank.mock.calls[0][0].candidates.map(({ id }) => id)).toEqual([
+        'ki-1',
+        'ki-2',
+        'ki-3',
+        'ki-4',
+      ]);
+      expect(results.map(({ id }) => id)).toEqual(['ki-4', 'ki-2']);
+    });
+
+    it('returns the top-ranked result even when it alone exceeds token_budget', async () => {
+      search.mockResolvedValue([sizedAiIndexResult('ki-1', 1200), sizedAiIndexResult('ki-2', 50)]);
+
+      const { results } = await recall({ token_budget: MIN_RECALL_TOKEN_BUDGET });
+
+      expect(results.map(({ id }) => id)).toEqual(['ki-1']);
     });
   });
 });

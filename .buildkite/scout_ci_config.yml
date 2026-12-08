@@ -98,6 +98,8 @@ plugins:
     - search_getting_started
     - search_homepage
     - search_inference_endpoints
+    - search_query_rules
+    - search_synonyms
     - searchprofiler
     - security
     - security_solution

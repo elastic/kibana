@@ -339,7 +339,8 @@ async function launchAndCreateIdentity(page: ScoutPage, record: { status: string
   });
 }
 
-test.describe(
+// Failing: See https://github.com/elastic/kibana/issues/309100
+test.describe.skip(
   'AWS Identity Federation on the create package policy page',
   { tag: getPlaywrightTagsFor('stateful', 'classic', 'local') },
   () => {

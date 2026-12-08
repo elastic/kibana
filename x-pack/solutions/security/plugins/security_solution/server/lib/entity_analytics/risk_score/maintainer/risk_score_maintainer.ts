@@ -694,6 +694,7 @@ const executeEntityTypeRun = async ({
 
   checkAbortBetweenStages();
 
+  let resolutionStatus: 'success' | 'skipped' | 'error' = 'success';
   if (!skipRemainingStages) {
     // Stage 2: score resolution targets (group scores).
     const resolutionStage = runTelemetry.startResolutionStage();
@@ -703,7 +704,6 @@ const executeEntityTypeRun = async ({
       'resolution',
       profiling
     );
-    let resolutionStatus: 'success' | 'skipped' | 'error' = 'success';
     try {
       const resolutionResult = await runWithSpan({
         name: ENTITY_ANALYTICS_SPAN_NAMES.stageResolution,
@@ -832,6 +832,7 @@ const executeEntityTypeRun = async ({
               watchlistConfigs: runConfig.watchlistConfigs,
               calculationRunId,
               now: runNow,
+              skipResolution: resolutionStatus === 'error',
             }),
         });
         metricsTracker.recordResetToZero(runMetrics, resetResult);
