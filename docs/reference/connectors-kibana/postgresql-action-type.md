@@ -9,11 +9,9 @@ applies_to:
 
 # PostgreSQL connector [postgresql-action-type]
 
-Use the PostgreSQL connector to query tables, search rows, and explore schema in a PostgreSQL database from chat conversations. The connector also provides an **Execute SQL** action for statements that change data.
+Use the PostgreSQL connector to query tables, search rows, and explore schema in a PostgreSQL database from chat conversations and workflows. The connector also provides an **Execute SQL** action for statements that change data.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(not yet available)_ are not exposed to agents. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
-::::
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 :::{include} _snippets/native-driver-memory-note.md
 :::
@@ -138,6 +136,6 @@ Search Rows
     - **maxRows** (optional): Maximum number of rows to return (1 to 1,000, default: 100).
     - **schema** (optional): The schema containing the table (default: `public`).
 
-Execute SQL _(not yet available)_
+Execute SQL _(Not exposed to agents)_
 :   Run any SQL against the database. This action has no restrictions. You can run `INSERT`, `UPDATE`, `DELETE`, `DROP`, and data definition language (DDL) statements, and you can send several statements at once. `COPY` to or from the client (`STDIN` or `STDOUT`) is not supported. They run in a single transaction, so if one fails, none of them apply, unless the script has its own `COMMIT`, which saves everything before it. A script that starts a transaction with `BEGIN` and doesn't end it fails, and none of its changes are saved. Use it only when you explicitly need a write or destructive operation. One result is returned per statement, with at most the first 1,000 rows of each and within the {{kib}} maximum response size (`xpack.actions.maxResponseContentLength`). A result is marked as truncated when rows were left out. Agents can't use this action. Prefer **Query** for read-only access.
     - **sql** (required): The statement or statements to run.

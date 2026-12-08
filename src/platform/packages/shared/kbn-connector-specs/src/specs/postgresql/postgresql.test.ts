@@ -156,8 +156,11 @@ describe('PostgresqlConnector', () => {
       expect(configSchema.shape).not.toHaveProperty('password');
     });
 
-    it('supports agentBuilder only', () => {
-      expect(PostgresqlConnector.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    it('supports agentBuilder and workflows', () => {
+      expect(PostgresqlConnector.metadata.supportedFeatureIds).toEqual([
+        'agentBuilder',
+        'workflows',
+      ]);
     });
 
     it('keeps the test button enabled', () => {
