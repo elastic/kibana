@@ -100,6 +100,11 @@ interface EntryFlyoutProps {
   backTo?: KnowledgeNode;
   onBack?: () => void;
   onFilterType?: (kind: KnowledgeNodeKind) => void;
+  /**
+   * Opened beside a team's or service's flyout, as the child in its EUI flyout session. A child
+   * takes a named size and overlays; the wiki's own reader is a pushed, measured flyout.
+   */
+  asChild?: boolean;
 }
 
 /**
@@ -125,16 +130,20 @@ export const flyoutWidths = (windowWidth: number) => {
   return { size, maxWidth, minWidth: Math.min(520, size) };
 };
 
-export const EntryFlyout = ({ node, onClose, ...rest }: EntryFlyoutProps) => {
+export const EntryFlyout = ({ node, onClose, asChild = false, ...rest }: EntryFlyoutProps) => {
   const widths = flyoutWidths(useWindowWidth());
   return (
     <EuiFlyout
-      type="push"
-      size={widths.size}
-      maxWidth={widths.maxWidth}
+      {...(asChild
+        ? { type: 'overlay' as const, size: 's' as const }
+        : {
+            type: 'push' as const,
+            size: widths.size,
+            maxWidth: widths.maxWidth,
+            minWidth: widths.minWidth,
+            pushMinBreakpoint: 'l' as const,
+          })}
       resizable
-      minWidth={widths.minWidth}
-      pushMinBreakpoint="l"
       onClose={onClose}
       ownFocus={false}
       session="inherit"

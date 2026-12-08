@@ -76,6 +76,9 @@ import {
 } from './relationships';
 import { OwnershipStateBadge } from '../../ownership/state_badge';
 import { EntryFlyout } from './entry_flyout';
+import { ObjectFlyoutContext, type ObjectRef } from '../../ownership/object_flyout';
+import { ServiceFlyout } from '../../ownership/service_flyout';
+import { TeamFlyout } from '../../ownership/team_flyout';
 import { KIND_ICONS, useKindColors } from './kind_style';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
 import { CONFIDENCE_LEVELS, getConfidenceLabel, type ConfidenceLevel } from './confidence';
@@ -86,6 +89,7 @@ import {
   NO_VALUE,
   buildFacetIndex,
   createFacets,
+  createViewFacets,
   MULTI_VALUED_KEYS,
   countEmptyServices,
   hasKnowledge,
@@ -111,6 +115,14 @@ import { SearchPills } from './search_bar';
 import { buildVocabulary, getKeyLabel } from './suggestions';
 import { useSourceResolver } from './sources';
 import { useInvestigationInfos } from './use_investigation_infos';
+
+/**
+ * Teams and services with a record open in that record's flyout rather than as a wiki entry. One
+ * the wiki only wrote about has no record to show, so it keeps the entry layout.
+ */
+const isRecordNode = (node: KnowledgeNode) =>
+  (node.kind === 'team' || node.kind === 'service') &&
+  (node.record === 'accepted' || node.record === 'suggested');
 
 type WikiView = 'map' | 'list';
 
@@ -263,14 +275,32 @@ export function WikiTab() {
     [pages, teams, serviceCounts, memories, trees]
   );
   const index = useMemo(() => buildFacetIndex(graph, teams), [graph, teams]);
+  // "Show relationships": one entry and what it connects to. While it is on, the other filters are
+  // paused: the set is the entry and its neighbours, whatever those filters say, and the counts and
+  // the stats follow that set. Removing the chip brings the filters back.
+  const relationshipsOf = params.get('relationships') ?? undefined;
+  const relationshipLevel = parseRelationshipLevel(params.get('relLevel'));
+  const relationshipIds = useMemo(
+    () =>
+      relationshipsOf && graph.byId.has(relationshipsOf)
+        ? relationshipSet(graph, relationshipsOf, relationshipLevel, (id) =>
+            (index.teamsOf.get(id) ?? []).map(teamNodeId)
+          )
+        : undefined,
+    [graph, index, relationshipsOf, relationshipLevel]
+  );
+  const isPaused = relationshipIds !== undefined;
+  // The filters that apply: none while the relationships view is on.
+  const liveFilters = useMemo<FilterValues>(() => (isPaused ? {} : filters), [isPaused, filters]);
+  const liveModes = useMemo<MatchModes>(() => (isPaused ? {} : modes), [isPaused, modes]);
   const facets = useMemo(
-    () => createFacets(graph, index, filters, { showEmpty }, modes),
-    [graph, index, filters, showEmpty, modes]
+    () => createViewFacets(graph, index, filters, { showEmpty }, modes, relationshipIds),
+    [graph, index, filters, showEmpty, modes, relationshipIds]
   );
   // Every entry in scope with no filter on, for "N of M entries match".
   const totalEntries = useMemo(
-    () => createFacets(graph, index, {}, { showEmpty }).matching.length,
-    [graph, index, showEmpty]
+    () => createFacets(graph, index, {}, { showEmpty, only: relationshipIds }).matching.length,
+    [graph, index, showEmpty, relationshipIds]
   );
   // Services that are only ownership records stay out of every count until the switch is on, so
   // say how many there are instead of leaving the numbers to look wrong.
@@ -279,18 +309,7 @@ export function WikiTab() {
     [graph, showEmpty, filters.related]
   );
   const results = facets.matching;
-  // "Show relationships": the map shows one entry and what it connects to, other filters on top.
-  const relationshipsOf = params.get('relationships') ?? undefined;
-  const relationshipLevel = parseRelationshipLevel(params.get('relLevel'));
-  const relationshipIds = useMemo(
-    () =>
-      relationshipsOf ? relationshipSet(graph, relationshipsOf, relationshipLevel) : undefined,
-    [graph, relationshipsOf, relationshipLevel]
-  );
-  const mapResults = useMemo(
-    () => (relationshipIds ? results.filter((node) => relationshipIds.has(node.id)) : results),
-    [results, relationshipIds]
-  );
+  const mapResults = results;
   const resultsGraph = useMemo(() => {
     const ids = new Set(mapResults.map((node) => node.id));
     return filterGraph(graph, (node) => ids.has(node.id));
@@ -300,8 +319,8 @@ export function WikiTab() {
     () =>
       group === 'none'
         ? undefined
-        : buildMapClusters(mapResults, group, index, filters[group as FilterKey] ?? []),
-    [mapResults, group, index, filters]
+        : buildMapClusters(mapResults, group, index, liveFilters[group as FilterKey] ?? []),
+    [mapResults, group, index, liveFilters]
   );
   const layout = useMemo(
     () =>
@@ -503,6 +522,27 @@ export function WikiTab() {
         : undefined))
     : undefined;
 
+  const closeArticle = () => {
+    setTrail([]);
+    navigate({ ...CLEAR_ARTICLE, node: undefined });
+  };
+  /** From a record's flyout: a related team, service or entry opens in its place here. */
+  const openRef = (ref: ObjectRef) => {
+    const id =
+      ref.kind === 'team'
+        ? teamNodeId(ref.id)
+        : ref.kind === 'service'
+          ? serviceNodeId(ref.id)
+          : ref.id;
+    const target = graph.byId.get(id);
+    if (target) {
+      if (articleNode) {
+        setTrail((current) => [...current, articleNode.id]);
+      }
+      openEntry(target);
+    }
+  };
+
   // Counts for the dropdowns and the strip, each within the other filters.
   const kindOptions = [...new Set(graph.nodes.map((node) => node.kind))];
   const serviceOptions = [
@@ -605,7 +645,7 @@ export function WikiTab() {
     entries: facets.matching.length,
     levels: levelTotals,
   };
-  const levels = (filters.confidence ?? []) as ConfidenceLevel[];
+  const levels = (liveFilters.confidence ?? []) as ConfidenceLevel[];
   const describeGroup = (value: string) => {
     const dimension = group === 'none' ? 'type' : group;
     const icon = iconOf(dimension, value);
@@ -675,13 +715,13 @@ export function WikiTab() {
     id,
     title,
     options: optionsFor(id, values),
-    selected: filters[id] ?? [],
+    selected: liveFilters[id] ?? [],
     onToggle: (value: string) => toggleFilter(id, value),
     onClear: () => setFilter(id, []),
     ...(MULTI_VALUED_KEYS.includes(id)
       ? {
           match: {
-            mode: modes[id] ?? 'any',
+            mode: liveModes[id] ?? 'any',
             onChange: (mode: MatchMode) =>
               navigate({ [`match.${id}`]: mode === 'all' ? 'all' : undefined }),
           },
@@ -753,7 +793,7 @@ export function WikiTab() {
   };
   // Filtered to some values of the grouped field: only those make tiles, so the strip agrees with
   // the filter. Entries with no value (no team) get a tile of their own.
-  const selectedOnStrip = filters[groupBy as FilterKey] ?? [];
+  const selectedOnStrip = liveFilters[groupBy as FilterKey] ?? [];
   const noValueEntries =
     groupBy === 'type' || groupBy === 'confidence'
       ? []
@@ -823,7 +863,7 @@ export function WikiTab() {
   const valueCounts = Object.fromEntries(
     GROUP_DIMENSIONS.map((dimension) => [
       dimension,
-      groupNodes(results, dimension, index, filters[dimension as FilterKey] ?? []).length,
+      groupNodes(results, dimension, index, liveFilters[dimension as FilterKey] ?? []).length,
     ])
   ) as Partial<Record<GroupBy, number>>;
   const entryFilterActions = {
@@ -906,6 +946,7 @@ export function WikiTab() {
             labelOf={labelOf}
             iconOf={iconOf}
             onChange={setFilters}
+            paused={isPaused}
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
@@ -1247,7 +1288,7 @@ export function WikiTab() {
                       : undefined
                   }
                   alsoIn={mapClusters?.alsoIn}
-                  activeTypes={filters.type ?? []}
+                  activeTypes={liveFilters.type ?? []}
                   onToggleType={(kind) => toggleFilter('type', kind)}
                   centerId={relationshipsOf}
                   edgeLabels={
@@ -1281,7 +1322,7 @@ export function WikiTab() {
                   dimension={groupBy}
                   dimensionLabel={labelOfDimension(groupBy)}
                   tiles={stripTiles}
-                  selected={filters[groupBy] ?? []}
+                  selected={liveFilters[groupBy] ?? []}
                   total={facets.matching.length}
                   onToggle={(value) => toggleGroupValue(groupBy, value)}
                 />
@@ -1294,7 +1335,7 @@ export function WikiTab() {
                   onFilterInvestigation={(id) => toggleFilter('investigation', id)}
                   reveal={reveal}
                   initialOpen={lastFiltered[group as Dimension]}
-                  selectedValues={filters[group as FilterKey] ?? []}
+                  selectedValues={liveFilters[group as FilterKey] ?? []}
                   dimensionLabel={labelOfDimension(group as Dimension)}
                   onFilterGroup={(value) => toggleGroupValue(group as Dimension, value)}
                   onOpenGroupEntry={(value) => {
@@ -1349,14 +1390,30 @@ export function WikiTab() {
           </EuiFlyoutBody>
         </EuiFlyout>
       ) : null}
-      {articleNodeId !== undefined ? (
+      {articleNode && isRecordNode(articleNode) ? (
+        // Teams and services open in their record's flyout, the same one as on Teams and Services.
+        <ObjectFlyoutContext.Provider value={{ open: openRef }}>
+          {articleNode.kind === 'team' ? (
+            <TeamFlyout
+              key={articleNode.id}
+              id={articleNode.teamSlug ?? articleNode.label}
+              level="main"
+              onClose={closeArticle}
+            />
+          ) : (
+            <ServiceFlyout
+              key={articleNode.id}
+              id={articleNode.service ?? articleNode.label}
+              level="main"
+              onClose={closeArticle}
+            />
+          )}
+        </ObjectFlyoutContext.Provider>
+      ) : articleNodeId !== undefined ? (
         <EntryFlyout
           graph={graph}
           node={articleNode}
-          onClose={() => {
-            setTrail([]);
-            navigate({ ...CLEAR_ARTICLE, node: undefined });
-          }}
+          onClose={closeArticle}
           onOpen={(node) => {
             // A link inside the flyout swaps its content and remembers where you were.
             if (articleNode) {

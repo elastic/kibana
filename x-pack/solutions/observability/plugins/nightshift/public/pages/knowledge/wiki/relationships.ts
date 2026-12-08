@@ -22,15 +22,17 @@ export const parseRelationshipLevel = (value: string | null | undefined): 1 | 2 
 export const relationshipSet = (
   graph: KnowledgeGraph,
   id: string,
-  level: 1 | 2 = 1
+  level: 1 | 2 = 1,
+  /** More nodes an entry belongs with, e.g. the teams that own the services it is about. */
+  alsoWith: (id: string) => Iterable<string> = () => []
 ): Set<string> => {
   const set = new Set<string>(graph.byId.has(id) ? [id] : []);
   let frontier = [...set];
   for (let step = 0; step < level; step++) {
     const next: string[] = [];
     for (const current of frontier) {
-      for (const neighbour of graph.neighbours.get(current) ?? []) {
-        if (!set.has(neighbour)) {
+      for (const neighbour of [...(graph.neighbours.get(current) ?? []), ...alsoWith(current)]) {
+        if (graph.byId.has(neighbour) && !set.has(neighbour)) {
           set.add(neighbour);
           next.push(neighbour);
         }

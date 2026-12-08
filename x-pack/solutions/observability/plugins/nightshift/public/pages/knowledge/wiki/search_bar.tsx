@@ -29,6 +29,10 @@ import {
 
 const SEPARATOR = '\u0000';
 
+const PAUSED_TEXT = i18n.translate('xpack.nightshift.knowledge.search.paused', {
+  defaultMessage: 'Paused while viewing relationships',
+});
+
 export const encodePill = (key: FilterKey, value: string) => `${key}${SEPARATOR}${value}`;
 export const decodePill = (encoded: string): { key: FilterKey; value: string } => {
   const [key, ...rest] = encoded.split(SEPARATOR);
@@ -61,6 +65,7 @@ export const SearchPills = ({
   labelOf,
   iconOf,
   onChange,
+  paused = false,
 }: {
   filters: FilterValues;
   vocabulary: Map<FilterKey, SuggestionValue[]>;
@@ -68,6 +73,11 @@ export const SearchPills = ({
   labelOf: (key: FilterKey, value: string) => string;
   iconOf: (key: FilterKey, value: string) => { icon?: IconType; color?: string };
   onChange: (filters: FilterValues) => void;
+  /**
+   * The filters are on hold (the relationships view ignores them): the pills stay in view, muted
+   * and not removable, and take effect again when the relationships view is left.
+   */
+  paused?: boolean;
 }) => {
   const [input, setInput] = useState('');
 
@@ -112,6 +122,7 @@ export const SearchPills = ({
       value: pill,
       label: `${getKeyLabel(key)}: ${labelOf(key, value)}`,
       'data-test-subj': `nightshiftKnowledgePill-${key}-${value}`,
+      ...(paused ? { className: 'nightshiftKnowledgePausedPill', title: PAUSED_TEXT } : {}),
     };
   });
 
@@ -163,40 +174,49 @@ export const SearchPills = ({
     );
   };
 
+  const pausedWithFilters = paused && selected.length > 0;
   return (
-    <EuiComboBox<string>
-      fullWidth
-      async
-      isClearable
-      compressed={false}
-      aria-label={i18n.translate('xpack.nightshift.knowledge.search.label', {
-        defaultMessage: 'Search the wiki',
-      })}
-      placeholder={i18n.translate('xpack.nightshift.knowledge.search.placeholder', {
-        defaultMessage: 'Search by team, service, type, source… or type text',
-      })}
-      options={options}
-      selectedOptions={selected}
-      renderOption={renderOption}
-      rowHeight={32}
-      noSuggestions={input.trim().length === 0}
-      onSearchChange={setInput}
-      onChange={(next) => {
-        onChange(filtersFromPills(next.map((option) => option.value ?? '')));
-        setInput('');
-      }}
-      // Enter on free text searches the text, as the plain "Search text" suggestion would.
-      onCreateOption={(text) => {
-        const value = text.trim();
-        if (value.length > 0) {
-          onChange({ ...filters, text: [...(filters.text ?? []), value] });
-        }
-        setInput('');
-      }}
-      customOptionText={i18n.translate('xpack.nightshift.knowledge.search.custom', {
-        defaultMessage: 'Search text for “{searchValue}”',
-      })}
-      data-test-subj="nightshiftKnowledgeSearch"
-    />
+    <>
+      <EuiComboBox<string>
+        fullWidth
+        async
+        isDisabled={pausedWithFilters}
+        isClearable={!pausedWithFilters}
+        compressed={false}
+        aria-label={i18n.translate('xpack.nightshift.knowledge.search.label', {
+          defaultMessage: 'Search the wiki',
+        })}
+        placeholder={i18n.translate('xpack.nightshift.knowledge.search.placeholder', {
+          defaultMessage: 'Search by team, service, type, source… or type text',
+        })}
+        options={options}
+        selectedOptions={selected}
+        renderOption={renderOption}
+        rowHeight={32}
+        noSuggestions={input.trim().length === 0}
+        onSearchChange={setInput}
+        onChange={(next) => {
+          onChange(filtersFromPills(next.map((option) => option.value ?? '')));
+          setInput('');
+        }}
+        // Enter on free text searches the text, as the plain "Search text" suggestion would.
+        onCreateOption={(text) => {
+          const value = text.trim();
+          if (value.length > 0) {
+            onChange({ ...filters, text: [...(filters.text ?? []), value] });
+          }
+          setInput('');
+        }}
+        customOptionText={i18n.translate('xpack.nightshift.knowledge.search.custom', {
+          defaultMessage: 'Search text for “{searchValue}”',
+        })}
+        data-test-subj="nightshiftKnowledgeSearch"
+      />
+      {pausedWithFilters ? (
+        <EuiText size="xs" color="subdued" data-test-subj="nightshiftKnowledgePausedNote">
+          {PAUSED_TEXT}
+        </EuiText>
+      ) : null}
+    </>
   );
 };

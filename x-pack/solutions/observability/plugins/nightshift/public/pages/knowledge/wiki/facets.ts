@@ -81,6 +81,8 @@ export interface WikiScope {
   related?: string;
   /** Services that are only ownership records, with nothing written about them. */
   showEmpty: boolean;
+  /** Only these entries: the set the relationships view shows, whatever other filters say. */
+  only?: ReadonlySet<string>;
 }
 
 export const RUNBOOK_KINDS: ReadonlySet<KnowledgeNodeKind> = new Set(['runbook', 'decision_tree']);
@@ -227,7 +229,10 @@ export const createFacets = (
 ) => {
   const related = scope.related ? relatedScope(graph, scope.related) : undefined;
   const base = graph.nodes.filter(
-    (node) => (!related || related.has(node.id)) && (scope.showEmpty || hasKnowledge(graph, node))
+    (node) =>
+      (!related || related.has(node.id)) &&
+      (!scope.only || scope.only.has(node.id)) &&
+      (scope.showEmpty || hasKnowledge(graph, node))
   );
 
   const passes = (node: KnowledgeNode, skip?: FilterKey) =>
@@ -287,3 +292,20 @@ export const serviceKey = nameKey;
 export const GROUP_DIMENSIONS: readonly Dimension[] = DIMENSIONS.filter(
   (dimension) => dimension !== 'investigation'
 );
+
+/**
+ * The facets the wiki shows. While the relationships view is on, the set is the entry and its
+ * neighbours whatever the other filters say (they are paused, not dropped), so the counts and the
+ * stats follow that set; without it, the filters apply as usual.
+ */
+export const createViewFacets = (
+  graph: KnowledgeGraph,
+  index: FacetIndex,
+  filters: FilterValues,
+  scope: WikiScope,
+  modes: MatchModes,
+  relationshipIds?: ReadonlySet<string>
+) =>
+  relationshipIds
+    ? createFacets(graph, index, {}, { ...scope, only: relationshipIds }, {})
+    : createFacets(graph, index, filters, scope, modes);

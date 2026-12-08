@@ -90,7 +90,7 @@ describe('RecordHeader', () => {
     expect(screen.getByTestId('nightshiftKnowledgeRecordOpen')).toHaveTextContent('Open team →');
     expect(screen.getByTestId('nightshiftKnowledgeRecordOpen')).toHaveAttribute(
       'href',
-      '/app/nightshift/teams/checkout'
+      '/app/nightshift/teams?team=checkout'
     );
     expect(screen.getByTestId('nightshiftKnowledgeRecord-accepted')).not.toHaveTextContent(/\b0\b/);
   });

@@ -18,7 +18,8 @@ import {
   serviceNodeId,
   teamNodeId,
 } from './knowledge_graph';
-import { NO_VALUE, buildFacetIndex, createFacets } from './facets';
+import { NO_VALUE, buildFacetIndex, createFacets, createViewFacets } from './facets';
+import { SearchPills } from './search_bar';
 import { layoutKnowledgeGraph } from './graph_layout';
 import { buildMapClusters } from './map_grouping';
 import { KnowledgeMap } from './knowledge_map';
@@ -428,5 +429,97 @@ describe('leftovers', () => {
       'aria-pressed',
       'true'
     );
+  });
+});
+
+describe('the relationships view while other filters are on', () => {
+  const runbook = pageNodeId('wiki_runbook_a');
+  const withTeams = (id: string) => (index.teamsOf.get(id) ?? []).map(teamNodeId);
+  const set = relationshipSet(graph, runbook, 1, withTeams);
+  const scope = { showEmpty: true };
+  const typeFilter = { type: ['runbook'] };
+
+  it('lists the neighbours even with a type filter on, which would otherwise leave only the entry', () => {
+    const filtered = createViewFacets(graph, index, typeFilter, scope, {});
+    expect(filtered.matching.every((node) => node.kind === 'runbook')).toBe(true);
+    const viewing = createViewFacets(graph, index, typeFilter, scope, {}, set);
+    expect(new Set(viewing.matching.map((node) => node.id))).toEqual(set);
+    const kinds = new Set(viewing.matching.map((node) => node.kind));
+    expect(kinds.has('service')).toBe(true);
+    expect(kinds.has('team')).toBe(true);
+    expect(kinds.size).toBeGreaterThan(1);
+  });
+
+  it('adds the neighbours of neighbours at level two, still ignoring the filters', () => {
+    const two = relationshipSet(graph, runbook, 2, withTeams);
+    const viewing = createViewFacets(graph, index, typeFilter, scope, {}, two);
+    expect(new Set(viewing.matching.map((node) => node.id))).toEqual(two);
+    expect(two.size).toBeGreaterThan(set.size);
+  });
+
+  it('gives the filter panel counts and the stats the relationships set', () => {
+    const viewing = createViewFacets(graph, index, typeFilter, scope, {}, set);
+    const counts = viewing.countsFor('type');
+    expect([...counts.values()].reduce((sum, count) => sum + count, 0)).toBe(set.size);
+    expect(counts.get('service')).toBeGreaterThan(0);
+  });
+
+  it('restores the filtered list when the relationships chip is removed', () => {
+    const before = createViewFacets(graph, index, typeFilter, scope, {}).matching.map((n) => n.id);
+    createViewFacets(graph, index, typeFilter, scope, {}, set);
+    const after = createViewFacets(graph, index, typeFilter, scope, {}, undefined).matching.map(
+      (n) => n.id
+    );
+    expect(after).toEqual(before);
+    expect(after).toEqual([runbook]);
+  });
+
+  it('groups the relationships set by source or type into real clusters, not one stray label', () => {
+    const matching = createViewFacets(graph, index, typeFilter, scope, {}, set).matching;
+    const byType = buildMapClusters(matching, 'type', index, []);
+    expect(byType.clusters.length).toBeGreaterThan(1);
+    expect(byType.clusters.map(({ value }) => value)).toEqual(
+      expect.arrayContaining(['runbook', 'service', 'team'])
+    );
+    const bySource = buildMapClusters(matching, 'source', index, []);
+    // Teams and services carry no source: they are "No source", a real group, beside the rest.
+    expect(bySource.clusters.map(({ value }) => value)).toContain(NO_VALUE);
+    expect(bySource.clusters.reduce((sum, { count }) => sum + count, 0)).toBe(matching.length);
+  });
+});
+
+describe('paused filter pills', () => {
+  const vocabulary = new Map();
+  const renderPills = (paused: boolean) =>
+    render(
+      <EuiProvider>
+        <I18nProvider>
+          <SearchPills
+            filters={{ type: ['runbook'] }}
+            vocabulary={vocabulary}
+            countWith={() => 1}
+            labelOf={(_key, value) => value}
+            iconOf={() => ({})}
+            onChange={jest.fn()}
+            paused={paused}
+          />
+        </I18nProvider>
+      </EuiProvider>
+    );
+
+  it('keeps the pills visible, muted and not removable, with a note, while paused', () => {
+    renderPills(true);
+    expect(screen.getByTestId('nightshiftKnowledgePill-type-runbook')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftKnowledgePausedNote')).toHaveTextContent(
+      'Paused while viewing relationships'
+    );
+    expect(screen.getByTestId('nightshiftKnowledgeSearch').querySelector('input')).toBeDisabled();
+    expect(screen.queryByTestId('comboBoxClearButton')).not.toBeInTheDocument();
+  });
+
+  it('is an ordinary search bar when not paused', () => {
+    renderPills(false);
+    expect(screen.queryByTestId('nightshiftKnowledgePausedNote')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftKnowledgeSearch').querySelector('input')).toBeEnabled();
   });
 });

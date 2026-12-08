@@ -18,7 +18,8 @@ export interface TreemapRect extends TreemapItem {
 }
 
 /** The "everything else" tile. */
-export const OTHER_KEY = '__other__';
+/** Not the same string as the "no value" group (`NO_VALUE`), or the two collide on the strip. */
+export const OTHER_KEY = '__more__';
 
 /** How lopsided the worst tile in a row would be: 1 is a square, bigger is a sliver. */
 const worstRatio = (areas: number[], side: number): number => {
