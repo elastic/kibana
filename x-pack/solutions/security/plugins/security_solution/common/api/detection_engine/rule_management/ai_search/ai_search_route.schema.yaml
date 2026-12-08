@@ -138,6 +138,7 @@ paths:
           application/json:
             schema:
               type: object
+              nullable: true
               additionalProperties: false
               properties:
                 rebuild:

@@ -134,7 +134,7 @@ export const ruleAiSearchRoutes = (
           const body = await ruleAiSearch.run({
             request,
             spaceId: ctx.securitySolution.getSpaceId(),
-            rebuild: request.body.rebuild,
+            rebuild: request.body?.rebuild ?? false,
           });
           return response.ok({ body });
         } catch (err) {

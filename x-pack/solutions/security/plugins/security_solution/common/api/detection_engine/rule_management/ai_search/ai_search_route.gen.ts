@@ -146,6 +146,7 @@ export const RunRuleAiSearchRequestBody = lazySchema(() =>
       rebuild: z.boolean().optional().default(false),
     })
     .strict()
+    .nullable()
 );
 export type RunRuleAiSearchRequestBody = z.infer<typeof RunRuleAiSearchRequestBody>;
 export type RunRuleAiSearchRequestBodyInput = z.input<typeof RunRuleAiSearchRequestBody>;
