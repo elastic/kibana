@@ -22,7 +22,7 @@ Review model versions, new Saved Object types, and encrypted saved object (ESO) 
 ## Scope
 
 - This review is selected when the changes under review touch a check CLI fixture or the ESO snapshot test, or add or modify a model version, a type registration, or an ESO registration. A later push can select it without the fixture or snapshot file.
-- Find the model version code in the changed files: search them for `modelVersions`, `registerType`, `createModelVersion`, `forwardCompatibility`, `backfillFn`, and `transformFn`, and read each matching file with `read_file_diff`. Follow schema constants to the files that define them.
+- Find the model version code in the changed files: search them for `modelVersions`, `registerType`, `createModelVersion`, `forwardCompatibility`, `backfillFn`, and `transformFn`, and read the full diff of each matching file with `read_diff`. Follow schema constants to the files that define them.
 - When only a fixture or the ESO snapshot changed, review it against the model version it belongs to and finish.
 - If no model version, type registration, or ESO registration change can be found, finish without findings.
 - Do not review backport pull requests. Use a version-prefixed title such as `[9.x]` or the `backport` label as the available backport signal.
