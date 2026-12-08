@@ -7,7 +7,11 @@
 
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { streamsUnitStatsResponseSchema } from '@kbn/streams-schema';
-import { REFUSING_SOURCE_REQUESTS, STATS_FIXTURE_RESPONSES } from './fixture_unit_stats_client';
+import {
+  NO_REQUESTS,
+  REFUSING_SOURCE_REQUESTS,
+  STATS_FIXTURE_RESPONSES,
+} from './fixture_unit_stats_client';
 import type { StatsFixtureScenario } from './fixture_unit_stats_client';
 import {
   EMPTY_DESTINATION_FAILED,
@@ -198,6 +202,39 @@ describe('mapStatsResponse', () => {
       window: response.meta.window,
       points: [point],
     });
+  });
+
+  it('is ready with the error when the rates failed and the series loaded', () => {
+    const response = STATS_FIXTURE_RESPONSES.sourceFailures;
+    const error = { code: 'error', reason: 'The source requests query failed.' };
+    const point = {
+      start: '2026-10-27T12:00:00.000Z',
+      total: 5,
+      failed: 5,
+      authentication: 5,
+      authorization: 0,
+      throttled: 0,
+    };
+    const seriesOnly = {
+      ...response,
+      components: {
+        ...response.components,
+        sources: {
+          'otlp-input': {
+            error,
+            events: { accepted: { rate: { value: null, unit: '{item}', time_unit: 's' } } },
+            requests: {
+              ...NO_REQUESTS,
+              series: { bucket_ms: 60000, unit: '{request}', points: [point] },
+            },
+          },
+        },
+      },
+    };
+
+    const result = mapStatsResponse(seriesOnly, [source('otlp-input')]);
+
+    expect(result.sources['otlp-input']).toMatchObject({ status: 'ready', error });
   });
 
   it('maps a source result without requests, from an older server, as no requests', () => {

@@ -160,9 +160,9 @@ const hasDestinationData = ({
 
 const hasProcessorData = ({ instances }: ProcessorStatsView): boolean => instances.length > 0;
 
-/** A source that only refuses requests has data: it is not idle. */
+/** A source that only refuses requests has data, and so does a series that loaded without its rates. */
 const hasSourceData = ({ acceptedRate, requests }: SourceStatsView): boolean =>
-  acceptedRate !== null || requests.rate !== null;
+  acceptedRate !== null || requests.rate !== null || (requests.series?.points.length ?? 0) > 0;
 
 /**
  * The one place that decides what a result means. A component error is an error, except

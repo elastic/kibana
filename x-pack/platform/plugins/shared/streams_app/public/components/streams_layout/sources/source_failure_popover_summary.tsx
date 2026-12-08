@@ -21,11 +21,7 @@ import {
   hasSourceFailures,
 } from './source_failures';
 
-/**
- * The failed requests of a source at a glance, for the Map popover: for each class that has
- * failures, its name, its percentage and its rate, and the likely cause. It reads what the Map has
- * loaded, so it sends no request of its own. It renders nothing when nothing failed.
- */
+/** The failure classes of a source for the Map popover, from what the Map has loaded. */
 export function SourceFailurePopoverSummary({
   failed,
   minutes,

@@ -12,14 +12,8 @@ import { useUnitId } from '../../hooks/use_unit_id';
 import { createUnitStatsClient } from '../../services/unit_stats_client/unit_stats_client';
 
 /**
- * The stats of one source, with its requests series, over the range of the time picker, for the
- * source flyout. It does not use the stats manager of the Map, which holds one window and keys by
- * id, so it cannot serve a range of its own. It asks again when the range changes and when the
- * page is refreshed.
- *
- * The value is the mapped stats of the source: its status and its values, and an error next to
- * them when only part could be read. A request that fails as a whole is the `error` of the state,
- * and shows in the panel, so it raises no toast.
+ * The stats of one source, with its series, over the time picker range. The Map's stats manager
+ * holds one window, so it cannot serve this. A failed request is the state's `error`, with no toast.
  */
 export const useSourceRequests = (sourceId: string) => {
   const {

@@ -25,9 +25,7 @@ const ROUNDING_TOLERANCE = 1e-9;
 /** Whether any request of the source failed, in a class or not. */
 export const hasSourceFailures = ({ total }: SourceFailedView): boolean => hasFailures(total);
 
-/**
- * `whole` minus `parts`, never below 0, and 0 when only rounding is left. `null` when `whole` is.
- */
+/** `whole` minus `parts`, at least 0, and 0 when only rounding is left. */
 const remainder = (whole: number | null, parts: Array<number | null>): number | null => {
   if (whole === null) return null;
 
@@ -38,10 +36,7 @@ const remainder = (whole: number | null, parts: Array<number | null>): number | 
 /** A client that closed the connection before the answer. A busy, healthy source has some too. */
 const CLIENT_CLOSED_STATUS = 499;
 
-/**
- * Whether the failed requests of a source mark it as failing on the Map: any failed request but a
- * client that closed the connection. Those still show in the popover and the flyout.
- */
+/** Any failed request but a 499 (client closed the connection) marks the source on the Map. */
 export const shouldFlagSourceFailures = (failed: SourceFailedView): boolean => {
   const closed = failed.breakdown.find(({ statusCode }) => statusCode === CLIENT_CLOSED_STATUS);
 
@@ -147,10 +142,7 @@ export const getSourceFailureClasses = (failed: SourceFailedView): SourceFailure
   return classes.filter(({ failure }) => hasFailures(failure));
 };
 
-/**
- * What the figures of the Map are a share of, and for how long: `Of requests in the last 15
- * minutes`.
- */
+/** For example `Of requests in the last 15 minutes`. */
 export const getSourceFailureSubtitle = (minutes: number): string =>
   i18n.translate('xpack.streams.unitStats.sourceFailures.subtitleLastMinutes', {
     defaultMessage: 'Of requests in the last {minutes, plural, one {minute} other {# minutes}}',

@@ -93,10 +93,7 @@ export interface SourceFailureStatusView extends FailureRateView {
   statusCode: number;
 }
 
-/**
- * The failed requests of a source, in `{request}`: all of them, the three classes, and every
- * failed status, highest rate first. Each class is a part of `total`.
- */
+/** Each class is part of `total`, and `breakdown` lists the failed statuses, highest rate first. */
 export interface SourceFailedView {
   total: FailureRateView;
   authentication: FailureRateView;
@@ -105,11 +102,7 @@ export interface SourceFailedView {
   breakdown: SourceFailureStatusView[];
 }
 
-/**
- * The requests of a source in each bucket of `bucketMs`, as counts, for the chart of the flyout.
- * `failed` includes the three classes, and `total` includes `failed`. A bucket with no requests has
- * no point, so `window` says what the series covers.
- */
+/** A bucket with no requests has no point, so `window` says what the series covers. */
 export interface SourceRequestSeriesView {
   bucketMs: number;
   unit: string;

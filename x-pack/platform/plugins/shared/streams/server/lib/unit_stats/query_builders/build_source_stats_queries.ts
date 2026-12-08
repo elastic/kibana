@@ -43,7 +43,6 @@ const filterSources = ({ ids, unitId, window }: SourceStatsQueryParams): Compose
   );
 
 /**
- * The request documents of the sources, with the delta as a number and the status as an integer.
  * The status is converted, so a field mapped as a number in one backing index and as a keyword in
  * another still reads.
  */
@@ -84,13 +83,7 @@ export const buildSourceRateQuery = ({
     .pipe`KEEP ${id}, ${acceptedRate}`;
 };
 
-/**
- * The requests of each source, by HTTP status and outcome, from a plain `FROM`: one row per source,
- * status and outcome, with the sum of the requests and where the first delta of the row starts.
- * The mapper adds the rows of a source up into its request rate, failed rate, classes and failed
- * statuses. Only documents of the requests metric count. The rows are bounded by the ids times the
- * statuses times the two outcomes, far below `ESQL_MAX_ROWS`.
- */
+/** One row per source, status and outcome, which stays far below `ESQL_MAX_ROWS`. */
 export const buildSourceRequestsQuery = (params: SourceStatsQueryParams): ComposerQuery => {
   const outcomeField = normalizeColumn(OUTCOME_FIELD);
   const sourceId = normalizeColumn(SOURCE_ID_FIELD);
@@ -107,11 +100,8 @@ export const buildSourceRequestsQuery = (params: SourceStatsQueryParams): Compos
 };
 
 /**
- * The requests of each source per time bucket, for a chart: all of them, the failed ones, and the
- * failed ones of each class. `failed` is part of `total`, and each class is part of `failed`, as
- * the rates are. A count is null for a bucket with no such requests, and a bucket with no requests
- * has no row. One row per id and bucket, so `bucketMs` keeps it within `ESQL_MAX_ROWS`, as for
- * destination series.
+ * One row per source and bucket, so `bucketMs` keeps it within `ESQL_MAX_ROWS`, as for destination
+ * series.
  */
 export const buildSourceRequestSeriesQuery = ({
   bucketMs,

@@ -40,8 +40,7 @@ export const noSourceStats = (): StreamsUnit.StatsSourceResult => ({
 
 /**
  * Places the rows of the source query, one per source that has items in the window, into the
- * result of each of them. A rate that ES|QL returned as null stays no data. The requests come from
- * their own query, so they start as no data here.
+ * result of each of them. A rate that ES|QL returned as null stays no data.
  */
 export const mapSourceStatsRows = ({
   rows,
@@ -51,10 +50,7 @@ export const mapSourceStatsRows = ({
   Object.fromEntries(
     Object.entries(indexById(rows, STATS_COLUMN.id)).map(([id, row]) => [
       id,
-      {
-        ...noSourceStats(),
-        events: { accepted: { rate: toItemRate(numberOrNull(row[STATS_COLUMN.acceptedRate])) } },
-      },
+      { events: { accepted: { rate: toItemRate(numberOrNull(row[STATS_COLUMN.acceptedRate])) } } },
     ])
   );
 
@@ -86,11 +82,8 @@ const sumRequests = (rows: RequestRow[]): number =>
   rows.reduce((total, { requests }) => total + requests, 0);
 
 /**
- * The requests of one source from its rows. The rates divide the sums by the time from the
- * earliest start of any of its rows to the end of the window, as the accepted rate does. A class is
- * the failed requests of its status, so it is never more than the failed requests. The failed
- * statuses are the failed requests by status, highest rate first, limited to
- * `MAX_FAILURE_BREAKDOWN_ENTRIES`. A failed request with no status counts in the failed rate only.
+ * The rates divide by the time from the earliest row start to the window end, as the accepted rate
+ * does. A failed request with no status counts in the failed rate only.
  */
 const toSourceRequests = (rows: EsqlRow[], windowEnd: string): StreamsUnit.StatsSourceRequests => {
   const read = readRequestRows(rows);
@@ -130,10 +123,7 @@ const toSourceRequests = (rows: EsqlRow[], windowEnd: string): StreamsUnit.Stats
   };
 };
 
-/**
- * The requests of each source in the rows of the requests query. A source with no rows is not in
- * it.
- */
+/** The requests of each source that has rows. */
 export const mapSourceRequestRows = ({
   rows,
   windowEnd,
@@ -155,11 +145,7 @@ export const noSourceRequestSeries = (bucketMs: number): StreamsUnit.StatsSource
   points: [],
 });
 
-/**
- * The series of each source in the rows of the series query, one row per source and bucket, sorted
- * by bucket. A null count is 0, and a row with no count at all is left out, so a bucket with no
- * requests has no point. A source with no rows is not in the result.
- */
+/** The series of each source that has rows. A null count is 0, and an empty row is no point. */
 export const mapSourceRequestSeries = ({
   rows,
   bucketMs,
@@ -196,18 +182,3 @@ export const mapSourceRequestSeries = ({
       },
     ])
   );
-
-/** The result of a source with its requests. */
-export const withSourceRequests = (
-  result: StreamsUnit.StatsSourceResult,
-  requests: StreamsUnit.StatsSourceRequests
-): StreamsUnit.StatsSourceResult => ({ ...result, requests });
-
-/** The result of a source with its requests series, which only a request that asks has. */
-export const withRequestSeries = (
-  result: StreamsUnit.StatsSourceResult,
-  series: StreamsUnit.StatsSourceRequestSeries
-): StreamsUnit.StatsSourceResult => ({
-  ...result,
-  requests: { ...(result.requests ?? noSourceRequests()), series },
-});

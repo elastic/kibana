@@ -38,7 +38,7 @@ const none = { rate: 0, unit: '{request}', percentage: 0 };
 
 const renderView = (
   requests: SourceRequestsView | undefined,
-  { loading = false, error, partial }: { loading?: boolean; error?: Error; partial?: string } = {}
+  { error, partial }: { error?: Error; partial?: string } = {}
 ) =>
   render(
     <SourceRequestsPanel
@@ -49,7 +49,6 @@ const renderView = (
           ...(partial ? { error: { code: 'error', reason: partial } } : {}),
         }
       }
-      loading={loading}
       error={error}
       showTimePicker={false}
     />
@@ -58,10 +57,11 @@ const renderView = (
 const isShown = (testId: string) => screen.queryByTestId(testId) !== null;
 
 describe('SourceRequestsPanel', () => {
-  it('shows a spinner while the first result loads', () => {
-    renderView(undefined, { loading: true });
+  it('shows a spinner, and no error, until the first result arrives', () => {
+    renderView(undefined);
 
     expect(isShown('streamsSourceRequestsLoading')).toBe(true);
+    expect(isShown('streamsSourceRequestsError')).toBe(false);
   });
 
   it('says that it could not load when the request failed', () => {
@@ -80,7 +80,7 @@ describe('SourceRequestsPanel', () => {
     );
   });
 
-  it('shows the chart and says nothing failed when every request was accepted', () => {
+  it('shows the rate and the chart, and says nothing failed, when every request was accepted', () => {
     renderView({
       rate: 0.5,
       failed: {
@@ -93,6 +93,7 @@ describe('SourceRequestsPanel', () => {
       series: SERIES,
     });
 
+    expect(screen.getByTestId('streamsSourceRequestsRate').textContent).toContain('0.5');
     expect(isShown('streamsSourceRequestsChart')).toBe(true);
     expect(screen.getByTestId('streamsSourceRequestsNone').textContent).toBe(
       'No failed requests in this time range.'

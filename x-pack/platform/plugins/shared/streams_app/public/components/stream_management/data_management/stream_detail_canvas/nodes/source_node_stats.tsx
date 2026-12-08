@@ -23,14 +23,11 @@ interface SourceNodeStatsProps {
 
 /**
  * The footer of a source node: `Live` and the rate of the items it accepts, or `Waiting for
- * data...` when it has none. A source whose requests fail, such as refused credentials, has a
- * failure badge in the row, whose popover shows the failures, and it does not say `Waiting for
- * data...`. A client that closed the connection (499) alone does not raise the badge. It is its
- * own component, so a stats update re-renders only this row, and never the node or the graph. It
- * always reserves its row, so the card does not change size when the first result arrives. Until
- * then, and when the stats could not be loaded, it shows no status, so a load or a failure never
- * claims that the source is waiting. Stats that loaded only in part keep their values and add a
- * partial icon.
+ * data...` when it has none, and a failure badge when its requests fail. It is its own component,
+ * so a stats update re-renders only this row, and never the node or the graph. It always reserves
+ * its row, so the card does not change size when the first result arrives. Until then, and when the
+ * stats could not be loaded, it shows no status, so a load or a failure never claims that the
+ * source is waiting.
  */
 export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
   const { euiTheme } = useEuiTheme();

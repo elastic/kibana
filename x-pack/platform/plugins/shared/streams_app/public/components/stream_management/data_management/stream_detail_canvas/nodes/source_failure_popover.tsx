@@ -12,10 +12,7 @@ import { SourceFailurePopoverSummary } from '../../../../streams_layout/sources/
 import { STATS_DEFAULT_WINDOW_MINUTES } from '../../../../unit_stats/state_management/constants';
 import { FailureBadgePopover } from './failure_badge_popover';
 
-/**
- * The badge that marks a source whose requests fail, such as refused credentials, and the popover
- * with its failures. It shows what the Map has loaded. See `FailureBadgePopover` for how it opens.
- */
+/** The failure badge of a source and its popover, from what the Map has loaded. */
 export const SourceFailurePopover = ({
   failed,
   dataTestSubj,

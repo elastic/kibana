@@ -5,27 +5,11 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from 'react';
-import {
-  Axis,
-  BarSeries,
-  Chart,
-  Position,
-  ScaleType,
-  Settings,
-  Tooltip,
-  TooltipStickTo,
-  niceTimeFormatter,
-} from '@elastic/charts';
-import type { BrushEndListener, XYBrushEvent } from '@elastic/charts';
+import React, { useMemo } from 'react';
 import { useEuiTheme } from '@elastic/eui';
-import { useElasticChartsTheme } from '@kbn/charts-theme';
 import { i18n } from '@kbn/i18n';
-import { useKibana } from '../../../hooks/use_kibana';
 import type { SourceRequestSeriesView } from '../../../services/unit_stats_client/types';
-import { getChartTimeZone } from '../../stream_detail_overview/ingest_rate_chart';
-
-const CHART_HEIGHT = 200;
+import { StackedBucketsChart } from '../destinations/delivery_chart';
 
 interface SourceRequestBucket {
   x: number;
@@ -36,11 +20,7 @@ interface SourceRequestBucket {
   other: number;
 }
 
-/**
- * Every bucket of the window, in order, with the requests split into what was accepted, the three
- * failure classes, and the failures of other causes. A bucket with no point had no requests, so it
- * is 0. The buckets are on the grid of `bucketMs` that the series uses.
- */
+/** Every bucket of the window. A bucket with no point had no requests, so it is 0. */
 export const toSourceRequestBuckets = ({
   bucketMs,
   window,
@@ -66,11 +46,7 @@ export const toSourceRequestBuckets = ({
   return buckets;
 };
 
-/**
- * The requests of a source in each bucket of the window, as stacked bars: what was accepted, then
- * each failure class, then the failures of other causes. It reads like the delivery chart of a
- * destination. `onBrushEnd` is called with the range that the user selects by dragging over it.
- */
+/** The requests of a source in each bucket of the window, as stacked bars. */
 export function SourceRequestsChart({
   series,
   onBrushEnd,
@@ -81,27 +57,7 @@ export function SourceRequestsChart({
   dataTestSubj?: string;
 }) {
   const { euiTheme } = useEuiTheme();
-  const chartBaseTheme = useElasticChartsTheme();
-  const {
-    core: { uiSettings },
-  } = useKibana();
-
-  const timeZone = useMemo(() => getChartTimeZone(uiSettings), [uiSettings]);
-  const data = useMemo(() => toSourceRequestBuckets(series), [series]);
-
-  const start = Date.parse(series.window.start);
-  const end = Date.parse(series.window.end);
-  const xFormatter = niceTimeFormatter([start, end]);
-
-  const handleBrushEnd = useCallback<BrushEndListener>(
-    (brushEvent) => {
-      const { x } = brushEvent as XYBrushEvent;
-      if (!x || !onBrushEnd) return;
-      const [min, max] = x;
-      onBrushEnd({ from: new Date(min).toISOString(), to: new Date(max).toISOString() });
-    },
-    [onBrushEnd]
-  );
+  const buckets = useMemo(() => toSourceRequestBuckets(series), [series]);
 
   const bars = [
     {
@@ -142,48 +98,13 @@ export function SourceRequestsChart({
   ] as const;
 
   return (
-    <div data-test-subj={dataTestSubj}>
-      <Chart size={{ width: '100%', height: CHART_HEIGHT }}>
-        <Settings
-          showLegend
-          legendPosition={Position.Right}
-          xDomain={{ min: start, max: end, minInterval: series.bucketMs }}
-          locale={i18n.getLocale()}
-          baseTheme={chartBaseTheme}
-          onBrushEnd={onBrushEnd ? handleBrushEnd : undefined}
-          allowBrushingLastHistogramBin
-        />
-        <Tooltip stickTo={TooltipStickTo.Top} headerFormatter={({ value }) => xFormatter(value)} />
-        <Axis
-          id="x-axis"
-          position={Position.Bottom}
-          showOverlappingTicks
-          tickFormat={xFormatter}
-          gridLine={{ visible: false }}
-        />
-        <Axis
-          id="y-axis"
-          ticks={3}
-          position={Position.Left}
-          tickFormat={(value) => String(value)}
-        />
-        {bars.map(({ id, name, color }) => (
-          <BarSeries
-            key={id}
-            id={id}
-            name={name}
-            color={color}
-            timeZone={timeZone}
-            xScaleType={ScaleType.Time}
-            yScaleType={ScaleType.Linear}
-            xAccessor="x"
-            yAccessors={[id]}
-            stackAccessors={['x']}
-            data={data}
-            enableHistogramMode
-          />
-        ))}
-      </Chart>
-    </div>
+    <StackedBucketsChart
+      buckets={buckets}
+      bars={bars}
+      window={series.window}
+      bucketMs={series.bucketMs}
+      onBrushEnd={onBrushEnd}
+      dataTestSubj={dataTestSubj}
+    />
   );
 }

@@ -18,11 +18,10 @@ import {
 describe('mapSourceStatsRows', () => {
   const row = { id: 'otlp-input', accepted_rate: 1.2 };
 
-  it('places a row into the accepted rate of the source, with units, and no requests', () => {
+  it('places a row into the accepted rate of the source, with units', () => {
     const result = mapSourceStatsRows({ rows: [row] })['otlp-input'];
 
     expect(result).toEqual({
-      ...noSourceStats(),
       events: { accepted: { rate: { value: 1.2, unit: '{item}', time_unit: 's' } } },
     });
     expect(streamsUnitStatsSourceResultSchema.parse(result)).toEqual(result);
@@ -47,7 +46,7 @@ describe('mapSourceStatsRows', () => {
   it('leaves a rate that ES|QL returned as null as no data', () => {
     const result = mapSourceStatsRows({ rows: [{ ...row, accepted_rate: null }] })['otlp-input'];
 
-    expect(result).toEqual(noSourceStats());
+    expect(result.events).toEqual(noSourceStats().events);
   });
 });
 

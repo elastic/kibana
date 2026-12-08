@@ -108,17 +108,8 @@ const OTHER_STATUS_COLUMNS: Array<EuiBasicTableColumn<SourceFailureStatusView>> 
   },
 ];
 
-/** The requests, the failed share, each class with failures and the other statuses. */
-function RequestFailures({
-  requests,
-  chart,
-}: {
-  requests: SourceRequestsView;
-  chart: React.ReactNode;
-}) {
-  const { failed } = requests;
-  const rate = formatRateParts(requests.rate);
-  const otherStatuses = getOtherFailureStatuses(failed);
+function RequestRate({ rate }: { rate: number }) {
+  const parts = formatRateParts(rate);
 
   return (
     <>
@@ -128,11 +119,28 @@ function RequestFailures({
           title={i18n.translate('xpack.streams.sources.requests.requestsLabel', {
             defaultMessage: 'Requests',
           })}
-          value={rate.value}
-          unit={rate.unit === '' ? undefined : rate.unit}
+          value={parts.value}
+          unit={parts.unit === '' ? undefined : parts.unit}
         />
       </EuiFlexGroup>
       <EuiSpacer size="s" />
+    </>
+  );
+}
+
+/** The failed share, each class with failures and the other statuses. */
+function RequestFailures({
+  requests,
+  chart,
+}: {
+  requests: SourceRequestsView;
+  chart: React.ReactNode;
+}) {
+  const { failed } = requests;
+  const otherStatuses = getOtherFailureStatuses(failed);
+
+  return (
+    <>
       <EuiTitle size="xxs">
         <h4>
           {i18n.translate('xpack.streams.sources.requests.failedTitle', {
@@ -179,10 +187,7 @@ function RequestFailures({
   );
 }
 
-/**
- * What the panel shows under its warning, from the most specific to the least: failed requests,
- * then a part that could not load, then no requests, and last requests that all were accepted.
- */
+/** Failed requests first, then a partial load, then no requests, then all accepted. */
 function RequestsOutcome({
   requests,
   hasPartialError,
@@ -222,35 +227,23 @@ function RequestsOutcome({
   );
 }
 
-/**
- * The requests of a source, for its flyout, over the range of the page's time picker, with its own
- * picker. It is always there, so that the picker is always within reach. It says when it could not
- * load, and a part that could not load is a warning above what did.
- */
+/** The requests of a source over the page's time range. It is always shown, so its picker is in reach. */
 export function SourceRequestsSection({ sourceId }: { sourceId: string }) {
-  const { value, loading, error } = useSourceRequests(sourceId);
+  const { value, error } = useSourceRequests(sourceId);
   const { updateTimeRange } = useTimeRangeUpdate();
 
   return (
-    <SourceRequestsPanel
-      value={value}
-      loading={loading}
-      error={error}
-      showTimePicker
-      onBrushEnd={updateTimeRange}
-    />
+    <SourceRequestsPanel value={value} error={error} showTimePicker onBrushEnd={updateTimeRange} />
   );
 }
 
 export function SourceRequestsPanel({
   value,
-  loading,
   error,
   showTimePicker,
   onBrushEnd,
 }: {
   value: ReturnType<typeof useSourceRequests>['value'];
-  loading: boolean;
   error?: Error;
   showTimePicker: boolean;
   onBrushEnd?: (range: { from: string; to: string }) => void;
@@ -260,7 +253,7 @@ export function SourceRequestsPanel({
   const partialError = value?.status === 'ready' ? value.error?.reason : undefined;
 
   const renderBody = () => {
-    if (loading && !value) {
+    if (!value && !error) {
       return (
         <EuiFlexGroup justifyContent="center" data-test-subj="streamsSourceRequestsLoading">
           <EuiLoadingSpinner size="l" />
@@ -303,6 +296,7 @@ export function SourceRequestsPanel({
             <EuiSpacer size="m" />
           </>
         )}
+        {requests.rate !== null && <RequestRate rate={requests.rate} />}
         <RequestsOutcome
           requests={requests}
           hasPartialError={partialError !== undefined}

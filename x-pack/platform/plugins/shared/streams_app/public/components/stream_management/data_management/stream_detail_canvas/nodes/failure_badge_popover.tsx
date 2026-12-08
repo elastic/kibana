@@ -10,11 +10,8 @@ import { css } from '@emotion/react';
 import { EuiBadge, EuiPopover, useEuiTheme } from '@elastic/eui';
 
 /**
- * The badge that marks a node whose stats show failures, and the popover that hover or focus opens
- * with `children`. The popover stays open while the pointer is on the badge or inside the popover,
- * and closes when the pointer leaves both or the focus leaves the badge. It tells its parent when
- * it opens and closes. A click on the badge is not handled, so it reaches the node and opens its
- * flyout, as a click anywhere on the node does.
+ * Hover or focus opens the popover, and it stays open while the pointer is on the badge or in it. A
+ * click is not handled, so it reaches the node and opens its flyout.
  */
 export const FailureBadgePopover = ({
   badgeLabel,

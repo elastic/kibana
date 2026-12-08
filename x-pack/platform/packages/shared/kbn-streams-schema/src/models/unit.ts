@@ -352,10 +352,7 @@ const statsSourceFailureClassSchema = lazySchema(() =>
   })
 );
 
-/**
- * The failed requests of a source with one HTTP status. `percentage` is a share of all the
- * source's requests.
- */
+/** The failed requests of a source with one HTTP status, as a share of all its requests. */
 const statsSourceFailureStatusSchema = lazySchema(() =>
   z.object({
     status_code: z.number().int(),
@@ -365,10 +362,8 @@ const statsSourceFailureStatusSchema = lazySchema(() =>
 );
 
 /**
- * The requests of a source in each bucket of the window, as counts in `unit` (`{request}`), for a
- * chart. `failed` includes the three classes, and `total` includes `failed`, so
- * `authentication + authorization + throttled <= failed <= total`. A bucket with no requests has
- * no point.
+ * Request counts of a source per bucket, in `unit`. `authentication + authorization + throttled <=
+ * failed <= total`, and a bucket with no requests has no point.
  */
 export const streamsUnitStatsSourceRequestSeriesSchema = lazySchema(() =>
   z.object({
@@ -464,14 +459,10 @@ export const streamsUnitStatsSourceResultSchema = lazySchema(() =>
       accepted: z.object({ rate: statsRateSchema }),
     }),
     /**
-     * The requests the source completed, per second, in `{request}`. Every `value` is null when the
-     * source has no request in the window. `failed` is outcome "failure", and `authentication`
-     * (HTTP 401), `authorization` (HTTP 403) and `throttled` (HTTP 429) are parts of it: 0 when the
-     * source has requests and none of that class. `breakdown` lists every failed status, highest
-     * rate first, limited to the highest ones, and is missing when it has no entries. A request
-     * that the collector could not tie to a source, such as one for an unknown source, is not
-     * counted. This server always sends it. A server from before it did not, so a client treats a
-     * missing block as no requests.
+     * Completed requests per second, null when the source had none. `authentication` (401),
+     * `authorization` (403) and `throttled` (429) are parts of `failed`, and `breakdown` lists the
+     * top failed statuses. Requests the collector could not tie to a source are not counted.
+     * Optional only because older servers do not send it.
      */
     requests: z
       .object({
@@ -485,9 +476,8 @@ export const streamsUnitStatsSourceResultSchema = lazySchema(() =>
           breakdown: z.array(statsSourceFailureStatusSchema).optional(),
         }),
         /**
-         * Present only when the request asks for it, and then with no points when nothing was
-         * found. A source whose series could not be read leaves it out, and has an `error`. With
-         * no metrics stream yet, it is left out with no `error`. It covers `meta.window`.
+         * Only when asked for, and covers `meta.window`. Left out with an `error` when its query
+         * failed, and without one when there is no metrics stream yet.
          */
         series: streamsUnitStatsSourceRequestSeriesSchema.optional(),
       })

@@ -63,33 +63,40 @@ export const toDeliveryBuckets = ({
   return buckets;
 };
 
+export interface StackedBucketBar {
+  id: string;
+  name: string;
+  color: string;
+}
+
 /**
- * What was attempted in each bucket of the window, as stacked bars: what was delivered, then the
- * authentication and authorization failures, then the failures of other causes. It follows the
- * documents chart of the flyout, so the two read alike: the same height, axes and tooltip, and
- * the delivered bars in the same color. `onBrushEnd` is called with the range that the user selects
- * by dragging over the chart, to change the time range of the page.
+ * Stacked bars per bucket, one per entry of `bars`, with the height, axes and tooltip of the
+ * documents chart.
  */
-export function DeliveryChart({
-  series,
+export function StackedBucketsChart<Bucket extends { x: number }>({
+  buckets,
+  bars,
+  window,
+  bucketMs,
   onBrushEnd,
-  dataTestSubj = 'streamsDestinationDeliveryChart',
+  dataTestSubj,
 }: {
-  series: DeliverySeriesView;
+  buckets: Bucket[];
+  bars: ReadonlyArray<StackedBucketBar>;
+  window: { start: string; end: string };
+  bucketMs: number;
   onBrushEnd?: (range: { from: string; to: string }) => void;
-  dataTestSubj?: string;
+  dataTestSubj: string;
 }) {
-  const { euiTheme } = useEuiTheme();
   const chartBaseTheme = useElasticChartsTheme();
   const {
     core: { uiSettings },
   } = useKibana();
 
   const timeZone = useMemo(() => getChartTimeZone(uiSettings), [uiSettings]);
-  const data = useMemo(() => toDeliveryBuckets(series), [series]);
 
-  const start = Date.parse(series.window.start);
-  const end = Date.parse(series.window.end);
+  const start = Date.parse(window.start);
+  const end = Date.parse(window.end);
   const xFormatter = niceTimeFormatter([start, end]);
 
   const handleBrushEnd = useCallback<BrushEndListener>(
@@ -101,6 +108,69 @@ export function DeliveryChart({
     },
     [onBrushEnd]
   );
+
+  return (
+    <div data-test-subj={dataTestSubj}>
+      <Chart size={{ width: '100%', height: CHART_HEIGHT }}>
+        <Settings
+          showLegend
+          legendPosition={Position.Right}
+          xDomain={{ min: start, max: end, minInterval: bucketMs }}
+          locale={i18n.getLocale()}
+          baseTheme={chartBaseTheme}
+          onBrushEnd={onBrushEnd ? handleBrushEnd : undefined}
+          allowBrushingLastHistogramBin
+        />
+        <Tooltip stickTo={TooltipStickTo.Top} headerFormatter={({ value }) => xFormatter(value)} />
+        <Axis
+          id="x-axis"
+          position={Position.Bottom}
+          showOverlappingTicks
+          tickFormat={xFormatter}
+          gridLine={{ visible: false }}
+        />
+        <Axis
+          id="y-axis"
+          ticks={3}
+          position={Position.Left}
+          tickFormat={(value) => String(value)}
+        />
+        {bars.map(({ id, name, color }) => (
+          <BarSeries
+            key={id}
+            id={id}
+            name={name}
+            color={color}
+            timeZone={timeZone}
+            xScaleType={ScaleType.Time}
+            yScaleType={ScaleType.Linear}
+            xAccessor="x"
+            yAccessors={[id]}
+            stackAccessors={['x']}
+            data={buckets}
+            enableHistogramMode
+          />
+        ))}
+      </Chart>
+    </div>
+  );
+}
+
+/**
+ * What was attempted per bucket. The delivered bars have the color of the documents chart, so the
+ * two read alike.
+ */
+export function DeliveryChart({
+  series,
+  onBrushEnd,
+  dataTestSubj = 'streamsDestinationDeliveryChart',
+}: {
+  series: DeliverySeriesView;
+  onBrushEnd?: (range: { from: string; to: string }) => void;
+  dataTestSubj?: string;
+}) {
+  const { euiTheme } = useEuiTheme();
+  const buckets = useMemo(() => toDeliveryBuckets(series), [series]);
 
   const bars = [
     {
@@ -134,48 +204,13 @@ export function DeliveryChart({
   ] as const;
 
   return (
-    <div data-test-subj={dataTestSubj}>
-      <Chart size={{ width: '100%', height: CHART_HEIGHT }}>
-        <Settings
-          showLegend
-          legendPosition={Position.Right}
-          xDomain={{ min: start, max: end, minInterval: series.bucketMs }}
-          locale={i18n.getLocale()}
-          baseTheme={chartBaseTheme}
-          onBrushEnd={onBrushEnd ? handleBrushEnd : undefined}
-          allowBrushingLastHistogramBin
-        />
-        <Tooltip stickTo={TooltipStickTo.Top} headerFormatter={({ value }) => xFormatter(value)} />
-        <Axis
-          id="x-axis"
-          position={Position.Bottom}
-          showOverlappingTicks
-          tickFormat={xFormatter}
-          gridLine={{ visible: false }}
-        />
-        <Axis
-          id="y-axis"
-          ticks={3}
-          position={Position.Left}
-          tickFormat={(value) => String(value)}
-        />
-        {bars.map(({ id, name, color }) => (
-          <BarSeries
-            key={id}
-            id={id}
-            name={name}
-            color={color}
-            timeZone={timeZone}
-            xScaleType={ScaleType.Time}
-            yScaleType={ScaleType.Linear}
-            xAccessor="x"
-            yAccessors={[id]}
-            stackAccessors={['x']}
-            data={data}
-            enableHistogramMode
-          />
-        ))}
-      </Chart>
-    </div>
+    <StackedBucketsChart
+      buckets={buckets}
+      bars={bars}
+      window={series.window}
+      bucketMs={series.bucketMs}
+      onBrushEnd={onBrushEnd}
+      dataTestSubj={dataTestSubj}
+    />
   );
 }

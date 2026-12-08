@@ -66,10 +66,7 @@ export const DESTINATION_DURATION_FIELD = 'metrics.streams.destination.duration'
  */
 export const SOURCE_ID_FIELD = 'attributes.source.id';
 export const SOURCE_ITEMS_FIELD = 'metrics.streams.source.items';
-/**
- * One per request a source completed, with the HTTP status of the answer. The collector maps a
- * gRPC status to its HTTP one (Unauthenticated 401, PermissionDenied 403, ResourceExhausted 429).
- */
+/** One per completed request. The collector maps gRPC statuses to HTTP (401, 403, 429). */
 export const SOURCE_REQUESTS_FIELD = 'metrics.streams.source.requests';
 export const SOURCE_STATUS_CODE_FIELD = 'attributes.status_code';
 /** The outcome of a source request that was not answered with a 2xx or a 3xx. */

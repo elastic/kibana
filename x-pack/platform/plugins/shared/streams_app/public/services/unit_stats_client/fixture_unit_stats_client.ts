@@ -21,7 +21,7 @@ const requestFailure = (rate: number | null, percentage: number | null) => ({
 });
 
 /** A source with no request in the window. */
-const NO_REQUESTS: StreamsUnit.StatsSourceRequests = {
+export const NO_REQUESTS: StreamsUnit.StatsSourceRequests = {
   rate: perSecondRequests(null),
   failed: {
     ...requestFailure(null, null),

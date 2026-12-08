@@ -40,8 +40,6 @@ import {
   noSourceRequestSeries,
   noSourceRequests,
   noSourceStats,
-  withRequestSeries,
-  withSourceRequests,
 } from './mappers/map_source_stats_result';
 import { readHeartbeatLastSeen, toUnitLiveness } from './mappers/map_unit_liveness';
 import { buildDestinationCollectionsQuery } from './query_builders/build_destination_collections_query';
@@ -479,10 +477,8 @@ export class UnitStatsClient {
   }
 
   /**
-   * The accepted rate, the requests and, for the sources that ask, the requests series, in
-   * parallel. A query that fails keeps the results of the others, and its error goes only on the
-   * sources it was about. A source has one error, and the one that hides a rate wins over the one
-   * that hides the series. With neither rate read, every source has the error and no data.
+   * A failed query keeps the results of the others, and its error goes only on its sources. A rate
+   * error wins over a series error.
    */
   private async getSourceStats({
     baseParams,
@@ -531,17 +527,21 @@ export class UnitStatsClient {
       results: Object.fromEntries(
         ids.map((id) => {
           const asksForSeries = seriesIds.includes(id);
-          const withRequests = withSourceRequests(
-            Object.hasOwn(acceptedById, id) ? acceptedById[id] : noSourceStats(),
-            Object.hasOwn(requestsById, id) ? requestsById[id] : noSourceRequests()
-          );
-          const result =
-            asksForSeries && !seriesFailure
-              ? withRequestSeries(
-                  withRequests,
-                  Object.hasOwn(seriesById, id) ? seriesById[id] : noSourceRequestSeries(bucketMs)
-                )
-              : withRequests;
+          const sourceRequests = Object.hasOwn(requestsById, id)
+            ? requestsById[id]
+            : noSourceRequests();
+          const result: StreamsUnit.StatsSourceResult = {
+            ...(Object.hasOwn(acceptedById, id) ? acceptedById[id] : noSourceStats()),
+            requests:
+              asksForSeries && !seriesFailure
+                ? {
+                    ...sourceRequests,
+                    series: Object.hasOwn(seriesById, id)
+                      ? seriesById[id]
+                      : noSourceRequestSeries(bucketMs),
+                  }
+                : sourceRequests,
+          };
           const error = rateError ?? (asksForSeries ? seriesError : undefined);
 
           return [id, error ? { ...result, error } : result];
