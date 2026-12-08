@@ -218,6 +218,9 @@ export const getEsqlPreviewLensAttributes = (
             persistanceType: 'byValue',
             annotations: group.annotations,
             ignoreGlobalFilters: group.ignoreGlobalFilters,
+            // Lens only draws annotation layers that carry a data view, even ones that run their
+            // own ES|QL queries, so the layer uses the preview chart's ES|QL data view
+            indexPatternId: adHocDataViewId,
           },
         ],
       },
@@ -251,7 +254,13 @@ export const getEsqlPreviewLensAttributes = (
           },
         },
       },
-      internalReferences: [],
+      internalReferences: [
+        {
+          type: 'index-pattern',
+          id: adHocDataViewId,
+          name: `xy-visualization-layer-${ANNOTATION_LAYER_ID}`,
+        },
+      ],
       adHocDataViews: {
         [adHocDataViewId]: {
           id: adHocDataViewId,

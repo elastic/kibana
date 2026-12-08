@@ -26,6 +26,7 @@ export interface AnnotationGroup {
 }
 
 const STARTED_AT = 'started_at';
+const RECOVERED_AT = 'recovered_at';
 const ENDED_AT = 'ended_at';
 const EXTRA_COLUMNS = ['episode.id', 'episode_state'];
 
@@ -39,15 +40,16 @@ export const buildEpisodesQuery = (spaceId: string): string =>
     `FROM ${ALERT_EVENTS_DATA_STREAM}`,
     `| WHERE type == "alert" AND space_id == ${JSON.stringify(spaceId)}`,
     `| STATS ${STARTED_AT} = MIN(@timestamp) WHERE episode.status == "active",` +
-      ` recovered_at = MIN(@timestamp) WHERE episode.status == "inactive" BY episode.id, rule.id`,
+      ` ${RECOVERED_AT} = MIN(@timestamp) WHERE episode.status == "inactive" BY episode.id, rule.id`,
     `| WHERE ${STARTED_AT} IS NOT NULL`,
-    `| EVAL ${ENDED_AT} = COALESCE(recovered_at, NOW()),` +
-      ` episode_state = CASE(recovered_at IS NULL, "ongoing", "recovered")`,
+    `| EVAL ${ENDED_AT} = COALESCE(${RECOVERED_AT}, NOW()),` +
+      ` episode_state = CASE(${RECOVERED_AT} IS NULL, "ongoing", "recovered")`,
   ].join('\n');
 
 /**
- * Two ES|QL annotations over the same query: a shaded range per episode and a marker where it
- * started. They need no data view, so the group works on data view and ES|QL charts alike.
+ * Three ES|QL annotations over the same query: a shaded range per episode, a marker where it
+ * started, and a marker where it ended. They need no data view, so the group works on data view
+ * and ES|QL charts alike.
  */
 export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {
   const idPrefix = getAnnotationGroupSavedObjectId(spaceId);
@@ -56,7 +58,7 @@ export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {
     attributes: {
       title: 'Alerting v2 alerts',
       description:
-        'Shows each alerting v2 alert episode of this space: a range while it is active and a marker where it started. Managed by the alerting v2 annotation group task: edits are overwritten.',
+        'Shows each alerting v2 alert episode of this space: a range while it is active, and markers where it started and ended. Managed by the alerting v2 annotation group task: edits are overwritten.',
       // Dashboard filters and queries target the chart's data, not the rule events stream.
       ignoreGlobalFilters: true,
       annotations: [
@@ -84,6 +86,20 @@ export const buildAnnotationGroup = (spaceId: string): AnnotationGroup => {
           extraColumns: EXTRA_COLUMNS,
           icon: 'alert',
           color: '#BD271E',
+          textVisibility: false,
+        },
+        {
+          // Open episodes have no recovery yet; rows without one are not drawn
+          id: `${idPrefix}-ended`,
+          type: 'esql',
+          key: { type: 'point_in_time' },
+          label: 'Alert episode ended',
+          query,
+          timeColumn: RECOVERED_AT,
+          textColumn: 'rule.id',
+          extraColumns: EXTRA_COLUMNS,
+          icon: 'flag',
+          color: '#00BFB3',
           textVisibility: false,
         },
       ],
