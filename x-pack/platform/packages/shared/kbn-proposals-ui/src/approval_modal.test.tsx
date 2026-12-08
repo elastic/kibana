@@ -7,10 +7,13 @@
 
 import React from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import userEventLib from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ApprovalModal, type ApprovalModalProps } from './approval_modal';
 import type { ApprovalProposal } from './types';
+
+const userEvent = userEventLib.setup();
 
 const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <I18nProvider>
@@ -55,7 +58,7 @@ describe('ApprovalModal', () => {
 
   it('keeps proposal details readable but prevents decisions in read-only mode', async () => {
     renderModal({ readOnly: true });
-    expect(screen.getByText('Apply monitored exception')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Apply monitored exception');
     const confirm = screen.getByTestId('approvalModal-confirm');
     const dismiss = screen.getByTestId('approvalModal-dismiss');
     expect(confirm).toHaveAttribute('aria-disabled', 'true');
@@ -93,7 +96,7 @@ describe('ApprovalModal', () => {
   it('renders the proposal inside a modal dialog', () => {
     renderModal();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText('Apply monitored exception')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Apply monitored exception');
   });
 
   it('wires aria-labelledby to the rendered title', () => {
@@ -122,6 +125,55 @@ describe('ApprovalModal', () => {
     const onClose = jest.fn();
     renderModal({ onClose });
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on Escape with real focus in the initial view', async () => {
+    const onClose = jest.fn();
+    renderModal({ onClose });
+    await userEvent.click(screen.getByRole('dialog'));
+    expect(screen.getByRole('dialog')).toHaveFocus();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on Escape while the decline form is open', async () => {
+    const onClose = jest.fn();
+    renderModal({ onClose });
+    await userEvent.click(screen.getByTestId('approvalModal-dismiss'));
+    expect(screen.getByRole('radio', { name: 'Decline without a reason' })).toHaveFocus();
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on Escape once the decline is confirmed and the footer is gone', async () => {
+    const onClose = jest.fn();
+    // Like the flyout, where the host's mutation cache reports the decline as in flight.
+    const Host = () => {
+      const [isSubmitting, setIsSubmitting] = React.useState<'declining' | undefined>();
+      return (
+        <ApprovalModal
+          {...baseProps}
+          onClose={onClose}
+          isSubmitting={isSubmitting}
+          onDismiss={async () => setIsSubmitting('declining')}
+        />
+      );
+    };
+    render(<Host />, { wrapper });
+    await userEvent.click(screen.getByTestId('approvalModal-dismiss'));
+    await userEvent.click(screen.getByTestId('approvalModal-confirm-decline'));
+
+    expect(await screen.findByTestId('approvalModal-outcome')).toBeInTheDocument();
+    expect(screen.queryByTestId('approvalModal-confirm-decline')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+
+    await userEvent.keyboard('{Escape}');
+
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

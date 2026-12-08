@@ -10,8 +10,9 @@ import { i18n } from '@kbn/i18n';
 import { getBuiltInStepDefinition, isDynamicConnector, StepCategory } from '@kbn/workflows';
 import type { WorkflowsExtensionsPublicPluginStart } from '@kbn/workflows-extensions/public';
 import { HardcodedIcons, ParallelIcon } from '@kbn/workflows-ui';
+import type { BuiltInTriggerOptionsConfig } from './build_trigger_options';
 import { buildBuiltInTriggerOptions, buildRegisteredTriggerOptions } from './build_trigger_options';
-import { getAllConnectors, isDeprecatedStepType } from '../../../../common/schema';
+import { getAllConnectors, getStepExposure, isDeprecatedStepType } from '../../../../common/schema';
 import { triggerSchemas } from '../../../trigger_schemas';
 import type { ActionConnectorGroup, ActionGroup, ActionOptionData, IconVariant } from '../types';
 import { isActionGroup } from '../types';
@@ -69,7 +70,14 @@ function firstSentence(text: string | undefined): string | undefined {
 function getBuiltInNestedFlowControlStepOptions(
   euiTheme: UseEuiTheme['euiTheme']
 ): ActionOptionData[] {
-  return (['waitForApproval', 'workflow.execute', 'workflow.executeAsync'] as const)
+  return (
+    [
+      'waitForApproval',
+      'workflow.execute',
+      'workflow.executeAsync',
+      'workflow.awaitExecutions',
+    ] as const
+  )
     .map((stepId) => getBuiltInStepDefinition(stepId))
     .filter((def): def is NonNullable<typeof def> => def !== undefined)
     .map((def) => ({
@@ -123,10 +131,11 @@ function mergeNestedStepGroups(stepGroups: Record<StepCategory, ActionGroup>): v
 
 export function getActionOptions(
   euiTheme: UseEuiTheme['euiTheme'],
-  workflowsExtensions: WorkflowsExtensionsPublicPluginStart
+  workflowsExtensions: WorkflowsExtensionsPublicPluginStart,
+  triggerOptionsConfig: BuiltInTriggerOptionsConfig = {}
 ): ActionOptionData[] {
   const connectors = getAllConnectors();
-  const builtInTriggerOptions = buildBuiltInTriggerOptions(euiTheme);
+  const builtInTriggerOptions = buildBuiltInTriggerOptions(euiTheme, triggerOptionsConfig);
   const registeredTriggerOptions = buildRegisteredTriggerOptions(
     triggerSchemas.getTriggerDefinitions(),
     euiTheme
@@ -373,7 +382,7 @@ export function getActionOptions(
   const baseTypeInstancesCount: Record<string, number> = {};
 
   for (const connector of connectors) {
-    if (!isDeprecatedStepType(connector.type)) {
+    if (!isDeprecatedStepType(connector.type) && getStepExposure(connector.type) === 'open') {
       const customStepDefinition = workflowsExtensions.getStepDefinition(connector.type);
       if (customStepDefinition) {
         const group = stepGroups[customStepDefinition.category];

@@ -90,7 +90,7 @@ export const AgentPolicyOverridesRequestSchema = schema.maybe(
         },
         meta: {
           description:
-            'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. The override option should be used only in unusual circumstances and not as a routine procedure.',
+            'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. Including `outputs`, `fleet`, or `agent.download` overrides also requires the Fleet **Settings: All** privilege. The override option should be used only in unusual circumstances and not as a routine procedure.',
         },
       }
     ),
@@ -440,7 +440,14 @@ const downloadSourceIdsSchema = schema.maybe(
           "A download source ID, or the reserved value 'default' to dynamically reference whichever source is currently set as default.",
       },
     }),
-    { maxSize: 3 }
+    {
+      maxSize: 3,
+      meta: {
+        description:
+          "An ordered list of agent binary download sources. When downloading an upgrade, Elastic Agent tries them in order until a download succeeds. Elastic Agent versions earlier than 9.6.0 only use the first source. All sources use the first source's proxy, SSL, authentication, and `reserve_diskspace` settings. If the first source uses a proxy, Fleet uses the proxy's SSL settings instead of the source's. An empty list uses the default download source. On update, omitting this field keeps the current list. If you set only the deprecated `download_source_id`, Fleet replaces the list with that source, or clears it if the value is `null`.",
+        availability: { since: '9.6.0', stability: 'stable' },
+      },
+    }
   )
 );
 
@@ -583,6 +590,21 @@ export const AgentPolicyResponseSchema = AgentPolicySchema.extends(
           count: schema.number(),
         }),
         { maxSize: 1000 }
+      )
+    ),
+    active_agents_per_version: schema.maybe(
+      schema.arrayOf(
+        schema.object({
+          version: schema.string(),
+          count: schema.number(),
+        }),
+        {
+          maxSize: 1000,
+          meta: {
+            description:
+              'Number of active agents per version, excluding OpAMP agents. These are the agents package-level agent version conditions apply to.',
+          },
+        }
       )
     ),
     is_protected: schema.boolean({

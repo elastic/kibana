@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { CSSProperties, MouseEventHandler, ReactNode } from 'react';
+import type { CSSProperties, MouseEventHandler, ReactNode, Ref } from 'react';
 import type {
   DataAttributeProps,
   DistributiveOmit,
@@ -237,8 +237,8 @@ type FlyoutFooterSecondaryActionCommonProps = Omit<
   FlyoutFooterActionBaseProps;
 
 /**
- * Icons the AI-styled secondary action accepts. `addToChat` is left out because `AiButtonEmpty`
- * replaces the button's text with its own label for that icon, which would override `label`.
+ * Icons an AI-styled secondary action can take while the caller supplies `label`.
+ * `addToChat` is a separate variant: `AiButtonEmpty` supplies the shared Add to chat label.
  */
 export type FlyoutFooterAiActionIconType = Exclude<AiButtonIconType, 'addToChat'>;
 
@@ -249,6 +249,14 @@ export type FlyoutFooterSecondaryActionProps =
       /** Renders the action with AI styling, for an action that hands off to an AI agent or chat. */
       variant: 'ai';
       iconType?: FlyoutFooterAiActionIconType;
+    })
+  | (Omit<FlyoutFooterSecondaryActionCommonProps, 'iconType' | 'label'> & {
+      /**
+       * Renders an Add to chat action. `AiButtonEmpty` supplies the shared label and sparkles icon,
+       * so `label` is not accepted.
+       */
+      variant: 'ai';
+      iconType: 'addToChat';
     });
 
 type WithStringName<T> = T extends { name: ReactNode } ? Omit<T, 'name'> & { name: string } : T;
@@ -369,10 +377,19 @@ export interface FlyoutFooterProps {
 }
 
 /**
+ * A ref object or a callback ref that receives the flyout's element.
+ *
+ * EUI can call a callback ref again, with `null` and then the element, whenever the flyout
+ * re-renders, so a callback ref has to be idempotent. To act once when the flyout appears, such as
+ * moving focus into it, use an effect in the component that owns the ref object.
+ */
+export type FlyoutTemplateRef = Ref<HTMLDivElement | HTMLElement>;
+
+/**
  * `children` represents the declarative zones rather than free-form flyout content.
  * `flyoutMenuDisplayMode` is always set to `auto`.
  * `paddingSize` is always set to `m`, so every flyout pads its zones by 16px.
- * `ref` is omitted because the template does not forward it.
+ * `ref` is omitted from the props because the components declare it with `forwardRef`.
  */
 type TemplateOwnedFlyoutProps = 'children' | 'flyoutMenuDisplayMode' | 'paddingSize' | 'ref';
 

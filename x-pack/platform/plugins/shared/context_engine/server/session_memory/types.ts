@@ -59,6 +59,63 @@ export type ForgetResult =
   | { id: string; outcome: 'forgotten' | 'already_forgotten' | 'not_found' }
   | { id: string; outcome: 'failed'; error: string };
 
+export interface ReadSessionMemoriesInput {
+  space: string;
+  /** Only memories that list this AI index in `aiIndexIds`. */
+  aiIndexId: string;
+  /** ISO date: reads the revisions written after it. */
+  since: string;
+  /** The id of the last memory read at `since`: continues after it. */
+  after?: string;
+  /** The most revisions one read looks at. */
+  size: number;
+}
+
+export interface ReadSessionMemoriesByIdsInput {
+  space: string;
+  /** Only memories that list this AI index in `aiIndexIds`. */
+  aiIndexId: string;
+  ids: readonly string[];
+}
+
+export interface ReadSessionMemoriesResult {
+  /** The latest revision of each memory that was revised in the window, skipping forgotten ones. */
+  memories: SessionMemory[];
+  /** Where the read stopped, set only when it looked at `size` revisions: more may follow. */
+  next?: { revisedAt: string; id: string };
+}
+
+export interface ReadForgottenSessionMemoriesInput {
+  space: string;
+  /** Only memories whose tombstone lists this AI index. */
+  aiIndexId: string;
+  /** ISO date: reads the tombstones written after it. */
+  since: string;
+  /** The id of the last memory read at `since`: continues after it. */
+  after?: string;
+  /** The most memories one read looks at. */
+  size: number;
+}
+
+export interface ReadForgottenSessionMemoriesResult {
+  /** The memories forgotten in the window, oldest first. */
+  forgotten: Array<{ id: string; forgottenAt: string }>;
+  /** Where the read stopped, set only when it looked at `size` memories: more may follow. */
+  next?: { forgottenAt: string; id: string };
+}
+
+export interface ReadLatestSessionMemoriesInput {
+  space: string;
+  ids: readonly string[];
+}
+
+export interface SearchSessionMemoriesInput {
+  readonly query: string;
+  /** When omitted or empty, searches across all sessions in scope. */
+  readonly sessionIds?: readonly string[];
+  readonly size: number;
+}
+
 /**
  * Nothing refreshes the stream, so `get` and `forget` see a write only after the next refresh. A
  * read right after `remember` or `forget` can still miss that write.
@@ -74,4 +131,30 @@ export interface SessionMemoryService {
    * unique ids.
    */
   forget(scope: SessionMemoryScope, ids: readonly string[]): Promise<ForgetResult[]>;
+  /**
+   * Returns the live memories in scope that best match the query, in hybrid rank order, at most
+   * `input.size`. Throws for more than `MAX_RECALL_SESSION_IDS` unique session ids.
+   */
+  search(scope: SessionMemoryScope, input: SearchSessionMemoriesInput): Promise<SessionMemory[]>;
+  /**
+   * Whether any revision in scope lists the AI index. A forgotten memory still counts, and so does
+   * a memory whose latest revision no longer lists the AI index.
+   */
+  hasAny(scope: SessionMemoryScope, aiIndexId: string): Promise<boolean>;
+  /**
+   * Reads what was remembered or revised since a time, oldest first, across all users of a space.
+   * A memory whose latest revision no longer lists the AI index, or is a tombstone, is left out.
+   */
+  readRevised(input: ReadSessionMemoriesInput): Promise<ReadSessionMemoriesResult>;
+  /**
+   * Reads the latest revision of each memory, across all users of a space, in the order given. A
+   * memory that is missing, forgotten, or no longer lists the AI index is left out.
+   */
+  readByIds(input: ReadSessionMemoriesByIdsInput): Promise<SessionMemory[]>;
+  /** Returns the ids of the memories forgotten since a time, across all users of a space. */
+  readForgotten(
+    input: ReadForgottenSessionMemoriesInput
+  ): Promise<ReadForgottenSessionMemoriesResult>;
+  /** Returns the latest revision of each memory, tombstones included, across all users of a space. */
+  readLatest(input: ReadLatestSessionMemoriesInput): Promise<Map<string, StoredSessionMemory>>;
 }
