@@ -27,6 +27,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
   const samlAuth = getService('samlAuth');
   let roleAuthc: RoleCredentials;
   let internalReqHeader: InternalRequestHeader;
+  let originalQueryDelay: number;
 
   describe('LAST VALUE WHEN NO DOCUMENT IN THE CURRENT WINDOW HAS THE METRIC FIELD', function () {
     const CUSTOM_THRESHOLD_RULE_ALERT_INDEX = '.alerts-observability.threshold.alerts-default';
@@ -188,9 +189,29 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       return createdRule.id;
     };
 
+    const setQueryDelay = (delay: number) =>
+      supertestWithoutAuth
+        .post('/internal/alerting/rules/settings/_query_delay')
+        .set(internalReqHeader)
+        .set(roleAuthc.apiKeyHeader)
+        .send({ delay })
+        .expect(200);
+
     before(async () => {
       roleAuthc = await samlAuth.createM2mApiKeyWithRoleScope('admin');
       internalReqHeader = samlAuth.getInternalRequestHeader();
+
+      // Serverless defaults to a 15s query delay, which shifts the evaluated window back from the
+      // run start while the missing-group lookback stays anchored on it. A host that stops reporting
+      // can then fall in the gap and never be tracked as missing. That lookback gap is independent
+      // of the last_value fix, so these tests run without a delay.
+      const { body } = await supertestWithoutAuth
+        .get('/internal/alerting/rules/settings/_query_delay')
+        .set(internalReqHeader)
+        .set(roleAuthc.apiKeyHeader)
+        .expect(200);
+      originalQueryDelay = body.delay;
+      await setQueryDelay(0);
 
       await supertestWithoutAuth
         .post('/internal/alerting/rules/settings/_flapping')
@@ -235,6 +256,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           status_change_threshold: DEFAULT_FLAPPING_SETTINGS.statusChangeThreshold,
         })
         .expect(200);
+      await setQueryDelay(originalQueryDelay);
       await samlAuth.invalidateM2mApiKeyWithRoleScope(roleAuthc);
     });
 
