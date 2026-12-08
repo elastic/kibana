@@ -28,6 +28,11 @@ import {
   MAX_DREAMING_WORKFLOW_ID_LENGTH,
   validateDreamingConfig,
 } from '../../../common/dreaming';
+import {
+  MAX_TRANSCRIPT_SETTLE_MINUTES,
+  MIN_TRANSCRIPT_SETTLE_MINUTES,
+  DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
+} from '../../../common/step_types/dreaming_memory';
 import { validateDreamingInterval } from '../../../common/validation';
 const MAX_WORKFLOW_EXECUTION_ID_LENGTH = 256;
 const MAX_DREAMING_WORKFLOWS = 10;
@@ -150,6 +155,16 @@ export const dreamingConfigSchema = schema.object(
         meta: {
           description:
             "The AI connector dreaming prompts. Omitted: Context Engine's default model.",
+        },
+      })
+    ),
+    settle_minutes: schema.maybe(
+      schema.number({
+        min: MIN_TRANSCRIPT_SETTLE_MINUTES,
+        max: MAX_TRANSCRIPT_SETTLE_MINUTES,
+        validate: validateWholeNumber,
+        meta: {
+          description: `How many minutes transcript dreaming leaves events it has just saved for the next run, so a turn still running is not read half way. Defaults to ${DEFAULT_TRANSCRIPT_SETTLE_MINUTES}.`,
         },
       })
     ),

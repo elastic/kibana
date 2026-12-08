@@ -85,6 +85,7 @@ import type {
   ListResult,
   UpgradePackagePolicyDryRunResponseItem,
   RegistryDataStream,
+  RegistryVarsEntry,
   Installation,
   DeletePackagePoliciesResponse,
   SecretReference,
@@ -266,6 +267,7 @@ import {
   hasAgentVersionConditionInInputTemplate,
 } from './utils/version_specific_policies';
 import { recompileInputsWithAgentVersion } from './agent_policies/package_policies_to_agent_inputs';
+import { getDataStreamAllowedIndexPrivileges } from './agent_policies/data_stream_index_privileges';
 import {
   findInputForMigration,
   applyInputLevelMigration,
@@ -1290,7 +1292,12 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
             )
           : inputs;
 
-        const elasticsearch = pkgInfo?.elasticsearch;
+        // Only package-level privileges belong on the package policy (read back to build the agent
+        // API key role descriptors). Always assigned so any incoming value is overwritten.
+        const elasticsearchPrivileges = pkgInfo?.elasticsearch?.privileges;
+        const elasticsearch = elasticsearchPrivileges
+          ? { privileges: elasticsearchPrivileges }
+          : undefined;
 
         const requiresRoot = isRootPrivilegesRequired(pkgInfo);
         if (packagePolicy.package && requiresRoot) {
@@ -1446,7 +1453,10 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       ? await _compilePackagePolicyInputs(pkgInfo, packagePolicy.vars || {}, inputs, assetsMap)
       : inputs;
 
-    const elasticsearch = pkgInfo?.elasticsearch;
+    const elasticsearchPrivileges = pkgInfo?.elasticsearch?.privileges;
+    const elasticsearch = elasticsearchPrivileges
+      ? { privileges: elasticsearchPrivileges }
+      : undefined;
 
     return {
       id: packagePolicy.id,
@@ -3717,22 +3727,25 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
 
   public async removeOutputFromAll(
     esClient: ElasticsearchClient,
-    outputId: string,
-    options?: { force?: boolean }
+    outputId: string | string[],
+    options?: { force?: boolean; validateOnly?: boolean }
   ) {
+    const outputIds = [outputId].flat();
     const savedObjectType = await getPackagePolicySavedObjectType();
-    const packagePolicies = (
-      await appContextService
-        .getInternalUserSOClientWithoutSpaceExtension()
-        .find<PackagePolicySOAttributes>({
-          type: savedObjectType,
-          fields: ['name', 'enabled', 'policy_ids', 'inputs', 'output_id', 'vars', 'package'],
-          searchFields: ['output_id'],
-          search: escapeSearchQueryPhrase(outputId),
-          perPage: SO_SEARCH_LIMIT,
-          namespaces: ['*'],
-        })
-    ).saved_objects.map((so) => mapPackagePolicySavedObjectToPackagePolicy(so));
+    const internalSoClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
+    const found = await pMap(outputIds, (id) =>
+      internalSoClient.find<PackagePolicySOAttributes>({
+        type: savedObjectType,
+        fields: ['name', 'enabled', 'policy_ids', 'inputs', 'output_id', 'vars', 'package'],
+        searchFields: ['output_id'],
+        search: escapeSearchQueryPhrase(id),
+        perPage: SO_SEARCH_LIMIT,
+        namespaces: ['*'],
+      })
+    );
+    const packagePolicies = [
+      ...new Map(found.flatMap((r) => r.saved_objects).map((so) => [so.id, so])).values(),
+    ].map((so) => mapPackagePolicySavedObjectToPackagePolicy(so));
 
     if (packagePolicies.length > 0) {
       const getPackagePolicyUpdate = (packagePolicy: PackagePolicy) => ({
@@ -3741,7 +3754,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         policy_ids: packagePolicy.policy_ids,
         inputs: packagePolicy.inputs,
         vars: packagePolicy.vars,
-        output_id: packagePolicy.output_id === outputId ? null : packagePolicy.output_id,
+        output_id: outputIds.includes(packagePolicy.output_id ?? '')
+          ? null
+          : packagePolicy.output_id,
         package: packagePolicy.package,
       });
 
@@ -3778,6 +3793,14 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           concurrency: MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS,
         }
       );
+      if (options?.validateOnly) {
+        this.getLogger('removeOutputFromAll').debug(
+          `Validated removal of output(s) ${JSON.stringify(outputIds)} from ${
+            packagePolicies.length
+          } package policies, skipping update (validate only)`
+        );
+        return;
+      }
       await pMap(
         packagePolicies,
         (packagePolicy) => {
@@ -4546,6 +4569,40 @@ function _compileAndMergeTemplatePaths(
   return compiled;
 }
 
+// Legacy package policies may omit optional `type` on stored vars; restore `type: 'yaml'`
+// only when the package manifest explicitly defines the variable as a `yaml` secret so
+// `compileTemplate` never parses untrusted `yaml` objects on non-YAML or non-secret vars.
+export function withYamlSecretVarTypes(
+  templateVars: PackagePolicyConfigRecord,
+  ...varDefLists: Array<RegistryVarsEntry[] | undefined>
+): PackagePolicyConfigRecord {
+  // Iterate in ascending precedence order (package -> input -> stream) so a narrower scope
+  // overrides a broader scope when variable names collide.
+  const yamlSecretVarNames = new Set<string>();
+  for (const varDefs of varDefLists) {
+    for (const varDef of varDefs ?? []) {
+      if (varDef.type === 'yaml' && varDef.secret === true) {
+        yamlSecretVarNames.add(varDef.name);
+      } else {
+        yamlSecretVarNames.delete(varDef.name);
+      }
+    }
+  }
+  if (yamlSecretVarNames.size === 0) {
+    return templateVars;
+  }
+  let updated: PackagePolicyConfigRecord | undefined;
+  for (const [name, entry] of Object.entries(templateVars)) {
+    if (entry && !entry.type && entry.value?.isSecretRef === true && yamlSecretVarNames.has(name)) {
+      if (!updated) {
+        updated = { ...templateVars };
+      }
+      updated[name] = { ...entry, type: 'yaml' };
+    }
+  }
+  return updated ?? templateVars;
+}
+
 function _compilePackagePolicyInput(
   pkgInfo: PackageInfo,
   vars: PackagePolicy['vars'],
@@ -4576,7 +4633,11 @@ function _compilePackagePolicyInput(
     );
   }
 
-  const templateVars = Object.assign({}, vars, input.vars);
+  const templateVars = withYamlSecretVarTypes(
+    Object.assign({}, vars, input.vars),
+    pkgInfo.vars,
+    packageInput.vars
+  );
   const metaVars = getMetaVariables(pkgInfo, input, undefined, agentVersion);
 
   if (packageInput.template_paths?.length) {
@@ -4652,15 +4713,7 @@ export function _applyIndexPrivileges(
     return streamOut;
   }
 
-  const isServerless = appContextService.getCloud()?.isServerlessEnabled;
-  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = new Set([
-    'auto_configure',
-    'create_doc',
-    'maintenance',
-    'monitor',
-    'read',
-    ...(isServerless ? [] : ['read_cross_cluster']),
-  ]);
+  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = getDataStreamAllowedIndexPrivileges();
   const [valid, invalid] = partition(indexPrivileges, (permission) =>
     DATA_STREAM_ALLOWED_INDEX_PRIVILEGES.has(permission)
   );
@@ -4751,7 +4804,20 @@ function _compilePackageStream(
   }
 
   const datasetPath = packageDataStream.path;
-  const templateVars = Object.assign({}, vars, input.vars, stream.vars);
+  const packagePolicyTemplate = input.policy_template
+    ? pkgInfo.policy_templates?.find(
+        (policyTemplate) => policyTemplate.name === input.policy_template
+      )
+    : pkgInfo.policy_templates?.[0];
+  const packageInput = packagePolicyTemplate
+    ? getNormalizedInputs(packagePolicyTemplate).find((pkgInput) => pkgInput.type === input.type)
+    : undefined;
+  const templateVars = withYamlSecretVarTypes(
+    Object.assign({}, vars, input.vars, stream.vars),
+    pkgInfo.vars,
+    packageInput?.vars,
+    streamFromPkg.vars
+  );
 
   // Inject data_stream.dataset for composable integrations: the dataset is fixed by the
   // integration (not user-configurable) so it is absent from stream.vars, but input-package

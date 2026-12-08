@@ -11,7 +11,6 @@ import { useProcessData } from '../hooks/use_process_data';
 import { SessionPreview } from './session_preview';
 import { TestProviders } from '../../../../common/mock';
 import React from 'react';
-import { TestProvider } from '@kbn/expandable-flyout/src/test/provider';
 import { SESSION_PREVIEW_RULE_DETAILS_LINK_TEST_ID } from './test_ids';
 import { useRuleDetailsLink } from '../../../rule/main/hooks/use_rule_details_link';
 
@@ -32,9 +31,7 @@ const renderSessionPreview = ({
 }: { disableNavigation?: boolean } = {}) =>
   render(
     <TestProviders>
-      <TestProvider>
-        <SessionPreview disableNavigation={disableNavigation} hit={hit} />
-      </TestProvider>
+      <SessionPreview disableNavigation={disableNavigation} hit={hit} />
     </TestProviders>
   );
 
