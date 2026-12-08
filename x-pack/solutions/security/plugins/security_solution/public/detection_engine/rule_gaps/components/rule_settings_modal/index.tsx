@@ -34,7 +34,7 @@ import {
 } from '../../api/hooks/use_gap_auto_fill_scheduler';
 import * as i18n from '../../translations';
 import { useGapAutoFillSchedulerContext } from '../../context/gap_auto_fill_scheduler_context';
-import { RuleAiSearchSettings } from './ai_search_settings';
+import { RuleAiSearchSettings } from '../../../rule_management_ui/components/rules_table/ai_search/ai_search_settings';
 import { GapAutoFillLogsFlyout } from '../gap_auto_fill_logs';
 
 export interface RuleSettingsModalProps {

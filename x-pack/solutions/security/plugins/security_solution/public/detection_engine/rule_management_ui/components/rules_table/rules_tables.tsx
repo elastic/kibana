@@ -270,6 +270,12 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
     }
   }, [filterOptions.gapFillStatuses, selectedTab, setFilterOptions]);
 
+  useEffect(() => {
+    if (selectedTab !== AllRulesTabs.management && filterOptions.aiSearch) {
+      setFilterOptions({ aiSearch: false });
+    }
+  }, [filterOptions.aiSearch, selectedTab, setFilterOptions]);
+
   let tableProps;
   switch (selectedTab) {
     case AllRulesTabs.management:

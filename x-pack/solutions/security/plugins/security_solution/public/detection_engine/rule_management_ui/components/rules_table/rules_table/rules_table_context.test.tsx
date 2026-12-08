@@ -28,6 +28,9 @@ jest.mock('../../../../../common/lib/kibana');
 jest.mock('../../../../rule_management/logic/use_find_rules');
 jest.mock('../../../../rule_management/logic/prebuilt_rules/use_prebuilt_rules_install_review');
 jest.mock('../../../../rule_management/api/hooks/use_fetch_rules_snooze_settings_query');
+jest.mock('../../../../rule_management/api/hooks/use_rule_ai_search_status_query', () => ({
+  useIsRuleAiSearchAvailable: () => false,
+}));
 jest.mock('../../../../rule_gaps/api/hooks/use_get_gaps_summary_by_rule_id');
 jest.mock('../../../../rule_gaps/context/gap_auto_fill_scheduler_context', () => ({
   useGapAutoFillSchedulerContext: jest.fn().mockReturnValue({
@@ -127,6 +130,7 @@ describe('RulesTableContextProvider', () => {
       });
 
       expect(state.filterOptions).toEqual({
+        aiSearch: false,
         filter: 'test',
         tags: ['test'],
         showCustomRules: true,
@@ -149,6 +153,7 @@ describe('RulesTableContextProvider', () => {
       const state = renderUseRulesTableContext({});
 
       expect(state.filterOptions).toEqual({
+        aiSearch: DEFAULT_FILTER_OPTIONS.aiSearch,
         filter: DEFAULT_FILTER_OPTIONS.filter,
         tags: DEFAULT_FILTER_OPTIONS.tags,
         showCustomRules: DEFAULT_FILTER_OPTIONS.showCustomRules,

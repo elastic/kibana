@@ -38,6 +38,7 @@ import type { WarningSchema } from '../../../../../../common/api/detection_engin
 import { useFindRules } from '../../../../rule_management/logic/use_find_rules';
 import type { RuleAiSearchErrorInfo } from '../ai_search/ai_search_error_callout';
 import { getRuleAiSearchErrorInfo } from '../ai_search/ai_search_error_callout';
+import { useIsRuleAiSearchAvailable } from '../../../../rule_management/api/hooks/use_rule_ai_search_status_query';
 import { RULES_TABLE_STATE_STORAGE_KEY } from '../constants';
 import {
   DEFAULT_FILTER_OPTIONS,
@@ -230,6 +231,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
   } = useRulesTableSavedState();
 
   const [filterOptions, setFilterOptions] = useState<FilterOptions>({
+    aiSearch: DEFAULT_FILTER_OPTIONS.aiSearch,
     filter: savedFilter?.searchTerm ?? DEFAULT_FILTER_OPTIONS.filter,
     tags: savedFilter?.tags ?? DEFAULT_FILTER_OPTIONS.tags,
     showCustomRules: savedFilter?.source
@@ -264,10 +266,12 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
   const isActionInProgress = loadingRules.ids.length > 0;
 
   const pagination = useMemo(() => ({ page, perPage }), [page, perPage]);
+  const isAiSearchAvailable = useIsRuleAiSearchAvailable();
 
   const findRulesQueryArgs = useMemo(() => {
     const searchTerm = filterOptions.filter?.trim();
-    const searchMode = filterOptions.aiSearch ? ('ai' as const) : ('legacy' as const);
+    const searchMode =
+      filterOptions.aiSearch && isAiSearchAvailable ? ('ai' as const) : ('legacy' as const);
     const structuredKql = convertRulesFilterToKQL({ ...filterOptions, filter: '' });
 
     const shouldApplyGaps = Boolean(filterOptions.gapFillStatuses?.length);
@@ -283,7 +287,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
       ...(gapRange ? { gaps_range_start: gapRange.start, gaps_range_end: gapRange.end } : {}),
       ...(activeSchedulerId ? { gap_auto_fill_scheduler_id: activeSchedulerId } : {}),
     };
-  }, [filterOptions, sortingOptions, pagination, activeSchedulerId]);
+  }, [filterOptions, isAiSearchAvailable, sortingOptions, pagination, activeSchedulerId]);
 
   const handleFilterOptionsChange = useCallback((newFilter: Partial<FilterOptions>) => {
     setFilterOptions((currentFilter) => ({ ...currentFilter, ...newFilter }));
@@ -300,6 +304,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
   const replaceUrlParams = useReplaceUrlParams();
   const clearFilters = useCallback(() => {
     setFilterOptions({
+      aiSearch: DEFAULT_FILTER_OPTIONS.aiSearch,
       filter: DEFAULT_FILTER_OPTIONS.filter,
       showElasticRules: DEFAULT_FILTER_OPTIONS.showElasticRules,
       showCustomRules: DEFAULT_FILTER_OPTIONS.showCustomRules,

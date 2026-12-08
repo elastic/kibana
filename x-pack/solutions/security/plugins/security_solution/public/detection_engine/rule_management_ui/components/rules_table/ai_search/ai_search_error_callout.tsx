@@ -27,7 +27,7 @@ const isRuleAiSearchErrorResponse = (body: unknown): body is RuleAiSearchErrorRe
 
 /** Reads the reason from the error response of an AI search, when the server sent one. */
 export const getRuleAiSearchErrorInfo = (error: Error): RuleAiSearchErrorInfo => {
-  const body = (error as Error & { body?: unknown }).body;
+  const body = 'body' in error ? error.body : undefined;
   return isRuleAiSearchErrorResponse(body)
     ? { reason: body.reason, message: body.message }
     : { message: error.message };

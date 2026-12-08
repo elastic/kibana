@@ -56,9 +56,16 @@ import type {
   BulkManualRuleFillGaps,
   RuleChangesHistoryResponse,
   RestoreRuleFromHistoryResponse,
+  GetRuleAiSearchStatusResponse,
+  RunRuleAiSearchRequestBodyInput,
+  RunRuleAiSearchResponse,
 } from '../../../../common/api/detection_engine/rule_management';
 import {
   BulkActionTypeEnum,
+  RULE_AI_SEARCH_DISABLE_URL,
+  RULE_AI_SEARCH_ENABLE_URL,
+  RULE_AI_SEARCH_RUN_URL,
+  RULE_AI_SEARCH_STATUS_URL,
   RULE_HISTORY_URL,
   RULE_MANAGEMENT_COVERAGE_OVERVIEW_URL,
   RULE_MANAGEMENT_FILTERS_URL,
@@ -433,6 +440,40 @@ export const fetchCoverageOverview = async ({
       filter,
     }),
     signal,
+  });
+
+export const fetchRuleAiSearchStatus = ({
+  signal,
+}: {
+  signal?: AbortSignal;
+}): Promise<GetRuleAiSearchStatusResponse> =>
+  KibanaServices.get().http.fetch<GetRuleAiSearchStatusResponse>(RULE_AI_SEARCH_STATUS_URL, {
+    method: 'GET',
+    version: '1',
+    signal,
+  });
+
+export const enableRuleAiSearch = async (): Promise<void> => {
+  await KibanaServices.get().http.fetch(RULE_AI_SEARCH_ENABLE_URL, {
+    method: 'POST',
+    version: '1',
+  });
+};
+
+export const disableRuleAiSearch = async (): Promise<void> => {
+  await KibanaServices.get().http.fetch(RULE_AI_SEARCH_DISABLE_URL, {
+    method: 'POST',
+    version: '1',
+  });
+};
+
+export const runRuleAiSearch = (
+  body: RunRuleAiSearchRequestBodyInput
+): Promise<RunRuleAiSearchResponse> =>
+  KibanaServices.get().http.fetch<RunRuleAiSearchResponse>(RULE_AI_SEARCH_RUN_URL, {
+    method: 'POST',
+    version: '1',
+    body: JSON.stringify(body),
   });
 
 export const fetchConnectorTypes = (signal?: AbortSignal): Promise<ActionType[]> =>

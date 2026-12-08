@@ -10,6 +10,12 @@ import type {
   RuleAiSearchErrorReason,
   RuleAiSearchGateReason,
 } from '../../../../../../common/api/detection_engine/rule_management';
+import {
+  RULE_AI_SEARCH_MAX_FILTERED_RULES,
+  RULE_AI_SEARCH_TIMEOUT_MS,
+} from '../../../../../../common/detection_engine/rule_management/ai_search';
+
+const TIMEOUT_SECONDS = RULE_AI_SEARCH_TIMEOUT_MS / 1000;
 
 export const SETTINGS_TITLE = i18n.translate(
   'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.title',
@@ -39,16 +45,16 @@ export const STATUS_READY = i18n.translate(
   { defaultMessage: 'On. AI search is available in the rules search box.' }
 );
 
-export const STATUS_FIRST_SYNC = (indexed: number, total: number) =>
-  i18n.translate('xpack.securitySolution.detectionEngine.rules.aiSearch.settings.statusFirstSync', {
+export const STATUS_SYNC = (indexed: number, total: number) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.rules.aiSearch.settings.statusSync', {
     defaultMessage:
-      'On. First sync: {indexed} of {total} rules indexed. AI search is available when the first sync ends.',
+      'On. Sync: {indexed} of {total} rules indexed. AI search is available when the sync ends.',
     values: { indexed, total },
   });
 
-export const STATUS_FIRST_SYNC_STARTING = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.statusFirstSyncStarting',
-  { defaultMessage: 'On. The first sync is starting.' }
+export const STATUS_SYNC_STARTING = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.statusSyncStarting',
+  { defaultMessage: 'On. The sync is starting.' }
 );
 
 export const LAST_SYNC_STALE = i18n.translate(
@@ -130,10 +136,8 @@ export const AI_SEARCH_PLACEHOLDER = i18n.translate(
   { defaultMessage: 'Describe what the rules should detect, then press Enter' }
 );
 
-const SEARCH_ERROR_REASONS: Record<
-  Exclude<RuleAiSearchErrorReason, RuleAiSearchGateReason>,
-  string
-> = {
+const SEARCH_ERROR_REASONS: Record<RuleAiSearchErrorReason, string> = {
+  ...GATE_REASONS,
   not_enabled: i18n.translate(
     'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.notEnabled',
     { defaultMessage: 'AI search is off in this space. An admin can turn it on in Rule settings.' }
@@ -149,28 +153,30 @@ const SEARCH_ERROR_REASONS: Record<
     'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.tooManyFilteredRules',
     {
       defaultMessage:
-        'The filters keep more than 10,000 rules. Add a filter, or search without AI.',
+        'The filters keep more than {maxRules, number} rules. Add a filter, or search without AI.',
+      values: { maxRules: RULE_AI_SEARCH_MAX_FILTERED_RULES },
     }
   ),
   index_failed: i18n.translate(
     'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.indexFailed',
     {
       defaultMessage:
-        'The search of the rule texts failed or took more than 5 seconds. Try again later.',
+        'The search of the rule texts failed or took more than {seconds} seconds. Try again later.',
+      values: { seconds: TIMEOUT_SECONDS },
     }
   ),
   rerank_failed: i18n.translate(
     'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.rerankFailed',
     {
-      defaultMessage: 'The rerank model failed or took more than 5 seconds. Try again later.',
+      defaultMessage:
+        'The rerank model failed or took more than {seconds} seconds. Try again later.',
+      values: { seconds: TIMEOUT_SECONDS },
     }
   ),
 };
 
 export const SEARCH_ERROR_REASON = (reason: RuleAiSearchErrorReason): string =>
-  reason in GATE_REASONS
-    ? GATE_REASONS[reason as RuleAiSearchGateReason]
-    : SEARCH_ERROR_REASONS[reason as Exclude<RuleAiSearchErrorReason, RuleAiSearchGateReason>];
+  SEARCH_ERROR_REASONS[reason];
 
 export const SEARCH_ERROR_TITLE = i18n.translate(
   'xpack.securitySolution.detectionEngine.rules.aiSearch.searchError.title',
