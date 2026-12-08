@@ -13,6 +13,7 @@ import {
   WIKI_SECTIONS_BY_TYPE,
   type WikiEditAction,
   type WikiEntityType,
+  type WikiEvidence,
   type WikiPageSummary,
   type WikiRoundKind,
 } from '../../common/wiki';
@@ -26,6 +27,7 @@ import {
   type WriteProvenance,
 } from '../investigation_round';
 import { dropEmptySections } from './drop_empty_sections';
+import { toEvidence } from './evidence';
 import { lintWikiContent } from './lint_content';
 import type { WikiPageStore } from './page_store';
 import {
@@ -58,6 +60,8 @@ export interface WikiEditProposal {
   title: string;
   description?: string;
   content?: string;
+  /** What the round read to support the page, with a link only when the tool result had one. */
+  evidence?: WikiEvidence[];
 }
 
 export type ProposeWikiEdits = (input: {
@@ -114,7 +118,23 @@ const resolveSlug = (edit: WikiEditProposal, catalog: WikiPageSummary[]): string
   return canonical;
 };
 
-const normalizeProposal = (value: unknown): WikiEditProposal | undefined => {
+/**
+ * Evidence the model proposed, restricted to what the round could actually have read: a link must
+ * appear in the transcript, so a made-up URL never reaches a page.
+ */
+export const normalizeProposedEvidence = (value: unknown, transcript: string): WikiEvidence[] =>
+  toEvidence(value).flatMap((entry) => {
+    if (!entry.url) {
+      return [entry];
+    }
+    if (transcript.includes(entry.url)) {
+      return [entry];
+    }
+    const { url, ...withoutUrl } = entry;
+    return withoutUrl.label ? [withoutUrl] : [];
+  });
+
+const normalizeProposal = (value: unknown, transcript = ''): WikiEditProposal | undefined => {
   if (typeof value !== 'object' || value === null) {
     return undefined;
   }
@@ -139,6 +159,9 @@ const normalizeProposal = (value: unknown): WikiEditProposal | undefined => {
       ? { description: record.description.slice(0, 2048) }
       : {}),
     ...(typeof record.content === 'string' ? { content: record.content.slice(0, 65536) } : {}),
+    ...(normalizeProposedEvidence(record.evidence, transcript).length > 0
+      ? { evidence: normalizeProposedEvidence(record.evidence, transcript) }
+      : {}),
   };
 };
 
@@ -441,6 +464,7 @@ Rules:
 - A slug names a recurring condition, never one occurrence of it. Never put a date, region, cloud, availability zone, cluster, node, or host in a slug — those belong in the page content. "constructor-plan-failed-capacity" is a slug; "constructor-plan-failed-capacity-aws-us-east-1-2026-09-22" is not.
 - When this investigation is another instance of a condition the catalog already documents, "corroborate" that page — and "upsert" the same slug when there is genuinely new detail to fold in. Never open a second page for the same mechanism because the date, region, or cluster differs.
 - Use "archive" only when the transcript shows a page is wrong or obsolete.
+- Evidence: for each upsert, you may list "evidence": what the round actually read to support the page, as { source, label, url }. "source" is the connector id from the tool call's connector_id (or "slack" for Slack reads); "label" says in a few words what was read, such as "PagerDuty service: checkout"; "url" is a link to it in the source's own UI and only when a tool result in the transcript contained that exact link (for example a PagerDuty html_url, a GitHub html_url or a Rootly incident url). Never construct, shorten or guess a URL; leave "url" out when the transcript has none. Evidence is metadata: it never goes into the page content, and a page with nothing to cite gets no evidence.
 - A round that brings no new information changes nothing: the user only thanks, acknowledges or asks something, and the investigator's answer only repeats what is already known. Return no edits for it, whatever earlier rounds taught. Do not record that someone said thanks or asked.
 - entity_type must be one of: ${WIKI_ENTITY_TYPES.join(', ')}.
 - slug is a short kebab-case identifier. Reuse an existing page's slug exactly. Never prefix slug with "wiki", the entity type, or a document id.
@@ -463,6 +487,18 @@ Rules:
                 title: { type: 'string' },
                 description: { type: 'string' },
                 content: { type: 'string' },
+                evidence: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      source: { type: 'string' },
+                      label: { type: 'string' },
+                      url: { type: 'string' },
+                    },
+                    required: ['source'],
+                  },
+                },
               },
               required: ['action', 'entity_type', 'slug', 'title'],
             },
@@ -473,9 +509,11 @@ Rules:
     });
 
     const rawEdits = Array.isArray(response.output?.edits) ? response.output.edits : [];
+    // The transcript the model read, to check any link it cites against.
+    const transcript = JSON.stringify(messages);
     return {
       edits: rawEdits
-        .map(normalizeProposal)
+        .map((raw) => normalizeProposal(raw, transcript))
         .filter((edit): edit is WikiEditProposal => edit !== undefined)
         .slice(0, MAX_PROPOSALS),
     };
@@ -697,6 +735,7 @@ export const applyWikiEdits = async ({
         workflowExecutionId: provenance?.workflowExecutionId ?? existing?.workflow_execution_id,
         // The connectors this round used; the store adds them to the ones already recorded.
         ...(provenance?.sources?.length ? { sources: provenance.sources } : {}),
+        ...(edit.evidence?.length ? { evidence: edit.evidence } : {}),
         // Only a write that creates or rewrites the page makes this conversation its author.
         ...(provenance?.conversationId
           ? {

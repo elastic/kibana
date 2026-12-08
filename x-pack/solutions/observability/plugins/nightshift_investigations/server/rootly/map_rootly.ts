@@ -68,6 +68,30 @@ const relatedIds = (resource: RootlyResource, relationship: string): string[] =>
 const idList = (value: unknown): string[] =>
   (Array.isArray(value) ? value : []).filter((id): id is string => typeof id === 'string');
 
+/** Where Rootly's own app lists teams and services (documented in Rootly's user permissions). */
+export const ROOTLY_TEAMS_URL = 'https://rootly.com/account/teams';
+export const ROOTLY_SERVICES_URL = 'https://rootly.com/account/services';
+
+/** What a page was written from, before the importer adds the connector as its source. */
+export interface PlannedEvidence {
+  label: string;
+  url?: string;
+}
+
+/** A web link from Rootly's own data, never one built from an id. */
+const asWebUrl = (value: unknown): string | undefined => {
+  const text = asString(value);
+  if (!text) {
+    return undefined;
+  }
+  try {
+    const url = new URL(text);
+    return url.protocol === 'https:' ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 /** A page ready to write, or the reason it cannot be. */
 export type PlannedPage =
   | {
@@ -77,6 +101,7 @@ export type PlannedPage =
       title: string;
       description: string;
       content: string;
+      evidence: PlannedEvidence[];
     }
   | { kind: 'skipped'; reason: 'no_content' | 'lint' | 'excluded' };
 
@@ -91,7 +116,12 @@ const lintBlocks = (page: { slug: string; title: string; description: string; co
  * (it often quotes a time or an id) and keeping the title, severity and services.
  */
 const finalize = (
-  base: { entityType: 'service' | 'postmortem'; slug: string; title: string },
+  base: {
+    entityType: 'service' | 'postmortem';
+    slug: string;
+    title: string;
+    evidence: PlannedEvidence[];
+  },
   describe: (withSummary: boolean) => { description: string; content: string } | undefined
 ): PlannedPage => {
   for (const withSummary of [true, false]) {
@@ -120,7 +150,13 @@ export const planServicePage = ({ service, ownerTeamName }: RootlyServiceInput):
     return { kind: 'skipped', reason: 'no_content' };
   }
   return finalize(
-    { entityType: 'service', slug: slugify(slug, 80), title: name.slice(0, MAX_TITLE_LENGTH) },
+    {
+      entityType: 'service',
+      slug: slugify(slug, 80),
+      title: name.slice(0, MAX_TITLE_LENGTH),
+      // Rootly gives a service no link of its own, so this points at its services list.
+      evidence: [{ label: `Rootly service: ${name}`.slice(0, 200), url: ROOTLY_SERVICES_URL }],
+    },
     (withSummary) => {
       const summary = withSummary ? sanitizeSummary(service.attributes.description) : undefined;
       if (!summary && !ownerTeamName) {
@@ -192,6 +228,13 @@ export const planPostmortemPage = ({
       entityType: 'postmortem',
       slug: `rootly-incident-${key}-${slugify(title, 40)}`,
       title: title.slice(0, MAX_TITLE_LENGTH),
+      evidence: [
+        {
+          label: `Rootly incident: ${title}`.slice(0, 200),
+          // The incident's own link from Rootly, when it sent one.
+          ...(asWebUrl(incident.attributes.url) ? { url: asWebUrl(incident.attributes.url) } : {}),
+        },
+      ],
     },
     (withSummary) => {
       const summary = withSummary ? sanitizeSummary(incident.attributes.summary) : undefined;

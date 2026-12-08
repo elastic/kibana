@@ -23,6 +23,11 @@ curl --fail-with-body -sS --max-time 60 \
 
 Without such a connector, skip Rootly.
 
+
+An incident carries a `url` attribute, a link to it in Rootly's own UI. When you rely on an incident
+for a finding, keep that exact link; the wiki shows it as evidence. Teams and services have no link
+of their own, so cite them by name only.
+
 ## Keep responses small
 
 Rows are large: one incident is about 28 KB and a retrospective 14–30 KB. Always page, never list

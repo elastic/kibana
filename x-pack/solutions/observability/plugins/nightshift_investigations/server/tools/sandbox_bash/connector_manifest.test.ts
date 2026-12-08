@@ -120,6 +120,7 @@ describe('writeConnectorManifest', () => {
         '/workspace/.connector-docs/newrelic.md',
         '/workspace/.connector-docs/pagerduty.md',
         '/workspace/.connector-docs/rootly.md',
+        '/workspace/.connector-docs/ownership.md',
       ]);
       expect(files[1].content.toString('utf8')).toContain('# Elasticsearch');
       expect(files[1].content.toString('utf8')).toContain('CONNECTOR_CONFIG_URL');
@@ -127,6 +128,20 @@ describe('writeConnectorManifest', () => {
       expect(files[3].content.toString('utf8')).toContain('CONNECTOR_HEADER_API_KEY');
       expect(files[5].content.toString('utf8')).toContain('# Rootly');
       expect(files[5].content.toString('utf8')).toContain('page%5Bsize%5D');
+    });
+
+    it('writes the ownership.report guide: what to include, and that it can only suggest', async () => {
+      const { files } = await renderManifest({ allowedConnectorIds: [], connectors: [] });
+      const guide = files
+        .find(({ path }) => path === '/workspace/.connector-docs/ownership.md')!
+        .content.toString('utf8');
+
+      expect(guide).toContain('# Teams and services (ownership.report)');
+      expect(guide).toContain('The source name');
+      expect(guide).toContain('The exact link or path you saw');
+      expect(guide).toContain('What it showed');
+      expect(guide).toContain('You cannot');
+      expect(guide).toContain('accept');
     });
 
     it('throws when a guide fails to write, so the workspace is not cached as ready', async () => {
@@ -157,6 +172,7 @@ describe('writeConnectorManifest', () => {
       expect(content).toContain('- New Relic: `/workspace/.connector-docs/newrelic.md`');
       expect(content).toContain('- PagerDuty: `/workspace/.connector-docs/pagerduty.md`');
       expect(content).toContain('- Rootly: `/workspace/.connector-docs/rootly.md`');
+      expect(content).toContain('- Ownership: `/workspace/.connector-docs/ownership.md`');
       expect(content).not.toContain('sentry.md');
     });
 

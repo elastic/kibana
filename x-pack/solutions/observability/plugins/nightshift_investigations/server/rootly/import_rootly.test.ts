@@ -9,7 +9,8 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { Team } from '../../common/ownership';
-import type { WikiPage, WikiPageStatus } from '../../common/wiki';
+import type { WikiEvidence, WikiPage, WikiPageStatus } from '../../common/wiki';
+import { mergeEvidence } from '../wiki/evidence';
 import { createOwnershipClient } from '../ownership/ownership_client';
 import { toWikiPageId, type WikiPageStore } from '../wiki/page_store';
 import { importFromRootly } from './import_rootly';
@@ -51,14 +52,18 @@ const createOwnership = (initial: Team[] = []) => {
 type StoredPage = Pick<
   WikiPage,
   'title' | 'description' | 'content' | 'status' | 'corroborations' | 'sources' | 'slug'
-> & { entity_type: string; confirmed_by?: Array<{ user: string; at: string }> };
+> & {
+  entity_type: string;
+  confirmed_by?: Array<{ user: string; at: string }>;
+  evidence?: WikiEvidence[];
+};
 
 /** A wiki store that keeps pages in memory, with the same create/upsert rules as the real one. */
 const createFakeStore = (seed: Record<string, StoredPage> = {}) => {
   const pages = new Map<string, StoredPage>(Object.entries(seed));
   const store = {
     get: jest.fn(async (id: string) => pages.get(id) as unknown as WikiPage | undefined),
-    create: jest.fn(async (page: StoredPage & { entityType: string; sources?: string[] }) => {
+    create: jest.fn(async (page: StoredPage & { entityType: string }) => {
       const id = toWikiPageId(page.entityType as never, page.slug);
       if (pages.has(id)) return undefined;
       pages.set(id, {
@@ -70,10 +75,11 @@ const createFakeStore = (seed: Record<string, StoredPage> = {}) => {
         status: page.status as WikiPageStatus,
         corroborations: 0,
         sources: page.sources,
+        evidence: page.evidence,
       });
       return pages.get(id) as unknown as WikiPage;
     }),
-    upsert: jest.fn(async (page: StoredPage & { entityType: string; sources?: string[] }) => {
+    upsert: jest.fn(async (page: StoredPage & { entityType: string }) => {
       const id = toWikiPageId(page.entityType as never, page.slug);
       const existing = pages.get(id);
       pages.set(id, {
@@ -86,6 +92,7 @@ const createFakeStore = (seed: Record<string, StoredPage> = {}) => {
         status: page.status,
         corroborations: page.corroborations ?? 0,
         sources: [...new Set([...(existing?.sources ?? []), ...(page.sources ?? [])])],
+        evidence: mergeEvidence(existing?.evidence, page.evidence),
       });
       return pages.get(id) as unknown as WikiPage;
     }),
@@ -149,6 +156,7 @@ const rows = {
       sequential_id: 41,
       severity: { data: { attributes: { name: 'SEV1' } } },
       summary: 'Payment refused connections.',
+      url: 'https://rootly.com/account/incidents/41-checkout-outage',
     },
     relationships: { services: { data: [{ id: 's1', type: 'services' }] } },
   },
@@ -231,7 +239,7 @@ describe('importFromRootly', () => {
     expect(payments).toMatchObject({ status: 'suggested', source: 'Rootly' });
     expect(payments.aliases).toEqual(['Rootly: Payments']);
     expect(payments.services).toEqual([
-      { name: 'checkout', status: 'suggested', source: 'Rootly' },
+      expect.objectContaining({ name: 'checkout', status: 'suggested', source: 'Rootly' }),
     ]);
     expect([...pages.keys()].sort()).toEqual([
       toWikiPageId('postmortem', 'rootly-incident-41-checkout-outage'),
@@ -247,6 +255,70 @@ describe('importFromRootly', () => {
     expect(retrospective.content).toContain('Severity: SEV1.');
     expect(retrospective.content).toContain('Services: checkout.');
     expect(retrospective.content).not.toContain('Jane Doe');
+    // Each page says what it was read from and where to see it in Rootly.
+    expect(retrospective.evidence).toEqual([
+      {
+        source: CONNECTOR,
+        label: 'Rootly incident: Checkout outage',
+        url: 'https://rootly.com/account/incidents/41-checkout-outage',
+      },
+    ]);
+    expect(pages.get(toWikiPageId('service', 'checkout'))!.evidence).toEqual([
+      {
+        source: CONNECTOR,
+        label: 'Rootly service: checkout',
+        url: 'https://rootly.com/account/services',
+      },
+    ]);
+  });
+
+  it('adds Rootly evidence to a page it already wrote without it, and to a team page', async () => {
+    const { store, pages } = createFakeStore({
+      [toWikiPageId('service', 'checkout')]: {
+        slug: 'checkout',
+        entity_type: 'service',
+        title: 'checkout',
+        content: '## Overview\nTakes orders.',
+        status: 'tentative',
+        corroborations: 0,
+        sources: [CONNECTOR],
+      },
+      [toWikiPageId('team', 'payments')]: {
+        slug: 'payments',
+        entity_type: 'team',
+        title: 'Payments',
+        content: '## Overview\nA team.',
+        status: 'tentative',
+        corroborations: 0,
+        sources: ['pagerduty-import'],
+      },
+    });
+
+    const summary = await run({
+      ownership: createOwnership(),
+      store,
+      execute: createFakeRootly().execute,
+    });
+
+    expect(summary.team_pages_updated).toBe(1);
+    expect(pages.get(toWikiPageId('service', 'checkout'))!.evidence?.[0]).toMatchObject({
+      source: CONNECTOR,
+      url: 'https://rootly.com/account/services',
+    });
+    expect(pages.get(toWikiPageId('service', 'checkout'))!.content).toBe(
+      '## Overview\nTakes orders.'
+    );
+    expect(pages.get(toWikiPageId('team', 'payments'))).toMatchObject({
+      sources: ['pagerduty-import', CONNECTOR],
+      content: '## Overview\nA team.',
+      evidence: [
+        {
+          source: CONNECTOR,
+          label: 'Rootly team: Payments',
+          url: 'https://rootly.com/account/teams',
+        },
+      ],
+    });
   });
 
   it('skips teams and services that did nothing, and never creates a team that is not wanted', async () => {
@@ -330,7 +402,7 @@ describe('importFromRootly', () => {
 
     const teams = await ownership.listTeams(request);
     const known = teams.find(({ slug }) => slug === 'payments-team')!;
-    expect(known.status).toBe('confirmed');
+    expect(known.status).toBe('accepted');
     expect(known.aliases).toEqual(['PagerDuty: Payments', 'Rootly: Payments']);
     expect(known.services.map(({ name }) => name)).toEqual(['checkout']);
     expect(teams.map(({ slug }) => slug)).not.toContain('payments');

@@ -24,6 +24,9 @@ curl --fail-with-body -sS --max-time 60 \
   "https://api.github.com/repos/{owner}/{repo}"
 ```
 
+Repository, file, issue and pull request responses carry an `html_url`. When you rely on one for a
+finding, keep that exact link; the wiki shows it as evidence.
+
 GitHub is read-only for investigations: never create, update or comment on issues, pull
 requests, branches or files. Record what should change as a proposal instead.
 

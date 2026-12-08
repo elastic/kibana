@@ -11,7 +11,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { getWikiNotEnabledMessage, getWikiPageNotFoundMessage } from './error_messages';
 import { MAX_KEYWORD_LENGTH } from '../../common';
-import { WIKI_ENTITY_TYPES, WIKI_PAGE_STATUSES } from '../../common/wiki';
+import { MAX_WIKI_EVIDENCE, WIKI_ENTITY_TYPES, WIKI_PAGE_STATUSES } from '../../common/wiki';
 import { isVersionConflict, toWikiPageId } from '../wiki/page_store';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 
@@ -58,6 +58,20 @@ const wikiPageBody = lazySchema(() =>
     description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
     content: z.string().max(MAX_CONTENT_LENGTH),
     status: z.enum(WIKI_PAGE_STATUSES),
+    /** Added to the page's stored evidence; omit it to keep what is there. */
+    evidence: z
+      .array(
+        z.object({
+          source: z
+            .string()
+            .max(100)
+            .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+          label: z.string().max(200).optional(),
+          url: z.string().max(2000).optional(),
+        })
+      )
+      .max(MAX_WIKI_EVIDENCE)
+      .optional(),
   })
 );
 

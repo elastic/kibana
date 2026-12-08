@@ -6,7 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
-import { canonicalizeSlug, createWikiPageStore, toWikiKiId } from './page_store';
+import { MAX_LIST_SIZE, canonicalizeSlug, createWikiPageStore, toWikiKiId } from './page_store';
 
 const source = {
   '@timestamp': '2026-09-09T12:00:00.000Z',
@@ -451,6 +451,86 @@ describe('createWikiPageStore', () => {
     expect(pages[0].sources).toEqual(['customer-0', 'pagerduty-import']);
   });
 
+  it('adds the evidence of a write to the stored entries and never drops them', async () => {
+    const stored = [
+      { source: 'rootly', label: 'Rootly team: Checkout', url: 'https://rootly.com/account/teams' },
+    ];
+    const esClient = {
+      get: jest.fn().mockResolvedValue({
+        found: true,
+        _id: 'wiki_service_checkout',
+        _source: { ...source, attributes: { ...source.attributes, evidence: stored } },
+      }),
+      index: jest.fn().mockResolvedValue({ _id: 'wiki_service_checkout' }),
+    };
+    const store = createWikiPageStore({ esClient: esClient as never, logger, spaceId: 'default' });
+
+    const added = await store.upsert({
+      entityType: 'service',
+      slug: 'checkout',
+      title: 'Checkout',
+      content: 'Checkout talks to Redis.',
+      status: 'established',
+      evidence: [
+        {
+          source: 'elastic-pagerduty',
+          label: 'PagerDuty service: checkout',
+          url: 'https://elastic.pagerduty.com/service-directory/P1',
+        },
+      ],
+    });
+    expect(added.evidence).toEqual([
+      ...stored,
+      {
+        source: 'elastic-pagerduty',
+        label: 'PagerDuty service: checkout',
+        url: 'https://elastic.pagerduty.com/service-directory/P1',
+      },
+    ]);
+
+    // A write that names no evidence, such as a corroboration, keeps what is stored.
+    const corroborated = await store.corroborate('wiki_service_checkout', {
+      conversationId: 'conversation-2',
+    });
+    expect(corroborated?.evidence).toEqual(stored);
+  });
+
+  it('reads the evidence of a stored page and ignores entries that are not safe links', async () => {
+    const esClient = {
+      search: jest.fn().mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _id: 'default:wiki_service_checkout',
+              _source: {
+                ...source,
+                attributes: {
+                  ...source.attributes,
+                  space_id: 'default',
+                  evidence: [
+                    {
+                      source: 'rootly',
+                      label: 'Rootly service',
+                      url: 'https://rootly.com/account/services',
+                    },
+                    { source: 'rootly', url: 'javascript:alert(1)' },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      }),
+    };
+    const store = createWikiPageStore({ esClient: esClient as never, logger, spaceId: 'default' });
+
+    const { pages } = await store.list();
+
+    expect(pages[0].evidence).toEqual([
+      { source: 'rootly', label: 'Rootly service', url: 'https://rootly.com/account/services' },
+    ]);
+  });
+
   describe('confirmations', () => {
     const makeStore = (attributes: Record<string, unknown> = {}) => {
       let stored = {
@@ -697,6 +777,86 @@ describe('createWikiPageStore', () => {
       }),
       expect.anything()
     );
+  });
+
+  describe('listing many pages', () => {
+    const makeHits = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        _id: `wiki_service_service-${index}`,
+        _source: {
+          ...source,
+          title: `Service ${index}`,
+          attributes: { status: 'tentative', corroborations: 1, slug: `service-${index}` },
+        },
+      }));
+
+    it('returns every page past the old 500 limit and does not flag it', async () => {
+      const esClient = { search: jest.fn().mockResolvedValue({ hits: { hits: makeHits(1200) } }) };
+      const store = createWikiPageStore({
+        esClient: esClient as never,
+        logger,
+        spaceId: 'default',
+      });
+
+      const result = await store.list();
+
+      expect(result.pages).toHaveLength(1200);
+      expect(result.stats.total).toBe(1200);
+      expect(result.truncated).toBeUndefined();
+    });
+
+    it('asks for summaries without the page body', async () => {
+      const esClient = { search: jest.fn().mockResolvedValue({ hits: { hits: [] } }) };
+      const store = createWikiPageStore({
+        esClient: esClient as never,
+        logger,
+        spaceId: 'default',
+      });
+
+      await store.list();
+
+      expect(esClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          size: MAX_LIST_SIZE + 1,
+          _source: { excludes: ['content'] },
+        }),
+        expect.anything()
+      );
+    });
+
+    it('flags the list when the ceiling is reached and keeps the newest pages', async () => {
+      const esClient = {
+        search: jest.fn().mockResolvedValue({ hits: { hits: makeHits(MAX_LIST_SIZE + 1) } }),
+      };
+      const warn = jest.fn();
+      const store = createWikiPageStore({
+        esClient: esClient as never,
+        logger: { ...logger, warn } as never,
+        spaceId: 'default',
+      });
+
+      const result = await store.list();
+
+      expect(result.truncated).toBe(true);
+      expect(result.pages).toHaveLength(MAX_LIST_SIZE);
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not flag a list that is exactly at the ceiling', async () => {
+      const esClient = {
+        search: jest.fn().mockResolvedValue({ hits: { hits: makeHits(MAX_LIST_SIZE) } }),
+      };
+      const store = createWikiPageStore({
+        esClient: esClient as never,
+        logger,
+        spaceId: 'default',
+      });
+
+      const result = await store.list();
+
+      expect(result.truncated).toBeUndefined();
+      expect(result.pages).toHaveLength(MAX_LIST_SIZE);
+    });
   });
 
   it('keeps two spaces on separate documents for the same entity', async () => {

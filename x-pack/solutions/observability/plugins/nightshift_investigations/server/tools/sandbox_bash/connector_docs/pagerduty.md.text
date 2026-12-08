@@ -30,10 +30,13 @@ Without such a connector, skip PagerDuty.
 - The team: `GET /teams/{id}` gives its `name`. `GET /teams?query=<name>` finds a team by name.
 - Who is on call now: `GET /oncalls?service_ids[]=<id>&include[]=users` (first level only).
 
+Every service and team in a response has an `html_url`, a link to it in PagerDuty's own UI. When
+you rely on one for a finding, keep that exact link; the wiki shows it as evidence.
+
 Lists return at most 100 items; page with `offset` while the response says `"more": true`. Keep
 lookups to the few services the investigation is about; do not list every service.
 
-## Using the answer for tags
+## Using the answer for ownership
 
-The team's tag is its `name` as a lowercase slug, for example `Opex Team` becomes `team:opex-team`.
-Quote the PagerDuty service name and team in the tag's evidence.
+Name the team as PagerDuty does (its `name`, for example `Opex Team`). Quote the PagerDuty service
+name and team in the `Ownership:` line's evidence.

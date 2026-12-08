@@ -109,6 +109,12 @@ export interface WikiPageSummary {
    */
   sources?: string[];
   /**
+   * What was read to write the page, one entry per thing: the source (a connector id or one of
+   * the names above), a short label of what was read, and a link to it in that system's own UI
+   * when one was recorded. Metadata, not page content.
+   */
+  evidence?: WikiEvidence[];
+  /**
    * People who said "this is correct", newest last, one entry per user. A confirmation is its own
    * signal: it never changes `status` or `corroborations`, and does not count as an independent
    * investigation.
@@ -116,6 +122,18 @@ export interface WikiPageSummary {
   confirmed_by?: WikiConfirmation[];
   doc_version?: number;
 }
+
+export interface WikiEvidence {
+  /** Connector id, or `slack`, `pagerduty-import`, `person`. */
+  source: string;
+  /** What was read, for example "PagerDuty service: checkout". */
+  label?: string;
+  /** Where to view it in the source's own UI (http or https). */
+  url?: string;
+}
+
+/** A page keeps this many evidence entries; the newest are kept. */
+export const MAX_WIKI_EVIDENCE = 20;
 
 export interface WikiConfirmation {
   /** Username of the person who confirmed the page. */
@@ -141,9 +159,14 @@ export interface WikiStats {
   last_updated?: string;
 }
 
+/** The most pages one list returns. A list that reaches it carries `truncated: true`. */
+export const WIKI_LIST_CEILING = 5000;
+
 export interface ListWikiPagesResponse {
   pages: WikiPageSummary[];
   stats: WikiStats;
+  /** Present and true when the space holds more pages than one list returns. */
+  truncated?: boolean;
 }
 
 export interface GetWikiPageResponse {

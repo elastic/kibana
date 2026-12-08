@@ -6,6 +6,7 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import { mergeEvidence, toEvidence } from './evidence';
 import { mergeSources } from './sources';
 import {
   WIKI_AI_INDEX_DEST,
@@ -14,14 +15,20 @@ import {
   WIKI_PROMOTION_CORROBORATIONS,
   MAX_WIKI_CONFIRMATIONS,
   type WikiConfirmation,
+  type WikiEvidence,
   type WikiEntityType,
   type WikiPage,
   type WikiPageStatus,
   type WikiPageSummary,
   type WikiStats,
+  WIKI_LIST_CEILING,
 } from '../../common/wiki';
 
-const MAX_LIST_SIZE = 500;
+/**
+ * A space holds a few hundred pages; this ceiling only guards the size of one response. A list
+ * that reaches it says so (`truncated`), so pages are never dropped without anyone knowing.
+ */
+export const MAX_LIST_SIZE = WIKI_LIST_CEILING;
 const WIKI_TAG = 'wiki';
 const SPACE_ID_FIELD = 'attributes.space_id';
 
@@ -43,6 +50,7 @@ interface WikiKiSource {
     workflow_execution_id?: string;
     authored_by?: string[] | string;
     sources?: string[] | string;
+    evidence?: unknown;
     confirmed_by?: Array<{ user?: unknown; at?: unknown }>;
   };
 }
@@ -88,6 +96,8 @@ interface WikiPageWrite {
   authoredBy?: string[];
   /** Added to the stored sources; a write that omits them never drops the stored ones. */
   sources?: string[];
+  /** Added to the stored evidence; a write that omits it never drops the stored entries. */
+  evidence?: WikiEvidence[];
   /** Replaces the stored confirmations; omit it to keep them, so other writes never drop them. */
   confirmedBy?: WikiConfirmation[];
 }
@@ -103,6 +113,8 @@ export interface WikiPageStore {
   list: (options?: { status?: WikiPageStatus; entityType?: WikiEntityType }) => Promise<{
     pages: WikiPageSummary[];
     stats: WikiStats;
+    /** True when the space holds more pages than one list returns; the oldest are left out. */
+    truncated?: boolean;
   }>;
   get: (id: string) => Promise<WikiPage | undefined>;
   upsert: (page: WikiPageWrite) => Promise<WikiPage>;
@@ -252,6 +264,9 @@ const toSummary = (id: string, source: WikiKiSource): WikiPageSummary | undefine
     ...(toSources(source.attributes?.sources).length > 0
       ? { sources: toSources(source.attributes?.sources) }
       : {}),
+    ...(toEvidence(source.attributes?.evidence).length > 0
+      ? { evidence: toEvidence(source.attributes?.evidence) }
+      : {}),
     ...(toConfirmedBy(source.attributes?.confirmed_by).length > 0
       ? { confirmed_by: toConfirmedBy(source.attributes?.confirmed_by) }
       : {}),
@@ -343,14 +358,17 @@ export const createWikiPageStore = ({
   const toPageId = (storedId: string): string =>
     storedId.startsWith(`${spaceId}:`) ? storedId.slice(spaceId.length + 1) : storedId;
 
-  const listAllRaw = async (): Promise<WikiPageSummary[]> => {
+  const listAllRaw = async (): Promise<{ pages: WikiPageSummary[]; truncated: boolean }> => {
     const response = await esClient.search<WikiKiSource>(
       {
         index: destValue,
         ignore_unavailable: true,
         allow_no_indices: true,
-        size: MAX_LIST_SIZE,
+        // One more than the ceiling, to tell "exactly the ceiling" from "more than it".
+        size: MAX_LIST_SIZE + 1,
         track_total_hits: false,
+        // A summary never carries the page body, which is most of the bytes.
+        _source: { excludes: ['content'] },
         // `attributes` is a flattened field, so its leaves are keywords and need no mapping change.
         query: {
           bool: {
@@ -362,17 +380,26 @@ export const createWikiPageStore = ({
       { signal }
     );
 
-    return response.hits.hits.flatMap((hit) => {
+    const truncated = response.hits.hits.length > MAX_LIST_SIZE;
+    const pages = response.hits.hits.slice(0, MAX_LIST_SIZE).flatMap((hit) => {
       if (hit._id === undefined || hit._source === undefined) {
         return [];
       }
       const summary = toSummary(toPageId(hit._id), hit._source);
       return summary ? [summary] : [];
     });
+    if (truncated) {
+      logger.warn(
+        `Wiki list reached its ceiling of ${MAX_LIST_SIZE} pages; older pages are left out`
+      );
+    }
+    return { pages, truncated };
   };
 
-  const listAll = async (): Promise<WikiPageSummary[]> =>
-    collapseDuplicatePages(await listAllRaw());
+  const listAll = async (): Promise<{ pages: WikiPageSummary[]; truncated: boolean }> => {
+    const { pages, truncated } = await listAllRaw();
+    return { pages: collapseDuplicatePages(pages), truncated };
+  };
 
   const preferredStatus = (pages: WikiPageSummary[]): WikiPageStatus => {
     if (pages.some((page) => page.status === 'established')) {
@@ -425,6 +452,7 @@ export const createWikiPageStore = ({
       workflowExecutionId,
       authoredBy,
       sources,
+      evidence,
       confirmedBy,
     }: WikiPageWrite,
     corroborations: number,
@@ -444,6 +472,7 @@ export const createWikiPageStore = ({
       -MAX_AUTHORED_BY
     );
     const resolvedSources = mergeSources(toSources(existingAttrs?.sources), sources);
+    const resolvedEvidence = mergeEvidence(existingAttrs?.evidence, evidence);
     const resolvedConfirmedBy = (confirmedBy ?? toConfirmedBy(existingAttrs?.confirmed_by)).slice(
       -MAX_WIKI_CONFIRMATIONS
     );
@@ -469,6 +498,7 @@ export const createWikiPageStore = ({
             : {}),
           ...(resolvedAuthoredBy.length > 0 ? { authored_by: resolvedAuthoredBy } : {}),
           ...(resolvedSources.length > 0 ? { sources: resolvedSources } : {}),
+          ...(resolvedEvidence.length > 0 ? { evidence: resolvedEvidence } : {}),
           ...(resolvedConfirmedBy.length > 0 ? { confirmed_by: resolvedConfirmedBy } : {}),
         },
       },
@@ -537,7 +567,7 @@ export const createWikiPageStore = ({
 
   return {
     async list({ status, entityType } = {}) {
-      const allPages = await listAll();
+      const { pages: allPages, truncated } = await listAll();
       const pages = allPages.filter((page) => {
         if (status !== undefined && page.status !== status) {
           return false;
@@ -548,7 +578,7 @@ export const createWikiPageStore = ({
         return true;
       });
 
-      return { pages, stats: buildStats(allPages) };
+      return { pages, stats: buildStats(allPages), ...(truncated ? { truncated } : {}) };
     },
 
     async get(id) {
@@ -698,7 +728,7 @@ export const createWikiPageStore = ({
     },
 
     async pruneDuplicates() {
-      const rawPages = await listAllRaw();
+      const { pages: rawPages } = await listAllRaw();
       const groups = new Map<string, WikiPageSummary[]>();
       for (const page of rawPages) {
         const key = canonicalWikiId(page.entity_type, page.id);

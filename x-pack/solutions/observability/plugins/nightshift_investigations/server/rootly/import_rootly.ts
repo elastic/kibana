@@ -8,11 +8,13 @@
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { teamSlug, type Team } from '../../common/ownership';
 import type { OwnershipClient } from '../ownership/ownership_client';
+import type { WikiEvidence } from '../../common/wiki';
 import { toWikiPageId, type WikiPageStore } from '../wiki/page_store';
 import {
   planPostmortemPage,
   planServicePage,
   planTeams,
+  ROOTLY_TEAMS_URL,
   serviceNamesFor,
   type PlannedPage,
 } from './map_rootly';
@@ -35,6 +37,8 @@ export interface RootlyImportSummary {
   teams_created: number;
   teams_updated: number;
   services_linked: number;
+  /** Existing team pages that gained Rootly as a source with a link to it. */
+  team_pages_updated: number;
   pages_created: number;
   pages_updated: number;
   pages_skipped: number;
@@ -100,6 +104,7 @@ export const importFromRootly = async ({
     teams_created: 0,
     teams_updated: 0,
     services_linked: 0,
+    team_pages_updated: 0,
     pages_created: 0,
     pages_updated: 0,
     pages_skipped: 0,
@@ -113,12 +118,20 @@ export const importFromRootly = async ({
       return;
     }
     const id = toWikiPageId(plan.entityType, plan.slug);
+    const evidence: WikiEvidence[] = plan.evidence.map((entry) => ({
+      source: connectorId,
+      ...entry,
+    }));
     try {
       const existing = await store.get(id);
       if (existing) {
         // A page that is already there keeps its text and status, whoever wrote or confirmed it.
-        // It only learns that Rootly knows about it too.
-        if (existing.sources?.includes(connectorId)) {
+        // It only learns that Rootly knows about it too, and where to see it there.
+        const hasRootlyEvidence = existing.evidence?.some(({ source }) => source === connectorId);
+        if (
+          existing.sources?.includes(connectorId) &&
+          (evidence.length === 0 || hasRootlyEvidence)
+        ) {
           summary.pages_skipped += 1;
           return;
         }
@@ -131,6 +144,7 @@ export const importFromRootly = async ({
           status: existing.status,
           corroborations: existing.corroborations,
           sources: [connectorId],
+          evidence,
         });
         summary.pages_updated += 1;
         return;
@@ -143,6 +157,7 @@ export const importFromRootly = async ({
         content: plan.content,
         status: 'tentative',
         sources: [connectorId],
+        evidence,
       });
       if (created) {
         summary.pages_created += 1;
@@ -178,6 +193,7 @@ export const importFromRootly = async ({
       aliases: plan.aliases,
       services: plan.services,
       source: 'Rootly',
+      evidence: `Rootly team: ${plan.name} ${ROOTLY_TEAMS_URL}`.slice(0, 500),
       status: 'suggested' as const,
     }))
   );
@@ -192,6 +208,38 @@ export const importFromRootly = async ({
       (was.aliases.length !== team.aliases.length || was.services.length !== team.services.length)
     );
   }).length;
+
+  // A team that already has a page there learns where Rootly lists it. Rootly gives a team no link
+  // of its own, so this points at its teams list.
+  for (const plan of plans) {
+    const slug = teamSlug(known.get(teamSlug(plan.name))?.name ?? plan.name);
+    try {
+      const page = await store.get(toWikiPageId('team', slug));
+      if (page && !page.evidence?.some(({ source }) => source === connectorId)) {
+        await store.upsert({
+          entityType: 'team',
+          slug: page.slug,
+          title: page.title,
+          description: page.description,
+          content: page.content,
+          status: page.status,
+          corroborations: page.corroborations,
+          sources: [connectorId],
+          evidence: [
+            {
+              source: connectorId,
+              label: `Rootly team: ${plan.name}`.slice(0, 200),
+              url: ROOTLY_TEAMS_URL,
+            },
+          ],
+        });
+        summary.team_pages_updated += 1;
+      }
+    } catch (error) {
+      summary.errors += 1;
+      logger.warn(`Could not add Rootly evidence to a team page: ${describeError(error)}`);
+    }
+  }
 
   // Service pages: the services that matter (they had incidents or have an owner) and say something.
   const teamNameById = new Map(
@@ -268,7 +316,7 @@ export const importFromRootly = async ({
   }
 
   logger.info(
-    `Rootly import: ${summary.teams_created} teams created, ${summary.teams_updated} updated, ${summary.services_linked} services linked, ${summary.pages_created} pages created, ${summary.pages_updated} updated, ${summary.pages_skipped} skipped, ${summary.errors} errors`
+    `Rootly import: ${summary.teams_created} teams created, ${summary.teams_updated} updated, ${summary.services_linked} services linked, ${summary.team_pages_updated} team pages updated, ${summary.pages_created} pages created, ${summary.pages_updated} updated, ${summary.pages_skipped} skipped, ${summary.errors} errors`
   );
   return summary;
 };

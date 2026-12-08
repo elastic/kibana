@@ -128,6 +128,7 @@ describe('createSandboxWorkspaceManager', () => {
       '/workspace/.connector-docs/newrelic.md',
       '/workspace/.connector-docs/pagerduty.md',
       '/workspace/.connector-docs/rootly.md',
+      '/workspace/.connector-docs/ownership.md',
     ]);
   });
 
