@@ -17,13 +17,12 @@ const HOSTNAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
 
 export const SERVICE_NAME_PATTERN = /^[A-Za-z0-9._-]+$/;
 
-// A SID is an identifier, so only letters, digits, and `_`, `$`, `#` are accepted. That leaves out every character
-// that is meaningful in a connect descriptor: parentheses, `=`, `,`, quotes, and whitespace.
+// Excludes every character that is meaningful in a connect descriptor, such as parentheses and `=`.
 export const SID_PATTERN = /^[A-Za-z][A-Za-z0-9_$#]*$/;
 
-// A DNS name or IPv4 address, or an IPv6 literal without brackets (the client adds them where needed). The length is
-// checked first because Zod still runs this check on a value that is over `.max()`, and the IPv6 check must not see it.
+// Accepts one DNS name, IPv4 address, or unbracketed IPv6 literal.
 export const isSingleHost = (value: string): boolean =>
+  // The length check comes first because Zod still runs this check on a value that is over `.max()`.
   value.length <= MAX_HOST_LENGTH &&
   (HOSTNAME_PATTERN.test(value) || z.ipv6().safeParse(value).success);
 
@@ -45,31 +44,32 @@ export interface OracleConnectStringOptions {
   database: OracleDatabase | undefined;
 }
 
-// IPv6 literals must be bracketed in an Easy Connect string and in the URL used to look up custom host settings.
+// Brackets an IPv6 literal for an Easy Connect string and the custom host settings lookup.
 export const formatHost = (host: string): string => (host.includes(':') ? `[${host}]` : host);
 
-/**
- * Builds the `connectString` for the driver. A service name uses the Easy Connect form, which cannot express a SID,
- * so a SID uses a connect descriptor instead.
- *
- * The descriptor is assembled only from the host, port, and SID after they pass the same checks as the connector
- * config, so a value can never add a second `ADDRESS`, an `ADDRESS_LIST`, or other descriptor text. That keeps the
- * single address that the allowed-hosts, proxy, and redirect checks cover as the only one the driver can dial.
- */
+/** Thrown when the saved config cannot be turned into a connect string; the user can fix it. */
+export class OracleConnectStringError extends Error {}
+
+/** Builds the driver `connectString`: Easy Connect for a service name, a connect descriptor for a SID. */
 export const buildOracleConnectString = ({
   host,
   port,
   useTls,
   database,
 }: OracleConnectStringOptions): string => {
+  // Every value is re-checked here so none can add a second `ADDRESS` or `ADDRESS_LIST`, which keeps the single
+  // address covered by the allowed-hosts, proxy, and redirect checks the only one the driver can dial.
   if (!isSingleHost(host)) {
-    throw new Error('Oracle host must be a single hostname or IP address');
+    throw new OracleConnectStringError('Oracle host must be a single hostname or IP address');
+  }
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new OracleConnectStringError('Oracle port must be an integer from 1 to 65535');
   }
   const protocol = useTls ? 'tcps' : 'tcp';
 
   if (database?.type === 'sid') {
     if (!isValidSid(database.sid)) {
-      throw new Error(
+      throw new OracleConnectStringError(
         'Oracle SID must start with a letter and contain only letters, digits, underscores, dollar signs, and number signs'
       );
     }
@@ -78,12 +78,14 @@ export const buildOracleConnectString = ({
 
   if (database?.type === 'serviceName') {
     if (!isValidServiceName(database.serviceName)) {
-      throw new Error(
+      throw new OracleConnectStringError(
         'Oracle service name may contain only letters, digits, dots, underscores, and hyphens'
       );
     }
     return `${protocol}://${formatHost(host)}:${port}/${database.serviceName}`;
   }
 
-  throw new Error('Oracle connector config needs a database service name or SID');
+  throw new OracleConnectStringError(
+    'Oracle connector config needs a database service name or SID'
+  );
 };

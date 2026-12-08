@@ -139,9 +139,10 @@ export const OracleConnector: ConnectorSpec = {
         .string()
         .min(1)
         .max(MAX_HOST_LENGTH)
-        // The host is placed in an Easy Connect string, where `,` lists several addresses and `/` or `?` start the
-        // service name and parameters. Accept exactly one hostname or IP address so the outbound host and proxy
-        // checks apply to the only address the driver can dial.
+        // The host is placed in an Easy Connect string or a SID connect descriptor. There, `,` lists several
+        // addresses, `/` or `?` start the service name and parameters, and parentheses add descriptor sections.
+        // Accept exactly one hostname or IP address so the outbound host and proxy checks apply to the only address
+        // the driver can dial.
         .refine(isSingleHost, {
           message:
             'Host must be a single hostname or IP address, without a protocol prefix, port, or path',
@@ -246,7 +247,7 @@ export const OracleConnector: ConnectorSpec = {
                   placeholder: 'ORCL',
                   helpText: i18n.translate('connectorSpecs.oracle.config.database.sid.helpText', {
                     defaultMessage:
-                      'The system identifier of the database instance. Use a SID only for a listener that registers a SID and no service name. A pluggable database can only be reached by service name.',
+                      'The system identifier of the database instance. Use a SID only for a listener that registers a SID and no service name. A SID connects to the container database, so on a multitenant database only a common user can sign in; a pluggable database can only be reached by service name.',
                   }),
                 }),
             })

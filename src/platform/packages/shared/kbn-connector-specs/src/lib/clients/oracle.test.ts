@@ -328,6 +328,19 @@ describe('oracleClientType', () => {
         ).rejects.toThrow(/single hostname or IP address/);
         expect(mockCreatePool).not.toHaveBeenCalled();
       });
+
+      it.each([
+        '1521)(ADDRESS=(PROTOCOL=tcp)(HOST=evil.example.com)(PORT=1521',
+        0,
+        65536,
+        1521.5,
+        undefined,
+      ])('refuses the port %j that reaches the client unvalidated', async (port) => {
+        await expect(
+          oracleClientType.build(makeCtx({ config: sidConfig({ port }) }))
+        ).rejects.toThrow(/port must be an integer/);
+        expect(mockCreatePool).not.toHaveBeenCalled();
+      });
     });
 
     it('applies the Actions timeout as seconds for connecting and milliseconds per call', async () => {
@@ -526,6 +539,15 @@ describe('oracleClientType', () => {
       ['NJS-506: TLS authentication failed'],
     ])('classifies %s as a user error', (message) => {
       expect(oracleClientType.isUserError?.(new Error(message))).toBe(true);
+    });
+
+    it('classifies a config that cannot be turned into a connect string as a user error', async () => {
+      const error = await oracleClientType
+        .build(makeCtx({ config: { host: 'db.example.com', port: 1521 } }))
+        .catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(Error);
+      expect(oracleClientType.isUserError?.(error)).toBe(true);
     });
 
     it.each(['ECONNREFUSED', 'ENOTFOUND'])('classifies the %s code as a user error', (code) => {

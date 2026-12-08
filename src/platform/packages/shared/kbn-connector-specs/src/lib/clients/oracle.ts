@@ -17,6 +17,7 @@ import { setResponseLimit } from './mssql_response_limit';
 import {
   buildOracleConnectString,
   formatHost,
+  OracleConnectStringError,
   type OracleDatabase,
 } from '../oracle_connect_string';
 import { parseBasicAuthHeader } from './parse_basic_auth_header';
@@ -121,7 +122,8 @@ export const oracleClientType: ClientTypeSpec<OraclePool> = {
     const useTls = ctx.config?.ssl !== 'disabled';
 
     const connectString = buildOracleConnectString({ host, port, useTls, database });
-    const databaseLabel = database?.type === 'sid' ? `SID ${database.sid}` : database?.serviceName;
+    const databaseLabel =
+      database?.type === 'sid' ? `SID ${database.sid}` : `service name ${database?.serviceName}`;
 
     ctx.networkSettings.ensureHostnameAllowed(host);
     ensureNoProxyRequired(ctx, [{ hostname: host, port }], PROXY_NOT_SUPPORTED_MESSAGE);
@@ -140,7 +142,7 @@ export const oracleClientType: ClientTypeSpec<OraclePool> = {
         )
       : undefined;
 
-    ctx.logger.info(`[oracle] Opening connection pool for ${host}:${port}/${databaseLabel}`);
+    ctx.logger.info(`[oracle] Opening connection pool for ${host}:${port} (${databaseLabel})`);
     const lib = await import('oracledb');
 
     // The driver follows listener redirects to addresses the server supplies and cannot be asked to approve them. It
@@ -238,6 +240,7 @@ export const oracleClientType: ClientTypeSpec<OraclePool> = {
 
   isUserError(err: unknown): boolean {
     if (!(err instanceof Error)) return false;
+    if (err instanceof OracleConnectStringError) return true;
     if (err.message === PROXY_NOT_SUPPORTED_MESSAGE) return true;
     if (err.message.startsWith(REDIRECT_DENIED_MESSAGE)) return true;
     return USER_ERROR_CODES.has(errorCode(err));
