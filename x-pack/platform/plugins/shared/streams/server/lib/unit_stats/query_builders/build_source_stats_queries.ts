@@ -32,7 +32,6 @@ interface SourceStatsQueryParams extends Omit<StatsQueryBaseParams, 'configHash'
   ids: string[];
 }
 
-/** The documents of the sources of one request, in the unit and the window. */
 const filterSources = ({ ids, unitId, window }: SourceStatsQueryParams): ComposerQuery =>
   nullifyUnmappedColumns(
     filterByIds(
@@ -42,10 +41,7 @@ const filterSources = ({ ids, unitId, window }: SourceStatsQueryParams): Compose
     )
   );
 
-/**
- * The status is converted, so a field mapped as a number in one backing index and as a keyword in
- * another still reads.
- */
+/** `TO_INTEGER` so a status mapped as a number in one backing index and a keyword in another reads. */
 const sourceRequestDeltas = (params: SourceStatsQueryParams): ComposerQuery => {
   const requests = normalizeColumn(SOURCE_REQUESTS_FIELD);
   const statusField = normalizeColumn(SOURCE_STATUS_CODE_FIELD);
@@ -83,7 +79,7 @@ export const buildSourceRateQuery = ({
     .pipe`KEEP ${id}, ${acceptedRate}`;
 };
 
-/** One row per source, status and outcome, which stays far below `ESQL_MAX_ROWS`. */
+/** One row per source, status and outcome. */
 export const buildSourceRequestsQuery = (params: SourceStatsQueryParams): ComposerQuery => {
   const outcomeField = normalizeColumn(OUTCOME_FIELD);
   const sourceId = normalizeColumn(SOURCE_ID_FIELD);
@@ -99,10 +95,7 @@ export const buildSourceRequestsQuery = (params: SourceStatsQueryParams): Compos
     .pipe`LIMIT ${ESQL_MAX_ROWS}`;
 };
 
-/**
- * One row per source and bucket, so `bucketMs` keeps it within `ESQL_MAX_ROWS`, as for destination
- * series.
- */
+/** One row per source and bucket. `bucketMs` keeps it within `ESQL_MAX_ROWS`. */
 export const buildSourceRequestSeriesQuery = ({
   bucketMs,
   ...params

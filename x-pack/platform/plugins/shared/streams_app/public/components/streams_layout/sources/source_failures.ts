@@ -13,16 +13,13 @@ import type {
 } from '../../../services/unit_stats_client/types';
 import { hasFailures } from '../destinations/destination_failures';
 
-/** The statuses that have a class of their own: authentication, authorization and throttled. */
 const CLASS_STATUS_CODES: readonly number[] = [401, 403, 429];
 
-/** How many other statuses the cause of the Other class names. */
 const MAX_NAMED_OTHER_STATUSES = 3;
 
 /** A difference of shares this small is rounding, not a failure. */
 const ROUNDING_TOLERANCE = 1e-9;
 
-/** Whether any request of the source failed, in a class or not. */
 export const hasSourceFailures = ({ total }: SourceFailedView): boolean => hasFailures(total);
 
 /** `whole` minus `parts`, at least 0, and 0 when only rounding is left. */
@@ -33,7 +30,7 @@ const remainder = (whole: number | null, parts: Array<number | null>): number | 
   return rest > ROUNDING_TOLERANCE * Math.max(1, whole) ? rest : 0;
 };
 
-/** A client that closed the connection before the answer. A busy, healthy source has some too. */
+/** Client closed the connection. A busy, healthy source has some too. */
 const CLIENT_CLOSED_STATUS = 499;
 
 /** Any failed request but a 499 (client closed the connection) marks the source on the Map. */
@@ -47,13 +44,11 @@ export const shouldFlagSourceFailures = (failed: SourceFailedView): boolean => {
   });
 };
 
-/** The failed statuses that are in no class, highest rate first. */
 export const getOtherFailureStatuses = ({
   breakdown,
 }: SourceFailedView): SourceFailureStatusView[] =>
   breakdown.filter(({ statusCode }) => !CLASS_STATUS_CODES.includes(statusCode));
 
-/** What failed outside the three classes, and its statuses. */
 export const getOtherFailures = (
   failed: SourceFailedView
 ): FailureRateView & { statusCodes: number[] } => {
@@ -76,10 +71,8 @@ export const getOtherFailures = (
 export type SourceFailureClassKey = 'Authentication' | 'Authorization' | 'Throttled' | 'Other';
 
 export interface SourceFailureClass {
-  /** The name of the class in a test id. */
   key: SourceFailureClassKey;
   title: string;
-  /** The likely cause, said to the user. */
   cause: string;
   failure: FailureRateView;
 }
@@ -94,7 +87,6 @@ const getOtherCause = (statusCodes: number[]): string =>
         defaultMessage: 'Requests failed for other reasons.',
       });
 
-/** The failure classes of a source that have failures, in order, each with its name and cause. */
 export const getSourceFailureClasses = (failed: SourceFailedView): SourceFailureClass[] => {
   const other = getOtherFailures(failed);
   const classes: SourceFailureClass[] = [
@@ -142,14 +134,12 @@ export const getSourceFailureClasses = (failed: SourceFailedView): SourceFailure
   return classes.filter(({ failure }) => hasFailures(failure));
 };
 
-/** For example `Of requests in the last 15 minutes`. */
 export const getSourceFailureSubtitle = (minutes: number): string =>
   i18n.translate('xpack.streams.unitStats.sourceFailures.subtitleLastMinutes', {
     defaultMessage: 'Of requests in the last {minutes, plural, one {minute} other {# minutes}}',
     values: { minutes },
   });
 
-/** The same for the flyout, which covers the range of the time picker. */
 export const getSourceFailureRangeSubtitle = (): string =>
   i18n.translate('xpack.streams.unitStats.sourceFailures.subtitleSelectedRange', {
     defaultMessage: 'Of requests for the selected time range',

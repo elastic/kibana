@@ -43,7 +43,6 @@ export const toPercentage = (part: number | null, whole: number | null): StatsVa
 /** A rate of items per second. */
 export const toItemRate = (value: number | null): StatsRate => toRate(value, ITEM_UNIT);
 
-/** A rate of requests per second. */
 export const toRequestRate = (value: number | null): StatsRate => toRate(value, REQUEST_UNIT);
 
 /**

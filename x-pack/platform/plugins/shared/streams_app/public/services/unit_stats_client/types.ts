@@ -88,7 +88,6 @@ export interface ProcessorStatsView {
   instances: ProcessorInstanceStatsView[];
 }
 
-/** The failed requests of a source with one HTTP status. */
 export interface SourceFailureStatusView extends FailureRateView {
   statusCode: number;
 }

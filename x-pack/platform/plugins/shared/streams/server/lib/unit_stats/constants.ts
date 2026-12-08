@@ -69,9 +69,7 @@ export const SOURCE_ITEMS_FIELD = 'metrics.streams.source.items';
 /** One per completed request. The collector maps gRPC statuses to HTTP (401, 403, 429). */
 export const SOURCE_REQUESTS_FIELD = 'metrics.streams.source.requests';
 export const SOURCE_STATUS_CODE_FIELD = 'attributes.status_code';
-/** The outcome of a source request that was not answered with a 2xx or a 3xx. */
 export const SOURCE_FAILURE_OUTCOME = 'failure';
-/** The HTTP status of each class of failed source requests. */
 export const SOURCE_FAILURE_CLASS_STATUS = {
   authentication: 401,
   authorization: 403,

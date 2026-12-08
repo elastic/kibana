@@ -11,10 +11,7 @@ import { useStreamsAppFetch } from '../../hooks/use_streams_app_fetch';
 import { useUnitId } from '../../hooks/use_unit_id';
 import { createUnitStatsClient } from '../../services/unit_stats_client/unit_stats_client';
 
-/**
- * The stats of one source, with its series, over the time picker range. The Map's stats manager
- * holds one window, so it cannot serve this. A failed request is the state's `error`, with no toast.
- */
+/** One source's stats and series over the time picker range, which the Map's stats manager can't serve. */
 export const useSourceRequests = (sourceId: string) => {
   const {
     dependencies: {

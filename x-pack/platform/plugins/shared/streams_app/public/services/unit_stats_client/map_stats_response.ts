@@ -46,7 +46,6 @@ const EMPTY_PROCESSOR_STATS: ProcessorStatsView = { instances: [] };
 
 const EMPTY_REQUEST_RATE: FailureRateView = { rate: null, unit: '{request}', percentage: null };
 
-/** A source with no requests in the window: every rate and percentage is `null`. */
 export const EMPTY_SOURCE_REQUESTS: SourceRequestsView = {
   rate: null,
   failed: {
@@ -118,7 +117,6 @@ const toProcessorStats = ({ instances }: StreamsUnit.StatsProcessorResult): Proc
   })),
 });
 
-/** The series covers the window of the response, which it does not repeat. */
 const toSourceRequests = (
   { rate, failed, series }: StreamsUnit.StatsSourceRequests,
   window: StreamsUnit.StatsMeta['window']
@@ -141,7 +139,6 @@ const toSourceRequests = (
     : {}),
 });
 
-/** A server from before the requests were reported leaves them out, which is no requests. */
 const toSourceStats = (
   { events, requests }: StreamsUnit.StatsSourceResult,
   window: StreamsUnit.StatsMeta['window']

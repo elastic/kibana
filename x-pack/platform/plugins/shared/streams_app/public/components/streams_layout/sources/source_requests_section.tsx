@@ -52,7 +52,6 @@ function EmptyStateMessage({
   );
 }
 
-/** A percentage and a rate side by side, as the flyout shows them. */
 function FailureFigures({
   failure,
   dataTestSubj,
@@ -128,7 +127,6 @@ function RequestRate({ rate }: { rate: number }) {
   );
 }
 
-/** The failed share, each class with failures and the other statuses. */
 function RequestFailures({
   requests,
   chart,
@@ -200,8 +198,7 @@ function RequestsOutcome({
   if (hasSourceFailures(requests.failed))
     return <RequestFailures requests={requests} chart={chart} />;
 
-  // Part of the stats could not load, so it is not known whether anything failed. The series is
-  // its own query, and shows what it has.
+  // Whether anything failed is unknown, but the series is its own query and shows what it has.
   if (hasPartialError) return <>{chart}</>;
 
   if (requests.rate === null) {
@@ -227,7 +224,7 @@ function RequestsOutcome({
   );
 }
 
-/** The requests of a source over the page's time range. It is always shown, so its picker is in reach. */
+/** Always shown, so its time picker stays in reach. */
 export function SourceRequestsSection({ sourceId }: { sourceId: string }) {
   const { value, error } = useSourceRequests(sourceId);
   const { updateTimeRange } = useTimeRangeUpdate();

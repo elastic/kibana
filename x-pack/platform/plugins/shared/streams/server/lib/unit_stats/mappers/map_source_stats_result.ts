@@ -16,13 +16,11 @@ import {
 import { groupById, indexById, numberOrNull, stringOrNull, type EsqlRow } from './esql_rows';
 import { toItemRate, toPercentage, toRequestRate } from './stats_values';
 
-/** A class, or the whole, of the failed requests of a source with no data. */
 const noRequestFailure = () => ({
   rate: toRequestRate(null),
   percentage: toPercentage(null, null),
 });
 
-/** The requests of a source with no data: every rate and percentage is null, in `{request}`. */
 export const noSourceRequests = (): StreamsUnit.StatsSourceRequests => ({
   rate: toRequestRate(null),
   failed: {
@@ -54,7 +52,6 @@ export const mapSourceStatsRows = ({
     ])
   );
 
-/** One row of the requests query that has requests, read. */
 interface RequestRow {
   requests: number;
   coveredFrom: number;
@@ -82,8 +79,8 @@ const sumRequests = (rows: RequestRow[]): number =>
   rows.reduce((total, { requests }) => total + requests, 0);
 
 /**
- * The rates divide by the time from the earliest row start to the window end, as the accepted rate
- * does. A failed request with no status counts in the failed rate only.
+ * Rates divide by the time from the earliest row start to the window end, like the accepted rate.
+ * A failed request with no status counts in the failed rate only.
  */
 const toSourceRequests = (rows: EsqlRow[], windowEnd: string): StreamsUnit.StatsSourceRequests => {
   const read = readRequestRows(rows);
@@ -123,7 +120,6 @@ const toSourceRequests = (rows: EsqlRow[], windowEnd: string): StreamsUnit.Stats
   };
 };
 
-/** The requests of each source that has rows. */
 export const mapSourceRequestRows = ({
   rows,
   windowEnd,
@@ -138,14 +134,14 @@ export const mapSourceRequestRows = ({
     ])
   );
 
-/** The series of a source that asked for one and has nothing in it: no points, unlike not asked. */
+/** An asked-for series with no rows: no points, unlike a series that was not asked for. */
 export const noSourceRequestSeries = (bucketMs: number): StreamsUnit.StatsSourceRequestSeries => ({
   bucket_ms: bucketMs,
   unit: REQUEST_UNIT,
   points: [],
 });
 
-/** The series of each source that has rows. A null count is 0, and an empty row is no point. */
+/** A null count is 0, and a row with no counts is no point. */
 export const mapSourceRequestSeries = ({
   rows,
   bucketMs,

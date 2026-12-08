@@ -20,7 +20,7 @@ interface SourceRequestBucket {
   other: number;
 }
 
-/** Every bucket of the window. A bucket with no point had no requests, so it is 0. */
+/** Every bucket of the window, with 0 where there is no point. */
 export const toSourceRequestBuckets = ({
   bucketMs,
   window,
@@ -46,7 +46,6 @@ export const toSourceRequestBuckets = ({
   return buckets;
 };
 
-/** The requests of a source in each bucket of the window, as stacked bars. */
 export function SourceRequestsChart({
   series,
   onBrushEnd,

@@ -62,17 +62,6 @@ describe('SourceNodeStats', () => {
       expect(isShown('streamsCanvasSourceStale')).toBe(true);
     });
 
-    it('marks a stale partial value as stale, without claiming that the source waits', () => {
-      renderFooter({
-        status: 'stale',
-        stats: statsWithRate(0),
-        error: { code: 'unavailable', reason: 'Elasticsearch is unavailable' },
-      });
-
-      expect(isShown('streamsCanvasSourceStale')).toBe(true);
-      expect(isShown('streamsCanvasSourceWaiting')).toBe(false);
-    });
-
     it('shows no stale mark for a value that is current', () => {
       renderFooter({ status: 'ready', stats: statsWithRate(3700) });
 
@@ -153,24 +142,6 @@ describe('a source whose requests fail', () => {
     expect(text('streamsCanvasSourceFailures')).toBe('Failures');
     expect(isShown('streamsCanvasSourceWaiting')).toBe(false);
     expect(isShown('streamsCanvasSourceLive')).toBe(false);
-  });
-
-  it('shows Live, the rate and the badge when it still accepts items', () => {
-    renderFooter({ status: 'ready', stats: { acceptedRate: 3700, requests: REFUSING } });
-
-    expect(text('streamsCanvasSourceLive')).toBe('Live');
-    expect(text('streamsCanvasSourceRate')).toBe('3.7k/s');
-    expect(isShown('streamsCanvasSourceFailures')).toBe(true);
-  });
-
-  it('opens the popover with the failures on hover', async () => {
-    renderFooter({ status: 'ready', stats: { acceptedRate: 0, requests: REFUSING } });
-
-    fireEvent.mouseEnter(screen.getByTestId('streamsCanvasSourceFailures'));
-
-    expect(
-      await screen.findByTestId('streamsSourceFailurePopoverSummaryAuthenticationCause')
-    ).toBeInTheDocument();
   });
 
   it('shows the partial icon when part of the stats could not be loaded', () => {

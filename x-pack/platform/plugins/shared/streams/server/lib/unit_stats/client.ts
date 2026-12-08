@@ -476,10 +476,7 @@ export class UnitStatsClient {
     }
   }
 
-  /**
-   * A failed query keeps the results of the others, and its error goes only on its sources. A rate
-   * error wins over a series error.
-   */
+  /** A failed query keeps the others' results. A rate error wins over a series error. */
   private async getSourceStats({
     baseParams,
     sources,
@@ -550,7 +547,6 @@ export class UnitStatsClient {
     };
   }
 
-  /** The error of a query that failed, logged, or nothing when it succeeded. */
   private toQueryFailure(
     outcome: PromiseSettledResult<unknown>,
     what: string,

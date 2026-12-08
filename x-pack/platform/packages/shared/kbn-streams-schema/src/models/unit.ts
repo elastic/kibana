@@ -344,7 +344,6 @@ export const streamsUnitStatsDeliverySeriesSchema = lazySchema(() =>
   })
 );
 
-/** One class of the failed requests of a source, per second, and its share of all its requests. */
 const statsSourceFailureClassSchema = lazySchema(() =>
   z.object({
     rate: statsRateSchema,
@@ -352,7 +351,6 @@ const statsSourceFailureClassSchema = lazySchema(() =>
   })
 );
 
-/** The failed requests of a source with one HTTP status, as a share of all its requests. */
 const statsSourceFailureStatusSchema = lazySchema(() =>
   z.object({
     status_code: z.number().int(),
@@ -361,10 +359,7 @@ const statsSourceFailureStatusSchema = lazySchema(() =>
   })
 );
 
-/**
- * Request counts of a source per bucket, in `unit`. `authentication + authorization + throttled <=
- * failed <= total`, and a bucket with no requests has no point.
- */
+/** Request counts per bucket. A bucket with no requests has no point. */
 export const streamsUnitStatsSourceRequestSeriesSchema = lazySchema(() =>
   z.object({
     bucket_ms: z.number(),
@@ -459,10 +454,8 @@ export const streamsUnitStatsSourceResultSchema = lazySchema(() =>
       accepted: z.object({ rate: statsRateSchema }),
     }),
     /**
-     * Completed requests per second, null when the source had none. `authentication` (401),
-     * `authorization` (403) and `throttled` (429) are parts of `failed`, and `breakdown` lists the
-     * top failed statuses. Requests the collector could not tie to a source are not counted.
-     * Optional only because older servers do not send it.
+     * Completed requests per second. `authentication` (401), `authorization` (403) and `throttled`
+     * (429) are parts of `failed`, and `breakdown` lists the top failed statuses.
      */
     requests: z
       .object({
@@ -475,10 +468,7 @@ export const streamsUnitStatsSourceResultSchema = lazySchema(() =>
           throttled: statsSourceFailureClassSchema,
           breakdown: z.array(statsSourceFailureStatusSchema).optional(),
         }),
-        /**
-         * Only when asked for, and covers `meta.window`. Left out with an `error` when its query
-         * failed, and without one when there is no metrics stream yet.
-         */
+        /** Only when asked for. Covers `meta.window`. */
         series: streamsUnitStatsSourceRequestSeriesSchema.optional(),
       })
       .optional(),

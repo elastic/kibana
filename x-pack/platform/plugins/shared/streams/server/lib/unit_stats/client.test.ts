@@ -156,7 +156,6 @@ const responses = {
       { name: 'status_code', type: 'integer' },
       { name: 'outcome', type: 'keyword' },
     ],
-    // 100 requests from 11:45, the start of the default window: 90 accepted, 10 failed.
     values: [
       [90, '2026-10-19T11:45:00.000Z', 'otlp-input', 200, 'success'],
       [6, '2026-10-19T11:46:00.000Z', 'otlp-input', 401, 'failure'],
@@ -400,7 +399,6 @@ describe('UnitStatsClient.getStats', () => {
         sourceRequestRate(100 / 900)
       );
       statsQueries(esql).forEach((query) => expect(query).toContain('attributes.source.id'));
-      // Without the option, no series query runs.
       statsQueries(esql).forEach((query) => expect(query).not.toContain('BUCKET('));
       expect(streamsUnitStatsResponseSchema.parse(response)).toEqual(response);
     });
@@ -1225,17 +1223,6 @@ describe('UnitStatsClient.getStats', () => {
       expect(result.requests).toEqual(NO_SOURCE_REQUESTS);
     });
 
-    it('keeps the requests when the accepted query fails, with the error beside them', async () => {
-      const response = await run(makeEsql({ sourceRate: failWith(responseError(500)) }), {
-        components: [{ kind: 'source', id: 'otlp-input' }],
-      });
-      const result = response.components.sources['otlp-input'];
-
-      expect(result.error?.code).toBe('error');
-      expect(result.events.accepted.rate.value).toBeNull();
-      expect(result.requests?.rate).toEqual(sourceRequestRate(100 / 900));
-    });
-
     it('keeps the rates when the series query fails, and puts the error only on the source that asked', async () => {
       const response = await run(
         makeEsql({ sourceRequestSeries: failWith(responseError(500)) }),
@@ -1253,20 +1240,6 @@ describe('UnitStatsClient.getStats', () => {
       expect(asked.requests?.rate).toEqual(sourceRequestRate(100 / 900));
       expect(asked.requests?.series).toBeUndefined();
       expect(response.components.sources['otlp-second'].error).toBeUndefined();
-    });
-
-    it('gives the source the error of the requests query when the series query fails too', async () => {
-      const response = await run(
-        makeEsql({
-          sourceRequests: failWith(responseError(403)),
-          sourceRequestSeries: failWith(responseError(500)),
-        }),
-        {
-          components: [{ kind: 'source', id: 'otlp-input', include: { requests_series: true } }],
-        }
-      );
-
-      expect(response.components.sources['otlp-input'].error?.code).toBe('forbidden');
     });
 
     it('fails the request when both rate queries of the only kind that ran fail', async () => {

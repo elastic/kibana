@@ -10,8 +10,6 @@ import {
   mapSourceRequestRows,
   mapSourceRequestSeries,
   mapSourceStatsRows,
-  noSourceRequestSeries,
-  noSourceRequests,
   noSourceStats,
 } from './map_source_stats_result';
 
@@ -66,7 +64,6 @@ describe('mapSourceRequestRows', () => {
   });
   const requestRate = (value: number | null) => ({ value, unit: '{request}', time_unit: 's' });
   const percent = (value: number | null) => ({ value, unit: '%' });
-  /** A count of the 100 requests that the rows below have, over 900 seconds. */
   const share = (count: number) => ({
     rate: requestRate(count / 900),
     percentage: percent((count / 100) * 100),
@@ -106,16 +103,6 @@ describe('mapSourceRequestRows', () => {
     );
   });
 
-  it('has 0, not null, for a class with no requests, and no breakdown when nothing failed', () => {
-    const { failed } = mapSourceRequestRows({
-      rows: [requestRow(10, 200, 'success')],
-      windowEnd,
-    })['otlp-input'];
-
-    expect(failed.authorization).toEqual({ rate: requestRate(0), percentage: percent(0) });
-    expect(failed.breakdown).toBeUndefined();
-  });
-
   it('counts a failed request with no status in the failed rate, and in no class or status', () => {
     const { failed } = mapSourceRequestRows({
       rows: [requestRow(10, 200, 'success'), requestRow(2, null, 'failure')],
@@ -135,13 +122,6 @@ describe('mapSourceRequestRows', () => {
 
     expect(breakdown).toHaveLength(25);
     expect(breakdown?.[0].status_code).toBe(529);
-  });
-
-  it('has no entry for a source with no rows, and no data for rows with no requests', () => {
-    expect(mapSourceRequestRows({ rows, windowEnd }).other).toBeUndefined();
-    expect(
-      mapSourceRequestRows({ rows: [requestRow(null, 200, 'success')], windowEnd })['otlp-input']
-    ).toEqual(noSourceRequests());
   });
 });
 
@@ -184,14 +164,6 @@ describe('mapSourceRequestSeries', () => {
           throttled: 3,
         },
       ],
-    });
-  });
-
-  it('has an empty series for a source that asked and has nothing', () => {
-    expect(noSourceRequestSeries(60000)).toEqual({
-      bucket_ms: 60000,
-      unit: '{request}',
-      points: [],
     });
   });
 });

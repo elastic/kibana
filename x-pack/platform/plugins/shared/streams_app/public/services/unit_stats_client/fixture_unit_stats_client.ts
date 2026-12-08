@@ -20,7 +20,6 @@ const requestFailure = (rate: number | null, percentage: number | null) => ({
   percentage: percent(percentage),
 });
 
-/** A source with no request in the window. */
 export const NO_REQUESTS: StreamsUnit.StatsSourceRequests = {
   rate: perSecondRequests(null),
   failed: {
@@ -31,8 +30,7 @@ export const NO_REQUESTS: StreamsUnit.StatsSourceRequests = {
   },
 };
 
-/** A source that refuses every request with a 401. */
-export const REFUSING_SOURCE_REQUESTS: StreamsUnit.StatsSourceRequests = {
+const REFUSING_SOURCE_REQUESTS: StreamsUnit.StatsSourceRequests = {
   rate: perSecondRequests(0.5),
   failed: {
     ...requestFailure(0.5, 100),
@@ -429,8 +427,7 @@ export const STATS_FIXTURE_RESPONSES: Record<StatsFixtureScenario, StreamsUnit.S
     },
     meta: META,
   },
-  // `otlp-input` refuses every request with a 401, so it accepts nothing. `prw-input` accepts most,
-  // and some requests are throttled or rejected with a 400. The percentages are shares of requests.
+  // `otlp-input` refuses everything with a 401, `prw-input` has some 429s and 400s.
   sourceFailures: {
     components: {
       destinations: {},
@@ -489,10 +486,7 @@ export const STATS_FIXTURE_RESPONSES: Record<StatsFixtureScenario, StreamsUnit.S
   },
 };
 
-/**
- * The response with the delivery series only on the destinations that ask for it, and the requests
- * series only on the sources that ask for it, as the API leaves them out of the others.
- */
+/** Keeps series only on the components that asked for them, as the API does. */
 const withRequestedSeries = (
   response: StreamsUnit.StatsResponse,
   components: StreamsUnit.StatsComponentRef[]

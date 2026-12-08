@@ -21,14 +21,12 @@ import {
   hasSourceFailures,
 } from './source_failures';
 
-/** The failure classes of a source for the Map popover, from what the Map has loaded. */
 export function SourceFailurePopoverSummary({
   failed,
   minutes,
   dataTestSubj = 'streamsSourceFailurePopoverSummary',
 }: {
   failed: SourceFailedView;
-  /** How many minutes the figures cover. */
   minutes: number;
   dataTestSubj?: string;
 }) {

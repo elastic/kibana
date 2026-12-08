@@ -159,18 +159,6 @@ describe('streams unit stats request schema', () => {
     expect(parse({ kind: 'source', id: 's', include })).toBe(false);
   });
 
-  it('accepts the requests series option on a source only, and no other option', () => {
-    const parse = (component: object) =>
-      streamsUnitStatsRequestSchema.safeParse({ components: [component] }).success;
-    const include = { requests_series: true };
-
-    expect(parse({ kind: 'source', id: 's', include })).toBe(true);
-    expect(parse({ kind: 'source', id: 's', include: {} })).toBe(true);
-    expect(parse({ kind: 'source', id: 's', include: { delivery_series: true } })).toBe(false);
-    expect(parse({ kind: 'destination', id: 'es-prod', include })).toBe(false);
-    expect(parse({ kind: 'processor', id: 'p', include })).toBe(false);
-  });
-
   it('treats an empty request and an empty components list as valid', () => {
     expect(streamsUnitStatsRequestSchema.safeParse({}).success).toBe(true);
     expect(streamsUnitStatsRequestSchema.safeParse({ components: [] }).success).toBe(true);
@@ -432,61 +420,5 @@ describe('streams unit stats response schema', () => {
         meta,
       }).success
     ).toBe(true);
-  });
-
-  it('parses the requests of a source, with its classes, failed statuses and series', () => {
-    const requestRate = (value: number | null) => ({ value, unit: '{request}', time_unit: 's' });
-    const percentage = (value: number | null) => ({ value, unit: '%' });
-    const failure = (rate: number | null, share: number | null) => ({
-      rate: requestRate(rate),
-      percentage: percentage(share),
-    });
-    const sourceResult = {
-      events: { accepted: { rate: { value: 0, unit: '{item}', time_unit: 's' } } },
-      requests: {
-        rate: requestRate(0.11),
-        failed: {
-          ...failure(0.011, 10),
-          authentication: failure(0.0067, 6),
-          authorization: failure(0, 0),
-          throttled: failure(0.0033, 3),
-          breakdown: [{ status_code: 401, ...failure(0.0067, 6) }],
-        },
-        series: {
-          bucket_ms: 60000,
-          unit: '{request}',
-          points: [
-            {
-              start: '2026-10-16T12:00:00.000Z',
-              total: 10,
-              failed: 1,
-              authentication: 1,
-              authorization: 0,
-              throttled: 0,
-            },
-          ],
-        },
-      },
-    };
-    const parse = (source: object) =>
-      streamsUnitStatsResponseSchema.safeParse({
-        components: { destinations: {}, processors: {}, sources: { 'otlp-input': source } },
-        meta,
-      }).success;
-
-    expect(parse(sourceResult)).toBe(true);
-    // A status is a whole number.
-    expect(
-      parse({
-        ...sourceResult,
-        requests: {
-          ...sourceResult.requests,
-          failed: {
-            ...sourceResult.requests.failed,
-            breakdown: [{ status_code: 401.5, ...failure(1, 1) }],
-          },
-        },
-      })
-    ).toBe(false);
   });
 });

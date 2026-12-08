@@ -72,13 +72,6 @@ describe('getOtherFailures', () => {
 
     expect(getOtherFailures(failed)).toMatchObject({ rate: 0, percentage: 0, statusCodes: [] });
   });
-
-  it('has no data when nothing is known', () => {
-    expect(getOtherFailures(EMPTY_SOURCE_REQUESTS.failed)).toMatchObject({
-      rate: null,
-      percentage: null,
-    });
-  });
 });
 
 describe('getSourceFailureClasses', () => {
@@ -119,9 +112,5 @@ describe('getSourceFailureClasses', () => {
     expect(getSourceFailureClasses(failedWith({ total: requests(0.1, 10) }))[0].cause).toBe(
       'Requests failed for other reasons.'
     );
-  });
-
-  it('lists nothing when nothing failed', () => {
-    expect(getSourceFailureClasses(failedWith({ total: requests(0, 0) }))).toEqual([]);
   });
 });

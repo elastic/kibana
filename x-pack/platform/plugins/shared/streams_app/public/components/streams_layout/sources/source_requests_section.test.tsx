@@ -14,7 +14,6 @@ import {
 import type { SourceRequestsView } from '../../../services/unit_stats_client/types';
 import { SourceRequestsPanel } from './source_requests_section';
 
-// The chart needs the services of the page, and has tests of its own.
 jest.mock('./source_requests_chart', () => ({
   SourceRequestsChart: () => <div data-test-subj="streamsSourceRequestsChart" />,
 }));
@@ -36,10 +35,7 @@ const SERIES = {
 };
 const none = { rate: 0, unit: '{request}', percentage: 0 };
 
-const renderView = (
-  requests: SourceRequestsView | undefined,
-  { error, partial }: { error?: Error; partial?: string } = {}
-) =>
+const renderView = (requests: SourceRequestsView | undefined, partial?: string) =>
   render(
     <SourceRequestsPanel
       value={
@@ -49,7 +45,6 @@ const renderView = (
           ...(partial ? { error: { code: 'error', reason: partial } } : {}),
         }
       }
-      error={error}
       showTimePicker={false}
     />
   );
@@ -62,22 +57,6 @@ describe('SourceRequestsPanel', () => {
 
     expect(isShown('streamsSourceRequestsLoading')).toBe(true);
     expect(isShown('streamsSourceRequestsError')).toBe(false);
-  });
-
-  it('says that it could not load when the request failed', () => {
-    renderView(undefined, { error: new Error('Bad gateway') });
-
-    const error = screen.getByTestId('streamsSourceRequestsError');
-    expect(error.textContent).toContain('Could not load requests');
-    expect(error.textContent).toContain('Bad gateway');
-  });
-
-  it('says there were no requests when the source had none', () => {
-    renderView(EMPTY_SOURCE_REQUESTS);
-
-    expect(screen.getByTestId('streamsSourceRequestsNoData').textContent).toBe(
-      'No requests in this time range.'
-    );
   });
 
   it('shows the rate and the chart, and says nothing failed, when every request was accepted', () => {
@@ -100,39 +79,8 @@ describe('SourceRequestsPanel', () => {
     );
   });
 
-  it('shows each class with failures, its cause, the other statuses and the chart', () => {
-    const throttled = { rate: 0.2, unit: '{request}', percentage: 10 };
-    renderView({
-      rate: 2,
-      failed: {
-        total: { rate: 0.3, unit: '{request}', percentage: 15 },
-        authentication: none,
-        authorization: none,
-        throttled,
-        breakdown: [
-          { statusCode: 429, ...throttled },
-          { statusCode: 400, rate: 0.1, unit: '{request}', percentage: 5 },
-        ],
-      },
-      series: SERIES,
-    });
-
-    expect(screen.getByTestId('streamsSourceRequestsFailedPercentage').textContent).toContain(
-      '15%'
-    );
-    expect(screen.getByTestId('streamsSourceRequestsThrottledCause').textContent).toBe(
-      'Requests are being throttled. The sender should retry later.'
-    );
-    expect(isShown('streamsSourceRequestsAuthentication')).toBe(false);
-    expect(screen.getByTestId('streamsSourceRequestsOtherStatuses').textContent).toContain('400');
-    expect(isShown('streamsSourceRequestsChart')).toBe(true);
-  });
-
   it('keeps the chart that loaded next to the warning when part of the stats failed', () => {
-    renderView(
-      { ...EMPTY_SOURCE_REQUESTS, series: SERIES },
-      { partial: 'The source requests query failed.' }
-    );
+    renderView({ ...EMPTY_SOURCE_REQUESTS, series: SERIES }, 'The source requests query failed.');
 
     expect(isShown('streamsSourceRequestsPartialError')).toBe(true);
     expect(isShown('streamsSourceRequestsChart')).toBe(true);

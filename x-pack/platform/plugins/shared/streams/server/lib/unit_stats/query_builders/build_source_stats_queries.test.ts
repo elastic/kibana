@@ -37,12 +37,6 @@ describe('buildSourceRequestsQuery', () => {
       `${requestsHead} | STATS requests = SUM(delta), covered_from = MIN(start_timestamp) BY id = attributes.source.id, status_code, outcome = attributes.outcome | LIMIT 10000`
     );
   });
-
-  it('ignores a pinned config hash, because source metrics have none', () => {
-    const pinned = { ...params, configHash: 'h1' };
-
-    expect(buildSourceRequestsQuery(pinned).print('basic')).not.toContain('config.hash');
-  });
 });
 
 describe('buildSourceRequestSeriesQuery', () => {

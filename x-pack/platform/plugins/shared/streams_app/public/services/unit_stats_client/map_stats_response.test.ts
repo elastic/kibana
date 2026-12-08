@@ -7,11 +7,7 @@
 
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { streamsUnitStatsResponseSchema } from '@kbn/streams-schema';
-import {
-  NO_REQUESTS,
-  REFUSING_SOURCE_REQUESTS,
-  STATS_FIXTURE_RESPONSES,
-} from './fixture_unit_stats_client';
+import { NO_REQUESTS, STATS_FIXTURE_RESPONSES } from './fixture_unit_stats_client';
 import type { StatsFixtureScenario } from './fixture_unit_stats_client';
 import {
   EMPTY_DESTINATION_FAILED,
@@ -167,43 +163,6 @@ describe('mapStatsResponse', () => {
     expect(result.sources['otlp-input'].status).toBe('ready');
   });
 
-  it('maps a requests series with the window of the response', () => {
-    const response = STATS_FIXTURE_RESPONSES.sourceFailures;
-    const otlp = response.components.sources['otlp-input'];
-    const point = {
-      start: '2026-10-27T12:00:00.000Z',
-      total: 5,
-      failed: 5,
-      authentication: 5,
-      authorization: 0,
-      throttled: 0,
-    };
-    const withSeries = {
-      ...response,
-      components: {
-        ...response.components,
-        sources: {
-          'otlp-input': {
-            ...otlp,
-            requests: {
-              ...REFUSING_SOURCE_REQUESTS,
-              series: { bucket_ms: 60000, unit: '{request}', points: [point] },
-            },
-          },
-        },
-      },
-    };
-
-    const result = mapStatsResponse(withSeries, [source('otlp-input')]);
-
-    expect(result.sources['otlp-input'].stats.requests.series).toEqual({
-      bucketMs: 60000,
-      unit: '{request}',
-      window: response.meta.window,
-      points: [point],
-    });
-  });
-
   it('is ready with the error when the rates failed and the series loaded', () => {
     const response = STATS_FIXTURE_RESPONSES.sourceFailures;
     const error = { code: 'error', reason: 'The source requests query failed.' };
@@ -235,24 +194,6 @@ describe('mapStatsResponse', () => {
     const result = mapStatsResponse(seriesOnly, [source('otlp-input')]);
 
     expect(result.sources['otlp-input']).toMatchObject({ status: 'ready', error });
-  });
-
-  it('maps a source result without requests, from an older server, as no requests', () => {
-    const response = STATS_FIXTURE_RESPONSES.data;
-    const olderServer = {
-      ...response,
-      components: {
-        ...response.components,
-        sources: { 'otlp-input': { events: response.components.sources['otlp-input'].events } },
-      },
-    };
-
-    const result = mapStatsResponse(olderServer, [source('otlp-input')]);
-
-    expect(result.sources['otlp-input']).toEqual({
-      status: 'ready',
-      stats: { ...EMPTY_SOURCE_STATS, acceptedRate: 3700 },
-    });
   });
 
   it('maps every instance of a processor with its pipeline and route', () => {

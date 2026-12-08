@@ -77,12 +77,10 @@ export const WaitingForData: Story = {
   args: { scenario: 'noData', data: OTLP },
 };
 
-/** Every request is refused with a 401: the failure badge, and no `Waiting for data...`. */
 export const Rejecting: Story = {
   args: { scenario: 'sourceFailures', data: OTLP },
 };
 
-/** Accepts most requests and some fail: `Live`, the rate and the failure badge. */
 export const LiveWithFailures: Story = {
   args: {
     scenario: 'sourceFailures',
