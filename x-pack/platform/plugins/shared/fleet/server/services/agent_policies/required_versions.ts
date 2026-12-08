@@ -15,7 +15,7 @@ import { checkTargetVersionsValidity } from '../../../common/services/agent_util
 export function isAutomaticAgentUpgradesAvailable(): boolean {
   return (
     !!appContextService.getExperimentalFeatures().enableAutomaticAgentUpgrades &&
-    licenseService.isEnterprise()
+    !!licenseService.isEnterprise()
   );
 }
 
