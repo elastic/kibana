@@ -42,8 +42,9 @@ const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 const STATUS_FIELD = attributeField(HTTP_RESPONSE_STATUS_CODE);
 const METHOD_FIELD = attributeField(HTTP_REQUEST_METHOD);
 
-// A request without a response (e.g. a network error) has no status code but an error span status.
-const NO_RESPONSE = `(${STATUS_FIELD} IS NULL AND ${STATUS_CODE} == ${escapeStringValue(
+// A request without a response (e.g. a network error) has no status code, or the status 0 that an
+// XMLHttpRequest reports, and an error span status.
+const NO_RESPONSE = `((${STATUS_FIELD} IS NULL OR ${STATUS_FIELD} == 0) AND ${STATUS_CODE} == ${escapeStringValue(
   SPAN_STATUS_ERROR
 )})`;
 /** A request with a known outcome: a response status, or none because the request failed. */

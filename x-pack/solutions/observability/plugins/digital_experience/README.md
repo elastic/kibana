@@ -593,9 +593,10 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
   without `url.full` counts here and has no row in the table below (rum-dev#53).
   - **Latency:** the median, 95th percentile and average span duration per bucket.
   - **Failure rate:** failed requests / requests with a known outcome per bucket. An outcome is a
-    response status, or none with an error span status (a request that failed before a response). A
-    failure is a 4xx or 5xx status, or no response. A span with neither a status nor an error is in
-    neither count, and a bucket without a request with an outcome has no point.
+    response status, or none with an error span status (a request that failed before a response,
+    which an XMLHttpRequest reports as the status 0). A failure is a 4xx or 5xx status, or no
+    response. A span with neither a status nor an error is in neither count, and a bucket without a
+    request with an outcome has no point.
   - **Status codes:** the requests per bucket by class of response status (2xx, 3xx, 4xx, 5xx), and
     those without a response.
 - **HTTP requests:** the calls made the most, by method and URL. The **Trace** column links the

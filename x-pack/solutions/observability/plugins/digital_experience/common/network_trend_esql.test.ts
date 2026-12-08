@@ -67,20 +67,31 @@ describe('requestLatencyTrendQuery', () => {
   });
 });
 
+const NO_RESPONSE =
+  '((attributes.http.response.status_code IS NULL OR attributes.http.response.status_code == 0) AND status.code == "Error")';
+
 describe('requestFailureRateTrendQuery', () => {
   it('divides the failed requests by those with a known outcome, and has no point without one', () => {
     const esql = requestFailureRateTrendQuery({ serviceName: 'shop' });
 
     expect(esql).toContain(
-      'failed = COUNT(*) WHERE (attributes.http.response.status_code >= 400 OR (attributes.http.response.status_code IS NULL AND status.code == "Error"))'
+      `failed = COUNT(*) WHERE (attributes.http.response.status_code >= 400 OR ${NO_RESPONSE})`
     );
     expect(esql).toContain(
-      'with_outcome = COUNT(*) WHERE (attributes.http.response.status_code IS NOT NULL OR (attributes.http.response.status_code IS NULL AND status.code == "Error"))'
+      `with_outcome = COUNT(*) WHERE (attributes.http.response.status_code IS NOT NULL OR ${NO_RESPONSE})`
     );
     expect(esql).toContain(
       'EVAL failure_rate = CASE(with_outcome > 0, TO_DOUBLE(failed) / with_outcome)'
     );
     expect(esql).toContain('KEEP time, failure_rate');
+  });
+
+  it('counts an error span with the status 0 of a failed XMLHttpRequest as failed, as the requests table does', () => {
+    const esql = requestFailureRateTrendQuery({ serviceName: 'shop' });
+
+    expect(esql).toContain(
+      'failed = COUNT(*) WHERE (attributes.http.response.status_code >= 400 OR ((attributes.http.response.status_code IS NULL OR attributes.http.response.status_code == 0) AND status.code == "Error"))'
+    );
   });
 });
 
@@ -100,8 +111,16 @@ describe('requestStatusTrendQuery', () => {
     expect(esql).toContain(
       'server_error = COUNT(*) WHERE attributes.http.response.status_code >= 500,'
     );
+    expect(esql).toContain(`no_response = COUNT(*) WHERE ${NO_RESPONSE}`);
+  });
+
+  it('puts an error span with the status 0 of a failed XMLHttpRequest in no response, in no other class', () => {
+    const esql = requestStatusTrendQuery({ serviceName: 'shop' });
+
     expect(esql).toContain(
-      'no_response = COUNT(*) WHERE (attributes.http.response.status_code IS NULL AND status.code == "Error")'
+      'no_response = COUNT(*) WHERE ((attributes.http.response.status_code IS NULL OR attributes.http.response.status_code == 0)'
     );
+    // The status classes start at 200, so the status 0 is counted once, in no response
+    expect(esql).not.toMatch(/status_code >= 0\b/);
   });
 });
