@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
+import { startsWithIgnoringCase } from '../../../common/observables/starts_with_ignoring_case';
 import type { SimilarCaseUI } from '../../../common/ui/types';
 import type { ObservablesList } from '../observables/use_observables_list';
 import { OBSERVABLES_PAGE_SIZES } from '../observables/use_observables_list';
@@ -49,10 +50,6 @@ export interface SharedObservablesList extends Pick<
 /** How many observables a similar case shares; an older server returns no total, so it counts the listed ones. */
 export const getTotalShared = ({ observables, totalObservables }: Similarities): number =>
   Math.max(totalObservables ?? observables.length, observables.length);
-
-/** Whether the value starts with the search, ignoring case, as the observables list route matches. */
-const startsWithIgnoringCase = (value: string, search: string): boolean =>
-  value.toLowerCase().startsWith(search.toLowerCase());
 
 interface PageState {
   /** The query the page index belongs to; any other query starts on the first page. */

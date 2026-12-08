@@ -7,7 +7,11 @@
 
 import { act, renderHook } from '@testing-library/react';
 
-import { OBSERVABLE_TYPE_HOSTNAME, OBSERVABLE_TYPE_IPV4 } from '../../../common/constants';
+import {
+  OBSERVABLE_TYPE_FILE_PATH,
+  OBSERVABLE_TYPE_HOSTNAME,
+  OBSERVABLE_TYPE_IPV4,
+} from '../../../common/constants';
 import type { SimilarCaseUI } from '../../../common/ui/types';
 import { mockCase } from '../../containers/mock';
 import {
@@ -25,6 +29,12 @@ const ip = (value: string) => ({
 const host = (value: string) => ({
   typeKey: OBSERVABLE_TYPE_HOSTNAME.key,
   typeLabel: OBSERVABLE_TYPE_HOSTNAME.label,
+  value,
+});
+
+const filePath = (value: string) => ({
+  typeKey: OBSERVABLE_TYPE_FILE_PATH.key,
+  typeLabel: OBSERVABLE_TYPE_FILE_PATH.label,
   value,
 });
 
@@ -94,6 +104,17 @@ describe('useSharedObservablesList', () => {
     );
 
     expect(values(result.current.observables)).toEqual(['WS-1', 'ws-12']);
+  });
+
+  it.each([
+    // Lowercasing the value would turn İ into "i̇" and match a search for i.
+    ['/srv/İzmir.log', '/srv/i', false],
+    // Lowercasing the value would turn its Σ into a final ς, which a search with σ misses.
+    ['C:\\ΑΣ\\x.exe', 'c:\\ασ', true],
+  ])('matches %j with the search %j as the list route does: %s', (value, search, matches) => {
+    const { result } = renderList(similarCase({ observables: [filePath(value)] }), search);
+
+    expect(values(result.current.observables)).toEqual(matches ? [value] : []);
   });
 
   it('goes back to the first page when the search, filter or page size changes', () => {
