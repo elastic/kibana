@@ -12,7 +12,6 @@ import { writeErrorHandler } from '@kbn/as-code-utils';
 import type { VersionedRouter } from '@kbn/core-http-server';
 import type { Logger, RequestHandlerContext } from '@kbn/core/server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
-import { z, savedObjectId } from '@kbn/zod';
 import {
   LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT,
   LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
@@ -20,10 +19,7 @@ import {
   VEGA_LEGACY_VISUALIZATION_API_VERSION,
 } from '../../../common/constants';
 import { getLegacyVisualization } from './get_legacy_visualization';
-
-const paramsSchema = z.object({
-  id: savedObjectId().meta({ description: 'The legacy Vega visualization ID.' }),
-});
+import { legacyVisualizationParamsSchema } from './schemas';
 
 /**
  * Registers the internal route that returns a legacy Vega visualization's content converted for a
@@ -49,7 +45,7 @@ export const registerLegacyVisualizationRoute = (
     .addVersion(
       {
         version: VEGA_LEGACY_VISUALIZATION_API_VERSION,
-        validate: { request: { params: paramsSchema } },
+        validate: { request: { params: legacyVisualizationParamsSchema } },
       },
       async (ctx, req, res) =>
         telemetryHandler(req, { usageCounter }, async () => {

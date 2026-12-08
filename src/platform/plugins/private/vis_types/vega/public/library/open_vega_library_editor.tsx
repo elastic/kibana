@@ -22,13 +22,13 @@ type VegaLibraryEditorTarget =
   | { id: string; legacyId?: never }
   | {
       id?: never;
-      /** Opens a legacy Vega visualization's content, which Save creates as a new library item. */
+      /** Opens a legacy Vega visualization, which Save updates in place. */
       legacyId: string;
     };
 
 /**
- * Opens the editor for a Vega library item, or for a legacy Vega visualization's content. Resolves
- * when the editor closes, with the library item that Save created from legacy content, if any.
+ * Opens the editor for a Vega library item or a legacy Vega visualization. Resolves when the
+ * editor closes, with the library item that Save as new created, if any.
  */
 export const openVegaLibraryEditor = async ({
   core,
@@ -46,8 +46,9 @@ export const openVegaLibraryEditor = async ({
 
   const loadItem = async () => {
     if (target.legacyId !== undefined) {
-      // Without an id, the editor creates a new library item on Save.
-      return { data: await getLegacyVegaVisualization(core.http, target.legacyId) };
+      const { legacyId } = target;
+      const data = await getLegacyVegaVisualization(core.http, legacyId);
+      return { id: legacyId, isLegacy: true, data };
     }
     const { id } = target;
     const { data } = await client.get(id);
@@ -76,7 +77,7 @@ export const openVegaLibraryEditor = async ({
         item={item}
         defaultDataView={defaultDataView}
         canSave={Boolean(core.application.capabilities.visualize_v2?.save)}
-        // A panel couldn't switch to a new copy of the item it references.
+        // A panel couldn't switch to a new copy of the library item it references.
         allowSaveAsNew={!panel}
         onPreview={panel?.onPreview}
         onCreate={(createdItem) => {

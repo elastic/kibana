@@ -15,6 +15,7 @@ import { registerDeleteRoute } from './delete/register_delete_route';
 import { registerLegacyVisualizationRoute } from './legacy_visualization/register_legacy_visualization_route';
 import { registerReadRoute } from './read/register_read_route';
 import { registerSearchRoute } from './search/register_search_route';
+import { registerUpdateLegacyVisualizationRoute } from './legacy_visualization/register_update_legacy_visualization_route';
 import { registerUpdateRoute } from './update/register_update_route';
 
 export const registerRoutes = (
@@ -31,4 +32,9 @@ export const registerRoutes = (
   registerDeleteRoute(versionedRouter, usageCounter, logger);
   registerSearchRoute(versionedRouter, usageCounter, logger);
   registerLegacyVisualizationRoute(versionedRouter, usageCounter, legacyPanelReplacementLogger);
+  registerUpdateLegacyVisualizationRoute(
+    versionedRouter,
+    usageCounter,
+    legacyPanelReplacementLogger
+  );
 };

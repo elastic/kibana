@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { coreMock } from '@kbn/core/public/mocks';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
@@ -20,6 +20,7 @@ import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks
 import type { VegaReadResponseBody } from '../../server/api/read/types';
 import type { VegaEditableState } from '../lib/editable_state';
 import { setData } from '../services';
+import { updateLegacyVegaVisualization } from './legacy_vega_visualization_client';
 import { saveVegaToLibrary } from './save_to_library';
 import { createVegaLibraryClientMock } from './vega_library_client.mock';
 import { VegaLibraryEditor } from './vega_library_editor';
@@ -63,6 +64,9 @@ const lastTimePickerProps = () => mockTimePicker.mock.lastCall?.[0];
 
 jest.mock('../default_spec', () => ({ getDefaultSpec: () => '{ mark: default }' }));
 jest.mock('./save_to_library', () => ({ saveVegaToLibrary: jest.fn() }));
+jest.mock('./legacy_vega_visualization_client', () => ({
+  updateLegacyVegaVisualization: jest.fn(),
+}));
 jest.mock('../lib/extract_index_pattern', () => ({
   extractIndexPatternsFromSpec: jest.fn().mockResolvedValue([]),
 }));
@@ -254,7 +258,8 @@ describe('VegaLibraryEditor', () => {
         spec: { format: 'hjson' as const, value: '{ mark: bar }' },
       };
       jest.mocked(saveVegaToLibrary).mockResolvedValue({ id: 'copy', data: copy });
-      const { client, core, closeFlyout } = renderEditor();
+      const onCreate = jest.fn();
+      const { client, core, closeFlyout } = renderEditor({ onCreate });
 
       await userEvent.click(await screen.findByText('changeSpec'));
       await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonMenu'));
@@ -272,6 +277,7 @@ describe('VegaLibraryEditor', () => {
       );
       expect(client.update).not.toHaveBeenCalled();
       expect(core.notifications.toasts.addSuccess).toHaveBeenCalledWith('Saved "Copy"');
+      expect(onCreate).toHaveBeenCalledWith({ id: 'copy', data: copy });
       expect(closeFlyout).not.toHaveBeenCalled();
       expect(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary')).toBeDisabled();
     });
@@ -297,121 +303,101 @@ describe('VegaLibraryEditor', () => {
     });
   });
 
-  describe('legacy content', () => {
-    // Legacy content has no id: it isn't in the library until Save creates it.
+  describe('a legacy Vega visualization', () => {
+    // Save updates the legacy Vega visualization in place, like a library item.
     const legacyItem: EditorItem = {
+      id: 'legacy-vis',
+      isLegacy: true,
       data: {
-        title: 'Legacy chart',
-        description: 'A legacy chart',
+        title: 'Traffic chart',
+        description: 'Requests by country',
         spec: { format: 'hjson', value: '{ mark: point }' },
         query: { language: 'kql', expression: 'bytes > 10' },
       },
     };
-    const createdItem = { id: 'new-item', data: { ...legacyItem.data, title: 'Renamed' } };
 
-    it('warns that saving creates a new visualization, without a way to dismiss the warning', async () => {
+    beforeEach(() => {
+      jest
+        .mocked(updateLegacyVegaVisualization)
+        .mockImplementation(async (_http, _id, data) => data);
+    });
+
+    it('looks like a library item, without telling the user it is legacy', async () => {
       renderEditor({ editorItem: legacyItem });
 
-      const callout = await screen.findByTestId('vegaLibraryEditorLegacyCallout');
-      expect(callout).toHaveTextContent(
-        "Saving creates a new Vega visualization in the library. The original visualization isn't changed, and other dashboards that use it won't show your edits."
-      );
-      expect(within(callout).queryByRole('button')).not.toBeInTheDocument();
       expect(
-        screen.getByRole('heading', { name: 'Edit Vega visualization: Legacy chart' })
+        await screen.findByRole('heading', { name: 'Edit Vega visualization: Traffic chart' })
       ).toBeInTheDocument();
+      expect(screen.queryByText(/legacy/i)).not.toBeInTheDocument();
+      expect(screen.getByTestId('vegaLibraryEditorSaveButton')).toBeDisabled();
     });
 
-    it('does not show the warning for a library item', async () => {
-      renderEditor();
-
-      await screen.findByTestId('vegaLibraryEditorSaveButtonPrimary');
-      expect(screen.queryByTestId('vegaLibraryEditorLegacyCallout')).not.toBeInTheDocument();
-    });
-
-    it('creates a new item from unchanged content, starting from the legacy title', async () => {
-      jest.mocked(saveVegaToLibrary).mockResolvedValue(createdItem);
-      const onCreate = jest.fn();
-      const { client, core } = renderEditor({ editorItem: legacyItem, onCreate });
-
-      // There is no copy to offer, since Save already creates a new item.
-      expect(screen.queryByTestId('vegaLibraryEditorSaveButtonMenu')).not.toBeInTheDocument();
-      await userEvent.click(await screen.findByTestId('vegaLibraryEditorSaveButton'));
-
-      await waitFor(() => expect(onCreate).toHaveBeenCalledWith(createdItem));
-      expect(saveVegaToLibrary).toHaveBeenCalledWith(
-        expect.objectContaining({
-          state: {
-            spec: { format: 'hjson', value: '{ mark: point }' },
-            query: { language: 'kql', expression: 'bytes > 10' },
-          },
-          initialDetails: { title: 'Legacy chart', description: 'A legacy chart' },
-        })
-      );
-      expect(client.update).not.toHaveBeenCalled();
-      expect(core.notifications.toasts.addSuccess).toHaveBeenCalledWith('Saved "Renamed"');
-    });
-
-    it('creates the item with the edited draft', async () => {
-      jest.mocked(saveVegaToLibrary).mockResolvedValue(createdItem);
-      renderEditor({ editorItem: legacyItem, onCreate: jest.fn() });
+    it('saves the edits to the legacy Vega visualization', async () => {
+      const { client, core } = renderEditor({ editorItem: legacyItem });
 
       await userEvent.click(await screen.findByText('changeSpec'));
       await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButton'));
 
       await waitFor(() =>
-        expect(saveVegaToLibrary).toHaveBeenCalledWith(
-          expect.objectContaining({
-            state: expect.objectContaining({ spec: { format: 'hjson', value: '{ mark: bar }' } }),
-          })
-        )
+        expect(updateLegacyVegaVisualization).toHaveBeenCalledWith(core.http, 'legacy-vis', {
+          title: 'Traffic chart',
+          description: 'Requests by country',
+          spec: { format: 'hjson', value: '{ mark: bar }' },
+          query: { language: 'kql', expression: 'bytes > 10' },
+        })
       );
+      expect(client.update).not.toHaveBeenCalled();
+      expect(saveVegaToLibrary).not.toHaveBeenCalled();
+      expect(core.notifications.toasts.addSuccess).toHaveBeenCalledWith('Saved "Traffic chart"');
+      // Saved: nothing left to save.
+      await waitFor(() => expect(screen.getByTestId('vegaLibraryEditorSaveButton')).toBeDisabled());
     });
 
-    it('closes after creating the item from a panel', async () => {
-      jest.mocked(saveVegaToLibrary).mockResolvedValue(createdItem);
+    it('closes after saving from a panel', async () => {
       const { closeFlyout } = renderEditor({
         editorItem: legacyItem,
-        onCreate: jest.fn(),
         onPreview: jest.fn(),
         allowSaveAsNew: false,
       });
 
-      await userEvent.click(await screen.findByTestId('vegaLibraryEditorSaveButton'));
+      await userEvent.click(await screen.findByText('changeSpec'));
+      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButton'));
 
       await waitFor(() => expect(closeFlyout).toHaveBeenCalledTimes(1));
+      expect(updateLegacyVegaVisualization).toHaveBeenCalledTimes(1);
     });
 
-    it('edits the created item in the library, without the warning', async () => {
-      jest.mocked(saveVegaToLibrary).mockResolvedValue(createdItem);
-      const { client, closeFlyout } = renderEditor({ editorItem: legacyItem, onCreate: jest.fn() });
+    it('reports a failed save and stays open', async () => {
+      jest.mocked(updateLegacyVegaVisualization).mockRejectedValue(new Error('Forbidden'));
+      const { core, closeFlyout } = renderEditor({ editorItem: legacyItem, onPreview: jest.fn() });
 
-      await userEvent.click(await screen.findByTestId('vegaLibraryEditorSaveButton'));
+      await userEvent.click(await screen.findByText('changeSpec'));
+      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButton'));
 
-      expect(
-        await screen.findByRole('heading', { name: 'Edit Vega visualization: Renamed' })
-      ).toBeInTheDocument();
-      expect(screen.queryByTestId('vegaLibraryEditorLegacyCallout')).not.toBeInTheDocument();
-      expect(closeFlyout).not.toHaveBeenCalled();
-      await userEvent.click(screen.getByText('changeSpec'));
-      await userEvent.click(screen.getByTestId('vegaLibraryEditorSaveButtonPrimary'));
       await waitFor(() =>
-        expect(client.update).toHaveBeenCalledWith('new-item', expect.any(Object))
+        expect(core.notifications.toasts.addError).toHaveBeenCalledWith(
+          new Error('Forbidden'),
+          expect.objectContaining({ title: 'Unable to save Vega visualization' })
+        )
       );
-      expect(saveVegaToLibrary).toHaveBeenCalledTimes(1);
+      expect(closeFlyout).not.toHaveBeenCalled();
     });
 
-    it('stays open with the warning when the save modal is dismissed', async () => {
-      jest.mocked(saveVegaToLibrary).mockResolvedValue(undefined);
-      const onCreate = jest.fn();
-      const { closeFlyout } = renderEditor({ editorItem: legacyItem, onCreate });
+    it('does not offer Save as new', async () => {
+      renderEditor({ editorItem: legacyItem });
 
-      await userEvent.click(await screen.findByTestId('vegaLibraryEditorSaveButton'));
+      await userEvent.click(await screen.findByText('changeSpec'));
 
-      await waitFor(() => expect(saveVegaToLibrary).toHaveBeenCalledTimes(1));
-      expect(onCreate).not.toHaveBeenCalled();
-      expect(closeFlyout).not.toHaveBeenCalled();
-      expect(screen.getByTestId('vegaLibraryEditorLegacyCallout')).toBeInTheDocument();
+      expect(screen.getByTestId('vegaLibraryEditorSaveButton')).toBeEnabled();
+      expect(screen.queryByTestId('vegaLibraryEditorSaveButtonMenu')).not.toBeInTheDocument();
+    });
+
+    it('is read only, like a library item, without permission to save', async () => {
+      renderEditor({ editorItem: legacyItem, canSave: false });
+
+      expect(await screen.findByTestId('vegaLibraryEditorReadOnlyBadge')).toBeInTheDocument();
+      expect(screen.queryByTestId('vegaLibraryEditorSaveButton')).not.toBeInTheDocument();
+      expect(screen.queryByText(/legacy/i)).not.toBeInTheDocument();
     });
   });
 
