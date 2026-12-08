@@ -23,7 +23,8 @@ import type {
   NotificationRouting,
   NotificationDestination,
 } from './notification_routing';
-import { notificationPhaseSchema, repliesUnderCallerMessage } from './notification_routing';
+import { notificationPhaseSchema } from '../../../common';
+import { repliesUnderCallerMessage } from './notification_routing';
 
 export interface DeliverInvestigationNotificationsResult {
   sent: number;
