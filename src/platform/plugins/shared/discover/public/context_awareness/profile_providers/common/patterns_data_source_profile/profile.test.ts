@@ -73,9 +73,10 @@ const getViewMatchingResultsAction = (toolkitActions: ContextAwarenessToolkitAct
   return action;
 };
 
-it('drills into a generated pattern in the current tab without an index', async () => {
-  const updateESQLQuery = jest.fn();
-  const action = getViewMatchingResultsAction({ updateESQLQuery });
+it('drills into a generated pattern in a new tab without an index', async () => {
+  const openInNewTab = jest.fn();
+  const action = getViewMatchingResultsAction({ openInNewTab });
+  const timeRange = { from: 'now-15m', to: 'now' };
   const source = 'ROW message = TO_TEXT("connection failed")';
   await action.execute({
     field: {
@@ -84,19 +85,23 @@ it('drills into a generated pattern in the current tab without an index', async 
       searchable: false,
       aggregatable: false,
     },
+    timeRange,
     query: { esql: findPatterns(source, 'message') },
     value: '.*?connection.+?failed.*?',
   });
-  expect(updateESQLQuery).toHaveBeenCalledWith(
-    expect.stringContaining(
-      source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(message)), "connection failed"'
-    )
-  );
+  expect(openInNewTab).toHaveBeenCalledWith({
+    timeRange,
+    query: {
+      esql: expect.stringContaining(
+        source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(message)), "connection failed"'
+      ),
+    },
+  });
 });
 
 it('quotes the middle segment of log.my-field.message in the fallback drilldown', async () => {
   const openInNewTab = jest.fn();
-  const action = getViewMatchingResultsAction({ updateESQLQuery: jest.fn(), openInNewTab });
+  const action = getViewMatchingResultsAction({ openInNewTab });
   await action.execute({
     dataView: dataViewWithTimefieldMock,
     field: { name: 'pattern', type: 'string', searchable: false, aggregatable: false },

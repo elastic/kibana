@@ -138,15 +138,18 @@ export const createPatternsDataSourceProfileProvider = (
                 return;
               }
 
-              if (toolkit.actions.updateESQLQuery) {
+              if (toolkit.actions.openInNewTab) {
                 const matchingMessages = getMatchingMessagesQuery(
                   executeContext.query.esql,
                   categoryField,
                   pattern
                 );
                 if (matchingMessages) {
-                  // Find patterns can reuse the original pipeline, including its filters and limits, in this tab.
-                  toolkit.actions.updateESQLQuery(matchingMessages);
+                  // Find patterns can reuse the original pipeline, including its filters and limits.
+                  await toolkit.actions.openInNewTab({
+                    query: { ...executeContext.query, esql: matchingMessages },
+                    timeRange: executeContext.timeRange,
+                  });
                   return;
                 }
               }

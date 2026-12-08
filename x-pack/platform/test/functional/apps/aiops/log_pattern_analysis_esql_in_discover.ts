@@ -142,7 +142,7 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
       expect(await count.getVisibleText()).to.be(String(originalCount));
     });
 
-    it('renders a sparkline and drills into its pattern in the same Discover tab', async () => {
+    it('renders a sparkline and drills into its pattern in a new Discover tab', async () => {
       const source = [
         'FROM logstash-* | WHERE @timestamp IS NOT NULL | LIMIT 2',
         'EVAL message = TO_TEXT("checkout payment failed") | KEEP @timestamp, message',
@@ -150,10 +150,9 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
       await monacoEditor.setCodeEditorValue(source);
       await testSubjects.click('querySubmitButton');
       await discover.waitUntilTabIsLoaded();
-      const originalTabId = await (
-        await unifiedTabs.getSelectedTab()
-      )?.element.getAttribute('data-test-subj');
-      expect(originalTabId).to.be.ok();
+      const originalTab = await unifiedTabs.getSelectedTab();
+      if (!originalTab) throw new Error('Expected the patterns tab to be selected');
+      const originalTabCount = await unifiedTabs.getNumberOfTabs();
       await testSubjects.click('dscFindPatternsButton');
       await discover.waitUntilTabIsLoaded();
       expect(await dataGrid.getHeaderFields()).to.eql(['count', 'sparkline', 'pattern']);
@@ -166,13 +165,16 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
       await dataGrid.clickCellExpandButton(0, { columnName: 'pattern' });
       await dataGrid.clickCellExpandPopoverAction('patterns-action-view-docs-in-discover');
       await discover.waitUntilTabIsLoaded();
-      expect(
-        await (await unifiedTabs.getSelectedTab())?.element.getAttribute('data-test-subj')
-      ).to.be(originalTabId);
+      expect(await unifiedTabs.getNumberOfTabs()).to.be(originalTabCount + 1);
+      expect((await unifiedTabs.getSelectedTab())?.index).to.be(originalTabCount);
       expect(await monacoEditor.getCodeEditorValue()).to.contain(
         source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(message)),'
       );
       expect(await discover.getHitCountInt()).to.be(2);
+
+      await unifiedTabs.selectTab(originalTab.index);
+      await discover.waitUntilTabIsLoaded();
+      expect(await dataGrid.getHeaderFields()).to.eql(['count', 'sparkline', 'pattern']);
     });
 
     it('should render categorize fields correctly', async () => {
