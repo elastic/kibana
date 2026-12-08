@@ -88,6 +88,28 @@ describe('syncRuleSearch', () => {
     expect(esClient.index).not.toHaveBeenCalled();
   });
 
+  it('does not delete the documents of a Rebuild that is cancelled before the delete', async () => {
+    const { esClient, rulesClient, logger } = setup();
+    const abortController = new AbortController();
+    esClient.indices.exists.mockImplementation(async () => {
+      abortController.abort();
+      return true;
+    });
+
+    const result = await syncRuleSearch({
+      spaceId: SPACE_ID,
+      esClient,
+      rulesClient,
+      logger,
+      rebuild: true,
+      abortSignal: abortController.signal,
+    });
+
+    expect(result.completed).toBe(false);
+    expect(esClient.deleteByQuery).not.toHaveBeenCalled();
+    expect(esClient.index).not.toHaveBeenCalled();
+  });
+
   it('waits at least as long as Retry-After asks', async () => {
     const { esClient, rulesClient, logger } = setup();
     esClient.bulk.mockRejectedValueOnce(rateLimitError(120));

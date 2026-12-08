@@ -21,7 +21,7 @@ import {
   ruleSearchDocumentId,
   writeRuleSearchMarker,
 } from './rule_search_index';
-import type { RuleSearchRuleDocument } from './rule_search_index';
+import type { RuleSearchMarkerVersion, RuleSearchRuleDocument } from './rule_search_index';
 
 const SYNC_PAGE_SIZE = 200;
 /** Rules with the same `updatedAt` that one run can read. A larger group fails the run. */
@@ -125,19 +125,21 @@ class RuleSearchSync {
   public async run(): Promise<SyncRuleSearchResult> {
     const { esClient, spaceId, rebuild, logger } = this.params;
     await ensureRuleSearchIndex(esClient);
-    if (rebuild) {
-      await deleteRuleSearchSpace(esClient, spaceId);
-      await writeRuleSearchMarker(esClient, {
-        type: 'marker',
-        space_id: spaceId,
-        first_sync_complete: false,
-      });
-    }
-    // A Rebuild that is requested while this run works changes the marker. Then this run must not
-    // mark the sync complete.
-    const markerVersion = await readRuleSearchMarkerVersion(esClient, spaceId);
-
+    let markerVersion: RuleSearchMarkerVersion;
     try {
+      this.throwIfAborted();
+      if (rebuild) {
+        await deleteRuleSearchSpace(esClient, spaceId);
+        await writeRuleSearchMarker(esClient, {
+          type: 'marker',
+          space_id: spaceId,
+          first_sync_complete: false,
+        });
+      }
+      // A Rebuild that is requested while this run works changes the marker. Then this run must not
+      // mark the sync complete.
+      markerVersion = await readRuleSearchMarkerVersion(esClient, spaceId);
+
       let searchAfter: SortResults | undefined;
       do {
         this.throwIfAborted();
