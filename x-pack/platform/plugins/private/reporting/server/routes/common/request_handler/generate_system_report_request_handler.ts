@@ -23,7 +23,7 @@ import type { ReportingCore } from '../../..';
 import type { ReportingRequestHandlerContext, ReportingUser } from '../../../types';
 import type { SavedReport } from '../../../lib/store';
 import { Report } from '../../../lib/store';
-import { getReportOwnership, getReportingUserIdentity } from '../../../lib';
+import { resolveReportOwnership } from '../../../lib';
 import type { RequestParams } from './request_handler';
 import {
   RequestHandler,
@@ -112,13 +112,12 @@ export class GenerateSystemReportRequestHandler<
       spaceId,
     };
 
-    const ownership = getReportOwnership(
-      await getReportingUserIdentity({
-        user,
-        request: req,
-        esClient: await reporting.getEsClient(),
-      })
-    );
+    const ownership = await resolveReportOwnership({
+      user,
+      request: req,
+      esClient: await reporting.getEsClient(),
+      logger,
+    });
 
     const report = await store.addReport(
       new Report({

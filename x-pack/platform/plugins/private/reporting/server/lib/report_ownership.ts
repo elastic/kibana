@@ -7,9 +7,11 @@
 
 import { createHash } from 'crypto';
 import type { estypes } from '@elastic/elasticsearch';
+import type { IClusterClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { ReportSource } from '@kbn/reporting-common/types';
 import type { ReportingUser } from '../types';
 import type { ReportingUserIdentity } from './user_identity';
+import { getReportingUserIdentity } from './user_identity';
 
 const CREATED_BY_FIELD = 'created_by';
 const CREATED_BY_ID_FIELD = 'created_by_id';
@@ -42,7 +44,35 @@ export const getReportOwnership = ({
   };
 };
 
+/** Resolves the requesting user's identity and the ownership fields for a report they create. */
+export const resolveReportOwnership = async ({
+  user,
+  request,
+  esClient,
+  logger,
+}: {
+  user: ReportingUser;
+  request: KibanaRequest;
+  esClient: IClusterClient;
+  logger: Logger;
+}): Promise<ReportOwnership> => {
+  const identity = await getReportingUserIdentity({ user, request, esClient });
+
+  if (user && identity.ids.length === 0) {
+    // API keys whose creator can't be looked up (such as cloud-managed keys) own their reports alone.
+    logger.warn(
+      identity.apiKeyId !== undefined
+        ? 'Could not resolve the creator of the API key generating this report, so only that API key can access the report.'
+        : 'Could not determine a realm-aware owner for this report, so it is matched by username only.'
+    );
+  }
+
+  return getReportOwnership(identity);
+};
+
 // Matches both the keyword mapping from the Elasticsearch template and the dynamic text mapping.
+// The bare field only matches under the keyword mapping; under the dynamic mapping it is analyzed
+// text, and the exact match comes from its `.keyword` sub-field.
 const termsOnEitherMapping = (
   field: string,
   values: string[]

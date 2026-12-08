@@ -12,7 +12,7 @@ import { ScheduleType } from '@kbn/reporting-server';
 import { getCounters } from '..';
 import type { SavedReport } from '../../../lib/store';
 import { Report } from '../../../lib/store';
-import { getReportOwnership, getReportingUserIdentity } from '../../../lib';
+import { resolveReportOwnership } from '../../../lib';
 import type { ReportingJobResponse } from '../../../types';
 import type { RequestParams } from './request_handler';
 import { RequestHandler } from './request_handler';
@@ -59,13 +59,12 @@ export class GenerateRequestHandler extends RequestHandler<
       spaceId,
     };
 
-    const ownership = getReportOwnership(
-      await getReportingUserIdentity({
-        user,
-        request: req,
-        esClient: await reporting.getEsClient(),
-      })
-    );
+    const ownership = await resolveReportOwnership({
+      user,
+      request: req,
+      esClient: await reporting.getEsClient(),
+      logger,
+    });
 
     // Add the report to ReportingStore to show as pending
     const report = await store.addReport(
