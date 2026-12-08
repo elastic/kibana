@@ -1347,6 +1347,78 @@ describe('cascaded documents helpers utils', () => {
           );
         });
 
+        describe('columns the query redefines before the STATS command', () => {
+          const longField = {
+            type: 'number',
+            esTypes: ['long'],
+            aggregatable: true,
+            searchable: true,
+          };
+
+          const buildCascadeQuery = (
+            pipelineBeforeStats: string,
+            aggregatedValues: Record<string, Array<string | number> | null>
+          ) => {
+            mockDataViewFields({ 'host.name': keywordField, bytes: longField });
+
+            return constructCascadeQuery({
+              query: {
+                esql: `TS kibana_sample_data_logstsdb | ${pipelineBeforeStats} | STATS ${Object.keys(
+                  aggregatedValues
+                ).join(', ')} BY host.name`,
+              },
+              dataView: dataViewMock,
+              esqlVariables: [],
+              nodeType,
+              nodePath: ['host.name'],
+              nodePathMap: { 'host.name': 'www.elastic.co' },
+              nodeAggregatedValues: aggregatedValues,
+            });
+          };
+
+          it.each([
+            ['EVAL overwrites it', 'EVAL bytes = TO_STRING(bytes)'],
+            ['RENAME gives it the name', 'RENAME bytes_in AS bytes'],
+            ['DISSECT writes it', 'DISSECT message "%{bytes} %{rest}"'],
+            ['GROK writes it', 'GROK message "%{NUMBER:bytes}"'],
+          ])(
+            'leaves documents unconstrained on a column the query redefines (%s)',
+            (_label, pipelineBeforeStats) => {
+              const cascadeQuery = buildCascadeQuery(pipelineBeforeStats, {
+                'values(bytes)': ['1024'],
+              });
+
+              assert(cascadeQuery);
+              expect(cascadeQuery.esql).toBe(
+                `FROM kibana_sample_data_logstsdb | ${pipelineBeforeStats} | WHERE \`host.name\` == "www.elastic.co"`
+              );
+            }
+          );
+
+          it('constrains the aggregates over columns the query left as they are, next to the ones it redefined', () => {
+            const cascadeQuery = buildCascadeQuery('EVAL host_upper = TO_UPPER(host.name)', {
+              'values(bytes)': [1024],
+              'values(host_upper)': ['WWW.ELASTIC.CO'],
+            });
+
+            assert(cascadeQuery);
+            expect(cascadeQuery.esql).toBe(
+              'FROM kibana_sample_data_logstsdb | EVAL host_upper = TO_UPPER(host.name) | WHERE `host.name` == "www.elastic.co" AND MV_INTERSECTS(bytes, ([1024])::LONG)'
+            );
+          });
+
+          it('still narrows a redefined column on the null its row displays, which holds whatever its type', () => {
+            const cascadeQuery = buildCascadeQuery('EVAL bytes = TO_STRING(bytes)', {
+              'values(bytes)': null,
+            });
+
+            assert(cascadeQuery);
+            expect(cascadeQuery.esql).toBe(
+              'FROM kibana_sample_data_logstsdb | EVAL bytes = TO_STRING(bytes) | WHERE `host.name` == "www.elastic.co" AND bytes IS NULL'
+            );
+          });
+        });
+
         describe('casting the values displayed to the type of the field', () => {
           const buildCascadeQueryForField = (
             field: Partial<DataViewField>,

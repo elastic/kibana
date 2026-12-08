@@ -29,6 +29,7 @@ import type { ESQLControlVariable } from '@kbn/esql-types';
 import { getFieldDefinitionFromArg, getFieldTerminals, type Terminal } from '../esql_fields_utils';
 import {
   createQuerySummaryContext,
+  getQuerySummaryFromCommands,
   getQuerySummaryPerCommandType,
   getSummaryPerCommand,
 } from '../get_query_summary';
@@ -225,6 +226,34 @@ export function isColumnStrippedFromOutput(
     // DROP names the columns it removes, while KEEP names the only columns it lets through
     return cmd.name === 'drop' ? targeted : !targeted;
   });
+}
+
+/**
+ * Reports whether a command ahead of the one at `beforeCommandIndex` creates or overwrites the column,
+ * which makes the type the data view reports for a field of that name the type of a column
+ * the query no longer has, e.g. `EVAL bytes = TO_STRING(bytes)` leaves a keyword where the data view says long.
+ */
+export function isColumnDefinedByQuery(
+  esqlQuery: EsqlQuery,
+  beforeCommandIndex: number,
+  columnName: string
+): boolean {
+  const targetColumnName = removeBackticks(columnName);
+
+  const { newColumns, renamedColumnsPairs, metadataColumns } = getQuerySummaryFromCommands(
+    esqlQuery.ast.commands.slice(0, beforeCommandIndex),
+    esqlQuery.src,
+    createQuerySummaryContext(esqlQuery.ast, esqlQuery.src)
+  );
+
+  const isTarget = (name: string) => removeBackticks(name) === targetColumnName;
+  
+  return (
+    Array.from(newColumns).some(isTarget) ||
+    (metadataColumns ? Array.from(metadataColumns) : []).some(isTarget) ||
+    // a rename leaves the column under its new name
+    (renamedColumnsPairs ? Array.from(renamedColumnsPairs) : []).some(([, renamedTo]) => isTarget(renamedTo))
+  );
 }
 
 /**
@@ -491,6 +520,12 @@ export const buildValuesAggregateFilterExpressions = ({
           );
         }
 
+        return filters;
+      }
+
+      if (isColumnDefinedByQuery(editorQuery, operatingStatsCommandIndex, aggregatedColumnName)) {
+        // the dataview object we have only defines the fields of the index, 
+        // given that we are unable to resolve this field type, hence we opt to not filter on the field.
         return filters;
       }
 
