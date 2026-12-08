@@ -177,7 +177,8 @@ function expectIdentityOnSavedPolicy(saved: Record<string, any>, connectorId: st
 }
 
 async function openAgentlessGuardDuty(page: ScoutPage) {
-  await diagGotoAndExpectSelector(page, 'integrations/detail/aws/add-integration/guardduty');
+  await page.gotoApp('integrations/detail/aws/add-integration/guardduty');
+  await expect(page.getByTestId(credentialSelector)).toBeVisible();
   // Every case here is agentless: an agent-based form hides Identity Federation on its own.
   const agentless = page.getByRole('radio', { name: /Elastic Managed Integration/ });
   await expect(agentless).toBeVisible();
@@ -214,65 +215,10 @@ async function selectIdentityFederation(page: ScoutPage) {
   await page.getByTestId(credentialSelector).selectOption('identity_federation');
 }
 
-// DIAG kibana#309100 (temporary, revert before merge): on a missing Setup Access selector, log
-// every aws package info response and every failed request the page saw, plus the page text.
-interface DiagResponse {
-  url(): string;
-  status(): number;
-  json(): Promise<unknown>;
-  request(): { method(): string };
-}
-interface DiagPackageInfo {
-  item?: {
-    version?: string;
-    status?: string;
-    var_groups?: Array<{ name?: string; options?: Array<{ name?: string }> }>;
-  };
-}
-
-async function diagGotoAndExpectSelector(page: ScoutPage, path: string) {
-  const seen: string[] = [];
-  const onResponse = async (response: DiagResponse) => {
-    const url = response.url();
-    const status = response.status();
-    const line = `${new Date().toISOString()} ${response.request().method()} ${status} ${url}`;
-    if (/\/api\/fleet\/epm\/packages\/aws/.test(url)) {
-      try {
-        const { item } = (await response.json()) as DiagPackageInfo;
-        const groups = (item?.var_groups ?? []).map(
-          (group) => `${group.name}:[${(group.options ?? []).map((o) => o.name).join(',')}]`
-        );
-        seen.push(
-          `${line} version=${item?.version} status=${item?.status} var_groups=${groups.join(' ')}`
-        );
-      } catch (e) {
-        seen.push(`${line} body unreadable: ${(e as Error).message}`);
-      }
-    } else if (status >= 400) {
-      seen.push(line);
-    }
-  };
-  page.on('response', onResponse);
-  await page.gotoApp(path);
-  try {
-    await expect(page.getByTestId(credentialSelector)).toBeVisible();
-  } catch (error) {
-    const text = await page.evaluate(() => document.body.innerText.slice(0, 4000));
-    // eslint-disable-next-line no-console
-    console.log(
-      `DIAG selector missing at ${new Date().toISOString()}\n${seen.join(
-        '\n'
-      )}\n--- page text ---\n${text}\n--- end DIAG ---`
-    );
-    throw error;
-  } finally {
-    page.off('response', onResponse);
-  }
-}
-
 /** Opens the agentless create page for every aws policy template, with Identity Federation. */
 async function openAgentlessAwsWithIdentityFederation(page: ScoutPage) {
-  await diagGotoAndExpectSelector(page, 'integrations/detail/aws/add-integration');
+  await page.gotoApp('integrations/detail/aws/add-integration');
+  await expect(page.getByTestId(credentialSelector)).toBeVisible();
   const agentless = page.getByRole('radio', { name: /Elastic Managed Integration/ });
   await expect(agentless).toBeVisible();
   if (!(await agentless.isChecked())) {
@@ -399,9 +345,6 @@ test.describe(
   () => {
     // kibana#309100: the page renders without the package's Setup Access selector while the
     // preconfigured install is still in flight.
-    // DIAG kibana#309100 (temporary, revert before merge): keep a trace of each failed test.
-    test.use({ trace: 'retain-on-failure' });
-
     test.beforeAll(async ({ kbnClient }) => {
       test.setTimeout(AWS_PACKAGE_READY_TIMEOUT_MS);
       await waitForAwsPackage(kbnClient);
