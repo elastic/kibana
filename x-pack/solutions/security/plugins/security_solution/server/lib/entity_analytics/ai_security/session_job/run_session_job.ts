@@ -145,6 +145,26 @@ export const runAiAgentSessionJob = async ({
   );
   const noGroups: ReadonlyMap<string, NormalisedGroup> = new Map();
 
+  // What the two passes of an install read is the same: the launches' end times and their descendants'
+  // starts, with the same arguments. The first pass reads them and the second uses what it read.
+  // Kept for this run only.
+  const installReads = new Map<
+    string,
+    Promise<
+      [Awaited<ReturnType<typeof readEndTimes>>, Awaited<ReturnType<typeof readDescendantStarts>>]
+    >
+  >();
+  const readInstallOnce = (install: AgentIdentity) => {
+    const kept = installReads.get(install.entityId);
+    if (kept) return kept;
+    const reads = Promise.all([
+      readEndTimes(esClient, namespace, install, window.from, signal),
+      readDescendantStarts(esClient, namespace, install, window, signal),
+    ]);
+    installReads.set(install.entityId, reads);
+    return reads;
+  };
+
   // The process join, one step for every source with an exact session link. Pass one finds each
   // launch's native session ID, so the groups to join are read once.
   const joinInstall = async (
@@ -155,11 +175,11 @@ export const runAiAgentSessionJob = async ({
     const rules = getToolProcessRules(install.agentName);
     const ownEvents = eventsByAgent.get(install.entityId);
     if (!rules || !ownEvents || ownEvents.length === 0) return [];
-    const [endTimes, descendantEvents, sideEffects] = await Promise.all([
-      readEndTimes(esClient, namespace, install, window.from, signal),
-      readDescendantStarts(esClient, namespace, install, window, signal),
-      // The files and destinations are only counted for the summaries that are written.
-      withReach
+    const [[endTimes, descendantEvents], sideEffects] = await Promise.all([
+      readInstallOnce(install),
+      // The files and destinations are only counted for the summaries that are written. A dry run
+      // writes none, and nothing that reads one shows them.
+      withReach && !dryRun
         ? timed(() => readSideEffects(esClient, namespace, install, window, signal))
         : undefined,
     ]);
