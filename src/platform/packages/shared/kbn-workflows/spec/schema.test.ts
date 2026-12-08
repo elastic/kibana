@@ -1428,6 +1428,17 @@ describe('HITL external channel schemas', () => {
     });
   });
 
+  it('preserves the rendered approval message opt-in without introducing a default', () => {
+    const step = { name: 's', type: 'waitForApproval', with: { message: 'approve?' } };
+    expect(
+      WaitForApprovalStepSchema.parse({
+        ...step,
+        with: { ...step.with, chatShowRenderedMessage: true },
+      }).with
+    ).toEqual({ message: 'approve?', chatShowRenderedMessage: true });
+    expect(WaitForApprovalStepSchema.parse(step).with).toEqual({ message: 'approve?' });
+  });
+
   it('accepts a legacy approval channel message without offering it for autocomplete', () => {
     const result = WaitForApprovalStepSchema.safeParse({
       name: 's',

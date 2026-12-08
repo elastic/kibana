@@ -43,6 +43,7 @@ export class FlowControlMonacoStepHandler extends BaseMonacoConnectorHandler {
         : connectorType === 'waitForApproval'
           ? [
               '- `message` _(optional)_ — Message displayed to approvers',
+              '- `chatShowRenderedMessage` _(optional boolean)_ — Show the saved rendered approval message on the Agent Builder Resume card; fall back to the definition message when unavailable',
               '- `approveLabel` _(optional)_ — Label for the approve action (default: Approve)',
               '- `rejectLabel` _(optional)_ — Label for the reject action (default: Decline)',
               '- `channels` _(optional)_ — External notification channels (`slack`, `slack_api`, `email`, `slack2`, `teams`, `servicenow`, `http`)',
