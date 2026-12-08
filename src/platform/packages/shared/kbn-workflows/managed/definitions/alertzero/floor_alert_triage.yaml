@@ -72,6 +72,8 @@ consts:
 # =============================================================================
 #
 # Pipeline:
+#   0. read_analysis_tag_prefix — the tag prefix the standalone Alert Analysis uses; the default
+#                                 when it cannot be read. Never stops the sweep
 #   1. read_headroom            — is Task Manager keeping up? behind or unknown starts nothing
 #   1b. match_fp_decisions      — when headroom is ok, match the open backlog against approved
 #                                 decisions, before planning
@@ -86,6 +88,32 @@ consts:
 # between claim and record leaves claims the next sweep finds dead and plans again.
 
 steps:
+  # ---------------------------------------------------------------------------
+  # 0. The tag prefix of the standalone Alert Analysis. An alert that carries it was analysed
+  #    outside this Worker and is left alone. A space can set its own prefix, and until the
+  #    standalone feature is removed it can still tag alerts with it, so the sweep takes the
+  #    prefix from the same route the standalone feature reads. A temporary bridge: the step
+  #    deletes with the `analysis_tag_prefix` input of the planner steps once the feature is gone.
+  #
+  #    Fails open. Any failure (the route is removed, the caller lacks the privilege, a bad
+  #    request) leaves the output null, and the planner steps fall back to the default prefix.
+  #    Once the route is gone this logs a step failure on every sweep. It only takes the prefix
+  #    and ignores whether the standalone feature is turned on, so it never stops a sweep.
+  #    `elastic-api-version` is the route's ALERT_ANALYSIS_WORKFLOW_API_VERSION
+  #    (security_solution `common/workflows/alert_analysis_workflow.ts`).
+  # ---------------------------------------------------------------------------
+  - name: read_analysis_tag_prefix
+    type: kibana.request
+    on-failure:
+      continue: true
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/internal/security_solution/alert_analysis_workflow/runtime_config"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "1"
+        Content-Type: application/json
+
   # ---------------------------------------------------------------------------
   # 1. Task Manager headroom. `behind` (workflow:run tasks overdue by more than two minutes,
   #    cluster-wide) and `unknown` (the read failed) both start nothing.
@@ -110,7 +138,7 @@ steps:
     on-failure:
       continue: true
     with:
-      analysis_tag_prefix: "alert-analysis"
+      analysis_tag_prefix: "{{ steps.read_analysis_tag_prefix.output.tagPrefix | default: 'alert-analysis' }}"
       lookback_hours: "${{ consts.worker_settings.extras.lookbackHours }}"
       min_severity: "${{ consts.worker_settings.extras.minSeverity }}"
       exclude_building_blocks: "${{ consts.worker_settings.extras.excludeBuildingBlocks }}"
@@ -130,7 +158,7 @@ steps:
         delay: 10s
     with:
       batch_workflow_id: "{{ consts.batch_workflow_id }}"
-      analysis_tag_prefix: "alert-analysis"
+      analysis_tag_prefix: "{{ steps.read_analysis_tag_prefix.output.tagPrefix | default: 'alert-analysis' }}"
       budget_per_hour: "${{ consts.worker_settings.extras.budgetPerHour }}"
       interval_minutes: "${{ consts.schedule_interval_minutes }}"
       lookback_hours: "${{ consts.worker_settings.extras.lookbackHours }}"
