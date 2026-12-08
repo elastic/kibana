@@ -671,7 +671,8 @@ describe('Hunt Watch worker chain', () => {
       template: string,
       readOutput: unknown,
       writeEvidenceError?: string,
-      settledByCap?: boolean
+      settledByCap?: boolean,
+      gaveUpWrite?: Record<string, unknown>
     ): string =>
       liquid
         .parseAndRenderSync(template, {
@@ -687,6 +688,7 @@ describe('Hunt Watch worker chain', () => {
                 ? {}
                 : { write_evidence: { output: { acknowledged: true, settledByCap } } }
               : { write_evidence: { error: { message: writeEvidenceError } } }),
+            ...(gaveUpWrite === undefined ? {} : { write_evidence_gave_up: gaveUpWrite }),
           },
         })
         .trim();
@@ -816,6 +818,59 @@ describe('Hunt Watch worker chain', () => {
       expect(reason(failed)).toBe('Hunt coordinator failed');
     });
 
+    describe('a hunt that did not finish, counted toward the retry bound', () => {
+      const running = { data: { state: 'running' } };
+      const failed = { data: { state: 'failed', error: { message: 'Hunt coordinator failed' } } };
+      const counted = { output: { acknowledged: true, settledByCap: false } };
+      const retired = { output: { acknowledged: true, settledByCap: true } };
+      const gaveUpStatus = (readOutput: unknown, gaveUpWrite: Record<string, unknown>) =>
+        render(variables.result_status, readOutput, undefined, undefined, gaveUpWrite);
+      const gaveUpReason = (readOutput: unknown, gaveUpWrite: Record<string, unknown>) =>
+        render(variables.result_reason, readOutput, undefined, undefined, gaveUpWrite);
+
+      const COUNTED_NOTE =
+        'This attempt did not finish and counts toward retiring the report: it stays eligible for a later sweep and is retired as incomplete after 3 attempts in a row without new coverage.';
+      const RETIRED_NOTE =
+        'This report is retired as incomplete: 3 attempts in a row ended without new coverage, so no later sweep selects it, and a manual run targeting it replays it.';
+
+      it('stays failed and says the report stays eligible, with attempts bounded', () => {
+        expect(gaveUpStatus(running, counted)).toBe('failed');
+        expect(gaveUpReason(running, counted)).toBe(`${COUNTED_NOTE} ${LIMIT_REASON}`);
+      });
+
+      it('is retired_incomplete when the attempt retired the report', () => {
+        expect(gaveUpStatus(running, retired)).toBe('retired_incomplete');
+        expect(gaveUpReason(running, retired)).toBe(`${RETIRED_NOTE} ${LIMIT_REASON}`);
+      });
+
+      it('counts a failed envelope the same way', () => {
+        expect(gaveUpStatus(failed, counted)).toBe('failed');
+        expect(gaveUpReason(failed, counted)).toBe(`${COUNTED_NOTE} Hunt coordinator failed`);
+        expect(gaveUpStatus(failed, retired)).toBe('retired_incomplete');
+        expect(gaveUpReason(failed, retired)).toBe(`${RETIRED_NOTE} Hunt coordinator failed`);
+      });
+
+      it('stays failed, quoting the error, when the attempt could not be recorded', () => {
+        const writeFailed = { error: { message: 'HTTP 500: write failed' } };
+        expect(gaveUpStatus(running, writeFailed)).toBe('failed');
+        expect(gaveUpReason(running, writeFailed)).toBe(
+          `This attempt did not finish and could not be recorded on the report (HTTP 500: write failed), so the report stays eligible for a later sweep. ${LIMIT_REASON}`
+        );
+      });
+
+      it('headlines the run as unfinished rather than as never run', () => {
+        expect(render(variables.result_headline, running)).toBe('hunt did not finish');
+        expect(render(variables.result_headline, failed)).toBe('hunt did not finish');
+        expect(
+          liquid
+            .parseAndRenderSync(variables.result_headline, {
+              steps: { run_hunt_coordinator: { error: { message: 'HTTP 500' } } },
+            })
+            .trim()
+        ).toBe('hunt did not run');
+      });
+    });
+
     it('still names the missing Investigation first, before any envelope state', () => {
       const rendered = liquid
         .parseAndRenderSync(variables.result_reason, {
@@ -836,6 +891,53 @@ describe('Hunt Watch worker chain', () => {
         })
         .trim();
       expect(rendered).toBe('HTTP 500: {"message":"x"}');
+    });
+  });
+
+  describe('hunt — write_evidence_gave_up', () => {
+    const step = stepIn(huntSteps, 'write_evidence_gave_up');
+    const runs = (steps: Record<string, unknown>): unknown =>
+      evaluateExpression(step?.if ?? '', { steps });
+    const started = { output: { run_id: 'run-1', result_attachment_id: 'att-1' } };
+
+    it.each([
+      ['the poll ended on a run still running', { data: { state: 'running' } }],
+      ['the run reported failure', { data: { state: 'failed' } }],
+    ])('records the attempt when %s', (_name, readOutput) => {
+      expect(
+        runs({ run_hunt_coordinator: started, read_hunt_result: { output: readOutput } })
+      ).toBe(true);
+    });
+
+    it('records the attempt when every read failed and nothing was ever read', () => {
+      expect(runs({ run_hunt_coordinator: started })).toBe(true);
+    });
+
+    it('leaves a finished run to write_evidence', () => {
+      expect(
+        runs({
+          run_hunt_coordinator: started,
+          read_hunt_result: { output: { data: { state: 'completed' } } },
+        })
+      ).toBe(false);
+    });
+
+    it('records nothing when the coordinator never started', () => {
+      expect(runs({ run_hunt_coordinator: { error: { message: 'HTTP 500' } } })).toBe(false);
+    });
+
+    it('continues on failure, and runs before the status is resolved and the result deleted', () => {
+      const names = hunt.steps.map(({ name }) => name);
+      expect(step?.['on-failure']?.continue).toBe(true);
+      expect(names.indexOf('write_evidence_gave_up')).toBeGreaterThan(
+        names.indexOf('write_evidence')
+      );
+      expect(names.indexOf('write_evidence_gave_up')).toBeLessThan(
+        names.indexOf('resolve_result_status')
+      );
+      expect(names.indexOf('write_evidence_gave_up')).toBeLessThan(
+        names.indexOf('delete_hunt_result')
+      );
     });
   });
 

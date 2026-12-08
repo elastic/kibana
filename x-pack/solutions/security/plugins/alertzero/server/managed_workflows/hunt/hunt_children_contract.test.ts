@@ -25,8 +25,10 @@ import {
   SYSTEM_SECURITY_HUNT_PACKAGE_REPORT_ID,
   SYSTEM_SECURITY_HUNT_PROPOSAL_GATE_ID,
   WRITE_HUNT_EVIDENCE_URL,
+  WriteHuntEvidenceRequestBody,
 } from '@kbn/alertzero-common';
 import { MAX_HUNT_TECHNIQUE_IDS } from '../../../common/hunt_technique_limit';
+import { MAX_HUNT_RETRY_ATTEMPTS } from '../../services/watches/hunt/common/write_hunt_evidence';
 
 interface NestedStep {
   name: string;
@@ -276,6 +278,56 @@ describe('system-security-hunt-execute', () => {
     expect(body.retryableReasons).toBe(
       '${{ steps.read_hunt_result.output.data.result.retryable_reasons }}'
     );
+  });
+
+  describe('a hunt that did not finish', () => {
+    it('records the attempt when the coordinator started but its last read was not completed', () => {
+      const step = stepNamed(workflow, 'write_evidence_gave_up');
+
+      expect(step.type).toBe('kibana.request');
+      expect(step.if).toBe(
+        "${{ steps.run_hunt_coordinator.output.result_attachment_id != nil and steps.read_hunt_result.output.data.state != 'completed' }}"
+      );
+      expect(step.with?.path).toBe(`/s/{{ workflow.spaceId }}${WRITE_HUNT_EVIDENCE_URL}`);
+      expect(step['on-failure']).toEqual({ continue: true });
+    });
+
+    it('sends a body the route accepts, marked as a give-up with no result', () => {
+      const body = stepNamed(workflow, 'write_evidence_gave_up').with?.body;
+
+      expect(WriteHuntEvidenceRequestBody.parse(body)).toEqual({
+        reportId: '{{ inputs.reportId }}',
+        runId: '{{ inputs.runId }}',
+        hasConfirmedHit: false,
+        completeness: 'incomplete_retryable',
+        totalHits: 0,
+        gaveUp: true,
+      });
+    });
+
+    it('runs before the status is resolved and the result attachment is deleted', () => {
+      const names = workflow.steps.map((step) => step.name);
+
+      expect(names.indexOf('write_evidence_gave_up')).toBeGreaterThan(
+        names.indexOf('poll_hunt_coordinator')
+      );
+      expect(names.indexOf('write_evidence_gave_up')).toBeLessThan(
+        names.indexOf('resolve_result_status')
+      );
+      expect(names.indexOf('write_evidence_gave_up')).toBeLessThan(
+        names.indexOf('delete_hunt_result')
+      );
+    });
+
+    it('names the retry bound the route enforces', () => {
+      const { result_reason: reason } = stepNamed(workflow, 'resolve_result_status').with as Record<
+        string,
+        string
+      >;
+
+      expect(reason).toContain(`after ${MAX_HUNT_RETRY_ATTEMPTS} attempts in a row`);
+      expect(reason).toContain(`${MAX_HUNT_RETRY_ATTEMPTS} attempts in a row ended`);
+    });
   });
 
   it('writes the coordinator narrative as the hunt results message', () => {

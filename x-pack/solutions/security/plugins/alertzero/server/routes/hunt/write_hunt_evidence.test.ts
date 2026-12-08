@@ -7,6 +7,7 @@
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { MAX_HUNT_RETRY_ATTEMPTS } from '../../services/watches/hunt/common/write_hunt_evidence';
 import type { RouteDependencies } from '../register_routes';
 import { registerWriteHuntEvidenceRoute } from './write_hunt_evidence';
 
@@ -38,8 +39,15 @@ const makeDeps = ({ spaceId = 'default' }: { spaceId?: string } = {}) => {
     }),
   };
 
+  const validateBody = (body: unknown) =>
+    addVersion.mock.calls[0][0].validate.request.body(body, {
+      ok: (value: unknown) => ({ value }),
+      badRequest: (message: string) => ({ error: message }),
+    });
+
   return {
     routeConfig: router.versioned.post.mock.calls[0][0],
+    validateBody,
     handler: addVersion.mock.calls[0][1] as (
       context: unknown,
       request: ReturnType<typeof httpServerMock.createKibanaRequest>,
@@ -218,6 +226,65 @@ describe('registerWriteHuntEvidenceRoute', () => {
         }),
       })
     );
+  });
+
+  describe('a hunt child that gave up waiting for the coordinator', () => {
+    const gaveUpBody = {
+      reportId: 'report-1',
+      runId: 'run-1',
+      hasConfirmedHit: false,
+      completeness: 'incomplete_retryable',
+      totalHits: 0,
+      gaveUp: true,
+    };
+
+    it('accepts gaveUp in the request body', () => {
+      const { validateBody } = makeDeps();
+
+      expect(validateBody(gaveUpBody)).toEqual({ value: gaveUpBody });
+    });
+
+    it('records the attempt, although the run searched nothing', async () => {
+      const { handler, context, asInternalUser } = makeDeps();
+
+      await handler(context, requestFor(gaveUpBody), httpServerMock.createResponseFactory());
+
+      expect(asInternalUser.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          script: expect.objectContaining({
+            params: expect.objectContaining({
+              stamp: false,
+              coverage_pending: true,
+              count_run: true,
+            }),
+          }),
+        })
+      );
+    });
+
+    it('reports settledByCap when the attempt retired the report', async () => {
+      const { handler, context, asInternalUser } = makeDeps();
+      asInternalUser.update.mockResolvedValue({
+        get: {
+          _source: {
+            evidence: [
+              {
+                space_id: 'default',
+                coverage_pending: false,
+                hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
+              },
+            ],
+          },
+        },
+      });
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor(gaveUpBody), response);
+
+      expect(response.ok).toHaveBeenCalledWith({
+        body: { acknowledged: true, settledByCap: true },
+      });
+    });
   });
 
   it('passes the gap reasons through, so an environment gap does not count toward the retry bound', async () => {

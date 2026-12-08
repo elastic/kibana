@@ -560,6 +560,55 @@ describe('writeHuntEvidence', () => {
     });
   });
 
+  describe('a hunt child that gave up waiting for the coordinator', () => {
+    const gaveUp = {
+      spaceId: 'default',
+      reportId: 'report-1',
+      runId: 'run-1',
+      hasConfirmedHit: false,
+      completeness: 'incomplete_retryable' as const,
+      totalHits: 0,
+      gaveUp: true,
+    };
+
+    it('records the attempt even though it searched nothing and left nothing pending', async () => {
+      const esClient = makeEsClient();
+
+      await write(esClient, gaveUp);
+
+      expect(esClient.update).toHaveBeenCalledTimes(1);
+      expect(esClient.update.mock.calls[0][0].script.params).toEqual(
+        expect.objectContaining({
+          stamp: false,
+          coverage_pending: true,
+          count_run: true,
+          searched_technique_ids: [],
+          pending_technique_ids: null,
+          last_hunt_status: 'incomplete',
+          max_retries: MAX_HUNT_RETRY_ATTEMPTS,
+        })
+      );
+    });
+
+    it('leaves the report eligible while it is under the retry bound', async () => {
+      const esClient = makeEsClient([
+        { space_id: 'default', coverage_pending: true, hunt_retry_count: 1 },
+      ]);
+
+      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: false });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('reports the retirement once the attempt reaches the retry bound', async () => {
+      const esClient = makeEsClient([
+        { space_id: 'default', coverage_pending: false, hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS },
+      ]);
+
+      expect(await write(esClient, gaveUp)).toEqual({ settledByCap: true });
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('retired as incomplete'));
+    });
+  });
+
   it('warns when the cap settled a run that wanted to continue', async () => {
     const esClient = makeEsClient([{ space_id: 'default', coverage_pending: false }]);
 
