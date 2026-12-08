@@ -78,44 +78,44 @@ export const Intro = () => {
           <EuiFlexGroup gutterSize="s">
             <EuiFlexItem>
               <EuiFieldText
-              compressed
-              readOnly
-              value={REFERENCE_APP_REPO_URL}
-              aria-label={REPO_URL_ARIA_LABEL}
-              data-test-subj="elasticsearchHomeReferenceAppRepoUrl"
-              append={
-                <EuiCopy textToCopy={REFERENCE_APP_REPO_URL}>
-                  {(copy) => (
-                    <EuiToolTip content={COPY_REPO_ARIA_LABEL} disableScreenReaderOutput>
-                      <EuiButtonIcon
-                        iconType="copy"
-                        color="text"
-                        onClick={copy}
-                        aria-label={COPY_REPO_ARIA_LABEL}
-                        data-test-subj="elasticsearchHomeReferenceAppRepoUrlCopy"
-                        // data-telemetry-id={getTelemetryId('referenceApp-copyRepoUrl')}
-                      />
-                    </EuiToolTip>
-                  )}
-                </EuiCopy>
-              }
-            />
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
+                compressed
+                readOnly
+                value={REFERENCE_APP_REPO_URL}
+                aria-label={REPO_URL_ARIA_LABEL}
+                data-test-subj="elasticsearchHomeReferenceAppRepoUrl"
+                append={
+                  <EuiCopy textToCopy={REFERENCE_APP_REPO_URL}>
+                    {(copy) => (
+                      <EuiToolTip content={COPY_REPO_ARIA_LABEL} disableScreenReaderOutput>
+                        <EuiButtonIcon
+                          iconType="copy"
+                          color="text"
+                          onClick={copy}
+                          aria-label={COPY_REPO_ARIA_LABEL}
+                          data-test-subj="elasticsearchHomeReferenceAppRepoUrlCopy"
+                          // data-telemetry-id={getTelemetryId('referenceApp-copyRepoUrl')}
+                        />
+                      </EuiToolTip>
+                    )}
+                  </EuiCopy>
+                }
+              />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
               <EuiButton
-              size="s"
-              fill
-              iconType="sparkles"
-              onClick={() => setIsPromptModalOpen(true)}
-              data-test-subj="elasticsearchHomeReferenceAppPromptAgentButton"
-              data-telemetry-id={getTelemetryId('referenceApp-promptAgent')}
-            >
-              {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.promptAgent', {
-                defaultMessage: 'Prompt your agent',
-              })}
-            </EuiButton>
-          </EuiFlexItem>
-        </EuiFlexGroup>    
+                size="s"
+                fill
+                iconType="sparkles"
+                onClick={() => setIsPromptModalOpen(true)}
+                data-test-subj="elasticsearchHomeReferenceAppPromptAgentButton"
+                data-telemetry-id={getTelemetryId('referenceApp-promptAgent')}
+              >
+                {i18n.translate('xpack.elasticsearchHome.referenceAppWizard.promptAgent', {
+                  defaultMessage: 'Prompt your agent',
+                })}
+              </EuiButton>
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </EuiFlexItem>
         <EuiFlexItem>
           <EuiPanel
