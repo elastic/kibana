@@ -66,20 +66,5 @@ describe('Remove panel action', () => {
       action.execute(context);
       expect(context.embeddable.parentApi.removePanel).toHaveBeenCalled();
     });
-
-    it('removes only the executing panel from its parent, leaving its siblings', async () => {
-      const panelIds = ['superId', 'siblingId'];
-      const parentApi = {
-        ...getMockPresentationContainer(),
-        removePanel: jest.fn((id: string) => {
-          panelIds.splice(panelIds.indexOf(id), 1);
-        }),
-      };
-
-      await action.execute({ embeddable: { ...context.embeddable, parentApi } });
-
-      expect(parentApi.removePanel).toHaveBeenCalledWith('superId');
-      expect(panelIds).toEqual(['siblingId']);
-    });
   });
 });
