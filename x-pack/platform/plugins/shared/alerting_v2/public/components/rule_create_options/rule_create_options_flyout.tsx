@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   EuiBadge,
   EuiButtonIcon,
@@ -14,7 +14,6 @@ import {
   EuiFlyout,
   EuiFlyoutBody,
   EuiFlyoutHeader,
-  EuiSpacer,
   EuiTitle,
   EuiToolTip,
 } from '@elastic/eui';
@@ -25,8 +24,8 @@ import {
   useEuiFlyoutReregister,
 } from '@kbn/alerting-v2-rule-form';
 import { i18n } from '@kbn/i18n';
-import { RuleCreateSearch, type RuleCreateSearchProps } from '../rule_create_search';
 import { RuleCreateOptionsPanel, type LegacyRuleTypeItem } from './rule_create_options_panel';
+import { RuleCreateSearchContainer } from './rule_create_search_container';
 
 const FLYOUT_TITLE_ID = 'ruleCreateOptionsFlyoutTitle';
 const CLOSE_LABEL = i18n.translate('xpack.alertingV2.ruleCreateOptionsFlyout.close', {
@@ -46,7 +45,7 @@ export interface RuleCreateOptionsFlyoutProps {
   onClose: () => void;
   onCreateEsqlRule: () => void;
   onCreateWithAgent: () => void;
-  onCreateThresholdRule?: () => void;
+  onCreateBuilderRule?: (type: string) => void;
   onBuildSequence?: () => void;
   legacyRuleTypes?: LegacyRuleTypeItem[];
   /**
@@ -60,23 +59,31 @@ export interface RuleCreateOptionsFlyoutProps {
    * Cascades while the form is not open dismiss the picker.
    */
   retainOnCascade?: boolean;
-  /** Shows the create rule search above the options. Omit to render the options only. */
-  search?: RuleCreateSearchProps;
+  /**
+   * Shows the create rule search above the options. Omit to render the options only.
+   * Nothing is shown while the unified rule creation flag is off.
+   */
+  showSearch?: boolean;
 }
 
 export const RuleCreateOptionsFlyout = ({
   onClose,
   onCreateEsqlRule,
   onCreateWithAgent,
-  onCreateThresholdRule,
+  onCreateBuilderRule,
   onBuildSequence,
   legacyRuleTypes,
   historyKey,
   retainOnCascade = false,
-  search,
+  showSearch = false,
 }: RuleCreateOptionsFlyoutProps) => {
   const isStacked = historyKey !== undefined;
   const { flyoutKey, reregister } = useEuiFlyoutReregister();
+
+  const onCreateThresholdRule = useMemo(
+    () => (onCreateBuilderRule ? () => onCreateBuilderRule('threshold') : undefined),
+    [onCreateBuilderRule]
+  );
 
   const handleFlyoutClose: EuiFlyoutProps['onClose'] = useCallback(
     (_event, meta) => {
@@ -156,17 +163,19 @@ export const RuleCreateOptionsFlyout = ({
         </EuiFlexGroup>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {search ? (
-          <>
-            <RuleCreateSearch {...search} />
-            <EuiSpacer size="l" />
-          </>
+        {showSearch ? (
+          <RuleCreateSearchContainer
+            onClose={onClose}
+            onCreateEsqlRule={onCreateEsqlRule}
+            onCreateThresholdRule={onCreateThresholdRule}
+            onBuildSequence={onBuildSequence}
+          />
         ) : null}
         <RuleCreateOptionsPanel
           layout="vertical"
           onCreateEsqlRule={onCreateEsqlRule}
           onCreateWithAgent={onCreateWithAgent}
-          onCreateThresholdRule={onCreateThresholdRule}
+          onCreateBuilderRule={onCreateBuilderRule}
           onBuildSequence={onBuildSequence}
           legacyRuleTypes={legacyRuleTypes}
         />

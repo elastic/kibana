@@ -17,7 +17,7 @@ import {
   FRUSTRATION_CLICK_COUNT,
 } from '../../../../common/otel_data';
 import {
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_PATTERN,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
   type SessionListResponse,
@@ -35,9 +35,13 @@ const LOGS_INDEX = 'logs-generic.otel-default';
 const TRACES_INDEX = 'traces-generic.otel-default';
 /** Where EDOT Browser's session replay writes, a match of the OTel logs pattern the task reads. */
 const REPLAY_INDEX = 'logs-rum.replay.otel-default';
+/** Separate data streams whose dynamic mappings diverge (`long` vs `float`/`keyword`). */
+const UNION_LONG_INDEX = 'logs-dx.union_long.otel-test';
+const UNION_FLOAT_INDEX = 'logs-dx.union_float.otel-test';
 
 /** An application and environment no other suite uses, so its summaries are exactly these. */
 const APP = 'dx-sessions-contract';
+const UNION_APP = 'dx-sessions-union';
 const SESSIONS_LIST_PATH = `internal/digital_experience/applications/${APP}/sessions`;
 const ENVIRONMENT = 'dx-sessions-contract-env';
 // Uppercase, as EDOT iOS writes them: the hash ranges take any id.
@@ -45,6 +49,8 @@ const SESSION = 'DX-CONTRACT-SESSION-1';
 const SESSION_AFTER_NEW_KEY = 'DX-CONTRACT-SESSION-2';
 /** In the window of `SESSION`, without its frustration signals, for the frustration filter to leave out. */
 const CALM_SESSION = 'DX-CONTRACT-SESSION-3';
+/** Spans `UNION_LONG_INDEX` and `UNION_FLOAT_INDEX` so the task must resolve conflicting field types. */
+const UNION_SESSION = 'DX-CONTRACT-SESSION-UNION';
 
 /** The element of the rage clicks; the dead click is on another one. */
 const FRUSTRATED_TARGET = '#pay';
@@ -221,13 +227,75 @@ const ingestEvents = async (
   }
 };
 
-const deleteEvents = (esClient: EsClient) =>
-  esClient.deleteByQuery({
+const deleteUnionDataStreams = async (esClient: EsClient) => {
+  await Promise.all(
+    [UNION_LONG_INDEX, UNION_FLOAT_INDEX].map((name) =>
+      esClient.indices.deleteDataStream({ name }, { ignore: [404] })
+    )
+  );
+};
+
+/**
+ * Ingests one session across two `logs-*.otel-*` data streams whose dynamic mappings diverge:
+ * integers (`long`) in `UNION_LONG_INDEX`, decimals (`float`) and string `user.id` (`keyword`) in
+ * `UNION_FLOAT_INDEX`. Mirrors backing-index rollovers where ES|QL sees union-typed fields.
+ */
+const ingestUnionEvents = async (esClient: EsClient, startMs: number) => {
+  const unionResource = {
+    attributes: {
+      ...resource.attributes,
+      'service.name': UNION_APP,
+    },
+  };
+  const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
+  const doc = (offsetMs: number, eventName: string, attributes: Record<string, unknown>) => ({
+    '@timestamp': at(offsetMs),
+    event_name: eventName,
+    resource: unionResource,
+    attributes: { 'session.id': UNION_SESSION, ...attributes },
+  });
+  const { errors, items } = await esClient.bulk({
+    refresh: 'wait_for',
+    operations: [
+      { create: { _index: UNION_LONG_INDEX } },
+      doc(0, 'browser.navigation_timing', {
+        'url.full': url('/union'),
+        'browser.navigation_timing.load_event_end': 1500,
+        'user.id': 42,
+      }),
+      { create: { _index: UNION_LONG_INDEX } },
+      doc(2 * SECOND_MS, 'browser.web_vital', {
+        'browser.web_vital.name': 'LCP',
+        'browser.web_vital.value': 2000,
+      }),
+      { create: { _index: UNION_FLOAT_INDEX } },
+      doc(5 * SECOND_MS, 'browser.navigation_timing', {
+        'url.full': url('/union'),
+        'browser.navigation_timing.load_event_end': 1200.5,
+        'http.response.status_code': '200',
+        'user.id': 'user-42',
+      }),
+      { create: { _index: UNION_FLOAT_INDEX } },
+      doc(6 * SECOND_MS, 'browser.web_vital', {
+        'browser.web_vital.name': 'cls',
+        'browser.web_vital.value': 0.1,
+      }),
+    ],
+  });
+  if (errors) {
+    throw new Error(`Could not ingest union events: ${JSON.stringify(items)}`);
+  }
+};
+
+const deleteEvents = async (esClient: EsClient) => {
+  await deleteUnionDataStreams(esClient);
+  await esClient.deleteByQuery({
     index: [LOGS_INDEX, TRACES_INDEX, REPLAY_INDEX],
     query: { term: { 'resource.attributes.service.name': APP } },
     refresh: true,
     ignore_unavailable: true,
   });
+};
 
 /** Runs the summaries task now instead of at its next interval. */
 const runSessionsTask = (kbnClient: KbnClient) =>
@@ -239,7 +307,7 @@ const runSessionsTask = (kbnClient: KbnClient) =>
 
 const getSummary = async (esClient: EsClient, sessionId: string) => {
   const { hits } = await esClient.search({
-    index: SESSIONS_INDEX,
+    index: SESSIONS_INDEX_PATTERN,
     ignore_unavailable: true,
     query: { term: { 'session.id': sessionId } },
   });
@@ -313,6 +381,7 @@ apiTest.describe(
           // event to after its last: only that a replay exists reaches the summary.
           await ingestEvents(esClient, SESSION, startMs, { replay: true });
           await ingestEvents(esClient, CALM_SESSION, startMs, { frustrated: false });
+          await ingestUnionEvents(esClient, startMs);
           const status = await enable(apiClient);
           expect(status).toMatchObject({ installed: true, apiKeyInvalid: false });
 
@@ -321,7 +390,9 @@ apiTest.describe(
               async () => {
                 await runSessionsTask(kbnClient);
                 const summaries = await Promise.all(
-                  [SESSION, CALM_SESSION].map((sessionId) => getSummary(esClient, sessionId))
+                  [SESSION, CALM_SESSION, UNION_SESSION].map((sessionId) =>
+                    getSummary(esClient, sessionId)
+                  )
                 );
                 return summaries.every((summary) => summary !== undefined);
               },
@@ -332,7 +403,8 @@ apiTest.describe(
           const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
           const noSamples = { count: 0, good: 0, needs_improvement: 0, poor: 0 };
           expect(await getSummary(esClient, SESSION)).toStrictEqual({
-            session: { id: SESSION },
+            // The test events report no sampling rate: the session counts as recorded in full.
+            session: { id: SESSION, sampling_rate: 1 },
             service: { name: APP, version: null },
             start_time: at(0),
             end_time: at(30 * SECOND_MS),
@@ -351,6 +423,8 @@ apiTest.describe(
             frustration_pages: ['/home'],
             http_request_count: 3,
             http_failed_request_count: 2,
+            // All three requests report 10 ms, one with no response.
+            http_request_duration: { sum_ms: 30, count: 3 },
             bounced: false,
             has_replay: true,
             // Pages in first-view order, once each, without their query string.
@@ -370,7 +444,12 @@ apiTest.describe(
               fcp: noSamples,
               ttfb: noSamples,
             },
-            load_time: { p75: 1500, count: 1 },
+            // Each sample as its 2% bucket, to 4 significant digits.
+            web_vital_histograms: {
+              lcp: { values: [2007], counts: [1] },
+              cls: { values: [0.1005], counts: [1] },
+            },
+            load_time: { p75: 1500, count: 1, histogram: { values: [1491], counts: [1] } },
             search: [
               SESSION.toLowerCase(),
               'jane@example.com',
@@ -384,6 +463,16 @@ apiTest.describe(
           });
 
           expect(await getSummary(esClient, CALM_SESSION)).toMatchObject({ has_replay: false });
+          expect(await getSummary(esClient, UNION_SESSION)).toMatchObject({
+            service: { name: UNION_APP, version: null },
+            user: { key: 'user-42' },
+            web_vitals: { lcp: 2000, inp: null, cls: Math.fround(0.1), fcp: null, ttfb: null },
+            web_vital_samples: {
+              lcp: { count: 1, good: 1, needs_improvement: 0, poor: 0 },
+              cls: { count: 1, good: 1, needs_improvement: 0, poor: 0 },
+            },
+            load_time: { count: 2 },
+          });
 
           await expect
             .poll(

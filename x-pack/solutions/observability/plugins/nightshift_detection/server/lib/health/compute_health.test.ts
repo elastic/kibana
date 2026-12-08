@@ -58,7 +58,10 @@ const createSummary = ({
 const healthyInputs = (overrides: Partial<HealthInputs> = {}): HealthInputs => ({
   now: NOW,
   descriptors: [DESCRIPTOR],
-  summaries: [createSummary({ minutesAgo: 1 }), createSummary({ minutesAgo: 6 })],
+  summaries: [
+    createSummary({ minutesAgo: 1, strategy: { notes: ['newest run note'] } }),
+    createSummary({ minutesAgo: 6, strategy: { notes: ['older run note'] } }),
+  ],
   // The last window ended 6 minutes ago: 5 behind once the settle minute is taken off.
   processedUntil: new Map([[DESCRIPTOR.id, NOW - 6 * MINUTE_MS]]),
   isSetUp: true,
@@ -86,6 +89,7 @@ describe('computeHealth', () => {
           consecutive_failures: 0,
           last_error: null,
           signals_last_hour: 2,
+          last_run_notes: ['newest run note'],
         },
       ],
     });
@@ -196,6 +200,35 @@ describe('computeHealth', () => {
       status: 'stalled',
       reasons: [
         'No run in the last 7 minutes; the last one ended at 2026-11-26T09:52:00.000Z. 2 tick(s) since found the space held by a run that has not ended.',
+      ],
+      last_run_at: '2026-11-26T09:52:00.000Z',
+    });
+  });
+
+  it('is stalled when ticks are refused, and names the latest refusal instead of counting it as a run', () => {
+    const refused = (minutesAgo: number, error: string): RunSummary => ({
+      ...createSummary({ minutesAgo }),
+      status: 'refused',
+      error,
+      strategies: [],
+    });
+
+    expect(
+      computeHealth(
+        healthyInputs({
+          summaries: [
+            refused(1, 'the space has no detection service account'),
+            { ...createSummary({ minutesAgo: 2 }), status: 'busy', strategies: [] },
+            refused(3, 'the account is not the one bound to this space'),
+            createSummary({ minutesAgo: 8 }),
+            refused(9, 'a refusal from before the last run'),
+          ],
+        })
+      )
+    ).toMatchObject({
+      status: 'stalled',
+      reasons: [
+        'No run in the last 7 minutes; the last one ended at 2026-11-26T09:52:00.000Z. 1 tick(s) since found the space held by a run that has not ended. 2 tick(s) were refused; the latest: the space has no detection service account',
       ],
       last_run_at: '2026-11-26T09:52:00.000Z',
     });

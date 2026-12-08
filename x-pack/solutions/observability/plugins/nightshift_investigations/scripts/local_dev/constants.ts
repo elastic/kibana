@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-/** The shared sandbox account of local Kibanas, minted on the eval sandbox cluster. */
+/** The shared sandbox account of local Kibanas, stored in QA Vault for ECP QA sandbox-api. */
 export const LOCAL_DEV_SANDBOX_USERNAME = 'kibana-local-dev';
 
 /** The default superusers of a local stack, tried in turn when `--kibana-auth` is not passed. */
@@ -18,9 +18,9 @@ export const DEFAULT_KIBANA_AUTH = ['elastic:changeme', 'elastic_serverless:chan
  */
 export const LOCAL_SERVERLESS_UIAM_ORGANIZATION_ID = 'org1234567890';
 
-/** The eval sandbox-api, which local Kibanas share with the eval runs. */
-export const EVAL_SANDBOX_HOST = 'eval-sandbox-api.elastic-observability-ocp.elastic.dev';
-export const EVAL_SANDBOX_PORT = 9090;
+/** The ECP QA sandbox-api, which local Kibanas share with the eval runs. */
+export const EVAL_SANDBOX_HOST = 'sandbox-api.zt.qa.elastic.cloud';
+export const EVAL_SANDBOX_PORT = 443;
 
 /**
  * Dev Vault secret names, under `secret/kibana-issues/dev/kbn-evals/`. `nightshift-local-dev` holds
@@ -52,3 +52,15 @@ export const ORCA_SANDBOX_ALLOWED_HOSTS: readonly string[] = ['github.com'];
 
 export const MANAGED_BLOCK_START = '# >>> nightshift local-dev (managed by setup_local_dev.js) >>>';
 export const MANAGED_BLOCK_END = '# <<< nightshift local-dev (managed by setup_local_dev.js) <<<';
+
+/**
+ * River sessions hold no real credential. Kibana calls sandbox-api at its real host through the River
+ * daemon's HTTPS proxy (`grpc_proxy`), trusting the proxy's CA, and River's control plane attaches
+ * the real sandbox-api key and substitutes the ORCA key for its placeholder on the way out. The
+ * address must match what River's `RIVER_SANDBOX_API_ADDRESS` lists.
+ */
+/** Placeholders River replaces. Neither grants anything inside the session. */
+export const RIVER_SANDBOX_API_KEY_PLACEHOLDER = 'river-relay';
+export const RIVER_ORCA_KEY_PLACEHOLDER = 'river-secret:orca-es';
+/** The ORCA cluster, for River mode, which cannot read the evals secret that names it. */
+export const ORCA_URL = 'https://nightshift-orca.es.us-west2.gcp.elastic-cloud.com:443';

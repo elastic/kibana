@@ -101,6 +101,8 @@ Run evaluation suites via the `@kbn/evals` CLI to populate the scores and traces
 
 The `@kbn/evals` CLI sends scores via `POST /internal/evals/scores` rather than writing directly to Elasticsearch. The plugin validates the payload and persists documents to the `.evaluation-scores` data stream.
 
+By default each write waits for the next index refresh (`refresh=wait_for`), so its scores are searchable as soon as the request returns. The CLI sends `refresh=false` instead and calls `POST /internal/evals/scores/_refresh` once each experiment ends. A Kibana without that route ignores `refresh=false` and waits on every write, so a remote Kibana only gets the faster writes once it runs a build that has the route.
+
 For a shared "golden cluster", set `EVAL_KBN_URL` (and optionally `EVAL_KBN_API_KEY`) to route score ingestion and dataset operations to a remote Kibana instance.
 
 ## Workflow-based experiment execution
