@@ -43,7 +43,6 @@ export type SupportedStatsFunction = (typeof SUPPORTED_STATS_COMMAND_OPTION_FUNC
 export const isSupportedStatsFunction = (fnName: string): fnName is SupportedStatsFunction =>
   SUPPORTED_STATS_COMMAND_OPTION_FUNCTIONS.includes(fnName as SupportedStatsFunction);
 
-
 /**
  * ES field types ES|QL reads as another type, so the cast has to target the latter.
  */
@@ -588,8 +587,8 @@ export const isUnsupportedTimeseriesCascadeQuery = (esqlQuery: EsqlQuery): boole
   esqlQuery.ast.commands.filter((cmd) => cmd.name === 'stats').length > 1;
 
 export const constructMatchPhraseExpression = (fieldName: string, value: string) => {
-    return Builder.expression.func.call('match_phrase', [
-      Builder.identifier({ name: removeBackticks(fieldName) }),
-      Builder.expression.literal.string(value),
-    ]);
-  };
+  return Builder.expression.func.call('match_phrase', [
+    Builder.identifier({ name: removeBackticks(fieldName) }),
+    Builder.expression.literal.string(value),
+  ]);
+};

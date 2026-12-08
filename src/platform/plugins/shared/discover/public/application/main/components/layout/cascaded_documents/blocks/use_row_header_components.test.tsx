@@ -309,7 +309,7 @@ describe('useEsqlDataCascadeRowActionHelpers', () => {
             searchable: true,
             filterable: true,
             ...(fieldName === 'tags' ? tagsField : {}),
-          } as unknown as DataViewField)
+          }) as unknown as DataViewField
       );
     };
 
