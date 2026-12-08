@@ -46,7 +46,7 @@ Choose from the questions a user is likely to ask an agent about $0, not from th
 These are the "Tool Design" checks in `review-connector`, applied before the code exists. A given list
 is only extended where it fails them, and each addition is reported as such.
 
-Record the result in the PR description's `## Actions` section (see
+Record the result in the PR description's `## Connector actions` section (see
 [reference/pr-validation-table.md](reference/pr-validation-table.md)), and start your report with it,
 so the user can change the set before the connector is tested.
 
@@ -362,7 +362,7 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
 6. **Run the contract test** and commit the whole `vendor_api/` folder:
 
    ```bash
-   node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_vendor_api_contract.test.ts
+   node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
    ```
 
 ### Self-review before handing off
@@ -371,7 +371,7 @@ First run the deterministic checks, and fix every failure for your connector:
 
 ```bash
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
-node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_vendor_api_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
 ```
 
 They check that the docs page exists at the URL derived from the connector id, that it states the

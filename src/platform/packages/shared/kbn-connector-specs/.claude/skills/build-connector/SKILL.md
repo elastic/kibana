@@ -85,7 +85,7 @@ operations left out, and confirm it with `AskUserQuestion`. In the same confirma
 events: when the vendor pushes webhooks or the connector should be bi-directional, propose the event keys as "Choose the inbound events" in
 `create-connector` describes. A connector that only calls the vendor gets no events; say so. When
 building a batch, confirm every connector's set in one round rather than stopping before each. If the
-user asked not to be interrupted, go ahead with the proposals; the PR's `## Actions` section then says
+user asked not to be interrupted, go ahead with the proposals; the PR's `## Connector actions` section then says
 they are unconfirmed.
 
 Invoke the `create-connector` skill with `$ARGUMENTS` and the agreed actions and events:
@@ -319,7 +319,7 @@ Mark task 9 as `completed`.
 
 Mark task 10 as `in_progress`.
 
-Do one final review using the **review-connector** skill. Verify no TODOs/placeholders, consistent naming, no debug artifacts. Rerun the vendor API contract test (`node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_vendor_api_contract.test.ts`) and, if the connector has a `vendor_api/manifest.json`, `node scripts/connector_vendor_api --connector <id> --check`, as fixes made since Task 1 often leave the artifacts out of date. An exempt connector has no manifest, and `--check` fails without one. The review skill will also run docs quality checks (`docs-check-style`, `crosslink-validator`, `frontmatter-audit`, `content-type-checker`, `applies-to-tagging`) on any connector docs. Make any final minor fixes if needed.
+Do one final review using the **review-connector** skill. Verify no TODOs/placeholders, consistent naming, no debug artifacts. Rerun the vendor API contract test (`node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts`) and, if the connector has a `vendor_api/manifest.json`, `node scripts/connector_vendor_api --connector <id> --check`, as fixes made since Task 1 often leave the artifacts out of date. An exempt connector has no manifest, and `--check` fails without one. The review skill will also run docs quality checks (`docs-check-style`, `crosslink-validator`, `frontmatter-audit`, `content-type-checker`, `applies-to-tagging`) on any connector docs. Make any final minor fixes if needed.
 
 Mark task 10 as `completed`.
 
@@ -370,7 +370,7 @@ Read `create-connector/reference/pr-validation-table.md` for the full format and
 - Above the table, report the vendor API contract result from Task 10: the sources and API versions
   recorded against, whether the contract test passes, and the overlay actions and `unmatched` entries,
   each with its evidence.
-- Put the `## Actions` section from Task 1 before it, updated with any action added or dropped in
+- Put the `## Connector actions` section from Task 1 before it, updated with any action added or dropped in
   Tasks 3-9.
 
 Keep this table's markdown handy (in the task output or scratch notes) — it must be included verbatim
