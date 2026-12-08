@@ -78,12 +78,15 @@ describe('runInvalidate', () => {
     pendingInvalidationsForApiKeyIds = [];
     tasks = [];
     // The queue is read with the finder of the mock. The pending invalidations with the same API
-    // key ids are read with a finder of their own, which is the only one that sorts with a list.
+    // key ids are read with a finder of their own. Both pass a sort list; the lookup is the one
+    // whose filter names apiKeyId.
     const createQueueFinder =
       internalSavedObjectsRepository.createPointInTimeFinder.getMockImplementation();
     internalSavedObjectsRepository.createPointInTimeFinder.mockImplementation(
       (findOptions, dependencies) => {
-        if (createQueueFinder && !findOptions.sort) {
+        const isApiKeyIdLookup =
+          typeof findOptions.filter === 'string' && findOptions.filter.includes('apiKeyId');
+        if (createQueueFinder && !isApiKeyIdLookup) {
           return createQueueFinder(findOptions, dependencies);
         }
         return {
@@ -194,8 +197,10 @@ describe('runInvalidate', () => {
             type,
             filter: expectedFilter,
             pit,
-            sortField: 'createdAt',
-            sortOrder: 'desc',
+            sort: [
+              { field: 'createdAt', order: 'desc' },
+              { field: '_shard_doc', order: 'asc' },
+            ],
             perPage: 100,
           },
           undefined
@@ -278,8 +283,10 @@ describe('runInvalidate', () => {
             type,
             filter: expectedFilter,
             pit,
-            sortField: 'createdAt',
-            sortOrder: 'desc',
+            sort: [
+              { field: 'createdAt', order: 'desc' },
+              { field: '_shard_doc', order: 'asc' },
+            ],
             perPage: 100,
           },
           undefined
@@ -416,8 +423,10 @@ describe('runInvalidate', () => {
             type,
             filter: expectedFilter,
             pit,
-            sortField: 'createdAt',
-            sortOrder: 'desc',
+            sort: [
+              { field: 'createdAt', order: 'desc' },
+              { field: '_shard_doc', order: 'asc' },
+            ],
             perPage: 100,
           },
           undefined
@@ -536,8 +545,10 @@ describe('runInvalidate', () => {
             type,
             filter: expectedFilter,
             pit,
-            sortField: 'createdAt',
-            sortOrder: 'desc',
+            sort: [
+              { field: 'createdAt', order: 'desc' },
+              { field: '_shard_doc', order: 'asc' },
+            ],
             perPage: 100,
           },
           undefined
@@ -653,8 +664,10 @@ describe('runInvalidate', () => {
             type,
             filter: expectedFilter,
             pit,
-            sortField: 'createdAt',
-            sortOrder: 'desc',
+            sort: [
+              { field: 'createdAt', order: 'desc' },
+              { field: '_shard_doc', order: 'asc' },
+            ],
             perPage: 100,
           },
           undefined
@@ -667,8 +680,10 @@ describe('runInvalidate', () => {
             filter: expectedFilter,
             pit,
             searchAfter: ['2024-04-11T17:08:44.035Z', 100],
-            sortField: 'createdAt',
-            sortOrder: 'desc',
+            sort: [
+              { field: 'createdAt', order: 'desc' },
+              { field: '_shard_doc', order: 'asc' },
+            ],
             perPage: 100,
           },
           undefined
@@ -1156,8 +1171,10 @@ describe('runInvalidate', () => {
           filter: `${type}.attributes.createdAt <= "2021-01-01T11:00:00.000Z"`,
           pit,
           searchAfter: ['2020-12-01T12:00:00.000Z', 99],
-          sortField: 'createdAt',
-          sortOrder: 'desc',
+          sort: [
+            { field: 'createdAt', order: 'desc' },
+            { field: '_shard_doc', order: 'asc' },
+          ],
           perPage: 100,
         },
         undefined

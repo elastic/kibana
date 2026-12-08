@@ -54,8 +54,12 @@ const getPagesOfPendingInvalidationIds = async ({
   const finder = savedObjectsClient.createPointInTimeFinder<ApiKeyToInvalidate>({
     type: savedObjectType,
     filter: getFindFilter({ removalDelay, savedObjectType }),
-    sortField: 'createdAt',
-    sortOrder: 'desc',
+    // createdAt is identical for every key queued by one bulk create. _shard_doc breaks that
+    // tie, so search_after cannot skip the rest of a timestamp after one page of it.
+    sort: [
+      { field: 'createdAt', order: 'desc' },
+      { field: '_shard_doc', order: 'asc' },
+    ],
     perPage: PAGE_SIZE,
   });
 
