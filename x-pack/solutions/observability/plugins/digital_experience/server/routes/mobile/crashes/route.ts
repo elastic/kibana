@@ -16,10 +16,10 @@ import {
   toApplicationSearch,
 } from '../../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../../create_digital_experience_server_route';
-import { mobileCrashGroupParams, mobileFiltersParams } from '../mobile_params';
+import { mobileCrashGroupParams, mobileCrashGroupsParams } from '../mobile_params';
 import { isMobilePartialRead } from '../partial_read';
 import { getCrashGroup } from './get_crash_group';
-import { getCrashGroups, getCrashReleases } from './get_crash_groups';
+import { getCrashFilterOptions, getCrashGroups, getCrashReleases } from './get_crash_groups';
 
 export const MOBILE_CRASH_GROUPS_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/crash_groups';
@@ -30,22 +30,30 @@ const listRoute = createDigitalExperienceServerRoute({
   endpoint: MOBILE_CRASH_GROUPS_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: lazySchema(mobileFiltersParams),
+  params: lazySchema(mobileCrashGroupsParams),
   handler: async ({ params, context, request, logger }): Promise<MobileCrashGroupsResponse> => {
-    const { osName, release } = params.query;
+    const { osName, release, kind } = params.query;
     const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
       request,
       logger,
     });
-    const search = { esClient, filters: { serviceName, osName, release }, start, end, environment };
-    const [crashGroups, releases, isPartial] = await Promise.all([
+    const search = {
+      esClient,
+      filters: { serviceName, osName, release },
+      start,
+      end,
+      environment,
+      kind,
+    };
+    const [crashGroups, releases, { osNames, environments }, isPartial] = await Promise.all([
       getCrashGroups(search),
       getCrashReleases(search),
+      getCrashFilterOptions(search),
       isMobilePartialRead({ context, request, logger }),
     ]);
-    return { crashGroups, releases, isPartial };
+    return { crashGroups, releases, osNames, environments, isPartial };
   },
 });
 
@@ -60,7 +68,7 @@ const detailRoute = createDigitalExperienceServerRoute({
     request,
     logger,
   }): Promise<MobileCrashGroupDetailResponse> => {
-    const { osName, release } = params.query;
+    const { osName, release, crashType, kind } = params.query;
     const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
@@ -72,9 +80,11 @@ const detailRoute = createDigitalExperienceServerRoute({
         esClient,
         filters: { serviceName, osName, release },
         fingerprint: params.path.fingerprint,
+        crashType: crashType === undefined ? undefined : crashType || null,
         start,
         end,
         environment,
+        kind,
       }),
       isMobilePartialRead({ context, request, logger }),
     ]);
@@ -83,8 +93,8 @@ const detailRoute = createDigitalExperienceServerRoute({
 });
 
 /**
- * The Crashes tab of the mobile application page: its groups, and a group's detail. Both read the
- * logs and the traces: crashes are log records, while the newest release and the session before a
- * crash also come from spans.
+ * The Crashes tab of the mobile application page: its groups of crashes or freezes, and a group's
+ * detail. Both read the logs and the traces: crashes and freezes are log records, while the newest
+ * release and the session before a crash also come from spans.
  */
 export const mobileCrashesRouteRepository = { ...listRoute, ...detailRoute };

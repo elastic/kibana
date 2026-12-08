@@ -159,9 +159,12 @@ export const frustrationBase = (params: FrustrationQueryParams): string =>
   `${applicationEvents(params)}
   AND ${SOURCE_EVENT_NAME_FIELD} IN (${eventList})`;
 
-const firstOf = (fields: readonly string[]): string => `COALESCE(${fields.join(', ')})`;
+const firstOf = (fields: readonly string[]): string =>
+  `COALESCE(${fields.map((field) => `TO_STRING(${field})`).join(', ')})`;
 
-const NON_EMPTY_SESSION = `${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""`;
+const nonEmpty = (field: string): string => `${field} IS NOT NULL AND ${field} != ""`;
+
+const NON_EMPTY_SESSION = nonEmpty(SOURCE_SESSION_ID_FIELD);
 
 /**
  * The page views and signals of the application's sessions, a session being a non-empty id, as in
@@ -366,7 +369,7 @@ export const signalsByDeviceQuery = (params: FrustrationQueryParams): string =>
   signalsByDimensionQuery(params, {
     column: 'device',
     eventsExpression: `COALESCE(${[
-      ...SESSION_ATTRIBUTE_FIELDS.device,
+      ...SESSION_ATTRIBUTE_FIELDS.device.map((field) => `TO_STRING(${field})`),
       `CASE(mobile == "true", ${escapeStringValue(
         DEVICE_MOBILE_LABEL
       )}, mobile == "false", ${escapeStringValue(DEVICE_DESKTOP_LABEL)})`,
@@ -382,18 +385,30 @@ const NO_EXCEPTION_LABEL = i18n.translate(
   'xpack.digitalExperience.frustrationDashboard.exceptions.noException',
   { defaultMessage: 'No exception' }
 );
+const UNKNOWN_EXCEPTION_LABEL = i18n.translate(
+  'xpack.digitalExperience.frustrationDashboard.exceptions.unknownType',
+  { defaultMessage: 'Unknown exception' }
+);
+// EDOT Browser copies `error.name` as is, which an error can set to "". An empty message is still
+// an exception, e.g. `throw ""`.
+const EXCEPTION_TYPE = `CASE(${nonEmpty(
+  SOURCE_EXCEPTION_TYPE_FIELD
+)}, ${SOURCE_EXCEPTION_TYPE_FIELD},
+          ${SOURCE_EXCEPTION_MESSAGE_FIELD} IS NOT NULL, ${escapeStringValue(
+            UNKNOWN_EXCEPTION_LABEL
+          )},
+          ${escapeStringValue(NO_EXCEPTION_LABEL)})`;
 
 /**
  * The most frequent error click exceptions, with their signals and sessions. Error clicks without
- * an exception, e.g. on a slow request, share a labeled row.
+ * an exception, e.g. on a slow request, share a labeled row; an exception without a type, e.g. a
+ * thrown string, has its message.
  */
 export const errorClicksQuery = (params: FrustrationQueryParams): string =>
   `${applicationEvents(params)}
   AND ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_ERROR_CLICK)}
 | STATS signals = COUNT(*),
         sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE ${NON_EMPTY_SESSION}
-    BY type = COALESCE(${SOURCE_EXCEPTION_TYPE_FIELD}, ${escapeStringValue(
-      NO_EXCEPTION_LABEL
-    )}), message = ${SOURCE_EXCEPTION_MESSAGE_FIELD}
+    BY type = ${EXCEPTION_TYPE}, message = ${SOURCE_EXCEPTION_MESSAGE_FIELD}
 | SORT signals DESC
 | LIMIT ${ERROR_CLICK_ROWS}`;

@@ -46,6 +46,7 @@ import {
   useConversationTitle,
   useHasActiveConversation,
 } from '../../../hooks/use_conversation';
+import { useIsThread } from '../../../hooks/threads/use_thread';
 import { useIsAwaitingPrompt } from '../../../hooks/use_is_awaiting_prompt';
 import { MessageEditor, useMessageEditor, CommandBadgeSerializationError } from './message_editor';
 import { getLeadingMention } from './mentions/get_leading_mention';
@@ -56,6 +57,7 @@ import { InputActions } from './input_actions';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { AttachmentPillsRow } from './attachment_pills_row';
 import { useImageUpload } from './use_image_upload';
+import { useSlashCommands } from './slash_commands/use_slash_commands';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -231,16 +233,27 @@ const enabledPlaceholder = i18n.translate(
 
 const getMessageEditorAriaLabel = ({
   isNewConversation,
+  isThread,
   conversationTitle,
 }: {
   isNewConversation: boolean;
+  isThread: boolean;
   conversationTitle: string;
-}): string | undefined => {
+}): string => {
   if (isNewConversation) {
     return i18n.translate(
       'xpack.agentBuilder.conversationInput.messageEditor.newConversationLabel',
       { defaultMessage: 'New conversation, Message input' }
     );
+  }
+  if (!conversationTitle) {
+    return isThread
+      ? i18n.translate('xpack.agentBuilder.conversationInput.messageEditor.newThreadLabel', {
+          defaultMessage: 'New thread, Message input',
+        })
+      : i18n.translate('xpack.agentBuilder.conversationInput.messageEditor.newConversationLabel', {
+          defaultMessage: 'New conversation, Message input',
+        });
   }
   return i18n.translate('xpack.agentBuilder.conversationInput.messageEditor.conversationLabel', {
     defaultMessage: '{title} conversation, Message input',
@@ -358,6 +371,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const { submitMessage, isCreatingConversation } = useSubmitMessage();
   const { mutateAsync: sendUserMessage, isLoading: isSendingUserMessage } = useSendUserMessage();
   const { sendSteer, steerIfBusy, isUnansweredSteer, isSending: isSendingSteer } = useSendSteer();
+  const { runSlashCommand, isRunningSlashCommand } = useSlashCommands();
   const canSteer = canCancel && Boolean(conversationId) && !isAwaitingPrompt;
   // Never mode posts to the team instead of steering, attachments included.
   const willSteer = canSteer && triggerMode !== ChatTriggerMode.Never;
@@ -393,7 +407,8 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     isBoundAgentForbidden ||
     isAwaitingPrompt ||
     isCreatingConversation ||
-    isSendingUserMessage;
+    isSendingUserMessage ||
+    isRunningSlashCommand;
   const isMessageTooLong = overLimitCharacterCount > 0;
   const isSubmitDisabled =
     messageEditorController.isEmpty ||
@@ -402,6 +417,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     isSendingSteer ||
     isSendingUserMessage ||
     isCreatingConversation ||
+    isRunningSlashCommand ||
     !agentExists ||
     isBoundAgentForbidden ||
     isAgentModelLoading ||
@@ -433,10 +449,12 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   }, [attachments, shouldHideAttachments]);
 
   const isNewConversation = !conversationId;
+  const isThread = useIsThread();
   const { title: conversationTitle } = useConversationTitle();
 
   const messageEditorAriaLabel = getMessageEditorAriaLabel({
     isNewConversation,
+    isThread,
     conversationTitle,
   });
 
@@ -539,23 +557,6 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       saveDraftDebounceRef.current = null;
     }
 
-    // Never mode bypasses steering.
-    if (triggerMode === ChatTriggerMode.Never) {
-      sendUserMessage(content)
-        .then(() => {
-          lastEditorContentRef.current = '';
-          clearDraft();
-          messageEditorController.clear();
-          markSent();
-          onSubmit?.();
-        })
-        .catch((sendError: unknown) => {
-          lastEditorContentRef.current = content;
-          addErrorToast({ title: formatAgentBuilderErrorMessage(sendError) });
-        });
-      return;
-    }
-
     const sentFrom = shownRef.current;
     // Preserve newer drafts on failure.
     const restoreUnsent = (unsent: string) => {
@@ -575,7 +576,40 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       }
       lastEditorContentRef.current = unsent;
       messageEditorControllerRef.current?.setContent(unsent);
+      saveDraft(unsent);
     };
+
+    // A command is not a message: it is neither sent nor steered, and the text is kept when refused.
+    if (
+      runSlashCommand(content, {
+        onBeforeRun: () => {
+          lastEditorContentRef.current = '';
+          clearDraft();
+          messageEditorController.clear();
+        },
+        onRestore: restoreUnsent,
+      })
+    ) {
+      return;
+    }
+
+    // Never mode bypasses steering.
+    if (triggerMode === ChatTriggerMode.Never) {
+      sendUserMessage(content)
+        .then(() => {
+          lastEditorContentRef.current = '';
+          clearDraft();
+          messageEditorController.clear();
+          markSent();
+          onSubmit?.();
+        })
+        .catch((sendError: unknown) => {
+          lastEditorContentRef.current = content;
+          addErrorToast({ title: formatAgentBuilderErrorMessage(sendError) });
+        });
+      return;
+    }
+
     // Both steer paths carry bounded text only; an image would travel as a bare reference.
     const steerRefusal =
       content.length > STEER_MESSAGE_MAX_LENGTH
@@ -678,7 +712,12 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
         <InputActions
           onSubmit={handleSubmit}
           isSubmitDisabled={isSubmitDisabled}
-          isSubmitting={isCreatingConversation || isSendingUserMessage || isSendingSteer}
+          isSubmitting={
+            isCreatingConversation ||
+            isSendingUserMessage ||
+            isSendingSteer ||
+            isRunningSlashCommand
+          }
           showSubmitWhileRunning={canSteer}
           showTriggerModeSelector={isTriggerModeSelectable}
           triggerMode={triggerMode}

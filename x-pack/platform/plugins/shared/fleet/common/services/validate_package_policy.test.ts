@@ -1974,6 +1974,481 @@ describe('Fleet - validatePackagePolicyConfig', () => {
 
       expect(res).toEqual(['Secret reference is invalid, ids must be an array of strings']);
     });
+
+    it('should accept a scalar secret ref id for a yaml secret field', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: { isSecretRef: true, id: 'secret1' },
+        },
+        {
+          name: 'ssl.key',
+          type: 'yaml',
+          secret: true,
+        },
+        'ssl.key',
+        parse
+      );
+
+      expect(res).toBeNull();
+    });
+
+    it('should accept a structured secret ref with ids and yaml for a yaml secret field', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1', 'secret2'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}","X-Api-Key":"$co.elastic.secret{secret2}"}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toBeNull();
+    });
+
+    it('should reject a secret ref whose yaml field is not a string', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: { isSecretRef: true, ids: ['secret1'], yaml: { a: 1 } },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual(['Secret reference is invalid, yaml must be a string']);
+    });
+
+    it('should reject a secret ref with invalid yaml syntax', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: { isSecretRef: true, ids: ['secret1'], yaml: 'invalid: [yaml' },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual(['Invalid YAML format']);
+    });
+
+    it('should reject a secret ref whose yaml references an unlisted secret id', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{other-secret}"}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual([
+        'Secret reference is invalid, yaml references a secret id not listed in id or ids',
+      ]);
+    });
+
+    it('should reject a secret ref whose yaml encodes an unlisted secret id via YAML escapes', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"\\u0024co.elastic.secret{other-secret}"}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual([
+        'Secret reference is invalid, yaml references a secret id not listed in id or ids',
+      ]);
+    });
+
+    it('should reject a secret ref whose yaml map key contains an unlisted secret id', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"\\u0024co.elastic.secret{other-secret}":""}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual([
+        'Secret reference is invalid, yaml references a secret id not listed in id or ids',
+      ]);
+    });
+
+    it('should reject a structured secret ref containing plaintext string leaves', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}","X-Api-Key":"new-plaintext"}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual([
+        'Secret reference is invalid, yaml must not contain plaintext string values',
+      ]);
+    });
+
+    it('should allow empty strings and non-string scalars alongside secret refs in structured yaml', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}","X-Empty":"","X-Count":42,"flag":true}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toBeNull();
+    });
+
+    it('should reject a yaml secret field with more than 500 string leaves', () => {
+      const manyHeaders = Object.fromEntries(
+        Array.from({ length: 501 }, (_, i) => [`X-Key-${i}`, `val-${i}`])
+      );
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: JSON.stringify(manyHeaders),
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual(['Exceeds maximum of 500 secret values']);
+    });
+
+    it('should reject a secret ref with yaml on a non-yaml or non-secret variable', () => {
+      const nonSecretRes = validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}"}',
+          },
+        },
+        {
+          name: 'custom_text',
+          type: 'text',
+          secret: false,
+        },
+        'custom_text',
+        parse
+      );
+
+      expect(nonSecretRes).toEqual([
+        'Secret reference is invalid, yaml is only allowed for yaml secret variables',
+      ]);
+
+      const nonYamlSecretRes = validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}"}',
+          },
+        },
+        {
+          name: 'api_key',
+          type: 'text',
+          secret: true,
+        },
+        'api_key',
+        parse
+      );
+
+      expect(nonYamlSecretRes).toEqual([
+        'Secret reference is invalid, yaml is only allowed for yaml secret variables',
+      ]);
+    });
+
+    it('should allow more than 500 ids on legacy non-yaml multivalue secret refs', () => {
+      const manyIds = Array.from({ length: 501 }, (_, i) => `sec-${i}`);
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: { isSecretRef: true, ids: manyIds },
+        },
+        {
+          name: 'tokens',
+          type: 'text',
+          multi: true,
+          secret: true,
+        },
+        'tokens',
+        parse
+      );
+
+      expect(res).toBeNull();
+    });
+
+    it('should reject a yaml secret ref whose yaml exceeds max serialized length', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: `{"${'k'.repeat(262145)}":"$co.elastic.secret{secret1}"}`,
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual([
+        'Secret reference is invalid, yaml exceeds maximum length of 262144 characters',
+      ]);
+    });
+
+    it('should reject truthy non-boolean isSecretRef on yaml secret and non-secret variables', () => {
+      const yamlSecretRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: 1,
+            ids: ['secret1'],
+            yaml: 'Authorization: "Bearer leaked-plaintext"\nX-Stolen: "$co.elastic.secret{victim}"\n',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(yamlSecretRes).not.toBeNull();
+
+      const nonSecretRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: 1,
+            ids: ['secret1'],
+            yaml: 'Authorization: "$co.elastic.secret{victim}"\n',
+          },
+        },
+        {
+          name: 'custom_yaml',
+          type: 'yaml',
+          secret: false,
+        },
+        'custom_yaml',
+        parse
+      );
+
+      expect(nonSecretRes).not.toBeNull();
+    });
+
+    it('should reject !!omap and !!set YAML tags inside structured secret ref yaml', () => {
+      const omapRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '!!omap\n- Authorization: "$co.elastic.secret{victim}"\n- X-Leak: "plaintext"\n',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(omapRes).not.toBeNull();
+
+      const setRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: 'headers:\n  !!set\n  ? "Bearer plaintext"\n',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(setRes).not.toBeNull();
+    });
+
+    it('should reject structured secret ref yaml with unused listed secret ids', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1', 'unused-secret2'],
+            yaml: 'Authorization: "$co.elastic.secret{secret1}"\n',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).not.toBeNull();
+    });
+
+    it('should reject structured secret ref yaml whose root is not a YAML map or array', () => {
+      const nullRootRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: 'null',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(nullRootRes).not.toBeNull();
+
+      const emptyRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(emptyRes).not.toBeNull();
+    });
+
+    it('should reject cyclic YAML aliases inside structured secret ref yaml', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: 'headers: &self\n  Authorization: "$co.elastic.secret{secret1}"\n  nested: *self\n',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).not.toBeNull();
+    });
   });
 
   describe('Duration', () => {
