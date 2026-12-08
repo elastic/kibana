@@ -58,13 +58,12 @@ jest.mock('./common/load_report_context', () => ({
 
 jest.mock('./tier1/hunt_for_threat', () => ({
   ...jest.requireActual('./tier1/hunt_for_threat'),
-  huntForThreat: jest
-    .fn()
-    .mockResolvedValue(
-      jest
-        .requireActual('./tier1/tier1_result_fixtures')
-        .buildTier1Result({ iocs: [{ type: 'ip', value: '192.0.2.30' }] })
-    ),
+  huntForThreat: jest.fn().mockResolvedValue(
+    jest.requireActual('./tier1/tier1_result_fixtures').buildTier1Result({
+      iocs: [{ type: 'ip', value: '192.0.2.30' }],
+      searchedIocCount: 1,
+    })
+  ),
 }));
 
 jest.mock('./tier2/hunt_behavior', () => ({
@@ -2378,12 +2377,23 @@ describe('huntCoordinator', () => {
     const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');
     const mockModels = allTiers({} as ScopedModel);
 
-    const tier1Result = (overrides: Partial<HuntForThreatServiceResult> = {}) =>
-      buildTier1Result({
-        iocs: overrides.resolved_iocs ?? [{ type: 'ip', value: '192.0.2.30' }],
+    const tier1Result = (overrides: Partial<HuntForThreatServiceResult> = {}) => {
+      const iocs = overrides.resolved_iocs ?? [{ type: 'ip', value: '192.0.2.30' }];
+      // Default IP is searchable. An explicit `resolved_iocs` list is not assumed searched
+      // unless the caller sets `searched_ioc_count` (same rule as production).
+      const searchedIocCount =
+        typeof overrides.searched_ioc_count === 'number'
+          ? overrides.searched_ioc_count
+          : overrides.resolved_iocs === undefined
+            ? iocs.length
+            : 0;
+      return buildTier1Result({
+        iocs,
+        searchedIocCount,
         techniques: overrides.resolved_techniques ?? ['T1078.004'],
         overrides,
       });
+    };
 
     const tier2Result = (overrides: Record<string, unknown> = {}) => ({
       status: 'behaviors_proposed',
@@ -3199,6 +3209,9 @@ describe('huntCoordinator', () => {
       // Zero queries is not a clean environment, but it is deterministic.
       expect(result.completeness).toBe('incomplete_final');
       expect(result.completed_successfully).toBe(true);
+      // always would still fail without text/vendor/product; ask for that instead.
+      expect(result.next_step).toContain('Provide report text');
+      expect(result.next_step).not.toContain('tier2_when: "always"');
     });
 
     it('lets never win even when the run has text', async () => {

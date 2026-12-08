@@ -19,8 +19,21 @@ describe('tier1SearchedEnvironment', () => {
 
   it('is true when an indicator was queried, even with no hit', () => {
     expect(
-      tier1SearchedEnvironment(buildTier1Result({ iocs: [{ type: 'ip', value: '192.0.2.30' }] }))
+      tier1SearchedEnvironment(
+        buildTier1Result({
+          iocs: [{ type: 'ip', value: '192.0.2.30' }],
+          searchedIocCount: 1,
+        })
+      )
     ).toBe(true);
+  });
+
+  it('is false when indicators were resolved but none were queried', () => {
+    expect(
+      tier1SearchedEnvironment(
+        buildTier1Result({ iocs: [{ type: 'hash', value: 'odd-length-hash' }] })
+      )
+    ).toBe(false);
   });
 
   it('is true when a technique-only lookup matched documents', () => {

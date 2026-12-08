@@ -103,8 +103,26 @@ describe('judge_analysis', () => {
         gapReasons: ['nothing_searched'],
       })
     );
+    expect(groundTruth).toContain(
+      'Hunt Watch did not search the environment for this threat, so a missing hit is not a clean finding.'
+    );
     expect(groundTruth).toContain('IOC Hunt had no indicator to search');
+    expect(groundTruth).toContain(
+      'a technique lookup on alert fields is not counted as searching the environment'
+    );
+    expect(groundTruth).not.toContain('the environment does not show the reported threat');
     expect(groundTruth).not.toContain('found no indicator matches in the environment');
+  });
+
+  it('omits the technique-lookup parenthetical when nothing_searched is not a techniques-only wire miss', () => {
+    const groundTruth = buildGroundTruth(
+      buildOutput({
+        tier1Status: 'no_searchable_terms',
+        gapReasons: ['nothing_searched'],
+      })
+    );
+    expect(groundTruth).toContain('IOC Hunt had no indicator to search.');
+    expect(groundTruth).not.toContain('technique lookup on alert fields');
   });
 
   it('states unpinned counts as open rather than as zero', () => {

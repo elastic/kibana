@@ -188,13 +188,25 @@ const describeTier2 = (result: HuntCoordinatorCoreResult): string[] => {
   return lines;
 };
 
+const describeTier1Heading = (tier1: HuntForThreatResult): string =>
+  (tier1.searched_ioc_count ?? 0) === 0 && tier1.resolved_techniques.length > 0
+    ? '**IOC Hunt: technique lookup on alerts**'
+    : '**IOC Hunt: indicator search**';
+
 const describeTier1 = (tier1: HuntForThreatResult, excludedIocCount = 0): string[] => {
-  const lines: string[] = ['**IOC Hunt: indicator search**'];
+  const lines: string[] = [describeTier1Heading(tier1)];
   if (!tier1SearchedEnvironment(tier1)) {
     if (tier1.resolved_techniques.length > 0) {
       lines.push(
         "IOC Hunt had no indicator to search. It looked up the report's ATT&CK techniques on alert fields, which is not an indicator search."
       );
+      if (excludedIocCount > 0) {
+        lines.push(
+          `${plural(excludedIocCount, 'indicator')} ${
+            excludedIocCount === 1 ? 'was' : 'were'
+          } excluded by adjudication.`
+        );
+      }
       return lines;
     }
     lines.push(
@@ -483,18 +495,21 @@ const hasNothingSearchedGap = (result: HuntCoordinatorCoreResult): boolean =>
 
 const describeNothingSearchedIocs = (result: HuntCoordinatorCoreResult): string => {
   const excluded = result.excluded_report_iocs?.count ?? 0;
-  if (excluded > 0) {
-    return `IOC Hunt had nothing left to search after ${plural(excluded, 'indicator')} ${
-      excluded === 1 ? 'was' : 'were'
-    } excluded as not worth searching`;
-  }
+  const lookedUpTechniques = result.tier1.resolved_techniques.length > 0;
   // Techniques-only: Tier 1 looked ATT&CK ids up on alert fields, which is not an indicator
   // search. Say so here, because this short narrative skips `describeTier1`.
-  if (result.tier1.resolved_techniques.length > 0) {
-    return (
-      "IOC Hunt had no indicator to search (it looked up the report's ATT&CK techniques on " +
-      'alert fields, which is not an indicator search)'
-    );
+  const techniqueClause = lookedUpTechniques
+    ? "it looked up the report's ATT&CK techniques on alert fields, which is not an indicator search"
+    : undefined;
+  if (excluded > 0) {
+    const excludedClause = `IOC Hunt had nothing left to search after ${plural(
+      excluded,
+      'indicator'
+    )} ${excluded === 1 ? 'was' : 'were'} excluded as not worth searching`;
+    return techniqueClause ? `${excludedClause}; ${techniqueClause}` : excludedClause;
+  }
+  if (techniqueClause) {
+    return `IOC Hunt had no indicator to search (${techniqueClause})`;
   }
   return 'The report has no indicator IOC Hunt could search';
 };
@@ -592,11 +607,8 @@ const isTerminalResult = (result: HuntCoordinatorCoreResult): boolean =>
   result.tier2_skipped_reason === 'report_not_found' ||
   result.tier2_skipped_reason === 'extraction_pending';
 
-/**
- * Whether a hunt of a report ended with no query having reached the environment and no hit to
- * report: the case the short "searched nothing" narrative is written for.
- */
-export const hasNoQueryExecuted = (
+/** Short "searched nothing" narrative: no environment query ran and there is no hit to report. */
+const hasNoQueryExecuted = (
   result: HuntCoordinatorCoreResult,
   ctx: HuntNarrativeContext = {}
 ): boolean =>

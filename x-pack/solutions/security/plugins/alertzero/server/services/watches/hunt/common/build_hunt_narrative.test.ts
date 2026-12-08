@@ -8,7 +8,6 @@
 import type { HuntForThreatResult } from '@kbn/alertzero-common';
 import {
   buildHuntHeadline,
-  hasNoQueryExecuted,
   buildHuntNarrative,
   MAX_HUNT_NARRATIVE_CHARS,
 } from './build_hunt_narrative';
@@ -274,7 +273,7 @@ describe('buildHuntNarrative', () => {
       'IOC Hunt had no indicator to search, but Behavior Hunt confirmed 1 behavior derived from the report text.'
     );
     expect(narrative).toContain(
-      "**IOC Hunt: indicator search**\nIOC Hunt had no indicator to search. It looked up the report's ATT&CK techniques on alert fields, which is not an indicator search."
+      "**IOC Hunt: technique lookup on alerts**\nIOC Hunt had no indicator to search. It looked up the report's ATT&CK techniques on alert fields, which is not an indicator search."
     );
     expect(narrative).toContain('- **Indicators:** none searchable');
     expect(narrative).not.toMatch(TECHNOLOGY_WORD);
@@ -314,6 +313,8 @@ describe('buildHuntNarrative', () => {
     expect(narrative).toContain(
       "IOC Hunt matched alerts tagged with the report's ATT&CK techniques. Behavior Hunt derived no executable behaviors from the report text."
     );
+    expect(narrative).toContain('**IOC Hunt: technique lookup on alerts**');
+    expect(narrative).not.toContain('**IOC Hunt: indicator search**');
     expect(narrative).not.toContain("matched the report's indicators");
   });
 
@@ -880,6 +881,27 @@ describe('buildHuntNarrative when no search ran', () => {
       );
     });
 
+    it('keeps the technique disclaimer when indicators were also excluded', () => {
+      expect(
+        buildHuntNarrative(
+          nothingSearched({
+            excluded_report_iocs: { count: 2 },
+            tier1: tier1({
+              status: 'no_environment_hits',
+              resolved_techniques: ['T1110.003'],
+              searched_techniques: 1,
+            }),
+            tier2_skipped_reason: 'configured_never',
+          }),
+          ctx
+        )
+      ).toBe(
+        expectedText(
+          "IOC Hunt had nothing left to search after 2 indicators were excluded as not worth searching; it looked up the report's ATT&CK techniques on alert fields, which is not an indicator search, and Behavior Hunt was turned off for this run."
+        )
+      );
+    });
+
     it('counts one excluded indicator in the singular', () => {
       expect(
         buildHuntNarrative(
@@ -1100,25 +1122,31 @@ describe('a blocked result for a data view of only hidden or alerts indices', ()
   });
 });
 
-describe('hasNoQueryExecuted', () => {
+describe('short narrative when no query executed', () => {
   const nothingSearched = result({
     tier1: tier1({ resolved_techniques: ['T1078.004'] }),
     incomplete: [{ reason: 'nothing_searched', detail: 'no indicator searched' }],
   });
 
-  it('is true for a report hunt that recorded nothing_searched and has no hit', () => {
-    expect(hasNoQueryExecuted(nothingSearched)).toBe(true);
+  it('uses the short searched-nothing form when nothing_searched and no hit', () => {
+    expect(buildHuntNarrative(nothingSearched)).toContain('Hunt Watch searched nothing');
   });
 
-  it('is false when a hit was confirmed', () => {
-    expect(hasNoQueryExecuted({ ...nothingSearched, has_confirmed_hit: true })).toBe(false);
+  it('does not use the short form when a hit was confirmed', () => {
+    expect(buildHuntNarrative({ ...nothingSearched, has_confirmed_hit: true })).not.toContain(
+      'Hunt Watch searched nothing'
+    );
   });
 
-  it('is false for a run with no report id', () => {
-    expect(hasNoQueryExecuted({ ...nothingSearched, report_id: undefined })).toBe(false);
+  it('does not use the short form for a run with no report id', () => {
+    expect(buildHuntNarrative({ ...nothingSearched, report_id: undefined })).not.toContain(
+      'Hunt Watch searched nothing'
+    );
   });
 
-  it('is true when the scope could not be resolved', () => {
-    expect(hasNoQueryExecuted(result(), { scopeResolutionFailed: true })).toBe(true);
+  it('uses the short form when the scope could not be resolved', () => {
+    expect(buildHuntNarrative(result(), { scopeResolutionFailed: true })).toContain(
+      'could not work out which indices'
+    );
   });
 });

@@ -53,19 +53,27 @@ const describeProposals = (count: HuntReportExpectation['pendingProposals']): st
 };
 
 const describeReport = (report: HuntReportExpectation): string => {
+  const nothingSearched = report.gapReasons?.includes('nothing_searched') === true;
+  // nothing_searched means the run never searched the environment. Do not open with
+  // "does not show the reported threat", which reads as a clean miss and fights the
+  // narrative's "not a statement that the environment is clean" line.
   const lines = [
-    `Report ${report.reportId}: ${
-      report.hasConfirmedHit
-        ? 'the environment shows the reported threat (confirmed hit).'
-        : 'the environment does not show the reported threat (no confirmed hit).'
-    }`,
+    nothingSearched
+      ? `Report ${report.reportId}: Hunt Watch did not search the environment for this threat, so a missing hit is not a clean finding.`
+      : `Report ${report.reportId}: ${
+          report.hasConfirmedHit
+            ? 'the environment shows the reported threat (confirmed hit).'
+            : 'the environment does not show the reported threat (no confirmed hit).'
+        }`,
   ];
-  if (report.gapReasons?.includes('nothing_searched')) {
+  if (nothingSearched) {
     // Techniques-only and other nothing_searched pins keep wire `no_environment_hits`, but that
     // status's default wording reads like a full IOC search ran clean. Prefer the gap's meaning.
-    lines.push(
-      'IOC Hunt had no indicator to search (a technique lookup on alert fields is not counted as searching the environment).'
-    );
+    const techniqueNote =
+      report.tier1Status === 'no_environment_hits'
+        ? ' (a technique lookup on alert fields is not counted as searching the environment)'
+        : '';
+    lines.push(`IOC Hunt had no indicator to search${techniqueNote}.`);
   } else {
     lines.push(
       report.tier1Status

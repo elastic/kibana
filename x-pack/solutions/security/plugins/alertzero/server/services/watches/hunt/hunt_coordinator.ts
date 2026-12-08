@@ -931,11 +931,13 @@ const huntCoordinatorCore = async (
       reason: gatedSkipReason,
       message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (${gatedSkipReason}).`,
       nextStep:
-        tier1Raw.status === 'environment_hits_found'
-          ? 'IOC Hunt matched. Re-run with tier2_when: "always" for behavioral rule proposals.'
-          : tier1SearchedEnvironment(tier1Raw)
-            ? 'No environment matches. Consider widening time_range.'
-            : 'IOC Hunt searched no indicator, so widening time_range will not change the result. Re-run with tier2_when: "always" to hunt the report\'s behaviors.',
+        gatedSkipReason === 'no_searchable_input'
+          ? 'IOC Hunt searched no indicator, and this run has no report text, vendor, or product for Behavior Hunt. Provide report text (or vendor/product) and re-run.'
+          : tier1Raw.status === 'environment_hits_found'
+            ? 'IOC Hunt matched. Re-run with tier2_when: "always" for behavioral rule proposals.'
+            : tier1SearchedEnvironment(tier1Raw)
+              ? 'No environment matches. Consider widening time_range.'
+              : 'IOC Hunt searched no indicator, so widening time_range will not change the result. Re-run with tier2_when: "always" to hunt the report\'s behaviors.',
     });
   }
 
