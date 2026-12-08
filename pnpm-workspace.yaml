@@ -1551,6 +1551,7 @@ packages:
   - 'x-pack/platform/plugins/shared/notifications'
   - 'x-pack/platform/plugins/shared/observability_ai_assistant'
   - 'x-pack/platform/plugins/shared/osquery'
+  - 'x-pack/platform/plugins/shared/package_registry'
   - 'x-pack/platform/plugins/shared/proposals'
   - 'x-pack/platform/plugins/shared/query_activity'
   - 'x-pack/platform/plugins/shared/rule_registry'

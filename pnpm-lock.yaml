@@ -3056,6 +3056,9 @@ importers:
       '@kbn/otel-telemetry-collection-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/private/otel_telemetry_collection
+      '@kbn/package-registry-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/package_registry
       '@kbn/paertial-results-example-plugin':
         specifier: workspace:*
         version: link:examples/partial_results_example
@@ -9696,6 +9699,8 @@ importers:
   x-pack/platform/plugins/shared/observability_ai_assistant: {}
 
   x-pack/platform/plugins/shared/osquery: {}
+
+  x-pack/platform/plugins/shared/package_registry: {}
 
   x-pack/platform/plugins/shared/proposals: {}
 
