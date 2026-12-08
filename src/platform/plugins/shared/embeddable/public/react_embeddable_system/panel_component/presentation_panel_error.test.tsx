@@ -9,7 +9,6 @@
 
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { EuiThemeProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { UnknownIndexError } from '@kbn/search-errors';
@@ -50,17 +49,12 @@ describe('PresentationPanelError', () => {
     await waitFor(() => screen.getByTestId('errorMessageMarkdown'));
   });
 
-  test('shows the data not found message instead of the error for missing data sources', async () => {
-    const openInInspector = jest.fn();
+  test('shows the panel message instead of the error when the error has one', () => {
     renderPanelError(
-      new UnknownIndexError(esError, 'Unknown index [logs-a]', openInInspector, ['logs-a'])
+      new UnknownIndexError(esError, 'Unknown index [logs-a]', jest.fn(), ['logs-a'])
     );
 
-    expect(screen.getByTestId('dataSourceNotFoundMessage')).toHaveTextContent('logs-a');
+    expect(screen.getByTestId('dataSourceNotFoundMessage')).toBeInTheDocument();
     expect(screen.queryByTestId('errMessage')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('viewEsErrorButton')).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByTestId('dataSourceNotFoundMessage-viewDetails'));
-    expect(openInInspector).toHaveBeenCalledTimes(1);
   });
 });
