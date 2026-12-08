@@ -372,6 +372,9 @@ export class AgentBuilderPlugin implements Plugin<
         enableUpdatedTrigger: (optIn) => {
           this.conversationUpdatedOptIns.push(optIn);
         },
+        onConversationDeleted: (listener) => {
+          this.conversationEventBus.onConversationDeleted(listener);
+        },
       },
       callbacks: {
         registerConversationResolver: serviceSetups.callbacks.registerConversationResolver,
@@ -436,6 +439,7 @@ export class AgentBuilderPlugin implements Plugin<
       }),
       deductiveRegister: this.config.deductive?.register ?? false,
       isomer,
+      contextEngine: startDeps.contextEngine,
       getSmlTypeDefinition: startDeps.agentBuilderSml.getTypeDefinition,
       cloud: this.cloudSetup,
       conversationEventBus: this.conversationEventBus,

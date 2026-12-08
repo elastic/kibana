@@ -7,20 +7,24 @@
 
 import React from 'react';
 import {
-  EuiBadge,
-  EuiBadgeGroup,
+  EuiAccordion,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiHorizontalRule,
   EuiPanel,
   EuiSpacer,
   EuiText,
-  EuiTitle,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import type { InferenceTaskType } from '@kbn/inference-common';
 import type { InferenceFeatureResponse as InferenceFeatureConfig } from '../../../common/types';
 import { NO_DEFAULT_MODEL } from '../../../common/constants';
 import type { EndpointDeprecationInfo, EndpointEfforts } from '../../types';
+import { FeatureSectionHeader } from './feature_section_header';
 import { SubFeatureCard } from './sub_feature_card';
+
+const NO_IDS = new Set<string>();
 
 interface FeatureSettingItem {
   endpointIds: string[];
@@ -38,7 +42,7 @@ interface FeatureSectionProps {
   features: FeatureSettingItem[];
   onEndpointsChange: (featureId: string, newEndpointIds: string[]) => void;
   onEffortsChange: (featureId: string, newEfforts: EndpointEfforts) => void;
-  invalidEndpointIds: Set<string>;
+  invalidEndpointIdsByTaskType: Map<InferenceTaskType, Set<string>>;
   deprecatedEndpointsMap: Map<string, EndpointDeprecationInfo>;
   isTechPreview?: boolean;
   isBeta?: boolean;
@@ -53,7 +57,7 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
   features,
   onEndpointsChange,
   onEffortsChange,
-  invalidEndpointIds,
+  invalidEndpointIdsByTaskType,
   deprecatedEndpointsMap,
   isTechPreview = false,
   isBeta = false,
@@ -61,42 +65,34 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
   canManage = true,
   discardVersion,
 }) => {
+  const accordionId = useGeneratedHtmlId({ prefix: 'featureSection' });
+
   return (
-    <EuiFlexGroup gutterSize="m" direction="column">
-      <EuiFlexItem grow={false} data-test-subj={`featureSection-${parentName}`}>
-        <EuiFlexGroup responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiTitle size="s">
-              <h3>{parentName}</h3>
-            </EuiTitle>
-          </EuiFlexItem>
-          {(isTechPreview || isBeta) && (
-            <EuiFlexItem grow={false}>
-              <EuiBadgeGroup>
-                {isTechPreview && (
-                  <EuiBadge>
-                    {i18n.translate('xpack.searchInferenceEndpoints.settings.techPreview', {
-                      defaultMessage: 'Technical Preview',
-                    })}
-                  </EuiBadge>
-                )}
-                {isBeta && (
-                  <EuiBadge>
-                    {i18n.translate('xpack.searchInferenceEndpoints.settings.betaBadge', {
-                      defaultMessage: 'Beta',
-                    })}
-                  </EuiBadge>
-                )}
-              </EuiBadgeGroup>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
+    <EuiPanel hasBorder paddingSize="l" data-test-subj={`featureSection-${parentName}`}>
+      <EuiAccordion
+        id={accordionId}
+        arrowDisplay="right"
+        buttonElement="div"
+        buttonContent={
+          <FeatureSectionHeader
+            parentName={parentName}
+            isTechPreview={isTechPreview}
+            isBeta={isBeta}
+          />
+        }
+        buttonProps={{ 'data-test-subj': `featureSectionHeader-${parentName}` }}
+        arrowProps={{ 'data-test-subj': `featureSectionToggle-${parentName}` }}
+        initialIsOpen
+      >
         <EuiSpacer size="s" />
-        <EuiText size="s" color="subdued">
+        <EuiText
+          size="s"
+          color="subdued"
+          data-test-subj={`featureSectionDescription-${parentName}`}
+        >
           <p>{parentDescription}</p>
         </EuiText>
-      </EuiFlexItem>
-      <EuiPanel hasBorder paddingSize="l">
+        <EuiHorizontalRule margin="l" />
         {features.length === 0 ? (
           <EuiText size="s" color="subdued">
             <p>
@@ -128,7 +124,9 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
                     efforts={efforts}
                     effectiveRecommendedEfforts={effectiveRecommendedEfforts}
                     onEffortsChange={onEffortsChange}
-                    invalidEndpointIds={invalidEndpointIds}
+                    invalidEndpointIds={
+                      invalidEndpointIdsByTaskType.get(feature.taskType) ?? NO_IDS
+                    }
                     deprecatedEndpointsMap={deprecatedEndpointsMap}
                     hasSavedObject={hasSavedObject}
                     isFeatureDirty={isFeatureDirty}
@@ -145,7 +143,7 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
             )}
           </EuiFlexGroup>
         )}
-      </EuiPanel>
-    </EuiFlexGroup>
+      </EuiAccordion>
+    </EuiPanel>
   );
 };

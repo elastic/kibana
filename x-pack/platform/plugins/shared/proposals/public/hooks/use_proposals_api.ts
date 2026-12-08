@@ -9,6 +9,7 @@ import { useCallback, useEffect } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { MutationKey, QueryClient, UseInfiniteQueryResult } from '@kbn/react-query';
 import {
+  focusManager,
   useInfiniteQuery,
   useIsMutating,
   useMutation,
@@ -22,8 +23,11 @@ import {
   MAX_PROPOSALS_PAGE_SIZE,
   PROPOSALS_API_VERSION,
   PROPOSALS_INTERNAL_URL,
+  PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS,
+  PROPOSAL_FAST_SETTLING_WINDOW_MS,
   PROPOSAL_REOPEN_URL,
   PROPOSAL_SETTLING_POLL_INTERVAL_MS,
+  isAwaitingDecision,
   isAwaitingRetry,
   isGatelessProposal,
   isProposalSettling,
@@ -153,8 +157,26 @@ export const isInFlux = (
   return Date.now() - since < RETRY_WAIT_MS;
 };
 
-const hasSettlingProposal = (response: ListProposalsResponse | undefined): boolean =>
-  response?.proposals.some(isInFlux) ?? false;
+/**
+ * How often to poll while one of `proposals` is in flux, or `false` when none is. A proposal this
+ * tab approved polls faster for `PROPOSAL_FAST_SETTLING_WINDOW_MS`, because the analyst who clicked
+ * is waiting on its result.
+ */
+export const getSettlingPollInterval = (
+  proposals: Iterable<Parameters<typeof isInFlux>[0]>
+): number | false => {
+  const listed = [...proposals];
+  if (
+    listed.some(
+      (proposal) =>
+        inFlightDecisions.approvedWithin(proposal.id, PROPOSAL_FAST_SETTLING_WINDOW_MS) &&
+        isInFlux(proposal)
+    )
+  ) {
+    return PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS;
+  }
+  return listed.some(isInFlux) ? PROPOSAL_SETTLING_POLL_INTERVAL_MS : false;
+};
 
 const isConflict = (error: unknown): boolean =>
   isHttpFetchError(error) && error.response?.status === 409;
@@ -162,6 +184,19 @@ const isConflict = (error: unknown): boolean =>
 const isReplacedProposal = (
   proposal: Pick<ProposalWithMetadata, 'supersededBy' | 'status'> | undefined
 ): boolean => Boolean(proposal?.supersededBy) || proposal?.status === 'superseded';
+
+/**
+ * A single call scans the cache once. `cancelRefetch: false` joins a request already in flight, so a
+ * decision that waits for its own refresh is not interrupted.
+ */
+const refreshDetails = (queryClient: QueryClient, hashes: Set<string>): Promise<void> =>
+  queryClient.invalidateQueries(
+    {
+      queryKey: queryKeys.proposals.details,
+      predicate: ({ queryHash }) => hashes.has(queryHash),
+    },
+    { cancelRefetch: false }
+  );
 
 /**
  * A revision supersedes its predecessors without any event reaching their cards, and a pending
@@ -199,17 +234,6 @@ const useRefreshEarlierRevisions = (proposal: ProposalWithMetadata | undefined):
     const hashesOf = (queries: ReturnType<typeof findStaleQueries>): Set<string> =>
       new Set(queries.map(({ queryHash }) => queryHash));
 
-    // One call scans the cache once. `cancelRefetch: false` joins a request already in flight,
-    // so a decision that waits for its own refresh is not cut short.
-    const refresh = (hashes: Set<string>): Promise<void> =>
-      queryClient.invalidateQueries(
-        {
-          queryKey: queryKeys.proposals.details,
-          predicate: ({ queryHash }) => hashes.has(queryHash),
-        },
-        { cancelRefetch: false }
-      );
-
     const stale = findStaleQueries();
     if (stale.length === 0) {
       return;
@@ -218,11 +242,11 @@ const useRefreshEarlierRevisions = (proposal: ProposalWithMetadata | undefined):
     // Check those cards once more after the refresh. Do not repeat, so the number of requests
     // stays bounded. A card that got a new request already shows the current server state.
     const joined = hashesOf(stale.filter(({ state }) => state.fetchStatus === 'fetching'));
-    void refresh(hashesOf(stale)).then(() => {
+    void refreshDetails(queryClient, hashesOf(stale)).then(() => {
       const stillOpen = hashesOf(
         findStaleQueries().filter(({ queryHash }) => joined.has(queryHash))
       );
-      return stillOpen.size > 0 ? refresh(stillOpen) : undefined;
+      return stillOpen.size > 0 ? refreshDetails(queryClient, stillOpen) : undefined;
     });
   }, [queryClient, id, rootProposalId, revision, isRevision]);
 };
@@ -239,7 +263,7 @@ const useRefreshWhenSuperseded = (proposal: ProposalWithMetadata | undefined): v
   const id = proposal?.id;
   const rootProposalId = proposal?.rootProposalId;
   const revision = proposal?.revision ?? 1;
-  const isOpen = proposal !== undefined && !isReplacedProposal(proposal);
+  const isOpen = !!proposal && !isReplacedProposal(proposal);
 
   useEffect(() => {
     if (!id || !isOpen) {
@@ -250,7 +274,7 @@ const useRefreshWhenSuperseded = (proposal: ProposalWithMetadata | undefined): v
       .some(
         ([, cached]) =>
           cached?.supersedes === id ||
-          (rootProposalId !== undefined &&
+          (!!rootProposalId &&
             cached?.rootProposalId === rootProposalId &&
             (cached?.revision ?? 1) > revision)
       );
@@ -261,6 +285,144 @@ const useRefreshWhenSuperseded = (proposal: ProposalWithMetadata | undefined): v
       );
     }
   }, [queryClient, id, rootProposalId, revision, isOpen]);
+};
+
+/** How often the proposals of a conversation are read while one of its cards is open. */
+export const CONVERSATION_POLL_INTERVAL_MS = 15_000;
+
+const hasChangedState = (cached: ProposalWithMetadata, listed: ProposalWithMetadata): boolean =>
+  cached.status !== listed.status ||
+  cached.decision !== listed.decision ||
+  cached.supersededBy !== listed.supersededBy;
+
+/**
+ * Refreshes the cached details that differ from the list. A detail read at or after the start of
+ * the list request can be newer than the list, so the list cannot correct it.
+ *
+ * A replaced card means that the server attached a card for the replacement to the conversation.
+ * The chat shows that card only after it refetches the conversation, and it does so on its own
+ * only for a shared conversation. So the conversation is refetched too, after the details, which
+ * leaves the server time to attach the card.
+ */
+const refreshChangedDetails = (
+  queryClient: QueryClient,
+  conversationId: string,
+  list: ListProposalsResponse,
+  requestedAt: number
+): void => {
+  const cache = queryClient.getQueryCache();
+  const changed = new Set<string>();
+  let hasNewReplacement = false;
+  for (const listed of list.proposals) {
+    const query = cache.find<ProposalWithMetadata>(queryKeys.proposals.detail(listed.id), {
+      exact: true,
+    });
+    const cached = query?.state.data;
+    if (
+      query &&
+      cached &&
+      query.state.dataUpdatedAt < requestedAt &&
+      hasChangedState(cached, listed)
+    ) {
+      changed.add(query.queryHash);
+      hasNewReplacement =
+        hasNewReplacement || (isReplacedProposal(listed) && !isReplacedProposal(cached));
+    }
+  }
+  if (changed.size > 0) {
+    void refreshDetails(queryClient, changed).then(() =>
+      hasNewReplacement
+        ? queryClient.invalidateQueries(
+            { queryKey: queryKeys.proposals.agentBuilderConversation(conversationId), exact: true },
+            { cancelRefetch: false }
+          )
+        : undefined
+    );
+  }
+};
+
+/** How long a pending read blocks the next one, so that one stuck request cannot stop polling. */
+const CONVERSATION_POLL_IN_FLIGHT_LIMIT_MS = CONVERSATION_POLL_INTERVAL_MS * 2;
+
+interface PollState {
+  startedAt: number;
+  isInFlight: boolean;
+}
+
+/** The state of the latest list read of each conversation, for each query client. */
+const pollStates = new WeakMap<QueryClient, Map<string, PollState>>();
+
+/**
+ * Lets only one timer of a conversation start a list read for each interval. A read that is
+ * still pending blocks the next one, but only for two intervals. The window starts with the
+ * attempt, not with its response. So a slow response does not skip the next interval, and a
+ * failed attempt does not let the other cards retry at once. The caller releases the returned
+ * state when its read ends. A read that was replaced releases only its own state.
+ */
+const claimPollSlot = (queryClient: QueryClient, conversationId: string): PollState | undefined => {
+  const states = pollStates.get(queryClient) ?? new Map<string, PollState>();
+  pollStates.set(queryClient, states);
+  const state = states.get(conversationId);
+  const age = state ? Date.now() - state.startedAt : Infinity;
+  const blockedFor = state?.isInFlight
+    ? CONVERSATION_POLL_IN_FLIGHT_LIMIT_MS
+    : CONVERSATION_POLL_INTERVAL_MS - 1000;
+  if (age < blockedFor) {
+    return undefined;
+  }
+  const claimed = { startedAt: Date.now(), isInFlight: true };
+  states.set(conversationId, claimed);
+  return claimed;
+};
+
+/**
+ * An open card does not poll its own proposal, so a decision made elsewhere never reaches it.
+ * Instead, the conversation of the card is polled. One list reads all proposals of the
+ * conversation. Polling runs while a card of the conversation is open and the tab is visible.
+ * Each open card has a timer, and `claimPollSlot` lets only one of them read the list for each
+ * interval, with at most one read in flight. The read compares the list with the cached details
+ * once, however many cards share it. A failed read changes nothing, and the next interval tries
+ * again.
+ */
+const usePollConversationDecisions = (proposal: ProposalWithMetadata | undefined): void => {
+  const { services } = useKibana();
+  const queryClient = useQueryClient();
+  const { http } = services;
+  const conversationId = proposal?.conversationId;
+  const isOpen = !!proposal && isAwaitingDecision(proposal) && !proposal.decision;
+
+  useEffect(() => {
+    if (!http || !conversationId || !isOpen) {
+      return;
+    }
+    const poll = async (): Promise<void> => {
+      const slot = focusManager.isFocused() && claimPollSlot(queryClient, conversationId);
+      if (!slot) {
+        return;
+      }
+      const requestedAt = Date.now();
+      try {
+        const list = await http
+          .get<ListProposalsResponse>(PROPOSALS_INTERNAL_URL, {
+            version: PROPOSALS_API_VERSION,
+            query: {
+              conversationId,
+              size: MAX_PROPOSALS_PAGE_SIZE,
+              order: 'newest',
+              includeActionMetadata: false,
+            },
+          })
+          .catch(() => undefined);
+        if (list) {
+          refreshChangedDetails(queryClient, conversationId, list, requestedAt);
+        }
+      } finally {
+        slot.isInFlight = false;
+      }
+    };
+    const timer = setInterval(() => void poll(), CONVERSATION_POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [queryClient, http, conversationId, isOpen]);
 };
 
 /**
@@ -315,8 +477,7 @@ export const usePendingProposals = (conversationId?: string) => {
     keepPreviousData: true,
     // No baseline poll otherwise — only while a row is settling, so the badge notices the
     // action finish without the analyst having to reopen the modal to find out.
-    refetchInterval: (data) =>
-      hasSettlingProposal(data) ? PROPOSAL_SETTLING_POLL_INTERVAL_MS : false,
+    refetchInterval: (data) => getSettlingPollInterval(data?.proposals ?? []),
     retry: retryOnTransientError,
   });
 };
@@ -370,7 +531,7 @@ export const useConversationProposals = (
     // — un-flagged as stale — while this one loads would let an approve/dismiss click land on a
     // proposal from the investigation the analyst just navigated away from.
     refetchInterval: (data) =>
-      (data?.pages ?? []).some(hasSettlingProposal) ? PROPOSAL_SETTLING_POLL_INTERVAL_MS : false,
+      getSettlingPollInterval((data?.pages ?? []).flatMap(({ proposals }) => proposals)),
     retry: retryOnTransientError,
   });
 };
@@ -393,13 +554,13 @@ export const useProposal = (id: string | undefined) => {
       );
     },
     enabled: Boolean(id),
-    refetchInterval: (data) =>
-      data && isInFlux(data) ? PROPOSAL_SETTLING_POLL_INTERVAL_MS : false,
+    refetchInterval: (data) => (data ? getSettlingPollInterval([data]) : false),
     retry: retryOnTransientError,
   });
 
   useRefreshEarlierRevisions(query.data);
   useRefreshWhenSuperseded(query.data);
+  usePollConversationDecisions(query.data);
 
   return query;
 };
@@ -549,6 +710,7 @@ export const useApproveProposal = () => {
       }),
     onMutate: ({ id }) => inFlightDecisions.start('approve', id),
     onSuccess: async (approved, { id }) => {
+      inFlightDecisions.recordApproval(id);
       const lifted = await settleDecision(services.http!, 'approve', id, approved);
       await invalidateProposals(queryClient);
       if (lifted) {
