@@ -19,7 +19,7 @@ import { useGetCaseConnectors } from '../../containers/use_get_case_connectors';
 import { useGetCaseUsers } from '../../containers/use_get_case_users';
 import { useGetCaseConfiguration } from '../../containers/configure/use_get_case_configuration';
 import { useGetCurrentUserProfile } from '../../containers/user_profiles/use_get_current_user_profile';
-import { mockVirtualizedListViewport, renderWithTestingProviders } from '../../common/mock';
+import { mockVirtualizedListLayout, renderWithTestingProviders } from '../../common/mock';
 import { UnifiedAttachmentTypeRegistry } from '../../client/attachment_framework/unified_attachment_registry';
 import { getCommentAttachmentType } from '../attachments/comment';
 import type { CaseUserActionsStats } from '../../containers/types';
@@ -72,15 +72,15 @@ const defaultProps = {
 };
 
 describe('UserActions (redesign)', () => {
-  let viewportSpy: jest.SpyInstance<number, []>;
+  let restoreLayout: () => void;
 
   afterEach(() => {
-    viewportSpy.mockRestore();
+    restoreLayout();
   });
 
   beforeEach(() => {
     jest.clearAllMocks();
-    viewportSpy = mockVirtualizedListViewport();
+    restoreLayout = mockVirtualizedListLayout();
     useGetCaseConnectorsMock.mockReturnValue({ data: getCaseConnectorsMockResponse() });
     useGetCaseUsersMock.mockReturnValue({ data: undefined });
     useGetCaseConfigurationMock.mockReturnValue({ data: casesConfigurationsMock });

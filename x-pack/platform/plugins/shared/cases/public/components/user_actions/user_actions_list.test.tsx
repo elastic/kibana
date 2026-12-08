@@ -6,12 +6,13 @@
  */
 
 import React from 'react';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout';
 
 import { basicCase } from '../../containers/mock';
 import { UserActionsList } from './user_actions_list';
-import { mockVirtualizedListViewport, renderWithTestingProviders } from '../../common/mock';
+import { mockVirtualizedListLayout, renderWithTestingProviders } from '../../common/mock';
 
 const actionsHandlerMock = {
   loadingCommentIds: [],
@@ -43,15 +44,15 @@ jest.mock('react-router-dom', () => ({
 jest.mock('../../common/lib/kibana');
 
 describe('UserActionsList', () => {
-  let viewportSpy: jest.SpyInstance<number, []>;
+  let restoreLayout: () => void;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    viewportSpy = mockVirtualizedListViewport();
+    restoreLayout = mockVirtualizedListLayout();
   });
 
   afterEach(() => {
-    viewportSpy.mockRestore();
+    restoreLayout();
   });
 
   it('renders list correctly', async () => {
@@ -118,6 +119,13 @@ describe('UserActionsList', () => {
   });
 
   describe('virtualization', () => {
+    let removePageScroller: (() => void) | undefined;
+
+    afterEach(() => {
+      removePageScroller?.();
+      removePageScroller = undefined;
+    });
+
     it('mounts only the activities near the viewport', async () => {
       const comments = Array.from({ length: 200 }, (_, i) => ({
         actionId: `action-${i}-0`,
@@ -133,6 +141,68 @@ describe('UserActionsList', () => {
       expect(rows.length).toBeLessThan(20);
       expect(screen.getByText('Comment number 0')).toBeInTheDocument();
       expect(screen.queryByText('Comment number 199')).not.toBeInTheDocument();
+    });
+
+    it('uses the measured row height, not the estimate, to decide which activities to mount', async () => {
+      // Rows are 50 px tall here (see mockVirtualizedListLayout), far below the estimate.
+      const comments = Array.from({ length: 200 }, (_, i) => ({
+        actionId: `action-${i}-0`,
+        username: 'elastic',
+        children: <div>{`Comment number ${i}`}</div>,
+      }));
+
+      renderWithTestingProviders(<UserActionsList {...defaultProps} comments={comments} />);
+
+      // 400 px of viewport holds 6 rows of 50 px + 24 px gap, but only 2 rows of the estimated size.
+      expect(await screen.findByText('Comment number 8')).toBeInTheDocument();
+      expect(screen.queryByText('Comment number 199')).not.toBeInTheDocument();
+    });
+
+    it('mounts other activities when the page scroll container is scrolled', async () => {
+      const pageScroller = document.createElement('div');
+      pageScroller.id = APP_MAIN_SCROLL_CONTAINER_ID;
+      // jsdom has no layout. In a browser, content moves up by the distance the page is scrolled.
+      const rectSpy = jest
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const top = this === pageScroller ? 0 : -pageScroller.scrollTop;
+          return {
+            x: 0,
+            y: top,
+            top,
+            bottom: top,
+            left: 0,
+            right: 0,
+            width: 0,
+            height: 0,
+            toJSON: () => ({}),
+          };
+        });
+      document.body.appendChild(pageScroller);
+      removePageScroller = () => {
+        rectSpy.mockRestore();
+        pageScroller.remove();
+      };
+
+      const comments = Array.from({ length: 200 }, (_, i) => ({
+        actionId: `action-${i}-0`,
+        username: 'elastic',
+        children: <div>{`Comment number ${i}`}</div>,
+      }));
+
+      renderWithTestingProviders(<UserActionsList {...defaultProps} comments={comments} />);
+
+      expect(await screen.findByText('Comment number 0')).toBeInTheDocument();
+
+      fireEvent.scroll(pageScroller, { target: { scrollTop: 20000 } });
+
+      await waitFor(() => {
+        expect(screen.queryByText('Comment number 0')).not.toBeInTheDocument();
+      });
+      const list = screen.getByTestId('user-actions-list');
+      const rows = within(list).getAllByRole('listitem');
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.length).toBeLessThan(20);
     });
   });
 });

@@ -17,6 +17,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { getScrollContainer } from '@kbn/core-chrome-layout';
 
 import React, { useMemo } from 'react';
 
@@ -30,6 +31,7 @@ import type { EuiCommentPropsWithActionId } from './types';
 import { useCasesContext } from '../cases_context/use_cases_context';
 import { CommentRenderingProvider } from './comment/comment_rendering_context';
 import { useHighlightLinkedComment } from './hooks/use_highlight_linked_comment';
+import { useScrollMargin } from './hooks/use_scroll_margin';
 import { CollapsedActivityPreview } from './collapsed_activity_preview';
 import { useRegisterActivityCollapseControls } from './activity_collapse_context';
 import * as i18n from './translations';
@@ -257,13 +259,22 @@ export const UserActionsList = React.memo(
       ]
     );
 
-    const parentRef = React.useRef(null);
+    const listRef = React.useRef<HTMLDivElement>(null);
+    const scrollMargin = useScrollMargin(listRef);
     const rowVirtualizer = useVirtualizer({
       count: collapsibleComments.length,
-      getScrollElement: () => parentRef.current, // the scrollable element for the virtualizer
+      getScrollElement: getScrollContainer, // the page scrolls, not the list
+      scrollMargin,
       estimateSize: () => 200, // guess of size
       overscan: 5, // the number of items to render above and below the visible area
       gap: 24, // spacing between items in the virtualized list
+    });
+
+    // EuiComment does not forward a ref, so the rows are found by their data-index attribute.
+    React.useLayoutEffect(() => {
+      listRef.current
+        ?.querySelectorAll<HTMLLIElement>('ol > li[data-index]')
+        .forEach((row) => rowVirtualizer.measureElement(row));
     });
 
     const commentsList = rowVirtualizer.getVirtualItems().map((virtualRow) => {
@@ -272,12 +283,14 @@ export const UserActionsList = React.memo(
         <EuiComment
           key={commentId}
           {...comment}
+          data-index={virtualRow.index}
           style={{
             position: 'absolute',
             top: 0,
             left: 0,
             width: '100%',
-            transform: `translateY(${virtualRow.start}px)`,
+            // Row positions count from the top of the page content; the list starts scrollMargin lower.
+            transform: `translateY(${virtualRow.start - scrollMargin}px)`,
           }}
         />
       );
@@ -285,7 +298,7 @@ export const UserActionsList = React.memo(
 
     return (
       <CommentRenderingProvider value={commentRenderingContext}>
-        <div ref={parentRef} style={{ height: '400px', overflow: 'auto' }}>
+        <div ref={listRef}>
           <EuiTimeline
             css={getCommentListCss(euiTheme)}
             data-test-subj="user-actions-list"
