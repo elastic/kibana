@@ -10,7 +10,10 @@ import type { SavedObjectsType } from '@kbn/core/server';
 import {
   SESSIONS_FREQUENCY_MAX_LENGTH,
   SESSIONS_MAX_CONCURRENCY,
+  SESSIONS_MAX_RETENTION_DAYS,
+  SESSIONS_MIN_RETENTION_DAYS,
   validateSessionsConcurrency,
+  validateSessionsRetentionDays,
   validateSessionsFrequency,
 } from '../../common/sessions';
 
@@ -22,6 +25,8 @@ export const SESSIONS_SETTINGS_SO_ID = 'digital-experience-sessions-settings';
 export interface SessionsSettingsAttributes {
   frequency?: string;
   concurrency?: number;
+  /** Left out until someone changes it, so kibana.yml decides whether summaries are deleted. */
+  retention?: { enabled?: boolean; periodDays?: number };
 }
 
 const sessionsSettingsAttributesV1 = schema.object({
@@ -30,6 +35,18 @@ const sessionsSettingsAttributesV1 = schema.object({
   ),
   concurrency: schema.maybe(
     schema.number({ min: 1, max: SESSIONS_MAX_CONCURRENCY, validate: validateSessionsConcurrency })
+  ),
+  retention: schema.maybe(
+    schema.object({
+      enabled: schema.maybe(schema.boolean()),
+      periodDays: schema.maybe(
+        schema.number({
+          min: SESSIONS_MIN_RETENTION_DAYS,
+          max: SESSIONS_MAX_RETENTION_DAYS,
+          validate: validateSessionsRetentionDays,
+        })
+      ),
+    })
   ),
 });
 
