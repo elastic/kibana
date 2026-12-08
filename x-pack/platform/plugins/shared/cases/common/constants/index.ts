@@ -421,6 +421,15 @@ export const KIBANA_SYSTEM_USERNAME = 'elastic/kibana';
 export const MAX_OBSERVABLES_PER_CASE = 50;
 /** Safety limit on the observables a case holds across the case field and `cases-observables`. */
 export const MAX_STORED_OBSERVABLES_PER_CASE = 10_000;
+/** The most `cases-observables` objects one write creates; larger requests are written in chunks. */
+export const MAX_OBSERVABLES_PER_WRITE_CHUNK = 1_000;
+/**
+ * Core feature flag for where new observables are saved: `cases-observables` objects with a limit of
+ * MAX_STORED_OBSERVABLES_PER_CASE when on, the case `observables` field with a limit of
+ * MAX_OBSERVABLES_PER_CASE when off.
+ */
+export const OBSERVABLES_TYPE_WRITES_FEATURE_FLAG = 'cases.observablesTypeWritesEnabled';
+export const OBSERVABLES_TYPE_WRITES_FEATURE_FLAG_DEFAULT = false;
 
 /**
  * Delays

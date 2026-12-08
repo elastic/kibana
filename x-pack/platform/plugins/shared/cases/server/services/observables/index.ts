@@ -11,6 +11,7 @@ import { isSavedObjectErrorResult } from '@kbn/core/server';
 import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
+  MAX_OBSERVABLES_PER_WRITE_CHUNK,
   MAX_STORED_OBSERVABLES_PER_CASE,
 } from '../../../common/constants';
 import type { Observable } from '../../../common/types/domain';
@@ -37,9 +38,6 @@ export type {
   ObservableMatches,
 } from './types';
 export { caseFieldKeysQuery, observableKey } from './utils';
-
-/** Objects one bulk create request to Elasticsearch writes. */
-const BULK_CREATE_CHUNK_SIZE = 1_000;
 
 /** Objects one page of a case delete removes. */
 const DELETE_PAGE_SIZE = 1_000;
@@ -79,7 +77,7 @@ export class ObservableService {
       `bulk create ${observables.length} observables on case ${caseId}`,
       async () => {
         const references = [{ type: CASE_SAVED_OBJECT, name: CASE_REF_NAME, id: caseId }];
-        const chunks = chunk(observables, BULK_CREATE_CHUNK_SIZE);
+        const chunks = chunk(observables, MAX_OBSERVABLES_PER_WRITE_CHUNK);
 
         for (const [chunkIndex, observablesChunk] of chunks.entries()) {
           const { saved_objects: results } =

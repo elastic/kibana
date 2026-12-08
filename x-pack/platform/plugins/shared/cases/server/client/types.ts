@@ -36,6 +36,7 @@ import type { ConfigType } from '../config';
 import type { CasesEventBus } from '../events/event_bus';
 import type { ActionSource } from '../../common/types/domain';
 import type { CasesClient } from './client';
+import type { ObservablesWriteMode } from './cases/observables_write_mode';
 
 export interface CasesServices {
   alertsService: AlertService;
@@ -70,6 +71,8 @@ export interface CasesClientArgs {
   readonly fileService: FileServiceStart;
   readonly usageCounter?: IUsageCounter;
   readonly config: ConfigType;
+  /** Where new observables are saved and their limit, per OBSERVABLES_TYPE_WRITES_FEATURE_FLAG. */
+  readonly getObservablesWriteMode: () => ObservablesWriteMode;
   readonly casesEventBus?: CasesEventBus;
   readonly request: KibanaRequest;
   readonly closeReasonValidator?: (closeReason: string, owner: string) => Promise<boolean>;
