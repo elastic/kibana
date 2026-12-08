@@ -2477,6 +2477,47 @@ describe('huntCoordinator', () => {
       expect(result.completed_successfully).toBe(true);
     });
 
+    it('keeps query_ungrounded retryable when Tier 1 could not search but the report still has indicators', async () => {
+      // An unsearchable hash still reaches assertEsqlGroundedInReport as a grounding literal.
+      // Retiring on the first ungrounded generation would drop a report that a later sweep
+      // could still hunt once the model quotes that hash.
+      mockT1.mockResolvedValueOnce(
+        tier1Result({
+          status: 'no_searchable_terms',
+          searched_iocs: 0,
+          searched_ioc_count: 0,
+          searched_techniques: 0,
+          resolved_iocs: [{ type: 'hash', value: 'a'.repeat(128) }],
+          resolved_techniques: [],
+        })
+      );
+      mockT2.mockResolvedValueOnce(
+        tier2Result({
+          incomplete: [
+            { reason: 'query_ungrounded', technique_id: 'T1190', detail: 'no literal matched' },
+          ],
+        })
+      );
+
+      const result = await huntCoordinator(
+        { esClient, reportsEsClient: esClient },
+        mockModels,
+        logger,
+        {
+          spaceId: 'default',
+          indexPatterns: INDEX_PATTERNS,
+          trigger: 'scheduled',
+          run_id: 'run-unsearchable-hash-ungrounded',
+          text: 'report text',
+          iocs: [{ type: 'hash', value: 'a'.repeat(128) }],
+        }
+      );
+
+      expect(result.completeness).toBe('incomplete_retryable');
+      expect(result.completed_successfully).toBe(false);
+      expect(result.pending_technique_ids).toEqual(['T1190']);
+    });
+
     it('reports no pending techniques for a report retired because nothing on it could be grounded', async () => {
       mockT1.mockResolvedValueOnce(
         tier1Result({

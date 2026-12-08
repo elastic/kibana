@@ -57,14 +57,14 @@ export const isRetryableIncompleteReason = (reason: HuntIncompleteReason): boole
 
 /**
  * Reasons that stop being retryable when Tier 1 mapped nothing to search
- * (`no_searchable_terms`: no IOC and no technique). Grounding checks a generated query
- * against the report's own literal values; a report that gave Tier 1 nothing has no
- * literals for a query to be grounded in, so every generation from the same text fails
- * the same gate. That is a deterministic gap by this file's own rule, and treating it as
- * retryable re-spends a Tier 2 call on the report every sweep without ever retiring it
- * (seen live with CISA KEV entries, whose bodies are two sentences of prose). Do not
- * widen this to techniques-only runs: those can still ground on prose literals with an
- * empty IOC list, and `query_ungrounded` must stay retryable there.
+ * (`no_searchable_terms`) and the report also handed Tier 2 no indicators. Grounding
+ * checks a generated query against report text plus every indicator value (including
+ * hashes Tier 1 could not search). A short-prose KEV body with an empty IOC list fails
+ * that gate the same way every sweep, so treating `query_ungrounded` as retryable
+ * re-spends a Tier 2 call without ever retiring the report (seen live). Keep it
+ * retryable when indicators remain (an unsearchable hash is still a grounding literal)
+ * or when Tier 1 is techniques-only (`no_environment_hits`): those runs still have
+ * prose or indicator literals a later generation can anchor to.
  */
 export const FINAL_WHEN_NOTHING_SEARCHABLE: ReadonlySet<HuntIncompleteReason> =
   new Set<HuntIncompleteReason>(['query_ungrounded']);

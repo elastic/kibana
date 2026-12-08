@@ -356,6 +356,38 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
 const tier2Confirmed = (result: HuntCoordinatorCoreResult): ValidatedBehavior[] =>
   (result.tier2?.behaviors ?? []).filter((b) => b.execution?.hit === true);
 
+/** Outcome wording for IOC Hunt that matches the headline, not the wire status enum. */
+const describeTier1Outcome = (tier1: HuntForThreatResult): string => {
+  if (!tier1SearchedEnvironment(tier1)) {
+    return 'IOC Hunt had no indicator to search';
+  }
+  if (tier1.counts.total_hits === 0) {
+    return 'IOC Hunt found no matches';
+  }
+  return `IOC Hunt matched ${plural(tier1.counts.total_hits, 'document')}`;
+};
+
+/** Outcome wording for Behavior Hunt that matches the headline, not the wire status enum. */
+const describeTier2Outcome = (result: HuntCoordinatorCoreResult): string => {
+  const { tier2 } = result;
+  if (tier2) {
+    const confirmed = tier2Confirmed(result).length;
+    return tier2.behaviors.length === 0
+      ? 'Behavior Hunt derived no behaviors'
+      : `Behavior Hunt confirmed ${confirmed} of ${plural(tier2.behaviors.length, 'behavior')}`;
+  }
+  if (result.tier2_skipped_reason === 'tier2_failed') {
+    return 'Behavior Hunt failed';
+  }
+  return 'Behavior Hunt skipped';
+};
+
+/** IOC Hunt hit line: technique-only alert matches are not indicator matches. */
+const describeTier1HitMatch = (tier1: HuntForThreatResult): string =>
+  (tier1.searched_ioc_count ?? 0) === 0
+    ? "IOC Hunt matched alerts tagged with the report's ATT&CK techniques"
+    : "IOC Hunt matched the report's indicators in the environment";
+
 const describeOutcome = (
   result: HuntCoordinatorCoreResult,
   ctx: HuntNarrativeContext
@@ -388,13 +420,17 @@ const describeOutcome = (
   if (!result.completed_successfully && !result.has_confirmed_hit) {
     return {
       heading: 'Hunt Watch did not complete the hunt',
-      summary: `Hunt Watch did not complete the hunt for ${report}: ${result.message}`,
+      summary: `Hunt Watch did not complete the hunt for ${report}: ${describeTier1Outcome(
+        result.tier1
+      )}; ${describeTier2Outcome(result)}.`,
     };
   }
   if (tier1Hit && tier2Hit) {
     return {
       heading: 'Hunt Watch confirmed a hit',
-      summary: `Hunt Watch confirmed a hit for ${report}: IOC Hunt matched the report's indicators in the environment and Behavior Hunt confirmed ${plural(
+      summary: `Hunt Watch confirmed a hit for ${report}: ${describeTier1HitMatch(
+        result.tier1
+      )} and Behavior Hunt confirmed ${plural(
         confirmedBehaviors.length,
         'behavior'
       )} derived from the report text.`,
@@ -414,14 +450,18 @@ const describeOutcome = (
         : '';
     return {
       heading: 'Hunt Watch confirmed a hit',
-      summary:
-        `Hunt Watch confirmed a hit for ${report}: IOC Hunt matched the report's indicators in the environment. ${tier2Note}`.trim(),
+      summary: `Hunt Watch confirmed a hit for ${report}: ${describeTier1HitMatch(
+        result.tier1
+      )}. ${tier2Note}`.trim(),
     };
   }
   if (tier2Hit) {
+    const tier1Miss = !tier1SearchedEnvironment(result.tier1)
+      ? 'IOC Hunt had no indicator to search'
+      : 'IOC Hunt found no indicator matches';
     return {
       heading: 'Hunt Watch confirmed a hit',
-      summary: `Hunt Watch confirmed a hit for ${report}: IOC Hunt found no indicator matches, but Behavior Hunt confirmed ${plural(
+      summary: `Hunt Watch confirmed a hit for ${report}: ${tier1Miss}, but Behavior Hunt confirmed ${plural(
         confirmedBehaviors.length,
         'behavior'
       )} derived from the report text.`,
@@ -540,27 +580,11 @@ export const buildHuntHeadline = (
   if (result.tier2_skipped_reason === 'extraction_pending') {
     return 'hunt skipped, the report has not been enriched yet';
   }
-  const { tier1, tier2 } = result;
-  const tier1Part = !tier1SearchedEnvironment(tier1)
-    ? 'IOC Hunt had no indicator to search'
-    : tier1.counts.total_hits === 0
-      ? 'IOC Hunt found no matches'
-      : `IOC Hunt matched ${plural(tier1.counts.total_hits, 'document')}`;
-  let tier2Part: string;
-  if (tier2) {
-    const confirmed = tier2Confirmed(result).length;
-    tier2Part =
-      tier2.behaviors.length === 0
-        ? 'Behavior Hunt derived no behaviors'
-        : `Behavior Hunt confirmed ${confirmed} of ${plural(tier2.behaviors.length, 'behavior')}`;
-  } else if (result.tier2_skipped_reason === 'tier2_failed') {
-    tier2Part = 'Behavior Hunt failed';
-  } else {
-    tier2Part = 'Behavior Hunt skipped';
-  }
   const outcome = result.has_confirmed_hit ? 'confirmed hit' : 'no confirmed hits';
   const coverage = result.completeness === 'complete' ? '' : '; coverage incomplete';
-  return `${outcome}: ${tier1Part}; ${tier2Part}${coverage}`;
+  return `${outcome}: ${describeTier1Outcome(result.tier1)}; ${describeTier2Outcome(
+    result
+  )}${coverage}`;
 };
 
 const isTerminalResult = (result: HuntCoordinatorCoreResult): boolean =>

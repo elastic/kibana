@@ -1120,19 +1120,17 @@ const huntCoordinatorCore = async (
   // writing hunt evidence can tell a searched-and-clean environment from one this run
   // never reached.
   //
-  // When Tier 1 mapped nothing at all (`no_searchable_terms`: no IOC and no technique) and
-  // no Tier 2 query grounded either, the report has shown it carries nothing a query can
-  // be anchored to: prose the grounding gate refused on every behavior. That gap is
-  // deterministic for this report, since the same text yields the same refusal every
-  // sweep, and leaving it retryable turned every IOC-less KEV entry into a Tier 2 call
-  // per sweep that never retired (seen live). A techniques-only report is different: its
-  // body can still hold searchable literals (`AssumeRole`, paths, hostnames) that
-  // `assertEsqlGroundedInReport` accepts with an empty IOC list, so `query_ungrounded`
-  // stays retryable there. Key this on the wire status, not `tier1SearchedEnvironment`,
-  // which is intentionally wider (a technique-id lookup is not an indicator search). If
-  // even one behavior grounded and executed, the text does hold usable literals and the
-  // remaining ungrounded ones keep their retry.
-  const nothingGroundable = tier1Raw.status === 'no_searchable_terms' && !tier2Executed;
+  // When Tier 1 mapped nothing (`no_searchable_terms`), the report handed Tier 2 no
+  // indicators, and no Tier 2 query grounded either, short-prose KEV bodies fail the
+  // grounding gate the same way every sweep. Leaving that retryable turned every
+  // IOC-less KEV entry into a Tier 2 call per sweep that never retired (seen live).
+  // Unsearchable indicators still count: `assertEsqlGroundedInReport` accepts them as
+  // literals even when Tier 1 could not search them, so require `iocs.length === 0`.
+  // Techniques-only stays outside this cut (`no_environment_hits`, not
+  // `no_searchable_terms`), and if even one behavior grounded and executed the remaining
+  // ungrounded ones keep their retry.
+  const nothingGroundable =
+    tier1Raw.status === 'no_searchable_terms' && iocs.length === 0 && !tier2Executed;
   // Extraction did not run only when the managed ATT&CK catalog was missing or disabled, which leaves
   // one report-level gap (no technique_id); per-technique catalog gaps mean it ran. Then the recorded
   // pending list is neither consumed nor replaced.

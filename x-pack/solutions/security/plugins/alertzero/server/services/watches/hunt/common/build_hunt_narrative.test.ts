@@ -271,13 +271,79 @@ describe('buildHuntNarrative', () => {
     );
 
     expect(narrative).toContain(
-      'IOC Hunt found no indicator matches, but Behavior Hunt confirmed 1 behavior derived from the report text.'
+      'IOC Hunt had no indicator to search, but Behavior Hunt confirmed 1 behavior derived from the report text.'
     );
     expect(narrative).toContain(
       "**IOC Hunt: indicator search**\nIOC Hunt had no indicator to search. It looked up the report's ATT&CK techniques on alert fields, which is not an indicator search."
     );
     expect(narrative).toContain('- **Indicators:** none searchable');
     expect(narrative).not.toMatch(TECHNOLOGY_WORD);
+  });
+
+  it('names a technique-only IOC Hunt hit as alert tags, not indicator matches', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        tier1: tier1({
+          status: 'environment_hits_found',
+          has_confirmed_hit: true,
+          searched_ioc_count: 0,
+          searched_techniques: 1,
+          resolved_techniques: ['T1078.004'],
+          counts: { total_hits: 3, returned_hits: 3, affected_hosts: 0, affected_users: 0 },
+          hits: [
+            {
+              id: 'a1',
+              index: '.internal.alerts-security.alerts-default-000001',
+              matched: { technique_id: 'T1078.004' },
+            },
+          ],
+          per_index: [{ index: '.internal.alerts-security.alerts-default-000001', hit_count: 3 }],
+        }),
+        tier2: tier2([]),
+        has_confirmed_hit: true,
+      }),
+      ctx
+    );
+
+    expect(narrative).toContain(
+      "IOC Hunt matched alerts tagged with the report's ATT&CK techniques. Behavior Hunt derived no executable behaviors from the report text."
+    );
+    expect(narrative).not.toContain("matched the report's indicators");
+  });
+
+  it('does not quote the wire status enum when the hunt did not complete', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        tier1: tier1({
+          resolved_techniques: ['T1078.004'],
+          searched_techniques: 1,
+          searched_ioc_count: 0,
+        }),
+        tier2: tier2(
+          [
+            behavior({
+              execution: { executed: true, row_count: 0, hit: false },
+            }),
+          ],
+          {
+            incomplete: [
+              { reason: 'query_ungrounded', technique_id: 'T1190', detail: 'no literal matched' },
+            ],
+          }
+        ),
+        message:
+          'IOC Hunt: no_environment_hits. Behavior Hunt: behaviors_proposed (1 proposed, 1 coverage gap(s)).',
+        completeness: 'incomplete_retryable',
+        completed_successfully: false,
+      }),
+      ctx
+    );
+
+    expect(narrative).toContain(
+      'Hunt Watch did not complete the hunt for threat report **"CloudTrail retrospective: AdministratorAccess attach"** (`ti-report-aws-iam-historic-01`): IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior.'
+    );
+    expect(narrative).not.toContain('no_environment_hits');
+    expect(narrative).not.toContain('behaviors_proposed');
   });
 
   it('names adjudicated-out indicators in What was searched when excluded_report_iocs is set', () => {
