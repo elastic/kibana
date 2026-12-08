@@ -44,7 +44,7 @@ export const audienceMapQuery = (
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
     `| EVAL ${country} = ${countryValue}`,
     `| WHERE ${country} IS NOT NULL`,
-    `| STATS ${p75} = PERCENTILE(${SOURCE_WEB_VITAL_VALUE_FIELD}, 75) BY ${country}`,
+    `| STATS ${p75} = PERCENTILE(TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD}), 75) BY ${country}`,
     `| SORT ${p75} DESC`,
   ].join('\n');
 };

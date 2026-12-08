@@ -1414,9 +1414,11 @@ describe('InventoryService.list with includeAlertCounts', () => {
     });
   };
 
-  const alertResponse = (rows: Array<[number, string]>) => ({
+  // A row is [total, in a maintenance window, entity id], in the column order of the query's STATS.
+  const alertResponse = (rows: Array<[number, number, string]>) => ({
     columns: [
       { name: 'alerts', type: 'long' },
+      { name: 'in_maintenance', type: 'long' },
       { name: 'entity.id', type: 'keyword' },
     ],
     values: rows,
@@ -1427,7 +1429,7 @@ describe('InventoryService.list with includeAlertCounts', () => {
 
   it('sends no alert query and returns no alert counts by default', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
-    answer(esClient, alertResponse([[2, CART]]));
+    answer(esClient, alertResponse([[2, 0, CART]]));
 
     const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
@@ -1440,8 +1442,8 @@ describe('InventoryService.list with includeAlertCounts', () => {
     answer(
       esClient,
       alertResponse([
-        [2, CART],
-        [5, ORPHAN],
+        [2, 1, CART],
+        [5, 4, ORPHAN],
       ])
     );
 
@@ -1457,12 +1459,28 @@ describe('InventoryService.list with includeAlertCounts', () => {
       .filter(({ query }) => isAlertQuery(query));
     expect(alertQueries).toHaveLength(1);
     expect(alertQueries[0].params).toEqual([{ spaceId: 'default' }]);
-    // An entity the list did not return is left out.
+    // An entity the list did not return is left out of both maps.
     expect(alertCounts?.byEntityId).toEqual({ [CART]: 2 });
+    expect(alertCounts?.inMaintenanceByEntityId).toEqual({ [CART]: 1 });
     expect(alertCounts?.query).toMatchObject({ engine: 'FROM', rowCount: 2, took: 3 });
     expect(alertCounts?.errors).toEqual([]);
     expect(alertCounts?.query?.error).toBeNull();
     expect(queries.every(({ error }) => error === null)).toBe(true);
+  });
+
+  it('leaves an entity without alerts in a maintenance window out of the maintained counts', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answer(esClient, alertResponse([[2, 0, CART]]));
+
+    const { alertCounts } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(alertCounts?.byEntityId).toEqual({ [CART]: 2 });
+    expect(alertCounts?.inMaintenanceByEntityId).toEqual({});
   });
 
   it('reports a failed alert query in alertCounts.errors and still returns the entities', async () => {
@@ -1478,6 +1496,7 @@ describe('InventoryService.list with includeAlertCounts', () => {
 
     expect(rows).toHaveLength(1);
     expect(alertCounts?.byEntityId).toEqual({});
+    expect(alertCounts?.inMaintenanceByEntityId).toEqual({});
     expect(alertCounts?.errors).toEqual([
       expect.objectContaining({
         indexPattern: '.alerts-stack.*,.alerts-observability.*',
@@ -1491,7 +1510,7 @@ describe('InventoryService.list with includeAlertCounts', () => {
 
   it('reports a partial alert result in alertCounts.errors and keeps its counts', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
-    answer(esClient, { ...alertResponse([[2, CART]]), is_partial: true });
+    answer(esClient, { ...alertResponse([[2, 0, CART]]), is_partial: true });
 
     const { alertCounts, queries } = await service.list({
       type: 'k8s.deployment',
@@ -1514,9 +1533,13 @@ describe('InventoryService.list with includeAlertCounts', () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     const unlisted = Array.from(
       { length: MAX_ALERT_COUNT_ROWS - 1 },
-      (_, index): [number, string] => [1, `k8s.deployment:scout-cluster/other/unlisted-${index}`]
+      (_, index): [number, number, string] => [
+        1,
+        1,
+        `k8s.deployment:scout-cluster/other/unlisted-${index}`,
+      ]
     );
-    answer(esClient, alertResponse([[7, CART], ...unlisted]));
+    answer(esClient, alertResponse([[7, 3, CART], ...unlisted]));
 
     const { alertCounts, queries } = await service.list({
       type: 'k8s.deployment',
@@ -1532,6 +1555,7 @@ describe('InventoryService.list with includeAlertCounts', () => {
       })
     );
     expect(alertCounts?.byEntityId).toEqual({ [CART]: 7 });
+    expect(alertCounts?.inMaintenanceByEntityId).toEqual({ [CART]: 3 });
     expect(queries.every(({ error }) => error === null)).toBe(true);
   });
 
@@ -1552,7 +1576,7 @@ describe('InventoryService.list with includeAlertCounts', () => {
       },
     };
     const { service, esClient } = createService([withFieldEvaluations]);
-    answer(esClient, alertResponse([[2, CART]]));
+    answer(esClient, alertResponse([[2, 0, CART]]));
 
     const { rows, alertCounts, queries } = await service.list({
       type: 'k8s.deployment',
@@ -1562,6 +1586,8 @@ describe('InventoryService.list with includeAlertCounts', () => {
     });
 
     expect(rows.length).toBeGreaterThan(0);
+    expect(alertCounts?.byEntityId).toEqual({});
+    expect(alertCounts?.inMaintenanceByEntityId).toEqual({});
     expect(alertCounts?.query).toBeNull();
     expect(alertCounts?.errors).toHaveLength(1);
     expect(alertCounts?.errors[0]).toMatchObject({
