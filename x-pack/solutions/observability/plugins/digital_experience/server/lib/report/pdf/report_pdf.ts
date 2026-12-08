@@ -6,7 +6,7 @@
  */
 
 import type { PDFFont, PDFPage } from 'pdf-lib';
-import { PDFDocument, PDFString, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFHexString, StandardFonts, rgb } from 'pdf-lib';
 
 /**
  * A report as a designed PDF, drawn from data with no screenshot: a header with the subject and
@@ -237,7 +237,12 @@ class Canvas {
       Subtype: 'Link',
       Rect: [x, y, x + width, y + height],
       Border: [0, 0, 0],
-      A: { Type: 'Action', S: 'URI', URI: PDFString.of(url) },
+      // Hex, not a literal string: `PDFString.of` does not escape, so a `)` in the URL would end it.
+      A: {
+        Type: 'Action',
+        S: 'URI',
+        URI: PDFHexString.of(Buffer.from(url, 'latin1').toString('hex')),
+      },
     });
     this.page.node.addAnnot(context.register(annotation));
   }

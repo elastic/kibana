@@ -12,6 +12,7 @@ import {
   PDFDocument,
   PDFName,
   PDFRawStream,
+  PDFHexString,
   PDFString,
 } from 'pdf-lib';
 
@@ -45,7 +46,31 @@ export const linksOfPage = async (pdf: Uint8Array, pageIndex: number): Promise<s
   return (annotations?.asArray() ?? []).flatMap((reference) => {
     const annotation = document.context.lookup(reference, PDFDict);
     const action = annotation.lookupMaybe(PDFName.of('A'), PDFDict);
-    const uri = action?.lookupMaybe(PDFName.of('URI'), PDFString);
+    const uri = action?.lookupMaybe(PDFName.of('URI'), PDFString, PDFHexString);
     return uri ? [uri.decodeText()] : [];
+  });
+};
+
+/** The keys of the action of each link of a page, to see that a URL did not add any. */
+export const linkActionKeysOfPage = async (
+  pdf: Uint8Array,
+  pageIndex: number
+): Promise<string[][]> => {
+  const document = await PDFDocument.load(pdf);
+  const annotations = document
+    .getPages()
+    [pageIndex].node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+  return (annotations?.asArray() ?? []).flatMap((reference) => {
+    const action = document.context
+      .lookup(reference, PDFDict)
+      .lookupMaybe(PDFName.of('A'), PDFDict);
+    return action
+      ? [
+          action
+            .keys()
+            .map((key) => key.asString())
+            .sort(),
+        ]
+      : [];
   });
 };

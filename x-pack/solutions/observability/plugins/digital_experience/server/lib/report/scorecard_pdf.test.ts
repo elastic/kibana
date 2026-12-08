@@ -7,7 +7,7 @@
 
 import { PDFDocument } from 'pdf-lib';
 import type { ScorecardMeasure, ScorecardReport } from '../../../common/types/scorecard';
-import { asDrawn, contentOfPage, linksOfPage } from './pdf/pdf_test_helpers';
+import { asDrawn, contentOfPage, linkActionKeysOfPage, linksOfPage } from './pdf/pdf_test_helpers';
 import { formatChange, renderScorecardPdf } from './scorecard_pdf';
 
 const measure = (overrides: Partial<ScorecardMeasure> = {}): ScorecardMeasure => ({
@@ -282,6 +282,15 @@ describe('formatChange', () => {
 
       expect(await linksOfPage(bytes, 0)).toEqual([links.report, links.pages['/products/{slug}']]);
       expect(await contentOfPage(bytes, 0)).toContain(asDrawn('View in Kibana'));
+    });
+
+    it('keeps a URL with parentheses and backslashes as one URL, whatever it holds', async () => {
+      const hostile = 'https://kibana.example.com/app?q=x)>>/S/Launch/F(calc\\)(';
+
+      const bytes = await renderScorecardPdf(withData(), { links: { report: hostile } });
+
+      expect(await linksOfPage(bytes, 0)).toEqual([hostile]);
+      expect(await linkActionKeysOfPage(bytes, 0)).toEqual([['/S', '/Type', '/URI']]);
     });
 
     it('leaves out a link that is not an http(s) URL', async () => {
