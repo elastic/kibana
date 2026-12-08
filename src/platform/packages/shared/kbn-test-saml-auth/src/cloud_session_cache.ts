@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createLocalDirDiskCacheStore } from '@kbn/cache-cli';
@@ -94,9 +93,8 @@ export const createCloudSessionCache = ({
   }
 
   const cache = createCache({ stores: [createLocalDirDiskCacheStore({ dir, ttl: ttlMs })] });
-  // Hashing the key keeps the user email out of the file name and the name filesystem-safe.
-  const toCacheKey = ({ hostname, email }: CloudSessionKey) =>
-    createHash('sha256').update(`${hostname}|${email}`).digest('hex');
+  // The disk store hashes the key into the file name, which keeps the user email out of it.
+  const toCacheKey = ({ hostname, email }: CloudSessionKey) => `${hostname}|${email}`;
 
   return {
     async get(key) {
