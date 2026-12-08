@@ -170406,6 +170406,7 @@ components:
         is_outbound_actions_enabled:
           description: Indicates whether this connector runs outbound actions. Present for connectors that both send and receive. When false, the connector cannot run or test actions.
           type: boolean
+          x-state: Added in 9.7.0
         is_preconfigured:
           description: 'Indicates whether the connector is preconfigured. If true, the `config` and `is_missing_secrets` properties are omitted from the response. '
           type: boolean
@@ -170459,6 +170460,7 @@ components:
         is_outbound_actions_enabled:
           description: Indicates whether this connector runs outbound actions. Present for connectors that both send and receive. When false, the connector cannot run or test actions.
           type: boolean
+          x-state: Added in 9.7.0
         is_preconfigured:
           description: 'Indicates whether the connector is preconfigured. If true, the `config` and `is_missing_secrets` properties are omitted from the response. '
           type: boolean
@@ -186949,6 +186951,7 @@ components:
         is_outbound_actions_enabled:
           description: When false, this connector does not run actions, and its credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on. Defaults to true.
           type: boolean
+          x-state: Added in 9.7.0
         name:
           description: The display name for the connector.
           maxLength: 1024
@@ -197822,6 +197825,7 @@ components:
         is_outbound_actions_enabled:
           description: Turn running outbound actions on or off. Omit to keep the current setting. When false, credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on.
           type: boolean
+          x-state: Added in 9.7.0
         name:
           description: The display name for the connector.
           maxLength: 1024
