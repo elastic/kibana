@@ -56,7 +56,10 @@ describe('AgentDetailsJsonFlyout', () => {
   });
 
   it('renders collector wording for an OpAMP collector', () => {
-    const result = renderComponent({ type: 'OPAMP' });
+    const result = renderComponent({
+      type: 'OPAMP',
+      local_metadata: { host: { hostname: '456' } },
+    });
     expect(result.getByText("'456' collector details")).toBeInTheDocument();
     expect(result.queryByText(/agent details/)).not.toBeInTheDocument();
     expect(result.getByText(/raw collector data tracked by Fleet/)).toBeInTheDocument();
@@ -65,7 +68,7 @@ describe('AgentDetailsJsonFlyout', () => {
   });
 
   it('renders agent wording for a regular agent', () => {
-    const result = renderComponent();
+    const result = renderComponent({ local_metadata: { host: { hostname: '456' } } });
     expect(result.getByText("'456' agent details")).toBeInTheDocument();
     expect(result.getByText(/raw agent data tracked by Fleet/)).toBeInTheDocument();
     expect(result.getByText(/troubleshooting Elastic Agent/)).toBeInTheDocument();
