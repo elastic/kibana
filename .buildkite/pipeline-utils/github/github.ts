@@ -115,6 +115,76 @@ export const doAnyChangesMatch = async (
   return anyFilesMatchRequired;
 };
 
+const getPrContext = (
+  owner = process.env.GITHUB_PR_BASE_OWNER,
+  repo = process.env.GITHUB_PR_BASE_REPO,
+  prNumber: undefined | string | number = process.env.GITHUB_PR_NUMBER
+) => {
+  if (!owner || !repo || !prNumber) {
+    throw Error("Couldn't retrieve Github PR info from environment variables");
+  }
+  return {
+    owner,
+    repo,
+    pull_number: typeof prNumber === 'number' ? prNumber : parseInt(prNumber, 10),
+  };
+};
+
+/** The PR's current labels, read live (unlike the GITHUB_PR_LABELS snapshot taken at build start). */
+export const getLivePrLabels = async (): Promise<string[]> => {
+  const { owner, repo, pull_number: issueNumber } = getPrContext();
+  const labels = await github.paginate(github.issues.listLabelsOnIssue, {
+    owner,
+    repo,
+    issue_number: issueNumber,
+    per_page: 100,
+  });
+  return labels.map(({ name }) => name);
+};
+
+/** A text file's content on a branch of the repository, read through the API. */
+export const getFileOnBranch = async (
+  path: string,
+  ref: string,
+  owner = process.env.GITHUB_PR_BASE_OWNER || 'elastic',
+  repo = process.env.GITHUB_PR_BASE_REPO || 'kibana'
+): Promise<string> => {
+  const { data } = await github.repos.getContent({ owner, repo, path, ref });
+  if (Array.isArray(data) || data.type !== 'file' || !('content' in data)) {
+    throw new Error(`${path} is not a file on ${ref}`);
+  }
+  return Buffer.from(data.content, 'base64').toString('utf-8');
+};
+
+/** Posts a commit status, e.g. a non-Buildkite PR check. */
+export function setCommitStatus(
+  {
+    sha,
+    state,
+    context,
+    description,
+    targetUrl,
+  }: {
+    sha: string;
+    state: 'error' | 'failure' | 'pending' | 'success';
+    context: string;
+    description: string;
+    targetUrl?: string;
+  },
+  owner = process.env.GITHUB_PR_BASE_OWNER || 'elastic',
+  repo = process.env.GITHUB_PR_BASE_REPO || 'kibana'
+) {
+  return github.repos.createCommitStatus({
+    owner,
+    repo,
+    sha,
+    state,
+    context,
+    description,
+    target_url: targetUrl,
+  });
+}
+
 export function addComment(
   comment: string,
   owner = process.env.GITHUB_PR_BASE_OWNER,

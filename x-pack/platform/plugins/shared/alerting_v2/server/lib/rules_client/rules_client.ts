@@ -25,11 +25,8 @@ import { PluginStart } from '@kbn/core-di';
 import { Request } from '@kbn/core-di-server';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
-import {
-  SavedObjectsUtils,
-  type KibanaRequest as CoreKibanaRequest,
-  type SavedObjectReference,
-} from '@kbn/core/server';
+import type { KibanaRequest as CoreKibanaRequest, SavedObjectReference } from '@kbn/core/server';
+import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import type { TaskManagerStartContract, TaskStatus } from '@kbn/task-manager-plugin/server';
 import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server/lib/errors';
 import { stringifyZodError } from '@kbn/zod-helpers/v4';
@@ -44,6 +41,7 @@ import {
   injectArtifactReferences,
   rebuildArtifactReferences,
 } from '../artifact_types';
+import { BuilderTypeRegistry } from '../builder_types';
 import { ALERTING_ERROR_CODES, ALERTING_LOG_CODES } from '../errors/error_codes';
 import {
   getInvalidRuleDataMessage,
@@ -56,6 +54,7 @@ import {
   RuleChangesHistoryClientToken,
   type RuleChangesHistoryClientContract,
 } from '../rule_changes_history';
+import { validateReasonTemplate } from '../rule_executor/reason_template';
 import {
   bulkScheduleRuleExecutorTasks,
   ensureRuleExecutorTaskScheduled,
@@ -245,7 +244,8 @@ export class RulesClient {
     @inject(ArtifactTypeRegistry) private readonly artifactTypeRegistry: ArtifactTypeRegistry,
     @inject(RulesClientEventOriginToken) eventOrigin: RulesClientEventOrigin,
     @inject(RuleChangesHistoryClientToken)
-    private readonly ruleChangesHistoryClient: RuleChangesHistoryClientContract
+    private readonly ruleChangesHistoryClient: RuleChangesHistoryClientContract,
+    @inject(BuilderTypeRegistry) private readonly builderTypeRegistry: BuilderTypeRegistry
   ) {
     this.eventContext = {
       request,
@@ -267,6 +267,38 @@ export class RulesClient {
    */
   private getNextVersion(current?: number): number {
     return (current ?? 0) + 1;
+  }
+
+  private assertBuilderType(builderType: string | undefined): void {
+    if (!builderType) {
+      return;
+    }
+
+    if (!this.builderTypeRegistry.get(builderType)) {
+      throw Boom.badRequest(`Unknown rule builder type "${builderType}".`, {
+        code: ALERTING_ERROR_CODES.BUILDER_TYPE_UNKNOWN,
+        details: { builder_type: builderType },
+      });
+    }
+  }
+
+  /**
+   * Rejects a `reason.template` the executor could not parse, which would otherwise be saved and
+   * then silently produce events without a reason. Only runs on write, so rules stored with an
+   * invalid template stay readable and keep executing.
+   */
+  private assertReasonTemplate(reason: { template: string } | null | undefined): void {
+    if (!reason) {
+      return;
+    }
+
+    const validation = validateReasonTemplate(reason.template);
+    if (!validation.valid) {
+      throw Boom.badRequest(`Invalid reason template: ${validation.message}`, {
+        code: ALERTING_ERROR_CODES.INVALID_REASON_TEMPLATE,
+        details: { field: 'reason.template' },
+      });
+    }
   }
 
   /**
@@ -437,6 +469,7 @@ export class RulesClient {
   }): PreparedRule {
     this.artifactTypeRegistry.validate(data.artifacts);
     this.assertScheduleIntervalAllowed(data.schedule.every);
+    this.assertReasonTemplate(data.reason);
 
     const attrs = transformCreateRuleBodyToRuleSoAttributes(data, {
       enabled,
@@ -688,6 +721,7 @@ export class RulesClient {
   @withApm
   public async createRule(params: CreateRuleParams): Promise<RuleResponse> {
     const { id, ...data } = this.parseRuleData(createRuleDataSchema, params.data, 'create');
+    this.assertBuilderType(data.metadata.builder?.type);
     const actor = await this.userService.getCurrentActor();
     const nowIso = new Date().toISOString();
 
@@ -748,6 +782,7 @@ export class RulesClient {
       const { id, enabled, ...data } = item;
       const position: BulkCreateItemPosition = { index, ...(id ? { id } : {}) };
       try {
+        this.assertBuilderType(data.metadata.builder?.type);
         const rule = this.prepareRuleForCreate({
           data,
           id,
@@ -816,6 +851,8 @@ export class RulesClient {
     if (parsed.artifacts !== undefined) {
       this.artifactTypeRegistry.validate(parsed.artifacts ?? undefined);
     }
+    this.assertBuilderType(parsed.metadata?.builder?.type);
+    this.assertReasonTemplate(parsed.reason);
 
     const actor = await this.userService.getCurrentActor();
     const nowIso = new Date().toISOString();
@@ -1988,6 +2025,7 @@ export class RulesClient {
     id: string;
     parsed: PutRuleData;
   }): Promise<RuleResponse> {
+    this.assertReasonTemplate(parsed.reason);
     const actor = await this.userService.getCurrentActor();
     const nowIso = new Date().toISOString();
 
@@ -2011,6 +2049,8 @@ export class RulesClient {
       version: this.getNextVersion(existingAttrs.version),
       template: existingAttrs.metadata.template,
     });
+
+    this.assertBuilderType(nextAttrs.metadata.builder_type);
 
     await this.validateSchedule([
       {

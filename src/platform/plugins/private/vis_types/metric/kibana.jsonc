@@ -20,7 +20,6 @@
     ],
     "requiredBundles": [
       "visDefaultEditor",
-      "kibanaUtils"
     ]
   }
 }

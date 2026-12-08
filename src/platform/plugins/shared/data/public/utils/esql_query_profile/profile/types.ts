@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { EsqlProfilePlan, ESQLColumn } from '@kbn/es-types';
 import type { esqlProfileResponseSchema } from '@elastic/esql-definitions/profile-schema';
 
 type SchemaProperties = typeof esqlProfileResponseSchema.properties;
@@ -16,7 +17,7 @@ type TimeSpanProperty = {
   [Name in keyof SchemaProperties]: SchemaProperties[Name] extends {
     readonly anyOf: readonly [
       { readonly properties: { readonly took_millis: unknown } },
-      ...unknown[]
+      ...unknown[],
     ];
   }
     ? Name
@@ -54,10 +55,30 @@ interface OperatorName {
   detail?: string;
 }
 
+/** One operator as it ran in one driver. */
+export interface AggregatedOperatorDriver {
+  /** The node the driver ran on. Plan node ids only mean something together with it. */
+  nodeName?: string;
+  /** The id of the plan node the operator was built from, when ES reports it. */
+  planNodeId?: string;
+  processNanos: number;
+  timeReported: boolean;
+}
+
+/** Where in the query a plan node came from. */
+export interface PlanNodeSource {
+  /** Line and column of the command in the query, counting from 1. */
+  line: number;
+  column: number;
+  /** The command as ES saw it. */
+  text: string;
+}
+
 /** One kind of operator, summed over all the drivers it ran in. */
 export interface AggregatedOperator extends OperatorName, OperatorMeasures {
   /** Share of summed process time, from 0 to 1. */
   share: number;
+  drivers: AggregatedOperatorDriver[];
 }
 
 /** One operator inside a single driver, in that driver's pipeline order. */
@@ -95,6 +116,18 @@ export interface QueryProfileTimeline {
   drivers: TimelineDriver[];
 }
 
+/** What is kept of a result set so two runs can be compared without holding every row. */
+export interface QueryResultsSummary {
+  /** The name and type of every column, since the same values in another type are another result. */
+  columns: Array<Pick<ESQLColumn, 'name' | 'type'>>;
+  rowCount: number;
+  /**
+   * Fingerprints of the rows: one ignoring their order, one in the order they came back. Missing for
+   * a result too large to fingerprint, which is compared by its columns and row count only.
+   */
+  fingerprints?: { unordered: string; ordered: string };
+}
+
 export interface QueryProfileView {
   queryTookMillis?: number;
   planningTookMillis?: number;
@@ -102,7 +135,19 @@ export interface QueryProfileView {
   planningPhases: PlanningPhase[];
   driverCount: number;
   operators: AggregatedOperator[];
+  /** The plans Elasticsearch reports, as text, for the AI to read. */
+  plans: EsqlProfilePlan[];
+  /** The source of each plan node that has one, by `planNodeKey` of its node and id. */
+  planNodeSources: Record<string, PlanNodeSource>;
   /** True when at least one driver has a usable start and stop. */
   hasTimeline: boolean;
   timeline: QueryProfileTimeline;
+  /**
+   * Summarizes what the profiled run returned, since the profile does not hold rows. Set by the
+   * loader only when it was asked to keep the results, and it does the work on the first call, as
+   * that can take a while for a large result.
+   */
+  readResults?: () => QueryResultsSummary | undefined;
+  /** The profile as Elasticsearch sent it, which holds no rows of the result. */
+  rawProfile: unknown;
 }

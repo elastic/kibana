@@ -48,7 +48,7 @@ export const RulesTable = ({
   // Content List keeps the first render's cell renderers, so they read the latest getters.
   const latest = useLatest({ getRuleLinkProps });
   const getRule = useRuleItem();
-  const isCustomRule = (item: ContentListItem) => getRule(item)?.is_builtin === false;
+  const isCustomRule = (item: ContentListItem) => getRule(item)?.isDefault === false;
 
   return (
     <ContentListTable title={title} data-test-subj={dataTestSubj}>
@@ -59,7 +59,7 @@ export const RulesTable = ({
           <NameCell
             name={item.title}
             linkProps={latest.current.getRuleLinkProps(item.title)}
-            badge={getRule(item)?.is_builtin ? DEFAULT_RULE_BADGE_PROPS : undefined}
+            badge={getRule(item)?.isDefault ? DEFAULT_RULE_BADGE_PROPS : undefined}
             data-test-subj="searchBoostRuleLink"
           />
         )}
@@ -70,7 +70,6 @@ export const RulesTable = ({
           name={PROFILE_NAME_LABEL}
           width="18em"
           minWidth="12em"
-          sortable
           render={(item) => getRule(item)?.boost_profile}
         />
       )}
@@ -78,21 +77,18 @@ export const RulesTable = ({
         id="index_pattern"
         name={RULE_COLUMNS.targets}
         width="14em"
-        sortable
         render={(item) => <EuiCode>{getRule(item)?.index_pattern}</EuiCode>}
       />
       <Column
         id="priority"
         name={RULE_COLUMNS.priority}
         width="7em"
-        sortable
         render={(item) => getRule(item)?.priority}
       />
       <Column
         id="appliesTo"
         name={RULE_COLUMNS.appliesTo}
         width="12em"
-        sortable
         render={(item) => {
           const rule = getRule(item);
           return (
@@ -107,14 +103,14 @@ export const RulesTable = ({
           id="storageSizeInBytes"
           name={STORAGE_SIZE_LABEL}
           width="9em"
-          sortable
           render={(item) => {
             const rule = getRule(item);
             return rule && formatStorageSize(rule.storageSizeInBytes);
           }}
         />
       )}
-      <Column.Actions>
+      {/* Content List caps the column at its icons' width, which cuts the header above one icon. */}
+      <Column.Actions maxWidth={undefined}>
         <Action.Edit />
         <Action
           {...DUPLICATE_ACTION_PROPS}

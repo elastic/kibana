@@ -63,7 +63,7 @@ const createAttachments = async (
 
     const [attachmentsWithIds, entities]: [
       Array<{ id: string } & UnifiedAttachmentPayload>,
-      OwnerEntity[]
+      OwnerEntity[],
     ] = decodedAttachments.reduce<
       [Array<{ id: string } & UnifiedAttachmentPayload>, OwnerEntity[]]
     >(
@@ -103,8 +103,9 @@ const createAttachments = async (
     } = model.savedObject;
     const caseInfo = { id: caseId, owner };
 
+    const createdIds = new Set(createdAttachments.map(({ id }) => id));
     const idsByType = new Map<string, string[]>();
-    for (const attachment of attachmentsWithIds) {
+    for (const attachment of attachmentsWithIds.filter(({ id }) => createdIds.has(id))) {
       const ids = idsByType.get(attachment.type) ?? [];
       ids.push(attachment.id);
       idsByType.set(attachment.type, ids);
@@ -117,7 +118,7 @@ const createAttachments = async (
     const caseWithObservables = await extractAndAddObservables(
       caseId,
       decodedAttachments,
-      { settings },
+      { settings, owner },
       clientArgs
     );
 

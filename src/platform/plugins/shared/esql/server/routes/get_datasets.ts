@@ -25,7 +25,7 @@ export const registerGetDatasetsRoute = (router: IRouter, { logger }: PluginInit
         },
       },
     },
-    async (requestHandlerContext, request, response) => {
+    async (requestHandlerContext, _request, response) => {
       try {
         const core = await requestHandlerContext.core;
         const service = new EsqlService({ client: core.elasticsearch.client.asCurrentUser });

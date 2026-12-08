@@ -7,15 +7,36 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DiscoverAppMenuItemType, DiscoverAppMenuRunAction } from '@kbn/discover-utils';
+import type { DiscoverAppMenuItemType } from '@kbn/discover-utils';
 import { AppMenuActionId } from '@kbn/discover-utils';
 import { i18n } from '@kbn/i18n';
+import type { DiscoverServices } from '../../../../../build_services';
+import type { InternalStateDispatch } from '../../../state_management/redux';
+import { internalStateActions } from '../../../state_management/redux';
 
+/**
+ * Returns the menu item opening the background searches flyout, or undefined when they are unavailable
+ */
 export const getBackgroundSearchFlyout = ({
-  onClick,
+  appId,
+  services,
+  dispatch,
 }: {
-  onClick: DiscoverAppMenuRunAction;
-}): DiscoverAppMenuItemType => {
+  appId: string | undefined;
+  services: DiscoverServices;
+  dispatch: InternalStateDispatch;
+}): DiscoverAppMenuItemType | undefined => {
+  const { searchSessionsManagement } = services;
+
+  if (
+    !appId ||
+    !searchSessionsManagement ||
+    !services.data.search.isBackgroundSearchEnabled ||
+    !services.capabilities.discover_v2.storeSearchSession
+  ) {
+    return undefined;
+  }
+
   return {
     id: AppMenuActionId.backgroundsearch,
     order: 6,
@@ -24,6 +45,16 @@ export const getBackgroundSearchFlyout = ({
     }),
     iconType: 'backgroundTask',
     testId: 'openBackgroundSearchFlyoutButton',
-    run: onClick,
+    run: ({ context: { onFinishAction } }) => {
+      searchSessionsManagement.openFlyout({
+        appId,
+        trackingProps: { openedFrom: 'background search button' },
+        onBackgroundSearchOpened: ({ session, event }) => {
+          event?.preventDefault();
+          void dispatch(internalStateActions.openSearchSessionInNewTab({ searchSession: session }));
+        },
+        onClose: onFinishAction,
+      });
+    },
   };
 };

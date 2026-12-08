@@ -227,11 +227,12 @@ export const emptyHuntForThreatResult = (
   resolved_techniques: string[],
   time_range: { from: string; to: string },
   message: string
-): HuntForThreatResult => ({
+): HuntForThreatServiceResult => ({
   status,
   has_confirmed_hit: false,
   searched_iocs: resolved_iocs.length,
   searched_techniques: resolved_techniques.length,
+  searched_ioc_count: 0,
   resolved_iocs,
   resolved_techniques,
   time_range,
@@ -577,7 +578,9 @@ export const huntForThreat = async (
   const aggs = response.aggregations as HuntAggregations | undefined;
 
   const total =
-    typeof response.hits.total === 'number' ? response.hits.total : response.hits.total?.value ?? 0;
+    typeof response.hits.total === 'number'
+      ? response.hits.total
+      : (response.hits.total?.value ?? 0);
   const docs: HitDocument[] = (response.hits.hits ?? []).map((hit) => {
     const source = (hit._source ?? {}) as Record<string, unknown>;
     const timestamp =

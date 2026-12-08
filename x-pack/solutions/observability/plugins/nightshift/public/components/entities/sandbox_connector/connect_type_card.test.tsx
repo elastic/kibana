@@ -37,7 +37,7 @@ const setup = (options: Parameters<typeof mockKibanaServices>[0] = {}) => {
     connectors: options.connectors ?? connectors,
     assignedCount: (options.assigned ?? ['a']).length,
   };
-  renderWithProviders(<ConnectTypeCard group={group} />);
+  renderWithProviders(<ConnectTypeCard group={group} ebtElement="test" />);
   return services;
 };
 
@@ -64,11 +64,11 @@ describe('ConnectTypeCard', () => {
 
       expect(await screen.findByTestId('addConnectorFlyoutStub')).toBeInTheDocument();
       const props = (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
-        initialConnector: { actionTypeId: string };
+        initialConnector: { actionTypeId: string; authMode?: string };
         hideSuccessToast: boolean;
         onConnectorCreated: (connector: { id: string; name: string }) => void;
       };
-      expect(props.initialConnector).toEqual({ actionTypeId: '.http' });
+      expect(props.initialConnector).toEqual({ actionTypeId: '.http', authMode: 'shared' });
       expect(props.hideSuccessToast).toBe(true);
       props.onConnectorCreated({ id: 'new', name: 'new' });
       await waitFor(() =>
@@ -80,11 +80,14 @@ describe('ConnectTypeCard', () => {
     });
   });
 
-  it('limits a new spec connector to its test sub-action', async () => {
+  it('limits a new spec connector to shared auth and its test sub-action', async () => {
     const github = actionType('.github', { source: 'spec' });
     const { getAddConnectorFlyout } = mockKibanaServices({ types: [github], connectors: [] });
     renderWithProviders(
-      <ConnectTypeCard group={{ actionType: github, connectors: [], assignedCount: 0 }} />
+      <ConnectTypeCard
+        group={{ actionType: github, connectors: [], assignedCount: 0 }}
+        ebtElement="test"
+      />
     );
     await waitFor(() => expect(screen.getByTestId('.github-connect')).toBeEnabled());
 
@@ -96,7 +99,39 @@ describe('ConnectTypeCard', () => {
     };
     expect(props.initialConnector).toEqual({
       actionTypeId: '.github',
+      authMode: 'shared',
       config: { selectedActions: ['_test'] },
+    });
+  });
+
+  describe('flyout props', () => {
+    const openAddFlyoutProps = async (typeId: string) => {
+      const type = actionType(typeId, { source: 'spec' });
+      const { getAddConnectorFlyout } = mockKibanaServices({ types: [type], connectors: [] });
+      renderWithProviders(
+        <ConnectTypeCard
+          group={{ actionType: type, connectors: [], assignedCount: 0 }}
+          ebtElement="test"
+        />
+      );
+      await waitFor(() => expect(screen.getByTestId(`${typeId}-connect`)).toBeEnabled());
+      fireEvent.click(screen.getByTestId(`${typeId}-connect`));
+      await screen.findByTestId('addConnectorFlyoutStub');
+      return (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
+        hiddenSections?: string[];
+      };
+    };
+
+    it.each(['.elasticsearch', '.github'])('hides the actions for %s', async (typeId) => {
+      const props = await openAddFlyoutProps(typeId);
+
+      expect(props.hiddenSections).toEqual(['actions']);
+    });
+
+    it('leaves the flyout of other spec connectors as is', async () => {
+      const props = await openAddFlyoutProps('.new_relic');
+
+      expect(props.hiddenSections).toBeUndefined();
     });
   });
 
@@ -193,7 +228,9 @@ describe('ConnectTypeCard', () => {
 
       expect(await screen.findByTestId('addConnectorFlyoutStub')).toBeInTheDocument();
       expect(getAddConnectorFlyout).toHaveBeenCalledWith(
-        expect.objectContaining({ initialConnector: { actionTypeId: '.http' } })
+        expect.objectContaining({
+          initialConnector: { actionTypeId: '.http', authMode: 'shared' },
+        })
       );
     });
 
