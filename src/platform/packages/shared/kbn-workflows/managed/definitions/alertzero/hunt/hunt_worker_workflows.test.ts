@@ -829,9 +829,9 @@ describe('Hunt Watch worker chain', () => {
         render(variables.result_reason, readOutput, undefined, undefined, gaveUpWrite);
 
       const COUNTED_NOTE =
-        'This attempt did not finish and counts toward retiring the report: it stays eligible for a later sweep and is retired as incomplete after 3 attempts in a row without new coverage.';
+        'This attempt did not finish and counts toward retiring the report: it stays eligible for a later sweep and is retired as incomplete after 3 attempts in a row end unfinished or incomplete.';
       const RETIRED_NOTE =
-        'This report is retired as incomplete: 3 attempts in a row ended without new coverage, so no later sweep selects it, and a manual run targeting it replays it.';
+        'This report is retired as incomplete: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.';
 
       it('stays failed and says the report stays eligible, with attempts bounded', () => {
         expect(gaveUpStatus(running, counted)).toBe('failed');

@@ -95,6 +95,16 @@ paths:
                     run.
                   items:
                     $ref: '../components/hunt.schema.yaml#/components/schemas/HuntIncompleteReason'
+                gaveUp:
+                  type: boolean
+                  description: >-
+                    True when the hunt child has no result to record: it
+                    stopped polling before the coordinator finished, or the
+                    coordinator reported a failure. Sent with
+                    `incomplete_retryable`, no hit and no technique ids. The
+                    run still counts toward the retry bound, so a report whose
+                    hunt keeps not finishing is retired as incomplete instead
+                    of being hunted again on every sweep.
             examples:
               WriteHuntEvidenceRequestExample:
                 summary: Stamp a clean run as hunted.

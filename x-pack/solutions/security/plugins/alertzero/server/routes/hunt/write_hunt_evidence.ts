@@ -72,6 +72,7 @@ export const registerWriteHuntEvidenceRoute = ({
             pendingTechniqueIds,
             replayedWholeReport,
             retryableReasons,
+            gaveUp,
           } = request.body;
 
           const visible = await isReportVisibleToSpace(reportsEsClient, { spaceId, reportId });
@@ -92,6 +93,7 @@ export const registerWriteHuntEvidenceRoute = ({
               pendingTechniqueIds,
               replayedWholeReport,
               retryableReasons,
+              gaveUp,
             },
             logger
           );

@@ -198,6 +198,12 @@ export interface WriteHuntEvidenceParams {
    * {@link countsTowardRetryBound}.
    */
   retryableReasons?: HuntIncompleteReason[];
+  /**
+   * The hunt child has no result to record: it stopped polling before the coordinator finished,
+   * or the coordinator reported a failure. Sent with `incomplete_retryable`, no hit and no ids, and
+   * still written, so the attempt counts toward {@link MAX_HUNT_RETRY_ATTEMPTS}.
+   */
+  gaveUp?: boolean;
 }
 
 /**
@@ -235,14 +241,20 @@ export const writeHuntEvidence = async (
     pendingTechniqueIds,
     replayedWholeReport = false,
     retryableReasons,
+    gaveUp = false,
   }: WriteHuntEvidenceParams,
   logger: Logger
 ): Promise<{ settledByCap: boolean }> => {
   const stamp = shouldStampHunt({ hasConfirmedHit, completeness });
   // A retryable run that found nothing, searched nothing and left nothing pending (a blocked
   // scope, no model) has nothing to record: no stamp, and a ledger with no ids says nothing a
-  // later run could use.
-  if (!stamp && searchedTechniqueIds.length === 0 && (pendingTechniqueIds ?? []).length === 0) {
+  // later run could use. A give-up is the exception: its attempt is what it records.
+  if (
+    !gaveUp &&
+    !stamp &&
+    searchedTechniqueIds.length === 0 &&
+    (pendingTechniqueIds ?? []).length === 0
+  ) {
     return { settledByCap: false };
   }
 
