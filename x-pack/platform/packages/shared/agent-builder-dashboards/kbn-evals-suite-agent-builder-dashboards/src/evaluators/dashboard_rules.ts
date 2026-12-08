@@ -397,6 +397,7 @@ export const STYLING_RULES: readonly DashboardRuleId[] = [
   'xy_legend',
   'pie_legend_set',
   'metric_colors_background',
+  'table_decoration',
 ];
 export const COLOR_FORMAT_RULES: readonly DashboardRuleId[] = [
   'legacy_palette',

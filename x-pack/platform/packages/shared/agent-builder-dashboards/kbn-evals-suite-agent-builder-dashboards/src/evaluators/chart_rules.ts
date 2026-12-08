@@ -20,6 +20,7 @@ export type ChartRuleId =
   | 'xy_legend'
   | 'pie_legend_set'
   | 'metric_colors_background'
+  | 'table_decoration'
   | 'legacy_palette'
   | 'static_color_override'
   | 'percent_format_on_0_100'
@@ -109,6 +110,68 @@ const computesPercentAsHundreds = (queries: string[], column: string): boolean =
   queries.some((query) =>
     /\b100(\.0*)?\s*\*|\*\s*100(\.0*)?\b/.test(getAssignedExpression(query, column) ?? '')
   );
+
+/** `text` with the inside of each backtick-quoted name and string literal blanked. */
+const blankQuoted = (text: string): string =>
+  text.replace(
+    /`[^`]*`|"(?:[^"\\]|\\.)*"/g,
+    (quoted) => `${quoted[0]}${' '.repeat(quoted.length - 2)}${quoted[0]}`
+  );
+
+/** Splits `text` on each `separator` outside parentheses, quotes and backtick-quoted names. */
+const splitTopLevel = (text: string, separator: '|' | ','): string[] => {
+  const blanked = blankQuoted(text);
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < blanked.length; index++) {
+    const char = blanked[index];
+    if (char === '(') depth++;
+    else if (char === ')') depth--;
+    else if (char === separator && depth === 0) {
+      parts.push(text.slice(start, index));
+      start = index + 1;
+    }
+  }
+  return [...parts, text.slice(start)];
+};
+
+const STATS_COMMAND = /^\s*(?:INLINE\s*)?STATS\b/i;
+const BY_KEYWORD = /\bBY\b/i;
+/** The `name =` that starts a `BY` item, backtick-quoted or bare. */
+const ASSIGNED_NAME = /^\s*(`[^`]*`|[^`=(]+?)\s*=(?!=)/;
+
+/** Result columns a `STATS … BY` groups by: the assigned name, else the field or expression. */
+const getGroupByColumns = (query: string): string[] =>
+  splitTopLevel(query, '|').flatMap((command) => {
+    const by = STATS_COMMAND.test(command) ? BY_KEYWORD.exec(blankQuoted(command)) : null;
+    if (!by) {
+      return [];
+    }
+    return splitTopLevel(command.slice(by.index + by[0].length), ',').map((item) =>
+      (ASSIGNED_NAME.exec(item)?.[1] ?? item).trim().replace(/^`|`$/g, '')
+    );
+  });
+
+interface DecoratedColumn {
+  entry: Record<string, unknown>;
+  /** The bound column, or the entry's path when it has none. */
+  name: string;
+  path: string;
+}
+
+/** Table columns with a cell decoration: a badge, a colored value or background, or a bar. */
+const getDecoratedColumns = (config: Record<string, unknown>): DecoratedColumn[] =>
+  (['rows', 'metrics'] as const).flatMap((key) => {
+    const value = config[key];
+    const entries: unknown[] = Array.isArray(value) ? value : [];
+    return entries.flatMap((entry, index): DecoratedColumn[] => {
+      const path = `${key}[${index}]`;
+      return isRecord(entry) && entry.apply_color_to !== undefined
+        ? [{ entry, name: typeof entry.column === 'string' ? entry.column : path, path }]
+        : [];
+    });
+  });
 
 const hasAreaLayer = (config: Record<string, unknown>): boolean =>
   Array.isArray(config.layers) &&
@@ -213,6 +276,42 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
             detail: 'apply_color_to set without a color, so Lens tints it green',
             path: `metrics[${uncolored}].apply_color_to`,
           };
+    },
+  }),
+  table_decoration: panelRule('table_decoration', {
+    appliesTo: ['data_table'],
+    check: (panel) => {
+      // Only `apply_color_to` decorates a cell: a stored `color` alone renders nothing.
+      const decorated = getDecoratedColumns(panel.config);
+      const groupedBy = new Set(getPanelQueries(panel).flatMap(getGroupByColumns));
+      const grouped = decorated.find(({ name }) => groupedBy.has(name));
+      if (grouped) {
+        return {
+          detail: `decorates "${grouped.name}", which the query groups by`,
+          path: `${grouped.path}.apply_color_to`,
+        };
+      }
+      if (decorated.length > 1) {
+        return {
+          detail: `decorates ${decorated.length} columns (${decorated
+            .map(({ name }) => name)
+            .join(', ')}); at most one`,
+          path: `${decorated[1].path}.apply_color_to`,
+        };
+      }
+      // A stored config has `color` defaulted to `{ type: 'auto' }`, which is no color either.
+      // Progress bars are left out: the table guidance has no rule for their color yet.
+      const uncolored = decorated.find(
+        ({ entry: { apply_color_to: applyColorTo, color } }) =>
+          applyColorTo !== 'progress_bar' &&
+          (color === undefined || (isRecord(color) && color.type === 'auto'))
+      );
+      return uncolored
+        ? {
+            detail: `"${uncolored.name}" is decorated without a color, so Lens applies its default palette`,
+            path: `${uncolored.path}.apply_color_to`,
+          }
+        : undefined;
     },
   }),
   legacy_palette: panelRule('legacy_palette', {
