@@ -428,7 +428,11 @@ describe('setAlertAssigneesRoute', () => {
         await new Promise((r) => setTimeout(r, 0));
 
         expect(context.core.elasticsearch.client.asCurrentUser.search).toHaveBeenCalledWith(
-          expect.objectContaining({ query: { bool: { filter: openAlertsQuery } } })
+          expect.objectContaining({
+            query: expect.objectContaining({
+              bool: expect.objectContaining({ filter: openAlertsQuery }),
+            }),
+          })
         );
         expect(mockEventBus.emitAlertAssigneesChanged).toHaveBeenCalledWith(
           expect.anything(),

@@ -56,7 +56,29 @@ export const prefetchChangedListFieldIds = async (
   return summarizeListFieldChanges(hits, field, rawToAdd, rawToRemove, validToAdd, validToRemove);
 };
 
-// Reads at most MAX_ALERTS_PER_TRIGGER matching alerts; `truncated` reports the overflow.
+// Matches only the documents the update would change, with the same predicate as `wouldChange`:
+// an item to add that is absent, or an item to remove that is present. `must_not term` also
+// matches a document with no value for the field. Mirrors prefetchPreviousStatusesByQuery, which
+// excludes confirmed no-ops in Elasticsearch: the result window must hold changing documents,
+// or a window full of no-ops hides a change that the update made past the cap.
+const buildChangedOnlyQuery = (
+  query: estypes.QueryDslQueryContainer,
+  field: string,
+  rawToAdd: string[],
+  rawToRemove: string[]
+): estypes.QueryDslQueryContainer => ({
+  bool: {
+    filter: query,
+    should: [
+      ...rawToAdd.map((item) => ({ bool: { must_not: [{ term: { [field]: item } }] } })),
+      ...rawToRemove.map((item) => ({ term: { [field]: item } })),
+    ],
+    minimum_should_match: 1,
+  },
+});
+
+// Reads at most MAX_ALERTS_PER_TRIGGER alerts that the update would change; `truncated` reports
+// that more alerts change than the cap.
 export const prefetchChangedListFieldIdsByQuery = async (
   esClient: ElasticsearchClient,
   index: string | string[],
@@ -72,9 +94,13 @@ export const prefetchChangedListFieldIdsByQuery = async (
   actualRemoved: string[];
   truncated: boolean;
 }> => {
+  // No item to add or remove means no document changes, so there is nothing to search for.
+  if (rawToAdd.length === 0 && rawToRemove.length === 0) {
+    return { changedIds: [], actualAdded: [], actualRemoved: [], truncated: false };
+  }
   const searchResponse = await esClient.search({
     index: resolveIndex(index),
-    query: { bool: { filter: query } },
+    query: buildChangedOnlyQuery(query, field, rawToAdd, rawToRemove),
     _source_includes: [field],
     size: MAX_ALERTS_PER_TRIGGER,
     track_total_hits: MAX_ALERTS_PER_TRIGGER + 1,

@@ -213,7 +213,10 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     esClient = context.core.elasticsearch.client.asCurrentUser;
   });
 
-  it('searches with the query as a filter and reads only the assignee field', async () => {
+  it('narrows the search to the alerts the update would change', async () => {
+    // Encoding WHY: the search reads only the first MAX_ALERTS_PER_TRIGGER hits. Alerts that
+    // already carry the assignee can fill that window, which hides a change the update made past
+    // the cap, so the no-op exclusion must happen in Elasticsearch and not in Node.
     esClient.search.mockResolvedValue(sourceHits([]));
 
     await prefetch();
@@ -221,12 +224,68 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
         index: 'my-index',
-        query: { bool: { filter: query } },
+        query: {
+          bool: {
+            filter: query,
+            should: [{ bool: { must_not: [{ term: { [FIELD]: 'user' } }] } }],
+            minimum_should_match: 1,
+          },
+        },
         _source_includes: [FIELD],
         size: MAX_ALERTS_PER_TRIGGER,
         track_total_hits: MAX_ALERTS_PER_TRIGGER + 1,
       })
     );
+  });
+
+  it('matches an alert that carries a value the request removes', async () => {
+    esClient.search.mockResolvedValue(sourceHits([]));
+
+    await prefetchChangedListFieldIdsByQuery(
+      esClient,
+      'my-index',
+      query,
+      FIELD,
+      [],
+      ['user'],
+      [],
+      ['user']
+    );
+
+    expect(esClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: {
+          bool: {
+            filter: query,
+            should: [{ term: { [FIELD]: 'user' } }],
+            minimum_should_match: 1,
+          },
+        },
+      })
+    );
+  });
+
+  it('runs no search when the request adds and removes nothing', async () => {
+    // Encoding WHY: an empty should list with minimum_should_match 1 matches no document, so the
+    // search is a wasted round trip for a request that changes nothing.
+    const result = await prefetchChangedListFieldIdsByQuery(
+      esClient,
+      'my-index',
+      query,
+      FIELD,
+      [],
+      [],
+      [],
+      []
+    );
+
+    expect(esClient.search).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      changedIds: [],
+      actualAdded: [],
+      actualRemoved: [],
+      truncated: false,
+    });
   });
 
   it('returns only the ids of alerts the update would actually change', async () => {
@@ -247,9 +306,9 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     expect(truncated).toBe(false);
   });
 
-  it('reports truncation when more alerts match than the cap', async () => {
-    // Encoding WHY: only the first MAX_ALERTS_PER_TRIGGER alerts are read. The caller must
-    // know the id list is partial.
+  it('reports truncation when more alerts change than the cap', async () => {
+    // Encoding WHY: only the first MAX_ALERTS_PER_TRIGGER changing alerts are read. The caller
+    // must know the id list is partial.
     esClient.search.mockResolvedValue(
       sourceHits([{ _id: 'alert-1', assignees: [] }], MAX_ALERTS_PER_TRIGGER + 1)
     );
