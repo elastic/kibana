@@ -7,11 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { EIS_ES_ARG } from '@kbn/es';
 import type { ScoutServerConfig } from '../../../../../types';
 import { defaultConfig } from '../../default/stateful/base.config';
-
-// Elastic Inference Service QA base URL (Elasticsearch Cloud Connected Mode).
-const EIS_QA_URL = 'https://inference.eu-west-1.aws.svc.qa.elastic.cloud';
 
 /**
  * Scout server config for tests that run the AlertZero workers against a real model: the
@@ -25,10 +23,7 @@ export const servers: ScoutServerConfig = {
   ...defaultConfig,
   esTestCluster: {
     ...defaultConfig.esTestCluster,
-    serverArgs: [
-      ...defaultConfig.esTestCluster.serverArgs,
-      `xpack.inference.elastic.url=${EIS_QA_URL}`,
-    ],
+    serverArgs: [...defaultConfig.esTestCluster.serverArgs, EIS_ES_ARG],
   },
   kbnTestServer: {
     ...defaultConfig.kbnTestServer,
