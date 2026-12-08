@@ -43,13 +43,16 @@ const markdown = (text: string): ComponentsNode => ({ type: 'markdown', text });
 const section = (title: string, ...body: ComponentsNode[]): ComponentsNode => ({
   type: 'section',
   title,
+  width: 'full',
   body,
 });
 
 const collapsibleSection = (title: string, ...body: ComponentsNode[]): ComponentsNode => ({
   type: 'section',
   title,
+  width: 'full',
   collapsible: true,
+  defaultCollapsed: true,
   body,
 });
 
@@ -359,18 +362,5 @@ export const renderInvestigationSlackMessage = ({
     { type: 'view', body: buildInvestigationSlackComposition(params) },
     { heading: false }
   );
-  return {
-    text,
-    // `section` cannot set the container width or initial collapsed state.
-    // https://docs.slack.dev/reference/block-kit/blocks/container-block
-    blocks: (blocks as SlackBlock[]).map((block) =>
-      block.type === 'container'
-        ? {
-            ...block,
-            width: 'full',
-            ...(block.is_collapsible ? { default_collapsed: true } : {}),
-          }
-        : block
-    ),
-  };
+  return { text, blocks: blocks as SlackBlock[] };
 };

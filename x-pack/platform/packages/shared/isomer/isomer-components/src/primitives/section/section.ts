@@ -8,6 +8,7 @@
 import type { PrimitiveNode } from '@elastic/isomer-sdk';
 import { unresolvedBodyNodeSchema, z } from '@elastic/isomer-sdk';
 import { md } from '@elastic/isomer-sdk/markdown';
+import type { SlackContainerOptions } from '@elastic/isomer-sdk/slack';
 import { slackContainer } from '@elastic/isomer-sdk/slack';
 
 import { componentIcon, definePrimitive, oneLine, plainText } from '../../lib';
@@ -20,6 +21,14 @@ const sectionSchema = z.object({
   type: z.literal('section'),
   title: plainText(150).describe('The section label, in plain text, such as "Impact".'),
   collapsible: z.boolean().optional().describe('Whether Slack lets the reader collapse it.'),
+  defaultCollapsed: z
+    .boolean()
+    .optional()
+    .describe('Whether Slack shows it collapsed at first. Needs `collapsible`.'),
+  width: z
+    .enum(['narrow', 'standard', 'wide', 'full'])
+    .optional()
+    .describe('How wide Slack draws it.'),
   body: z.array(unresolvedBodyNodeSchema).min(1).describe('The section content, in order.'),
 });
 
@@ -28,6 +37,8 @@ export interface SectionNode extends PrimitiveNode {
   type: 'section';
   title: string;
   collapsible?: boolean;
+  defaultCollapsed?: boolean;
+  width?: SlackContainerOptions['width'];
   body: readonly PrimitiveNode[];
 }
 
@@ -77,6 +88,8 @@ export const section = definePrimitive<SectionNode, typeof sectionSchema>({
       type: 'section',
       title: 'Next steps',
       collapsible: true,
+      defaultCollapsed: true,
+      width: 'full',
       body: [nextSteps, divider, conclusion],
     },
   ],
@@ -91,11 +104,16 @@ export const section = definePrimitive<SectionNode, typeof sectionSchema>({
       md.heading(TITLE_DEPTH, oneLine(title)),
       ...body.map((child) => scope.renderMarkdownContent(child)),
     ],
-    slack: ({ title, collapsible, body }, { collector, scope }) =>
+    slack: ({ title, collapsible, defaultCollapsed, width, body }, { collector, scope }) =>
       slackContainer(
         oneLine(title),
         body.flatMap((child) => scope.renderSlack(child, collector)),
-        { ...(collapsible ? { is_collapsible: true } : {}), fallbackLevel: 3 }
+        {
+          ...(collapsible ? { is_collapsible: true } : {}),
+          ...(collapsible && defaultCollapsed ? { default_collapsed: true } : {}),
+          ...(width ? { width } : {}),
+          fallbackLevel: 3,
+        }
       ),
   },
 });
