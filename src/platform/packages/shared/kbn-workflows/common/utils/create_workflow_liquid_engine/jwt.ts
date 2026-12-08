@@ -95,6 +95,17 @@ const verifyJwt = (token: string, secret: string): unknown => {
   return payload;
 };
 
+/** Approximates the serialized size of one JSON entry, including its key and punctuation. */
+const jsonEntrySize = (key: string, item: unknown): number => {
+  if (typeof item === 'string') {
+    return key.length + item.length + 5;
+  }
+  if (typeof item === 'object' && item !== null) {
+    return key.length + 5;
+  }
+  return key.length + String(item).length + 3;
+};
+
 const requireSecret = (secret: unknown): string => {
   const resolved: unknown = toValue(secret);
   const secretText = resolved == null ? '' : String(resolved);
@@ -115,8 +126,8 @@ export const registerJwtFilters = (engine: Liquid): void => {
     const { memoryLimit } = this.context;
     memoryLimit.use(secretText.length);
     // Charge while serializing so a payload with shared references fails before it is fully expanded.
-    const payloadJson = JSON.stringify(payload, (_key, item: unknown) => {
-      memoryLimit.use(typeof item === 'string' ? item.length : 1);
+    const payloadJson = JSON.stringify(payload, (key, item: unknown) => {
+      memoryLimit.use(jsonEntrySize(key, item));
       return item;
     });
     return signJwt(payloadJson, secretText);

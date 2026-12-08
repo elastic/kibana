@@ -119,6 +119,9 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       expect(() =>
         engine.evalValueSync('payload | jwt_sign: "secret"', { payload: { data: 'x'.repeat(200) } })
       ).toThrow('memory alloc limit exceeded');
+      expect(() =>
+        engine.evalValueSync('payload | jwt_sign: "secret"', { payload: { ['k'.repeat(200)]: 1 } })
+      ).toThrow('memory alloc limit exceeded');
     });
   });
 
