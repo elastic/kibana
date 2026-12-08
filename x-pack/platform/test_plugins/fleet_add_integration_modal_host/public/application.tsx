@@ -12,7 +12,8 @@ import type { AppMountParameters, CoreStart } from '@kbn/core/public';
 import type { AddIntegrationModalSelection, FleetStart } from '@kbn/fleet-plugin/public';
 
 const HostApp = ({ fleet }: { fleet: FleetStart }) => {
-  const { isEnabled, Component: AddIntegrationModal } = fleet.addIntegrationModal;
+  const { useIsEnabled, Component: AddIntegrationModal } = fleet.addIntegrationModal;
+  const isEnabled = useIsEnabled();
   const [isOpen, setIsOpen] = useState(false);
   const [selection, setSelection] = useState<AddIntegrationModalSelection>();
   const [closeCount, setCloseCount] = useState(0);
@@ -20,7 +21,7 @@ const HostApp = ({ fleet }: { fleet: FleetStart }) => {
   return (
     <EuiPageTemplate>
       <EuiPageTemplate.Section>
-        {isEnabled() && (
+        {isEnabled && (
           <EuiButton data-test-subj="hostOpenAddIntegration" onClick={() => setIsOpen(true)}>
             Add integration
           </EuiButton>
@@ -36,7 +37,6 @@ const HostApp = ({ fleet }: { fleet: FleetStart }) => {
         </EuiText>
         {isOpen && (
           <AddIntegrationModal
-            hostLabel="Scout host"
             onSelect={(selected) => {
               setSelection(selected);
               setIsOpen(false);

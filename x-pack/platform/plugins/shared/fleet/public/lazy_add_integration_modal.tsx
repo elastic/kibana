@@ -7,13 +7,17 @@
 
 import React, { Component, lazy, Suspense } from 'react';
 import type { ReactNode } from 'react';
+import { css } from '@emotion/react';
 import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
   EuiModal,
   EuiModalBody,
+  EuiModalHeader,
+  EuiModalHeaderTitle,
   useEuiTheme,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
@@ -21,48 +25,23 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import { ENABLE_PORTABLE_ADD_INTEGRATIONS_FLAG } from '../common/constants/feature_flags';
 
 import type { FleetAppServices } from './applications/integrations/embedded_provider';
-import type { AddIntegrationModalProps } from './applications/integrations/add_integration_modal/types';
-import { addIntegrationModalSizeCss } from './applications/integrations/add_integration_modal/modal_size';
+import type {
+  AddIntegrationModalProps,
+  AddIntegrationModalStart,
+} from './applications/integrations/add_integration_modal/types';
 
 // Stays in Fleet's page-load bundle: import only types and what that bundle already holds.
 
-const MODAL_ARIA_LABEL = i18n.translate('xpack.fleet.addIntegrationModal.ariaLabel', {
-  defaultMessage: 'Add integration',
-});
-
-/** An empty modal of the Add integration modal's size, so nothing jumps when the modal loads. */
-const SizedModal = ({ onClose, children }: { onClose: () => void; children: ReactNode }) => {
-  const euiThemeContext = useEuiTheme();
-  return (
-    <EuiModal
-      aria-label={MODAL_ARIA_LABEL}
-      onClose={onClose}
-      outsideClickCloses
-      maxWidth={false}
-      css={addIntegrationModalSizeCss(euiThemeContext)}
-    >
-      <EuiModalBody>{children}</EuiModalBody>
-    </EuiModal>
-  );
-};
-
-const LoadingModal = ({ onClose }: { onClose: () => void }) => (
-  <SizedModal onClose={onClose}>
-    <EuiFlexGroup justifyContent="center" alignItems="center" css={{ height: '100%' }}>
-      <EuiFlexItem grow={false}>
-        <EuiLoadingSpinner size="xl" data-test-subj="fleetAddIntegrationModalLoading" />
-      </EuiFlexItem>
-    </EuiFlexGroup>
-  </SizedModal>
+const LoadingBody = () => (
+  <EuiFlexGroup justifyContent="center" alignItems="center" css={{ height: '100%' }}>
+    <EuiFlexItem grow={false}>
+      <EuiLoadingSpinner size="xl" data-test-subj="fleetAddIntegrationModalLoading" />
+    </EuiFlexItem>
+  </EuiFlexGroup>
 );
 
-interface LoadErrorBoundaryProps {
-  onClose: () => void;
-  children: ReactNode;
-}
-
-/** Shows a callout, in a modal the user can still close, if the modal fails to load or render. */
-class LoadErrorBoundary extends Component<LoadErrorBoundaryProps, { hasError: boolean }> {
+/** Shows a callout in the modal's body if its content fails to load or render. */
+class LoadErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
 
   static getDerivedStateFromError() {
@@ -74,55 +53,82 @@ class LoadErrorBoundary extends Component<LoadErrorBoundaryProps, { hasError: bo
       return this.props.children;
     }
     return (
-      <SizedModal onClose={this.props.onClose}>
-        <KbnDangerCallout
-          announceOnMount
-          title={i18n.translate('xpack.fleet.addIntegrationModal.loadErrorTitle', {
-            defaultMessage: 'Unable to load integrations',
-          })}
-          data-test-subj="fleetAddIntegrationModalLoadError"
-        >
-          {i18n.translate('xpack.fleet.addIntegrationModal.loadErrorBody', {
-            defaultMessage: 'Reload the page and try again.',
-          })}
-        </KbnDangerCallout>
-      </SizedModal>
+      <KbnDangerCallout
+        announceOnMount
+        title={i18n.translate('xpack.fleet.addIntegrationModal.loadErrorTitle', {
+          defaultMessage: 'Unable to load integrations',
+        })}
+        data-test-subj="fleetAddIntegrationModalLoadError"
+      >
+        {i18n.translate('xpack.fleet.addIntegrationModal.loadErrorBody', {
+          defaultMessage: 'Reload the page and try again.',
+        })}
+      </KbnDangerCallout>
     );
   }
 }
 
 /**
- * Builds the Add integration modal for Fleet's start contract. Call it once: the modal itself is
- * loaded on first render from the Integrations app chunk, and renders nothing while
- * the `fleet.enablePortableAddIntegrations` feature flag is off.
+ * Builds the Add integration modal for Fleet's start contract. Call it once.
+ *
+ * The modal frame and header render straight away, and stay mounted while the body loads from the
+ * Integrations app chunk on first render, so the overlay and focus trap don't remount. The modal
+ * keeps one size whatever it shows; its body scrolls when the cards don't fit.
  */
-export const createLazyAddIntegrationModal = (
+export const createAddIntegrationModalStart = (
   services: FleetAppServices
-): React.FC<AddIntegrationModalProps> => {
-  const LazyModal = lazy(() =>
-    import(/* webpackChunkName: "fleet-integrations-app" */ './applications/integrations').then(
-      ({ AddIntegrationModal }) => ({ default: AddIntegrationModal })
-    )
-  );
-
-  const LazyAddIntegrationModal: React.FC<AddIntegrationModalProps> = (props) => {
-    const isEnabled = services.startServices.featureFlags.useBooleanValue(
+): AddIntegrationModalStart => {
+  const useIsEnabled = (): boolean =>
+    services.startServices.featureFlags.useBooleanValue(
       ENABLE_PORTABLE_ADD_INTEGRATIONS_FLAG,
       false
     );
+
+  const LazyBody = lazy(() =>
+    import(/* webpackChunkName: "fleet-integrations-app" */ './applications/integrations').then(
+      ({ AddIntegrationModalBody }) => ({ default: AddIntegrationModalBody })
+    )
+  );
+
+  const AddIntegrationModal: React.FC<AddIntegrationModalProps> = ({ onClose, ...bodyProps }) => {
+    const isEnabled = useIsEnabled();
+    const titleId = useGeneratedHtmlId({ prefix: 'fleetAddIntegrationModalTitle' });
+    const { euiTheme } = useEuiTheme();
+
     if (!isEnabled) {
       return null;
     }
 
     return (
-      <LoadErrorBoundary onClose={props.onClose}>
-        <Suspense fallback={<LoadingModal onClose={props.onClose} />}>
-          <LazyModal {...props} services={services} />
-        </Suspense>
-      </LoadErrorBoundary>
+      <EuiModal
+        aria-labelledby={titleId}
+        onClose={onClose}
+        outsideClickCloses
+        maxWidth={false}
+        css={css`
+          width: min(${euiTheme.breakpoint.l}px, 90vw);
+          height: min(800px, 85vh);
+        `}
+        data-test-subj="fleetAddIntegrationModal"
+      >
+        <EuiModalHeader>
+          <EuiModalHeaderTitle id={titleId}>
+            {i18n.translate('xpack.fleet.addIntegrationModal.title', {
+              defaultMessage: 'Add integration',
+            })}
+          </EuiModalHeaderTitle>
+        </EuiModalHeader>
+        <EuiModalBody>
+          <LoadErrorBoundary>
+            <Suspense fallback={<LoadingBody />}>
+              <LazyBody {...bodyProps} services={services} />
+            </Suspense>
+          </LoadErrorBoundary>
+        </EuiModalBody>
+      </EuiModal>
     );
   };
-  LazyAddIntegrationModal.displayName = 'AddIntegrationModal';
+  AddIntegrationModal.displayName = 'AddIntegrationModal';
 
-  return LazyAddIntegrationModal;
+  return { useIsEnabled, Component: AddIntegrationModal };
 };

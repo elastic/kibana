@@ -17,8 +17,6 @@ export interface AddIntegrationModalSelection {
 
 /** Props of the Add integration modal on the Fleet start contract. */
 export interface AddIntegrationModalProps {
-  /** Names the host. Not shown yet. */
-  hostLabel?: string;
   /** Search the catalogue starts with. */
   initialSearch?: string;
   /** Restricts the catalogue to integrations in at least one of these categories. */
@@ -29,4 +27,15 @@ export interface AddIntegrationModalProps {
   onSelect: (selection: AddIntegrationModalSelection) => void;
   /** Called when the user closes the modal. */
   onClose: () => void;
+}
+
+/** The Add integration modal on Fleet's start contract. */
+export interface AddIntegrationModalStart {
+  /**
+   * Hook: whether the modal is available. It follows the modal's feature flag and re-renders the
+   * host when the flag changes. Call it in a React component.
+   */
+  useIsEnabled: () => boolean;
+  /** The modal. Its content loads on first render; it renders nothing while disabled. */
+  Component: React.FC<AddIntegrationModalProps>;
 }

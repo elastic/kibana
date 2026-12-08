@@ -6,33 +6,33 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 
 import { createConfigurationMock } from './mock/plugin_configuration';
 import { createStartServices } from './mock/fleet_start_services';
 import type { FleetAppServices } from './applications/integrations/embedded_provider';
 
-import { createLazyAddIntegrationModal } from './lazy_add_integration_modal';
+import { createAddIntegrationModalStart } from './lazy_add_integration_modal';
 
 let mockChunkLoadFails = false;
-const mockAddIntegrationModal = jest.fn();
+const mockAddIntegrationModalBody = jest.fn();
 
 // A getter, so a test can make the chunk fail to load after the module mock is cached.
 jest.mock('./applications/integrations', () => ({
   __esModule: true,
-  get AddIntegrationModal() {
+  get AddIntegrationModalBody() {
     if (mockChunkLoadFails) {
       throw new Error('Loading chunk fleet-integrations-app failed');
     }
     return (props: Record<string, unknown>) => {
-      mockAddIntegrationModal(props);
-      return <div data-test-subj="addIntegrationModal" />;
+      mockAddIntegrationModalBody(props);
+      return <div data-test-subj="addIntegrationModalBody" />;
     };
   },
 }));
 
-describe('createLazyAddIntegrationModal', () => {
+describe('createAddIntegrationModalStart', () => {
   const startServices = createStartServices();
   const services: FleetAppServices = {
     startServices,
@@ -50,59 +50,90 @@ describe('createLazyAddIntegrationModal', () => {
     useBooleanValue.mockReturnValue(true);
   });
 
-  const renderModal = (Modal = createLazyAddIntegrationModal(services)) =>
+  const renderModal = ({ Component: Modal } = createAddIntegrationModalStart(services)) =>
     render(
       <I18nProvider>
-        <Modal hostLabel="Streams" initialSearch="nginx" onSelect={onSelect} onClose={onClose} />
+        <Modal initialSearch="nginx" onSelect={onSelect} onClose={onClose} />
       </I18nProvider>
     );
 
-  it('renders nothing when the feature flag is off', () => {
-    useBooleanValue.mockReturnValue(false);
+  describe('useIsEnabled', () => {
+    it('follows the feature flag', () => {
+      const { useIsEnabled } = createAddIntegrationModalStart(services);
 
-    const { container } = renderModal();
+      useBooleanValue.mockReturnValue(false);
+      const { result, rerender } = renderHook(() => useIsEnabled());
+      expect(result.current).toBe(false);
+      expect(useBooleanValue).toHaveBeenCalledWith('fleet.enablePortableAddIntegrations', false);
 
-    expect(useBooleanValue).toHaveBeenCalledWith('fleet.enablePortableAddIntegrations', false);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('shows a loading modal, then the modal with the host props and Fleet services', async () => {
-    renderModal();
-
-    expect(screen.getByTestId('fleetAddIntegrationModalLoading')).toBeInTheDocument();
-    expect(await screen.findByTestId('addIntegrationModal')).toBeInTheDocument();
-    expect(mockAddIntegrationModal).toHaveBeenCalledWith({
-      hostLabel: 'Streams',
-      initialSearch: 'nginx',
-      onSelect,
-      onClose,
-      services,
+      useBooleanValue.mockReturnValue(true);
+      rerender();
+      expect(result.current).toBe(true);
     });
   });
 
-  it('does not reload the modal when the host re-renders', async () => {
-    const Modal = createLazyAddIntegrationModal(services);
-    const { rerender } = renderModal(Modal);
-    await screen.findByTestId('addIntegrationModal');
+  describe('Component', () => {
+    it('renders nothing when the feature flag is off', () => {
+      useBooleanValue.mockReturnValue(false);
 
-    rerender(
-      <I18nProvider>
-        <Modal onSelect={onSelect} onClose={onClose} />
-      </I18nProvider>
-    );
+      const { container } = renderModal();
 
-    expect(screen.getByTestId('addIntegrationModal')).toBeInTheDocument();
-    expect(screen.queryByTestId('fleetAddIntegrationModalLoading')).not.toBeInTheDocument();
-  });
+      expect(container).toBeEmptyDOMElement();
+    });
 
-  it('shows an error callout when the chunk fails to load', async () => {
-    mockChunkLoadFails = true;
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    it('shows the modal and its title while the body loads, then the body with the host props and Fleet services', async () => {
+      renderModal();
 
-    renderModal();
+      const modal = screen.getByTestId('fleetAddIntegrationModal');
+      expect(screen.getByRole('dialog', { name: 'Add integration' })).toBe(modal);
+      expect(screen.getByTestId('fleetAddIntegrationModalLoading')).toBeInTheDocument();
 
-    expect(await screen.findByTestId('fleetAddIntegrationModalLoadError')).toBeInTheDocument();
-    expect(screen.queryByTestId('addIntegrationModal')).not.toBeInTheDocument();
-    consoleError.mockRestore();
+      expect(await screen.findByTestId('addIntegrationModalBody')).toBeInTheDocument();
+      // The same modal stays mounted: only its body changed.
+      expect(screen.getByTestId('fleetAddIntegrationModal')).toBe(modal);
+      expect(screen.queryByTestId('fleetAddIntegrationModalLoading')).not.toBeInTheDocument();
+      expect(mockAddIntegrationModalBody).toHaveBeenCalledWith({
+        initialSearch: 'nginx',
+        onSelect,
+        services,
+      });
+    });
+
+    it('calls onClose from the close button and on Escape, even while loading', () => {
+      renderModal();
+
+      fireEvent.click(screen.getByLabelText('Closes this modal window'));
+      fireEvent.keyDown(screen.getByTestId('fleetAddIntegrationModal'), { key: 'Escape' });
+
+      expect(onClose).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not reload the body when the host re-renders', async () => {
+      const { Component: Modal } = createAddIntegrationModalStart(services);
+      const { rerender } = renderModal({ useIsEnabled: () => true, Component: Modal });
+      await screen.findByTestId('addIntegrationModalBody');
+
+      rerender(
+        <I18nProvider>
+          <Modal onSelect={onSelect} onClose={onClose} />
+        </I18nProvider>
+      );
+
+      expect(screen.getByTestId('addIntegrationModalBody')).toBeInTheDocument();
+      expect(screen.queryByTestId('fleetAddIntegrationModalLoading')).not.toBeInTheDocument();
+    });
+
+    it('shows an error callout in the modal when the chunk fails to load', async () => {
+      mockChunkLoadFails = true;
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      renderModal();
+      const modal = screen.getByTestId('fleetAddIntegrationModal');
+
+      expect(await screen.findByTestId('fleetAddIntegrationModalLoadError')).toBeInTheDocument();
+      expect(screen.getByTestId('fleetAddIntegrationModal')).toBe(modal);
+      expect(screen.queryByTestId('addIntegrationModalBody')).not.toBeInTheDocument();
+      consoleError.mockRestore();
+    });
   });
 });

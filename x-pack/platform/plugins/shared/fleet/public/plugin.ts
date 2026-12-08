@@ -53,7 +53,6 @@ import type { KqlPluginStart } from '@kbn/kql/public';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 
 import { Subject } from 'rxjs';
-import type { Subscription } from 'rxjs';
 
 import type { AutomaticImportPluginStart } from '@kbn/automatic-import-plugin/public';
 import type { LogsDataAccessPluginStart } from '@kbn/logs-data-access-plugin/public';
@@ -82,7 +81,6 @@ import type {
 } from '../common/types';
 
 import { API_VERSIONS } from '../common/constants';
-import { ENABLE_PORTABLE_ADD_INTEGRATIONS_FLAG } from '../common/constants/feature_flags';
 
 import { registerIacProvisionerTelemetryEvents } from '../common/telemetry/iac_provisioner_events';
 
@@ -103,8 +101,8 @@ import { setCustomIntegrations, setCustomIntegrationsStart } from './services/cu
 import { getFleetDeepLinks } from './deep_links';
 import { createIngestHubStart, registerIngestHubApps } from './ingest_hub/register';
 import type { IngestFlow, IngestHubStart } from './ingest_hub/types';
-import { createLazyAddIntegrationModal } from './lazy_add_integration_modal';
-import type { AddIntegrationModalProps } from './applications/integrations/add_integration_modal/types';
+import { createAddIntegrationModalStart } from './lazy_add_integration_modal';
+import type { AddIntegrationModalStart } from './applications/integrations/add_integration_modal/types';
 
 export type { FleetConfigType } from '../common/types';
 
@@ -132,15 +130,7 @@ export interface FleetStart {
   /** Ingest Hub: lets other plugins register ingest flows and read its navigation availability. */
   ingestHub: IngestHubStart;
   /** A modal that lets the user pick an integration to add, without leaving the host app. */
-  addIntegrationModal: {
-    /**
-     * Whether the modal is available: the value of its feature flag when called. It is not
-     * reactive, so a host that calls it during render won't re-render when the flag changes.
-     */
-    isEnabled: () => boolean;
-    /** The modal. Loaded on first render; renders nothing when `isEnabled()` is false. */
-    Component: React.FC<AddIntegrationModalProps>;
-  };
+  addIntegrationModal: AddIntegrationModalStart;
 }
 
 export interface FleetSetupDeps {
@@ -212,8 +202,6 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
   private logger: Logger;
   private ingestFlows: IngestFlow[] = [];
   private cloudSetup?: CloudSetup;
-  private isAddIntegrationModalEnabled = false;
-  private addIntegrationModalFlagSubscription?: Subscription;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.config = this.initializerContext.config.get<FleetConfigType>();
@@ -438,17 +426,9 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
     // Set the custom integrations language clients
     setCustomIntegrationsStart(deps.customIntegrations);
 
-    // Core has no synchronous flag read in the browser: keep the latest value for `isEnabled()`.
-    // The observable emits on subscribe, so the value is set before the contract is returned.
-    this.addIntegrationModalFlagSubscription = core.featureFlags
-      .getBooleanValue$(ENABLE_PORTABLE_ADD_INTEGRATIONS_FLAG, false)
-      .subscribe((isEnabled) => {
-        this.isAddIntegrationModalEnabled = isEnabled;
-      });
-
     // Fleet UI embedded in another app (the Add integration modal) gets Fleet's own services, so
     // the host doesn't have to assemble them.
-    const AddIntegrationModal = createLazyAddIntegrationModal({
+    const addIntegrationModal = createAddIntegrationModalStart({
       startServices: buildFleetStartServices({
         coreStart: core,
         startDeps: deps,
@@ -500,16 +480,12 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
         },
       },
 
-      addIntegrationModal: {
-        isEnabled: () => this.isAddIntegrationModalEnabled,
-        Component: AddIntegrationModal,
-      },
+      addIntegrationModal,
     };
   }
 
   public stop() {
     // Stopped here, not when an app unmounts: embedded Fleet UI outside the apps still reads it.
     licenseService.stop();
-    this.addIntegrationModalFlagSubscription?.unsubscribe();
   }
 }

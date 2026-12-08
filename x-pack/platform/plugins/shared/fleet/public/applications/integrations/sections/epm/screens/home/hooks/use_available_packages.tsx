@@ -192,6 +192,7 @@ export const useAvailablePackages = ({
   enableCollectionGrouping = false,
   includeCustomIntegrations = true,
   enableOnboardingOverride = true,
+  includeCategories = true,
   allowedDeploymentModes,
 }: {
   prereleaseIntegrationsEnabled: boolean;
@@ -216,10 +217,16 @@ export const useAvailablePackages = ({
    */
   enableOnboardingOverride?: boolean;
   /**
-   * Keeps only the tiles that can be deployed in at least one of these modes. Pass a stable
-   * array. Omit to keep every tile.
+   * Keeps only the tiles that can be deployed in at least one of these modes. `agentless` is
+   * ignored when agentless isn't available on this deployment, so `['agentless']` then keeps
+   * nothing. Pass a stable array. Omit to keep every tile.
    */
   allowedDeploymentModes?: readonly IntegrationDeploymentMode[];
+  /**
+   * When false, categories are not fetched and only the "All" category is returned, for callers
+   * that don't show category facets. Defaults to true.
+   */
+  includeCategories?: boolean;
 }) => {
   const { isAgentlessEnabled } = useAgentless();
   const { applyOnboardingOverride } = useOnboardingOverride();
@@ -256,13 +263,18 @@ export const useAvailablePackages = ({
     );
     const filteredPackageList = filterPackageListDeploymentModes(packages, isAgentlessEnabled);
     const integrations = packageListToIntegrationsList(filteredPackageList);
-    return allowedDeploymentModes
-      ? filterIntegrationsByDeploymentModes(
-          integrations,
-          filteredPackageList,
-          allowedDeploymentModes
-        )
-      : integrations;
+    if (!allowedDeploymentModes) {
+      return integrations;
+    }
+    // A template may declare agentless, but agentless can't be used where it isn't available.
+    const availableDeploymentModes = isAgentlessEnabled
+      ? allowedDeploymentModes
+      : allowedDeploymentModes.filter((mode) => mode !== 'agentless');
+    return filterIntegrationsByDeploymentModes(
+      integrations,
+      filteredPackageList,
+      availableDeploymentModes
+    );
   }, [eprPackages?.items, isAgentlessEnabled, allowedDeploymentModes]);
 
   const { isInitialLoading: isLoadingAppendCustomIntegrations, data: appendCustomIntegrations } =
@@ -374,9 +386,13 @@ export const useAvailablePackages = ({
 
   const {
     data: eprCategoriesRes,
-    isLoading: isLoadingCategories,
+    // `isInitialLoading`, not `isLoading`: a disabled query stays in the loading state.
+    isInitialLoading: isLoadingCategories,
     error: eprCategoryLoadingError,
-  } = useGetCategoriesQuery({ prerelease: prereleaseIntegrationsEnabled });
+  } = useGetCategoriesQuery(
+    { prerelease: prereleaseIntegrationsEnabled },
+    { enabled: includeCategories }
+  );
 
   const eprCategories = useMemo(() => eprCategoriesRes?.items || [], [eprCategoriesRes]);
 

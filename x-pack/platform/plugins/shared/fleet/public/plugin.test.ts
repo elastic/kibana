@@ -18,14 +18,14 @@ import { allowedExperimentalValues } from '../common/experimental_features';
 import { FleetPlugin } from './plugin';
 import type { FleetSetupDeps, FleetStartDeps } from './plugin';
 import { ExperimentalFeaturesService } from './services/experimental_features';
-import { createLazyAddIntegrationModal } from './lazy_add_integration_modal';
+import { createAddIntegrationModalStart } from './lazy_add_integration_modal';
 import { teardownIntegrations } from './applications/integrations';
 import { teardownFleet } from './applications/fleet';
 import { createSetupDepsMock, createStartDepsMock } from './mock/plugin_dependencies';
 
-const MockAddIntegrationModal = () => null;
+const mockAddIntegrationModalStart = { useIsEnabled: () => false, Component: () => null };
 jest.mock('./lazy_add_integration_modal', () => ({
-  createLazyAddIntegrationModal: jest.fn(() => MockAddIntegrationModal),
+  createAddIntegrationModalStart: jest.fn(() => mockAddIntegrationModalStart),
 }));
 
 jest.mock('./hooks/use_request/epm', () => {
@@ -126,10 +126,7 @@ describe('FleetPlugin start', () => {
     jest.clearAllMocks();
   });
 
-  const startPlugin = (
-    license$?: BehaviorSubject<ILicense>,
-    addIntegrationModalFlag$ = new BehaviorSubject(false)
-  ) => {
+  const startPlugin = (license$?: BehaviorSubject<ILicense>) => {
     const setupDeps = createSetupDepsMock();
     const startDeps = createStartDepsMock();
     if (license$) {
@@ -137,9 +134,7 @@ describe('FleetPlugin start', () => {
     }
     const coreSetup = coreMock.createSetup();
     const coreStart = coreMock.createStart();
-    (coreStart.featureFlags.getBooleanValue$ as jest.Mock).mockImplementation((flagName: string) =>
-      flagName === 'fleet.enablePortableAddIntegrations' ? addIntegrationModalFlag$ : of(false)
-    );
+    (coreStart.featureFlags.getBooleanValue$ as jest.Mock).mockReturnValue(of(false));
     coreStart.application.capabilities = {
       ...coreStart.application.capabilities,
       fleetv2: { all: true },
@@ -157,36 +152,14 @@ describe('FleetPlugin start', () => {
   it('builds the Add integration modal once, with its own start services', () => {
     const { fleetStart, coreStart, setupDeps, startDeps } = startPlugin();
 
-    expect(createLazyAddIntegrationModal).toHaveBeenCalledTimes(1);
-    const [{ startServices, config }] = (createLazyAddIntegrationModal as jest.Mock).mock.calls[0];
-    expect(fleetStart.addIntegrationModal.Component).toBe(MockAddIntegrationModal);
+    expect(createAddIntegrationModalStart).toHaveBeenCalledTimes(1);
+    const [{ startServices, config }] = (createAddIntegrationModalStart as jest.Mock).mock.calls[0];
+    expect(fleetStart.addIntegrationModal).toBe(mockAddIntegrationModalStart);
     expect(startServices.http).toBe(coreStart.http);
     expect(startServices.customIntegrations).toBe(startDeps.customIntegrations);
     expect(startServices.cloud).toEqual({ ...setupDeps.cloud, ...startDeps.cloud });
     expect(startServices.authz).toBe(fleetStart.authz);
     expect(config).toBe(fleetStart.config);
-  });
-
-  it('enables the Add integration modal only when its feature flag is on', () => {
-    const { fleetStart, coreStart } = startPlugin();
-    expect(coreStart.featureFlags.getBooleanValue$).toHaveBeenCalledWith(
-      'fleet.enablePortableAddIntegrations',
-      false
-    );
-    expect(fleetStart.addIntegrationModal.isEnabled()).toBe(false);
-  });
-
-  it('follows the Add integration modal feature flag when it changes', () => {
-    const flag$ = new BehaviorSubject(true);
-    const { plugin, fleetStart } = startPlugin(undefined, flag$);
-    expect(fleetStart.addIntegrationModal.isEnabled()).toBe(true);
-
-    flag$.next(false);
-    expect(fleetStart.addIntegrationModal.isEnabled()).toBe(false);
-
-    plugin.stop();
-    flag$.next(true);
-    expect(fleetStart.addIntegrationModal.isEnabled()).toBe(false);
   });
 
   it('keeps tracking the license after the Fleet and Integrations apps unmount', () => {

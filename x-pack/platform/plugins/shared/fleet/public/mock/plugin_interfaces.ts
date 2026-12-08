@@ -53,7 +53,7 @@ export const createStartMock = (extensionsStorage: UIExtensionsStorage = {}): Mo
       navigationAvailable$: of(false),
     },
     addIntegrationModal: {
-      isEnabled: jest.fn().mockReturnValue(false),
+      useIsEnabled: jest.fn().mockReturnValue(false),
       Component: jest.fn().mockReturnValue(null),
     },
   };

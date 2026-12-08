@@ -29,8 +29,11 @@ jest.mock('../home/hooks/use_available_packages', () => ({
 }));
 
 jest.mock('../../../../hooks', () => {
-  const { useLocalSearch } = jest.requireActual('../../../../hooks/use_local_search');
+  const { hasSearchWords, useLocalSearch } = jest.requireActual(
+    '../../../../hooks/use_local_search'
+  );
   return {
+    hasSearchWords,
     useAuthz: () => mockUseAuthz(),
     useGetSettingsQuery: (options: unknown) => mockUseGetSettingsQuery(options),
     useLocalSearch: (packageList: unknown[], isInitialLoading: boolean) => {
@@ -108,6 +111,7 @@ describe('Catalogue', () => {
       enableCollectionGrouping: false,
       includeCustomIntegrations: false,
       enableOnboardingOverride: false,
+      includeCategories: false,
       allowedDeploymentModes: undefined,
     });
   });
@@ -174,6 +178,12 @@ describe('Catalogue', () => {
     expect(shownCardIds()).toEqual(['mysql']);
 
     fireEvent.change(screen.getByTestId('fleetCatalogueSearch'), { target: { value: '' } });
+    expect(shownCardIds()).toEqual(['nginx', 'aws-cloudtrail', 'mysql']);
+  });
+
+  it('shows every card when the search has no words to match', () => {
+    renderCatalogue({ initialSearch: '!!' });
+
     expect(shownCardIds()).toEqual(['nginx', 'aws-cloudtrail', 'mysql']);
   });
 

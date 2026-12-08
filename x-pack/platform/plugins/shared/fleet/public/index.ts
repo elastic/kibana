@@ -18,6 +18,7 @@ export type { FleetSetup, FleetStart, FleetStartServices } from './plugin';
 export type {
   AddIntegrationModalProps,
   AddIntegrationModalSelection,
+  AddIntegrationModalStart,
 } from './applications/integrations/add_integration_modal/types';
 
 export const plugin = (initializerContext: PluginInitializerContext) => {

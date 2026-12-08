@@ -67,7 +67,10 @@ export function useGetAppendCustomIntegrationsQuery(options: { enabled?: boolean
   );
 }
 
-export function useGetCategoriesQuery(query: GetCategoriesRequest['query'] = {}) {
+export function useGetCategoriesQuery(
+  query: GetCategoriesRequest['query'] = {},
+  options: { enabled?: boolean } = {}
+) {
   return useQuery<GetCategoriesResponse, RequestError>(
     ['categories', query],
     () =>
@@ -80,6 +83,7 @@ export function useGetCategoriesQuery(query: GetCategoriesRequest['query'] = {})
     {
       retry: (_, error) => !isUserError(error) && !isRegistryConnectionError(error),
       refetchOnWindowFocus: false,
+      enabled: options.enabled,
     }
   );
 }

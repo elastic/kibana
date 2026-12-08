@@ -19,7 +19,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
 import { CardIcon } from '../../../../../../components/package_icon';
-import { useAuthz, useGetSettingsQuery, useLocalSearch } from '../../../../hooks';
+import { hasSearchWords, useAuthz, useGetSettingsQuery, useLocalSearch } from '../../../../hooks';
 import { NoEprCallout } from '../../components/no_epr_callout';
 import { useAvailablePackages } from '../home/hooks/use_available_packages';
 import type { IntegrationCardItem } from '../home';
@@ -42,7 +42,9 @@ const parseStrings = (json: string): string[] => {
 
 /**
  * Hosts often pass arrays inline, so a new one on every render: return the same array until its
- * values change, so the cards and the search index aren't rebuilt on each host render.
+ * values change, so the cards and the search index aren't rebuilt on each host render. The array
+ * is rebuilt from its key, rather than memoising `values` itself, to satisfy
+ * `react-hooks/exhaustive-deps`.
  */
 const useStableStrings = (values: readonly string[] | undefined): string[] | undefined => {
   const key = values === undefined ? undefined : JSON.stringify(values);
@@ -101,6 +103,7 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
     enableCollectionGrouping: false,
     includeCustomIntegrations: false,
     enableOnboardingOverride: false,
+    includeCategories: false,
     allowedDeploymentModes: stableAllowedDeploymentModes,
   });
 
@@ -121,7 +124,7 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
 
   const localSearch = useLocalSearch(visibleCards, isLoadingAllPackages);
   const cards = useMemo(() => {
-    if (!localSearch || searchTerm.trim() === '') {
+    if (!localSearch || !hasSearchWords(searchTerm)) {
       return visibleCards;
     }
     const matchingIds = new Set(localSearch.search(searchTerm).map(({ id }) => id));

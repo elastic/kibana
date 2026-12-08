@@ -39,7 +39,7 @@ jest.mock(
 jest.mock('../../../../../hooks', () => ({
   useAuthz: () => mockUseAuthz(),
   useGetPackagesQuery: (params: any) => mockUseGetPackagesQuery(params),
-  useGetCategoriesQuery: (params: any) => mockUseGetCategoriesQuery(params),
+  useGetCategoriesQuery: (params: any, options: any) => mockUseGetCategoriesQuery(params, options),
   useGetAppendCustomIntegrationsQuery: (options: any) =>
     mockUseGetAppendCustomIntegrationsQuery(options),
   useGetPackageVerificationKeyId: () => mockUseGetPackageVerificationKeyId(),
@@ -216,7 +216,7 @@ describe('useAvailablePackages', () => {
 
     mockUseGetCategoriesQuery.mockReturnValue({
       data: { items: mockCategories },
-      isLoading: false,
+      isInitialLoading: false,
       error: null,
     });
 
@@ -277,14 +277,20 @@ describe('useAvailablePackages', () => {
       renderHook(() => useAvailablePackages({ prereleaseIntegrationsEnabled: true }));
 
       expect(mockUseGetPackagesQuery).toHaveBeenCalledWith({ prerelease: true });
-      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith({ prerelease: true });
+      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith(
+        { prerelease: true },
+        { enabled: true }
+      );
     });
 
     it('should query packages without prerelease when prereleaseIntegrationsEnabled is false', () => {
       renderHook(() => useAvailablePackages({ prereleaseIntegrationsEnabled: false }));
 
       expect(mockUseGetPackagesQuery).toHaveBeenCalledWith({ prerelease: false });
-      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith({ prerelease: false });
+      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith(
+        { prerelease: false },
+        { enabled: true }
+      );
     });
   });
 
@@ -575,8 +581,11 @@ describe('useAvailablePackages', () => {
     } as PackageListItem;
 
     // `mockBasicPackage` (nginx-1.0.0) has no policy templates.
-    const renderWithModes = (allowedDeploymentModes?: Array<'default' | 'agentless'>) => {
-      mockUseAgentless.mockReturnValue({ isAgentlessEnabled: true });
+    const renderWithModes = (
+      allowedDeploymentModes?: Array<'default' | 'agentless'>,
+      isAgentlessEnabled = true
+    ) => {
+      mockUseAgentless.mockReturnValue({ isAgentlessEnabled });
       mockUseGetPackagesQuery.mockReturnValue({
         data: {
           items: [mockBasicPackage, mixedPackage, individualPoliciesPackage, agentOnlyPackage],
@@ -627,11 +636,50 @@ describe('useAvailablePackages', () => {
       expect(renderWithModes(['default', 'agentless'])).toEqual(renderWithModes());
     });
 
+    it('ignores agentless when it is not available on this deployment', () => {
+      expect(renderWithModes(['agentless'], false)).toEqual([]);
+      expect(renderWithModes(['default', 'agentless'], false)).toEqual(
+        renderWithModes(['default'], false)
+      );
+      // `mixed-both` declares both modes, so only `default` keeps it.
+      expect(renderWithModes(['default'], false)).toContain('mixed-both');
+    });
+
     it('does not change the cached packages', () => {
       renderWithModes(['agentless']);
 
       expect(mixedPackage.policy_templates).toHaveLength(3);
       expect(individualPoliciesPackage.policy_templates).toHaveLength(2);
+    });
+  });
+
+  describe('includeCategories', () => {
+    it('fetches categories by default', () => {
+      renderHook(() => useAvailablePackages({ prereleaseIntegrationsEnabled: false }));
+
+      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith(
+        { prerelease: false },
+        { enabled: true }
+      );
+    });
+
+    it('does not fetch categories when false, and is not left loading', () => {
+      mockUseGetCategoriesQuery.mockReturnValue({
+        data: undefined,
+        isInitialLoading: false,
+        error: null,
+      });
+
+      const { result } = renderHook(() =>
+        useAvailablePackages({ prereleaseIntegrationsEnabled: false, includeCategories: false })
+      );
+
+      expect(mockUseGetCategoriesQuery).toHaveBeenCalledWith(
+        { prerelease: false },
+        { enabled: false }
+      );
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.allCategories.map(({ id }) => id)).toEqual(['']);
     });
   });
 
@@ -790,7 +838,7 @@ describe('useAvailablePackages', () => {
             { id: 'nginx', title: 'Nginx', count: 0, parent_id: 'web' },
           ],
         },
-        isLoading: false,
+        isInitialLoading: false,
         error: null,
       });
 
@@ -817,7 +865,7 @@ describe('useAvailablePackages', () => {
             { id: 'other', title: 'Other', count: 0, parent_id: 'observability' },
           ],
         },
-        isLoading: false,
+        isInitialLoading: false,
         error: null,
       });
 
@@ -861,7 +909,7 @@ describe('useAvailablePackages', () => {
     it('should expose individual loading states', () => {
       mockUseGetCategoriesQuery.mockReturnValue({
         data: null,
-        isLoading: true,
+        isInitialLoading: true,
         error: null,
       });
 
@@ -912,7 +960,7 @@ describe('useAvailablePackages', () => {
       const error = new Error('Failed to load categories');
       mockUseGetCategoriesQuery.mockReturnValue({
         data: null,
-        isLoading: false,
+        isInitialLoading: false,
         error,
       });
 

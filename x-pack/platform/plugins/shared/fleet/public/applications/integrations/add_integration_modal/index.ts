@@ -5,5 +5,9 @@
  * 2.0.
  */
 
-export { AddIntegrationModal } from './add_integration_modal';
-export type { AddIntegrationModalProps, AddIntegrationModalSelection } from './types';
+export { AddIntegrationModalBody } from './add_integration_modal_body';
+export type {
+  AddIntegrationModalProps,
+  AddIntegrationModalSelection,
+  AddIntegrationModalStart,
+} from './types';
