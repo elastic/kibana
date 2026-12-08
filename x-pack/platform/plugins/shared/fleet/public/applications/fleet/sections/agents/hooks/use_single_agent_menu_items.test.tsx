@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import React from 'react';
+
 import type { Agent, AgentPolicy } from '../../../types';
 import { ExperimentalFeaturesService } from '../../../services';
 import type { LicenseService } from '../../../../../../common/services';
