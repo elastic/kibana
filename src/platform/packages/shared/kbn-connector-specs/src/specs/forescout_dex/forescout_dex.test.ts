@@ -7,8 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ActionContext } from '../../connector_spec';
+import axios from 'axios';
+import { loggerMock } from '@kbn/logging-mocks';
+import type { ActionContext, AuthContext } from '../../connector_spec';
 import { getConnectorSpec } from '../../..';
+import { BasicWithTlsAuth } from '../../auth_types/basic_with_tls_server';
 import { ForescoutDex } from './forescout_dex';
 
 const BASE_URL = 'https://forescout.example.com';
@@ -21,8 +24,12 @@ describe('ForescoutDex', () => {
   const mockClient = { post: jest.fn() };
   const mockContext = {
     client: mockClient,
-    config: { url: `${BASE_URL}/`, accountName: 'soc-account' },
-    secrets: { authType: 'basic_with_tls', username: 'dex-user', password: 'secret-password' },
+    config: { url: `${BASE_URL}/` },
+    secrets: {
+      authType: 'basic_with_tls',
+      username: 'dex-user@soc-account',
+      password: 'secret-password',
+    },
     log: { debug: jest.fn(), error: jest.fn() },
   } as unknown as ActionContext;
 
@@ -34,7 +41,6 @@ describe('ForescoutDex', () => {
   const expectPost = (path: string, document: string) => {
     expect(mockClient.post).toHaveBeenCalledTimes(1);
     expect(mockClient.post).toHaveBeenCalledWith(`${BASE_URL}${path}`, document, {
-      auth: { username: 'dex-user@soc-account', password: 'secret-password' },
       headers: { 'Content-Type': 'application/xml' },
       responseType: 'text',
     });
@@ -61,9 +67,36 @@ describe('ForescoutDex', () => {
     ]);
   });
 
+  it('signs in with the username exactly as given, including @ and the account name', async () => {
+    const client = axios.create();
+    let sentAuth: unknown;
+    client.defaults.adapter = async (config) => {
+      sentAuth = config.auth;
+      return { status: 200, statusText: 'OK', headers: {}, config, data: OK_BODY };
+    };
+    const authContext: AuthContext = {
+      getCustomHostSettings: () => undefined,
+      getToken: async () => null,
+      logger: loggerMock.create(),
+      sslSettings: {},
+    };
+    await BasicWithTlsAuth.configure?.(authContext, client, {
+      username: 'dex-user@soc-account',
+      password: 'secret-password',
+      verificationMode: 'none',
+    });
+
+    await ForescoutDex.test?.handler({ ...mockContext, client });
+    expect(sentAuth).toEqual({ username: 'dex-user@soc-account', password: 'secret-password' });
+  });
+
   describe('config schema', () => {
-    const parseConfig = (url: string) =>
-      ForescoutDex.schema?.safeParse({ url, accountName: 'soc-account' }).success;
+    const parseConfig = (url: string) => ForescoutDex.schema?.safeParse({ url }).success;
+
+    it('has no account name field', () => {
+      const result = ForescoutDex.schema?.safeParse({ url: BASE_URL, accountName: 'soc-account' });
+      expect(result?.data).toEqual({ url: BASE_URL });
+    });
 
     it('accepts an https URL with a port', () => {
       expect(parseConfig('https://forescout.example.com:8443')).toBe(true);
@@ -89,7 +122,6 @@ describe('ForescoutDex', () => {
     const parseUrl = (length: number) =>
       ForescoutDex.schema?.safeParse({
         url: `https://${'a'.repeat(length - 'https://.com'.length)}.com`,
-        accountName: 'soc-account',
       }).success;
 
     it.each([
@@ -116,19 +148,6 @@ describe('ForescoutDex', () => {
     it('accepts a URL of 2048 characters and refuses a longer one', () => {
       expect(parseUrl(2048)).toBe(true);
       expect(parseUrl(2049)).toBe(false);
-    });
-
-    it('accepts an account name of 128 characters and refuses 129', () => {
-      const parseName = (accountName: string) =>
-        ForescoutDex.schema?.safeParse({ url: BASE_URL, accountName }).success;
-      expect(parseName('a'.repeat(128))).toBe(true);
-      expect(parseName('a'.repeat(129))).toBe(false);
-    });
-
-    it('refuses a blank account name', () => {
-      expect(ForescoutDex.schema?.safeParse({ url: BASE_URL, accountName: '  ' }).success).toBe(
-        false
-      );
     });
   });
 
@@ -232,7 +251,7 @@ describe('ForescoutDex', () => {
     const add = () => runAction('addHostsToList', { lists: ['Blocked Hosts'], values: ['x'] });
     const AUTH_FAILED_BODY = statusBody('FSAPI_AUTHENTICATION_FAILED', ': Authentication Failed');
     const credentialsRefused = (action: string) =>
-      `${action}: Forescout refused the DEX credentials (FSAPI_AUTHENTICATION_FAILED). Check the username, password and account name, and that the Kibana address is on the DEX IP allowlist.`;
+      `${action}: Forescout refused the DEX credentials (FSAPI_AUTHENTICATION_FAILED). Check the username (the DEX user name followed by @ and the account name) and password, and that the Kibana address is on the DEX IP allowlist.`;
     const httpError = (status: number, data?: string) =>
       Object.assign(new Error(`Request failed with status code ${status}`), {
         response: { status, data },

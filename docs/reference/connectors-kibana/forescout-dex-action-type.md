@@ -27,8 +27,7 @@ Before you create the connector, make sure that:
 * The eyeExtend Connect module is licensed and the Data Exchange (DEX) plugin is running on it.
 * The Authentication module with the User Directory plugin is installed.
 * The host properties and lists that the connector writes already exist in Forescout. The connector never creates a property, a list, or an endpoint.
-* A DEX web service account exists, and the host properties it writes are associated with it.
-* The Enterprise Manager or appliance is reachable from the {{kib}} host over HTTPS (port 443, or the port in your Forescout URL), and the address that {{kib}} connects from is on the DEX web service IP allowlist.
+* The Enterprise Manager or appliance is reachable from the {{kib}} host over HTTPS (port 443, or the port in your Forescout URL).
 
 ## Create connectors in {{kib}} [define-forescout-dex-ui]
 
@@ -38,7 +37,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 Prepare Forescout so that {{kib}} can reach the DEX web service and sign in:
 
-1. In the Forescout Console, go to **Tools** → **Options** → **Data Exchange (DEX)** → **CounterACT Web Service** → **Accounts**. Add an account with a username and password, or note the name of an existing account.
+1. In the Forescout Console, go to **Tools** → **Options** → **Data Exchange (DEX)** → **CounterACT Web Service** → **Accounts**. Add an account with a username and password, then sign in as the username followed by `@` and the account name, for example `dex-user@soc-account`. Or note the username and account name of an existing account.
 2. Go to **Tools** → **Options** → **Data Exchange (DEX)** → **Properties**. Make sure that every host property you want to set exists and is associated with the account.
 
    If a property isn't associated with the account, Forescout refuses the update and `updateHostFields` fails with the Forescout error code.
@@ -48,7 +47,6 @@ Prepare Forescout so that {{kib}} can reach the DEX web service and sign in:
 4. On Forescout 8.5.1 and later, turn on the **Others** permission for the web service.
 
    Without it, Forescout refuses every request with `FSAPI_AUTHENTICATION_FAILED`, even with the right password.
-5. Check the certificate of the Enterprise Manager or appliance. If it's self-signed or issued by a private certificate authority, paste the certificate of that authority in **CA certificate (PEM)** when you create the connector.
 
 ### Connector configuration [forescout-dex-connector-configuration]
 
@@ -57,20 +55,17 @@ Forescout DEX connectors have the following configuration properties:
 Forescout URL
 :   The `https` address of the Forescout Enterprise Manager, or of a standalone appliance, that runs the DEX plugin, for example `https://forescout.example.com`. Include the port only when it isn't 443, and don't include a path.
 
-Account name
-:   The name of the DEX web service account, exactly as it appears in **Tools** → **Options** → **Data Exchange (DEX)** → **CounterACT Web Service** → **Accounts**.
-
 Username
-:   The username of the DEX web service account. The connector signs in as the username followed by `@` and the **Account name**, for example `dex-user@soc-account`.
+:   The DEX web service user name followed by `@` and the account name, for example `dex-user@soc-account`. Use it exactly as the account appears in **Tools** → **Options** → **Data Exchange (DEX)** → **CounterACT Web Service** → **Accounts**.
 
 Password
 :   The password of the DEX web service account.
 
 CA certificate (PEM)
-:   Optional. For a Forescout certificate that is self-signed or issued by a private certificate authority, paste the certificate of that authority in PEM format.
+:   Optional. For a Forescout certificate that is self-signed or issued by a private certificate authority, upload the certificate of that authority as a `.pem` or `.crt` file in PEM format.
 
 Verification mode
-:   How the connector verifies the Forescout TLS certificate. Certificate verification is on by default. If the Forescout certificate is self-signed, keep verification on and paste the **CA certificate (PEM)**. With verification on and no CA certificate, the connector refuses the self-signed certificate with a certificate error. Setting the mode to `none` turns verification off and isn't recommended.
+:   How the connector verifies the Forescout TLS certificate. Certificate verification is on by default. If the Forescout certificate is self-signed, keep verification on and upload the **CA certificate (PEM)**. With verification on and no CA certificate, the connector refuses the self-signed certificate with a certificate error. Setting the mode to `none` turns verification off and isn't recommended.
 
 ### Connector networking configuration [forescout-dex-connector-networking-configuration]
 
@@ -85,12 +80,12 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 The Forescout DEX connector exposes the following actions.
 
 `updateHostFields`
-:   Sets host property values on one endpoint that Forescout already manages. A single-value property gets the new value. A list or composite property that isn't set to aggregate new values loses its earlier values; one that aggregates keeps them and adds the new ones.
+:   Sets host property values on one endpoint that Forescout already manages. A single-value property gets the new value. A list or composite property that isn't set to aggregate new values loses its earlier values. One that aggregates keeps them and adds the new ones.
 
     * `hostKeyType`: how the endpoint is identified, `ip` (default) or `mac`.
     * `hostKey` with `hostKeyType` `ip`: the IPv4 address of the endpoint, for example `10.0.0.5`. DEX doesn't support IPv6 addresses.
     * `hostKey` with `hostKeyType` `mac`: the MAC address of the endpoint, separated by colons, for example `00:50:56:a1:b2:c3`.
-    * `properties`: up to 50 host properties, each with `name` (the DEX property name) and `values` (1 to 100 values; one value for a single-value property).
+    * `properties`: up to 50 host properties, each with `name` (the DEX property name) and `values` (1 to 100 values, or one value for a single-value property).
     * `compositeProperties`: up to 20 composite (table) properties, each with `name` and up to 50 `rows`. Each row has up to 50 `fields`, each with `name` and `value`.
 
     Pass at least one entry in `properties` or `compositeProperties`. Returns `code` and `message`, the status that Forescout reports, `hostKeyType`, `hostKey`, and the names of the properties that were sent in `propertyNames` and `compositePropertyNames`.
@@ -115,7 +110,7 @@ The Forescout DEX connector exposes the following actions.
 
 | Symptom | Cause and fix |
 | --- | --- |
-| The action fails with `FSAPI_AUTHENTICATION_FAILED` | Forescout refused the sign-in. Check the **Username**, **Password**, and **Account name**, check that the {{kib}} address is on the DEX web service IP allowlist, and on Forescout 8.5.1 and later check the **Others** permission. Forescout locks the account after the number of password failures set in **Security Settings**, so fix the credentials before you try again. |
-| A certificate error, such as `self-signed certificate` | The Forescout certificate is self-signed or issued by a private authority. Paste the certificate of that authority in **CA certificate (PEM)**. |
+| The action fails with `FSAPI_AUTHENTICATION_FAILED` | Forescout refused the sign-in. Check the **Username** (it must end with `@` and the account name), the **Password**, check that the {{kib}} address is on the DEX web service IP allowlist, and on Forescout 8.5.1 and later check the **Others** permission. Forescout locks the account after the number of password failures set in **Security Settings**, so fix the credentials before you try again. |
+| A certificate error, such as `self-signed certificate` | The Forescout certificate is self-signed or issued by a private authority. Upload the certificate of that authority in **CA certificate (PEM)**. |
 | The action fails with another Forescout code | Forescout refused the request. The message names the reason, for example a property or list that doesn't exist or isn't associated with the account, or an endpoint that Forescout doesn't manage. Create or associate the property or list in Forescout, or check the endpoint address. |
 | The action fails with `Forescout returned a response the connector does not recognize` | Forescout sent an answer that isn't a DEX status, for example a login page or an error page from a proxy. Check that the **Forescout URL** points at the Enterprise Manager or appliance that runs the DEX plugin, then check in the Forescout Console whether the change was made before you run the action again. |

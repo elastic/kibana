@@ -15,38 +15,46 @@ const isNotBlank = (value: string) => value.trim().length > 0;
 const text = (max: number) =>
   z.string().min(1).max(max).refine(isNotBlank, { message: 'Must not be blank' });
 
-const PropertySchema = z
-  .object({
-    name: text(128).describe(
-      'DEX property name as defined in Forescout, for example dex_risk_level'
-    ),
-    values: z
-      .array(text(1024))
-      .min(1)
-      .max(100)
-      .describe('Values to set; one value for a single-value property'),
-  })
-  .strict();
+const PropertySchema = lazySchema(() =>
+  z
+    .object({
+      name: text(128).describe(
+        'DEX property name as defined in Forescout, for example dex_risk_level'
+      ),
+      values: z
+        .array(text(1024))
+        .min(1)
+        .max(100)
+        .describe('Values to set; one value for a single-value property'),
+    })
+    .strict()
+);
 
-const CompositeFieldSchema = z
-  .object({
-    name: text(128).describe('Name of the field in the composite property'),
-    value: text(1024).describe('Value of the field'),
-  })
-  .strict();
+const CompositeFieldSchema = lazySchema(() =>
+  z
+    .object({
+      name: text(128).describe('Name of the field in the composite property'),
+      value: text(1024).describe('Value of the field'),
+    })
+    .strict()
+);
 
-const CompositeRowSchema = z
-  .object({
-    fields: z.array(CompositeFieldSchema).min(1).max(50).describe('Fields of one row'),
-  })
-  .strict();
+const CompositeRowSchema = lazySchema(() =>
+  z
+    .object({
+      fields: z.array(CompositeFieldSchema).min(1).max(50).describe('Fields of one row'),
+    })
+    .strict()
+);
 
-const CompositePropertySchema = z
-  .object({
-    name: text(128).describe('DEX composite property name as defined in Forescout'),
-    rows: z.array(CompositeRowSchema).min(1).max(50).describe('Rows to set'),
-  })
-  .strict();
+const CompositePropertySchema = lazySchema(() =>
+  z
+    .object({
+      name: text(128).describe('DEX composite property name as defined in Forescout'),
+      rows: z.array(CompositeRowSchema).min(1).max(50).describe('Rows to set'),
+    })
+    .strict()
+);
 
 export const UpdateHostFieldsInputSchema = lazySchema(() =>
   z

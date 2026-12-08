@@ -39,30 +39,7 @@ export const buildFsapiRequest = (apiVersion: string, transaction: object): stri
     FSAPI: { $: { TYPE: 'request', API_VERSION: apiVersion }, TRANSACTION: transaction },
   });
 
-/** The Basic username DEX expects: the account user joined to the DEX account name. */
-export const getBasicUsername = (username: string, accountName: string): string =>
-  `${username}@${accountName.trim()}`;
-
-const getBasicAuth = (ctx: ActionContext) => {
-  const username = ctx.secrets?.username;
-  const password = ctx.secrets?.password;
-  const accountName = ctx.config?.accountName;
-  if (typeof username !== 'string' || typeof password !== 'string') {
-    throw new Error('Forescout DEX connector is missing the username or password.');
-  }
-  if (typeof accountName !== 'string' || accountName.trim() === '') {
-    throw new Error('Forescout DEX connector is missing the account name.');
-  }
-  return { username: getBasicUsername(username, accountName), password };
-};
-
-const getBaseUrl = (ctx: ActionContext): string => {
-  const url = ctx.config?.url;
-  if (typeof url !== 'string' || url.trim() === '') {
-    throw new Error('Forescout DEX connector is missing the Forescout URL.');
-  }
-  return url.trim().replace(/\/+$/, '');
-};
+const getBaseUrl = (ctx: ActionContext): string => new URL(ctx.config?.url as string).origin;
 
 const parseStatus = async (body: unknown): Promise<FsapiStatus | undefined> => {
   if (typeof body !== 'string') {
@@ -83,7 +60,7 @@ const parseStatus = async (body: unknown): Promise<FsapiStatus | undefined> => {
 };
 
 const credentialsRefusedMessage = (actionName: string) =>
-  `${actionName}: Forescout refused the DEX credentials (${FSAPI_AUTHENTICATION_FAILED}). Check the username, password and account name, and that the Kibana address is on the DEX IP allowlist.`;
+  `${actionName}: Forescout refused the DEX credentials (${FSAPI_AUTHENTICATION_FAILED}). Check the username (the DEX user name followed by @ and the account name) and password, and that the Kibana address is on the DEX IP allowlist.`;
 
 const failureMessage = (actionName: string, { code, message }: FsapiStatus) =>
   code === FSAPI_AUTHENTICATION_FAILED
@@ -112,7 +89,6 @@ export const postFsapi = async (
 ): Promise<FsapiStatus> => {
   const response = await ctx.client
     .post<string>(`${getBaseUrl(ctx)}${path}`, document, {
-      auth: getBasicAuth(ctx),
       headers: { 'Content-Type': 'application/xml' },
       responseType: 'text',
     })

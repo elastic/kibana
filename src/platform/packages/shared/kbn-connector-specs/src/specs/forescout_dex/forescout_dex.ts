@@ -68,7 +68,7 @@ export const ForescoutDex: ConnectorSpec = {
             username: {
               helpText: i18n.translate('connectorSpecs.forescoutDex.auth.username.helpText', {
                 defaultMessage:
-                  'The user name of the DEX web service account. The connector signs in as this user name followed by @ and the account name.',
+                  'The DEX web service user name followed by @ and the account name, for example dex-user@soc-account, exactly as it appears in the Forescout Console under Tools, Options, Data Exchange (DEX), CounterACT Web Service, Accounts.',
               }),
             },
             verificationMode: {
@@ -76,7 +76,7 @@ export const ForescoutDex: ConnectorSpec = {
                 'connectorSpecs.forescoutDex.auth.verificationMode.helpText',
                 {
                   defaultMessage:
-                    'How to verify the Forescout TLS certificate. For a self-signed or private CA certificate, paste the CA certificate above and keep verification on.',
+                    'How to verify the Forescout TLS certificate. For a self-signed or private CA certificate, upload the CA certificate above and keep verification on.',
                 }
               ),
             },
@@ -104,21 +104,6 @@ export const ForescoutDex: ConnectorSpec = {
           helpText: i18n.translate('connectorSpecs.forescoutDex.config.url.helpText', {
             defaultMessage:
               'The address of the Forescout Enterprise Manager or standalone appliance that runs the DEX plugin, for example the host name you use for the Forescout Console. Do not include a path.',
-          }),
-        }),
-      accountName: z
-        .string()
-        .trim()
-        .min(1)
-        .max(128)
-        .describe('DEX web service account name')
-        .meta({
-          label: i18n.translate('connectorSpecs.forescoutDex.config.accountName.label', {
-            defaultMessage: 'Account name',
-          }),
-          helpText: i18n.translate('connectorSpecs.forescoutDex.config.accountName.helpText', {
-            defaultMessage:
-              'The DEX web service account name, exactly as it appears in the Forescout Console under Tools, Options, Data Exchange (DEX), CounterACT Web Service, Accounts.',
           }),
         }),
     })
