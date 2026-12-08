@@ -8,6 +8,7 @@
  */
 
 import { convertMarkdownReference } from '.';
+import { parseBravePage } from './parse_brave';
 
 const PARAMETER_HEADER = [
   '| Name | Location | Type | Required | Constraints | Description |',
@@ -15,15 +16,17 @@ const PARAMETER_HEADER = [
 ];
 const FIELD_HEADER = ['| Field | Type | Description |', '|-------|------|-------------|'];
 
-// Excerpts of api-dashboard.search.brave.com/api-reference pages.
+// Excerpts of api-dashboard.search.brave.com/api-reference pages: `webSearch` in the current
+// layout (method and full URL), `answers` in the earlier one (path and base URL).
 const webSearch = [
   '# Search',
   '',
-  '`GET` `/v1/web/search`',
+  '`GET https://api.search.brave.com/res/v1/web/search`',
   '',
   'Search the web from a large independent index of web pages.',
   '',
-  '**Base URL:** `https://api.search.brave.com/res`',
+  '- **Authentication:** `X-Subscription-Token: <YOUR_API_KEY>` request header',
+  '- **Also available as:** [`POST`](/api-reference/web/search/post/index.html.md)',
   '',
   '## Authorization',
   '',
@@ -128,6 +131,17 @@ const convert = () =>
 type Paths = Record<string, Record<string, Record<string, unknown>>>;
 
 describe('convertMarkdownReference: brave-markdown', () => {
+  it('splits a full endpoint URL at the API version, or at the origin without one', () => {
+    const parse = (line: string) => parseBravePage('', `# Page\n\n${line}\n`);
+
+    expect(parse('`GET https://api.search.brave.com/admin/v1/me`')).toMatchObject({
+      endpoint: { method: 'get', serverUrl: 'https://api.search.brave.com/admin', path: '/v1/me' },
+    });
+    expect(parse('`POST https://api.example.com/search`')).toMatchObject({
+      endpoint: { method: 'post', serverUrl: 'https://api.example.com', path: '/search' },
+    });
+  });
+
   it('serves endpoints from their base URL, with the authorization table as security', () => {
     const document = convert();
 
