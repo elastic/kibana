@@ -111,7 +111,52 @@ export const createWorkflowLiquidEngine = (options?: LiquidOptions): Liquid => {
  * YAML validation, editor evaluation) uses identical filter implementations and
  * eliminates the risk of divergence (e.g. a no-op stub instead of the real function).
  */
+const bytesToBinary = (bytes: Uint8Array): string => {
+  let binary = '';
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return binary;
+};
+
+const encodeStandardBase64 = (value: string): string =>
+  typeof Buffer !== 'undefined'
+    ? Buffer.from(value, 'utf8').toString('base64')
+    : btoa(bytesToBinary(new TextEncoder().encode(value)));
+
+const decodeStandardBase64 = (value: string): string => {
+  if (typeof Buffer !== 'undefined') {
+    return Buffer.from(value, 'base64').toString('utf8');
+  }
+  const binary = atob(value);
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+};
+
+const toBase64Url = (encoded: string): string =>
+  encoded.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
+
+const fromBase64Url = (value: string): string => {
+  if (!/^[A-Za-z0-9_-]*$/.test(value)) {
+    throw new Error('Invalid base64url value');
+  }
+  const padded = value + '='.repeat((4 - (value.length % 4)) % 4);
+  return decodeStandardBase64(padded);
+};
+
 export const registerWorkflowLiquidFilters = (engine: Liquid): void => {
+  engine.registerFilter('base64url_encode', function (value: unknown): string {
+    const text = value == null ? '' : String(value);
+    this.context.memoryLimit.use(text.length);
+    return toBase64Url(encodeStandardBase64(text));
+  });
+
+  engine.registerFilter('base64url_decode', function (value: unknown): string {
+    const encoded = value == null ? '' : String(value);
+    this.context.memoryLimit.use(encoded.length);
+    return fromBase64Url(encoded);
+  });
+
   // Decodes Base64 without interpreting binary data as UTF-8 text.
   engine.registerFilter('base64_decode_bytes', function (value: unknown): Uint8Array {
     const encoded = String(value ?? '');
