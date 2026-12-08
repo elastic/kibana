@@ -267,6 +267,93 @@ describe('createSessionMemoryService', () => {
     });
   });
 
+  describe('list', () => {
+    const idsOf = (ids: string[]) => searchResponse(ids.map((id) => ({ ...storedMemory, id })));
+
+    it("lists the latest revision of the caller's live memories, most recently revised first", async () => {
+      const revised = { ...storedMemory, '@timestamp': '2026-11-09T09:45:00.000Z' };
+      const moved = { ...storedMemory, id: 'memory-3', session_id: 'session-2' };
+      esClient.search
+        .mockResolvedValueOnce(idsOf(['memory-1', 'memory-2', 'memory-3']))
+        .mockResolvedValueOnce(searchResponse([revised, forgottenMemory, moved]));
+
+      const memories = await service.list(scope, { sessionId: 'session-1', size: 50 });
+
+      // The first search finds candidates by any revision; the second reads each one's latest.
+      expect(esClient.search).toHaveBeenNthCalledWith(1, {
+        index: SESSION_MEMORY_DATA_STREAM,
+        ignore_unavailable: true,
+        allow_partial_search_results: false,
+        size: 50,
+        sort: [{ '@timestamp': 'desc' }, { id: 'asc' }],
+        collapse: { field: 'id' },
+        _source: ['id'],
+        query: {
+          bool: {
+            filter: [
+              { term: { space: 'default' } },
+              { term: { user_id: 'jdoe' } },
+              { term: { session_id: 'session-1' } },
+            ],
+          },
+        },
+      });
+      expect(esClient.search.mock.calls[1][0]).toMatchObject({
+        size: 3,
+        query: {
+          bool: {
+            filter: [
+              { term: { space: 'default' } },
+              { term: { user_id: 'jdoe' } },
+              { terms: { id: ['memory-1', 'memory-2', 'memory-3'] } },
+            ],
+          },
+        },
+        collapse: { field: 'id' },
+      });
+      // The forgotten memory and the one revised into another session are left out.
+      expect(memories).toEqual([
+        {
+          id: 'memory-1',
+          sessionId: 'session-1',
+          userId: 'jdoe',
+          aiIndexIds: ['ops-memory'],
+          content: storedMemory.content,
+          attributes: { incident: 'INC-4211' },
+          revisedAt: '2026-11-09T09:45:00.000Z',
+        },
+      ]);
+    });
+
+    it('lists every memory in scope when no session is given', async () => {
+      esClient.search
+        .mockResolvedValueOnce(idsOf(['memory-1']))
+        .mockResolvedValueOnce(searchResponse([storedMemory]));
+
+      await expect(service.list(scope, { size: 10 })).resolves.toHaveLength(1);
+      expect(esClient.search.mock.calls[0][0]).toMatchObject({
+        query: {
+          bool: { filter: [{ term: { space: 'default' } }, { term: { user_id: 'jdoe' } }] },
+        },
+      });
+    });
+
+    it('reads nothing more when no memory matches, or none is asked for', async () => {
+      esClient.search.mockResolvedValueOnce(idsOf([]));
+
+      await expect(service.list(scope, { size: 10 })).resolves.toEqual([]);
+      await expect(service.list(scope, { size: 0 })).resolves.toEqual([]);
+      expect(esClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects a scope without a user', async () => {
+      await expect(service.list({ space: 'default', userId: ' ' }, { size: 10 })).rejects.toThrow(
+        'Session memory scope requires a non-empty userId'
+      );
+      expect(esClient.search).not.toHaveBeenCalled();
+    });
+  });
+
   describe('hasAny', () => {
     const countResponse = (total: number): SearchResponse<StoredSessionMemory> => ({
       took: 1,

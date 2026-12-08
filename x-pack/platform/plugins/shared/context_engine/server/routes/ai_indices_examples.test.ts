@@ -17,6 +17,7 @@ import { registerAiIndexRoutes } from './ai_indices';
 import { registerRecallRoutes } from './recall';
 import { registerSessionEventsRoutes } from './session_events';
 import { registerSessionMemoryRoutes } from './session_memory';
+import { registerSessionMemoryListRoute } from './session_memory_list';
 import type { SessionMemoryClient } from '../session_memory_client/client';
 import { ContextEngineDisabledError } from '../session_memory_client/errors';
 
@@ -91,6 +92,7 @@ const disabledSessionMemoryClient = async (): Promise<SessionMemoryClient> => ({
   remember: rejectAsDisabled,
   forget: rejectAsDisabled,
   hasMemories: rejectAsDisabled,
+  listMemories: rejectAsDisabled,
 });
 
 registerSessionEventsRoutes({
@@ -99,6 +101,11 @@ registerSessionEventsRoutes({
 });
 
 registerSessionMemoryRoutes({
+  router: routerCapturingRoutes,
+  getSessionMemoryClient: disabledSessionMemoryClient,
+});
+
+registerSessionMemoryListRoute({
   router: routerCapturingRoutes,
   getSessionMemoryClient: disabledSessionMemoryClient,
 });
@@ -149,7 +156,7 @@ const routePattern = (route: string) =>
 
 describe('route examples', () => {
   it('covers every route that links an example file', () => {
-    expect(routesWithExamples).toHaveLength(11);
+    expect(routesWithExamples).toHaveLength(12);
   });
 
   describe.each(routesWithExamples)('$route', ({ route, validation, examples, handler }) => {

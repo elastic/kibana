@@ -39,6 +39,7 @@ import { registerAutomationSuggestionRoutes } from './routes/automation_suggesti
 import { registerSessionEventsRoutes } from './routes/session_events';
 import { registerRecallRoutes } from './routes/recall';
 import { registerSessionMemoryRoutes } from './routes/session_memory';
+import { registerSessionMemoryListRoute } from './routes/session_memory_list';
 import { registerSignalRoutes } from './routes/signals';
 import { registerSpendRoutes } from './routes/spend';
 import { SpendService, createPriceCatalog, createWorkflowExecutionsSpendSource } from './spend';
@@ -474,6 +475,7 @@ export class ContextEnginePlugin implements Plugin<
     };
     registerSessionEventsRoutes({ router, getSessionMemoryClient });
     registerSessionMemoryRoutes({ router, getSessionMemoryClient });
+    registerSessionMemoryListRoute({ router, getSessionMemoryClient });
 
     const getRecallClient = async (request: KibanaRequest) => {
       const [, , contextEngineStart] = await coreSetup.getStartServices();
